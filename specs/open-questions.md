@@ -525,3 +525,4 @@ Questions that were answered by a finding, not by a choice.
 | D547 | [Read every page of a PDF in Files Quick Look](../decisions/D547-quick-look-pdf-pages.md). Settles PDF scope in Q163. | 2026-12-27 | Owner |
 | D548 | [Remove the unchanged original after a verified move to another disk](../decisions/D548-files-verified-move.md). Resolves Q534. | 2026-12-27 | Owner |
 | D549 | [Keep completed files and show the stopped result in the same transfer](../decisions/D549-files-stopped-folder.md). Resolves Q533. | 2026-12-27 | Owner |
+| D550 | [Keep all Files transfers in one window or its sidebar summary](../decisions/D550-files-transfer-window.md) (T797). | 2026-12-27 | Owner |

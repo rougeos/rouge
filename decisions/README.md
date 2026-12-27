@@ -198,6 +198,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D547](D547-quick-look-pdf-pages.md) | Read every page of a PDF in Files Quick Look | decided | 2026-12-27 |
 | [D548](D548-files-verified-move.md) | Remove the unchanged original after a verified move to another disk | decided | 2026-12-27 |
 | [D549](D549-files-stopped-folder.md) | Keep completed files and show the stopped result in the same transfer | decided | 2026-12-27 |
+| [D550](D550-files-transfer-window.md) | Keep all Files transfers in one window | decided | 2026-12-27 |
 
 ### Apps
 
@@ -294,7 +295,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D515](D515-first-apps-in-parallel.md) | Start five first-party apps in parallel | decided | 2026-12-23 |
 | [D516](D516-private-home-trash.md) | Keep discarded items private from apps with general Home access | decided | 2026-12-23 |
 | [D517](D517-restoring-files-selection.md) | Restore a selection only for the same item at the same location | decided | 2026-12-23 |
-| [D518](D518-files-transfer-speeds.md) | Show transfer speeds in Files | decided | 2026-12-23 |
+| [D518](D518-files-transfer-speeds.md) | Show transfer speeds in Files | refined | 2026-12-23 |
 | [D519](D519-settings-storage.md) | Explain disk usage in Settings | refined | 2026-12-23 |
 | [D520](D520-files-app-removal.md) | Ask what to keep when an app goes to Trash | decided | 2026-12-23 |
 | [D521](D521-file-dialog-portal.md) | The shared desktop portal service handles Open and Save requests | decided | 2026-12-23 |
