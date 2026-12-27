@@ -3924,6 +3924,85 @@ def t_trial_never():
            "pass" if ok else "fail", "\n".join(ev))
 
 
+def credential(name, content):
+    """The arguments that give a machine a system credential."""
+    return ["-smbios", f"type=11,value=io.systemd.credential.binary:{name}={base64.b64encode(content).decode()}"]
+
+
+def stick_guest(tid):
+    """os/tests/stick-guest.py, as the credential that a TEST stick runs."""
+    with open(os.path.join(HERE, "stick-guest.py"), "rb") as f:
+        return credential("rouge.test", f.read().replace(b'ID = "I9"', f'ID = "{tid}"'.encode(), 1))
+
+
+def stick_says(V, tid, m, seconds):
+    """Start the stick M, and note what its script says until it ends and
+    switches the machine off -> what the script said."""
+    v = m.start()
+    v.wait(f"{tid} end", seconds)
+    # The script and the kernel write to the same console: a kernel line can
+    # stand in the middle of one of the script's.
+    text = re.sub(r"\[ *\d+\.\d{6}\] .*\n", "", v.text().replace("\r", ""))
+    for key, good, what in re.findall(rf"{tid} ([a-z][a-z0-9 :']*?) (ok|FAIL): (.*)", text):
+        V.note(tid, key, good == "ok", f"{key}: {what}")
+    end = time.time() + 180
+    while v.alive() and time.time() < end:
+        time.sleep(2)
+    V.note(tid, "switched off", f"{tid} end" in text and not v.alive(),
+           f"the script ended and the stick switched off: {not v.alive()}" if f"{tid} end" in text
+           else f"the script did not end: {text[-2000:]}")
+    return text
+
+
+def t_second():
+    """I16 (task T1759): a stick with a second system in its store, for the
+    computers with an Nvidia card. A.stick_second is the TEST image a's stick
+    with the image two as that system (os/tools/make-stick)."""
+    from integrity import Verdicts
+    V = Verdicts({"I16": ["the second digest", "the smallest disk", "a damaged stick is refused", "the second system is planned", "installed",
+                          "switched off", "starts", "the second system", "secure boot"]})
+    target, small = os.path.join(A.work, "ig-second.raw"), os.path.join(A.work, "ig-small.raw")
+    for path, size in ((target, 62), (small, 60)):
+        with open(path, "wb") as f:
+            f.truncate(size * 10 ** 9 // 4096 * 4096)
+    try:
+        m = Machine("I16", overlay("I16", A.stick_second),
+                    extra_args=["-drive", f"file={target},format=raw,if=none,id=t,discard=unmap",
+                                "-device", "nvme,serial=i16-t,drive=t",
+                                "-drive", f"file={small},format=raw,if=none,id=s",
+                                "-device", "nvme,serial=i16-s,drive=s"] + stick_guest("I16"))
+        try:
+            text = stick_says(V, "I16", m, 3300)
+        finally:
+            m.stop()
+        want = re.search(r"I16 the second digest ok: ([0-9a-f]{128})", text)
+        m = Machine("I16-installed", target)
+        try:
+            v = m.start()
+            v.login(300)
+            got, marker, follows = booted_digest(v), install_marker(v), followed(v)
+            _, line = v.run("cat /proc/cmdline")
+            _, sb = v.run("bootctl status 2>/dev/null | sed -n 's/^ *Secure Boot: //p'")
+            V.note("I16", "starts", "rouge.installer" not in line, f"command line: {line.strip()[-300:]}")
+            V.note("I16", "the second system", bool(want) and got == want.group(1) and marker == "two"
+                   and follows == "ghcr.io/example/second:latest",
+                   f"composefs {got} (on the stick's command line: {want and want.group(1)}); image {marker}; follows {follows}")
+            V.note("I16", "secure boot", sb.strip().startswith("enabled"), f"Secure Boot: {sb.strip()}")
+            v.poweroff()
+        finally:
+            m.stop()
+    except Exception as e:  # noqa: BLE001
+        V.note("I16", "harness", False, f"harness error: {e!r}")
+    record("I16", "The second system of a stick",
+           "A stick with a second system in its store, under Secure Boot, with no network, on a computer with a made-up "
+           "Nvidia card, asking for a disk of 64 GB: one of 62 GB is offered and one of 60 GB is not; with the store's list of images hidden the plan is refused and nothing else is offered in its "
+           "place; then the second system is installed from the store, and its disk starts with Secure Boot on, has the "
+           "composefs digest that the stick's signed command line gives, and follows its own name",
+           "pass" if V.passed("I16") else "fail", "\n".join(V.ev["I16"]))
+    os.unlink(target)
+    os.unlink(small)
+
+
 def t_stick():
     """I9 (task T1561): the installer's stick. A.stick is the TEST image's
     disk with the stick's boot image in place of its own (os/tools/make-stick),
@@ -3971,9 +4050,6 @@ def t_stick():
                     "-device", f"nvme,serial=i9-{n},drive={n}"]
         return out
 
-    def credential(name, content):
-        return ["-smbios", f"type=11,value=io.systemd.credential.binary:{name}={base64.b64encode(content).decode()}"]
-
     digest = None
     try:
         # The md set the stick must leave alone, made by an ordinary start.
@@ -3997,23 +4073,9 @@ def t_stick():
         finally:
             m.stop()
 
-        guest = open(os.path.join(HERE, "stick-guest.py"), "rb").read()
-        m = Machine("I9", overlay("I9", A.stick),
-                    extra_args=drives(("t", "c", *sets)) + credential("rouge.test", guest))
+        m = Machine("I9", overlay("I9", A.stick), extra_args=drives(("t", "c", *sets)) + stick_guest("I9"))
         try:
-            v = m.start()
-            v.wait(r"I9 end", 3300)
-            # The script and the kernel write to the same console: a kernel
-            # line can stand in the middle of one of the script's.
-            text = re.sub(r"\[ *\d+\.\d{6}\] .*\n", "", v.text().replace("\r", ""))
-            for key, good, what in re.findall(r"I9 ([a-z][a-z0-9 :']*?) (ok|FAIL): (.*)", text):
-                V.note("I9", key, good == "ok", f"{key}: {what}")
-            end = time.time() + 180
-            while v.alive() and time.time() < end:
-                time.sleep(2)
-            V.note("I9", "switched off", "I9 end" in text and not v.alive(),
-                   f"the script ended and the stick switched off: {not v.alive()}" if "I9 end" in text
-                   else f"the script did not end: {text[-2000:]}")
+            stick_says(V, "I9", m, 3300)
         finally:
             m.stop()
 
@@ -4089,6 +4151,8 @@ def main():
     ap.add_argument("--install-beside", action="store_true",
                     help="I15: rouge-install into given partitions, 4096-byte sectors (task T1876). Needs the tag follow "
                          "(= two) in the layout")
+    ap.add_argument("--stick-second", default="", metavar="DISK",
+                    help="I16: the stick of --disk's image with a second system in its store (task T1759)")
     ap.add_argument("--stick", default="", metavar="DISK", help="I9: the installer's stick (task T1561): --disk's image with "
                                                               "the stick's boot image; needs --stick-nolist")
     ap.add_argument("--stick-nolist", default="", metavar="DISK", help="I9: the same of an image with an empty may-run list")
@@ -4137,6 +4201,8 @@ def main():
             t_install_cut()
         if A.install_beside:
             t_install_beside()
+        if A.stick_second:
+            t_second()
         if A.stick:
             t_stick()
         if A.cuts:

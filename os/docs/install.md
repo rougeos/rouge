@@ -178,7 +178,7 @@ Started with `rouge.installer=1 systemd.unit=rouge-stick.target noresume systemd
 - udevd and the kernel do not put RAID, LVM or other sets of disks together, so that a stranger's disks are looked at and never started.
 - The screens are not built yet. A line on the first terminal says so.
 - Stopping the service stops an installation between two of its steps: it unmounts, the disk stays unfinished and the run is told as failed. From the last steps on (the disk whole but for its last write) the stop waits.
-- The service `rouge-installer` answers `com.rougeos.Installer` (`/usr/share/rouge/installer/`) on `/run/rouge-installer/installer`, to the screens' user `rouge-setup` alone: `Probe`, `Plan`, `Start`, `Watch`, `Restart`. Nothing that crosses it is a path, an image name, a key or an option. The system it installs is the stick's own, and the name it follows is in `/usr/lib/rouge/installer/follow`.
+- The service `rouge-installer` answers `com.rougeos.Installer` (`/usr/share/rouge/installer/`) on `/run/rouge-installer/installer`, to the screens' user `rouge-setup` alone: `Probe`, `Plan`, `Start`, `Watch`, `Restart`. Nothing that crosses it is a path, an image name, a key or an option. The system it installs is the stick's own, or the one for Nvidia cards that the stick holds beside it (below).
 
 **The mode fails closed.** `rouge-stick-generator` (a few lines of shell, which look at the command line and do nothing else on every other start) first writes a `rouge-stick.target` that only says the stick cannot start and switches the computer off, makes `emergency.target` and `rescue.target` lead to the same, and masks every shell and sign-in. Its Python half (`rouge-stick-mask`) masks the rest and, as its last act, removes that target. If it fails in any way, the closed one stays.
 
@@ -198,6 +198,17 @@ What the image's generators make on a stick (they run at the same time as ours, 
 | `debug`, `run`, `import`, `factory-reset`, `system-update`, `podman`, `ostree` | nothing without an argument, a credential or a file the image does not have |
 
 **The stick itself** is the image's disk with a second signed boot image in place of its own: the same kernel, initramfs and root (one composefs digest), with `rouge.installer=1 systemd.unit=rouge-stick.target noresume systemd.swap=0 rd.md=0 rd.lvm=0` (`os/files/test-install/installer/stick-kargs`) after the image's own options. `SEAL_STICK=1` with `os/tools/seal-image` writes it (`SEAL_OUT/stick.efi`), and `os/tools/make-stick DISK.raw stick.efi` puts it on a disk's ESP. The disk it installs gets the image's ordinary boot image. No released image or downloadable stick is made this way yet.
+
+**One stick for both systems** (T1759). A computer with an Nvidia card gets a system of its own ([spec 28](../../specs/28-hardware-profiles.md)), and one stick holds both:
+
+- `make-stick DISK.raw stick.efi IMAGE` adds that second system to the store of the stick's own, which keeps a file that both have once. It has no start entry on the stick. The stick's boot image is copied last, so a run that ends early leaves no stick.
+- It is sealed first. `SEAL_STICK_NVIDIA=DIGEST:CONFIG` with `seal-image` then puts two digests of it on the stick's signed command line: its composefs digest, and the sha256 of its config, which names every layer by its own.
+- The installer takes the second system by these two alone. Before anything is written it looks at the config and works out the composefs digest from the store. While it copies, it compares the config again and each layer; at the end, the installed disk.
+- The service picks, and the person is not asked: a graphics card of Nvidia numbered from `1E00` up means the second system, anything else the standard one. The build of the driver's files looks at the list in Nvidia's package: the last card of the older drivers and the first of this one must be the two that `os/elements/nvidia/userspace.bst` names, and the rule lies between them. The journal says which card was seen and which system was taken.
+- `/usr/lib/rouge/installer/follow` has a line for each system, `standard NAME` and `nvidia NAME`: the name it takes its updates from. The TEST image's has the first alone, because that image holds both drivers.
+- A stick that should hold the second system (by `follow` or by its signed command line) and does not, or not whole, says that it must be made again. It never installs the standard one in its place. A new disk that is full or fails is told as that, not as a damaged stick.
+
+**The smallest disk** the screens ask for is in `/usr/lib/rouge/installer/smallest-disk`, in bytes, as such a disk is sold. One up to 5 % smaller is taken, since built-in flash is often a little smaller than its name. The engine's own 24 GiB hold whatever the file says, and without the file no disk is offered. The TEST image's file says 24 GiB; the product's will say 64 GB.
 
 **The screens without a stick.** `python3 os/tests/installer-standin.py /tmp/installer.sock` answers the same interface on that socket, on Linux or macOS, without root, with made-up disks and touching none. A second word says how the run ends (`installed`, `failed_early`, `failed_late`, `room_short`, `discard_stuck`, `disk_changed`, `stopped`); `--help` says more. A run takes 20 s (`--seconds`).
 
@@ -454,6 +465,14 @@ Updates test I15 (`os/tests/updates.py --install-beside`, workflow `updates`, pa
 - The state between the two last writes, made by hand (the old label beside an `@os`), with another subvolume mounted by itself, is refused as an installed system, with nothing written.
 - That same disk then starts alone, with Secure Boot on: none of the other partitions is mounted or swapped to. It updates and goes back, and the rest of the disk is still as before.
 - A whole blank disk with 4096-byte sectors gets its table and both file systems. It is not started.
+
+Updates test I16 (`os/tests/updates.py --stick-second`, workflow `updates`, part IG; task T1759) starts a stick with a second system in its store, under Secure Boot and with no network. The image `two` plays the system for Nvidia cards. The test's script lays a made-up card, a `follow` with two lines and the size of 64 GB over the real files before the service starts.
+
+- A disk of 62 GB is offered, and one of 60 GB is refused as too small.
+- With the store's list of images hidden, the plan is refused.
+- The second system is installed. Its disk starts alone with Secure Boot on, has the composefs digest that the stick's command line gives, and follows the second name.
+
+Not shown: a real Nvidia card, and the product's two images on one stick.
 
 Not shown: a cut on a real disk with a write cache; the discard on real hardware; a real TPM that another system set up; a real disk that had Windows or BitLocker.
 

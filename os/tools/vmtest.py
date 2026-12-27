@@ -121,6 +121,10 @@ class VM:
         if self.tpm_dir:
             os.makedirs(self.tpm_dir, exist_ok=True)
             tsock = os.path.join(self.tpm_dir, "sock")
+            # A swtpm that was killed (power_cut) leaves its socket's file,
+            # which would be taken for the new one's before that listens.
+            if os.path.exists(tsock):
+                os.unlink(tsock)
             self.swtpm = subprocess.Popen(
                 ["swtpm", "socket", "--tpm2", "--tpmstate", f"dir={self.tpm_dir}",
                  "--ctrl", f"type=unixio,path={tsock}", "--flags", "startup-clear"])

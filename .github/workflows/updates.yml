@@ -18,7 +18,8 @@
 #      other systems, no working security chip, and an offline install started
 #      with Secure Boot on;
 #   IG rouge-install into given partitions of a disk with 4096-byte sectors
-#      that holds another system, with power cuts on the way (task T1876);
+#      that holds another system, with power cuts on the way (task T1876),
+#      and a stick's second system installed from its store (I16, T1759);
 #   P  power cuts on bootc's writes to the EFI partition: 3 seconds after
 #      `bootc rollback`, 3 inside the finalize of an update restart, 2 after
 #      `bootc switch` and the update after them (task T270);
@@ -105,8 +106,8 @@ jobs:
   updates:
     name: updates ${{ matrix.part }} (x86_64)
     runs-on: ubuntu-24.04
-    # Longest part measured: 34 min (I). Three times that, rounded.
-    timeout-minutes: 100
+    # Longest part measured: 38 min (IG). Three times that, rounded.
+    timeout-minutes: 115
     strategy:
       fail-fast: false
       matrix:
@@ -295,16 +296,22 @@ jobs:
         # (part B then gives three copies made-up versions for B7, below).
         seal() {  # SOURCE TARGET KEYS NAME [VERSION]
           t0=$(date +%s)
-          # Part IS also makes each image's stick boot image (SEAL_STICK).
-          local stick=; [ "$PART" != IS ] || stick=1
+          # Part IS also makes each image's stick boot image (SEAL_STICK), and
+          # IG that of A, which names the system sealed before it (I16).
+          local stick=; [ "$PART" != IS ] || stick=1; [ "$PART-$4" != IG-a ] || stick=1
           # SEAL_STEPS: the versions made up here are older than every real
           # one, so no list of the tree's may go into these images.
-          sudo SEAL_STEPS=/dev/null SEAL_STICK="$stick" SEAL_VERSION="${5:-}" SEAL_OUT=out/seal-$4 os/tools/seal-image /var/tmp/seal-tools "$1" "$2" "$3" > out/seal-$4.log 2>&1 \
+          sudo SEAL_STEPS=/dev/null SEAL_STICK="$stick" SEAL_STICK_NVIDIA="$second" SEAL_VERSION="${5:-}" SEAL_OUT=out/seal-$4 os/tools/seal-image /var/tmp/seal-tools "$1" "$2" "$3" > out/seal-$4.log 2>&1 \
             || { tail -40 out/seal-$4.log; exit 1; }
           echo "seal_seconds_$4=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
         }
         k="$RUNNER_TEMP/keys"
         versioned=; [[ "$PART" = MS || "$PART" = R ]] && versioned=1
+        second=
+        if [ "$PART" = IG ]; then
+          seal localhost/rouge-test:unsigned-two localhost/rouge-test:two "$k" two
+          second=$(sudo sed -n 's/^composefs_digest=//p' out/seal-two/seal-summary.txt):$(sudo sed -n 's/^config=sha256://p' out/seal-two/image.txt)
+        fi
         if [ "$PART" != E ]; then
           seal localhost/rouge-test:unsigned-a localhost/rouge-test:a "$k" a "${versioned:+1.20000101.1}"
         fi
@@ -332,10 +339,8 @@ jobs:
           # B (task T265): ours and two are the two later versions.
           seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours
           seal localhost/rouge-test:unsigned-two localhost/rouge-test:two "$k" two
-        elif [ "$PART" = IC ]; then
+        elif [ "$PART" = IC ] || [ "$PART" = IG ]; then
           :
-        elif [ "$PART" = IG ]; then
-          seal localhost/rouge-test:unsigned-two localhost/rouge-test:two "$k" two
         elif [ "$PART" = IS ]; then
           seal localhost/rouge-test:unsigned-nolist localhost/rouge-test:nolist "$k" nolist
         elif [ "$PART" = E ]; then
@@ -368,6 +373,11 @@ jobs:
           sudo os/tools/make-stick out/stick.raw out/seal-a/stick.efi
           sudo rm -f out/seal-a/stick.efi out/seal-nolist/stick.efi
           sudo chown "$(id -u)" out/stick.raw out/nolist.raw
+        elif [ "$PART" = IG ]; then
+          sudo cp --sparse=always out/a.raw out/stick.raw
+          sudo os/tools/make-stick out/stick.raw out/seal-a/stick.efi localhost/rouge-test:two | tee -a out/timing.txt
+          sudo rm -f out/seal-a/stick.efi
+          sudo chown "$(id -u)" out/stick.raw
         fi
         # skopeo compresses the layers with gzip on the way into the layout
         # (the published images are zstd: kernel-zstd below).
@@ -507,7 +517,7 @@ jobs:
         elif [ "$PART" = IC ]; then
           args=(--install-cuts)
         elif [ "$PART" = IG ]; then
-          args=(--install-beside)
+          args=(--install-beside --stick-second out/stick.raw)
         elif [ "$PART" = IS ]; then
           args=(--stick out/stick.raw --stick-nolist out/nolist.raw)
         elif [ "$PART" = P ]; then
@@ -585,14 +595,14 @@ jobs:
           p=$(sed -n 's/^part=//p' parts/part.txt)
           [ -n "$p" ] && mkdir -p "out/parts/$p" && cp -r parts/. "out/parts/$p/"
         fi
-        want="S-ABCA S-ABCA-same-manifest S-ABA R1 R2 R3 R4 I1 I2 I3 I4 I5 I6 I7 I8 I9 I15 P-b P-c P-a P-d B1 B2 B3 B4 B5 B6 B7 ST1 ST2 ST3 E-bundle C-cuts G1 G2 G3 G4 G5 G6 G7 TS1 TS2 TS3 TS4 K1 K2 K3 K4 K5"
+        want="S-ABCA S-ABCA-same-manifest S-ABA R1 R2 R3 R4 I1 I2 I3 I4 I5 I6 I7 I8 I9 I15 I16 P-b P-c P-a P-d B1 B2 B3 B4 B5 B6 B7 ST1 ST2 ST3 E-bundle C-cuts G1 G2 G3 G4 G5 G6 G7 TS1 TS2 TS3 TS4 K1 K2 K3 K4 K5"
         [ "$MEASURE" = true ] && want="M-ours M-kernel $want"
         [ "$FAIL" = true ] && want="F-hang F-noroot $want"
         # Parts named by hand: only their tests are wanted.
         if [ -n "$PARTS" ]; then
           picked=
           for t in $want; do
-            case "$t" in F-hang) p=F;; F-noroot) p=FN;; M-*|S-*) p=MS;; R*) p=R;; ST*) p=ST;; I[4-8]) p=IC;; I9) p=IS;; I15) p=IG;; I*) p=I;; P-*) p=P;; B*) p=B;; C-*|E-*) p=E;; G3) p=GN;; G2) p=GP;; G1|TS*) p=G;; G4|G5|G6|G7) p=GF;; K*) p=K;; *) p=;; esac
+            case "$t" in F-hang) p=F;; F-noroot) p=FN;; M-*|S-*) p=MS;; R*) p=R;; ST*) p=ST;; I[4-8]) p=IC;; I9) p=IS;; I1[56]) p=IG;; I*) p=I;; P-*) p=P;; B*) p=B;; C-*|E-*) p=E;; G3) p=GN;; G2) p=GP;; G1|TS*) p=G;; G4|G5|G6|G7) p=GF;; K*) p=K;; *) p=;; esac
             echo "$PARTS" | jq -e --arg p "$p" 'index($p) != null' >/dev/null && picked="$picked $t"
           done
           want=$picked

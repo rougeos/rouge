@@ -8,6 +8,10 @@ switches the machine off. Disks are told by their serials: i9-t (to install
 onto with the service; large enough to get swap), i9-c (with the command), and, made before by an
 ordinary start: i9-m1 and i9-m2 (one md set), i9-l1 (an LVM group on it
 alone), i9-l2 and i9-l3 (one group over both), i9-b1 and i9-b2 (one btrfs).
+
+As I16 (task T1759; the harness writes that number in place of I9 below) it
+runs on a stick with a second system in its store, and has it installed onto
+the disk i16-t, of 62 GB; i16-s has 60 GB, less than what the stick asks for.
 """
 import hashlib
 import json
@@ -17,6 +21,7 @@ import re
 import subprocess
 import time
 
+ID = "I9"
 SOCKET = "/run/rouge-installer/installer"
 NAME = "com.rougeos.Installer"
 MAY_RUN = "/usr/lib/rouge/installer/may-run"
@@ -25,7 +30,7 @@ ENDS = 16 << 20
 
 
 def say(key, good, what):
-    print(f"I9 {key} {'ok' if good else 'FAIL'}: {what}", flush=True)
+    print(f"{ID} {key} {'ok' if good else 'FAIL'}: {what}", flush=True)
 
 
 def sh(*cmd, timeout=120):
@@ -319,9 +324,63 @@ def main():
         f"{[(k[:120], one.get(k), other.get(k)) for k in (differ + odd)[:8]]} {'' if rc == 0 else text}")
 
 
+def second():
+    """The system for Nvidia cards, on a computer that has such a card. The
+    card is made up, and so are the image's words that there is such a system
+    and that a disk of 64 GB is needed: they lie over the real files before the
+    service first starts."""
+    follow = "ghcr.io/example/second:latest"
+    made = {"/run/i16/follow": f"standard ghcr.io/example/first:latest\nnvidia {follow}\n",
+            "/run/i16/smallest-disk": "64000000000\n",
+            "/run/i16/pci/0000:01:00.0/class": "0x030000\n", "/run/i16/pci/0000:01:00.0/vendor": "0x10de\n",
+            "/run/i16/pci/0000:01:00.0/device": "0x2684\n"}
+    for path, text in made.items():
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(text)
+    over = [sh("mount", "--bind", a, b).returncode
+            for a, b in (("/run/i16/follow", "/usr/lib/rouge/installer/follow"), ("/run/i16/pci", "/sys/bus/pci/devices"),
+                         ("/run/i16/smallest-disk", "/usr/lib/rouge/installer/smallest-disk"))]
+    with open("/proc/cmdline") as f:
+        digests = re.findall(r"rouge\.installer\.nvidia=([0-9a-f]{128}):[0-9a-f]{64}(?:\s|$)", f.read())
+    say("the second digest", len(digests) == 1 and not any(over), " ".join(digests))
+    got, why = call("Probe")
+    found = {d["serial"]: d for d in (got or {}).get("disks", [])}
+    disk, small = found.get("i16-t", {}).get("id"), (found.get("i16-s", {}).get("note") or {})
+    say("the smallest disk", found.get("i16-t", {}).get("verdict") == "erase"
+        and small.get("code") == "too_small" and small["names"].get("needed_bytes") == "64000000000",
+        f"{why or ''} 62 GB: {found.get('i16-t', {}).get('verdict')}; 60 GB: {small}")
+
+    # The store's list of images hidden: a stick that lost its second system.
+    streams = "/sysroot/composefs/streams"
+    hidden = sh("mount", "-t", "tmpfs", "none", streams).returncode == 0
+    _, why = call("Plan", disk=disk)
+    log = sh("journalctl", "-b", "-u", "rouge-installer", "-o", "cat", "--no-pager").stdout
+    say("a damaged stick is refused", hidden and "CannotCheck" in str(why) and "the system nvidia in the store" in log,
+        f"Plan: {why}; {log.strip()[-500:]!r}")
+    sh("umount", streams)
+
+    began = time.monotonic()
+    got, why = call("Plan", disk=disk)
+    p = (got or {}).get("plan", {})
+    say("the second system is planned", p.get("follows") == follow,
+        f"in {time.monotonic() - began:.0f} s: {why or p.get('follows')}")
+    _, why = call("Start", plan=p.get("plan", ""))
+    began, step, took = time.monotonic(), None, []
+    while (s := state())["state"] == "running" and time.monotonic() - began < 2400:
+        if s.get("step") != step:
+            step = s.get("step")
+            took.append(f"{step} at {time.monotonic() - began:.0f} s")
+        time.sleep(1)
+    log = sh("journalctl", "-b", "-u", "rouge-installer", "-o", "cat", "--no-pager").stdout
+    say("installed", why is None and s["state"] == "installed",
+        f"{why or ''} {s['state']} {s.get('note')} after {time.monotonic() - began:.0f} s ({', '.join(took)})"
+        + ("" if s["state"] == "installed" else f": {log.strip()[-1500:]!r}"))
+
+
 try:
-    main()
+    {"I9": main, "I16": second}[ID]()
 except Exception as e:  # noqa: BLE001 (the host must hear of it)
     say("the script", False, repr(e))
-print("I9 end", flush=True)
+print(f"{ID} end", flush=True)
 subprocess.run(["systemctl", "poweroff"])

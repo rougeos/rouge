@@ -37,6 +37,7 @@ import time
 
 ENGINE = "/usr/bin/rouge-install"
 FOLLOW_FILE = "/usr/lib/rouge/installer/follow"
+SMALLEST_FILE = "/usr/lib/rouge/installer/smallest-disk"
 STATE_FILE = "/run/rouge-installer/state.json"
 EFI_DIR = "/sys/firmware/efi"
 SCREENS_USER = "rouge-setup"
@@ -104,16 +105,33 @@ def facts(t):
                                  default=lambda v: sorted(v)))
 
 
-def options(diskseq, follow, swap=0):
-    return {"follow": follow, "from": None, "self": True, "keys": [], "proxy": None, "swap": swap,
-            "without_chip": False, "disk": f"/dev/disk/by-diskseq/{diskseq}"}
+def options(diskseq, follow, swap=0, stored=None):
+    return {"follow": follow, "from": None, "self": not stored, "stored": stored, "keys": [], "proxy": None,
+            "swap": swap, "without_chip": False, "disk": f"/dev/disk/by-diskseq/{diskseq}"}
 
 
-def followed_name():
-    """The name the installed system takes its updates from: one file the
-    image's build writes."""
+def system_for_here():
+    """(what this computer's system is called in the stick's store, or None for
+    the one the stick runs; the name it takes its updates from). One file, which
+    the image's build writes, has a line for each system: "standard NAME", and
+    "nvidia NAME" where there is one of its own for Nvidia's cards. A stick that
+    should hold that one and does not is refused, here or later, never passed
+    over: by that line, or by the stick's signed command line."""
     with open(FOLLOW_FILE) as f:
-        return ri.check_ref(f.read().strip())
+        names = dict(line.split() for line in f)
+    card = ri.nvidia_card()
+    stored = "nvidia" if card and ("nvidia" in names or ri.stored_words("nvidia")) else None
+    ri.journal(f"a graphics card of Nvidia's driver: {card or 'none'}; the system to install: {stored or 'standard'}")
+    if stored and stored not in names:
+        raise ri.Refuse(ri.STICK_DAMAGED, detail=f"the command line gives a system {stored}, and {FOLLOW_FILE} no name for it")
+    return stored, ri.check_ref(names[stored or "standard"])
+
+
+def smallest_disk():
+    """The smallest disk the screens ask for, in bytes, as it is sold: a file
+    that the image's build writes. Without it no disk is offered."""
+    with open(SMALLEST_FILE) as f:
+        return int(f.read())
 
 
 def system_version():
@@ -220,7 +238,7 @@ def look(path, running):
     t = ri.describe(path)
     if t.get("diskseq") is None or not t.get("size"):
         return None, None
-    v, holds, why = ri.verdict(t, running)
+    v, holds, why = ri.verdict(t, running, sold=smallest_disk())
     if holds:
         ri.journal(f"{path}: {v}: {ri.holds_sentence(holds)}")
     return t, {"id": t["diskseq"], "model": cut(t.get("model")), "serial": cut(t.get("serial")),
@@ -373,11 +391,11 @@ class Service:
             if d["verdict"] == "not_offered":
                 raise Error("DiskRefused", note=d["note"])
             try:
-                follows = followed_name()
-                image = ri.check_image(options(disk, follows), os.uname().machine)
-            except (OSError, ri.Refuse) as e:
+                stored, follows = system_for_here()
+                image = ri.check_image(options(disk, follows, stored=stored), os.uname().machine)
+            except (OSError, ValueError, KeyError, ri.Refuse) as e:
                 ri.journal(getattr(e, "detail", None) or f"{e!r}")
-                raise Error("CannotCheck", note=note("source", "The system on this stick cannot be read."))
+                raise Error("CannotCheck", note=note("source", "The system on this stick cannot be read; make the stick again."))
             sent = {"plan": secrets.token_hex(16), "disk": d, "swap_bytes": ri.swap_for(machine["memory_bytes"], t["size"]),
                     "system_version": system_version(),
                     "follows": follows, "note": d["note"]}
