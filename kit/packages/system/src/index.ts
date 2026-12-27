@@ -3,6 +3,7 @@
 // to the system's own services (T817).
 export { appFolders } from "./appFolders.ts";
 export type { AppFolders } from "./appFolders.ts";
+export { appHelper } from "./appHelper.ts";
 export { forceQuit } from "./forceQuit.ts";
 export { appearance, apps, brightness, computer, folders, mediaPositionAt, notices, player, power, sound, storage } from "./sources.ts";
 export type {

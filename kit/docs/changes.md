@@ -29,6 +29,10 @@ Each entry says what changed, and one of:
 
 ## 2026-12-27
 
+- **New: an app may carry one compiled program of its own** (T2067; [app-helper.md](app-helper.md)). It declares
+  `kit.helper`, finds the program with `appHelper()` of `@rouge-kit/system`, and starts it by the rule on that page.
+  `kit-react package` takes it with `--helper` and `--helper-licenses`, and refuses any other. The launcher
+  passes the path, so an installed app needs the framework of this change or a later one.
 - **Act, if the log says so: an inline `style` key that nobody knows** (`top`, `left`, `inset`) was
   and is ignored. In development the log now names it, once for each kind of element, with the
   element's `testID` when it has one. An element placed out of flow takes `abs`, not `top`.
