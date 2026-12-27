@@ -33,8 +33,8 @@
 //! position changes by itself.
 //!
 //! **How the person goes there:** Super and Control with the left or the right arrow, on the pointer's
-//! screen, one desktop a press; and through the shell, which is told of the main screen's row (feed.rs).
-//! Neither while the screen is locked.
+//! screen, one desktop a press; with three or four fingers on a touchpad (swipe.rs); and through the
+//! shell, which is told of the main screen's row (feed.rs). None of them while the screen is locked.
 
 use std::{
     collections::VecDeque,
@@ -177,7 +177,8 @@ impl Comp {
     /// The next desktop of a screen's row is shown, or the one before. Past the last there is an empty
     /// one, unless that one is empty itself.
     pub fn step_desktop(&mut self, screen: ScreenId, way: Way) {
-        if self.lock.is_shut() || !self.buttons_down.is_empty() {
+        // (Nor while fingers have the row.)
+        if self.lock.is_shut() || !self.buttons_down.is_empty() || self.swipe.as_ref().is_some_and(|s| s.screen == screen) {
             return;
         }
         let row = &self.screens[screen].row;
@@ -185,14 +186,34 @@ impl Comp {
             Way::Left => row.at.checked_sub(1).map(|n| row.desktops[n]),
             Way::Right => row.desktops.get(row.at + 1).copied(),
         };
-        let from = row.in_sight();
-        let to = match (to, way) {
-            (Some(to), _) => to,
-            (None, Way::Right) if self.windows_in_sight().any(|w| self.desktop_of(w) == from) => self.screens[screen].row.add(),
-            _ => return,
+        let to = match way {
+            Way::Right if to.is_none() => self.empty_past(screen),
+            _ => to,
         };
+        let Some(to) = to else { return };
         if let Err(why) = self.go_to_desktop(to, Going::Seen) {
             tracing::debug!("desktop {} is not shown: {why}", to.0);
+        }
+    }
+
+    /// An empty desktop past the last one, which is in sight; none if that one is empty itself.
+    pub fn empty_past(&mut self, screen: ScreenId) -> Option<DesktopId> {
+        let last = self.screens[screen].row.in_sight();
+        if !self.windows_in_sight().any(|w| self.desktop_of(w) == last) {
+            return None;
+        }
+        let new = self.screens[screen].row.add();
+        self.feed_area();
+        Some(new)
+    }
+
+    /// The row begins to move. What lies beside the desktop goes back as at a press on it, and the
+    /// keyboard with it. No menu stays on any screen: one left open would keep the keyboard.
+    pub fn row_begins(&mut self) {
+        self.edge_back(crate::edge::Why::Desktop);
+        self.glide_end();
+        for s in self.screens.ids() {
+            self.end_under_way(s, "another desktop is shown", InputTime::now());
         }
     }
 
@@ -258,13 +279,7 @@ impl Comp {
             return Err("a button is held");
         }
         let was = self.screens[screen].row.place();
-        // What lies beside the desktop goes back as at a press on it, and the keyboard with it.
-        self.edge_back(crate::edge::Why::Desktop);
-        self.glide_end();
-        // Menus on every screen: one left open would keep the keyboard.
-        for s in self.screens.ids() {
-            self.end_under_way(s, "another desktop is shown", InputTime::now());
-        }
+        self.row_begins();
         let leaving: Vec<Window> = self.windows_in_sight().filter(|w| self.desktop_of(w) == from).cloned().collect();
         let coming: Vec<Window> = self.space.of(Some(to)).cloned().collect();
         self.screens[screen].row.at = position;

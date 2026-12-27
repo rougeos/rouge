@@ -397,6 +397,8 @@ pub struct Comp {
     /// `set_grips` `"show"`); the tints are each screen's (screens.rs).
     pub grips_show: bool,
     pub scroll_speed: crate::scroll::Speed,
+    /// The fingers on a row of desktops.
+    pub swipe: Option<crate::swipe::Swipe>,
     /// What the protocol's steps left out of the last scroll sent (scroll.rs).
     pub scroll_rest: crate::scroll::Rest,
     /// The glide after a flick for apps of other toolkits, and whose it is
@@ -645,6 +647,7 @@ impl Comp {
             align: crate::align::Align::DEFAULT,
             grips_show: false,
             scroll_speed: Default::default(),
+            swipe: None,
             scroll_rest: Default::default(),
             glides: Default::default(),
             glide_of: Default::default(),

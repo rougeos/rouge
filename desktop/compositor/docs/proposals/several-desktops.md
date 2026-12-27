@@ -145,7 +145,11 @@ began it resists, as it does past either end.
 - On the prototype, 900 points of two-finger scrolling were one desktop. The Mac lengthens a fast stroke,
   so this does not say how many millimeters that is on our touchpads.
 - 60 mm for one desktop, whatever the screen's size, is therefore still a starting value (E), to be tried
-  by hand. In what unit the stock library gives a swipe's travel has to be measured first.
+  by hand.
+- The stock library gives a swipe's travel twice: with the pointer's acceleration, and without it, as a
+  mouse of 1000 dots an inch would (D, its header `libinput.h`). The second is what we take: 39.4 units
+  are a millimeter, on every touchpad.
+- The first 2 mm say whether it goes sideways. The row begins to move after them, so it does not jump.
 
 **At the lift,** what the speed would add in the next 0.25 s is added to the way the fingers have gone.
 More than half a desktop goes to the next one; less comes back.
@@ -158,7 +162,8 @@ More than half a desktop goes to the next one; less comes back.
 - A swipe that the library cancels goes back to where it began.
 
 The scroll area that moves by pages (T1605, `kit/docs/proposals/paged-scrolling.md`) has the same rule.
-Its numbers and these are kept in one place, `kit/design/theme.css`.
+The speed's 0.25 s and the spring's 0.3 s are the same there, so they are kept in `kit/design/theme.css`
+(`--stroke-ahead`, `--motion-follow`), and a test holds the compositor's copies equal to them.
 
 **The keyboard and the pointer.**
 
@@ -223,10 +228,10 @@ nobody sees takes a click.
 - It is not told why, nor that there are desktops.
 - It does not keep the screen on: that counts only what is in sight.
 
-**Before it is seen again.** Three fingers that rest a moment are reported before they move
-(D, [13]); a quick swipe is reported only once it moves. At the first of the two, the neighbors'
-windows are told that they are in sight again, and their pictures are made. Until an app answers,
-its last picture is shown. So an app that hangs delays nothing.
+**Before it is seen again.** A window's app is told that it is in sight as its desktop is chosen: at the
+key, or as the fingers lift. While they are down, a desktop that comes shows its windows' last pictures,
+and those of an app that goes on drawing. So an app that hangs delays nothing. Telling the neighbors'
+apps as three fingers land, before they move (D, [13]), is possible later, if a stopped video shows.
 
 **Drawing.** A desktop that moves is drawn once into a picture of its own, wallpaper included, and
 the pass draws two such pictures side by side. We already have such a picture, for the way that
@@ -309,7 +314,7 @@ T985 already keeps the room for this. With a row for each screen:
 | 6 | Full screen as a desktop. | question 3 |
 | 7 | Swipes from our own reading of the pad: earlier, and with our own thresholds. | D222, stage 6 |
 
-**Steps 1 to 3 in pieces,** each landing by itself. Pieces 1 to 8 are built. From piece 6 on a person can reach
+**Steps 1 to 3 in pieces,** each landing by itself. Pieces 1 to 9 are built. From piece 6 on a person can reach
 a second desktop; before it nothing could be seen.
 The lines are estimates, without the checks.
 

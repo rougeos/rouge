@@ -79,6 +79,7 @@ mod scanout;
 mod scanout_check;
 mod shell;
 mod state;
+mod swipe;
 mod toolkit;
 mod touchpad;
 mod udev;
