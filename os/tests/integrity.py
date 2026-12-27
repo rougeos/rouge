@@ -1648,12 +1648,12 @@ def t_networkd_trial():
 
 # The part of the script, how many rounds, and what it is.
 NETWORKD_TRIAL = {
-    "NT1": ("slow", 1, "networkd: an address on a switch whose port opens late"),
+    "NT1": ("slow", 20, "networkd: an address on a switch whose port opens late"),
     "NT2": ("again", 1, "networkd: a settings file written anew under traffic"),
     "NT3": ("rank", 1, "networkd: which of two links comes first"),
     "NT4": ("moves", 1, "networkd: from one base station to another"),
-    "NT5": ("others", 1, "networkd: routes of other programs, over restarts"),
-    "NT6": ("helper", 1, "The Wi-Fi helper under a user of its own"),
+    "NT5": ("others", 10, "networkd: routes of other programs, over restarts"),
+    "NT6": ("helper", 10, "The Wi-Fi helper under a user of its own"),
 }
 
 

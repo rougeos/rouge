@@ -216,7 +216,9 @@ GROUPS = {
         "NW0",
     ],
     # The trial of T1901: by its names only, in a branch that never lands.
-    "networkd-trial": ["NT1", "NT2", "NT3", "NT4", "NT5", "NT6"],
+    "networkd-trial": ["NT1", "NT5"],
+    "networkd-trial-traffic": ["NT2", "NT3", "NT4"],
+    "networkd-trial-helper": ["NT6"],
     "network-calls": [
         # The network service: its file, each end of a join, who may call, and
         # passwords (records NW4 to NW7): one start.

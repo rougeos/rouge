@@ -225,7 +225,10 @@ def network(n, late=False):
     the cable is in."""
     os.makedirs(RUN, exist_ok=True)
     sh("ip", "netns", "add", f"trial{n}")
-    inside(n, "sh", "-ec", "for i in all default; do echo 0 > /proc/sys/net/ipv6/conf/$i/accept_dad; echo 0 > /proc/sys/net/ipv6/conf/$i/accept_ra; done")
+    inside(n, "sh", "-ec", "for i in all default; do echo 0 > /proc/sys/net/ipv6/conf/$i/accept_dad; echo 0 > /proc/sys/net/ipv6/conf/$i/accept_ra; done; "
+           # It is a router, and says so when it is asked for its hardware
+           # address: networkd gives up a router that says it is none.
+           "echo 1 > /proc/sys/net/ipv6/conf/all/forwarding")
     inside(n, "ip", "link", "set", "lo", "up")
     inside(n, "ip", "link", "add", "br0", "address", f"02:78:00:00:00:0{n}", "type", "bridge",
            *(["stp_state", "1", "forward_delay", "1500"] if late else ["stp_state", "0"]))
@@ -282,6 +285,13 @@ def reload():
     """Has the files read again; how long the answer took."""
     t = now()
     sh("busctl", "call", *NETWORKD, "Reload")
+    return now() - t
+
+
+def afresh(card):
+    """The other command: everything of this link goes, and it begins again."""
+    t = now()
+    sh("busctl", "call", *NETWORKD, "ReconfigureLink", "i", str(socket.if_nametoindex(card)))
     return now() - t
 
 
@@ -723,9 +733,12 @@ class Helper:
 
 # --- 4. from one base station to another ------------------------------------------
 
-def move(name, helper, record, probes, card, nets, to, address, again, loud, limit, raw):
+def move(name, helper, record, probes, card, nets, to, address, again, loud, limit, raw, clean=False):
+    """`clean`: once the address turns out to be of another range than before,
+    the link begins afresh."""
     helper.look()
     time.sleep(1)
+    before = set(re.findall(r"inet (10\.78\.\d+)\.", sh("ip", "-o", "address", "show", "dev", card)))
     t = now()
     helper.call(helper.path, HELPER_CARD, "Roam", "s", address)
     moved = until("", lambda: helper.is_joined(t), 15, 0.005)
@@ -734,6 +747,11 @@ def move(name, helper, record, probes, card, nets, to, address, again, loud, lim
         addition(card)
         took = reload()
         written.append((now(), f"written anew and read again ({took:.3f} s)"))
+        other = lambda: [x for _, x in record.since(t, None, f" {card} ", "inet 10.78.") if not x.startswith("Deleted")
+                         and re.search(r"inet (10\.78\.\d+)\.", x)[1] not in before]
+        if clean and until("", other, 5, 0.005):
+            took = afresh(card)
+            written.append((now(), f"another range: begun afresh ({took:.3f} s)"))
     time.sleep(8.3)
     end = t + 8
     facts, ok = {"moved_after": moved and moved - t}, bool(moved)
@@ -749,6 +767,8 @@ def move(name, helper, record, probes, card, nets, to, address, again, loud, lim
         facts |= {f"right_after_ipv{f}": steady and steady - t, f"lost_ipv{f}": probes.lost(f, t - 0.1, end)[0], f"gap_ipv{f}": probes.lost(f, t - 0.1, end)[1]}
         ok = ok and bool(right) and steady is not None and facts[f"right_after_ipv{f}"] <= limit
     facts["addresses_gone"] = len([1 for _, x in record.since(t, end, "Deleted") if re.search(r"inet6? (10\.78|fd78)", x)])
+    held = sh("ip", "-o", "address", "show", "dev", card)
+    facts["old_range_left"] = len([1 for n in nets if n != to for w in (f"inet 10.78.{n}.", f"inet6 fd78::{n}:", f"inet6 fd78:0:0:{n}:") if w in held])
     round_done(name, facts, ok if again else True)
     if raw or (again and not ok):
         show(name, t, [(t, "told to move")], written, helper.since(t, end), record.since(t, end), *(told(n, t, end) for n in nets),
@@ -775,9 +795,9 @@ def part_moves(rounds):
     on = 0 if helper_bss(helper).lower() == same[0].lower() else 1
     raws = {}
 
-    def go(name, to, address, again, limit):
+    def go(name, to, address, again, limit, clean=False):
         raws[name] = raws.get(name, 0) + 1
-        move(name, helper, record, probes, card, (1, 2), to, address, again, rounds == 1, limit, raws[name] <= 2)
+        move(name, helper, record, probes, card, (1, 2), to, address, again, rounds == 1, limit, raws[name] <= 2, clean)
     for again, times in ((True, rounds), (False, 1)):
         for _ in range(times):
             on = 1 - on
@@ -795,15 +815,16 @@ def part_moves(rounds):
     show("joined the other", t, helper.since(t), record.since(t), told(1, t, now()), told(2, t, now()), journal(t, now()) if rounds == 1 else [])
     on = 0 if helper_bss(helper).lower() == two[0].lower() else 1
     few = max(2, rounds // 4)
-    for name, nak, again, times in (("two address ranges, written anew", True, True, max(2, rounds)),
-                                    ("two address ranges, no refusal, written anew", False, True, few),
-                                    ("two address ranges, left alone", True, False, 2)):
+    for name, nak, again, times, clean in (("two address ranges, written anew", True, True, few, False),
+                                           ("two address ranges, written anew, then afresh", True, True, max(2, rounds), True),
+                                           ("two address ranges, no refusal, written anew, then afresh", False, True, few, True),
+                                           ("two address ranges, left alone", True, False, 2, False)):
         for n in (1, 2):
             tell(n, nak=nak)
         for _ in range(times):
             on = 1 - on
-            go(name, on + 1, two[on], again, 5)
-            if not again:
+            go(name, on + 1, two[on], again, 5, clean)
+            if not again or not clean:
                 # Back in order for the next one.
                 sh("networkctl", "reconfigure", card)
                 time.sleep(5)
@@ -869,12 +890,21 @@ def part_others(rounds):
         round_done(name, facts, ok if "default settings" not in name else True)
         if len(RESULT["rounds"][name]) == 1 or not ok:
             show(name, t, [(t, name)], [e for e in record.since(t, end) if "172." not in e[1] and "fd55:" not in e[1]][:60], told(1, t, end),
-                 probes.lines(4, t - 0.1, end), probes.lines(6, t - 0.1, end), journal(t, end)[:40])
+                 probes.lines(4, t - 0.1, end), probes.lines(6, t - 0.1, end), journal(t, end)[:40],
+                 journal(t, end, "systemd-networkd-persistent-storage"))
             print(f"missing: {missing[:12]}\nnew: {new[:12]}")
     for _ in range(rounds):
         one("restart", lambda: sh("systemctl", "restart", "systemd-networkd.service"))
     for _ in range(max(1, rounds // 5)):
         one("killed", lambda: sh("systemctl", "kill", "-s", "KILL", "systemd-networkd.service"))
+        sh("systemctl", "reset-failed", check=False)
+    # Its companion's stop command asks networkd, which cannot start before
+    # that command has ended.
+    write("/run/systemd/system/systemd-networkd-persistent-storage.service.d/50-trial.conf", "[Service]\nExecStop=\n")
+    sh("systemctl", "daemon-reload")
+    for _ in range(max(1, rounds // 2)):
+        sh("ip", "route", "replace", "203.0.113.7/32", "via", "10.78.1.1", "dev", "cable1", "proto", "static")
+        one("killed, its companion without a stop command", lambda: sh("systemctl", "kill", "-s", "KILL", "systemd-networkd.service"))
         sh("systemctl", "reset-failed", check=False)
     os.unlink("/run/systemd/networkd.conf.d/50-trial.conf")
     one("restart with networkd's default settings", lambda: sh("systemctl", "restart", "systemd-networkd.service"))
