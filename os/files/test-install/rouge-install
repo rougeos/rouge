@@ -1411,6 +1411,12 @@ def describe(path):
     return t
 
 
+def no_auto(attrs):
+    """Whether a partition's attributes, as sfdisk writes them (such as
+    "RequiredPartition GUID:60,63"), hold bit 63: systemd passes over it."""
+    return any("63" in a[len("GUID:"):].split(",") for a in attrs.split() if a.startswith("GUID:"))
+
+
 def own_mounts(kind):
     """From here on, what this process mounts is seen by nothing else and
     vanishes with it. kind: whether this system's later mounts still come in
@@ -1470,7 +1476,7 @@ def describe_given(t, into):
         r = sh("blkid", "-p", "-o", "export", node, check=False, limit=READ_SECONDS)
         fs = dict(l.split("=", 1) for l in r.stdout.splitlines() if "=" in l)
         g.update(number=number, size=t["partitions"][name]["size"] * 512, type=row["type"], holds=holds,
-                 no_auto="GUID:63" in row.get("attrs", ""), label=fs.get("LABEL"), version=fs.get("VERSION"))
+                 no_auto=no_auto(row.get("attrs", "")), label=fs.get("LABEL"), version=fs.get("VERSION"))
         try:
             if role == "esp":
                 g.update(there=[], room=None)
