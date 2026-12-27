@@ -793,9 +793,18 @@ def portal():
     grant("portal-renewed", doc)
     hand("portal-renew-2", path)
     say("portal-close-renewed", "ann: the same, right after the grant is renewed", person(ANN, "closer", volume, 1.0)[1])
-    take_back("portal-take-back", path)
+    # As rouge-portal does it (desktop/portal/src/disks.rs): with no right added.
+    if not mount_of(f"{d}2"):
+        ask("portal-reopen-0", ANN, f"{d}2", "Mount")
+    grant("portal-same", hand("portal-hand-1", path))
+    rc, o = person(ANN, "sh", "busctl --user call org.freedesktop.portal.Documents /org/freedesktop/portal/documents "
+                   f"org.freedesktop.portal.Documents GrantPermissions ssas {doc.split('/')[-2]} {APP} 0")
+    say("portal-same-call", "ann: gives the app's grant again, with no right", f"{rc} {o}")
+    say("portal-close-same", "ann: closed right after it", person(ANN, "closer", volume, 1.0)[1])
     if not mount_of(f"{d}2"):
         ask("portal-reopen", ANN, f"{d}2", "Mount")
+    grant("portal-same-after", doc)
+    take_back("portal-take-back", path)
     doc = hand("portal-hand-2", path)
     grant("portal-read", doc)
     take_back("portal-take-back-2", path)

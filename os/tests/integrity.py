@@ -9179,6 +9179,7 @@ def t_external_disks():
         "pin-stale-open": r"(?!ok).*", "readonly-write": r"1: .*Read-only file system",
         "slow-close": r"ok: .*", "slow-errors": "0", "bad-errors": r"[1-9]\d*", "cut-disk": r"gone; not mounted",
         "portal-renewed": r"reads: .*", "portal-close-renewed": r"ok: .*",
+        "portal-same": r"reads: .*", "portal-close-same": r"ok: .*", "portal-same-after": r"reads: .*",
         "portal-close-taken": r"ok: .*", "portal-after": r"ended: .*", "change-behind-close": r"ok: .*", "whole": r"60 of 60 MB whole.*", "slow-eject": r"ok: .*",
         # Each text file, with it and without it.
         "right-bus-with": "0 objects", "right-bus-without": r"[1-9]\d* objects",
