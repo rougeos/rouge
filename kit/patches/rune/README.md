@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and two for emoji, meant for one pin: their size by their text's (`emoji-by-text-size.patch`) and a sharper filter (`emoji-sharper-downscale.patch`), both against `918b033e`, their notes at the end.
 
 ## Building with a proposed patch
 
@@ -403,6 +403,8 @@ Patches added after this base, with the checks their authors named (not reverted
 | Highlights of neighboring lines touch between whole scales (`selection-lines-touch.patch`, `7f0b72c3`, in the pin from `f17fb003`) | `caret_height.py --between`, at 1.25, 1.5 and 1.75: no bare row, none painted twice | T909 |
 | The nine single-character emoji of Unicode 18.0 (`emoji-18-presentation.patch`, `8d541a85`, in the pin from `f17fb003`, tag `pin-2026-12-23e`) draw from the emoji font | behaviour `new-emoji` | T652 |
 | Vector color glyphs keep their color at soft edges (`colr-straight-alpha.patch`, `f847c17c`, in the pin from `ebdc7cf0`, tag `pin-2026-12-23f`): no dark rim where a layer is partly see-through | behaviour `emoji-layers`, which fails without it | T945 |
+| Emoji are larger than small text, as the Mac draws them (`proposed/emoji-by-text-size.patch`, not in a pin yet): `set_emoji_by_text_size` | behaviour `emoji-size`, which fails without it | T131 |
+| Emoji pictures are scaled down with a sharper filter (`proposed/emoji-sharper-downscale.patch`, not in a pin yet) | none of kit's own: its tests are the renderer's, not run here | T131 |
 | A fitted popup is measured at its overlay's current scale (`popup-fitted-scale.patch`, `5121fdc7`, in the pin from `ebdc7cf0`) | behaviour `shell-menus`: a menu's height after a change of scale | T879 |
 | A held window laid out and sized before its release (`held-present-fitted.patch`, `28064a12`, in the pin from `ebdc7cf0`): `AppHandle::fit_held_present`, so that content made at the size it is shown can be in the first frame | behaviour `first-size` | T865 |
 | A view reads whether the person is resizing its window (`window-being-resized.patch`, `d5a9ccbb`, in the pin from `ebdc7cf0`): `Cx::is_being_resized` | behaviour `kept-size` | T565 |
@@ -513,6 +515,8 @@ This is the renderer's part of the running list of patches that their own projec
 | Highlights of neighboring lines touch between whole scales (`selection-lines-touch.patch`, `7f0b72c3`) | yes | a plain fault at 1.25, 1.5 and 1.75; nothing changes at whole scales |
 | The nine single-character emoji of Unicode 18.0 (`emoji-18-presentation.patch`, `8d541a85`) | no | upstream will move its tables to 18.0 as a whole |
 | Vector color glyphs keep their color at soft edges (`colr-straight-alpha.patch`, `f847c17c`) | yes | a plain fault: the alpha is applied twice |
+| Emoji are larger than small text (`proposed/emoji-by-text-size.patch`) | perhaps | opt-in; on macOS it is what every other app shows |
+| Emoji pictures are scaled down with a sharper filter (`proposed/emoji-sharper-downscale.patch`) | yes | every bitmap emoji font gains by it at text sizes |
 | A fitted popup is measured at its overlay's current scale (`popup-fitted-scale.patch`, `5121fdc7`) | yes, with the popups of an overlay | a plain fault, reached only through them |
 | A held window laid out and sized before its release (`held-present-fitted.patch`, `28064a12`) | yes, with the hold it follows | opt-in |
 | A view reads whether the person is resizing its window (`window-being-resized.patch`, `d5a9ccbb`) | yes | the state is read from the compositor and dropped today |
@@ -3203,3 +3207,29 @@ size.
   German layout; the Option lines are red without the second patch's rule for Alt.
 - **Upstream**: the first is a candidate; the second has no other user today.
 - **In the pin** since 2026-12-26: `9b4d3aa8` on `ed9fbb93`, and `918b033e` (tag `pin-2026-12-26u`) on it.
+
+### Text: emoji larger than small text, as the Mac draws them (T131)
+
+- **What**: `proposed/emoji-by-text-size.patch`, not in a pin yet. `rune::text::set_emoji_by_text_size`,
+  off by default, makes an emoji 1.25 em up to 16 pt, half a point larger for each point of text above
+  that, and one em again from 24 pt. The shaper scales the glyphs of an emoji's run and moves them down,
+  so that their middle stays 0.375 em above the baseline.
+- **Why**: the owner chose the Mac's size at every text size. A font alone matches it at one end only
+  (`docs/proposals/emoji-size.md`).
+- **Unchanged**: the line, the caret, selections, underlines and highlights. They read the run's own
+  measures, which stay the text's. Monospace text keeps one em.
+- **With the font**: the rule starts from our emoji font at 84%. The one line that turns it on
+  (`paint::selection_look`, beside the selection's corners) lands with that font, never before it. The
+  patch may be in a pin earlier: it does nothing until then.
+- **Tests**: the size alone, in the renderer. Behaviour `emoji-size`, with a font made as it runs.
+- **Upstream**: perhaps, as it is opt-in.
+
+### Text: emoji pictures are scaled down with a sharper filter (T131)
+
+- **What**: `proposed/emoji-sharper-downscale.patch`, not in a pin yet. A bitmap emoji drawn below its
+  picture's size is resampled with a three-lobe Lanczos filter in linear light, where it was averaged.
+- **Why**: averaging turned eyes and mouths gray at text sizes. Edges now keep 100% of the contrast
+  of a picture made at that size, where they kept 88 to 90%.
+- **Cost**: the first drawing of each emoji, about 170 us instead of 110. Later ones do not change.
+- **Tests**: the renderer's own (`raster/lanczos_tests.rs`), not run here.
+- **Upstream**: a candidate.

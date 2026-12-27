@@ -35,6 +35,16 @@ const Page = tiwi.view`
 const Line = tiwi(Row)`
   items-start
   gap-4
+  h-10
+`;
+
+// Of whole points, so that a letter falls on the same part of a pixel in each.
+const Cell = tiwi.view`
+  flex
+  flex-row
+  items-start
+  w-[120px]
+  shrink-0
 `;
 
 const Sample = tiwi.text`
@@ -44,15 +54,15 @@ const Sample = tiwi.text`
 
   ${{
     size: {
-      12: "text-[12px] leading-[15px]",
-      13: "text-[13px] leading-[16px]",
-      14: "text-[14px] leading-[17px]",
-      16: "text-[16px] leading-[20px]",
-      20: "text-[20px] leading-[24px]",
-      24: "text-[24px] leading-[29px]",
-      28: "text-[28px] leading-[34px]",
+      pt12: `text-[12px] leading-[15px]`,
+      pt13: `text-[13px] leading-[16px]`,
+      pt14: `text-[14px] leading-[17px]`,
+      pt16: `text-[16px] leading-[20px]`,
+      pt20: `text-[20px] leading-[24px]`,
+      pt24: `text-[24px] leading-[29px]`,
+      pt28: `text-[28px] leading-[34px]`,
     },
-    mono: "font-mono",
+    mono: `font-mono`,
   }}
 `;
 
@@ -73,18 +83,18 @@ const App: FC = () => {
     <Page>
       {SIZES.map(size => (
         <Line key={size}>
-          <Sample $size={size} testID={`es-line-${size}`}>H😀😀</Sample>
-          <Sample $size={size} testID={`es-plain-${size}`}>H</Sample>
-          <Sample $mono $size={size} testID={`es-mono-${size}`}>H😀😀</Sample>
+          <Cell><Sample $size={`pt${size}`} testID={`es-line-${size}`}>H😀😀</Sample></Cell>
+          <Cell><Sample $size={`pt${size}`} testID={`es-plain-${size}`}>H</Sample></Cell>
+          <Cell><Sample $mono $size={`pt${size}`} testID={`es-mono-${size}`}>H😀😀</Sample></Cell>
         </Line>
       ))}
       <Line>
-        <Sample $size={14} testID="es-joined">H👩‍🚀👍🏽</Sample>
-        <Sample $size={14} testID="es-fit">HH 😀</Sample>
+        <Cell><Sample $size="pt14" testID="es-joined">H👩‍🚀👍🏽</Sample></Cell>
+        <Cell><Sample $size="pt14" testID="es-fit">HH 😀</Sample></Cell>
       </Line>
       <Line>
         {WIDTHS.map(w => (
-          <Sample key={w} $size={14} testID={`es-wide-${w}`} style={{ w }}>HH 😀</Sample>
+          <Sample key={w} $size="pt14" testID={`es-wide-${w}`} style={{ w }}>HH 😀</Sample>
         ))}
       </Line>
       <Line>

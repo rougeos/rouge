@@ -51,10 +51,11 @@ def joined(ligatures):
     return struct.pack(">I3H", 0x10000, *ends) + scripts + features + lookups
 
 
-def write(path, chars, layers, colors, polygons={}, ligatures={}):
+def write(path, chars, layers, colors, polygons={}, ligatures={}, extent=None):
     """`chars`: character code to glyph. `layers`: glyph to its layers, lowest first, each the glyph
     whose outline it fills and its color. `colors`: (r, g, b, a). `polygons`: glyph to the points, in
-    ems, that take the place of its outline. `ligatures`: a row of glyphs to the one drawn for it."""
+    ems, that take the place of its outline. `ligatures`: a row of glyphs to the one drawn for it.
+    `extent`: the font's ascent and descent, in ems."""
     t, loca = tables()
     upem = struct.unpack(">H", t[b"head"][18:20])[0]
     glyf, hmtx = bytearray(t[b"glyf"]), bytearray(t[b"hmtx"])
@@ -66,6 +67,10 @@ def write(path, chars, layers, colors, polygons={}, ligatures={}):
         hmtx[4 * g + 2:4 * g + 4] = shape[2:4]  # its left side is its shape's
     t[b"glyf"], t[b"hmtx"] = bytes(glyf), bytes(hmtx)
 
+    if extent:
+        up, down = (round(v * upem) for v in extent)
+        t[b"hhea"] = t[b"hhea"][:4] + struct.pack(">3h", up, -down, 0) + t[b"hhea"][10:]
+        t[b"OS/2"] = t[b"OS/2"][:68] + struct.pack(">3h2H", up, -down, 0, up, down) + t[b"OS/2"][78:]
     if ligatures:
         t[b"GSUB"] = joined(ligatures)
     chars = sorted(chars.items())
