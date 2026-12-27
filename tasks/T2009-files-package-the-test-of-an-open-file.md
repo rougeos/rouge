@@ -1,11 +1,11 @@
 ---
 id: T2009
 title: Files' package: the test of an open file closed at once does not depend on who opens first
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T08:41Z
+updated: 2026-12-27T10:41Z
 ---
 
 ## Goal
@@ -27,3 +27,8 @@ The copy was not at fault: it keeps a descriptor of its own.
 - 2026-12-27T08:41Z x86_64: 300 runs of the repaired test right, one of them in the second turn; the old one had no red in 300 there (gh-52082515755). So the race is seen on both types and the repaired test meets it.
 - 2026-12-27T08:41Z checked: The copy is right in every turn, and the test's own file takes the freed number in one of them
 - 2026-12-27T08:41Z checked: Run many times on the Mac and on both processor types with no red line that is the test's own
+- 2026-12-27T10:41Z done
+
+## Result
+
+The test of a file closed at once is right in every turn. On main in 0f3579fca with the fortieth version, the whole runs green on both processor types and on macOS (kit 52090782158, desktop 52090795296).
