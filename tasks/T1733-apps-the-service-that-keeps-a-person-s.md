@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T17:16Z
+updated: 2026-12-27T18:47Z
 parent: T277
 ---
 
@@ -222,3 +222,16 @@ Lean: 1
 - 2026-12-27T17:16Z Eight small review points repaired, each with a unit test that fails without its repair (rouge-permissions: 29 tests). Committed on the branch, not pushed: the full run 52140463555 still goes.
   - rouge-answers follows in a commit of its own: only what was said about an install counts for it. 26 tests.
   - The last push comes with main, once the thirteenth joint branch has landed.
+- 2026-12-27T18:02Z Full run 52140463555 of base/first-dialog (abbbbd989), read to its end: all green but G7 in integrity play, which is the crash of Tasks at its start (T1887) and not of this branch. All accounts groups are green, part RP on the image too.
+  - Since then on the branch, not pushed: eight review points, rouge-answers' rule for an answer that names no install, and Access.first_start in rouge-apps. In the local machine part RP holds 57 of 57 checks.
+  - Waiting for the thirteenth joint branch on main. Then the merge and the last push.
+- 2026-12-27T18:21Z Two small pieces for the last push, while it waits for the thirteenth joint branch.
+  - Access says which words an app declares (asks, asks_missing): the reading of Flatpak's patch, not a second one. 128 unit tests with the real library.
+  - rouge-answers tells that a person's answers have changed: a file for each person in /run/rouge/answers, with the number alone. 30 unit tests; the new checks of part AN (AN9) are next, in the local machine.
+- 2026-12-27T18:35Z Both pieces are on base/first-dialog, not pushed yet: 9aa0702bb (Access says which words an app declares) and ada3b3a59 (a file in /run says that a person's answers have changed).
+  - Part RP 58 of 58, part AN without the power cut 44 of 44, in the local machine with the real programs.
+  - Unit tests: rouge-apps 128 and 3, rouge-answers 30, the account service 314 (79 need root and run in the cloud).
+  - Two things outside the service itself: the folder is the base's (rouge/answers-rights.bst), and the account service takes a person's file away at the sign-out and with the account.
+  - Waiting for the thirteenth joint branch on main: then the merge and the one push.
+- 2026-12-27T18:47Z Main with the thirteenth joint branch is merged into base/first-dialog, and the branch is pushed once: head 83422926c. The full run is 52154778128, the account service's own 52154777946.
+  - Before the push: log-lines, service-check, own-elements, notices and the other source checks pass; the unit tests of all four programs pass on the merged tree.

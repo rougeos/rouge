@@ -1,42 +1,23 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { join } from "node:path";
-import { after, test } from "node:test";
-import { pathToFileURL } from "node:url";
-import { build } from "esbuild";
+import { test } from "node:test";
 import { createElement, StrictMode, useLayoutEffect } from "react";
 import { act, create } from "react-test-renderer";
+import { bundleControllers } from "./bundleControllers.mjs";
 
-const app = join(import.meta.dirname, "..");
-const scratch = join(app, "../../build");
-mkdirSync(scratch, { recursive: true });
-const folder = mkdtempSync(join(scratch, "store-access-"));
-after(() => rmSync(folder, { recursive: true, force: true }));
-const bundle = join(folder, "controller.mjs");
-await build({
-  stdin: {
-    contents: `
-      export { appsService } from "@rouge-kit/system";
-      export { unreadableImage } from "@rouge-kit/system/testing";
-      export { prepareListings, prepareSearch } from "./src/listings.ts";
-      export { useAppAccess } from "./src/useAppAccess.ts";
-      export { useStoreIcons } from "./src/useStoreIcons.ts";
-      export { useStoreCatalogs } from "./src/useStoreCatalogs.ts";
-      export { storeJobs, useStoreJobs } from "./src/useStoreJobs.ts";
-      export { useStoreUpdates } from "./src/useStoreUpdates.ts";
-      export { useStoreActions } from "./src/useStoreActions.ts";
-      export { useStoreInventory } from "./src/useStoreInventory.ts";
-    `,
-    resolveDir: app,
-  },
-  outfile: bundle,
-  platform: "node",
-  format: "esm",
-  bundle: true,
-  external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
-  banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
-});
-const { appsService, prepareListings, prepareSearch, storeJobs, unreadableImage, useAppAccess, useStoreCatalogs, useStoreIcons, useStoreActions, useStoreInventory, useStoreJobs, useStoreUpdates } = await import(pathToFileURL(bundle).href);
+const { controllers } = await bundleControllers("access", `
+  export { appsService } from "@rouge-kit/system";
+  export { unreadableImage } from "@rouge-kit/system/testing";
+  export { prepareListings, prepareSearch } from "./src/listings.ts";
+  export { useAppAccess } from "./src/useAppAccess.ts";
+  export { useStoreIcons } from "./src/useStoreIcons.ts";
+  export { useStoreCatalogs } from "./src/useStoreCatalogs.ts";
+  export { storeJobs, useStoreJobs } from "./src/useStoreJobs.ts";
+  export { useStoreUpdates } from "./src/useStoreUpdates.ts";
+  export { useStoreActions } from "./src/useStoreActions.ts";
+  export { useStoreInventory } from "./src/useStoreInventory.ts";
+`);
+const { appsService, prepareListings, prepareSearch, storeJobs, unreadableImage,
+  useAppAccess, useStoreCatalogs, useStoreIcons, useStoreActions, useStoreInventory, useStoreJobs, useStoreUpdates } = controllers;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const id = "org.example.Studio";

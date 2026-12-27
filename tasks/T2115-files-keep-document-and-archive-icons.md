@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T16:25Z
-blocked: Recheck the separate icon patch on main once the corrected List and cache land. Then run the combined Linux checks and inspect the result on main.
+updated: 2026-12-27T18:47Z
+blocked: Check both Linux results and the source on main after Kit includes b4a47444b.
 parent: T2112
 ---
 
@@ -41,3 +41,9 @@ Use the stored name for classification in the landed List. Keep display labels, 
   - The original failed the new icon case. The corrected version passed 50 focused tests with no skips and the separate queue check. This was a headless run.
 - 2026-12-27T16:22Z blocked: Recheck the separate icon patch on main once the corrected List and cache land. Then run the combined Linux checks and inspect the result on main.
 - 2026-12-27T16:25Z Applying the submitted List branch to the second Kit 42 candidate at a8cd74c92 produces the same complete Files tree used for this replay. The icon patch remains separate.
+- 2026-12-27T18:45Z unblocked
+- 2026-12-27T18:45Z Both the shared cache and List are now on main. Comparing the reviewed icon patch and its test inputs with 993d12960 before the joint run.
+- 2026-12-27T18:46Z Compared all of Files with main 993d12960. It matches the combined tree used for review. Reproduced the failure on the old icon picker and checked 15 pairs with the fix.
+  - All 50 table, thumbnail and first row tests passed, plus a separate queue check. Sent signed b4a47444b on kit/t2115-file-icons to Kit for joint 44.
+- 2026-12-27T18:46Z blocked: Check both Linux results and the source on main after Kit includes b4a47444b.
+- 2026-12-27T18:47Z Read and joined to the framework's forty-fourth version.

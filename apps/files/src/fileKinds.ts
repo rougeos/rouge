@@ -4,7 +4,7 @@ import { nameBytes } from "./byteNames.ts";
 // The helper checks the actual file against this list before decoding.
 export const THUMBNAIL_KINDS = ["jpeg", "png", "avif", "svg"] as const;
 
-function suffix(name: string) {
+export function suffix(name: string) {
   // A byte name's display label may end in a collision marker. Check the
   // actual key, preserving every ASCII byte of the extension.
   const leaf = name.startsWith("\0") ? nameBytes(name).toString("latin1") : name;

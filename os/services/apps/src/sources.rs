@@ -54,7 +54,7 @@ pub fn of_image(folders: &Folders) -> Vec<Source> {
     for (name, text) in read(&folders.ours, ".source") {
         match (value(&text, "title"), value(&text, "url")) {
             (Some(title), Some(url)) => sources.push(Source { title: title.into(), our_url: Some(url.into()), name }),
-            _ => eprintln!("rouge-apps: the image's source {name} has no title or no address"),
+            _ => rouge_peer::log!("rouge-apps: the image's source {name} has no title or no address"),
         }
     }
     for (name, text) in read(&folders.others, ".flatpakrepo") {

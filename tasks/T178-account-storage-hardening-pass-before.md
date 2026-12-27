@@ -5,7 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-27T17:13Z
+updated: 2026-12-27T18:37Z
 blocked: Its landing is on main (a resize that has to stop is cancelled in the file system). Its agent works on the shut-down that hangs (T2027) first; the seven items that are left come after it.
 ---
 
@@ -187,3 +187,8 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
   - The new test still fails if a stopped shrink is counted as refused, and if it leaves no mark (both shown).
   - 19 of 20 passed there; the other run lost the new folder's device node in the test's own setup (seen once, not looked into).
   - Committed on base/shrink-died (4fc65eabf). Twenty repeats on the runner: run 52143262404, from a test-only branch.
+- 2026-12-27T17:27Z S-C-died with the new try, run 52138067777: the shrink was caught at the first try (cancelled, 0.16 s after the service ended), the folder writable and whole.
+  - The limit on the folder's reads did not take and is removed again (613aba116): the catch comes from the data sized by the folder and from the file system saying a resize runs.
+  - On a much faster machine a run can still end unjudged (not tried).
+- 2026-12-27T17:41Z Run 52143262404: the corrected root test passed 20 of 20 on the runner, and the whole accounts-root run is green (55 tests in the main part).
+- 2026-12-27T18:37Z Lands with the thirteenth joint branch. Its full run, 52138384319, is green: 63 jobs, 407 tests, 402 passed and 5 that only record. The test of a shrink that has to stop is steadier with it.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings permissions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T18:05Z
+updated: 2026-12-27T19:03Z
 blocked: Waiting for the Settings design (T372) and the installed OS service (T1733). Verify the Kit reader and notification receiver together while the app stays open.
 parent: T498
 ---
@@ -60,3 +60,10 @@ Start with a private controller trial against generated replies. Keep the Settin
 - 2026-12-27T00:40Z T1871 repeated the early refusal through the public Kit reader and the private controller. Keep a definite refusal through a superseding read for this visit. Do not show it in a later visit. Counting the last unsubscribe as the end of the visit worked in the generated example. Verify what that means for the mounted page in T372.
 - 2026-12-27T18:05Z In T2155 the two Settings trials showed an earlier answer if a replacement went unnoticed. Read on activation and retire the reader and its pending presses on a change of installation. A successful Answers read alone can still return data from an earlier install.
   - Kit T2156 requests a distinct first-start reading. A true reading cannot promise a dialog until OS confirms that this app declares requests. Check change notices with T1744.
+- 2026-12-27T18:09Z OS confirmed the replacement check. Follow Apps.Watch, reread List after each change and end this visit when the row disappears or its installation changes. Withdraw its presses and read the installation, access and answers together for the next visit.
+  - OS plans a separate revision notice after Save or Forget. Watch for the file before reading and reread when the revisions disagree. The path and example still need confirmation (T1744).
+  - An explicit empty asks list means no requests. A missing list leaves them unknown. For a new installation with declared requests, show that the next open asks for access. Do not compare List’s branch identifier with the whole folder in Answers.
+- 2026-12-27T18:35Z OS ada3b3a59 documents the Answers revision file. Watch its parent before Read and compare revisions after the reply. On any mismatch or loss of the file, read again. If the file is still absent after the fresh Read, wait for the next change.
+  - The file contains no choices. Keep Apps.Watch and List for installation changes separately. Kit T1744 owns the change signal.
+- 2026-12-27T19:03Z In T2168, a fresh Answers read alone could return a retained yes from the previous installation. An edit refused as Changed could then offer a new press before the first question was recognized.
+  - On Changed or a lost reply, retire that visit and check List, Access and Read together. Never repeat the press. Until T1744, changes from another window can remain unseen until activation.

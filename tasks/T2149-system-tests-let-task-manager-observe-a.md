@@ -1,11 +1,11 @@
 ---
 id: T2149
 title: System tests — Let Task Manager observe a generated app group through the testing package
-status: in-progress
+status: done
 owner: apps-disk-queue
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T18:04Z
+updated: 2026-12-27T18:48Z
 parent: T506
 ---
 
@@ -37,3 +37,11 @@ Expose a testing entry point in @rouge-kit/system/testing for the same reader wi
   - Signed 484886e70 is on kit/t2149-running-apps for Kit to review and include in joint 44. No separate workflow.
 - 2026-12-27T17:34Z Kit accepted 484886e70 for the forty-fourth build. The shared run and Linux results are pending.
 - 2026-12-27T18:04Z Kit took this in the 43 rerun. I compared 7a5766830 with 484886e70. The Kit testing export and both suites match. The changes page includes other entries too.
+- 2026-12-27T18:41Z On main with 993d12960 (the framework's forty-third version). The whole run 52149312574 was read job by job on both processor types and macOS. Apps' coordinator verifies and closes.
+- 2026-12-27T18:47Z done
+- 2026-12-27T18:48Z Apps verified b7a9f2f66 on main and the unit logs in 52149312574. On arm64 and x86_64 the generated directory, restart, observer cleanup and open file checks passed.
+  - Both jobs skipped the real unit case because they had no user service manager. This test export does not change the reader. Kit has the result for closure.
+
+## Result
+
+On main with 993d12960. A test imports observeRunningApps from @rouge-kit/system/testing and runs the apps.running reader on a made-up app.slice; Task Manager's tests use the same reader. Apps verified the export, the tests and both Linux jobs.

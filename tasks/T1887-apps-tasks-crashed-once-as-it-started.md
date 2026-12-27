@@ -5,8 +5,7 @@ status: in-progress
 owner: t1887-start-crash
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T06:53Z
-blocked: The base system's test keeps a stack when one of our apps ends (T1888). The next crash then says where it was.
+updated: 2026-12-27T19:01Z
 parent: T426
 ---
 
@@ -55,3 +54,21 @@ The same test passed with the same desktop in the full run before it (5201786795
   - So far only the image test's machine has it, 2 times in about 37 runs. The thirty-fifth desktop has had one run there, without a crash.
   - The next crash there leaves its stack and the kernel's line with the module and the place in it (T1888). The test is then repeated until one comes.
 - 2026-12-27T06:53Z Four more runs of the image's test keep a stack now (T1888): no crash of Tasks in any of them. What they caught was another program, the power service, with a cause of its own.
+- 2026-12-27T17:50Z It happened a third time, and this time with its stack: the image test G7 in run 52140463555 (base/first-dialog, x86_64, thread WorkerThread, 54 ms after "showing"). Two threads of Tasks met:
+  - The app's own thread starts git (`spawnSync`), so it forks. glibc first runs the fork handlers that libraries left with it. One is the NVIDIA library's (libGLX_nvidia, then libnvidia-glcore), and it crashes at a lock (pthread_mutex_lock).
+  - At that moment the drawing thread asks Vulkan what there is (vkEnumerateInstanceExtensionProperties). Vulkan's loader opened the NVIDIA library, found it of no use here (no such card) and is closing it: dlclose, in the library's own clean-up.
+  - So the fork handler runs on what is just being taken down. That fits what was seen before: only at a start, only within the first 0.1 s, only where the NVIDIA library is in the image, and none in the hosted loop.
+  - The stack is in that run's log of the job "integrity play", the core in its report (cores/core-2587.zst).
+  - What would end it, for whoever takes it: no process started by the app's thread until the drawing thread has its graphics, or the NVIDIA entry left out of Vulkan's search on a computer without such a card.
+- 2026-12-27T18:03Z unblocked
+- 2026-12-27T18:03Z Took up the repair, as the coordinator asked: first the loader, glibc and libuv sources at the image's versions, then a short plan. New branch from origin/main.
+- 2026-12-27T18:05Z Read the loader, glibc, libuv and renderer sources; plan sent to the coordinator, waiting for the answer before any repair.
+  - The loader closes a driver that refuses each time it is asked what there is; fork handlers of a library stay while its destructors run; Node on Linux starts every program with fork.
+  - Proposed: the loader's own switch that stops it closing libraries, and a check with a test driver of ours that fails on main.
+- 2026-12-27T18:14Z Coordinator's answer: the check first, then the loader's switch, not a wait for the renderer. Starting on the test driver and the part.
+- 2026-12-27T18:18Z Plan answered: first a check that is red every time, then the loader's own switch that never closes a driver. The app's code does not wait for the drawing, which would cost every start time. What a program started by an app inherits, and which loader a Flatpak app uses, are checked too.
+- 2026-12-27T18:23Z Check written (a refusing driver of ours with a fork handler; an app that starts programs from its first line). First run 52151071078 judged nothing: with no graphics card the renderer never opens Vulkan, and the check said so (driver asked 0 times). The check now takes the GPU from the start. Repair committed: the loader is loaded with its no-closing switch set, before the app's thread, and the switch is taken out again. Job running: check against main's sources then against the repair, the loaders, start times.
+- 2026-12-27T18:39Z Run 52151925195, both built on one runner: the check against main's sources red 10 of 10 (the app dies at its first program start), against the repair red 0 of 10. The container's loader (1.4.341) closes the driver 4 times without the switch and 0 with it. Start medians of 20: first frame unchanged; resident memory +0.3 MB on the CPU painter, +21.5 MB on the GPU one through the loader (lavapipe, this container), to be broken down by file. A follow-up run is measuring that, the Flatpak runtime's loader and the slow-constructor trial.
+- 2026-12-27T18:59Z The switch's memory is read: 22 MB more resident on the graphics path with the test container's drivers, of which 21 are the drivers' own files that apps share, and about 4.6 are an app's own. Accepted.
+- 2026-12-27T19:01Z Coordinator (#14029) accepted the memory cost and the switch. Merged kit/t2140-shorter-framework (32f61f7cd); the part is in shard 6, the shortest by that branch's run (738 s). Image and Flatpak runtime 26.08 both carry loader vulkan-sdk-1.4.357. Slow-constructor trial: not red, 0 programs started during the driver's 300 ms set-up in 5 runs (the app's first program starts after it), so the window was not reached, which is not the same as safe. Hand-in checks running (52156463434).
+- 2026-12-27T19:01Z Seen in the real Flatpak runtime (run 52156245994): Platform 26.08's own libvulkan 1.4.357, read from Flathub, closes the refusing driver 4 times without the switch and 0 with it, and says 'library unloading is disabled'. The image pins the same loader version (vulkan-sdk-1.4.357.0); its own build was not run.

@@ -1,11 +1,13 @@
 ---
 id: T751
 title: Networks with a sign-in page: the base's half, noticing one and saying so
-status: queued
-owner: coordinator
+status: in-progress
+owner: t-network-service
 area: os
 created: 2026-12-23
-updated: 2026-12-23T11:08Z
+updated: 2026-12-27T18:44Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -20,7 +22,50 @@ Two things are open. D113 allows time sync and OS updates before anyone signs in
 
 Not in the critical path.
 
+## Choice
+
+Hotel and airport Wi-Fi often wants a sign-in page first. You said "Yes, like macOS": the page opens by itself in a small window. The design is written, and its first version can be built without an answer from you. Two things are yours to decide.
+
+How it works: when you join a network, the computer asks one plain web question over it. If a page answers that has no business there, the network wants a sign-in, and the window opens. The first version asks an address that belongs to nobody, so only such a network ever answers.
+
+a) May every computer ask a small server of ours "am I online?" when it joins a network?
+Example: you open the laptop at an airport and the airport's own line is down. With the server the menu says "No internet". Without it, only "Connected". Some sign-in pages are also only found this way.
+The server would see the network's public address, the time, and that it is one of our computers. We would keep nothing about a single request, and Settings has a switch to turn it off. Apple, Google, Mozilla and GNOME each run such a server.
+Recommended: yes, a server of ours, when we have a place to run it.
+
+b) May the setup of a new computer ask as well?
+Your rule is that before anyone signs in, only the clock and system updates use the network. During setup nobody has an account yet, but a person is there and has just picked the Wi-Fi. Example: somebody sets up a new laptop in a hotel. Without the question, setup cannot get past the hotel's page.
+Recommended: yes, for the setup only. The sign-in screen of a computer that is already set up still asks nothing.
+
+1. Both as recommended
+2. I answer point by point
+3. No server: only what works without one
+
+Lean: 1
+
 ## Done when
 
-- [ ] A short page: how the check works, whom it asks and what that server learns, how the desktop hears the state
+- [x] A short page: how the check works, whom it asks and what that server learns, how the desktop hears the state
 - [ ] On our image, a network that answers with a sign-in page is reported as such, and as online after the sign-in; seen in a test with a server of the test's own
+
+## Log
+
+- 2026-12-27T18:08Z started
+- 2026-12-27T18:09Z assigned: t-network-service
+- 2026-12-27T18:20Z The page is written and with the coordinator, with one question for the owner in it; nothing is built.
+  - Tried with a hotel network, name servers and a web server all made by the test; nobody else's server was asked.
+  - NetworkManager's own check notices such a network in 0.2 s, but it does not say which page to open, and it runs with nobody signed in.
+  - So a small program of ours without rights asks, and it stays the same when our own manager comes.
+  - The first stage needs no server: a plain question to an address that is nobody's. Only a network that catches every page answers it.
+  - A second stage with a server of ours adds online and no internet. That server is the owner's question.
+  - Also tried: check and sign-in window still get through while a VPN takes all names and blocks the person's other traffic. The page was a plain one, and the web engine was not part of it.
+- 2026-12-27T18:21Z asked: Hotel and airport Wi-Fi often wants a sign-in page first. You said "Yes, like macOS": the page opens by itself in a small window. The design is written, and its first version can be built without an answer from you. Two things are yours to decide. How it works: when you join a network, the computer asks one plain web question over it. If a page answers that has no business there, the network wants a sign-in, and the window opens. The first version asks an address that belongs to nobody, so only such a network ever answers. a) May every computer ask a small server of ours "am I online?" when it joins a network? Example: you open the laptop at an airport and the airport's own line is down. With the server the menu says "No internet". Without it, only "Connected". Some sign-in pages are also only found this way. The server would see the network's public address, the time, and that it is one of our computers. We would keep nothing about a single request, and Settings has a switch to turn it off. Apple, Google, Mozilla and GNOME each run such a server. Recommended: yes, a server of ours, when we have a place to run it. b) May the setup of a new computer ask as well? Your rule is that before anyone signs in, only the clock and system updates use the network. During setup nobody has an account yet, but a person is there and has just picked the Wi-Fi. Example: somebody sets up a new laptop in a hotel. Without the question, setup cannot get past the hotel's page. Recommended: yes, for the setup only. The sign-in screen of a computer that is already set up still asks nothing. (1: Both as recommended; 2: I answer point by point; 3: No server: only what works without one)
+- 2026-12-27T18:21Z checked: A short page: how the check works, whom it asks and what that server learns, how the desktop hears the state
+- 2026-12-27T18:21Z The design is read and accepted by the coordinator. The first version, which asks no server, is built now: a small program with its own user and no rights finds the page, and the network service says so in its file. The window and its way out are the desktop's part and come with the web view.
+- 2026-12-27T18:21Z The page is accepted. Stage 1 is being built on base/network-check: the check, its place in the service, and its tests. The way out for the window waits for the window.
+- 2026-12-27T18:31Z The check and its place in the service are written, with their tests (9 and 59 pass on the build machine).
+  - The program is called rouge-online: the registry refuses a name that is another service's name with more after a dash. It has no crate and follows, looks up and opens nothing.
+  - Next: the units, the element, the texts, then the tests on the image.
+- 2026-12-27T18:44Z main is merged (the thirteenth joint branch is in it).
+  - As settled with the desktop and the apps: a join, a sleep and a wake each take away what was found, until the first answer after them; the service hears the sleep from the login service itself. Whoever asks within three seconds hears the last answer and no error.
+  - 61 tests of the service and 9 of the new program pass. The tests on the image, NW19 to NW23, are written; the first run of them comes now.

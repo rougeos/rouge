@@ -298,15 +298,16 @@ const fd = shellFeed(); // a number, or undefined: no feed (not declared, anothe
 ```
 
 Read it once in a controller, open it once (`new Socket({ fd, readable: true, writable: false })`
-from `node:net`) and keep it for the life of the process. What it says is the compositor's, but an
-app id and a title in it are the focused app's own claim: draw them as text that cannot change
-its neighbours' direction, and never act on them.
+from `node:net`) and keep it for the life of the process. What it says is the compositor's, but a
+title in it is the focused app's own claim, and so is the app id of a program in no sandbox: draw
+them as text that cannot change its neighbours' direction, and never act on them. An app in a
+sandbox has the id that its sandbox gave, or an empty one (T2065).
 
 While windows ask for attention (T511), the same line names their apps:
 `"attention":[{"app_id":"com.rougeos.Tasks"}]`. Such a window opened, or asked to come forward,
 without the person having asked for it, and may be covered whole. Each line with a `focus` is the
 whole state: with no `attention` in it, none asks. The development strip reads it in
-`apps/dev-strip/src/useAskingApps.ts`.
+`apps/dev-strip/src/useAskingApps.ts`, and shows each app's name from `apps.names`.
 
 The one piece that also declares `takesSystemKeys` (the menu bar; `keys = system` in its piece
 file, T555) gets more on the same feed: its state line says `"capsLock"` (true while Caps Lock is

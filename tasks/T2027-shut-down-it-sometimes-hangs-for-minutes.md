@@ -5,7 +5,8 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-27
-updated: 2026-12-27T16:32Z
+updated: 2026-12-27T18:16Z
+blocked: The ten repeats of part B-restart on main's image, three at a time
 ---
 
 ## Goal
@@ -80,3 +81,5 @@ A person would see a computer that takes three minutes to switch off. Nobody kno
 - 2026-12-27T16:32Z Item 1 holds: on the run made to hang (52128525791, O36 without the repair), the report's serial-O36.log has the kernel's list of blocked tasks and of all tasks, asked twice (about 30 s and 100 s into the shut-down), well before the test gave up.
   - It shows the expire thread in autofs_do_expire_multi and a task in autofs_expire_wait.
   - Now: part B-restart ten times on main's image with the change (job short-9, three at a time), once the image run 52137629737 has ended.
+- 2026-12-27T18:16Z Waits for the ten repeats of part B-restart on main's image with the change: the first three run since 18:02Z, three at a time. Nothing else is open.
+- 2026-12-27T18:16Z blocked: The ten repeats of part B-restart on main's image, three at a time

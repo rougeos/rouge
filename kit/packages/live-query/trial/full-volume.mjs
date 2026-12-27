@@ -361,6 +361,35 @@ async function others(work, bundle) {
       volume.drop();
     }
   }
+  for (const [what, damage] of [
+    ["no-database", (path) => writeFileSync(path, "x".repeat(8192), { flag: "r+" })],
+    ["broken-pages", (path) => writeFileSync(path, Buffer.concat([readFileSync(path).subarray(0, 4096), Buffer.alloc(readFileSync(path).length - 4096, 0x5a)]), { flag: "r+" })],
+  ]) {
+    // A damaged one on a full volume: emptied where it lies, or told "noRoom"; with room again it opens.
+    const { volume, running } = await begun(work, bundle);
+    try {
+      await running.finish("close");
+      const path = join(volume.reserved, "windows.sqlite");
+      rmSync(`${path}-wal`);
+      damage(path);
+      fill(volume);
+      const before = readFileSync(path);
+      const next = start(volume, bundle);
+      const said = await next.ask("open");
+      // Told "noRoom", the file is as it was.
+      say(`damaged-full.${what}.told`, said.isNew === true || (said.reason === "noRoom" && readFileSync(path).equals(before)), { said, left: files(volume) });
+      await next.finish("end");
+      empty(volume);
+      const last = start(volume, bundle);
+      const again = await last.ask("open");
+      // One that was emptied on the full volume was given the app's table at once.
+      say(`damaged-full.${what}.with-room`, again.isNew === (said.isNew !== true), again);
+      await last.finish("SIGKILL");
+    } finally {
+      await running.finish("SIGKILL");
+      volume.drop();
+    }
+  }
   {
     // The very first start, on a volume that is full already.
     const volume = makeVolume(mkdtempSync(join(work, "case-")));
@@ -378,6 +407,46 @@ async function others(work, bundle) {
     } finally {
       volume.drop();
     }
+  }
+}
+
+/** A folder where no file can be made: a small ext4 volume with every inode taken. */
+async function noFiles(work, bundle) {
+  const at = mkdtempSync(join(work, "case-"));
+  const image = join(at, "small.img");
+  const mount = join(at, "mnt");
+  mkdirSync(mount);
+  run("truncate", "-s", "16M", image);
+  run("mkfs.ext4", "-q", "-F", "-N", "64", image);
+  run("mount", "-o", "loop", image, mount);
+  try {
+    for (const [name, isMade] of [["new", false], ["damaged", true]]) {
+      const home = join(mount, name, "apps", ID);
+      const volume = { at: join(mount, name), reserved: join(home, "reserved") };
+      mkdirSync(volume.reserved, { recursive: true });
+      if (isMade) writeFileSync(join(volume.reserved, "windows.sqlite"), "x".repeat(8192));
+      const taken = [];
+      try {
+        for (;;) {
+          const file = join(mount, `taken-${taken.length}`);
+          closeSync(openSync(file, "w"));
+          taken.push(file);
+        }
+      } catch (error) {
+        if (error.code !== "ENOSPC") throw error;
+      }
+      const first = start(volume, bundle);
+      const said = await first.ask("open");
+      say(`no-files.${name}.told`, said.reason === "noRoom", { said, left: files(volume) });
+      await first.finish("end");
+      for (const file of taken) rmSync(file);
+      const next = start(volume, bundle);
+      const again = await next.ask("open");
+      say(`no-files.${name}.with-room`, again.isNew === true, again);
+      await next.finish("SIGKILL");
+    }
+  } finally {
+    run("umount", "-l", mount);
   }
 }
 
@@ -471,6 +540,7 @@ if (!isMainThread) {
     console.log(`node ${process.version}, SQLite ${process.versions.sqlite}${FAULT ? `, fault: ${FAULT}` : ""}`);
     await endings(work, bundle);
     await others(work, bundle);
+    await noFiles(work, bundle);
     await powerCut(work, bundle);
   } finally {
     rmSync(work, { recursive: true, force: true });

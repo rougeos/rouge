@@ -456,11 +456,28 @@ write throws "database or disk is full", which the app shows as it shows any wri
 - A check that looks in from outside while the app runs copies the database and its log (`-wal`) and opens
   the copy, as `apps/files/test/reopen.py` does.
 
-## The app's small state
+## A database that a newer version made
 
-**Not for use yet** (2026-12-27): two of the app's programs or connections that make the database at the
-same moment on a full disk can remove what the other has just made. No app calls it. This line goes with
-the repair (T2063).
+After a rollback an app can find a database that a newer version of it wrote. With the highest
+`user_version` the app knows, such a file is not opened, and is left as it was:
+
+```ts
+const db = await LiveDb.open(path, { newestVersion: 7 });
+if ("reason" in db) return showNewer(db); // { reason: "newer", found: 8, newest: 7 }
+```
+
+- `openState(name, { newestVersion })` answers the same way. A newer database is never emptied, also
+  where this version's SQLite cannot read its list of tables and would call it damaged.
+- The version is read before anything is set, what stands in a log left behind included: the file, its
+  log and their folder stay byte for byte. A missing file opens as new. A locked or damaged one is told
+  as ever, and never as newer.
+- A journal left by a write that was cut off (a database not in WAL) is rolled back by any reading.
+- Under Bun, which has no switch for it, a log left behind is written into the file at the close.
+- A database opened with `isShared` may gain the `-shm` file that any reader of it makes.
+- The answer holds for what was read. Where two versions of an app can run at once, check again inside
+  the write transaction that migrates.
+
+## The app's small state
 
 `await LiveDb.openState("windows.sqlite")` opens the database of what has to be saved even when the
 disk is full: windows, open folders, panel sizes (T2063, D554). It answers, and does not throw for
@@ -478,11 +495,17 @@ if (state.db !== undefined) createTables(state.db); // every table with CREATE T
   closes. The database grows no further, free disk or not: a write past the room fails as on a full
   disk and the rows stay as they were. A change that makes no row longer still works then.
 - **One question** for every database of the framework's: `isDiskFull(error)`.
-- **`isNew`** is true while it holds no table: the first start, or one that was damaged or gone and was
-  made anew. Two connections that open a new one at once may both be told so: make the tables in either,
+- **`isNew`** is true while it holds no table: the first start, or one that was damaged and has been
+  emptied, or was gone. Two connections that open a new one at once may both be told so: make the tables in either,
   with `CREATE TABLE IF NOT EXISTS`, and take `isNew` for what to say or fill in, never for who makes
-  them. `noRoom` (the disk was full when the room was to be set aside) is tried again at the next start;
+  them. On a slow disk a second connection may also be told `inUse` while the first makes the file: it
+  asks again, as below. `noRoom` (the disk was full when the room was to be set aside) is tried again at the next start;
   until then the app keeps its state in memory and says nothing was remembered.
+- **No file of it is removed**, by any of the framework's calls, so that two programs never end up with
+  two files under one name. A damaged one is emptied in place, one program or connection at a time (a
+  file `<name>.lock` beside it, made only then, holds them apart). While someone else has it open the
+  answer is `inUse`. Where the disk is too full to empty it, `noRoom`. Under Bun a damaged one is not
+  emptied: the call rejects.
 - **Keep each write small, and leave no statement or transaction open**: an open read keeps the log
   from starting over, and it then grows into the disk. Live queries read and let go.
 - **Two connections** (`openState` twice, one on a worker) see each other's rows. A write waits for

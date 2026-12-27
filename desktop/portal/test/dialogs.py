@@ -191,6 +191,8 @@ class Desk:
             (self.folder / name).write_text(name)
         self.bus.read_all()
         self.front = None if front_end else self.front_end()
+        # On a busy machine the program may answer before its thread watches the settings' folder.
+        self.until(self.watches)
         until(lambda: False, 0.3)
         self.at_rest = self.held()
 
@@ -229,6 +231,14 @@ class Desk:
     def ended(self, asked, within=5.0):
         self.until(lambda: asked.result is not None, within)
         return asked.response
+
+    def watches(self):
+        """Whether the program watches the folder of its settings."""
+        for file in Path(f"/proc/{self.bus.pid()}/fd").iterdir():
+            with contextlib.suppress(FileNotFoundError):  # closed meanwhile
+                if os.readlink(file) == "anon_inode:inotify":
+                    return True
+        return False
 
     def held(self):
         """How many descriptors and threads the program has."""

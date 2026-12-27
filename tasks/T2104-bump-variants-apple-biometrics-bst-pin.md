@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-27
-updated: 2026-12-27T16:41Z
+updated: 2026-12-27T18:40Z
 ---
 
 ## Goal
@@ -16,10 +16,14 @@ Track biometrics.bst forward via os/tools/bst source track, verify cargo tests a
 
 ## Done when
 
-- [ ] Bump os/elements/variants/apple/biometrics.bst ref to pick up latest os/peer hardening commits and pass local + warm Apple variant CI
+- [x] Bump os/elements/variants/apple/biometrics.bst ref to pick up latest os/peer hardening commits and pass local + warm Apple variant CI
 - [ ] Verify rouge-apple-biometrics Varlink status and unit health on bare-metal M1
 
 ## Log
 
 - 2026-12-27T16:41Z started
 - 2026-12-27T16:41Z Pushed mac/t474-als-biometrics (971660255) bumping variants/apple/biometrics.bst and variants/apple/fwextract.bst to 62ed2c99d015ac6262c8ba17d8c9e853fe8c0c08 after passing local BuildStream sandbox build of config.bst, fwextract.bst (85/85 tests), and biometrics.bst (all 4 cargo test modes against updated os/peer). Warm Apple variant-only CI run 52139148199 is in progress.
+- 2026-12-27T18:30Z Apple variant CI run 52139148199 on mac/t474-als-biometrics (971660255) passed all checks (including biometrics.bst bumped to 62ed2c99d with latest os/peer hardening); handed to os-coordinator for D186 merge onto main.
+- 2026-12-27T18:37Z The pin's code is read by the OS coordinator; it lands beside the thirteenth joint branch.
+- 2026-12-27T18:40Z checked: Bump os/elements/variants/apple/biometrics.bst ref to pick up latest os/peer hardening commits and pass local + warm Apple variant CI
+- 2026-12-27T18:40Z Merged onto main at 831c39738 (os-coordinator #13992). Verified ancestry, deleted merged branch mac/t474-als-biometrics (local + remote) and its two Actions cache entries. Remaining: bare-metal M1 verification of rouge-apple-biometrics Varlink status and unit health on the updated image.

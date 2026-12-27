@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T17:23Z
+updated: 2026-12-27T19:11Z
 parent: T1115
 ---
 
@@ -83,3 +83,20 @@ The mark lets Files offer changes. It gives nobody a view of another person's fi
 - 2026-12-27T17:23Z Built and pushed (a72bd1006 on base/app-data-switch): 319 unit tests, 136 of the test tools' own.
   - Running: the root tests (52144269156), the image with part AC (52144269343).
   - Both outside readings start now, together with the two language fields of T172 that it lies on.
+- 2026-12-27T17:37Z The root tests passed on a72bd1006: 77 on GitHub (run 52144269156), and here the two that GitHub leaves out.
+  - The image is still being built. Part AC starts on it by itself.
+- 2026-12-27T17:45Z Review points repaired, with their tests, each seen red first. 321 unit tests pass. Not pushed yet: it goes up in one push with T172's repairs.
+  - Part AC runs on the image of a72bd1006 meanwhile (run 52146851531).
+- 2026-12-27T17:55Z Part AC passed on the image of a72bd1006 (run 52146851531): AC1 to AC13, every line. The call took 0.04 s at most.
+  - An administrator sets the switch for themselves, for somebody signed in and for somebody signed out. Anybody else only switches their own off. A service killed in the middle finishes it, and a copy written by hand into the folder counts for nothing.
+  - Next: T172's repairs are merged in, then one push with the full run.
+- 2026-12-27T18:30Z T172's repaired head is merged in and pushed as a124b262c, with every job (run 52152607280; root tests 52152607177).
+  - On the merged state 328 unit tests and the image build's own 156 pass, and service-check sources.
+  - The new AC tests also run on the older image (run 52152664264), where the repaired case has to fail.
+- 2026-12-27T18:44Z The new check was seen red on the image without the repair, run 52152664264.
+  - There an old press beside a removal under way waits 10 s and is told busy. The check wants changed within a second.
+  - Every other check of the part passed.
+- 2026-12-27T18:47Z The tests as root are green on the merged head, run 52152607177: 77 of 77. The full run 52152607280 is still going.
+- 2026-12-27T19:11Z The full run 52152607280 has one red group so far: integrity update, a second start of 23.4 s against 18 s.
+  - The coordinator read it: that machine's disk was slow, it is not this change.
+  - When the run has ended and nothing else is red, only that group is started again.
