@@ -1,16 +1,17 @@
-// Where the notices are kept (src/store.ts): a full disk ends nothing, a broken file is put aside.
+// The desktop's database (src/store.ts): a full disk ends nothing, a broken file is put aside, and each
+// file is opened and written by itself.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RETRY_MS } from "../src/store.ts";
-import { sqlite, store } from "./sqlite.mjs";
+import { sqlite, store, table } from "./sqlite.mjs";
 
 const folders = [];
 after(() => folders.forEach(folder => rmSync(folder, { recursive: true, force: true })));
 const path = () => {
-  folders.push(mkdtempSync(join(tmpdir(), "t1781-")));
+  folders.push(mkdtempSync(join(tmpdir(), "t1864-")));
   return join(folders.at(-1), "notices.db");
 };
 
@@ -146,7 +147,7 @@ test("a broken file is put aside, never deleted, and a new one made", async () =
 test("a file of another version is put aside", async () => {
   const at = path();
   const other = sqlite(at);
-  other.exec("PRAGMA user_version = 7");
+  other.exec("PRAGMA user_version = -1");
   other.close();
   await store(at);
   assert.ok(existsSync(`${at}.broken-1`));
@@ -169,4 +170,106 @@ test("a file that cannot be opened for another reason is left, and the notices a
 test("nothing temporary goes to the disk", async () => {
   const made = await store(path());
   assert.deepEqual(made.shown.all("PRAGMA temp_store").map(r => r.temp_store), [2]);
+});
+
+const notWritable = file => file.exec("PRAGMA max_page_count = 1");
+const big = "x".repeat(100_000);
+
+test("a file that cannot be written while a value changes twenty times: each is shown at once", async () => {
+  const at = path();
+  const made = await store(at);
+  made.store.put("told", row("a"));
+  notWritable(made.file);
+  const before = made.counts.told;
+  for (let n = 1; n <= 20; n += 1) {
+    made.store.put("told", { id: "volume", value: `${n} ${big}` });
+    assert.equal(made.store.get("told", "volume").value, `${n} ${big}`);
+    assert.equal(made.counts.told, before + n, "the screen is told of each");
+  }
+  assert.deepEqual([made.logged.length, made.waits.length, inFile(at)], [1, 1, ["a"]]);
+  made.file.exec("PRAGMA max_page_count = 100000");
+  made.waits[0].run();
+  assert.deepEqual(inFile(at), ["a", "volume"]);
+});
+
+test("one broken file is put aside, and the other is as it was", async () => {
+  const at = path();
+  const other = path();
+  const two = () => store(at, { tables: [table("told"), table("pins", "other")], others: { other } });
+  const first = await two();
+  first.store.put("told", row("a"));
+  first.store.put("pins", row("p"));
+  Object.values(first.files).forEach(file => file.close());
+  writeFileSync(at, "this is no database, and long enough to be read as one".repeat(100));
+
+  const made = await two();
+  assert.ok(existsSync(`${at}.broken-1`) && !existsSync(`${other}.broken-1`));
+  assert.deepEqual([made.store.all("told"), made.store.all("pins").map(r => r.id)], [[], ["p"]]);
+  made.store.put("told", row("b"));
+  made.store.put("pins", row("q"));
+  assert.deepEqual(inFile(at), ["b"]);
+  const file = sqlite(other);
+  assert.deepEqual(file.all("SELECT id FROM pins ORDER BY id").map(r => r.id), ["p", "q"]);
+  file.close();
+});
+
+test("a file that cannot be written holds up no other file", async () => {
+  const other = path();
+  const made = await store(path(), { tables: [table("told"), table("pins", "other")], others: { other } });
+  notWritable(made.files.notices);
+  made.store.put("told", { id: "a", value: big });
+  made.store.put("pins", row("p"));
+  const file = sqlite(other);
+  assert.deepEqual(file.all("SELECT id FROM pins").map(r => r.id), ["p"]);
+  file.close();
+});
+
+test("a part that throws while it writes leaves nothing half written, for itself or another", async () => {
+  const at = path();
+  const other = path();
+  const made = await store(at, { tables: [table("told"), table("pins", "other")], others: { other } });
+  made.store.put("told", row("a"));
+  assert.throws(() => made.store.together(() => {
+    made.store.put("pins", row("p"));
+    made.store.put("told", row("b"));
+    throw new Error("x");
+  }), /x/);
+  // The next change of another part takes nothing of it along.
+  made.store.put("told", row("c"));
+  made.store.put("pins", row("q"));
+  assert.deepEqual([made.store.all("told").map(r => r.id), inFile(at)], [["a", "c"], ["a", "c"]]);
+  const file = sqlite(other);
+  assert.deepEqual(file.all("SELECT id FROM pins").map(r => r.id), ["q"]);
+  file.close();
+});
+
+test("tables given later to a file that is open are read from it, and one that cannot be made is in memory only", async () => {
+  const at = path();
+  const first = await store(at, { tables: [table("told"), table("pins")] });
+  first.store.put("pins", row("p"));
+  first.file.close();
+
+  const made = await store(at);
+  await made.database.give([table("pins")]);
+  assert.deepEqual(made.store.all("pins").map(r => r.id), ["p"]);
+  made.file.exec("PRAGMA query_only = 1");
+  await made.database.give([table("layout")]);
+  made.file.exec("PRAGMA query_only = 0");
+  made.store.put("layout", row("l"));
+  made.store.put("told", row("a"));
+  assert.deepEqual([made.store.get("layout", "l").value, inFile(at)], ["vl", ["a"]]);
+  assert.equal(made.logged.length, 1);
+});
+
+test("a table is given once, and behind a file there is", async () => {
+  const made = await store(path());
+  assert.throws(() => made.database.give([table("told")]), /told/);
+  assert.throws(() => made.database.give([table("pins", "nowhere")]), /pins/);
+});
+
+test("a file of a newer version is left: nothing is written to it, and it is said once", async () => {
+  const made = await store(path(), { open: () => ({ reason: "newer" }) });
+  made.store.put("told", row("a"));
+  assert.equal(made.store.get("told", "a").value, "va");
+  assert.deepEqual(made.logged, ["[notices] the file is of a newer version and is left as it is, so the notices are in memory only"]);
 });

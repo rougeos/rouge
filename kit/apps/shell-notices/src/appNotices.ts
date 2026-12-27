@@ -11,7 +11,7 @@
 // cannot be is left out: it would hold up all that come after it.
 import type { AppNoticeEntry, AppNoticesTaken, StoredNotices } from "@rouge-kit/system";
 import type { Notices } from "./rules.ts";
-import { faultOf } from "./store.ts";
+import { faultOf } from "@rouge-kit/shell-db/store";
 
 //
 // Types.

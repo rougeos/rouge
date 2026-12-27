@@ -4,7 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { followAppNotices, followApps } from "../src/appNotices.ts";
 import { createNotices } from "../src/rules.ts";
-import { store as openStore } from "./sqlite.mjs";
+import { store as openStore } from "../../shell-db/test/sqlite.mjs";
+import { NOTICE_TABLES } from "../src/rules.ts";
 
 /** Follows through `answers`, then waits for good. An answer is a number, up to which notices come, or the
  *  reason why none do. Gives what was done, in order. */
@@ -124,7 +125,7 @@ test("where nothing at all can be stored, none is left out and none is said to b
 
 /** The desktop's own rules over a store, and `followApps` over a receiver and a list of apps of the test's. */
 async function desktop() {
-  const { store, shown } = await openStore(":memory:");
+  const { store, shown } = await openStore(":memory:", { tables: NOTICE_TABLES });
   const notices = createNotices(store, () => 1000);
   const made = { notices, shown, installed: undefined, held: [], log: [], waits: [], taken: 0, rows: () => store.all("notices").map(row => row.title) };
   let wake;

@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { BANNERS_AT_ONCE, createNotices, groupsOf, KEPT_AN_APP, KEPT_IN_ALL, KEPT_MS } from "../src/rules.ts";
-import { sqlite, store } from "./sqlite.mjs";
+import { BANNERS_AT_ONCE, createNotices, groupsOf, KEPT_AN_APP, KEPT_IN_ALL, KEPT_MS, NOTICE_TABLES } from "../src/rules.ts";
+import { sqlite, store } from "../../shell-db/test/sqlite.mjs";
 
 const folders = [];
 after(() => folders.forEach(folder => rmSync(folder, { recursive: true, force: true })));
@@ -33,7 +33,7 @@ const takenBack = (id, app = "org.example.Chat") => ({ app, id, notice: undefine
 
 /** The notices over a new file, or over `at`, with a clock that the test moves. */
 async function make(at = path(), clock = { now: 1_000_000_000_000 }) {
-  const made = await store(at);
+  const made = await store(at, { tables: NOTICE_TABLES });
   const notices = createNotices(made.store, () => clock.now);
   const rows = () => made.store.all("notices");
   const kinds = () => rows().map(row => row.kind).sort();
