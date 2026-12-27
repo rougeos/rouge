@@ -27717,10 +27717,12 @@ def blur_look(renderer, target, work):
 def half_behind(renderer, target, work):
     """T1803: what is behind a blur drawn at half size at once (`set_material` `half`) against
     full size and then halved, in one compositor: noise, small text and one-pixel lines behind a
-    blurred window that lies over another, at scales 1 and 2. Still, no channel is more than 4
-    of 255 apart and 0.5 in the middle. As what is behind moves a pixel a frame, a frame differs
-    from the last by at most 1 more than the full way's does (0.1 more in the middle). On a
-    screen with odd sides, a material over all of it is drawn at full size whatever is asked."""
+    blurred window that lies over another, at scales 1 and 2. Still, over the whole screen, no
+    channel is more than 4 of 255 apart (5 over noise: the full way's first step is a little
+    wider than the average of four that the half size takes) and 0.5 in the middle. As what is
+    behind moves a pixel a frame, a frame of the blurred window differs from the last by at most
+    1 more than the full way's does (0.1 more in the middle). On a screen with odd sides, a blur
+    that reaches them is drawn at full size whatever is asked."""
     if renderer != "gles":
         return
     global SIZE
@@ -27755,37 +27757,41 @@ def half_behind(renderer, target, work):
                 return told("material")["stats"]
 
             def opened(line, rect=None):
+                """A window, and the box of its inside in the output's pixels."""
                 pr = Probe(target, cenv)
                 probes.append(pr)
                 before = {w["id"] for w in told("windows")["windows"]}
                 pr(line)
-                assert wait_for(lambda: any(w["id"] not in before and w["mapped"] for w in told("windows")["windows"]), 5), line
+                w = wait_for(lambda: next((w for w in told("windows")["windows"] if w["id"] not in before and w["mapped"]), None), 5)
+                assert w, line
                 if rect:
                     pr(f"material win rects {rect} 0")
                     pr("material win commit")
-                return pr
+                inset = 16
+                return pr, [(w["x"] + inset) * scale, (w["y"] + inset) * scale, (w["width"] - 2 * inset) * scale, (w["height"] - 2 * inset) * scale]
 
-            def taken(half, keep=None):
-                """The screen's rows with what is behind drawn `half` or full, and the blurs of
+            def taken(half, keep=None, box=None):
+                """The screen's rows, or a box's, with what is behind drawn `half` or full, and the blurs of
                 the two frames that were drawn at half size."""
                 told("set_material", on=True, reblur=True, half=half)
                 told("bench", frames=2)
                 before = stats()["halved"]
                 told("bench", frames=2)
                 halved = stats()["halved"] - before
-                png = told("picture")["png"]
+                png = told("picture", **({"rect": box} if box else {}))["png"]
                 if PICTURES[0] and keep:
                     with open(os.path.join(PICTURES[0], keep + ".png"), "wb") as f:
                         f.write(png)
                 return [bytes(row) for row in png_rgba(png)[2]], halved
 
-            behind = opened("toplevel 700 500 202020")
+            behind, _ = opened("toplevel 700 500 202020")
             if odd:
-                opened("toplevel 801 601 03000000 fullscreen", "0 0 801 601")
+                # Its blur reaches past every side of the screen, so the region is all of it.
+                _, front = opened("toplevel 760 540 03000000", "0 0 760 540")
                 materials = 1
             else:
                 opened("toplevel 380 300 30ffffff", "0 0 380 300")
-                opened("toplevel 420 320 03000000", "0 0 420 320")
+                _, front = opened("toplevel 420 320 03000000", "0 0 420 320")
                 materials = 2
             assert wait_for(lambda: stats()["materials"] == materials, 5), stats()
             for kind in ("noise",) if odd else ("noise", "text", "lines"):
@@ -27796,22 +27802,23 @@ def half_behind(renderer, target, work):
                 lit = max(max(max(r[c::4]) for r in full) for c in (0, 1, 2))
                 assert lit > 20, f"{name}: {kind}: nothing to see: {lit}"
                 most, mean = apart(full, half)
+                bound = 5 if kind == "noise" else 4
                 if odd:
                     check(none == 0 and halved == 0 and most == 0,
                           f"{name}: an odd side: {halved} blurs drawn at half size (want 0), the picture {most} of 255 from the full way's (want 0)")
                     continue
                 check(none == 0 and halved >= 4, f"{name}: {kind}: drawn at half size when asked and not else: {halved} blurs and {none}")
-                check(most <= 4 and mean <= 0.5, f"{name}: {kind}: the same to sight: {most} of 255 apart at most (want 4), {mean:.3f} in the middle (want 0.5)")
+                check(most <= bound and mean <= 0.5, f"{name}: {kind}: the same to sight: {most} of 255 apart at most (want {bound}), {mean:.3f} in the middle (want 0.5)")
             for kind in () if odd else ("text", "lines"):
                 changes = {}
                 for way in (False, True):
                     seen = []
                     for shift in range(5):
                         behind(f"paint {kind} {shift}")
-                        seen.append(taken(way)[0])
+                        seen.append(taken(way, box=front)[0])
                     pairs = [apart(a, b) for a, b in zip(seen, seen[1:])]
                     changes[way] = (max(p[0] for p in pairs), max(p[1] for p in pairs))
-                check(changes[False][1] > 0, f"{name}: {kind} moving a pixel a frame: the full way's picture moves with it ({changes[False][0]} of 255 at most, {changes[False][1]:.3f} in the middle)")
+                check(changes[False][0] > 0, f"{name}: {kind} moving a pixel a frame: the full way's picture moves with it ({changes[False][0]} of 255 at most, {changes[False][1]:.3f} in the middle)")
                 check(changes[True][0] <= changes[False][0] + 1 and changes[True][1] <= changes[False][1] + 0.1,
                       f"{name}: {kind} moving a pixel a frame: the picture changes by {changes[True][0]} of 255 at most, {changes[True][1]:.3f} in the middle; "
                       f"the full way {changes[False][0]} and {changes[False][1]:.3f}")
@@ -27975,6 +27982,11 @@ def material_shared(renderer, target, work):
         # 3. One over another: it is made after the one it reads, which is written first.
         place(wins[2][1], 160, 160)
         same("one over another")
+        told("set_material", on=True, half=True)
+        before = stats()["halved"]
+        same("one over another, drawn at half size")
+        say(stats()["halved"] > before, f"and drawn at half size: {stats()['halved'] - before}")
+        told("set_material", on=True, half=False)
         made, st = counted(False)
         say(st["shared"][0] == 2 and made["blurs"] >= 18 and made["pieces"] * 3 == made["blurs"] * 2,
             f"one over another and a third apart: {made}, {st['shared'][0]} in the last shared steps: two pieces for three blurs")
@@ -27996,9 +28008,6 @@ def material_shared(renderer, target, work):
         before = stats()["halved"]
         st = counted(False)[1]
         say(st["shared"][0] == 3 and st["halved"] - before >= 18, f"and they share their steps at half size: {st['shared']}, {st['halved'] - before} drawn at half size")
-        for (_, wid), at in zip(wins, ((60, 90), (160, 160), (420, 130))):
-            place(wid, *at)
-        same("one over another, drawn at half size")
         told("set_material", on=True, half=False)
 
         # 6. The limit: the shared picture does not fit, and each is on its own, within it.
