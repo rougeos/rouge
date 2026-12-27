@@ -68,6 +68,8 @@ import base64
 import binascii
 import fcntl
 import hashlib
+import importlib.machinery
+import importlib.util
 import json
 import os
 import re
@@ -118,6 +120,9 @@ UNFINISHED_TYPE = "0FC63DAF-8483-4772-8E79-3D69D8477DE4"
 # The machine area's own keeper for a TPM (task T260): asked here whether
 # there is a chip, the way the installed machine will ask at its first start.
 KEEPER = "/usr/libexec/rouge/machine-secret.d/tpm2"
+# What chooses the keeper at every start: its rule for the keeper that a
+# hardware variant brings is used here too.
+MACHINE_SECRET = "/usr/libexec/rouge/machine-secret"
 # The lock the machine area's script holds while it runs (rouge-machine-area).
 AREA_LOCK = "/run/rouge-machine-area.lock"
 OCI_ARCH = {"x86_64": "amd64", "aarch64": "arm64"}
@@ -962,11 +967,13 @@ def resolve_tools(names, path=SAFE_PATH):
     return found
 
 
-def child_env(tmp=None, proxy=None):
+def child_env(tmp=None, proxy=None, state=None):
     """The whole environment of a program it runs: nothing is inherited."""
     env = {"PATH": SAFE_PATH, "LANG": "C.UTF-8"}
     if tmp:
         env["TMPDIR"] = tmp
+    if state:
+        env["ROUGE_KEEPER_STATE"] = state
     if proxy:
         for k in ("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"):
             env[k] = proxy
@@ -990,12 +997,12 @@ def kill_group(p):
         pass
 
 
-def sh(name, *args, check=True, inp=None, binary=False, tmp=None, proxy=None, limit=None):
+def sh(name, *args, check=True, inp=None, binary=False, tmp=None, proxy=None, limit=None, state=None):
     """Run a program by its resolved path, in a session and process group of
     its own (a signal typed at the terminal does not reach it; the group is
     killed when it fails or when this command is stopped)."""
     p = subprocess.Popen([TOOL[name], *args], stdin=subprocess.PIPE if inp is not None else subprocess.DEVNULL,
-                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=child_env(tmp, proxy),
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=child_env(tmp, proxy, state),
                          start_new_session=True, text=not binary, errors=None if binary else "replace", cwd="/")
     limit = limit or LONG_SECONDS
     try:
@@ -1359,6 +1366,23 @@ NO_CHIP = ("this computer has no security chip (TPM 2.0), or it is switched off:
            "settings, then start again")
 BAD_CHIP = ("the security chip does not work for this system, perhaps because another system set it up: clear it in "
             "the firmware's settings, then start again")
+BAD_KEEPER = ("the part of this computer that keeps its secrets does not work for this system: switch the computer off "
+              "and on, then start again")
+
+
+def variant_keeper():
+    """(program, folder for its own files) of the keeper that a hardware
+    variant brings for a computer without a TPM, or None: found by the rule of
+    machine-secret, which the installed machine goes by."""
+    loader = importlib.machinery.SourceFileLoader("machine_secret", MACHINE_SECRET)
+    ms = importlib.util.module_from_spec(importlib.util.spec_from_loader("machine_secret", loader))
+    loader.exec_module(ms)
+    try:
+        for name, path in ms.variant_keepers(ms.VARIANTS_CONF, ms.VARIANTS_EXEC, ()):
+            return path, ms.state_dir(name, ms.STATE_ROOT)
+    except (ms.Refused, OSError) as e:
+        raise Refuse(BAD_KEEPER, detail=f"the variant's keeper: {e}")
+    return None
 
 
 def take_lock(fd, what):
@@ -1378,9 +1402,20 @@ def check_chip(without):
     not do what the installed machine will ask of it at its first start: the
     machine area's keeper derives a key from it (os/files/machine-area), so
     the keeper itself is run here, twice, with a label of this check's own.
+    A hardware variant's keeper is asked before the TPM's, as at every start,
+    and only its "not on this computer" leads on to the TPM's.
     without: go on where there is no chip at all (not where there is one that
     fails)."""
-    r = sh("keeper", "probe", "--wait", "10", check=False, limit=2 * READ_SECONDS)
+    keeper, state, bad = "keeper", None, BAD_CHIP
+    own = variant_keeper()
+    if own:
+        TOOL["variant's keeper"], state = own
+        keeper, bad = "variant's keeper", BAD_KEEPER
+    r = sh(keeper, "probe", "--wait", "10", check=False, limit=2 * READ_SECONDS, state=state)
+    if own and r.returncode == 1:
+        journal(f"the variant's keeper: not on this computer ({r.stderr.strip()[-300:]})")
+        keeper, state, bad = "keeper", None, BAD_CHIP
+        r = sh(keeper, "probe", "--wait", "10", check=False, limit=2 * READ_SECONDS)
     if r.returncode == 1:
         journal(f"security chip: none ({r.stderr.strip()[-300:]})")
         if without:
@@ -1388,7 +1423,7 @@ def check_chip(without):
             return
         raise Refuse(NO_CHIP)
     if r.returncode:
-        raise Refuse(BAD_CHIP, detail=r.stderr.strip()[-600:])
+        raise Refuse(bad, detail=r.stderr.strip()[-600:])
     # No label of a real key holds a random part, so none can equal this one.
     label = "rouge-install chip check, never a key: " + os.urandom(16).hex()
     # The machine area's start derives under this lock, and a derive removes
@@ -1399,13 +1434,13 @@ def check_chip(without):
         answers = []
         for _ in range(2):
             # What it prints is never logged and not kept.
-            r = sh("keeper", "derive", label, check=False, binary=True, limit=2 * READ_SECONDS)
+            r = sh(keeper, "derive", label, check=False, binary=True, limit=2 * READ_SECONDS, state=state)
             if r.returncode or len(r.stdout) != 32:
-                raise Refuse(BAD_CHIP, detail=f"the keeper's derive: status {r.returncode}, {len(r.stdout)} bytes; "
+                raise Refuse(bad, detail=f"the keeper's derive: status {r.returncode}, {len(r.stdout)} bytes; "
                                               + r.stderr.decode("utf-8", "replace").strip()[-600:])
             answers.append(r.stdout)
         if answers[0] != answers[1]:
-            raise Refuse(BAD_CHIP, detail="the keeper gave two different answers for one label")
+            raise Refuse(bad, detail="the keeper gave two different answers for one label")
     finally:
         os.close(lock)
 

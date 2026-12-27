@@ -476,6 +476,12 @@ def fake(name, body):
     return p
 
 
+# The rule for a variant's keeper is machine-secret's own (its tests are in
+# test_machine_secret.py): an image without one has none.
+ri.MACHINE_SECRET = os.path.join(files_, "machine-area", "machine-secret")
+check("no variant, no keeper of its own", ri.variant_keeper() is None)
+kept_rule = ri.variant_keeper
+ri.variant_keeper = lambda: None
 ri.AREA_LOCK = os.path.join(chip, "lock")
 ASKED = os.path.join(chip, "asked")
 KEY32 = "k" * 32
@@ -514,6 +520,26 @@ chip_case("a chip that will not make a key", keeper(derive="echo 'the owner pass
 chip_case("a derive that fails after printing", keeper(derive=f"printf %s {KEY32}; exit 1"), False, ri.BAD_CHIP)
 chip_case("an answer that is short", keeper(derive="printf kkkkkkkk"), False, ri.BAD_CHIP)
 chip_case("two answers that differ", keeper(derive=f"printf '%032d' $(/usr/bin/wc -l < {ASKED})"), False, ri.BAD_CHIP)
+# A hardware variant's own keeper: asked first, with its folder, and only its
+# "not on this computer" leads on to the TPM's.
+def own_case(name, own, tpm, want, without=False):
+    state = os.path.join(chip, "state")
+    ri.variant_keeper = lambda: (fake("own", f'[ "$ROUGE_KEEPER_STATE" = {state} ] || exit 9\n' + own), state)
+    return chip_case(name, tpm, without, want)
+
+
+none_asked = "exit 7\n"
+labels = own_case("a variant's keeper that works: the TPM is not asked", keeper(), none_asked, None)
+check("it derives twice with one label of the check's own", len(labels) == 2 and labels[0] == labels[1]
+      and "never a key" in labels[0], labels)
+own_case("a variant's keeper that is broken: the TPM is not asked", keeper("exit 2"), keeper(), ri.BAD_KEEPER)
+own_case("nor with --without-chip", keeper("exit 2"), keeper(), ri.BAD_KEEPER, without=True)
+own_case("a variant's keeper that gives no key", keeper(derive="exit 1"), keeper(), ri.BAD_KEEPER)
+own_case("neither is there", keeper("exit 1"), keeper("exit 1"), ri.NO_CHIP)
+labels = own_case("a variant's keeper not on this computer: the TPM is asked", keeper("exit 1"),
+                  'test -z "$ROUGE_KEEPER_STATE" || exit 9\n' + keeper(), None)
+check("and it is the TPM's that derives", len(labels) == 2, labels)
+ri.variant_keeper = lambda: None
 import fcntl
 import threading
 ri.TOOL["keeper"] = fake("keeper", keeper())
@@ -527,6 +553,15 @@ check("nothing is derived while the machine area's lock is held", waiting.is_ali
 os.close(held)
 waiting.join(30)
 check("and it is once the lock is free", not waiting.is_alive() and os.path.exists(ASKED))
+# A variant's keeper that is half made is refused, never passed over.
+half = os.path.join(chip, "variants", "somemac")
+os.makedirs(half)
+with open(os.path.join(half, "machine-secret"), "w") as f:
+    f.write("#!/bin/sh\n")
+with open(ri.MACHINE_SECRET) as f, open(os.path.join(chip, "machine-secret"), "w") as g:
+    g.write(f.read().replace('VARIANTS_EXEC = "/usr/libexec/rouge/variants"', f'VARIANTS_EXEC = "{chip}/variants"'))
+ri.MACHINE_SECRET = os.path.join(chip, "machine-secret")
+refused("a variant's keeper that nothing names", kept_rule, ri.BAD_KEEPER)
 
 # -- signatures blkid does not name ---------------------------------------------
 def signed(blkid, wipefs):
