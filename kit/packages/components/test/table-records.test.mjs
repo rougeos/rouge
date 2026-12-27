@@ -1,8 +1,9 @@
 // When a table prepares its rows' records (src/table.tsx, src/selectable.ts), and which it sends: not
 // again for a render that changes nothing, whatever new arrays, rows and columns the app gives, and for
 // a picture that arrives though the app's columns are the same ones; and what presses leave when the app
-// holds the selection and its handler throws or renders at once (T1217). The table and the reconciler are bundled
-// together, as an app is built, against a fake native host.
+// holds the selection and its handler throws or renders at once (T1217); and what a menu for the rows
+// changes in them (T1670). The table and the reconciler are bundled together, as an app is built, against
+// a fake native host.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
@@ -20,6 +21,7 @@ process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 await build({
   stdin: {
     contents: `
+      export { ContextMenu } from "./src/contextMenu.tsx";
       export { Table } from "./src/table.tsx";
       export { decodedImage, instantly, render } from "@rouge-kit/react";
       export { file, folder } from "@rouge-kit/icons";`,
@@ -49,7 +51,7 @@ globalThis.__kitHost = {
     return { id, release() {} };
   },
 };
-const { Table, decodedImage, instantly, render, file, folder } = await import(pathToFileURL(join(dir, "table.mjs")).href);
+const { ContextMenu, Table, decodedImage, instantly, render, file, folder } = await import(pathToFileURL(join(dir, "table.mjs")).href);
 
 /** Beside a table: tells that the render it is part of is on screen. */
 const Rendered = ({ tell }) => { useEffect(tell); return null; };
@@ -286,4 +288,29 @@ test("an app that renders at once in its handler keeps the list's anchor and cur
   assert.equal(app.cursor, "c");
   await app.press("b", { shift: true });
   assert.deepEqual(app.selected, ["a", "b"]);
+});
+
+test("an open menu outlines the row it is about, puts the keyboard's ring away, and sends no other row", async () => {
+  // A row's records from here on, and the numbers of its two presses in the template.
+  const sent = () => batches.splice(0).flatMap((b) => b.ops).filter((o) => o[0] === "rd").flatMap((o) => o[4]).map((r) => [r.key, r.isCursor, !!r.isOutlined]);
+  const settled = () => new Promise((r) => setTimeout(r, 20));
+  batches.splice(0);
+  const entries = (rows) => [{ value: "act", label: `Act on ${rows.length}` }];
+  render(h(ContextMenu, { label: "File", entries, onAction() {} }, h(Table, { label: "Files", rowKey, columns: COLUMNS, rows: ROWS, defaultSelected: ["b"] })));
+  await settled();
+  const made = JSON.stringify(batches);
+  const [press, context] = ["press", "context"].map((name) => Number(made.match(new RegExp(`"${name}":(\\d+)`))?.[1]));
+  const list = batches.flatMap((b) => b.ops).find((o) => o[0] === "rd")[1];
+  sent();
+  // Taken out of the selection, a row keeps the keyboard, and its ring.
+  event({ t: "row", id: list, key: "b", action: press, cmd: true });
+  await settled();
+  assert.deepEqual(sent(), [["b", true, false]]);
+  event({ t: "row", id: list, key: "c", action: context, at: [10, 20] });
+  await settled();
+  const overlay = batches.flatMap((b) => b.ops).find((o) => o[0] === "c" && o[3].overlay)?.[1];
+  assert.deepEqual(sent(), [["b", false, false], ["c", false, true]]);
+  event({ t: "dismiss", id: overlay });
+  await settled();
+  assert.deepEqual(sent(), [["b", true, false], ["c", false, false]]);
 });

@@ -29,6 +29,28 @@ Each entry says what changed, and one of:
 
 ## 2026-12-27
 
+- **Act, where your app has actions on a table's rows: a right-click on a row now opens a menu for that
+  row** (T1670). Put the `Table` in a `ContextMenu` whose `entries` are a function, or in a
+  `CommandContextMenu` whose `items` are one. It is called with the keys of the rows the menu is about, and
+  `onAction` gets the same keys as its second argument:
+
+  ```tsx
+  <ContextMenu label={t`File`} entries={(rows) => (rows.length === 0 ? [NEW_FOLDER] : fileEntries(rows))}
+    onAction={(value, rows) => act(value, rows)} shouldFill>
+    <Table rows={files} rowKey={(f) => f.path} … />
+  </ContextMenu>
+  ```
+
+  - A row that is not selected: that row alone, outlined while the menu is open, and the selection stays. A
+    selected row: every selected row. Beside the rows: none (`[]`). The header and a disabled row open no
+    menu. The menu key and Shift F10: the selection. The table does all of it.
+  - The menu closes when one of its rows goes or is disabled. Even so, look the rows up by their keys
+    again before you act: things change on the disk while a menu is open.
+  - Take away code of your own that guessed the row, from the selection or from the pointer. With a list
+    for its `entries` a `ContextMenu` works as before, over the whole area, and cannot say which row was
+    pressed. All of it: [lists.md](lists.md#a-menu-for-the-rows).
+- **New: `onContextMenu` in a template list's row** (T1670), beside `onPress` and `onLongPress`: called for
+  the record pressed, with the point in the window.
 - **New: what the computer plays, as four levels, and a source read only some of the time**
   (T1614). `useSystemValue(sound.levels)` gives four numbers from 0 to 1, low to high, some twenty
   times a second; the sound is recorded for as long as something watches. `useSystemValue` now takes

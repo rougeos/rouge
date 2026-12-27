@@ -932,7 +932,7 @@ fn keys_layer() -> El {
             let Some((id, keys)) = opening(h, rune::input_replayed()) else { return false };
             of(h.slot).taken.borrow_mut().push(k.key.clone());
             let typed = matches!(&k.key, rune::Key::Text(t) if !t.trim().is_empty()) && !k.mods.cmd && !k.mods.ctrl && !k.mods.logo;
-            if let Some(key) = crate::keys::key_name(&k.key)
+            if let Some(key) = crate::keys::key_name(k)
                 && kit_core::props::claims_key(&keys, &key, k.mods.cmd, k.mods.ctrl, typed)
             {
                 let early = crate::signals::early(h, tx, 0);
