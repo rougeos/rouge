@@ -1608,9 +1608,10 @@ static STAND_IN: Mutex<Option<std::path::PathBuf>> = Mutex::new(None);
 /// SIGTERM).
 static ALL_OUT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-/// While it lives, the sign-in that is bringing a folder down to its set-aside
-/// size is told to stop: everyone is being signed out, and that resize has no
-/// budget to end it.
+/// While it lives, a sign-in's resize of its folder is told to stop, the grow
+/// as much as the shrink to the set-aside size: everyone is being signed out,
+/// so the person would be put out again at once, and the resize has no budget
+/// to end it. The sign-in is answered `Busy`.
 pub struct SigningAllOut;
 
 impl SigningAllOut {

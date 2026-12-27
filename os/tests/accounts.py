@@ -575,6 +575,16 @@ def part_o():
            "off succeed; demoting the last administrator is refused (D131)",
            ok, json.dumps(p)[:800] + "\n" + slots + "\n" + a_on + "\n" + a_off + "\n" + a_last)
 
+    r = b.ag("stopanswers", "u2", timeout=900)["result"]
+    ok = (r["held"] and r["stop_waits"] and r["answered"][0] is True and ["signout", True] in r["end_lines"]
+          and r["stop"].get("rc") == 0 and r["held_for_good"] and r["unanswered"]
+          and r["stop_bounded"].get("rc") == 0 and 2 <= r["stop_bounded"]["s"] < 10)
+    record("O34", "The service's stop waits for the answers of the requests under way, and not for ever (T2027)",
+           "a sign-out held where its lock is dropped, let go 1 s into the stop: the stop is still waiting then, the "
+           "sign-out is answered and has its end line in ops.log; a request never let go holds the stop 2 s and "
+           "not more (the stop is over within 10 s)",
+           ok, json.dumps(r, indent=1))
+
     b.poweroff()
     b.boot()
     chk = b.ag("check", "--rk", "u1", "--ctx", "O5")

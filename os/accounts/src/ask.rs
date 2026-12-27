@@ -577,6 +577,7 @@ pub fn reply(s: &mut UnixStream, said: &Said) -> bool {
 /// replied, or nobody is to be told.
 fn serve_one(s: &mut UnixStream, account: Option<&str>, is_administrator: impl FnOnce(&str) -> Res<bool>,
              make: impl FnOnce(&mut UnixStream, &str, Asked) -> Option<Said>) {
+    let mut answering = None;
     let said = match account {
         None => Some(Said::Refused("not_allowed")),
         Some(name) => {
@@ -591,12 +592,15 @@ fn serve_one(s: &mut UnixStream, account: Option<&str>, is_administrator: impl F
                 // Gone, or not a whole call in all that time.
                 Err(_) => return,
             };
+            // A stop of the service waits for this answer (own.rs, `Requests`).
+            answering = Some(own::under_way());
             asked.map_or_else(Some, |asked| make(s, name, asked))
         }
     };
     if let Some(said) = said {
         reply(s, &said);
     }
+    drop(answering);
 }
 
 /// Make the socket and answer on it, on threads of its own.

@@ -757,7 +757,9 @@ def run_op(kind, user, newpw=None):
 
 KILLS = {
     # Part B-restart (B-homed with homed): the service stopped and started
-    # by systemd, its stop signing everyone out, during a request.
+    # by systemd, its stop signing everyone out, during a request. A sign-in
+    # is refused at its resize by that stop (T178): the later steps of a
+    # sign-in are interrupted by B-power and B-frontend.
     "restart": "systemctl restart rouge-accounts.service",
     "frontend": "systemctl kill -s KILL rouge-accounts.service",
     "kill": "systemctl kill -s KILL rouge-accounts.service",
@@ -2899,6 +2901,79 @@ def _standard_folders(user):
         res["glib"] = json.loads(r.stdout)
     except ValueError:
         res["glib_error"] = (r.stdout + r.stderr)[-1000:]
+    return res
+
+
+def cmd_stopanswers(user):
+    """T2027: the service's stop with a request of `user` held by the test hook
+    where its lock is dropped and neither its end line nor its answer is
+    written. A sign-out held and let go once the stop is under way; then a
+    request that is never let go."""
+    res = {}
+
+    def held(op, *args):
+        for p in (PAUSE, PAUSED):
+            if os.path.exists(p):
+                os.unlink(p)
+        with open(PAUSE, "w") as f:
+            f.write(f"answer {user} 1\n")
+        got = {}
+        th = threading.Thread(target=lambda: got.update(r=fe(op, *args)))
+        th.start()
+        end = time.time() + 120
+        while not os.path.exists(PAUSED) and th.is_alive() and time.time() < end:
+            time.sleep(0.05)
+        return th, got, os.path.exists(PAUSED)
+
+    def stop():
+        took = {}
+
+        def run():
+            t = time.monotonic()
+            took["rc"] = sh(["systemctl", "stop", "rouge-accounts.service"], timeout=300)[0]
+            took["s"] = round(time.monotonic() - t, 2)
+
+        th = threading.Thread(target=run)
+        th.start()
+        return th, took
+
+    def start():
+        sh(["systemctl", "start", "rouge-accounts.service"], timeout=300)
+        end = time.time() + 60
+        while not fe("ping")[0] and time.time() < end:
+            time.sleep(0.2)
+
+    cmd_prep(user, "in")
+    at = len(ops_log())
+    req, got, res["held"] = held("signout", user)
+    stopping, took = stop()
+    time.sleep(1)
+    res["stop_waits"] = stopping.is_alive()
+    if os.path.exists(PAUSED):
+        os.unlink(PAUSED)
+    req.join(120)
+    stopping.join(330)
+    ends = [e for e in log_entries(ops_log(at).decode("utf-8", "replace"))
+            if isinstance(e, dict) and e.get("event") == "end" and e.get("user") == user]
+    res["answered"] = got.get("r", (False, {}, 0))[:2]
+    res["end_lines"] = [[e["op"], e["ok"]] for e in ends]
+    res["stop"] = took
+    start()
+
+    cmd_prep(user, "in")
+    t0 = time.time_ns()
+    req, got, res["held_for_good"] = held("status", user)
+    stopping, took = stop()
+    stopping.join(330)
+    req.join(120)
+    note(t0, op="status", user=user, what="held by the test, then the service stopped")
+    for p in (PAUSE, PAUSED):
+        if os.path.exists(p):
+            os.unlink(p)
+    res["unanswered"] = not got.get("r", (True,))[0]
+    res["stop_bounded"] = took
+    start()
+    cmd_prep(user, "out")
     return res
 
 
@@ -6329,6 +6404,8 @@ def main():
         res = cmd_prep(*args)
     elif cmd == "standardfolders":
         res = cmd_standardfolders(*args)
+    elif cmd == "stopanswers":
+        res = cmd_stopanswers(*args)
     elif cmd == "calibrate":
         res = cmd_calibrate()
     elif cmd == "partA":

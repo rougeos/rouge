@@ -252,6 +252,8 @@ pub fn serve(mut s: UnixStream, leader: RawFd, block: &mut Block, arrive: Durati
             }
             Err(None) => return,
         };
+        // A stop of the service waits for this answer (own.rs, `Requests`).
+        let _answering = crate::own::under_way();
         let (raw, out) = block.parts();
         let answer = read_by(&mut s, &mut raw[..length], end).map(|()| {
             match std::str::from_utf8(&raw[..length]).ok().and_then(|t| form::write(t, out)) {
