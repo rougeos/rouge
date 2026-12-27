@@ -5,7 +5,7 @@ status: queued
 owner: Apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T17:13Z
+updated: 2026-12-27T17:24Z
 blocked: Waiting for the reader, Kit T2067 and OS T2068 to deliver a signed package with T516 access.
 parent: T1003
 ---
@@ -40,3 +40,4 @@ Verify the display and search against a known catalog, including the language an
   - Check child disappearance separately from its exit status with the real launcher. Test the visible window and the windowless exit on both targets. The separate worker was a control, not an architecture choice.
 - 2026-12-27T17:13Z T2142 supplied a private shared writer and two-reader test. On failure the previous data remained intact. The test caught a partial update with the transaction removed.
   - Hand over only a complete import from the current request after checking the open source, current inventory, branch, architecture, locale and reader format. A valid key alone cannot identify a late result.
+- 2026-12-27T17:24Z T2148 connects the T2106 trial reader to the T2142 index writer on generated input. Check the previous reader cannot overwrite the new catalog if the same source returns. The signed package still needs its own run.
