@@ -31,6 +31,7 @@ use smithay::{
 };
 
 use crate::{
+    test_hooks::{self, Hook},
     card_times,
     scene_input,
     render::{BG, ShrinkCache, compose_gles, compose_pixman, read_back, snapshot},
@@ -232,7 +233,7 @@ impl Backend {
     pub fn round_program(&mut self) {
         match self {
             Backend::Headless(h) => {
-                let without = std::env::var("ROUGE_COMPOSITOR_TEST_NO_ROUND_PROGRAM").as_deref() == Ok("1");
+                let without = test_hooks::is_one(Hook::NoRoundProgram);
                 match &mut h.gfx {
                     HeadlessGfx::Gles { .. } if without => tracing::info!("no rounding program (test): windows' corners are cut on the processor"),
                     HeadlessGfx::Gles { renderer, .. } => crate::render::round_program(renderer),
@@ -544,12 +545,12 @@ impl Headless {
             gfx,
             desc,
             heads: vec![(ScreenId::FIRST, head)],
-            fail_renders: std::env::var("ROUGE_COMPOSITOR_TEST_FAIL_RENDERS").ok().and_then(|v| v.parse().ok()).unwrap_or(0),
-            test_node: std::env::var_os("ROUGE_COMPOSITOR_TEST_DMABUF_NODE")
-                .filter(|_| std::env::var("ROUGE_COMPOSITOR_TEST_INPUT").as_deref() == Ok("1"))
+            fail_renders: test_hooks::parsed(Hook::FailRenders).unwrap_or(0),
+            test_node: test_hooks::var_os(Hook::DmabufNode)
+                .filter(|_| test_hooks::is_one(Hook::Input))
                 .and_then(|path| DrmNode::from_path(path).ok()),
-            test_fences: std::env::var("ROUGE_COMPOSITOR_TEST_FENCES").as_deref() == Ok("1")
-                && std::env::var("ROUGE_COMPOSITOR_TEST_INPUT").as_deref() == Ok("1"),
+            test_fences: test_hooks::is_one(Hook::Fences)
+                && test_hooks::is_one(Hook::Input),
         })
     }
 }
@@ -571,9 +572,9 @@ impl Head {
             damage: OutputDamageTracker::from_output(output),
             age: 0,
             next_refresh: None,
-            flips: (std::env::var("ROUGE_COMPOSITOR_TEST_FLIPS").as_deref() == Ok("1")).then(|| Flips { epoch: Instant::now(), pending: false }),
+            flips: (test_hooks::is_one(Hook::Flips)).then(|| Flips { epoch: Instant::now(), pending: false }),
             seq: 0,
-            draw_time: Duration::from_millis(std::env::var("ROUGE_COMPOSITOR_TEST_DRAW_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)),
+            draw_time: Duration::from_millis(test_hooks::parsed(Hook::DrawMs).unwrap_or(0)),
             draw_once: Duration::ZERO,
             shrink: ShrinkCache::default(),
         })

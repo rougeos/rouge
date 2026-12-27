@@ -11,6 +11,7 @@ mod backend;
 mod behind;
 mod check;
 mod clients;
+#[cfg(feature = "test-hooks")]
 mod control;
 mod copied;
 mod corners;
@@ -80,8 +81,10 @@ mod scanout;
 #[cfg(feature = "scanout-check")]
 mod scanout_check;
 mod shell;
+mod socket_file;
 mod state;
 mod swipe;
+mod test_hooks;
 mod toolkit;
 mod touchpad;
 mod udev;
@@ -102,6 +105,7 @@ use tracing_subscriber::{EnvFilter, filter::filter_fn, layer::SubscriberExt, uti
 use crate::{
     backend::{Backend, Headless, RendererChoice},
     state::Comp,
+    test_hooks::Hook,
 };
 
 struct Args {
@@ -117,12 +121,11 @@ struct Args {
     way: scale::Way,
     renderer: RendererChoice,
     socket: Option<String>,
-    control: bool,
+    test: test_hooks::Options,
     /// The command lines, and whether each reserves space.
     shell: Vec<(String, bool)>,
     /// None: the default folders of shell pieces; Some(empty): none.
     shell_folders: Option<Vec<PathBuf>>,
-    control_path: Option<PathBuf>,
     device: Option<PathBuf>,
     /// Our cursor theme, whose pictures are recognized (recognize.rs).
     cursor_theme: Option<PathBuf>,
@@ -136,14 +139,12 @@ struct Args {
 
 fn usage() -> ! {
     eprintln!(
-        "usage: rouge-compositor [--headless [--size WxH]] [--scale F|auto] [--physical-size WxH [--internal]]\n\
-         \x20                       [--scale-way exact|shrink] [--renderer auto|gles|pixman]\n\
-         \x20                       [--socket NAME] [--control [--control-path PATH]]\n\
+        "usage: rouge-compositor [--scale F|auto] [--renderer auto|gles|pixman] [--socket NAME]\n\
          \x20                       [--shell CMD]... [--shell-reserving CMD]...\n\
          \x20                       [--no-shell-folders | --shell-folders DIR[:DIR...]]\n\
          \x20                       [--drm-device /dev/dri/cardN] [--cursor-theme DIR] [--material on|off]\n\
          \x20                       [--wallpaper gradient|none] [--start locked|open]\n\
-         Without --headless: the screen, through the seat logind gives the session\n\
+         It takes the screen, through the seat logind gives the session\n\
          (XDG_SESSION_ID); behind another session it gets ready and waits for its turn.\n\
          Under systemd (NOTIFY_SOCKET), WAYLAND_DISPLAY (and on a screen XDG_SESSION_ID) is\n\
          put in the user manager's environment and READY=1 is sent once each shell process is in\n\
@@ -152,11 +153,11 @@ fn usage() -> ! {
          Each --shell command is started as one of the shell's processes, on a\n\
          connection of its own; --shell-reserving, one that keeps space from windows.\n\
          --start: on a screen, locked is the default: it opens by the permission of the\n\
-         session's first start alone (the file `permit` in $CREDENTIALS_DIRECTORY); open: it\n\
-         is locked by the control socket's order alone, and opened by it. Headless: open.\n\
+         session's first start alone (the file `permit` in $CREDENTIALS_DIRECTORY).\n\
          --cursor-theme: our cursor theme's folder; a client's cursor that is one of its\n\
-         pictures is drawn as our cursor of that kind ({}=off: never).",
-        recognize::SWITCH
+         pictures is drawn as our cursor of that kind ({}=off: never).{}",
+        recognize::SWITCH,
+        test_hooks::USAGE
     );
     std::process::exit(2)
 }
@@ -177,10 +178,9 @@ fn parse_args() -> Args {
             _ => RendererChoice::Auto,
         },
         socket: None,
-        control: false,
+        test: Default::default(),
         shell: Vec::new(),
         shell_folders: None,
-        control_path: None,
         device: None,
         cursor_theme: None,
         material: true,
@@ -191,15 +191,6 @@ fn parse_args() -> Args {
     while let Some(arg) = it.next() {
         let mut val = || it.next().unwrap_or_else(|| usage());
         match arg.as_str() {
-            "--headless" => a.headless = true,
-            "--size" => {
-                let v = val();
-                let (w, h) = v.split_once('x').unwrap_or_else(|| usage());
-                a.size = (w.parse().unwrap_or_else(|_| usage()), h.parse().unwrap_or_else(|_| usage()));
-                if !(1..=16384).contains(&a.size.0) || !(1..=16384).contains(&a.size.1) {
-                    usage();
-                }
-            }
             "--scale" => {
                 a.scale = match val().as_str() {
                     "auto" => None,
@@ -207,17 +198,6 @@ fn parse_args() -> Args {
                     v => Some(v.parse::<f64>().ok().filter(|s| scale::to_120(*s).is_some()).unwrap_or_else(|| usage())),
                 };
             }
-            "--physical-size" => {
-                let v = val();
-                let (w, h) = v.split_once('x').unwrap_or_else(|| usage());
-                let mm: (u32, u32) = (w.parse().unwrap_or_else(|_| usage()), h.parse().unwrap_or_else(|_| usage()));
-                if !(1..=100_000).contains(&mm.0) || !(1..=100_000).contains(&mm.1) {
-                    usage();
-                }
-                a.physical = Some(mm);
-            }
-            "--internal" => a.internal = true,
-            "--scale-way" => a.way = scale::Way::parse(&val()).unwrap_or_else(|| usage()),
             "--renderer" => {
                 a.renderer = match val().as_str() {
                     "auto" => RendererChoice::Auto,
@@ -227,12 +207,10 @@ fn parse_args() -> Args {
                 }
             }
             "--socket" => a.socket = Some(val()),
-            "--control" => a.control = true,
             "--shell" => a.shell.push((val(), false)),
             "--shell-reserving" => a.shell.push((val(), true)),
             "--no-shell-folders" => a.shell_folders = Some(Vec::new()),
             "--shell-folders" => a.shell_folders = Some(val().split(':').filter(|d| !d.is_empty()).map(PathBuf::from).collect()),
-            "--control-path" => a.control_path = Some(val().into()),
             "--drm-device" => a.device = Some(val().into()),
             "--cursor-theme" => a.cursor_theme = Some(val().into()),
             "--material" => {
@@ -244,7 +222,11 @@ fn parse_args() -> Args {
             }
             "--wallpaper" => a.wallpaper = wallpaper::Source::parse(&val()).unwrap_or_else(|| usage()),
             "--start" => a.start = Some(lock::Start::parse(&val()).unwrap_or_else(|| usage())),
-            _ => usage(),
+            other => {
+                if !test_hooks::option(&mut a, other, &mut val) {
+                    usage()
+                }
+            }
         }
     }
     a
@@ -282,7 +264,7 @@ fn main() {
     let args = parse_args();
     // Headless there is no password but the check's, which reads this process
     // under /proc: it asks for this by itself.
-    if !args.headless || std::env::var_os("ROUGE_COMPOSITOR_TEST_SHUT").is_some() {
+    if !args.headless || test_hooks::var_os(Hook::Shut).is_some() {
         shut_memory();
     }
     if let Err(Failure { code, msg }) = run(args, start, notify, credentials) {
@@ -330,11 +312,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     // XDG_RUNTIME_DIR is refused at once (README, "Security notes"; the
     // check's bad_options holds this order). `control::listen` checks it
     // again where it binds.
-    if args.control
-        && let Some(path) = &args.control_path
-    {
-        control::inside_runtime(path, &runtime).map_err(|e| format!("control socket {}: {e}", path.display()))?;
-    }
+    args.test.check_control_path(&runtime)?;
     // Before the first thread: it changes the environment for a moment.
     let password = password::Password::start();
     // Both before the first thread too, so that every other one starts without them; and each by
@@ -373,8 +351,8 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
 
     // The screen first (its mode is the output's), or a headless output.
     let (backend_open, mode, name, panel, screen, session) = if args.headless {
-        // ROUGE_COMPOSITOR_TEST_REFRESH=HZ: a headless screen of another rate (the blur's trial).
-        let hz: i32 = std::env::var("ROUGE_COMPOSITOR_TEST_REFRESH").ok().and_then(|v| v.parse().ok()).filter(|r| (1..=1000).contains(r)).unwrap_or(60);
+        // A headless screen of another rate (the blur's trial).
+        let hz: i32 = test_hooks::parsed(Hook::Refresh).filter(|r| (1..=1000).contains(r)).unwrap_or(60);
         let mode = Mode { size: args.size.into(), refresh: hz * 1000 };
         let panel = scale::Panel { px: args.size, mm: args.physical, internal: args.internal };
         (None, mode, "HEADLESS-1".to_string(), panel, Default::default(), None)
@@ -460,17 +438,8 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         })
         .map_err(|e| e.to_string())?;
 
-    // Off unless asked for: it lets any process of the user read the screen
-    // (README, "Security notes").
     // Its file goes with this guard, on every way out of `run`.
-    let (control_path, _control_file) = if args.control {
-        let path = args.control_path.clone().unwrap_or_else(|| runtime.join(format!("{socket_name}.control")));
-        let file = control::listen(&path, &runtime, &handle).map_err(|e| format!("control socket {}: {e}", path.display()))?;
-        tracing::warn!("control socket on at {}: this build can be read by any process of the user", path.display());
-        (Some(path), Some(file))
-    } else {
-        (None, None)
-    };
+    let (control_path, _control_file) = args.test.control_socket(&runtime, &socket_name, &handle)?;
 
     let mut state = Comp::new(dh, handle, event_loop.get_signal(), socket_name.clone(), output, backend, control_path.clone(), start)?;
     state.speed.is_taken = is_speed_taken;
@@ -498,65 +467,65 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     };
     state.shell.extend(args.shell.iter().cloned().map(|(cmd, reserves)| shell::ShellProc::new(cmd, reserves)));
     // Windows fade in where somebody looks, and where the check asks for it (entering.rs).
-    state.entering.is_on = !args.headless || std::env::var("ROUGE_COMPOSITOR_TEST_ENTERING").as_deref() == Ok("1");
+    state.entering.is_on = !args.headless || test_hooks::is_one(Hook::Entering);
     // Test input for the check: headless only, never on the screen.
-    state.test_input = args.headless && std::env::var("ROUGE_COMPOSITOR_TEST_INPUT").as_deref() == Ok("1");
+    state.test_input = args.headless && test_hooks::is_one(Hook::Input);
     if state.test_input {
-        state.test_fault = std::env::var("ROUGE_COMPOSITOR_TEST_FAULT").ok();
-        state.held.no_wake = std::env::var("ROUGE_COMPOSITOR_TEST_HELD_NO_WAKE").as_deref() == Ok("1");
-        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PING_MS").ok().and_then(|v| v.parse().ok()) {
+        state.test_fault = test_hooks::var(Hook::Fault);
+        state.held.no_wake = test_hooks::is_one(Hook::HeldNoWake);
+        if let Some(ms) = test_hooks::parsed(Hook::PingMs) {
             state.ping_delay = std::time::Duration::from_millis(ms);
         }
         // How long an app may be opening before it takes long (apps.rs, LATE), shorter for the check.
-        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_LATE_MS").ok().and_then(|v| v.parse().ok()) {
+        if let Some(ms) = test_hooks::parsed(Hook::LateMs) {
             state.apps.late = std::time::Duration::from_millis(ms);
         }
-        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_TOOLKIT_MS").ok().and_then(|v| v.parse().ok()) {
+        if let Some(ms) = test_hooks::parsed(Hook::ToolkitMs) {
             state.toolkits.slow = std::time::Duration::from_millis(ms);
         }
-        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_ASK_MS").ok().and_then(|v| v.parse().ok()) {
+        if let Some(ms) = test_hooks::parsed(Hook::AskMs) {
             state.painter.ask_timeout = std::time::Duration::from_millis(ms);
         }
         // The painter's store, smaller, so that a piece finds no room in it.
-        if let Some(n) = std::env::var("ROUGE_COMPOSITOR_TEST_STORE_BYTES").ok().and_then(|v| v.parse().ok()) {
+        if let Some(n) = test_hooks::parsed(Hook::StoreBytes) {
             state.painter.store_max = n;
         }
         // The bound on a held system key's repeat (state.rs, REPEAT_LIMIT), shorter for the check.
-        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_REPEAT_LIMIT_MS").ok().and_then(|v| v.parse().ok()) {
+        if let Some(ms) = test_hooks::parsed(Hook::RepeatLimitMs) {
             state.repeat_limit = std::time::Duration::from_millis(ms);
         }
         // How long a piece may leave its feed unread (feed.rs, TAKEN_WITHIN), shorter for the check.
-        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_TAKEN_MS").ok().and_then(|v| v.parse().ok()) {
+        if let Some(ms) = test_hooks::parsed(Hook::TakenMs) {
             state.feed.taken_within = Some(std::time::Duration::from_millis(ms));
         }
         // The longest the person's hour may be (awake.rs, MOST_HELD), shorter for the check.
-        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_HOLD_MS").ok().and_then(|v| v.parse().ok()) {
+        if let Some(ms) = test_hooks::parsed(Hook::HoldMs) {
             state.awake.most_held = std::time::Duration::from_millis(ms);
         }
         // How long the launcher's key waits for a panel (launcher.rs, PATIENCE), shorter for the check.
-        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_LAUNCHER_MS").ok().and_then(|v| v.parse().ok()) {
+        if let Some(ms) = test_hooks::parsed(Hook::LauncherMs) {
             state.launcher.patience = std::time::Duration::from_millis(ms);
             state.launcher.given_up = std::time::Duration::from_millis(5 * ms);
         }
         // How long an app's window is waited for (opening.rs, OPENING), shorter for the check.
-        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_OPENING_MS").ok().and_then(|v| v.parse().ok()) {
+        if let Some(ms) = test_hooks::parsed(Hook::OpeningMs) {
             state.opening.life = std::time::Duration::from_millis(ms);
             state.launcher.picture = std::time::Duration::from_millis(ms / 5);
         }
         // The time between two writes of the windows' places (sessions.rs, EVERY), shorter for the check.
-        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PLACES_MS").ok().and_then(|v| v.parse().ok()) {
+        if let Some(ms) = test_hooks::parsed(Hook::PlacesMs) {
             state.sessions.every = std::time::Duration::from_millis(ms);
         }
         // How long a press counts for an activation token (activation.rs, PRESS_LIFE), shorter for the check.
-        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PRESS_MS").ok().and_then(|v| v.parse().ok()) {
+        if let Some(ms) = test_hooks::parsed(Hook::PressMs) {
             state.activation.life = std::time::Duration::from_millis(ms);
         }
         // How long an answer of the password's check is waited for (check.rs, LIMIT), shorter for the check.
-        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_CHECK_MS").ok().and_then(|v| v.parse().ok()) {
+        if let Some(ms) = test_hooks::parsed(Hook::CheckMs) {
             state.check.limit = std::time::Duration::from_millis(ms);
         }
         // How long after a press what is copied is given (pasted.rs, PASTE_LIFE), shorter for the check.
-        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PASTE_MS").ok().and_then(|v| v.parse().ok()) {
+        if let Some(ms) = test_hooks::parsed(Hook::PasteMs) {
             state.clipboard.life = std::time::Duration::from_millis(ms);
         }
     }
@@ -575,7 +544,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     state.lock = lock::Lock::new(start_as, permit);
     // How long what is typed is kept (lock.rs, TYPED_LIFE), shorter for the check.
     if state.test_input
-        && let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_TYPED_MS").ok().and_then(|v| v.parse().ok())
+        && let Some(ms) = test_hooks::parsed(Hook::TypedMs)
     {
         state.lock.typed_life = std::time::Duration::from_millis(ms);
     }
@@ -585,7 +554,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     // Headless there is nobody to ask, but for the check's own stand-in.
     let service = match args.headless {
         false => Some(check::SOCKET.into()),
-        true => std::env::var_os("ROUGE_COMPOSITOR_TEST_CHECK").filter(|_| state.test_input).map(PathBuf::from),
+        true => test_hooks::var_os(Hook::Check).filter(|_| state.test_input).map(PathBuf::from),
     };
     if let Some(socket) = service {
         state.check_start(socket);
@@ -600,18 +569,18 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     if state.test_input {
         // How fast the time of what comes back runs (restore.rs), how long the disk
         // takes, Shift, and a start behind another session, for the check.
-        let of = |name: &str| std::env::var(name).ok().and_then(|v| v.parse::<u32>().ok()).filter(|n| *n > 0);
-        state.restore.speed = of("ROUGE_COMPOSITOR_TEST_RESTORE_SPEED");
-        let ms = |name| std::time::Duration::from_millis(of(name).unwrap_or(0).into());
+        let of = |hook| test_hooks::parsed::<u32>(hook).filter(|n| *n > 0);
+        state.restore.speed = of(Hook::RestoreSpeed);
+        let ms = |hook| std::time::Duration::from_millis(of(hook).unwrap_or(0).into());
         slow = record::Slow {
-            read: ms("ROUGE_COMPOSITOR_TEST_RECORD_MS"),
-            guard: ms("ROUGE_COMPOSITOR_TEST_GUARD_MS"),
-            write: ms("ROUGE_COMPOSITOR_TEST_RECORD_WRITE_MS"),
+            read: ms(Hook::RecordMs),
+            guard: ms(Hook::GuardMs),
+            write: ms(Hook::RecordWriteMs),
         };
-        state.restore.test_shift = of("ROUGE_COMPOSITOR_TEST_SHIFT").is_some();
-        state.restore.test_behind = of("ROUGE_COMPOSITOR_TEST_BEHIND").is_some();
+        state.restore.test_shift = of(Hook::Shift).is_some();
+        state.restore.test_behind = of(Hook::Behind).is_some();
         // The time between two signs of life (away.rs).
-        if let Some(ms) = of("ROUGE_COMPOSITOR_TEST_ALIVE_MS") {
+        if let Some(ms) = of(Hook::AliveMs) {
             state.away.alive_every = std::time::Duration::from_millis(ms.into());
         }
     }
@@ -628,12 +597,12 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     state.manager = session::Manager::new(notify);
     let _ending_file = is_session.then(|| {
         match login::start(&state.handle) {
-            Ok(login) => state.away_start(login, std::env::var_os("ROUGE_IDLE_AFTER_FILE")),
+            Ok(login) => state.away_start(login, test_hooks::var_os(Hook::IdleAfterFile)),
             Err(e) => tracing::warn!("the login service is not asked when the machine stops, nor told that nobody is there: {e}"),
         }
         // The person's or the computer's keyboard layout (layout.rs); without them the seat's own
         // keymap holds.
-        if let Err(e) = layout::start(&mut state, std::env::var_os("ROUGE_KEYBOARD_FOLDER")) {
+        if let Err(e) = layout::start(&mut state, test_hooks::var_os(Hook::KeyboardFolder)) {
             tracing::warn!("the computer's keyboard layout is not followed: {e}");
         }
         ending::listen(&runtime, &state.handle).map_err(|e| tracing::warn!("no socket for the session's end: {e}")).ok()
@@ -642,7 +611,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     let pointer = state.seat.get_pointer().unwrap();
     // The check may start the pointer off the output, where nothing of it
     // is drawn or asked (the painter's checks count the pieces shown).
-    let off = state.test_input && std::env::var("ROUGE_COMPOSITOR_TEST_POINTER").as_deref() == Ok("off");
+    let off = state.test_input && test_hooks::var(Hook::Pointer).as_deref() == Some("off");
     pointer.set_location(if off { (-1.0, -1.0).into() } else { center });
 
     // The contract's order: socket listening, WAYLAND_DISPLAY in the
