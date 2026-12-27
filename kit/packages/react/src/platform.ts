@@ -543,20 +543,28 @@ function userVersion(raw: any): number {
 export async function emptyIfDamaged(path: string, waitMs: number, newest?: number): Promise<void> {
   if (isBun) return;
   const { DatabaseSync } = await import("node:sqlite");
-  const raw = new DatabaseSync(forOneProcess(path), { allowExtension: true });
+  // One at a time: two that had each looked would each keep the other from emptying, and go on doing
+  // so. The lock is a file's beside the database, made only here, and the system frees it for a
+  // program that dies.
+  const lock = new DatabaseSync(forOneProcess(`${path}.lock`));
   try {
-    // The close would delete the log otherwise, and the room that is in it.
-    keepLog(undefined, raw);
-    // The locking mode keeps what the look takes until the close, of a file that is no database too:
-    // nobody can write, or empty it, between the look and the emptying. Two that look at once are both
-    // refused the emptying, and try again.
-    raw.exec(`PRAGMA busy_timeout = ${waitMs}; PRAGMA locking_mode = EXCLUSIVE`);
-    if (isSound(raw) || isNewer(raw, newest)) return;
-    raw.enableLoadExtension(true);
-    loadOwn(raw, "sqlite3_kit_reset");
-    raw.exec("VACUUM");
+    lock.exec(`PRAGMA busy_timeout = ${waitMs}; BEGIN EXCLUSIVE`);
+    const raw = new DatabaseSync(forOneProcess(path), { allowExtension: true });
+    try {
+      // The close would delete the log otherwise, and the room that is in it.
+      keepLog(undefined, raw);
+      // The locking mode keeps what the look takes until the close, of a file that is no database too:
+      // nobody can write it between the look and the emptying, one that did not ask for the lock either.
+      raw.exec(`PRAGMA busy_timeout = ${waitMs}; PRAGMA locking_mode = EXCLUSIVE`);
+      if (isSound(raw) || isNewer(raw, newest)) return;
+      raw.enableLoadExtension(true);
+      loadOwn(raw, "sqlite3_kit_reset");
+      raw.exec("VACUUM");
+    } finally {
+      raw.close();
+    }
   } finally {
-    raw.close();
+    lock.close();
   }
 }
 
