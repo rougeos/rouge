@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T23:56Z
+updated: 2026-12-27T04:12Z
 parent: T863
 ---
 
@@ -66,3 +66,4 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
   - A refusal names a parameter exactly as the interface does (new_password, first_password, name, display_name, language, keyboard).
   - Each of the two becomes a test of stage 1 or 2.
 - 2026-12-26T23:56Z Correction: the longest call in plain text is 3,928 bytes, 5,976 with its characters escaped. The limits stay.
+- 2026-12-27T04:12Z Stage 1 is under way: the file each person's programs read, and the one call that changes a name, a language or a keyboard. First comes the interface file by itself, for Kit and Apps.

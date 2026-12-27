@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T03:44Z
+updated: 2026-12-27T04:12Z
 parent: T1619
 ---
 
@@ -64,3 +64,4 @@ It comes before the rest of T1619 because the Mac's first installation on its ow
   - Unit suites pass on macOS and Linux. The looks at given partitions and the first writes there were tried with the real tools on small file-backed disks, 512 and 4096-byte sectors.
   - Next: I15 on the images of run 52049081658, then the push and I15 again on its own images.
 - 2026-12-27T03:44Z A power cut before every early command was tried on small file-backed disks (512 and 4096-byte sectors): the next run takes each state, and the start-up partition's other files are the same. Waiting for the TEST image of run 52049081658, then I15 on it.
+- 2026-12-27T04:12Z The review round was read whole and accepted. A new wait for the TEST image of run 52049081658 is set, with an end after 90 minutes; then part IG on it.

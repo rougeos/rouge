@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T03:37Z
+updated: 2026-12-27T03:58Z
 parent: T1939
 ---
 
@@ -37,3 +37,8 @@ What is missing:
   - what a session behind may go on doing
   - one way only between two people, always with a password
   - what the desktop behind costs, and that a refusal comes before the password when memory is short
+- 2026-12-27T03:58Z The page's draft (T1939) is read and agreed for the base system's part. What is settled for us:
+  - A password goes only into the person's own locked screen, or into the sign-in screen when they have no session. So the sign-in screen comes for somebody who is not signed in, and when the session in front ends.
+  - Camera, microphone and speakers go one way: a sandboxed app reaches them only through its person's own sound server, so that server lets go of them when its session leaves the front, and takes them again when the session is opened, not when its locked screen comes.
+  - Read on the test PC: each output of a sound card can be opened by one program at a time. If the sound of a desktop behind is to go on, the whole computer needs one common sound server. The page says so in the owner's question.
+  - Before anything is built: a trial on an image with two people signed in, for what an app keeps that has a device open, sticks, security keys, drawing with the card from behind, the memory of a second desktop, and what a program of one person can read about another's.
