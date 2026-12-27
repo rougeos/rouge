@@ -322,6 +322,9 @@ class Asking:
         self.p = subprocess.Popen([PROBE], env=dict(os.environ, **c.d.ours), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
         for line in ("toplevel 200 150 aa5533", "keep-awake on", "frame 1000"):
             self(line)
+        # A window that opens with no press stays behind the maximized one, covered whole.
+        self(f"activate {ask(c.d.ctl, {'cmd': 'test_token'})['token']}")
+        self("frame 1000")
 
     def __call__(self, line):
         self.p.stdin.write(line + "\n")
