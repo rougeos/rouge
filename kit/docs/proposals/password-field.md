@@ -55,7 +55,7 @@ Not built yet: adding a person (one's own password and the first one), and an ad
 | Layout, drawing, the screen reader | None: a dot for each letter, and the field's name | Avoided, but the dots tell the length |
 | `inspect`, and a debug picture | None. The tree has the field's name, and `empty` or `filled`. The picture has the dots | Avoided. The picture tells the length, as the screen does |
 | **Our own part: the core's state, the event at each key, JavaScript** | **Today: the whole text again at every key** | **Avoided: the field tells "something" or "nothing"** (measured) |
-| The message | The text in base64, in one block on the stack of the thread that draws | Wiped once sent (measured), and whenever nothing was sent (read) |
+| The message | The text in base64, in one block on the stack of the thread that draws | Wiped, whether it went out or not (a test in `password_calls.rs`, on Linux) |
 | The socket | The message, until the service reads it | Freed by the kernel, not wiped. Only root reads it |
 | A paste | The clipboard's text, on its way in; no other form of it is read | Our copy is wiped (measured on Wayland; not on X11 or macOS). **The clipboard keeps its own** |
 
