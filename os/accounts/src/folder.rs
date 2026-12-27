@@ -98,7 +98,7 @@ pub fn home_of(user: &str) -> String {
     format!("{HOMES}/{user}")
 }
 
-pub(crate) fn stage_of(user: &str) -> String {
+fn stage_of(user: &str) -> String {
     format!("{STAGE}/{user}")
 }
 
@@ -520,14 +520,6 @@ pub const OWN_STEP: &str = "Busy: the service's own step on this folder did not 
 /// The folder's lock is held to the end. Every step is repeatable, so a
 /// close cut short is finished by the next one.
 pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instant, between: impl FnOnce(bool, Instant) -> Res<()>) -> Res<Closed> {
-    close_with_then(user, held, deadline, between, |_| {})
-}
-
-/// `close_with`, with `unmounted` called once the mounts are gone and before
-/// the mapping is (step 5), the folder's lock still held. It is told how the
-/// close has gone so far.
-pub fn close_with_then(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instant, between: impl FnOnce(bool, Instant) -> Res<()>,
-                       unmounted: impl FnOnce(&Closed)) -> Res<Closed> {
     drop(crate::space::forget(user));
     let fl = crate::space::folder_lock(user);
     let _held = match held {
@@ -668,7 +660,6 @@ pub fn close_with_then(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: I
         let _ = std::fs::remove_dir(p);
     }
     let _ = std::fs::remove_dir(stage_of(user));
-    unmounted(&out);
     // 2.
     let t0 = Instant::now();
     let dm = dm_name(user)?;

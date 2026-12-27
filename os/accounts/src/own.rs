@@ -773,11 +773,7 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
         let (note, plan, size, set_aside, held) = match r {
             Ok(n) => n,
             Err(e) => {
-                let closed = match space::reopen(dev.image()) {
-                    Ok(image) => space::close_failed_sign_in(name, &image),
-                    Err(_) => folder::close(name),
-                };
-                if let Err(c) = closed {
+                if let Err(c) = folder::close(name) {
                     rouge_peer::log!("{name}: closing after a failed sign-in: {c}");
                 }
                 return Err(e);
@@ -2115,6 +2111,11 @@ fn log_end(op: &str, user: &str, t0: Instant, started: u128, resp: &Value) {
     util::log_line("ops.log", &log.to_string());
 }
 
+/// Whether this is the `signout-all` of the unit's stop.
+fn stops_the_service(req: &Value) -> bool {
+    req["op"] == "signout-all" && req["stop"] == true
+}
+
 fn serve_one(mut stream: UnixStream) {
     let mut line = Vec::with_capacity(REQUEST_MAX);
     if !read_request(&mut stream, &mut line) {
@@ -2140,6 +2141,10 @@ fn serve_one(mut stream: UnixStream) {
             // The stop's own request is not one that a stop waits for.
             answering = (op != "signout-all").then(under_way);
             all_out = (op == "signout-all").then(space::SigningAllOut::begin);
+            if stops_the_service(&req) {
+                // Nothing more is opened after its answer either.
+                space::SigningAllOut::for_good();
+            }
             log_start(&op, &user, started);
             let r = if op == "room" && trailing {
                 // A protocol error, however the reads were grouped: nothing
@@ -2463,6 +2468,21 @@ mod tests {
         let l = answer::images(&dir, &names, &mut |_, _| answer::Now::Closed).unwrap();
         assert!(l.iter().any(|i| i.file == "bad.home" && i.user.as_deref() == Some("bad")), "{l:?}");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    // Task T178: after the stop's `signout-all` has been answered, the service
+    // still opens nothing.
+    #[test]
+    fn the_stops_sign_out_of_everyone_holds_until_the_service_ends() {
+        assert!(!stops_the_service(&serde_json::json!({"op": "signout-all", "stop": false})));
+        assert!(!stops_the_service(&serde_json::json!({"op": "signout", "stop": true})));
+        assert!(stops_the_service(&serde_json::json!({"op": "signout-all", "stop": true})));
+        space::SigningAllOut::for_good();
+        let held = space::signing_all_out();
+        // Taken back, for the tests that share this process.
+        drop(space::SigningAllOut);
+        assert!(held);
+        assert!(include_str!("../own/rouge-accounts.service").contains("\nExecStop=/usr/bin/rouge-accounts signout-all stop\n"));
     }
 
     #[test]
