@@ -283,12 +283,15 @@ def remove_old_disks():
 
 def in_linux(*args, folder=None):
     """One of this program's Linux steps, as root in the OrbStack machine,
-    through the shared lock."""
+    through the shared lock. Its files' cache is held to 6 GiB: unpacking and
+    sealing an image goes through many gigabytes once, and all of the
+    machine's memory that Linux fills with them is taken from the Mac."""
     heavy = os.path.join(ROOT, "build", "locks", "heavy")
     if not os.path.exists(heavy):
         die(f"{heavy} is missing (the shared lock; AGENTS.md)")
-    subprocess.run(["orb", "-m", ORB, "-u", "root", "env", f"MAC_VM_DIR={folder or D}", heavy, "python3", os.path.realpath(__file__),
-                    *args], check=True)
+    subprocess.run(["orb", "-m", ORB, "-u", "root", "env", f"MAC_VM_DIR={folder or D}", heavy,
+                    "systemd-run", "--scope", "--quiet", "-p", "MemoryHigh=6G", "python3", os.path.realpath(__file__), *args],
+                   check=True)
 
 
 def linux_make(dl, size, run, out):
