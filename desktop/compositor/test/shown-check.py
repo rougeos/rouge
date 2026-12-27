@@ -1,21 +1,22 @@
 #!/usr/bin/env python3
 """The word that a frame is on the screen, `STATUS=shown N` (T1276, T1934), on a virtual card.
 
-Two compositors share the card, as two sessions do: one starts in front, one behind it. A keyboard
-made in software switches between them with Ctrl+Alt+F1 and F2, and each has a socket in the
-service manager's place. It needs what lights-check.py needs, and `sudo -n` for the kernel's trace,
-which says when the card showed a frame.
+Two compositors share the card as two sessions do on a computer: each in a login session of its
+own on a virtual terminal, with logind, one started in front and one behind it. The check switches
+between the terminals, and each compositor has a socket in the service manager's place.
+
+Run as root (`sudo`): it makes login sessions, switches terminals and reads the kernel's trace,
+which says when the card showed a frame. It needs the vkms card, as scanout-check.py does.
 
 Ends 0 with PASS lines, 1 with a FAIL line, and 0 with one UNJUDGED line where there is no virtual
-card, no uinput or no trace. The last line says which.
+card, no terminal or no trace. The last line says which.
 """
 
 import argparse
+import fcntl
 import glob
-import importlib.util
 import os
 import re
-import signal
 import socket
 import struct
 import subprocess
@@ -24,14 +25,9 @@ import tempfile
 import threading
 import time
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-spec = importlib.util.spec_from_file_location("lights", os.path.join(HERE, "lights-check.py"))
-lights = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(lights)
-hc = lights.hc
-
-KEY_LEFTCTRL, KEY_LEFTALT, KEY_F1 = 29, 56, 59
 TRACE = "/sys/kernel/tracing/instances/rouge-shown"
+# Terminals that nothing on a test machine uses.
+VTS = (9, 10)
 
 counts = {"PASS": 0, "FAIL": 0}
 
@@ -41,24 +37,55 @@ def check(ok, what):
     print(f"{'PASS' if ok else 'FAIL'} {what}", flush=True)
 
 
-def root(script):
-    return subprocess.run(["sudo", "-n", "sh", "-c", script], capture_output=True, text=True, timeout=20)
+def wait_for(pred, timeout):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end and not pred():
+        time.sleep(0.05)
+    return pred()
+
+
+def put(path, value):
+    with open(path, "w") as f:
+        f.write(value)
+
+
+def read(path):
+    with open(path, errors="replace") as f:
+        return f.read()
 
 
 def frames_shown():
     """When the card showed a frame, on the clock of time.monotonic()."""
-    return [float(t) for t in re.findall(r" (\d+\.\d+): drm_vblank_event_delivered", root(f"cat {TRACE}/trace").stdout)]
+    return [float(t) for t in re.findall(r" (\d+\.\d+): drm_vblank_event_delivered", read(f"{TRACE}/trace"))]
+
+
+def terminal(request, argument):
+    fd = os.open("/dev/tty0", os.O_RDWR | os.O_NOCTTY)
+    try:
+        return fcntl.ioctl(fd, request, argument)
+    finally:
+        os.close(fd)
+
+
+def in_front():
+    return struct.unpack("HHH", terminal(0x5603, bytes(6)))[0]  # VT_GETSTATE
+
+
+def switch(vt):
+    """Asks for terminal `vt`; the moment before it."""
+    ordered = time.monotonic()
+    terminal(0x5606, vt)  # VT_ACTIVATE
+    return ordered
 
 
 class Session:
     """One compositor, and what it told the service manager's socket, with the time."""
 
-    def __init__(self, card, target, rt, name, tools):
-        self.path = os.path.join(rt, name)
-        os.mkdir(self.path, 0o700)
-        self.said = []
+    def __init__(self, card, target, rt, name, vt, tools):
+        self.name, self.vt, self.unit, self.said = name, vt, f"rouge-shown-{name}", []
+        self.log = os.path.join(rt, name + ".log")
         note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
-        note.bind(os.path.join(self.path, "notify"))
+        note.bind(os.path.join(rt, name + ".notify"))
 
         def listen():
             while True:
@@ -67,16 +94,18 @@ class Session:
                 self.said.extend((at, line) for line in lines)
 
         threading.Thread(target=listen, daemon=True).start()
-        env = dict(os.environ, XDG_RUNTIME_DIR=self.path, LIBSEAT_BACKEND="seatd", XDG_SESSION_ID="1", NOTIFY_SOCKET=note.getsockname(),
-                   STATE_DIRECTORY=self.path, DBUS_SYSTEM_BUS_ADDRESS=f"unix:path={rt}/no-bus", PATH=tools + ":" + os.environ.get("PATH", ""))
-        env.pop("WAYLAND_DISPLAY", None)
-        self.log = os.path.join(self.path, "log")
+        subprocess.run(["systemctl", "reset-failed", self.unit], capture_output=True)
+        # A login session on its terminal, root with none of root's rights, so that the card is
+        # refused to it as to a person's. Not `Type=notify`: the socket is the check's.
+        props = ["User=root", "PAMName=login", f"TTYPath=/dev/tty{vt}", "StandardInput=tty-force", f"StandardOutput=append:{self.log}",
+                 f"StandardError=append:{self.log}", "CapabilityBoundingSet=", "RuntimeMaxSec=120", "TimeoutStopSec=5", "SendSIGHUP=yes"]
+        env = ["XDG_SESSION_TYPE=wayland", "XDG_SESSION_CLASS=user", "LIBSEAT_BACKEND=logind", "NO_COLOR=1",
+               f"NOTIFY_SOCKET={note.getsockname()}", f"STATE_DIRECTORY={rt}"]
         # The piece never draws, so READY=1 waits to its bound, past the first frame.
-        with open(self.log, "w") as log:
-            self.process = subprocess.Popen(
-                [f"{target}/rouge-compositor", "--renderer", "gles", "--drm-device", card, "--socket", "wayland-s", "--start", "open",
-                 "--no-shell-folders", "--shell", "sleep 600"],
-                env=env, stdout=log, stderr=log)
+        command = (f"PATH={tools}:$PATH; export PATH; exec {target}/rouge-compositor --renderer gles --drm-device {card} "
+                   f"--socket wayland-{name} --start open --no-shell-folders --shell 'sleep 600'")
+        subprocess.run(["systemd-run", "--quiet", "--no-block", f"--unit={self.unit}", *(f"-p{p}" for p in props),
+                        *(f"--setenv={e}" for e in env), "/bin/sh", "-c", command], check=True)
 
     def statuses(self):
         return [line.removeprefix("STATUS=") for _, line in self.said if line.startswith("STATUS=")]
@@ -85,39 +114,35 @@ class Session:
         return next((at for at, said in self.said if said == line), None)
 
     def has(self, line, timeout=10):
-        return bool(hc.wait_for(lambda: self.at(line) is not None, timeout))
+        return bool(wait_for(lambda: self.at(line) is not None, timeout))
+
+    def runs(self):
+        return subprocess.run(["systemctl", "is-active", "--quiet", self.unit]).returncode == 0
 
     def end(self):
-        self.process.send_signal(signal.SIGTERM)
-        try:
-            self.process.wait(15)
-        except subprocess.TimeoutExpired:
-            self.process.kill()
-            self.process.wait()
-
-
-def switch(keyboard, n):
-    """Ctrl+Alt+Fn; the moment before the first of them."""
-    ordered = time.monotonic()
-    for code, value in ((KEY_LEFTCTRL, 1), (KEY_LEFTALT, 1), (KEY_F1 + n - 1, 1), (KEY_F1 + n - 1, 0), (KEY_LEFTALT, 0), (KEY_LEFTCTRL, 0)):
-        for kind, c, v in ((lights.EV_KEY, code, value), (lights.EV_SYN, 0, 0)):
-            os.write(keyboard.fd, struct.pack(lights.EVENT, 0, 0, kind, c, v))
-        time.sleep(0.02)
-    return ordered
+        subprocess.run(["systemctl", "stop", self.unit], capture_output=True)
 
 
 def run(card, target, rt):
     tools = os.path.join(rt, "bin")
     os.mkdir(tools, 0o700)
-    with open(os.path.join(tools, "systemctl"), "w") as f:
-        f.write("#!/bin/sh\nexit 0\n")
+    put(os.path.join(tools, "systemctl"), "#!/bin/sh\nexit 0\n")
     os.chmod(os.path.join(tools, "systemctl"), 0o755)
-    keyboard = lights.Keyboard()
-    time.sleep(1)
     sessions = []
+
+    def start(name, vt):
+        sessions.append(Session(card, target, rt, name, vt, tools))
+        return sessions[-1]
+
     try:
-        first = Session(card, target, rt, "first", tools)
-        sessions.append(first)
+        switch(VTS[0])
+        assert wait_for(lambda: in_front() == VTS[0], 5), "no terminal of our own comes to the front"
+        # One start that is not looked at: the first of all takes seconds, past READY=1's bound.
+        warm = start("warm", VTS[0])
+        assert warm.has("STATUS=shown 1", 60), f"no first frame at all: {warm.statuses()}"
+        warm.end()
+        switch(VTS[0])
+        first = start("first", VTS[0])
         check(first.has("STATUS=shown 1", 30), f"a session that starts in front says shown 1: {first.statuses()}")
         check(first.has("READY=1"), "and it is ready")
         time.sleep(0.5)
@@ -126,42 +151,41 @@ def run(card, target, rt):
               f"READY=1, which came after it, leaves the word as it is: {first.statuses()}")
         check(any(t <= (shown or 0) for t in frames_shown()), "the card had shown a frame when it was said")
 
-        second = Session(card, target, rt, "second", tools)
-        sessions.append(second)
+        second = start("second", VTS[1])
         assert second.has("READY=1", 30), "the second compositor is not ready"
         time.sleep(1)
-        assert "another session is in front" in open(second.log, errors="replace").read(), "the second did not start behind"
+        assert "another session is in front" in read(second.log), "the second did not start behind"
         check(not any(s.startswith("shown") for s in second.statuses()), f"a session started behind says no word: {second.statuses()}")
 
         def is_only(session, words):
             got = [s for s in session.statuses() if s.startswith("shown")]
             return got == [f"shown {n}" for n in words], got
 
-        def turn(to, number, behind, its_words, n, is_flip):
-            ordered = switch(keyboard, number)
+        def turn(to, behind, its_words, n, is_flip):
+            ordered = switch(to.vt)
             is_said = to.has(f"STATUS=shown {n}")
-            check(is_said, f"brought to the front, session {number} says shown {n}: {to.statuses()}")
+            check(is_said, f"brought to the front, the {to.name} says shown {n}: {to.statuses()}")
             if is_flip and is_said:
-                at = to.at(f"STATUS=shown {n}")
+                after = to.at(f"STATUS=shown {n}") - ordered
                 got = [round(t - ordered, 3) for t in frames_shown() if t >= ordered]
-                check(any(t <= at - ordered for t in got), f"a frame was on the screen first: the word {at - ordered:.3f} s after the keys, the card's frames {got[:4]}")
+                check(any(t <= after for t in got), f"a frame was on the screen first: the word {after:.3f} s after the order, the card's frames {got[:4]}")
             # Time for a word that should not come, and for the new session's input.
             time.sleep(1.5)
             ok, got = is_only(behind, its_words)
-            check(ok, f"and the session behind says nothing: {got}")
+            check(ok, f"and the {behind.name}, behind, says nothing: {got}")
 
-        turn(second, 2, first, [1], 1, False)
-        turn(first, 1, second, [1], 2, True)
-        turn(second, 2, first, [1, 2], 2, True)
-        turn(first, 1, second, [1, 2], 3, True)
-        for session in sessions:
-            assert session.process.poll() is None, "a compositor has ended"
+        turn(second, first, [1], 1, False)
+        turn(first, second, [1], 2, True)
+        turn(second, first, [1, 2], 2, True)
+        turn(first, second, [1, 2], 3, True)
+        assert first.runs() and second.runs(), "a compositor has ended"
     finally:
         for session in sessions:
             session.end()
-            if counts["FAIL"] or not counts["PASS"]:
-                for line in open(session.log, errors="replace").read().splitlines()[-20:]:
-                    print(f"   {os.path.basename(session.path)}:", line[:300])
+        if counts["FAIL"] or not counts["PASS"]:
+            for session in sessions[1:]:
+                for line in read(session.log).splitlines()[-15:]:
+                    print(f"   {session.name}:", line[:300])
 
 
 def main():
@@ -170,9 +194,15 @@ def main():
     a = args.parse_args()
     card = next((c for c in sorted(glob.glob("/dev/dri/card*"))
                  if "vkms" in os.path.realpath(f"/sys/class/drm/{os.path.basename(c)}/device")), None)
-    why = "no virtual card" if card is None else None if os.access("/dev/uinput", os.W_OK) else "no uinput"
-    if why is None and root(f"mkdir -p {TRACE} && echo mono > {TRACE}/trace_clock && echo 1 > {TRACE}/events/drm/drm_vblank_event_delivered/enable").returncode:
-        why = "no kernel trace"
+    why = "no virtual card" if card is None else "not root" if os.geteuid() else None
+    if why is None:
+        try:
+            os.makedirs(TRACE, exist_ok=True)
+            put(f"{TRACE}/trace_clock", "mono")
+            put(f"{TRACE}/events/drm/drm_vblank_event_delivered/enable", "1")
+            back = in_front()
+        except OSError as e:
+            why = f"no terminal or no kernel trace ({e})"
     if why is None:
         with tempfile.TemporaryDirectory() as rt:
             try:
@@ -180,7 +210,8 @@ def main():
             except Exception as e:
                 check(False, f"{type(e).__name__}: {e}")
             finally:
-                root(f"rmdir {TRACE}")
+                switch(back)
+                os.rmdir(TRACE)
     if why:
         print(f"UNJUDGED shown: {why}, nothing was checked")
         return 0

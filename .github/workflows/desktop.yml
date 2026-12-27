@@ -83,11 +83,9 @@ jobs:
         echo "seatd did not start"; cat /tmp/seatd.log; exit 1
     - name: The word that a frame is on the screen, clean and with faults
       run: |
-        sudo modprobe uinput && sudo chmod a+rw /dev/uinput
-        sudo python3 -I -c 'import fcntl, os; fcntl.ioctl(os.open("/dev/tty0", os.O_WRONLY), 0x4B45, 4)' || true
         uname -r
         echo "=== clean"
-        python3 -I test/shown-check.py --target target/checked || echo "::error::the clean run failed"
+        sudo python3 -I test/shown-check.py --target target/checked || echo "::error::the clean run failed"
         cat > /tmp/fault.py <<'PY'
         import sys
         path, old, new = sys.argv[1:]
@@ -99,7 +97,7 @@ jobs:
           echo "=== fault: $1"
           python3 -I /tmp/fault.py "$2" "$3" "$4" || return 0
           if cargo build --locked --profile checked --features scanout-check --bins 2>&1 | grep -E "^error" -A8; then echo "did not build"
-          else python3 -I test/shown-check.py --target target/checked || true; fi
+          else sudo python3 -I test/shown-check.py --target target/checked || true; fi
           git checkout -q -- src
         }
         fault "the word at the queueing" src/udev.rs "                    arm_flip_watchdog(u, screen, &self.handle);" "
