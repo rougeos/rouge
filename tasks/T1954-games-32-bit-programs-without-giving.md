@@ -5,7 +5,9 @@ status: in-progress
 owner: t1954-32bit
 area: os
 created: 2026-12-27
-updated: 2026-12-27T05:26Z
+updated: 2026-12-27T05:34Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T1668
 ---
 
@@ -19,12 +21,47 @@ So this is a reading and a few small trials, and nothing is built. It asks wheth
 
 It also asks how real the risk is, and whether Wine's newer way (32-bit Windows games on 64-bit libraries) already covers most games.
 
+## Choice
+
+32-bit programs and Steam: may we try a small virtual machine, and keep the old way in closed for every app?
+
+You asked whether a virtual machine or an emulator could avoid the problem. Partly, yes. This is what the research found.
+
+How it works. The core of the system has a normal way in, which today's programs use, and an old second one for 32-bit programs, with about 450 requests of its own. At least 20 known faults in Linux could only be reached through the old one, so it is closed for apps.
+
+Old Windows games are nearly free of it. In its newer mode, Wine (the program that runs Windows games on Linux) needs only two of those 450 requests. We could let just these two through. In our trial a small 32-bit Windows program then ran, and every other old request we tried was still stopped. The game launchers do not use the newer mode by default, so we would switch it on for them; that part is not tried yet.
+
+Steam is the hard case. Steam itself is a 64-bit program since November, but a small helper that starts every game is still 32-bit. So today no Steam game starts on our system, not even a 64-bit one. Valve says that this is as intended, and gives no date for a change.
+
+A small virtual machine would solve that. Steam and its games would run in a small computer inside yours, where the old way in is open, and your own stays closed.
+
+What it costs:
+
+- Months of work.
+- Some speed and memory. The only good figure is from Apple laptops: about 20 % slower. For ordinary PCs we found none.
+- Nvidia is the weak point: graphics go through a slower path, and features such as DLSS are probably lost.
+- With 8 GB of memory, big new games will hardly fit.
+- Some online games will probably refuse to start there.
+
+An example. Marie installs a Windows game from 2008 with a game launcher: it should start, and she is asked nothing. She installs Steam: it opens in its own small computer, and her games there run somewhat slower.
+
+What the trial would be: the test PC has an Nvidia card, so it shows the hardest case first. Free games only, no Steam, no account and no terms to accept. We measure speed, memory and start time, and you see the numbers before anything is built.
+
+Emulating the old requests without a virtual machine is not usable on ordinary PCs today: we found nothing finished.
+
+1. Try the small virtual machine on the test PC and bring me the numbers; prepare the opening for the two requests; no app gets the whole old way in (Recommended)
+2. Only the opening for the two requests, for old Windows games; Steam waits until Valve changes its helper
+3. Give Steam alone the whole old way in, after a question to the person
+4. Leave all of it for later, after the first release
+
+Lean: 1
+
 ## Done when
 
-- [ ] A page says how each way works (a small virtual machine, a translator, Wine's 64-bit way, a narrower filter), what it costs in speed, memory and work, and on which graphics cards
+- [x] A page says how each way works (a small virtual machine, a translator, Wine's 64-bit way, a narrower filter), what it costs in speed, memory and work, and on which graphics cards
 - [x] It says which part of today's games and game stores still needs 32-bit programs, with a count or a source
 - [x] It says what the risk is that the ban keeps out, from the kernel's own history
-- [ ] One recommendation for the owner, in plain words
+- [x] One recommendation for the owner, in plain words
 
 ## Log
 
@@ -37,3 +74,11 @@ It also asks how real the risk is, and whether Wine's newer way (32-bit Windows 
 - 2026-12-27T05:20Z Measured: a second small filter that lets through only the two 32-bit calls Wine makes (set_thread_area, modify_ldt) works on the test program and kills the others. Real Wine 11.23: 64-bit programs run under all filters; the 32-bit run is being repeated (the test's Windows folder was cut off half made).
 - 2026-12-27T05:26Z checked: It says which part of today's games and game stores still needs 32-bit programs, with a count or a source
 - 2026-12-27T05:26Z checked: It says what the risk is that the ban keeps out, from the kernel's own history
+- 2026-12-27T05:29Z Coordinator: the emulated machine must go through build/locks/heavy, 30 min at most. The running one is ended once Wine's setup in it is on disk; one more run under the lock.
+- 2026-12-27T05:34Z checked: A page says how each way works (a small virtual machine, a translator, Wine's 64-bit way, a narrower filter), what it costs in speed, memory and work, and on which graphics cards
+- 2026-12-27T05:34Z checked: One recommendation for the owner, in plain words
+- 2026-12-27T05:34Z Page finished: build/t1954/page.md.
+  - Measured with real Wine 11.23 and Flatpak's rules: a 32-bit Windows program is killed today, runs with multiarch, and runs with a filter letting through only set_thread_area and modify_ldt.
+  - None of the four store launchers uses Wine's new way by default, so the slot needs them switched over; Steam gets nothing from it.
+  - Recommendation: the two-request slot for Wine games, a small virtual machine for Steam after a trial. Not committed, not done.
+- 2026-12-27T05:34Z asked: 32-bit programs and Steam: may we try a small virtual machine, and keep the old way in closed for every app? You asked whether a virtual machine or an emulator could avoid the problem. Partly, yes. This is what the research found. How it works. The core of the system has a normal way in, which today's programs use, and an old second one for 32-bit programs, with about 450 requests of its own. At least 20 known faults in Linux could only be reached through the old one, so it is closed for apps. Old Windows games are nearly free of it. In its newer mode, Wine (the program that runs Windows games on Linux) needs only two of those 450 requests. We could let just these two through. In our trial a small 32-bit Windows program then ran, and every other old request we tried was still stopped. The game launchers do not use the newer mode by default, so we would switch it on for them; that part is not tried yet. Steam is the hard case. Steam itself is a 64-bit program since November, but a small helper that starts every game is still 32-bit. So today no Steam game starts on our system, not even a 64-bit one. Valve says that this is as intended, and gives no date for a change. A small virtual machine would solve that. Steam and its games would run in a small computer inside yours, where the old way in is open, and your own stays closed. What it costs: - Months of work. - Some speed and memory. The only good figure is from Apple laptops: about 20 % slower. For ordinary PCs we found none. - Nvidia is the weak point: graphics go through a slower path, and features such as DLSS are probably lost. - With 8 GB of memory, big new games will hardly fit. - Some online games will probably refuse to start there. An example. Marie installs a Windows game from 2008 with a game launcher: it should start, and she is asked nothing. She installs Steam: it opens in its own small computer, and her games there run somewhat slower. What the trial would be: the test PC has an Nvidia card, so it shows the hardest case first. Free games only, no Steam, no account and no terms to accept. We measure speed, memory and start time, and you see the numbers before anything is built. Emulating the old requests without a virtual machine is not usable on ordinary PCs today: we found nothing finished. (1: Try the small virtual machine on the test PC and bring me the numbers; prepare the opening for the two requests; no app gets the whole old way in (Recommended); 2: Only the opening for the two requests, for old Windows games; Steam waits until Valve changes its helper; 3: Give Steam alone the whole old way in, after a question to the person; 4: Leave all of it for later, after the first release)

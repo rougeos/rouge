@@ -1,11 +1,11 @@
 ---
 id: T1946
 title: Computer's default name: not the same on every new computer
-status: queued
+status: in-progress
 owner: T1946's agent
 area: os
 created: 2026-12-27
-updated: 2026-12-27T05:28Z
+updated: 2026-12-27T05:29Z
 parent: T863
 ---
 
@@ -26,3 +26,5 @@ Today every computer without a name of its own is called "rouge", from the image
 ## Log
 
 - 2026-12-27T05:28Z assigned: T1946's agent
+- 2026-12-27T05:29Z started
+- 2026-12-27T05:29Z Started: reading systemd 261.5 and our initramfs; checking on a running main image (own mac-vm)
