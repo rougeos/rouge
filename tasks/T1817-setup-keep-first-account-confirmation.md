@@ -5,7 +5,8 @@ status: in-progress
 owner: t1817-first-account
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T01:31Z
+updated: 2026-12-27T03:11Z
+blocked: the base's side of the setup on main (T1757). Then the tests read the service's own file of lines and our copy goes, and the operation is tried against the real service.
 parent: T497
 ---
 
@@ -68,3 +69,4 @@ For example, the person confirms their recovery step. If the answer arrives, the
 - 2026-12-27T01:31Z checked: Give Apps a repeatable example with generated stages and no secrets. Cover a lost confirmation, restart, a late result from the previous visit and a failed handoff. State which installed checks remain.
 - 2026-12-27T01:31Z On main (bdbc2b254), with its page, its stand-in and its checks on both processor types.
   - It stays open until it has met the base's own service, which is not on main yet.
+- 2026-12-27T03:11Z blocked: the base's side of the setup on main (T1757). Then the tests read the service's own file of lines and our copy goes, and the operation is tried against the real service.

@@ -28,8 +28,20 @@ export { answersService } from "./answersService.ts";
 export type {
   AnswerState, AnswersRead, AnswersRefusal, AnswersSave, AnswersService, AnswerWord, AnswerWordName, AppAnswers,
 } from "./answersService.ts";
+export { takeAppNotices } from "./appNoticesService.ts";
+export type { AppNotice, AppNoticeEntry, AppNoticesTaken, StoredNotices } from "./appNoticesService.ts";
 export { appsService, appsServiceError, installationsOf } from "./appsService.ts";
 export type {
   AppBranch, AppCatalogue, AppExtra, AppJob, AppJobs, AppPermission, AppPermissions, AppsServiceError, AppSource, CatalogueRefresh, Given, GivenPermission,
   InstalledAccess, InstalledApp, InstalledApps, OfferedApp, OpenBuild, RefusedPermission,
 } from "./appsService.ts";
+export { network, networkAt } from "./network.ts";
+export type {
+  JoinResult, JoinTarget, NearbyEndReason, NearbyNetworks, NearbySource, Network, NetworkFailure, NetworkPlaces, NetworkResult,
+  NotJoinedReason, RefusedReason, SeenNetwork, UnavailableReason,
+} from "./network.ts";
+export type {
+  CableState, Internet, JoinedNetwork, JoiningNetwork, NetworkBars, NetworkName, NetworkSecurity, NetworkState, WifiState,
+} from "./networkState.ts";
+export { useNearbyNetworks } from "./useNearbyNetworks.ts";
+export type { NearbyList } from "./useNearbyNetworks.ts";

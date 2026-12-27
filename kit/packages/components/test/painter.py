@@ -379,6 +379,21 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
               {"asked": sheet, "samples": samples, "cell corner": at(rows, 1, 1), "disc": at(rows, SPINNER_CELL / 2, SPINNER_CELL / 2),
                "not painted": [l.split("could not paint")[1][:150] for l in lines("could not paint")][before:]})
 
+        # The sheet over a window (state 1) is the library's spinner (T1609): the pointer's disc
+        # is gone, so a cell's center shows what is behind, and the arc is white, at a radius of 9 of 24.
+        ask(ctl, {"cmd": "test_piece_clear"})
+        behind = at(png_rows(ask(ctl, {"cmd": "picture"})["png"]), SPINNER_CELL / 2, SPINNER_CELL / 2)
+        bare = show(ctl, (8, 1, side, side, "", 0, 0, False))
+
+        def bare_arc():
+            nonlocal rows
+            rows = png_rows(ask(ctl, {"cmd": "picture"})["png"])
+            return min(at(rows, SPINNER_CELL / 2 + 12 * math.sin(math.radians(60)), SPINNER_CELL / 2 - 12 * math.cos(math.radians(60)))[:3]) > 230
+        painted = wait_for(bare_arc, 15)
+        center = at(rows, SPINNER_CELL / 2, SPINNER_CELL / 2)
+        check(f"{t}.spinner-window", bare.get("ok") and bool(painted) and near(center, behind) and min(behind[:3]) <= 230,
+              {"asked": bare, "center": center, "behind": behind})
+
         # At the bound: a sheet of 1012 pixels (92 a cell) is painted; one a cell larger (1023 pixels
         # at scale 1, 1034 at 2) is never asked (the compositor refuses to make the question).
         ask(ctl, {"cmd": "test_piece_clear"})

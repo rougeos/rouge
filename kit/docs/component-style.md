@@ -185,6 +185,9 @@ New text is written localized (D95, D217; how, in
   (`` closeLabel = t`Close` ``). Text outside a message is an error in the library and a warning
   in an app (`unwrappedLevel` in `packages/intl/src/transform.mjs`); a canvas entry and a test
   keep their own text.
+- **Translations are files** beside the package (`locales/<language>.json`): after adding or
+  changing a text, `kit-react intl extract` and fill what it leaves
+  ([making-an-app.md](making-an-app.md), "Languages").
 - **A long word in a translation is given its place to break** with a soft hyphen, written `\u00ad`
   so that a review can see it: between the parts of a compound ("Wiederherstellungs\u00adpunkte"),
   nowhere else, and only where the word is long for its place. The line that ends there shows a
@@ -215,6 +218,8 @@ role and state, then its description (`aria-description`). T544.
 - **Describe only what helps after the name:** what an empty place is for, what a setting does, why
   a button cannot be pressed. Never the name again, nor the role or the state, which are said
   already.
+- **A menu's row is described by the heading over it** (`{ group }`), by itself. The section ends at the next
+  heading or at a separator (T1912).
 - **An element given no name takes one from its texts** if it is of a kind that has one (a button, an
   option, a status). That is right for a button with one word in it.
   - The name of a status, an alert, a heading, a tab, an option, a switch, an item, a row or a cell

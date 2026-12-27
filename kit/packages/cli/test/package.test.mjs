@@ -136,14 +136,17 @@ test("a viewer's entry says that it only shows files, under its own id and a tri
 test("texts are escaped as each file writes them, and an app's translations are carried", async () => {
   const dir = app((pkg) => { pkg.kit.name = "Cut & <Paste>"; pkg.kit.summary = "A \\ and an &"; pkg.kit.description = "1 < 2 & 3."; });
   mkdirSync(join(dir, "locales"));
-  writeFileSync(join(dir, "locales", "pt-BR.json"), '{ "aaaaaaaa": "Olá" }');
+  writeFileSync(join(dir, "locales", "pt-BR.json"), '{ "language": "pt-BR", "messages": {} }');
   const out = await packaged(dir);
   assert.match(read(out, "export/share/applications/com.rougeos.Sample.desktop"), /^Name=Cut & <Paste>\nComment=A \\\\ and an &$/m);
   const info = read(out, "export/share/metainfo/com.rougeos.Sample.metainfo.xml");
   assert.match(info, /<name>Cut &amp; &lt;Paste&gt;<\/name>/);
   assert.match(info, /<summary>A \\ and an &amp;<\/summary>/);
   assert.match(info, /<p>1 &lt; 2 &amp; 3\.<\/p>/);
-  assert.equal(read(out, "files/lib/app/locales/pt-BR.json"), '{ "aaaaaaaa": "Olá" }');
+  const compiled = JSON.parse(read(out, "files/lib/app/dist/app.locales/pt-BR.json"));
+  assert.equal(compiled.language, "pt-BR");
+  assert.equal(compiled.isDeclared, false);
+  assert.equal(existsSync(join(out, "files/lib/app/locales")), false, "the source files stay out");
 });
 
 test("a declaration that cannot be packaged is refused, and nothing is written", async () => {
@@ -176,9 +179,9 @@ test("a declaration that cannot be packaged is refused, and nothing is written",
     ...['width="128" height="64"', 'viewBox="0 0 128 64"', 'width="64" height="64" viewBox="0 0 128 64"', 'width="64"', ""].map((size) =>
       [() => {}, /icon\.svg is not square/, (dir) => writeFileSync(join(dir, "icon.svg"), `<svg xmlns="http://www.w3.org/2000/svg" ${size}></svg>`)]),
     [() => {}, /outside the app's folder/, (dir) => { rmSync(join(dir, "icon.svg")); symlinkSync(join(TEMPLATE, "icon.svg"), join(dir, "icon.svg")); }],
-    [() => {}, /locales\/french\.txt: its name/, locale("french.txt", "{}")],
-    [() => {}, /locales\/fr\.json: it is not JSON/, locale("fr.json", "{")],
-    [() => {}, /locales\/fr\.json: it holds no messages/, locale("fr.json", "{}")],
+    [() => {}, /french\.txt: it is not <language>\.json/, locale("french.txt", "{}")],
+    [() => {}, /fr\.json: it is not JSON/, locale("fr.json", "{")],
+    [() => {}, /fr\.json: it has no "messages"/, locale("fr.json", "{}")],
   ];
   for (const [change, why, touch] of refused) {
     const dir = app(change);

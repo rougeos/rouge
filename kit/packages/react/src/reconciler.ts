@@ -4,14 +4,14 @@ import Reconciler from "react-reconciler";
 import { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority, ContinuousEventPriority, NoEventPriority } from "react-reconciler/constants.js";
 import { createContext, createElement, type ReactNode, type RefObject } from "react";
 // intl depends on nothing of ours (only on react): keep it so, or this import makes a cycle.
-import { currentLanguage, languageTag, onLanguageChange, t } from "@rouge-kit/intl";
+import { onLanguageChange, t, textEngineTag } from "@rouge-kit/intl";
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
 import type { AccessibleAction, FocusPlace, Glyph, ScrollPlace, TextCaret } from "./elements.ts";
 import { answerCutText, askCutText } from "./cutText.ts";
 import { answerHeldWindows, knowWindow } from "./forgottenWindows.ts";
 import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, readLaunch, releaseLaunches, runLaunch, waitingShows, type SentLaunch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
-import { currentInput, handling, type Input } from "./mayConfirm.ts";
+import { handling, type Input } from "./mayConfirm.ts";
 import { goesOnAfterErrors } from "./errors.ts";
 import { runQuitRequest } from "./unfinishedWork.ts";
 import { PictureScale, setDisplayScale } from "./displayScale.ts";
@@ -611,26 +611,6 @@ export function bringForward(id: string): boolean {
     if (claim.isOpen && root !== undefined) host.request(JSON.stringify({ op: "bringForward", root }));
   });
   return true;
-}
-
-/** Called in the handler of a press or a key that acts a moment later (a menu's chosen row blinks
- *  first): what is then run through the returned function is still that input's. `mayConfirm`
- *  answers as it would have, and what it changes and what it asks of elements (a focus) go in one
- *  batch, as from the handler itself. */
-export function keepInput(): (run: () => void) => void {
-  const input = currentInput();
-  return (run) => handling(input, () => {
-    const prev = currentPriority;
-    currentPriority = DiscreteEventPriority;
-    try {
-      run();
-    } catch (e) {
-      log("[react] handler error", (e as Error)?.stack ?? e);
-    } finally {
-      currentPriority = prev;
-    }
-    reconciler.flushSyncWork();
-  });
 }
 
 /** The person has let go of the edge of the window they resized: its size now. */
@@ -1832,7 +1812,7 @@ export function render(element: ReactNode) {
       cut: t.string`Cut`, copy: t.string`Copy`, paste: t.string`Paste`,
       learnSpelling: t.string`Learn Spelling`, noGuesses: t.string`No Guesses Found`,
     });
-    const sendLanguage = () => host.request(JSON.stringify({ op: "language", tag: languageTag(currentLanguage()), words: fieldMenuWords() }));
+    const sendLanguage = () => host.request(JSON.stringify({ op: "language", tag: textEngineTag(), words: fieldMenuWords() }));
     sendLanguage();
     onLanguageChange(sendLanguage);
     // Report when React's first tree is on screen (launch time comes from the launcher).

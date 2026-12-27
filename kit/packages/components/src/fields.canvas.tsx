@@ -357,7 +357,7 @@ export const TextCaret = entry("Text caret", () => (
     <CaretFields>
       <CaretField><TextInput label="Title" size="small" defaultValue="Small, 12 pt" /></CaretField>
       <CaretField><TextInput label="Title" defaultValue="Regular, 13 pt" /></CaretField>
-      <CaretField><TextInput label="Title" size="large" defaultValue="Large, 14 pt" /></CaretField>
+      <CaretField><TextInput label="Title" size="large" defaultValue="Large, 13 pt" /></CaretField>
       <CaretField><TextArea label="Notes" defaultValue={"A text area,\nand a line below"} /></CaretField>
     </CaretFields>
   </CaretStage>

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1940-trial
 area: os
 created: 2026-12-27
-updated: 2026-12-27T04:16Z
+updated: 2026-12-27T05:23Z
 parent: T1939
 ---
 
@@ -45,3 +45,11 @@ What is missing:
 - 2026-12-27T04:16Z started
 - 2026-12-27T04:16Z assigned: t1940-trial
 - 2026-12-27T04:16Z Trial started: an image test (G27) with two people signed in, on branch base/two-people.
+- 2026-12-27T04:22Z The test G27 is written and passes its local checks; it waits for main's image run to end before its first push.
+- 2026-12-27T04:38Z Kit's readers of the page for several people (T1939) are back. Agreed between OS and Kit:
+  - The account service alone changes who is in front, one change at a time. Only where it does not answer may the start screen of the computer come forward without it.
+  - The right to change sessions closes with piece 3, and Kit's piece 5 lands before our piece 4.
+  - Room for the sign-in screen, one password check and one change is kept free from the second sign-in on.
+  - A desktop opens by a word of the service on the compositor's own connection. The file that says it today goes when both sides have the word.
+- 2026-12-27T04:39Z G27 now also asks what the readers of the design raised (devices at a locked screen, sound release, a crash behind, paused apps, weights).
+- 2026-12-27T05:23Z G27 pushed to base/two-people after main's image jobs passed; the run is under way.

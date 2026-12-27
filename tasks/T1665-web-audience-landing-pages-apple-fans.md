@@ -5,7 +5,9 @@ status: in-progress
 owner: web audience agent
 area: branding
 created: 2026-12-26
-updated: 2026-12-27T04:23Z
+updated: 2026-12-27T04:51Z
+waiting: the owner
+preview: web branding/t1665-audience-pages: /for/developers
 ---
 
 ## Goal
@@ -71,11 +73,21 @@ Questions for Sign-Off:
 
 - 2026-12-27T04:22Z wrote: Yes that first lineup is good. I actually think for organizations, and particularly schools or orgs with less technical people: with an almost 0 phishing risk (thanks to making it impossible to run malware, and system-level passkey provisioning), it could be a big draw. Anything that would be a good fit for ChromeOS too, but here with actual native apps, great offline experience, gaming support. So yeah, that + your original list and we're cooking.
 
+## Thread
+
+- 2026-12-27T04:51Z agent, iteration 1: Stage 1 of the audience landing pages is ready for visual and copy review on branch branding/t1665-audience-pages (e162dcd42, web.yml green in 26 s).
+  - Open Preview lands on /for/developers, and the footer (plus in-page cross-links) connects all three Stage 1 routes:
+  - /for/developers — interactive 4-layer system stack (Base, Containers, Snapshots, Consent), 62.5 MiB layerkeep update stage, three-folder home, Kit React/Rust card, and Agent Manager consent + undo flow.
+  - /for/apple-fans — overlapping real Retina Files and Preview windows with a live window switcher, classic menu bar & Dock showcase, instant preview, encrypted open-format backup, and Apple device continuity (alluding to classic Mac craft without mentioning macOS directly, per T1657).
+  - /for/windows-switchers — interactive 4-moment hero (Updates, Go back, Full screen, Offline) over a day/night alpine lake scene, calm restart/rollback, clean app removal, five ground rules, and plain-English TPM 2.0 guidance.
+  - Stage 2 (/for/organizations for schools and less-technical organizations, and /for/families) stays unlinked until OS decisions T1898 and T1899 settle.
+  - Verified desktop (1440x900) and mobile (390x844) in both light and dark modes with zero horizontal overflow, plus all 40 interactive states and all 5 web/ checks. Let us know what feels right and what you want adjusted!
+
 ## Done when
 
-- [ ] Audience landing page layout and reusable templates built in web/ (fully responsive, light/dark, localized)
+- [x] Audience landing page layout and reusable templates built in web/ (fully responsive, light/dark, localized)
 - [ ] Initial audience pages (/for/apple-fans, /for/families, /for/old-hardware, /for/developers) reviewed with the owner via live preview design rounds
-- [ ] Footer and navigation cleanly surface audience pages without cluttering the primary header
+- [x] Footer and navigation cleanly surface audience pages without cluttering the primary header
 - [ ] Checked by the branding coordinator and landed on main
 
 ## Log
@@ -98,3 +110,17 @@ Questions for Sign-Off:
 - 2026-12-27T04:22Z answered: Yes that first lineup is good. I actually think for organizations, and particularly schools or orgs with less technical people: with an almost 0 phishing risk (thanks to making it impossible to run malware, and system-level passkey provisioning), it could be a big draw. Anything that would be a good fit for ChromeOS too, but here with actual native apps, great offline experience, gaming support. So yeah, that + your original list and we're cooking.
 - 2026-12-27T04:23Z started
 - 2026-12-27T04:23Z Owner approved Wave 1 lineup plus Organizations & Schools (phishing-resistant passkey provisioning, malware-resistant immutable base, native apps, offline-first experience — ChromeOS-class simplicity with native power). Starting Stage 1 with the three unblocked Wave 1 pages (/for/developers, /for/apple-fans, /for/windows-switchers) on branch branding/t1665-audience-pages while holding /for/organizations (OS T1898), /for/families parental-control specifics (OS T1899), and gaming claims (OS T1668).
+- 2026-12-27T04:24Z Recorded os-coordinator factual guardrails (#12854) for future /for/organizations and /for/families copy: (1) do not claim 'impossible to run malware' yet (D413/D438 first version logs only, refuses nothing until owner asked again); (2) system-level passkeys are not built yet and 'almost no phishing' is never used as a claim; (3) true in test images today: read-only running system, signed updates required, sandboxed apps; (4) do not name ChromeOS or other companies' products in public copy without owner approval.
+- 2026-12-27T04:25Z Checked the site shell, real Files and Preview captures, and the public decisions. The three pages will share footer links and editorial sections. Each gets its own interactive hero.\nThe seven-tool interface is a proposal. The 62.5 MiB figure belongs to one sealed-image test.
+- 2026-12-27T04:37Z Built the shared story sections and audience links. Added the interactive stack and real Files and Preview window switcher.
+  - The first off-screen renders showed extra shadow margins on the app captures. Adjusted their framing without editing the source assets.
+- 2026-12-27T04:43Z All three routes are built. All six help tests, 102 shared tokens, four shot assets, typecheck and production build passed.
+  - The local production preview returned HTTP 200 for the three pages, home, Guide, RFD archive and every linked decision.
+- 2026-12-27T04:48Z Reviewed the three pages in headless Electron at 1440 and 390 px in both appearances. All 40 control selections passed with no page overflow.
+  - Fixed dark-mode contrast on the chip and update figure, then checked control labels at 320, 375, 768 and 1024 px.
+  - All web checks passed again. The 20 changed files passed the style scan.
+- 2026-12-27T04:48Z checked: Audience landing page layout and reusable templates built in web/ (fully responsive, light/dark, localized)
+- 2026-12-27T04:48Z checked: Footer and navigation cleanly surface audience pages without cluttering the primary header
+- 2026-12-27T04:48Z Stage 1 is committed on branding/t1665-audience-pages at df515c620. The signed commit is local and the worktree is clean.
+  - The coordinator has the remaining review, push and preview steps. Stage 2 has no public links.
+- 2026-12-27T04:51Z preview: web branding/t1665-audience-pages: /for/developers

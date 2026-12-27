@@ -125,9 +125,6 @@ Checked by `packages/components/test/menu_exit.py`, and `os.surface.exit` for a 
   chosen (so does a screen reader's press); a press of the pointer chooses none. Return is the
   window's default button's, as on any button, and the arrows do not open it.
   `{anchor: trigger, side: bottom, align: start, gap: 2, modal, fit}`.
-- A chosen row blinks once before the menu leaves and `onPick` runs (100 ms, `PICK_BLINK_MS` in
-  `menuList.tsx`; T1592): until then the menu and its submenus take no key, move or press. A
-  check waits for the choice; it does not read it in the turn of the click.
 - One gesture (T137), for a menu button, a menu bar's titles and a select: the pointer's press
   opens the menu at once (not its release), and while the button is held the menu follows the
   pointer as if it were over it: rows light, submenus open after their delay, the safe triangle

@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""A short click is seen, and a menu's chosen row blinks before the menu leaves (T1592), with the
-session's real pointer and keyboard, read from drawn frames of test/app/pressHold.tsx (the
+"""A short click is seen (T1592), with the session's real pointer and keyboard, read from drawn frames of test/app/pressHold.tsx (the
 backend's frame recorder, KIT_WATCH_DRAWN, read through the inspect request `lists`).
 
 - `press-hold.tap.<what>`: a button, an icon button, a joined button and a pressable row, pressed
@@ -13,10 +12,6 @@ backend's frame recorder, KIT_WATCH_DRAWN, read through the inspect request `lis
 - `press-hold.rest`: with the press over and drawn, no frame is drawn.
 - `press-hold.cancel`: a press let go away from its button ends at once.
 - `press-hold.replaced`: a row that removes itself: the one that takes its place is not pressed.
-- `press-hold.blink.<how>`: a chosen row is unlit and then lit again before its menu leaves, and
-  the choice is acted on only then: by a click, by Return, in a select's list. `.may-confirm`: what
-  it runs may still confirm (`mayConfirm`).
-- `press-hold.blink.submenu-row`: a row that opens a submenu does not blink.
 - `press-hold.dialog`: a dialog opened from a menu's item has the keyboard, and gives it back to
   the field that had it.
 
@@ -33,7 +28,7 @@ from kitapp import App, centre, find, pointer  # noqa: E402
 from reading import focused, out  # noqa: E402
 
 ROWS = ("row-a", "row-b", "row-c")
-WATCH = ("go", "icon", "joined-back", "ok", "row", "bare", *ROWS, "menu-menu-one", "menu-menu-may", "menu-menu-more", "sel-list-large", "out-go", "out-menu", "out-sel")
+WATCH = ("go", "icon", "joined-back", "ok", "row", "bare", *ROWS, "out-go")
 # The held look is 80 ms from the press; a frame or two either way on a slow machine.
 SHORTEST, LONGEST = 55, 250
 # A colour this far from the element's own at rest is its pressed look.
@@ -153,58 +148,12 @@ def replaced(a):
         check(f"press-hold.replaced.{next_}", find(a.tree(), gone) is None and bool(looks(frames, next_)) and not pressed, pressed)
 
 
-def lit(node):
-    """Whether a menu's row draws a fill."""
-    c = node.get("shown") or node.get("fill")
-    return bool(c) and c[-2:] != "00"
-
-
-def blink(a, name, row, output, want, act):
-    """`act` chooses `row`: its frames go unlit, then lit, and only then is `output` told."""
-    frames, _ = record(a, act)
-    states = [(t, lit(f[row])) for t, f in frames if row in f and not f[row]["exiting"]]
-    unlit = next((t for t, is_lit in states if not is_lit), None)
-    again = unlit and next((t for t, is_lit in states if is_lit and t > unlit), None)
-    told = next((t for t, f in frames if f"out-{output}" in f and f[f"out-{output}"]["label"].endswith(f"={want}")), None)
-    ok = bool(unlit and again and told) and told >= again and 85 <= told - unlit <= 400
-    check(f"press-hold.blink.{name}", ok and out(a, output) == want, {"unlit to lit": again and round(again - unlit), "unlit to told": told and unlit and round(told - unlit), "out": out(a, output)})
-
-
 def opened(a, trigger, row):
     """`trigger` clicked, and the pointer then resting on `row` of the list it opened."""
     over(a, trigger)
     pointer("click")
     settle(a)
     over(a, row)
-
-
-def blinks(a):
-    opened(a, "menu", "menu-menu-one")
-    blink(a, "click", "menu-menu-one", "menu", "one", lambda: pointer("click"))
-    opened(a, "sel", "sel-list-large")
-    blink(a, "select", "sel-list-large", "sel", "large", lambda: pointer("click"))
-
-    # What is chosen may still confirm something: it is the click's, though it runs after the blink.
-    opened(a, "menu", "menu-menu-may")
-    blink(a, "may-confirm", "menu-menu-may", "menu", "may-true", lambda: pointer("click"))
-
-    opened(a, "menu", "menu-menu-more")
-    frames, _ = record(a, lambda: pointer("click"))
-    states = [lit(f["menu-menu-more"]) for _, f in frames if "menu-menu-more" in f]
-    check("press-hold.blink.submenu-row", find(a.tree(), "menu-menu-more-menu") is not None and all(states), states)
-    for _ in range(2):
-        subprocess.run(["wtype", "-k", "Escape"], check=True, timeout=10)
-        settle(a)
-
-
-def by_return(a):
-    """Its own app, so that the choice it waits for is the first one made."""
-    pointer("move", 5, 5)
-    a.action("menu", "focus")
-    settle(a)
-    subprocess.run(["wtype", "-k", "space"], check=True, timeout=10)
-    settle(a)
-    blink(a, "return", "menu-menu-one", "menu", "one", lambda: subprocess.run(["wtype", "-k", "Return"], check=True, timeout=10))
 
 
 def dialog(a):
@@ -232,16 +181,15 @@ def dialog(a):
 
 def main():
     bundle = os.path.join(HERE, "app", "dist", "pressHold.mjs")
-    for parts in ((by_return,), (taps, action, cancel, keys, replaced, dialog, blinks)):
-        a = App(bundle=bundle, size="760x560", env={"KIT_WATCH_DRAWN": ",".join(WATCH)})
-        try:
-            a.wait_first_frame()
-            a.wait_sockets()
-            settle(a)
-            for part in parts:
-                part(a)
-        finally:
-            a.stop()
+    a = App(bundle=bundle, size="760x560", env={"KIT_WATCH_DRAWN": ",".join(WATCH)})
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        settle(a)
+        for part in (taps, action, cancel, keys, replaced, dialog):
+            part(a)
+    finally:
+        a.stop()
     return len(failures)
 
 
