@@ -1,12 +1,11 @@
 ---
 id: T1958
 title: Apps: a downloaded file is kept: apps are told where the person's folders are
-status: in-progress
+status: done
 owner: t1138-app-names
 area: os
 created: 2026-12-27
-updated: 2026-12-27T08:56Z
-blocked: On main (F26 green in 52073455947). Left: a real browser's download on the test PC, once the image is published.
+updated: 2026-12-27T13:00Z
 parent: T1910
 ---
 
@@ -24,7 +23,7 @@ The app can already reach the person's folder; it is only not told where Downloa
 
 - [x] An app that may reach the person's folder is told where the standard folders are, read only, and an app that may not is told nothing
 - [x] An image test saves a file where the app takes Downloads to be, ends the app, and finds the file in the person's Downloads
-- [ ] Tried on the test PC with a real browser: a downloaded file is there after the browser has closed
+- [x] Tried on the test PC with a real browser: a downloaded file is there after the browser has closed
 
 ## Log
 
@@ -38,3 +37,9 @@ The app can already reach the person's folder; it is only not told where Downloa
 - 2026-12-27T07:11Z checked: An image test saves a file where the app takes Downloads to be, ends the app, and finds the file in the person's Downloads
 - 2026-12-27T08:51Z blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835). Then a real browser's download on the test PC.
 - 2026-12-27T08:56Z blocked: On main (F26 green in 52073455947). Left: a real browser's download on the test PC, once the image is published.
+- 2026-12-27T13:00Z checked: Tried on the test PC with a real browser: a downloaded file is there after the browser has closed
+- 2026-12-27T13:00Z done
+
+## Result
+
+On the published image 1.20261227.6703, on the test PC: Chromium from Flathub downloaded a file of 3 MB. It landed in the person's own Downloads, and after the window was closed by its button it is still there, with the same content.

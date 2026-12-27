@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-27T12:32Z
+updated: 2026-12-27T12:54Z
 parent: T2031
 ---
 
@@ -48,3 +48,11 @@ Please assess the existing disk service and session permissions with Kit. Provid
 - 2026-12-27T12:32Z The sleep rule and the folder's name on the page are accepted.
   - Added as an option, not built: a volume that was open at a sleep is opened again after the wake, beside the owner's first question.
   - A small script for one check on the test PC is ready for the coordinator: one sleep with the kernel's guess on, one with it off. It only reads the stick.
+- 2026-12-27T12:54Z The first full run of the trial G29 answered every case (129 seconds); only three expectations of the test itself were wrong. What it showed:
+  - A person behind opens, closes, ejects and formats nothing, and cannot enter the other's folder.
+  - 60 MB on a disk of 10 MB a second: the close took 6.5 s, and all of it was there after the disk was pulled out at once after the eject.
+  - What a program had been told is written was whole after a disk was pulled out during a write.
+  - With the old disk's device held open, the next disk got another name, so a late request found nothing.
+  - Under our text files a program of the person's no longer reaches the disk service, and nothing runs from the disk.
+  - New for the design: a file handed to an app keeps the volume busy until it is taken back from the portal.
+- 2026-12-27T12:54Z Pushed again, with the cases for files handed to an app, for a sleep, for a disk that fails to write, and for a disk inside the computer.

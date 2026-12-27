@@ -5,7 +5,8 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-27T11:12Z
+updated: 2026-12-27T12:52Z
+blocked: Its landing is on main (a resize that has to stop is cancelled in the file system). Its agent works on the shut-down that hangs (T2027) first; the seven items that are left come after it.
 ---
 
 ## Goal
@@ -169,3 +170,4 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
 - 2026-12-27T10:56Z Part GB alone on the landing run's image (52096122239): GB1 to GB9 pass, and every interruption (sign-in, restart, kill, three power cuts, a switch-off) met a resize under way, with all files whole and the scrubs clean.
   - The landing run 52091337789: 536 pass, and only GB3, GB4 and GB6 were red, by the test that is repaired since. It lands when the repeats of T2027 have shown that the hanging shut-down is not its doing.
 - 2026-12-27T11:12Z Lands on main: a resize that has to stop is cancelled in the file system and no longer ended by a signal. The landing run and part GB's own run are read. The shut-down that hung once (T2027) came back in none of six repeats; it is not proven to be another cause, and the search goes on there.
+- 2026-12-27T12:52Z blocked: Its landing is on main (a resize that has to stop is cancelled in the file system). Its agent works on the shut-down that hangs (T2027) first; the seven items that are left come after it.
