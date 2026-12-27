@@ -1591,6 +1591,29 @@ class ListenTest(unittest.TestCase):
         self.assertRegex(who, r"one  area kit  not listening: exited \S+ \(told 1 event\(s\)\)")
         self.assertEqual(self.lines(self.listen("--as", "one", "--area", "kit")), [])
 
+    def test_a_finished_task_reopened_under_a_running_listener(self):
+        # A listener keeps the fields alone of a finished task (T2010); what is told after the task
+        # is open again is in its text.
+        a = self.new("Rows")
+        self.ok("ask", a, "How tall?")
+        self.ok("answer", a, "--text", "24 pt")
+        self.ok("log", a, "24 pt it is")
+        self.ok("done", a, "--by", "coordinator")
+        for scope in (["--area", "kit"], ["--task", a], ["--area", "kit", "--task", a]):
+            name = " ".join(scope)
+            self.listen("--as", name, *scope)
+            p = self.start("--as", name, *scope)
+            time.sleep(1.5)
+            self.assertIsNone(p.poll(), name)
+            self.ok("start", a)
+            time.sleep(1.5)
+            self.assertIsNone(p.poll(), name)  # the answer given before is not news
+            self.ok("ask", a, f"And now, {name}?")
+            self.ok("answer", a, "--text", f"28 pt, {name}")
+            code, out, _ = self.finish(p)
+            self.assertEqual((code, out), (0, f"{a} answered: Rows: 28 pt, {name}\n"))
+            self.ok("done", a, "--by", "coordinator")
+
     def test_a_second_listener_under_one_name_replaces_the_first(self):
         p1 = self.start("--as", "same", "--area", "kit")
         time.sleep(1.2)

@@ -1600,7 +1600,7 @@ def needs_coordinator(t):
     return None
 
 
-def refresh_cache(folder, cache, only=None):
+def refresh_cache(folder, cache, only=None, *, drop_done_body=False):
     """Brings `cache` up to date with the folder. It maps a file name to (its stat, the task read
     from it): a file is read again only when its size or time changed, and one that cannot be read
     (caught while being written, or broken) keeps what was read of it before. `only` is the task
@@ -1623,7 +1623,12 @@ def refresh_cache(folder, cache, only=None):
         if old and old[0] == key:
             continue
         try:
-            cache[name] = (key, read_task(path))
+            task = read_task(path)
+            # listen_events uses just the fields of a finished task. Reopening
+            # changes the file, so the next read brings its whole body back.
+            if drop_done_body and task.get("status") == "done":
+                task.body = ""
+            cache[name] = (key, task)
         except (TaskError, OSError):
             # Read again a second later; a file still unreadable then, and unchanged, is broken
             # (validate says why) and is not read again until it changes.
@@ -2462,7 +2467,7 @@ def cmd_listen(folder, args):
                     # read differs from it, and is read at the next pass.
                     key = now_key
                     try:
-                        ok = refresh_cache(folder, cache, only)
+                        ok = refresh_cache(folder, cache, only, drop_done_body=True)
                     except OSError:
                         ok = False
                 last_pass = time.monotonic()
