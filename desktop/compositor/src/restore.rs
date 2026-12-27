@@ -46,6 +46,9 @@
 //!   apps and the desktop's program say meanwhile is taken as ever, for the case that the
 //!   session goes on. If the compositor is still there `STAYS` after the last word, it
 //!   goes on, and sets aside the windows that went meanwhile.
+//! - **Whether the machine stops,** or starts anew, is the login service's word alone; at a
+//!   sign-out only the account service says something. For the first alone the
+//!   windows' pictures are to be written, unless nothing is to come back (`stops`).
 //! - **An end that nobody told** (the compositor alone is asked to stop): an app that
 //!   went in the last `GOES` counts as open, however it ended, with what of its was still
 //!   to come, unless the person was seen to close its window. One that they quit
@@ -165,6 +168,15 @@ impl TryFrom<Line> for Say {
 /// Whoever told the end waits for this.
 pub type Answer = Box<dyn FnOnce()>;
 
+/// Who says that the session ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum By {
+    /// As any session does: ending.rs. It is never taken back.
+    Accounts,
+    /// Because the machine stops, or starts anew: login.rs. That may be called off.
+    Login,
+}
+
 #[derive(Default)]
 pub struct Restore {
     entries: Entries,
@@ -208,6 +220,8 @@ pub struct Restore {
     ends_until: Duration,
     /// It cannot be taken back.
     is_final: bool,
+    /// The machine goes with it.
+    is_of_machine: bool,
     timer: Option<(Duration, RegistrationToken)>,
     /// Something of it changed in this turn of the loop.
     is_changed: bool,
@@ -264,6 +278,12 @@ impl Restore {
 
     fn is_ending(&self) -> bool {
         self.end != End::No
+    }
+
+    /// The machine stops, and the windows come back when it starts again.
+    fn stops(&self) -> bool {
+        let comes_back = self.is_kept() && self.is_on() && self.keeps_open.is_none_or(|(_, on)| on);
+        matches!(self.end, End::Told(_)) && self.is_of_machine && comes_back
     }
 
     /// Whether it is decided what comes back, so that an app can be told of its own. As
@@ -555,6 +575,7 @@ impl Comp {
             "guard": r.disk.guard(),
             "coming": r.entries.kept(Vec::new()),
             "ends": r.is_ending(),
+            "stops": r.stops(),
             "pictures": r.pictures.iter().map(|p| serde_json::json!({ "whose": p.whose, "size": p.size })).collect::<Vec<_>>(),
         })
     }
@@ -783,9 +804,9 @@ impl Comp {
         }
     }
 
-    /// The session ends, and this is told before anything of it does. `is_final`:
-    /// the word cannot be taken back. `within`: for how long who tells it waits.
-    pub fn end_told(&mut self, by: &str, is_final: bool, within: Duration, answer: Answer) {
+    /// The session ends, and this is told before anything of it does. `within`: for
+    /// how long who tells it waits.
+    pub fn end_told(&mut self, by: By, within: Duration, answer: Answer) {
         let now = self.restore.now();
         self.places_noted(true);
         let open = self.entries_open();
@@ -797,20 +818,26 @@ impl Comp {
                     then.places.put(k.clone(), true, |_| false);
                 }
             }
-            r.is_final |= is_final;
         } else {
-            tracing::info!("the session ends, by {by}: what is open is written");
+            let who = match by {
+                By::Accounts => "the account service",
+                By::Login => "the login service",
+            };
+            tracing::info!("the session ends, by {who}: what is open is written");
+            (r.is_final, r.is_of_machine) = (false, false);
             r.keeps_open.take_if(|(until, _)| now >= *until);
             r.end = End::Told(Kept { places: places.clone(), entries: r.entries.kept(open), is_on: true });
-            r.is_final = is_final;
         }
+        r.is_final |= by == By::Accounts;
+        r.is_of_machine |= by == By::Login;
         r.ends_until = now + STAYS;
         r.answers.push((now + within, answer));
         r.tries();
     }
 
-    /// The word is taken back: nothing was ended by it.
+    /// The login service takes its word back: nothing was ended by it.
     pub fn end_taken_back(&mut self) {
+        self.restore.is_of_machine = false;
         // (A word that cannot be taken back came too.)
         if self.restore.is_ending() && !self.restore.is_final {
             tracing::info!("the session goes on");

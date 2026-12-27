@@ -42,7 +42,7 @@ use zbus::{
     zvariant::{OwnedFd, OwnedValue},
 };
 
-use crate::state::Comp;
+use crate::{restore::By, state::Comp};
 
 /// How long the line is held at the most: the 5 s are for all lines together.
 const HOLDS: Duration = Duration::from_secs(2);
@@ -86,7 +86,7 @@ pub fn start(handle: &LoopHandle<'static, Comp>) -> Result<UnboundedSender<bool>
     let (tell, told) = channel();
     handle
         .insert_source(told, |event, _, state| match event {
-            Event::Msg(Told::Ends(line)) => state.end_told("the login service", false, HOLDS, Box::new(move || drop(line))),
+            Event::Msg(Told::Ends(line)) => state.end_told(By::Login, HOLDS, Box::new(move || drop(line))),
             Event::Msg(Told::TakenBack) => state.end_taken_back(),
             Event::Msg(Told::Awake) => state.away_woke(),
             Event::Closed => {}

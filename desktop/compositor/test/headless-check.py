@@ -6105,6 +6105,7 @@ def windows_come_back(renderer, target, work):
         says(len(r[0]) == 5 and r[1] == r[0] and on_disk() == [], f"turned on again they are written; and not by an end after which none is to come back: {r}, {on_disk()}")
 
         # An end that is told, by the account service.
+        ends = lambda: places()["restore"]["ends"]
         fills()
         begin()
         many, term, film = fill()
@@ -6157,6 +6158,38 @@ def windows_come_back(renderer, target, work):
         wait_for(lambda: on_disk(), 3)
         says(r == ((DONE, 5), 0) and len(on_disk()) == 5, f"the person's word on it counts also after it was told: {r}, {on_disk()}")
         end()
+
+        # Whether the machine stops, for which alone the windows' pictures are to be kept.
+        stops = lambda: places()["restore"]["stops"]
+        fills()
+        begin(login=True)
+        bus = now["login"]
+        wait_for(lambda: bus.lines, 5)
+        r = [stops()]
+        answer(call())
+        r.append(stops())
+        bus.stops(True)
+        r += [bus.is_let_go(0), stops()]
+        bus.stops(False)
+        wait_for(lambda: len(bus.lines) > 1, 3)
+        r.append(stops())
+        end()
+        says(r == [False, False, True, True, False], f"a sign-out is none; one on which the machine stops as well is, until that is taken back: {r}")
+        fills()
+        begin(login=True)
+        bus = now["login"]
+        wait_for(lambda: bus.lines, 5)
+        r = []
+        for word, on in (("end", True), ("end", False), ("setting", False), ("setting", True)):
+            say(word, on=on)
+            had = len(bus.lines)
+            bus.stops(True)
+            r += [bool(wait_for(ends, 3)), stops()]
+            bus.stops(False)
+            wait_for(lambda: len(bus.lines) > had and not ends(), 3)
+            r.append(stops())
+        end()
+        says(r == [True, True, False, True, False, False, True, False, False, True, True, False], f"nor is one after which nothing is to come back, by the word for this end or by the setting; and taken back it is over: {r}")
 
         # Who calls, and how.
         begin()
@@ -6250,7 +6283,6 @@ def windows_come_back(renderer, target, work):
         end()
 
         # It is taken back with no new line to be had, the bus goes, and nobody says any more.
-        ends = lambda: places()["restore"]["ends"]
         fills()
         begin(login=True, speed=15)
         bus = now["login"]

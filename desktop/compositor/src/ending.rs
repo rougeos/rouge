@@ -31,6 +31,7 @@ use smithay::reexports::calloop::{
 use crate::{
     control::{self, ControlFile},
     record,
+    restore::By,
     state::Comp,
 };
 
@@ -154,7 +155,7 @@ impl Comp {
         // (An answer fits into the socket's empty buffer, or nobody is there.)
         match refused {
             Some(Some(why)) => _ = stream.write_all(why),
-            Some(None) => self.end_told("the account service", true, ANSWERS, Box::new(move || _ = stream.write_all(DONE))),
+            Some(None) => self.end_told(By::Accounts, ANSWERS, Box::new(move || _ = stream.write_all(DONE))),
             None => {}
         }
         false
