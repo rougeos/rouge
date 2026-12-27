@@ -12,6 +12,8 @@ type Note (code: string, names: [string]string, sentence: string)
 # Why nothing can be installed on this computer (Computer.refusal, ComputerRefused):
 #   no_chip (): there is no security chip, or it is switched off.
 #   chip_unusable (): the chip does not work for this system.
+#   chip_of_windows (): the same, and a drive that Windows encrypted is in the
+#     computer: never advise to clear the chip, that would lock the drive.
 #   not_uefi (): the computer does not start by UEFI.
 #   low_memory (needed_bytes, memory_bytes): too little memory.
 #   source (): the stick is damaged, said as soon as it is known (see Start).
@@ -32,6 +34,14 @@ type Note (code: string, names: [string]string, sentence: string)
 # Why a disk is shared (Disk.note, InstallPlan.note; verdict erase_shared):
 #   set (kind): it belongs to a set, which may have other disks.
 #   set_raid (kind): the same, for a RAID set, whose disks are not counted.
+# Why an installation stops for Windows (InstallPlan.windows), each with the
+# disk that the drive is on:
+#   windows_active (model, serial, size_bytes): Windows encrypted a drive on it,
+#     and the drive's protection is on.
+#   windows_no_key (model, serial, size_bytes): the same, and it has no recovery
+#     key: if Windows asks for one, nobody can open the drive.
+#   windows_unknown (model, serial, size_bytes): whether there is such a drive on
+#     it, or whether its protection is on, cannot be read.
 # Why a call failed:
 #   cannot_check (): the computer or the disk could not be checked.
 #   source (): the system on the stick cannot be read (Plan; and Watch, where
@@ -57,7 +67,12 @@ type Computer (
   secure_boot: (on, off, setup_mode, unknown),
   chip: (works, none, unusable),
   # Why nothing can be installed here at all; null when something can.
-  refusal: ?Note
+  refusal: ?Note,
+  # A drive that Windows encrypted is here and its protection is paused: its
+  # key lies open on it until Windows has started once. So the last words of
+  # every ending are "start Windows once", when the person is refused, turns
+  # back or switches off too. After a Start, Watch's start_windows counts.
+  start_windows: bool
 )
 
 type Disk (
@@ -85,7 +100,15 @@ type InstallPlan (
   swap_bytes: int,
   system_version: ?string,
   follows: string,
-  note: ?Note
+  note: ?Note,
+  # The disks that stay and hold a drive which Windows may open only with its
+  # recovery key (48 digits) afterwards. Not empty: the screens stop here and
+  # say what to do in Windows first (os/docs/install.md, section 3). A person
+  # who has the key, or gave the drive up, says so in one confirmation that
+  # names the disk; without it Start is refused.
+  windows: []Note,
+  # Whether a paused drive is on a disk that stays.
+  start_windows: bool
 )
 
 # What the person told the stick, for the installed computer's setup to start
@@ -116,7 +139,9 @@ method Plan(disk: int) -> (plan: InstallPlan)
 # The service reads the whole stick before it erases a disk: in the background
 # from the first Probe on (or the first Plan or Start, if one comes earlier).
 # A Start that comes before the end of that waits for it, in the step checking.
-method Start(plan: string, answers: ?Answers) -> ()
+# windows_confirmed: what the person confirmed of InstallPlan.windows. Without
+# it a plan that has any is refused (WindowsNotConfirmed) and stays good.
+method Start(plan: string, answers: ?Answers, windows_confirmed: ?bool) -> ()
 
 # With "more": one reply at once with the state as it is, then one at each
 # change, until it ends. Anyone who joins late gets the same first reply.
@@ -131,7 +156,9 @@ method Watch() -> (
   percent: ?int,
   # failed: what happened. disk_untouched says whether anything was written.
   note: ?Note,
-  disk_untouched: bool
+  disk_untouched: bool,
+  # installed and failed: say "start Windows once" last (Computer).
+  start_windows: bool
 )
 
 # Refused while an installation runs.
@@ -145,5 +172,6 @@ error ComputerRefused (note: Note)
 error UnknownDisk ()
 error DiskRefused (note: Note)
 error UnknownPlan ()
+error WindowsNotConfirmed ()
 error DiskChanged (note: Note)
 error CannotCheck (note: Note)

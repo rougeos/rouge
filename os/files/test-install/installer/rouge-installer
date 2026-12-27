@@ -167,7 +167,8 @@ def secure_boot():
 
 # -- what the computer and its disks are --------------------------------------
 
-def computer():
+def computer(windows=()):
+    """windows: the states of the drives here that Windows encrypted."""
     uefi = os.path.isdir(EFI_DIR)
     memory = ri.memory_bytes()
     chip, refusal = "works", None
@@ -177,13 +178,15 @@ def computer():
         if str(e) == ri.NO_CHIP:
             chip, refusal = "none", note("no_chip", str(e))
         else:
-            chip, refusal = "unusable", note("chip_unusable", ri.BAD_CHIP)
+            chip = "unusable"
+            refusal = note("chip_of_windows", ri.CHIP_OF_WINDOWS) if windows else note("chip_unusable", ri.BAD_CHIP)
         ri.journal(e.detail or str(e))
     if not uefi:
         refusal = note("not_uefi", "This computer starts in an old way (not UEFI), which is not supported.")
     if memory < ri.MIN_MEMORY:
         refusal = note("low_memory", ri.LOW_MEMORY, needed_bytes=str(ri.MIN_MEMORY), memory_bytes=str(memory))
-    return {"uefi": uefi, "memory_bytes": memory, "secure_boot": secure_boot(), "chip": chip, "refusal": refusal}
+    return {"uefi": uefi, "memory_bytes": memory, "secure_boot": secure_boot(), "chip": chip, "refusal": refusal,
+            "start_windows": "paused" in windows}
 
 
 def disk_names():
@@ -244,6 +247,7 @@ def look(path, running):
     t = ri.describe(path)
     if t.get("diskseq") is None or not t.get("size"):
         return None, None
+    t["windows"] = ri.windows_on(t["name"])
     v, holds, why = ri.verdict(t, running, sold=smallest_disk())
     if holds:
         ri.journal(f"{path}: {v}: {ri.holds_sentence(holds)}")
@@ -303,6 +307,26 @@ def looked(names):
     return found
 
 
+def windows_states(found):
+    """The states of the drives that Windows encrypted, by disk, of what looked
+    gave. On a disk that could not be read one may be."""
+    states = {d["id"]: t["windows"] if t else "unknown" for t, d in found}
+    return {seq: state for seq, state in states.items() if state}
+
+
+def windows_locks(found, states, disk):
+    """Notes: the Windows drives on the disks that stay, which may ask for
+    their recovery key after an installation on disk."""
+    locks = []
+    for _, d in found:
+        called = d["model"] or "a disk without a name"
+        why = ri.windows_lock(states.get(d["id"]), called, d["model"] or "", d["serial"] or "",
+                              d["size_bytes"]) if d["id"] != disk else None
+        if why:
+            locks.append(note(why.code, str(why), **why.names))
+    return locks
+
+
 def whole(diskseq):
     """Whether the table of the disk with that sequence number says its
     installation is whole: its second partition is the root, by name."""
@@ -316,7 +340,8 @@ def whole(diskseq):
 
 # -- the service's state ------------------------------------------------------
 
-IDLE = {"state": "idle", "plan": None, "step": None, "percent": None, "note": None, "disk_untouched": True}
+IDLE = {"state": "idle", "plan": None, "step": None, "percent": None, "note": None, "disk_untouched": True,
+        "start_windows": False}
 
 
 class Service:
@@ -334,6 +359,8 @@ class Service:
         self.stick, self.reader, self.percent = None, None, None
         # Probe, Plan and Start one at a time: they read disks and the chip.
         self.working = threading.Lock()
+        # Whether a paused Windows drive was in the computer at the last Start.
+        self.start_windows = False
         self.restore()
 
     def restore(self):
@@ -351,12 +378,19 @@ class Service:
                 # With a percentage, the run had not begun.
                 was.update(state="failed", step=None, note=note("stopped", STOPPED),
                            disk_untouched=was.get("percent") is not None, percent=None)
-        self.state = was
+        self.start_windows = was.get("start_windows", False)
+        self.state = self.last_words(was)
+
+    def last_words(self, state):
+        """state, and whether to start Windows once: a paused drive on the disk
+        that was chosen counts only while nothing was written."""
+        return {**state, "start_windows": self.start_windows if state["disk_untouched"]
+                else (state.get("plan") or {}).get("start_windows", False)}
 
     def set(self, **changes):
         """A percentage lasts until the next change."""
         with self.changed:
-            self.state = {**self.state, "percent": None, **changes}
+            self.state = self.last_words({**self.state, "percent": None, **changes})
             self.version += 1
             if self.state["state"] in ("installed", "failed"):
                 # The last few: a watcher that is behind still gets its own.
@@ -408,11 +442,11 @@ class Service:
             self.stick, self.percent = said, None
             self.changed.notify_all()
 
-    def computer(self):
+    def computer(self, windows):
         """The computer, for the screens: refused too once the stick is known
         to be damaged."""
         self.check_stick()
-        c = computer()
+        c = computer(windows)
         if self.stick == "damaged" and not c["refusal"]:
             c["refusal"] = note("source", DAMAGED)
         return c
@@ -422,23 +456,22 @@ class Service:
     def Probe(self):
         with self.working:
             self.idle_only()
-            return {"computer": self.computer(), "disks": [d for _, d in looked(disk_names())]}
+            found = looked(disk_names())
+            return {"computer": self.computer(windows_states(found).values()), "disks": [d for _, d in found]}
 
     def Plan(self, disk):
         with self.working:
             self.idle_only()
             self.plan = None
-            machine = self.computer()
+            everything = looked(disk_names())
+            windows = windows_states(everything)
+            machine = self.computer(windows.values())
             if machine["refusal"]:
                 raise Error("ComputerRefused", note=machine["refusal"])
-            found = next(((t, d) for t, d in looked([n for n in disk_names() if sequence(n) == disk])), None)
+            found = next(((t, d) for t, d in everything if d["id"] == disk), None)
             if not found:
                 raise Error("UnknownDisk")
             t, d = found
-            # The name was found by the number; what was then described under
-            # that name must still be that disk.
-            if d["id"] != disk:
-                raise Error("UnknownDisk")
             if d["verdict"] == "not_offered":
                 raise Error("DiskRefused", note=d["note"])
             try:
@@ -449,16 +482,19 @@ class Service:
                 raise Error("CannotCheck", note=note("source", "The system on this stick cannot be read; make the stick again."))
             sent = {"plan": secrets.token_hex(16), "disk": d, "swap_bytes": ri.swap_for(machine["memory_bytes"], t["size"]),
                     "system_version": system_version(),
-                    "follows": follows, "note": d["note"]}
-            self.plan = (sent, t, image)
+                    "follows": follows, "note": d["note"], "windows": windows_locks(everything, windows, disk),
+                    "start_windows": "paused" in [state for seq, state in windows.items() if seq != disk]}
+            self.plan = (sent, t, image, machine["start_windows"])
             return {"plan": sent}
 
-    def Start(self, plan, answers=None):
+    def Start(self, plan, answers=None, windows_confirmed=False):
         with self.working:
             self.idle_only()
             if not self.plan or not secrets.compare_digest(self.plan[0]["plan"].encode(), plan.encode()):
                 raise Error("UnknownPlan")
-            sent, t, image = self.plan
+            sent, t, image, start_windows = self.plan
+            if sent["windows"] and not windows_confirmed:
+                raise Error("WindowsNotConfirmed")
             self.plan = None
             try:
                 now = within(DISK_SECONDS, ri.describe, f"/dev/disk/by-diskseq/{t['diskseq']}")
@@ -478,6 +514,7 @@ class Service:
             self.check_stick()
             with self.changed:
                 self.runs += 1
+                self.start_windows = start_windows
                 self.set(state="running", plan=sent, step="checking", percent=self.percent, note=None, disk_untouched=True)
             self.following = threading.Thread(target=self.follow, args=(job,), daemon=True)
             self.following.start()
@@ -642,6 +679,9 @@ def parse_call(raw):
     if name == "Start" and "answers" in parameters:
         given = parameters.pop("answers")
         answers = None if given is None else answers_checked(given)
+    confirmed = parameters.pop("windows_confirmed", None) if name == "Start" else None
+    if confirmed is not None and type(confirmed) is not bool:
+        raise Error("org.varlink.service.InvalidParameter", parameter="windows_confirmed")
     for key in sorted(set(parameters) | set(takes)):
         kind, value = takes.get(key), parameters.get(key)
         good = kind is not None and (value in kind if isinstance(kind, tuple)
@@ -650,6 +690,8 @@ def parse_call(raw):
             raise Error("org.varlink.service.InvalidParameter", parameter=key[:TEXT_MAX])
     if answers is not None:
         parameters["answers"] = answers
+    if confirmed:
+        parameters["windows_confirmed"] = True
     return name, parameters, more
 
 

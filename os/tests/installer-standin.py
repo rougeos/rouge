@@ -18,6 +18,9 @@ Three more are a damaged stick, note source each time:
                  percentage, then failed, disk_untouched true
   stick_late     found only once the disk was erased: failed while copying,
                  disk_untouched false
+With --windows STATE the disk with other systems holds a drive that Windows
+encrypted: active, no_key, unknown (each stops an installation on another disk
+until it is confirmed) or paused ("start Windows once" at the end).
 With --slow-stick the others wait for the stick too: the reading stops at 40
 percent and goes on after Start.
 
@@ -83,8 +86,8 @@ class Screens(s.Server):
 
 
 class StandIn(s.Service):
-    def Start(self, plan, answers=None):
-        answer = super().Start(plan, answers)
+    def Start(self, plan, answers=None, windows_confirmed=False):
+        answer = super().Start(plan, answers, windows_confirmed)
         open(started(self.child[2]), "w").close()
         return answer
 
@@ -142,8 +145,9 @@ def serve(path, ending, seconds, slow):
     s.disk_names, s.sequence = lambda: sorted(DISKS), lambda name: DISKS[name]["diskseq"]
     s.smallest_disk = lambda: 64 * 10 ** 9
     s.system_for_here = lambda: (None, "ghcr.io/example/stand-in:test")
-    s.computer = lambda: {"uefi": True, "memory_bytes": 16 << 30, "secure_boot": "off", "chip": "works",
-                          "refusal": None}
+    ri.windows_on = lambda name: DISKS[name].get("windows")
+    s.computer = lambda windows: {"uefi": True, "memory_bytes": 16 << 30, "secure_boot": "off", "chip": "works",
+                                  "refusal": None, "start_windows": "paused" in windows}
     for old in (path, path + ".state", started(path)):
         if os.path.exists(old):
             os.unlink(old)
@@ -163,6 +167,7 @@ def main():
     p.add_argument("ending", nargs="?", default="installed", choices=ENDINGS)
     p.add_argument("--seconds", type=float, default=20)
     p.add_argument("--slow-stick", action="store_true")
+    p.add_argument("--windows", choices=ri.WINDOWS_STATES)
     p.add_argument("--run", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--check", action="store_true", help=argparse.SUPPRESS)
     a = p.parse_args()
@@ -171,6 +176,7 @@ def main():
         return pretend(a.ending, a.seconds)
     if a.check:
         return read(a.socket, a.ending, a.seconds, slow)
+    DISKS["nvme1n1"]["windows"] = a.windows
     try:
         serve(a.socket, a.ending, a.seconds, slow)
     except KeyboardInterrupt:

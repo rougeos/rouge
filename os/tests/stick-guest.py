@@ -25,6 +25,8 @@ import re
 import subprocess
 import time
 
+from windows_drive import windows_drive
+
 ID = "I9"
 SOCKET = "/run/rouge-installer/installer"
 NAME = "com.rougeos.Installer"
@@ -164,12 +166,28 @@ def listing(name):
     return found
 
 
-def command(name, follow):
-    """rouge-install at a terminal: the disk's name typed at its question."""
+def put_windows(name, *ways):
+    """One partition with such a drive on the disk of that name."""
+    r = subprocess.run(["sfdisk", "-q", "--wipe", "always", f"/dev/{name}"], input="label: gpt\nsize=1G\n",
+                       capture_output=True, text=True, timeout=60)
+    sh("udevadm", "settle")
+    with open(f"/dev/{name}p1" if name[-1].isdigit() else f"/dev/{name}1", "r+b") as f:
+        for at, data in windows_drive(*ways).items():
+            f.seek(at)
+            f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    sh("udevadm", "settle")
+    return r.returncode == 0
+
+
+def command(name, follow, windows="no"):
+    """rouge-install at a terminal: the disk's name typed at its question, and
+    windows at the one about a drive that Windows encrypted."""
     pid, fd = pty.fork()
     if not pid:
         os.execv("/usr/bin/rouge-install", ["rouge-install", "--follow", follow, "--from-self", f"/dev/{name}"])
-    text, answered = b"", False
+    text, answered, asked = b"", False, False
     while True:
         try:
             got = os.read(fd, 4096)
@@ -178,6 +196,9 @@ def command(name, follow):
         if not got:
             break
         text += got
+        if not asked and b"Type yes only" in text:
+            os.write(fd, windows.encode() + b"\n")
+            asked = True
         if not answered and b"Type the disk's name" in text:
             os.write(fd, name.encode() + b"\n")
             answered = True
@@ -237,6 +258,25 @@ def main():
         got, why = call("Plan", disk=d)
         sizes[name] = got["plan"]["swap_bytes"] if got else why
     say("the plan says the swap", sizes == {"t": 8 << 30, "c": 0}, f"{sizes}")
+    # A drive that Windows encrypted, on a disk that stays: its protection on,
+    # then paused, as it stays until the command erases that disk.
+    with open("/usr/lib/rouge/installer/follow") as f:
+        follow = f.read().split()[-1]
+    before = ends(f"/dev/{target}")
+    made = put_windows(names["i9-c"], 0x100, 0x800)
+    got, why = call("Plan", disk=disk)
+    p = (got or {}).get("plan", {})
+    _, refused = call("Start", plan=p.get("plan", ""))
+    rc, text = command(target, follow)
+    say("windows' protection is on: nothing starts", made and [n["code"] for n in p.get("windows", [])] == ["windows_active"]
+        and "WindowsNotConfirmed" in str(refused) and rc == 1 and "nothing written" in text
+        and "manage-bde -protectors -disable" in text and ends(f"/dev/{target}") == before and state()["state"] == "idle",
+        f"{why or ''} {p.get('windows')}; Start: {refused}; the command: {rc} {text[-300:]!r}")
+    made = put_windows(names["i9-c"], 0, 0x100, 0x800)
+    got, why = call("Probe")
+    say("windows' protection is paused: it is said", made and (got or {}).get("computer", {}).get("start_windows") is True,
+        f"{why or ''} {(got or {}).get('computer')}")
+
     chosen = plan(disk)
     r = subprocess.run(["sfdisk", "-q", "--wipe", "always", f"/dev/{target}"], input="label: gpt\nsize=1G\n",
                        capture_output=True, text=True, timeout=60)
@@ -266,7 +306,8 @@ def main():
     sh("systemctl", "kill", "-s", "KILL", "rouge-installer.service")
     time.sleep(5)
     s = state()
-    say("killed: failed", s["state"] == "failed" and not s["disk_untouched"], json.dumps([s["state"], s.get("note")]))
+    say("killed: failed", s["state"] == "failed" and not s["disk_untouched"] and s.get("start_windows") is True,
+        json.dumps([s["state"], s.get("note"), s.get("start_windows")]))
     left = sh("pgrep", "-a", "bootc|skopeo|unshare").stdout.strip()
     mounts = engine_mounts()
     say("killed: nothing left", held and not left and not mounts,
@@ -294,7 +335,7 @@ def main():
     _, why = start(disk)
     say("a new plan is taken", why is None, f"Start: {why or 'taken'}")
     got = wait(lambda s: s["state"] != "running", 1500)
-    say("installed", got["state"] == "installed" and "rouge-incomplete" not in labels(target),
+    say("installed", got["state"] == "installed" and "rouge-incomplete" not in labels(target) and got.get("start_windows") is True,
         f"{got['state']} {got.get('note')}; partitions: {labels(target)}")
     after, why = call("Probe")
     d = {x["serial"]: x for x in (after or {}).get("disks", [])}.get("i9-t", {})
@@ -307,9 +348,8 @@ def main():
 
     # The same system installed by the command: the service's umask and limits
     # leave nothing on the disk that differs.
-    with open("/usr/lib/rouge/installer/follow") as f:
-        follow = f.read().split()[-1]
     rc, text = command(names["i9-c"], follow)
+    say("no word of windows once its disk was erased", rc == 0 and "start Windows" not in text, text[-200:])
     one, other = listing(target) if rc == 0 else {}, listing(names["i9-c"]) if rc == 0 else {}
     differ = sorted(k for k in set(one) & set(other) if one[k] != other[k])
     # A few of the repository's objects are of one installation alone (their

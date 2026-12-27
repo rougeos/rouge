@@ -567,15 +567,17 @@ try:
     kept_own, ri.variant_keeper = ri.variant_keeper, lambda: None
     kept_sh, ri.sh = ri.sh, lambda *a, **kw: ri.Ran(2, "", "")
     said = []
-    for beside in (False, True):
+    for beside, windows in ((False, False), (True, False), (False, True), (True, True)):
         try:
-            ri.check_chip(False, beside)
+            ri.check_chip(False, beside, windows)
         except ri.Refuse as e:
             said.append(str(e))
 finally:
     ri.sh, ri.variant_keeper = kept_sh, kept_own
 check("beside another system, clearing the chip is not advised without its price",
       said[0] == ri.BAD_CHIP and said[1].startswith(ri.BAD_CHIP) and "recovery key first" in said[1], said)
+check("with a drive that Windows encrypted, clearing the chip is never advised",
+      said[2] == said[3] == ri.CHIP_OF_WINDOWS and "Do not clear it" in said[2] and "clear it in" not in said[2], said)
 waiting = threading.Thread(target=ri.check_chip, args=(False,))
 waiting.start()
 waiting.join(1.5)
@@ -1861,6 +1863,92 @@ except (ri.Refuse, AssertionError) as e:
 check("check_computer asks for the memory", got == ri.LOW_MEMORY, got)
 ri.resolve_tools = kept_resolve
 
+# -- the drives that Windows encrypted (task T2185) ---------------------------------
+sys.path.insert(0, here)
+from windows_drive import windows_drive
+
+with tempfile.TemporaryDirectory() as d:
+    def state_of(pieces, size=16 << 20):
+        p = os.path.join(d, "drive")
+        with open(p, "wb") as f:
+            f.truncate(size)
+            for at, data in pieces.items():
+                f.seek(at)
+                f.write(data)
+        return ri.windows_state(p)
+
+    CLEAR, CHIP, PIN, STARTUP, RECOVERY, PASSWORD = 0, 0x100, 0x500, 0x200, 0x800, 0x2000
+    for what, ways, want in (
+            ("its protection is on", (CHIP, RECOVERY), "active"), ("on, with a PIN", (PIN, RECOVERY), "active"),
+            ("on, opened by a file on a stick", (STARTUP, RECOVERY), "active"),
+            ("on, by something not known", (0x4000, RECOVERY), "active"),
+            ("on, without a recovery key", (CHIP,), "no_key"),
+            ("paused", (CHIP, RECOVERY, CLEAR), "paused"), ("encrypted and never armed", (CLEAR,), "paused"),
+            ("opened by a password", (PASSWORD, RECOVERY), None),
+            ("opened by nothing", (), "unknown")):
+        got = state_of(windows_drive(*ways))
+        check(f"a Windows drive: {what}", got == want, got)
+    for n in range(3):
+        got = state_of(windows_drive(CHIP, RECOVERY, CLEAR, damaged=(n,)))
+        check(f"a Windows drive: copy {n + 1} of its header damaged", got == "unknown", got)
+    on, off = windows_drive(CHIP, RECOVERY), windows_drive(CHIP, RECOVERY, CLEAR)
+    check("a Windows drive: copies that disagree", state_of({**off, 2 << 20: on[2 << 20]}) == "unknown")
+    check("a Windows drive that ends too early", state_of({at: on[at] for at in (0, 1 << 20)}, 2 << 20) == "unknown")
+    togo = bytearray(on[0])
+    togo[3:11], togo[424:464], togo[160:200] = b"MSWIN4.1", togo[160:200], bytes(40)
+    check("a Windows drive on a stick (To Go)", state_of({**on, 0: bytes(togo)}) == "active")
+    togo[424] ^= 1
+    for what, first in (("an ordinary FAT of an old Windows", bytes(togo)), ("NTFS", b"\xebR\x90NTFS    "), ("nothing", b"")):
+        check(f"no Windows drive: {what}", state_of({0: first}) is None)
+    check("an empty device", state_of({}, 0) is None)
+
+    # What a stranger may have written: places, sizes and lengths that lie.
+    def lies(at, data, seal=True):
+        copy = bytearray(on[1 << 20])
+        copy[at:at + len(data)] = data
+        size = int.from_bytes(copy[8:10], "little") << 4
+        if seal and size + 8 <= len(copy):
+            copy[size + 4:size + 8] = ri.binascii.crc32(copy[:size]).to_bytes(4, "little")
+        return {0: on[0], **{n << 20: bytes(copy) for n in (1, 2, 3)}}
+
+    check("the made-up lies are sealed well", state_of(lies(0, b"")) == "active")
+    for what, pieces in (
+            ("a place beyond the end", {**on, 0: on[0][:176] + b"\xff" * 24 + on[0][200:]}),
+            ("a place of zero", {**on, 0: on[0][:176] + bytes(24) + on[0][200:]}),
+            ("a size of zero", lies(8, b"\0\0")), ("the largest size", lies(8, b"\xff\xff")),
+            ("entries longer than the copy", lies(64, b"\xff\xff\xff\xff")), ("entries of no length", lies(64, b"\0\0\0\0")),
+            ("an entry longer than the rest", lies(112, b"\xff\xff")), ("an entry too short", lies(112, b"\1\0")),
+            ("a wrong checksum", lies(146, b"\0\0", seal=False)), ("another version", lies(10, b"\1\0"))):
+        got = state_of(pieces)
+        check(f"a Windows drive with {what}", got == "unknown", got)
+
+    # The disk of a drive, from sysfs: the most pressing of its partitions.
+    kept = ri.read, ri.windows_state, os.listdir, os.path.exists, ri.journal
+    states, sizes = {}, {"size": "8"}
+    ri.journal = lambda msg: None
+    ri.read = lambda p: {"size": sizes["size"], "diskseq": "5", "partition": p[-11]}[p.rsplit("/", 1)[1]]
+    os.listdir = lambda p: ["sdb1", "sdb2", "queue"]
+    os.path.exists = lambda p: p.endswith(("sdb1/partition", "sdb2/partition"))
+
+    def drive_state(node):
+        found = states.get(node.removeprefix("/dev/disk/by-diskseq/5"))
+        if isinstance(found, OSError):
+            raise found
+        return found
+
+    ri.windows_state = drive_state
+    try:
+        got = []
+        for states in ({}, {"-part1": "paused"}, {"-part1": "paused", "-part2": "active"}, {"": "unknown", "-part2": "paused"},
+                       {"-part1": "active", "-part2": "no_key"}, {"-part2": OSError(5, "a read error")}):
+            got.append(ri.windows_on("sdb"))
+        sizes["size"] = "0"
+        got.append(ri.windows_on("sdb"))
+    finally:
+        ri.read, ri.windows_state, os.listdir, os.path.exists, ri.journal = kept
+    check("a disk's state is that of its most pressing drive, and one that cannot be read is not passed over",
+          got == [None, "paused", "active", "unknown", "no_key", "unknown", None], got)
+
 # The superblock of a btrfs, read from its own fields: the label, which whoever
 # made the disk chose, says nothing.
 import struct
@@ -2178,19 +2266,55 @@ def reading(name, *args, **kw):
 
 
 names = ("sh", "describe", "running_disks", "check_computer", "policy_refusal", "execute", "confirm", "memory_bytes",
-         "REPORT", "journal", "check_target", "TOOL")
+         "REPORT", "journal", "check_target", "TOOL", "windows_here", "on_terminal", "show")
 kept = {n: getattr(ri, n) for n in names}
 kept_os = os.geteuid, os.uname, {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
 ri.sh, ri.REPORT, ri.journal = reading, said, lambda msg: None
 ri.describe, ri.running_disks = lambda path: {"name": "sdb", "size": 64 << 30}, lambda: {"sda"}
 ri.check_target, ri.TOOL = lambda *a: (True, ""), {"skopeo": "skopeo"}
-ri.check_computer, ri.memory_bytes = lambda o: [], lambda: 16 << 30
+ri.check_computer, ri.memory_bytes = lambda o, windows: [], lambda: 16 << 30
+ri.windows_here = lambda: {"sda": None, "sdb": None}
 ri.confirm = ri.execute = lambda *a: executed.append(a)
 ri.policy_refusal = lambda ref, proxy=None: "A signature was required, but no signature exists"
 os.geteuid, os.uname = lambda: 0, lambda: types.SimpleNamespace(machine="x86_64")
+asked, ends = [], {}
 try:
     status = ri.main(["--follow", GOOD, "/dev/sdb"])
+    first = status, set(ran), list(executed), list(said.lines)
+
+    # Drives that Windows encrypted, on the disk to erase (sdb) or on another.
+    def whole(windows, answer="yes", result=None, chip=True):
+        """The command, on a computer with such drives: (its status, the last
+        line it said, whether it came to the question about the disk, and to
+        the installation)."""
+        said.lines.clear(), executed.clear(), asked.clear()
+        ri.windows_here = lambda: {"sda": None, "sdb": None, **windows}
+        ri.policy_refusal = lambda ref, proxy=None: None
+        ri.check_computer = lambda o, w: [] if chip else (_ for _ in ()).throw(ri.Refuse(ri.CHIP_OF_WINDOWS if w else ri.BAD_CHIP))
+        ri.on_terminal, ri.show = lambda: None, lambda *a: None
+        ri.confirm = lambda t: asked.append("the disk")
+        ri.execute = lambda *a: executed.append(a) or {"seconds": 1, "image_seconds": 1, "install_seconds": 1, "verity": "v",
+                                                       "code": None, "why": "it broke", "failed": False,
+                                                       "nothing_written": False, **(result or {})}
+        ri.input = lambda question: asked.append(question) or answer
+        code = ri.main(["--follow", GOOD, "/dev/sdb"])
+        return code, said.lines[-1], "the disk" in asked, bool(executed)
+
+    kept_describe, ri.describe = ri.describe, lambda path: {"name": "sdb", "size": 64 << 30, "serial": "S"}
+    for state in ("active", "no_key", "unknown"):
+        ends[state] = whole({"sdc": state}, "no"), list(asked), list(said.lines), whole({"sdc": state}), list(asked)
+    ends["erased"] = whole({"sdb": "active"}), list(asked)
+    ends["two"] = whole({"sdc": "active", "sdd": "unknown"}), list(asked)
+    ends["paused elsewhere"] = [whole({"sdc": "paused"}, **more)[:2] for more in (
+        {}, {"chip": False}, {"result": {"failed": True}}, {"result": {"failed": True, "nothing_written": True}})]
+    ends["one on, one paused"] = whole({"sdc": "active", "sdd": "paused"}, "no")
+    ends["paused here"] = [whole({"sdb": "paused"}, **more)[1] for more in (
+        {}, {"chip": False}, {"result": {"failed": True}}, {"result": {"failed": True, "nothing_written": True}})]
+    ends["chip"] = whole({"sdb": "active"}, chip=False)[1], whole({}, chip=False)[1]
+    status, ran, executed, said.lines = first
+    ri.describe = kept_describe
 finally:
+    vars(ri).pop("input", None)
     os.geteuid, os.uname = kept_os[0], kept_os[1]
     for s, h in kept_os[2].items():
         signal.signal(s, h)
@@ -2199,6 +2323,35 @@ finally:
 check("a refused image stops the command before the question and the disk is left untouched",
       status == 1 and not executed and set(ran) == {"skopeo"} and len(said.lines) == 1
       and "signature" in said.lines[0] and said.lines[0].endswith("nothing written"), (status, ran, executed, said.lines))
+
+for state, ((code, last, disk_asked, installed), questions, lines, (_, _, _, went_on), again) in (
+        (k, v) for k, v in ends.items() if k in ("active", "no_key", "unknown")):
+    check(f"a Windows drive on another disk, {state}: stops with nothing written, and says what to do first",
+          code == 1 and last.endswith("nothing written") and not disk_asked and not installed and len(questions) == 1
+          and "sdc" in questions[0] and "manage-bde -protectors -disable" in "".join(lines), (code, last, questions))
+    check(f"and yes goes on, {state}", went_on and again[-1] == "the disk"
+          and ("recovery key" in again[0]) == (state != "no_key"), again)
+check("a Windows drive on the disk to erase: no further question", ends["erased"][0][3] and ends["erased"][1] == ["the disk"], ends["erased"])
+check("two such disks: a question for each", [q[-20:] for q in ends["two"][1]] == [q[-20:] for q in ends["two"][1][:2]] + ["the disk"]
+      and "sdc" in ends["two"][1][0] and "sdd" in ends["two"][1][1], ends["two"])
+check("a paused one on another disk: every ending says last to start Windows once",
+      [e[1] for e in ends["paused elsewhere"]] == [ri.START_WINDOWS] * 4 and [e[0] for e in ends["paused elsewhere"]] == [0, 1, 1, 1],
+      ends["paused elsewhere"])
+check("the stop for one drive says it too, for the other", ends["one on, one paused"][:2] == (1, ri.START_WINDOWS), ends["one on, one paused"])
+check("a paused one on the disk to erase: only where nothing was written",
+      [e == ri.START_WINDOWS for e in ends["paused here"]] == [False, True, False, True], ends["paused here"])
+ri.input, asked_ = lambda q: asked_.append(q) or "", []
+kept_report, ri.REPORT = ri.REPORT, Heard()
+try:
+    ri.confirm_windows({"sdb": "active"}, {"name": "sdb", "given": {"root": {}}})
+    got = None
+except ri.Refuse as e:
+    got = str(e)
+finally:
+    del ri.input
+    ri.REPORT = kept_report
+check("into given partitions: the Windows drive on the same disk stays, so it stops", "/dev/sdb" in (got or "") and len(asked_) == 1, got)
+check("the command's word on a chip that does not work", "Do not clear it" in ends["chip"][0] and "clear it in" in ends["chip"][1], ends["chip"])
 
 # The question itself, with the real skopeo and a policy of the test's own.
 # Before 1.14 its image proxy asks the system's policy only, never --policy's

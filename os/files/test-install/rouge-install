@@ -39,7 +39,9 @@ mapper, RAID, a loop device, a member of a mounted btrfs: each opened
 exclusively); no partition carries a member of a storage set (LVM, RAID,
 LUKS, any *_member, a btrfs of several devices); it is at least 24 GiB (plus
 the swap asked for); every program the run needs is there; the security chip
-gives the machine area's keeper a key, the same twice; the image
+gives the machine area's keeper a key, the same twice; no drive that Windows
+encrypted, on a disk that stays, has its protection on (or the person says yes
+to a question of its own); the image
 is a bootc image for this machine's architecture, resolved to one digest
 that is shown; the keys are public keys. It shows the disk's model, size,
 serial, WWN, persistent names and partitions, and asks for the disk's kernel
@@ -1431,6 +1433,109 @@ def btrfs_devices(node):
     return b[1] if b else None
 
 
+# Windows encrypts its drives by itself on new PCs (BitLocker) and lets the
+# security chip give the key only to a computer that starts as before. What a
+# drive says of that without a key, the most pressing first:
+#   no_key: its protection is on, and it has no recovery key
+#   active: its protection is on
+#   unknown: it cannot be read whether it is on
+#   paused: its key lies open on it until Windows has started once
+WINDOWS_STATES = ("no_key", "active", "unknown", "paused")
+FVE = b"-FVE-FS-"
+FVE_ID = uuid.UUID("4967d63b-2e29-4ad8-8399-f6a339e3d001")
+FVE_MAX = 64 << 10
+
+
+def windows_state(node):
+    """The state of the drive in node; None where Windows did not encrypt it,
+    or where a password that the person types opens it. blkid is not asked: it
+    passes over a drive whose header is damaged. Anyone may have written what
+    is read here: three copies of 64 KiB at most, and each must say the same."""
+    def number(b, at, size=2):
+        return int.from_bytes(b[at:at + size], "little")
+
+    def ways(at):
+        """The ways to open the drive that the copy at this place lists. Its
+        checksum stands behind it."""
+        b = os.pread(fd, FVE_MAX + 8, at) if 0 < at < end else b""
+        size, stop = number(b, 8) << 4, 64 + number(b, 64, 4)
+        if (b[:8] != FVE or number(b, 10) != 2 or not 112 < stop <= size <= FVE_MAX or len(b) < size + 8
+                or binascii.crc32(b[:size]) != number(b, size + 4, 4)):
+            raise ValueError
+        found, i = set(), 112
+        while i + 8 <= stop and number(b, i):
+            length, kind = number(b, i), number(b, i + 2)
+            if length < (36 if kind == 2 else 8) or i + length > stop:
+                raise ValueError
+            if kind == 2:
+                found.add(number(b, i + 34))
+            i += length
+        return frozenset(found)
+
+    fd = os.open(node, os.O_RDONLY | os.O_CLOEXEC)
+    try:
+        end, first = os.lseek(fd, 0, os.SEEK_END), os.pread(fd, 512, 0)
+        # A stick's (To Go) begins like any FAT, but for an id.
+        to_go = first[3:11] == b"MSWIN4.1" and first[424:440] == FVE_ID.bytes_le
+        if first[3:11] != FVE and not to_go:
+            return None
+        table = 440 if to_go else 176
+        try:
+            copies = {ways(number(first, at, 8)) for at in range(table, table + 24, 8)}
+        except ValueError:
+            return "unknown"
+    finally:
+        os.close(fd)
+    found = copies.pop()
+    if copies or not found:
+        return "unknown"
+    if 0x0000 in found:
+        return "paused"
+    if 0x2000 in found and not any(way & 0x0100 for way in found):
+        return None
+    return "active" if 0x0800 in found else "no_key"
+
+
+def windows_on(name):
+    """The most pressing state of the drives on the disk of that name, or None
+    where none is one of Windows' encrypted ones."""
+    s = f"/sys/class/block/{name}"
+    try:
+        if read(f"{s}/size") == "0":
+            return None
+        seq = f"/dev/disk/by-diskseq/{read(f'{s}/diskseq')}"
+        numbers = [read(f"{s}/{e}/partition") for e in sorted(os.listdir(s)) if os.path.exists(f"{s}/{e}/partition")]
+        found = {limited(n, lambda n=n: windows_state(n)) for n in [seq] + [f"{seq}-part{i}" for i in numbers]}
+    except (OSError, ToolHung) as e:
+        journal(f"/dev/{name}: not known whether Windows encrypted it: {getattr(e, 'detail', None) or e!r}")
+        return "unknown"
+    return next((x for x in WINDOWS_STATES if x in found), None)
+
+
+def windows_here():
+    """{disk's name: the state of its drives} for every disk there is."""
+    return {n: windows_on(n) for n in sorted(os.listdir("/sys/block")) if DISK_NAME.fullmatch(n)}
+
+
+def windows_lock(state, disk, model="", serial="", size_bytes=""):
+    """Why an installation stops for a drive in this state on a disk that
+    stays, or None. The firmware's settings have changed by now, or the stick
+    would not have started, so all it can do is say so in time."""
+    drive = f"{disk} holds a drive that Windows encrypted, and its protection is on"
+    if state == "active":
+        return Why("windows_active", f"{drive}. After this installation Windows may ask for its recovery key.",
+                   model=model, serial=serial, size_bytes=size_bytes)
+    if state == "no_key":
+        return Why("windows_no_key", f"{drive}. It has no recovery key: if Windows asks for one after this "
+                                     "installation, nobody can open it.",
+                   model=model, serial=serial, size_bytes=size_bytes)
+    if state == "unknown":
+        return Why("windows_unknown", f"It cannot be read whether {disk} holds a drive that Windows encrypted. If it "
+                                      "does, Windows may ask for its recovery key after this installation.",
+                   model=model, serial=serial, size_bytes=size_bytes)
+    return None
+
+
 def partition_name(sysdir):
     """The partition's name in its GPT, as the kernel read it ('' for none)."""
     with open(f"{sysdir}/uevent", errors="replace") as f:
@@ -2077,6 +2182,19 @@ BAD_KEEPER = ("the part of this computer that keeps its secrets does not work fo
               "and on, then start again")
 
 
+# Never "clear it" while a drive that Windows encrypted is in the computer.
+CHIP_OF_WINDOWS = ("the security chip does not work for this system, perhaps because Windows set it up. Do not clear it "
+                   "while the drives that Windows encrypted here are still needed: they could then be opened with their "
+                   "recovery keys alone")
+WINDOWS_FIRST = """To keep it open, before anything is installed:
+  1. Set the firmware's settings back as they were, and start Windows. If it asks for the recovery key now, type it in.
+  2. Have the recovery key of every encrypted drive at hand (account.microsoft.com/devices/recoverykey).
+  3. Pause the protection, in a terminal run as administrator: manage-bde -protectors -disable C:
+  4. Without starting Windows again, change the firmware's settings and start from this stick."""
+START_WINDOWS = ("last of all, start Windows once: its protection is paused, and until then anyone who has this "
+                 "computer can read the drive")
+
+
 # Beside another system, whose files may hang on the same chip.
 CLEARS_BOTH = (". Clearing it can lock the other system on this computer out of its own files: have that system's "
                "recovery key first")
@@ -2114,7 +2232,7 @@ def take_lock(fd, what):
             time.sleep(0.2)
 
 
-def check_chip(without, beside=False):
+def check_chip(without, beside=False, windows=False):
     """Refuse, before anything is written, a computer whose security chip does
     not do what the installed machine will ask of it at its first start: the
     machine area's keeper derives a key from it (os/files/machine-area), so
@@ -2122,8 +2240,9 @@ def check_chip(without, beside=False):
     A hardware variant's keeper is asked before the TPM's, as at every start,
     and only its "not on this computer" leads on to the TPM's.
     without: go on where there is no chip at all (not where there is one that
-    fails). beside: another system stays on this computer."""
-    bad_chip = BAD_CHIP + (CLEARS_BOTH if beside else "")
+    fails). beside: another system stays on this computer. windows: a drive
+    that Windows encrypted is in it, on whichever disk."""
+    bad_chip = CHIP_OF_WINDOWS if windows else BAD_CHIP + (CLEARS_BOTH if beside else "")
     keeper, state, bad = "keeper", None, bad_chip
     own = variant_keeper()
     if own:
@@ -2878,14 +2997,14 @@ def check_memory():
         raise Refuse(LOW_MEMORY)
 
 
-def check_computer(o):
+def check_computer(o, windows=False):
     """What this computer and this run need whatever the disk: the memory,
     every program, the keys given, the security chip. Returns the keys."""
     check_memory()
     TOOL.update(resolve_tools(TOOLS))
     TOOL["keeper"] = KEEPER
     keys = parse_keys([read_key_file(k) for k in o["keys"]])
-    check_chip(o["without_chip"], bool(o.get("into")))
+    check_chip(o["without_chip"], bool(o.get("into")), windows)
     return keys
 
 
@@ -3030,7 +3149,37 @@ def execute(t, o, keys, arch, image):
             "verity": verity, "nothing_written": False}
 
 
+def confirm_windows(windows, t):
+    """The person says of each disk that stays, by its name, that its Windows
+    drive may ask for its recovery key; anything else stops."""
+    for name, state in sorted(windows.items()):
+        why = windows_lock(state, f"/dev/{name}") if name != t["name"] or t.get("given") else None
+        if not why:
+            continue
+        out(f"\n{why}\n{WINDOWS_FIRST}")
+        sys.stdout.flush()
+        key = "" if state == "no_key" else f"have the recovery key of the Windows drive on {name}, or "
+        try:
+            answer = input(f"Type yes only if you {key}no longer need what is on {name}; anything else stops: ")
+        except EOFError:
+            answer = ""
+        if answer.strip() != "yes":
+            raise Refuse(f"stopped for the Windows drive on /dev/{name}")
+
+
 def main(argv):
+    windows = {}
+    try:
+        return by_hand(argv, windows)
+    finally:
+        # The last word of every ending, once a drive was found paused.
+        if "paused" in windows.values():
+            say(START_WINDOWS)
+
+
+def by_hand(argv, windows):
+    """The command. windows: filled with the state of the drives that Windows
+    encrypted, by the name of their disk, without a disk that was erased."""
     try:
         o = parse_args(argv)
     except Refuse as e:
@@ -3049,9 +3198,11 @@ def main(argv):
     for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(s, on_signal)
     try:
-        keys = check_computer(o)
+        windows.update(windows_here())
+        keys = check_computer(o, any(windows.values()))
         t, image = plan_for(o, arch)
         on_terminal()
+        confirm_windows(windows, t)
         show(t, image, o["follow"], keys, o["swap"])
         confirm(t)
     except Exception as e:  # noqa: BLE001 (every refusal is one sentence)
@@ -3061,6 +3212,8 @@ def main(argv):
         say(f"{why}; nothing written")
         return 1
     r = execute(t, o, keys, arch, image)
+    if not r["nothing_written"] and not t.get("given"):
+        windows.pop(t["name"], None)
     if r["failed"]:
         where = f"/dev/{target_name(t)} (serial {t['serial'] or 'none'})"
         if r["nothing_written"]:
