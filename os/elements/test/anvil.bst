@@ -21,6 +21,19 @@ kind: manual
 (@):
 - include/graphics-test-sources.yml
 
+# The texts for crates that bring none (T1730), beside the shared sources.
+sources:
+  (>):
+  - kind: local
+    path: files/license-texts/collect
+    directory: license-texts
+  - kind: local
+    path: files/license-texts/texts
+    directory: license-texts/texts
+  - kind: local
+    path: files/license-texts/index.d/anvil
+    directory: license-texts
+
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-rust.bst
 - freedesktop-sdk.bst:components/patch.bst
@@ -102,3 +115,12 @@ config:
     done
     # The build sandbox has coreutils but no sed or grep: plain shell above.
     echo "licences: $have vendored crates, $want packages of the lock file besides ours, $n folders"
+  # A crate that is built and brings no license text is given one by its line
+  # in files/license-texts/index.d/anvil, or stops the build (T1730).
+  - |
+    set -eu
+    # To a file first: in a pipe, a failed cargo tree would leave an empty
+    # list and a check that passes.
+    cargo tree --frozen --offline -p rouge-test-anvil -p rouge-gfx-client -e normal,build \
+      --prefix none --format '{p}|{l}' > compiled.raw
+    bash license-texts/collect - compiled.raw Cargo.lock .vendored-crates "%{install-root}%{datadir}/licenses/rouge-test-anvil"

@@ -5,8 +5,8 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T11:43Z
-blocked: Waiting for the T797 design and native handoff review. Kit T820 is needed for independent windows and pop-outs. The existing close and refused launch paths still render null.
+updated: 2026-12-27T03:46Z
+blocked: Waiting for T797 review before checking the shared transfer window and last browser handoff with the live queue.
 parent: T797
 ---
 
@@ -119,3 +119,5 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
   - This was a controlled recipient. The last window, actual sign-out and desktop warning remain separate.
 - 2026-12-24T07:51Z Kit T1282 is on main. Keep the installed sign-out test with OS T859. The new work delay applies only after the previous entry has cleared. The open transfer design and the quit question are separate.
 - 2026-12-24T11:43Z T1420. Keep the transfer reader above the closing browser. The current startFiles removes the rendered tree on close. Share the same visible pop-out IDs for the group and the reason the window is open. Only an explicit close of a result should dismiss the completed rows shown there.
+- 2026-12-27T03:46Z D550 limits transfers to one shared window. With a browser, Close collapses the group into its sidebar. With no browser, keep unfinished transfers visible and disable Close. A new transfer joins the current group without restoring it.
+- 2026-12-27T03:46Z blocked: Waiting for T797 review before checking the shared transfer window and last browser handoff with the live queue.

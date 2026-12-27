@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-26T19:16Z
+updated: 2026-12-27T03:25Z
 blocked: The first part is on main and only watches. What is left waits for T1622 (three points before pausing may be switched on) and for the desktop's dialog (T1485).
 parent: T114
 ---
@@ -114,3 +114,4 @@ It gives the desktop the list of what is paused, and two orders: end this one, g
 - 2026-12-26T17:36Z On main, and it only watches: pausing stays off until T1622's three points and the desktop's dialog (T1485) are done. MG1 passes in the full run with pausing on in the test.
 - 2026-12-26T19:16Z assigned: os-coordinator
 - 2026-12-26T19:16Z blocked: The first part is on main and only watches. What is left waits for T1622 (three points before pausing may be switched on) and for the desktop's dialog (T1485).
+- 2026-12-27T03:25Z In the eighth joint branch's full run the guard's test ended in the middle: it listed a session and read a file of it after the session had ended. The test passes over such a session now. Every check it had reached was good.

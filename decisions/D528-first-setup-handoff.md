@@ -6,7 +6,7 @@ date: 2026-12-24
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D551]
 refines: []
 specs:
   - specs/17-first-party-apps.md
@@ -39,7 +39,7 @@ T863 separately asks whether language, keyboard and time zone remain computer se
 
 ## Related decisions
 
-This resolves Q502 and supersedes no earlier decision. [D501](D501-restoring-work-in-apps.md) covers resuming from saved answers.
+[D551](D551-first-setup-appearance.md) narrows personal setup to appearance. This resolves Q502 and supersedes no earlier decision. [D501](D501-restoring-work-in-apps.md) covers resuming from saved answers.
 
 ## Specifications
 

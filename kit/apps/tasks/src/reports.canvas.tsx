@@ -374,7 +374,7 @@ const Page = tiwi.view`
 const Note = tiwi.text`
   w-[1100px]
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 `;
 

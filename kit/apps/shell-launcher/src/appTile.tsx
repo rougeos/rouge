@@ -35,7 +35,7 @@ const Cell = tiwi(Pressable)`
   px-0.5
   rounded-2xl
   corner-continuous
-  text-secondary
+  text-secondary-material
   active:bg-fill-3
 
   ${{

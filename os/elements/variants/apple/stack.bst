@@ -8,3 +8,4 @@ depends:
 - variants/apple/fwextract.bst
 - variants/apple/biometrics.bst
 - variants/apple/avd-fw.bst
+- variants/apple/esp-bundle.bst
