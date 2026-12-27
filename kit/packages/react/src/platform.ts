@@ -276,6 +276,13 @@ export interface NativeHost {
     | { kind: "unproven"; errno?: number }
     | { kind: "failed"; errno: number }
   >;
+  /** Opens a folder below an open directory, never outside it or on another mount (`@rouge-kit/fs`;
+   *  absent from older modules). `errno` is the system's own number, positive. */
+  openFolder?(directory: number, path: Uint8Array): Promise<
+    | NativeOpenedFile
+    | { kind: "missing" | "notFolder" | "outside" | "invalidName" }
+    | { kind: "failed"; errno: number }
+  >;
   /** The lasting identities of an open directory and of entries of it (`@rouge-kit/fs`; absent from
    *  older modules): `names` one after the other, each as long as its number in `lengths` says. The
    *  answers' form is read by the package's `identifyEntries.ts`. */

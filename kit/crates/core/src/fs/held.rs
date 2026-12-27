@@ -845,6 +845,14 @@ mod tests {
             let targets = linked_folders(s.dir().into(), vec!["b.txt".into()], s.dir().into(), Default::default());
             assert_eq!(targets, [LinkTarget::Other]);
             say("open: the file; a link cannot be made (EPERM), and `linkedFolders` answers `other`");
+
+            // The names of old devices, which other systems keep for themselves.
+            let refused: Vec<_> = ["aux", "con", "con.txt", "com1", "lpt1", "nul", "prn"]
+                .iter()
+                .filter_map(|one| File::create_new(s.path(one.as_bytes())).err().map(|e| (*one, e.raw_os_error())))
+                .collect();
+            let kernel = fs::read_to_string("/proc/sys/kernel/osrelease").unwrap();
+            say(&format!("names of old devices, on Linux {}: refused {refused:?}", kernel.trim()));
         }
     }
 

@@ -34,6 +34,10 @@ Each entry says what changed, and one of:
   `openState` takes the same option. Without it, nothing changes
   ([app-structure.md](app-structure.md), "A database that a newer version made").
 
+- **New: a folder can be opened below an open one without leaving the disk** (`openFolder`, `@rouge-kit/fs`,
+  T2045; [README](../packages/fs/README.md#openfolderdirectory-path--signal-)). Start listings, watches
+  and calls from the folder that was proven, through `folder.use((path) => …)`, instead of from its full
+  path. `createFolder`'s folder has `use` too.
 - **Act, where your app has actions on a table's rows: a right-click on a row now opens a menu for that
   row** (T1670). Put the `Table` in a `ContextMenu` whose `entries` are a function, or in a
   `CommandContextMenu` whose `items` are one. It is called with the keys of the rows the menu is about, and
