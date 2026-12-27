@@ -28862,8 +28862,9 @@ def popup_exit(renderer, target, work):
             return ask(ctl, {"cmd": "info"}).get("grabs")
 
         def done():
-            """popup_done events the client's popups have had, all told."""
-            return int(p("popup-done").split()[1])
+            """popup_done events the client's popups have had, all told; -1 where the client is gone."""
+            said = p("popup-done").split()
+            return int(said[1]) if len(said) == 2 and said[1].isdigit() else -1
 
         def menu(sub=False):
             ask(ctl, {"cmd": "test_click", "x": w["x"] + 380, "y": w["y"] + 270})
@@ -28909,8 +28910,9 @@ def popup_exit(renderer, target, work):
         check(input == ((2, ["170", "120"]), (2, ["30", "30"]), 0, True),
               f"{name}: a press on it, and one beside it, are the window's, and it stays: {input} (finish input)")
         n = finished_menu()
-        moved = (p("popup-reposition 1"), p("popup-finish"), is_at(170, 120, "22aa22"), done() - n)
-        check(moved[1:] == ("ok", True, 0), f"{name}: asked to move, and finished again, it stays: {moved} (finish again)")
+        where = p("popup-xy")
+        moved = (where, p("popup-reposition 1"), p("popup-xy"), p("popup-finish"), is_at(170, 120, "22aa22"), done() - n)
+        check(moved[0] == moved[2] and moved[3:] == ("ok", True, 0), f"{name}: asked to move, it is told the place it has, and finished again it stays: {moved} (finish again)")
         n = finished_menu()
         t0 = time.monotonic()
         went = bool(wait_for(lambda: done() > n, 3))

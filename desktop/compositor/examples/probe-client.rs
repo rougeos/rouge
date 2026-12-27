@@ -128,6 +128,7 @@
 //!   submenu W H RRGGBB grab SERIAL               a popup of the popup, with a grab: "ok done D"
 //!   popup-done                                   "done D configures C": popup_done and the popup's
 //!                                                configures seen since the start
+//!   popup-xy                                     where the last popup configure put it: "X Y"
 //!   popup-reposition N                           N xdg_popup.reposition requests: "configures C", the
 //!                                                popup's configures that came (none acknowledged while
 //!                                                noack is on)
@@ -2725,6 +2726,7 @@ fn main() {
                 let _ = cx.queue.roundtrip(&mut cx.state);
                 answer
             }
+            ["popup-xy"] => format!("{} {}", cx.state.popup_xy.0, cx.state.popup_xy.1),
             ["popup-reposition", n] => {
                 let n: u32 = n.parse().unwrap();
                 let before = cx.state.popup_configures;
