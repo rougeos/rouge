@@ -119,6 +119,14 @@ impl Pace {
         self.around(now, frame).map(|(_, next)| next)
     }
 
+    /// When the next pass begins, by the last ones: what else is asked of the card is to be done
+    /// before it. None at rest, or with no clock.
+    pub fn next_pass(&self, now: Instant, frame: Duration) -> Option<Instant> {
+        let (began, next) = self.around(now, frame)?;
+        let wait = self.wait(now, frame).unwrap_or_default();
+        Some(if now < began + wait { began + wait } else { next + wait })
+    }
+
     /// How long after a refresh a pass draws. None: passes draw at once.
     fn wait(&self, now: Instant, frame: Duration) -> Option<Duration> {
         if self.passes.len() < MEASURED_FIRST || self.early_until.is_some_and(|t| now < t) {

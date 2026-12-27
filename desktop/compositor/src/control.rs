@@ -452,6 +452,25 @@ enum Request {
     /// mode. `calls`: each pass makes what one blur asks of the driver, on a picture of next to
     /// nothing. Either, said, forgets every reading too.
     CardTimes { mode: Option<crate::card_times::Mode>, slow: Option<bool>, calls: Option<bool> },
+    /// T2131, a trial (shown.rs): a second picture beside the screen's, what was read of it and of
+    /// the passes since it was last asked, what lies in it, and its end.
+    Show {
+        what: crate::shown::What,
+        #[serde(default)]
+        memory: crate::shown::Memory,
+        #[serde(default)]
+        rules: bool,
+        #[serde(default)]
+        half: bool,
+        #[serde(default)]
+        hold_ms: u64,
+        picture: Option<String>,
+        ask: Option<String>,
+    },
+    Shown,
+    ShownPicture,
+    ShowStop,
+    ShowEnd,
 }
 
 struct Conn {
@@ -706,7 +725,7 @@ fn pump(conn: &Shared, state: &mut Comp) {
     };
     let line = String::from_utf8_lossy(&line);
     let (answer, payload) = match serde_json::from_str::<Request>(line.trim()) {
-        Ok(Request::Picture { .. }) if state.control_picture_busy => {
+        Ok(Request::Picture { .. } | Request::ShownPicture) if state.control_picture_busy => {
             (json!({"ok": false, "error": "busy: another picture is being sent"}), None)
         }
         Ok(req) => handle_request(state, req),
@@ -1502,6 +1521,26 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::TestPieceClear => {
             state.painter.test_shown.clear();
             state.schedule_redraw();
+            json!({"ok": true})
+        }
+        Request::Show { what, memory, rules, half, hold_ms, picture, ask } if state.test_input => {
+            match state.show_picture(what, memory, rules, half, hold_ms, picture, ask) {
+                Ok(told) => json!({"ok": true, "shown": told}),
+                Err(e) => json!({"ok": false, "error": e}),
+            }
+        }
+        Request::Show { .. } => json!({"ok": false, "error": "with test input alone"}),
+        Request::ShownPicture => match state.shown_picture().and_then(|(w, h, data)| Ok((w, h, crate::render::encode_png(w, h, &data)?))) {
+            Ok((w, h, png)) => return (json!({"ok": true, "width": w, "height": h, "bytes": png.len()}), Some(png)),
+            Err(e) => json!({"ok": false, "error": e}),
+        },
+        Request::Shown => json!({"ok": true, "shown": state.shown_report()}),
+        Request::ShowStop => {
+            state.show_stop();
+            json!({"ok": true})
+        }
+        Request::ShowEnd => {
+            state.show_end();
             json!({"ok": true})
         }
         Request::CardTimes { mode, slow, calls } => {

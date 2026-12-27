@@ -87,6 +87,7 @@ mod scanout;
 #[cfg(feature = "scanout-check")]
 mod scanout_check;
 mod shell;
+mod shown;
 mod socket_file;
 mod state;
 mod swipe;

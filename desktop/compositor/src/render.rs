@@ -2716,6 +2716,46 @@ pub fn window_framed<R>(
     }
 }
 
+/// Where a window is with its frame and without its shadow, in the plane's points: what a picture
+/// of it alone shows (`window_alone`).
+pub fn window_box(space: &crate::placed::PlacedWindows, frames: &crate::frames::Draws, w: &Window) -> Option<Rectangle<i32, Logical>> {
+    let body = Rectangle::new(space.element_location(w)?, crate::shape::geometry(w).size);
+    Some(match frames.get(&crate::state::win_id(w)) {
+        Some(f) => f.outline.map_or(body, |(at, ..)| at).merge(f.bar.iter().fold(body, |b, (_, _, at)| b.merge(*at))),
+        None => body,
+    })
+}
+
+/// One window by itself, front to back, in a picture whose corner is its own (`window_box`): its
+/// frame, its content and its popups, with neither its shadow nor what is behind it. Its materials
+/// blur nothing: that may be another window. None: no such window.
+pub fn window_alone<R>(r: &mut R, s: &SceneInput<'_>, id: u64, scale: f64) -> Option<(Vec<OutElem<R>>, Rectangle<i32, Logical>)>
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let w = s.space.of(s.away).find(|w| crate::state::win_id(w) == id)?;
+    let whole = window_box(s.space, s.frames, w)?;
+    let frame = crate::frames::Frame { shadow: None, ..s.frames.get(&id).cloned().unwrap_or_default() };
+    let corner = crate::shape::sane_rect(w.geometry()).loc;
+    let at = Placed::new(s.space.element_location(w)? + frame.offset, corner, whole.loc, scale, crate::app_scale::of_window(w));
+    let around = Around { material: false, tint: s.tint, is_grabbed: false, is_focused: false, gone: &[], cost: None };
+    let mut out = Vec::new();
+    window_framed(r, &mut out, w, &frame, &at, scale, &around);
+    Some((out, whole))
+}
+
+/// What a screen shows but its pointer, front to back, for a picture of it of `px` pixels at
+/// `scale`. `cache` is the picture's own, not the screen's.
+pub fn scene_for_picture(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, scale: f64, px: Size<i32, Physical>) -> Vec<OutElem<GlesRenderer>> {
+    let cards = cards_gles(r, s, cache, scale, Some(px));
+    let mut elems = content(r, s, scale, cards.elems);
+    elems.extend(cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full));
+    crate::blur::prepass_gles(r, &mut elems, scale, px, &mut cache.blur_gles);
+    let _ = crate::entering::gather_gles(r, &mut elems, s, scale, px, &mut cache.entering_gles);
+    elems
+}
+
 /// Whether a window or one of its popups has a material that draws something: its blur, when
 /// blurs are drawn (`blurred`), or its fill.
 fn has_material(w: &Window, blurred: bool) -> bool {
@@ -3258,7 +3298,8 @@ impl Comp {
     pub fn pass_took(&mut self, screen: ScreenId, began: Instant, fence: Option<std::os::fd::OwnedFd>) {
         let is_told = fence.is_some_and(|fd| {
             let done = Generic::new(fd, Interest::READ, Mode::OneShot);
-            let added = self.handle.insert_source(done, move |_, _, state| {
+            let added = self.handle.insert_source(done, move |_, fence, state| {
+                state.pass_signaled(began, Some(std::os::fd::AsFd::as_fd(&**fence)));
                 if state.screens.has(screen) {
                     state.pass_done(screen, began);
                 }
@@ -3267,6 +3308,7 @@ impl Comp {
             added.is_ok()
         });
         if !is_told {
+            self.pass_signaled(began, None);
             self.pass_done(screen, began);
         }
     }

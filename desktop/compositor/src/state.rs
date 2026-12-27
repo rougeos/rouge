@@ -453,6 +453,9 @@ pub struct Comp {
     /// rouge_material_v1's global (material.rs), and whether materials are
     /// drawn.
     pub material_global: crate::material::MaterialGlobal,
+    /// A second picture beside the screen's, and the trial's log of the passes (shown.rs).
+    pub shown: Option<crate::shown::Shown>,
+    pub passes: crate::shown::Passes,
     /// The wallpaper's color, which the materials' fills are tinted by (fill.rs, `set_tint`).
     pub tint: crate::fill::Tint,
     /// The popups and the windows that have gone and are still seen (leaving.rs).
@@ -678,6 +681,8 @@ impl Comp {
             callers: Default::default(),
             _waiting: waiting,
             material_global,
+            shown: None,
+            passes: Default::default(),
             tint: Default::default(),
             leaving,
             entering: Default::default(),

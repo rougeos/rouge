@@ -555,6 +555,17 @@ impl Headless {
     }
 }
 
+impl Headless {
+    /// The renderer, and the screen's last finished frame (shown.rs).
+    pub fn gles_and_frame(&mut self, screen: ScreenId) -> Option<(&mut GlesRenderer, &mut GlesRenderbuffer)> {
+        let head = &mut self.heads.iter_mut().find(|(id, _)| *id == screen)?.1;
+        match (&mut self.gfx, &mut head.buffer) {
+            (HeadlessGfx::Gles { renderer, .. }, Buffer::Gles(frame)) => Some((renderer, frame)),
+            _ => None,
+        }
+    }
+}
+
 impl Head {
     /// A screen of `size` pixels that has drawn nothing yet.
     fn new(gfx: &mut HeadlessGfx, size: Size<i32, Physical>, output: &smithay::output::Output) -> Result<Head, String> {
@@ -1022,6 +1033,9 @@ impl Comp {
         let after = Instant::now();
         let seq = head.seq;
         // What a pass costs, where it has a refresh to make (pace.rs) or is measured.
+        if matches!(result, Ok((true, _))) {
+            self.pass_aimed(t, flip);
+        }
         if (flip.is_some() || is_measured) && matches!(result, Ok((true, _))) {
             self.pass_took(screen, t, fence);
         }
@@ -1058,6 +1072,9 @@ impl Comp {
                 }
                 self.after_frame(screen, drawn);
                 self.cost_step("after (feedback, callbacks)", after);
+                if drawn {
+                    self.show_after(screen);
+                }
             }
             Err(e) => self.frame_failed(screen, &format!("headless frame: {e}")),
         }
