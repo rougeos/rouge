@@ -614,7 +614,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         ending::listen(&runtime, &state.handle).map_err(|e| tracing::warn!("no socket for the session's end: {e}")).ok()
     });
     // The key the person has chosen for shortcuts (shortcut_key.rs).
-    if let Err(e) = shortcut_key::start(&mut state, std::env::var_os("ROUGE_SHORTCUT_KEY_FOLDER")) {
+    if let Err(e) = shortcut_key::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder)) {
         tracing::warn!("the key for shortcuts is not followed: {e}");
     }
     let center = state.output_rect(state.main_screen()).size.to_f64().downscale(2.0).to_point();
