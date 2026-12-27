@@ -371,14 +371,6 @@ def prepare(check):
     check("42 threads, all from the start", len(os.listdir(f"/proc/{pid}/task")) == 42, os.listdir(f"/proc/{pid}/task")[-1])
 
 
-def has_left(name, s):
-    """After Leave, as the interface has it: on nothing, or on the way to
-    another network by itself (here within 0.03 s, run 52138707218)."""
-    now = wifi(s)
-    to = [now[k] for k in ("joined", "joining") if k in now]
-    return now.get("on") is True and all(n["name"]["text"] != name and not n.get("asked") for n in to)
-
-
 def the_file(check):
     before = state()
     got = join("ann", HOME, RIGHT)
@@ -395,7 +387,7 @@ def the_file(check):
     joining = until(lambda: wifi().get("joining") and "joined" not in wifi() and state(), 20)
     check("while it joins, it says so", joining and wifi(joining)["joining"] == {"name": {"text": WORK, "bytes": b64(WORK)}, "security": "password", "asked": True}, joining)
     left = ask("ann", "Leave")
-    check("Leave ends a join, and the reply comes after the file", end(left) == "done" and has_left(WORK, left["file"])
+    check("Leave ends a join, and the reply comes after the file", end(left) == "done" and wifi(left["file"]) == {"on": True}
           and end(pending.result()) == "NotJoined replaced", [left, pending.result()])
     off = ask("ann", "SetWifi", on=False)
     check("off, right after the reply", end(off) == "done" and wifi(off["file"]) == {"on": False} and took(off) < 15, off)
