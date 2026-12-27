@@ -179,12 +179,16 @@ def expected(answer):
     kind = answer.get("error", "").removeprefix(f"{NAME}.")
     if kind in ("", "NotKnown"):
         return {"kind": "notKnown"} if kind else {"kind": "done", "revision": said["revision"]}
-    first, *rest = said.get("reason", "").split("_")
+
+    def by_our_names(text):
+        first, *rest = text.split("_")
+        return first + "".join(word.capitalize() for word in rest)
+
     ours = {"NotYet": "notYet", "BadRequest": "other"}
-    end = {"kind": "refused", "reason": ours.get(kind) or first + "".join(word.capitalize() for word in rest)}
+    end = {"kind": "refused", "reason": ours.get(kind) or by_our_names(said.get("reason", ""))}
     if "field" in said:
-        names = {"display_name": "displayName", "new_password": "newPassword", "first_password": "firstPassword", "name": "signInName"}
-        end["field"] = names.get(said["field"], said["field"])
+        others = {"name": "signInName", "app_data_changes": "hasAppDataChanges"}
+        end["field"] = others.get(said["field"]) or by_our_names(said["field"])
     return end | ({"seconds": said["seconds"]} if "seconds" in said else {})
 
 

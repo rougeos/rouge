@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T19:34Z
+updated: 2026-12-27T20:50Z
 parent: T1115
 ---
 
@@ -32,9 +32,9 @@ The mark lets Files offer changes. It gives nobody a view of another person's fi
 
 ## Done when
 
-- [ ] The interface is written and agreed with the Apps coordinator: who may read the mark, who may change it, what Files does when it is taken back while a folder is open
+- [x] The interface is written and agreed with the Apps coordinator: who may read the mark, who may change it, what Files does when it is taken back while a folder is open
 - [ ] Seen in the image test: an administrator changes it for themselves and for another account; someone else switches it on for themselves only with an administrator's password, and never for another account; a wrong password or a cancelled question changes nothing
-- [ ] Read by both outside harnesses before it is merged, as every change of the account service
+- [x] Read by both outside harnesses before it is merged, as every change of the account service
 
 ## Log
 
@@ -107,3 +107,6 @@ The mark lets Files offer changes. It gives nobody a view of another person's fi
 - 2026-12-27T19:22Z Put right: the tests of that run are on x86_64 only. On aarch64 the image was built and its sources checked, nothing more.
 - 2026-12-27T19:29Z The full run on a124b262c is read: every check of the accounts passes, AC1 to AC13. One group is red for the hosted machine's slow disk, not for this change. In the fourteenth joint branch, run 52159072118.
 - 2026-12-27T19:34Z The full run 52152607280 is green as a whole at its second attempt. The slowest start of the update group took 9.9 s, the limit is 18 s.
+- 2026-12-27T20:50Z checked: The interface is written and agreed with the Apps coordinator: who may read the mark, who may change it, what Files does when it is taken back while a folder is open
+- 2026-12-27T20:50Z checked: Read by both outside harnesses before it is merged, as every change of the account service
+- 2026-12-27T20:50Z On main with the fourteenth joint branch: the base's half and what Settings and Files read of it (T2144, T2154). Left: the desktop's question for a person who is no administrator.

@@ -744,6 +744,10 @@ def self_test():
     expect("what a log says was built and pulled", built(log), ({"kernel/linux.bst": 4953}, {"freedesktop-sdk.bst:components/a.bst"}))
 
     own_cache = runpy.run_path(os.path.join(HERE, "own-cache.py"))
+    left = own_cache["left_out"]
+    expect("an export of all that was asked", left({"k"}, {"k"}, {}), 0)
+    expect("an export that lacks a key", left({"k", "l"}, {"k"}, {}), 3)
+    expect("an export that left an artifact out", left({"k"}, {"k"}, {"e k": ["a log"]}), 3)
 
     def digest(h=""):
         return types.SimpleNamespace(hash=h)

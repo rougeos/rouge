@@ -1,11 +1,11 @@
 ---
 id: T2170
 title: Accounts — Read and change additional languages and regional formats
-status: in-progress
+status: done
 owner: apps-disk-queue
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T19:07Z
+updated: 2026-12-27T20:51Z
 parent: T2144
 ---
 
@@ -34,3 +34,9 @@ Kit and OS requested this with T2144 in OS group 14. Check the service contract 
 - 2026-12-27T19:07Z Signed b4426fca6 on kit/t2144-app-data includes T2144 and T2154. In the local merge with a124b262c I took the two conflicting Kit test files from b4426fca6. The service examples and Kit copy were identical.
   - I repeated the type check and all 82 tests on that combined tree without skips. Recreating the empty account folder took 697 ms. Sent the branch and conflict resolution to OS and Kit for OS group 14.
 - 2026-12-27T19:07Z checked: Compare the exact account and Change fields and shared examples with the OS candidate. Rerun the account and watcher suites, document the API and give Kit and OS the combined branch for review.
+- 2026-12-27T20:47Z The base's fourteenth build is green in all its jobs (base run 52159072118, framework run 52162628015). It lands next; then this is closed.
+- 2026-12-27T20:51Z done
+
+## Result
+
+On `main` with the base's fourteenth version (8cfe21dde). A person's further languages and regional formats can be read and changed. A language the image does not carry is left out in a session.

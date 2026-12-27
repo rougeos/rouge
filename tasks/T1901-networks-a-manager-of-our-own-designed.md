@@ -5,7 +5,7 @@ status: in-progress
 owner: t-network-notes
 area: os
 created: 2026-12-27
-updated: 2026-12-27T19:42Z
+updated: 2026-12-27T21:00Z
 parent: T197
 ---
 
@@ -70,3 +70,25 @@ Reading and writing are kept apart. One reader studies NetworkManager's code and
 - 2026-12-27T19:37Z The design was read by the coordinator: the recommendation, the stages and one deciding process stand. Five points of the page are corrected (what leaving a network does, the order of choice, mobile modems, when the owner is asked what, and what holds without a check server).
   - Next: the trial, stage 0. It runs by hand on an image that exists, in a branch that never lands (base/networkd-trial).
 - 2026-12-27T19:42Z The trial's first pass is started: each of its six points once, with everything recorded, on the image of run 52138384319 (green, the thirteenth joint branch).
+- 2026-12-27T20:14Z The first pass of the trial is read (run 52161348039, one round of each point).
+  - Held: an address after a late port (2.6 s after it opened), 11,000 foreign routes over a restart, and the Wi-Fi helper under its own user, also when NetworkManager starts it.
+  - A fault of the trial's own router: it did not say that it is a router, so networkd rightly dropped its IPv6 route. All IPv6 figures of this pass are void, and point 2 did not run. Mended.
+  - Seen, to be measured again: old connections stall when only the rank changes, but go on with a route table for each link.
+  - Seen: after a move to another address range the old IPv6 address stays. A second try begins the link afresh in that case.
+  - Seen: networkd killed by force comes back only after 45 s. systemd's own companion unit waits for it in its stop command. A second try leaves that command out.
+  - The next run has the full counts for points 1, 5 and 6, and one more single pass for 2, 3 and 4.
+- 2026-12-27T20:28Z The second pass is read (run 52165249872; points 2, 3 and 4, one round each). The full counts are started.
+  - Point 2: written anew under two downloads, nothing breaks and no packet is lost.
+  - Point 3: with the rank alone, new connections move within 0.02 s, but old ones stall: the kernel sends them out by the new first link. With a route table for each link they go on.
+  - Point 4, one address range: the address is kept, one packet lost.
+  - Point 4, another range: re-reading the file brings the new old-family address in 0.1 s, but keeps the dead IPv6 router beside the new one, and IPv6 stays broken. Beginning the link afresh once the range turns out to be another mends it: all well after 1.1 s.
+- 2026-12-27T20:49Z Point 6 passes: the Wi-Fi helper under a user of its own, with two rights (runs 52161348039, 52165249872 and 52166969116).
+  - 140 joins of 140, over the three kinds of password networks, open and encrypted open, each followed by a move between two base stations. Half of them with the unit locked down as well.
+  - It also works with NetworkManager in place, 12 joins of 12, also when NetworkManager has to start it over the bus.
+  - It needs one line in the bus's rule file, and one kernel setting left writable for it.
+- 2026-12-27T21:00Z Points 1 and 5 are read with their full counts (run 52165249872).
+  - Point 1: an address within 4.2 s of the port opening, 20 of 20. A server that takes 4 s or 10 s to answer: an address within 39 s and 55 s, always.
+  - To compare, networkd left alone was even quicker, but by luck: it remembered an earlier address, and one of its own questions fell just after the opening. A first visit, without an earlier address, is measured now.
+  - Left alone it gives up asking for an IPv6 router after 12 s, so a late port leaves IPv6 out until the router speaks by itself.
+  - Point 5: 10 restarts of 10 without one lost packet; none of 11,000 foreign routes changed.
+  - Beyond the question, networkd killed by force: back after 45 s because of its companion unit, after 0.2 s without that unit's stop command. Its address is made anew, and with it goes another program's route that ran over the same router.

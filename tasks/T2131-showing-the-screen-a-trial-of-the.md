@@ -5,7 +5,7 @@ status: in-progress
 owner: t1927-agents-desktop
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T19:49Z
+updated: 2026-12-27T20:35Z
 parent: T2057
 ---
 
@@ -60,3 +60,7 @@ The piece that draws one window alone is the same that an agent's own desktop ne
 - 2026-12-27T19:49Z checked: The browser reads a picture whose buffer the compositor made, or it is said why it ends in plain memory
 - 2026-12-27T19:49Z checked: How a picture ends, for each way it can end, has a check of its own that was seen red
 - 2026-12-27T19:49Z checked: The page T2057 rests on says which of its guesses held; the trial's code is on a branch that never lands, with what of it can be kept
+- 2026-12-27T20:35Z Firefox and Chromium read a buffer that the compositor made on a second kind of card too, once its driver's files are in their sandbox.
+  - A fault of the trial, found with Chromium at 60 pictures a second and repaired: an app that was slow once had every buffer, and its picture then stood still for good.
+  - It has a check of its own, with an app of ours that is slow once. Seen red without the repair, and red with a first repair that drew into the picture being read; green now, also in both hosted jobs (52166409514, 52166418291).
+  - Still to be shown: Chromium itself on a card with the repair. A pack for it is with the coordinator.

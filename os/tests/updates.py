@@ -2936,6 +2936,9 @@ def t_install_cut():
         if keep:
             copies[keep] = os.path.join(A.work, f"ic-cut-{len(copies)}.raw")
             sh("cp", "--sparse=always", disks["c"], copies[keep])
+            # The copy is written out first: a machine that starts while it is
+            # still being written measures the runner, not the image.
+            os.sync()
         time.sleep(3)
         return up()
 

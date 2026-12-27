@@ -42,6 +42,16 @@ Format it as you draw, or draw `Shortcut`; a component that formats it itself ca
 
 ## 2026-12-27
 
+- **New. What the person said each app may do follows changes: `answers.list` in `@rouge-kit/system`**
+  (T1744; [README](../packages/system/README.md#calling-a-service-of-the-systems)). Read it with
+  `useSystemValue`; it is read again after another window's or the desktop's change, and after your
+  `answersService.save`. In Settings, use it in place of your own `read`, call `answers.refresh()` on
+  "Try Again" and when the window becomes active, and never on a timer; it answers `{ isCurrent }`. `unknown` is not a no.
+- **Note: an app's window state is saved on a full disk with several connections writing too** (T2063).
+  Before, two writing without a pause could let the log of `openState` outgrow its room, and a write was
+  then told "full". Nothing to change if you write through `run` and `transaction`; `raw` writes are not
+  covered. A read held open is the limit ([app-structure.md](app-structure.md), "The app's small state").
+
 - **New: a dialog for another app can hand `pinChoice` what it holds** (`@rouge-kit/apps`, T2137). `Picked.folderHeld`
   and `PickedItem.held` take the items of `holdEntries` (`@rouge-kit/fs`), held from when the person selects them. A
   held file that was replaced is then `changed`, on a FAT or an exFAT stick too; a hold that was let go of answers
@@ -99,6 +109,20 @@ Format it as you draw, or draw `Shortcut`; a component that formats it itself ca
     pressed. All of it: [lists.md](lists.md#a-menu-for-the-rows).
 - **New: `onContextMenu` in a template list's row** (T1670), beside `onPress` and `onLongPress`: called for
   the record pressed, with the point in the window.
+- **New. The reader's own account includes saved languages and regional formats** (T2170).
+  Read `own.moreLanguages` in order and `own.formats` from the [account list](../packages/system/README.md#accountslist).
+  With [`accountsService.change`](../packages/system/README.md#changing-an-account), omit either
+  to keep it, pass `moreLanguages: []` to clear the list or `formats: "language"` to follow the language.
+  Changes take effect at the next sign-in.
+- **New. Account rows in `@rouge-kit/system` expose the app data switch** (T2144).
+  Read `hasAppDataChanges` for the saved value and `maySwitchAppDataChanges` for permission
+  to change it. Call `accountsService.setAppDataChanges({ id, revision, hasAppDataChanges })`
+  with the desired value. Use the [latest list](../packages/system/README.md#accountslist)
+  for the current setting even when a successful reply arrives late.
+- **New. `await accounts.read()` checks the watched account file again** (T2154).
+  In Files, [check each change](../packages/system/README.md#checking-the-account-before-a-file-change)
+  against the original account, revision and saved switch. Stop if the result is `unknown`.
+  `current(accounts.list)` still returns the cached observation.
 - **New: an app can offer the windows of a run that crashed** (T2075, D559; [app-structure.md](app-structure.md),
   "After a crash"). `crashedRun()`, `forgetCrash(run)` and `currentRun()` from `@rouge-kit/react`.
 - **New: an `activate` launch has `isByPress`,** true when a person asked for it. A test that compares a
