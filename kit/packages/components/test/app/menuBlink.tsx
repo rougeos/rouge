@@ -13,6 +13,7 @@ import { Button, Menu, Row, type MenuEntry } from "../../src/index.ts";
 const ENTRIES: MenuEntry[] = [
   { value: "one", label: "One" },
   { value: "two", label: "Two" },
+  { value: "more", label: "More", submenu: [{ value: "deep", label: "Deep" }] },
 ];
 
 //

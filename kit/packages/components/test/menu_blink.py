@@ -10,6 +10,7 @@ in its window (`menu-blink.window`) and in a surface of its own (`.surface`):
   keeps it past the other's end;
 - `.typed`: Tab and Space right after Return press the button beside, in that order;
 - `.letter`: two Tabs and a letter after it reach the field;
+- `.submenu`: the same after a choice in a submenu, whose menus end one after the other;
 
   In a surface of its own these keys are sent once the window has the keyboard back. One sent in
   the same instant as Return is already on its way to the menu's surface, and is lost (T2001);
@@ -32,7 +33,7 @@ import overlay_surfaces as o  # noqa: E402
 from compositor import COMPOSITOR, wait_for  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "menu_blink.mjs")
-ENTER, DOWN, TAB, SPACE, KEY_A = 28, 108, 15, 57, 30
+ENTER, DOWN, RIGHT, TAB, SPACE, KEY_A = 28, 108, 106, 15, 57, 30
 BLINK = "edge-menu-two-blink"
 
 
@@ -96,7 +97,7 @@ def place(work, surfaces):
 
         has_back = lambda: len(o.lines(a, "kit: overlay-window-focus focused=true"))
 
-        def choose_by_keyboard():
+        def choose_by_keyboard(submenu=False):
             """Opened by the keyboard, so that the trigger has the focus the menu gives back, and its
             second row chosen. (Space presses a button; Return is the default button's.) Returns with
             the window holding the keyboard again, and what was said before the choice."""
@@ -111,6 +112,11 @@ def place(work, surfaces):
             time.sleep(0.4)
             o.key(ctl, DOWN)
             time.sleep(0.3)
+            if submenu:
+                o.key(ctl, DOWN)
+                time.sleep(0.2)
+                o.key(ctl, RIGHT)
+                time.sleep(0.5)
             n, back = len(said()), has_back() if surfaces else 0
             o.key(ctl, ENTER)
             if surfaces and not wait_for(lambda: has_back() > back, 2, 0.002):
@@ -143,6 +149,16 @@ def place(work, surfaces):
         o.key(ctl, KEY_A)
         got = did(n)
         check(f"menu-blink.{path}.letter", got == ["chose two", "typed a"], f"said {got}")
+        closed()
+
+        n = choose_by_keyboard(submenu=True)
+        o.key(ctl, TAB)
+        o.key(ctl, TAB)
+        o.key(ctl, KEY_A)
+        got = did(n)
+        typed = len(got) == 2 and got[0] == "chose deep" and got[1].startswith("typed a")
+        stayed = [l.split("kit: ")[1] for l in o.lines(a, "kit: overlay-finish")[-4:]] if surfaces else []
+        check(f"menu-blink.{path}.submenu", typed, f"said {got} {stayed}")
         closed()
 
         open_menu()

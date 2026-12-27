@@ -147,6 +147,8 @@ export interface MenuListProps {
   readonly onClose: () => void;
   /** A submenu: Left gives the keys back to the menu it came from. */
   readonly onBack?: () => void;
+  /** A submenu: a row was chosen in it, or below it; the menus above leave with it. */
+  readonly onLeaving?: (value: string) => void;
   /** A submenu: the pointer came into it. */
   readonly onPointerInside?: () => void;
   /** In a menu bar: Left or Right that the menu does not use moves to the menu before or after. */
@@ -290,7 +292,7 @@ const SubAnchor = tiwi.view`
 export const MenuList: FC<MenuListProps> = props => {
   const {
     label, entries, role, overlay, control, initial, selected, minWidth, size, openSubmenu, extra, surfaceRef, keysTo, hasKeys = false, drive, testID,
-    onPick, onClose, onBack, onPointerInside, onSide,
+    onPick, onClose, onBack, onLeaving, onPointerInside, onSide,
   } = props;
   const m = useMetrics(size);
   const groupPad = (m.height - m.line) / 2;
@@ -342,14 +344,20 @@ export const MenuList: FC<MenuListProps> = props => {
   // A chosen row blinks while the menu leaves: the choice runs once that is drawn, and until then
   // the menu takes nothing more.
   const [chosen, setChosen] = useState<string>();
+  const [isLeaving, setIsLeaving] = useState(false);
   const chosenNow = useRef<string>(undefined);
   const close = () => { if (!chosenNow.current) onClose(); };
-  const pick = (v: string) => {
-    if (chosenNow.current) return;
-    if (isPreview || !own.current) return onPick(v);
+  const leave = (v: string) => {
     chosenNow.current = v;
     clearOpen();
     clearGrace();
+    setIsLeaving(true);
+    onLeaving?.(v);
+  };
+  const pick = (v: string) => {
+    if (chosenNow.current) return;
+    if (isPreview || !own.current) return onPick(v);
+    leave(v);
     setHi(v);
     setChosen(v);
     native.afterDrawn(own.current, () => answer.current.onPick(v));
@@ -548,7 +556,7 @@ export const MenuList: FC<MenuListProps> = props => {
     <Surface
       ref={(n: any) => { own.current = n; if (surfaceRef) surfaceRef.current = n; }}
       measure
-      $chosen={chosen !== undefined}
+      $chosen={isLeaving}
       overlay={isPreview ? { ...overlay, modal: false } : overlay}
       onDismiss={overlay.modal ? close : undefined}
       onPointerMove={onMove}
@@ -619,6 +627,7 @@ export const MenuList: FC<MenuListProps> = props => {
           onPick={onPick}
           onClose={onClose}
           onBack={() => { setAreKeysInSub(false); showSub(null); }}
+          onLeaving={leave}
           onPointerInside={() => { clearGrace(); clearOpen(); t.current.pending = undefined; setAreKeysInSub(true); setHi(sub.value); }}
           surfaceRef={subSurface}
           drive={childDrive}

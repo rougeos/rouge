@@ -126,6 +126,9 @@ struct Shown {
     /// How long it stays drawn once it goes (`exit-delay-*`), as its last view had it.
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     lingers: f32,
+    /// The compositor was told that it has done its work (`popup_exit::finish`).
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    is_finished: bool,
 }
 
 #[derive(Default)]
@@ -813,7 +816,7 @@ fn sync(popups: &Popups, s: &mut State, opening_only: bool) {
                     }
                     host.set_content(handle.id(), root(popups.at, id, w.content.clone(), margin, None, w.corner));
                     let asked = placement(&w.overlay, side, anchor, size, room);
-                    s.shown.insert(id, Shown { popup: handle.id(), asked, size, margin, held: None, lingers: 0.0 });
+                    s.shown.insert(id, Shown { popup: handle.id(), asked, size, margin, held: None, lingers: 0.0, is_finished: false });
                     woken = true;
                 } else if let PopupOutcome::FallbackInWindow(reason) = outcome {
                     s.failed.insert(id);
@@ -969,6 +972,19 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
             w.corner = h.env.get().and_then(|env| corner(h, *id, &env));
             if let Some(sh) = s.shown.get_mut(id) {
                 sh.lingers = h.env.get().and_then(|env| h.overrides().effective_style(&h.tree(), *id, &env).0.exit_delay).unwrap_or(0.0);
+                // It will stay once it goes: its work is done. Told now, ahead of what the
+                // choice does, so that no key typed after it is sent here for longer than it
+                // takes this to arrive. The compositor ends its grab, and so does the renderer,
+                // which else goes on giving this popup the keys that are the window's again.
+                #[cfg(target_os = "linux")]
+                if sh.lingers > 0.0
+                    && !sh.is_finished
+                    && let Some(host) = s.host.as_mut()
+                    && crate::popup_exit::finish(host, sh.popup)
+                {
+                    host.release_grab(sh.popup);
+                    sh.is_finished = true;
+                }
             }
         }
         let Some(host) = s.host.as_mut() else { break 'built (None, Vec::new()) };
@@ -989,10 +1005,7 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
         for id in gone {
             if let Some(sh) = s.shown.remove(&id) {
                 #[cfg(target_os = "linux")]
-                if !at_once && sh.lingers > 0.0 && crate::popup_exit::finish(host, sh.popup) {
-                    // The compositor ends its grab; so does the renderer, which else goes on
-                    // giving this popup the keys that are the window's again.
-                    host.release_grab(sh.popup);
+                if !at_once && sh.lingers > 0.0 && sh.is_finished {
                     s.finishing.push((id, sh.popup, Instant::now() + Duration::from_secs_f32(sh.lingers)));
                     is_finishing = true;
                     trace_finished(id, "finishing");
