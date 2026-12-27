@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T14:49Z
+updated: 2026-12-27T16:43Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -83,3 +83,5 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-27T14:20Z T2085 exposed a selection that followed a name to a new disk. Key a visit by opening and clear selection before showing its replacement. When a delayed lookup kept a folder open past a second, local shutdown left eject unconfirmed. Check the system result before advising removal.
 - 2026-12-27T14:49Z Kit confirmed the list can show closing while Open or Eject is still waiting. Read it again after a lost reply. Give removal advice only on the system result.
   - T2045 will reject new work as soon as a folder retires. It will also count handles until the last one closes. In the delayed sort from T2085 expect a retired folder with one open handle until the lookup completes.
+- 2026-12-27T16:42Z Kit T2037 landed in 160142f5a. T2132 follows a selection through a queued copy, a replacement question and closing the disk. T2035 and T2045 still need to provide the volume list and the directory for each opening.
+- 2026-12-27T16:43Z T2132 found that Kit’s releaseHeld example aborts copies. The system closing signal should release idle handles and prevent new work while existing writes finish. Asked Kit to distinguish that from explicitly stopping a copy.

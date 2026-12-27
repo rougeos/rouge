@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-27T16:29Z
+updated: 2026-12-27T16:42Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T856
@@ -109,3 +109,5 @@ Lean: 1
 - 2026-12-27T14:48Z Both replays with fad6fc98f reported inUse in 58.4 to 84.5 ms across ten calls with a second process holding the state database. All nine scenario outcomes still matched the earlier trial.
   - A separate connection in the same process is a different case. It opened successfully, then the first Files schema transaction waited 1,093 to 1,113 ms before failing. That is the intended one-second writer wait. Files must still handle the first write failing. These times are for the calls on the Mac, not the full launch.
 - 2026-12-27T16:29Z OS T2062 landed in fc0859799. The new directory is for small state on a full disk. Keep transfer records in backed-up data. The choice of what to show when the store is unavailable remains open.
+- 2026-12-27T16:42Z Do not use openState in Files until Kit T2063 is repaired. In T2130 a failed allocation on one connection removed the folder another connection had saved and closed. The second connection had already read it back.
+  - Kit confirmed the ordering and marked the API unavailable in c8de522f3. Current apps do not call it. Recheck the fix before moving any saved window. The four transfer records and earlier window in the separate database stayed intact.
