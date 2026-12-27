@@ -148,6 +148,20 @@ H.264 differs in these, for the same reason:
 | `constraint_set_flags` | Only what makes the profile Constrained Baseline |
 | `num_ref_idx_l0_default_active_minus1` | The count of a slice that states none of its own, or 0 |
 
+### H.264: what is refused, and when
+
+At the opening: a profile that is not Constrained Baseline, Main, High or High 10, High 10 where
+the decoder does not list it, a decoder without the controls, and a decoder that takes whole
+pictures only without start codes (nothing would say where a slice begins).
+
+At a picture, because nothing before it says: interlaced pictures, colour other than 4:2:0 and
+monochrome, a depth other than the film's, slice groups, switching (SP and SI) slices, and numbers
+outside the standard's ranges.
+
+libva gives neither the sequence's number nor the picture set's. The sequence is number 0; the
+picture set's is read from the slice's header, and all slices of a picture must name the same.
+A player that sends no scaling matrices has flat ones: nothing else is put in their place.
+
 ### H.264: what was held against GStreamer
 
 On the virtual decoder, by `tests/compare-traces`. A real decoder has not yet shown any of it.

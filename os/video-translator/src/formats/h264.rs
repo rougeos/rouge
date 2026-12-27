@@ -8,11 +8,12 @@
 //! to its end. Nothing is remembered from one picture to the next.
 #![forbid(unsafe_code)]
 
-use super::{Abilities, Control, Fault, Film, Format, References, Refusal, Request, Sent, Slice};
+use super::{Abilities, Control, Fault, Film, Format, Opening, References, Refusal, Request, Sent, Slice};
 use crate::bits::Bits;
 use crate::border::kernel_abi::*;
 use crate::border::plain::{bytes, read, zeroed, Writable};
 use crate::border::va_abi::*;
+use crate::say::say;
 
 pub const PROFILES: &[(i32, &[u8])] = &[
     (PROFILE_H264_CONSTRAINED_BASELINE, &[8]),
@@ -67,10 +68,12 @@ pub struct H264 {
     is_by_slice: bool,
     takes_matrix: bool,
     has_start_codes: bool,
+    /// A picture was missing, and another one stood in for it. Said once a film.
+    had_stand_in: bool,
 }
 
 impl Format for H264 {
-    fn start(&mut self, decoder: &Abilities, film: &Film) -> Result<Vec<Control>, Refusal> {
+    fn start(&mut self, decoder: &Abilities, film: &Film) -> Result<Opening, Refusal> {
         film.check()?;
         let is_ours = PROFILES
             .iter()
@@ -103,7 +106,10 @@ impl Format for H264 {
 
         // Constrained Baseline has no weighted prediction.
         let has_weights = film.profile == PROFILE_H264_CONSTRAINED_BASELINE || decoder.has(H264_PRED_WEIGHTS);
-        let by_picture = decoder.offers(H264_DECODE_MODE, DECODE_MODE_FRAME_BASED);
+        // A decoder that takes whole pictures gets no description of the slices: only start
+        // codes tell it where one begins.
+        let by_picture = decoder.offers(H264_DECODE_MODE, DECODE_MODE_FRAME_BASED)
+            && decoder.offers(H264_START_CODE, START_CODE_ANNEX_B);
         let by_slice = decoder.offers(H264_DECODE_MODE, DECODE_MODE_SLICE_BASED)
             && decoder.has(H264_SLICE_PARAMS)
             && has_weights;
@@ -114,24 +120,27 @@ impl Format for H264 {
             (false, false) => return Err(Refusal::Decoder("a way to hand over H.264's slices")),
         };
         self.is_by_slice = mode == DECODE_MODE_SLICE_BASED;
-        // With whole pictures, start codes are what tells the slices apart. With single slices
-        // none is needed, and without one there is no doubt where the header's bits count from.
-        let wanted = if self.is_by_slice {
-            [START_CODE_NONE, START_CODE_ANNEX_B]
+        // With single slices no start code is needed, and without one there is no doubt where
+        // the header's bits count from.
+        let wanted: &[i64] = if self.is_by_slice {
+            &[START_CODE_NONE, START_CODE_ANNEX_B]
         } else {
-            [START_CODE_ANNEX_B, START_CODE_NONE]
+            &[START_CODE_ANNEX_B]
         };
         let start_code = wanted
-            .into_iter()
+            .iter()
+            .copied()
             .find(|it| decoder.offers(H264_START_CODE, *it))
             .ok_or(Refusal::Decoder("a form of H.264's slices"))?;
         self.has_start_codes = start_code == START_CODE_ANNEX_B;
         self.film = Some(*film);
-        Ok(vec![
-            control(H264_DECODE_MODE, &(mode as i32)),
-            control(H264_START_CODE, &(start_code as i32)),
-            control(H264_SPS, &plain_sequence(film)),
-        ])
+        Ok(Opening {
+            ways: vec![
+                control(H264_DECODE_MODE, &(mode as i32)),
+                control(H264_START_CODE, &(start_code as i32)),
+            ],
+            sequence: control(H264_SPS, &plain_sequence(film)),
+        })
     }
 
     fn picture(&mut self, sent: &Sent, references: &References) -> Result<Vec<Request>, Fault> {
@@ -149,12 +158,23 @@ impl Format for H264 {
         if slices.len() > macroblocks(&sps) as usize {
             return Err(Fault::Broken("more slices than the picture has room for"));
         }
-        let matrix = self.matrix(sent)?;
-        let pps = picture_set(&picture, &slices, matrix.is_some());
-        let is_intra = slices
+        // 7.4.3 and 7.4.1: these are the same in all slices of a picture.
+        if slices
             .iter()
-            .all(|it| matches!(it.header.kind, SLICE_I | SLICE_SI));
+            .any(|it| it.header.of_picture() != first.header.of_picture())
+        {
+            return Err(Fault::Broken("slices that are not of one picture"));
+        }
+        let matrix = self.matrix(sent)?;
+        let pps = picture_set(&picture, &slices, matrix.is_some())?;
+        let is_intra = slices.iter().all(|it| it.header.kind == SLICE_I);
         let dpb = Dpb::new(&picture, references, first.header.frame_num, &sps, is_intra)?;
+        if dpb.has_stand_in && !self.had_stand_in {
+            self.had_stand_in = true;
+            say(format_args!(
+                "a picture that was never decoded is referred to: the nearest stands in"
+            ));
+        }
         let decode = decode_params(&picture, &dpb, &slices);
 
         let shared = || {
@@ -205,6 +225,15 @@ impl H264 {
             return Ok(None);
         };
         let lists: MatrixH264 = read(matrix).ok_or(Fault::Broken("the scaling matrices"))?;
+        let mut all = lists
+            .list_4x4
+            .as_flattened()
+            .iter()
+            .chain(lists.list_8x8.as_flattened());
+        // A list's entry divides nothing into nothing: 1 to 255 (7.4.2.1.1.1).
+        if all.any(|it| *it == 0) {
+            return Err(Fault::Broken("a zero in a scaling matrix"));
+        }
         // 16 everywhere is what a film without matrices has (7.4.2.1.1).
         let is_flat = lists.list_4x4.as_flattened().iter().all(|it| *it == 16)
             && lists.list_8x8.as_flattened().iter().all(|it| *it == 16);
@@ -298,7 +327,11 @@ fn sequence(picture: &PictureParametersH264, film: &Film) -> Result<H264Sps, Fau
     let field = |at: u32, count: u32| picture.seq_fields >> at & ((1u32 << count) - 1);
     let is_set = |at| bit(picture.seq_fields, at);
     let is_frames_only = is_set(4);
-    if !is_frames_only && !TAKES_INTERLACED {
+    // field_pic_flag, or one field named as the current picture.
+    let parity = picture.current.flags & (PICTURE_H264_TOP_FIELD | PICTURE_H264_BOTTOM_FIELD);
+    let is_field =
+        bit(picture.pic_fields, 5) || parity == PICTURE_H264_TOP_FIELD || parity == PICTURE_H264_BOTTOM_FIELD;
+    if (!is_frames_only || is_field) && !TAKES_INTERLACED {
         return Err(Fault::NotOffered("interlaced pictures"));
     }
     let width = picture.picture_width_in_mbs_minus1 as u32 + 1;
@@ -351,7 +384,25 @@ fn sequence(picture: &PictureParametersH264, film: &Film) -> Result<H264Sps, Fau
     })
 }
 
-fn picture_set(picture: &PictureParametersH264, slices: &[SentSlice], has_matrix: bool) -> H264Pps {
+fn picture_set(
+    picture: &PictureParametersH264,
+    slices: &[SentSlice],
+    has_matrix: bool,
+) -> Result<H264Pps, Fault> {
+    // No profile that is taken has slice groups (A.2): a slice's header would end elsewhere.
+    if picture.num_slice_groups_minus1 != 0 {
+        return Err(Fault::NotOffered("slice groups"));
+    }
+    // 7.4.2.2.
+    let depth_offset = 6 * picture.bit_depth_luma_minus8.min(6) as i8;
+    let is_sane = picture.pic_fields >> 2 & 3 != 3
+        && (-26 - depth_offset..=25).contains(&picture.pic_init_qp_minus26)
+        && (-26..=25).contains(&picture.pic_init_qs_minus26)
+        && (-12..=12).contains(&picture.chroma_qp_index_offset)
+        && (-12..=12).contains(&picture.second_chroma_qp_index_offset);
+    if !is_sane {
+        return Err(Fault::Broken("the picture set's numbers"));
+    }
     let is_set = |at| bit(picture.pic_fields, at);
     // libva has no default list lengths. A slice that does not say its own was given the default
     // by the player; if every slice says its own, the default is never used.
@@ -361,10 +412,10 @@ fn picture_set(picture: &PictureParametersH264, slices: &[SentSlice], has_matrix
             .find(|it| !it.header.is_override && kinds.contains(&it.header.kind))
             .map_or(0, |it| it.header.last_entry[list])
     };
-    H264Pps {
+    Ok(H264Pps {
         // The sequence's number is not sent, and both go to the kernel together.
         pic_parameter_set_id: slices.first().map_or(0, |it| it.header.picture_set),
-        num_ref_idx_l0_default_active_minus1: default(0, &[SLICE_P, SLICE_SP, SLICE_B]),
+        num_ref_idx_l0_default_active_minus1: default(0, &[SLICE_P, SLICE_B]),
         num_ref_idx_l1_default_active_minus1: default(1, &[SLICE_B]),
         weighted_bipred_idc: (picture.pic_fields >> 2 & 3) as u8,
         pic_init_qp_minus26: picture.pic_init_qp_minus26,
@@ -382,7 +433,7 @@ fn picture_set(picture: &PictureParametersH264, slices: &[SentSlice], has_matrix
             (has_matrix, H264_PPS_SCALING_MATRIX_PRESENT),
         ]),
         ..Default::default()
-    }
+    })
 }
 
 /// The pictures that this one, or a later one, refers to.
@@ -390,6 +441,7 @@ struct Dpb {
     entries: Vec<H264DpbEntry>,
     /// The surface of each entry.
     surfaces: Vec<u32>,
+    has_stand_in: bool,
 }
 
 impl Dpb {
@@ -422,8 +474,13 @@ impl Dpb {
         let mut dpb = Dpb {
             entries: Vec::new(),
             surfaces: Vec::new(),
+            has_stand_in: false,
         };
         for it in listed() {
+            let is_long_term = it.flags & PICTURE_H264_LONG_TERM_REFERENCE != 0;
+            if is_long_term && it.flags & PICTURE_H264_SHORT_TERM_REFERENCE != 0 {
+                return Err(Fault::Broken("a reference marked twice"));
+            }
             let parity = it.flags & (PICTURE_H264_TOP_FIELD | PICTURE_H264_BOTTOM_FIELD);
             if parity == PICTURE_H264_TOP_FIELD || parity == PICTURE_H264_BOTTOM_FIELD {
                 return Err(Fault::NotOffered("references to single fields"));
@@ -434,14 +491,21 @@ impl Dpb {
                 None if is_intra => continue,
                 // The picture nearest in time stands in: a wrong patch rather than no picture.
                 // It keeps the place in the lists that the decoder may build itself.
-                None => decoded
-                    .iter()
-                    .min_by_key(|(order, _)| order.abs_diff(it.top_order_count))
-                    .map(|(_, timestamp)| *timestamp)
-                    .ok_or(Fault::Reference)?,
+                None => {
+                    dpb.has_stand_in = true;
+                    decoded
+                        .iter()
+                        .min_by_key(|(order, _)| order.abs_diff(it.top_order_count))
+                        .map(|(_, timestamp)| *timestamp)
+                        .ok_or(Fault::Reference)?
+                }
             };
-            let number = u16::try_from(it.frame_idx).map_err(|_| Fault::Broken("a frame's number"))?;
-            let is_long_term = it.flags & PICTURE_H264_LONG_TERM_REFERENCE != 0;
+            // FrameNum is below MaxFrameNum, LongTermFrameIdx below 16 (7.4.3, 7.4.3.3).
+            let most = if is_long_term { 16 } else { most_frame_num };
+            let number = u16::try_from(it.frame_idx)
+                .ok()
+                .filter(|it| (*it as i64) < most)
+                .ok_or(Fault::Broken("a frame's number"))?;
             // PicNum of a frame, or LongTermPicNum (8.2.4.1): a short-term number above the
             // current one is from before the numbers started again.
             let pic_num = if !is_long_term && number > frame_num {
@@ -523,7 +587,7 @@ fn decode_params(picture: &PictureParametersH264, dpb: &Dpb, slices: &[SentSlice
             (header.is_bottom, H264_DECODE_BOTTOM_FIELD),
             // What the picture is by the slices in it.
             (has(&[SLICE_B]), H264_DECODE_BFRAME),
-            (has(&[SLICE_P, SLICE_SP]) && !has(&[SLICE_B]), H264_DECODE_PFRAME),
+            (has(&[SLICE_P]) && !has(&[SLICE_B]), H264_DECODE_PFRAME),
         ]),
         ..Default::default()
     }
@@ -566,7 +630,7 @@ impl<'a> SentSlice<'a> {
     fn parameters(&self, dpb: &Dpb) -> Result<H264SliceParams, Fault> {
         let header = &self.header;
         let kind = header.kind;
-        let has_first = matches!(kind, SLICE_P | SLICE_SP | SLICE_B);
+        let has_first = matches!(kind, SLICE_P | SLICE_B);
         let has_second = kind == SLICE_B;
         let last = |list: usize, is_used: bool| is_used.then_some(header.last_entry[list]);
         Ok(H264SliceParams {
@@ -576,7 +640,6 @@ impl<'a> SentSlice<'a> {
             redundant_pic_cnt: header.redundant_count,
             cabac_init_idc: header.cabac_init_idc,
             slice_qp_delta: header.qp_delta,
-            slice_qs_delta: header.qs_delta,
             disable_deblocking_filter_idc: header.deblocking_idc,
             slice_alpha_c0_offset_div2: header.alpha_offset,
             slice_beta_offset_div2: header.beta_offset,
@@ -584,10 +647,7 @@ impl<'a> SentSlice<'a> {
             num_ref_idx_l1_active_minus1: last(1, has_second).unwrap_or(0),
             ref_pic_list0: dpb.list(&self.sent.list_0, last(0, has_first))?,
             ref_pic_list1: dpb.list(&self.sent.list_1, last(1, has_second))?,
-            flags: flags(&[
-                (header.is_spatial, H264_SLICE_DIRECT_SPATIAL_MV_PRED),
-                (header.is_for_switching, H264_SLICE_SP_FOR_SWITCH),
-            ]),
+            flags: flags(&[(header.is_spatial, H264_SLICE_DIRECT_SPATIAL_MV_PRED)]),
             ..Default::default()
         })
     }
@@ -622,13 +682,23 @@ struct Header {
     weights: Option<H264PredWeights>,
     cabac_init_idc: u8,
     qp_delta: i8,
-    is_for_switching: bool,
-    qs_delta: i8,
     deblocking_idc: u8,
     alpha_offset: i8,
     beta_offset: i8,
     /// Bits from the unit's first byte to slice_data().
     bit_size: u32,
+}
+
+impl Header {
+    /// What all slices of a picture have in common.
+    fn of_picture(&self) -> impl PartialEq {
+        (
+            (self.picture_set, self.frame_num, self.is_field, self.is_bottom),
+            (self.is_idr, self.idr_pic_id, self.nal_ref_idc != 0),
+            (self.order_lsb, self.delta_bottom, self.delta),
+            (self.order_bits, self.marking_bits),
+        )
+    }
 }
 
 /// ue(v) with the most the standard allows.
@@ -670,6 +740,10 @@ impl Header {
         header.is_idr = unit_type == NAL_IDR_SLICE;
         header.first_macroblock = number_up_to(&mut bits, macroblocks(sps) - 1)?;
         header.kind = number_up_to(&mut bits, 9)? % 5;
+        // Only the Extended profile has them (A.2).
+        if matches!(header.kind, SLICE_SP | SLICE_SI) {
+            return Err(Fault::NotOffered("switching slices"));
+        }
         header.picture_set = number_up_to(&mut bits, 255)? as u8;
         header.frame_num = bits.number(sps.log2_max_frame_num_minus4 as u32 + 4)? as u16;
         if sps.flags & H264_SPS_FRAME_MBS_ONLY == 0 {
@@ -703,7 +777,7 @@ impl Header {
             header.is_spatial = bits.flag()?;
         }
         header.last_entry = defaults;
-        let is_predicted = matches!(header.kind, SLICE_P | SLICE_SP | SLICE_B);
+        let is_predicted = matches!(header.kind, SLICE_P | SLICE_B);
         let lists = if header.kind == SLICE_B {
             2
         } else {
@@ -731,7 +805,7 @@ impl Header {
                 })?;
             }
         }
-        let is_weighted = (is_set(1) && matches!(header.kind, SLICE_P | SLICE_SP))
+        let is_weighted = (is_set(1) && header.kind == SLICE_P)
             || (picture.pic_fields >> 2 & 3 == 1 && header.kind == SLICE_B);
         if is_weighted {
             header.weights = Some(weights(&mut bits, sps, &header.last_entry[..lists])?);
@@ -741,17 +815,11 @@ impl Header {
             marking(&mut bits, header.is_idr)?;
             header.marking_bits = (bits.position() - from) as u32;
         }
-        if is_set(0) && !matches!(header.kind, SLICE_I | SLICE_SI) {
+        if is_set(0) && header.kind != SLICE_I {
             header.cabac_init_idc = number_up_to(&mut bits, 2)? as u8;
         }
         // Down to -26 - QpBdOffset (7.4.3).
         header.qp_delta = signed_between(&mut bits, -87..=77)?;
-        if matches!(header.kind, SLICE_SP | SLICE_SI) {
-            if header.kind == SLICE_SP {
-                header.is_for_switching = bits.flag()?;
-            }
-            header.qs_delta = signed_between(&mut bits, -51..=51)?;
-        }
         if is_set(8) {
             header.deblocking_idc = number_up_to(&mut bits, 2)? as u8;
             if header.deblocking_idc != 1 {
@@ -761,6 +829,8 @@ impl Header {
         }
         // Slice groups would add a number here; no profile that is taken has them.
         header.bit_size = u32::try_from(bits.position()).map_err(|_| Fault::Broken("a slice's header"))?;
+        // A slice has data after its header.
+        bits.flag()?;
         Ok(header)
     }
 }
@@ -810,8 +880,8 @@ fn weights(bits: &mut Bits, sps: &H264Sps, lists: &[u8]) -> Result<H264PredWeigh
     let mut table: H264PredWeights = zeroed();
     table.luma_log2_weight_denom = luma as u16;
     table.chroma_log2_weight_denom = chroma as u16;
-    // -128 to 127, and offsets four times as far for 10 bits.
-    let value = |bits: &mut Bits| signed_between::<i16>(bits, -512..=511);
+    // Weights and offsets alike (7.4.3.2).
+    let value = |bits: &mut Bits| signed_between::<i16>(bits, -128..=127);
     for (factors, last) in table.weight_factors.iter_mut().zip(lists) {
         for at in 0..=*last as usize {
             let (weight, offset) = (&mut factors.luma_weight[at], &mut factors.luma_offset[at]);
@@ -1074,6 +1144,11 @@ mod tests {
         );
     }
 
+    /// Marking: forget a short-term picture, make this one long-term, end.
+    fn marked(slice: Writer) -> Writer {
+        slice.bits(1, 1).golomb(1).golomb(0).golomb(6).golomb(1).golomb(0)
+    }
+
     /// A P slice with everything a header may have, up to slice_data().
     fn p_slice(first_macroblock: u32) -> Writer {
         // nal_ref_idc 2; P, parameter set 0, frame number 2.
@@ -1106,8 +1181,7 @@ mod tests {
             .signed(2)
             .signed(3)
             .signed(-4);
-        // Marking: forget a short-term picture, make this one long-term, end.
-        let slice = slice.bits(1, 1).golomb(1).golomb(0).golomb(6).golomb(1).golomb(0);
+        let slice = marked(slice);
         // cabac_init_idc 1, slice_qp_delta -5, filter on with offsets 2 and -3.
         slice.golomb(1).signed(-5).golomb(0).signed(2).signed(-3)
     }
@@ -1222,8 +1296,11 @@ mod tests {
     fn whole_pictures_get_start_codes_and_the_default_lengths() {
         let mut format = H264::default();
         let opening = format.start(&all_controls(), &film(PROFILE_H264_HIGH)).unwrap();
-        assert_eq!(opening[0].value, (DECODE_MODE_FRAME_BASED as i32).to_le_bytes());
-        assert_eq!(opening[1].value, (START_CODE_ANNEX_B as i32).to_le_bytes());
+        assert_eq!(
+            opening.ways[0].value,
+            (DECODE_MODE_FRAME_BASED as i32).to_le_bytes()
+        );
+        assert_eq!(opening.ways[1].value, (START_CODE_ANNEX_B as i32).to_le_bytes());
         // A slice that says its own length, and one that uses the default of 2 the player gave.
         let own = p_slice(0).unit();
         let other = Writer::default()
@@ -1232,16 +1309,9 @@ mod tests {
             .golomb(0)
             .golomb(0)
             .bits(2, 8);
-        let other = other.bits(12, 8).signed(0).bits(0, 1).bits(0, 1);
-        let other = other
-            .golomb(0)
-            .golomb(0)
-            .bits(0, 4)
-            .bits(0, 1)
-            .golomb(0)
-            .signed(0)
-            .golomb(1)
-            .unit();
+        let other = other.bits(12, 8).signed(-2).bits(0, 1).bits(0, 1);
+        let other = marked(other.golomb(0).golomb(0).bits(0, 4));
+        let other = other.golomb(0).signed(0).golomb(1).bits(0x55, 8).unit();
         let mut sent = p_picture(&[own.clone(), other.clone()]);
         sent.slices[1].parameters[18] = 1;
         let requests = format.picture(&sent, &References::new(DECODED)).unwrap();
@@ -1383,8 +1453,8 @@ mod tests {
             ..film(PROFILE_H264_HIGH10)
         };
         let opening = H264::default().start(&all_controls(), &ten).unwrap();
-        let sps: H264Sps = read(&opening[2].value).unwrap();
-        assert_eq!(opening[2].id, H264_SPS);
+        let sps: H264Sps = read(&opening.sequence.value).unwrap();
+        assert_eq!(opening.sequence.id, H264_SPS);
         assert_eq!(
             (sps.pic_width_in_mbs_minus1, sps.pic_height_in_map_units_minus1),
             (119, 67)
@@ -1531,5 +1601,180 @@ mod tests {
         // Too wide for the small levels, though its area is not.
         assert_eq!(level(200, 1, 1), 32);
         assert_eq!(level(480, 270, 16), 62);
+    }
+
+    fn main_film(abilities: &Abilities) -> H264 {
+        let mut format = H264::default();
+        format.start(abilities, &film(PROFILE_H264_MAIN)).unwrap();
+        format
+    }
+
+    /// One picture of these slices, each listing the same three references.
+    fn outcome(picture_change: &dyn Fn(&mut Sent), nals: &[Vec<u8>]) -> Result<(), Fault> {
+        let mut sent = p_picture(nals);
+        picture_change(&mut sent);
+        main_film(&all_controls())
+            .picture(&sent, &References::new(DECODED))
+            .map(|_| ())
+    }
+
+    #[test]
+    fn whole_pictures_need_start_codes() {
+        let mut without = all_controls();
+        without.controls.get_mut(&H264_START_CODE).unwrap().choices = vec![START_CODE_NONE];
+        let opening = H264::default().start(&without, &film(PROFILE_H264_MAIN)).unwrap();
+        assert_eq!(
+            opening.ways[0].value,
+            (DECODE_MODE_SLICE_BASED as i32).to_le_bytes()
+        );
+        without.controls.get_mut(&H264_DECODE_MODE).unwrap().choices = vec![DECODE_MODE_FRAME_BASED];
+        assert!(matches!(
+            H264::default().start(&without, &film(PROFILE_H264_MAIN)),
+            Err(Refusal::Decoder(_))
+        ));
+    }
+
+    #[test]
+    fn slices_of_two_pictures_are_refused() {
+        let same = [p_slice(0).unit(), p_slice(9).unit()];
+        assert_eq!(outcome(&|_| {}, &same), Ok(()));
+        // The second slice names parameter set 1, and then frame number 3.
+        let second = |set: u32, number: u32| {
+            let other = Writer::default()
+                .bits(0x41, 8)
+                .golomb(9)
+                .golomb(0)
+                .golomb(set)
+                .bits(number, 8);
+            let other = other.bits(12, 8).signed(-2).bits(0, 1).bits(0, 1);
+            let other = marked(other.golomb(0).golomb(0).bits(0, 2));
+            other.golomb(0).signed(0).golomb(1).bits(0x55, 8).unit()
+        };
+        assert_eq!(outcome(&|_| {}, &[p_slice(0).unit(), second(0, 2)]), Ok(()));
+        for (set, number) in [(1, 2), (0, 3)] {
+            assert_eq!(
+                outcome(&|_| {}, &[p_slice(0).unit(), second(set, number)]),
+                Err(Fault::Broken("slices that are not of one picture"))
+            );
+        }
+    }
+
+    #[test]
+    fn numbers_out_of_range_are_not_passed_on() {
+        let nals = [p_slice(0).unit()];
+        assert_eq!(outcome(&|_| {}, &nals), Ok(()));
+        // pic_init_qp, pic_init_qs, and the two chroma offsets.
+        for (at, value) in [(628, 26i8), (629, -27), (630, 13), (631, -13)] {
+            assert_eq!(
+                outcome(&|sent| sent.picture[at] = value as u8, &nals),
+                Err(Fault::Broken("the picture set's numbers")),
+                "byte {at}"
+            );
+        }
+        // weighted_bipred_idc 3.
+        assert_eq!(
+            outcome(&|sent| sent.picture[632] |= 3 << 2, &nals),
+            Err(Fault::Broken("the picture set's numbers"))
+        );
+        assert_eq!(
+            outcome(&|sent| sent.picture[624] = 1, &nals),
+            Err(Fault::NotOffered("slice groups"))
+        );
+        // field_pic_flag, and a current picture that is one field.
+        for (at, value) in [(632, 1u8 << 5), (8, PICTURE_H264_TOP_FIELD as u8)] {
+            assert_eq!(
+                outcome(&|sent| sent.picture[at] |= value, &nals),
+                Err(Fault::NotOffered("interlaced pictures"))
+            );
+        }
+        // The first reference: both marks, then a frame number of nine bits.
+        assert_eq!(
+            outcome(&|sent| sent.picture[36 + 8] = (SHORT | LONG) as u8, &nals),
+            Err(Fault::Broken("a reference marked twice"))
+        );
+        assert_eq!(
+            outcome(&|sent| sent.picture[36 + 5] = 1, &nals),
+            Err(Fault::Broken("a frame's number"))
+        );
+        let zero = |sent: &mut Sent| {
+            let mut lists = vec![16; 240];
+            lists[200] = 0;
+            sent.matrix = Some(lists);
+        };
+        let mut format = H264::default();
+        format.start(&all_controls(), &film(PROFILE_H264_HIGH)).unwrap();
+        let mut sent = p_picture(&nals);
+        zero(&mut sent);
+        assert_eq!(
+            format.picture(&sent, &References::new(DECODED)),
+            Err(Fault::Broken("a zero in a scaling matrix"))
+        );
+    }
+
+    #[test]
+    fn switching_slices_weights_too_large_and_empty_slices_are_refused() {
+        let sps = sequence_of(&film(PROFILE_H264_MAIN));
+        let read =
+            |slice: Writer, fields: u32| Header::read(&slice.unit(), &parameters(fields), &sps, [0, 0]);
+        let start = |kind: u32| {
+            Writer::default()
+                .bits(0x41, 8)
+                .golomb(0)
+                .golomb(kind)
+                .golomb(0)
+                .bits(2, 8)
+        };
+        for kind in [SLICE_SP, SLICE_SI, SLICE_SP + 5] {
+            assert_eq!(
+                read(start(kind), 0).map(|_| ()),
+                Err(Fault::NotOffered("switching slices"))
+            );
+        }
+        // A P slice with one reference whose luma weight is 128.
+        let weighted = |weight: i32| {
+            start(0)
+                .bits(12, 8)
+                .bits(0, 1)
+                .bits(0, 1)
+                .golomb(0)
+                .golomb(0)
+                .bits(1, 1)
+                .signed(weight)
+                .signed(0)
+                .bits(0, 1)
+                .bits(0, 1)
+                .signed(0)
+                .bits(0x55, 8)
+        };
+        assert!(read(weighted(127), WEIGHTED).is_ok());
+        assert!(read(weighted(128), WEIGHTED).is_err());
+        // An I slice whose header fills four bytes exactly: nothing follows it.
+        let bare = Writer::default()
+            .bits(0x01, 8)
+            .golomb(0)
+            .golomb(2)
+            .golomb(0)
+            .bits(2, 8)
+            .bits(12, 8)
+            .signed(1);
+        assert_eq!(bare.0.len(), 32);
+        let nal = bare.unit();
+        assert!(Header::read(&nal, &parameters(0), &sps, [0, 0]).is_err());
+        let with_data = [&nal[..], &[0x80]].concat();
+        assert!(Header::read(&with_data, &parameters(0), &sps, [0, 0]).is_ok());
+    }
+
+    #[test]
+    fn a_stand_in_is_noted() {
+        let mut format = main_film(&all_controls());
+        let nals = [p_slice(0).unit()];
+        format
+            .picture(&p_picture(&nals), &References::new(DECODED))
+            .unwrap();
+        assert!(!format.had_stand_in);
+        format
+            .picture(&p_picture(&nals), &References::new([(7, 100), (4, 300)]))
+            .unwrap();
+        assert!(format.had_stand_in);
     }
 }
