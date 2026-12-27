@@ -172,7 +172,8 @@ try:
     got = sleep("yes", 1)
     report(got == (("done", None), ["call Suspend [false,false]"]), "sleep-asks-no-password", got)
     command({"lines": [line("Burning a disc", 11, what="sleep", mode="block"),
-                       line("root's secret", 31, what="sleep", mode="block", user=0), line("Sending", 21)]})
+                       line("root's secret", 31, what="sleep", mode="block", user=0), line("Sending", 21),
+                       line("a weak one of one's own", 21, what="sleep")]})
     got = sleep("refuse", 2)
     report(got[0] == ("refused", "not allowed here"), "a-refused-sleep", got)
     holders = [a for a in answers if a.get("source") == "session.sleep" and "state" in a]

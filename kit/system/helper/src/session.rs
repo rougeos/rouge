@@ -144,9 +144,10 @@ fn is_work((what, _, _, mode, user, _): &Inhibitor, own: u32) -> bool {
     *user == own && what.split(':').any(|kind| kind == "shutdown") && matches!(mode.as_str(), "block" | "block-weak")
 }
 
-/// Of any account: each of them can hold it.
-fn holds_sleep((what, _, _, mode, ..): &Inhibitor, _: u32) -> bool {
-    what.split(':').any(|kind| kind == "sleep") && matches!(mode.as_str(), "block" | "block-weak")
+/// A `block` of any account, and a `block-weak` of another's: the login service does not let a weak
+/// line stand against the person who owns it, so it is not the cause of their refusal.
+fn holds_sleep((what, _, _, mode, user, _): &Inhibitor, own: u32) -> bool {
+    what.split(':').any(|kind| kind == "sleep") && (mode == "block" || mode == "block-weak" && *user != own)
 }
 
 /// The app of a process by its control group: the first unit below the person's `app.slice` that is
@@ -187,6 +188,15 @@ mod tests {
         assert_eq!(app(&format!("{own}/session.slice/app-org.example.Files.service")), None);
         assert_eq!(app("/user.slice/user-1000.slice/session-2.scope"), None);
         assert_eq!(app("/user.slice/user-1001.slice/user@1001.service/app.slice/app-org.example.Files.service"), None);
+    }
+
+    #[test]
+    fn a_weak_line_holds_a_sleep_of_another_persons_only() {
+        let line = |mode: &str, user| (String::from("sleep"), String::new(), String::new(), mode.to_string(), user, 1);
+        assert!(holds_sleep(&line("block", 1000), 1000));
+        assert!(holds_sleep(&line("block", 0), 1000));
+        assert!(holds_sleep(&line("block-weak", 1001), 1000));
+        assert!(!holds_sleep(&line("block-weak", 1000), 1000));
     }
 
     #[test]
