@@ -4765,6 +4765,8 @@ class LoginBus:
             reply = lambda kind, fields, *more: self.message(kind, fields, *more, conn=conn)
             if member == "Hello":
                 reply(2, back, "s", string(self.US))
+            elif member == "GetSession":
+                reply(2, back, "o", string("/org/freedesktop/login1/session/_1"))
             elif member == "GetNameOwner" and not self.owner:
                 reply(3, [*back, (4, "s", "org.freedesktop.DBus.Error.NameHasNoOwner")])
             elif member == "GetNameOwner":
@@ -4803,6 +4805,10 @@ class LoginBus:
 
     def sleeps(self, is_so, sender=None):
         self.signals("org.freedesktop.login1.Manager", "PrepareForSleep", sender or self.owner, "b", struct.pack("<I", is_so))
+
+    def says_of_session(self, member, path="/org/freedesktop/login1/session/_1"):
+        """A signal of a session, ours unless another is named."""
+        self.message(4, [(1, "o", path), (2, "s", "org.freedesktop.login1.Session"), (3, "s", member), (7, "s", self.owner)])
 
     def says_owner(self, old, new, sender="org.freedesktop.DBus"):
         body = b""
@@ -26287,6 +26293,20 @@ def screen_unused(renderer, target, work):
             s = screen()
             ok = bool(wait_for(lambda: close(seen(), (255, 0, 0), 3), 2))
             say(s["dim"] == 0 and ok, f"a click takes the dim away at once, and reaches the window: {s}")
+
+            # The login service asks for the lock, and for no unlocking.
+            touch()
+            bus.says_of_session("Lock", "/org/freedesktop/login1/session/_2")
+            time.sleep(0.3)
+            other = c.stage()
+            bus.says_of_session("Lock")
+            locked = stage_is(c.ctl, "locked")
+            bus.says_of_session("Unlock")
+            time.sleep(0.5)
+            say((other, locked, c.stage()) == ("open", True, "locked") and "ignored" in c.logged(),
+                f"its \"Lock\" locks, another session's does not, and \"Unlock\" is ignored: {other}, {locked}, {c.stage()}")
+            ask(c.ctl, {"cmd": "unlock"})
+            assert stage_is(c.ctl, "open")
 
             c.win("keep-awake on")
             touch()
