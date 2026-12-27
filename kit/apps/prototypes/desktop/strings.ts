@@ -86,8 +86,6 @@ export const strings = {
     keepAwake: "Keep Awake",
     forAnHour: "For 1 hour",
     awakeBy: (names: readonly string[]) => (names.length === 1 ? names[0]! : `${names.length} apps`),
-    keptOn: "Screen Kept On",
-    stopped: (names: readonly string[]) => `Stopped: ${names.join(", ")}`,
     displaySettings: "Display Settings…",
     brightness: "Brightness",
     volume: "Volume",

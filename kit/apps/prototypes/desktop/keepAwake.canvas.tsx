@@ -1,10 +1,8 @@
-// The apps that keep the screen on, in the Control Center and not in the menu bar (T868, a design
-// round; the owner, 2026-12-26, on a sign in the bar: "I'm not sure I'm a fan of this being always
-// visible. Can we explore this as a tile in control center instead?"). Two ways, over made-up apps:
-// the Keep Awake tile says which app does it, or the apps have a tile of their own that is there
-// only while one asks. The first entry shows both in each case; in the second they work, in the
-// column the clock opens. The Control Center is the approved one (kit/design/notifications.md,
-// section 15).
+// The apps that keep the screen on, on the Control Center's Keep Awake tile (T868; the owner,
+// 2026-12-27, of two ways: "Yeah let's go with 1."). The tile names the app, a press stops it and the
+// next one allows it again; its menu has each app. Over made-up apps: the first entry shows each
+// case, in the second the tile works, in the column the clock opens. The Control Center is the
+// approved one (kit/design/notifications.md, section 15).
 import { useState, type FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { Column, Preview, Row, SegmentedControl } from "@rouge-kit/components";
@@ -12,7 +10,7 @@ import { tiwi } from "@rouge-kit/style";
 import { Desktop } from "./desktop.tsx";
 import { NotificationCenter } from "./notificationCenter.tsx";
 import { IN_CENTER } from "./notifications.ts";
-import { QuickControls, type AwakeApp, type AwakeLook, type QuickDetailKind } from "./quickControls.tsx";
+import { QuickControls, type AwakeApp, type QuickDetailKind } from "./quickControls.tsx";
 import { barFrame, type BarMetrics } from "./screen-corners.ts";
 import { ScreenMask } from "./screenMask.tsx";
 import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
@@ -61,24 +59,13 @@ const SHOWN: readonly Shown[] = [
   { caption: "The chevron's menu, one of two stopped", apps: [app("Cinema"), app("Slides", true)], menu: "awake" },
 ];
 
-const LOOKS: Readonly<Record<AwakeLook, { readonly label: string; readonly title: string }>> = {
-  shared: { label: "1: on Keep Awake", title: "1. The Keep Awake tile names the app" },
-  own: { label: "2: a tile of its own", title: "2. A tile of its own, under the volume, only while an app asks" },
-};
-const LOOK_ORDER: readonly AwakeLook[] = ["shared", "own"];
-
 const noop = () => undefined;
 
 //
 // Props.
 //
 
-interface ChoiceProps {
-  readonly look: AwakeLook;
-}
-
 interface ScreenProps {
-  readonly look: AwakeLook;
   readonly apps: readonly AwakeApp[];
 }
 
@@ -88,10 +75,6 @@ interface ScreenProps {
 
 const Page = tiwi(Column)`
   gap-5
-`;
-
-const Section = tiwi(Column)`
-  gap-2
 `;
 
 const Panes = tiwi(Row)`
@@ -107,17 +90,11 @@ const Pane = tiwi(Column)`
 // open menu reaches past it, at its end and below: the page has room for that.
 const Black = tiwi(Column)`
   w-[360px]
+  h-[432px]
   px-4
   pt-3
   bg-black
   rounded-xl
-
-  ${{
-    look: {
-      shared: "h-[432px]",
-      own: "h-[496px]",
-    },
-  }}
 `;
 
 const Controls = tiwi(Row)`
@@ -130,12 +107,6 @@ const ScreenBox = tiwi.view`
   overflow-hidden
 `;
 
-const Title = tiwi.text`
-  text-sm
-  font-semibold
-  text-primary
-`;
-
 const Caption = tiwi.text`
   text-xs
   text-secondary
@@ -145,36 +116,28 @@ const Caption = tiwi.text`
 // Component.
 //
 
-const Choice: FC<ChoiceProps> = props => {
-  const { look } = props;
-
-  return (
-    <Section>
-      <Title>{LOOKS[look].title}</Title>
-      <Panes>
-        {SHOWN.map(({ caption, apps, menu }, i) => (
-          <Pane key={caption}>
-            <Caption>{caption}</Caption>
-            <Black appearance="dark" $look={look}>
-              <QuickControls
-                isDoNotDisturb={false}
-                initialMenu={menu}
-                initialAwakeApps={apps}
-                awakeLook={look}
-                testID={`ka-${look}-${i}`}
-                onDoNotDisturb={noop}
-              />
-            </Black>
-          </Pane>
-        ))}
-      </Panes>
-    </Section>
-  );
-};
+const Cases: FC = () => (
+  <Panes>
+    {SHOWN.map(({ caption, apps, menu }, i) => (
+      <Pane key={caption}>
+        <Caption>{caption}</Caption>
+        <Black appearance="dark">
+          <QuickControls
+            isDoNotDisturb={false}
+            initialMenu={menu}
+            initialAwakeApps={apps}
+            testID={`ka-${i}`}
+            onDoNotDisturb={noop}
+          />
+        </Black>
+      </Pane>
+    ))}
+  </Panes>
+);
 
 /** The laptop's screen with the column open: the clock closes and opens it. */
 const Screen: FC<ScreenProps> = props => {
-  const { look, apps } = props;
+  const { apps } = props;
   const [isOpen, setIsOpen] = useState(true);
   const [isDoNotDisturb, setIsDoNotDisturb] = useState(false);
   // The bar's ends as the column's own entries have them (notificationsOnBlack.canvas.tsx).
@@ -206,7 +169,6 @@ const Screen: FC<ScreenProps> = props => {
                   <QuickControls
                     isDoNotDisturb={isDoNotDisturb}
                     initialAwakeApps={apps}
-                    awakeLook={look}
                     testID="ka-cc"
                     onDoNotDisturb={setIsDoNotDisturb}
                   />
@@ -235,18 +197,15 @@ const Screen: FC<ScreenProps> = props => {
 // Entries.
 //
 
-export const ToChoose = entry("Control Center: screen kept on (to choose)", () => (
+export const EachCase = entry("Control Center: screen kept on", () => (
   <Preview>
-    <Page>
-      {LOOK_ORDER.map(look => <Choice key={look} look={look} />)}
-    </Page>
+    <Cases />
   </Preview>
-), { group: GROUP, size: [4 * 360 + 3 * 16 + 48 + 130, 1180], padding: 24, background: "sunken" });
+), { group: GROUP, size: [4 * 360 + 3 * 16 + 48 + 130, 580], padding: 24, background: "sunken" });
 
 export const ToTry = entry("Control Center: screen kept on (to try)", () => {
   const k = useKnobs({
     apps: knob<Case>("one", CASE_ORDER),
-    look: knob<AwakeLook>("shared", LOOK_ORDER),
   });
 
   return (
@@ -260,16 +219,8 @@ export const ToTry = entry("Control Center: screen kept on (to try)", () => {
           testID="ka-apps"
           onChange={v => setKnobs({ apps: v })}
         />
-        <SegmentedControl
-          label="Tile"
-          options={LOOK_ORDER.map(v => ({ value: v, label: LOOKS[v].label }))}
-          value={k.look}
-          size="small"
-          testID="ka-look"
-          onChange={v => setKnobs({ look: v })}
-        />
       </Controls>
-      <Screen key={`${k.apps}-${k.look}`} look={k.look} apps={CASES[k.apps].apps} />
+      <Screen key={k.apps} apps={CASES[k.apps].apps} />
     </Page>
   );
 }, { group: GROUP, size: [SCREEN_W + 48, SCREEN_H + 24 + 20 + 48], padding: 24, background: "sunken", db: `${FILES}\n${MESSAGES}`, now: NOW });

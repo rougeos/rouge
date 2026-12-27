@@ -41,7 +41,7 @@ import { strings } from "./strings.ts";
 /** A setting's menu, opened by a tile's chevron or the output button. */
 export type QuickDetailKind = "wifi" | "bluetooth" | "accessibility" | "battery" | "output" | "awake";
 
-type QuickTileId = "wifi" | "bluetooth" | "focus" | "night" | "accessibility" | "dark" | "airplane" | "recording" | "awake" | "battery" | "keptOn";
+type QuickTileId = "wifi" | "bluetooth" | "focus" | "night" | "accessibility" | "dark" | "airplane" | "recording" | "awake" | "battery";
 
 /** An app that asks for the screen to stay on while its window is seen (T868, D241). */
 export interface AwakeApp {
@@ -50,10 +50,6 @@ export interface AwakeApp {
   /** The person has stopped it: it still asks, and the screen may turn off all the same. */
   readonly isStopped: boolean;
 }
-
-/** Where those apps are shown (T868's design round, it goes with the owner's answer): on the Keep
- *  Awake tile, or on a tile of their own that is there only while an app asks. */
-export type AwakeLook = "shared" | "own";
 
 interface Tile {
   readonly label: string;
@@ -147,7 +143,6 @@ interface QuickControlsProps {
   readonly initialMenu?: QuickDetailKind;
   /** The apps that ask for the screen to stay on; none when not given. */
   readonly initialAwakeApps?: readonly AwakeApp[];
-  readonly awakeLook?: AwakeLook;
   /** The first tile, where the focus goes when the column opens. */
   readonly tilesRef?: RefObject<HostNode | null>;
   readonly testID: string;
@@ -224,7 +219,7 @@ const pick = (d: Detail) => (value: string) => {
 };
 
 export const QuickControls: FC<QuickControlsProps> = props => {
-  const { isDoNotDisturb, initialMenu, initialAwakeApps = [], awakeLook = "shared", tilesRef, testID, onDoNotDisturb } = props;
+  const { isDoNotDisturb, initialMenu, initialAwakeApps = [], tilesRef, testID, onDoNotDisturb } = props;
   const [wifi, setWifi] = useState<"on" | "off" | "busy">("on");
   const [network, setNetwork] = useState("Home");
   const [bluetooth, setBluetooth] = useState<"on" | "off" | "busy">("on");
@@ -264,14 +259,13 @@ export const QuickControls: FC<QuickControlsProps> = props => {
     }
   };
 
-  // The apps that keep the screen on. A press on their tile stops all of them; the next one allows
-  // them again. On the shared tile it ends the person's own hour too.
-  const isShared = awakeLook === "shared";
+  // Keep Awake names the apps that keep the screen on (T868). A press stops all of them and ends the
+  // person's own hour; the next one allows the apps again, or starts the hour when none asks.
   const holding = awakeApps.filter(a => !a.isStopped);
   const names = holding.map(a => a.name);
   const isKeptOn = holding.length > 0;
   const stopAll = (isStopped: boolean) => setAwakeApps(was => was.map(a => ({ ...a, isStopped })));
-  const toggleShared = () => {
+  const toggleAwake = () => {
     if (isKeptOn || isAwake) {
       stopAll(true);
       setIsAwake(false);
@@ -309,9 +303,9 @@ export const QuickControls: FC<QuickControlsProps> = props => {
       onSwitch: () => undefined, onChoose: setOutput,
     },
     awake: {
-      title: isShared ? S.keepAwake : S.keptOn, isOn: undefined, settings: S.displaySettings,
+      title: S.keepAwake, isOn: undefined, settings: S.displaySettings,
       choices: [
-        ...(isShared ? [{ id: HOUR, label: S.forAnHour, note: "", icon: clock }] : []),
+        { id: HOUR, label: S.forAnHour, note: "", icon: clock },
         ...awakeApps.map(a => ({ id: a.id, label: a.name, note: "", icon: appWindow })),
       ],
       chosen: [...(isAwake ? [HOUR] : []), ...holding.map(a => a.id)],
@@ -325,7 +319,7 @@ export const QuickControls: FC<QuickControlsProps> = props => {
       wifi: menuOf(details.wifi), bluetooth: menuOf(details.bluetooth), accessibility: menuOf(details.accessibility),
       battery: menuOf(details.battery), output: menuOf(details.output), awake: menuOf(details.awake),
     }),
-    [wifi, network, bluetooth, devices, aids, power, output, awakeApps, isAwake, isShared],
+    [wifi, network, bluetooth, devices, aids, power, output, awakeApps, isAwake],
   );
   const tiles: Record<QuickTileId, Tile> = {
     wifi: { label: S.wifi, status: wifiStatus, icon: wifiIcon, state: wifiState, detail: "wifi", onToggle: () => turn(setWifi, wifi === "off") },
@@ -339,13 +333,9 @@ export const QuickControls: FC<QuickControlsProps> = props => {
     dark: { label: S.dark, status: onOff(isDark), icon: contrast, state: isDark ? "on" : "off", onToggle: () => setIsDark(!isDark) },
     airplane: { label: S.airplane, status: onOff(isAirplane), icon: plane, state: isAirplane ? "on" : "off", onToggle: airplane },
     recording: { label: S.recording, status: onOff(isRecording, S.recordingNow), icon: circleDot, state: isRecording ? "on" : "off", onToggle: () => setIsRecording(!isRecording) },
-    awake: isShared ? {
+    awake: {
       label: S.keepAwake, status: isKeptOn ? S.awakeBy(names) : onOff(isAwake, S.forAnHour), icon: coffee, state: isKeptOn || isAwake ? "on" : "off",
-      detail: awakeApps.length > 0 ? "awake" : undefined, onToggle: toggleShared,
-    } : { label: S.keepAwake, status: onOff(isAwake, S.forAnHour), icon: coffee, state: isAwake ? "on" : "off", onToggle: () => setIsAwake(!isAwake) },
-    keptOn: {
-      label: S.keptOn, status: isKeptOn ? names.join(", ") : S.stopped(awakeApps.map(a => a.name)), icon: monitor, state: isKeptOn ? "on" : "off",
-      detail: awakeApps.length > 1 ? "awake" : undefined, onToggle: () => stopAll(isKeptOn),
+      detail: awakeApps.length > 0 ? "awake" : undefined, onToggle: toggleAwake,
     },
     battery: {
       label: S.lowPower, status: S.battery, icon: power === "low" ? leaf : batteryMedium, filledIcon: power === "low" ? undefined : batteryLevel(82, false), state: power === "low" ? "on" : "off", detail: "battery",
@@ -400,7 +390,6 @@ export const QuickControls: FC<QuickControlsProps> = props => {
           />
         </SoundRow>
       </Bars>
-      {!isShared && awakeApps.length > 0 ? <TileRow role="none">{tile("keptOn")}</TileRow> : null}
     </Layout>
   );
 };
