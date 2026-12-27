@@ -3026,6 +3026,9 @@ impl Comp {
         if self.screens[screen].is_dark {
             return;
         }
+        if self.lock.is_quiet() {
+            return self.answer_asleep(screen);
+        }
         // Passes that draw nothing (commits without damage) at most one a
         // refresh interval.
         let frame = self.frame_duration(screen);
@@ -3081,6 +3084,26 @@ impl Comp {
                 })
                 .is_ok();
         }
+    }
+
+    /// Nothing is drawn as the machine goes to sleep: who asked for a frame
+    /// hears, at the pace of a window nobody sees, that it may draw.
+    fn answer_asleep(&mut self, screen: ScreenId) {
+        if self.screens[screen].asleep_timer {
+            return;
+        }
+        self.screens[screen].asleep_timer = self
+            .handle
+            .insert_source(Timer::from_duration(FRAME_THROTTLE), move |_, _, state| {
+                if state.screens.has(screen) {
+                    state.screens[screen].asleep_timer = false;
+                    if state.lock.is_quiet() {
+                        state.answer_frames(screen);
+                    }
+                }
+                TimeoutAction::Drop
+            })
+            .is_ok();
     }
 
     /// A frame was drawn again at once without the one element whose draw

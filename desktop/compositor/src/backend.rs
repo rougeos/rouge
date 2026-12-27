@@ -269,6 +269,13 @@ impl Backend {
         }
     }
 
+    /// The check's (headless): the next `n` passes fail, as with a card that takes no frame.
+    pub fn set_fail_renders(&mut self, n: u32) {
+        if let Backend::Headless(h) = self {
+            h.fail_renders = n;
+        }
+    }
+
     /// Before when no pass of `screen` begins, where the backend paces it so (a headless screen
     /// with no refreshes of its own).
     pub fn may_begin(&self, screen: ScreenId) -> Option<Instant> {
