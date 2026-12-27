@@ -62,8 +62,8 @@ const Still = tiwi(Column)`
   corner-continuous
 
   ${{
-    first: "rounded-t-lg",
-    last: "rounded-b-lg",
+    first: "rounded-t-2xl",
+    last: "rounded-b-2xl",
     marked: "bg-accent-tint",
   }}
 `;
@@ -81,8 +81,8 @@ const Opening = tiwi(Pressable)`
   ring-inset
 
   ${{
-    first: "rounded-t-lg",
-    last: "rounded-b-lg",
+    first: "rounded-t-2xl",
+    last: "rounded-b-2xl",
     marked: "bg-accent-tint",
   }}
 `;
