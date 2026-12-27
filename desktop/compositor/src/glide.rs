@@ -219,7 +219,7 @@ fn heading(by: [f64; 2]) -> [f64; 2] {
 /// stop and the hold come together. GTK 3 does not know the event; Firefox
 /// does, and glided on all the same in 2 tries of 9.
 fn rests(toolkit: Toolkit) -> bool {
-    !matches!(toolkit, Toolkit::Gtk3 | Toolkit::Firefox)
+    !matches!(toolkit, Toolkit::Gtk3 | Toolkit::Wx | Toolkit::Firefox)
 }
 
 impl Comp {
