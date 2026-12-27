@@ -3,6 +3,8 @@ use std::time::{Duration, Instant};
 
 use super::*;
 
+/// Longer than anything here takes.
+const LONG: Duration = Duration::from_secs(30);
 const RIGHT_SEND: u32 = 0;
 const MOVE_RECEIVE: u8 = 16;
 
@@ -21,8 +23,16 @@ pub(in super::super) fn joined() -> (Ports, Ports) {
     .unwrap();
     let engine = engine.unwrap();
     assert!(!app.put(b"early", &[]).unwrap(), "nobody to send to yet");
-    assert!(nothing(&app) && nothing(&engine));
+    meets(&app);
+    meets(&engine);
     (app, engine)
+}
+
+/// Receives until the other side is known.
+fn meets(side: &Ports) {
+    while lock(&side.theirs).port.is_none() {
+        assert!(nothing(side));
+    }
 }
 
 fn nothing(side: &Ports) -> bool {
@@ -111,7 +121,7 @@ fn a_side_that_does_not_read_holds_nobody_up() {
         while engine.put(b"x", &[port.right().unwrap()]).unwrap() {
             went += 1;
         }
-        assert!(went >= 1 && went <= QUEUE, "round {round}: {went}");
+        assert!((1..=QUEUE).contains(&went), "round {round}: {went}");
         assert_eq!(holds(&port), 0, "one that found no room leaves nothing behind");
         assert!(!engine.put(b"x", &[]).unwrap(), "still none");
         for _ in 0..went {
@@ -238,8 +248,58 @@ fn a_stranger_is_not_let_in() {
     let mut program = program.unwrap();
     program.kill().unwrap();
     program.wait().unwrap();
-    // Whoever held the door is gone, so nobody can come any more.
-    assert_eq!(next(&app).err(), Some(End::Closed));
+    // It may have found no room, so another one is started, on the same line.
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            while lock(&app.door).as_ref().is_some_and(|d| !d.is_given_up) {
+                assert!(nothing(&app));
+            }
+        });
+        assert!(app.was_crowded_out(Instant::now() + LONG));
+    });
+    let mut engine = None;
+    std::thread::scope(|s| {
+        // Somebody waits here while it starts, as in an app.
+        s.spawn(|| meets(&app));
+        app.start(|| {
+            engine = Some(Ports::greet()?);
+            Ok(std::process::id() as libc::pid_t)
+        })
+        .unwrap();
+        assert!(!app.was_crowded_out(Instant::now() + LONG));
+    });
+    let engine = engine.unwrap();
+    meets(&engine);
+    assert!(app.put(b"hello", &[]).unwrap());
+    assert_eq!(next(&engine).unwrap().0, b"hello");
+}
+
+#[test]
+fn a_program_that_ends_outside_is_the_end() {
+    for (strangers, waits) in [(false, true), (true, false)] {
+        let app = Ports::new().unwrap();
+        let mut program = None;
+        app.start(|| {
+            if strangers {
+                Ports::greet()?;
+            }
+            let child = Command::new("/bin/sleep").arg("60").spawn()?;
+            let pid = child.id() as libc::pid_t;
+            program = Some(child);
+            Ok(pid)
+        })
+        .unwrap();
+        if strangers {
+            assert!(nothing(&app));
+        }
+        if !waits {
+            assert!(!app.was_crowded_out(Instant::now()), "it lives, and nobody asks again");
+        }
+        let mut program = program.unwrap();
+        program.kill().unwrap();
+        program.wait().unwrap();
+        assert_eq!(next(&app).err(), Some(End::Closed));
+    }
 }
 
 /// Not a test of its own: the program that the next one starts, which is this one again.

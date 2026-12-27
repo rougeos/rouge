@@ -13,7 +13,8 @@
 
 use std::io;
 use std::ops::Range;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::Instant;
 
 use super::{End, HANDLES, MESSAGE_BYTES};
 
@@ -23,7 +24,7 @@ type Code = i32;
 
 /// Messages of one side that the kernel holds before it says that there is no room.
 const QUEUE: i32 = 64;
-/// How long the engine waits for room at the door, in milliseconds. Who else was let in may have filled it.
+/// How long the engine waits for room at the door, in milliseconds: strangers may have filled it.
 const AT_THE_DOOR: u32 = 3000;
 
 /// What a message of ours is, in its header.
@@ -190,21 +191,29 @@ type Who = [u32; 8];
 /// Where the number is in it: 0 for the kernel.
 const PID: usize = 5;
 
-fn who_is(pid: libc::pid_t) -> Option<Who> {
+/// The process of that number, and the port that stands for it. That one allows questions, and no more.
+fn who_is(pid: libc::pid_t) -> Option<(Who, Right)> {
     let (mut task, mut who, mut count) = (0, Who::default(), 8);
-    // SAFETY: rooms of ours, and their size. The name of a task allows questions about it, and no more.
+    // SAFETY: rooms of ours, and their size.
     unsafe {
         ok(task_name_for_pid(me(), pid, &raw mut task)).ok()?;
         let task = Right::new(task)?;
         ok(task_info(task.0, TASK_AUDIT_TOKEN, who.as_mut_ptr(), &raw mut count)).ok()?;
+        (count == 8).then_some((who, task))
     }
-    (count == 8).then_some(who)
 }
 
 /// Where the program that we started is let in.
 struct Door {
     port: Port,
     who: Who,
+    /// Dies with the program.
+    program: Right,
+    had_strangers: bool,
+    /// Somebody asks, or will ask, whether another start is right.
+    is_awaited: bool,
+    /// The program ended out there, and it is.
+    is_given_up: bool,
 }
 
 /// One side's end.
@@ -216,6 +225,8 @@ pub struct Ports {
     news: Port,
     all: Set,
     door: Mutex<Option<Door>>,
+    /// Something became of the door.
+    turns: Condvar,
     theirs: Mutex<Theirs>,
     /// For the thread that receives.
     room: Mutex<Vec<u64>>,
@@ -238,14 +249,13 @@ impl Ports {
         let (mine, news) = (Port::new()?, Port::new()?);
         mine.tells_when_left()?;
         let all = Set::new(&[&mine, &news])?;
-        Ok(Ports { mine, news, all, door: Mutex::default(), theirs: Mutex::default(), room: Mutex::default() })
+        Ok(Ports { mine, news, all, door: Mutex::default(), turns: Condvar::new(), theirs: Mutex::default(), room: Mutex::default() })
     }
 
     /// The app's side: runs `start`, which starts the engine's program and gives back its number. Whoever
-    /// receives here lets it in, and nobody else.
-    pub fn start(&self, start: impl FnOnce() -> io::Result<libc::pid_t>) -> io::Result<libc::pid_t> {
+    /// receives here lets it in, and nobody else. [`Ports::was_crowded_out`] is to be asked next.
+    pub fn start(&self, start: impl FnOnce() -> io::Result<libc::pid_t>) -> io::Result<()> {
         let port = Port::new()?;
-        port.tells_when_left()?;
         let way = port.right()?;
         let pid = {
             let _alone = lock(&STARTS);
@@ -255,16 +265,31 @@ impl Ports {
             started?
         };
         drop(way);
-        match who_is(pid) {
-            Some(who) => {
-                let mut door = lock(&self.door);
-                self.all.hears(&port)?;
-                *door = Some(Door { port, who });
-            }
-            // It is gone already.
-            None => self.shut(),
+        let (who, program) = who_is(pid).ok_or_else(|| io::Error::other("the program ended at once"))?;
+        let mut door = lock(&self.door);
+        self.news.tells(program.name(), DEAD_NAME, 1)?;
+        self.all.hears(&port)?;
+        *door = Some(Door { port, who, program, had_strangers: false, is_awaited: true, is_given_up: false });
+        Ok(())
+    }
+
+    /// Waits until the program is let in, or then at most. True when it ended outside and strangers had
+    /// been at the door: they may have left it no room, so one more start is right. In every other case
+    /// its end is the end of what is received here too.
+    pub fn was_crowded_out(&self, until: Instant) -> bool {
+        let mut door = lock(&self.door);
+        while door.as_ref().is_some_and(|d| !d.is_given_up) && Instant::now() < until {
+            let left = until.saturating_duration_since(Instant::now());
+            door = self.turns.wait_timeout(door, left).unwrap_or_else(PoisonError::into_inner).0;
         }
-        Ok(pid)
+        if door.as_ref().is_some_and(|d| d.is_given_up) {
+            *door = None;
+            return true;
+        }
+        if let Some(d) = &mut *door {
+            d.is_awaited = false;
+        }
+        false
     }
 
     /// The engine's side: greets the app that started this program.
@@ -308,23 +333,24 @@ impl Ports {
         let code = unsafe { mach_msg(room.as_mut_ptr(), RECEIVE | WHO, 0, ROOM as u32, self.all.0, 0, 0) };
         match code {
             0 => {}
-            // The kernel threw it away. Before the two have met it can only be a stranger's, at the door.
-            RECEIVE_TOO_LARGE if lock(&self.theirs).port.is_none() => return Ok(None),
-            RECEIVE_TOO_LARGE => return Err(End::Broken("a message too long")),
+            // The kernel threw it away. As long as there is a door it can only be a stranger's.
+            RECEIVE_TOO_LARGE => match &mut *lock(&self.door) {
+                Some(d) => {
+                    d.had_strangers = true;
+                    return Ok(None);
+                }
+                None => return Err(End::Broken("a message too long")),
+            },
             _ => return Err(End::Broken("the system does not receive it")),
         }
         let mut m = Received { room: &mut room, is_taken: false };
         let (at, what, who) = (m.word(12), m.word(20) as i32, m.who());
         if at == self.news.0 {
-            self.hear(what, &m);
-            return Ok(None);
+            return self.hear(what, &m).map(|()| None);
         }
-        let is_left = what == NO_SENDERS && who[PID] == 0;
         let mut door = lock(&self.door);
-        if let Some(d) = door.as_ref().filter(|d| d.port.0 == at) {
-            if is_left {
-                return Err(End::Closed);
-            }
+        if let Some(d) = door.as_mut().filter(|d| d.port.0 == at) {
+            d.had_strangers |= who != d.who;
             if what == GREETING && who == d.who {
                 let port = m.port()?;
                 let mut theirs = lock(&self.theirs);
@@ -332,11 +358,12 @@ impl Ports {
                 send(&mut theirs.room, size, 0, 0).map_err(|_| End::Closed)?;
                 theirs.port = Some(port);
                 *door = None;
+                self.turns.notify_all();
             }
             return Ok(None);
         }
         drop(door);
-        if is_left {
+        if what == NO_SENDERS && who[PID] == 0 {
             return Err(End::Closed);
         }
         let mut theirs = lock(&self.theirs);
@@ -356,14 +383,24 @@ impl Ports {
         }
     }
 
-    fn hear(&self, what: i32, m: &Received) {
+    fn hear(&self, what: i32, m: &Received) -> Result<(), End> {
         match what {
             SEND_POSSIBLE => lock(&self.theirs).is_asked = false,
-            // It came with one more hold on that name.
-            // SAFETY: that hold is ours.
-            DEAD_NAME => _ = unsafe { mach_port_deallocate(me(), m.word(HEADER + 8)) },
+            DEAD_NAME => {
+                // The kernel gave one more hold on that name along.
+                let name = Right(m.word(HEADER + 8));
+                let mut door = lock(&self.door);
+                if let Some(d) = door.as_mut().filter(|d| d.program.name() == name.name()) {
+                    if !d.had_strangers || !d.is_awaited {
+                        return Err(End::Closed);
+                    }
+                    d.is_given_up = true;
+                    self.turns.notify_all();
+                }
+            }
             _ => {}
         }
+        Ok(())
     }
 
     /// Wakes the thread that receives.
@@ -378,6 +415,7 @@ impl Ports {
     pub fn shut(&self) {
         lock(&self.theirs).port = None;
         *lock(&self.door) = None;
+        self.turns.notify_all();
         self.wake();
     }
 }
@@ -438,6 +476,10 @@ impl Received<'_> {
 
     /// Its one right, for a message that brings a port.
     fn port(&mut self) -> Result<Right, End> {
+        if self.word(RIGHTS) == Name::MAX {
+            // Whoever sent it is gone since.
+            return Err(End::Closed);
+        }
         let (_, mut rights) = self.take()?;
         rights.pop().filter(|_| rights.is_empty()).ok_or(End::Broken("a greeting without its port"))
     }
