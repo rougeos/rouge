@@ -107,7 +107,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.parts || ((github.event_name == 'push' || inputs.fail == true || inputs.fail == 'true') && '["F","FN","MS","R","I","IC","IG","IS","P","B","E","ST","G","GF","GP","GN"]' || '["MS","R","I","IC","IG","IS","P","B","E","ST","G","GF","GP","GN"]')) }}
+        part: ${{ fromJSON(inputs.parts || ((github.event_name == 'push' || inputs.fail == true || inputs.fail == 'true') && '["F","FN","MS","R","I","IC","IG","IS","P","B","E","ST","G","GF","GP","GN","K"]' || '["MS","R","I","IC","IG","IS","P","B","E","ST","G","GF","GP","GN","K"]')) }}
     env:
       PART: ${{ matrix.part }}
     steps:
@@ -123,7 +123,7 @@ jobs:
         CLEANUP=skip MIN_FREE_GB=60 os/tools/ci-prepare
         sudo os/tools/disk-sampler start /tmp/disk
         os/tools/ci-apt-install qemu-system-x86 qemu-utils ovmf swtpm swtpm-tools btrfs-progs \
-          dosfstools fsverity sbsigntool skopeo zstd e2fsprogs python3-venv python3-cryptography python3-pefile
+          dosfstools fsverity sbsigntool skopeo zstd e2fsprogs python3-venv python3-cryptography python3-pefile efitools
         echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
         sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
         if [ -e /etc/apparmor.d/usr.bin.swtpm ]; then sudo apparmor_parser -R /etc/apparmor.d/usr.bin.swtpm || true; fi
@@ -228,6 +228,25 @@ jobs:
           python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/two \
             --append /usr/lib/bootc/install/00-rouge.toml $'\n# trial-test two\n' | tee out/variant-two.txt
           variants=(a two)
+        elif [ "$PART" = K ]; then
+          # A withdrawn signing key (task T1937): two, three and panic carry
+          # the notice that withdraws generation 1 (test keys), sealed with
+          # generation 2 below; old is a later release of generation 1.
+          k="$RUNNER_TEMP/keys"
+          os/tools/revoke-signer "$k/db.crt" "$k/KEK.key" "$k/KEK.crt" /var/tmp/notice.auth
+          notice=(--add /usr/lib/rouge/update/dbx/20000101-generation-1.auth 644 /var/tmp/notice.auth)
+          line=/usr/lib/bootc/install/00-rouge.toml
+          python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/two "${notice[@]}" \
+            --append $line $'\n# keys-test two\n' | tee out/variant-two.txt
+          python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/three "${notice[@]}" \
+            --append $line $'\n# keys-test three\n' | tee out/variant-three.txt
+          python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/old \
+            --append $line $'\n# keys-test old\n' | tee out/variant-old.txt
+          printf '#!/bin/sh\necho "update test: this image panics on purpose" > /dev/kmsg\necho 1 > /proc/sys/kernel/sysrq\necho c > /proc/sysrq-trigger\nwhile :; do sleep 60; done\n' > /var/tmp/panic
+          printf 'kargs = ["init=/usr/libexec/rouge-test-panic"]\n' > /var/tmp/panic.toml
+          python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/panic "${notice[@]}" \
+            --add /usr/libexec/rouge-test-panic 755 /var/tmp/panic --add /usr/lib/bootc/kargs.d/99-rouge-test-panic.toml 644 /var/tmp/panic.toml
+          variants=(a two three old panic)
         elif [ "$PART" = GN ]; then
           # stall never gets good: a unit that never ends holds
           # multi-user.target back. Its image gives the shipped deadline 60 s,
@@ -291,6 +310,13 @@ jobs:
           seal localhost/rouge-test:unsigned-panic localhost/rouge-test:panic "$k" panic
         elif [ "$PART" = GF ]; then
           seal localhost/rouge-test:unsigned-two localhost/rouge-test:two "$k" two
+        elif [ "$PART" = K ]; then
+          # Generation 2 (D440): the same keys, db2 as the signing key.
+          cp -a "$k" "$k-2"
+          cp "$k/db2.key" "$k-2/db.key"
+          cp "$k/db2.crt" "$k-2/db.crt"
+          seal localhost/rouge-test:unsigned-old localhost/rouge-test:old "$k" old
+          for t in two three panic; do seal localhost/rouge-test:unsigned-$t localhost/rouge-test:$t "$k-2" $t; done
         elif [ "$PART" = GN ]; then
           seal localhost/rouge-test:unsigned-stall localhost/rouge-test:stall "$k" stall
         elif [ "$PART" = I ] || [ "$PART" = B ] || [ "$PART" = ST ]; then
@@ -337,7 +363,7 @@ jobs:
         # skopeo compresses the layers with gzip on the way into the layout
         # (the published images are zstd: kernel-zstd below).
         sudo mkdir -p /var/tmp/registry
-        for t in a ours kernel hang noroot two panic stall pa pb pc; do
+        for t in a ours kernel hang noroot two panic stall pa pb pc three old; do
           sudo podman image exists localhost/rouge-test:$t || continue
           sudo skopeo copy -q containers-storage:localhost/rouge-test:$t oci:/var/tmp/registry:$t
         done
@@ -454,6 +480,8 @@ jobs:
         elif [ "$PART" = ST ]; then
           # A version that may not be skipped (task T1489).
           args=(--between between,newest,later)
+        elif [ "$PART" = K ]; then
+          args=(--signers)
         elif [ "$PART" = I ]; then
           # rouge-install (task T214): A run as the installer.
           args=(--install)
@@ -492,7 +520,7 @@ jobs:
         exit "$rc"
     - name: Delete the keys
       if: always()
-      run: sudo rm -rf "$RUNNER_TEMP/keys" "$RUNNER_TEMP/keys-k" && echo "keys deleted"
+      run: sudo rm -rf "$RUNNER_TEMP/keys" "$RUNNER_TEMP/keys-k" "$RUNNER_TEMP/keys-2" && echo "keys deleted"
     - name: Report
       if: always()
       run: |
@@ -538,14 +566,14 @@ jobs:
           p=$(sed -n 's/^part=//p' parts/part.txt)
           [ -n "$p" ] && mkdir -p "out/parts/$p" && cp -r parts/. "out/parts/$p/"
         fi
-        want="S-ABCA S-ABCA-same-manifest S-ABA R1 R2 R3 R4 I1 I2 I3 I4 I5 I6 I7 I8 I9 I15 P-b P-c P-a P-d B1 B2 B3 B4 B5 B6 B7 ST1 ST2 ST3 E-bundle C-cuts G1 G2 G3 G4 G5 G6 G7 TS1 TS2 TS3 TS4"
+        want="S-ABCA S-ABCA-same-manifest S-ABA R1 R2 R3 R4 I1 I2 I3 I4 I5 I6 I7 I8 I9 I15 P-b P-c P-a P-d B1 B2 B3 B4 B5 B6 B7 ST1 ST2 ST3 E-bundle C-cuts G1 G2 G3 G4 G5 G6 G7 TS1 TS2 TS3 TS4 K1 K2 K3 K4 K5"
         [ "$MEASURE" = true ] && want="M-ours M-kernel $want"
         [ "$FAIL" = true ] && want="F-hang F-noroot $want"
         # Parts named by hand: only their tests are wanted.
         if [ -n "$PARTS" ]; then
           picked=
           for t in $want; do
-            case "$t" in F-hang) p=F;; F-noroot) p=FN;; M-*|S-*) p=MS;; R*) p=R;; ST*) p=ST;; I[4-8]) p=IC;; I9) p=IS;; I15) p=IG;; I*) p=I;; P-*) p=P;; B*) p=B;; C-*|E-*) p=E;; G3) p=GN;; G2) p=GP;; G1|TS*) p=G;; G4|G5|G6|G7) p=GF;; *) p=;; esac
+            case "$t" in F-hang) p=F;; F-noroot) p=FN;; M-*|S-*) p=MS;; R*) p=R;; ST*) p=ST;; I[4-8]) p=IC;; I9) p=IS;; I15) p=IG;; I*) p=I;; P-*) p=P;; B*) p=B;; C-*|E-*) p=E;; G3) p=GN;; G2) p=GP;; G1|TS*) p=G;; G4|G5|G6|G7) p=GF;; K*) p=K;; *) p=;; esac
             echo "$PARTS" | jq -e --arg p "$p" 'index($p) != null' >/dev/null && picked="$picked $t"
           done
           want=$picked
