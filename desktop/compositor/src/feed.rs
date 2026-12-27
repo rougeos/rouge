@@ -239,7 +239,7 @@ const EVENTS_MAX: usize = 32;
 /// The longest line a piece may say (T868): an app's id and the words.
 const HEARD_MAX: usize = 512;
 /// What is read of a piece in one turn of the loop.
-const CHUNK: usize = 4096;
+pub const CHUNK: usize = 4096;
 /// The turns' worth that is read of a piece that ends: more than its socket
 /// holds.
 const CHUNKS_LEFT: usize = 128;

@@ -109,7 +109,7 @@ use smithay::{
     desktop::{PopupKind, PopupManager, Window, layer_map_for_output},
     input::pointer::CursorImageStatus,
     output::{Mode, Output, Scale},
-    reexports::wayland_server::protocol::wl_surface::WlSurface,
+    reexports::wayland_server::{Resource, protocol::wl_surface::WlSurface},
     utils::{Logical, Point, Rectangle, Size},
     wayland::{
         compositor::{SurfaceData, get_parent, send_surface_state, with_states},

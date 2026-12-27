@@ -515,7 +515,7 @@ shares no build with the renderer.
 - **The lock** (T1360; `src/lock.rs`, `docs/proposals/lock-and-sign-in.md`). Whether the screen is locked is a
   state of the compositor and of nobody else: open, locking (1.2 s), locked, opening (1 s).
   - **It holds from the order on**, not from the end of the move. No client gets a key, the pointer or a
-    gesture. Each one's keyboard and pointer are taken, its menu is closed, its drag is cancelled, the move or
+    gesture (but the program that draws the locked screen, below, the pointer). Each one's keyboard and pointer are taken, its menu is closed, its drag is cancelled, the move or
     resize of a window ends, and no activation token from before opens anything.
   - **A key or a button that is down** as it locks, or is pressed under the lock, is nobody's from then on, also
     when it is let go after it. Of a modifier the window is told that it is up.
@@ -553,9 +553,18 @@ shares no build with the renderer.
   - **The menu's order needs a press on that piece**: the person's last one has to have gone there, and it gives one
     order. So a piece that orders again and again does not lock the screen each time it has opened. A press that no
     device made (a screen reader's action) does not count yet: such a person has the key.
-  - **Not yet**: waits after wrong passwords (step 4 of the page), the lock program (step 5) and
-    the moves of the approved look (step 9). Nothing writes the permission yet either (T1306). So until then the
+  - **Not yet**: waits after wrong passwords (step 4 of the page), a lock program in the image (step 5: `kit/apps/lock`)
+    and the moves of the approved look (step 9). Nothing writes the permission yet either (T1306). So until then the
     test session starts with `--start open`: an order or a sleep locks it, and the control socket opens it too.
+  - **The program that draws the locked screen** (T2218; `src/lock_program.rs`, whose top has its line and its rules;
+    `docs/proposals/lock-line.md`) is the piece whose file says `lock = yes`, one alone. Its surfaces are over the
+    cover, and the lock needs nothing of it: where it is missing, dead, late (1 s) or put aside (Escape three times), the
+    cover is seen from the next frame on, and the password is typed on.
+    - It is told the lock's state and how many characters are typed, 13 at most, and never which. It has no keyboard and
+      no word that opens the screen. Return and a menu's keys it gets only after a press on it, once for each.
+    - What it may not say ends it, as a window of its does, and 5 s without an answer. It is started again as any piece.
+    - Before a sleep its picture without the time has to be on the screen, or the cover, which it is after 0.3 s.
+    - It is offered fewer globals than any other piece (`OF_LOCK` in `src/globals.rs`).
   - **Several people signed in at once** (T1939, D252): designed, nothing of it built.
     [docs/proposals/several-people.md](docs/proposals/several-people.md) has the change from one to another, what a
     desktop behind may do and costs, and the pieces in order.
@@ -571,7 +580,8 @@ shares no build with the renderer.
   - **Where it is**: in one block of memory, made at the start, which is never moved, is locked in memory, is in no
     core dump and is empty in a child process. It is sent from there, in one piece, and is zeroed at once. So it is at
     Escape, at a sleep, with another session in front, as the lock opens, at the end, and in a panic of the thread that types. It
-    is in no log, on no feed and in no answer of the control socket, nor is its length.
+    is in no log, on no feed and in no answer of the control socket, nor is its length: that is told to the program that
+    draws the locked screen alone, 13 at most.
   - **The compositor's memory is shut on a screen** (`shut_memory` in `src/main.rs`: `PR_SET_DUMPABLE` 0): no other
     process of the person may read it or attach to it, as the libraries that a key passes through zero nothing.
     **It leaves no core dump there either**, and a debugger, a profiler and a count of its memory (`smaps`) need
@@ -2953,6 +2963,9 @@ And the lock (task T1360), in four steps, each started as on a screen, with a pe
   order on, while the cover comes and under it. What was held, a menu, a drag and a window's move end. A key pressed
   before the lock or during it is in no keyboard enter after it. A window and a layer surface that come under the
   lock wait. A token from before it opens nothing, nor does a press on the bar. An order while an app opens.
+- `lock_line`, on both renderers for the first part: the check itself is the program that draws the locked screen. What
+  it is told and offered, the first locked frame, a password, the presses, a menu; then it dies, stands still, is put
+  aside, says what it may not, has a second screen, and a sleep with it and without its answer.
 - `lock_cover`, on both renderers: over a red window that draws all the time, then over one that has stopped
   answering, the cover is whole within its time, and from then on no pixel is anything but the cover's. No frame
   is drawn under it, and no material is blurred. The pointer goes with the order. The desktop is the same after

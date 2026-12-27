@@ -572,7 +572,11 @@ impl Comp {
         let Some((output, l)) = self.lock_program.surfaces().find(|(_, l)| l.wl_surface() == root).map(|(o, l)| (o.clone(), l.clone())) else { return false };
         output.enter(surface);
         if self.lock_program.shown(&output, self.lock.stage()).is_none() {
-            with_states(surface, |s| s.cached_state.get::<PresentationFeedbackCachedState>().current().callbacks.drain(..).for_each(|f| f.discarded()));
+            // (It is not seen: nothing takes these at a frame.)
+            with_states(surface, |states| {
+                let mut feedback = states.cached_state.get::<PresentationFeedbackCachedState>();
+                feedback.current().callbacks.drain(..).for_each(|f| f.discarded());
+            });
         }
         if surface == root && !hides {
             let answers = self.take_size_asked(l.layer_surface()) || !is_configured(surface);
@@ -733,6 +737,21 @@ mod tests {
         slow.escapes = [Instant::now().checked_sub(ESCAPES), Some(Instant::now())];
         press(&mut slow, keysyms::KEY_Escape);
         assert!(!slow.is_aside);
+    }
+
+    #[test]
+    fn one_that_takes_nothing_is_ended() {
+        let (mut p, _theirs) = program();
+        let line = json!({"key": "down"});
+        p.send(&line);
+        assert_eq!(p.fault, None);
+        for _ in 0..1_000_000 {
+            if p.fault.is_some() {
+                return;
+            }
+            p.send(&line);
+        }
+        panic!("its socket is never full");
     }
 
     #[test]
