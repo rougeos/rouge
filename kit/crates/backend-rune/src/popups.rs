@@ -990,6 +990,9 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
             if let Some(sh) = s.shown.remove(&id) {
                 #[cfg(target_os = "linux")]
                 if !at_once && sh.lingers > 0.0 && crate::popup_exit::finish(host, sh.popup) {
+                    // The compositor ends its grab; so does the renderer, which else goes on
+                    // giving this popup the keys that are the window's again.
+                    host.release_grab(sh.popup);
                     s.finishing.push((id, sh.popup, Instant::now() + Duration::from_secs_f32(sh.lingers)));
                     is_finishing = true;
                     trace_finished(id, "finishing");

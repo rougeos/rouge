@@ -1,7 +1,7 @@
-// A menu whose choice is said on standard error, and a button beside it (test/menu_blink.py,
+// A menu whose choice is said on standard error, a button and a field beside it (test/menu_blink.py,
 // T1592): what the chosen row's blink may not change is when the choice and what is done next
 // arrive.
-import { type FC } from "react";
+import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Menu, Row, type MenuEntry } from "../../src/index.ts";
@@ -27,15 +27,27 @@ const Page = tiwi(Row)`
   p-3
 `;
 
+const Field = tiwi.input`
+  w-24
+`;
+
 //
 // Component.
 //
 
-const App: FC = () => (
-  <Page>
-    <Menu label="Menu" entries={ENTRIES} testID="edge" trigger={<Button>Menu</Button>} onAction={v => console.error(`menu-blink: chose ${v}`)} />
-    <Button testID="behind" onPress={() => console.error("menu-blink: pressed")}>Behind</Button>
-  </Page>
-);
+const App: FC = () => {
+  const [text, setText] = useState("");
+  const onChangeText = (next: string) => {
+    setText(next);
+    console.error(`menu-blink: typed ${next}`);
+  };
+  return (
+    <Page>
+      <Menu label="Menu" entries={ENTRIES} testID="edge" trigger={<Button>Menu</Button>} onAction={v => console.error(`menu-blink: chose ${v}`)} />
+      <Button testID="behind" onPress={() => console.error("menu-blink: pressed")}>Behind</Button>
+      <Field aria-label="Field" testID="field" value={text} onChangeText={onChangeText} />
+    </Page>
+  );
+};
 
 render(<App />);

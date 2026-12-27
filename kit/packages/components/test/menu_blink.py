@@ -5,9 +5,14 @@ in its window (`menu-blink.window`) and in a surface of its own (`.surface`):
 - `.gone`: the menu is in no tree right after the choice;
 - `.picture` (window): the chosen row's lit copy is unseen, then seen, while the menu's picture stays;
 - `.stays` (surface): the popup is destroyed about 100 ms after it is told it is finished;
-- `.key` (window): Space right after Return is held, then goes to the trigger, which opens the menu
-  again. In a surface of its own such a key is lost, with the blink or without it, so there the menu
-  is opened again a moment later;
+- `.key`: Space right after Return goes to the trigger, which opens the menu again;
+- `.reopened` (surface): that menu, opened while the last one still blinks, has the keyboard and
+  keeps it past the other's end;
+- `.typed`: Tab and Space right after Return press the button beside, in that order;
+- `.letter`: two Tabs and a letter after it reach the field;
+
+  In a surface of its own these keys are sent once the window has the keyboard back. One sent in
+  the same instant as Return is already on its way to the menu's surface, and is lost (T2001);
 - `.press`: a press beside it right after Return arrives after the choice, once;
 - `.click`: the same after a choice by the pointer;
 - `.again` (surface): the menu opened again at once ends the blink, and the picture goes then.
@@ -27,7 +32,7 @@ import overlay_surfaces as o  # noqa: E402
 from compositor import COMPOSITOR, wait_for  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "menu_blink.mjs")
-ENTER, DOWN, TAB, SPACE = 28, 108, 15, 57
+ENTER, DOWN, TAB, SPACE, KEY_A = 28, 108, 15, 57, 30
 BLINK = "edge-menu-two-blink"
 
 
@@ -89,24 +94,55 @@ def place(work, surfaces):
             check("menu-blink.window.picture", held, f"(ms, lit copy, menu): {[(round(t - row[0][0]), round(v, 2), round(menu.get(t, -1), 2)) for t, v in row][:14]}")
         closed()
 
-        # Opened by the keyboard, so that the trigger has the focus the menu gives back. It opens on
-        # its first row. (Space presses a button; Return is the default button's.)
-        if "focused" not in (find(a.tree(), "edge").get("states") or []):
-            o.key(ctl, TAB)
+        has_back = lambda: len(o.lines(a, "kit: overlay-window-focus focused=true"))
+
+        def choose_by_keyboard():
+            """Opened by the keyboard, so that the trigger has the focus the menu gives back, and its
+            second row chosen. (Space presses a button; Return is the default button's.) Returns with
+            the window holding the keyboard again, and what was said before the choice."""
+            for _ in range(4):
+                if "focused" in (find(a.tree(), "edge").get("states") or []):
+                    break
+                o.key(ctl, TAB)
+                time.sleep(0.2)
+            o.key(ctl, SPACE)
+            if not wait_for(opened, 5):
+                raise RuntimeError("the menu did not open from the keyboard")
+            time.sleep(0.4)
+            o.key(ctl, DOWN)
+            time.sleep(0.3)
+            n, back = len(said()), has_back() if surfaces else 0
+            o.key(ctl, ENTER)
+            if surfaces and not wait_for(lambda: has_back() > back, 2, 0.002):
+                raise RuntimeError("the window did not get the keyboard back")
+            return n
+
+        n = choose_by_keyboard()
         o.key(ctl, SPACE)
-        if not wait_for(opened, 5):
-            raise RuntimeError("the menu did not open from the keyboard")
-        time.sleep(0.4)
-        o.key(ctl, DOWN)
-        time.sleep(0.3)
-        n = len(said())
-        o.key(ctl, ENTER)
+        again = bool(wait_for(opened, 3))
+        got = did(n)
+        check(f"menu-blink.{path}.key", got == ["chose two"] and again, f"said {got}, open again {again}")
         if surfaces:
-            time.sleep(0.5)
+            o.key(ctl, DOWN)
+            time.sleep(0.3)
+            o.key(ctl, ENTER)
+            got = did(n)
+            check("menu-blink.surface.reopened", got == ["chose two", "chose two"], f"said {got}")
+        closed()
+
+        n = choose_by_keyboard()
+        o.key(ctl, TAB)
         o.key(ctl, SPACE)
         got = did(n)
-        again = bool(wait_for(opened, 3))
-        check(f"menu-blink.{path}.key", got == ["chose two"] and again, f"said {got}, open again {again}")
+        check(f"menu-blink.{path}.typed", got == ["chose two", "pressed"], f"said {got}")
+        closed()
+
+        n = choose_by_keyboard()
+        o.key(ctl, TAB)
+        o.key(ctl, TAB)
+        o.key(ctl, KEY_A)
+        got = did(n)
+        check(f"menu-blink.{path}.letter", got == ["chose two", "typed a"], f"said {got}")
         closed()
 
         open_menu()
