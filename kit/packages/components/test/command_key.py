@@ -11,7 +11,7 @@ our compositor, which alone says that the logo key was pressed. The same app twi
 - on our desktop, in a piece of the shell (test/app/controlChords.tsx), whose keyboard path a popup
   shares and a window does not: Control-A goes to the line's start and Control-J, a chord of the
   app's own, reaches it. (A popup of its own is not opened: the renderer ends the program when one
-  with a text field is, T1796's report.)
+  with a text field is: T2043.)
 
 Linux, in the shard's session:
 
