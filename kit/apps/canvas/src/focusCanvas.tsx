@@ -4,7 +4,7 @@
 // task, its entries and the board's folder come from the preview script (dev/preview-mac) through
 // KIT_CANVAS_FOCUS.
 import { useCallback, useEffect, useMemo, useState, type FC } from "react";
-import { addKeyListener, request } from "@rouge-kit/react";
+import { addKeyListener, quit, request, Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Column, Row } from "@rouge-kit/components";
 import { localOffset } from "../../tasks/src/format.ts";
@@ -18,6 +18,14 @@ import { loadSettings, saveSettings, type Settings } from "./state.ts";
 import { ThreadPanel } from "./threadPanel.tsx";
 import { useEntries } from "./use-entries.ts";
 import { useStage } from "./use-stage.ts";
+
+//
+// Constants.
+//
+
+/** The smallest the window may be made: below it the thread, which keeps its width, leaves the
+ *  toolbar too little, and the appearance switch covers the menu of pages (T1616). */
+const MIN_SIZE = { width: 720, height: 400 };
 
 //
 // Types.
@@ -134,24 +142,26 @@ export const FocusCanvas: FC<FocusCanvasProps> = props => {
   useControl({ loaded, version, settings: shown, current, frameSize: stage.size, set, zoomTo: stage.onScale });
   const offset = localOffset(now);
   return (
-    <Shell>
-      <Main>
-        <FocusToolbar items={items} current={current} isDark={settings.dark} scale={settings.scale}
-          onSelect={(id) => set({ selected: id, selectedAmong: among })} onDark={(isDark) => set({ dark: isDark })} onScale={stage.onScale} />
-        <Line role="none" />
-        {current ? (
-          <Stage item={current} settings={shown} version={version} view={stage} />
-        ) : (
-          <Empty role="none">
-            {loaded.errors.length ? <ErrorView error={loaded.errors[0]!} title={`${loaded.errors[0]!.rel} failed to load`} /> : null}
-            <EmptyText testID="focus-missing">
-              {version === 0 ? "Loading entries…" : `No entry named ${missing.map((m) => `“${m}”`).join(" or ")} on this branch.`}
-            </EmptyText>
-          </Empty>
-        )}
-      </Main>
-      <SideLine role="none" />
-      <ThreadPanel folder={focus.folder} tid={focus.tid} now={now} offset={offset} testID="focus-thread" onReply={onReply} />
-    </Shell>
+    <Window minSize={MIN_SIZE} onClose={quit}>
+      <Shell>
+        <Main>
+          <FocusToolbar items={items} current={current} isDark={settings.dark} scale={settings.scale}
+            onSelect={(id) => set({ selected: id, selectedAmong: among })} onDark={(isDark) => set({ dark: isDark })} onScale={stage.onScale} />
+          <Line role="none" />
+          {current ? (
+            <Stage item={current} settings={shown} version={version} view={stage} />
+          ) : (
+            <Empty role="none">
+              {loaded.errors.length ? <ErrorView error={loaded.errors[0]!} title={`${loaded.errors[0]!.rel} failed to load`} /> : null}
+              <EmptyText testID="focus-missing">
+                {version === 0 ? "Loading entries…" : `No entry named ${missing.map((m) => `“${m}”`).join(" or ")} on this branch.`}
+              </EmptyText>
+            </Empty>
+          )}
+        </Main>
+        <SideLine role="none" />
+        <ThreadPanel folder={focus.folder} tid={focus.tid} now={now} offset={offset} testID="focus-thread" onReply={onReply} />
+      </Shell>
+    </Window>
   );
 };
