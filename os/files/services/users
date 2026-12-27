@@ -23,10 +23,6 @@
 # rouge-<variant>-<service> and its element is the variant's,
 # variants/<variant>/<service>.bst.
 #
-# A program of the base that is not ours may have a user here too: its element
-# is the one that gives the program's unit that user, and service-check names
-# the pair (OTHERS).
-#
 # name                   number  service (its element)
 rouge-example            850     services/example/example.bst
 rouge-apple-biometrics   851     variants/apple/biometrics.bst
@@ -36,7 +32,6 @@ rouge-leave              854     services/leave/leave.bst
 rouge-setup              855     services/setup/setup.bst
 rouge-answers            856     services/answers/answers.bst
 rouge-network            857     services/network/network.bst
-rouge-wifi               860     rouge/network.bst
 rouge-apps               person   services/apps/apps.bst
 rouge-permissions        person   services/permissions/permissions.bst
 rouge-portal             person   services/portal/portal.bst
@@ -44,6 +39,10 @@ rouge-power              person   services/power/power.bst
 rouge-now-playing        person   services/now-playing/now-playing.bst
 rouge-x11                person   services/x11/x11.bst
 rouge-secrets            person   services/secrets/secrets.bst
+
+# The users of programs that are not ours (OTHERS in service-check): the
+# element is the one of the base that gives the program's unit that user.
+rouge-wifi               860     rouge/network.bst
 
 # Names the base already uses (its own units, programs and folders): no
 # service may take one, or the start of one (rouge-machine would cover

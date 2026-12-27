@@ -238,7 +238,7 @@ GROUPS = {
         # names (records NW8 and NW9): one start.
         "NW8",
         # The Wi-Fi helper under its own user, through restarts, the switch and a
-        # sleep (T2201): one start.
+        # sleep (T2201): one start, 136 s in run 52182905194.
         "NW24",
     ],
     "network-quiet": [
