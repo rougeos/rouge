@@ -155,7 +155,7 @@ fn chosen(file: &Path) -> Option<Result<Chosen, ()>> {
 
 /// Watches `folder`, or while it is not there the nearest one above it that is, so
 /// that its making is told. `above`: those watched for that, until it is there.
-fn watch(inotify: &OwnedFd, folder: &Path, above: &mut Vec<libc::c_int>) -> io::Result<()> {
+pub(crate) fn watch(inotify: &OwnedFd, folder: &Path, above: &mut Vec<libc::c_int>) -> io::Result<()> {
     // (The folder's own going is told too, so that the one above is watched again.)
     const CHANGES: u32 = libc::IN_CREATE | libc::IN_MOVED_TO | libc::IN_CLOSE_WRITE | libc::IN_DELETE | libc::IN_DELETE_SELF | libc::IN_MOVE_SELF;
     let add = |dir: &Path| -> io::Result<libc::c_int> {

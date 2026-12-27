@@ -1,4 +1,4 @@
-//! The person's file: read whole, bounded, and read again when it changes. All of it is on one
+//! The person's files, `appearance.json` and `keyboard.json`: each read whole, bounded, and read again when it changes. All of it is on one
 //! thread of its own, so that a slow disk holds up no answer. This program never writes the file.
 use std::fs::File;
 use std::io::{self, Read};
@@ -13,10 +13,12 @@ use rustix::fs::{Mode, OFlags, inotify};
 use rustix::io::Errno;
 use tokio::sync::watch;
 
-use crate::appearance::Appearance;
+use crate::appearance::{Appearance, ShortcutKey};
 use crate::say;
 
 const FILE: &str = "appearance.json";
+const KEYS: &str = "keyboard.json";
+const FOLDER: &str = "the folder of the settings";
 /// Four keys are some hundred bytes.
 const MAX: u64 = 16 * 1024;
 /// The shortest time between two reads, however often the file is written.
@@ -24,45 +26,51 @@ const PAUSE: Duration = Duration::from_millis(100);
 /// How often to try again when nothing can be watched.
 const RETRY: Duration = Duration::from_secs(30);
 
-/// Sends what the file says, now and after each change, for ever.
+/// Sends what the files say, now and after each change, for ever.
 ///
-/// A file that is not there is the defaults. One that cannot be read or understood changes nothing:
-/// the defaults at the start, and afterwards what was last understood.
+/// A file that is not there is its defaults. One that cannot be read or understood changes nothing of
+/// its own: the defaults at the start, and afterwards what was last understood.
 pub fn follow(folder: &Path, values: &watch::Sender<Option<Appearance>>) {
-    let mut last = Appearance::default();
-    let (mut file_log, mut folder_log) = (Log::default(), Log::default());
+    let (mut look, mut keys) = (Appearance::default(), ShortcutKey::default());
+    let (mut look_log, mut keys_log, mut folder_log) = (Log::default(), Log::default(), Log::default());
     loop {
         // Watched first and read second: a change between the two is an event already waiting.
         let watched = Watch::new(folder);
         let started = Instant::now();
-        let mut trouble = String::new();
-        match read(&folder.join(FILE)) {
-            Ok(None) => last = Appearance::default(),
-            Ok(Some(text)) => match Appearance::parse(&text) {
-                Ok((appearance, wrong)) => {
-                    last = appearance;
-                    if !wrong.is_empty() {
-                        trouble = format!("the default is used for what is not understood: {}", wrong.join(", "));
-                    }
-                }
-                Err(reason) => trouble = format!("nothing is changed: {reason}"),
-            },
-            Err(reason) => trouble = format!("nothing is changed: {reason}"),
-        }
-        file_log.say(trouble);
-        values.send_if_modified(|value| value.replace(last) != Some(last));
+        look_log.say(FILE, take(folder, FILE, &mut look, Appearance::parse));
+        keys_log.say(KEYS, take(folder, KEYS, &mut keys, ShortcutKey::parse));
+        let now = Appearance { shortcut_key: keys, ..look };
+        values.send_if_modified(|value| value.replace(now) != Some(now));
 
         match watched.and_then(|watch| watch.wait()) {
             Ok(()) => {
-                folder_log.say(String::new());
+                folder_log.say(FOLDER, String::new());
                 sleep(PAUSE.saturating_sub(started.elapsed()));
             }
             Err(error) => {
-                folder_log.say(format!("its folder cannot be watched, so it is read every {} s: {error}", RETRY.as_secs()));
+                folder_log.say(FOLDER, format!("it cannot be watched, so it is read every {} s: {error}", RETRY.as_secs()));
                 sleep(RETRY);
             }
         }
     }
+}
+
+/// Puts what the file `name` says into `last`, and returns what is wrong with it, or nothing.
+fn take<T: Default>(folder: &Path, name: &str, last: &mut T, parse: fn(&[u8]) -> Result<(T, Vec<&'static str>), &'static str>) -> String {
+    match read(&folder.join(name)) {
+        Ok(None) => *last = T::default(),
+        Ok(Some(text)) => match parse(&text) {
+            Ok((value, wrong)) => {
+                *last = value;
+                if !wrong.is_empty() {
+                    return format!("the default is used for what is not understood: {}", wrong.join(", "));
+                }
+            }
+            Err(reason) => return format!("nothing is changed: {reason}"),
+        },
+        Err(reason) => return format!("nothing is changed: {reason}"),
+    }
+    String::new()
 }
 
 /// Says a trouble once, and not again until another one or none has come between.
@@ -70,9 +78,9 @@ pub fn follow(folder: &Path, values: &watch::Sender<Option<Appearance>>) {
 struct Log(String);
 
 impl Log {
-    fn say(&mut self, trouble: String) {
+    fn say(&mut self, about: &str, trouble: String) {
         if trouble != self.0 && !trouble.is_empty() {
-            say(format_args!("{FILE}: {trouble}"));
+            say(format_args!("{about}: {trouble}"));
         }
         self.0 = trouble;
     }
@@ -103,8 +111,8 @@ fn read(path: &Path) -> Result<Option<Vec<u8>>, String> {
 /// moved away or deleted to the one that takes its place.
 struct Watch {
     queue: OwnedFd,
-    /// The names that matter: the file in its folder, the folder in its parent.
-    names: [Vec<u8>; 2],
+    /// The names that matter: the files in their folder, the folder in its parent.
+    names: [Vec<u8>; 3],
 }
 
 impl Watch {
@@ -123,7 +131,7 @@ impl Watch {
             Ok(_) | Err(Errno::NOENT | Errno::NOTDIR) => {}
             Err(error) => return Err(error.into()),
         }
-        Ok(Self { queue, names: [FILE.into(), name.as_bytes().into()] })
+        Ok(Self { queue, names: [FILE.into(), KEYS.into(), name.as_bytes().into()] })
     }
 
     /// Returns at the first event that can change what the file says.

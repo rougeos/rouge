@@ -522,6 +522,33 @@ const settings: WritableSource<AppearanceSettings, AppearanceWrite> = {
  *  the settings portal. `noService` where there is no helper: in a sandbox, and on a Mac. */
 export const appearance = { settings } as const;
 
+/** The key the person has chosen for shortcuts (D257). Undefined is not set: the default, Command. */
+export interface KeyboardSettings {
+  readonly shortcutKey: "command" | "control" | undefined;
+}
+
+/** Undefined puts it back to the default. */
+export interface KeyboardWrite {
+  readonly shortcutKey: KeyboardSettings["shortcutKey"];
+}
+
+function readKeyboard(json: unknown): KeyboardSettings {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return { shortcutKey: o.shortcutKey === "command" || o.shortcutKey === "control" ? o.shortcutKey : undefined };
+}
+
+const keyboardSettings: WritableSource<KeyboardSettings, KeyboardWrite> = {
+  family: "keyboard",
+  name: "keyboard.settings",
+  read: readKeyboard,
+  write: (value) => ({ shortcutKey: value.shortcutKey ?? null }),
+  isAbsentWithoutHelper: true,
+};
+
+/** The keyboard family: which key is for shortcuts. `noService` where there is no helper: in a
+ *  sandbox, and on a Mac. */
+export const keyboard = { settings: keyboardSettings } as const;
+
 /** What is kept on the disk of one question. `unknown`: there is no list to read, so wait.
  *  `unanswered`: the list has no such question yet, so ask it. `answered` with no `value`: it was
  *  answered and the list does not say with what, so no change can be confirmed. */

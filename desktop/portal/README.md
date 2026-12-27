@@ -23,12 +23,17 @@ The bus name is `org.freedesktop.impl.portal.desktop.rouge` on the session bus, 
 | `org.gnome.desktop.interface` | `enable-animations` | the opposite of `reduced-motion`, for GTK 3 and GTK 4 before 4.20 |
 | | `font-name`, `document-font-name`, `monospace-font-name`, `text-scaling-factor`, `font-antialiasing`, `font-rendering`, `font-hinting`, `icon-theme`, `cursor-theme` | fixed: our font and size (D223) |
 | `org.gnome.desktop.wm.preferences` | `button-layout` | fixed: `close,minimize,maximize:`, our side and order (D223) |
+| `com.rougeos.desktop.keyboard` | `shortcut-key` | `command` or `control`: the key for shortcuts (D257). Ours; the front end passes it on to apps, in a sandbox too |
 
 **`font-rendering` "manual" and `font-hinting` "none" belong together, and stay** (T761). Left to its own choice, which is "slight", GTK 4 cuts the top row off the words in its buttons at some sizes, and `test/letters.py` fails. Other values were not tried. Firefox reads the second one too, and draws its letters with slightly softer top and bottom edges, as our own apps do. That was measured and accepted.
 
 The fixed values are not decoration. Once the portal answers a single value, GTK 4 takes all of its settings from the portal, and has values of its own for what is missing. With the four appearance keys alone, a GTK 4 window's text grew from 10 to 11 pt and its minimize and maximize buttons went (seen, GTK 4.22.5).
 
 ## Where the setting lives
+
+The key for shortcuts is in `keyboard.json`, beside the file below, `{"shortcutKey": "command"}` or
+`"control"`, written by `kit-system keyboard`. Not there or not said is `command`. It is read by the
+same rules as the appearance's file.
 
 `~/config/desktop/appearance.json`, in the folder [specs/04-state-model.md](../../specs/04-state-model.md) (9.3) gives the desktop's own settings. Settings and the desktop's program write it, through the framework's helper (`kit-system appearance`, [kit/system](../../kit/system/README.md)): a new file renamed over the old, under a lock on the folder. This program only reads it, and is its only reader but for that writer; our own apps and the shell ask the portal like any other app.
 
