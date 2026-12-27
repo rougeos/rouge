@@ -208,6 +208,7 @@ package, so it can also cover an app that comes from Flathub (D124).
 **Rules that keep it safe**, because agents write these files and a wrong line presses a wrong key:
 
 - Only shortcuts with Command or Control: never a bare letter, which would be typed into a document.
+- While a text field of the app has the keyboard, nothing is pressed for a shortcut with no modifier.
 - Nothing that deletes, sends, pays or quits.
 - Each file is checked against the running app before it is published, and checked again for a new version.
 - The row always shows its key, so the person sees what will be pressed.
@@ -221,7 +222,9 @@ package, so it can also cover an app that comes from Flathub (D124).
 | The accessibility tree | names, keys and states of what is on screen, and a way to press it | often off until a screen reader asks; menus may not exist until opened; it shows the whole window, which is far more than a launcher should read |
 
 **My pick, in this order:** our protocol for apps built on our framework; the menus an app puts on the bus;
-our file, with key presses, for chosen apps that publish nothing; otherwise nothing. The accessibility tree is
+our file, with key presses, as the last step, for chosen apps that publish nothing; otherwise nothing.
+Ours and theirs are both needed: other makers' apps will not do something for us, so for them the desktop reads
+what they already publish. The accessibility tree is
 left for agents and their own rules (T747).
 
 **I tried no app for this.** Before building, take five that people use, on a hosted runner: what each puts on the
