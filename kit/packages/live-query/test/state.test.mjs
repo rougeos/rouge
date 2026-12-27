@@ -219,6 +219,8 @@ const FIRST_START = `const { workerData: { bundle, gate }, parentPort } = requir
 
 test("two threads that open a new one at once both get it, one at least as new, and both write: fifty rounds", needsAddon, async () => {
   const gate = new Int32Array(new SharedArrayBuffer(4));
+  // The thread is given the environment as it is now: the app's id with it.
+  be();
   const worker = new Worker(FIRST_START, { eval: true, workerData: { bundle: pathToFileURL(bundle).href, gate }, env: process.env });
   const answer = () => new Promise((resolve) => worker.once("message", resolve));
   worker.on("error", (error) => assert.fail(error));
