@@ -296,6 +296,9 @@ cache_elements() {
   # T245), in no image. Only the repository: the elements it is made of
   # are copies of files kept elsewhere, needed again only to make it again.
   echo delivery/repo.bst
+  # Software's catalog reader (T2068), in no image: a small Rust build for
+  # its app's package.
+  echo delivery/app-store-catalog-reader.bst
   if nvidia; then printf '%s\n' nvidia/kernel-modules.bst nvidia/userspace.bst nvidia/settings.bst nvidia/stack.bst; fi
   # The product image's stack, which the TEST image's holds: base.yml's
   # image job builds it, and the job that composes the product images after

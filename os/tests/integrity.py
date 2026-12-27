@@ -9307,7 +9307,8 @@ def t_delivery():
                 "exported desktop entry's command, run as a service of the user's manager, opens one window of the app on "
                 "the compositor. From inside the app, the framework's picture helper is at the path the framework starts it "
                 "from, and started as it does (flatpak-spawn, a sandbox for the one file, no network) gives the pixels of a "
-                "JPEG and a PNG; started without that sandbox it refuses (T1017). Its command started "
+                "JPEG and a PNG; started without that sandbox it refuses (T1017). The app's own appHelper() names the compiled program its package "
+                "holds, which reads the source's catalogue and lists the TEST app, and refuses it cut short (T2068). Its command started "
                 "again while it is open ends with 0, and there is still one window of it (T661). The image's Flatpak fetches the "
                 "source's catalogue and finds in it the TEST app's name, summary, description, release and both icons (T669)"),
         "DL2": ("Updates follow the image's keys: a new key is taken, a withdrawn one refused, an older build can be published again",
