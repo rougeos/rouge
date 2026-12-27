@@ -234,7 +234,8 @@ test("an administrator's calls: the own password, and a new account's, apart fro
   await accountsService.remove({ password, id, revision: 3, isSignedIn: true });
   await accountsService.setAdministrator({ password, id, revision: 3, isAdministrator: true });
   await accountsService.add({ password, signInName: "cat", displayName: "Cat", firstPassword: newPassword, isAdministrator: false });
-  const own = { id: 2, key: wirePassword(password).key }, first = { id: 3, key: wirePassword(newPassword).key };
+  const own = [{ id: 2, key: wirePassword(password).key }];
+  const first = [{ id: 3, key: wirePassword(newPassword).key }, { id: 4, key: wirePassword(again).key }];
   assert.deepEqual(calls, [
     ["com.rougeos.Accounts.Remove", { account: id, revision: 3, signed_in: true }, { password: own }],
     ["com.rougeos.Accounts.SetAdministrator", { account: id, revision: 3, administrator: true }, { password: own }],

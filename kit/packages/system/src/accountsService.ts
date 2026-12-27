@@ -21,11 +21,16 @@ import { countOf, fieldsOf, textOf } from "./serviceRead.ts";
 /** Why nothing was done. `notAllowed`: not to this program, or not to this person (any more). `changed`: the
  *  account has changed since `revision`, or is gone: read again. `wrong`, `early`: the password is wrong, or
  *  the next try comes too early (`seconds`). `lastAdministrator`: the computer would have none. `signedIn`:
- *  they are signed in. `value`: `field` cannot be set to that. `taken`: the sign-in name is in use. `space`,
- *  `memory`: the computer has not enough. `busy`: it is somebody else's turn, or the service has too many
- *  callers just now. `repair`: the account needs a repair first. `failed`: an error, with nothing left of the
+ *  they are signed in. `value`: `field` cannot be set to that. Of a password: it is empty, over 1024 bytes
+ *  or not UTF-8; of a new one also over 256 bytes, or of a recovery key's form. `taken`: the sign-in name is
+ *  in use. `space`: there is no room for a new account. `memory`: not enough now to take the call, or to
+ *  check a password; it can end any call, `change` too. `busy`: it is somebody else's turn, or the service
+ *  has too many callers just now. `repair`: the account needs a repair first. `failed`: an error, with nothing left of the
  *  change. `notYet`: this service cannot do it yet; the account's `may` does not have it, and a page that goes
  *  by that does not offer it.
+ *
+ *  Wrong passwords given here are counted by themselves: after three, the next try waits 1 minute, then 5,
+ *  15 and on. `seconds` says how long, with `wrong` and with `early`.
  *
  *  These come from here: `noPassword`, a field is empty; `notSame`, a new password and its repetition are not
  *  the same, or there is no repetition; `noService`, there is no such service; `notSent`, it could not be
@@ -77,7 +82,9 @@ export interface AccountsService {
     change: { readonly revision: number; readonly password: Password; readonly newPassword: Password },
     options?: CallOptions,
   ) => Promise<AccountChange>;
-  /** Removes one's own account. It is done once everything was checked, just before the session ends. */
+  /** Removes one's own account. **`done` says that the removal has begun, not that it is over:** then the
+   *  sign-in screen comes and the session ends. Show "Removing your account…", and leave the window open until
+   *  it does. `lastAdministrator`: the computer would have none. */
   readonly removeOwn: (
     account: { readonly revision: number; readonly password: Password },
     options?: CallOptions,
