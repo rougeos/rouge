@@ -2,7 +2,7 @@
 // framework's core's (crates/core/src/fs/trash.rs), run by the native module on Node's thread pool.
 import { getSystemErrorName, types } from "node:util";
 import { loadHost } from "@rouge-kit/react/platform";
-import { directoryDescriptor, itemBytes, nameBytes, type EntryName, type ItemOptions, type OpenDirectory } from "./entry.ts";
+import { directoryDescriptor, meantItem, nameBytes, type EntryName, type ItemOptions, type OpenDirectory } from "./entry.ts";
 import type { Entry } from "./moveWithoutReplacing.ts";
 
 /** What the Trash records of an item. */
@@ -57,7 +57,7 @@ export async function moveToTrash(
   const trashDirectory = directoryDescriptor(trash, "moveToTrash");
   const path = placeBytes(record.path);
   const deletedAt = localTime(record.deletedAt);
-  const item = itemBytes(options, "moveToTrash");
+  const item = meantItem(options, "moveToTrash");
   const name = nameBytes(from.name, "moveToTrash");
   if (!name) {
     return { kind: "invalidName" };
@@ -66,7 +66,7 @@ export async function moveToTrash(
   if (!host.moveToTrash) {
     throw new Error("moveToTrash: the native module is older than @rouge-kit/fs; build it again");
   }
-  const answer = await host.moveToTrash(directory, name, item, trashDirectory, path, deletedAt);
+  const answer = await host.moveToTrash(directory, name, item.identity, trashDirectory, path, deletedAt, item.hold, item.index);
   switch (answer.kind) {
     case "trashed":
       return { kind: answer.kind, name: answer.trashName };

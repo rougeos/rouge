@@ -1608,10 +1608,16 @@ static STAND_IN: Mutex<Option<std::path::PathBuf>> = Mutex::new(None);
 /// SIGTERM).
 static ALL_OUT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-/// While it lives, the sign-in that is bringing a folder down to its set-aside
-/// size is told to stop: everyone is being signed out, and that resize has no
-/// budget to end it.
+/// While it lives, a sign-in's resize of its folder is told to stop, the grow
+/// as much as the shrink to the set-aside size: everyone is being signed out,
+/// so the person would be put out again at once, and the resize has no budget
+/// to end it. The sign-in is answered `Busy`.
 pub struct SigningAllOut;
+
+/// Whether everyone is being signed out.
+pub fn signing_all_out() -> bool {
+    ALL_OUT.load(std::sync::atomic::Ordering::SeqCst) > 0
+}
 
 impl SigningAllOut {
     pub fn begin() -> SigningAllOut {
@@ -2998,7 +3004,7 @@ pub fn after_mount(user: &str, plan: &Plan, image: &File, path: &str) -> Res<u64
 /// refusal for room is `NoDiskSpace`: a person told that deletes files, which
 /// does nothing for a disk that fails or a resize that was killed.
 fn resize_at_sign_in(user: &str, dir: &File, to: u64, budget: Duration, what: &str) -> Res<()> {
-    let all_out = || (ALL_OUT.load(std::sync::atomic::Ordering::SeqCst) > 0).then_some(Stop::Closing);
+    let all_out = || signing_all_out().then_some(Stop::Closing);
     match resize_for(user, dir, to, budget, None, &all_out) {
         Resized::Done => Ok(()),
         Resized::NoRoom(e) => Err(format!("NoDiskSpace: the folder of {user} could not be {what}: {e}")),

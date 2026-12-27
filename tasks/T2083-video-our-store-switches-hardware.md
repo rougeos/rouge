@@ -5,7 +5,7 @@ status: in-progress
 owner: t2071-video
 area: os
 created: 2026-12-27
-updated: 2026-12-27T14:14Z
+updated: 2026-12-27T15:26Z
 parent: T2071
 ---
 
@@ -36,3 +36,9 @@ Before it reaches people, it is tried properly on a real Nvidia card: jumping in
   - Before it reaches people, it is tried properly on a real Nvidia card: jumping in a film, small videos, a call, an hour of play. What does not hold goes back to the owner.
 - 2026-12-27T14:14Z assigned: t2071-video
 - 2026-12-27T14:14Z started
+- 2026-12-27T14:57Z Pack for the test PC is written in build/t2083/:
+  - pc.sh with seven parts, synthetic clips, seeding.md.
+  - A dry run without a card (Chromium in a container) walks the parts; run order follows in the report.
+- 2026-12-27T15:26Z Pack ready, waiting for its run on the test PC.
+  - Order: setup, switches, pictures, formats, many, call, film, mpv, clean.
+  - Without a card the parts run through; nothing about the card is known yet.

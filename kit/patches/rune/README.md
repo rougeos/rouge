@@ -7,8 +7,6 @@ We make no requests to Rune's maintainers for now (D67).
 
 This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and two for emoji, meant for one pin: their size by their text's (`emoji-by-text-size.patch`) and a sharper filter (`emoji-sharper-downscale.patch`), both against `918b033e`, their notes at the end.
 
-`proposed/command-switches.patch` (on the fork's `popup-release-grab` at f20061c2, T1796, D257): the Command key's switch goes both ways while a program runs (`set_command_is_logo(bool)`), and a runtime that was given no set of keys follows it. The pin that takes it needs the framework's one call (`backend-rune/src/lib.rs`) to pass `true`, in the same commit.
-
 ## Building with a proposed patch
 
 A proposed patch is checked before it is carried: kit is built against the fork at its pin with
@@ -19,7 +17,7 @@ the patch applied, on the remote build machine (`docs/remote.md`), with nothing 
 ```sh
 set -e
 R=$PWD/../build/rune-proposed
-PIN=pin-2026-12-27w   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
+PIN=pin-2026-12-27y   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
 [ -d $R/.git ] || git clone -q --depth 1 --branch $PIN https://github.com/rougeos/rune $R
 git -C $R fetch -q --depth 1 origin tag $PIN
 git -C $R checkout -q -f $PIN
@@ -405,6 +403,9 @@ Patches added after this base, with the checks their authors named (not reverted
 | A rule that names its sender takes that sender's signals (`signal-senders.patch`, `065b1f0b`, in the pin from `fe146d9d`) | unit tests `renderer_signals::*` and `bus::dialogs::sender_tests`, on a bus of their own | T1950 |
 | A surface's frame pushed as the window settles is drawn (`surface-late-frame.patch`, `1100cb8e`, in the pin from `fe146d9d`) | by hand, `surface-late-frame.check.rs`: the fault is a race that no part reaches | T1950 |
 | A font that arrives asks for one frame, not one a turn (`font-arrival-asks-once.patch`, `fe146d9d`, in the pin from `fe146d9d`) | unit test `renderer_faults::a_new_face_asks_for_a_frame_once` | T1950 |
+| A popup can give up its grab and stay shown (`popup-release-grab.patch`, `c31c8b74`, in the pin from `f20061c2`): `PopupHost::release_grab` | behaviour `shell-menus`, whose `reader.focus` failed now and then without it; a check of its own (`at-once`) comes with T1592's next patch | T1592 |
+| Control with a letter reaches a popup and a layer surface where the logo key is Command (`control-letter-on-surfaces.patch`, `f20061c2`, in the pin from `f20061c2`) | behaviour `command-key`, its two lines of the shell's piece | T1796 |
+| The Command key's switch goes both ways while a program runs (`command-switches.patch`, `904cb592`, in the pin from `904cb592`) | by hand on both processor types, until the framework follows the person's choice | T1796 |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`, in the pin from `f17fb003`): a press held still is told on time with nothing else moving | behaviour `long-press`, on both painters | T872 |
 | A press under a text area's last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`, in the pin from `f17fb003`) | behaviour `text-foot.*` | T901 |
@@ -525,6 +526,9 @@ This is the renderer's part of the running list of patches that their own projec
 | A rule that names its sender takes that sender's signals (`signal-senders.patch`, `065b1f0b`) | yes | what the rule says already |
 | A surface's frame pushed as the window settles is drawn (`surface-late-frame.patch`, `1100cb8e`) | reported there, with this repair | |
 | A font that arrives asks for one frame, not one a turn (`font-arrival-asks-once.patch`, `fe146d9d`) | reported there, with this repair | |
+| A popup can give up its grab and stay shown (`popup-release-grab.patch`, `c31c8b74`) | perhaps | nothing changes without the call; it is of use only with a compositor that ends a popup's grab and goes on showing it |
+| Control with a letter reaches a popup and a layer surface where the logo key is Command (`control-letter-on-surfaces.patch`, `f20061c2`) | yes | a window's host reads the key so already; nothing changes where Control is the primary key |
+| The Command key's switch goes both ways while a program runs (`command-switches.patch`, `904cb592`) | with `command-is-logo` | the switch has no other user today |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`) | yes | a search that takes for granted what does not hold; no change of interface |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`) | yes | a plain fault: a hold or a key sequence's timeout does not fire in a window at rest |
 | The caret stays in view when its viewport gets shorter (`caret-in-view-when-shorter.patch`, `da108480`) | yes | a case its own rule leaves out |
@@ -3212,7 +3216,7 @@ size.
 
 - **What**: two patches. `logo-never-types.patch`: off macOS a character pressed with the logo key is a
   chord, as one with Control is, and is never typed. `command-is-logo.patch`: a program that calls
-  `keys::set_command_is_logo` before its first window has the logo key as Command. `Mods::cmd` follows
+  `keys::set_command_is_logo` has the logo key as Command (both ways, at any time, since `command-switches`). `Mods::cmd` follows
   it, Control is a key of its own, `KeyPlatform::current` is `Mac`, and shortcuts are read and written
   as a Mac's. `keys::mac_keys` answers every place that asks about keys; what asks about the system
   goes on asking for the target.
@@ -3333,3 +3337,34 @@ size.
   itself is not tried; the test calls the runtime.
 - **Upstream**: reported there, with this repair.
 - **In the pin** since 2026-12-27: `fe146d9d` (tag `pin-2026-12-27w`).
+
+### A popup can give up its grab and stay shown (T1592)
+
+- **What**: `popup-release-grab.patch`. `PopupHost::release_grab` takes a popup, and those it is nested in, out
+  of the grab stack and routes the keyboard again; their surfaces stay. Wayland only.
+- **Why**: our compositor ends a finished menu's grab and goes on showing it (the chosen row's blink). The
+  renderer still gave the window's keys to it for that time, and refused the grab to a popup opened next.
+- **Tests**: `packages/components/test/menu_blink.py` and `shell_menus.py`.
+- **Upstream**: not reported.
+- **In the pin** since 2026-12-27: `f20061c2` (tag `pin-2026-12-27x`).
+
+### Control with a letter reaches a popup and a layer surface in Command mode too (T1796)
+
+- **What**: `control-letter-on-surfaces.patch`. Where the logo key is Command, a key with Control held is the
+  letter of its keysym on a popup and a layer surface too, as a window's host has it.
+- **Why**: xkb gives a control byte as such a key's text; it was dropped, and no key was delivered. The text
+  field's own Control chords, and an app's, did nothing in the shell's pieces.
+- **Tests**: `packages/components/test/command_key.py`, the two lines of the shell's piece.
+- **Upstream**: not reported.
+- **In the pin** since 2026-12-27: `f20061c2` (tag `pin-2026-12-27x`).
+
+### The Command key's switch goes both ways (T1796)
+
+- **What**: `command-switches.patch`. `set_command_is_logo(bool)`, at any time. A runtime that was given no
+  set of keys of its own reads the platform's each time it asks, so every window, popup and layer surface
+  follows. A `Mods` made before the call keeps its `cmd` until the next key event or change of the modifiers.
+- **Why**: the person chooses Command or Control for the whole desktop (D257), also while apps run.
+- **Unchanged**: macOS, and every program that does not make the call.
+- **Tests**: none in the renderer. A trial on both processor types (windows, popups, layer surfaces, held keys).
+- **Upstream**: with `command-is-logo`, which has no other user today.
+- **In the pin** since 2026-12-27: `904cb592` (tag `pin-2026-12-27y`).

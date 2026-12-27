@@ -25,10 +25,14 @@ use rustix::io::Errno;
 /// 13 points are 17.3 px, which three quarters make our 13 px. A window's own size goes to all that is in
 /// it, and what an app sets for a part of it is in parts of that.
 const RAISED: &str = "window, popover, tooltip { font-size: 13pt; }\n";
+/// Some apps hold their drop-down lists at a fixed height that has no room for 13 points: the words may use
+/// 3 px of the empty space above and below them. More would squeeze the lists of apps that leave little of
+/// it. (Without `button` the rule would also reach the rows of an opened list, which have their room.)
+const LISTS: &str = "combobox button cellview { margin-top: -3px; margin-bottom: -3px; }\n";
 /// Firefox takes the fonts of its tabs and address bar from a GTK 3 window of this name, and is not scaled.
 const FIREFOX: &str = "#MozillaGtkWidget { font-size: 9.75pt; }\n";
 /// Each version's folder in the account's settings, with our rules for it.
-const VERSIONS: [(&str, &[&str]); 2] = [("gtk-3.0", &[RAISED, FIREFOX]), ("gtk-4.0", &[RAISED])];
+const VERSIONS: [(&str, &[&str]); 2] = [("gtk-3.0", &[RAISED, LISTS, FIREFOX]), ("gtk-4.0", &[RAISED])];
 
 const FILE: &str = "gtk.css";
 /// Beside it, until it is renamed.
@@ -247,7 +251,8 @@ mod tests {
         let account = Account::new("new");
         assert_eq!(account.turn(true).as_deref(), Ok(&PLACED[..]));
         let (three, four) = (account.text("gtk-3.0").expect("a file"), account.text("gtk-4.0").expect("a file"));
-        assert!(three.contains(RAISED) && three.contains(FIREFOX) && four.contains(RAISED) && !four.contains(FIREFOX), "{three}{four}");
+        assert!([RAISED, LISTS, FIREFOX].iter().all(|rule| three.contains(rule)), "{three}");
+        assert!(four.contains(RAISED) && !four.contains(LISTS) && !four.contains(FIREFOX), "{four}");
         assert_eq!(account.switch().as_deref(), Some(BOTH));
         assert_eq!((account.names("settings/gtk-4.0"), account.names("runtime")), (vec![FILE.to_owned()], vec![SWITCH.to_owned()]), "and nothing beside them");
         assert_eq!(account.turn(false).as_deref(), Ok(&PLACED[..]));

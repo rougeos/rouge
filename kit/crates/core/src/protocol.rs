@@ -689,7 +689,8 @@ pub enum Event {
     #[serde(rename = "rows")]
     Rows { id: NodeId, first: usize, last: usize, req: u64 },
     /// A row of a template list was acted on: `key` is its record's key, `action` the number the
-    /// template gave the handler (`docs/lists.md`).
+    /// template gave the handler (`docs/lists.md`). `at`: for a secondary press, where it was, in
+    /// window points.
     #[serde(rename = "row")]
     Row {
         id: NodeId,
@@ -697,6 +698,8 @@ pub enum Event {
         action: u32,
         #[serde(flatten)]
         mods: PressMods,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        at: Option<[f32; 2]>,
     },
     /// The answer to [`Op::FocusFirst`] `ask`: whether something in the node can take the focus,
     /// and so was given it.
@@ -804,6 +807,9 @@ pub enum Event {
         launch: crate::launch::Launch,
         #[serde(skip_serializing_if = "Option::is_none")]
         ask: Option<u64>,
+        /// Of an `activate`: it came with a press's activation token, so a person asked for it (T2075).
+        #[serde(rename = "isByPress", skip_serializing_if = "std::ops::Not::not")]
+        is_by_press: bool,
     },
     /// The answer to [`Request::ActivationToken`], once for each: the variables that the started
     /// program is given ([`crate::launch::token_environment`]), none where the desktop gives no

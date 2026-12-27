@@ -8,6 +8,10 @@ our compositor, which alone says that the logo key was pressed. The same app twi
   a letter types nothing either, and Option-Left and Option-Backspace go by a word;
 - on another desktop: Control does all of that, and the logo key types nothing;
 - on our desktop with a German layout: AltGr still types its letters;
+- on our desktop, in a piece of the shell (test/app/controlChords.tsx), whose keyboard path a popup
+  shares and a window does not: Control-A goes to the line's start and Control-J, a chord of the
+  app's own, reaches it. (A popup of its own is not opened: the renderer ends the program when one
+  with a text field is: T2043.)
 - on our desktop, with a settings portal of the check's own (tests/lib/fake_portal.py) on a bus of
   its own: Control chosen holds for keys, the written shortcut and the published list; a change
   while the app runs holds; a word it does not know changes nothing; and a portal that is late
@@ -31,15 +35,16 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
-from kitapp import App  # noqa: E402
+from kitapp import App, CLI, Inspect, NODE, PAINTER_ENV, find, inspect_path  # noqa: E402
 from reading import node, out, walk  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "commandKey.mjs")
 PORTAL = os.path.join(KIT, "tests", "lib", "fake_portal.py")
 # Long enough that a first frame which waited for the portal could not be mistaken for one that did not.
 LATE_S = 20
+CHORDS = os.path.join(HERE, "app", "dist", "controlChords.mjs")
 # The kernel's numbers of the keys.
-CTRL, LOGO, A, C, V, X, Z, N, Q, B, RIGHT = 29, 125, 30, 46, 47, 45, 44, 49, 16, 48, 106
+CTRL, LOGO, A, C, V, X, Z, N, Q, B, RIGHT, J = 29, 125, 30, 46, 47, 45, 44, 49, 16, 48, 106, 36
 ALT, ALTGR, LEFT, SPACE, BACKSPACE = 56, 100, 105, 57, 14
 ESCAPE = 1
 
@@ -259,6 +264,63 @@ def judge_altgr(person):
     check("command-key.ours.altgr-still-types", got == "@", got)
 
 
+def judge_surfaces():
+    """A field of a shell piece: Control with a letter arrives there too."""
+    place = tempfile.mkdtemp(prefix="ck-")
+    bar = Inspect(inspect_path(os.path.join(place, "bar.sock")))
+    env = dict(os.environ, **PAINTER_ENV["cpu"], XDG_RUNTIME_DIR=place, ROUGE_COMPOSITOR_TEST_INPUT="1", KIT_SHELL="1",
+               KIT_INSPECT=bar.path, XDG_CURRENT_DESKTOP="Rouge", DO_NOT_TRACK="1")
+    for k in ("WAYLAND_DISPLAY", "NOTIFY_SOCKET", "XKB_DEFAULT_LAYOUT", "KIT_OVERLAY_SURFACES"):
+        env.pop(k, None)
+    control = os.path.join(place, "command-key.control")
+    log_path = os.path.join(place, "compositor.log")
+    with open(log_path, "w") as log:
+        compositor = subprocess.Popen(
+            [COMPOSITOR, "--headless", "--size", "900x800", "--scale", "1", "--renderer", "pixman", "--socket", "command-key", "--control",
+             "--no-shell-folders", "--wallpaper", "none", "--shell", f"{NODE} {CLI} start --bundle {CHORDS}"],
+            cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
+    try:
+        def in_bar(id):
+            try:
+                return find(bar.tree(), id)
+            except OSError:
+                return None
+
+        wait_for(lambda: os.path.exists(control) and in_bar("layer"), 40)
+        control_socket = Person(None, control)
+        x, y, wide, high = in_bar("layer")["bounds"]
+        control_socket.ask(cmd="test_click", x=int(x + wide / 2), y=int(y + high / 2))
+        bar.idle(5)
+
+        def key(code, held=None):
+            if held:
+                control_socket.ask(cmd="test_key", code=held, state="press")
+            control_socket.ask(cmd="test_key", code=code)
+            if held:
+                control_socket.ask(cmd="test_key", code=held, state="release")
+            bar.idle(5)
+
+        value = lambda: (in_bar("layer") or {}).get("value") or ""
+        key(B)
+        key(C)
+        got = control_socket.says(value, "bc")
+        check("command-key.layer.input-arrives", got == "bc", got)
+        key(A, CTRL)
+        key(X)
+        got = control_socket.says(value, "xbc")
+        check("command-key.layer.control-a-goes-to-the-lines-start", got == "xbc", got)
+        key(J, CTRL)
+        said = lambda: str((in_bar("layer-own") or {}).get("label"))
+        got = control_socket.says(said, "layer-own=1")
+        check("command-key.layer.the-apps-own-control-chord", got == "layer-own=1", got)
+    except Exception as error:
+        check("command-key.surfaces.ran-to-their-end", False, f"{type(error).__name__}: {error}")
+        print("--- %s\n%s" % (log_path, open(log_path, errors="replace").read()[-2500:]), flush=True)
+    finally:
+        compositor.send_signal(signal.SIGTERM)
+        compositor.wait(10)
+
+
 def written(person):
     return [str(n.get("label")) for n in walk(node(person.app, "hint"))]
 
@@ -335,13 +397,15 @@ def main():
     if not os.path.exists(COMPOSITOR):
         print(f"UNJUDGED command-key: SKIPPED, no compositor at {os.path.relpath(COMPOSITOR, KIT)} (KIT_COMPOSITOR)", flush=True)
         return 0
-    if not os.path.exists(BUNDLE):
-        check("command-key.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (its part builds it)")
-        return len(failures)
+    for bundle in (BUNDLE, CHORDS):
+        if not os.path.exists(bundle):
+            check("command-key.app", False, f"no bundle at {os.path.relpath(bundle, KIT)} (its part builds it)")
+            return len(failures)
     # The fault of the check's own: our desktop's run told it is elsewhere.
     ours = os.environ.get("COMMAND_KEY_OURS", "Rouge")
     run(ours, True)
     run("sway", False)
+    judge_surfaces()
     # "us" is the check's own fault: there the same key is Alt, which types nothing.
     run(ours, True, os.environ.get("COMMAND_KEY_LAYOUT", "de"))
     run(ours, True, chosen="control")

@@ -176,7 +176,10 @@ export interface BaseProps {
   /** An overlay asks to close: Escape, unless what is over it or the focused field uses that, and for a
    *  modal one a press outside it. Remove it to close it. */
   onDismiss?: () => void;
-  /** A secondary press (right-click, Control-click) over the element, at a point in the window. */
+  /** A secondary press (right-click, Control-click) over the element, at a point in the window. Of
+   *  nested elements that listen, the innermost is called; a disabled one is passed over. The menu key
+   *  and Shift F10 call it too, at the bottom of the focused element inside, where no `keys` claim
+   *  `ContextMenu`. */
   onContextMenu?: (at: { x: number; y: number }) => void;
   /** A range control's value and bounds, for assistive technology (a slider's). */
   range?: { v: number; min: number; max: number; step?: number };
@@ -216,6 +219,11 @@ export interface BaseProps {
    *  they are, and takes no room when the window has none over its content (a title bar of the
    *  platform's, full screen, a platform where the request changes nothing). */
   windowControls?: { start: number; center: number };
+  /** The element takes room only while the window has controls of its own over its content, so
+   *  that where it has none (full screen, the platform's title bar) an app sees its window's title
+   *  centered. The components' `WindowTitleRow` says it for the room that balances the controls;
+   *  an app does not. */
+  needsWindowControls?: boolean;
   /** In a window opened without its title bar: the window's corners are this round, in points,
    *  where the platform rounds and shades the window for the app. Elsewhere it does nothing. */
   windowRadius?: number;
@@ -482,7 +490,7 @@ export interface TListProps extends BaseProps {
   /** `false`: no scroll bar. */
   scrollBar?: boolean;
   onRange?: (first: number, last: number) => void;
-  onRowAction?: (key: string, action: number, mods: { shift: boolean; cmd: boolean; alt: boolean; count: number }) => void;
+  onRowAction?: (key: string, action: number, mods: { shift: boolean; cmd: boolean; alt: boolean; count: number }, at?: { x: number; y: number }) => void;
 }
 
 /** A picture another producer draws and replaces over time (a web view's page): `source` names it. */

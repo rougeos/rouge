@@ -380,11 +380,11 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
-    - name: Install a bus, GLib's Python module, FUSE, a sandbox and the portal's front end
+    - name: Install a bus, GLib's Python module, FUSE, a sandbox, the portal's front end, and GTK 3 with a screen for it
       run: |
         "$GITHUB_WORKSPACE/os/tools/ci-apt-update"
-        sudo apt-get install -y -q --no-install-recommends dbus-daemon python3-gi gir1.2-glib-2.0 fuse3 bubblewrap xdg-desktop-portal
-        dpkg-query -W xdg-desktop-portal dbus-daemon
+        sudo apt-get install -y -q --no-install-recommends dbus-daemon python3-gi gir1.2-glib-2.0 fuse3 bubblewrap xdg-desktop-portal gir1.2-gtk-3.0 xvfb xauth
+        dpkg-query -W xdg-desktop-portal dbus-daemon libgtk-3-0t64
     - name: Install the toolchain (rust-toolchain.toml)
       run: |
         if ! command -v rustup >/dev/null; then
@@ -427,6 +427,11 @@ jobs:
         cp target/checked/rouge-portal-notices ../../build/as-shipped
         cargo build --locked --profile checked --features any-caller --bin rouge-portal-notices
         python3 -I test/notices.py --program target/checked/rouge-portal-notices --as-shipped ../../build/as-shipped 2>&1 | tee ../../build/portal-notices.log
+        exit "${PIPESTATUS[0]}"
+    # A few seconds: a real GTK 3, given the style file as our program writes it.
+    - name: The check of GTK 3's drop-down lists with our larger text (T1844)
+      run: |
+        python3 -I test/lists.py --program target/checked/rouge-gtk-style 2>&1 | tee ../../build/portal-lists.log
         exit "${PIPESTATUS[0]}"
     - name: Keep the checks' logs
       if: always()
