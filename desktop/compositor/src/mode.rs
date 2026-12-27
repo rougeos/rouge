@@ -591,7 +591,10 @@ impl Comp {
             self.pointer_recheck = true;
         }
         if client.is_none() || self.client_grab.as_ref().is_some_and(|g| Some(&g.client) == client) {
-            self.client_grab = None;
+            // Its menus end as at the lock (`end_menus`), and not only on the screen.
+            if let Some(mut menus) = self.client_grab.take().and_then(|g| g.popup) {
+                let _ = menus.ungrab(smithay::desktop::PopupUngrabStrategy::All);
+            }
         }
         if end_pointer {
             let time = smithay::backend::input::InputTime::now();

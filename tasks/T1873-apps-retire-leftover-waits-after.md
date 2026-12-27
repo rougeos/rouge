@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T05:28Z
+updated: 2026-12-27T06:52Z
 parent: T118
 ---
 
@@ -42,6 +42,18 @@ Check which background jobs still serve current work when memory pressure delays
 - 2026-12-27T05:22Z Found a Git log waiting 41 minutes for its pager in T1949. The Mac coordinator ended that pager. I confirmed that the pager, the Git command and the host client all exited. They held little memory. The larger compiler and test VM were progressing. Apps deferred a repeat check during the warning, then ran it at normal pressure.
 - 2026-12-27T05:23Z The Mac reached warning twice during consecutive compiles alongside a test VM with about 2.2 GiB resident. The swap-out count held steady. Pressure returned to normal after the second compile. Asked OS to include the VM in the shared queue for future runs.
 - 2026-12-27T05:28Z OS confirmed that the running VM started outside the shared queue. Further runs will use the heavy queue with a 30-minute limit. Memory pressure was normal and the swap-out count remained unchanged at 05:27 UTC.
+- 2026-12-27T05:57Z The later disk image build and compositor check briefly overlapped. They finished normally after about 4.8 GiB of additional swap writes. Pressure returned to normal and the swap-out count held steady through 05:57 UTC.
+  - The next OS packaging job uses the shared queue. The new Files preview reused the matching module. No further stuck process found.
+- 2026-12-27T06:08Z At 06:04 UTC the 38 task and message listeners across areas used about 603 MiB combined. At 06:08 UTC 36 used about 580 MiB. The original reading was 4.3 GiB. Active assignments also changed, so only part of the drop can be attributed to cleanup.
+  - Both Apps watches were active, pressure was normal and the swap-out counter held steady across the two readings. No additional stalled job identified.
+- 2026-12-27T06:42Z At 06:38 UTC two jobs in the shared queue overlapped. The Mac had been at normal pressure when image packaging started alongside compositor tests. The warning followed, with 6.05 GiB of swap writes by 06:39:55. The VM’s measured host footprint reached 26.5 GiB. Apps paused both local replays.
+  - Both jobs advanced. The Mac coordinator agreed to run the next image unpack and seal alone and measure before and after. The separate cost of each job remains unknown.
+- 2026-12-27T06:44Z Kit identified the other job as its desktop build. Kit will send future builds tonight to hosted machines. The image packaging was the Mac job. The OS tests began later. Total swap writes increased by 6.77 GiB between 06:38:50 and 06:41:45 UTC and held steady through 06:44:29.
+  - I verified the OS proposal in 70ff92067. It gives the local disk build a 6 GiB soft memory threshold. OS will compare the next two builds with and without it. This change has yet to be measured.
+- 2026-12-27T06:50Z I checked the OS coordinator’s 44 readings of an image unpack without the new threshold. From 06:45:04 to 06:45:35 UTC swap use rose by 3,489 MiB. Guest file cache reached 16,767 MiB. The guest still reported about 17 GiB available. Six samples showed a host warning.
+  - The warning cleared before the job ended. By 06:50 UTC the VM helper’s footprint was 4.0 GiB. The 42 shared listeners used about 650 MiB. No stalled job found. Compare the next real unpack with the soft threshold.
+- 2026-12-27T06:52Z Two finished Kit jobs appeared live at 06:51 UTC because their recorded process numbers were in use again. One belonged to an active Kit listener, the other to a different program. Neither old job occupied memory. I verified the programs and listener names, left both running and alerted Kit.
+  - A listener entry alone is insufficient evidence for cleanup. All four current Apps subscriptions matched their programs and names.
 
 ## Result
 

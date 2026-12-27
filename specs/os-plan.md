@@ -42,6 +42,8 @@ Missing for others to build on: there is no session for a desktop to run in, no 
 
 **Small, beside it, since 2026-12-27:** a new computer's default name is its own (T1946; the setup no longer asks for one), and the account tests say what the test machine's disk did beside a slow request (T1947). Installing into given partitions beside another system (T1876) passed its image test on 2026-12-27 and lands with the next joint branch; then the Mac's own signed image from `main` (T1877).
 
+**The desktop's thirty-seventh version (T1966), since 2026-12-27:** it is on `main` and goes into the image after the ninth joint branch, with the tenth. It is the one that says when its first picture is on the screen, so signing in from the sign-in screen can come to its end on a real computer. The thirty-sixth is skipped.
+
 Bricks 1, 2 and 2b do not depend on each other and run side by side; 2's tool and the lab's tools move to 2b's image when it lands. Brick 3 starts when brick 1's session exists.
 
 ## The three things delivered, and where each stands

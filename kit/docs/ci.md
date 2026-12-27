@@ -233,8 +233,8 @@ more waiting, three of the desktop's runs in flight tested nothing their branch 
 kit run of two compositor-only branches that had merged `main`, 8 jobs each, and the desktop run
 of a framework-only one). So `plan` first compares the branch with `main` (three dots: from the
 merge base, the same call as for the lists below) against the workflow's own paths (`on.push.paths`,
-which its `kit()` repeats in the same order); when nothing there changed, and the run was not
-started by hand, and the head commit holds none of `[x86_64]`, `[x86_64-now]` or `[macos]`, it says
+which its `kit()` repeats in the same order; the unit job compares the two,
+`tests/ci/plan_test.py`); when nothing there changed, and the run was not started by hand, and the head commit holds none of `[x86_64]`, `[x86_64-now]` or `[macos]`, it says
 so in one line and every other job is skipped: the run is green in a few seconds, and `ci status`
 says "nothing built". When the comparison cannot be read, or 300 files or more changed, it runs.
 The desktop workflow (`desktop.yml`) has the same first job for its own paths. `main` is
@@ -528,6 +528,7 @@ seconds either way; x86_64 gives the same order):
 | `cut-text-layout` (the control that shows a cut name whole changes nothing in the layout around it, in boxes and in popovers; T957, added after the measure) | 8 (job gh-51408042647) | 4 |
 | `new-emoji` (the characters new in Emoji 18.0 drawn from an emoji font the check makes; T652, added after the measure) | under 1 (job gh-51395286688) | 4 |
 | `emoji-layers` (an emoji of colored layers keeps its colors at soft edges, on white and on black; T945, added after the measure) | 1 (job gh-51398234970) | 4 |
+| `emoji-size` (emoji larger than small text, as the Mac draws them, with the line, the caret and the selection unchanged; T131, added after the measure) | 3 (job gh-52045525758) | 4 |
 | `older-bundle` (an app built as its interface was first published, on today's framework, and four copies spoiled on purpose; T427, added after the measure) | 28 (job gh-51419972221) | 4 |
 | `canvas-focus` (the window of a task's preview: a menu for more than three pages, and which page it opens on; T1616, added after the measure) | 21 on a hosted runner | 5 |
 

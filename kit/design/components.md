@@ -16,7 +16,7 @@ Components are ordered by how much the others depend on them. The proposed build
 
 ### 0.2 Text
 
-Not a component in the reference (it uses plain text nodes), but every component assumes: the 13 / 16 default, translucent primary ink, no selection unless opted in, truncation with an ellipsis on one line, the 0.5 px optical lift for single-line labels in controls.
+Not a component in the reference (it uses plain text nodes), but every component assumes: the 13 / 16 default, translucent primary ink, no selection unless opted in, on one line, a fade at the end of a text that does not fit (T1626; a file name keeps its end with a cut in the middle), the 0.5 px optical lift for single-line labels in controls.
 
 ### 0.3 Icon
 
