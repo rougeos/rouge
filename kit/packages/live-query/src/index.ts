@@ -49,7 +49,7 @@ const ROOM = 512 * 1024;
 const LOG_PAGES = 64;
 /** How long a write of one connection waits for another's to end. Other databases tell a writer at once;
  *  here a write not made is a window forgotten, and each takes milliseconds, on a full disk too. */
-const WRITERS_WAIT_MS = 5000;
+const WRITERS_WAIT_MS = 1000;
 
 /** Whether `error` says that the disk is full, of any database of the framework's, of node:sqlite
  *  and of Bun's. */
@@ -130,8 +130,9 @@ export class LiveDb {
 
   /** Opens `name`, a database of the app's small state (its windows, open folders, panel sizes), whose
    *  room is set aside, so that a small write works when the disk is full. Only what may be lost with
-   *  the machine goes there: it is in no history and no backup. Past the room a write needs free disk,
-   *  and fails as any does (`isDiskFull`). A damaged one is made anew. Rejects with any other fault. */
+   *  the machine goes there: it is in no history and no backup. It holds that room and no more: a write
+   *  past it fails as on a full disk (`isDiskFull`), free disk or not. A damaged one is made anew.
+   *  Rejects with any other fault. */
   static async openState(name: string): Promise<StateDb> {
     const folders = appFolders();
     // A Mac gives no app such a folder: its ordinary one, with no promise about room.
@@ -154,6 +155,7 @@ export class LiveDb {
         raw.exec("DROP TABLE IF EXISTS kit_room");
         isNew = raw.get("SELECT 1 FROM sqlite_schema") === undefined;
         setAside(raw, path);
+        keepWithin(raw, path);
         return { db: new LiveDb(raw), path, isNew };
       } catch (error) {
         raw?.close();
@@ -567,6 +569,15 @@ function setAside(db: SyncDb, path: string) {
   // Into the file itself, where a full disk fails this and not a write of the app's later.
   db.get("PRAGMA wal_checkpoint(FULL)");
   db.exec("DROP TABLE kit_room");
+}
+
+/** The database grows no further than its file. A page past it would be taken into the log but not into
+ *  the file on a full disk, and the log, which starts over only once all of it is in the file, would then
+ *  grow to its end: every write would fail, a window's new place too. */
+function keepWithin(db: SyncDb, path: string) {
+  const { statSync } = process.getBuiltinModule("node:fs");
+  const { page_size } = db.get<{ page_size: number }>("PRAGMA page_size")!;
+  db.exec(`PRAGMA max_page_count = ${Math.floor(statSync(path).size / page_size)}`);
 }
 
 function removeDatabase(path: string) {

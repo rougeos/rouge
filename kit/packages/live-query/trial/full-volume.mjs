@@ -10,8 +10,8 @@
 //
 // One line a case, "PASS name: seen" or "FAIL name: seen", and last "full-volume: n failed".
 // KIT_STATE_FAULT puts one of the rules' faults back, to see it caught: no-keep (the log is not
-// kept), no-room (none is set aside), shared-index (the ordinary way of opening), cow (the folder is
-// copied on write).
+// kept), no-room (none is set aside), no-cap (the database may grow past its file), shared-index (the
+// ordinary way of opening), cow (the folder is copied on write).
 import { execFileSync, spawn } from "node:child_process";
 import { closeSync, existsSync, fsyncSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { randomBytes } from "node:crypto";
@@ -39,14 +39,16 @@ async function openApp(bundle) {
   const write = (count, isWatched) => {
     let stop;
     if (isWatched) stop = db.subscribe(db.entry("SELECT * FROM win ORDER BY id", [], ["win"]), () => {});
-    const said = { ok: 0, errors: {} };
+    const said = { ok: 0, errors: {}, longestMs: 0 };
     for (let i = 1; i <= count; i++) {
+      const began = performance.now();
       try {
         db.run("UPDATE win SET n = ?, state = ? WHERE id = ?", [i, state(i), i % 20], ["win"]);
         said.ok++;
       } catch (error) {
         said.errors[kind(error)] = (said.errors[kind(error)] ?? 0) + 1;
       }
+      said.longestMs = Math.max(said.longestMs, Math.round(performance.now() - began));
     }
     stop?.();
     return said;
@@ -90,6 +92,16 @@ async function openApp(bundle) {
         }
       }
       return said;
+    },
+    /** Where the database and its log stand: a checkpoint that cannot finish keeps the log from starting over. */
+    look() {
+      let checkpoint;
+      try {
+        checkpoint = db.get("PRAGMA wal_checkpoint(PASSIVE)");
+      } catch (error) {
+        checkpoint = kind(error);
+      }
+      return { pages: db.get("PRAGMA page_count").page_count, free: db.get("PRAGMA freelist_count").freelist_count, checkpoint };
     },
     check: () => ({ integrity: db.get("PRAGMA integrity_check").integrity_check, rows: db.get("SELECT count(*) AS n FROM win").n, last: db.get("SELECT max(n) AS n FROM win").n }),
     /** A second connection, on a thread of its own, writing as this one does. */
@@ -322,6 +334,7 @@ async function others(work, bundle) {
     try {
       fill(volume);
       const added = await running.ask("insert");
+      console.log(`when the rows are refused: ${JSON.stringify({ ...(await running.ask("look")), files: files(volume) })}`);
       // A row made longer now needs a page there may be none for; one that keeps its length does not.
       const longer = await running.ask("write", { count: WRITES });
       const after = await running.ask("rewrite", { count: WRITES });
@@ -402,6 +415,7 @@ async function powerCut(work, bundle) {
 const FAULTS = {
   "no-keep": ["platform.ts", "if (options?.keepsLog) keepLog(mod, raw);", ""],
   "no-room": ["index.ts", "db.exec(\"CREATE TABLE kit_room(b BLOB)\");", "return;"],
+  "no-cap": ["index.ts", "        keepWithin(raw, path);\n", ""],
   "shared-index": ["platform.ts", "isFile && !options?.isShared ? forOneProcess(path) : path", "path"],
   cow: undefined,
 };
