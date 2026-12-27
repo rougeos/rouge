@@ -134,6 +134,7 @@ export const Sizes = entry("Spinner", () => (
 
 export const Wait = entry("Spinner: the wait before it shows", () => <Delay />, { group: "Components/Spinner", size: "content" });
 
+// Without the wait before it shows: the table is for looking at, and a picture of it is taken at once.
 const Shared: FC = () => {
   const value = STEPS[useStep(STEPS.length)];
   const later = LATER[useStep(LATER.length)];
@@ -143,21 +144,21 @@ const Shared: FC = () => {
       {TONES.map(tone => VALUES.map(([name, share]) => (
         <Line key={`${tone}-${name}`}>
           <Name>{name}</Name>
-          {SIZES.map(size => <Spinner key={size} size={size} tone={tone} value={share} />)}
+          {SIZES.map(size => <Spinner isImmediate key={size} size={size} tone={tone} value={share} />)}
         </Line>
       )))}
       <Line>
         <Name>Live</Name>
-        {SIZES.map(size => <Spinner key={size} size={size} value={value} />)}
-        {SIZES.map(size => <Spinner key={size} size={size} tone="accent" value={value} />)}
+        {SIZES.map(size => <Spinner isImmediate key={size} size={size} value={value} />)}
+        {SIZES.map(size => <Spinner isImmediate key={size} size={size} tone="accent" value={value} />)}
       </Line>
       <Line>
         <Name>Later</Name>
-        {SIZES.map(size => <Spinner key={size} size={size} value={later} />)}
-        {SIZES.map(size => <Spinner key={size} size={size} tone="accent" value={later} />)}
+        {SIZES.map(size => <Spinner isImmediate key={size} size={size} value={later} />)}
+        {SIZES.map(size => <Spinner isImmediate key={size} size={size} tone="accent" value={later} />)}
       </Line>
       <Update>
-        <Spinner size={20} tone="accent" value={value} />
+        <Spinner isImmediate size={20} tone="accent" value={value} />
         <Fills>
           <Text>Notes</Text>
           <Text $tone="secondary">Updating</Text>
@@ -168,8 +169,8 @@ const Shared: FC = () => {
       </Update>
       {[Selected, SelectedBlue].map((Row, i) => (
         <Row key={i}>
-          <Spinner value={value} />
-          <Spinner />
+          <Spinner isImmediate value={value} />
+          <Spinner isImmediate />
           <text>Selected row</text>
         </Row>
       ))}
