@@ -5,7 +5,7 @@ status: in-progress
 owner: t1817-first-account
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T22:49Z
+updated: 2026-12-26T23:45Z
 parent: T497
 ---
 
@@ -36,3 +36,23 @@ For example, the person confirms their recovery step. If the answer arrives, the
 - 2026-12-26T22:49Z unblocked
 - 2026-12-26T22:49Z Apps has read the page too: yes to its four questions. The key's page is the last press, Back asks first, the password is typed again after an undone creation, and there is no Copy button. The code begins: the operation, its hook, the stand-in and the nine checks. It goes to both outside readers before it lands.
 - 2026-12-26T22:49Z OS and Apps have agreed; their answers are in the page (bd7d7af40). The code begins on kit/t1817-first-account, by the coordinator's word.
+- 2026-12-26T23:01Z The code is written: the operation, `useFirstAccount`, the stand-in and the checks, in `kit/packages/system`.
+  - Read for `signin`: `os/accounts/src/first.rs` and `greet.rs` on `base/setup-starts` at `ae2218963`; for every line of the socket, `os/accounts/first-account.jsonl` there at `5e217e1b5`.
+  - The tests read the service's own file when the tree has it, and a copy only when it does not.
+- 2026-12-26T23:11Z The code's head is `46c51dc9e`. In Node on the Mac: types good, 45 of 45 of the new tests.
+  - A hosted Linux job on the commit before it (gh-52022004249): 44 of 44, and 30 repeats with none red.
+  - One of the page's nine faults did not turn its check red, on either system: "the connection's error taken first".
+  - Node gives what was received before it tells of the reset, so that mistake costs nothing.
+  - What does lose the answer is the password in a write of its own: the check is red with that, and the page says so now.
+  - The final faults run now, on the Mac and in a second hosted job (gh-52023098239).
+- 2026-12-26T23:19Z Ready for the coordinator's reading: `kit/t1817-first-account` at `46c51dc9e`.
+  - 45 of 45 on the Mac and on hosted Linux (gh-52023098239), and 30 repeats there with none red.
+  - Each of the page's nine faults turned its check red on both, and so did six for the checks beside them.
+  - Not run: the real service, the image, a whole kit run, an outside reader.
+- 2026-12-26T23:28Z The page has one clause more, by the coordinator's word: `not-new` said to `create` does not end the setup, so `state` is asked after it (4d3eeb043). The code is unchanged since `46c51dc9e`, which both outside readers have now.
+- 2026-12-26T23:28Z The code is read by the coordinator (46c51dc9e) and is with both outside readers since 23:26Z.
+- 2026-12-26T23:28Z OS has settled when `state` is asked: at the start, and after a connection that closes once `confirm` was sent. A connection that closes during `create` or while the key is shown needs none. The code at `46c51dc9e` does that already, so nothing changes. Waiting for the outside readers' findings.
+- 2026-12-26T23:37Z Both outside readers are through, and the coordinator has judged their points: ten repairs in the operation, three in the page and its example, two in the stand-in. Started.
+- 2026-12-26T23:45Z All fifteen points are repaired, at `a776f1dbd`: 58 of 58 in Node on the Mac, types good.
+  - The new checks were run over the code as the readers had it (`46c51dc9e`) and are red there, each of them.
+  - Now each repair is taken out by itself, 38 faults with the page's nine: on the Mac, and in a hosted job on x86_64 (gh-52026895498) and on arm64 (gh-52026901593).

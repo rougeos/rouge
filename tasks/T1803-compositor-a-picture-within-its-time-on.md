@@ -5,7 +5,7 @@ status: in-progress
 owner: t1729-handovers
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T22:33Z
+updated: 2026-12-26T23:47Z
 parent: T1753
 ---
 
@@ -33,3 +33,11 @@ First to find out:
 
 - 2026-12-26T22:32Z started
 - 2026-12-26T22:33Z first page written on kit/t1803-5k (frame-cost.md, last section): where the time goes and the cuts in order, from the trial's windows only. Readings of real windows of ours do not exist yet; a pack for them is proposed to kit-coordinator.
+- 2026-12-26T23:32Z Trial pack for windows as ours is built (kit/t1803-pack 0631212e9): both pack jobs green (52023698219 aarch64, 52023707110 x86_64), desktop run 52019414486 green at 43314a1cf (only the trial's scripts changed since).
+  - Seen to fail: with no opaque region said, the pack says the windows are not as meant.
+  - Not run: the pack on a real card. Cut 1 is left out, not being a small change. Sent to the coordinator.
+- 2026-12-26T23:32Z The second reading's packs are ready and with the two real machines: windows made as our apps make them against the trial's plain ones, by turns, at 5K, and each step of the card's work where there is a blur. No code before they are read.
+- 2026-12-26T23:34Z Cut 1 is written as a plan on the page (kit/t1803-5k 5515b5f2a), with no code until the readings are in; the page and the trial's README (kit/t1803-pack 2441e826e) say that the trial's strips differ between its two screen sizes.
+  - The plan's savings are pixel arithmetic, nothing measured.
+- 2026-12-26T23:47Z Read the two machines' trials (figures by message only). Counted on a runner (gh-52026290133, passed): with cascaded windows as ours, all drawing, one strip blur fewer than windows each picture; only the front drawing, none; no steps shared.
+  - Page: kit/t1803-5k 687f6af76. No code.

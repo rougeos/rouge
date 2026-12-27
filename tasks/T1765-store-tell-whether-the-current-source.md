@@ -1,11 +1,11 @@
 ---
 id: T1765
 title: Store — Tell whether the current source supplied the local catalog
-status: in-progress
+status: done
 owner: t1448-open-builds
 area: os
 created: 2026-12-26
-updated: 2026-12-26T22:02Z
+updated: 2026-12-27T00:21Z
 parent: T1707
 ---
 
@@ -35,3 +35,8 @@ The T1727 reader drops saved results on the change. A new import, especially at 
 - 2026-12-26T22:02Z checked: Identify the smallest supported way to tell offline whether the current source supplied the local catalog or that its origin is unknown. Include first launch without any saved history and a service restart.
 - 2026-12-26T22:02Z checked: Check a changed address before and after refresh, an unsuccessful refresh and a second unchanged source. Explain to Apps and Kit when to withhold a catalog and when it can be used again.
 - 2026-12-26T22:02Z Result: on base/apps-origin at ea024debf, green but for SV11 (known). Apps and Kit: show a catalogue only when catalogue.source_mark equals the source's mark (docs, Results that are kept).
+- 2026-12-27T00:21Z done
+
+## Result
+
+On `main` with the seventh joint branch. A saved list says which source it came from. After an older service it has no names until a refresh works.
