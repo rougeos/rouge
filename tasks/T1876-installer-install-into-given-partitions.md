@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T04:33Z
+updated: 2026-12-27T04:57Z
 parent: T1619
 ---
 
@@ -72,3 +72,4 @@ It comes before the rest of T1619 because the Mac's first installation on its ow
   - Read before that and good: the question, and the cut 8 s into the installation, with every byte outside the two partitions as before.
   - Not shown by it: the installation after the cut, the refusal of a finished one, the start from the given partitions.
   - The test now looks the names up at every start, and install.md says so to people. It goes again on the round's image.
+- 2026-12-27T04:57Z The round's image run 52056199774 passed. Part IG runs on its TEST image with the repaired test: run 52059647869.

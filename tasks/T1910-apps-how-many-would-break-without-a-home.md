@@ -5,7 +5,7 @@ status: in-progress
 owner: t807-apps-service
 area: os
 created: 2026-12-27
-updated: 2026-12-27T04:31Z
+updated: 2026-12-27T04:58Z
 parent: T1071
 ---
 
@@ -64,3 +64,12 @@ The base makes the measurement. Apps looks at what it means for Files, for remov
 - 2026-12-27T04:31Z A gap in the method, found while reading: the trial listed the files an app writes in a Home of its own, not the empty folders it makes there. A camera app, for example, makes a folder for its photos before the first photo.
   - All 17 groups run once more for that, only with a Home of their own, which takes about a third of the time. The numbers for the two other Homes stand.
   - All pictures of the 165 apps are looked at. Some apps stop at a first question or at something the hosted machine lacks, the same with each Home. They are counted apart, because little is measured behind that window.
+- 2026-12-27T04:56Z The second chance is in. Four more of the 150 can be measured: Weather, Maps, RetroArch and Logseq. That makes 141. Nine stay out: they are background programs, or want a service that a hosted machine does not have.
+  - Logseq is the fifth that stops with a Home that refuses. It shows no window, again on a repeat.
+  - RetroArch crashes now and then with every Home, so that is not the Home's doing.
+  - One of the second sample, X Minecraft Launcher, showed no window at some first starts, more often with a Home of its own. Its first start is repeated eight times with each Home (gh-52059563586), so that chance is told from cause.
+- 2026-12-27T04:56Z The empty folders show something that the files did not: Firefox, Zen, Waterfox, LibreWolf and ONLYOFFICE each make a Downloads folder at the top of the app's Home, and Audacity makes Documents/Audacity4 for its projects.
+  - Our image does not tell apps where the person's Downloads folder is, so these are their own guesses.
+  - One more small test, on a hosted machine and with a test file of our own: seven browsers are opened on a download, with each of the three Homes, to see where the file is afterwards (gh-52059639406).
+- 2026-12-27T04:58Z Downloads are counted apart, on the coordinator's word: that apps are not told where the person's Downloads folder is, is a fault of today's image whatever Home an app gets, and it is being repaired (T1958). It is no argument for one of the three Homes.
+  - The seven browsers are opened on the same download once more with the folder named to them, to see whether each follows it (gh-52059775024).

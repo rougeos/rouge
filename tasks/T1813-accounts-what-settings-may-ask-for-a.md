@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T04:50Z
+updated: 2026-12-27T04:54Z
 parent: T863
 ---
 
@@ -81,3 +81,5 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
   - The unit tests pass, also as root in a closed namespace as the image's build runs them. 25 faults put into the new code on purpose: 24 were caught, and the last one is caught now by a test added for it.
   - One test of the lock's check, which this work does not touch, failed once in a full run on the busy build machine. It then passed 20 times out of 20.
   - The push waits for main's two x86_64 image jobs of run 52053463787: they store the caches it needs.
+- 2026-12-27T04:54Z Merged with the setup's branch (T1757) as a trial, outside both branches: no conflict, everything compiles, 285 unit tests pass.
+  - The setup's own sign-in goes the same way as the sign-in screen's, so the accounts files are rewritten after it too.

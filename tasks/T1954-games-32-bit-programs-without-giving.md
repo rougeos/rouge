@@ -5,7 +5,7 @@ status: in-progress
 owner: t1954-32bit
 area: os
 created: 2026-12-27
-updated: 2026-12-27T04:53Z
+updated: 2026-12-27T04:57Z
 parent: T1668
 ---
 
@@ -30,3 +30,4 @@ It also asks how real the risk is, and whether Wine's newer way (32-bit Windows 
 
 - 2026-12-27T04:53Z started
 - 2026-12-27T04:53Z Started: reading repo sources, then Flatpak's filter, Wine WoW64, Steam, VMs, translators, compat-entry faults; small trials in rouge-base only.
+- 2026-12-27T04:57Z Finding (source read): Wine's 64-bit way (upstream and Proton 11) still makes a 32-bit system call (set_thread_area through int 0x80) for every 32-bit program and thread; trial under Flatpak's rules running in an x86_64 VM inside rouge-base.
