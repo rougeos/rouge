@@ -5,7 +5,7 @@ status: in-progress
 owner: t2060-sidebar-rows
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T23:16Z
+updated: 2026-12-27T23:55Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T1690
@@ -83,3 +83,5 @@ Lean: 1
 - 2026-12-27T23:15Z preview: canvas kit/t2060-reorder: Sidebar: rows in another order
 - 2026-12-27T23:15Z Round sent to kit-coordinator: rest, mid-drag, row menu (and on the first row), light and dark, from gh-52186359539. Preview set on the task with the entry.
 - 2026-12-27T23:16Z asked: **Is this how a favorite is moved in the sidebar?** You asked for it in Files: "a context menu. Both to add and remove", and "We will need re-ordering support." Open Preview shows a window like that of Files. Take a row under Favorites and pull it up or down. The row lifts under the pointer, and the others make room for it as it passes. Letting go puts it where the room is. Escape puts it back where it was. A folder with folders under it takes them along, closed while it moves. A right-click on a row has Remove from Favorites, Move Up and Move Down. The last two are there for whoever does not drag, or cannot. "Backup" stands for a disk that is not plugged in: it stays in its place, dimmed. I also had the other usual way built: the rows stand still, and a line shows where the row will go. In our narrow sidebar the line runs through the name of the lifted row, so I took it out. (1: Yes, as drawn; 2: Yes, but the rows stand still and a line shows the place; 3: Not yet, see my note)
+- 2026-12-27T23:55Z Step 1 is on main with f92f43261: a sidebar's rows have a menu, and a row can open nothing for now. The whole run 52187839185 was read job by job on both processor types and macOS, with none red.
+  - Step 2, dragging the rows into another order, waits for the owner's answer to the round.

@@ -1,11 +1,11 @@
 ---
 id: T2165
 title: Windows that come back: only those a person has seen
-status: in-progress
+status: done
 owner: t2165-seen-windows
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T21:37Z
+updated: 2026-12-27T23:55Z
 parent: T426
 ---
 
@@ -39,3 +39,10 @@ So a window counts only if it was in sight once, at a size a person can use (50 
 - 2026-12-27T21:37Z checked: A window on another desktop that the person had seen comes back there as before
 - 2026-12-27T21:37Z checked: Seen in the headless check with a window that never was in sight and one that is very small, each red without the rule
 - 2026-12-27T21:37Z checked: restoring-apps.md says the rule
+- 2026-12-27T23:55Z done
+
+## Result
+
+On main with f92f43261. An app comes back after a restart only for a window that has been in sight once, at a size a person can use.
+The check of apps that open again had hidden one window wholly behind another; it now waits until each window has been seen, and passed eight rounds of eight.
+Not tried: a real screen, two screens. The whole run 52187839185 was read job by job on both processor types and macOS, with none red.

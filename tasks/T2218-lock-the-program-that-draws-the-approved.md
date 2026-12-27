@@ -5,7 +5,7 @@ status: in-progress
 owner: t2218-lock-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T23:29Z
+updated: 2026-12-27T23:57Z
 parent: T1276
 ---
 
@@ -46,3 +46,22 @@ The shared pieces of the lock screen's look come from the setup's draft (T1945).
   - Running: the third build with ten steps of the check on both renderers (gh-52188277100), and fourteen planted faults (gh-52188282389).
   - The line now names every output, the main one first, so that the program needs no list of its own.
   - Hand-in 3 is begun: the program's end of the line, its declaration, and a question the framework did not have: whether every surface has given the compositor its picture (surfacesHanded). A frame's presentation does not say it: the compositor shows nothing of the program before the program has said that it drew.
+- 2026-12-27T23:41Z Hand-in 2, third build: one red of all its checks, and a true one.
+  - The clock that gives the program 0.3 s at a sleep was not ended with that sleep, so a second sleep right after the first could end the wait early. Repaired, and planted as a fault of its own.
+  - Two checks are sharper: a picture of before the screen was open is refused for that and not for being late, and faults are planted in groups that do not hide each other.
+  - One word more in the line: the name of the layout that the keyboard types with, because only the compositor knows it and the approved bar shows it.
+  - Running: the planted faults again (gh-52189627404) and the desktop's whole workflow on both types, at 4fa122e99.
+  - Hand-in 3: the program's components, controllers and drafts of its texts are written; its Rust side is not compiled yet.
+- 2026-12-27T23:50Z Hand-in 1 (the shared look) is reported for landing: d5ebc960d.
+  - Its whole kit workflow is green on both types (run 52186510949). The column's motion timings are unjudged there, as in main's last green run.
+  - Hand-in 3: the program's first build and its trial under our compositor are running as hosted jobs.
+- 2026-12-27T23:57Z Hand-in 2, the line: the whole desktop workflow at 4fa122e99 had two true reds, both repaired in 0ffc774bc.
+  - The keyboard layout's name was empty outside a session, because only a session follows the person's layout. It is now read when the compositor starts.
+  - The check of the names left in the plain program did not know the line's own variable, ROUGE_SHELL_LOCK.
+  - Three planted faults of the second round were not seen: two checks were too patient (a late answer closed the menu or brought the cover before the check looked) and one stopped the step. The checks are tighter now, and the third round is running.
+  - Main f92f43261 is merged (hand-in 2 alone with it: 9befc8878).
+  - Hand-in 3: the Rust side passes (job gh-52190479526: kit-core, 106 of the backend's tests, clippy 0). The program builds, 385 KiB. Its first pictures on the canvas are as the approved ones, but for the battery's sign, the layout's name and the two buttons that wait for T2219.
+- 2026-12-27T23:57Z Hand-in 1 is accepted by the coordinator (d5ebc960d).
+  - Not seen by any check, and why:
+  - Right to left: the framework cannot be set to it today, so no picture can be made.
+  - The gold on a graphics card: the runners have none and draw its plain form; only the numbers sent to it are compared.

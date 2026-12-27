@@ -5,7 +5,7 @@ status: in-progress
 owner: t2054-engine-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T23:08Z
+updated: 2026-12-27T23:55Z
 ---
 
 ## Goal
@@ -133,3 +133,5 @@ Nothing of Chromium is compiled here. If pictures or keys arrive clearly later t
 - 2026-12-27T23:08Z The macOS side goes on, on a branch of its own over the joined tree (`kit/t2054-mac-engine`, not pushed yet).
   - The app now makes both ports of the line itself, and lets the engine's program in with one answer. Every right that comes is judged as it comes, by its kind and by its whole shape.
   - A Mac job runs the checks with each of 42 faults put back; a Linux job runs the same sources there.
+- 2026-12-27T23:55Z The Linux half is on main with f92f43261: the engine runs in a program of its own, and `WebView` is in `@rouge-kit/web`. The whole run 52187839185 was read job by job on both processor types and macOS, with none red.
+  - Open: the macOS half with its two readings, and the look of the notice for a stopped page.
