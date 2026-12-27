@@ -5,8 +5,8 @@ status: in-progress
 owner: Software icon reviewer
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T07:57Z
-blocked: Waiting for both Linux results from Kit’s combined build 39 and matching Software files on main.
+updated: 2026-12-27T08:11Z
+blocked: The two Linux unit suites passed. Waiting for Kit’s combined run and landing on main.
 parent: T1982
 ---
 
@@ -41,3 +41,5 @@ Compare reads and releases with T1982. Keep ownership within each window and pre
 - 2026-12-27T07:09Z The kit coordinator: 02fe93ba0 goes into the desktop's thirty-ninth build, by itself. The head follows.
 - 2026-12-27T07:57Z Kit included the reviewed 02fe93ba0 patch as c4da39285. I compared both patches and checked that the combined build d376f51aa still contains the same Software files. The parent matches Software on main. The Linux checks are still running.
 - 2026-12-27T07:57Z blocked: Waiting for both Linux results from Kit’s combined build 39 and matching Software files on main.
+- 2026-12-27T08:11Z I read both unit logs from Kit run 52077189780 at d376f51aa. All 183 Software checks passed on arm64 and x86_64, including the overlap and stale icon tests. Awaiting the rest of the run and the matching tree on main.
+- 2026-12-27T08:11Z blocked: The two Linux unit suites passed. Waiting for Kit’s combined run and landing on main.
