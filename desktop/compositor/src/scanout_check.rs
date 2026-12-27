@@ -104,7 +104,7 @@ impl Comp {
             if PopupManager::popups_for_surface(root).any(|(p, _)| with_renderer_surface_state(p.wl_surface(), |s| s.buffer().is_some()).unwrap_or(false)) {
                 over.push("popup".to_string());
             }
-            if self.space.elements().next_back() != Some(&window) {
+            if self.windows_in_sight().next_back() != Some(&window) {
                 over.push("window".to_string());
             }
             commit = with_renderer_surface_state(root, |s| format!("{:?}", s.current_commit())).unwrap_or_default().replace(' ', "");
