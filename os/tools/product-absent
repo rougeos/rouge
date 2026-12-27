@@ -75,7 +75,7 @@ ONLY_CONFIG = [r"\bROUGE_(TEST|SESSION)_[A-Z_]+=", r"\bKIT_[A-Z_]*TEST[A-Z_]*=",
                r"--autologin\b", r"systemd\.import_credentials=(yes|1|true)",
                r"/usr/libexec/rouge-(test|dev)/"]
 bad = []
-looked = {"units": 0, "environment files": 0, "scripts": 0}  # read, and so judged
+looked = {"units": 0, "environment files": 0, "scripts": 0}
 
 
 def cannot(what):
@@ -145,14 +145,19 @@ for path in (p for top in ("usr", "etc") for p in walk(top)):
 for tops, patterns, script in ((CONFIG, COMPOSITOR + ONLY_CONFIG, False), (SCRIPTS, COMPOSITOR, True)):
     for path in (p for top in tops for p in walk(top)):
         content = text(path, script)
-        if content is None:
-            continue
+        # Scripts: those read. Configuration: every entry, a link that masks
+        # or that leads to nothing too (the product's one environment file is
+        # systemd's link to an /etc/environment that is not there).
         if script:
-            looked["scripts"] += 1
+            looked["scripts"] += content is not None
+        elif os.path.isdir(os.path.join(root, path)):
+            pass
         elif "environment" in path:
             looked["environment files"] += 1
         elif path.startswith(("usr/lib/systemd/", "etc/systemd/")):
             looked["units"] += 1  # drop-ins among them
+        if content is None:
+            continue
         for line in content.replace("\\\n", " ").splitlines():
             if line.lstrip().startswith(("#", ";")):
                 continue
@@ -209,6 +214,7 @@ self_test_image() {
   one "a loop of links" fail "ln -s a.service $u/a.service"
   one "no unit to look at" fail "rm $u/session.service"
   one "no environment file to look at" fail "rm usr/lib/environment.d/own.conf"
+  one "an environment file that is a link to nothing counts" pass "rm usr/lib/environment.d/own.conf && ln -s ../../../etc/environment usr/lib/environment.d/99-environment.conf"
   one "no script to look at" fail "rm usr/bin/own-test"
   one "not an image's root" fail "rm -r usr/lib/systemd"
   # The real list's path lines are read, and a list without one is a failure.
