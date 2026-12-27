@@ -24,7 +24,7 @@ use smithay::{
     },
     utils::{Logical, Rectangle, SERIAL_COUNTER},
     wayland::{
-        compositor::{RegionAttributes, SurfaceAttributes, TraversalAction, get_parent, with_surface_tree_upward},
+        compositor::{RegionAttributes, SurfaceAttributes, TraversalAction, get_parent, with_states, with_surface_tree_upward},
         shell::xdg::PopupSurface,
     },
 };
