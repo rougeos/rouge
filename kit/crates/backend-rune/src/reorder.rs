@@ -1,9 +1,10 @@
 //! A template list whose rows are put in another order by dragging (docs/drags.md, "Rows in another
 //! order"; T2060). All of it is here, on the interface thread: the dragged row under the pointer and
-//! the place it would go are drawn in the frame of the input, and the app hears once, at the release.
+//! the room made where it would go are drawn in the frame of the input, and the app hears once, at
+//! the release.
 //!
-//! Where it would go is `kit_core::reorder`; the gesture, the parts drawn and the edge scrolling are
-//! set on the list in template.rs.
+//! Where it would go is `kit_core::reorder`; the gesture, the copy and the edge scrolling are set on
+//! the list in template.rs.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -11,7 +12,7 @@ use std::collections::HashMap;
 use kit_core::NodeId;
 use kit_core::protocol::Event;
 use kit_core::reorder::{Place, Row, closed, place, taken};
-use rune::{DragAutoScroll, Drag, Live, Phase, Tx};
+use rune::{Drag, DragAutoScroll, Live, Phase, Tx};
 
 use crate::view::Host;
 
@@ -21,8 +22,6 @@ pub(crate) const THRESHOLD: f32 = 4.0;
 /// How far beside the list the pointer may be and still name a place, in points: the dragged row
 /// follows up and down only, and a hand drifts sideways.
 const BESIDE: f32 = 40.0;
-/// The opacity of the row in the place it is dragged from.
-pub(crate) const LEFT_OPACITY: f32 = 0.35;
 
 /// The list scrolls while a dragged row is held near its top or bottom, faster the nearer.
 pub(crate) fn edge_scroll() -> DragAutoScroll {
@@ -31,20 +30,23 @@ pub(crate) fn edge_scroll() -> DragAutoScroll {
 
 struct Held {
     block: String,
-    /// The pointer at the press, and now, from the top of the list's content.
-    press_y: f32,
+    /// The pointer now, from the top of the list's content, and from the top of the row it took.
     y: f32,
+    grab: f32,
     is_moving: bool,
     is_inside: bool,
-    /// The input of the release: the line and the copy stay until the batch that answers it.
+    /// The input of the release: the room and the copy stay until the batch that answers it.
     waiting: Option<u64>,
+    /// Where the copy is, from the top left of the list's box: over the list, not in its content.
     copy: Live<[f32; 2]>,
-    /// Where the rows make room instead of a line: how far each row, by key, has moved aside.
+    /// How far each row, by key, has moved aside.
     aside: HashMap<String, Live<[f32; 2]>>,
 }
 
 thread_local! {
     static LISTS: RefCell<HashMap<NodeId, Held>> = RefCell::new(HashMap::new());
+    /// Where each list's content is drawn, in window points: it moves as the list scrolls.
+    static CONTENT: RefCell<HashMap<NodeId, Live<[f32; 4]>>> = RefCell::new(HashMap::new());
     static REVISION: Cell<u64> = const { Cell::new(0) };
 }
 
@@ -58,13 +60,14 @@ fn redraw() {
     REVISION.set(REVISION.get() + 1);
 }
 
+pub(crate) fn content_rect(id: NodeId) -> Live<[f32; 4]> {
+    CONTENT.with(|c| c.borrow_mut().entry(id).or_insert_with(|| Live::new([0.0; 4])).clone())
+}
+
 /// What the list draws of a drag.
 pub(crate) struct Drawn {
     pub block: String,
-    /// Where the line is, from the top of the content; none when a release would change nothing
-    /// for want of a place.
-    pub line: Option<f32>,
-    /// The dragged row's copy: its top, set as the pointer moves.
+    /// The dragged row's copy: its place, set as the pointer moves.
     pub copy: Live<[f32; 2]>,
 }
 
@@ -85,25 +88,24 @@ fn placed(rows: &[Row], row_height: f32, held: &Held) -> Option<Place> {
     place(&closed(rows, &held.block), row_height, &held.block, held.y)
 }
 
-/// The top of the dragged row's copy: it moves as far as the pointer has.
-fn copy_top(rows: &[Row], row_height: f32, held: &Held) -> Option<f32> {
-    let own = rows.iter().position(|r| r.block == held.block)?;
-    Some(own as f32 * row_height + held.y - held.press_y)
-}
-
 pub(crate) fn input(h: &mut Host, id: NodeId, row_height: f32, d: &mut Drag, tx: &mut Tx) {
     let Some(rows) = rows(h, id) else { return };
+    let content = content_rect(id).get();
+    // The gesture is on the list's box, which does not scroll: where the pointer is in the content.
+    let y = d.window[1] - content[1];
     LISTS.with(|lists| {
         let mut lists = lists.borrow_mut();
         match d.phase {
             Phase::Down => {
                 tx.live_only();
                 // A press on what does not move is nothing to this.
-                let Some(block) = taken(&rows, row_height, d.y) else {
+                let found = taken(&rows, row_height, y).and_then(|block| Some((block, rows.iter().position(|r| r.block == block)?)));
+                let Some((block, own)) = found else {
                     lists.remove(&id);
                     return;
                 };
-                let held = Held { block: block.to_string(), press_y: d.y, y: d.y, is_moving: false, is_inside: true, waiting: None, copy: Live::new([0.0, 0.0]), aside: HashMap::new() };
+                let grab = y - own as f32 * row_height;
+                let held = Held { block: block.to_string(), y, grab, is_moving: false, is_inside: true, waiting: None, copy: Live::new([0.0, 0.0]), aside: HashMap::new() };
                 lists.insert(id, held);
                 // Numbered as a drag's inputs are, so that its delay and frames are measured
                 // (drags.rs).
@@ -118,10 +120,8 @@ pub(crate) fn input(h: &mut Host, id: NodeId, row_height: f32, d: &mut Drag, tx:
                 let is_start = !held.is_moving;
                 held.is_moving = true;
                 held.is_inside = d.x >= -BESIDE && d.x <= d.w + BESIDE;
-                held.y = d.y;
-                if let Some(top) = copy_top(&rows, row_height, held) {
-                    held.copy.snap([0.0, top]);
-                }
+                held.y = y;
+                held.copy.snap([content[0] - (d.window[0] - d.x), d.y - held.grab]);
                 crate::drags::followed(crate::drags::input(id, "move", d.time()));
                 if is_start || before != placed(&rows, row_height, held) {
                     redraw();
@@ -177,14 +177,13 @@ pub(crate) fn aside(h: &Host, id: NodeId, row_height: f32, i: usize, key: &str) 
     })
 }
 
-pub(crate) fn drawn(h: &Host, id: NodeId, row_height: f32) -> Option<Drawn> {
+pub(crate) fn drawn(h: &Host, id: NodeId) -> Option<Drawn> {
     LISTS.with(|lists| {
         let lists = lists.borrow();
         let held = lists.get(&id).filter(|held| held.is_moving)?;
-        let rows = rows(h, id)?;
         // Records can change under a held row: its key decides whether it is still there.
-        rows.iter().find(|r| r.block == held.block)?;
-        Some(Drawn { block: held.block.clone(), line: placed(&rows, row_height, held).map(|p| p.at), copy: held.copy.clone() })
+        rows(h, id)?.iter().find(|r| r.block == held.block)?;
+        Some(Drawn { block: held.block.clone(), copy: held.copy.clone() })
     })
 }
 
@@ -213,10 +212,10 @@ pub(crate) fn answered(n: u64) {
 }
 
 pub(crate) fn forget_deleted(gone: &[NodeId]) {
-    LISTS.with(|lists| {
-        let mut lists = lists.borrow_mut();
+    LISTS.with(|lists| CONTENT.with(|content| {
         for id in gone {
-            lists.remove(id);
+            lists.borrow_mut().remove(id);
+            content.borrow_mut().remove(id);
         }
-    });
+    }));
 }

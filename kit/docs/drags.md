@@ -217,10 +217,10 @@ scrolls, so the gesture is on what holds the rows and takes the press from a row
 travelled 4 pt, after which the row is not pressed and the selection stays.
 
 All that is seen is drawn on the interface thread: the row's copy raised under the pointer, following
-up and down only; the row left in its place, dimmed, with the rows under it closed; a line where it
-would go. The list scrolls while the row is held near its top or bottom, with the renderer's own edge
+up and down only; the rows under it closed; and the other rows moved aside, so that the room is where
+it would go (the spring of a place that changes in a layout, at once with Reduce Motion). The list scrolls while the row is held near its top or bottom, with the renderer's own edge
 scrolling. The app hears once, at the release (`onReorder(key, before)`), and gives its items in the
-new order; the line and the copy stay until that batch. Nothing is asked on Escape, on a release more
+new order; the room and the copy stay until that batch. Nothing is asked on Escape, on a release more
 than 40 pt beside the list, or on the row's own place.
 
 A row moves with the rows under it (a sidebar row's children) and only among the movable rows of its

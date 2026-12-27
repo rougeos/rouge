@@ -180,6 +180,10 @@ function flatten(sections: readonly SidebarSection[], open: ReadonlySet<string>)
   return out;
 }
 
+// Where each first-level row is in its section, for what a screen reader is told after a move.
+const placesOf = (sections: readonly SidebarSection[]) =>
+  new Map(sections.flatMap((s) => s.items.map((it, i) => [it.id, { name: String(it.label), at: i + 1, of: s.items.length }] as const)));
+
 // A secondary press that opens nothing, and that nothing around it hears (a section's heading).
 const noMenu = () => {};
 
@@ -236,8 +240,6 @@ export interface SidebarProps {
    *  sections in the new order. For a keyboard and a screen reader, give the same in the row's menu
    *  (Move Up, Move Down). */
   readonly onReorder?: (id: string, before: string | null) => void;
-  /** Previews only, until one is chosen: what shows where a dragged row would go. */
-  readonly reorderDrawing?: "line" | "room";
 }
 
 //
@@ -279,12 +281,11 @@ const RowBox = tiwi.view`
   w-full
 `;
 
-// Where a dragged row would go: the line between two rows, inset as the rows are.
-const DropLine = tiwi.view`
-  h-full
-  mx-4
-  rounded-full
-  bg-accent
+// What a screen reader is told and nothing shows.
+const Said = tiwi.view`
+  absolute
+  w-px
+  h-px
 `;
 
 // Behind the dragged row's copy: the row's pill, raised over the list.
@@ -516,7 +517,7 @@ export const Sidebar: FC<SidebarProps> = props => {
     label, sections, selected: selectedProp, defaultSelected = null, expanded: expandedProp, defaultExpanded = [], actions = [],
     actionsShown = "selected", rowHeight = SIDEBAR_ROW_HEIGHT, look: ownLook = "fill", shouldBounce = true, chevron: chevronAt = "end",
     topInset = TOP_INSET, initialScroll, className, testID = "sidebar", forceState, shouldRevealChevrons = false,
-    onSelect, onExpandedChange, onAction, onReorder, reorderDrawing = "line",
+    onSelect, onExpandedChange, onAction, onReorder,
   } = props;
   const forced = useForced(forceState);
   const [selOwn, setSelOwn] = useState<string | null>(defaultSelected);
@@ -559,6 +560,21 @@ export const Sidebar: FC<SidebarProps> = props => {
     },
   });
   const isFocused = (menu ? menu.isFocused : isFocusedOwn) || !!forced.forceState?.includes("focus") || isPreview;
+  // A row the user moved, or may move from its menu: once it has another place, a screen reader is
+  // told which, once.
+  const moving = useRef<string | null>(null);
+  const places = useRef(placesOf(sections));
+  const [said, setSaid] = useState<{ readonly text: string; readonly turn: number } | undefined>(undefined);
+  useEffect(() => {
+    const key = moving.current;
+    const was = key === null ? undefined : places.current.get(key);
+    places.current = placesOf(sections);
+    const is = key === null ? undefined : places.current.get(key);
+    if (onReorder && was && is && was.at !== is.at) {
+      moving.current = null;
+      setSaid((old) => ({ text: t.string`${is.name}, ${is.at} of ${is.of}`, turn: (old?.turn ?? 0) + 1 }));
+    }
+  }, [sections]);
   // The one row an open menu is about, when the selection does not show it.
   const outlined = menu?.only === sel ? null : menu?.only ?? null;
   // The ring goes back to the selection when the app selects another row, when its row goes or
@@ -662,7 +678,10 @@ export const Sidebar: FC<SidebarProps> = props => {
     },
     toggle: (k) => toggle(k),
     action: (k, a) => onAction?.(k, a),
-    menu: (k, at) => menu?.onPress(k, at),
+    menu: (k, at) => {
+      moving.current = k;
+      menu?.onPress(k, at);
+    },
   };
 
   const go = (key: string | undefined) => {
@@ -679,6 +698,7 @@ export const Sidebar: FC<SidebarProps> = props => {
   const typed = useRef({ text: "", at: 0 });
   const onKey = (e: KeyDownEvent) => {
     if (menu && e.key === MENU_KEY) {
+      moving.current = cursor;
       menu.openForSelection();
       return;
     }
@@ -748,8 +768,11 @@ export const Sidebar: FC<SidebarProps> = props => {
       <Rows
         $bounce={shouldBounce}
         reorder={onReorder && {
-          blockField: "block", groupField: "group", movableField: "isMovable", onReorder,
-          line: reorderDrawing === "line" ? <DropLine /> : undefined,
+          blockField: "block", groupField: "group", movableField: "isMovable",
+          onReorder: (id, before) => {
+            moving.current = id;
+            onReorder(id, before);
+          },
           lift: <Lift />,
         }}
         items={records}
@@ -817,6 +840,7 @@ export const Sidebar: FC<SidebarProps> = props => {
           );
         }}
       />
+      {said ? <Said key={said.turn} role="status" aria-label={said.text} /> : undefined}
     </List>
   );
 };

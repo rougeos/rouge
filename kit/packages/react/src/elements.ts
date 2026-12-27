@@ -564,7 +564,7 @@ export interface Intrinsics {
   shell_surface: ShellSurfaceElementProps;
   window: WindowElementProps;
   image: ImageElementProps;
-  /** `slot`: which part of its list a child of a <tlist> is (TemplateList's drop line and lift). */
+  /** `slot`: which part of its list a child of a <tlist> is (TemplateList's lift). */
   view: BaseProps & { slot?: string };
   text: TextProps;
   input: InputProps;

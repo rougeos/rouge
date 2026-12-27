@@ -898,6 +898,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         };
         e = motion::presence_timing(e, &plan)
     }
+    if n.kind == Kind::TList {
+        e = crate::template::draggable_rows(h, e, crate::scroll_bar::wraps(n), id, &inh2, env);
+    }
     if let Some((outer, _)) = boxed {
         e = reports_scroll(multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark), id, p)
     }

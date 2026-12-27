@@ -71,13 +71,10 @@ export interface TemplateListReorder<T extends object> {
   readonly groupField: keyof T & string;
   /** The record field that says whether a row can be dragged, and another dropped before it. */
   readonly movableField: keyof T & string;
-  /** Drawn where the dragged row would go, in a box the list's width and 2 pt high. Without it the
-   *  rows move aside and leave room there instead. */
-  readonly line?: ReactNode;
   /** Drawn behind the dragged row's copy, in a box of one row. */
   readonly lift: ReactNode;
   /** The row keyed `key` was let go before the row keyed `before`, or after the last one of its
-   *  group that moves. The list shows the place until the items given in answer. */
+   *  group that moves. The list shows the room until the items given in answer. */
   readonly onReorder: (key: string, before: string | null) => void;
 }
 
@@ -112,7 +109,6 @@ function TemplateListBody<T extends object>(props: TemplateListProps<T>) {
       reorder={reorder && { block: reorder.blockField, group: reorder.groupField, movable: reorder.movableField }} onReorder={reorder?.onReorder}
       onRowAction={onRowAction} testID={testID} className={className} style={style} scrollBar={hasScrollBar} initialScroll={initialScroll} followEnd={shouldFollowEnd} onRange={onVisibleRange}>
       {reactRow && reactIndex >= 0 ? <view key={reactKey} index={reactIndex} style={{ h: rowHeight, w: "full" }}>{reactRow.content}</view> : undefined}
-      {reorder?.line ? <view key="reorder-line" slot="reorder-line" style={{ h: 2, w: "full" }}>{reorder.line}</view> : undefined}
       {reorder ? <view key="reorder-lift" slot="reorder-lift" style={{ h: rowHeight, w: "full" }}>{reorder.lift}</view> : undefined}
     </tlist>
   );

@@ -155,18 +155,15 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
         SCRATCH.with(|s| s.borrow_mut().entry(id).or_default().host.tree_mut().rows_of = tree.mac_list_around(id));
     }
     let count = data.records.len();
-    let est = tree.nodes.get(&id).and_then(|n| n.props.estimate).unwrap_or(kit_core::theme::VLIST_DEFAULT_ESTIMATE);
+    let est = row_height(&tree, id);
     let inh = inh.clone();
     // For what a drag draws beside the rows, which keep `inh` for themselves.
     let drag_inh = inh.clone();
     let list_key = key.to_string();
     // A list whose rows are put in order by dragging (reorder.rs), and the drag it shows.
     let is_reorderable = data.reorder_fields.is_some();
-    let dragged = crate::reorder::drawn(h, id, est);
+    let held = if is_reorderable { crate::reorder::drawn(h, id).map(|d| d.block) } else { None };
     let drag_revision = if is_reorderable { crate::reorder::revision() } else { 0 };
-    let held = dragged.as_ref().map(|d| d.block.clone());
-    // Without a line to draw, the rows make room.
-    let makes_room = is_reorderable && slotted(&tree, id, "reorder-line").is_none();
     // Rows are built as they scroll into view, outside this build: they keep its groups.
     let groups = crate::group_focus::context();
     // A list that follows its end lands added rows at their full height at once (D70): the
@@ -202,15 +199,13 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
                         if matches!(part, Some(crate::reorder::Part::Under)) {
                             return el().h(0.0).w_full().motion(rune::Spring::NONE);
                         }
-                        let is_own = part.is_some();
-                        // What is dragged stays in its place, dimmed, or leaves it to the room.
-                        let row = match (is_own, makes_room) {
-                            (true, false) => build_row().opacity(crate::reorder::LEFT_OPACITY),
-                            (true, true) => build_row().opacity(0.0),
-                            (false, _) => build_row(),
-                        };
+                        // What is dragged leaves its place to the room made where it would go.
+                        if part.is_some() {
+                            return build_row().opacity(0.0);
+                        }
+                        let row = build_row();
                         let key = h.tree().lists.get(&id).map(|d| d.key(i)).unwrap_or_default();
-                        match (makes_room && !is_own).then(|| crate::reorder::aside(h, id, est, i, &key)).flatten() {
+                        match crate::reorder::aside(h, id, est, i, &key) {
                             Some(aside) if crate::paint::is_reduced_motion() => row.live_offset(&aside),
                             Some(aside) => row.live_offset(aside.smooth(crate::paint::spring(kit_core::theme::LAYOUT_SPRING))),
                             None => row,
@@ -249,32 +244,39 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
     if !is_reorderable {
         return view.child(rows);
     }
-    // The gesture is on what holds the rows, not on a row: rows are recycled while the list
-    // scrolls. A press on a row that travels is taken from it, and then presses nothing.
-    let mut content = col()
-        .w_full()
-        .key(format!("reorder-{id}"))
-        .motion(rune::Spring::NONE)
-        .child(rows)
+    view.scroll_drag_auto_scroll(crate::reorder::edge_scroll()).child(rows.drawn_rect_into(&crate::reorder::content_rect(id)))
+}
+
+fn row_height(tree: &kit_core::tree::Tree, id: NodeId) -> f32 {
+    tree.nodes.get(&id).and_then(|n| n.props.estimate).unwrap_or(kit_core::theme::VLIST_DEFAULT_ESTIMATE)
+}
+
+/// The drag of a list's rows, put on the box around its scroll view (`e`; `is_boxed` once the scroll
+/// bar has made one). Outside the scroll view, a finger's pan stays a pan: the renderer lets a scroll
+/// view inside what claims a drag win. The dragged row's copy is drawn here too, over the list and
+/// so over its fade.
+pub(crate) fn draggable_rows(h: &Host, e: El, is_boxed: bool, id: NodeId, inh: &Inherited, env: Env) -> El {
+    let tree = h.tree();
+    if tree.lists.get(&id).is_none_or(|d| d.reorder_fields.is_none()) {
+        return e;
+    }
+    let est = row_height(&tree, id);
+    let lift = slotted(&tree, id, "reorder-lift");
+    drop(tree);
+    let around = if is_boxed {
+        e
+    } else {
+        let (_, _, viewport, outer) = e.wrap_scroll_area((file!(), line!(), column!()));
+        outer.child(viewport)
+    };
+    let around = around
         .on_drag(move |h: &mut Host, d: &mut rune::Drag, tx: &mut rune::Tx| crate::reorder::input(h, id, est, d, tx))
         .drag_threshold(crate::reorder::THRESHOLD)
         .claims_drag_axis(false);
-    if let Some(d) = dragged {
-        let part = |name: &str| {
-            let child = slotted(&h.tree(), id, name);
-            child.map(|c| build(h, c, &drag_inh, env, None))
-        };
-        if let Some(copy) = copy_of(h, id, &d.block, &drag_inh, env) {
-            let lifted = col().absolute(0.0, 0.0).w_full().h(est).inert().live_offset(&d.copy).children(part("reorder-lift")).child(col().absolute(0.0, 0.0).w_full().h(est).child(copy));
-            content = content.child(lifted);
-        }
-        // Over the copy, which is where the pointer is and so where the place is.
-        if let Some(at) = d.line {
-            let line = col().absolute(0.0, at - 1.0).w_full().inert().children(part("reorder-line"));
-            content = content.child(line);
-        }
-    }
-    view.scroll_drag_auto_scroll(crate::reorder::edge_scroll()).child(content)
+    let Some(d) = crate::reorder::drawn(h, id) else { return around };
+    let Some(copy) = copy_of(h, id, &d.block, inh, env) else { return around };
+    let lift = lift.map(|c| build(h, c, inh, env, None));
+    around.child(col().absolute(0.0, 0.0).w_full().h(est).inert().live_offset(&d.copy).children(lift).child(col().absolute(0.0, 0.0).w_full().h(est).child(copy)))
 }
 
 /// The child of list `id` drawn as its part `name`.
