@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T11:52Z
+updated: 2026-12-27T12:03Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -48,3 +48,9 @@ Start with a focused design round and the interface with the system. Check the i
   - I reviewed all eight design states. The four focused entries rendered in both appearances in 856 ms. The disk names, access rights and eject outcomes are simulated.
 - 2026-12-27T11:52Z checked: Agree with OS and Kit how Files learns about permitted disks and volumes, requests access and ejects a device. Respect the existing limits on opening paths from other apps.
 - 2026-12-27T11:52Z blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
+- 2026-12-27T11:59Z T2039 checks a copy waiting through a remount. Two different disks can both have a folder with the same relative path. Files currently reuses the first open folder for an equal path. The check must include the volume.
+  - Asked OS and Kit to cover a drive swapped during sleep. A fresh list alone may not establish that the same physical drive is present after waking.
+- 2026-12-27T11:59Z OS proposes a check after wake before work can resume. While the result is pending, hold queued work and new choices on the affected volume. A changed mount invalidates both.
+  - Verifying that the check precedes the first access is still open. An exact clone may be indistinguishable after sleep.
+- 2026-12-27T12:03Z T2039 kept both original mount references through queueing, a name conflict and a retry. On restart, all three unfinished requests were refused and the committed copy stayed final.
+  - The private test refused dispatch during wake checks. The native producer still needs to bind and check both folders before acting, including when the relative paths and file identities match.

@@ -45,7 +45,11 @@ Downloads starts as a removable favorite for the account’s standard Downloads 
 
 When the system starts closing a disk, stop new work on it and release idle handles across windows and dialogs. Leave active writes alone. If eject fails, read the current volumes and access rights again. Some volumes may already be closed. If the reply was lost, check the result of that particular eject before reporting success.
 
+After wake, OS proposes checking a drive before Files resumes work. Hold new selections and queued transfers while the check is pending. A changed mount invalidates the old selection. T2034 still needs to establish whether this check can precede the first access. A byte-for-byte copy swapped in during sleep may be indistinguishable from the original.
+
 **Evidence so far (T2033).** With generated disks, reusing a folder cache at the same path with matching metadata showed the previous contents. Even file identities can match on two copies of a disk. A separate cache per mount kept late results out of the replacement window in the trial. [Kit’s file identity checks](../kit/packages/fs/README.md) cannot establish lasting identities on FAT and exFAT. T2037 covers holding the chosen item for one action. Check all of this on disposable media before enabling disk operations.
+
+In T2039 a simulated disk changed while Files was marking a transfer as started in the database. Checking both mounts before and after this step kept all seven valid starts and blocked all five that would have reached a replacement. The transfer history can describe each volume. A retry still requires the original open folders on both sides. T2041 follows those folders through the copy itself.
 
 **Open.** [Q542](open-questions.md) covers mounting on connection or on first use (T2036). Q541 covers dragging between disks. Trash on other volumes and the folder cache policy for removable media (Q206) remain open. The launcher initially skips removable drives ([D175](../decisions/D175-file-search-names-first.md)).
 
