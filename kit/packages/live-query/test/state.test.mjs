@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, StatementSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
 import { MessageChannel, receiveMessageOnPort, Worker } from "node:worker_threads";
 
@@ -487,5 +487,110 @@ for (const [where, isAtInsert] of [["at the insert", true], ["once the room is w
     const size = statSync(path).size;
     assert.ok(size >= 512 * 1024 && size < 768 * 1024, `${size}`);
     assert.ok(statSync(`${path}-wal`).size >= 512 * 1024);
+  });
+}
+
+// ---- The log stays in its room, however many write (T2063) ----
+
+const WRITES_BODY = `(db, count) => {
+  for (let i = 1; i <= count; i++) {
+    const write = (n) => db.run("INSERT OR REPLACE INTO win VALUES (?, ?)", [n % 20, "x".repeat(60 + ((n * 37) % 300))], ["win"]);
+    // Every tenth is a transaction of several.
+    if (i % 10) write(i);
+    else db.transaction(() => [0, 1, 2, 3].forEach((more) => write(i + more)));
+  }
+}`;
+const writes = new Function(`return ${WRITES_BODY}`)();
+const WRITER = `const { workerData: { bundle, gate }, parentPort } = require("node:worker_threads");
+  import(bundle).then(async ({ LiveDb }) => {
+    const { db } = await LiveDb.openState("windows.sqlite");
+    parentPort.on("message", ({ round, count }) => {
+      if (!count) return db.raw.close(), parentPort.close();
+      Atomics.wait(gate, 0, round - 1);
+      try {
+        (${WRITES_BODY})(db, count);
+        parentPort.postMessage({});
+      } catch (error) {
+        parentPort.postMessage({ error: error.message });
+      }
+    });
+    parentPort.postMessage({});
+  });`;
+
+async function withTable() {
+  const path = join(be(), "windows.sqlite");
+  const { db } = await LiveDb.openState("windows.sqlite");
+  db.run("CREATE TABLE win (id INTEGER PRIMARY KEY, state TEXT)", [], ["win"]);
+  return { db, path, length: () => statSync(`${path}-wal`).size };
+}
+
+for (const writers of [2, 3]) {
+  test(`${writers} connections that write without a pause leave the log as long as it was: ten rounds`, needsAddon, async () => {
+    const { db, length } = await withTable();
+    const before = length();
+    const gate = new Int32Array(new SharedArrayBuffer(4));
+    const threads = Array.from({ length: writers - 1 }, () => new Worker(WRITER, { eval: true, workerData: { bundle: pathToFileURL(bundle).href, gate }, env: process.env }));
+    const answer = (worker) => new Promise((resolve, reject) => worker.once("message", resolve).once("error", reject));
+    try {
+      await Promise.all(threads.map(answer));
+      for (let round = 1; round <= 10; round++) {
+        const theirs = threads.map(answer);
+        for (const worker of threads) worker.postMessage({ round, count: 200 });
+        Atomics.store(gate, 0, round);
+        Atomics.notify(gate, 0);
+        writes(db, 200);
+        assert.deepEqual(await Promise.all(theirs), threads.map(() => ({})), `round ${round}`);
+        assert.equal(length(), before, `round ${round}`);
+      }
+      await Promise.all(threads.map((worker) => new Promise((resolve) => worker.once("exit", resolve).postMessage({}))));
+    } finally {
+      // One left running would keep the test's process from ever ending.
+      await Promise.all(threads.map((worker) => worker.terminate()));
+    }
+    db.raw.close();
+    assert.equal(length(), before, "kept when the last one closes");
+  });
+}
+
+test("with a reading held open a write is still made, after no long wait", needsAddon, async () => {
+  const { db } = await withTable();
+  const reader = await LiveDb.openState("windows.sqlite");
+  reader.db.raw.exec("BEGIN");
+  reader.db.raw.get("SELECT count(*) FROM win");
+  let longest = 0;
+  // Well past the point where the log would be started over, and still inside its room.
+  for (let i = 1; i <= 100; i++) {
+    const began = performance.now();
+    assert.equal(db.run("INSERT OR REPLACE INTO win VALUES (?, 'x')", [i % 5], ["win"]).changes, 1);
+    longest = Math.max(longest, performance.now() - began);
+  }
+  assert.ok(longest >= 90 && longest < 400, `the longest write took ${Math.round(longest)} ms`);
+  reader.db.raw.close();
+  const began = performance.now();
+  writes(db, 100);
+  assert.ok(performance.now() - began < 5000, "and no wait once the reading has ended");
+  db.raw.close();
+});
+
+for (const [what, sql] of [["asking how long the log is", "PRAGMA wal_checkpoint(NOOP)"], ["starting the log over", "PRAGMA wal_checkpoint(RESTART)"]]) {
+  test(`where ${what} throws, the write is made, and the next one waits for others as before`, needsAddon, async (t) => {
+    const { db } = await withTable();
+    const real = StatementSync.prototype.get;
+    let thrown = 0;
+    t.mock.method(StatementSync.prototype, "get", function (...args) {
+      // A log said to be long, so that the write goes on to start it over.
+      if (sql.includes("RESTART") && this.sourceSQL.includes("NOOP")) return { busy: 0, log: 1000, checkpointed: 0 };
+      if (this.sourceSQL === sql && !thrown) {
+        thrown++;
+        throw Object.assign(new Error("disk I/O error"), { code: "ERR_SQLITE_ERROR", errcode: 10 });
+      }
+      return real.apply(this, args);
+    });
+    assert.equal(db.run("INSERT OR REPLACE INTO win VALUES (1, 'x')", [], ["win"]).changes, 1);
+    assert.equal(thrown, 1);
+    assert.equal(db.raw.get("PRAGMA busy_timeout").timeout, 1000);
+    t.mock.restoreAll();
+    writes(db, 20);
+    db.raw.close();
   });
 }
