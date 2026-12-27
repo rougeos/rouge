@@ -23,14 +23,20 @@ const PARTS =
   "highlighted invalid disabled dark inactive translucent sm md lg xl xxl";
 
 const said = new Set<string>();
+// Made at the first call, so that a production bundle, which calls nothing here, holds none of it.
+let values: Set<string> | undefined;
+let parts: Set<string> | undefined;
 
 /** Names each key of `style` that the core does not know, once for each kind of element. */
 export function sayUnknownStyleKeys(type: string, style: Readonly<Record<string, unknown>>, testID: unknown, within = "") {
-  for (const [key, value] of Object.entries(style)) {
+  values ??= new Set(VALUES.split(" "));
+  parts ??= new Set(PARTS.split(" "));
+  for (const key in style) {
+    const value = style[key];
     if (value === undefined) continue;
-    if (` ${PARTS} `.includes(` ${key} `)) {
+    if (parts.has(key)) {
       if (value) sayUnknownStyleKeys(type, value as Record<string, unknown>, testID, `${within}${key}.`);
-    } else if (!` ${VALUES} `.includes(` ${key} `)) {
+    } else if (!values.has(key)) {
       const name = within + key;
       if (said.has(`${type} ${name}`)) continue;
       said.add(`${type} ${name}`);
