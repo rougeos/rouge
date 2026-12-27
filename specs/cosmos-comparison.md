@@ -1,6 +1,6 @@
 # Cosmos · Which parts of Arc and Chrome should we keep?
 
-**Design study · 27 December 2026 · [Cosmos](17-first-party-apps.md#cosmos) · T2058, T2059 and T2064**
+**Design study · 27 December 2026 · [Cosmos](17-first-party-apps.md#cosmos) · T2058, T2059, T2064 and T2189**
 
 [The first window](../decisions/D555-cosmos-window.md) lets a person put tabs on the left or on top and independently choose an address bar or a command palette. A swipe over the sidebar switches profiles. Easels are out. The choices below remain open in Q543.
 
@@ -10,15 +10,21 @@ Save the front page of a journal. Follow a link to an article, switch to another
 
 | Possible design | Click the journal | Close the article, then click the journal | Where to find it |
 | --- | --- | --- | --- |
-| **Shortcut to a live tab** · first trial | Resume the article with its Back history. A separate action returns to the front page. | The shortcut opens the saved front page. | The Favorite and its open tab each have a place in the window. |
+| **Shortcut to a live tab** | Resume the article with its Back history. A separate action returns to the front page. | The shortcut opens the saved front page. | The Favorite and its open tab each have a place in the window. |
 | **One persistent item** | Resume the article. The same item can reset to its home. | Close releases the page. The item stays put and can reopen the front page. Removing it is explicit. | A single icon or named pin takes the place of the tab row. |
-| **Ordinary bookmark** | Open the front page. The article has its own tab. | The bookmark still opens the front page. | A collection of saved links, independent of the tab strip. |
+| **Ordinary bookmark** | Open the front page in a new tab on every click. The article has its own tab. | The bookmark still opens the front page. | A collection of saved links, independent of the tab strip. |
+
+In **T2189 → Open Preview**, try the three entries in the order above. Each starts with *Reading the fog* selected and *A winter crossing* open in the background. Choose **Journal** under **Favorites** in the sidebar. Look at the highlighted row and the story title. Close the article with **×**, then choose **Journal** again. The saved front page is *The outer islands*.
+
+**What to weigh in T2064.** One persistent item keeps the article title under Journal and gives the sidebar a single place to resume reading. Switch to **Top** to see the cost. Those items use space even when the page is closed. The shortcut keeps Close on a familiar tab, at the cost of two places to find the same page. Ordinary bookmarks could coexist with either design. The choice is open.
+
+## Compare layouts and profiles
 
 In **T2058 → Open Preview**, choose **Left Tabs and Command Palette**. From *The outer islands*, choose **Next story**, then **Reading the fog** in the sidebar. Choose **Journal** to resume *A winter crossing*. Click the site name to see both addresses. **Return to Favorite Home** visits the front page. Back returns to the article.
 
 Try closing the article instead. The next click on **Journal** opens the front page. In the top layout the same shortcut is in **Favorites**. Switch layouts inside the example to keep its history. Selecting a different canvas entry starts a fresh example. Personal and Studio have their own sample tabs and Favorites.
 
-**Recommendation for the next comparison.** Keep a shortcut to the live tab and compare it with a single persistent item. A visible tab row makes Close familiar, but two entries for the same page can be confusing. Ordinary bookmarks could coexist with either design. Keep cleanup manual until someone chooses a timer.
+With tabs on the left, swipe horizontally over the sidebar or use the arrows at its foot to switch profiles. Try the same switch from the profile menu with tabs on top. These examples use local pages and sample state. They show how it feels to switch sets of tabs. They cannot demonstrate separate cookies or logins.
 
 ## What the evidence covers
 
