@@ -183,7 +183,7 @@ impl ScrollAsk {
             // So small a deceleration that the speed stays as asked for as long as any menu is
             // long. The fling's velocity is the content's, so it is the offset's turned round.
             Self::Fling(key, speed) => {
-                let steady = rune::ScrollFling::deceleration(0.01).keep_under_reduced_motion(true);
+                let steady = rune::ScrollFling::deceleration(0.01).keep_under_reduced_motion(true).without_snap();
                 tx.fling_with(key.clone(), [0.0, -speed], steady)
             }
         }

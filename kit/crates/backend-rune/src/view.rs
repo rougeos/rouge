@@ -206,13 +206,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 // more the strip's room is clear, cut hard, by the offset of the frame drawn.
                 let clip = rune::ScrollFade::strength(strip).full_at(0.5).stops(&[(0.999, 0.0)]);
                 s = s.overscroll_behavior(rune::OverscrollBehavior::None).scroll_fade(clip).scroll_margin(strip);
-                // At rest both ends stand on a whole row. Not while it scrolls by itself: with
-                // snapping on, that would glide to a row instead of keeping its speed. The type is
-                // then none, and the list still listens for where it snaps: the renderer forgets
-                // the row it last snapped to only of a list it still looks at, and would else go
-                // back to that row. `false`: nothing to build again.
-                let snap = if h.flinging.contains_key(&n.key) { rune::ScrollSnapType::None } else { rune::ScrollSnapType::Mandatory(rune::ScrollSnapAxis::Y) };
-                s = s.scroll_snap_type(snap).scroll_padding_sides([strip, 0.0, strip, 0.0]).on_scroll_snap_if(|_: &mut Host, _| false);
+                // At rest both ends stand on a whole row.
+                let snap = rune::ScrollSnapType::Mandatory(rune::ScrollSnapAxis::Y);
+                s = s.scroll_snap_type(snap).scroll_padding_sides([strip, 0.0, strip, 0.0]);
             }
             s
         }
