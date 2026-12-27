@@ -1,11 +1,11 @@
 ---
 id: T898
 title: rouge-network: anyone signed in saves and forgets networks, and nobody reads a password
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:46Z
+updated: 2026-12-27T01:57Z
 parent: T197
 ---
 
@@ -28,3 +28,11 @@ The setup user of a new computer uses the same service (T863).
 
 - 2026-12-23T15:46Z A correction by the coordinator: D411 in the goal is not a decision yet. The number is kept for the owner's answer to T197.
   - This service is needed only if NetworkManager is the answer.
+- 2026-12-27T01:47Z started
+- 2026-12-27T01:52Z Read: the decisions, spec 04, the service guide, two services as models, the accounts interface, and what the desktop and the apps ask for. The design comes first; nothing is built.
+  - Worktree on base/network-service, from base/joint-8, not pushed.
+- 2026-12-27T01:57Z Tried in a container with Fedora's NetworkManager 1.56.1, no radio (two minutes, no virtual machine):
+  - As shipped, an ordinary account reads its state and hears its messages. A bus rule of ours stops both, and the permission service still works.
+  - Our service's own account can save a network, change it and forget it without ever being able to ask for its password: the bus refuses that one call to it as well, and a change keeps the password.
+  - A network can be tried in memory and saved to the disk afterwards, without sending the password a second time.
+  - Not tried: anything with a radio. How a wrong password shows (WPA2, WPA3) is the first test of the first stage.
