@@ -1364,6 +1364,14 @@ pub(crate) fn popup_parent(surface: &WlSurface) -> Option<WlSurface> {
     with_states(surface, |s| s.data_map.get::<XdgPopupSurfaceData>().and_then(|d| d.lock().unwrap().parent.clone()))
 }
 
+/// Whether a popup is in the tree of its window or layer surface. That tree alone is looked into:
+/// the popup manager's own search copies every client's.
+fn in_its_tree(popup: &WlSurface) -> bool {
+    std::iter::successors(Some(popup.clone()), popup_parent)
+        .last()
+        .is_some_and(|root| PopupManager::popups_for_surface(&root).any(|(p, _)| p.wl_surface() == popup))
+}
+
 /// The walk of a popup's parents up to a window or a layer surface, or why
 /// they may not be its.
 fn popup_parents(surface: &WlSurface) -> Result<(), &'static str> {
@@ -1436,7 +1444,7 @@ impl Comp {
 
     /// Whether a popup that has a parent is in no tree: dismissed, or never tracked.
     fn popup_is_gone(&self, popup: &PopupSurface) -> bool {
-        popup.get_parent_surface().is_some() && self.popups.find_popup(popup.wl_surface()).is_none()
+        popup.get_parent_surface().is_some() && !in_its_tree(popup.wl_surface())
     }
 
     /// The press a popup grab's `serial` stands for: itself, or for the
@@ -3687,7 +3695,7 @@ impl XdgShellHandler for Comp {
         self.unconstrain_popup(&surface);
         // Nothing opens from a finished popup (finished.rs), or from one that is in no tree: it was
         // told to go.
-        if surface.get_parent_surface().is_some_and(|p| get_role(&p) == Some(XDG_POPUP_ROLE) && (self.is_finished(&p) || self.popups.find_popup(&p).is_none())) {
+        if surface.get_parent_surface().is_some_and(|p| get_role(&p) == Some(XDG_POPUP_ROLE) && (self.is_finished(&p) || !in_its_tree(&p))) {
             surface.send_popup_done();
             return;
         }

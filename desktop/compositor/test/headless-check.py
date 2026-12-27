@@ -29097,7 +29097,10 @@ def popup_exit(renderer, target, work):
         t0 = time.monotonic()
         locked = bool(wait_for(lambda: done() > n, 0.6))
         ask(ctl, {"cmd": "unlock"})
-        check(locked, f"{name}: the lock dismisses a finished popup at once (by its own dismissal or finished.rs's): {locked} after {time.monotonic() - t0:.2f} s (finish lock)")
+        # (Not destroyed first, which would empty the seat's list by itself.)
+        r = (menu(), grabs())
+        check(locked and r == (["ok done 0"], {"pointer": True, "keyboard": True}),
+              f"{name}: the lock dismisses a finished popup at once, and the next menu has the grab: {locked} after {time.monotonic() - t0:.2f} s, {r} (finish lock)")
         p("popup-destroy")
 
         one = ask(ctl, {"cmd": "desktops"})["rows"][0]["in_sight"]
@@ -29108,7 +29111,9 @@ def popup_exit(renderer, target, work):
         went = ask(ctl, {"cmd": "test_desktop_go", "desktop": two}).get("ok")
         gone = bool(wait_for(lambda: done() > n, 0.6))
         ask(ctl, {"cmd": "test_desktop_go", "desktop": one})
-        check(went and gone, f"{name}: a change of desktop dismisses a finished popup at once (by its own end of menus or finished.rs's): {went}, {gone} (finish desktop)")
+        r = (menu(), grabs())
+        check(went and gone and r == (["ok done 0"], {"pointer": True, "keyboard": True}),
+              f"{name}: a change of desktop dismisses a finished popup at once, and the next menu has the grab: {went}, {gone}, {r} (finish desktop)")
         p("popup-destroy")
 
         def nothing():
@@ -29216,7 +29221,12 @@ def popup_exit(renderer, target, work):
         apart, t0 = time.monotonic() - t0, time.monotonic()
         went = bool(wait_for(lambda: done() > n, 3))
         after = time.monotonic() - t0
-        check(went and apart > 0.2 and after > 0.9, f"{name}: a second finish has a second of its own: {went} after {after:.2f} s, {apart:.2f} s after the first (finish twice)")
+        seen = f"{went} after {after:.2f} s, {apart:.2f} s after the first (finish twice)"
+        # Later than this and the first one's timer was over before the second: it says nothing.
+        if apart < 0.9:
+            check(went and after > 0.9, f"{name}: a second finish has a second of its own: {seen}")
+        else:
+            print(f"UNJUDGED {name}: a second finish has a second of its own: the second came too late: {seen}", flush=True)
         p("popup-destroy")
 
     run_at(1, pictures, painter=True)

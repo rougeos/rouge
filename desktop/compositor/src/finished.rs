@@ -8,8 +8,9 @@
 //!   leave without dismissing.
 //! - **No input.** Each of its surfaces has an empty input region, set here after each commit, so
 //!   every hit test passes through it, whatever its client asked for.
-//! - **No new place and no new size.** A reposition is answered with the place it has, and a commit
-//!   that changes the rectangle its surfaces cover, its place or its window geometry dismisses it.
+//! - **No new place in its parent and no new size.** A reposition is answered with the place it
+//!   has, and a commit that changes the rectangle its surfaces cover, its place in its parent or its
+//!   window geometry dismisses it. It moves with a parent that moves and is not finished.
 //!   A surface that becomes one of its subsurfaces takes no input either.
 //! - **Nothing opens from it**, nor from a popup that was told to go: such a popup is dismissed as
 //!   it is made, and a popup that is in no tree is given no grab (state.rs, `grab`).
@@ -17,7 +18,8 @@
 //!   anyone: that one is refused while a popup is in the seat's list (`NotTheTopmostPopup`, a
 //!   protocol error).
 //! - **A press made on it** that is still down ends there: its release goes to nobody.
-//! - Whatever else dismisses popups (the lock, a screen's change) takes it at once.
+//! - Whatever else dismisses popups (the lock, a screen's change) takes it at once, on whatever
+//!   screen it is.
 
 use std::time::Duration;
 
@@ -96,9 +98,6 @@ impl Comp {
         let Some(first) = g.given.iter().find(|p| p.alive()).map(|p| p.wl_surface().clone()) else { return };
         // The parents are read off each surface: the tree is copied at each look into it.
         let of_first = |from: &WlSurface| std::iter::successors(Some(from.clone()), popup_parent).take_while(|s| *s != root).any(|s| s == first);
-        if !of_first(surface) {
-            return;
-        }
         let popups: Vec<(PopupSurface, Place)> = PopupManager::popups_for_surface(&root)
             .filter_map(|(k, _)| if let PopupKind::Xdg(p) = k { Some(p) } else { None })
             .filter(|p| of_first(p.wl_surface()))
@@ -107,12 +106,18 @@ impl Comp {
                 (p, place)
             })
             .collect();
+        // The one named is one of them: in the tree still, and under that lowest one.
+        if !popups.iter().any(|(p, _)| p.wl_surface() == surface) {
+            return;
+        }
 
         let Ok(timer) = self.handle.insert_source(Timer::from_duration(KEPT), |_, _, state: &mut Comp| {
             state.finished_goes();
             TimeoutAction::Drop
         }) else {
-            tracing::warn!("a finished popup stays with its grab: no timer");
+            // Nothing would ever take it: the menus end as at the lock.
+            tracing::warn!("a finished popup is dismissed at once: no timer");
+            self.end_menus(serial, grab);
             return;
         };
         popups.iter().for_each(|(p, _)| mute(p.wl_surface()));
