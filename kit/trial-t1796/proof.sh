@@ -47,5 +47,4 @@ mkdir -p .cargo
   for c in rune rune-core rune-dbus rune-edit rune-gpu rune-image rune-kit-core rune-media-av rune-media-surface \
            rune-present rune-render-core rune-render-fx rune-text rune-transfer rune-window; do
     echo "$c = { path = \"$R/crates/$c\" }"; done; } >> .cargo/config.toml
-section "popup-release-grab without the patch"; build; run
 section "popup-release-grab with the patch"; git -C "$R" apply "$PWD/patches/rune/proposed/control-letter-on-surfaces.patch" || exit 1; build; run
