@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T20:08Z
+updated: 2026-12-27T22:11Z
 blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
@@ -69,3 +69,5 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
   - Kit T2184 asks how a withdrawn question or document replacement at the same address reaches the browser. The engine proposal already associates questions with individual pages. Remembering answers and the visual treatment are still open.
 - 2026-12-27T20:08Z Kit confirmed that a new document or the end of the page retires its questions. A late answer cannot carry over. The proposed component still needs to tell Cosmos when a question disappears and whether a press counted.
   - T2184 now has the Personal and Studio example for both tab positions. This is a proposal for the component round. There was no change to the engine or preview.
+- 2026-12-27T22:11Z T2226 reopened all 12 combinations of tab position, address control and Favorite behavior in fresh processes using generated data. Two profiles showed the same article with different Back histories.
+  - After Close, even the same profile, tab number and page could refer to a new tab. A distinct identity for each tab opening rejected all eight injected stale links. T2228 asks Kit about history restoration through the proposed page record. The real engine and Q543 remain open.

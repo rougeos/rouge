@@ -5,7 +5,7 @@ status: in-progress
 owner: Files thumbnail agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T22:05Z
+updated: 2026-12-27T22:10Z
 blocked: Waiting for a reviewed isolated check of the installed cache and OS availability on desktop 42 or later. External media stays in T2031.
 parent: T524
 ---
@@ -43,3 +43,6 @@ Keep the first implementation private. Use an adjustable trial budget from T1433
 - 2026-12-27T22:05Z OS reports the fourteenth image runs on the test PC with desktop 42. Asked OS about a short account-level check after the current work.
   - Prepare an isolated trial first. It needs to leave existing cache and user data intact. A second process alone cannot establish behavior across sign-out.
 - 2026-12-27T22:05Z blocked: Waiting for a reviewed isolated check of the installed cache and OS availability on desktop 42 or later. External media stays in T2031.
+- 2026-12-27T22:06Z OS agreed to review and run a bounded example as the test account. T2227 prepares the cache check with generated pictures and disposable XDG folders. Aim for one combined run with T1133 on desktop 45.
+  - If the installed app cannot use the isolated cache, identify the writes and return to OS first.
+- 2026-12-27T22:10Z The installed entry opens window state as well as the cache. T2227 will measure the isolated reader with installed dependencies. The clean Files launch remains separate.
