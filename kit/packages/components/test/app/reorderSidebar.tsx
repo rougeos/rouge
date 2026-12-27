@@ -1,11 +1,12 @@
 // A sidebar whose rows are dragged into another order (test/row_reorder_sidebar.py; T2060): a fixed
 // Home, rows that move (one with children, one a disk that is away) and a second section long enough to
-// scroll. The readouts tell the order, the selection and every place the app was asked to move to.
+// scroll. The readouts tell the order, the selection and every place the app was asked to move to; the
+// buttons change the records a little later, so that they can change while a row is held.
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { download, folder, hardDrive, house } from "@rouge-kit/icons";
-import { Column, Sidebar, type SidebarItem, type SidebarSection } from "../../src/index.ts";
+import { Button, Column, Row, Sidebar, type SidebarItem, type SidebarSection } from "../../src/index.ts";
 
 //
 // Constants.
@@ -18,6 +19,9 @@ const FAVORITES: readonly SidebarItem[] = [
   { id: "backup", label: "Backup", icon: hardDrive, isMovable: true, isOpenable: false, badge: "Away" },
 ];
 const MORE: readonly SidebarItem[] = Array.from({ length: 30 }, (_, i) => ({ id: `m${i}`, label: `More ${i}`, icon: folder, isMovable: true }));
+
+// How long after a press a "soon" button does it.
+const SOON_MS = 1500;
 
 //
 // Props.
@@ -79,6 +83,15 @@ const Example: FC = () => {
     { id: "favorites", title: "Favorites", items: [{ id: "home", label: "Home", icon: house }, ...favorites] },
     { id: "more", title: "More", items: [...more] },
   ];
+  const soon = (act: () => void) => () => { setTimeout(act, SOON_MS); };
+  const reset = () => {
+    setFavorites(FAVORITES);
+    setMore(MORE);
+    setSelected("projects");
+    setAsked([]);
+  };
+  const add = () => setFavorites(all => [{ id: "inbox", label: "Inbox", icon: folder, isMovable: true }, ...all]);
+  const remove = (id: string) => () => setFavorites(all => all.filter(one => one.id !== id));
   const onReorder = (id: string, before: string | null) => {
     setAsked(all => [...all, `${id}>${before ?? "end"}`]);
     setFavorites(all => moved(all, id, before));
@@ -94,6 +107,12 @@ const Example: FC = () => {
       <Out id="more" value={more.slice(0, 3).map(one => one.id).join(" ")} />
       <Out id="selected" value={selected ?? ""} />
       <Out id="asked" value={asked.join(" ")} />
+      <Row>
+        <Button testID="do-reset" onPress={reset}>Reset</Button>
+        <Button testID="soon-add" onPress={soon(add)}>Add</Button>
+        <Button testID="soon-gone-held" onPress={soon(remove("downloads"))}>Gone held</Button>
+        <Button testID="soon-gone-before" onPress={soon(remove("projects"))}>Gone before</Button>
+      </Row>
     </Page>
   );
 };
