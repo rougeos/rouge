@@ -5,8 +5,8 @@ status: in-progress
 owner: Store integration agent
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T01:35Z
-blocked: Waiting for F14 in OS T1894. Compare the installed responses with the generated inputs and the offline replay.
+updated: 2026-12-27T04:24Z
+blocked: OS is reading run 52056170030 for the five Software results. Check each with the two-source expectations. The separate offline comparison covers what can appear in searches and whether Install is offered.
 parent: T1766
 ---
 
@@ -39,3 +39,13 @@ Prepare an offline probe for an isolated TEST account using the T1761 generated 
 - 2026-12-27T00:36Z blocked: Waiting for the OS F14 image check with T1819. The offline replay and the caller for the five installed readings are ready. No live service or installed catalog has been tested in this comparison.
 - 2026-12-27T01:35Z The Store at bdbc2b254 matches the tree used in the offline replay. OS T1894 includes the five readings in F14. Waiting for the installed results.
 - 2026-12-27T01:35Z blocked: Waiting for F14 in OS T1894. Compare the installed responses with the generated inputs and the offline replay.
+- 2026-12-27T04:21Z OS reported F14 passed, but the run named in the message is the one whose log records five failures before the repair. The next run covered the desktop checks. Asked for the run with all five installed Store readings. The offline replay remains separate.
+- 2026-12-27T04:22Z unblocked
+- 2026-12-27T04:22Z OS confirmed that only the other 73 checks passed in 52039673601. The reader files were copied too late for the five new checks. The repair at 981e96b7a is in run 52056170030. Reviewing what those five checks establish against the offline replay while OS gathers the installed evidence.
+- 2026-12-27T04:23Z OS confirmed the first result was incomplete. Run 52056170030 repeats the affected part on desktop 35. OS owns the watch and will provide the five installed readings.
+- 2026-12-27T04:23Z F14 at 981e96b7a uses the same caller as the offline comparison. Software’s listings file and all three Kit reader files match 278296ed9.
+  - Each fresh List checks a generated candidate and its source mark. Expected after fetch, move, failure, refresh and restart are both, second only, second only, both and both.
+  - The failure reading follows restoration of the moved address. Both remotes serve one repository. The five checks do not compare catalog bytes across readings.
+  - The offline restart repeats the repaired answer. F14 requests a stop before reading again. It does not verify a changed process ID.
+  - Text, icons, saved results, late replies, two readers sharing a repair and an eligible Install remain offline evidence. Awaiting the five installed results from OS.
+- 2026-12-27T04:24Z blocked: OS is reading run 52056170030 for the five Software results. Check each with the two-source expectations. The separate offline comparison covers what can appear in searches and whether Install is offered.
