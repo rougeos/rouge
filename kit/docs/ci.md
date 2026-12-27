@@ -233,8 +233,8 @@ more waiting, three of the desktop's runs in flight tested nothing their branch 
 kit run of two compositor-only branches that had merged `main`, 8 jobs each, and the desktop run
 of a framework-only one). So `plan` first compares the branch with `main` (three dots: from the
 merge base, the same call as for the lists below) against the workflow's own paths (`on.push.paths`,
-which its `kit()` repeats in the same order); when nothing there changed, and the run was not
-started by hand, and the head commit holds none of `[x86_64]`, `[x86_64-now]` or `[macos]`, it says
+which its `kit()` repeats in the same order; the unit job compares the two,
+`tests/ci/plan_test.py`); when nothing there changed, and the run was not started by hand, and the head commit holds none of `[x86_64]`, `[x86_64-now]` or `[macos]`, it says
 so in one line and every other job is skipped: the run is green in a few seconds, and `ci status`
 says "nothing built". When the comparison cannot be read, or 300 files or more changed, it runs.
 The desktop workflow (`desktop.yml`) has the same first job for its own paths. `main` is
