@@ -413,8 +413,8 @@ nothing and reports a `missing-input` error, which the inspect report lists.
   prototype does this now for Files and Messages: it makes each app's registry, gives it to its
   window, and draws `CommandMenuBar` from it in the global bar, so the bar, the window's keys and the
   window's own menu row all come from that app's `commands.ts`. The real shell will read the same `cm`
-  document from the core instead of sharing a JavaScript object. Which key of a PC's keyboard is
-  Command, and what other makers' apps get: [proposals/command-key.md](proposals/command-key.md).
+  document from the core instead of sharing a JavaScript object. The choice of Control here
+  (D257) is not built: [proposals/command-key.md](proposals/command-key.md).
 
 ## The global menu bar (D80), and a window without one
 
