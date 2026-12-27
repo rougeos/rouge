@@ -7,7 +7,7 @@ What is published (D189), for x86_64 and aarch64, without a login:
 - The image, `ghcr.io/rougeos/rouge-dev`. `rouge-dev:latest` is the newest image of `main` whose run passed every test (section 10), one name for both architectures; `rouge-dev:COMMIT` is each commit's, and `rouge-dev:COMMIT-x86_64` and `rouge-dev:COMMIT-aarch64` its two images. A commit's images are pushed before its tests have run: only `latest` says they passed, and `rouge-dev:VERSION` (for example `rouge-dev:1.20261222.2787`, D194), written once every test passed, names a published build by its version.
 - The installer disks, in the repository's Release `rouge-dev` (a pre-release, replaced each time `latest` moves; its title shows the version as `rouge-dev 2026-12-22.2787`, and its notes name the version, the commit and the digests): `https://github.com/rougeos/rouge/releases/download/rouge-dev/rouge-dev-ARCH.raw.zst`, with `rouge-dev-ARCH.raw.zst.sha256` beside it, `ARCH` being `x86_64` or `aarch64`. Each is a 12 GiB disk (12,884,901,888 bytes) compressed with zstd (1.80 GB for x86_64 and 1.87 GB for aarch64 in December 2026), and follows `ghcr.io/rougeos/rouge-dev:latest`.
 
-Installing erases a whole disk. Read section 6 before you start, and keep any disk you care about disconnected while you install.
+Installing erases a whole disk, unless it is given partitions made for it (section 6). Read section 6 before you start, and keep any disk you care about disconnected while you install.
 
 ## 1. What you get
 
@@ -94,6 +94,48 @@ It then shows the disk's model, size, serial, WWN, persistent names and partitio
 After the answer it describes the disk again, whole, and stops if anything differs from what it showed. From then on the disk is followed by its kernel sequence number, a number the kernel never gives another disk while the system runs: every write goes through that number, and if the disk is unplugged or replaced, it stops. It lays the disk out as ours (a 1 GiB ESP, one btrfs partition that fills the disk, and the swap partition when asked for). The new table is the first thing written, with the root partition named `rouge-incomplete` and typed as plain Linux data, which no system takes for its root; then what is left of a file system on the disk itself is wiped, and a disk that takes a discard is told, partition by partition, that the old contents are no longer needed; what it does with them then is its own (where a discard does not end and cannot be stopped, the installation fails and says so). It copies the image onto it, checks that the copy has the digest shown (for `--from-self`, the composefs digest of the stick's own system, checked after the install) and installs it with the stick's own bootc, which reads the image as data. bootc runs as process 1 of a PID namespace of its own, so that the copies it makes of the layers (as large as the largest layer) go to the target disk like the rest and not into the computer's memory. It checks the new partition table again at the end, and gives the root partition its real type and the name `root` in one last write, after everything before it is on the disk: the file systems are asked for write errors and the ESP's files are read back from the disk first. Ctrl-C, and the other signals that stop a program, are held from the first write until the last one (that write, after every mount is gone), then acted on. So if your SSH connection drops during the install, it goes on to the end: each step and the last line (`Installed on ...`, or `FAILED` with what the disk holds) are also written to the stick's journal, where you read them after connecting again with `journalctl -t rouge-install` (the journal of the stick lasts until it is restarted). In an aarch64 VM on a Mac this took 148 s from the stick's own image onto a 24 GiB USB disk.
 
 Once the image is installed, it gives the new partition's metadata its room, with the program that the installed machine also runs at each start ([os/metadata-room](../metadata-room/README.md)), and says one line about it. That takes a few seconds, up to some minutes on a large or slow disk, so that the first start does not wait for it. A disk that has not the room for it is not installed, and the installation says so; where the program fails in another way, a start tries again.
+
+### Into partitions made for it (task T1876)
+
+The command can also install beside another system, into partitions that were made for it, and leave everything else on the disk as it is. Only the command does this, not the installer's screens, and it makes no room itself: another tool shrinks what is there and makes the partitions.
+
+```
+rouge-install --follow NAME --into-esp ID --into-root ID [--into-swap ID] /dev/DISK
+```
+
+Each `ID` is the partition's unique id (`lsblk -o NAME,SIZE,PARTTYPENAME,PARTUUID`), looked up in the table of the disk named. The question lists the partitions given, each with what becomes of it, then what else the disk holds and keeps. It asks for the root partition's name (`nvme0n1p6`), not the disk's.
+
+| Given | What it must be | What is done to it |
+| --- | --- | --- |
+| `--into-esp` | an EFI system partition: empty, or FAT32 with 512 MiB free. Best made 1 GiB, as on a disk of our own | an empty one gets its file system; on one with files, ours are added |
+| `--into-root` | our root type for this computer's architecture, at least 23 GiB, empty | erased |
+| `--into-swap` | our own swap type (never the standard one), empty | nothing: kept for later |
+
+Nothing outside them is written: not the partition table, not a name, not a discard. `--swap` is refused with them.
+
+**Files on the start-up partition stay.** Each is read before and after, and the installation fails if one differs. What an earlier installation of ours left there (`EFI/Linux/bootc`, `loader`, `EFI/systemd`, `EFI/BOOT/BOOTX64.EFI` or `BOOTAA64.EFI`) is replaced: the question names it, nothing is removed before the answer, and the free room is counted as if it were gone. The same places used by another system's loader refuse the partition.
+
+**What says that it did not finish.** The root has its real type from the start, so the table cannot say it, as it does on a whole disk. The file system says it: its label is `rouge-incomplete` and the system is in the subvolume `@os-unfinished`. The signed start asks for `@os`, so nothing starts. The last two writes are, in this order, the subvolume's name `@os`, then the label `root`. An installation is unfinished when the label says so and there is no `@os`: the same command then installs again. With an `@os` it is a whole system, whatever the label, and is refused, since people may have used it. The command offers no way to clear one: make the partition anew with the tool that made it.
+
+A root partition that the table marks "no automatic mount" (bit 63) is refused too: no start would find it.
+
+**What the disk may not hold besides.** Our system finds its partitions by their type, on the disk it started from, and so does systemd at each start. So these are refused, wherever on the disk they are (T1619 has to lift some for a PC with another Linux):
+
+| Type | Why |
+| --- | --- |
+| a second EFI system partition | the updater writes to the first one the disk lists, which may not be the one given |
+| another root partition of this architecture | the start takes the one whose name sorts last as a version, which may be the other |
+| an extended boot partition (XBOOTLDR) | the updater would put our boot files there, and systemd would mount it at `/boot` |
+| a standard Linux swap partition | systemd would swap to it, over what a hibernated system keeps there |
+| a partition for `/srv` | systemd would mount it, and what we write in `/srv` would land in it |
+| a partition for `/var/tmp` | the same, for `/var/tmp` |
+
+Two types are not on the list:
+
+- `/home`: our `/home` is in memory, mounted by a unit of our own (`rouge-data-mounts`), which goes before the one systemd would make. The other system's is never mounted. The test's disk holds one.
+- `/var`: systemd takes one only when its id was derived from this machine's own id, which another system's is not; and ours is in memory too.
+
+The keeper of a hardware variant may need a folder of its own on the stick (`/var/lib/rouge/machine/keeper/NAME`): the chip check makes it, in the stick's memory.
 
 Every refusal and failure is one sentence that says what happened and what to do; what another program said is in the journal (`journalctl -t rouge-install`).
 
@@ -382,6 +424,14 @@ Updates tests I4 to I8 (`os/tests/updates.py --install-cuts`, workflow `updates`
 - I6: no TPM, and a TPM whose owner hierarchy was given a password, are refused with nothing changed; `--without-chip` reaches the question where there is no TPM.
 - I7: a disk with Windows-like contents (a BitLocker-like volume among them) and one with Linux-like contents (one partition with contradicting signatures) get the new table, and bytes planted in them read as zeros afterwards (the VM's disk honours a discard); a further disk is unchanged at the end. These two runs stop once the table is made.
 - I8: the disk I4 installed starts as a new machine with Secure Boot on; `rouge-update` says there is nothing to update, asks the registry for no layer and stages nothing.
+
+Updates test I15 (`os/tests/updates.py --install-beside`, workflow `updates`, part IG; task T1876) installs into given partitions of an NVMe disk with 4096-byte sectors. Another system's partitions stand around them (random bytes, and a file system of the type of `/home`), and the start-up partition holds files.
+
+- The disk's name typed instead of the root partition's changes nothing on the disk.
+- After a power cut 8 s into `bootc install`, and after the next run, which says that an installation did not finish and installs: every byte outside the two given partitions is as before, and so are the other files on the start-up partition.
+- The state between the two last writes, made by hand (the old label beside an `@os`), is refused as an installed system, with nothing written.
+- That same disk then starts alone, with Secure Boot on: none of the other partitions is mounted or swapped to. It updates and goes back, and the rest of the disk is still as before.
+- A whole blank disk with 4096-byte sectors gets its table and both file systems. It is not started.
 
 Not shown: a cut on a real disk with a write cache; the discard on real hardware; a real TPM that another system set up; a real disk that had Windows or BitLocker.
 
