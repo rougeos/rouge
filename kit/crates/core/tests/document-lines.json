@@ -1,5 +1,5 @@
 {
-  "about": "How a document's string is read, for the core (document.rs) and for readDocument (packages/components/test/readDocument.test.mjs). A line is written as what it is (text, bullet, number, open, done), its level, its number and its text. `hash` is FNV-1a, 32 bits, over every line of up to `longest` of the `pieces`, read under a title and written that way with a line break after it.",
+  "about": "How a document's string is read and written, for the core (document.rs) and for readDocument (packages/components/test/readDocument.test.mjs). A line is written as what it is (text, bullet, number, open, done), its level, its number and its text. `plain`: a title and a text, every line of it text, and the string they are written as. `hash` is FNV-1a, 32 bits, over every line of up to `longest` of the `pieces`, read under a title and written that way with a line break after it.",
   "cases": [
     { "value": "", "title": "", "lines": [] },
     { "value": "Title", "title": "Title", "lines": [] },
@@ -26,6 +26,19 @@
       "title": "T",
       "lines": ["number 0 3. a", "number 0 4. b", "number 1 7. c", "number 0 5. d", "number 0 9. e", "number 0 1. f", "number 0 0. g", "number 0 1. h", "number 0 7. i"]
     }
+  ],
+  "plain": [
+    { "title": "", "text": "", "value": "" },
+    { "title": "Title", "text": "", "value": "Title" },
+    { "title": "", "text": "Text", "value": "\nText" },
+    { "title": "Title", "text": "\n", "value": "Title\n\n" },
+    { "title": "Title", "text": "Text\n\n\n", "value": "Title\nText\n\n\n" },
+    { "title": "- a title", "text": "- milk", "value": "- a title\n\\- milk" },
+    { "title": "\\1. a", "text": "5. a\n12. b\n2024. c", "value": "\\1. a\n\\5. a\n\\12. b\n\\2024. c" },
+    { "title": "T", "text": "- [ ] a\n- [x] b\n[ ] c\n- [X] d", "value": "T\n\\- [ ] a\n\\- [x] b\n[ ] c\n\\- [X] d" },
+    { "title": "T", "text": "  - a\n      1. b\n - c\n        - d\n\t- e", "value": "T\n\\  - a\n\\      1. b\n - c\n        - d\n\t- e" },
+    { "title": "T", "text": "\\- a\n\\\\- b\n\\c\nd\\\n\\", "value": "T\n\\\\- a\n\\\\\\- b\n\\c\nd\\\n\\" },
+    { "title": "T", "text": "- \n-\n* a\n1) b\n1234567890. c\n- d\r", "value": "T\n\\- \n-\n* a\n1) b\n1234567890. c\n\\- d\r" }
   ],
   "pieces": ["-", " ", "[", "]", "x", "1", ".", "\\", "  ", "a"],
   "longest": 5,

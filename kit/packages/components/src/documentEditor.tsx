@@ -6,10 +6,10 @@
 //
 // Lists start as they are typed, at a line's start: `- ` or `* ` a bullet, `1. ` or `1) ` a number,
 // `[] ` a task, whose box a press turns. A numbered list starts at the number typed, up to 999, and
-// keeps it when its first item goes; two that meet are one, which goes on from the upper. One undo gives the typed characters back, and they stay
-// text. Return goes on with the list, and in an empty item leaves it; Tab and Shift+Tab nest. A
-// toolbar's button for tasks has the field do it, `native.edit(editor, "taskList")`, which gives it
-// the focus back: the person types the task next.
+// keeps it when its first item goes; two that meet are one, which goes on from the upper. One undo
+// gives the typed characters back, and they stay text. Return goes on with the list, and in an empty
+// item leaves it; Tab and Shift+Tab nest. A toolbar's button for tasks has the field do it,
+// `native.edit(editor, "taskList")`, which gives it the focus back: the person types the task next.
 //
 // Elsewhere Tab types a tab, as in every document. Control-Tab goes on to the next control, which a
 // screen reader says after the document's name.
@@ -18,7 +18,8 @@
 // their marks (`- `, `1. `, `- [ ] `, `- [x] `; two spaces a level), and a backslash before a line
 // that only looks like an item. It is this editor's to read and write. It looks like Markdown and is
 // not: an app gives it to no Markdown reader, and puts no Markdown in it. For a list of documents or
-// a search, `readDocument(value)` gives the title and the lines without their marks.
+// a search, `readDocument(value)` gives the title and the lines without their marks. A title and a
+// text from elsewhere become a value with `plainDocument({ title, text })`.
 //
 // It draws no focus ring: the caret shows the focus, as in a text view on macOS. Its space at the
 // sides is its own, so the app puts it straight in the pane, in a column.

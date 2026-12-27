@@ -79,6 +79,18 @@ fn a_string_is_read_as_the_apps_read_it() {
     assert_eq!((lines.len() as u64, hash as u64), (shared["count"].as_u64().unwrap(), shared["hash"].as_u64().unwrap()));
 }
 
+/// What `plainDocument` writes for an app is what the editor does: opened and left alone, it stays.
+#[test]
+fn a_title_and_a_text_are_written_as_the_apps_write_them() {
+    for case in shared()["plain"].as_array().unwrap() {
+        let [title, text, value] = ["title", "text", "value"].map(|name| case[name].as_str().unwrap());
+        let whole = if text.is_empty() { title.to_string() } else { format!("{title}\n{text}") };
+        assert_eq!(Document::write(&whole, &[]), value, "{case}");
+        let lines = vec![Line::Text; whole.split('\n').count()];
+        assert_eq!(Document::parse(value), Document { text: whole, lines }, "{case}");
+    }
+}
+
 #[test]
 fn a_string_is_read_into_lines_and_written_back() {
     let marked = "- not an item: the title\nText\n- one\n  - under it\n1. first\n2. second\n  - [x] done\n3. third\n- [ ] to do\n\n1. again";
