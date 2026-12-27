@@ -125,7 +125,7 @@ Numbers are given out in ranges, so that two coordinators never take the same on
 | Q539 | How much space can Files use for thumbnails in each account? | owner | [Image thumbnails](16-files-app.md#image-thumbnails-on-the-roadmap) (T1742) | At 100 MB the trial retained all 1,020 thumbnails from one folder across three views. At 32 MiB only 70 were reused. D533 sets the eviction order. |
 | Q540 | When a person opens Files after it crashed, should it offer to reopen the lost windows, restore them immediately or start fresh? | owner | [Window state](16-files-app.md#window-state) (T1678) | D242 keeps the desktop from relaunching a crashed app. The desktop can forget a placement before Files has recovered the folder. |
 | Q541 | Should a drag to another disk always copy, or can a modifier request a move? | owner | [Files](16-files-app.md#copy-and-move-progress) (T1931) | D548 settles what an explicit Move does once the destination and source have been verified. |
-| Q542 | Should an unlocked external volume mount when connected or when the person first opens it? | owner | [Files](16-files-app.md#external-disks) (T2036) | Both options show the disk immediately. Mounting on first use leaves other volumes idle. A configured backup drive has its own schedule. |
+| Q542 | When should Files open an unlocked external volume, including after USB power loss during sleep? | owner | [Files](16-files-app.md#external-disks) (T2036) | Show the disk immediately. Open on first use, automatically on connection, or on first use with automatic reopening after wake if the trial succeeds. Backup drives have their own schedule. |
 
 ## Resolved without a decision
 
