@@ -5,6 +5,10 @@
 #
 #   ./run       in the folder that tests/pack made: nothing to install or build
 #
+# Of the kernel's video files it opens two only: those of the kernel driver that the folder's file
+# `decoder` names. It finds them by what /sys says, which opens none of them: another may be a
+# camera. The translator is told those two (VIDEO_TRANSLATOR_FILES) and looks at no other.
+#
 # The plainest film goes first and alone. The rest is tried only if the decoder answered and the
 # kernel said nothing of a fault. It writes only into the folder's `results`, and leaves out this
 # computer's name, the account's name and the folder's path. It needs no root, but the right to
@@ -107,28 +111,37 @@ stop() {
 main() {
     echo "== this computer"
     echo "kernel $(uname -r), $(uname -m), $(date -u +%Y-%m-%dT%H:%MZ)"
-    local it node driver drivers=video
+    local it node about driver named wanted
     card=
     for it in /dev/dri/renderD*; do
         [ ! -r "$it" ] || [ ! -w "$it" ] || { card=$it; break; }
     done
-    local count=0 shut=0
+    wanted=$(cat "$here/decoder")
+    local count=0 videos=() medias=()
     for it in /dev/video* /dev/media*; do
         [ -c "$it" ] || continue
         count=$((count + 1))
         node=${it##*/}
-        driver=$(readlink "/sys/class/video4linux/$node/device/driver" || readlink "/sys/bus/media/devices/$node/device/driver")
+        case $node in
+        video*) about=/sys/class/video4linux/$node ;;
+        *) about=/sys/bus/media/devices/$node ;;
+        esac
+        # Its own name, and that of the kernel driver of the device that it belongs to.
+        named=$(cat "$about/name" "$about/model" 2>/dev/null)
+        driver=$(readlink "$about/device/driver" || readlink "$about/../driver")
         driver=${driver##*/}
-        [ -z "$driver" ] || drivers="$drivers\\|$driver"
-        if [ -r "$it" ] && [ -w "$it" ]; then
-            echo "$it: $(cat "/sys/class/video4linux/$node/name" 2>/dev/null) [${driver:-driver not known}]"
-        else
-            shut=$((shut + 1))
-            echo "$it: closed to this account [${driver:-driver not known}]"
-        fi
+        echo "$it: ${named:-no name} [${driver:-driver not known}]"
+        grep -qi "\(^\|[^a-z0-9]\)$wanted\([^a-z0-9]\|$\)" <<<"$named $driver" || continue
+        case $node in video*) videos+=("$it") ;; *) medias+=("$it") ;; esac
     done
     [ $count -gt 0 ] || stop "No /dev/video or /dev/media: the decoder's kernel driver is not there."
-    [ $shut -lt $count ] || stop "This account may not open the decoder's files. Try again with sudo."
+    [ ${#videos[@]} = 1 ] && [ ${#medias[@]} = 1 ] ||
+        stop "Of the decoder's driver ($wanted) there should be one video and one media file. There are: ${videos[*]:-no video file}, ${medias[*]:-no media file}. Nothing was opened."
+    echo "taken: ${videos[0]} and ${medias[0]}. No other video file is opened."
+    export VIDEO_TRANSLATOR_FILES=${videos[0]}:${medias[0]}
+    for it in "${videos[0]}" "${medias[0]}"; do
+        [ -r "$it" ] && [ -w "$it" ] || stop "This account may not open $it. Try again with sudo."
+    done
     [ -n "$card" ] || stop "No graphics card's file in /dev/dri that this account may open."
     if [ -n "$(kernel | head -1)" ]; then
         echo "the kernel's messages can be read"
@@ -156,7 +169,7 @@ main() {
 
     echo
     echo "== the kernel's last lines about the decoder"
-    kernel | grep -a "$drivers\|v4l2\|vb2\|BUG:\|Oops\|Unable to handle\|SError\|fault" | tail -20 | cut -c1-200
+    kernel | grep -a "$wanted\|v4l2\|vb2\|BUG:\|Oops\|Unable to handle\|SError\|fault" | tail -20 | cut -c1-200
     echo
     if [ -n "$reason" ]; then
         echo "VERDICT: stopped. $reason $passed films passed, the others were not tried. Please send back the folder results."

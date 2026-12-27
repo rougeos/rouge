@@ -1,0 +1,21 @@
+#!/bin/bash
+# Holds our copies of libva's structures and numbers (src/border/va_abi.rs) against the headers of
+# the libva that the base system has: tests/libva [FOLDER_WITH_va/va.h]
+#
+# Without a folder it fetches them. The commit is the one that the pinned freedesktop-sdk names
+# (os/elements/freedesktop-sdk.bst; its elements/components/libva.bst): 2.24.1. When the base
+# moves, this moves with it.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+commit=710eb465c6277ee2cac3e6948767b01eebe7e77a
+headers=${1:-}
+if [ -z "$headers" ]; then
+    headers=$(mktemp -d)
+    trap 'rm -rf "$headers"' EXIT
+    git -C "$headers" init -q
+    git -C "$headers" fetch -q --depth 1 https://github.com/intel/libva.git $commit
+    git -C "$headers" checkout -q $commit
+    # libva's build fills this one in; nothing here reads it.
+    sed 's/@[A-Z_]*@/0/' "$headers/va/va_version.h.in" >"$headers/va/va_version.h"
+fi
+LIBVA_HEADERS=$headers cargo test --locked --test libva_layout -- --ignored --nocapture

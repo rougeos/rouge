@@ -37,6 +37,7 @@ jobs:
           cargo fmt --check
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
+          tests/libva
       - name: Each format's fuzz target, for a minute
         working-directory: os/video-translator
         run: |
