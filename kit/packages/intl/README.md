@@ -26,13 +26,13 @@ clipboard.write(t.string`Copied from ${source}`);
 - `useLocale()` gives the language and the direction. The language is chosen when the app
   starts ("Translations", below): `KIT_LANG=pseudo-long` shows every message accented, lengthened and bracketed,
   `⟦Šåvé····⟧`, so that text that was never wrapped is the text without brackets.
-- The text is drawn in the app's language too. The renderer gives it to the text engine before the
-  first commit and on each change (`onLanguageChange`; the protocol's `language` request). The
-  engine shapes and falls back in it: Han takes the forms of that language (Japanese, Simplified
-  or Traditional Chinese, Korean), and its fonts.
-  - What this does not yet cover: the interface's language is the only one. A person whose
-    interface is in English but who reads Japanese gets the default Han forms. That needs the list
-    of preferred languages from the system's settings, a need of the Language screen of Settings.
+- The text engine is told a language too: the renderer sends it before the first commit and again
+  on each change (`onLanguageChange`; the protocol's `language` request). It shapes and falls back
+  in it: Han takes the forms of that language (Japanese, Simplified or Traditional Chinese,
+  Korean), and its fonts. It is the app's language if that is Japanese, Chinese or Korean; else the
+  first of those the person has (`LANGUAGE`, else the locale), so that their own files and names
+  keep their forms in an app that is not translated; else the app's language. The field menu's
+  words stay the app's.
 
 The build turns each `<Tr>` and `t` into a message value with its id and named values; where the
 build did not run, they draw the English as written.
