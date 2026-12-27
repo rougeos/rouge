@@ -5,9 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T17:00Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-27T13:21Z
 parent: T508
 ---
 
@@ -35,6 +33,10 @@ Our own parser used about 3 MiB but differed on translations and showed a develo
 
 Lean: 1
 
+## Answer
+
+- 2026-12-27T13:16Z option 2: Maintain our own streaming parser for lower memory use; How is it going to work to update the db content when it gets updated? Can we request only what changed and not read the whole thing every time? I like the idea of having our own search since we probably want to improve it over time and make it better than Flatpak's, but here it sounds like we're fighting a very inefficient battle and I don't like it.
+
 ## Thread
 
 - 2026-12-26T12:08Z agent: Flatpak already downloads the catalogs. My trial read the local files to search across sources. The current app interface looks up one app at a time. I compared two ways of packaging our reader without first checking how much we can reuse. I’ll compare that next, including how to feed the SQLite index you chose in T892.
@@ -49,11 +51,17 @@ Lean: 1
 - 2026-12-26T16:41Z agent: I checked a published Flathub catalog. Both readers supplied names, publishers, categories and cached icons for the same 3,429 results. Our prototype also showed a developer base package as an app. Translation choices changed a few search results.
   - The library used about 433 MiB while reading. The streaming prototype used 2.5 to 3.3 MiB. Those are reader processes alone. The library saves us work on the format, and streaming keeps background memory low.
   - Flatpak can keep handling downloads. I’m checking the exact library version in the OS before proposing how to read its local catalogs.
+- 2026-12-27T13:18Z agent: I’ll use the streaming reader you chose and keep our own search. Opening Software or typing a query should use SQLite. If the local catalog revision and source still match a complete index, we can skip opening the XML entirely.
+  - Flatpak tells us which source’s catalog changed. Its public interface does not give us the individual listings that changed. When a revision changes, we need one background pass through that source’s local catalog, shared across windows. Flatpak handles the network separately.
+  - I’m comparing how many rows and bytes we write for three changes among 3,430 builds in T2066. Today the revision is part of every row’s key, which would force every row to change.
+- 2026-12-27T13:21Z agent: I checked the update cost. With an unchanged revision, the trial opened no catalog and wrote nothing. Changing three listings among 3,430 took 2.6 ms in SQLite and wrote 49 KB to its journal. Replacing that catalog took 10.6 ms and wrote 2.25 MB. When 3,000 positions shifted, the savings shrank.
+  - The bigger cost was reading a changed catalog. Our earlier streaming trial took 0.33–0.44 seconds for a published Flathub snapshot. Flatpak gives us that snapshot, without a list of changed apps.
+  - I recommend one background read per new revision and keeping the revision once per catalog. Then we can skip unchanged sources and update the rows that differ. I would avoid a second download service. The timings are separate trials. We still need to measure the entire import in the signed app.
 
 ## Done when
 
-- [ ] Record the packaging choice, including what should happen if the build cannot produce the chosen format.
-- [ ] Route the package support to Kit and the build input to OS. Keep a test of the signed Store on both architectures.
+- [x] Record the packaging choice, including what should happen if the build cannot produce the chosen format.
+- [x] Route the package support to Kit and the build input to OS. Keep a test of the signed Store on both architectures.
 
 ## Log
 
@@ -114,3 +122,13 @@ Lean: 1
   - On a published catalog, batching matched all 3,429 results from a full read in both languages. It cut reader memory from about 432 MiB to 25 MiB and took 31–60% longer to parse the catalog.
   - Our own parser used about 3 MiB but differed on translations and showed a developer package as an app. If the build can’t package the chosen approach, I’ll bring the choice back.
   - (1: Ship a Store helper that uses AppStream in batches; 2: Maintain our own streaming parser for lower memory use; 3: Use Flatpak search alone and accept fewer details)
+- 2026-12-27T13:16Z answered: option 2 (Maintain our own streaming parser for lower memory use); How is it going to work to update the db content when it gets updated? Can we request only what changed and not read the whole thing every time? I like the idea of having our own search since we probably want to improve it over time and make it better than Flatpak's, but here it sounds like we're fighting a very inefficient battle and I don't like it.
+- 2026-12-27T13:17Z The owner chose our streaming parser for lower memory use. I will check what Flatpak can deliver incrementally and measure which parts of an update need a full read or a database write.
+- 2026-12-27T13:19Z T2067 asks Kit to package a native reader and T2068 asks OS to supply the pinned build for each target. T2069 checks the signed app, including cancellation and process exit, on both Linux architectures.
+  - This is the delivery trial for the chosen parser. If the native route cannot ship, bring that choice back to the owner before adopting a different reader or toolchain.
+- 2026-12-27T13:19Z checked: Route the package support to Kit and the build input to OS. Keep a test of the signed Store on both architectures.
+- 2026-12-27T13:20Z D557 records the streaming reader. The pinned Flatpak source returns unchanged before checkout when the active revision still matches. The service reads the active directory name to obtain the catalog mark. A new timestamp alone cannot require a parse.
+  - A changed catalog still requires one pass for that source. T2066 measures the separate SQLite cost. T2067 starts with a package proposal only.
+- 2026-12-27T13:20Z checked: Record the packaging choice, including what should happen if the build cannot produce the chosen format.
+- 2026-12-27T13:21Z I replayed T2066. Reusing a matching revision scanned zero listings and wrote zero bytes. Comparing all 3,430 prepared builds and applying three changes took 2.61 ms and 49,472 journal bytes. Full replacement took 10.59 ms and 2,245,432 bytes.
+  - If 3,000 positions shifted, the incremental trial took 8.89 ms and 1,425,552 bytes. These are warm SQLite timings with generated rows. They exclude reading the XML, which took hundreds of milliseconds in the earlier published catalog trial.

@@ -205,6 +205,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D554](D554-window-state-reserve.md) | Reserve space for app window state | decided | 2026-12-27 |
 | [D555](D555-cosmos-window.md) | Choose tab placement and the address control independently in Cosmos | decided | 2026-12-27 |
 | [D556](D556-files-new-window-folder.md) | Open a new Files window in the current folder | decided | 2026-12-27 |
+| [D557](D557-software-streaming-reader.md) | Read Software catalogs with our own streaming parser | decided | 2026-12-27 |
 
 ### Apps
 
