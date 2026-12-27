@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T13:12Z
+updated: 2026-12-27T13:29Z
 parent: T771
 preview: canvas kit/t1670-row-menu: Table: a menu for its rows
 ---
@@ -85,3 +85,8 @@ Lean: 1
 - 2026-12-27T13:12Z started
 - 2026-12-27T13:12Z Begun on kit/t1670-on-41, cut from the forty-first version. My own changes are carried over as one patch: four places met others, all resolved by hand (key names beside the password field's, the pictures' exceptions, the changes page).
   - Found on the way: a menu's choice now runs a frame after it is made (T1592). If a row of the menu goes in that frame, the choice would still have been carried out; it is not any more.
+- 2026-12-27T13:16Z Pushed: kit/t1670-on-41, 4411ee947. Types and the plain tests of components, React, cli, intl and style pass here (207, 226, 99, 61, 42).
+  - Added to the check: the table takes the focus from another one, the selection keeps its color under the menu, and a row that goes in the frame a choice waits for is not acted on. A plain test holds that the open menu sends two rows and no other.
+  - Four hosted jobs run: checks (gh-52114065852 arm64, gh-52114087616 x86_64) and pictures (gh-52114076952 arm64, gh-52114099188 x86_64). I wait for them until 15:45Z at the latest, then ask the coordinator once. Meanwhile I write the job that puts each fault back.
+- 2026-12-27T13:29Z Pictures on x86_64 (gh-52114099188): 1325 checks pass, none fails, none unjudged.
+  - I looked at the four of this entry, light and dark at scale 1 and 2: the outline on the row alone, the selection in the accent under both menus, no other ring. As the owner approved it.

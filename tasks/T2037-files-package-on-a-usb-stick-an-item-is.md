@@ -5,7 +5,7 @@ status: in-progress
 owner: t2037-held-items
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T13:08Z
+updated: 2026-12-27T13:37Z
 parent: T2035
 ---
 
@@ -49,3 +49,7 @@ What is held keeps the volume busy: it cannot be ejected. So everything held on 
   - Waiting for kit run 52110880274 until 13:50Z.
 - 2026-12-27T13:08Z Kit run 52110880274 (7a1447b29): unit red, both fs-volumes all-checks: my stick check expected 4 names where 3 are right, after exFAT; FAT was therefore not reached. Passed there: unmount EBUSY while held and free after release, mounted again is other, detached mount released, read only is EROFS (FAT and exFAT), disk pulled out during a copy gives failed EIO (a held item of it still answers same). exFAT: a rename that changes only the case answers exists; a plain rename says done and changes nothing.
   - Fixed and pushed; waiting for the new kit run until 40 minutes from now.
+- 2026-12-27T13:27Z Kit run 52113233625 (8b526f981): unit red on one line of my stick check: exFAT answers EOVERFLOW, not EINVAL, to a name that is not text. FAT, by the kernel's code, answers a look at such a name with no such item, so the refusal is now read from the mount's options (482774193, pushed [skip ci], not yet built).
+  - Sent the coordinator the measurements. Waiting: a hosted compile and test run on 482774193, then the behaviour jobs of 52113233625, until 40 minutes from now; then the next kit run.
+- 2026-12-27T13:33Z Coordinator said yes to the case-change repair (second name <old>.renaming). Committed 9e21efc21. Waiting for hosted run gh-52116215043 (until 15 minutes from now), then a kit run for the volume checks, then the three faults on that step.
+- 2026-12-27T13:37Z gh-52116215043 on 9e21efc21 passed (lint, typecheck, fs Node 84/0, core). Started a kit run with macOS for the volume checks; waiting until 40 minutes from now.
