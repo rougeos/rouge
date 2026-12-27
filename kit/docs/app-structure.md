@@ -456,6 +456,26 @@ write throws "database or disk is full", which the app shows as it shows any wri
 - A check that looks in from outside while the app runs copies the database and its log (`-wal`) and opens
   the copy, as `apps/files/test/reopen.py` does.
 
+## A database that a newer version made
+
+After a rollback an app can find a database that a newer version of it wrote. With the highest
+`user_version` the app knows, such a file is not opened, and is left as it was:
+
+```ts
+const db = await LiveDb.open(path, { newestVersion: 7 });
+if ("reason" in db) return showNewer(db); // { reason: "newer", found: 8, newest: 7 }
+```
+
+- `openState(name, { newestVersion })` answers the same way.
+- The version is read before anything is set, what stands in a log left behind included: the file, its
+  log and their folder stay byte for byte. A missing file opens as new. A locked or damaged one is told
+  as ever, and never as newer.
+- A journal left by a write that was cut off (a database not in WAL) is rolled back by any reading.
+- Under Bun, which has no switch for it, a log left behind is written into the file at the close.
+- A database opened with `isShared` may gain the `-shm` file that any reader of it makes.
+- The answer holds for what was read. Where two versions of an app can run at once, check again inside
+  the write transaction that migrates.
+
 ## The app's small state
 
 **Not for use yet** (2026-12-27): two of the app's programs or connections that make the database at the
