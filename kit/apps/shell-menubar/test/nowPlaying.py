@@ -248,6 +248,7 @@ def width_check():
     a = level_app("plain", change=True)
     try:
         a.inspect.call("lists", record=True)
+        a.inspect.present()  # a frame from before the change: a size taken at once draws none
         time.sleep(3.0)
         drawn = [f.get("nodes") or {} for f in a.inspect.call("lists", record=False).get("drawn") or []]
         parts = {"width": ("bar-now-playing-item", 2), "artist": ("bar-now-playing-text-artist", 0),
