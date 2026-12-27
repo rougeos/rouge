@@ -34,13 +34,13 @@ use crate::store::{Area, Note};
 use crate::userdb::{self, Snapshot};
 use crate::util::{self, RUN_DIR, SOCKET};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::io::Write;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, RwLock};
 use std::time::Duration;
 use std::time::Instant;
 
@@ -130,6 +130,60 @@ pub(crate) fn serving(caller: &UnixStream) {
     turns::serving(caller);
     slow::taken();
 }
+
+/// The requests under way, which the service's stop waits for (task T2027):
+/// each from before its first line in ops.log until its answer is written.
+/// The stop is `signout-all`, then SIGTERM, and an account's lock is dropped
+/// before the request's end is logged and answered: waiting for the locks
+/// alone loses both.
+struct Requests {
+    /// The number of the next request, and those not yet over.
+    open: Mutex<(u64, BTreeSet<u64>)>,
+    over: Condvar,
+}
+
+static REQUESTS: Requests = Requests { open: Mutex::new((0, BTreeSet::new())), over: Condvar::new() };
+
+/// One of them, until it is dropped.
+pub(crate) struct UnderWay<'a>(&'a Requests, u64);
+
+impl Requests {
+    fn begin(&self) -> UnderWay<'_> {
+        let mut g = self.open.lock().unwrap_or_else(|e| e.into_inner());
+        let n = g.0;
+        g.0 += 1;
+        g.1.insert(n);
+        UnderWay(self, n)
+    }
+
+    /// Wait until those that had begun by now are over, `limit` at most; one
+    /// that begins meanwhile is not waited for. Whether all of them ended. The
+    /// caller is not one of them (it would wait for itself).
+    fn wait(&self, limit: Duration) -> bool {
+        let g = self.open.lock().unwrap_or_else(|e| e.into_inner());
+        let before = g.0;
+        let (g, _) = self
+            .over
+            .wait_timeout_while(g, limit, |g| g.1.range(..before).next().is_some())
+            .unwrap_or_else(|e| e.into_inner());
+        g.1.range(..before).next().is_none()
+    }
+}
+
+impl Drop for UnderWay<'_> {
+    fn drop(&mut self) {
+        self.0.open.lock().unwrap_or_else(|e| e.into_inner()).1.remove(&self.1);
+        self.0.over.notify_all();
+    }
+}
+
+/// A request that a stop waits for, from here until this is dropped.
+pub(crate) fn under_way() -> UnderWay<'static> {
+    REQUESTS.begin()
+}
+
+/// The longest the service's stop waits for the others' answers.
+const ANSWERS_WAIT: Duration = Duration::from_secs(2);
 
 fn user_lock(name: &str) -> Arc<Mutex<()>> {
     static LOCKS: OnceLock<Mutex<HashMap<String, Arc<Mutex<()>>>>> = OnceLock::new();
@@ -375,6 +429,7 @@ const CHECK_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 fn check_password(name: &str, caller: &UnixStream, secret: &[u8], end: Instant, look: impl Fn() -> Res<()>) -> Answer {
     let t0 = Instant::now();
     let started = util::now_ns();
+    let _answering = under_way();
     util::log_line("ops.log", &json!({"t": started.to_string(), "event": "start", "op": "check", "user": name}).to_string());
     turns::checking(end);
     let ul = user_lock(name);
@@ -654,6 +709,12 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
             let lost = svc().area.read_note(name).lost;
             tell_session(Path::new(answer::NOTICES), name, (rec.uid, rec.gid), lost, false, true);
             return Ok(json!({"already": true, "signins": signins, "adopted_bytes": adopted, "seconds": t0.elapsed().as_secs_f64()}));
+        }
+        // Nothing is opened for a person who would be put out at once. Looked at
+        // under the account's lock: a sign-in that looked before everyone was
+        // being signed out holds it, and is signed out after.
+        if space::signing_all_out() {
+            return Err(format!("Busy: the folder of {name} was not opened: stopped: the folder is being closed"));
         }
         let cleared = folder::clear_stale(name)?;
         // The full check before anything is opened, mounted or any user ID
@@ -979,6 +1040,7 @@ pub(crate) fn set_administrator(caller: &UnixStream, by: (u32, &str), password: 
 /// A request made in the service itself, in the logs as one from the socket is.
 fn logged(op: &str, user: &str, f: impl FnOnce() -> R) -> R {
     let (t0, started) = (Instant::now(), util::now_ns());
+    let _answering = under_way();
     log_start(op, user, started);
     let r = f();
     let resp = match &r {
@@ -1471,7 +1533,6 @@ fn op_signout_all(_req: &Value) -> R {
         }
     }
     let budget = space::settings().shrink_budget.min(space::SIGNOUT_ALL_BUDGET);
-    let _all = space::SigningAllOut::begin();
     let (results, threads): (Vec<(String, R)>, Vec<(std::time::Duration, slow::Steps)>) = std::thread::scope(|sc| {
         let hs: Vec<_> = users
             .iter()
@@ -2033,12 +2094,18 @@ fn serve_one(mut stream: UnixStream) {
     let trailing = end + 1 < line.len();
     let parsed = serde_json::from_slice::<Value>(&line[..end]);
     let mut hold: Option<space::Hold> = None;
+    let mut answering = None;
+    // Raised by `signout-all`, until its own answer is written.
+    let mut all_out = None;
     util::zero_bytes(&mut line);
     serving(&stream);
     let (mut resp, op, user) = match parsed {
         Ok(mut req) => {
             let op = s(&req, "op").unwrap_or("").to_string();
             let user = s(&req, "user").unwrap_or("").to_string();
+            // The stop's own request is not one that a stop waits for.
+            answering = (op != "signout-all").then(under_way);
+            all_out = (op == "signout-all").then(space::SigningAllOut::begin);
             log_start(&op, &user, started);
             let r = if op == "room" && trailing {
                 // A protocol error, however the reads were grouped: nothing
@@ -2068,6 +2135,14 @@ fn serve_one(mut stream: UnixStream) {
         }
         Err(e) => (json!({"ok": false, "error": format!("bad request: {e}")}), String::new(), String::new()),
     };
+    // The account's lock is dropped by now; the end line and the answer are
+    // not written yet. (The test hook holds a request just here.)
+    if !user.is_empty() {
+        let _ = HOOK.at("answer", &user, 1);
+    }
+    if op == "signout-all" && !slow::timed("waiting for other requests' answers", || REQUESTS.wait(ANSWERS_WAIT)) {
+        eprintln!("signout-all: a request is still not answered after {} s", ANSWERS_WAIT.as_secs());
+    }
     if changes_answers(&op, resp["ok"] == true) {
         slow::timed("telling the space", publish);
     }
@@ -2081,6 +2156,9 @@ fn serve_one(mut stream: UnixStream) {
     let wrote = w.write_all(text.as_bytes()).is_ok();
     util::zero(&mut text);
     util::scrub(&mut resp);
+    // Answered: what is left is a hold that lasts as long as its caller.
+    drop(answering);
+    drop(all_out);
     // A floor held for an update lasts as long as the caller's connection,
     // and `HOLD_CEILING` from its start at most.
     if let Some(h) = hold {
@@ -2173,6 +2251,31 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Task T2027: what the service's stop waits for, and for how long.
+    #[test]
+    fn a_stop_waits_for_what_had_begun_and_no_longer_than_its_limit() {
+        let r = Requests { open: Mutex::new((0, BTreeSet::new())), over: Condvar::new() };
+        assert!(r.wait(Duration::ZERO), "nothing under way");
+        let first = r.begin();
+        std::thread::scope(|sc| {
+            let waiting = sc.spawn(|| r.wait(Duration::from_secs(30)));
+            std::thread::sleep(Duration::from_millis(100));
+            assert!(!waiting.is_finished(), "it waits for the one under way");
+            // One that begins now is not waited for.
+            let later = r.begin();
+            let t = Instant::now();
+            drop(first);
+            assert!(waiting.join().unwrap());
+            assert!(t.elapsed() < Duration::from_secs(5));
+            drop(later);
+        });
+        // One that never ends holds it for the limit, and not for more.
+        let _never = r.begin();
+        let t = Instant::now();
+        assert!(!r.wait(Duration::from_millis(200)));
+        assert!(t.elapsed() >= Duration::from_millis(200) && t.elapsed() < Duration::from_secs(5));
+    }
 
     #[test]
     fn a_terminal_note_goes_only_once_the_session_has_ended() {

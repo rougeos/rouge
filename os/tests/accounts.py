@@ -465,6 +465,53 @@ def standard_folders_ok(sf):
             and old.get("glib") == {**dict.fromkeys(glib), "desktop": "/home/u2/Desktop"})
 
 
+def o36():
+    """T2027. The release of /boot when idle must not be answered in the middle
+    of a shut-down: the service manager answers it only once boot.mount has
+    stopped, which waits for services whose own stop walks over /boot. The
+    test asks for a release after 1 s idle by a drop-in of its own, named to
+    sort before ours, which turns it off again; and a unit of its own holds
+    boot.mount's stop for 5 s, then makes a private view of the file system,
+    as several services do at their stop. Without ours: 90 s for each."""
+    b = Box("O36")
+    b.boot()
+    b.run("mkdir -p /etc/systemd/system/boot.automount.d && "
+          "printf '[Automount]\\nTimeoutIdleSec=1\\n' > /etc/systemd/system/boot.automount.d/10-test.conf && "
+          "printf '[Unit]\\nAfter=boot.mount\\n[Service]\\nType=oneshot\\nRemainAfterExit=yes\\n"
+          "ProtectSystem=strict\\nTimeoutStopSec=60\\nExecStart=/usr/bin/true\\nExecStop=/usr/bin/sleep 5\\n"
+          "ExecStopPost=/usr/bin/true\\n' > /etc/systemd/system/o36-holds-boot.service && "
+          "systemctl stop boot.mount boot.automount && systemctl daemon-reload && "
+          "systemctl start boot.automount o36-holds-boot.service", check=True)
+    _, said = b.run("systemctl show boot.automount -p TimeoutIdleUSec -p DropInPaths")
+    b.read_times()
+    b.times.end()
+    b.v.send("\nls /boot > /dev/null\n")
+    t0 = time.monotonic()
+    b.v.send("\nsystemctl poweroff\n")
+    while b.v.alive() and time.monotonic() - t0 < 300:
+        time.sleep(0.5)
+    took = time.monotonic() - t0
+    b.v.stop()
+    b.v = None
+    # What it costs: the partition is in use whenever the power is lost, and is
+    # then checked at the next start.
+    b.boot()
+    b.run("ls /boot > /dev/null", check=True)
+    b.power_cut()
+    b.boot()
+    _, checked = b.run("ls /boot/EFI > /dev/null && echo usable; "
+                       "journalctl -b -o short-monotonic --no-pager -u 'systemd-fsck@*'; "
+                       "systemctl show -p ExecMainStartTimestampMonotonic -p ExecMainExitTimestampMonotonic "
+                       "$(systemctl list-units --all --plain --no-legend 'systemd-fsck@*' | cut -d' ' -f1)")
+    b.poweroff()
+    record("O36", "A shut-down is not held by /boot's release when idle (T2027)",
+           "with a release asked for after 1 s idle by the test, ours keeps boot.automount's at never, and a shut-down "
+           "ordered just after /boot was used, with its unmount held for 5 s, ends within 30 s; after a power cut with "
+           "the partition mounted, it is usable at the next start (the check's lines are recorded)",
+           "TimeoutIdleUSec=infinity" in said and took < 30 and "usable" in checked,
+           f"took {took:.1f} s\n{said}\nafter the power cut:\n{checked}")
+
+
 def part_o():
     b = Box("O")
     b.boot()
@@ -574,6 +621,26 @@ def part_o():
            "passwd succeeds with the current password only, and its slot has the fixed numbers (T1135); admin on and "
            "off succeed; demoting the last administrator is refused (D131)",
            ok, json.dumps(p)[:800] + "\n" + slots + "\n" + a_on + "\n" + a_off + "\n" + a_last)
+
+    r = b.ag("stopanswers", "u2", timeout=900)["result"]
+    ok = (r["held"] and r["stop_waits"] and r["answered"][0] is True and ["signout", True] in r["end_lines"]
+          and r["stop"].get("rc") == 0 and r["held_for_good"] and r["unanswered"]
+          and r["stop_bounded"].get("rc") == 0 and 2 <= r["stop_bounded"]["s"] < 10)
+    record("O34", "The service's stop waits for the answers of the requests under way, and not for ever (T2027)",
+           "a sign-out held where its lock is dropped, let go 1 s into the stop: the stop is still waiting then, the "
+           "sign-out is answered and has its end line in ops.log; a request never let go holds the stop 2 s and "
+           "not more (the stop is over within 10 s)",
+           ok, json.dumps({k: v for k, v in r.items() if "queued" not in k and k not in ("held_under_lock", "all_out",
+                           "open_after_the_stop")}, indent=1))
+
+    ok = (r["held_under_lock"] and r["queued"] and r["all_out"] and r["stop_queued"].get("rc") == 0
+          and r["queued_answer"][0] is False and "was not opened" in r["queued_answer"][1].get("error", "")
+          and refused_by_the_stop(r["queued_answer"][1]) and r["open_after_the_stop"] == [False, []])
+    record("O35", "A sign-in that waits its turn while everyone is signed out opens nothing (T2027)",
+           "a sign-in that waits for the account's lock behind a sign-out held under it, then the service's stop, then "
+           "the hold let go: the sign-in is refused Busy before its folder is opened, and at the end no folder of the "
+           "account is mounted and no mapping of it is left",
+           ok, json.dumps(r, indent=1))
 
     b.poweroff()
     b.boot()
@@ -869,6 +936,7 @@ def part_o():
            "no crash or assertion lines; at every boot, systemd-homed, systemd-homework and homectl did not run "
            "and homed's userdb socket did not exist",
            not crashes and not ran, ("\n".join(crashes[:20]) or "no crash") + "\nhomed: " + (json.dumps(ran)[:2000] or "never ran"))
+    o36()
 
 
 def record_times(part, host=None, disk=None):
@@ -1130,6 +1198,13 @@ def power_calibrate(b, users):
     return seen
 
 
+def refused_by_the_stop(reply):
+    """The one refusal that a clean stop is expected to give a request (T2027):
+    `Busy`, because everyone is being signed out."""
+    error = (reply or {}).get("error", "")
+    return error.startswith("Busy: ") and error.endswith("stopped: the folder is being closed")
+
+
 def part_b(kind):
     n = B_SHORT_SPLIT[kind] if A.short else COUNTS["B"]
     b = new_box(f"B-{kind}")
@@ -1139,7 +1214,7 @@ def part_b(kind):
     pcal = {}
     landed = {"passwd": 0, "signin": 0, "update": 0, "signout": 0}
     tried = dict(landed)
-    inflight = {"completed": 0, "failed": 0}
+    inflight = {"completed": 0, "failed": 0, "refused": 0}
     t0 = time.time()
     attempts = 0
     plan = ops_plan(n)
@@ -1203,8 +1278,12 @@ def part_b(kind):
                 # error, not a miss.
                 if r.get("ok"):
                     inflight["completed"] += 1
+                elif refused_by_the_stop(r.get("reply")):
+                    inflight["refused"] += 1
                 else:
                     inflight["failed"] += 1
+                    # The guest's state is this one's copy at its next command.
+                    b.guest_fresh = False
                     b.state["events"].append({"t": time.time(), "kind": "restart-request-failed", "op": opid,
                                               "request": op, "reply": r.get("reply")})
         if was_landed:
@@ -1251,6 +1330,7 @@ def part_b(kind):
     if kind == "restart":
         counts["inflight_completed"] = inflight["completed"]
         counts["inflight_failed"] = inflight["failed"]
+        counts["inflight_refused"] = inflight["refused"]
     need_passwd = -(-n // 3)
     note = f"calibrated durations (s): {json.dumps(cal)}\npower-cut timing: {json.dumps(pcal)}\ntried: {json.dumps(tried)}"
     note += "\n/home free (MiB) at start and every 10 attempts: " + ", ".join(
@@ -1258,7 +1338,7 @@ def part_b(kind):
     note += "\nspace at the end: " + json.dumps(spaces[-1][1])[:3000]
     if kind == "restart":
         failed = [e for e in b.state["events"] if e.get("kind") == "restart-request-failed"]
-        note += f"\nin-flight requests during a restart: {inflight['completed']} completed, {inflight['failed']} failed"
+        note += f"\nin-flight requests during a restart: {inflight['completed']} completed, {inflight['failed']} failed, {inflight['refused']} refused because everyone was being signed out"
         note += "".join(f"\n  failed: {json.dumps(e)[:400]}" for e in failed)
     finish(b, f"B-{kind}", counts, extra_fail=total < n or landed["passwd"] < need_passwd or rk_opens != rk_total, note=note)
 
@@ -3543,7 +3623,7 @@ def stressed(name, run, short=None, full=None, lines=None):
 # job of its own.
 TABLE = [
     # The ordinary path (500 s) and speaker protection (45 s).
-    Part("O", part_o, "O", "O", ids=numbered("O", 33, (24,))),
+    Part("O", part_o, "O", "O", ids=numbered("O", 36, (24,))),
     Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
     # The Flatpak tests (640 s).
     Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "F25", "F26", "SPC7")),
