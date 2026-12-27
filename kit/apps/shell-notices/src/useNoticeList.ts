@@ -21,7 +21,7 @@ export interface NoticeListController extends NoticeActions {
 //
 
 export const useNoticeList = controller(function useNoticeList(): NoticeListController {
-  // Before the first query: it opens the table.
+  // Before the first query: it makes the tables.
   void startNotices();
   const views = useNoticeViews();
   const groups = useMemo(() => groupsOf(views), [views]);

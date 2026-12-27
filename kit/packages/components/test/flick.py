@@ -30,7 +30,8 @@ mapping or to the glide moves it, and the numbers are changed with it, on purpos
 Then the same paced strokes with reduced motion asked for through inspect's `reduced_motion`, the
 hook the renderer reads for the system's Reduce Motion (T469): each must travel within
 EXPECTED_WITHIN of its paced travel with it off (`flick.NAME.reduced-motion`), since the glide
-is the person's own gesture, not an animation we start (the owner, 2026-12-22). And a scroll
+is the person's own gesture, not an animation we start (the owner, 2026-12-22). Nor does it stop
+a glide under way when it comes on (`flick.flick.reduced-mid-glide`, T1724). And a scroll
 asked by code, a glide of CODE_GLIDE_MS, must still jump under it (`flick.code-scroll.jumps`),
 where with it off it is still under way after CODE_LOOK_MS (`flick.code-scroll.glides`, which
 shows that the check can tell).
@@ -260,6 +261,25 @@ def main():
                 check(f"flick.{name}.reduced-motion", bool(base) and went is not None and abs(went / base - 1) <= EXPECTED_WITHIN,
                       {"travel": went and round(went, 1), "off": base and round(base, 1), "within": EXPECTED_WITHIN,
                        "stroke": sum(dy for _, dy in moves)})
+            # The setting comes on while a glide is under way: the person's gesture goes on.
+            a.inspect.call("reduced_motion", on=False)
+            name, moves, lift = STROKES[1]
+            ask(ctl, {"cmd": "test_motion", "x": cx, "y": cy + 1})
+            ask(ctl, {"cmd": "test_motion", "x": cx, "y": cy})
+            time.sleep(0.2)
+            before = top(a)
+            replay(ctl, moves, lift, "paced")
+            time.sleep(0.1)
+            then = content_top_now(a)
+            a.inspect.call("reduced_motion", on=True)
+            time.sleep(0.3)
+            after = top(a)
+            base = paced_off.get(name)
+            went = None if before is None or after is None else before - after
+            at_switch = None if before is None or then is None else before - then
+            check(f"flick.{name}.reduced-mid-glide",
+                  bool(base) and went is not None and at_switch is not None and at_switch < 0.9 * base and abs(went / base - 1) <= EXPECTED_WITHIN,
+                  {"travel": went and round(went, 1), "at_switch": at_switch and round(at_switch, 1), "off": base and round(base, 1)})
             on = code_scroll(a, lst_top)
             check("flick.code-scroll.jumps", abs(on["left_then"]) <= 1 and abs(on["left_at_rest"]) <= 1, on)
         finally:

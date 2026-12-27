@@ -1,9 +1,14 @@
 import { join } from "node:path";
 import { LiveDb } from "@rouge-kit/live-query";
 import { appFolders } from "@rouge-kit/system";
+import { FILES_DB_VERSION, NewerFilesDatabase } from "./writeFilesDb.ts";
 
 export async function openFilesDb(): Promise<LiveDb> {
   const { data } = appFolders();
   if (!data) throw new Error("Files requires its own data folder.");
-  return LiveDb.open(join(data, "windows.sqlite"));
+  const db = await LiveDb.open(join(data, "windows.sqlite"), { newestVersion: FILES_DB_VERSION });
+  if ("reason" in db) {
+    throw new NewerFilesDatabase(db.found);
+  }
+  return db;
 }

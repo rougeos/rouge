@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-27T19:10Z
+updated: 2026-12-27T19:55Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2031
@@ -186,3 +186,23 @@ Lean: 1
 - 2026-12-27T19:10Z The coordinator accepted the full rule for the error count, with the hold on a sleep.
   - `os/docs/external-disks.md` now says in a point of its own that a sleep can wait up to five seconds while a volume is open for writing.
   - Next: read run 52154886169, then push with G29 only. The portal commit 9c7014e08 lands after both of its runs are read.
+- 2026-12-27T19:18Z Run 52154886169 (08efbc326, G29 only): every answer as wanted.
+  - The optical disc is ejected with `done`. Its drive had counted 5 errors before the opening and 7 after the reading, with nothing written: so they are not looked at there.
+  - A disk that fails to write is never `done`, also after the service was ended and started again.
+  - Memory: 3 MB. No label, folder or serial number in the journal.
+  - Pushed: 2836492bf, with the rule for the errors that a sleep adds and its two new cases, G29 only.
+- 2026-12-27T19:39Z The portal commit 9c7014e08 is ready to land: both runs were read to their end and are green.
+  - `desktop` 52156976092: all jobs green on arm64. The portal's own job has the disks' checks and the step `lists`, which could not run on the build machine.
+  - `kit` 52156979499: 4956 checks pass, none fails. The one known fault is T577, and the nine that were not judged are the same nine as on main.
+  - Not run on the branch: x86_64, in both. For `desktop`, main runs it after the landing.
+- 2026-12-27T19:45Z The desktop's half is on main: when a disk is being ejected, the files that apps were given from it are let go of, with no right added or taken away. Its own runs of the desktop's and the framework's checks were green.
+  - The next desktop version the image takes has it, and the disks' service goes on top of that.
+- 2026-12-27T19:55Z Run 52158594625 (2836492bf, G29 only) is red in one row of 163, and the fault is the test's own.
+  - The case "the word of a sleep" watched a time that systemd forgets once the unit has ended, so it saw no sleep.
+  - What the service does was as wanted: with that word, an error added with nothing written ends `done`; without it, the same error ends `failed`. The sleep waits only while a volume is open for writing.
+  - Repaired in 7ae19d558: the stand-in for the sleep leaves the mark itself, and says whether anything still had it wait. Run 52162867652.
+  - The branch is ready for the joint one, at 6e327373a.
+  - The trial commit has left the 12 elements, and the three old portal commits are reverted: main has them as 9c7014e08.
+  - G29 stands at another line in the list of tests, where it does not meet the fourteenth's G30.
+  - It merges without a conflict with `base/joint-14` and with main.
+- 2026-12-27T19:55Z A correction to the entry before: G29 compares 159 rows, not 163. One of them was red.

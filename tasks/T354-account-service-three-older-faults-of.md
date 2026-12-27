@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T17:47Z
+updated: 2026-12-27T19:54Z
 ---
 
 ## Goal
@@ -21,3 +21,4 @@ Three faults in the account service's space manager that are older than the upda
 ## Log
 
 - 2026-12-21T17:47Z Coordinator: from the reading of T262's round 2 (2026-12-21), to look at here: space set aside past a folder's file system by a sign-in that is then refused, on a full partition (given back only at the next resize); a failed read of the partition inside a sign-in's need pass, which goes on without the transfer; a refusal's folders_used counting a left-out folder as 0 while open_count counts it
+- 2026-12-27T19:54Z The busy folder's part is taken up in base/account-room (with T178's repairs), not merged yet: no folder gives back room on the word of a plan that counted a busy folder as empty; root test with each folder busy in turn.

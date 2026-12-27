@@ -67,6 +67,9 @@ pub struct Plan {
     /// The curve its size and place move on: its own, or else the one it follows ([`flow`]).
     /// Its paint still lands at once when it has no curve of its own.
     pub layout: Option<Curve>,
+    /// Its motion is travel: with Reduce Motion the backend fades it in at a new place, as the
+    /// renderer only lands it there.
+    pub travels: bool,
     /// How it appears when it is added; `None` shows it whole at once.
     pub enter: Option<Presence>,
     /// How long after it is added that entrance starts, in seconds, on the renderer's clock: 0
@@ -119,7 +122,9 @@ pub fn plan(props: &Props, style: &Style, flow: Option<Curve>) -> Plan {
     let exit = presence(style.exit, own.unwrap_or(theme::EXIT_CURVE));
     let exit_delay = style.exit_delay.filter(|d| exit.is_some() && d.is_finite() && *d > 0.0).unwrap_or(0.0);
     let child_exit = presence(style.child_exit, own.unwrap_or(theme::EXIT_CURVE));
-    Plan { change, layout: change.or(flow), enter, enter_delay, exit, exit_delay, child_exit }
+    // A `spring` prop wins over the class, and its purpose with it.
+    let travels = props.spring.is_none() && style.motion.is_some_and(|m| m.travel && m.duration > 0.0);
+    Plan { change, layout: change.or(flow), travels, enter, enter_delay, exit, exit_delay, child_exit }
 }
 
 /// The curve an element's children follow for their size and place when they have none of

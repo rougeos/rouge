@@ -762,7 +762,14 @@ function shallowEqual(a: any, b: any) {
 }
 
 let current: LiveDb | undefined;
-export function setDb(db: LiveDb) {
+let isKept = false;
+/** Says which database `useLiveQuery` reads. With `isForGood` it is the process's one database: the
+ *  call is refused where one was set before, and no other is taken after. */
+export function setDb(db: LiveDb, options?: { readonly isForGood?: boolean }) {
+  if (isKept || (options?.isForGood && current)) {
+    throw new Error("setDb(): this process has its database, and takes no other");
+  }
+  isKept = options?.isForGood === true;
   current = db;
 }
 export function getDb(): LiveDb {
