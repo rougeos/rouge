@@ -2,6 +2,7 @@
 //! docs/proposals/password-field.md). The text is in the renderer's editor and nowhere else of ours,
 //! and the editor wipes what it drops. The app is told whether it is empty and whether it is the
 //! same as another (`tell`); it is emptied when the app asks and when nobody touches it for its time.
+//! It goes out in one way: in a call to one of our services that takes a password (`call`).
 //!
 //! What may still tell of the text goes through here too: the keys pressed in the field (`may_tell`),
 //! and a dump of the program if it crashes meanwhile (`Held`).
@@ -11,6 +12,7 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
 use kit_core::NodeId;
+use kit_core::password_calls::{Done, PasswordCall, Sent, Unsent};
 use kit_core::props::Password;
 use kit_core::protocol::Event;
 use kit_core::tree::PasswordTold;
@@ -239,6 +241,48 @@ pub(crate) fn tell(h: &Host, edited: Option<NodeId>, expired: bool) {
     }
 }
 
+/// What waits for a call's end hears of it whatever becomes of the state that was to send it: a window
+/// that closes drops what is asked of it.
+struct Asked(Option<Done>);
+
+impl Asked {
+    fn answer(&mut self, result: Result<Sent, Unsent>) {
+        if let Some(done) = self.0.take() {
+            done(result);
+        }
+    }
+}
+
+impl Drop for Asked {
+    fn drop(&mut self) {
+        self.answer(Err(Unsent::NoPassword));
+    }
+}
+
+/// Sends a call that takes passwords, from the state that draws their fields.
+pub(crate) fn call(call: PasswordCall, done: Done) {
+    let mut asked = Asked(Some(done));
+    let Some(handle) = crate::HANDLE.get() else { return };
+    let key = call.first_key();
+    handle.update_where(
+        move |tree| tree.password_field(key),
+        move |h, _| {
+            asked.answer(call.send(|key| text_to_send(h, key)));
+            false
+        },
+    );
+}
+
+/// What the field of password `key` holds now, drawn from here as the call's other fields are. The app's own
+/// look at whether two are the same is a moment old: a letter typed right after Return would set a password
+/// that nobody repeated.
+fn text_to_send(h: &Host, key: u64) -> Result<&str, Unsent> {
+    let id = h.tree().password_field(key).ok_or(Unsent::NoPassword)?;
+    let edit = h.editors.get(&id).filter(|e| !e.text.is_empty() && !has_run_out(id)).ok_or(Unsent::NoPassword)?;
+    let is_same = h.tree().repetitions(id).all(|other| h.editors.get(&other).is_some_and(|e| e.text == edit.text));
+    if is_same { Ok(&edit.text) } else { Err(Unsent::NotSame) }
+}
+
 /// Whether the app may be told of a key pressed in a password field, wherever it asks for it: of Return,
 /// Escape, Tab and those with Command or Control that type nothing. Any other says something of the text:
 /// a letter what it is, Backspace and the arrows how long it is or where the caret stands. Asked before
@@ -341,6 +385,42 @@ mod tests {
         h.program.apply(kit_core::protocol::decode_batch(r#"{"ops": [["d",1,3]]}"#).unwrap().ops);
         h.take_inputs(other.give_inputs());
         assert_eq!((is_held(2), is_held(3), h.program.shares.borrow().len()), (false, false, 0));
+    }
+
+    #[test]
+    fn a_call_takes_what_its_fields_hold_and_only_what_was_repeated_alike() {
+        let (_alone, mut h) = fields();
+        // Field 3, of password 8, repeats field 2, of password 7.
+        assert_eq!(text_to_send(&h, 7), Err(Unsent::NoPassword));
+        typed(&mut h, 2, "mzkq");
+        assert_eq!((text_to_send(&h, 7), text_to_send(&h, 8)), (Err(Unsent::NotSame), Err(Unsent::NoPassword)));
+        typed(&mut h, 3, "mzk");
+        assert_eq!((text_to_send(&h, 7), text_to_send(&h, 8)), (Err(Unsent::NotSame), Err(Unsent::NotSame)));
+        typed(&mut h, 3, "q");
+        assert_eq!((text_to_send(&h, 7), text_to_send(&h, 8)), (Ok("mzkq"), Ok("mzkq")));
+        // The app has not heard of this letter yet.
+        typed(&mut h, 2, "v");
+        assert_eq!(text_to_send(&h, 7), Err(Unsent::NotSame));
+        typed(&mut h, 3, "v");
+        // One whose time ran out while the machine slept.
+        held().due.insert(2, Duration::ZERO);
+        assert_eq!(text_to_send(&h, 7), Err(Unsent::NoPassword));
+        // One that is drawn from elsewhere, one that has left, and one that never was.
+        assert_eq!(text_to_send(&Host::of_surface(&h.program, 3, 1), 8), Err(Unsent::NoPassword));
+        h.program.apply(kit_core::protocol::decode_batch(r#"{"ops": [["d",1,3]]}"#).unwrap().ops);
+        assert_eq!((text_to_send(&h, 8), text_to_send(&h, 9)), (Err(Unsent::NoPassword), Err(Unsent::NoPassword)));
+    }
+
+    #[test]
+    fn who_asked_hears_of_it_once_whatever_becomes_of_the_state() {
+        let (told, heard) = std::sync::mpsc::channel();
+        let done = || {
+            let told = told.clone();
+            Some(Box::new(move |result: Result<Sent, Unsent>| told.send(result.unwrap_err()).unwrap()) as Done)
+        };
+        drop(Asked(done()));
+        Asked(done()).answer(Err(Unsent::TooLong));
+        assert_eq!(heard.try_iter().collect::<Vec<_>>(), [Unsent::NoPassword, Unsent::TooLong]);
     }
 
     #[test]

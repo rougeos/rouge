@@ -817,10 +817,19 @@ impl Tree {
         is_news
     }
 
-    /// The input that password field `id` repeats: the newest, should the app give two the same password.
-    pub fn repeated_by(&self, id: NodeId) -> Option<NodeId> {
-        let key = self.inputs.get(&id)?.password?.repeats?;
+    /// The input that asks for the password `key`: the newest, should the app give two the same.
+    pub fn password_field(&self, key: u64) -> Option<NodeId> {
         self.inputs.iter().filter(|(_, i)| i.password.is_some_and(|p| p.key == key)).map(|(id, _)| *id).max()
+    }
+
+    /// The input that password field `id` repeats.
+    pub fn repeated_by(&self, id: NodeId) -> Option<NodeId> {
+        self.password_field(self.inputs.get(&id)?.password?.repeats?)
+    }
+
+    /// Those that have to hold the same as password field `id`: the one it repeats, and each that repeats it.
+    pub fn repetitions(&self, id: NodeId) -> impl Iterator<Item = NodeId> {
+        self.repeated_by(id).into_iter().chain(self.inputs.keys().copied().filter(move |&other| self.repeated_by(other) == Some(id)))
     }
 
     /// Whether this node takes the person's edits: an input, not one that is disabled.

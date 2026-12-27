@@ -41,6 +41,7 @@ pub mod overlay;
 pub mod overrides;
 pub mod painter;
 pub mod paragraph;
+pub mod password_calls;
 pub mod picture;
 pub mod props;
 pub mod protocol;

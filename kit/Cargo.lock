@@ -1226,10 +1226,12 @@ dependencies = [
 name = "kit-core"
 version = "0.0.1"
 dependencies = [
+ "base64",
  "libc",
  "serde",
  "serde_json",
  "unicode-segmentation",
+ "zeroize",
 ]
 
 [[package]]
