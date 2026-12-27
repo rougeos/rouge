@@ -63,6 +63,8 @@ Each entry says what changed, and one of:
   host it records with, as `apps/files/test/filesTable.test.mjs` does.
 - **Note. A letter pressed with the logo key types nothing in a field, under any desktop** (T1796).
   Before, it replaced the selected text with that letter (Control-Z brought the text back).
+- **Note. Fix: a system service that refuses a caller before reading its call is now heard** (T1859): the
+  result is its error (`NotAllowed`), not `unknown`; one that closes so and says nothing is `notSent`.
 - **Act, when an app brings something of others with it. Everything whose notice the product has to show
   is on one list, `settings-notices.toml` at the repository's root** (T1595; [notices.md](notices.md)). A
   font, a picture, data or a tool that you add gets its entry in the same change. A package from npm is

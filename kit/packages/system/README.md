@@ -599,7 +599,7 @@ A result says first whether the service may have acted:
 | --- | --- |
 | `done` | `value`, the answer. Only this can say that a list is empty |
 | `failed` | the service's own error: `error`, its whole name, and `parameters`, as they came |
-| `notSent` | nothing reached the service. `reason`: `noService` (there is none, or the app cannot see it, as in a sandbox), `notAllowed` (the system does not let the app open the socket), `busy`, `tooLong` (over 4,096 bytes), `noConnection`, `stopped` |
+| `notSent` | nothing reached the service. `reason`: `noService` (there is none, or the app cannot see it, as in a sandbox), `notAllowed` (the system does not let the app open the socket), `busy`, `tooLong` (over 4,096 bytes), `noConnection` (also: the service closed before it had taken the call, and said nothing), `stopped` |
 | `unknown` | the call went out and its end was not seen. `reason`: `closed` (the service ended, or was full), `timeout`, `unreadable`, `tooLarge`, `stopped` |
 
 - **Nothing is ever sent again by itself.** After `unknown`, a request that only reads may be asked
