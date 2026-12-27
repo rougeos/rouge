@@ -274,6 +274,9 @@ cache_elements() {
   printf '%s\n' services/network/network.bst rouge/network-rights.bst
   # Whether a network wants a sign-in page (task T751), with that service.
   echo services/online/online.bst
+  # External disks (task T2034), with what the base gives the service:
+  # TEST/dev image only for now.
+  printf '%s\n' services/disks/disks.bst rouge/disks-rights.bst
   # Unprivileged per-user power and brightness session service (task T601),
   # TEST/dev image only: a small Rust build.
   echo services/power/power.bst

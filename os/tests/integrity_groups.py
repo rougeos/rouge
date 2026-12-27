@@ -194,6 +194,10 @@ GROUPS = {
         # the account service killed under it (T1817): four starts.
         "G30",
     ],
+    # External disks, plugged in and pulled out (T2034): a trial, one boot.
+    "disks": [
+        "G29",
+    ],
     "people": [
         # Two people signed in at once (T1980): one boot.
         "G27",

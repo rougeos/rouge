@@ -9231,6 +9231,292 @@ def press_key(qsock, qcode):
             time.sleep(0.1)
 
 
+def disc_image(path, label, name, text):
+    """An optical disc (ISO 9660) with one small file."""
+    def both(n, size):
+        return n.to_bytes(size, "little") + n.to_bytes(size, "big")
+
+    def entry(what, sector, length, folder):
+        body = bytes([0]) + both(sector, 4) + both(length, 4) + bytes([126, 1, 1, 0, 0, 0, 0, 2 if folder else 0, 0, 0]) + both(1, 2)
+        body += bytes([len(what)]) + what
+        body += b"\0" * ((len(body) + 1) % 2)
+        return bytes([len(body) + 1]) + body
+
+    root = entry(b"\0", 20, 2048, True)
+    table = bytes([1, 0]) + (20).to_bytes(4, "little") + (1).to_bytes(2, "little") + b"\0\0"
+    table_big = bytes([1, 0]) + (20).to_bytes(4, "big") + (1).to_bytes(2, "big") + b"\0\0"
+    first = (b"\1CD001\1\0" + b" " * 32 + label.encode().ljust(32) + bytes(8) + both(200, 4) + bytes(32) + both(1, 2) + both(1, 2)
+             + both(2048, 2) + both(len(table), 4) + (18).to_bytes(4, "little") + bytes(4) + (19).to_bytes(4, "big") + bytes(4) + root
+             + b" " * 623 + (b"0" * 16 + b"\0") * 4 + b"\1")
+    folder = root + entry(b"\1", 20, 2048, True) + entry(f"{name.upper()};1".encode(), 21, len(text), False)
+    with open(path, "wb") as f:
+        for sector, what in ((16, first), (17, b"\xffCD001\1"), (18, table), (19, table_big), (20, folder), (21, text.encode())):
+            f.seek(sector * 2048)
+            f.write(what)
+        f.truncate(200 * 2048)
+
+
+def t_external_disks():
+    """G29 (task T2034): external disks through the service rouge-disks, asked as
+    Files asks (os/services/disks). USB disks are plugged in and pulled out while
+    the machine runs; the guest's half is os/tests/external-disks-guest.py. A
+    short first part asks the disk service underneath as it comes: why there is
+    one of ours in front of it."""
+    title = "External disks: opened by the person at the screen alone, and never called ejected while something is not written"
+    crit = ("rouge-disks runs as its own user without a capability. The person at the screen finds each external disk in a file of "
+            "their own, and none inside the computer; somebody behind finds and opens nothing, and learns nothing. With one volume of "
+            "two held, an eject is `busy` and that volume stays as it was. Who lets go at `closing` is waited for; a slow disk is "
+            "written out whole before `done`, and is whole with the disk pulled out at once; a disk that fails to write is never `done`, nor is one "
+            "that counts an error for another reason, and after a sleep the file says that this may be why; "
+            "one that is pulled out meanwhile is `gone`. A call for a disk that has gone never reaches the next one, also after a sleep. "
+            "After a sign-out the disk is closed and the next person can open it. Ended in the middle of an eject, the service starts "
+            "again and finds how things are. An app that has looked at a file no longer keeps the disk, because of the desktop's portal. "
+            "A card in the computer's own reader is opened also when it is put in after the service's start. "
+            "Each of the base's text files is tried with and without it")
+    guest = os.path.join(os.path.dirname(os.path.abspath(__file__)), "external-disks-guest.py")
+    slow = 10_000_000
+    img = {}
+    data = "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7"  # what other systems give a data partition
+    for name, table in {"two": f"label: gpt\nsize=512MiB, type={data}\ntype={data}\n",
+                        "a": "label: dos\ntype=c\n", "b": "label: dos\ntype=c\n",
+                        "odd": "label: dos\nsize=64MiB, type=7\ntype=83\n", "bad": "label: dos\ntype=7\n",
+                        "in": f"label: gpt\ntype={data}\n", "card": "label: dos\ntype=c\n", "plain": ""}.items():
+        img[name] = os.path.join(A.work, f"g29-{name}.img")
+        with open(img[name], "wb") as f:
+            f.truncate((3 << 30) if name == "two" else (128 << 20))
+        if table:
+            sh("sfdisk", "-q", img[name], input=table)
+    img["disc"] = os.path.join(A.work, "g29-disc.img")
+    disc_image(img["disc"], "FILM", "who.txt", "DSC01-1\n")
+    serial = {"two": "TWO01", "a": "AAA01", "b": "BBB01", "odd": "ODD01", "bad": "BAD01", "plain": "PLN01", "disc": "DSC01"}
+    said, order, t0 = {}, [], time.time()
+    v = vm(overlay("G29"), "G29", usb=True, extra_args=[
+        "-drive", f"file={img['in']},if=none,format=raw,id=inside", "-device", "virtio-blk-pci,drive=inside,serial=IN01",
+        "-drive", f"file={img['card']},if=none,format=raw,id=card", "-device", "sdhci-pci,id=reader", "-device", "sd-card,drive=card"])
+
+    def g(cmd, timeout=300):
+        _, out = v.run(f"python3 -I /run/g29/external-disks-guest.py {cmd} 2>&1", timeout=timeout)
+        order.append(f"=== {cmd}  [{time.time() - t0:.0f} s]\n{out}")
+        print(order[-1], flush=True)
+        for line in out.splitlines():
+            f = line.split(" | ", 2)
+            if len(f) == 3:
+                said[f[0]] = f[2]
+        if "Traceback (most recent call last)" in out or "no disk " in out:
+            said[f"broken {cmd}"] = out[-300:]
+
+    def plug(name, **kw):
+        v.plug(name, img[name], serial=kw.pop("serial", serial[name]), **kw)
+
+    def asleep(meanwhile=lambda: None):
+        """One sleep, asked of the login service, which tells the others, and
+        ended by a key on the serial port as in SR1. The command waits for it."""
+        how = "it did not stay asleep: what was to happen in the sleep did not"
+        n = "$(cat /sys/power/suspend_stats/success)"
+        try:
+            v.run(f"n={n}; systemctl suspend -i; for i in $(seq 40); do sleep 0.25; [ {n} = $n ] || break; done", timeout=20)
+        except vmtest.Timeout:
+            meanwhile()
+            time.sleep(2)
+            v.send("\n")
+            how = "ended by a key"
+        v.run("sleep 3", timeout=60)
+        order.append(f"=== a sleep, {how}  [{time.time() - t0:.0f} s]")
+
+    ended = ""
+    try:
+        v.start()
+        v.login(300)
+        v.run("mkdir -p /run/g29 && chmod 755 /run/g29", check=True)
+        push_file(v, guest, "/run/g29/external-disks-guest.py")
+        g("card-away")
+        # First the disk service as it comes, without our text files.
+        g("without udev polkit options bus")
+        g("setup", timeout=600)
+        for name, volumes in (("two", "vfat:DATA exfat:MORE"), ("a", "vfat:SAME"), ("b", "vfat:SAME"), ("odd", "broken:BROKEN luks:SECRET"),
+                              ("bad", "exfat:BAD"), ("plain", "whole:PLAIN")):
+            plug(name)
+            g(f"make {serial[name]} {volumes}")
+            v.unplug(name)
+        g("internal")
+        plug("bad", bad_sector=(64 << 20) // 512)
+        g("raw-bad")
+        v.unplug("bad")
+        plug("two")
+        g("raw-portal")
+        v.unplug("two")
+        # From here on the image as it is, and the service.
+        g("with-files")
+        g("card")
+        g("unit")
+        plug("two")
+        for case in ("two", "busy", "let-go"):
+            g(case)
+        v.unplug("two")
+        # Pulled out during a write, and put back.
+        plug("two")
+        g("writing")
+        v.unplug("two")
+        g("pulled")
+        plug("two")
+        g("back")
+        v.unplug("two")
+        # The same label twice; a call that comes late.
+        plug("a")
+        plug("b")
+        g("same-label")
+        v.unplug("a")
+        v.unplug("b")
+        plug("a")
+        g("note-a")
+        v.unplug("a")
+        g("settled")
+        plug("b")
+        g("stale")
+        v.unplug("b")
+        for name, case, kw in (("a", "read-only", {"serial": "ROA01", "read_only": True}), ("odd", "odd", {}), ("plain", "plain", {}),
+                               ("disc", "disc", {"read_only": True, "disc": True}), ("bad", "bad", {"bad_sector": (64 << 20) // 512})):
+            plug(name, **kw)
+            g(case)
+            v.unplug(name)
+        # A slow disk: written out whole, and pulled out right after `done`.
+        plug("two", write_rate=slow)
+        g("slow")
+        v.unplug("two", write_rate=slow)
+        plug("two")
+        g("whole slow")
+        g("handed")
+        v.unplug("two")
+        plug("two")
+        g("handed-back")
+        g("behind")
+        v.unplug("two")
+        # Pulled out during the eject; the service ended during it.
+        plug("two", write_rate=slow)
+        g("cut")
+        v.unplug("two", write_rate=slow)
+        g("cut-after")
+        plug("two", write_rate=slow)
+        g("killed")
+        v.unplug("two", write_rate=slow)
+        plug("two", write_rate=slow)
+        g("whole killed")
+        g("signout")
+        v.unplug("two", write_rate=slow)
+        g("setup-again")
+        # Each text file, and what the service's user may do at all.
+        plug("a")
+        g("rights")
+        g("form")
+        v.unplug("a")
+        # An error with nothing written, after a sleep and without one.
+        for case in ("word", "no-word"):
+            plug("a")
+            g(f"error {case}")
+            v.unplug("a")
+        # A sleep with a volume open: the same disk, then another in its place.
+        v.run("echo enabled > /sys/class/tty/ttyS0/power/wakeup")
+        plug("a")
+        g("sleep-open sleep")
+        asleep()
+        g("slept sleep")
+        v.unplug("a")
+        plug("a")
+        g("sleep-open swap")
+        asleep(lambda: (v.unplug("a"), plug("b", serial=serial["a"])))
+        g("slept swap")
+        v.unplug("b")
+        g("after-all")
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError) as e:
+        ended = f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}"
+    finally:
+        v.stop()
+    refused = r"NotAuthorized(CanObtain)?: .*"
+    stick = r"stick, \S.* \d+; "
+    off = r"ok off .*"
+    done = r"done, asked by person, power off; not listed"
+    want = {
+        # Why there is a service. When one of these fails, a new udisks may have
+        # repaired it: then look at what the service does because of it.
+        "raw-bad-close": r"ok: .*", "raw-bad-errors": r"[1-9]\d*", "raw-bad-eject": r"ok: .*", "raw-bad-eject-gone": "gone",
+        "raw-portal-read": r"reads: .*", "raw-portal-without": r"DeviceBusy: .*", "raw-portal-with": r"ok: .*",
+        # The service, its files and who is let in.
+        "unit": r"active, user rouge-disks, capabilities 0, starts again 0, threads \d+", "unit-exposure": r".* [01]\.\d \S+.*",
+        "file-folder": "rouge-disks 750", "file-own": r'0: \{"version":1', "file-other": r"1: .*Permission denied",
+        "file-inside": "0; filesystem", "unit-stranger": "kept from it by the bus",
+        "call-root": r"Refused not_allowed .*", "call-word": r"BadRequest .*", "call-extra": r"BadRequest .*",
+        "call-nothing": r"Refused gone .*", "call-nothing-behind": r"Refused behind .*",
+        "two-file": stick + r"p1 DATA 1 vfat closed; p2 MORE 1 exfat closed", "two-file-behind": "0 disks",
+        "two-behind-open": r"Refused behind .*", "two-behind-eject": r"Refused behind .*",
+        "two-open-1": r"ok /run/media/ann/[0-9a-f]{8}-\d+-p1-\d+ .*", "two-again": "True",
+        "two-file-open": stick + r"p1 DATA 1 vfat open; p2 MORE 1 exfat open", "two-writes": r"0: TWO01-1 / wrote",
+        "two-behind-reads": r"[12]: .*Permission denied.*",
+        "busy-eject": r"NotEjected busy p2 .*", "busy-eject-file": r"busy p2, asked by person, power -; " + stick + r"p1 DATA 1 vfat closed; p2 MORE 1 exfat open",
+        "busy-left": "the same opening, reads TWO01-2", "busy-reopen": r"ok .*",
+        "let-go-eject": off, "let-go-eject-file": done, "let-go-eject-gone": "gone", "let-go-holder": "holds, let go",
+        # Pulled out, put back, and taken for another one.
+        "pull-file": "not listed; was open True, was writing not_known, during a sleep False", "pull-folders": "gone",
+        "pull-writer": r"stopped at (write|writing out): .*", "pull-late": r"Refused gone .*",
+        "back-attachment": "a new attachment", "back-data": r"(\d+) of \1 MB whole.*", "back-eject": off,
+        "same-file": stick + r"p1 SAME 1 vfat open \| " + stick + r"p1 SAME 2 vfat open", "same-reads": "AAA01-1, BBB01-1",
+        "same-eject-a": off, "same-other": stick + r"p1 SAME 2 vfat open, reads BBB01-1", "same-eject-b": off,
+        "stale-names": r".*: the same name", "stale-open": r"Refused gone .*", "stale-eject": r"Refused gone .*",
+        "stale-file": stick + r"p1 SAME \d+ vfat closed", "stale-eject-b": off,
+        # Kinds of disks.
+        "readonly-open": r"ok /run/media/\S+ switch .*", "readonly-write": r"1: .*Read-only file system", "readonly-eject": off,
+        "odd-file": stick + r"p1 \S+ \d+ \S+ not_readable; p2 \S+ \d+ crypto_LUKS encrypted",
+        "odd-open-1": r"Refused not_readable .*", "odd-open-2": r"Refused encrypted .*", "odd-eject": off,
+        "plain-open": r"ok /run/media/ann/[0-9a-f]{8}-\d+-p0-\d+ .*", "plain-reads": "0: PLN01-1", "plain-eject": off,
+        "disc-file": r"optical, \S.* \d+; p0 FILM \d+ iso9660 closed", "disc-open": r"ok /run/media/\S+ (file_system|switch) .*",
+        "disc-reads": "0: DSC01-1", "disc-eject": r"ok on .*", "disc-after": "not listed",
+        # `done` is said when it is true.
+        "bad-eject": r"NotEjected failed .*", "bad-eject-file": r"failed, asked by person, power -; " + stick + r"p1 BAD \d+ exfat closed",
+        "bad-again": r"NotEjected failed .*", "bad-killed": r"NotEjected failed .*", "bad-disk": "still on",
+        "slow-moves": r"[3-9]|\d\d", "slow-eject": "ok off; ok off; one eject", "slow-whole": r"60 of 60 MB whole.*",
+        "cut-eject": "NotEjected gone", "cut-file": r"gone, asked by person, power -; was open True, was writing yes, during a sleep False",
+        "killed-file": "gone, then there", "killed-eject": "no answer.*", "killed-again": off, "killed-whole": r"60 of 60 MB whole.*",
+        # Files handed to an app.
+        "handed-read": r"reads: .*", "handed-without": r"NotEjected busy p2 .*", "handed-portal": "active", "handed-read-again": r"reads: .*",
+        "handed-with": off, "handed-back-old": r"ended: .*", "handed-back-new": r"reads: .*", "handed-back-old-still": r"ended: .*",
+        # Who is at the screen.
+        "locked-open": r"Refused locked .*", "behind-file-front": r"stick, \S.* \d+; used by ann", "behind-file": stick + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat open",
+        "behind-front-open": r"Refused in_use .*", "behind-front-eject": r"Refused in_use .*", "behind-open": r"Refused behind .*", "behind-eject": off,
+        "signout": "0", "signout-closed": r"done, asked by sign_out, power on; " + stick + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat closed",
+        "signout-file": "gone", "signout-data": r"60 of 60 MB whole.*", "signout-bob-eject": off,
+        # Each text file, with it and without it.
+        "right-bus-with": "0 objects", "right-bus-without": r"[1-9]\d* objects",
+        "right-polkit-with": r"ok: .*", "right-polkit-without": refused,
+        "right-options-with": r"OptionNotPermitted: .*", "right-options-without": r"ok: .*",
+        "right-udev-with": "512; new; 0", "right-udev-with-device": "root rouge-disks 640", "right-udev-without": "0; the same; 1",
+        # What the service's user may do beyond what the service does.
+        "internal-open": refused, "internal-format": refused, "form-internal": refused, "form-format": r"AccessDenied: .*",
+        "form-person-open": r"AccessDenied: .*", "form-options": r".*noexec.*; Ann's True, folder 700, file 600", "form-run": r"126: .*Permission denied",
+        "form-raw-read": "512", "form-raw-write": r".*Permission denied.*", "form-raw-internal": r"(?!512).*Permission denied.*",
+        **{f"{x}-{k}": w for x in ("sleep", "swap") for k, w in {
+            "slept": "1", "disk": r"a new attachment; .*", "file": r"was open True, was writing not_known, during a sleep True", "folder": "gone",
+            "held": r"who.txt from the held folder: (?!AAA01|BBB01).*", "eject": off}.items()},
+        "word-slept": "over",
+        **{f"{x}-{k}": w for x, slept in (("word", ", after a sleep"), ("no-word", "")) for k, w in {
+            "errors": "1", "eject": r"NotEjected failed .*", "eject-file": rf"failed{slept}, asked by person, power -; " + stick + r"p1 SAME \d+ vfat closed",
+            "again-eject": off, "again-eject-file": done}.items()},
+        # A card in the computer's own reader, which was empty when the service started.
+        "card-made": "0", "card-without-driver": "not loaded, not loaded", "card-without": r"(NotOpened|Refused gone) .*",
+        "card-with-driver": "not loaded, loaded", **{f"card-{x}file": r"card, \S.* \d+; p1 EOS \d+ vfat closed" for x in ("without-", "")}, "card-open": r"ok /run/media/ann/\S+ \(.*",
+        "card-reads": "0: EOS01-1 / wrote", "card-eject": r"ok on .*", "card-eject-file": r"done, asked by person, power on; card, .* vfat closed",
+        # And the file of whoever asked says it each time.
+        **{f"{x}-eject{y}-file": done for x, y in (("back", ""), ("same", "-a"), ("same", "-b"), ("stale", "-b"), ("readonly", ""), ("odd", ""),
+                                                   ("plain", ""), ("behind", ""), ("signout-bob", ""), ("sleep", ""), ("swap", ""))},
+        "killed-again-file": done, "handed-with-file": done, "disc-eject-file": r"done, asked by person, power on; .*",
+        "end-unit": "active, started again 2 times", "end-memory": r"\d+ [1-3]?\d", "end-names": "0",
+    }
+    wrong = [f"{k}: {said.get(k)!r}, not {w}" for k, w in want.items() if not re.fullmatch(w, said.get(k) or "", re.S)]
+    wrong += [f"{k}: {x}" for k, x in said.items() if k.startswith("broken ")]
+    record("G29", title, crit, not wrong and not ended,
+           "\n".join(["not as wanted: " + w for w in wrong] or ["every answer as wanted"])
+           + f"\n--- G29 took {time.time() - t0:.0f} s\n{ended}\n" + "\n".join(order))
+
+
 def t_two_people():
     """G27 (task T1980; D252): two people signed in at once, in a VM with a
     virtio display that shows the sign-in screen. Both sign in through the
@@ -10248,6 +10534,7 @@ TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvi
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
 TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by option (tasks T240, T301; spec 34)
+TESTS["G29"] = t_external_disks  # external disks through the service rouge-disks (task T2034)
 TESTS["G20"] = t_greeter  # the sign-in screen (task T1306)
 TESTS["G26"] = t_setup  # the first start's setup (task T1757)
 TESTS["G30"] = t_first_account  # the setup's own operation against the account service (task T1817)
