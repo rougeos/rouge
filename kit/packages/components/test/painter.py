@@ -345,12 +345,12 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
         # The sheet over a window (state 1) is the library's spinner (T1609): the pointer's disc
         # is gone, so a cell's center shows what is behind, and the arc is white, at a radius of 9 of 24.
         ask(ctl, {"cmd": "test_piece_clear"})
-        behind = at(picture(), SPINNER_CELL / 2, SPINNER_CELL / 2)
+        behind = at(png_rows(ask(ctl, {"cmd": "picture"})["png"]), SPINNER_CELL / 2, SPINNER_CELL / 2)
         bare = show(ctl, (8, 1, side, side, "", 0, 0, False))
 
         def bare_arc():
             nonlocal rows
-            rows = picture()
+            rows = png_rows(ask(ctl, {"cmd": "picture"})["png"])
             return min(at(rows, SPINNER_CELL / 2 + 12 * math.sin(math.radians(60)), SPINNER_CELL / 2 - 12 * math.cos(math.radians(60)))[:3]) > 230
         painted = wait_for(bare_arc, 15)
         center = at(rows, SPINNER_CELL / 2, SPINNER_CELL / 2)

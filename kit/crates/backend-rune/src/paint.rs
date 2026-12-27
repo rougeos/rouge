@@ -632,8 +632,9 @@ pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
 
 #[cfg(test)]
 mod tests {
-    use super::press_shade;
+    use super::{press_shade, set_reduced_motion, turn};
     use kit_core::style::Color;
+    use rune::LoopSpec;
 
     const fn c(r: u8, g: u8, b: u8, a: u8) -> Color {
         Color { r, g, b, a }
