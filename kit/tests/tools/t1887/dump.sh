@@ -1,5 +1,6 @@
 #!/bin/bash
 # T1887: the text of a dying process's stacks. Arguments: pid, the faulting thread, the handler's line.
+export PATH=/usr/bin:/bin # the app's own may hold nothing (the no-git lane)
 G=$T1887_GDB_ROOT
 out=$T1887_CRASHES/crash-$1.txt
 {
