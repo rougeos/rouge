@@ -36,6 +36,8 @@ pub(crate) struct State {
     is_reduced: Cell<Option<bool>>,
     /// Reduce Motion was just turned on: what is under way lands.
     is_landing: Cell<bool>,
+    /// How often what was unseen has been let in.
+    released: Cell<u64>,
 }
 
 /// An element that moves on a spring of its own, as it was last drawn.
@@ -70,6 +72,12 @@ impl Seen {
         self.is_hidden &= is_reduced;
         self.is_hidden
     }
+}
+
+/// Part of what a built subtree is kept by (view.rs): one drawn unseen changes in no other way
+/// when it is let in, and would be kept as it was.
+pub(crate) fn revision(h: &Host) -> u64 {
+    h.motion.released.get()
 }
 
 /// The app is told what the setting is when it changes. It takes it to be off until told.
@@ -147,6 +155,7 @@ fn release(h: &mut Host, tx: &mut Tx) -> bool {
         is_shown |= std::mem::take(&mut seen.is_hidden);
     }
     if is_shown {
+        h.motion.released.set(h.motion.released.get() + 1);
         tx.animated();
     }
     is_shown
