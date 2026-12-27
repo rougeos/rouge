@@ -479,6 +479,9 @@ export interface TListProps extends BaseProps {
   template: object;
   keyField?: string;
   countedField?: string;
+  /** The record fields by which rows are dragged into another order (TemplateList's `reorder`). */
+  reorder?: { readonly block: string; readonly group: string; readonly movable: string };
+  onReorder?: (key: string, before: string | null) => void;
   items: readonly unknown[];
   estimate: number;
   /** Where it shows from when it is built, before its first frame is drawn: its start, its end,

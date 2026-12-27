@@ -118,6 +118,7 @@ impl Drop for Landing {
             crate::drags::applied(n);
             // What is dragged is drawn from the app's new placement on, in this frame.
             crate::draggable::answered(n);
+            crate::reorder::answered(n);
         }
     }
 }
@@ -558,6 +559,7 @@ impl Host {
         crate::template::forget_deleted(gone);
         crate::rows::forget_deleted(gone);
         crate::draggable::forget_deleted(gone);
+        crate::reorder::forget_deleted(gone);
         crate::display_scale::forget_deleted(gone);
         crate::motion_reduced::forget_deleted(&mut self.program.moving.borrow_mut(), gone);
         let mut sh = shared();
