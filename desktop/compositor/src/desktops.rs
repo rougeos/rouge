@@ -34,7 +34,8 @@
 //!
 //! **How the person goes there:** Super and Control with the left or the right arrow, on the pointer's
 //! screen, one desktop a press; with three or four fingers on a touchpad (swipe.rs); and through the
-//! shell, which is told of the main screen's row (feed.rs). None of them while the screen is locked.
+//! shell, which is told of the main screen's row (feed.rs). None of them while the screen is locked. What
+//! the pointer holds goes along (carried.rs).
 
 use std::{
     collections::VecDeque,
@@ -42,7 +43,6 @@ use std::{
 };
 
 use smithay::{
-    backend::input::InputTime,
     desktop::Window,
     input::keyboard::{ModifiersState, keysyms},
     reexports::wayland_protocols::xdg::shell::server::xdg_toplevel,
@@ -178,7 +178,7 @@ impl Comp {
     /// one, unless that one is empty itself.
     pub fn step_desktop(&mut self, screen: ScreenId, way: Way) {
         // (Nor while fingers have the row.)
-        if self.lock.is_shut() || !self.buttons_down.is_empty() || self.swipe.as_ref().is_some_and(|s| s.screen == screen) {
+        if self.lock.is_shut() || !self.row_is_free() || self.swipe.as_ref().is_some_and(|s| s.screen == screen) {
             return;
         }
         let row = &self.screens[screen].row;
@@ -196,10 +196,12 @@ impl Comp {
         }
     }
 
-    /// An empty desktop past the last one, which is in sight; none if that one is empty itself.
+    /// An empty desktop past the last one, which is in sight; none if that one is empty itself, but for
+    /// what the pointer takes along.
     pub fn empty_past(&mut self, screen: ScreenId) -> Option<DesktopId> {
         let last = self.screens[screen].row.in_sight();
-        if !self.windows_in_sight().any(|w| self.desktop_of(w) == last) {
+        let root = self.carried(screen).map(|(_, root)| root);
+        if !self.windows_in_sight().any(|w| self.desktop_of(w) == last && root.as_ref() != Some(&root_of(w))) {
             return None;
         }
         let new = self.screens[screen].row.add();
@@ -213,7 +215,7 @@ impl Comp {
         self.edge_back(crate::edge::Why::Desktop);
         self.glide_end();
         for s in self.screens.ids() {
-            self.end_under_way(s, "another desktop is shown", InputTime::now());
+            self.end_menus_on(s, "another desktop is shown");
         }
     }
 
@@ -274,13 +276,15 @@ impl Comp {
         if from == to {
             return Ok(());
         }
-        // (What is dragged is to come along one day: the page's piece 10.)
-        if !self.buttons_down.is_empty() {
+        if !self.row_is_free() {
             return Err("a button is held");
         }
         let was = self.screens[screen].row.place();
         self.row_begins();
-        let leaving: Vec<Window> = self.windows_in_sight().filter(|w| self.desktop_of(w) == from).cloned().collect();
+        // What the pointer moves comes along, and keeps the keyboard (carried.rs).
+        let (held, root) = self.carried(screen).unzip();
+        let first = held.as_ref().or(first);
+        let leaving: Vec<Window> = self.windows_in_sight().filter(|w| self.desktop_of(w) == from && root.as_ref() != Some(&root_of(w))).cloned().collect();
         let coming: Vec<Window> = self.space.of(Some(to)).cloned().collect();
         self.screens[screen].row.at = position;
         self.desktop_changes.add(self.activation.presses.number(), from);

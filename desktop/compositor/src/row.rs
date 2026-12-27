@@ -160,6 +160,7 @@ impl Comp {
             self.forget_window(w);
         }
         self.pointer_recheck = true;
+        self.drag_passed = self.drag.is_some();
     }
 
     /// From one desktop to the next, in points.
