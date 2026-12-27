@@ -18,7 +18,8 @@ FONTS = Path(__file__).resolve().parents[3] / "kit/fonts/files"
 RULE = "combobox button cellview { margin-top: -3px; margin-bottom: -3px; }\n"
 # What wxWidgets holds a list at (seen in Tenacity and Aegisub).
 HELD = 25
-WORDS = "Hxgpy"
+# The second has letters that go below the line.
+WORDS = ("Hxn", "Hxgpy")
 
 
 def measure():
@@ -57,12 +58,12 @@ def measure():
         data, stride = drawn.get_pixels(), drawn.get_rowstride()
         return [data[y * stride:(y + 1) * stride] for y in range(drawn.get_height())]
 
-    def rows(height):
+    def rows(words, height):
         """Where the words are: what differs from the same list with none."""
-        there = [y for y, (one, other) in enumerate(zip(picture(WORDS, height), picture(" ", height))) if one != other]
+        there = [y for y, (one, other) in enumerate(zip(picture(words, height), picture(" ", height))) if one != other]
         return there[-1] + 1 - there[0] if there else 0
 
-    window, box, ordinary, button = Gtk.OffscreenWindow(), Gtk.Box(), a_list(WORDS), Gtk.Button(label=WORDS)
+    window, box, ordinary, button = Gtk.OffscreenWindow(), Gtk.Box(), a_list(WORDS[1]), Gtk.Button(label=WORDS[1])
     window.add(box)
     box.add(ordinary)
     box.add(button)
@@ -72,7 +73,7 @@ def measure():
     version = f"{Gtk.get_major_version()}.{Gtk.get_minor_version()}.{Gtk.get_micro_version()}"
     family = window.get_style_context().get_property("font", Gtk.StateFlags.NORMAL).to_string()
     print(json.dumps({"gtk": version, "font": family, "list": asked, "button": button.get_preferred_height().natural_height,
-                      "opened": opened, "rows": rows(asked), "held": rows(HELD)}))
+                      "opened": opened, "rows": [rows(words, asked) for words in WORDS], "held": [rows(words, HELD) for words in WORDS]}))
 
 
 def main():

@@ -8,18 +8,11 @@ if [ "${1:-}" != in ]; then
   uname -m; rpm -q gtk3
   (bash "$here/prep.sh" >"$O/prep.log" 2>&1 || true; . /src/build/t378/env.sh || exit 1; export RUSTFLAGS="-L $R/usr/lib64"; echo "$R/usr/lib64" >"$O/lib"
    cd /src/desktop/compositor && cargo build --locked --release --bins 2>&1 | tail -1)
-  cd $P; at "the check with the rule"; cargo build --locked --profile checked 2>&1 | tail -1; cargo test --locked --profile checked --bin rouge-gtk-style 2>&1 | grep -E "^test |test result"
-  python3 test/lists.py --program target/checked/rouge-gtk-style; echo "exit $?"
-  cp $S "$O/kept.rs"
-  for kind in none wide; do
-    at "the check with a program that is wrong: $kind"
-    if [ $kind = none ]; then sed -i -e "s|^const LISTS|#[allow(dead_code)] const LISTS|" -e 's/RAISED, LISTS, FIREFOX\]),/RAISED, FIREFOX]),/' $S; else sed -i 's/"combobox button cellview/"combobox cellview/' $S; fi
-    git -C /src diff --stat -- $S | tail -1; cargo build --locked --profile checked --target-dir "$O/$kind" 2>&1 | tail -1
-    python3 test/lists.py --program "$O/$kind/checked/rouge-gtk-style"; echo "exit $?"; cp "$O/kept.rs" $S
-  done
+  cd $P; cargo build --locked --profile checked 2>&1 | tail -1
+  at "values, measured by the check"; bash "$here/values.sh"
   mkdir -p ~/.local/share/fonts ~/.local/share/applications; cp /src/kit/fonts/files/*.ttf ~/.local/share/fonts/; fc-cache -f
   for n in Notes Letters; do printf '[Desktop Entry]\nType=Application\nName=%s\nExec=true %%f\nIcon=accessories-text-editor\nMimeType=text/plain;\n' $n >~/.local/share/applications/org.example.$n.desktop; done; update-desktop-database ~/.local/share/applications 2>/dev/null
-  dbus-run-session -- bash "$0" in "$@"; exit
+  dbus-run-session -- bash "$here/lists.sh" in "$@"; exit
 fi
 quiet() { grep -avE "^dbus-daemon|WARNING \*\*|^$|SpiRegistry"; }
 at "kinds of lists"; timeout 400 python3 -u -B "$here/cases.py" 2>&1 | quiet
