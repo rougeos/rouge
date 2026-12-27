@@ -237,8 +237,8 @@ const DangerInk = tiwi.view`
   text-danger
 `;
 
-const TertiaryInk = tiwi.view`
-  text-tertiary
+const SecondaryInk = tiwi.view`
+  text-secondary
 `;
 
 const Stack6 = tiwi(Column)`
@@ -433,7 +433,7 @@ export const TextLadder = entry("Text", () => (
   <Stack4>
     {variants(
       { "xs 13/18": "xs" as const, "sm 14/20": "sm" as const, "base 16/24": "base" as const, "lg 18/28": "lg" as const, "xl 20/28": "xl" as const },
-      { Primary: "primary" as const, Secondary: "secondary" as const, Tertiary: "tertiary" as const },
+      { Primary: "primary" as const, Secondary: "secondary" as const },
       (size, tone) => <Text $size={size} $tone={tone}>Hamburgefonstiv</Text>,
       { columnWidth: 150 },
     )}
@@ -457,7 +457,7 @@ export const TextLadder = entry("Text", () => (
       <TabularDigits testID="digits-tabular">
         {["1,111", "8,888", "4,070"].map((n) => <Digit key={n}>{n}</Digit>)}
       </TabularDigits>
-      <Text $tone="tertiary">Digits: the font's own widths, then tabular-nums (equal widths, for counts and columns).</Text>
+      <Text $tone="secondary">Digits: the font's own widths, then tabular-nums (equal widths, for counts and columns).</Text>
     </Line6>
   </Stack4>
 ), { group: "Foundations/Type", size: "content" });
@@ -504,7 +504,7 @@ export const Icons = entry("Icons", () => (
     <Line4>
       <AccentInk><Icon icon={icons.star} isFilled size={16} /></AccentInk>
       <DangerInk><Icon icon={icons.triangleAlert} size={16} /></DangerInk>
-      <TertiaryInk><Icon icon={icons.info} size={16} /></TertiaryInk>
+      <SecondaryInk><Icon icon={icons.info} size={16} /></SecondaryInk>
       <Icon icon={icons.folder} size={48} stroke={1} />
     </Line4>
   </Stack4>
@@ -529,7 +529,7 @@ export const IconTwins = entry("Icon twins", () => (
   <Twins>
     {twinned.map((i) => (
       <Twin key={i.name}>
-        <Text $size="xs" $tone="tertiary" $truncate>{i.name}</Text>
+        <Text $size="xs" $tone="secondary" $truncate>{i.name}</Text>
         <Line2>
           {[14, 16, 20, 24].map((s) => (
             <Line1 key={s}>

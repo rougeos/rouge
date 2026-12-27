@@ -719,10 +719,8 @@ impl Comp {
     /// Before the windows of `screen` move: a move or a resize held by the pointer ends (the app
     /// is told it resizes no more), and the menus on it close. A drag of something goes on.
     pub(crate) fn end_under_way(&mut self, screen: ScreenId, why: &str, now: smithay::backend::input::InputTime) {
-        // A menu on it ends with its grab, not when the client answers popup_done (B2): the
-        // keyboard goes back to the popup's window. The library's list of the menus that hold
-        // the input ends too: with one still on it, whose app is slow to close it, the next app
-        // to open a menu would be ended for a protocol error (T629).
+        // A menu on it ends as at the lock (`end_menus`), with its grab, and not when the client
+        // answers popup_done (B2): the keyboard goes back to the popup's window.
         // A menu on another screen stays, and so does its grab.
         let menu = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?, g.popup_root.clone()?)));
         if let Some((serial, grab, root)) = menu

@@ -5,7 +5,7 @@ status: in-progress
 owner: t826-dev-env
 area: os
 created: 2026-12-23
-updated: 2026-12-27T01:59Z
+updated: 2026-12-27T02:20Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -110,3 +110,7 @@ Lean: 1
   - The apps service remembers which installation a finished job made, so that the offer after an install names the right one.
   - Apps that come with the system cannot be linked: they have no installation, and none of them runs commands. The Terminal has its own way in.
   - Settings hears of a refusal and of a change of state also when the list of linked apps stays the same.
+- 2026-12-27T02:20Z Draft 6 is read by the coordinator, Apps and Kit: yes from all three. Two sentences added to the interface for Kit:
+  - What starts an app in an environment are options put right before the app's id, one string an argument, never through a shell; a folder with a space in its name is the test.
+  - An environment that is gone and an app that is no longer linked are two different answers.
+  - The dialogs are one design round with the permission dialog (T1734). Nothing starts before the switch for dev mode.

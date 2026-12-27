@@ -268,7 +268,7 @@ It asks the source, so that what it says is what an install would bring now.
 | `can` | `yes`, or why an install would be refused. Missing: `not-known`, while the system's own apps cannot be read (`image_apps` in `List`) and the account does not have the app. Offer no install then |
 | `permissions` | what the app would get here, and what it asks for and is refused: see [Permissions](#permissions). Something granted earlier to the same id counts |
 
-The person's languages are what `LANG` says in their service manager: today `en_US.UTF-8`, the image's `/etc/locale.conf`. When Settings gets a choice of language, it must reach Flatpak too, there or as Flatpak's own `xa.languages`. As `xa.languages` it holds at once. In the service manager it holds for this service from its next start.
+The person's languages are what `LANG` says in their service manager: their own language, else the computer's, else the image's `en_US.UTF-8` ([computer-answers.md](computer-answers.md), "A person's own"). It holds from the next sign-in. For a change that is to hold at once there is Flatpak's own `xa.languages`.
 
 **A language that is added comes with the next update, also when nothing has a new build** (T1250).
 

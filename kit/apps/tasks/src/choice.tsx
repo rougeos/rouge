@@ -125,7 +125,7 @@ const Written = tiwi.text`
 const When = tiwi.text`
   grow
   text-xs
-  text-tertiary
+  text-secondary
 `;
 
 const Problem = tiwi(Row)`

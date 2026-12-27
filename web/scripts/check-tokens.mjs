@@ -66,11 +66,10 @@ const SHARED_TOKENS = [
   // Ink
   '--text-color-primary',
   '--text-color-secondary',
-  '--text-color-tertiary',
+  '--text-color-secondary-material',
+  '--text-color-disabled',
   '--text-color-primary-solid',
   '--text-color-secondary-solid',
-  '--text-color-tertiary-solid',
-  '--text-color-placeholder',
 
   // Accent, inverse, status, notice, scrim
   '--color-accent',

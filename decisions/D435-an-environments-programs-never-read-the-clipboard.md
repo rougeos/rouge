@@ -42,16 +42,21 @@ So the line runs between a program that asks through a terminal and an app with 
 | --- | --- | --- |
 | The person, in Terminal | yes | yes |
 | A command-line program or a script | yes | never by itself |
-| An editor that runs in the terminal (Neovim, tmux) | yes | what the person pastes, and what was copied inside the editor |
+| An editor that runs in the terminal (Neovim, tmux) | yes | what the person pastes, and what it keeps itself: its ordinary copy and move, or tmux's last copy |
 | An app linked to an environment, such as a graphical editor | yes | yes, right after a press in it (D247) |
 | A window that a program in the environment opens itself (later, [D409](D409-apps-and-dev-environments.md)) | yes | the same |
 
 ## What it costs
 
 - The paste key of an editor in the terminal, such as Neovim's `"+p`, does not bring what was copied in another app. The person presses the desktop's own paste keys instead.
+- Such an editor does not even get back what it sent to the clipboard itself. Tried with Neovim 0.13: `"+yy` and then `"+p` puts nothing back. A person who has set Neovim to use the clipboard for everything, by this way, loses a moved line until they undo it.
 - Scripts that call `wl-paste`, `xclip -o` or `pbpaste` get nothing. Our stand-ins by those names say so and end at once.
 - Terminal answers a program that asks with an empty text, not with silence: Neovim stands still for ten seconds when nothing answers.
 - **The rule is our own Terminal's.** An editor of another maker may have a terminal inside it with rules of its own. VS Code's lets a program read without asking, as far as the desktop gives VS Code the clipboard at that moment.
+
+## What is open
+
+Terminal could keep, for each of its sessions, the last text that a program in that session copied, and give back that and nothing else. It would mend the second point above and never hand out what was copied in another app. But a program on a server, reached from the same session, could read it too. It is settled with Terminal's design, and put to the owner there.
 
 ## Links
 

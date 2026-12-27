@@ -5,7 +5,7 @@ status: queued
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T07:36Z
+updated: 2026-12-27T02:43Z
 ---
 
 ## Goal
@@ -27,3 +27,9 @@ The OS owes:
 - [ ] Early-boot text in the machine's language, with the way it is drawn chosen and measured (initrd size)
 - [ ] Our services' user-facing messages are ids with values; the extraction check runs in the OS lint job
 - [ ] Locale data in the image settled with the kit coordinator and the language list (Q153)
+
+## Log
+
+- 2026-12-27T02:43Z Chinese and Korean come with the first release, without a download, as relayed by Kit from the owner on 2026-12-27. The full list is asked in T1923, and Kit writes the record (Q153).
+  - What it means here once it is answered: the fonts for Chinese, Japanese and Korean, today only in the test image, go into the images for people; the locales of the list; and an engine for typing each language.
+  - The engines are Kit's page (T1922): it says what each needs from the base. This task starts after both.

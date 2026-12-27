@@ -5,7 +5,7 @@ status: in-progress
 owner: t1832-app-notices
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T01:07Z
+updated: 2026-12-27T02:24Z
 parent: T1599
 ---
 
@@ -21,7 +21,7 @@ An app sends nothing before the person has said yes. The base keeps that answer 
 
 ## Done when
 
-- [ ] A receiver of its own takes notifications by the portal, and every limit of the page's section 4 is held; each seen red
+- [x] A receiver of its own takes notifications by the portal, and every limit of the page's section 4 is held; each seen red
 - [ ] It shows nothing of an app whose notifications the person has not allowed, and nothing when it cannot be told
 - [ ] The notices stand in the same column and banners as the desktop's own, under the installed app's name and icon, and a press opens the app
 - [ ] A flood, a receiver that ends, a desktop that ends and a full disk each cost no more than the page says
@@ -69,3 +69,19 @@ An app sends nothing before the person has said yes. The base keeps that answer 
   - What it holds is counted in two halves, and the app that has the most gives way. The page has the numbers.
   - gh-52034040266, green: 114 unit tests, clippy, 83 checks with the portal's real front end, and 23 of 23 faults seen. The file dialogs' own check: 255 passed (gh-52035148637); its step `disk` cannot run on a hosted machine.
   - The desktop's side now stores how far it has taken the notices, in one write with them. Its check runs as gh-52035830210.
+- 2026-12-27T01:50Z Step 3, the desktop's side, is written and pushed: 2923194ca, and main merged in: 78927577b.
+  - The desktop's check is green on both types (gh-52038006892 arm64, gh-52039023373 x86_64): 44 of 44 checks of the notices under our compositor, and two faults put in at once turn exactly their two checks red. The receiver's check is green on x86_64 too (gh-52039050059): 23 of 23 faults seen.
+  - These runs were before the merge. The merged head is being checked now, with the native module built from it (gh-52040363351).
+  - Next: the coordinator reads step 3, then both outside readers.
+- 2026-12-27T01:50Z checked: A receiver of its own takes notifications by the portal, and every limit of the page's section 4 is held; each seen red
+- 2026-12-27T02:01Z The coordinator has read step 3; both outside readers have it at 78927577b. The coordinator's own five points are in: 33b834b89.
+  - What a call changes in the notices is one write and one telling of the screen, also when 500 are seen or cleared at once.
+  - A notice that cannot be stored no longer ends the fetching. It comes again, and after two failures it is left out by itself.
+  - After half a minute without a whole list of apps the log says why no notice comes. The page has the two limits the coordinator agreed to.
+  - Checked by unit tests: 50 of 50, and 63 faults put in one at a time, all seen. Not run on Linux yet: the next whole run waits for the readers' points.
+- 2026-12-27T02:02Z The check of the merged head (gh-52040363351, arm64, 78927577b) ended red. All of the notices is green in it, 44 of 44.
+  - Red are two scenarios of T1806's check, which I had added to the job. They need a test app that my script did not build; the script is corrected.
+  - That is read and not yet shown by a run: the next whole run, after the readers' points, shows it.
+- 2026-12-27T02:24Z Both outside readers have read step 3, and what the coordinator took from it is in: e232c9137, with main merged in.
+  - On Linux it is green (gh-52042445778, arm64): 44 of 44 checks of the notices. T1806's check is whole there, 13 of 13, so the red of before was the test app that my job had not built.
+  - The whole runs of kit and of the desktop's workflow, x86_64 included, are under way on kit/t1832-app-notices-whole (the same tree).
