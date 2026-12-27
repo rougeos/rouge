@@ -229,6 +229,7 @@ Apple and Google each have a provider package, with multiple accounts per provid
 
 ## Open
 
+- **Q546** asks which systems should run the [bootable USB app](../decisions/D511-bootable-usb-app.md) first. A Mac could prepare a drive for a PC. The [PC installer](../decisions/D428-the-first-installer.md) has its own hardware requirements. T745 covers destination selection, warning about erasure, verifying the image and safe removal.
 - **Q536** covers the default file formats for the [productivity suite](#productivity-suite).
 - **Q207:** music.
 - **Q208** covers which preferences belong in Settings or in the app. See the [proposal for account providers and their pages](18-settings.md).

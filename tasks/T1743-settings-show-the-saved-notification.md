@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings permissions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T19:54Z
+updated: 2026-12-27T20:01Z
 blocked: Waiting for the Settings design (T372) and the installed OS service (T1733). Verify the Kit reader and notification receiver together while the app stays open.
 parent: T498
 ---
@@ -75,3 +75,5 @@ Start with a private controller trial against generated replies. Keep the Settin
   - I asked for a refresh result that distinguishes reaching the deadline from confirming the same revision. A save with an uncertain result must never run again automatically.
 - 2026-12-27T19:54Z Kit’s c269220a5 candidate answers refresh with isCurrent. False can mean the two-second deadline elapsed or there was no active watch. True still requires checking the list for an unavailable service or a failed read. A save keeps its own separate result.
   - Check the caller against the final Kit branch before using it. The previous T2178 exercise predates this flag.
+- 2026-12-27T20:01Z T2181 confirmed that Try Again can distinguish an unchanged answer from a timeout. Require both a completed refresh and readable data. On expiry keep the switch inactive until a confirmed retry.
+  - Two fresh reads can still precede a late commit. Keep checking the revision on every new press. The generated service refused a separate stale edit, and no press ran twice. Check service ordering once the installed pieces are available.

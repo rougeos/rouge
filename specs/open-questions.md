@@ -125,6 +125,7 @@ Numbers are given out in ranges, so that two coordinators never take the same on
 | Q543 | Which Arc workflows should Cosmos keep? Should a Favorite return to its live tab, and can different tab sets share a profile? | owner | [Cosmos](17-first-party-apps.md#cosmos) (T2058, T2059, T2064) | D555 sets the controls for the design round. Compare the behavior before choosing the defaults. |
 | Q544 | Start a fresh adapter worker for each operation or keep one warm for a single caller and source until idle? | owner | [Adapter access](adapter-access.md) (T2081, Q209) | D260 settles account ownership. Both alternatives propose fresh permission checks and a new channel on each attempt. |
 | Q545 | When Files cannot use the reserved window store, should a new window open temporarily, offer a choice or wait for Retry? | owner | [Files](16-files-app.md#window-state) (T1207) | D554 reserves space. This covers first allocation and contention. Keep an explicit Restore separate. |
+| Q546 | Which computers should run the first USB writer for PCs? | owner | [Bootable USB](17-first-party-apps.md#open) (T745, T2182) | Windows, Linux and macOS are candidate hosts. D511 covers the app and D428 covers the installer that starts on the PC. |
 
 ## Resolved without a decision
 
