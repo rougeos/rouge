@@ -372,6 +372,7 @@ fn input_made(e: &kit_core::protocol::Event) -> bool {
         | Event::KeyDown { .. }
         | Event::Navigate { .. }
         | Event::Input { .. }
+        | Event::Password { .. }
         | Event::Submit { .. }
         | Event::Focus { .. }
         | Event::FocusWithin { .. }

@@ -26,6 +26,7 @@ export { Checkbox, type CheckboxProps } from "./checkbox.tsx";
 export { RadioGroup, type RadioGroupProps, type RadioOption } from "./radioGroup.tsx";
 export { SegmentedControl, type SegmentedControlProps, type SegmentOption } from "./segmentedControl.tsx";
 export { TextInput, type TextInputProps } from "./textInput.tsx";
+export { PasswordInput, type PasswordInputProps } from "./passwordInput.tsx";
 export { TextArea, type TextAreaProps } from "./textArea.tsx";
 export { WindowFrame, type WindowFrameProps } from "./windowFrame.tsx";
 export { WindowControl, type WindowControlProps } from "./windowControl.tsx";
