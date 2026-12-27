@@ -82,7 +82,7 @@ const App: FC = () => {
         <Out testID="out-new" aria-label={`out-new=${count}`}>{count}</Out>
         <Out testID="out-picked" aria-label={`out-picked=${picked}`}>{picked}</Out>
         <Out testID="out-at-load" aria-label={`out-at-load=${AT_LOAD}`}>{AT_LOAD}</Out>
-        <CommandMenu testID="more" label="More" items={MENU} trigger={<Button testID="more-trigger">More</Button>} />
+        <CommandMenu testID="more" label="More" items={MENU} trigger={<Button>More</Button>} />
         <Hint testID="hint">
           <Shortcut shortcut="Mod+N" form="text" />
         </Hint>

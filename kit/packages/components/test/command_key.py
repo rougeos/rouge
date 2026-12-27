@@ -286,7 +286,7 @@ def runs(person, name, held, other):
 def judge_menu(person, portal):
     """A menu's row, open while the key changes: said Control at the start, and Command after."""
     rows = lambda: json.dumps(node(person.app, "more-menu"), ensure_ascii=False)
-    person.click("more-trigger")
+    person.click("more")
     got = bool(wait_for(lambda: "Ctrl+N" in rows(), 5))
     check("command-key.change.menu.the-row-says-the-key-chosen", got, rows())
     portal.says("command")
