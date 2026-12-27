@@ -718,6 +718,7 @@ impl Comp {
         self.launcher_forget();
         self.launcher_close(by);
         self.edge_back(crate::edge::Why::Lock);
+        self.rows_rest();
         // The keyboard's part of a menu before the pointer's, whose own end
         // would put the keyboard on the menu's window (`end_menus`).
         if let Some((serial, grab)) = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?))) {

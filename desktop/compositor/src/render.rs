@@ -717,9 +717,9 @@ impl Picture {
     }
 
     /// The element that shows the part `shown` of the picture on exactly the
-    /// pixels `at`, opaque.
-    fn element<T: Texture>(&self, context: ContextId<T>, tex: T, shown: Rectangle<f64, BufferCoords>, at: Rectangle<i32, Physical>) -> FullElement<T> {
-        FullElement { at: at.loc, ..FullElement::new(self.id.clone(), context, tex, shown, at.size, self.bag.snapshot()) }
+    /// pixels `at`; `strength` 1: opaque.
+    fn element<T: Texture>(&self, context: ContextId<T>, tex: T, shown: Rectangle<f64, BufferCoords>, at: Rectangle<i32, Physical>, strength: f32) -> FullElement<T> {
+        FullElement::seen(self.id.clone(), context, tex, shown, at, self.bag.snapshot(), strength)
     }
 
     /// `elems` drawn into the picture, of `size` at `scale`: its texture, and
@@ -829,10 +829,17 @@ pub struct FullElement<T: Texture> {
     screen: Size<i32, Physical>,
     shown: Rectangle<f64, BufferCoords>,
     damage: DamageSnapshot<i32, BufferCoords>,
+    /// 1: nothing is seen through it.
+    alpha: f32,
 }
 
 impl<T: Texture> FullElement<T> {
     pub fn new(id: Id, context: ContextId<T>, tex: T, shown: Rectangle<f64, BufferCoords>, screen: Size<i32, Physical>, damage: DamageSnapshot<i32, BufferCoords>) -> Self {
+        Self::seen(id, context, tex, shown, Rectangle::from_size(screen), damage, 1.0)
+    }
+
+    /// The same at another place, or with what is behind it seen through it.
+    fn seen(id: Id, context: ContextId<T>, tex: T, shown: Rectangle<f64, BufferCoords>, at: Rectangle<i32, Physical>, damage: DamageSnapshot<i32, BufferCoords>, alpha: f32) -> Self {
         let inner = TextureRenderElement::from_texture_with_damage(
             id,
             context,
@@ -840,14 +847,14 @@ impl<T: Texture> FullElement<T> {
             tex,
             1,
             Transform::Normal,
-            None,
+            Some(alpha),
             None,
             None,
             None,
             damage.clone(),
             Kind::Unspecified,
         );
-        FullElement { inner, at: Point::default(), screen, shown, damage }
+        FullElement { inner, at: at.loc, screen: at.size, shown, damage, alpha }
     }
 }
 
@@ -885,7 +892,11 @@ impl<T: Texture> Element for FullElement<T> {
     }
 
     fn opaque_regions(&self, _scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
-        OpaqueRegions::from_slice(&[Rectangle::from_size(self.screen)])
+        if self.alpha < 1.0 { OpaqueRegions::default() } else { OpaqueRegions::from_slice(&[Rectangle::from_size(self.screen)]) }
+    }
+
+    fn alpha(&self) -> f32 {
+        self.alpha
     }
 
     fn kind(&self) -> Kind {
@@ -1777,7 +1788,7 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
             let mut elems = cursor(r, s, outer);
             tag(s, &elems, "pointer");
             crate::damage::share(&mut elems, outer);
-            let picture = OutElems::Full(cache.picture.element(r.context_id(), tex, Rectangle::from_size(plan.shown.into()), Rectangle::from_size(plan.screen.into())));
+            let picture = OutElems::Full(cache.picture.element(r.context_id(), tex, Rectangle::from_size(plan.shown.into()), Rectangle::from_size(plan.screen.into()), 1.0));
             tag(s, std::slice::from_ref(&picture), "shrunk picture");
             elems.push(picture);
             Composed { elems, inner: Some(states), failed: None, whole }
@@ -1880,7 +1891,7 @@ unsafe fn desktop_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut
             let mut elems = cursor(r, s, outer);
             tag(s, &elems, "pointer");
             crate::damage::share(&mut elems, outer);
-            let picture = OutElems::Full(cache.picture.element(r.context_id(), tex, Rectangle::from_size(plan.shown.into()), Rectangle::from_size(plan.screen.into())));
+            let picture = OutElems::Full(cache.picture.element(r.context_id(), tex, Rectangle::from_size(plan.shown.into()), Rectangle::from_size(plan.screen.into()), 1.0));
             tag(s, std::slice::from_ref(&picture), "shrunk picture");
             elems.push(picture);
             Composed { elems, inner: Some(states), failed: None, whole }
@@ -2019,6 +2030,10 @@ where
     if !cards.is_empty() {
         let (bar, rest): (Vec<&LayerSurface>, Vec<&LayerSurface>) = top.iter().copied().partition(|l| crate::corners::reserves_top(&l.cached_state()));
         layers(r, &mut out, s, &map, &bar, scale);
+        // (On its way back.)
+        if let Some(e) = s.edge {
+            beside_the_edge(r, &mut out, s, e, &map, scale);
+        }
         layers(r, &mut out, s, &map, &rest, scale);
         out.extend(cards);
         return out;
@@ -2073,15 +2088,15 @@ where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    /// One more, `x` points from its place at rest: its corners, over the part
-    /// of its picture that is under the bar.
+    /// One more, at its place: its corners, over the part of its picture that
+    /// is under the bar.
     #[allow(clippy::too_many_arguments)]
-    fn push(&mut self, r: &mut R, s: &SceneInput<'_>, x: f64, area: Rectangle<i32, Physical>, scale: f64, picture: &Picture, drawn: (R::TextureId, RenderElementStates)) {
+    fn push(&mut self, r: &mut R, s: &SceneInput<'_>, card: &crate::row::CardAt, area: Rectangle<i32, Physical>, scale: f64, picture: &Picture, drawn: (R::TextureId, RenderElementStates)) {
         let (tex, seen) = drawn;
-        let at = Rectangle::new((area.loc.x + (x * scale).round() as i32, area.loc.y).into(), area.size);
-        corner_pictures(r, &mut self.elems, s, s.corners.pieces(at, scale), scale);
+        let at = Rectangle::new((area.loc.x + (card.x * scale).round() as i32, area.loc.y).into(), area.size);
+        corner_pictures(r, &mut self.elems, s, s.corners.pieces(at, scale), scale, card.strength);
         let shown = Rectangle::<f64, BufferCoords>::new((area.loc.x as f64, area.loc.y as f64).into(), (area.size.w as f64, area.size.h as f64).into());
-        self.elems.push(OutElems::Full(picture.element(r.context_id(), tex, shown, at)));
+        self.elems.push(OutElems::Full(picture.element(r.context_id(), tex, shown, at, card.strength)));
         // (A layer below the windows is in both: it is seen if either shows it.)
         let all = self.states.get_or_insert_with(RenderElementStates::default);
         for (id, state) in seen.states {
@@ -2117,7 +2132,7 @@ fn cards_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache,
             Ok(drawn) => {
                 cache.seen_through.extend(seen_through(&elems, &drawn.1, px, scale));
                 crate::cost::pass(s.cost, r, "desktop's picture", &elems, px, scale, &drawn.1);
-                out.push(r, s, at.x, area, scale, &card.picture, drawn);
+                out.push(r, s, at, area, scale, &card.picture, drawn);
             }
             Err(e) => {
                 tracing::warn!("desktop {}: its picture could not be drawn ({e}): the row stands still", at.desktop.number());
@@ -2152,7 +2167,7 @@ unsafe fn cards_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut S
             Ok(drawn) => {
                 cache.seen_through.extend(seen_through(&elems, &drawn.1, px, scale));
                 crate::cost::pass(s.cost, r, "desktop's picture", &elems, px, scale, &drawn.1);
-                out.push(r, s, at.x, area, scale, &card.picture, drawn);
+                out.push(r, s, at, area, scale, &card.picture, drawn);
             }
             Err(e) => {
                 tracing::warn!("desktop {}: its picture could not be drawn ({e}): the row stands still", at.desktop.number());
@@ -2248,11 +2263,11 @@ where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    corner_pictures(r, out, s, desktop_corners(s, scale), scale);
+    corner_pictures(r, out, s, desktop_corners(s, scale), scale, 1.0);
 }
 
 /// The pictures of a desktop's round corners.
-fn corner_pictures<R>(r: &mut R, out: &mut Vec<OutElem<R>>, s: &SceneInput<'_>, pieces: Vec<crate::corners::Piece>, scale: f64)
+fn corner_pictures<R>(r: &mut R, out: &mut Vec<OutElem<R>>, s: &SceneInput<'_>, pieces: Vec<crate::corners::Piece>, scale: f64, strength: f32)
 where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
@@ -2262,7 +2277,7 @@ where
         let size = Size::<i32, Logical>::from(((p.at.size.w as f64 / scale).round() as i32, (p.at.size.h as f64 / scale).round() as i32));
         // The whole picture as the source (its own pixels), drawn one for one on its square.
         let src = Rectangle::from_size((p.at.size.w as f64, p.at.size.h as f64).into());
-        match MemoryRenderBufferRenderElement::from_buffer(r, p.at.loc.to_f64(), &p.buf, None, Some(src), Some(size), Kind::Unspecified) {
+        match MemoryRenderBufferRenderElement::from_buffer(r, p.at.loc.to_f64(), &p.buf, Some(strength), Some(src), Some(size), Kind::Unspecified) {
             Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo: p.at, id: None })),
             Err(e) => tracing::warn!("desktop corner: {e:?}"),
         }
@@ -3214,6 +3229,7 @@ impl Comp {
         // (Its step before the callbacks: the app draws it in that frame.)
         self.glide_frame(screen);
         self.edge_frame(screen);
+        self.row_frame(screen);
         self.send_frame_callbacks(screen);
     }
 
@@ -3229,10 +3245,10 @@ impl Comp {
         self.keep_awake_look();
         self.frames_shown(screen);
         self.screens[screen].last_empty_pass = (!drawn).then(Instant::now);
-        // The desktop's edge on its way (edge.rs), a popup that leaves
-        // (leaving.rs), the cover that comes or goes (lock.rs): the next frame,
+        // The desktop's edge on its way (edge.rs), a row of desktops (row.rs),
+        // a popup that leaves (leaving.rs), the cover that comes or goes (lock.rs): the next frame,
         // at the next refresh (on the screen, once this one's page flip is done).
-        if self.edge.moves() && screen == self.main_screen() {
+        if self.edge.moves() && screen == self.main_screen() || self.screens[screen].row.goes() {
             self.schedule_redraw_on(screen.bit());
         }
         if self.lock.moves() {

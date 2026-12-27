@@ -1008,8 +1008,13 @@ impl Comp {
                 return beside;
             }
         }
-        if !front_full && let Some(hit) = layer_hit(Layer::Top) {
+        let is_moving = self.screens[screen].row.is_moving();
+        if (!front_full || is_moving) && let Some(hit) = layer_hit(Layer::Top) {
             return Some(hit);
+        }
+        // Nothing of a desktop that moves is where it is seen (row.rs).
+        if is_moving {
+            return None;
         }
         // A server frame is no client's: nothing under it gets the pointer.
         match self.window_hit(pos) {
@@ -2026,6 +2031,8 @@ impl Comp {
         let others_held = self.buttons_down.iter().any(|b| *b != button);
         if state == smithay::backend::input::ButtonState::Pressed {
             self.glide_end();
+            // (Before anything is looked for under it.)
+            self.rows_rest();
             self.button_is_down(button);
             // A new press decides its own release (`press_kept`).
             self.kept_presses.retain(|b| *b != button);
