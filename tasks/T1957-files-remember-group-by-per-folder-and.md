@@ -5,7 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T05:00Z
+updated: 2026-12-27T05:02Z
+blocked: Waiting for shared Table headings in T1960 and review of the Applications sample in T771. The folder preference trial remains separate from installed storage.
 parent: T771
 ---
 
@@ -36,3 +37,5 @@ Keep Installed and Uninstalled distinct without making a separate section for bu
   - A kept None A–Z, B kept Status Z–A, and a fresh visit or Back used None Z–A. With search active, installing Mint moved it above the remaining Uninstalled match. System apps stayed with Installed.
   - The simulated rename kept both choices. A new directory under the same name inherited neither. Storage, actual restart, live status changes and the installed window still need checks.
 - 2026-12-27T05:00Z Recorded D553. An explicit None in Applications survives a later sort in another window in the trial. Ordinary folder options and the global control remain open.
+- 2026-12-27T05:02Z Kit T1960 tracks section headings. In the current T771 sample, the Status column identifies the two groups. A heading cannot be an app row with actions.
+- 2026-12-27T05:02Z blocked: Waiting for shared Table headings in T1960 and review of the Applications sample in T771. The folder preference trial remains separate from installed storage.
