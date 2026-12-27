@@ -22,6 +22,9 @@
 // - `locksScreen`: with `readsShellFeed`, true for the one piece whose menu locks the screen
 //   (T1516; docs/shell-surfaces.md, "The compositor's feed"): `kit-react shell-piece` writes
 //   `may_lock = yes`. Only the menu bar.
+// - `drawsLock`: with `hasWindow: false`, true for the one piece that draws the locked screen
+//   (T2218; docs/shell-surfaces.md, "The locked screen"): `kit-react shell-piece` writes
+//   `lock = yes`, and the compositor hands it a line of its own. It has no feed.
 // - `launcherSurface`: with `readsShellFeed`, the name of the piece's shell surface that is the
 //   launcher's panel, which the compositor itself shows at the launcher's key (T972;
 //   docs/shell-surfaces.md, "The launcher's panel"): `kit-react shell-piece` writes
@@ -98,7 +101,7 @@ export const APP_ID_NAMESPACE = "com.rougeos";
 
 /** Every field of the declaration. A package and an app's files in the image refuse any other
  *  (refuseUnknownFields): a new field is added here and in readDeclaration. */
-export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "locksScreen", "restoresApps", "showsAwakeApps", "launcherSurface", "areaSurface", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper"];
+export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "locksScreen", "drawsLock", "restoresApps", "showsAwakeApps", "launcherSurface", "areaSurface", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper"];
 
 /** Where the helper `name` lies in the folder of an installed app. */
 export const helperPath = (name) => `bin/${name}`;
@@ -218,6 +221,9 @@ export function readDeclaration(dir = process.cwd()) {
   if (kit.takesSystemKeys === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.takesSystemKeys comes on the compositor's feed, so it needs kit.readsShellFeed`);
   if (kit.locksScreen !== undefined && typeof kit.locksScreen !== "boolean") throw new Error(`${file}: kit.locksScreen must be true or false`);
   if (kit.locksScreen === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.locksScreen is asked for on the compositor's feed, so it needs kit.readsShellFeed`);
+  if (kit.drawsLock !== undefined && typeof kit.drawsLock !== "boolean") throw new Error(`${file}: kit.drawsLock must be true or false`);
+  if (kit.drawsLock === true && kit.hasWindow !== false) throw new Error(`${file}: kit.drawsLock is only for a piece of the desktop (kit.hasWindow false)`);
+  if (kit.drawsLock === true && kit.readsShellFeed === true) throw new Error(`${file}: kit.drawsLock: the piece that draws the locked screen is told nothing else, so it has no kit.readsShellFeed`);
   if (kit.restoresApps !== undefined && typeof kit.restoresApps !== "boolean") throw new Error(`${file}: kit.restoresApps must be true or false`);
   if (kit.restoresApps === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.restoresApps is told on the compositor's feed which apps to start, so it needs kit.readsShellFeed`);
   if (kit.showsAwakeApps !== undefined && typeof kit.showsAwakeApps !== "boolean") throw new Error(`${file}: kit.showsAwakeApps must be true or false`);
@@ -309,6 +315,7 @@ export function readDeclaration(dir = process.cwd()) {
     id: kit.id, name: kit.name, hasWindow: kit.hasWindow ?? true, hasSurfaces: kit.hasSurfaces ?? true,
     readsShellFeed: kit.readsShellFeed ?? false, takesSystemKeys: kit.takesSystemKeys ?? false, runsWithoutWindow: kit.runsWithoutWindow ?? false,
     ...(kit.locksScreen ? { locksScreen: true } : {}),
+    ...(kit.drawsLock ? { drawsLock: true } : {}),
     ...(kit.restoresApps ? { restoresApps: true } : {}),
     ...(kit.showsAwakeApps ? { showsAwakeApps: true } : {}),
     ...(kit.launcherSurface ? { launcherSurface: kit.launcherSurface } : {}),

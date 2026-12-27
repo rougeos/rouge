@@ -16,8 +16,8 @@
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use kit_core::NodeId;
 use kit_core::protocol::Event;
@@ -641,6 +641,37 @@ pub(crate) fn after_batch(program: &Rc<Program>, batch: Left) {
         program.unshown.borrow_mut().extend(batch.presenting);
     }
     unanswered(undrawn);
+}
+
+/// The app waits until each surface has given the display server its picture (`Op::Handed`). Told
+/// once: when the last of them has said whether it did, or is gone.
+struct Handed {
+    ask: u64,
+    /// Those that have not.
+    left: AtomicUsize,
+}
+
+impl Drop for Handed {
+    fn drop(&mut self) {
+        emit(Event::Handed { ask: self.ask, handed: *self.left.get_mut() == 0 });
+    }
+}
+
+/// Answers `ask` once every surface that is to be shown has committed its picture as the last batch
+/// left it: also one that the display server shows nothing of, for which nobody says that it was
+/// presented (`after_presented`). On the drawing thread, after [`after_batch`].
+pub(crate) fn tell_once_handed(ask: u64) {
+    let surfaces: Vec<_> = table().surfaces.iter().filter(|s| s.is_requested()).map(|s| s.handle.clone()).collect();
+    // With none there is nothing that was handed over.
+    let handed = Arc::new(Handed { ask, left: AtomicUsize::new(surfaces.len().max(1)) });
+    for s in surfaces {
+        let handed = handed.clone();
+        s.after_committed(move |_h: &mut Host, outcome, _tx: &mut Tx| {
+            if outcome.is_committed() {
+                handed.left.fetch_sub(1, Ordering::Relaxed);
+            }
+        });
+    }
 }
 
 impl Table {

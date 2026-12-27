@@ -421,6 +421,13 @@ export function shellFeed(): number | undefined {
   return typeof given === "number" ? given : undefined;
 }
 
+/** The descriptor of the compositor's line to the piece that draws the locked screen (T2218), for an
+ *  app that declares `drawsLock`: as `shellFeed`, and undefined in every other. */
+export function shellLock(): number | undefined {
+  const given = isMainThread ? (globalThis as any).__kitShellLock : (workerData as { shellLock?: unknown } | null)?.shellLock;
+  return typeof given === "number" ? given : undefined;
+}
+
 /**
  * The descriptor of the display connection the shell handed a piece that draws nothing (the
  * painter, `hasSurfaces: false`), as the launcher took it, once: the caller owns it from here on,

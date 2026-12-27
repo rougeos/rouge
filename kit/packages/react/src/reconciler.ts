@@ -210,6 +210,32 @@ export function presentedIn(windowId: string, { signal }: { readonly signal?: Ab
   });
 }
 
+const handedAnswers = new Map<number, (isHanded: boolean) => void>();
+
+/**
+ * Whether every `<ShellSurface>` that is shown has given the display server its picture with what this
+ * turn changed. Unlike `presentedIn` and `notifyOnNextCommit` it says nothing of the screen: the display
+ * server may show the picture later, or not at all. For a program that tells it on another line that a
+ * picture is there to be shown.
+ *
+ * Call it in the turn that makes the change, before or after it, or in an effect of what is to be drawn.
+ * With nothing left to change it is answered as soon as that is known.
+ *
+ * `isHanded` is false when a surface went before it had, and in an app that has none.
+ */
+export function surfacesHanded(): Promise<{ readonly isHanded: boolean }> {
+  const { mounted } = thread;
+  if (mounted?.down !== "no") return Promise.resolve({ isHanded: false });
+  return new Promise((resolve) => {
+    // As in `presentedIn`: the question goes in the batch of what this turn changed.
+    reconciler.updateContainer(mounted.element, mounted.root, null, () => {
+      handedAnswers.set(++lastAsk, (isHanded) => resolve({ isHanded }));
+      ops.push(["hd", lastAsk]);
+      scheduleFlush();
+    });
+  });
+}
+
 // ------------------------------------------------------------------ motion
 // Every commit is sent as animated (docs/protocol.md, "Motion"): what then moves is decided per
 // element by its classes (`transition`, `spring-*`, `enter-*`, `exit-*`), as CSS does. Three
@@ -1215,6 +1241,11 @@ function handle(m: any, traced = false) {
   if (m.t === "focusedfirst") {
     focusAnswers.get(m.ask)?.(m.found);
     focusAnswers.delete(m.ask);
+    return;
+  }
+  if (m.t === "handed") {
+    handedAnswers.get(m.ask)?.(m.handed);
+    handedAnswers.delete(m.ask);
     return;
   }
   if (m.t === "presentedin") return [...shownAsks].find((ask) => ask.sent?.number === m.ask)?.answer(m.shown);
