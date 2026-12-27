@@ -1,3 +1,20 @@
+Subject: [PATCH] input: an element can wait on the press that activates its
+ window
+
+A click that brings a window forward should not also move a caret, drop a
+selection or run a destructive action. waits_on_activating_press marks an
+element on which a mouse press classified as activating does nothing: no
+focus, caret, selection, arming or pressed look. The press still counts in a
+run of quick presses, a link under it acts, and a control that holds such a
+text keeps its own press.
+---
+ crates/rune-el/src/el/focus.rs                |  8 +++++
+ crates/rune-el/src/runtime/toolbar.rs         |  3 ++
+ .../src/runtime/input/pointer/press.rs        | 29 ++++++++++++++++++-
+ .../src/runtime/selection/stub/runtime.rs     |  6 ++++
+ .../src/runtime/selection/toolbar.rs          |  7 ++++-
+ 5 files changed, 51 insertions(+), 2 deletions(-)
+
 diff --git a/crates/rune-el/src/el/focus.rs b/crates/rune-el/src/el/focus.rs
 index 53d2141e2..633d030cc 100644
 --- a/crates/rune-el/src/el/focus.rs
