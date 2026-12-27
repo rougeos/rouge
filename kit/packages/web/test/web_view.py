@@ -20,7 +20,7 @@ number of steps it took, and its page is black.
     python3 packages/web/test/web_view.py   # Linux, after building test/app/webView.tsx
 
 Exit status: the number of failures."""
-import os, shutil, signal, stat, sys, tempfile, time
+import json, os, shutil, signal, stat, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -38,9 +38,9 @@ STOPPED = "This page stopped."
 SILENT = "This page is not answering."
 
 
-def start(n=0, **env):
+def start(n=0, cwd=None, **env):
     # The painter as shipped: the checks' own, on the processor alone, draws no surface, and the window ends.
-    a = App(bundle=BUNDLE, size="760x520", n=n, painter="shipped", env=dict({"KIT_WEB_ENGINE": ENGINE, "KIT_WEB_DATA": None}, **env))
+    a = App(bundle=BUNDLE, size="760x520", n=n, painter="shipped", cwd=cwd, env=dict({"KIT_WEB_ENGINE": ENGINE, "KIT_WEB_DATA": None}, **env))
     a.wait_first_frame()
     a.wait_sockets()
     return a
@@ -170,11 +170,12 @@ def flood(a):
     a.inspect.act("flood")
     times, ended = [], False
     begun = time.time()
-    while not ended and time.time() - begun < 30:
+    # Ten presses at least: the page may have said all of it before the second.
+    while (len(times) < 10 or not ended) and time.time() - begun < 30:
         times.append(counts(a))
         ended = (out(a, "title") or "").endswith(" 19999")
     ok = ended and None not in times and max(times) < 1
-    check("web.flood", ok, {"calm": max(calm), "flood": times[:20], "slowest": max(t or 99 for t in times), "ended": ended, "s": round(time.time() - begun, 2)})
+    check("web.flood", ok, {"calm": max(calm), "flood": times[:20], "slowest": max(99 if t is None else t for t in times), "ended": ended, "s": round(time.time() - begun, 2)})
 
 
 def two(a):
@@ -226,12 +227,16 @@ def folder():
 
     def its(id, n):
         """The folder of an app's engine, as the engine says it; the app is left running."""
-        env = {}
+        own, env = None, {}
         if id:
-            for name in ("data", "cache"):
-                os.makedirs(os.path.join(root, id, name))
-            env = {"KIT_APP_ID": id, "XDG_DATA_HOME": os.path.join(root, id, "data"), "XDG_CACHE_HOME": os.path.join(root, id, "cache")}
-        a = start(n, WEB_START="stand-in:folder", **env)
+            own = os.path.join(root, id)
+            env = {"XDG_DATA_HOME": os.path.join(own, "data"), "XDG_CACHE_HOME": os.path.join(own, "cache")}
+            for path in env.values():
+                os.makedirs(path)
+            # Which app it is, is said by the package that it is started in.
+            with open(os.path.join(own, "package.json"), "w") as f:
+                json.dump({"kit": {"id": id}}, f)
+        a = start(n, own, WEB_START="stand-in:folder", **env)
         within(10, lambda: "/" in (out(a, "title") or ""))
         pid, _, path = (out(a, "title") or "0 ").partition(" ")
         return a, int(pid), path
