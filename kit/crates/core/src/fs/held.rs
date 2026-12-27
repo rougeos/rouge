@@ -36,10 +36,10 @@ use super::{entry_name, stat_at};
 
 /// An item that is held, until it is released or the last clone is dropped.
 #[derive(Debug, Clone)]
-pub struct Held(Arc<Mutex<Option<Item>>>);
+pub struct Held(Arc<Mutex<Option<Kept>>>);
 
 #[derive(Debug)]
-struct Item {
+struct Kept {
     place: Place,
     /// The mount, for [`release_held`].
     mount: u64,
@@ -88,7 +88,7 @@ pub struct Holds {
 }
 
 impl Held {
-    fn state(&self) -> MutexGuard<'_, Option<Item>> {
+    fn state(&self) -> MutexGuard<'_, Option<Kept>> {
         lock(&self.0)
     }
 
@@ -240,7 +240,7 @@ fn most_pins() -> usize {
 
 /// Every hold, and what a release needs to know of the ones still being made.
 struct Registry {
-    held: Vec<Weak<Mutex<Option<Item>>>>,
+    held: Vec<Weak<Mutex<Option<Kept>>>>,
     /// The next ticket.
     next: u64,
     /// The holds being made, by ticket, each with its mount once that is known.
@@ -391,7 +391,7 @@ impl<'a> Volume<'a> {
             return Ok(Held(Arc::new(Mutex::new(None))));
         }
         let (place, pin) = self.pin(most, &ticket.1.pins, name)?;
-        let held = Held(Arc::new(Mutex::new(Some(Item { place, mount: self.mount, _pin: pin }))));
+        let held = Held(Arc::new(Mutex::new(Some(Kept { place, mount: self.mount, _pin: pin }))));
         if registry.held.len() == registry.held.capacity() {
             registry.held.retain(|held| held.strong_count() > 0);
         }
