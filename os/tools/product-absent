@@ -145,16 +145,16 @@ for path in (p for top in ("usr", "etc") for p in walk(top)):
 for tops, patterns, script in ((CONFIG, COMPOSITOR + ONLY_CONFIG, False), (SCRIPTS, COMPOSITOR, True)):
     for path in (p for top in tops for p in walk(top)):
         content = text(path, script)
-        # Scripts: those read. Configuration: every entry, a link that masks
-        # or that leads to nothing too (the product's one environment file is
-        # systemd's link to an /etc/environment that is not there).
+        # Units and scripts: those read. Environment files: every entry, as the
+        # product's one is systemd's link to an /etc/environment that is not
+        # there.
         if script:
             looked["scripts"] += content is not None
         elif os.path.isdir(os.path.join(root, path)):
             pass
         elif "environment" in path:
             looked["environment files"] += 1
-        elif path.startswith(("usr/lib/systemd/", "etc/systemd/")):
+        elif content is not None and path.startswith(("usr/lib/systemd/", "etc/systemd/")):
             looked["units"] += 1  # drop-ins among them
         if content is None:
             continue
