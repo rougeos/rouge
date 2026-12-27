@@ -5,7 +5,7 @@ status: in-progress
 owner: t1759-installer
 area: os
 created: 2026-12-27
-updated: 2026-12-27T11:51Z
+updated: 2026-12-27T12:47Z
 parent: T1759
 ---
 
@@ -38,3 +38,8 @@ The check covers whichever system is to be installed, the stick's own or the one
 - 2026-12-27T11:14Z Built: the stick is read whole before a disk is erased, and both systems are copied the same way. Unit tests pass on macOS and Linux. The screens' stand-in plays the three cases of a damaged stick. Tests in a virtual machine come next.
 - 2026-12-27T11:24Z The new tests run against the image from before this change first (run 52100141892), to see it erase the disk. The run with the new image follows.
 - 2026-12-27T11:51Z Run 52100141892, new tests on the old image: with one flipped bit the disk was erased, the failure was told as the copy's, and the next disk was offered. Of the 39 s of the last check, 38 were the room for the file system's metadata on a 62 GB disk. The new image is being built and tested.
+- 2026-12-27T12:47Z Run 52104220443 (image and all updates parts): all green but I17
+  - I16: the stick is read whole before the erase, 4.2 GB in 27 s; the installation is 76 s in all.
+  - I18: damage in the second system alone is told where that system is needed, and not elsewhere; 1 GiB of memory is enough.
+  - I17: the damaged stick was found and the disk held bit for bit what it held, but the plan of a quick person failed instead of answering.
+  - Cause: the store was asked for the composefs digest by the config's digest, and then it reads every layer whole. By the system's name it does not. Repaired in 9151cbcf5; I17 now also wants the plan within a minute. Run 52110680062.

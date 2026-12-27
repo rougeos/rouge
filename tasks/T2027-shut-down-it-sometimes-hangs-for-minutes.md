@@ -5,7 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-27
-updated: 2026-12-27T11:45Z
+updated: 2026-12-27T12:46Z
 ---
 
 ## Goal
@@ -37,3 +37,20 @@ A person would see a computer that takes three minutes to switch off. Nobody kno
   - 6 on the landing branch's image without the capture (runs 52096340149 to 52096353855).
   - 10 with it, 5 on each image. One (52099526147) failed only RT-B-restart: a 6.0 s sign-in on a slow runner disk, not a hang.
   - Ten more are started.
+- 2026-12-27T12:23Z Run 52103577839 (main's image), one sign-out with no end in the service's log, looked at:
+  - Not a hang: the service stopped and started again in about 2 s, by itself, and the folder was closed.
+  - Read from the code and the journal: the service's stop does not wait for the other requests' replies, so one can be lost. Not from T178.
+- 2026-12-27T12:24Z 26 repeats, no hang. One red of main's earlier image was looked at: not the hang. The service's stop ended the process in the moment between a sign-out's end and its answer, so the answer and the line in the log were lost; the folder was closed as it should be.
+  - Decided: the stop waits, 2 s at most, until every request that had begun is answered. It is built on base/stop-answers, with the recording of what each task waits on for good in the tests.
+- 2026-12-27T12:29Z The lost answer at a stop is repaired on base/stop-answers: signout-all waits, 2 s at most, for the requests that had begun (test O34, unit test). The capture of blocked tasks is on the same branch. Unit tests 312 pass, clippy no errors; the VM tests are running.
+- 2026-12-27T12:36Z Read by the coordinator: the stop's wait and its corrections (base/stop-answers, 78c2935e6).
+  - While everyone is being signed out, a sign-in that waits its turn is refused before its folder is opened.
+  - The restart test had noted failed requests and lost the note, so it never failed on one. That is repaired. In 32 earlier runs there was one such failure, the lost answer this branch repairs.
+  - Two new tests, O34 and O35. Each is first shown to fail on an image without its repair.
+- 2026-12-27T12:45Z The hang came a second time: run 52102315716, part B-frontend, on the eleventh joint branch. It has the same order of events as the first.
+  - Probable cause, read in the source and not yet shown: /boot is released after two idle minutes. If that falls into a shut-down, systemd completes the release only after our services have stopped, and their clean-up commands wait for the release.
+  - It explains why it is rare: the release has to fall into less than a second.
+  - It is not new with this branch: the first case was on an image without it.
+  - Next: make it come every time, then repair it. The repeats are ended.
+- 2026-12-27T12:46Z The records agree with the probable cause. Of 727 shut-downs in our test journals three hung, all three ordered between 165.7 and 167.0 s after the start; no good one lies in that window.
+  - systemd looks every 40 s whether /boot is idle, and the look at about 166 s is the first that finds it so.

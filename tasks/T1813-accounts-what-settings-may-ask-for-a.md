@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T12:09Z
+updated: 2026-12-27T12:42Z
 parent: T863
 ---
 
@@ -172,3 +172,14 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
   - For that round: the test no_copy_of_a_password_is_left takes over 70 s of processor time in a build that is not optimized.
 - 2026-12-27T11:58Z Stage 3 (an administrator removes an account, gives and takes the right) is built on base/account-others and read by the coordinator; both outside readings run. The image run is 52104604557.
 - 2026-12-27T12:09Z Stage 3: both outside readings are in and judged. Two faults in what a removal that stops half way answers, and a few smaller points; all with its author, no further outside round.
+- 2026-12-27T12:40Z Review points repaired, committed and not pushed: the image run 52104604557 is still building, and a push would cancel it.
+  - Unit tests: 313 of the accounts, 56 of the callers' check and 9 of the idle guard pass. 16 faults put in on purpose are all caught.
+  - Image tests were added to AC9 and AC10. They have not run yet.
+  - The test no_copy_of_a_password_is_left failed once by itself. The password was there, and the test's search had passed over that memory.
+  - Seen again in 1 of 30 tries with neighbours that map and unmap memory, repaired, then 0 of 45.
+  - The same search in the callers' check is repaired too.
+  - It takes 0.15 s now.
+- 2026-12-27T12:42Z Stage 3: the review points are repaired and read by the coordinator; not pushed yet, the image run of the version before is still going.
+  - A removal is told as done only when the record, the open folder and the stored one are all gone. If it stopped half way, the answer is that it is not known.
+  - Who the last administrator is counts a change that was cut off as finished.
+  - Left: the image run's results, the exact answers one test allows, and a run with the repairs.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-27T12:08Z
+updated: 2026-12-27T12:32Z
 parent: T2031
 ---
 
@@ -35,3 +35,16 @@ Please assess the existing disk service and session permissions with Kit. Provid
 - 2026-12-27T11:50Z Draft of the page read; the direction is accepted: a small service of ours, com.rougeos.Disks, in front of udisks. Apps and Kit have the draft. The trial with disposable disks (G29) comes next, then the page is read once more before anything is built.
 - 2026-12-27T11:56Z The trial G29 is written and pushed to the work branch: disposable USB disks, plugged in and pulled out while the machine runs, with two people signed in.
 - 2026-12-27T12:08Z The page's second draft is written, with the coordinator's, Apps' and Kit's points in it. The claims that rest on the trial stay marked until its run has answered them.
+- 2026-12-27T12:23Z The first run of G29 tried nothing: a mistake in the test's own host half ended it before the machine started. Fixed; the host half is now tried against a stand-in machine before the next push.
+- 2026-12-27T12:25Z G29 is pushed again; its run is under way, about 40 minutes.
+- 2026-12-27T12:28Z New points from Apps and Kit are worked into the page:
+  - A volume's folder gets a name that is new at every opening, so a file given to an app ends with the opening.
+  - After a sleep, the simplest rule: a USB disk whose port lost it is gone, with no guess. A state for checking was weighed and is not recommended.
+  - Every disk and volume has a name and a number beside it.
+  - G29 gets both cases in its next push.
+- 2026-12-27T12:31Z Two parts of the design are settled before the trial shows them.
+  - After a sleep a disk counts as the same only if its port kept its power; otherwise it is gone and comes back as a new one. No state for it is needed.
+  - The folder of a volume has a new name at every opening, so that an old path never leads to another disk.
+- 2026-12-27T12:32Z The sleep rule and the folder's name on the page are accepted.
+  - Added as an option, not built: a volume that was open at a sleep is opened again after the wake, beside the owner's first question.
+  - A small script for one check on the test PC is ready for the coordinator: one sleep with the kernel's guess on, one with it off. It only reads the stick.
