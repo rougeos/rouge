@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-27T14:34Z
+updated: 2026-12-27T14:47Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T856
@@ -105,3 +105,4 @@ Lean: 1
 - 2026-12-27T14:34Z unchecked: Record how Files should handle a new window when the window database is full or busy, including what to do after storage recovers.
 - 2026-12-27T14:34Z The trial confirms that a temporary window is feasible. Keep the behavior open until the owner chooses how to handle a fresh launch.
 - 2026-12-27T14:34Z Kit accepted the startup delay in T2063. It aims to report an unavailable store within 100 ms. Retest with a separate writer once that change is available.
+- 2026-12-27T14:47Z Kit reports a 50 ms wait on fad6fc98f. Repeating the same held-writer trial against that branch while the fallback question remains open.
