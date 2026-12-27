@@ -294,39 +294,22 @@ jobs:
         # made-up versions, in that order, so that R1 can read them in
         # bootc's status; the other parts' images are sealed unversioned
         # (part B then gives three copies made-up versions for B7, below).
-        # The seals run side by side (task T2110): each has its own work
-        # folder, containers and log, and they share only podman's storage,
-        # which locks itself. seals_done waits for all that were started.
-        pids=() names=()
         seal() {  # SOURCE TARGET KEYS NAME [VERSION]
+          t0=$(date +%s)
           # Part IS also makes each image's stick boot image (SEAL_STICK), and
           # IG that of A, which names the system sealed before it (I16).
           local stick=; [ "$PART" != IS ] || stick=1; [ "$PART-$4" != IG-a ] || stick=1
           # SEAL_STEPS: the versions made up here are older than every real
           # one, so no list of the tree's may go into these images.
-          [ "$PART" != I ] || [ "${#pids[@]}" -lt 2 ] || seals_done  # diagnosis: two at once
-          ( t0=$(date +%s)
-            sudo SEAL_STEPS=/dev/null SEAL_STICK="$stick" SEAL_STICK_NVIDIA="$second" SEAL_VERSION="${5:-}" SEAL_OUT=out/seal-$4 os/tools/seal-image /var/tmp/seal-tools "$1" "$2" "$3" 2>&1 | while IFS= read -r l; do echo "$SECONDS $l"; done > out/seal-$4.log
-            echo "seal_seconds_$4=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt ) &
-          pids+=($!) names+=("$4")
+          sudo SEAL_STEPS=/dev/null SEAL_STICK="$stick" SEAL_STICK_NVIDIA="$second" SEAL_VERSION="${5:-}" SEAL_OUT=out/seal-$4 os/tools/seal-image /var/tmp/seal-tools "$1" "$2" "$3" > out/seal-$4.log 2>&1 \
+            || { tail -40 out/seal-$4.log; exit 1; }
+          echo "seal_seconds_$4=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
         }
-        seals_done() {
-          local i failed=
-          for i in "${!pids[@]}"; do
-            wait "${pids[$i]}" || { failed=1; echo "::error::sealing ${names[$i]} failed"; tail -40 "out/seal-${names[$i]}.log"; }
-          done
-          pids=() names=()
-          [ -z "$failed" ] || exit 1
-        }
-        started=$(date +%s)
-        vmstat -t 5 > out/vmstat.txt &  # diagnosis
-        vmstat_pid=$!
         k="$RUNNER_TEMP/keys"
         versioned=; [[ "$PART" = MS || "$PART" = R ]] && versioned=1
         second=
         if [ "$PART" = IG ]; then
           seal localhost/rouge-test:unsigned-two localhost/rouge-test:two "$k" two
-          seals_done  # A's stick names what was sealed here
           second=$(sudo sed -n 's/^composefs_digest=//p' out/seal-two/seal-summary.txt):$(sudo sed -n 's/^config=sha256://p' out/seal-two/image.txt)
         fi
         if [ "$PART" != E ]; then
@@ -349,9 +332,7 @@ jobs:
           cp "$k/db2.key" "$k-2/db.key"
           cp "$k/db2.crt" "$k-2/db.crt"
           seal localhost/rouge-test:unsigned-old localhost/rouge-test:old "$k" old
-          seal localhost/rouge-test:unsigned-two localhost/rouge-test:two "$k-2" two
-          seals_done  # five images: no more than three at once
-          for t in three panic; do seal localhost/rouge-test:unsigned-$t localhost/rouge-test:$t "$k-2" $t; done
+          for t in two three panic; do seal localhost/rouge-test:unsigned-$t localhost/rouge-test:$t "$k-2" $t; done
         elif [ "$PART" = GN ]; then
           seal localhost/rouge-test:unsigned-stall localhost/rouge-test:stall "$k" stall
         elif [ "$PART" = I ] || [ "$PART" = B ] || [ "$PART" = ST ]; then
@@ -364,16 +345,12 @@ jobs:
           seal localhost/rouge-test:unsigned-nolist localhost/rouge-test:nolist "$k" nolist
         elif [ "$PART" = E ]; then
           for t in pa pb pc; do seal localhost/rouge-test:unsigned-$t localhost/rouge-test:$t "$k" $t; done
-          seals_done
           grep -h esp_piece out/seal-p*/seal-summary.txt
         elif [ "$PART" = FN ]; then
           seal localhost/rouge-test:unsigned-noroot localhost/rouge-test:noroot "$k" noroot
         else
           seal localhost/rouge-test:unsigned-hang localhost/rouge-test:hang "$k" hang
         fi
-        seals_done
-        kill "$vmstat_pid"
-        echo "seal_all_seconds=$(( $(date +%s) - started ))" | tee -a out/timing.txt
         sudo chown -R "$(id -u)" out
     - name: Install A; the registry's images
       run: |
