@@ -79,6 +79,8 @@ function awaySections(words: (typeof BADGE_WORDS)[number]): SidebarSection[] {
     { id: "long", label: words.long, icon: folderX, badge: words.away },
     { id: "photos", label: words.photos, icon: folder, badge: words.away, actions: [] },
     { id: "downloads", label: words.downloads, icon: download, badge: 12 },
+    // As Files draws it once removal is in the row's menu: no button, and nothing to open.
+    { id: "gone", label: "Vault", icon: folderX, badge: words.away, actions: [], isDisabled: true },
   ] }];
 }
 
@@ -262,7 +264,7 @@ export const SidebarLongBadge = entry("Sidebar: a long badge", () => (
               {BADGE_WORDS.flatMap(words => BADGE_WIDTHS.map(width => (
                 <Labeled key={`${words.language}-${width}`}>
                   <Caption>{`${words.language}, ${width} pt`}</Caption>
-                  <WindowFrame title="Vault" layout="unified" width={width + 64} height={214}>
+                  <WindowFrame title="Vault" layout="unified" width={width + 64} height={242}>
                     <Split>
                       <SidePane style={{ w: width }}>
                         <Sidebar label={words.title} sections={awaySections(words)} selected="vault" actions={REMOVE} actionsShown="always" testID={`badge-${form}-${words.language}-${width}`} />
@@ -281,7 +283,7 @@ export const SidebarLongBadge = entry("Sidebar: a long badge", () => (
         <Caption>A count on the selected row, 160 pt</Caption>
         <Line>
           {BADGE_WORDS.map(words => (
-            <WindowFrame key={words.language} title={words.downloads} layout="unified" width={224} height={214}>
+            <WindowFrame key={words.language} title={words.downloads} layout="unified" width={224} height={242}>
               <Split>
                 <SidePane style={{ w: 160 }}>
                   <Sidebar label={words.title} sections={awaySections(words)} selected="downloads" actions={REMOVE} actionsShown="always" testID={`badge-count-${words.language}`} />
@@ -294,4 +296,4 @@ export const SidebarLongBadge = entry("Sidebar: a long badge", () => (
       </Labeled>
     </Sheet>
   </Preview>
-), { group: "Components/Sidebar", size: [2960, 1440] });
+), { group: "Components/Sidebar", size: [2960, 1560] });
