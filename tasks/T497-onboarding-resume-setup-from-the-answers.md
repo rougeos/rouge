@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T22:36Z
+updated: 2026-12-27T23:18Z
 blocked: Waiting for the owner to compare the top bars and shorter setup flow in iteration 4.
 waiting: the owner
 parent: T118
@@ -239,3 +239,5 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-27T15:39Z T2112 found that the sample needs a workspace manifest and lock entries before installation. Separate the canvas scenery from live controls and use public Kit imports when adopting the design.
 - 2026-12-27T22:02Z T2216 prepared private workspace and lock entries. The shared bar, bar items, background and transition imports require the named exports in T1945. Keep the prototype scenery separate when integrating.
 - 2026-12-27T22:36Z Kit starts T2218 with the shared lock screen package from the local T497 draft at 080dc7a7f. Keep the branch intact through that landing. Then use the shared package from main and carry only the appearance changes still under review here.
+- 2026-12-27T23:18Z OS T2185 proposed a stop before installing when another disk has a Windows drive whose protection is active or uncertain. T2242 checks the installer simulator on that branch. Only the installer screens are affected. No change yet on main.
+  - Keep confirmation with the current plan. Recheck the final Windows reminder even on an early exit and follow the matching Watch after Start. Keep this separate from creating the first local account.
