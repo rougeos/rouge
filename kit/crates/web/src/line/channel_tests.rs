@@ -438,34 +438,36 @@ fn an_engine_with_a_file_system() {
 }
 
 /// What the kernel says of an epoll waits for whoever asks the files in it how they are, and that may be waiting
-/// for such a file system. So it is the reading of it that never ends here: from the second number after the
-/// file's, as the rule for that has the first.
+/// for such a file system. So it is the reading of it that never ends here.
 #[test]
 #[ignore = "started by a_file_that_nobody_answers_for_holds_nobody_up"]
 fn an_engine_with_a_file_system_in_an_epoll() {
     // SAFETY: a new descriptor, taken over at once.
     let epoll = unsafe { OwnedFd::from_raw_fd(check(libc::epoll_create1(libc::EPOLL_CLOEXEC)).unwrap()) };
-    sent_with_nobody_there(epoll, 2);
+    sent_with_nobody_there(epoll, 1);
 }
 
-/// Sends the file to an app that waits for good when it asks for the number that the file gets there, or
-/// `further` from it. Gives back that first number.
-fn sent_with_nobody_there(file: OwnedFd, further: RawFd) -> RawFd {
+/// Sends the file to an app that waits for good when it asks for the number that this file gets there (`which` is
+/// 0), or that the next one gets which the app opens (1). Gives back the first of the two.
+fn sent_with_nobody_there(file: OwnedFd, which: usize) -> RawFd {
     let (app, engine) = hostile();
     raw(&engine, &message::write(&picture(1), 1).unwrap(), &[file]);
-    let place = File::open("/dev/zero").unwrap();
-    let number = place.as_raw_fd();
+    // A file gets the lowest number that is free. These three are held until then, the last for the rule itself.
+    let places = [(); 3].map(|()| File::open("/dev/zero").unwrap());
+    let numbers = places.each_ref().map(|f| f.as_raw_fd());
+    let [first, second, last] = places;
     let ((tell, told), (go, goes)) = (mpsc::channel(), mpsc::channel::<()>());
     std::thread::spawn(move || {
-        let _asked = unanswered(number + further);
+        drop(last);
+        let _asked = unanswered(numbers[which]);
         tell.send(None).unwrap();
         goes.recv().unwrap();
         tell.send(next(&app).err()).unwrap();
         goes.recv().ok();
     });
     assert_eq!(told.recv(), Ok(None));
-    drop(place);
+    drop((first, second));
     go.send(()).unwrap();
     assert_eq!(told.recv_timeout(Duration::from_secs(10)), Ok(Some(End::Broken("a file that is no picture"))));
-    number
+    numbers[0]
 }
