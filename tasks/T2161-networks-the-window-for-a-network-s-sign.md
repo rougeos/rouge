@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T18:28Z
+updated: 2026-12-27T19:39Z
 parent: T751
 ---
 
@@ -26,3 +26,7 @@ It waits for the web view in a program of its own (T2054) and for the Wi-Fi menu
 - [ ] It keeps nothing, knows no saved sign-ins, and never goes full screen
 - [ ] Its way out is only the base's own, seen with a network of the test's own
 - [ ] The look is settled with the owner in a design round
+
+## Log
+
+- 2026-12-27T19:39Z The base takes the field with the page's address out before it was ever filled: the address is a stranger's text and may hold the computer's own. The window always opens the one fixed address, and the network sends it on to its page. So the window is told no address at all.

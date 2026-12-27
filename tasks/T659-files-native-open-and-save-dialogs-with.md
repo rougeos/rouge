@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T19:34Z
+updated: 2026-12-27T21:24Z
 blocked: Waiting for the owner to review iteration 6 in Open Preview.
 waiting: the owner
 parent: T651
@@ -259,3 +259,8 @@ A person should be able to attach a picture in another app, try several pictures
   - Check the point where Files hands over the choice before deciding when to close the window. Iteration 6 is unchanged.
 - 2026-12-27T19:34Z T2176 recovered the typed name at dismissal while Files still owned the request. The restored dialog had no selected destination or Replace confirmation. A new choice was required.
   - Once the choice goes to Kit a failed portal check ends the request. Never retry it automatically. The design preview is unchanged.
+- 2026-12-27T20:25Z Kit 016fd8dc2 now accepts the folder and item holds at confirmation. The current Files server does not supply them yet. Use T2172 when connecting a verified external volume. The design remains unchanged.
+- 2026-12-27T21:18Z T2197 found that Simple Save can list two Documents destinations after a shortcut is removed. Compare the current folder with all menu choices before shortening their names. Keep translated parent names consistent in the title and Replace.
+  - The mock Attach action loses the folder. Save can still target Home when a folder there is highlighted. The Files request controller keeps the path and treats confirmation on a folder as navigation. Iteration 6 is unchanged.
+- 2026-12-27T21:24Z T2198 has a private draft for the next round. Both Attach routes return the selected picture with its folder. The proposed Open Folder action enters a highlighted directory and retains the typed name.
+  - The drawings show the two distinct Mail returns at 680 points and name the folder in Replace. Check focus, compact mode and the translated cases from T2197 before adopting. Iteration 6 is unchanged.

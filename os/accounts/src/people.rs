@@ -58,15 +58,24 @@ fn list(all: &All, reader: &Record) -> Value {
 /// `another`: there is an administrator beside the reader.
 fn row(p: &Person, own: bool, another: bool) -> Value {
     let r = &p.record;
+    let mut may = match (own, r.provisional, r.admin, another) {
+        // Only an administrator has another's row, so that one is never the last
+        // (D131).
+        (false, ..) => vec!["remove", "administrator"],
+        (true, true, ..) => vec![],
+        (true, false, false, _) => vec!["change", "password", "remove"],
+        // The last administrator stays one (D131).
+        (true, false, true, false) => vec!["change", "password"],
+        (true, false, true, true) => vec!["change", "password", "remove", "administrator"],
+    };
+    // Off by anybody for themselves, on by an administrator alone (D534).
+    if !own || r.admin || r.app_data_changes {
+        may.push("app_data_changes");
+    }
     let mut v = json!({"account": r.luks_uuid, "revision": r.generation, "own": own, "name": r.user_name, "administrator": r.admin,
-                       "may": []});
+                       "app_data_changes": r.app_data_changes, "may": may});
     if p.state != "unknown" {
         v["signed_in"] = json!(p.state != "inactive");
-    }
-    // Only an administrator has another's row, so that one is never the last
-    // (D131).
-    if !own {
-        v["may"] = json!(["remove", "administrator"]);
     }
     // Of a record taken back in, these are not known before the next sign-in,
     // and cannot be changed until then.
@@ -77,14 +86,14 @@ fn row(p: &Person, own: bool, another: bool) -> Value {
         v["display_name"] = json!(r.real_name);
     }
     if own {
-        v["may"] = match (r.admin, another) {
-            (false, _) => json!(["change", "password", "remove"]),
-            // The last administrator stays one (D131).
-            (true, false) => json!(["change", "password"]),
-            (true, true) => json!(["change", "password", "remove", "administrator"]),
-        };
         if let Some(language) = &r.language {
             v["language"] = json!(language);
+        }
+        if !r.more_languages.is_empty() {
+            v["more_languages"] = json!(r.more_languages);
+        }
+        if let Some(formats) = &r.formats {
+            v["formats"] = json!(formats);
         }
         if let Some(layout) = &r.layout {
             v["keyboard"] = json!({"layout": layout, "variant": r.variant.as_deref().unwrap_or("")});
@@ -181,9 +190,12 @@ mod tests {
                     luks_uuid: text(&a["account"]).unwrap(),
                     generation: a["revision"].as_u64().unwrap(),
                     admin: a["administrator"].as_bool().unwrap(),
+                    app_data_changes: a["app_data_changes"].as_bool().unwrap(),
                     provisional: a.get("display_name").is_none(),
                     real_name: text(&a["display_name"]).unwrap_or_default(),
                     language: text(&a["language"]),
+                    more_languages: a["more_languages"].as_array().into_iter().flatten().filter_map(text).collect(),
+                    formats: text(&a["formats"]),
                     layout: text(&a["keyboard"]["layout"]),
                     // Not said in a record that was made with a layout alone.
                     variant: text(&a["keyboard"]["variant"]).filter(|v| !v.is_empty()),
@@ -206,7 +218,7 @@ mod tests {
             assert_eq!(list(&all, &reader), *want, "{}", e["name"]);
             seen += 1;
         }
-        assert_eq!(seen, 12);
+        assert_eq!(seen, 15);
     }
 
     /// The interface ties the three together: no display name, and nothing is
@@ -221,7 +233,23 @@ mod tests {
         assert_eq!((said(&p), &row(&p, true, false)["may"]), ([false; 3], &json!([])));
         // To an administrator it is an account like the others.
         let theirs = row(&p, false, true);
-        assert_eq!((&theirs["may"], &theirs["name"], theirs.get("display_name")), (&json!(["remove", "administrator"]), &json!("ann"), None));
+        assert_eq!((&theirs["may"], &theirs["name"], theirs.get("display_name")), (&json!(["remove", "administrator", "app_data_changes"]), &json!("ann"), None));
+    }
+
+    /// Who may switch it, the row says; that it is on, every reader of the row.
+    #[test]
+    fn the_app_data_switch_is_offered_to_who_may_set_it() {
+        for (own, admin, on, want) in [(true, false, false, false), (true, false, true, true), (true, true, false, true), (true, true, true, true),
+                                       (false, false, false, true), (false, false, true, true)] {
+            let mut p = person(1000, "ann", admin, "active");
+            p.record.app_data_changes = on;
+            for provisional in [false, true] {
+                p.record.provisional = provisional;
+                let r = row(&p, own, true);
+                assert_eq!(r["app_data_changes"], json!(on));
+                assert_eq!(r["may"].as_array().unwrap().contains(&json!("app_data_changes")), want, "{own} {admin} {on} {provisional}");
+            }
+        }
     }
 
     /// Of two administrators one removes their own account: the other is the last
@@ -235,13 +263,13 @@ mod tests {
             let rows = list(all, &all.people[0].record)["accounts"].as_array().unwrap().clone();
             rows.into_iter().map(|r| r["may"].clone()).collect::<Vec<_>>()
         };
-        let another = json!(["remove", "administrator"]);
+        let another = json!(["remove", "administrator", "app_data_changes"]);
         for provisional in [false, true] {
             all.people[1].record.provisional = provisional;
-            assert_eq!(may(&all), [json!(["change", "password", "remove", "administrator"]), another.clone(), another.clone()]);
+            assert_eq!(may(&all), [json!(["change", "password", "remove", "administrator", "app_data_changes"]), another.clone(), another.clone()]);
         }
         all.people.remove(1);
-        assert_eq!(may(&all), [json!(["change", "password"]), another]);
+        assert_eq!(may(&all), [json!(["change", "password", "app_data_changes"]), another]);
     }
 
     #[test]

@@ -1,12 +1,11 @@
 ---
 id: T2180
 title: Files — Check the List opening deadline independently of disk speed
-status: in-progress
+status: done
 owner: apps-store-writer
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T20:08Z
-blocked: Waiting for Kit’s group 44 results on x86_64 and arm64 and the landing of the test from c6d78313d. Recheck the test on main.
+updated: 2026-12-27T20:24Z
 parent: T1133
 ---
 
@@ -37,3 +36,11 @@ Make the Files test control when that deadline expires. Keep the actual opening 
 - 2026-12-27T19:55Z blocked: Waiting for Kit to run addb05b46 on both Linux targets and land the change. Recheck on main after the joint run.
 - 2026-12-27T20:08Z Kit included the test in group 44. Its c6d78313d copy of firstRows.test.mjs is byte-for-byte identical to addb05b46. Both Linux targets were running when Kit replied. No result or landing inferred.
 - 2026-12-27T20:08Z blocked: Waiting for Kit’s group 44 results on x86_64 and arm64 and the landing of the test from c6d78313d. Recheck the test on main.
+- 2026-12-27T20:22Z On main with 263f8fea7 (the framework's forty-fourth version). The whole run 52160502494 was read job by job on both processor types and macOS; what was repaired after it was proven by gh-52164411597, gh-52164418504 and the desktop run 52164421600. Apps' coordinator verifies and closes.
+- 2026-12-27T20:24Z The original x86_64 unit log in 52160502494 failed at the first size check. I read both repair runs at c6d78313d. The corrected test passed ten consecutive times each on arm64 in 52164411597 and x86_64 in 52164418504. Both ended with exit code zero.
+  - The full Apps tree on main at 263f8fea7 matches that revision. The test matches addb05b46. The separate main run 52166184257 is still in progress.
+- 2026-12-27T20:24Z done
+
+## Result
+
+Landed in 263f8fea7. The List test now controls the 16 ms deadline separately from the disk read. The change affects only the test. Installed sizes, dates and the tall window still need T1133.

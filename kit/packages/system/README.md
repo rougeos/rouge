@@ -405,13 +405,25 @@ process, and one watch serves every window.
 
 | Field | |
 | --- | --- |
-| `own` | the reader's account: `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `may`, and `language`, `keyboard`, `isRecoveryKeySeen` |
-| `others` | everybody else, by sign-in name: the same fields but the last three |
+| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard`, `isRecoveryKeySeen` |
+| `others` | everybody else, by sign-in name, with the fields through `may` |
 | `isComplete` | false: somebody may be missing, and the screen says so |
 | `canAdd` | whether the reader may add an account |
 
 `may` lists what the reader may do with that account: `change`, `setPassword`, `newRecoveryKey`,
-`remove`, `setAdministrator`. Offer what is in it and nothing else.
+`remove`, `setAdministrator`, `setAppDataChanges`. Offer what is in it and nothing else.
+
+The saved languages and formats take effect at the next sign-in. `own.language` is the first
+language, or `undefined` for the computer's. `own.moreLanguages` lists the rest in order.
+`own.formats` is the locale for numbers, dates and paper. Older lists give an empty array for
+`moreLanguages` and `undefined` for `formats`, which follows the language. If `displayName` is
+unknown, the languages, formats and keyboard are also unknown until the person signs in again.
+
+`hasAppDataChanges` is the saved value for that person's own app data in Files. Older lists omit
+the field and read as off. `maySwitchAppDataChanges` says whether `may` includes `setAppDataChanges`,
+permission to switch to the opposite value. This permission can change without a new revision.
+In Files, use only `own` and check the latest `id`, `revision` and saved value before acting on a row.
+If the reading goes away, discard the old row.
 
 - **`unknown` and `noService` both mean that no row is shown.** A screen may say why; Settings
   treats them alike. A file that is missing, unreadable, of another version or not of the service's
@@ -422,6 +434,39 @@ process, and one watch serves every window.
   log none.
 
 A test takes `startFakeAccounts` (`@rouge-kit/system/testing`); a canvas entry fakes the controller.
+
+### Checking the account before a file change
+
+Keep `accounts.list` watched while work is pending. `current(accounts.list)` returns the last
+observation. A change made in another process can already be in the file when that observation
+still shows editing enabled. `await accounts.read()` starts a separate read immediately, even if
+one is in progress. It returns an `AccountReading`. A checked list has `kind: "value"` and changes
+reach every window watching the list.
+
+The result is `{ kind: "unknown" }` if the watch is absent or lost, the read takes two seconds,
+or another reading or a change notice supersedes it. A missing, unreadable or malformed file,
+an unsupported version or a missing own row also gives `unknown`. Stop the action in all these
+cases, even if the cached list still has a row.
+
+In Files, keep the original `own` row from the person's confirmation. Cancel pending work in
+all windows when that reading goes away, the account or revision changes, or editing turns off.
+Check again after preparation, immediately before sending **each** file change.
+
+```ts
+for (const file of files) {
+  const change = await prepare(file);
+  const checked = await accounts.read();
+  if (signal.aborted || checked.kind !== "value") return;
+  const { own } = checked.value;
+  if (own.id !== original.id || own.revision !== original.revision ||
+      !original.hasAppDataChanges || !own.hasAppDataChanges) return;
+  await sendChange(change);
+}
+```
+
+Turning editing off and on can leave only a new revision. A canceled action stays canceled.
+The account can still change between the read and dispatch. The OS checks revisions when
+changing the setting. A file operation already sent can finish or fail. Keep its actual result.
 
 ### `storage.report`
 
@@ -711,38 +756,84 @@ answers, with `imageApps: "not-known"`. `known` with no such app is a system tha
 Look goes by what the machine says when it is asked, so a page keeps no answer of `list` beside it. A
 service older than the field gives `not-known` for every machine, as it cannot say that it saw them all.
 
-`answersService` is what the person said each app may do (today, notifications), for Settings. Its
-switch, in a controller: read, save with the revision that was read, and read again for every end
-but `kept`.
+**What the person said each app may do** (today, notifications) is `answers.list`, read with
+`useSystemValue` and kept current, and `answersService`, which saves. Both are for Settings and the
+desktop alone: the list names every app with an answer, so put it in no log. A switch, in a
+controller:
 
 ```ts
-const readAgain = async () => {
-  const read = await answersService.read(app);
-  if (read.kind === "read") setAnswers(read);
-  setIsUnavailable(read.kind !== "read");
-};
+const list = useSystemValue(answers.list);
 
-const allow = async (isOn: boolean) => {
-  if (answers === undefined) return;
-  const saved = await answersService.save(app, [{ word: "notifications", yes: isOn }], { revision: answers.revision });
-  if (saved.kind === "kept") return setAnswers({ kind: "read", apps: [saved.app], revision: saved.revision });
-  // `changed`: something else was, so show that and let the person press again. `notKnown`: it may
-  // have been kept. Neither is saved again by itself.
-  await readAgain();
+const allow = (isOn: boolean) => {
+  if (list.kind !== "value") return;
+  // `answers.list` has been read again when this ends, whatever the end.
+  return answersService.save(app, [{ word: "notifications", yes: isOn }], { revision: list.value.revision });
 };
 ```
 
-Nothing tells of a change made elsewhere yet: read again when the window becomes active, and after each
-save. Poll nothing. A word that is missing from an app's `words` is not allowed, and `noService` is not
-a no.
+A save that is not `kept` may be `changed` (something else was, so the list shows it: let the person
+press again) or `notKnown` (it may have been kept). Neither is saved again by itself.
+
+- **`save` and `refresh` end when `list` shows a reading that began after them, or after two seconds.**
+  Two seconds is a service that has not answered yet: the list may still show what was there before,
+  and the save's own answer does not say so. Keep the switch off until `list` changes or says
+  `unknown`. A save at the old `revision` is refused as `changed` and keeps nothing.
+- **An answer that a newer change has passed on its way is not shown:** the next reading is. The third
+  such in a row is shown all the same.
+- **A change made elsewhere** (another window, the desktop's question, an app removed) is read: the
+  service writes a number for the person in `/run/rouge/answers`, and the list is read when it says
+  another one. Nothing polls and nothing asks on a timer.
+- **`unknown` is never "refused".** A reading that fails leaves it, also the one for a service that
+  has started again and does not answer. The file's next change ends it, or `answers.refresh()`.
+- **`refresh` answers `{ isCurrent }`.** True: `list` shows a reading that began after the call. That
+  reading may have failed, so look at what `list` says (`unknown`, `noService`). False: the two seconds
+  ran out, or nothing watches `list`.
+- **Call `answers.refresh()`** on a press of "Try Again" and when the app's window becomes active
+  again, never on a timer.
+- **Where nothing tells of changes** (a system without that folder) the list is read at its first
+  watch, after the app's own save and at a `refresh`.
+- A word that is missing from an app's `words` is not allowed, and `noService` is not a no.
+- `answersService.read(app?)` reads once, for a program that shows nothing and goes on following
+  nothing.
 
 ### Changing an account
 
-`accountsService` asks for every change of [the computer's accounts](#accountslist). `change` changes one's
-own `displayName`, `language` or `keyboard` and takes no password: name at least one, and give
-`"computer"` for the computer's language or keyboard again. `setPassword` and `removeOwn` are of one's own
+`accountsService.change` takes the revision of [one's own account](#accountslist) and at least one of
+`displayName`, `language`, `moreLanguages`, `formats` or `keyboard`. It takes no password.
+Omit a field to keep its value.
+
+```ts
+await accountsService.change({
+  revision: own.revision, language: "en_US.UTF-8",
+  moreLanguages: ["ko_KR.UTF-8", "fr_CH.UTF-8"], formats: "de_CH.UTF-8",
+});
+```
+
+Up to eight additional languages can follow a language of one's own. Give `moreLanguages: []` to
+clear them and `formats: "language"` to follow the language again. Give `"computer"` for the computer's
+language or keyboard. When returning to the computer's language, clear any additional languages in
+the same call or the service refuses the edit with `reason: "value"` and `field: "language"`.
+
+`setPassword` and `removeOwn` are of one's own
 account too; `remove`, `setAdministrator` and `add` are an administrator's. The new recovery key is not
 here: its calls come with the native part that shows the key (stage 4 of the service).
+
+For the app data switch, send the account and revision the person saw and the desired value.
+
+```ts
+const end = await accountsService.setAppDataChanges({
+  id: row.id, revision: row.revision, hasAppDataChanges: !row.hasAppDataChanges,
+});
+```
+
+Administrators can switch any account on or off. Other people can switch their own account off.
+At stage 5 the desktop will also ask for approval to switch their own account on. A refusal then
+can be `declined`. This call never takes a password.
+
+Switching on needs the current revision. A stale press can return `changed`. Switching off accepts
+an older revision. An allowed request for the existing value leaves the revision unchanged.
+A late `done` at revision 8 describes that request alone. If the latest list already shows off at
+revision 9, keep showing off. After `notKnown`, follow the list and never retry automatically.
 
 - **A call ends as `done`, `refused` with a `reason`, or `notKnown`, after the list has been read again,
   or after two seconds,** whether anything changed or not. So when it resolves, `accounts.list` shows what is
@@ -813,8 +904,8 @@ send, from the program that takes them from the portal
 tests. It answers as the test says: steps, errors, half an answer, a close. For a service that runs for
 each person, start the app under test with the fake's `folder` as `XDG_RUNTIME_DIR`.
 `unreadableImage` there has the apps service's answers for a system whose own apps cannot be read.
-`startFakeAnswers` there stands in for the answers service (`service` is `answersService` asked of it),
-and `fakeAnswers` has what it answers, for the fake controller of a canvas entry.
+`startFakeAnswers` there stands in for the answers service (`answers` and `service` are `answers` and
+`answersService` asked of it; `forget` and `restart` are changes made elsewhere), and `fakeAnswers` has what it answers, for the fake controller of a canvas entry.
 
 ## The first account, for the setup program
 
@@ -1019,6 +1110,9 @@ helper (`test/fakeHelper.mjs`), and the values read from its lines; then the sta
 accounts made for the test, on Linux, and the app's own folders; then the running apps over a tree of
 units made for the test, and, where the user has a service manager, over real units against its own
 count; then the calls to a service, against the package's fake one, the apps service's readers
-against its interface file, and the answers service, with its stand-in, against its own. The trial of the answers service against
-the real program, on a built system, is `test/answersTrial.mjs`; its head says how it is run. The helper with an app's side
-(Node with this package, its wakeups at rest) is checked by `kit/system/tests/power.py`.
+against its interface file, and the answers service, with its stand-in, against its own;
+`answers.list` is checked over that stand-in too. The trial
+of the answers service against the real program, on a built system, is `test/answersTrial.mjs`; its
+head says how it is run. The trial of the first account against the real service, on an image, is in
+`trial/`: the suite runs its program, and `guest.py` there is root's side. The helper with an app's
+side (Node with this package, its wakeups at rest) is checked by `kit/system/tests/power.py`.

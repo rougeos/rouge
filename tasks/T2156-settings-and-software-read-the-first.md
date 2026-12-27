@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-disk-queue
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T18:51Z
+updated: 2026-12-27T20:31Z
+blocked: Ready and read (kit/t2156-apps-access, 0edd3b7ce). It lands together with the base's branch for the first dialog, which the base's coordinator merges.
 parent: T1733
 ---
 
@@ -58,3 +59,4 @@ Expose the first-start reading independently from the permission report. Keep ab
   - Against OS ada3b3a59 the scoped types, nine Access examples, 26 Apps, 15 Answers and 183 Software checks passed again. OS has the head for the joint landing.
 - 2026-12-27T18:51Z The merge preview of 0edd3b7ce with OS 83422926c is clean. The Kit reader and Software match the work branch. The OS interfaces and recorded examples match the new service branch.
   - Repeated the scoped types, nine examples and 224 checks against those inputs. All passed. This does not exercise the installed service.
+- 2026-12-27T20:31Z blocked: Ready and read (kit/t2156-apps-access, 0edd3b7ce). It lands together with the base's branch for the first dialog, which the base's coordinator merges.

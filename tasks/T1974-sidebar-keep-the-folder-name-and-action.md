@@ -5,7 +5,7 @@ status: in-progress
 owner: t1974-sidebar-badge
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T07:09Z
+updated: 2026-12-27T21:04Z
 waiting: the owner
 parent: T1690
 preview: canvas kit/t1974-sidebar-badge: Sidebar: a long badge
@@ -25,6 +25,7 @@ The missing folder still has a shortcut. A person deciding whether to remove it 
   - C: both get shorter
   - In each, the button stays inside the row. Look at the sidebars of 160 and 200 points, that is where they differ.
   - your turn: A, B or C?
+- 2026-12-27T21:04Z agent: The entry has one more example, the last row of each sidebar: Vault unavailable with no button, as Files draws it once removal is in the menu. The question is unchanged.
 
 ## Done when
 
@@ -44,3 +45,10 @@ The missing folder still has a shortcut. A person deciding whether to remove it 
 - 2026-12-27T06:44Z preview: canvas kit/t1974-sidebar-badge: Sidebar: a long badge
 - 2026-12-27T06:44Z Round posted (iteration 1). The coordinator's pick is B: in A a narrow sidebar is full of pieces of a word, and a long name is cut to 80 pt where there is room. After the pick: the word for a screen reader is bound in the core, with a check seen red.
 - 2026-12-27T07:09Z Merged main (the 38th's fade) into the branch, f34689dd4, pushed. One conflict in sidebar.tsx, the name's style; no run, as the coordinator said. Waiting for the owner's answer to iteration 1.
+- 2026-12-27T21:01Z T2194 with the updated T1690 menus removes the minus button from the example. Vault and the German status fit together at 200 points. At 160 points the status still crowds out the name, even without a button. Korean and English show only its beginning.
+  - The narrow sidebar still needs a way to recognize the folder. The owner’s requested removal action now lives in the context menu.
+- 2026-12-27T21:04Z Added a row with no button that cannot be opened (c73379f66, hosted job gh-52171008902).
+  - B holds there: at 160 pt the word is left out and Vault shows whole, in en, de and ko; at 200 pt the German and Korean sidebars show how it looks when the word fits.
+  - A reader: the word stays as the row's own text in the drawn tree. A real screen reader was not tried.
+  - Main now has SidebarItem.badgeLabel (T2038), which puts the word in the row's name. After the pick, use it instead of a new core binding.
+- 2026-12-27T21:04Z Settled with kit-coordinator: after the pick, a word badge without badgeLabel is put in the row's name too, since it may not be drawn. Counts stay as they are. Main is merged at the verification, not before.

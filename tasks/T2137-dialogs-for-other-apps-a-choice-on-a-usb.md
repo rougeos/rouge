@@ -1,11 +1,11 @@
 ---
 id: T2137
 title: Dialogs for other apps: a choice on a USB stick is proven by held items
-status: in-progress
+status: done
 owner: queued: t2037-held-items, after T2045
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T19:04Z
+updated: 2026-12-27T20:22Z
 parent: T2031
 ---
 
@@ -48,7 +48,10 @@ Asked by Apps for the work on external disks (T2035, T935).
 - 2026-12-27T18:57Z done
 - 2026-12-27T19:04Z started
 - 2026-12-27T19:04Z Closed too early by the coordinator: it is accepted and joined to the forty-fourth version, and done once that is on main.
+- 2026-12-27T20:22Z done
 
 ## Result
 
 Accepted; it is joined to the forty-fourth version and comes to main with it. A dialog for another app compares what it holds open when the person confirms, so a file replaced on a USB stick meanwhile is told as changed, on FAT and exFAT too. Without holds every answer is as before. Seen red with the comparison taken out. Not tried: a real stick.
+
+On main with 263f8fea7. A choice in a file dialog is proven by the items that Files holds open, also on FAT and exFAT, where a file has no lasting identity. Not tried: a real stick, NTFS. The whole run 52160502494 was read job by job on both processor types and macOS; what was repaired after it was proven by gh-52164411597, gh-52164418504 and the desktop run 52164421600.

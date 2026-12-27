@@ -11,12 +11,12 @@
 //
 // The names are people's: they are in no log line and no error.
 import { countOf, fieldsOf, listOf, textOf, truthOf, type Fields } from "./serviceRead.ts";
-import { followStateFile, reread, type FollowedState } from "./stateFile.ts";
+import { followStateFile, reread, type FollowedState, type StateReading } from "./stateFile.ts";
 import type { OwnSource } from "./sources.ts";
 
 /** What the reader may do with an account. `remove` is of one's own on the reader's own account, and of
  *  the other's on theirs. */
-export type AccountAction = "change" | "setPassword" | "newRecoveryKey" | "remove" | "setAdministrator";
+export type AccountAction = "change" | "setPassword" | "newRecoveryKey" | "remove" | "setAdministrator" | "setAppDataChanges";
 
 export interface Account {
   /** Stays with the account for life, and is never given again. A sign-in name can be. */
@@ -28,6 +28,10 @@ export interface Account {
    *  they sign in the next time. */
   readonly displayName: string | undefined;
   readonly isAdministrator: boolean;
+  /** Whether this person can change their own app data in Files. Older systems omit it, meaning off. */
+  readonly hasAppDataChanges: boolean;
+  /** Whether the reader may switch this row to the opposite value. */
+  readonly maySwitchAppDataChanges: boolean;
   /** Undefined: not known. */
   readonly isSignedIn: boolean | undefined;
   readonly may: readonly AccountAction[];
@@ -44,6 +48,10 @@ export interface OwnAccount extends Account {
   /** What is saved, such as `fr_CH.UTF-8`. Undefined: the computer's holds. A new one holds from the
    *  next sign-in. */
   readonly language: string | undefined;
+  /** The languages after the saved one, in order. An older list gives none. */
+  readonly moreLanguages: readonly string[];
+  /** The locale of numbers, dates and paper. Undefined follows the language. */
+  readonly formats: string | undefined;
   /** What is saved. Undefined: the computer's holds. */
   readonly keyboard: AccountKeyboard | undefined;
   /** False: nobody has confirmed yet that they have the recovery key. Undefined: not said. */
@@ -61,11 +69,11 @@ export interface AccountList {
 }
 
 const VERSION = 1;
-/** A row is under 3 KiB at the longest. */
 const MAX_FILE = 1024 * 1024;
 
 const ACTIONS: Readonly<Record<string, AccountAction>> = {
   change: "change", password: "setPassword", recovery_key: "newRecoveryKey", remove: "remove", administrator: "setAdministrator",
+  app_data_changes: "setAppDataChanges",
 };
 
 const optional = <T>(v: unknown, read: (v: unknown) => T): T | undefined => (v === undefined ? undefined : read(v));
@@ -76,14 +84,17 @@ function readKeyboard(v: unknown): AccountKeyboard {
 }
 
 function readAccount(o: Fields, words: readonly string[]): Account {
+  const may = words.filter((word) => Object.hasOwn(ACTIONS, word)).map((word) => ACTIONS[word]);
   return {
     id: textOf(o.account),
     revision: countOf(o.revision),
     signInName: textOf(o.name),
     displayName: optional(o.display_name, textOf),
     isAdministrator: truthOf(o.administrator),
+    hasAppDataChanges: optional(o.app_data_changes, truthOf) ?? false,
+    maySwitchAppDataChanges: may.includes("setAppDataChanges"),
     isSignedIn: optional(o.signed_in, truthOf),
-    may: words.filter((word) => Object.hasOwn(ACTIONS, word)).map((word) => ACTIONS[word]),
+    may,
   };
 }
 
@@ -105,6 +116,8 @@ export function readAccountList(text: string): AccountList {
     own: {
       ...own.account,
       language: optional(own.o.language, textOf),
+      moreLanguages: optional(own.o.more_languages, (value) => listOf(value, textOf)) ?? [],
+      formats: optional(own.o.formats, textOf),
       keyboard: optional(own.o.keyboard, readKeyboard),
       isRecoveryKeySeen: optional(own.o.recovery_key_seen, truthOf),
     },
@@ -115,9 +128,13 @@ export function readAccountList(text: string): AccountList {
   };
 }
 
+export type AccountReading = StateReading<AccountList>;
+
 export interface Accounts {
   /** `noService`: there is no accounts service here. It and `unknown` both mean that no row is shown. */
   readonly list: OwnSource<AccountList>;
+  /** Read again immediately. Unknown if the watch is gone or the check failed, timed out or was superseded. */
+  readonly read: () => Promise<AccountReading>;
 }
 
 export interface ListAt extends Accounts {
@@ -125,32 +142,39 @@ export interface ListAt extends Accounts {
   readonly reread: () => Promise<void>;
 }
 
+// As in family.ts, every window watching the same file shares one observer.
+const following = new Map<string, FollowedState<AccountList>>();
+
 export function listAt(file: string): ListAt {
-  const following = new Set<FollowedState>();
   return {
     list: {
       family: `accounts ${file}`,
       name: "accounts.list",
       observe: (onValue, onNoService, onUnknown) => {
         const followed = followStateFile({ file, maxBytes: MAX_FILE, read: readAccountList }, onValue, onNoService, onUnknown);
-        following.add(followed);
+        following.set(file, followed);
         return () => {
-          following.delete(followed);
+          following.delete(file);
           followed.end();
         };
       },
     },
-    reread: () => reread(following),
+    read: () => following.get(file)?.readNow() ?? Promise.resolve({ kind: "unknown" }),
+    reread: async () => {
+      const followed = following.get(file);
+      await reread(followed ? [followed] : []);
+    },
   };
 }
 
 /** The accounts as `file` lists them: for a test, a stand-in's (`startFakeAccounts`). An app takes
  *  `accounts`. */
 export function accountsAt(file: string): Accounts {
-  return { list: listAt(file).list };
+  const { list, read } = listAt(file);
+  return { list, read };
 }
 
 /** The list of the person the app runs as, with what `accountsService` reads it again by. */
 export const ownList: ListAt = listAt(`/run/rouge/accounts-list/${process.getuid?.()}.json`);
 
-export const accounts: Accounts = { list: ownList.list };
+export const accounts: Accounts = { list: ownList.list, read: ownList.read };

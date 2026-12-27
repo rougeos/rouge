@@ -5,7 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-27T19:54Z
+updated: 2026-12-27T21:17Z
 ---
 
 ## Goal
@@ -206,3 +206,7 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
   - T922 and T354 go into one work branch with this task's repairs (base/account-room), not merged yet:
   - a shrink that nobody waits for takes nothing back for a folder that is only busy, or for a free-space figure that is short for a moment;
   - a sign-in that fails gives back the room it had set aside.
+- 2026-12-27T21:06Z Both outside readings are done and judged. The answer to the main point is a simpler design: a sign-in that fails gives back the room it had set aside, before anything is mounted, and the larger form goes.
+- 2026-12-27T21:17Z The simpler form (61e4b7416) is read by the coordinator and accepted. Its runs decide: accounts-root 52172632753 and the full run 52172632919.
+  - A sign-in that fails before the folder is opened gives back exactly the room it had set aside. From the opening on, nothing is given back.
+  - At the service's stop nothing is opened any more until it has ended.
