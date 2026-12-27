@@ -164,20 +164,26 @@ try {
   await attempt("raw-example", async () => {
     const RS = join(KIT, "crates", "kit-macros", "examples", "cards.rs");
     const rs = readFileSync(RS, "utf8");
-    let h, missed, before, grown;
+    let h, missed, before, grown, waited;
+    // The listing's height, read on the renderer's own socket, which only reads what is drawn:
+    // any request to the canvas (`health`, `measure`) first tells Vite of a save its watcher has
+    // not reported, and would bring the change itself (T1890).
+    const ins = inspectClient(rec.inspect);
+    const height = async () => (await ins.call({ op: "layout" })).elements.find((e) => e.id === "example-styling-rust")?.rect[3];
     try {
       await c.open("Code examples/Styling");
-      const height = async () => (await c.measure("#example-styling-rust", { ink: false })).bounds.points[3];
       before = await height();
       writeFileSync(RS, rs.replace("// example:start\n", "// example:start\n// one\n// two\n// three\n"));
-      await new Promise((r) => setTimeout(r, 1500)); // the watcher's update, with no request to help it
+      // The limit is one that a slow runner does not reach, and is paid only when this is red.
+      const t = Date.now();
+      while (!((grown = await height()) > before) && Date.now() - t < 30000) await new Promise((r) => setTimeout(r, 100));
+      waited = Date.now() - t;
       h = await c.health();
       missed = c.last?.sync?.missed ?? [];
-      grown = await height();
-    } finally { writeFileSync(RS, rs); }
+    } finally { writeFileSync(RS, rs); ins.close(); }
     const after = await c.health().catch((e) => ({ ok: false, error: e.message }));
     check("raw-example", h.ok && !h.build && grown > before && missed.length === 0 && after.ok,
-      { ok: h.ok, build: h.build?.slice(0, 200), before, grown, missed, after: after.ok });
+      { ok: h.ok, build: h.build?.slice(0, 200), before, grown, waited, missed, after: after.ok });
   });
 
   // The window is fitted to the stage, its margins of 24 included, whatever its size: a stage
