@@ -2172,6 +2172,45 @@ def space_checks(b):
         record("SPC-in" if tid == "signed-in" else tid, *SPC[tid], *got.get(tid, (False, "not run")))
 
 
+AC = {
+    "AC1": ("Each person is told of their own account, an administrator of everybody's", "with three signed in: an ordinary account's "
+            "file has its one row and no trace of another, an administrator's all three, each exactly one of its own; root's, the "
+            "account's group, 0440, in root's folder; no other account reads it and its own cannot write, remove, open up or add one; at "
+            "a sign-out its file is gone and the administrator's says so before the answer"),
+    "AC2": ("A person's program changes their own account alone", "display name, language and keyboard, then the computer's again: the "
+            "caller's file and the administrator's say so at the reply, the third person's is not written and the others' records are "
+            "as they were; the same press again is refused as changed, a value that cannot be is named, a call that names an account "
+            "is none, and 8192 bytes are read and no more; the service's log has the changes and no other call"),
+    "AC3": ("A right given or taken, and a record that cannot be read, show at once", "the right given: everybody in the file before the "
+            "answer; taken: its own row alone, the other revisions as they were; an administrator's call is refused to anybody else "
+            "and not there yet for an administrator; a record that cannot be read: its account's file gone, the administrator's "
+            "list not complete, an ordinary account's file not written; whole again after, and its own program answered at once"),
+    "AC4": ("Only a person's own programs may ask, outside a sandbox", "an app in a sandbox as Flatpak makes one, given the socket, root, a "
+            "service of the system and a unit of the system that runs as the person are refused; the person's own program is answered"),
+    "AC5": ("The file comes before the reply, whatever happens between the two", "the service killed between them, between the record and "
+            "the file, and before the record: no reply, and the next service's file has the change; another request in the way: busy after 10 s with nothing "
+            "done; a new file that cannot be written: done, with no old file left, and written once it can be; no file while the "
+            "service is stopped"),
+    "AC6": ("One person's flood keeps nobody out", "four silent connections and new ones without end, then changes without a pause: the fifth "
+            "is closed without a word, another person's changes are each answered in under 3 s, and the flood's own person is signed out"),
+}
+
+
+def part_ac():
+    """AC1 to AC6 (task T1813): what a person's own programs read and ask of the
+    accounts, on a machine without accounts."""
+    b = Box("AC")
+    b.boot()
+    try:
+        got = b.ag("calls", timeout=900)["result"]
+    except Exception:  # noqa: BLE001
+        got = {tid: ("error", traceback.format_exc()) for tid in AC}
+    for tid in AC:
+        record(tid, *AC[tid], *got.get(tid, (False, "not run")))
+    b.crashscan("0")
+    b.poweroff()
+
+
 def part_ct():
     """CT1 to CT8: rootless Podman as signed-in accounts, with their
     subordinate IDs (task T215). The guest has no outside network (QEMU's
@@ -3417,6 +3456,8 @@ TABLE = [
     stressed("B-frontend", functools.partial(part_b, "frontend"), "short-4", "B-frontend"),
     # 350 to 500 s.
     stressed("CDE", part_cde, "short-5", "CDE", ("C", "D", "E")),
+    # What a person's own programs ask of the accounts (110 s).
+    Part("AC", part_ac, "short-5", "O", ids=numbered("AC", 6)),
     # The requests at the moments when they are most likely to be slow, with
     # the lock screen's checks (370 s), and containers (150 s).
     Part("HC", part_hc, "short-6", "O", ids=numbered("HC", 7) + numbered("LK", 6) + numbered("WT", 3)),

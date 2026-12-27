@@ -68,6 +68,8 @@ LIMITS = {
     ("signout", ""): (5, "1.5 s, of a person who was writing without a pause; half are under 0.2 s"),
     ("signout-all", ""): (10, "3.7 s: it waits for the requests under way"),
     ("update", ""): (3, "0.9 s"),
+    # A person's own program asks for what an update does (T1813).
+    ("change", ""): (3, "0.3 s"),
     ("wipe", ""): (3, "0.2 s"),
     ("room", ""): (10, "it moves space out of the open folders"),
     ("admin", ""): (2, "0.03 s"),
@@ -86,6 +88,9 @@ LIMITS = {
     # It waits for the first one, which may be a password change.
     ("signout", SAME): (10, "5.3 s"),
     ("update", SAME): (10, "1.0 s"),
+    # It waits for its turn for 10 s at most; one that says "busy" then is not
+    # in the log.
+    ("change", SAME): (12, "10 s and its own time"),
     # Measured with T1135's change (runs 51488384999, 51491865146 and
     # 51491879444). Creations are made one after another, and the second waits
     # for the first. Passwords are checked at the same time, on the same four
