@@ -116,6 +116,40 @@ try:
     run("pinched small while the fingers scroll", from_200, lambda: (pinch(closing(0.1, 20), during=(14, 9)), lift()))
     run("pinched small, then scrolled on", from_200, lambda: (pinch(closing(0.1, 8)), pan(400, 300, steps=10), lift()))
     run("pinched small and out again, drawn", from_200, lambda: pinch(closing(0.05, 12) + [0.05 + i * 0.05 for i in range(1, 12)]))
+    def scales(name, start, act, want):
+        global count
+        try:
+            start(); k = len(rec()); act(); settle(1.6)
+            frames = rec()[k - 1:]; got = [f["view"]["scale"] for f in frames]
+            count += 1
+            ok, saw = want(got, frames)
+            if not ok: failed.append(name)
+            print("OK  " if ok else "BAD ", name, "|", json.dumps(dict(saw, frames=len(got), first=round(got[0], 3), last=got[-1])), flush=True)
+        except Exception:
+            import traceback; traceback.print_exc(); failed.append(name + " stopped")
+    def from_key(k): return lambda: (key("f"), settle(), key(k), settle())
+    def steps(rate, n): return [rate ** i for i in range(1, n + 1)]
+    def through(sign):
+        def want(got, frames):
+            way = [(b / a) ** sign for a, b in zip(got, got[1:])]
+            end = next((i for i, f in enumerate(frames) if i and frames[i - 1]["view"]["pinched"] and not f["view"]["pinched"]), len(got))
+            held = sum(1 for s in got[:end] if abs(s - 1) < 1e-6)
+            back, jump = min(way[:end - 1]), max(way[:end - 1])
+            return held >= 4 and back > 0.999 and jump < 1.05 and (got[-1] - 1) * sign > 0.05, {"frames at 1": held, "most back": round(back, 4), "largest step": round(jump, 4)}
+        return want
+    def ends_at_1(got, frames):
+        at, size = box(frames[-1])
+        return abs(got[-1] - 1) < 1e-6 and all(abs(v - round(v)) < 0.01 for v in at), {"at": at}
+    scales("stop: slowly up through 100%", from_key("5"), lambda: pinch(steps(1.015, 70), ms=16), through(1))
+    scales("stop: slowly down through 100%", from_key("2"), lambda: pinch(steps(1 / 1.015, 70), ms=16), through(-1))
+    scales("stop: let go a little past 100%", from_key("5"), lambda: pinch(steps(1.015, 50), ms=16), ends_at_1)
+    scales("stop: at 100%, spread by 8%", from_key("1"), lambda: pinch(steps(1.015, 5), ms=16), ends_at_1)
+    scales("stop: from 100%, spread by 30%", from_key("1"), lambda: pinch(steps(1.015, 18), ms=16),
+           lambda got, frames: (1.12 < got[-1] < 1.2, {}))
+    scales("stop: a fast pinch from 50% passes it", from_key("5"), lambda: pinch(steps(1.18, 6), ms=16),
+           lambda got, frames: (abs(got[-1] - 0.5 * 1.18 ** 6) < 0.02, {"wanted": round(0.5 * 1.18 ** 6, 3)}))
+    scales("stop: the command to 200% passes it", from_key("5"), lambda: key("2"),
+           lambda got, frames: (got[-1] == 2, {}))
 finally:
     os.system(f"cp {rt}/rec.jsonl {OUT}/leave.jsonl"); open(f"{OUT}/leave.log", "w").write(a.log())
     print("errors in the log:", [l[:300] for l in a.log().splitlines() if "rror" in l or "panicked" in l][:5])
