@@ -1,11 +1,11 @@
 ---
 id: T2237
 title: Files — What can a saved copy tell us after an uncertain eject?
-status: in-progress
+status: done
 owner: apps-copy-wake
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T22:57Z
+updated: 2026-12-27T22:58Z
 parent: T2031
 ---
 
@@ -33,3 +33,9 @@ Compare a confirmed eject, a failure marked after_sleep and a missing outcome. K
 - 2026-12-27T22:56Z checked: Compare the smallest additional evidence needed if there is a gap. Leave a repeatable case and explain what only the installed system can establish. No storage decision or change to the design.
 - 2026-12-27T22:57Z I reran both destination orders and matched the recorded results. Two fresh processes saw both answered requests. The queue made no further calls and refused all 16 attempts to claim saved answers.
   - The proposal’s final volume labels omit the opening. Only the additional link to an observed closing identified the affected copy in these examples. The simulated producer and disk events cannot confirm file contents.
+- 2026-12-27T22:58Z done
+
+## Result
+
+Files restored both copy results twice without repeating a copy. A path matched both disks. A separate link to the closing event identified which copy had unconfirmed writes in the trial.
+The finding landed in 1ef413b51. File readback, delivery of real events and the choice of what to save remain open in T2031.

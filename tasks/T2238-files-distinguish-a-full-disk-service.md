@@ -1,11 +1,11 @@
 ---
 id: T2238
 title: Files — Distinguish a full disk service queue from a busy drive
-status: in-progress
+status: done
 owner: apps-disk-busy
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T22:56Z
+updated: 2026-12-27T22:58Z
 parent: T2031
 ---
 
@@ -38,3 +38,9 @@ Compare a limit refusal to an eject that leaves a particular volume busy. Inspec
 - 2026-12-27T22:55Z checked: Count requests and effects across the two windows and a chooser. Show the smallest example of any confused result, leave a reproducible comparison and name the real service checks still needed. Keep the design open.
 - 2026-12-27T22:56Z I reran all 15 comparisons and matched the saved counts. The released-place case now drains every earlier expired order before allowing the ninth effect.
   - The mixed schedule gave eight admissions and one shared simulated eject. Timing, scheduling and real device effects still need the service.
+- 2026-12-27T22:58Z done
+
+## Result
+
+All 15 generated comparisons passed. A silent close, a full queue and an eject with a held volume need different handling. Checking the attachment stopped retries from reaching a replacement disk.
+The findings landed in 1ef413b51. Real timing and disk effects still need T2034 and T2035.
