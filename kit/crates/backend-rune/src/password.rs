@@ -263,8 +263,8 @@ impl Asked {
 
 impl Drop for Asked {
     fn drop(&mut self) {
-        self.answer(Err(Unsent::NoPassword));
         crate::busy::batch_applied();
+        self.answer(Err(Unsent::NoPassword));
     }
 }
 
@@ -276,22 +276,28 @@ pub(crate) fn call(call: PasswordCall, done: Done) {
     handle.update_where(
         move |_| Some(first),
         move |h, _| {
-            asked.answer(call.send(|field, is_twice| text_to_send(h, field, is_twice)));
+            asked.answer(call.send(|alike, is_twice| text_to_send(h, alike, is_twice)));
             false
         },
     );
 }
 
-/// What a password field holds now, drawn from here as the call's other fields are. The app's own look at
-/// whether two are the same may be old, or never have been: so those that repeat it are asked here, each as
-/// it is itself, and with `is_twice` there has to be one.
-fn text_to_send(h: &Host, field: Field, is_twice: bool) -> Result<&str, Unsent> {
+/// What a password's field holds now, the first of `named`, drawn from here as the call's other fields are.
+/// After it are those that have to hold the same, as the app's handles have them. The tree has to have the
+/// very same ones: a field that a newer one took the password from may still be there, and no handle hears
+/// what is typed in it.
+///
+/// The app's own look at whether two are the same may be old, or never have been, so each is asked here, as it
+/// is itself. The one that it repeats has to be there, and with `is_twice` one more in any case.
+fn text_to_send<'a>(h: &'a Host, named: &[Field], is_twice: bool) -> Result<&'a str, Unsent> {
     let text_of = |id| h.editors.get(&id).map(|e| e.text.as_str()).filter(|text| !text.is_empty() && !has_run_out(id));
-    let tree = h.tree();
-    let text = text_of(field.id).filter(|_| tree.is_only_field(field.id, field.key)).ok_or(Unsent::NoPassword)?;
-    let mut others = tree.repetitions(field.id).peekable();
-    let is_confirmed = (others.peek().is_some() || !is_twice) && others.all(|other| text_of(other) == Some(text));
-    if is_confirmed { Ok(text) } else { Err(Unsent::NotSame) }
+    let (first, tree) = (named[0], h.tree());
+    let there = tree.alike(first.id);
+    let is_as_named = named.iter().all(|f| there.contains(f)) && there.iter().all(|f| named.contains(f));
+    let text = text_of(first.id).filter(|_| is_as_named).ok_or(Unsent::NoPassword)?;
+    let repeats = tree.inputs[&first.id].password.and_then(|p| p.repeats);
+    let is_whole = repeats.is_none_or(|key| there.iter().any(|f| f.key == key)) && (there.len() > 1 || !is_twice);
+    if is_whole && there.iter().all(|f| text_of(f.id) == Some(text)) { Ok(text) } else { Err(Unsent::NotSame) }
 }
 
 /// Whether the app may be told of a key pressed in a password field, wherever it asks for it: of Return,
@@ -330,6 +336,22 @@ mod tests {
             ["a",1,2,0],["a",1,3,0],["a",1,4,0]]"#,
         );
         (alone, h)
+    }
+
+    /// The two passwords of [`fields`].
+    const TWO: Field = Field { id: 2, key: 7 };
+    const THREE: Field = Field { id: 3, key: 8 };
+
+    fn asked(h: &Host, named: &[Field], is_twice: bool) -> Result<String, Unsent> {
+        text_to_send(h, named, is_twice).map(str::to_owned)
+    }
+
+    /// A batch of the app's. What it adds is drawn from here too, and the rest keeps its text.
+    fn apply(h: &mut Host, ops: &str) {
+        h.program.apply(kit_core::protocol::decode_batch(&format!(r#"{{"ops": {ops}}}"#)).unwrap().ops);
+        let inputs = h.give_inputs();
+        *h = Host::of_surface(&h.program, 1, 1);
+        h.take_inputs(inputs);
     }
 
     /// An edit that nothing goes before, as assistive technology makes one.
@@ -402,8 +424,7 @@ mod tests {
     fn a_call_takes_what_its_fields_hold_and_only_what_was_repeated_alike() {
         let (_alone, mut h) = fields();
         // Field 3 repeats field 2, whichever of them is asked for.
-        let asked = |h: &Host, id, key, is_twice| text_to_send(h, Field { id, key }, is_twice).map(str::to_owned);
-        let both = |h: &Host| [asked(h, 2, 7, true), asked(h, 3, 8, true)];
+        let both = |h: &Host| [asked(h, &[TWO, THREE], true), asked(h, &[THREE, TWO], true)];
         assert_eq!(both(&h), [Err(Unsent::NoPassword), Err(Unsent::NoPassword)]);
         typed(&mut h, 2, "mzkq");
         assert_eq!(both(&h), [Err(Unsent::NotSame), Err(Unsent::NoPassword)]);
@@ -423,17 +444,44 @@ mod tests {
         }
         // Drawn from elsewhere, the field of another password, an ordinary one, and one that never was.
         typed(&mut h, 4, "mzkq");
-        assert_eq!(asked(&Host::of_surface(&h.program, 3, 1), 3, 8, false), Err(Unsent::NoPassword));
+        assert_eq!(asked(&Host::of_surface(&h.program, 3, 1), &[THREE, TWO], false), Err(Unsent::NoPassword));
         for (id, key) in [(2, 8), (4, 7), (4, 0), (9, 7)] {
-            assert_eq!(asked(&h, id, key, false), Err(Unsent::NoPassword), "{id}, {key}");
+            assert_eq!(asked(&h, &[Field { id, key }], false), Err(Unsent::NoPassword), "{id}, {key}");
         }
         // Its repetition has left: a new password is not sent without one, and what is typed once is.
-        h.program.apply(kit_core::protocol::decode_batch(r#"{"ops": [["d",1,3]]}"#).unwrap().ops);
-        assert_eq!(both(&h), [Err(Unsent::NotSame), Err(Unsent::NoPassword)]);
-        assert_eq!(asked(&h, 2, 7, false), Ok("mzkqv".to_owned()));
-        // Another field has the same password: neither is sent.
-        h.program.apply(kit_core::protocol::decode_batch(r#"{"ops": [["c",5,"input",{"password":{"key":7}}],["a",1,5,0]]}"#).unwrap().ops);
-        assert_eq!([2, 5].map(|id| asked(&h, id, 7, false)), [Err(Unsent::NoPassword), Err(Unsent::NoPassword)]);
+        apply(&mut h, r#"[["d",1,3]]"#);
+        assert_eq!([asked(&h, &[TWO], true), asked(&h, &[TWO, TWO], true)], [Err(Unsent::NotSame), Err(Unsent::NotSame)]);
+        assert_eq!([asked(&h, &[TWO], false), asked(&h, &[THREE], false)], [Ok("mzkqv".to_owned()), Err(Unsent::NoPassword)]);
+    }
+
+    #[test]
+    fn a_call_takes_nothing_when_the_fields_there_are_not_those_the_handles_have() {
+        const FIVE: Field = Field { id: 5, key: 8 };
+        let (_alone, mut h) = fields();
+        // Field 5 took the password of field 3, which is still there. All hold the same.
+        apply(&mut h, r#"[["c",5,"input",{"password":{"key":8,"repeats":7}}],["a",1,5,0]]"#);
+        for id in [2, 3, 5] {
+            typed(&mut h, id, "mzkq");
+        }
+        let nothing = Err(Unsent::NoPassword);
+        assert_eq!([&[TWO, FIVE], &[FIVE, TWO]].map(|named| asked(&h, named, true)), [nothing.clone(), nothing.clone()]);
+        // Field 5 has left, and the handle with it: field 3 confirms nothing.
+        apply(&mut h, r#"[["d",1,5]]"#);
+        assert_eq!([true, false].map(|is_twice| asked(&h, &[TWO], is_twice)), [nothing.clone(), nothing.clone()]);
+        // One that the handles have, and that has left.
+        assert_eq!(asked(&h, &[TWO, THREE, FIVE], true), nothing);
+        assert_eq!(asked(&h, &[TWO, THREE], true), Ok("mzkq".to_owned()));
+        // The same with the password that field 3 repeats.
+        const SIX: Field = Field { id: 6, key: 7 };
+        apply(&mut h, r#"[["c",6,"input",{"password":{"key":7}}],["a",1,6,0]]"#);
+        typed(&mut h, 6, "mzkq");
+        assert_eq!([&[SIX, THREE], &[THREE, SIX]].map(|named| asked(&h, named, true)), [nothing.clone(), nothing.clone()]);
+        assert_eq!([TWO, SIX].map(|field| asked(&h, &[field], false)), [nothing.clone(), nothing.clone()]);
+        apply(&mut h, r#"[["d",1,6]]"#);
+        assert_eq!(asked(&h, &[THREE], true), nothing);
+        // None that it repeats is there: it is no password that is typed once.
+        apply(&mut h, r#"[["d",1,2]]"#);
+        assert_eq!([true, false].map(|is_twice| asked(&h, &[THREE], is_twice)), [Err(Unsent::NotSame), Err(Unsent::NotSame)]);
     }
 
     #[test]
@@ -444,15 +492,21 @@ mod tests {
             Box::new(move |result: Result<OwnedFd, Unsent>| told.send(result.unwrap_err()).unwrap()) as Done
         };
         // A key waits for as long as it is not answered, and no longer: no other test here has a batch.
-        let waited_for = || crate::busy::outstanding().1;
+        use crate::busy::batches;
+        assert_eq!(batches(), (0, 0));
         let (dropped, mut answered) = (Asked::new(done()), Asked::new(done()));
-        assert_eq!(waited_for(), 2);
+        assert_eq!(batches(), (2, 0));
         drop(dropped);
-        assert_eq!(waited_for(), 1);
+        assert_eq!(batches(), (2, 1));
         answered.answer(Err(Unsent::TooLong));
+        assert_eq!(batches(), (2, 1));
         drop(answered);
-        assert_eq!(waited_for(), 0);
+        assert_eq!(batches(), (2, 2));
         assert_eq!(heard.try_iter().collect::<Vec<_>>(), [Unsent::NoPassword, Unsent::TooLong]);
+        // Nor when whoever asked fails as it hears.
+        let asked = Asked::new(Box::new(|_| panic!("as the test has it")));
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(asked))).is_err());
+        assert_eq!(batches(), (3, 3));
     }
 
     #[test]

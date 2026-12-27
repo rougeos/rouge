@@ -20,8 +20,8 @@ interface State {
   isEmpty: boolean;
   isSame: boolean;
   field: PasswordField | undefined;
-  /** The fields of the passwords that repeat this one. */
-  readonly repetitions: Set<PasswordField>;
+  /** The passwords that repeat this one, of those with a field. */
+  readonly repetitions: Set<Password>;
   onExpire: (() => void) | undefined;
   readonly listeners: Set<() => void>;
 }
@@ -100,7 +100,7 @@ export function setPasswordField(field: PasswordField): void {
   before?.clear();
   state.field = field;
   if (state.repeats) {
-    stateOf(state.repeats).repetitions.add(field);
+    stateOf(state.repeats).repetitions.add(field.password);
   }
   setTold(field.password, true, false);
   if (before && process.env.NODE_ENV !== "production") {
@@ -114,13 +114,14 @@ export function setPasswordField(field: PasswordField): void {
 /** Its field left, with what was typed in it, unless another has taken its place already. */
 export function leavePasswordField(field: PasswordField): void {
   const state = stateOf(field.password);
+  if (state.field !== field) {
+    return;
+  }
+  state.field = undefined;
   if (state.repeats) {
-    stateOf(state.repeats).repetitions.delete(field);
+    stateOf(state.repeats).repetitions.delete(field.password);
   }
-  if (state.field === field) {
-    state.field = undefined;
-    setTold(field.password, true, false);
-  }
+  setTold(field.password, true, false);
 }
 
 /** What the native part tells of a field (docs/protocol.md, `password`). */
@@ -137,16 +138,19 @@ export function hearPassword(field: PasswordField, told: { readonly empty: boole
 
 // ------------------------------------------------------------------ for a call (passwordCall.ts)
 
-/** Its field now, by the names that the native part knows it by, and every field that has to hold the same;
- *  none when it has no field. */
-export function fieldOf(password: Password): { readonly name: PasswordFieldName; readonly all: readonly PasswordField[] } | undefined {
-  const { key, repeats, field } = stateOf(password);
-  if (!field) {
-    return undefined;
+/** Its field now, and after it all that have to hold the same: of each password its own field, and no other
+ *  that was given the same handle. None when it has no field itself. */
+export function fieldsOf(password: Password): readonly PasswordField[] {
+  if (!stateOf(password).field) {
+    return [];
   }
-  const first = stateOf(repeats ?? password);
-  return { name: { id: field.id, key }, all: [...new Set([field, first.field, ...first.repetitions])].filter((f) => f !== undefined) };
+  const first = stateOf(password).repeats ?? password;
+  const alike = new Set([password, first, ...stateOf(first).repetitions]);
+  return [...alike].map((one) => stateOf(one).field).filter((field) => field !== undefined);
 }
+
+/** What the native part knows a field by. */
+export const nameOf = (field: PasswordField): PasswordFieldName => ({ id: field.id, key: stateOf(field.password).key });
 
 function setTold(password: Password, isEmpty: boolean, isSame: boolean): void {
   const state = stateOf(password);

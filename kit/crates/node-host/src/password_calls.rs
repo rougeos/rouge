@@ -30,12 +30,12 @@ pub struct PasswordCallAnswer {
 }
 
 /// JavaScript thread: sends the call `method` (its interface's name first) with `others`, a JSON object,
-/// and with what `fields` hold, by the parameter that each is. Rejected by a call that is not on the list, or
-/// that is not given its passwords so.
+/// and with what `fields` hold, by the parameter that each is: a password's field, and after it all those that
+/// have to hold the same. Rejected by a call that is not on the list, or that is not given its passwords so.
 #[napi(ts_return_type = "Promise<PasswordCallAnswer>")]
-pub fn call_with_passwords(env: &Env, method: String, others: String, fields: HashMap<String, PasswordFieldName>) -> Result<Object<'_>> {
+pub fn call_with_passwords(env: &Env, method: String, others: String, fields: HashMap<String, Vec<PasswordFieldName>>) -> Result<Object<'_>> {
     let (deferred, promise) = env.create_deferred::<PasswordCallAnswer, _>()?;
-    let fields = fields.into_iter().map(|(name, field)| (name, Field::new(field.id, field.key))).collect();
+    let fields = fields.into_iter().map(|(name, alike)| (name, alike.iter().map(|field| Field::new(field.id, field.key)).collect())).collect();
     match PasswordCall::new(&method, &others, &fields) {
         Err(wrong) => deferred.reject(Error::from_reason(wrong)),
         // The connection is JavaScript's only once it is told of it: until then it closes by itself.

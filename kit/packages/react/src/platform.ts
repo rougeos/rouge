@@ -327,9 +327,10 @@ export interface NativeHost {
     | { kind: "missing" | "unreadable" | "invalidName" | "noTrash" }
     | { kind: "failed"; errno: number }
   >;
-  /** Sends a call of the system's services that takes passwords, with what `fields` hold; `others` is a JSON
-   *  object (D248; absent from older modules). */
-  callWithPasswords?(method: string, others: string, fields: Readonly<Record<string, PasswordFieldName>>): Promise<PasswordCallAnswer>;
+  /** Sends a call of the system's services that takes passwords, with what `fields` hold: of each password its
+   *  field, and after it all that have to hold the same. `others` is a JSON object (D248; absent from older
+   *  modules). */
+  callWithPasswords?(method: string, others: string, fields: Readonly<Record<string, readonly PasswordFieldName[]>>): Promise<PasswordCallAnswer>;
   /** Dev setting (T343): the English word list stands in for the dictionary where the platform's checker
    *  cannot be asked (macOS; absent from older modules). Set by the canvas only. */
   devAutocorrectStandIn?(on: boolean): void;

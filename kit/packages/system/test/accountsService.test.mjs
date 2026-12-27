@@ -62,10 +62,10 @@ test("each call by its name, with each password's own field, apart from the rest
   const calls = native({ reason: "noPassword" });
   assert.deepEqual(await accountsService.setPassword(change), refused("noPassword"));
   assert.deepEqual(await accountsService.removeOwn({ revision: 7, password }), refused("noPassword"));
-  const own = { id: 2, key: wirePassword(password).key }, next = { id: 3, key: wirePassword(newPassword).key };
+  const own = { id: 2, key: wirePassword(password).key }, next = { id: 3, key: wirePassword(newPassword).key }, repeated = { id: 4, key: wirePassword(again).key };
   assert.deepEqual(calls, [
-    ["com.rougeos.Accounts.SetPassword", { revision: 7 }, { password: own, new_password: next }],
-    ["com.rougeos.Accounts.RemoveOwn", { revision: 7 }, { password: own }],
+    ["com.rougeos.Accounts.SetPassword", { revision: 7 }, { password: [own], new_password: [next, repeated] }],
+    ["com.rougeos.Accounts.RemoveOwn", { revision: 7 }, { password: [own] }],
   ]);
   // The service's own file.
   const { name, methods } = readInterface(readFileSync(new URL("../../../../os/accounts/com.rougeos.Accounts.varlink", import.meta.url), "utf8"));

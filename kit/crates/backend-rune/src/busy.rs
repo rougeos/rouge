@@ -314,6 +314,12 @@ pub fn batch_applied() {
     settle_held();
 }
 
+/// The batches submitted, and those applied.
+#[cfg(test)]
+pub fn batches() -> (u64, u64) {
+    (SUBMITTED.load(Ordering::Acquire), APPLIED.load(Ordering::Acquire))
+}
+
 /// Asks the app at once whether it has reached every event sent so far, with a ping as the
 /// watchdog's: an act waiting for the answer then waits for the app, not for the watchdog's next
 /// ping, which comes at most every 50 ms.

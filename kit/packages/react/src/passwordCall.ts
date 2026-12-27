@@ -2,7 +2,7 @@
 // section 3), for `callService` of `@rouge-kit/system` and nobody else. The native part has the passwords'
 // texts, so it writes the call and sends it, to the services on its own list only; the connection comes
 // back here, for the answer.
-import { Password, fieldOf, type PasswordField } from "./password.ts";
+import { Password, fieldsOf, nameOf, type PasswordField } from "./password.ts";
 import { loadHost, type PasswordCallAnswer, type PasswordFieldName } from "./platform.ts";
 
 export interface PasswordCallSent extends PasswordCallAnswer {
@@ -12,29 +12,31 @@ export interface PasswordCallSent extends PasswordCallAnswer {
 }
 
 /** Sends the call `method`, its interface's name first. Each password among `parameters` is the text that its
- *  field holds then. It rejects at a mistake in the app's code: a call that is not on the list, or one
+ *  field holds once this turn's work is done. It rejects at a mistake in the app's code: a call that is not on the list, or one
  *  whose passwords are not all given so. */
 async function send(method: string, parameters: object): Promise<PasswordCallSent> {
   const host = loadHost();
   if (!host.callWithPasswords) {
     throw new Error("a call with a password: the native module is older than @rouge-kit/react; build it again");
   }
+  // Which passwords, as the caller has it now: the object is the caller's, to change.
+  const given = Object.entries(parameters);
   // What was done to a field in this turn goes out first: a `clear()` just before.
   await undefined;
   const others: Record<string, unknown> = {};
-  const names: Record<string, PasswordFieldName> = {};
+  const names: Record<string, readonly PasswordFieldName[]> = {};
   const taken = new Set<PasswordField>();
-  for (const [name, value] of Object.entries(parameters)) {
+  for (const [name, value] of given) {
     if (!(value instanceof Password)) {
       others[name] = value;
       continue;
     }
-    const field = fieldOf(value);
-    if (!field) {
+    const fields = fieldsOf(value);
+    if (fields.length === 0) {
       return { reason: "noPassword", clear: () => {} };
     }
-    names[name] = field.name;
-    for (const one of field.all) taken.add(one);
+    names[name] = fields.map(nameOf);
+    for (const field of fields) taken.add(field);
   }
   const answer = await host.callWithPasswords(method, JSON.stringify(others), names);
   return { ...answer, clear: () => { for (const field of taken) field.clear(); } };

@@ -1,8 +1,9 @@
 // A call that takes passwords (test/password_call.py, D248): the three fields of a page that changes a
 // password, an ordinary field, and each call's end as the app has it. Return calls only when the two are the
 // same, as a page does; `Change` does not look. `Slow`: the app's code works for a moment before it calls.
-// `Alone`: nothing repeats the new password. `Twice`: a second field for the current one, a page's mistake. Its
-// fields stay on while a call runs, which a page's do not: what is typed then is what this looks at.
+// `Alone`: nothing repeats the new password. `Twice`: a second field for the current one, a page's mistake, and
+// `Again`: one for the repeated one. Its fields stay on while a call runs, which a page's do not: what is typed
+// then is what this looks at.
 import { useRef, useState, type FC } from "react";
 import { render, usePassword, type Password } from "@rouge-kit/react";
 import { passwordCalls } from "@rouge-kit/react/password-call";
@@ -62,9 +63,11 @@ const App: FC = () => {
   const [isSlow, setIsSlow] = useState(false);
   const [isAlone, setIsAlone] = useState(false);
   const [isTwice, setIsTwice] = useState(false);
+  const [isAgainTwice, setIsAgainTwice] = useState(false);
   const [plain, setPlain] = useState("");
   const [isAsking, setIsAsking] = useState(false);
   const [ends, setEnds] = useState<readonly string[]>([]);
+  const [took, setTook] = useState(0);
   const current = usePassword();
   const next = usePassword();
   const again = usePassword({ repeats: next });
@@ -73,7 +76,9 @@ const App: FC = () => {
   const ask = async (call: (signal: AbortSignal) => Promise<object>) => {
     stopRef.current = new AbortController();
     setIsAsking(true);
+    const from = performance.now();
     const end = await call(stopRef.current.signal).then(JSON.stringify, (error: Error) => `mistake: ${error.message}`);
+    setTook(Math.round(performance.now() - from));
     setIsAsking(false);
     setEnds(before => [...before, end]);
   };
@@ -98,6 +103,7 @@ const App: FC = () => {
           <PasswordInput testID="next" label="New" password={next} />
           {isAlone ? undefined : <PasswordInput testID="again" label="Again" password={again} onSubmit={submit} />}
           {isTwice ? <PasswordInput testID="twice" label="Twice" password={current} /> : undefined}
+          {isAgainTwice ? <PasswordInput testID="again-twice" label="Again Twice" password={again} /> : undefined}
         </>
       ) : undefined}
       <Row>
@@ -108,6 +114,7 @@ const App: FC = () => {
         <Button testID="do-slow" onPress={() => setIsSlow(before => !before)}>Slow</Button>
         <Button testID="do-alone" onPress={() => setIsAlone(before => !before)}>Alone</Button>
         <Button testID="do-twice" onPress={() => setIsTwice(before => !before)}>Twice</Button>
+        <Button testID="do-again-twice" onPress={() => setIsAgainTwice(before => !before)}>Again</Button>
         <Button testID="do-give-a-text" onPress={() => ask(() => mistaken("SetPassword", { revision: REVISION, password: plain, new_password: next }))}>Text</Button>
         <Button testID="do-call-another" onPress={() => ask(() => mistaken("Change", { revision: REVISION, display_name: current }))}>Another</Button>
       </Row>
@@ -115,11 +122,13 @@ const App: FC = () => {
       <Out id="slow" value={isSlow ? "yes" : "no"} />
       <Out id="alone" value={isAlone ? "yes" : "no"} />
       <Out id="twice" value={isTwice ? "yes" : "no"} />
+      <Out id="again-twice" value={isAgainTwice ? "yes" : "no"} />
       <Out id="plain" value={`${plain.length}`} />
       <Out id="fields" value={[current, next, again].map(said).join(", ")} />
       <Out id="asking" value={isAsking ? "yes" : "no"} />
       <Out id="ends" value={`${ends.length}`} />
       <Out id="end" value={ends.at(-1) ?? "none"} />
+      <Out id="took" value={`${took}`} />
     </Page>
   );
 };
