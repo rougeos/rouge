@@ -109,6 +109,14 @@
 // of the groups is the app's and no sort inside them moves it. A heading is a line of the list, a
 // row's height, and no row: the selection, the keys and type-select pass it, a press on it does
 // nothing, and it scrolls with its rows.
+//
+// A menu for the rows (T1670): inside a ContextMenu whose entries are made for the rows, a secondary
+// press on a row says which one, and the table which rows the menu is about (row-menu.ts). A press on
+// an unselected row leaves the selection and outlines that row alone, in the ring's look, while the
+// menu is open; no other ring is drawn meanwhile, and the selection keeps the ink it had. The press is
+// heard by the row's frame as well as by the row: a disabled row is passed over by the renderer, and
+// without it the press would be taken for one beside the rows. While a cell is edited a press on
+// another row ends the edit, as the other button's does, and opens nothing.
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown, chevronLeft, chevronRight, chevronUp } from "@rouge-kit/icons";
 import {
@@ -122,6 +130,7 @@ import { Draggable } from "./draggable.tsx";
 import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.ts";
+import { MENU_KEY, useRowMenu } from "./row-menu.ts";
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
 import { rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
@@ -286,6 +295,8 @@ interface Rec {
   /** Only in a table given `group`: a row, not a heading, which is what a screen reader counts. A
    *  heading's record has this and its key, and React draws it. */
   isRow?: boolean;
+  /** The one row that the open menu is about, which is not selected. Left out of every other. */
+  isOutlined: true | undefined;
   c0: string; c1: string; c2: string; c3: string; c4: string; c5: string; c6: string; c7: string;
 }
 
@@ -323,10 +334,16 @@ const HEADING_ROOM = 8;
 // with none, the press that ends the edit would leave nothing focused for a frame, and the selection
 // gray in it.
 const EDITING_KEYS = ["Escape"];
-// A secondary press that opens nothing, and that nothing around it hears.
-const noMenu = () => {};
 // The table's keys while a row can open.
 const TREE_KEYS = [...SELECTABLE_KEYS, "ArrowLeft", "ArrowRight"];
+// The table's keys inside a menu for its rows.
+const KEYS_WITH_MENU = [...SELECTABLE_KEYS, MENU_KEY];
+const TREE_KEYS_WITH_MENU = [...TREE_KEYS, MENU_KEY];
+// The menu's own, over something other than rows, whose controls keep theirs.
+const MENU_KEYS = [MENU_KEY];
+
+// A secondary press that opens nothing, and that nothing around it hears.
+const noMenu = () => {};
 
 function widthStyle(c: TableColumn<unknown>, extra = 0) {
   return c.width != null ? { w: c.width + extra, shrink: 0 } : { w: 0, grow: c.flex ?? 1, min_w: 0 };
@@ -828,6 +845,17 @@ const Cursor = tiwi.view`
   }}
 `;
 
+// The same ring, on the row that the open menu is about, however it was opened (focus.ts, ROW_MENU_RING).
+const Outline = tiwi.view`
+  absolute
+  inset-0
+  rounded-md
+  corner-continuous
+  ring-2
+  ring-focus-ring
+  ring-inset
+`;
+
 const Cell = tiwi.view`
   flex
   flex-row
@@ -1042,7 +1070,23 @@ export function Table<T>(props: TableProps<T>) {
   const editing = editIndex >= 0 && cols.some((c) => c.id === edit!.column) ? edit : undefined;
   const isEditing = useRef(false);
   isEditing.current = !!editing;
-  const isFocused = s.focused || !!editing || !!forced.forceState?.includes("focus") || isPreview;
+  const focusOnTable = useCallback(() => {
+    if (s.wrapRef.current) {
+      native.focus(s.wrapRef.current);
+    }
+  }, []);
+  const menu = useRowMenu({
+    order, disabled, selected: s.state.selected, cursor: s.state.cursor,
+    elementOf: (row) => `${testID}-${row}`,
+    isFocused: s.focused,
+    focus: focusOnTable,
+    keep: s.keep,
+    blankPlace: () => {
+      const r = s.bodyRef.current ? native.rect(s.bodyRef.current) : undefined;
+      return r ? [r[0] + EDGE, r[1] + ROW_INSET] : undefined;
+    },
+  });
+  const isFocused = (menu ? menu.isFocused : s.focused) || !!editing || !!forced.forceState?.includes("focus") || isPreview;
   const look = useSelectionLook(ownLook, "list");
   const family = selectionFamily(look, isFocused);
   const iconOf = cols[0]?.icon;
@@ -1067,6 +1111,10 @@ export function Table<T>(props: TableProps<T>) {
     }
   };
   const onKey = (e: KeyDownEvent) => {
+    if (menu && e.key === MENU_KEY) {
+      menu.openForSelection();
+      return;
+    }
     if (onKeyDown?.(e) === true) {
       return;
     }
@@ -1127,11 +1175,6 @@ export function Table<T>(props: TableProps<T>) {
     }
   };
   const hasEmptyContent = rows.length === 0 && emptyContent != null && emptyContent !== false;
-  const focusOnTable = useCallback(() => {
-    if (s.wrapRef.current) {
-      native.focus(s.wrapRef.current);
-    }
-  }, []);
 
   // The row to show: given to the list when it is built (`initialScroll`, before its first frame),
   // and sent with the commit that changes it afterwards (a layout effect's op travels in the same
@@ -1223,11 +1266,13 @@ export function Table<T>(props: TableProps<T>) {
       const isOn = s.state.selected.has(key);
       const sel: Sel = disabled.has(key) ? "off" : !isOn ? "rest" : (`${family}${{ one: "1", top: "t", mid: "m", bot: "b" }[runPosition(order, s.state.selected, i, grouping?.apart)]}` as Sel);
       const band = isAlternating && i % 2 === 1 ? "odd" : "even";
-      // The cursor's row draws the ring, unless its selection already shows the focus.
-      const isCursor = s.state.cursor === key && !(isOn && selectionShowsFocus(look));
+      // The cursor's row draws the ring, unless its selection already shows the focus. While a menu is
+      // open there is no ring but the one on the row it is about.
+      const isCursor = s.state.cursor === key && !(isOn && selectionShowsFocus(look)) && !menu?.isOpen;
+      const isOutlined = menu?.outlined === key || undefined;
       const cannotOpen = shut.has(key) || undefined;
       const depth = tree?.depths[i] ?? 0, isParent = !!tree?.parents.has(key), isExpanded = isParent ? open.has(key) : null;
-      const sig = `${grouping ? "g" : ""}${sel}${band}${isCursor ? "c" : ""}${cannotOpen ? "n" : ""}${tree ? `${canAnyOpen}${depth}${isExpanded}` : ""}`;
+      const sig = `${grouping ? "g" : ""}${sel}${band}${isCursor ? "c" : ""}${cannotOpen ? "n" : ""}${tree ? `${canAnyOpen}${depth}${isExpanded}` : ""}${isOutlined ? "o" : ""}`;
       const picture = pictures?.[i] ?? null;
       const old = cache.current.get(key);
       if (old && old.row === row && old.sig === sig && old.rec.p0 === picture) {
@@ -1239,7 +1284,7 @@ export function Table<T>(props: TableProps<T>) {
       const name = c[0] ?? "";
       const made: Rec = {
         key, isSelected: isOn, sel, isCursor, band, g0: iconOf ? iconOf(row as never) : null, gi: sel === "off" ? "row" : glyphInk(toneOf ? toneOf(row as never) : "secondary", ink),
-        p0: picture, cannotOpen,
+        p0: picture, cannotOpen, isOutlined,
         ...(grouping && { isRow: true }),
         ...(tree && {
           hasSlot: canAnyOpen, isParent, isExpanded, depth: DEPTHS[Math.min(depth, DEPTHS.length - 1)]!,
@@ -1264,7 +1309,7 @@ export function Table<T>(props: TableProps<T>) {
       headings.current.set(line.key, rec);
       return rec;
     });
-  }, [rows, order, grouping, s.state.selected, s.state.cursor, disabled, shut, family, look, isAlternating, cols, pictures, tree, open, chevronShut]);
+  }, [rows, order, grouping, s.state.selected, s.state.cursor, menu?.isOpen, menu?.outlined, disabled, shut, family, look, isAlternating, cols, pictures, tree, open, chevronShut]);
 
   // Resizable columns: the widths the template and the header cells were built with, and the
   // shared values (one per column, named for this table) that move them from there.
@@ -1359,8 +1404,16 @@ export function Table<T>(props: TableProps<T>) {
   // A row, written once for the template and for the one row React draws (`editing`).
   const drawRow = (v: RowValues, field?: { readonly column: string; readonly content: ReactNode }) => {
     const r = v.record;
+    const onContextMenu = !menu ? undefined : field ? noMenu : (at: { x: number; y: number }) => {
+      // The other button's press leaves the field, and the app says whether the edit ends.
+      if (isEditing.current) {
+        focusOnTable();
+        return;
+      }
+      menu.onPress(String(r.key), at);
+    };
     return (
-      <RowFrame role="none" style={{ h: rowHeight }}>
+      <RowFrame role="none" style={{ h: rowHeight }} onContextMenu={onContextMenu}>
         <Outer role="none">
           <Band role="none" $band={v.band}>
             <Line
@@ -1376,6 +1429,7 @@ export function Table<T>(props: TableProps<T>) {
               focusable={false}
               style={text}
               pressSelects
+              onContextMenu={onContextMenu}
               onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean; count?: number }) => {
                 // The press that left the field, where the app kept the edit.
                 if (isEditing.current) {
@@ -1397,6 +1451,7 @@ export function Table<T>(props: TableProps<T>) {
               } }] : undefined}
             >
               {field ? undefined : <Cursor role="none" $cur={r.isCursor} />}
+              {menu && !field ? when(r.isOutlined, <Outline role="none" />) : undefined}
               {cols.map((c, i) => {
                 const T = c.isNumeric ? CellNumber : c.cut === "middle" ? CellTextWithEnds : CellText;
                 const icon = <Glyph glyph={r.g0!} filled={isIconFilled} stroke={1.75} />;
@@ -1476,7 +1531,7 @@ export function Table<T>(props: TableProps<T>) {
       ref={s.wrapRef}
       // With a row selected in a look that shows the focus, no ring of the list's own, not even
       // the renderer's default (focus.ts, NO_FOCUS_RING); a cursor row off the selection keeps its.
-      $ring={s.state.selected.size > 0 && selectionShowsFocus(look) ? "quiet" : focusRing}
+      $ring={menu?.isOpen || (s.state.selected.size > 0 && selectionShowsFocus(look)) ? "quiet" : focusRing}
       $framed={isFramed}
       className={className}
       role="grid"
@@ -1488,14 +1543,14 @@ export function Table<T>(props: TableProps<T>) {
       forceState={forced.forceState}
       // While a cell is edited its field has the keys: a letter typed there selects no row. The same
       // for the controls of an empty table: it would take their Space.
-      keys={editing ? EDITING_KEYS : hasEmptyContent ? undefined : canAnyOpen ? TREE_KEYS : SELECTABLE_KEYS}
+      keys={editing ? EDITING_KEYS : hasEmptyContent ? (menu ? MENU_KEYS : undefined) : canAnyOpen ? (menu ? TREE_KEYS_WITH_MENU : TREE_KEYS) : menu ? KEYS_WITH_MENU : SELECTABLE_KEYS}
       onKeyDown={onKey}
       // Its own focus or that of what is in it: when the field of an edit gives the focus back, or a
       // press takes it to another row, the table never was without it, and the selection keeps its
       // color in every frame.
       onFocusWithin={s.setFocused}
     >
-      <Header role="row" testID={`${testID}-header`}>
+      <Header role="row" testID={`${testID}-header`} onContextMenu={menu ? noMenu : undefined}>
         {cols.map((c, i) => {
           const sorted = sort?.column === c.id ? sort.direction : undefined;
           const ind = indicator(c);

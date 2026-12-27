@@ -91,6 +91,9 @@ const StarHandler: FC<StarHandlerProps> = props => {
 };
 ```
 
+A menu about the rows of a table inside takes a function, called with their keys
+([lists.md](lists.md), "A menu for the rows"): `items={(rows) => [item(Remove, { input: rows })]}`.
+
 A control of one's own reads a command through one hook: `useCommand(c)` gives `title`,
 `shortcut` (in the notation, for `Shortcut` and tooltips), `isEnabled`, `isChecked` and
 `invoke(input?)`, all as seen from the control's scope. The complete, running version is the

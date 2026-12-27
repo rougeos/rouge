@@ -80,10 +80,10 @@ function TemplateListBody<T extends object>(props: TemplateListProps<T>) {
       return m.get(k);
     };
   }, [items, keyField]);
-  const onRowAction = useCallback((key: string, action: number, mods: { shift: boolean; cmd: boolean; alt: boolean; count: number }) => {
+  const onRowAction = useCallback((key: string, action: number, mods: { shift: boolean; cmd: boolean; alt: boolean; count: number }, at?: { x: number; y: number }) => {
     const rec = byKey(key);
     const h = cap.current?.handlers[action];
-    if (rec && h) withRecord(rec as Record<string, unknown>, () => h({ type: "press", key, ...mods }));
+    if (rec && h) withRecord(rec as Record<string, unknown>, () => h(at ?? { type: "press", key, ...mods }));
   }, [byKey]);
   // Where each of React's rows stands among the items.
   const reactKeys = reactRows?.map((r) => r.key).join("\n");

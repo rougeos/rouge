@@ -12,7 +12,9 @@ import type { Text } from "@rouge-kit/intl";
 
 export interface CommandContextMenuProps {
   readonly label: Text;
-  readonly items: readonly MenuItem[];
+  /** A function makes them for the rows of a table inside, by their keys, as ContextMenu's `entries`:
+   *  give them to the commands as their `input`, `item(Remove, { input: rows })`. */
+  readonly items: readonly MenuItem[] | ((rows: readonly string[]) => readonly MenuItem[]);
   /** The area grows to fill its column (ContextMenu's `shouldFill`). */
   readonly shouldFill?: boolean;
   readonly testID?: string;
@@ -27,14 +29,16 @@ export const CommandContextMenu: FC<CommandContextMenuProps> = props => {
   const { label, items, shouldFill, testID, children } = props;
   const { registry, scope } = useCommandPlace();
   useRegistryVersion(registry);
+  const itemsFor = (rows: readonly string[]) => (typeof items === "function" ? items(rows) : items);
+  const entriesFor = (rows: readonly string[]) => commandEntries(registry.resolveMenu(itemsFor(rows), scope));
 
   return (
     <ContextMenu
       label={label}
-      entries={commandEntries(registry.resolveMenu(items, scope))}
+      entries={typeof items === "function" ? entriesFor : entriesFor([])}
       shouldFill={shouldFill}
       testID={testID}
-      onAction={(value) => registry.invokeMenuItem(items, value, scope)}
+      onAction={(value, rows) => registry.invokeMenuItem(itemsFor(rows), value, scope)}
     >
       {children}
     </ContextMenu>

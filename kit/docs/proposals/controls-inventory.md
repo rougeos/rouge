@@ -117,7 +117,7 @@ they matter on a desktop with a pointer and a keyboard.
 | Menu (pull-down) | A button that opens a list of actions | HAVE `Menu`: icons, shortcuts, checked and destructive items, groups, separators, submenus | | Ellipsis on an item that asks for more |
 | Menu with a primary action | A press runs the action; the arrow opens the menu | MISSING | S: `JoinedButtons` with a `Menu` | |
 | Context menu | The menu on a secondary press | HAVE `ContextMenu` | | Every item also elsewhere (menu bar, toolbar) |
-| Context menu for a selection (`forSelectionType`) | One menu for the selected rows of a list or table | MISSING | S: the lists hand the selection to `ContextMenu` | |
+| Context menu for a selection (`forSelectionType`) | One menu for the selected rows of a list or table | HAVE for `Table`: `ContextMenu` with `entries` made for the rows (T1670) | S: the same in `List` and `Sidebar` | |
 | Menu bar menus (`CommandMenu`, `CommandGroup`) | The app's menus in the menu bar | PART `MenuBar`: draws the menus; no commands service (enabled state, standard Edit and Window items) | L: commands are a framework service | Every command in the menu bar |
 | Keyboard shortcuts (`.keyboardShortcut`) | A key combination on a control | PART: `Shortcut` shows them; Return and Escape bound (`isDefault`, `isCancel`); nothing else bound | M, with the commands service | Standard shortcuts keep their meanings |
 | Menu bar extra | An app's menu in the system's status area | MISSING | L: the shell's | |

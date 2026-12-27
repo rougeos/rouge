@@ -83,11 +83,11 @@ if (process.argv.includes("--write")) {
     for (const k of Object.keys(ROWS)) assert.deepEqual(got[k], want[k], k);
   });
 
-  test("a part has a press and a held press, each with its own number", () => {
-    const c = capture((r) => h("view", { onPress: () => "row" }, h("view", { testID: `cell-${r.id}`, onPress: () => "press", onLongPress: () => "held" })), toWire);
-    assert.deepEqual([c.root.on, c.root.children[0].on], [{ press: 0 }, { press: 1, longPress: 2 }]);
-    assert.deepEqual(c.handlers.map((f) => f()), ["row", "press", "held"]);
-    assert.throws(() => capture(() => h("view", { onHoverIn: () => {} }), toWire), /only onPress and onLongPress/);
+  test("a part has a press, a held press and a secondary press, each with its own number", () => {
+    const c = capture((r) => h("view", { onPress: () => "row" }, h("view", { testID: `cell-${r.id}`, onPress: () => "press", onLongPress: () => "held", onContextMenu: () => "menu" })), toWire);
+    assert.deepEqual([c.root.on, c.root.children[0].on], [{ press: 0 }, { press: 1, longPress: 2, context: 3 }]);
+    assert.deepEqual(c.handlers.map((f) => f()), ["row", "press", "held", "menu"]);
+    assert.throws(() => capture(() => h("view", { onHoverIn: () => {} }), toWire), /only onPress, onLongPress and onContextMenu/);
   });
 
   test("named actions keep their names in the props and their handlers' numbers beside the press's", () => {
