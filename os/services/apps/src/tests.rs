@@ -227,7 +227,7 @@ fn account(address: &str) -> Apps {
     std::fs::create_dir(&folders.others).unwrap();
     std::fs::write(folders.others.join(format!("{SOURCE}.flatpakrepo")), "[Flatpak Repo]\nTitle=The Shop\n").unwrap();
     let rules = rules(&dir);
-    Apps { state: fresh("state"), reserved: dir.join("reserved-ids"), account: dir, image: root().join("none"), folders, rules, helper: built("rouge-apps-names") }
+    Apps { state: fresh("state"), reserved: dir.join("reserved-ids"), settings: dir.join("settings"), cards: dir.join("cards"), account: dir, image: root().join("none"), folders, rules, helper: built("rouge-apps-names") }
 }
 
 /// Gives an account another source, by the same key.
@@ -752,7 +752,7 @@ const GONE: Word = Word::Removed { is_gone: true };
 #[track_caller]
 fn change(apps: &Apps, ask: &Ask) {
     let parts = pull(apps, ask).unwrap();
-    assert_eq!(halves::place(apps, &parts), Ok(PLACED));
+    assert_eq!(halves::place(apps, &fresh("home"), &parts), Ok(PLACED));
 }
 
 /// The ids of what is installed, runtimes too.
@@ -792,16 +792,16 @@ fn an_app_comes_in_two_halves_and_goes_whole() {
     // A second half told another build than the one that came.
     let mut other = parts.clone();
     other[0].commit = "0f".repeat(32);
-    assert_eq!(halves::place(&apps, &other), Err((Reason::Changed, None)));
+    assert_eq!(halves::place(&apps, &fresh("home"), &other), Err((Reason::Changed, None)));
     assert_eq!(installed(&apps), ids(&[]));
 
-    assert_eq!(halves::place(&apps, &parts), Ok(PLACED));
+    assert_eq!(halves::place(&apps, &fresh("home"), &parts), Ok(PLACED));
     let all = ids(&[EDITOR, PLATFORM, "org.example.Platform.Extra", "org.example.Platform.Locale"]);
     assert_eq!(installed(&apps), all);
     assert_eq!(apps.may(&install), Err(Reason::AlreadyInstalled));
     assert_eq!(pull(&apps, &install), Err((Reason::AlreadyInstalled, None)));
     // The same second half again, after a cut say: there already.
-    assert_eq!(halves::place(&apps, &parts), Ok(NOTHING_NEW));
+    assert_eq!(halves::place(&apps, &fresh("home"), &parts), Ok(NOTHING_NEW));
 
     let list = apps.list().unwrap();
     let app = &list.apps[0];
@@ -858,6 +858,25 @@ fn an_app_comes_in_two_halves_and_goes_whole() {
     assert!(read(&apps, EDITOR).is_disjoint(&first));
 }
 
+#[test]
+fn an_app_gets_its_settings_at_its_first_install_and_not_at_an_update() {
+    let source = copied();
+    let apps = account(&format!("{}/ok", serve(source.join("repo"))));
+    let home = fresh("home");
+    std::fs::write(&apps.settings, format!("{EDITOR} any editor.conf - a=b\n")).unwrap();
+    let file = home.join("apps").join(EDITOR).join("config/editor.conf");
+
+    let parts = pull(&apps, &asked(&apps, EDITOR)).unwrap();
+    assert_eq!(halves::place(&apps, &home, &parts), Ok(PLACED));
+    assert!(std::fs::read_to_string(&file).unwrap().ends_with("\na=b\n"));
+
+    std::fs::remove_file(&file).unwrap();
+    publish(&source.join("repo"), "app org.example.Editor org.example.Platform 2");
+    let parts = pull(&apps, &Ask::Update { id: EDITOR.into(), installations: None }).unwrap();
+    assert_eq!(halves::place(&apps, &home, &parts), Ok(PLACED));
+    assert!(!file.exists(), "an update writes nothing");
+}
+
 // The runtime is in the app's own source, and another one never answers (T1309).
 #[test]
 fn a_silent_source_does_not_hold_up_what_another_has() {
@@ -875,7 +894,7 @@ fn a_silent_source_does_not_hold_up_what_another_has() {
     let parts = parts.unwrap();
     assert_eq!((parts.len(), asks.len()), (4, 0), "{parts:?}");
     assert!(parts.iter().all(|p| p.source == SOURCE));
-    assert_eq!(halves::place(&apps, &parts), Ok(PLACED));
+    assert_eq!(halves::place(&apps, &fresh("home"), &parts), Ok(PLACED));
 
     // An update that needs another runtime than the one that is here.
     publish(&source.join("repo"), r#"cp -a "$BASE/org.example.Platform" org.example.Next; sed -i s/org.example.Platform/org.example.Next/ org.example.Next/metadata
@@ -941,7 +960,7 @@ fn a_job_says_which_other_source_it_asks() {
         };
         let parts = halves::pull(&apps, &install, &meanwhile).unwrap();
         assert!(parts.iter().any(|p| p.piece.contains("/org.example.Editor/")) && installed(&apps).contains(PLATFORM), "{from}: {parts:?}");
-        assert_eq!(halves::place(&apps, &parts), Ok(PLACED), "{from}");
+        assert_eq!(halves::place(&apps, &fresh("home"), &parts), Ok(PLACED), "{from}");
     }
 }
 
@@ -1043,7 +1062,7 @@ fn an_app_and_its_framework_have_to_fit() {
     // It fits the other, and both are part of what must not fail.
     let parts = pull(&apps, &asked(&apps, two)).unwrap();
     assert!(parts.iter().any(|p| p.piece.contains("/org.example.Fw/") && p.is_vital), "{parts:?}");
-    halves::place(&apps, &parts).unwrap();
+    halves::place(&apps, &fresh("home"), &parts).unwrap();
     // The one that is installed counts when the plan has none.
     assert_eq!(pull(&apps, &asked(&apps, one)), Err((Reason::NoFramework, Some(TooOld::Framework))));
 
@@ -1076,7 +1095,7 @@ fn what_a_cut_left_goes() {
     make();
     halves::clean(&apps, true).unwrap();
     assert_eq!(there(), [false, true]);
-    halves::place(&apps, &parts).unwrap();
+    halves::place(&apps, &fresh("home"), &parts).unwrap();
     halves::clean(&apps, false).unwrap();
     assert_eq!(there(), [false, false]);
     assert_eq!(apps.list().unwrap().apps[0].version, Ok("2".into()));
@@ -1088,9 +1107,9 @@ fn what_a_cut_left_goes() {
     let new = pull(&apps, &asked(&apps, "org.example.Two")).unwrap();
     let newer = pull(&apps, &update).unwrap();
     halves::clean(&apps, false).unwrap();
-    assert!(halves::place(&apps, &new).is_err());
+    assert!(halves::place(&apps, &fresh("home"), &new).is_err());
     assert_eq!((apps.list().unwrap().apps.len(), &apps.list().unwrap().apps[0].version), (1, &Ok("2".into())));
-    assert!(halves::place(&apps, &newer).is_err());
+    assert!(halves::place(&apps, &fresh("home"), &newer).is_err());
     assert_eq!(apps.list().unwrap().apps[0].version, Ok("2".into()));
     let kept = |commit: &str| apps.account.join("repo/objects").join(&commit[..2]).join(format!("{}.commit", &commit[2..])).exists();
     // Flatpak leaves the files where they are while somebody holds the lock,
@@ -1122,7 +1141,7 @@ flatpak build-export --runtime --files=files repo org.example.Next 1; app org.ex
         assert_eq!((there(), kept(&theirs[0].commit)), ([true, true], true), "{file}");
         drop(held);
     }
-    assert_eq!(halves::place(&apps, &theirs), Ok(PLACED));
+    assert_eq!(halves::place(&apps, &fresh("home"), &theirs), Ok(PLACED));
     halves::clean(&apps, false).unwrap();
     assert_eq!(there(), [false, false]);
 }
@@ -1150,13 +1169,13 @@ fn a_second_half_says_what_became_of_it() {
     for new in objects().difference(&before) {
         std::fs::remove_file(new).unwrap();
     }
-    assert!(halves::place(&apps, &parts).is_err());
+    assert!(halves::place(&apps, &fresh("home"), &parts).is_err());
 
     // An app that went between the halves is not installed by its update.
     publish(&source.join("repo"), "app org.example.Editor org.example.Platform 2");
     let parts = pull(&apps, &Ask::Update { id: EDITOR.into(), installations: None }).unwrap();
     sh(&apps.account, &format!("flatpak uninstall --user -y --noninteractive {EDITOR}"));
-    assert_eq!(halves::place(&apps, &parts), Err((Reason::Changed, None)));
+    assert_eq!(halves::place(&apps, &fresh("home"), &parts), Err((Reason::Changed, None)));
     assert!(!installed(&apps).contains(EDITOR));
 }
 

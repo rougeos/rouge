@@ -3,7 +3,7 @@
 use crate::flatpak::{self, Build, Error, Installation, Installed, KeyFile, Kind, Offered, Piece, Remote};
 use crate::failure::{is_offline, reason};
 use crate::names::{self, Listed, Names};
-use crate::{changed, reserved, rules};
+use crate::{changed, reserved, rules, settings};
 use crate::sources::{self, Folders, Source};
 use crate::open::{self, Running};
 use crate::wire::{AccessAnswer, App, Ask, Brought, Can, Catalogue, ListAnswer, LookAnswer, Open, Or, Other, Place, Reason, SourceState};
@@ -35,6 +35,10 @@ pub struct Apps {
     pub helper: PathBuf,
     /// The list of the ids kept for the system.
     pub reserved: PathBuf,
+    /// The list of the settings an app gets at its first install.
+    pub settings: PathBuf,
+    /// Where the graphics cards are told of.
+    pub cards: PathBuf,
     /// The service's own state folder; empty in the units that have none.
     pub state: PathBuf,
 }
@@ -48,6 +52,8 @@ impl Apps {
             rules,
             helper: "/usr/libexec/rouge-apps/rouge-apps-names".into(),
             reserved: reserved::LIST.into(),
+            settings: settings::LIST.into(),
+            cards: settings::CARDS.into(),
             state: PathBuf::new(),
         }
     }

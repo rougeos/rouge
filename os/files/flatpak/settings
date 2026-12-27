@@ -1,0 +1,8 @@
+# What an app gets written in its settings at its first install (D446), for
+# rouge-apps (os/services/apps/src/settings.rs). One line each:
+#   <app id> <card: any | nvidia> <file under config/> <unless that file is there, or -> <line>
+# Only a file that is not there is written. An app's update can drop a setting
+# without a word, so each line is looked at when its app moves.
+
+# Video is decoded on the graphics card where that is safe.
+io.mpv.Mpv any mpv/mpv.conf - hwdec=auto-safe

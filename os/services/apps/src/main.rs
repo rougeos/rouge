@@ -28,6 +28,7 @@ mod permissions;
 mod refresh;
 mod reserved;
 mod rules;
+mod settings;
 mod sources;
 #[cfg(test)]
 mod tests;
