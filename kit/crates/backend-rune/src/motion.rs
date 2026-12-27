@@ -122,5 +122,9 @@ pub fn presence_timing(mut e: El, plan: &Plan) -> El {
     if plan.enter.is_some() && plan.enter_delay > 0.0 {
         e = e.enter_delay(plan.enter_delay);
     }
+    // The same for what waits before it leaves (a chosen menu row's blink, T1592).
+    if plan.exit.is_some() && plan.exit_delay > 0.0 {
+        e = e.exit_delay(plan.exit_delay);
+    }
     e
 }

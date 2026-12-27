@@ -375,6 +375,13 @@ impl Resolver {
             };
             return s.map(|s| vec![Set("enter_delay", n(s))]).ok_or_else(bad);
         }
+        if let Some(v) = after("exit-delay-") {
+            let s = match arbitrary(v) {
+                Some(a) => eval_num(&a).filter(|x| (x.unit == "s" || x.n == 0.0) && x.n >= 0.0).map(|x| x.n),
+                None => v.parse::<u32>().ok().filter(|ms| ms.to_string() == v).map(|ms| f64::from(ms) / 1000.0),
+            };
+            return s.map(|s| vec![Set("exit_delay", n(s))]).ok_or_else(bad);
+        }
         // A pill's longer, smoother end (utilities.css): a theme value only (corner-smoothing-bar-pill).
         if let Some(v) = after("corner-smoothing-") {
             let s = self.theme.var(&format!("--corner-smoothing-{v}")).and_then(|x| x.trim().parse::<f64>().ok()).filter(|s| s.is_finite() && *s >= 0.0);

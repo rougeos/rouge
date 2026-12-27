@@ -142,7 +142,8 @@ test("an entrance's delay is a time, in milliseconds or in brackets (T744)", () 
   assert.equal(resolve("enter-delay-[40ms]").style.enter_delay, 0.04);
   assert.equal(resolve("enter-delay-[0.04s]").style.enter_delay, 0.04);
   assert.equal(resolve("enter-delay-40 enter-delay-0").style.enter_delay, 0, "the later one wins, and 0 is none");
-  for (const c of ["enter-delay", "enter-delay-1.5", "-enter-delay-40", "enter-delay-[-40ms]", "enter-delay-[40]", "enter-delay-[soon]", "exit-delay-40"]) {
+  assert.equal(resolve("exit-delay-100").style.exit_delay, 0.1);
+  for (const c of ["enter-delay", "enter-delay-1.5", "-enter-delay-40", "enter-delay-[-40ms]", "enter-delay-[40]", "enter-delay-[soon]", "exit-delay", "exit-delay-1.5"]) {
     assert.deepEqual(errorsOf(c), [c]);
   }
 });

@@ -29,6 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-27
 
+- **Act: a chosen menu row blinks, and its choice runs a frame later (T1592).** Menus, context
+  menus, the menu bar's menus and selects. `onAction` and `onValueChange` now run a frame after the
+  press or the key (50 ms at most), not in the same turn: a test that reads the result waits for
+  it. The menu leaves the tree with the choice, as before. New utilities: `exit-delay-*`,
+  `loop-blink`.
+
 - **New: the computer's networks, in `@rouge-kit/system` (T1897).** `useSystemValue(network.state)`
   says how things are (Wi-Fi on, the network joined, the internet, the cable); `useNearbyNetworks()`
   lists what is near by, and the computer looks only while a component that calls it is on screen;

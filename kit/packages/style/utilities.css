@@ -36,6 +36,9 @@
    is 40 milliseconds, as duration-* counts them. It takes its place at once, is not seen while it
    waits, then plays the whole entrance on its own motion. Nothing without an enter-* above. */
 @utility enter-delay-* { --ui-enter-delay: calc(--value(integer) * 1ms); --ui-enter-delay: --value([*]); }
+/* How long a removed element stays as it was before its exit starts, its loops running and no
+   input reaching it: exit-delay-100, counted as enter-delay-* is. Nothing without an exit-*. */
+@utility exit-delay-* { --ui-exit-delay: calc(--value(integer) * 1ms); --ui-exit-delay: --value([*]); }
 @utility exit-fade { --ui-exit: fade; }
 @utility exit-scale { --ui-exit: scale; }
 @utility exit-slide-up { --ui-exit: slide-up; }
@@ -98,6 +101,9 @@
    (T1609). */
 @utility loop-turn { --ui-loop: turn 0.96; }
 @utility loop-pulse { --ui-loop: pulse 2; }
+/* A chosen menu row's one blink (T1592): unseen for 50 ms, then seen. Once, from the frame that
+   adds it, and also where motion is reduced: nothing travels. */
+@utility loop-blink { --ui-loop: blink 0.1; }
 @utility loop-ping { --ui-loop: ping 1; }
 @utility loop-bounce { --ui-loop: bounce 1; }
 @utility loop-drift { --ui-loop: slide 4 1.2 0.25; }
