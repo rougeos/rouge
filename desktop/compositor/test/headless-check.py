@@ -207,7 +207,7 @@ def wait_for(pred, timeout=10.0, step=0.05):
     return None
 
 
-def settle(ctl, *clients):
+def caught_up(ctl, *clients):
     """Waits until the clients (probes) that read have taken all the compositor
     told them, the compositor has their answers, and a frame shows it (a
     picture is the last frame drawn). The compositor acts on a request as it
@@ -10862,7 +10862,7 @@ def modes(renderer, target, work):
     run = {"n": 0}
 
     def rest():
-        settle(run["ctl"], *probes, *shells)
+        caught_up(run["ctl"], *probes, *shells)
 
     def close_all():
         while probes:
@@ -15400,7 +15400,7 @@ def cursor_pictures(renderer, target, work):
 
         def shows(cursor, x, y, is_fresh=True):
             if is_fresh:
-                settle(ctl, pr)
+                caught_up(ctl, pr)
             rows = pic()
             px, py = at_px(x, scale), at_px(y, scale)
             bw = round(BOX.get(cursor, (24, 24))[0] * scale)
@@ -15411,7 +15411,7 @@ def cursor_pictures(renderer, target, work):
             return ok, got
 
         def at_pointer(x, y):
-            settle(ctl, pr)
+            caught_up(ctl, pr)
             return pixel(pic(), at_px(x, scale), at_px(y, scale))
 
         pr = Probe(target, cenv)
