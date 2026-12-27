@@ -1,40 +1,53 @@
-# A throwaway probe on a work branch: what a user service manager records about how a unit ended.
-# Never merged.
+# A throwaway probe on a work branch: the crashed-run check in real user units, once as the code is and
+# once with each fault put in, to see its lines fail. Never merged.
 name: t2075 probe
 on:
   push:
     branches: [kit/t2075-crash]
     paths: [.github/workflows/t2075-probe.yml]
-permissions: {}
+permissions:
+  contents: read
 jobs:
   probe:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: kit/t2075-crashed-run
+        persist-credentials: false
     - run: |
-        set -u
-        export XDG_RUNTIME_DIR=/run/user/$(id -u)
-        sudo loginctl enable-linger "$(id -un)"; sleep 3
-        systemctl --version | head -1
-        u=$HOME/.config/systemd/user; mkdir -p "$u" /tmp/p; printf '%s\n' '#!/bin/sh' \
-          'echo "$2 result=$SERVICE_RESULT code=${EXIT_CODE:-} status=${EXIT_STATUS:-} run=${INVOCATION_ID:-}" >>/tmp/p/$1' >/tmp/p/post; chmod +x /tmp/p/post
-        unit() { # name, main command, extra [Service] lines
-          { echo '[Service]'; echo "ExecStart=/bin/sh -c 'echo start run=\$\$INVOCATION_ID >>/tmp/p/$1; $2'"
-            printf 'ExecStopPost=/tmp/p/post %s end\n' "$1"; printf "${3:-}\n"; } >"$u/$1.service"
-          systemctl --user daemon-reload; systemctl --user start "$1"
+        cat > "$RUNNER_TEMP/faults.py" <<'PY'
+        import subprocess, sys
+        R = "kit/packages/react/"
+        DNS = "kit/packages/cli/node/did-not-start.mjs"
+        RESULT = '(result !== "core-dump" && result !== "signal") || !FAULTS.has(status) || !run'
+        FAULTS = {
+          "no-record": [(DNS, "  recordCrash(process.env, id);\n", "")],
+          "any-failure-is-a-crash": [(R+"node/runs.mjs", RESULT, 'result === "success" || !run')],
+          "any-end-is-a-crash": [(R+"node/runs.mjs", RESULT, "!run"), (DNS, "  if (endedWell(process.env)) return;\n", "")],
+          "closing-not-marked": [(R+"src/reconciler.ts", "    endRun();\n", "")],
+          "closed-window-kept": [(R+"src/reconciler.ts", "c.isOpen && !c.isTold && c.id", "c.id")],
+          "empty-list-kept": [(R+"node/runs.mjs", "all.length > 0 && ", "")],
+          "another-run-recorded": [(R+"node/runs.mjs", "if (was?.run === run) writeRecord(folder, \"crash.json\", run,", "if (was) writeRecord(folder, \"crash.json\", run,")],
+          "read-takes-it": [(R+"src/runs.ts", "return record?.run === is?.run ? undefined : record;", "if (is) rmSync(`${is.folder}/crash.json`, { force: true });\n  return record?.run === is?.run ? undefined : record;")],
+          "forget-does-nothing": [(R+"src/runs.ts", "rmSync(`${is.folder}/crash.json`, { force: true });\n}", "}")],
         }
-        say() { sleep "${2:-4}"; echo "== $1: $(tr '\n' '|' </tmp/p/$1) | unit Result=$(systemctl --user show -p Result --value $1) restarts=$(systemctl --user show -p NRestarts --value $1)"; }
-        unit segv 'sleep 1; kill -SEGV $$$$'; say segv
-        unit abrt 'sleep 1; kill -ABRT $$$$'; say abrt
-        unit segv-nocore 'sleep 1; kill -SEGV $$$$' 'LimitCORE=0'; say segv-nocore
-        unit kill9 'sleep 1; kill -KILL $$$$'; say kill9
-        unit term 'sleep 1; kill -TERM $$$$'; say term
-        unit exit1 'sleep 1; exit 1'; say exit1
-        unit exit101 'sleep 1; exit 101'; say exit101
-        unit stop 'exec sleep 60'; sleep 1; systemctl --user stop stop; say stop 1
-        unit crash-in-stop 'trap "kill -SEGV \$$\$$" TERM; sleep 60 & wait'; sleep 1; systemctl --user stop crash-in-stop; say crash-in-stop 1
-        unit stop-timeout 'trap "" TERM; sleep 60' 'TimeoutStopSec=2'; sleep 1; systemctl --user stop stop-timeout; say stop-timeout 1
-        unit unit-kill 'exec sleep 60'; sleep 1; systemctl --user kill -s KILL unit-kill; say unit-kill 2
-        unit oom 'sleep 1; exec python3 -c "a=bytearray(300*1024*1024)"' 'MemoryMax=30M\nMemorySwapMax=0'; say oom 6
-        unit oom-child 'sleep 1; python3 -c "a=bytearray(300*1024*1024)"; sleep 30' 'MemoryMax=30M\nMemorySwapMax=0'; say oom-child 6
-        unit restart 'if [ -e /tmp/p/once ]; then exec sleep 60; fi; touch /tmp/p/once; sleep 1; kill -SEGV $$$$' 'Restart=on-failure\nRestartSec=1'; say restart 5
+        bad = 0
+        for name, edits in [("none", [])] + list(FAULTS.items()):
+            for path, old, new in edits:
+                text = open(path).read()
+                assert text.count(old) == 1, (name, path, old)
+                open(path, "w").write(text.replace(old, new))
+            got = subprocess.run(["kit/tests/ci/crashed-run.sh"], capture_output=True, text=True, timeout=400)
+            lines = got.stdout.splitlines()
+            print(f"== {name}: status {got.returncode}; {lines[-1] if lines else got.stderr[-600:]}")
+            for line in lines:
+                if line.startswith("FAIL"): print("  " + line[:240])
+            bad += (got.returncode == 0) != (name == "none") or not lines or not lines[-1].startswith("crashed-run:")
+            subprocess.run(["git", "checkout", "-q", "--", "kit"], check=True)
+        print(f"probe: {len(FAULTS)} faults, {bad} not as expected")
+        sys.exit(1 if bad else 0)
+        PY
+        (cd kit && npm ci --no-audit --no-fund >/dev/null)
+        python3 -I "$RUNNER_TEMP/faults.py"
