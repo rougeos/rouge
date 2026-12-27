@@ -14,8 +14,8 @@ packages/components/test/behaviour.sh, part `motion-reduced`.
 - `motion-reduced.on.out`: going out of sight, it is gone from its place at once.
 - `motion-reduced.on.own-opacity`: one with an opacity of 50% fades to that and no further.
 - `motion-reduced.on.other-purposes`: an element on `motion-state` lands at once and stays whole.
-- `motion-reduced.on.every-frame`: a place changed at every frame for half a second fades once,
-  and the last frame is whole.
+- `motion-reduced.on.every-frame`: a place changed at every frame for half a second fades once:
+  it is whole while the place goes on changing, and in the last frame.
 - `motion-reduced.on.entering`: moved while it enters, it goes on entering: no second fade.
 - `motion-reduced.on.drag`: what a pointer drags follows it, whole.
 - `motion-reduced.lands-as-it-comes-on`: switched on while a movement is under way, the movement
@@ -156,8 +156,12 @@ def reduced_checks(a):
     seen = of(frames, "swept")
     fades = sum(1 for b, c in zip(seen, seen[1:]) if b[3] > 0.5 >= c[3])
     places = len({f[1] for f in seen})
-    check("motion-reduced.on.every-frame", places >= 10 and fades == 1 and seen[-1][3] == 1,
-          {"fades": fades, "places": places, "opacity": [f[3] for f in seen][:24], "last": seen[-1:]})
+    # The fade is over 180 ms after it starts, and the place goes on changing for 500: what is
+    # drawn from 250 ms on is whole, or it is being held at nothing.
+    began = next((f[0] for f in seen if f[3] <= 0.5), None)
+    held = [f for f in seen if began is not None and f[0] - began >= 250 and f[3] < 0.98]
+    check("motion-reduced.on.every-frame", places >= 10 and fades == 1 and not held and seen[-1][3] == 1,
+          {"fades": fades, "places": places, "held": held[:4], "opacity": [f[3] for f in seen][:24], "last": seen[-1:]})
 
     frames = record(a, lambda: a.action("enter"))
     seen = of(frames, "late")
