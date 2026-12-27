@@ -15,6 +15,8 @@ interface ReviewPairProps {
   readonly title: Text;
   readonly today: Text;
   readonly proposed?: Text;
+  /** The owner has said yes to what is proposed. */
+  readonly isAgreed?: boolean;
   /** What to look at in the other answer to a question. */
   readonly other?: Text;
   readonly children: ReactNode;
@@ -74,7 +76,7 @@ const Note = tiwi.text`
 //
 
 export const ReviewPair: FC<ReviewPairProps> = props => {
-  const { title, today, proposed, other, children } = props;
+  const { title, today, proposed, isAgreed, other, children } = props;
   const width = proposed === undefined || other === undefined ? "half" : "third";
   return (
     <Layout>
@@ -89,7 +91,7 @@ export const ReviewPair: FC<ReviewPairProps> = props => {
         {proposed === undefined ? undefined : (
           <SideContext.Provider value="proposed">
             <Drawing $width={width}>
-              <Line><Name><Tr>Proposed</Tr></Name><Note>{proposed}</Note></Line>
+              <Line><Name>{isAgreed ? <Tr>Agreed</Tr> : <Tr>Proposed</Tr>}</Name><Note>{proposed}</Note></Line>
               {children}
             </Drawing>
           </SideContext.Provider>

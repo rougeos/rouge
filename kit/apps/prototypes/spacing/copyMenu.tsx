@@ -1,5 +1,5 @@
 // A menu for the spacing review (T454): a still copy of the library's (menuList.tsx), with the
-// space between an icon and its label as the owner settled it (T337), or as the recipe has it.
+// spaces the owner settled in T337, 10 at a row's sides and 9 after its icon, or the ones in question.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { t } from "@rouge-kit/intl";
@@ -25,7 +25,6 @@ const LAST = ITEMS.length - 1;
 
 const ROW = 24;
 const INSET = 4;
-const SIDE = 10;
 const ICON = 14;
 
 //
@@ -38,11 +37,11 @@ const Surface = tiwi(Column)`
   py-1
   rounded-xl
   corner-continuous
-  bg-surface-1
-  dark:bg-surface-2
-  ring-[0.5px]
-  ring-line-1
-  dark:ring-line-2
+  bg-material
+  backdrop-material
+  border-hairline
+  border-line-1
+  dark:border-line-2
   shadow-menu
 `;
 
@@ -51,8 +50,6 @@ const Item = tiwi(Row)`
   items-center
   h-6
   mx-1
-  px-2.5
-  rounded-md
   corner-continuous
   text-xs
   text-primary
@@ -76,20 +73,20 @@ const Shortcut = tiwi.text`
 //
 
 export const CopyMenu: FC = () => {
-  const { menuIconGap } = useMeasures();
+  const { menuIconGap, menuSide, menuCorner } = useMeasures();
   return (
     <Surface role="none">
       {ITEMS.map((item, i) => (
-        <Item key={item.key} $highlighted={item.key === HIGHLIGHTED}>
+        <Item key={item.key} $highlighted={item.key === HIGHLIGHTED} style={{ pl: menuSide, pr: menuSide, radius: menuCorner }}>
           <Icon icon={item.icon} size={ICON} />
           <Label style={{ ml: menuIconGap }}>{item.label}</Label>
           {item.shortcut ? <Shortcut>{formatShortcut(item.shortcut)}</Shortcut> : undefined}
           {i === LAST ? (
             <>
               <SpaceMark value={INSET} left={-INSET} top={0} width={INSET} height={ROW} number="above" />
-              <SpaceMark value={SIDE} left={0} top={0} width={SIDE} height={ROW} number="below" />
-              <SpaceMark value={menuIconGap} change="menuIconGap" left={SIDE + ICON} top={0} width={menuIconGap} height={ROW} number="below" />
-              <SpaceMark value={SIDE} right={0} top={0} width={SIDE} height={ROW} number="below" />
+              <SpaceMark value={menuSide} change="menuSide" left={0} top={0} width={menuSide} height={ROW} number="below" />
+              <SpaceMark value={menuIconGap} change="menuIconGap" left={menuSide + ICON} top={0} width={menuIconGap} height={ROW} number="below" />
+              <SpaceMark value={menuSide} change="menuSide" right={0} top={0} width={menuSide} height={ROW} number="below" />
             </>
           ) : undefined}
         </Item>

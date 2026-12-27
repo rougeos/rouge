@@ -11,11 +11,13 @@ import { CopyBar } from "./copyBar.tsx";
 import { CopyCodeView } from "./copyCodeView.tsx";
 import { CopyDialog } from "./copyDialog.tsx";
 import { CopyField } from "./copyField.tsx";
+import { CopyFiles } from "./copyFiles.tsx";
 import { CopyList } from "./copyList.tsx";
 import { CopyMenu } from "./copyMenu.tsx";
 import { CopyPopover } from "./copyPopover.tsx";
 import { CopyQuickLook } from "./copyQuickLook.tsx";
 import { CopySegments } from "./copySegments.tsx";
+import { CopySelect } from "./copySelect.tsx";
 import { CopySidebar } from "./copySidebar.tsx";
 import { CopyTable } from "./copyTable.tsx";
 import { CopyTextArea } from "./copyTextArea.tsx";
@@ -54,12 +56,12 @@ const SORTS = [
 
 const Form = tiwi(Row)`
   items-start
-  gap-10
+  gap-6
 `;
 
 const Fields = tiwi(Column)`
   gap-3
-  w-[240px]
+  w-[200px]
 `;
 
 const Rows = tiwi(Column)`
@@ -70,6 +72,14 @@ const Rows = tiwi(Column)`
 const TableBox = tiwi(Column)`
   w-[560px]
   pb-3
+`;
+
+// Room for the lists that open over their selects: a row and the list's edge above each and below.
+const SelectRow = tiwi(Row)`
+  items-start
+  gap-12
+  px-2
+  py-9
 `;
 
 const SliderBox = tiwi(Column)`
@@ -84,8 +94,9 @@ const buttons = (isShown: boolean) => (
   <ReviewPage isInitiallyShown={isShown}>
     <ReviewPair
       title={t`Text field, text area`}
-      today={t`"Quarterly Report" starts 1 pt after "PDF" under it. The area starts 3 pt lower than the field.`}
-      proposed={t`One line down the left, one line across. The area is 6 pt shorter (62 to 56).`}
+      today={t`The area's text starts 7 pt from its top, a field's 4.`}
+      proposed={t`6 pt: three lines are as tall as two controls 12 apart.`}
+      other={t`4 pt, as a field; macOS's fields of several lines have it.`}
     >
       <Form>
         <Fields>
@@ -123,6 +134,7 @@ const choices = (isShown: boolean) => (
       title={t`Segmented control`}
       today={t`Its first label is 10 pt in, a button's is 8.`}
       proposed={t`8 pt in, as a button's. Each segment is 4 pt narrower: 12 pt over these three.`}
+      isAgreed
     >
       <Form>
         <CopySegments segments={VIEWS} size="regular" />
@@ -151,8 +163,9 @@ const lists = (isShown: boolean) => (
   <ReviewPage isInitiallyShown={isShown}>
     <ReviewPair
       title={t`Sidebar, list, table: one row for all three`}
-      today={t`Icons at 16, 19 and 21 pt from the edge; names at 38, 38 and 44.`}
+      today={t`Icons at 16, 19 and 18 pt from the edge; names at 38, 38 and 42.`}
       proposed={t`Icons at 16, names at 38, in all three. The list is 2 pt taller; its text does not move.`}
+      isAgreed
     >
       <Rows>
         <CopySidebar />
@@ -160,12 +173,34 @@ const lists = (isShown: boolean) => (
         <CopyTable rows={3} isNameOnly />
       </Rows>
     </ReviewPair>
+  </ReviewPage>
+);
+
+const menus = (isShown: boolean) => (
+  <ReviewPage isInitiallyShown={isShown}>
     <ReviewPair
-      title={t`A question: the menu`}
-      today={t`9 pt from the icon to its label, as you settled it (T337). It stays, unless you say so.`}
-      other={t`6 pt, as in every other row. The menu could be 3 pt narrower.`}
+      title={t`Menu`}
+      today={t`9 pt from an icon to its label, 10 at a row's sides.`}
+      proposed={t`8 pt from an icon to its label. Nothing else moves.`}
+      other={t`8 there, and 8 at the sides: a row is a control.`}
     >
       <CopyMenu />
+    </ReviewPair>
+  </ReviewPage>
+);
+
+const selects = (isShown: boolean) => (
+  <ReviewPage isInitiallyShown={isShown}>
+    <ReviewPair
+      title={t`A select, and its open list over it: small, regular, large`}
+      today={t`Orange: the select. Its row is 4 and 2 pt wider a side, and rounder. Large fits.`}
+      proposed={t`The row has its select's sides and corner, at every size: the same shape.`}
+    >
+      <SelectRow>
+        <CopySelect size="small" />
+        <CopySelect size="regular" />
+        <CopySelect size="large" />
+      </SelectRow>
     </ReviewPair>
   </ReviewPage>
 );
@@ -173,11 +208,11 @@ const lists = (isShown: boolean) => (
 const tables = (isShown: boolean) => (
   <ReviewPage isInitiallyShown={isShown}>
     <ReviewPair
-      title={t`Table`}
-      today={t`"Name" starts at 18, its icons at 21, its names at 44. Two columns' texts are 16 pt apart.`}
+      title={t`Files' list, with its folders and its pictures`}
+      today={t`Title and icons at 18, names at 42. Two columns' texts are 16 pt apart.`}
       proposed={t`Title and icons at 16, names at 38: 6 pt more for a name. Texts 12 pt apart.`}
     >
-      <TableBox><CopyTable rows={5} isNameOnly={false} /></TableBox>
+      <TableBox><CopyFiles /></TableBox>
     </ReviewPair>
   </ReviewPage>
 );
@@ -187,8 +222,8 @@ const panels = (isShown: boolean) => (
     <ReviewPair
       title={t`Dialog`}
       today={t`14 pt at its top, 16 at its sides and bottom.`}
-      proposed={t`16 on every side, fields 12 apart: 10 pt taller.`}
-      other={t`20 on every side, macOS's edge: 22 pt taller.`}
+      proposed={t`20 on every side for now, macOS's edge; fields 12 apart. 22 pt taller.`}
+      isAgreed
     >
       <CopyDialog />
     </ReviewPair>
@@ -196,6 +231,7 @@ const panels = (isShown: boolean) => (
       title={t`Popover`}
       today={t`4 pt from its button; a menu and a tooltip are 2.`}
       proposed={t`2 pt, as they are.`}
+      isAgreed
     >
       <CopyPopover />
     </ReviewPair>
@@ -203,6 +239,7 @@ const panels = (isShown: boolean) => (
       title={t`Quick Look's header`}
       today={t`10 pt around its buttons; a toolbar has 8.`}
       proposed={t`8 pt, as a toolbar: 4 pt shorter.`}
+      isAgreed
     >
       <CopyQuickLook />
     </ReviewPair>
@@ -210,6 +247,7 @@ const panels = (isShown: boolean) => (
       title={t`Code view`}
       today={t`Copy is 8 pt from the top and 6 from the end. The numbers are 20 pt from the code.`}
       proposed={t`8 and 8; the code 8 pt nearer its numbers. The note is a box of text: 4 pt taller.`}
+      isAgreed
     >
       <CopyCodeView />
     </ReviewPair>
@@ -247,18 +285,22 @@ const feedback = (isShown: boolean) => (
 // Entries.
 //
 
-export const Buttons = entry("Spacing review: buttons and fields", () => buttons(false), { ...PAGE, size: [1312, 300] });
+export const Buttons = entry("Spacing review: buttons and fields", () => buttons(false), { ...PAGE, size: [1428, 300] });
 export const Choices = entry("Spacing review: choices", () => choices(false), { ...PAGE, size: [1312, 290] });
-export const Lists = entry("Spacing review: menus and lists", () => lists(false), { ...PAGE, size: [1312, 720] });
-export const Tables = entry("Spacing review: tables", () => tables(false), { ...PAGE, size: [1312, 310] });
-export const Panels = entry("Spacing review: panels and dialogs", () => panels(false), { ...PAGE, size: [1428, 1030] });
+export const Lists = entry("Spacing review: lists", () => lists(false), { ...PAGE, size: [1312, 510] });
+export const Menus = entry("Spacing review: menu", () => menus(false), { ...PAGE, size: [1428, 290] });
+export const Selects = entry("Spacing review: a select and its list", () => selects(true), { ...PAGE, size: [1312, 270] });
+export const Tables = entry("Spacing review: Files' list", () => tables(false), { ...PAGE, size: [1312, 440] });
+export const Panels = entry("Spacing review: panels and dialogs", () => panels(false), { ...PAGE, size: [1312, 1040] });
 export const Toolbars = entry("Spacing review: toolbars", () => toolbars(false), { ...PAGE, size: [1312, 370] });
 export const Feedback = entry("Spacing review: feedback", () => feedback(false), { ...PAGE, size: [1312, 190] });
 
-export const ButtonsShown = entry("Spaces shown: buttons and fields", () => buttons(true), { ...LAB, size: [1312, 300] });
+export const ButtonsShown = entry("Spaces shown: buttons and fields", () => buttons(true), { ...LAB, size: [1428, 300] });
 export const ChoicesShown = entry("Spaces shown: choices", () => choices(true), { ...LAB, size: [1312, 290] });
-export const ListsShown = entry("Spaces shown: menus and lists", () => lists(true), { ...LAB, size: [1312, 720] });
-export const TablesShown = entry("Spaces shown: tables", () => tables(true), { ...LAB, size: [1312, 310] });
-export const PanelsShown = entry("Spaces shown: panels and dialogs", () => panels(true), { ...LAB, size: [1428, 1030] });
+export const ListsShown = entry("Spaces shown: lists", () => lists(true), { ...LAB, size: [1312, 510] });
+export const MenusShown = entry("Spaces shown: menu", () => menus(true), { ...LAB, size: [1428, 290] });
+export const SelectsHidden = entry("Spaces hidden: a select and its list", () => selects(false), { ...LAB, size: [1312, 270] });
+export const TablesShown = entry("Spaces shown: Files' list", () => tables(true), { ...LAB, size: [1312, 440] });
+export const PanelsShown = entry("Spaces shown: panels and dialogs", () => panels(true), { ...LAB, size: [1312, 1040] });
 export const ToolbarsShown = entry("Spaces shown: toolbars", () => toolbars(true), { ...LAB, size: [1312, 370] });
 export const FeedbackShown = entry("Spaces shown: feedback", () => feedback(true), { ...LAB, size: [1312, 190] });

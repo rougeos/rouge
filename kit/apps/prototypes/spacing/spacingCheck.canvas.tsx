@@ -5,7 +5,7 @@ import { entry } from "@rouge-kit/canvas";
 import { t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import {
-  CodeView, Column, IconButton, List, Row, SearchField, SegmentedControl, Sidebar, Table, TextArea, TextInput, Toolbar, ToolbarGroup, ToolbarSpace,
+  CodeView, Column, IconButton, List, Preview, Row, SearchField, SegmentedControl, Select, Sidebar, Table, TextArea, TextInput, Toolbar, ToolbarGroup, ToolbarSpace,
   ToolbarTitle, WindowContent, WindowFrame,
 } from "@rouge-kit/components";
 import {
@@ -13,18 +13,23 @@ import {
 } from "@rouge-kit/icons";
 import { CopyCodeView } from "./copyCodeView.tsx";
 import { CopyField } from "./copyField.tsx";
+import { CopyFiles } from "./copyFiles.tsx";
 import { CopyList } from "./copyList.tsx";
 import { CopySegments } from "./copySegments.tsx";
+import { CopySelect } from "./copySelect.tsx";
 import { CopySidebar } from "./copySidebar.tsx";
 import { CopyTable } from "./copyTable.tsx";
 import { CopyTextArea } from "./copyTextArea.tsx";
 import { CopyToolbar } from "./copyToolbar.tsx";
+import { FILES_ROWS, FILES_SELECTED, FILES_WIDTHS } from "./filesRows.ts";
 
 //
 // Constants.
 //
 
 const LAB = { group: "Lab/Spacing", hidden: true, background: "sunken" as const, padding: 24, size: [1240, 480] as [number, number] };
+
+const SORTS = [{ value: "name", label: t`Name` }, { value: "date", label: t`Date` }, { value: "size", label: t`Size` }];
 
 const FILES = [
   { id: "projects", icon: folder, name: "Projects", kind: "Folder", size: "--" },
@@ -83,6 +88,16 @@ const TableBox = tiwi(Column)`
   bg-surface-1
   ring-[0.5px]
   ring-line-1
+`;
+
+const FilesBox = tiwi(TableBox)`
+  h-[284px]
+`;
+
+// The first of a select's list is a row above it.
+const SelectBox = tiwi(Column)`
+  pt-10
+  ps-4
 `;
 
 const TableRoom = tiwi(Column)`
@@ -171,5 +186,47 @@ export const Copies = entry("Spacing check: the copies", () => (
       <CopyToolbar />
       <CopyCodeView />
     </Side>
+  </Page>
+), LAB);
+
+export const LibraryFiles = entry("Spacing check: the library's list", () => (
+  <Preview>
+    <Page>
+      <FilesBox>
+        <Table label={t`Files`} rows={FILES_ROWS} rowKey={file => file.name} defaultSelected={[FILES_SELECTED]} forceState={["focus"]} columns={[
+          {
+            id: "name", title: t`Name`, value: file => file.name, isIconFilled: true, icon: file => file.icon,
+            iconTone: file => file.isFolder ? "accent" : "secondary", picture: file => file.picture,
+          },
+          { id: "modified", title: t`Modified`, value: file => file.modified, width: FILES_WIDTHS.modified },
+          { id: "size", title: t`Size`, value: file => file.size, width: FILES_WIDTHS.size, isNumeric: true },
+          { id: "kind", title: t`Kind`, value: file => file.kind, width: FILES_WIDTHS.kind },
+        ]} />
+      </FilesBox>
+    </Page>
+  </Preview>
+), LAB);
+
+export const LibrarySelects = entry("Spacing check: the library's selects", () => (
+  <Preview>
+    <Page>
+      <SelectBox><Select label={t`Sort by`} options={SORTS} defaultValue="date" size="small" width={140} isInitiallyOpen testID="check-small" /></SelectBox>
+      <SelectBox><Select label={t`Sort by`} options={SORTS} defaultValue="date" size="regular" width={140} isInitiallyOpen testID="check-regular" /></SelectBox>
+      <SelectBox><Select label={t`Sort by`} options={SORTS} defaultValue="date" size="large" width={140} isInitiallyOpen testID="check-large" /></SelectBox>
+    </Page>
+  </Preview>
+), LAB);
+
+export const CopiesFiles = entry("Spacing check: the copies' list", () => (
+  <Page>
+    <TableRoom><CopyFiles /></TableRoom>
+  </Page>
+), LAB);
+
+export const CopiesSelects = entry("Spacing check: the copies' selects", () => (
+  <Page>
+    <SelectBox><CopySelect size="small" /></SelectBox>
+    <SelectBox><CopySelect size="regular" /></SelectBox>
+    <SelectBox><CopySelect size="large" /></SelectBox>
   </Page>
 ), LAB);

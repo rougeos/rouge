@@ -23,6 +23,9 @@ export interface Measures {
   readonly tableIconGap: number;
   readonly tableCell: number;
   readonly menuIconGap: number;
+  /** A menu's row, inside its highlight; and that highlight's corner. */
+  readonly menuSide: number;
+  readonly menuCorner: number;
   readonly dialogTop: number;
   readonly dialogEdge: number;
   readonly dialogFields: number;
@@ -41,7 +44,7 @@ export interface Measures {
 
 const PROPOSED: Measures = {
   fieldExtra: 0,
-  areaTop: 4,
+  areaTop: 6,
   segmentExtra: 0,
   listIcon: 6,
   listIconGap: 6,
@@ -50,11 +53,13 @@ const PROPOSED: Measures = {
   tableIcon: 6,
   tableIconGap: 6,
   tableCell: 6,
-  menuIconGap: 9,
-  dialogTop: 16,
-  dialogEdge: 16,
+  menuIconGap: 8,
+  menuSide: 10,
+  menuCorner: 10,
+  dialogTop: 20,
+  dialogEdge: 20,
   dialogFields: 12,
-  dialogActions: 16,
+  dialogActions: 20,
   popoverGap: 2,
   quickLookEdge: 8,
   quickLookGap: 8,
@@ -76,10 +81,12 @@ export const MEASURES: Record<Side, Measures> = {
     listIconGap: 3,
     listEnds: 3,
     sidebarCountEnd: 7,
-    tableIcon: 11,
-    tableIconGap: 7,
+    tableIcon: 8,
+    tableIconGap: 8,
     tableCell: 8,
     menuIconGap: 9,
+    menuSide: 10,
+    menuCorner: 10,
     dialogTop: 14,
     dialogEdge: 16,
     dialogFields: 8,
@@ -96,9 +103,9 @@ export const MEASURES: Record<Side, Measures> = {
     barStart: 12,
   },
   proposed: PROPOSED,
-  // The other answer to the two questions: a dialog's edge as a page's, and a menu's icon as far
-  // from its label as in every other row.
-  other: { ...PROPOSED, menuIconGap: 6, dialogTop: 20, dialogEdge: 20, dialogActions: 20 },
+  // The other answers: a text area's first line where a field's is, and a menu's row that is a
+  // regular control in its sides and its corner.
+  other: { ...PROPOSED, areaTop: 4, menuSide: 8, menuCorner: 9 },
 };
 
 export const SideContext = createContext<Side>("today");

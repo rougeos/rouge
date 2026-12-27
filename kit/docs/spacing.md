@@ -1,7 +1,8 @@
 # Spacing: which space goes where
 
-**Proposed** (T454), waiting for the owner's yes. The scale is decided; the values below and their
-names are not, and no component has changed yet.
+**In review** (T454). The scale is decided. The owner agreed on 2026-12-27 to a control's sides (a
+field, a segmented control), a row, a panel, and a dialog at 20 for now. A text area, a menu and a
+table's cells are still being looked at. No component has changed yet.
 
 The owner, 2026-12-24: "we need a set of guidelines on where to use what spacing, so that designing
 agents just need to apply the recipes."
@@ -19,6 +20,7 @@ All values are in points. The same table, drawn, is the canvas entry "Spacing: t
 | The place | Value | Write | Why |
 | --- | --- | --- | --- |
 | Inside a control, at its sides | 6, 8, 10 | the control's `size` | Small, regular, large. The control's height does its top and bottom. |
+| A text area, above and below its text | 6 | the component's own | Three lines are as tall as two controls 12 apart. 4, a field's, is the other answer in the review. |
 | An icon to its label | 6 | `gap-1.5` | Close enough to read as one thing. |
 | Controls that belong together | 4 | `gap-1` | Half the space to the others: Back and Forward. |
 | Controls side by side | 8 | `gap-2` | macOS's space between two controls. |
@@ -29,12 +31,13 @@ All values are in points. The same table, drawn, is the canvas entry "Spacing: t
 | A list's ends, above its first row and below its last | 4 | `py-1` | The first row does not touch the edge. |
 | A bar of controls | 8 | `p-2`, `gap-2` | The same on every side and between its items. |
 | A panel or a card | 12 | `p-3` | A popover, a card, a floating panel. The same on every side. |
-| A dialog | 16 | `p-4` | Less than a page: it has an edge and a shadow of its own around it. |
+| A dialog | 20 | `p-5` | As a page, for now: the owner decides after some use whether 16 is better. |
 | A page | 20 | `p-5` | A window's whole width, such as Settings: macOS's space from its edge. |
 | A box of text | 12 at its sides, 8 above and below | `px-3 py-2` | A line of text brings room of its own above and below. |
 | A popup to what opened it | 2 | the popup's own | A menu, a popover, a tooltip: near enough to show where it came from. |
 | A count, a tag, a key cap, at its sides | 4 | `px-1` | 16 pt tall, and 8 after the text before it. |
-| A menu | 4 around its rows, 10 inside them, 9 after an icon | the menu's own | Settled in its own round (T337). |
+| A menu | 4 around its rows, 10 inside them, 8 after an icon | the menu's own | 8 is being tried; it was 9 (T337). |
+| A select's open list | 4 around its rows; inside them the select's own 6, 8 or 10 | the select's own | The chosen row has the select's shape, corner included. |
 
 ## Where a place has two values
 
@@ -48,7 +51,8 @@ All values are in points. The same table, drawn, is the canvas entry "Spacing: t
 These were settled by the owner, and stay whatever the table says:
 
 - a table's ends are 8 (T521), and a sidebar's top is 0;
-- a menu's 9 after an icon (T337). The recipe would give 6; it is asked as a question in the review.
+- a menu's 10 at its rows' sides (T337), and 8 after an icon if the owner keeps it, where the recipe
+  would give 6.
 
 ## Parts still in their own round
 
