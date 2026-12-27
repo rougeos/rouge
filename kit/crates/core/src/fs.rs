@@ -205,6 +205,10 @@ fn spare_name(name: &[u8], number: u32) -> CString {
 /// some characters with `EINVAL`, which a rename that does not replace also answers for other
 /// reasons, and they drop dots at a name's end (FAT refuses a space there), so that the item would
 /// get another name than the one asked for. Read in `fs/fat/namei_vfat.c` and `fs/exfat`.
+///
+/// The names of old devices (`aux`, `con.txt`, `com1`, `nul`, ...) are not among them: both file
+/// systems took them on Linux 7.0 (the check of the sticks asks each time). Older kernels' FAT was
+/// not tried.
 fn is_refused(directory: libc::c_int, name: &CStr) -> bool {
     #[cfg(target_os = "linux")]
     {
