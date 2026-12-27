@@ -26583,6 +26583,9 @@ def materials(renderer, target, work):
                     f"a third picture is as the second: {picture() == now}; leaving {ask(ctl, {'cmd': 'leaving'})['leaving']}; "
                     f"windows {[(q['id'], q['x'], q['y'], q['width'], q['height'], q['active']) for q in ask(ctl, {'cmd': 'windows'})['windows']]}")
 
+        # A window that closed just before is seen leaving for a fifth of a second (leaving.rs), and
+        # would be in the first picture.
+        assert wait_for(lambda: not ask(ctl, {"cmd": "leaving"})["leaving"]["windows"], 3)
         boxes, windows = [], []
         for box in ((240, 160), (400, 220), (150, 300)):
             pr, wid = new(f"toplevel {box[0]} {box[1]} {LIGHT}")
