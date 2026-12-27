@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value};
 
+use crate::password_calls::Field;
 use crate::props::{Password, Props, WindowProps};
 use crate::protocol::{FieldEdit, Kind, Op};
 use crate::role::Role;
@@ -817,10 +818,23 @@ impl Tree {
         is_news
     }
 
-    /// The input that password field `id` repeats: the newest, should the app give two the same password.
-    pub fn repeated_by(&self, id: NodeId) -> Option<NodeId> {
-        let key = self.inputs.get(&id)?.password?.repeats?;
+    /// The input that asks for the password `key`: the newest, should the app give two the same.
+    pub fn password_field(&self, key: u64) -> Option<NodeId> {
         self.inputs.iter().filter(|(_, i)| i.password.is_some_and(|p| p.key == key)).map(|(id, _)| *id).max()
+    }
+
+    /// The input that password field `id` repeats.
+    pub fn repeated_by(&self, id: NodeId) -> Option<NodeId> {
+        self.password_field(self.inputs.get(&id)?.password?.repeats?)
+    }
+
+    /// Every field that has to hold the same as password field `id`, itself among them: those of the password
+    /// that it repeats, or of its own, and those of the passwords that repeat that one.
+    pub fn alike(&self, id: NodeId) -> Vec<Field> {
+        let Some(asked) = self.inputs.get(&id).and_then(|i| i.password) else { return vec![] };
+        let first = asked.repeats.unwrap_or(asked.key);
+        let is_alike = |p: &Password| p.key == first || p.repeats == Some(first);
+        self.inputs.iter().filter_map(|(&id, i)| i.password.filter(is_alike).map(|p| Field { id, key: p.key })).collect()
     }
 
     /// Whether this node takes the person's edits: an input, not one that is disabled.

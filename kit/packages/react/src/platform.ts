@@ -117,6 +117,24 @@ export interface HeldPixels {
   release(): void;
 }
 
+/** A password's field: its node, and the password's own key, which the native part compares. */
+export interface PasswordFieldName {
+  readonly id: number;
+  readonly key: number;
+}
+
+/** What came of a call that takes passwords (`@rouge-kit/react/password-call`): a connection, or why there
+ *  is none. */
+export interface PasswordCallAnswer {
+  /** Open, with the call sent: the caller's to read and to close. */
+  readonly connection?: number;
+  /** `noPassword`: a field is empty or gone. `notSame`: it does not hold the same as those that repeat it,
+   *  or it is a new password with none that does. */
+  readonly reason?: "noPassword" | "notSame" | "tooLong" | "noConnection";
+  /** Of `noConnection`: the system's own number, positive. */
+  readonly errno?: number;
+}
+
 export interface NativeHost {
   run(title: string, width: number, height: number, args: string[]): void;
   runOnThread(title: string, width: number, height: number, args: string[]): void;
@@ -309,6 +327,10 @@ export interface NativeHost {
     | { kind: "missing" | "unreadable" | "invalidName" | "noTrash" }
     | { kind: "failed"; errno: number }
   >;
+  /** Sends a call of the system's services that takes passwords, with what `fields` hold: of each password its
+   *  field, and after it all that have to hold the same. `others` is a JSON object (D248; absent from older
+   *  modules). */
+  callWithPasswords?(method: string, others: string, fields: Readonly<Record<string, readonly PasswordFieldName[]>>): Promise<PasswordCallAnswer>;
   /** Dev setting (T343): the English word list stands in for the dictionary where the platform's checker
    *  cannot be asked (macOS; absent from older modules). Set by the canvas only. */
   devAutocorrectStandIn?(on: boolean): void;

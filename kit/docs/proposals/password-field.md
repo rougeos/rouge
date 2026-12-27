@@ -1,13 +1,12 @@
 # A password field whose text the app never has
 
-**State: settled with the base and the apps, D248. The field and its handle are built (section 8, 1), the
-calls are not** (T1825, 2026-12-26).
+**State: settled with the base and the apps, D248. The field, its handle and the sending are built (section 8, 1
+and 2), with the calls to change one's own password and to remove one's own account** (T1825, 2026-12-26).
 
 - **An app places a field and names a call.** It learns whether something was typed, whether two fields hold the same,
   and what the service answered. Never the text, nor its length.
 - **The text stays in the framework's native part,** which writes it into the call, sends it, and wipes it.
-- **It guards against our own mistakes:** a password in a log, a draft or an error report. It is no wall against a
-  program that means harm (section 5).
+- **It guards against our own mistakes,** such as a password in a log, not against a program that means harm (section 5).
 
 ## 1. What an app writes
 
@@ -18,34 +17,36 @@ const again = usePassword({ repeats: next });
 const canChange = !isPending && !current.isEmpty && !next.isEmpty && again.isSame;
 const change = async () => {
   if (!canChange) return; // Return in a field comes here too.
-  setState(await accountsService.setPassword({ revision, password: current, newPassword: next }));
+  setIsPending(true);
+  setEnd(await accountsService.setPassword({ revision, password: current, newPassword: next }));
+  setIsPending(false);
 };
 
-<PasswordInput label={t`Current Password`} password={current} />
-<PasswordInput label={t`New Password`} password={next} />
-<PasswordInput label={t`Repeat New Password`} password={again} onSubmit={change} />
+<PasswordInput label={t`Current Password`} password={current} isDisabled={isPending} />
+<PasswordInput label={t`New Password`} password={next} isDisabled={isPending} />
+<PasswordInput label={t`Repeat New Password`} password={again} isDisabled={isPending} onSubmit={change} />
 <Button isDisabled={!canChange} onPress={change}><Tr>Change Password</Tr></Button>
-
-// Add a person: the administrator's own password, and the new account's first one, which has its repeating field too.
-await accountsService.add({ password: own, name, displayName, firstPassword: first, isAdministrator });
-// An administrator's yes to a change: one field.
-await accountsService.setAdministrator({ password: own, account, revision, isAdministrator: true });
 ```
+
+- **Call in the turn of the press, and keep the fields off while the call runs.** What goes out is what the fields
+  hold as the call is made. An app that first waits for something sends what they hold by then.
+- **Not built yet:** adding a person (one's own password and the first one), and an administrator's yes to a change.
 
 | The app learns | It never learns |
 | --- | --- |
 | `isEmpty`; `isSame`, of a field that repeats another | The text, its length, where the caret is |
 | That Return or Escape was pressed in the field | Any other key pressed there: a field that asks for them is not given them |
-| The call's end, as of any call: done, refused and why, not sent, not known | What was sent |
+| The call's end: `done`, `refused` and why, `notKnown` | What was sent |
 
-- **When the text goes:** the call is done; `clear()`; the field leaves the window; five minutes without a key in it.
-  Then the person sees an empty field and the button off, and no message. After a refusal the text stays.
-- **Fields that belong together are emptied together:** when one of them has run out (`onExpire`), on Cancel, for
-  another account, when the rights are lost. So a text kept after a refusal never says yes for another account.
+- **When the text goes:** the call is done (from the fields it took, not from a page opened since); `clear()`; the
+  field leaves; five minutes without a key in it. Then the button is off, with no message. After a refusal it stays.
+- **Fields that belong together are emptied together:** when one has run out (`onExpire`), on Cancel, for another
+  account (a text kept after a refusal never says yes for it), when the rights are lost.
 - **After a refusal the keyboard goes to the field it names** (`current.focus()`). Return obeys the button's checks.
 - **A handle holds nothing.** Logged, saved or sent elsewhere it is two booleans.
-- **One field for one handle, and for good.** A field keeps the first one it is given: another password, or an
-  ordinary field in its place, is another element, with a `key` of its own.
+- **One field for one handle, and for good.** Another password, or an ordinary field in its place, has its own `key`.
+  Of two fields with one handle the older is emptied, and no call goes out. One that repeats is itself not repeated.
+  A call in the very turn that takes a repetition off the page may end as `noPassword`. The next one goes.
 - **`TextInput` with `isSecure` stays,** for an app that needs the text itself: a mail server's password.
 
 ## 2. Where the text is, from the key to the service
@@ -60,7 +61,7 @@ await accountsService.setAdministrator({ password: own, account, revision, isAdm
 | Layout, drawing, the screen reader | None: a dot for each letter, and the field's name | Avoided, but the dots tell the length |
 | `inspect`, and a debug picture | None. The tree has the field's name, and `empty` or `filled`. The picture has the dots | Avoided. The picture tells the length, as the screen does |
 | **Our own part: the core's state, the event at each key, JavaScript** | **Today: the whole text again at every key** | **Avoided: the field tells "something" or "nothing"** (measured) |
-| The message | The text in base64, in one block locked in memory | Wiped once sent (measured), and when sending fails (not tried) |
+| The message | The text in base64, in one block on the stack of the thread that draws | Wiped, whether it went out or not (a test in `password_calls.rs`, on Linux) |
 | The socket | The message, until the service reads it | Freed by the kernel, not wiped. Only root reads it |
 | A paste | The clipboard's text, on its way in; no other form of it is read | Our copy is wiped (measured on Wayland; not on X11 or macOS). **The clipboard keeps its own** |
 
@@ -69,7 +70,6 @@ Counted: the word, or its first six letters or more, also in base64, in the app'
 
 - **Today's secure field:** 19 copies while open, 16 once closed, 6 after 20 seconds and 136 other letters, two whole.
 - **Kept in the native part:** 2 while open, 2 after the call was sent, **0 once closed**, 0 later. The call was exact.
-- **A field that asked for every key got all 12 letters:** the patch had no guard against it, and the build needs one.
 
 **What we cannot say:** that nothing is left. Single letters stay on stacks and in libraries. The renderer's field is
 ordinary memory: it is wiped, but not locked, so once swap on the disk is on (D165) it may be written there before that.
@@ -77,20 +77,25 @@ ordinary memory: it is wiped, but not locked, so once swap on the disk is on (D1
 ## 3. How the text gets into the call
 
 1. The app calls a method of `accountsService` with the handles and its other parameters.
-2. The native part looks the method up in **a fixed list: the socket, the method, and which parameters are passwords.**
-   Not on the list, a password missing, or given as a text: nothing is sent. **Whether there is a password to send
-   it asks its own field,** never `isEmpty`: a handle whose field has just left reads as before until React has let
-   the field go.
-3. It connects to the list's socket, writes the whole message into the block, sends it in one piece and wipes the block.
-4. The connection goes to JavaScript, where [`serviceCall.ts`](../../packages/system/src/serviceCall.ts) reads the
-   answer as it does today. So the four ends of a call (D237) stay as they are, and there is no second client.
+2. The native part looks the method up in **a fixed list
+   ([`password_calls.rs`](../../crates/core/src/password_calls.rs)): the socket, the method, which parameters are
+   passwords, and which are new.** No app adds to it. Not on it, a password missing or given as a text: it rejects.
+3. **It asks its own fields what there is to send,** never the handle. An empty field, or one that has left, is
+   `noPassword`, as is any field there beside those that the handles have. All that repeat it have to hold the same
+   then, and a new password needs one that does: else `notSame`, whether or not the app looked. On Linux a letter typed
+   after Return waits until the call is out ([threads.md](../threads.md)). On macOS it may be in it, or end it as `notSame`.
+4. On the thread that draws, in one go: it writes the message into the block, connects to the list's socket, sends
+   it in one piece and wipes the block. **It goes out once or not at all:** a service with a full queue is `busy`.
+5. In JavaScript [`serviceCall.ts`](../../packages/system/src/serviceCall.ts) reads the answer. Without an error it is
+   `done`, even with `null` parameters; with one whose name says that nothing was done, `refused`; else `notKnown`.
 
-**The list is in this repository's Rust, and nothing else adds to it:** no app, no `package.json`, no variable.
+- **A call takes as long as the service needs,** minutes for a removal, with no limit of ours. If the page or its window
+  goes meanwhile, the text is wiped with its field, the call goes on, and its end is still told.
+- **The app stops waiting (`signal`), or ends:** the connection closes. The accounts' file says what became of it.
 
 | | An app of ours | An app of another maker |
 | --- | --- | --- |
-| Another socket, or a service of its own | Refused. It matters: a wrong address is a mistake like any other | The same |
-| The text in another parameter, such as the display name | Refused | The same |
+| Another socket or service, or the text in another parameter, such as the display name | Refused | The same |
 | What it gets from the list | Its calls | **Nothing: the sockets are the system's, and a sandbox does not have them** |
 | Reading what is typed all the same | It would have to mean to | **It can.** It draws a field of its own, and nobody sees the difference. So somebody else's password is typed only into the desktop's own question |
 
@@ -98,61 +103,48 @@ ordinary memory: it is wiped, but not locked, so once swap on the disk is on (D1
 
 | | Kept in JavaScript by the framework | **Kept in the native part (recommended)** | A process of its own, as for the desktop's question for an administrator (T933) |
 | --- | --- | --- | --- |
-| The app's code never has it | Yes | Yes | Yes |
 | Left in memory afterwards | The text of every key, until that memory is used again | Nothing of six letters or more, in the trial | Nothing in the app |
 | A dump of the app while typing | Has it | Has it, unless dumps are off then (section 7) | Has nothing |
-| Cost | One file of TypeScript | More Rust, and a test that searches the memory | Another program's surface in a window: focus, screen reader, look. Not on macOS |
+| Cost | One file of TypeScript | More Rust, and a test that searches the memory | Another program's surface in a window. Not on macOS |
 
 ## 4. The new recovery key
 
 **Recommended: it goes through JavaScript, closed in an object.** `newRecoveryKey` answers with a `RecoveryKey` that
 prints and saves as nothing, and only `<RecoveryKeyText of={key}>` opens it.
 
-- **Why not as strictly as a password:** it comes once, not at every key, and it has to be drawn and read aloud. It
-  stands on the screen for minutes, then on paper. The object stops the same mistakes.
+- **Why not as strictly as a password:** it comes once, not at every key, and it has to be drawn and read aloud.
 - **What it costs:** the key stays in Settings' memory after its page has closed, until that memory is used again.
-  Keeping it native takes a second reader of answers, in Rust. That can come later, and no app would change.
-- **No Copy button,** as in the setup (T1817): the clipboard keeps what it is given.
-- **The connection stays open until `Confirm`,** which belongs to that one attempt. Leaving the page lets it go.
+- **No Copy button,** as in the setup (T1817). **The connection stays open until `Confirm`,** or until the page is left.
 
 ## 5. What the field does not protect from
 
 - **The person's other programs outside a sandbox.** They can do what the person can: show the same window, or start
   Settings in their own way. Our rule that nothing runs there but the system's programs (D413) is not enforced yet.
-- **Eyes, a camera, a keyboard that records,** and the clipboard when the password was pasted. A recording of the
-  screen shows how many letters there are.
+- **Eyes, a camera, a keyboard that records,** and the clipboard after a paste. A recording shows the length.
 - **A window that looks the same, root, and our own code in the framework.** The promise is about apps.
-- **Keys typed when the field does not have the keyboard,** for example after Return. They go to the window, as always.
-  So does a letter still held down while a click gives the keyboard to something else: it goes on repeating there.
-- **A paste asked for just before `clear()`,** which can arrive after it. The person sees its dots, and still has to
-  press the button.
+- **Keys typed when the field does not have the keyboard,** or still held down as a click takes it away.
+- **A paste asked for just before `clear()`,** which can arrive after it: its dots show, and nothing is sent.
 
 ## 6. macOS, and other Linux desktops
 
-- **The same:** the field, the handle, the wiping. Step 4 of section 3 was tried on macOS, in plain Node.
-- **There is no service of ours,** so a call ends as `notSent`, `noService`.
+- **The field, the handle and the wiping are the same.** There is no service of ours: `noService`, as for a full queue on macOS.
 - **macOS:** while the field has the keyboard, the system keeps the keys from other programs (read in the renderer).
-  Accents are not tried there, and in doubt: the system's text input is off in a secure field.
-- **Another Linux desktop:** swap may be on the disk, programs may read each other's memory, and on X11 every program
-  sees every key.
+  An accent by a key of its own works there. One by a dead key does not, as in the system's own password fields, and
+  leaves a letter too many. A program started in the moment a connection is made has it too: marking it takes a second step.
+- **Another Linux desktop:** swap may be on the disk, programs may read each other's memory; on X11 all see every key.
 
 ## 7. Settled with the base and the apps
 
-1. **The message** is plain UTF-8, never escaped: at most 3,928 bytes of our 4,096. The service reads 8,192.
+1. **The message** is plain UTF-8, never escaped: at most 4,096 bytes, on purpose fewer than the service's 8,192.
 2. **The field stops at 1,024 typed bytes.** The service says what is too long: today a new password has 1 to 256.
-3. **A crash while something is typed:** the framework sets the program's soft core limit to zero while a field holds a
-   text, and back after. On our image the kernel hands the dump over all the same, and systemd-coredump stores nothing
-   when the limit is below a page ([sealing](../../../os/docs/sealing.md), 5.5). Not tried in an app, and not certain
-   elsewhere.
-4. **`field` in a refusal** is the call's own parameter name, such as `new_password`.
-5. **A Wi-Fi network's password** is one more line of the list, later: a Varlink call too (T898).
-6. **Five minutes,** for each field. **No button shows the password** at first. **The setup keeps its way** (T1817).
+   Each field runs out after **five minutes,** and **no button shows the password** at first.
+3. **A crash while something is typed:** the soft core limit is zero while a field holds a text. On our image
+   systemd-coredump then gets the dump and stores nothing ([sealing](../../../os/docs/sealing.md), 5.5). Not tried in an
+   app, and not certain elsewhere.
+4. **A Wi-Fi network's password** is one more line of the list, later (T898). **The setup keeps its way** (T1817).
 
-## 8. The order, each piece landing alone
+## 8. The order, each piece landing alone (both outside readers for 1 and 2)
 
-1. The field, the handle, the wiping and the guard of the keys, with the memory search as a check. `inspect` says empty
-   or not. Both outside readers.
-2. The list and the sending, with a stand-in service that only a build for checks can name. Its test reads the
-   service's interface file, so that a new parameter with a password is not missed. Both outside readers.
-3. Settings' password page, then adding a person and the administrator's switch, as T1813's stages come.
-4. The recovery key's object, with T1813's fourth stage.
+1. The field, the handle, the wiping and the guard of the keys, with the memory search as a check.
+2. The list and the sending, held to the service's own interface file and its examples. Only the checks have a stand-in.
+3. As T1813's stages come: Settings' password page, adding a person, the administrator's switch, the recovery key.

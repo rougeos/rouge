@@ -960,6 +960,7 @@ function syncInput(node: HostNode, value: unknown) {
 function syncPassword(node: HostNode, password: Password | undefined) {
   if (!password || node.passwordField) return;
   node.passwordField = {
+    id: node.id,
     password,
     clear: () => { ops.push(["cp", node.id]); scheduleFlush(); },
     focus: () => native.focus(node),
