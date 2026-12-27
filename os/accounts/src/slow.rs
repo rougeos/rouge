@@ -25,6 +25,8 @@ const LIMITS: &[(&str, u64)] = &[
     ("signout-all", 10),
     ("update", 3),
     ("change", 3),
+    ("set-password", 8),
+    ("remove-own", 3),
     ("wipe", 3),
     ("room", 10),
     ("admin", 2),

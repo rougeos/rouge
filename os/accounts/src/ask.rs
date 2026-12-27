@@ -5,18 +5,20 @@
 //!
 //! The kernel says who calls (os/peer). A caller that is not a person's program
 //! outside a sandbox is refused before anything is read, and no call names the
-//! account that it is about where that is the caller's own.
+//! account that it is about where that is the caller's own. A call with a
+//! password leaves no copy of it here: rouge_peer::read_secret, then
+//! signin::Password, and the parser only points into the first.
 
-use crate::check;
+use crate::check::{self, Block};
 use crate::own;
 use crate::people::REVISION_MAX;
 use crate::record::{self, Record, Res};
-use crate::steps::{self, Ctx};
+use crate::signin::Password;
+use crate::steps::{self, Ctx, Did};
 use crate::store::Area;
 use crate::turns;
-use crate::util;
-use rouge_peer::{read_message, write_message, ReadError, Slots};
-use serde::de::IgnoredAny;
+use rouge_peer::{read_secret, write_message, ReadError, Slots};
+use serde::de::{Error, IgnoredAny};
 use serde::{Deserialize, Deserializer};
 use serde_json::{json, Value};
 use std::io;
@@ -38,9 +40,15 @@ const TOTAL: usize = 32;
 pub enum Said {
     /// Changed, or so already: the account's revision.
     Done(u64),
+    /// The caller's account is being removed.
+    Begun,
     Refused(&'static str),
     /// Refused for the value of this parameter.
     Value(&'static str),
+    /// `password` is not right: the seconds until the next try.
+    Wrong(u64),
+    /// `password` was not looked at: the seconds until it can be.
+    Early(u64),
     NotKnown,
     NotYet,
     BadRequest,
@@ -50,8 +58,11 @@ impl Said {
     fn message(&self) -> String {
         let (error, parameters) = match self {
             Said::Done(revision) => return json!({"parameters": {"revision": revision}}).to_string(),
+            Said::Begun => return json!({"parameters": {}}).to_string(),
             Said::Refused(reason) => ("Refused", json!({"reason": reason})),
             Said::Value(field) => ("Refused", json!({"reason": "value", "field": field})),
+            Said::Wrong(seconds) => ("Refused", json!({"reason": "wrong", "seconds": seconds})),
+            Said::Early(seconds) => ("Refused", json!({"reason": "early", "seconds": seconds})),
             Said::NotKnown => ("NotKnown", json!({})),
             Said::NotYet => ("NotYet", json!({})),
             Said::BadRequest => ("BadRequest", json!({})),
@@ -62,7 +73,7 @@ impl Said {
     /// The end of a change that was begun, for ops.log.
     pub fn logged(&self) -> Value {
         match self {
-            Said::Done(_) => json!({"ok": true}),
+            Said::Done(_) | Said::Begun => json!({"ok": true}),
             Said::Refused(reason) => json!({"ok": false, "error": reason}),
             _ => json!({"ok": false, "error": "not known whether it was done"}),
         }
@@ -80,10 +91,37 @@ struct Call<P> {
     more: bool,
 }
 
+/// The parameters of a call that is as written.
+fn parameters<'a, P: Deserialize<'a>>(message: &'a [u8]) -> Result<P, Said> {
+    match serde_json::from_slice(message) {
+        Ok(Call { parameters: Some(p), more: false, .. }) => Ok(p),
+        _ => Err(Said::BadRequest),
+    }
+}
+
+fn revision<'de, D: Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+    u64::deserialize(d).and_then(|n| if n <= REVISION_MAX { Ok(n) } else { Err(D::Error::custom("a revision is below 2^53")) })
+}
+
+/// A call to be done. Its passwords are in memory of their own: nothing of the
+/// message is needed any more.
+enum Asked {
+    Change(Change),
+    SetPassword(SetPassword),
+    RemoveOwn { revision: u64, password: Password },
+}
+
+pub struct SetPassword {
+    pub revision: u64,
+    pub password: Password,
+    pub new_password: Password,
+}
+
 /// What a person changes of their own account: only what is named.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Change {
+    #[serde(deserialize_with = "revision")]
     revision: u64,
     #[serde(default, deserialize_with = "given")]
     display_name: Option<String>,
@@ -147,26 +185,100 @@ impl Change {
     }
 }
 
-/// The reply to a call. `is_administrator`: the caller, by the record as it is
-/// now; `change`: does what it is asked.
-fn answer(message: &[u8], is_administrator: impl FnOnce() -> Res<bool>, change: impl FnOnce(&Change) -> Said) -> Said {
+/// The password that is written as `base64`, the call's parameter `field`.
+fn password(base64: &str, field: &'static str) -> Result<Password, Said> {
+    let mut block = Block::new().map_err(|e| {
+        eprintln!("accounts-ask: the password's memory: {e}");
+        Said::Refused("memory")
+    })?;
+    let length = decode(base64.as_bytes(), block.parts().0).ok_or(Said::BadRequest)?;
+    length.and_then(|n| Password::formed(block, n)).ok_or(Said::Value(field))
+}
+
+/// The bytes that `text`, base64 with its padding, stands for, written to `out`:
+/// how many, or none where they are more than it holds. None where it is not
+/// base64.
+fn decode(text: &[u8], out: &mut [u8]) -> Option<Option<usize>> {
+    let six = |c: u8| {
+        Some(u32::from(match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        }))
+    };
+    let padding = text.iter().rev().take(2).take_while(|c| **c == b'=').count();
+    if text.len() % 4 != 0 {
+        return None;
+    }
+    let length = text.len() / 4 * 3 - padding;
+    let mut bits = 0;
+    for (i, c) in text[..text.len() - padding].iter().enumerate() {
+        bits = bits << 6 | six(*c)?;
+        // A byte is whole with each letter but the first of four.
+        if i % 4 > 0 {
+            let over = 6 - 2 * (i % 4);
+            if let Some(b) = out.get_mut(i / 4 * 3 + i % 4 - 1) {
+                *b = (bits >> over) as u8;
+            }
+            bits &= (1 << over) - 1;
+        }
+    }
+    // What is left of the last letter stands for nothing.
+    (bits == 0).then_some(Some(length).filter(|n| *n <= out.len()))
+}
+
+/// The call that `message` is, or the reply to one that is not to be done.
+/// `is_administrator`: the caller, by the record as it is now.
+fn read(message: &[u8], is_administrator: impl FnOnce() -> Res<bool>) -> Result<Asked, Said> {
     // The name alone at first: the rest of a call that is not looked at is
     // copied nowhere.
-    let Ok(Call::<IgnoredAny> { method, .. }) = serde_json::from_slice(message) else { return Said::BadRequest };
+    let Ok(Call::<IgnoredAny> { method, .. }) = serde_json::from_slice(message) else { return Err(Said::BadRequest) };
     match method.strip_prefix(INTERFACE).and_then(|m| m.strip_prefix('.')) {
-        Some("Change") => match serde_json::from_slice(message) {
-            Ok(Call::<Change> { parameters: Some(asked), more: false, .. }) if asked.revision <= REVISION_MAX => {
-                asked.fault().map_or_else(|| change(&asked), Said::Value)
+        Some("Change") => {
+            let asked: Change = parameters(message)?;
+            asked.fault().map_or(Ok(Asked::Change(asked)), |field| Err(Said::Value(field)))
+        }
+        // The parser would copy a text with an escape, to read it.
+        Some("SetPassword" | "RemoveOwn") if message.contains(&b'\\') => Err(Said::BadRequest),
+        Some("SetPassword") => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Written<'a> {
+                #[serde(deserialize_with = "revision")]
+                revision: u64,
+                password: &'a str,
+                new_password: &'a str,
             }
-            _ => Said::BadRequest,
-        },
-        Some("SetPassword" | "RemoveOwn" | "NewRecoveryKey" | "Confirm") => Said::NotYet,
-        Some("Add" | "Remove" | "SetAdministrator") => match is_administrator() {
+            let w: Written = parameters(message)?;
+            let mut asked = SetPassword {
+                revision: w.revision,
+                password: password(w.password, "password")?,
+                new_password: password(w.new_password, "new_password")?,
+            };
+            own::fit_to_set(asked.new_password.bytes()).map_err(|_| Said::Value("new_password"))?;
+            Ok(Asked::SetPassword(asked))
+        }
+        Some("RemoveOwn") => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Written<'a> {
+                #[serde(deserialize_with = "revision")]
+                revision: u64,
+                password: &'a str,
+            }
+            let w: Written = parameters(message)?;
+            Ok(Asked::RemoveOwn { revision: w.revision, password: password(w.password, "password")? })
+        }
+        Some("NewRecoveryKey" | "Confirm") => Err(Said::NotYet),
+        Some("Add" | "Remove" | "SetAdministrator") => Err(match is_administrator() {
             Ok(true) => Said::NotYet,
             Ok(false) => Said::Refused("not_allowed"),
             Err(_) => Said::Refused("failed"),
-        },
-        _ => Said::BadRequest,
+        }),
+        _ => Err(Said::BadRequest),
     }
 }
 
@@ -197,25 +309,35 @@ pub fn is_administrator(area: &Area, uid: u32, name: &str) -> Res<bool> {
     }
 }
 
-// --- the change ---------------------------------------------------------------------
+// --- the changes --------------------------------------------------------------------
+
+/// The account is not as its person saw it: changed, or gone, the name perhaps
+/// another's by now.
+pub const CHANGED: &str = "Changed: the account is not as it was seen";
+const LAST: &str = "LastAdministrator: the computer needs one";
+
+/// The record of the account `name`, if it is still that of the user `uid` and
+/// as it was at `revision`.
+pub fn as_seen(area: &Area, uid: u32, name: &str, revision: u64) -> Res<Record> {
+    area.read_record(name)?.filter(|r| r.uid == uid && r.generation == revision).ok_or_else(|| CHANGED.into())
+}
+
+/// Whether the account may be removed by its person: as they saw it, and not the
+/// last administrator's (D131).
+pub fn may_be_removed(area: &Area, uid: u32, name: &str, revision: u64) -> Res<()> {
+    let own = as_seen(area, uid, name, revision)?;
+    let last = own.admin && !area.records()?.iter().any(|r| r.admin && r.user_name != name);
+    if last { Err(LAST.into()) } else { Ok(()) }
+}
 
 /// `want` made of the account `name` of the user `uid`, the caller holding its
 /// lock with nothing left under way. `begin` is called before the first thing
 /// is written, and not at all where nothing is.
 pub fn change(ctx: &Ctx, uid: u32, name: &str, want: &Change, begin: impl FnOnce()) -> Said {
-    let before = match ctx.area.read_record(name) {
-        Ok(Some(r)) if r.uid == uid && r.generation == want.revision => r,
-        // Changed, or gone since the caller was looked up, the name perhaps
-        // another's by now.
-        Ok(_) => return Said::Refused("changed"),
-        Err(e) => {
-            eprintln!("change {name:?}: {e}");
-            return Said::Refused("failed");
-        }
-    };
-    let failed = |why: &str| {
-        eprintln!("change {name:?}: {why}");
-        Said::Refused("failed")
+    let failed = |why: &str| not_begun("change", name, why);
+    let before = match as_seen(ctx.area, uid, name, want.revision) {
+        Ok(r) => r,
+        Err(e) => return failed(&e),
     };
     // Before anything is compared: what is there is not what the person has.
     if before.provisional {
@@ -233,55 +355,121 @@ pub fn change(ctx: &Ctx, uid: u32, name: &str, want: &Change, begin: impl FnOnce
     begin();
     match steps::update(ctx, name, |r| want.put(r)) {
         Ok(r) => Said::Done(r.generation),
-        Err(e) => {
-            eprintln!("change {name:?}: {e}");
-            // Finished or undone now, as after every request that fails, and
-            // then looked at.
-            match steps::recover(ctx, name) {
-                Ok(Some(done)) => eprintln!("recovered: {done}"),
-                Ok(None) => {}
-                Err(e) => eprintln!("{name}: recovery after a failed request: {e}"),
-            }
-            match (ctx.area.read_intent(name), ctx.area.read_record(name)) {
-                (Ok(None), Ok(Some(r))) if r == before => Said::Refused("failed"),
-                (Ok(None), Ok(Some(r))) if r == after => Said::Done(r.generation),
-                _ => Said::NotKnown,
-            }
-        }
+        Err(e) => after_error("change", ctx, name, &e, &before, |r| *r == after),
     }
 }
 
-/// What an error from before the change began is called here.
-pub fn not_begun(e: &str) -> Said {
-    if e == turns::BUSY {
-        Said::Refused("busy")
-    } else if e.starts_with(steps::NEEDS_REPAIR) {
-        Said::Refused("repair")
-    } else {
-        Said::Refused("failed")
+/// The new password set, as `change` makes a change. `proven` is called once
+/// `password` was found right, before anything is written.
+pub fn set_password(ctx: &Ctx, uid: u32, name: &str, want: &mut SetPassword, proven: impl FnOnce()) -> Said {
+    let op = "set-password";
+    let before = match as_seen(ctx.area, uid, name, want.revision) {
+        Ok(r) if r.generation == REVISION_MAX => return not_begun(op, name, "there is no revision after this one"),
+        Ok(r) => r,
+        Err(e) => return not_begun(op, name, &e),
+    };
+    let mut begun = false;
+    let r = steps::passwd_proven(ctx, name, want.password.bytes(), want.new_password.bytes(), || {
+        begun = true;
+        proven();
+    });
+    match r {
+        Ok(()) => Said::Done(before.generation + 1),
+        Err(e) if !begun => not_begun(op, name, &e),
+        Err(e) => after_error(op, ctx, name, &e, &before, |r| {
+            // All as it was, but for the slot of the password.
+            let (Ok(old), Ok(new)) = (before.password_slot(), r.password_slot()) else { return false };
+            let fp = r.keys.iter().find(|k| k.slot == new).map_or("", |k| &k.fp);
+            new != old && *r == before.with_password_slot(old, new, fp)
+        }),
     }
+}
+
+/// How a change that was begun ended with the error `e`. It is finished or
+/// undone now, as after every request that fails, and then looked at.
+fn after_error(op: &str, ctx: &Ctx, name: &str, e: &str, before: &Record, is_after: impl Fn(&Record) -> bool) -> Said {
+    eprintln!("{op} {name:?}: {e}");
+    let did = match steps::recover(ctx, name) {
+        Ok(done) => done.map(|r| {
+            eprintln!("recovered: {}", r.text);
+            r.did
+        }),
+        Err(e) => {
+            eprintln!("{name}: recovery after a failed request: {e}");
+            e.starts_with(steps::NEEDS_REPAIR).then_some(Did::NeedsRepair)
+        }
+    };
+    match did {
+        Some(Did::NeedsRepair) => return Said::Refused("repair"),
+        Some(Did::Dropped) => return Said::NotKnown,
+        _ => {}
+    }
+    match (ctx.area.read_intent(name), ctx.area.read_record(name)) {
+        (Ok(None), Ok(Some(r))) if r == *before => Said::Refused(if e == turns::NO_MEMORY { "memory" } else { "failed" }),
+        (Ok(None), Ok(Some(r))) if is_after(&r) => Said::Done(r.generation),
+        _ => Said::NotKnown,
+    }
+}
+
+/// What the error `e`, from before anything was written, is called here. The
+/// journal has a line for one that is a fault, and none for what a caller can
+/// make as often as they like.
+pub fn not_begun(op: &str, name: &str, e: &str) -> Said {
+    if e.starts_with(steps::BAD_PASSWORD) {
+        return Said::Wrong(0);
+    }
+    let reason = if e.starts_with("Busy") {
+        "busy"
+    } else if e == CHANGED || e.ends_with(steps::NO_ACCOUNT) {
+        "changed"
+    } else if e == LAST {
+        "last_administrator"
+    } else if e == turns::NO_MEMORY {
+        "memory"
+    } else if e.starts_with(steps::NEEDS_REPAIR) {
+        "repair"
+    } else {
+        "failed"
+    };
+    if ["memory", "repair", "failed"].contains(&reason) {
+        eprintln!("{op} {name:?}: {e}");
+    }
+    Said::Refused(reason)
 }
 
 // --- the connection -----------------------------------------------------------------
 
+/// Whether `said` was sent whole. It is short, and never waits for the caller.
+pub fn reply(s: &mut UnixStream, said: &Said) -> bool {
+    write_message(s, said.message().as_bytes(), TIME).is_ok()
+}
+
 /// One call of `account`, the caller's; None for one that may ask nothing,
-/// which is told so before a byte of it is read.
+/// which is told so before a byte of it is read. Any call can be one with a
+/// password: which it is, only its text says. `make` answers None where it has
+/// replied, or nobody is to be told.
 fn serve_one(s: &mut UnixStream, account: Option<&str>, is_administrator: impl FnOnce(&str) -> Res<bool>,
-             change: impl FnOnce(&UnixStream, &str, &Change) -> Said) {
+             make: impl FnOnce(&mut UnixStream, &str, Asked) -> Option<Said>) {
     let said = match account {
-        None => Said::Refused("not_allowed"),
-        Some(name) => match read_message(s, MESSAGE_MAX, TIME) {
-            Ok(mut message) => {
-                let said = answer(&message, || is_administrator(name), |asked| change(s, name, asked));
-                util::zero_bytes(&mut message);
-                said
-            }
-            Err(ReadError::TooLong) => Said::BadRequest,
-            // Gone, or not a whole call in all that time.
-            Err(_) => return,
-        },
+        None => Some(Said::Refused("not_allowed")),
+        Some(name) => {
+            // The message is wiped here, before anything is done.
+            let asked = match read_secret(s, MESSAGE_MAX, TIME) {
+                Ok(message) => read(&message, || is_administrator(name)),
+                Err(ReadError::TooLong) => Err(Said::BadRequest),
+                Err(ReadError::NoMemory(e)) => {
+                    eprintln!("accounts-ask: no locked memory for a call: {e}");
+                    Err(Said::Refused("memory"))
+                }
+                // Gone, or not a whole call in all that time.
+                Err(_) => return,
+            };
+            asked.map_or_else(Some, |asked| make(s, name, asked))
+        }
     };
-    let _ = write_message(s, said.message().as_bytes(), TIME);
+    if let Some(said) = said {
+        reply(s, &said);
+    }
 }
 
 /// Make the socket and answer on it, on threads of its own.
@@ -292,7 +480,12 @@ pub fn start() -> io::Result<()> {
         let e = rouge_peer::serve(&listener, &Slots::new(PER_PERSON, TOTAL), refusal, |mut s, caller| {
             let uid = caller.uid();
             let account = caller.is_user_unsandboxed().then(|| own::account(uid)).flatten();
-            serve_one(&mut s, account.as_deref(), |name| own::is_administrator(uid, name), |s, name, asked| own::change(s, uid, name, asked));
+            own::serving(&s);
+            serve_one(&mut s, account.as_deref(), |name| own::is_administrator(uid, name), |s, name, asked| match asked {
+                Asked::Change(want) => Some(own::change(s, uid, name, &want)),
+                Asked::SetPassword(want) => Some(own::set_password(s, uid, name, want)),
+                Asked::RemoveOwn { revision, password } => own::remove_own(s, uid, name, revision, password),
+            });
         });
         eprintln!("accounts-ask: {e}; again in 10 s");
         std::thread::sleep(Duration::from_secs(10));
@@ -303,7 +496,7 @@ pub fn start() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::steps::tests::{Bed, Imgs};
+    use crate::steps::tests::{At, Bed, Imgs};
     use crate::steps::NoHook;
     use crate::store::crash;
     use std::io::{Read, Write};
@@ -313,19 +506,28 @@ mod tests {
         include_str!("../examples.jsonl").lines().map(|l| serde_json::from_str(l).unwrap()).collect()
     }
 
-    /// The answer to a call of an ordinary person, and whether the change was
-    /// asked for.
+    /// The answer to a call of an ordinary person, and whether it is to be done:
+    /// `Done(8)` stands for what then becomes of it.
     fn said(message: &[u8]) -> (Said, bool) {
-        let mut asked = false;
-        let said = answer(message, || Ok(false), |_| {
-            asked = true;
-            Said::Done(8)
-        });
-        (said, asked)
+        read(message, || Ok(false)).map_or_else(|said| (said, false), |_| (Said::Done(8), true))
     }
 
     fn asked(parameters: Value) -> Change {
         serde_json::from_value(parameters).unwrap()
+    }
+
+    fn password_of(text: &str) -> Password {
+        let mut block = Block::new().unwrap();
+        block.parts().0[..text.len()].copy_from_slice(text.as_bytes());
+        Password::formed(block, text.len()).unwrap()
+    }
+
+    /// How a change of the password ends, and whether `old` was found right.
+    fn password_set(ctx: &Ctx, uid: u32, name: &str, revision: u64, old: &str, new: &str) -> (Said, bool) {
+        let mut proven = false;
+        let mut want = SetPassword { revision, password: password_of(old), new_password: password_of(new) };
+        let said = set_password(ctx, uid, name, &mut want, || proven = true);
+        (said, proven)
     }
 
     /// How a change ends, and whether it was begun.
@@ -341,16 +543,28 @@ mod tests {
         for e in examples() {
             let Some(call) = e.get("request") else { continue };
             let message = call.to_string();
-            let as_administrator = answer(message.as_bytes(), || Ok(true), |c| Said::Done(c.revision + 1));
-            if e.get("stage").is_none() {
-                assert_eq!(as_administrator, Said::Done(8), "{call}");
-                now += 1;
-            } else {
-                assert_eq!(as_administrator, Said::NotYet, "{call}");
+            let as_administrator = read(message.as_bytes(), || Ok(true));
+            if e["stage"].as_u64().unwrap_or(1) > 2 {
+                assert_eq!(as_administrator.err(), Some(Said::NotYet), "{call}");
                 later += 1;
+                continue;
             }
+            let revision = match as_administrator {
+                Ok(Asked::Change(want)) => want.revision,
+                Ok(Asked::SetPassword(mut want)) => {
+                    assert_eq!((want.password.bytes(), want.new_password.bytes()), (&b"an example, not a password"[..], &b"another example"[..]));
+                    want.revision
+                }
+                Ok(Asked::RemoveOwn { revision, mut password }) => {
+                    assert_eq!(password.bytes(), b"an example, not a password");
+                    revision
+                }
+                Err(said) => panic!("{said:?}: {call}"),
+            };
+            assert_eq!(revision, 7, "{call}");
+            now += 1;
         }
-        assert_eq!((now, later), (7, 8));
+        assert_eq!((now, later), (9, 6));
     }
 
     #[test]
@@ -362,9 +576,17 @@ mod tests {
             ("refused-value-display-name", Said::Value("display_name")),
             ("refused-value-language", Said::Value("language")),
             ("refused-value-keyboard", Said::Value("keyboard")),
-            ("refused-busy", not_begun(turns::BUSY)),
-            ("refused-repair", not_begun(&format!("{}: ann: the password slot is gone", steps::NEEDS_REPAIR))),
-            ("refused-failed", not_begun("an image that cannot be read")),
+            ("refused-value-new-password", Said::Value("new_password")),
+            ("set-password-done", Said::Done(8)),
+            ("remove-own-begun", Said::Begun),
+            ("refused-wrong", not_begun("test", "ann", &format!("{}: slot 0", steps::BAD_PASSWORD))),
+            ("refused-wrong-wait", Said::Wrong(60)),
+            ("refused-early", Said::Early(48)),
+            ("refused-memory", not_begun("test", "ann", turns::NO_MEMORY)),
+            ("refused-last-administrator", Said::Refused("last_administrator")),
+            ("refused-busy", not_begun("test", "ann", turns::BUSY)),
+            ("refused-repair", not_begun("test", "ann", &format!("{}: ann: the password slot is gone", steps::NEEDS_REPAIR))),
+            ("refused-failed", not_begun("test", "ann", "an image that cannot be read")),
             ("not-known", Said::NotKnown),
             ("not-yet", Said::NotYet),
             ("bad-request", Said::BadRequest),
@@ -380,7 +602,13 @@ mod tests {
             .filter_map(|l| l.strip_prefix("method ")?.split('(').next()).collect();
         assert_eq!(methods.len(), 8);
         for m in methods {
-            let call = |name: &str| json!({"method": name, "parameters": {"revision": 7}}).to_string();
+            // With what each needs that is built, and too much for a call that is not.
+            let parameters = match m {
+                "SetPassword" => json!({"revision": 7, "password": "eA==", "new_password": "eQ=="}),
+                "RemoveOwn" => json!({"revision": 7, "password": "eA=="}),
+                _ => json!({"revision": 7}),
+            };
+            let call = |name: &str| json!({"method": name, "parameters": parameters}).to_string();
             assert_ne!(said(call(&format!("{INTERFACE}.{m}")).as_bytes()).0, Said::BadRequest, "{m}");
             for other in [m.to_string(), format!("{INTERFACE}{m}"), format!("{INTERFACE}.{m}2"), format!("com.rougeos.Account.{m}")] {
                 assert_eq!(said(call(&other).as_bytes()).0, Said::BadRequest, "{other}");
@@ -413,12 +641,124 @@ mod tests {
     }
 
     #[test]
+    fn a_call_with_a_password_is_as_written_or_nothing() {
+        let of = |m: &str, parameters: &str| format!(r#"{{"method":"com.rougeos.Accounts.{m}","parameters":{parameters}}}"#);
+        assert_eq!(said(of("RemoveOwn", r#"{"revision":7,"password":"eA=="}"#).as_bytes()), (Said::Done(8), true));
+        for bad in [
+            r#"{"revision":7}"#, r#"{"password":"eA=="}"#, r#"{"revision":7,"password":null}"#, r#"{"revision":7,"password":["eA=="]}"#,
+            r#"{"revision":9007199254740992,"password":"eA=="}"#, r#"{"revision":7,"password":"eA==","password":"eA=="}"#,
+            r#"{"revision":7,"password":"eA==","account":"ben"}"#,
+            // Not base64 with its padding, or that of nothing.
+            r#"{"revision":7,"password":"x"}"#, r#"{"revision":7,"password":"eA"}"#, r#"{"revision":7,"password":"eA=" }"#,
+            r#"{"revision":7,"password":"eB=="}"#, r#"{"revision":7,"password":"eHl="}"#, r#"{"revision":7,"password":"===="}"#, r#"{"revision":7,"password":"A==="}"#,
+            r#"{"revision":7,"password":"eA==eA=="}"#, r#"{"revision":7,"password":"eH-_"}"#, r#"{"revision":7,"password":" eA="}"#,
+            r#"{"revision":7,"password":"eé="}"#,
+            // An escape, wherever it is and though it is right.
+            r#"{"revision":7,"password":"eA=\u003d"}"#, r#"{"revision":7,"p\u0061ssword":"eA=="}"#, r#"{"revision":7,"password":"eH\/v"}"#,
+        ] {
+            assert_eq!(said(of("RemoveOwn", bad).as_bytes()), (Said::BadRequest, false), "{bad}");
+        }
+        for (old, new, want) in [
+            ("eA==", "eQ==", None),
+            ("", "eQ==", Some("password")),
+            ("/w==", "eQ==", Some("password")),
+            ("eA==", "", Some("new_password")),
+            ("eA==", "/w==", Some("new_password")),
+        ] {
+            let call = of("SetPassword", &json!({"revision": 7, "password": old, "new_password": new}).to_string());
+            assert_eq!(said(call.as_bytes()), want.map_or((Said::Done(8), true), |f| (Said::Value(f), false)), "{call}");
+        }
+        // By their length and form: base64 of "aaa" is "YWFh".
+        let call = |old: usize, new: &str| said(of("SetPassword", &json!({"revision": 7, "password": "YWFh".repeat(old), "new_password": new}).to_string()).as_bytes()).0;
+        assert_eq!(call(341, &"YWFh".repeat(85)), Said::Done(8));
+        assert_eq!(call(342, "eQ=="), Said::Value("password"));
+        assert_eq!(call(1, &format!("{}YQ==", "YWFh".repeat(85))), Said::Done(8), "256 bytes");
+        assert_eq!(call(1, &"YWFh".repeat(86)), Said::Value("new_password"), "258 bytes");
+        let key = "Y2JkZWZnaGktamtsbnJ0dXYtY2JkZWZnaGktamtsbnJ0dXYtY2JkZWZnaGktamtsbnJ0dXYtY2JkZWZnaGktamtsbnJ0dXY=";
+        assert_eq!(call(1, key), Said::Value("new_password"), "a recovery key's form");
+    }
+
+    #[test]
+    fn base64_is_read_as_the_standard_writes_it() {
+        for (text, want) in [("", ""), ("Zg==", "f"), ("Zm8=", "fo"), ("Zm9v", "foo"), ("Zm9vYg==", "foob"), ("Zm9vYmE=", "fooba"), ("Zm9vYmFy", "foobar")] {
+            let mut out = [0u8; 6];
+            assert_eq!((decode(text.as_bytes(), &mut out), &out[..want.len()]), (Some(Some(want.len())), want.as_bytes()), "{text}");
+        }
+        let mut out = [0u8; 48];
+        assert_eq!(decode(b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", &mut out), Some(Some(48)));
+        let six = |i: usize| (u32::from_be_bytes([0, out[i / 4 * 3], out[i / 4 * 3 + 1], out[i / 4 * 3 + 2]]) >> (18 - 6 * (i % 4))) & 63;
+        assert_eq!((0..64).map(six).collect::<Vec<_>>(), (0..64).collect::<Vec<_>>());
+        assert_eq!(decode(b"Zm9vYg==", &mut [0; 3]), Some(None), "more than there is room for");
+    }
+
+    /// Whether 24 bytes or more of `unit`, repeated, are anywhere in this
+    /// process's memory. `unit` is given with every bit turned.
+    fn is_in_memory(unit: &[u8]) -> bool {
+        use std::os::unix::fs::FileExt;
+        let mem = std::fs::File::open("/proc/self/mem").unwrap();
+        // Which leaves nothing of what it finds.
+        let mut some = rouge_peer::SecretMemory::new(1 << 20).unwrap();
+        for line in std::fs::read_to_string("/proc/self/maps").unwrap().lines().filter(|l| l.contains(" rw")) {
+            let (from, to) = line.split(' ').next().unwrap().split_once('-').unwrap();
+            let (from, to) = (u64::from_str_radix(from, 16).unwrap(), u64::from_str_radix(to, 16).unwrap());
+            for at in (from..to).step_by(some.len()) {
+                let size = some.len().min((to - at) as usize);
+                // Another test's memory may be gone by now.
+                if mem.read_exact_at(&mut some[..size], at).is_err() {
+                    continue;
+                }
+                let starts = some[..size].iter().enumerate().filter(|(_, b)| **b == !unit[0]).map(|(i, _)| i);
+                if starts.filter(|i| i + 24 <= size).any(|i| (0..24).all(|n| some[i + n] == !unit[n % unit.len()])) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// From the socket until it is done with, a password is only in the memory
+    /// that is wiped: neither it nor its base64 is anywhere else, or later.
+    #[test]
+    fn no_copy_of_a_password_is_left() {
+        // The password is "x7Q", its base64 "eDdR", 60 times over; the new one
+        // "k2W" and "azJX". Never more than one of them in one piece here.
+        let turned = [*b"x7Q", *b"k2W"].map(|u| u.map(|b| !b));
+        let turned64 = [*b"eDdR", *b"azJX"].map(|u| u.map(|b| !b));
+        let left = || turned.iter().any(|u| is_in_memory(u)) || turned64.iter().any(|u| is_in_memory(u));
+        for (method, ends) in [("SetPassword", "}}\0"), ("RemoveOwn", "}}\0"), ("SetPassword", ",}}\0"), ("SetPassword", "")] {
+            let (mut near, mut far) = UnixStream::pair().unwrap();
+            let send = |s: &mut UnixStream, field: &str, unit: &[u8; 4]| {
+                s.write_all(field.as_bytes()).unwrap();
+                (0..60).for_each(|_| s.write_all(&unit.map(|b| !b)).unwrap());
+                s.write_all(b"\"").unwrap();
+            };
+            far.write_all(format!("{{\"method\":\"{INTERFACE}.{method}\",\"parameters\":{{\"revision\":7").as_bytes()).unwrap();
+            send(&mut far, ",\"password\":\"", &turned64[0]);
+            if method == "SetPassword" {
+                send(&mut far, ",\"new_password\":\"", &turned64[1]);
+            }
+            far.write_all(ends.as_bytes()).unwrap();
+            far.shutdown(std::net::Shutdown::Write).unwrap();
+            let mut made = false;
+            serve_one(&mut near, Some("ann"), |_| Ok(false), |_, _, asked| {
+                made = true;
+                // Of the message nothing is left already.
+                assert!(is_in_memory(&turned[0]) && !turned64.iter().any(|u| is_in_memory(u)), "{method}");
+                drop(asked);
+                Some(Said::Done(8))
+            });
+            assert_eq!(made, ends == "}}\0");
+            assert!(!left(), "{method}{ends:?}");
+        }
+    }
+
+    #[test]
     fn who_asks_for_more_than_their_own_is_refused_whatever_else_the_call_says() {
         for m in ["Add", "Remove", "SetAdministrator"] {
             for parameters in ["{}", "7", r#"{"account":"x","password":"x","signed_in":"perhaps"}"#] {
                 let call = format!(r#"{{"method":"com.rougeos.Accounts.{m}","parameters":{parameters}}}"#);
                 for (administrator, want) in [(Ok(false), Said::Refused("not_allowed")), (Ok(true), Said::NotYet), (Err("ann: no such account".into()), Said::Refused("failed"))] {
-                    assert_eq!(answer(call.as_bytes(), || administrator, |_| unreachable!()), want, "{call}");
+                    assert_eq!(read(call.as_bytes(), || administrator).err(), Some(want), "{call}");
                 }
             }
         }
@@ -505,6 +845,28 @@ mod tests {
         assert_eq!(changed(&ctx, first.uid, "ann", want), (Said::Refused("failed"), false));
     }
 
+    /// The change is cut short, and what is found then is not what it was made on:
+    /// a password's slot is gone, or the whole image is another.
+    #[test]
+    fn a_change_cut_over_a_damaged_or_another_image_is_not_said_to_have_done_nothing() {
+        for (step, lost, want) in [(1, "old", Said::Refused("repair")), (2, "old", Said::Refused("repair")), (4, "new", Said::NotKnown),
+                                   (1, "image", Said::NotKnown), (4, "image", Said::NotKnown)] {
+            let b = Bed::new(&format!("ask-damage-{step}-{lost}"));
+            b.account("ann", "old");
+            let images = Imgs(b.disk.clone());
+            let first = b.area.read_record("ann").unwrap().unwrap();
+            let free = (0..).find(|n| first.keys.iter().all(|k| k.slot != *n)).unwrap();
+            let damage = |at: u32| match lost {
+                _ if at != step => {}
+                "old" => b.disk.lose_slot("ann", first.password_slot().unwrap()),
+                "new" => b.disk.lose_slot("ann", free),
+                _ => b.disk.replace("ann"),
+            };
+            let hook = At { op: "passwd", step, check: Some(&damage) };
+            assert_eq!(password_set(&b.ctx(&images, &hook), first.uid, "ann", 1, "old", "new"), (want, true), "{step} {lost}");
+        }
+    }
+
     /// The change is cut short, and the record that is found then has the next
     /// revision, but is not the one that was to be written.
     #[test]
@@ -512,9 +874,12 @@ mod tests {
         struct Meanwhile<'a>(&'a Area);
         impl steps::Hook for Meanwhile<'_> {
             fn at(&self, op: &str, user: &str, step: u32) -> Res<()> {
-                assert_eq!((op, step), ("update", 1));
+                assert!(["update", "passwd"].contains(&op) && step == 1);
                 let r = self.0.read_record(user)?.unwrap();
-                self.0.write_record(&Record { generation: r.generation + 1, real_name: "Another".into(), ..r })?;
+                let slot = r.password_slot()?;
+                let another = Record { real_name: "Another".into(), ..r.with_password_slot(slot, slot + 5, &r.keys[0].fp) };
+                self.0.write_record(&another)?;
+                assert_eq!(self.0.read_record(user), Ok(Some(another)));
                 self.0.remove_intent(user)?;
                 Err("cut short".into())
             }
@@ -526,6 +891,95 @@ mod tests {
         let ctx = b.ctx(&images, &hook);
         let uid = b.area.read_record("ann").unwrap().unwrap().uid;
         assert_eq!(changed(&ctx, uid, "ann", json!({"revision": 1, "display_name": "Ann M"})), (Said::NotKnown, true));
+        b.account("ben", "pw");
+        assert_eq!(password_set(&ctx, uid, "ben", 1, "pw", "new"), (Said::NotKnown, true));
+    }
+
+    #[test]
+    fn a_new_password_is_set_by_who_knows_the_old_one_at_the_revision_they_saw() {
+        let b = Bed::new("ask-password");
+        let key = b.account("ann", "old");
+        let images = Imgs(b.disk.clone());
+        let ctx = b.ctx(&images, &NoHook);
+        let record = || b.area.read_record("ann").unwrap().unwrap();
+        let first = record();
+        let opens = |p: &str| b.disk.opens("ann", p.as_bytes());
+
+        // The key is not the password, whoever has it.
+        for wrong in ["wrong", &key] {
+            assert_eq!(password_set(&ctx, first.uid, "ann", 1, wrong, "new"), (Said::Wrong(0), false));
+        }
+        for (uid, name, revision) in [(first.uid + 1, "ann", 1), (first.uid, "ben", 1), (first.uid, "ann", 0), (first.uid, "ann", 2)] {
+            assert_eq!(password_set(&ctx, uid, name, revision, "old", "new"), (Said::Refused("changed"), false));
+        }
+        assert_eq!((record(), opens("old"), opens("new")), (first.clone(), true, false));
+
+        assert_eq!(password_set(&ctx, first.uid, "ann", 1, "old", "new"), (Said::Done(2), true));
+        assert_eq!((record().generation, opens("old"), opens("new"), opens(&key)), (2, false, true, true));
+        // Pressed again: the first press counted.
+        assert_eq!(password_set(&ctx, first.uid, "ann", 1, "old", "new"), (Said::Refused("changed"), false));
+        // Nothing but the slot is another than at first.
+        assert_eq!(record(), Record { generation: 2, keys: record().keys, ..first.clone() });
+        assert_eq!(password_set(&ctx, first.uid, "ann", 2, "new", "new"), (Said::Done(3), true));
+
+        b.disk.slot_fails.set(Some(record().password_slot().unwrap()));
+        assert_eq!(password_set(&ctx, first.uid, "ann", 3, "new", "x"), (Said::Refused("failed"), false));
+        b.disk.slot_fails.set(None);
+        // Memory for the check, and then none for the new one's slot.
+        let mut want = SetPassword { revision: 3, password: password_of("new"), new_password: password_of("x") };
+        let said = set_password(&ctx, first.uid, "ann", &mut want, || b.disk.no_turn.set(Some(turns::NO_MEMORY)));
+        assert_eq!((said, record().generation, opens("new"), opens("x")), (Said::Refused("memory"), 3, true, false));
+        b.disk.no_turn.set(None);
+        b.area.write_record(&Record { generation: REVISION_MAX, ..record() }).unwrap();
+        assert_eq!(password_set(&ctx, first.uid, "ann", REVISION_MAX, "new", "x"), (Said::Refused("failed"), false));
+    }
+
+    /// Cut by an error after each step of spec 26 section 6.1. The caller is told
+    /// what is so: the old password up to the third, the new one from the fourth.
+    #[test]
+    fn a_password_change_that_is_cut_is_the_old_one_or_the_new_one_and_says_which() {
+        for step in 1..=7 {
+            let b = Bed::new(&format!("ask-password-cut-{step}"));
+            b.account("ann", "old");
+            let images = Imgs(b.disk.clone());
+            let hook = At { op: "passwd", step, check: None };
+            let first = b.area.read_record("ann").unwrap().unwrap();
+            let said = password_set(&b.ctx(&images, &hook), first.uid, "ann", 1, "old", "new");
+            let after = b.area.read_record("ann").unwrap().unwrap();
+            assert_eq!(b.area.read_intent("ann").unwrap(), None);
+            let opens = ["old", "new"].map(|p| b.disk.opens("ann", p.as_bytes()));
+            if step < 4 {
+                assert_eq!((said, opens, after), ((Said::Refused("failed"), true), [true, false], first), "{step}");
+            } else {
+                assert_eq!((said, opens, after.generation), ((Said::Done(2), true), [false, true], 2), "{step}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_persons_account_may_be_removed_as_they_saw_it_and_the_last_administrators_never() {
+        let b = Bed::new("ask-remove");
+        b.account("ann", "pw");
+        let ann = b.area.read_record("ann").unwrap().unwrap();
+        let may = |uid, name: &str, revision| may_be_removed(&b.area, uid, name, revision).map_err(|e| not_begun("test", name, &e));
+        assert_eq!(may(ann.uid, "ann", 1), Err(Said::Refused("last_administrator")));
+        // Another account changes nothing in that, but for an administrator's.
+        let ben = Record { user_name: "ben".into(), uid: ann.uid + 1, admin: false, ..ann.clone() };
+        b.area.write_record(&ben).unwrap();
+        assert_eq!(may(ann.uid, "ann", 1), Err(Said::Refused("last_administrator")));
+        assert_eq!(may(ben.uid, "ben", 1), Ok(()));
+        for (uid, name, revision) in [(ann.uid, "ben", 1), (ben.uid, "ben", 2), (ben.uid, "cat", 1)] {
+            assert_eq!(may(uid, name, revision), Err(Said::Refused("changed")));
+        }
+        b.area.write_record(&Record { admin: true, ..ben.clone() }).unwrap();
+        assert_eq!(may(ann.uid, "ann", 1), Ok(()));
+        // Of no administrator at all, one is not the last.
+        for r in [&ben, &Record { admin: false, ..ann.clone() }] {
+            b.area.write_record(r).unwrap();
+        }
+        assert_eq!(may(ann.uid, "ann", 1), Ok(()));
+        std::fs::write(b.dir.join("accounts/users/ann.json"), "{").unwrap();
+        assert_eq!(may(ann.uid, "ann", 1), Err(Said::Refused("failed")));
     }
 
     #[test]
@@ -604,13 +1058,51 @@ mod tests {
         }
     }
 
+    /// The same for a new password, which more has to be written for. A fault that
+    /// lasts leaves the account to the next look, and what was said holds then.
+    #[test]
+    fn what_a_password_change_says_is_so_whatever_failed() {
+        for passing in [true, false] {
+            let (mut ends, mut n) = (Vec::new(), 0);
+            loop {
+                n += 1;
+                let b = Bed::new(&format!("ask-password-fault-{passing}-{n}"));
+                b.account("ann", "old");
+                let images = Imgs(b.disk.clone());
+                let ctx = b.ctx(&images, &NoHook);
+                let uid = b.area.read_record("ann").unwrap().unwrap().uid;
+                crash::ST.set(crash::State { armed: true, passing, kill_at: Some(n), ..Default::default() });
+                let (said, proven) = password_set(&ctx, uid, "ann", 1, "old", "new");
+                assert!(proven);
+                let reached = crash::ST.take().count >= n;
+                steps::recover(&ctx, "ann").unwrap();
+                let revision = b.area.read_record("ann").unwrap().unwrap().generation;
+                let now = (revision, steps::check(&ctx, "ann", b"old").is_ok(), steps::check(&ctx, "ann", b"new").is_ok());
+                assert!([(1, true, false), (2, false, true)].contains(&now), "{now:?} at point {n}");
+                match said {
+                    Said::Done(2) => assert_eq!(revision, 2, "point {n}"),
+                    Said::Refused("failed") => assert_eq!(revision, 1, "point {n}"),
+                    Said::NotKnown => {}
+                    ref other => panic!("{other:?} at point {n}"),
+                }
+                if !reached {
+                    assert_eq!(said, Said::Done(2));
+                    break;
+                }
+                ends.push(said);
+            }
+            assert!(ends.contains(&Said::Refused("failed")) && ends.contains(&Said::Done(2)) || !passing, "{ends:?}");
+            assert_eq!(ends.contains(&Said::NotKnown), !passing, "{ends:?}");
+        }
+    }
+
     /// What the service sends to a caller that has sent `bytes`.
     fn told(account: Option<&str>, bytes: &[u8]) -> Vec<u8> {
         let (mut near, mut far) = UnixStream::pair().unwrap();
         far.write_all(bytes).unwrap();
         serve_one(&mut near, account, |_| Ok(false), |_, name, asked| {
-            assert_eq!((name, asked.revision), ("ann", 7));
-            Said::Done(8)
+            assert!(name == "ann" && matches!(asked, Asked::Change(Change { revision: 7, .. })));
+            Some(Said::Done(8))
         });
         drop(near);
         let mut got = Vec::new();

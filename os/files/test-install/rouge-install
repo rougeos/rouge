@@ -84,6 +84,7 @@ each step and the result are also in the journal: journalctl -t rouge-install.
 import base64
 import binascii
 import contextlib
+import errno
 import fcntl
 import hashlib
 import importlib.machinery
@@ -115,6 +116,16 @@ MIN_BYTES = 24 << 30
 # measured 2026-12-25, without the installer's screens, which are not built).
 MIN_MEMORY = 900 << 20
 MEMINFO = "/proc/meminfo"
+CMDLINE = "/proc/cmdline"
+# The computer's PCI devices: a folder each, with its class and its numbers.
+PCI = "/sys/bus/pci/devices"
+# Nvidia's driver supports the cards numbered from here up, and no older one.
+# The build compares this with the list in the driver's own package
+# (os/elements/nvidia/userspace.bst).
+NVIDIA_FIRST = 0x1E00
+# bootc's command for the images in this system's own store. An installer's
+# stick can hold a second system there (task T1759, os/tools/make-stick).
+STORE = ("internals", "cfs", "--no-upgrade", "--repo", "/sysroot/composefs", "oci")
 LOW_MEMORY = "this computer has too little memory: installing needs 1 GiB or more"
 ESP_BYTES = 1 << 30
 ROOT_TYPES = {"x86_64": "4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709", "aarch64": "B921B045-1DF0-41C3-AF44-4C6F280D3FAE"}
@@ -516,14 +527,16 @@ def unfinished(t):
                                         for p, w in zip(parts, ours))
 
 
-def check_target(t, running, swap=0, sets=False, given=False):
+def check_target(t, running, swap=0, sets=False, given=False, sold=None):
     """Whether the disk described by facts t may be erased. running: the
     names of the disks the system runs from (empty means unknown); swap: the
     bytes of the swap partition asked for. sets: a member of a storage set is
     not refused here (verdict() says what erasing it means), but for one of a
     set the computer's firmware makes. given: only partitions given by their
     ids are written (check_given), so what the others hold is no reason; what
-    the disk itself is part of still is."""
+    the disk itself is part of still is. sold: the smallest disk the screens
+    ask for, in bytes, as such a disk is sold. Built-in flash is up to a few per
+    cent smaller than its name, so 5 % less is taken; never less than MIN_BYTES."""
     if not running:
         return False, Why("running_unknown", "the disk this system runs from cannot be told, so nothing is written")
     if t["is_partition"]:
@@ -539,11 +552,15 @@ def check_target(t, running, swap=0, sets=False, given=False):
         return False, Why("running", f"{t['name']} is the disk this system runs from")
     if t.get("diskseq") is None:
         return False, Why("unreadable", f"{t['name']} has no disk sequence number")
-    if t["size"] < MIN_BYTES + swap and not given:
-        needed = f"{MIN_BYTES >> 30} GiB" + (f" plus {swap >> 30} GiB of swap" if swap else "")
+    least, told = MIN_BYTES + swap, MIN_BYTES + swap
+    needed = f"{MIN_BYTES >> 30} GiB" + (f" plus {swap >> 30} GiB of swap" if swap else "")
+    if sold is not None:
+        least, told = max(MIN_BYTES, sold * 95 // 100), max(MIN_BYTES, sold)
+        needed = f"{-(-told // 10 ** 9)} GB"
+    if t["size"] < least and not given:
         return False, Why("too_small", (f"{t['name']} is too small ({t['size']} bytes): use a disk of at least "
                                         f"{needed}, so that the system can update itself"),
-                          needed_bytes=MIN_BYTES + swap, size_bytes=t["size"])
+                          needed_bytes=told, size_bytes=t["size"])
     if t.get("ro"):
         return False, Why("read_only", f"{t['name']} is write-protected: nothing can be written to it")
     if t["holders"]:
@@ -881,7 +898,7 @@ def what_it_holds(sigs, types, unknown):
     return [h for h in HOLDS if h in found]
 
 
-def verdict(t, running, swap=0):
+def verdict(t, running, swap=0, sold=None):
     """(verdict, holds, why) for the disk described by t. verdict: "erase",
     "erase_named", "erase_shared" (other disks can lose data) or
     "not_offered". holds: what is on it, for the two in the middle. why: a
@@ -889,7 +906,7 @@ def verdict(t, running, swap=0):
     is not offered."""
     cannot = ("not_offered", [], Why("unreadable", "This disk cannot be read."))
     try:
-        ok, why = check_target(t, running, swap, sets=True)
+        ok, why = check_target(t, running, swap, sets=True, sold=sold)
         if not ok:
             return "not_offered", [], why
         if unfinished(t):
@@ -1212,12 +1229,13 @@ def kill_group(p):
         pass
 
 
-def sh(name, *args, check=True, inp=None, binary=False, tmp=None, proxy=None, limit=None, state=None):
+def sh(name, *args, check=True, inp=None, binary=False, tmp=None, proxy=None, limit=None, state=None, into=None):
     """Run a program by its resolved path, in a session and process group of
     its own (a signal typed at the terminal does not reach it; the group is
-    killed when it fails or when this command is stopped)."""
+    killed when it fails or when this command is stopped). into: an open file
+    that takes what it prints, for what is too large for memory."""
     p = subprocess.Popen([TOOL[name], *args], stdin=subprocess.PIPE if inp is not None else subprocess.DEVNULL,
-                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=child_env(tmp, proxy, state),
+                         stdout=into or subprocess.PIPE, stderr=subprocess.PIPE, env=child_env(tmp, proxy, state),
                          start_new_session=True, text=not binary, errors=None if binary else "replace", cwd="/")
     limit = limit or LONG_SECONDS
     try:
@@ -1237,7 +1255,7 @@ def sh(name, *args, check=True, inp=None, binary=False, tmp=None, proxy=None, li
     if p.returncode:
         kill_group(p)
         if check:
-            e = err.decode("utf-8", "replace") if binary else (err or out)
+            e = err.decode("utf-8", "replace") if binary else (err or out or "")
             raise ToolFailed(f"{name} failed", detail=f"{name} {' '.join(args)} failed ({p.returncode}): {e.strip()[-800:]}")
     return Ran(p.returncode, out, err)
 
@@ -1817,11 +1835,142 @@ def show(t, image, follow, keys, swap=0):
     print()
 
 
+def nvidia_card():
+    """The PCI number of a graphics card that Nvidia's driver supports, or
+    None. A device that cannot be read is passed over, and said."""
+    card, unread = None, []
+    try:
+        devices = sorted(os.listdir(PCI))
+    except OSError:
+        devices, unread = [], [PCI]
+    for d in devices:
+        try:
+            kind, vendor, number = (int(read(f"{PCI}/{d}/{f}"), 16) for f in ("class", "vendor", "device"))
+        except (OSError, ValueError):
+            unread.append(d)
+            continue
+        if card is None and kind >> 16 == 0x03 and vendor == 0x10DE and number >= NVIDIA_FIRST:
+            card = f"{number:04X}"
+    if unread:
+        journal(f"not readable, looking for the graphics cards: {', '.join(unread)}")
+    return card
+
+
+def stored_words(name):
+    """What the kernel's command line, signed with the stick's boot image, says
+    of the image NAME of the stick's store."""
+    word = f"rouge.installer.{name}="
+    return [w.removeprefix(word) for w in read(CMDLINE).split() if w.startswith(word)]
+
+
+def stored_config(name, digest):
+    """(the config of the image NAME of this stick's store, None), or (None,
+    why not) where it is not the one with that sha256. It names every layer by
+    its own sha256."""
+    r = sh("bootc", *STORE, "inspect", "--config", name, check=False, binary=True, limit=PROXY_SECONDS)
+    # The command prints a newline after the config that is not the config's.
+    config = r.stdout.removesuffix(b"\n")
+    got = hashlib.sha256(config).hexdigest()
+    if r.returncode or got != digest:
+        return None, (f"the config of the system {name} in the store: status {r.returncode}, sha256 {got}, not {digest}; "
+                      f"{r.stderr.decode('utf-8', 'replace').strip()[-400:]}")
+    return config, None
+
+
+def check_stored(name, arch):
+    """The image NAME of this stick's store. The stick's signed command line
+    gives its composefs digest, as for this system's own, and its config's
+    sha256, for what the first says nothing of: the store must hold both now,
+    and the installed disk is compared in the end."""
+    said = stored_words(name)
+    both = re.fullmatch(r"([0-9a-f]{128}):([0-9a-f]{64})", said[0]) if len(said) == 1 else None
+    if not both:
+        raise Refuse(STICK_DAMAGED, detail=f"the command line gives {len(said)} values for the system {name}, not one of "
+                                           "a composefs digest and a config's sha256")
+    verity, digest = both.groups()
+    config, why = stored_config(name, digest)
+    if config is None:
+        raise Refuse(STICK_DAMAGED, detail=why)
+    c = json.loads(config)
+    ok, why = check_image_info({"Architecture": c.get("architecture"), "Labels": c.get("config", {}).get("Labels")}, None, arch)
+    if not ok:
+        raise Refuse(STICK_DAMAGED, detail=f"the system {name} in the store: {why}")
+    r = sh("bootc", *STORE, "compute-id", "--bootable", name, check=False, limit=PROXY_SECONDS)
+    if r.returncode or r.stdout.strip() != verity:
+        raise Refuse(STICK_DAMAGED, detail=f"the system {name} in the store: {(r.stderr or r.stdout).strip()[-400:]}; "
+                                           f"the command line's digest: {verity}")
+    return {"self": False, "stored": name, "digest": None, "verity": verity, "config": digest,
+            "shown": f"the system {name} of this stick, copied without the network\n             composefs digest {verity}"}
+
+
+def disk_refuses(fd):
+    """Why the disk under an open file takes no more, as an OSError, or None:
+    asked by writing a little more to the file and to the disk."""
+    more = bytes(1 << 20)
+    try:
+        os.lseek(fd, 0, os.SEEK_END)
+        if os.write(fd, more) < len(more):
+            return OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+        os.fsync(fd)
+    except OSError as e:
+        return e
+    return None
+
+
+def unpack_stored(name, digest, to):
+    """The image NAME of this stick's store, with that config, as an OCI
+    folder: each layer is the tar that it was, given back by the store. (bootc's
+    own export only knows images that are installed.) A layer is compared with
+    its digest here, because bootc takes a wrong one from a folder. What the
+    stick does not give back whole is said as the stick's fault, but not what
+    the new disk does not take."""
+    kind, blobs = "application/vnd.oci.image", f"{to}/blobs/sha256"
+    os.makedirs(blobs)
+
+    def blob(what, data):
+        digest = hashlib.sha256(data).hexdigest()
+        with open(f"{blobs}/{digest}", "wb") as f:
+            f.write(data)
+        return {"mediaType": f"{kind}.{what}.v1+json", "digest": f"sha256:{digest}", "size": len(data)}
+
+    config, why = stored_config(name, digest)
+    if config is None:
+        raise StickDamaged(why)
+    layers = []
+    for d in json.loads(config)["rootfs"]["diff_ids"]:
+        path = f"{blobs}/{d.removeprefix('sha256:')}"
+        with open(path, "w+b") as f:
+            try:
+                sh("bootc", *STORE, "layer", d, into=f)
+            except ToolHung:
+                raise
+            except ToolFailed as e:
+                own = disk_refuses(f.fileno())
+                if own is None:
+                    raise StickDamaged(e.detail)
+                if own.errno == errno.ENOSPC:
+                    raise RoomShort(f"{own}; {e.detail}")
+                raise ToolFailed("the disk does not take the system", detail=f"{own}; {e.detail}")
+            f.seek(0)
+            got = hashlib.file_digest(f, "sha256").hexdigest()
+        if d != f"sha256:{got}":
+            raise StickDamaged(f"the layer {d} of the system {name} came back as sha256:{got}")
+        layers.append({"mediaType": f"{kind}.layer.v1.tar", "digest": d, "size": os.path.getsize(path)})
+    manifest = blob("manifest", json.dumps({"schemaVersion": 2, "mediaType": f"{kind}.manifest.v1+json",
+                                            "config": blob("config", config), "layers": layers}).encode())
+    for path, value in (("index.json", {"schemaVersion": 2, "manifests": [manifest]}),
+                        ("oci-layout", {"imageLayoutVersion": "1.0.0"})):
+        with open(f"{to}/{path}", "w") as f:
+            json.dump(value, f)
+
+
 def check_image(o, arch):
     """The image, resolved once to what will be installed, before anything is
     written: for the registry, one digest (the manifest for this machine),
     checked to be a bootc image for this architecture; for this system's own,
     its composefs digest, which the installed disk must have."""
+    if o.get("stored"):
+        return check_stored(o["stored"], arch)
     if o["self"]:
         r = sh("bootc", "status", "--json", check=False, limit=2 * READ_SECONDS)
         if r.returncode:
@@ -1866,6 +2015,7 @@ def check_image(o, arch):
             "shown": f"{ref}\n             digest {digest}\n             ({checked})"}
 
 
+STICK_DAMAGED = "the system on this stick cannot be read; make the stick again"
 NO_CHIP = ("this computer has no security chip (TPM 2.0), or it is switched off: switch it on in the firmware's "
            "settings, then start again")
 BAD_CHIP = ("the security chip does not work for this system, perhaps because another system set it up: clear it in "
@@ -2052,6 +2202,13 @@ class RoomShort(Told):
                 "use a larger disk, or another one")
 
 
+class StickDamaged(Told):
+    """What the stick holds turned out damaged once the disk was erased. The
+    service says the same before that (its Plan)."""
+    code = "source"
+    sentence = f"{STICK_DAMAGED}. The disk is empty now"
+
+
 class NotKnown(Told):
     """Whether the last write into given partitions is on the disk cannot be
     read back."""
@@ -2060,7 +2217,7 @@ class NotKnown(Told):
 
 
 # The screens' words; NotKnown is this command's alone, as given partitions are.
-TOLD = {c.code: c.sentence for c in (DiscardStuck, RoomShort)}
+TOLD = {c.code: c.sentence for c in (DiscardStuck, RoomShort, StickDamaged)}
 
 
 class Install:
@@ -2223,21 +2380,29 @@ class Install:
         self.doing = "copy the system to the disk"
         REPORT.step("copying")
         local = "localhost/rouge-install:latest"
+        source = f"containers-storage:{local}"
         t0 = time.time()
         # The copy needs the target's space, so it comes after the erase:
         # everything about the image that can be checked before was.
         if self.image["self"]:
             say("copying this system's own image")
             sh("bootc", "image", "copy-to-storage", "--target", local, tmp=tmp)
+        elif self.image.get("stored"):
+            say(f"copying the system {self.image['stored']} of this stick")
+            # Under /var/tmp, which is this folder too (above): a path with no
+            # sign in it that means something in an image's name.
+            unpack_stored(self.image["stored"], self.image["config"], f"{tmp}/stored")
+            source = "oci:/var/tmp/stored"
         else:
             say(f"pulling {self.image['pinned']}")
             sh("skopeo", "copy", "--quiet", "--retry-times", "3", "--", f"docker://{self.image['pinned']}",
-               f"containers-storage:{local}", tmp=tmp, proxy=self.o["proxy"])
+               source, tmp=tmp, proxy=self.o["proxy"])
         # What is in the store is what was shown, for this machine, a bootc
         # image, before bootc reads anything from it. (This system's own
-        # image is exported anew by bootc, so its digest differs from the
-        # booted one; it is checked by its composefs digest after the install.)
-        r = sh("skopeo", "inspect", "--", f"containers-storage:{local}", tmp=tmp)
+        # image is exported anew by bootc, and the stick's other system by
+        # this command, so their digests differ from the published ones; each
+        # is checked by its composefs digest after the install.)
+        r = sh("skopeo", "inspect", "--", source, tmp=tmp)
         try:
             info = json.loads(r.stdout)
         except ValueError:
@@ -2262,7 +2427,7 @@ class Install:
         # on a TEST image, and as large as the largest layer on another)
         # instead of on the disk, where the mounts above put it.
         r = sh("unshare", "--pid", "--fork", "--kill-child", "--mount-proc", "--",
-               TOOL["bootc"], "install", "to-filesystem", f"--source-imgref=containers-storage:{local}",
+               TOOL["bootc"], "install", "to-filesystem", f"--source-imgref={source}",
                f"--target-imgref={self.o['follow']}", "--generic-image", "--skip-finalize", target, check=False, tmp=tmp)
         if r.returncode:
             raise ToolFailed("bootc install failed",
@@ -2274,8 +2439,8 @@ class Install:
         deployed = sorted(os.listdir(f"{target}/state/deploy")) if os.path.isdir(f"{target}/state/deploy") else []
         if len(deployed) != 1:
             raise Refuse(f"the installed disk holds {len(deployed)} deployments, not one")
-        if self.image["self"] and deployed[0] != self.image["verity"]:
-            raise Refuse(f"the installed image's composefs digest is {deployed[0]}, not this system's {self.image['verity']}")
+        if self.image["verity"] and deployed[0] != self.image["verity"]:
+            raise Refuse(f"the installed image's composefs digest is {deployed[0]}, and must be {self.image['verity']}")
         if plan:
             self.table(plan)
         self.phase = "installed; cleaning up"

@@ -1,12 +1,11 @@
 ---
 id: T2068
 title: Software — Supply the native catalog reader to the signed app build
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T13:24Z
-blocked: Kit's page on the package contract (T2067), then a first version of the reader from Apps.
+updated: 2026-12-27T13:58Z
 parent: T1003
 ---
 
@@ -33,3 +32,6 @@ Please coordinate the offline input with Kit. Identify the smallest route to del
   - Apps writes a first reader as a fixture (T2070), in a Cargo workspace of its own under `apps/app-store/`.
   - Kit builds the packager's part.
   - Then the element here, `os/elements/delivery/app-store-<name>.bst`, with a licence index of its own, and the first start inside the stock Platform.
+- 2026-12-27T13:58Z unblocked
+- 2026-12-27T13:58Z started
+- 2026-12-27T13:58Z Building the element from the reader at 9bfb635d2. The packaging trial uses Kit's branch at 10e282c51, on a throw-away branch.

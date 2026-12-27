@@ -5,7 +5,9 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T13:44Z
+updated: 2026-12-27T13:57Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T1737
 ---
 
@@ -24,11 +26,33 @@ First a page, then what follows from it:
 
 What was read before is in T603 and T1737.
 
+## Choice
+
+Films decoded by the hardware: may our store switch on what an app's makers left off, and may we ask other projects for small changes?
+
+I tried four apps on the test PC, which has an Nvidia card:
+- GNOME's player uses the card for H.264, HEVC, VP9 and AV1, with nothing changed.
+- mpv can do the same, but its makers leave it off. One line in its settings turns it on.
+- Chromium leaves it off for Nvidia cards. With two hidden switches it worked for all four. Without them, HEVC films do not play at all.
+- VLC opens no window on our system yet. It only speaks the old window language, X11, and our part for such apps is not finished. That is a separate piece of work.
+
+- **a) Switches of other people's apps.** I recommend yes for mpv: our store writes that one line when it installs mpv, in the careful form its makers offer, and a person's own setting wins.
+- For Chromium, Chrome and Brave on Nvidia I recommend no. Its makers say it can crash, and a crash would come from a setting of ours in a browser that is not ours.
+- In our own browser we try it properly first (jumping in a film, video calls, an hour of play), and switch it on when it holds.
+- **b) Asking other projects.** I recommend yes, one at a time: only after a trial has shown that the change is what is missing, and you see the text before it goes out. The first would be Firefox on Macs, about 25 lines that only Mozilla can take. For Chromium you have already said yes.
+
+1. Both as recommended (Recommended)
+2. Switch it on in the other browsers too
+3. Change nothing in other people's apps, but do ask their projects
+4. Neither
+
+Lean: 1
+
 ## Done when
 
-- [ ] The table, each cell with its source or with the picture and the counter that show it
+- [x] The table, each cell with its source or with the picture and the counter that show it
 - [ ] On the test PC: what each app does, measured as it comes from the store
-- [ ] The ways to reach the apps that do not, with a recommendation, and the owner's questions among them asked
+- [x] The ways to reach the apps that do not, with a recommendation, and the owner's questions among them asked
 - [ ] A test holds what works: an app that stops decoding in hardware is noticed
 
 ## Log
@@ -51,3 +75,13 @@ What was read before is in T603 and T1737.
   - Firefox's sandbox blocks the media-request calls, so no translator works in the downloaded Firefox without a change in Firefox
   - Chromium's sandbox blocks the device files; whether a translator gets round it is not known
   - Recommendation on the page: use the existing GPL-3.0 library as a separate extension rather than write one; the choice is the owner's
+- 2026-12-27T13:57Z Tried on the test PC (Nvidia), as the apps come from Flathub:
+  - Showtime: decodes in hardware, all four formats
+  - mpv: not as installed; yes with hwdec set, all four
+  - Chromium: not as installed, and HEVC does not play; with its Nvidia switches, the card's decoder for all four (picture correctness not checked)
+  - VLC: no window. It speaks X11 only, and our Flatpak does not yet give an X11 app its server (T919), so this holds for every X11-only app
+  - Page updated, with D444 and D445; Intel, AMD and Mac are still read, not tried
+- 2026-12-27T13:57Z asked: Films decoded by the hardware: may our store switch on what an app's makers left off, and may we ask other projects for small changes? I tried four apps on the test PC, which has an Nvidia card: - GNOME's player uses the card for H.264, HEVC, VP9 and AV1, with nothing changed. - mpv can do the same, but its makers leave it off. One line in its settings turns it on. - Chromium leaves it off for Nvidia cards. With two hidden switches it worked for all four. Without them, HEVC films do not play at all. - VLC opens no window on our system yet. It only speaks the old window language, X11, and our part for such apps is not finished. That is a separate piece of work. - **a) Switches of other people's apps.** I recommend yes for mpv: our store writes that one line when it installs mpv, in the careful form its makers offer, and a person's own setting wins. - For Chromium, Chrome and Brave on Nvidia I recommend no. Its makers say it can crash, and a crash would come from a setting of ours in a browser that is not ours. - In our own browser we try it properly first (jumping in a film, video calls, an hour of play), and switch it on when it holds. - **b) Asking other projects.** I recommend yes, one at a time: only after a trial has shown that the change is what is missing, and you see the text before it goes out. The first would be Firefox on Macs, about 25 lines that only Mozilla can take. For Chromium you have already said yes. (1: Both as recommended (Recommended); 2: Switch it on in the other browsers too; 3: Change nothing in other people's apps, but do ask their projects; 4: Neither)
+- 2026-12-27T13:57Z Tried on a PC with an Nvidia card: Showtime decodes all four formats on the card as it is; mpv and Chromium do once a setting is changed; VLC opens no window, since X11 apps still wait for our Flatpak's half of T919.
+- 2026-12-27T13:57Z checked: The table, each cell with its source or with the picture and the counter that show it
+- 2026-12-27T13:57Z checked: The ways to reach the apps that do not, with a recommendation, and the owner's questions among them asked

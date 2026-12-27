@@ -66,6 +66,7 @@ config:
   - install -Dm644 -t "%{install-root}%{indep-libdir}/udev/rules.d" files/82-rouge-idle-guard.rules
   - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/logind.conf.d" files/50-rouge-idle-sleep.conf
   - install -Dm644 -t "%{install-root}%{indep-libdir}/rouge/idle-times.d" files/50-rouge.conf
+  - install -Dm644 -t "%{install-root}%{indep-libdir}/tmpfiles.d" files/rouge-idle-guard.conf
   # The licence of every crate in Cargo.lock, as rouge/power-modes.bst does.
   - install -Dm644 services/idle-guard/LICENSE "%{install-root}%{licensedir}/LICENSE"
   - |

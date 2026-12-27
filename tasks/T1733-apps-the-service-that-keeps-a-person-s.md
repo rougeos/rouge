@@ -5,8 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T13:55Z
-waiting: the owner
+updated: 2026-12-27T13:57Z
 parent: T277
 ---
 
@@ -87,6 +86,8 @@ Lean: 1
   - If Flatpak agrees on words later, we read theirs beside ours. If you like, we can also offer them our way once it runs here. That is your call, and not needed for us.
 - 2026-12-27T13:49Z owner: Ok. Present me a new task with the choice of approach then.
 - 2026-12-27T13:54Z agent: The choice is in your inbox: T2079. One correction to what I wrote above: Flathub's own check refuses extra sections in a package today. So our words work for apps in our registry, and apps from Flathub come from the list.
+- 2026-12-27T13:57Z agent: Nothing more to answer here. The first piece is being built; the microphone's words follow your answer in T2079.
+- 2026-12-27T13:57Z owner: Good!
 
 ## Done when
 
@@ -160,3 +161,6 @@ Lean: 1
   - A start waits only for a question that is on the screen in front of the person. At sign-in, for an agent, behind the lock or with no desktop it goes on or ends within 10 seconds.
   - Next, once Kit has read the draft: the change to Flatpak.
 - 2026-12-27T13:55Z The second step is begun on a branch of its own: Flatpak asks for the person's answers at each start and waits when a question is open, up to the point where the question would be shown. Only files and notifications for now.
+- 2026-12-27T13:57Z The design follows D443 and is accepted. Flatpak's half and the holding of a start are begun, for the person's folder and notifications.
+  - The desktop has the draft of the dialog's words, with four questions.
+  - How a package says microphone and camera waits for T2079.

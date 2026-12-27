@@ -17,14 +17,13 @@
 [Unit]
 Description=Graphical session of %i
 After=systemd-user-sessions.service rouge-accounts.service systemd-logind.service
-Conflicts=getty@tty8.service
-After=getty@tty8.service
 # The user's folder must be open: the account service mounts it at sign-in.
 AssertPathIsMountPoint=/home/%i
-# Terminal 1 comes forward when the session has ended, for good or ill, and
-# never between two restarts (RestartMode=direct below).
-OnSuccess=rouge-screen@%i.service
-OnFailure=rouge-screen@%i.service
+# The screen's rules are told when the session has ended, for good or ill, and
+# never between two restarts (RestartMode=direct below): a mark that
+# rouge-screen-ended.path watches, so that no end is lost among others.
+OnSuccess=rouge-session-ended@%i.service
+OnFailure=rouge-session-ended@%i.service
 # Three starts within 120 seconds, the first included; the fourth is refused.
 # A start that hangs is killed after 20 s and session-down may take 10 s more,
 # so three of them, with RestartSec=, take up to 93 s and reach the limit too.
@@ -34,11 +33,11 @@ StartLimitIntervalSec=120
 [Service]
 User=%i
 PAMName=rouge-signin
-# The session's terminal, which pam_systemd is told (seat0, terminal 8). It
-# is not the compositor's standard input, so that no hang-up of the terminal
-# reaches it; and no TTYReset=, TTYVHangup= or TTYVTDisallocate=: systemd
-# applies them before every command of the unit, ExecStartPost= included.
-TTYPath=/dev/tty8
+# The session's terminal is the account service's choice at the sign-in (task
+# T1980): /run/rouge-session/USER.tty holds XDG_VTNR=N, which pam_systemd is
+# told (below); 8 for a start by hand. There is no TTYPath=, which pam_systemd
+# would take before it, and the terminal is not the compositor's standard input,
+# so that no hang-up of it reaches the compositor.
 StandardInput=null
 StandardOutput=journal
 StandardError=journal
@@ -51,6 +50,9 @@ SyslogIdentifier=rouge-compositor
 # as rouge/compositor.bst gives the person's service manager).
 Environment=XDG_SESSION_TYPE=wayland XDG_SESSION_CLASS=user XDG_SESSION_DESKTOP=rouge XDG_CURRENT_DESKTOP=Rouge
 Environment=XCURSOR_THEME=rouge XCURSOR_SIZE=24
+Environment=XDG_SEAT=seat0 XDG_VTNR=8
+# Read over Environment= above, for this unit's commands and for PAM.
+EnvironmentFile=-/run/rouge-session/%i.tty
 # No capability for the compositor or what it starts. pam_systemd gives a PAM
 # session CAP_WAKE_ALARM, which nothing of the person's service manager has: an
 # app there may then not look at the desktop's part that asks it to open, and
@@ -72,6 +74,9 @@ SetCredential=permit:none
 # --start open: a test session starts unlocked. The product's line has no such
 # word, and starts locked but for the permission (T1360).
 ExecStart=/usr/libexec/rouge-compositor --control --start open --cursor-theme /usr/share/icons/rouge
+# No start on a terminal that another person's session or a text login holds,
+# and none before a process of root's holds it (rouge-terminal@N).
+ExecStartPre=+/usr/libexec/rouge-test/session/session-terminal %i
 # Root, all three (+: without it each line opens a PAM session of its own).
 # At a stop, before the compositor is signalled: the target down, so that the
 # apps and the desktop's helpers end while their compositor is still there.

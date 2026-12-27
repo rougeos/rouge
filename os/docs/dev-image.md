@@ -49,6 +49,8 @@ How a client learns it: the console shows `rouge-dev: SSH host key SHA256:... (E
 
 `dev`, password `rouge-dev` (it is written here on purpose), an administrator, display name "Developer (TEST/dev image)". On a machine given a developer key, `rouge-dev-user.service` makes it at the first start if it is missing, signs it in at every start (its folder is opened at `/home/dev`), and starts its user manager (`loginctl enable-linger dev`). So, as root over SSH:
 
+At the screen, `dev` can bring any terminal forward, with Ctrl+Alt+F1 to F12 for one. Elsewhere which session is in front is changed by root alone, and the text console's own switch keys are off (task T1980). Both are given back when the account is made, by a polkit rule (`/etc/polkit-1/rules.d/05-rouge-dev-front.rules`) and the image's default console keymap.
+
 - `systemd-run -M dev@ --user --wait -P CMD` runs a command in dev's user manager;
 - T208's `rouge-session start dev` starts the graphical session (it needs only `/home/dev` open), with our compositor (`/usr/libexec/rouge-compositor`, since T301); `rouge-session start dev --compositor anvil` runs the TEST compositor instead, for that session; `rouge-session stop dev` ends it.
 - `rouge-session start dev --scale 1.5` starts it at a display scale; `rouge-session scale dev` reads the scale and the way it is drawn, and `rouge-session scale dev [S | default] [exact | shrink]` changes either at run time (T352), so that the two ways of drawing a scale between whole numbers can be compared on a real screen (D208: `exact`, each app drawing at the exact scale, and `shrink`, everything drawn at 2 and the picture shrunk). `rouge-session --help` (or `-h`, anywhere) prints its usage. It is a development aid of the TEST image: it goes through our compositor's development control socket, as the user.
@@ -60,6 +62,7 @@ Plainly: the folder's encryption protects nothing on a dev machine. The password
 
 - The product image has no SSH server running: `sshd.service` is off by our preset (`disable *`), and systemd's SSH generator is masked in every image (`/etc/systemd/system-generators/systemd-ssh-generator -> /dev/null`, `rouge/presets.bst`). Unmasked, it bound a socket-activated sshd at every boot on `/run/ssh-unix-local/socket` and, in a VM with vsock, on vsock port 22, and took more listening addresses (TCP included, credential `ssh.listen`) and keys for every user (`ssh.ephemeral-authorized_keys-all`). On the product it could not complete a login (no host keys), but it was a root daemon listening for nothing we use.
 - The lint job (`base.yml`) fails if a product image has the dev element's units, script or sshd settings, an enable link for sshd, or the generator unmasked, and lists them in the TEST image.
+- It also fails if a product image holds a path of `os/files/product-absent`, or a unit, drop-in, environment file or script with a test option (`os/tools/product-absent image`, task T1915).
 - Integrity test PD boots the sealed product image with key A given every way above (the ESP file; SMBIOS as `rouge.dev.authorized_keys`, `ssh.authorized_keys.root` and `ssh.ephemeral-authorized_keys-all`; and `ssh.listen=22`) and passes only if no SSH login succeeds and nobody is logged in automatically.
 
 ## Using it
