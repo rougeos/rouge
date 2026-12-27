@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T15:13Z
+updated: 2026-12-27T15:18Z
 parent: T277
 ---
 
@@ -184,3 +184,4 @@ Lean: 1
   - A real fault found and put right: after an update, an app that was still open lost its person's answers for the copies it makes of itself, since Flatpak moves the open build to another folder.
   - The call that an ordinary start pays is 0.7 ms in the middle of 40.
   - Pushed base/first-dialog (switch off) for a full run, run 52128027634. A second pass in the machine then showed a race in the test itself (it counted the questions too early); put right, and it goes up as one more push, which starts the run anew.
+- 2026-12-27T15:18Z Pushed again with the test corrected: full run 52128884611 on base/first-dialog (c8afb361e, switch off). Part RP also holds in the local machine with its processors kept busy. The machine is off. Next: the commit with the switch on, base/first-dialog-on, prepared here and pushed only when this run is green.

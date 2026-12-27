@@ -5,7 +5,7 @@ status: in-progress
 owner: t172-languages
 area: os
 created: 2026-12-18
-updated: 2026-12-27T14:30Z
+updated: 2026-12-27T15:24Z
 ---
 
 ## Goal
@@ -51,3 +51,12 @@ The OS owes:
   - Tried with one app from Flatpak, words in German: with formats of French Switzerland and French never fetched, the whole app is in English.
   - Repair, tried too: name the language in Flatpak's extra-languages at the change and update; 22 s, 117 MB for French, and the app is right.
   - So the app service gets a small piece of work beside the account service's. No code until Kit has answered.
+- 2026-12-27T15:19Z Kit's question, tried with a real app from Flathub: yes, an app installed as a Flatpak gets PANGO_LANGUAGE, LANGUAGE and LC_TIME from the session's service manager.
+  - Also when the program that starts it has none of them itself, and in a second start through Flatpak's portal.
+  - Not tried: an app that the session's bus starts.
+- 2026-12-27T15:19Z The fonts' full run (52122363377) has one red check so far, in a part this branch does not touch: NW4, "Leave ends a join, and the reply comes after the file", of the network service.
+  - After Leave was answered, the file still said that it joins, and the join ended with "replaced" and not as left.
+  - The fonts' own checks (F1, the lint of each image) are green. Three jobs still run; the red one is then run once more.
+- 2026-12-27T15:24Z Kit agrees with the page; the two fields of the account's record are begun, on a branch of their own.
+  - The fonts' run counts as read once its last job ends: the red check (NW4) is a fault of that test, repaired elsewhere.
+  - Still to try, in the image test of the two fields: an app that the session's bus starts.

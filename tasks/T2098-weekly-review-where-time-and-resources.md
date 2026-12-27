@@ -1,11 +1,11 @@
 ---
 id: T2098
 title: Weekly review: where time and resources go, week of 2026-12-27
-status: in-progress
+status: done
 owner: t-weekly-perf
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:15Z
+updated: 2026-12-27T15:17Z
 ---
 
 ## Goal
@@ -43,3 +43,13 @@ It ends in a ranked list of cuts, each with its measurement and what would lift 
 - 2026-12-27T15:15Z checked: The product: start-up, sign-in, update, memory and disk compared with T1342's figures, from the reports of main's runs; anything that got slower is named with the landing that did it
 - 2026-12-27T15:15Z checked: The coordinator's list of what was noticed in the week is judged point by point
 - 2026-12-27T15:15Z checked: A ranked list of cuts with a measurement for each; the coordinator turns the best into tasks
+- 2026-12-27T15:17Z done
+
+## Result
+
+Measured from 215 runs of three days and from the reports of main's runs.
+
+- Builds: a landed piece took 3 to 4.4 hours from its last commit to main. Main then compiled the framework's module again in three of four landings, 14 to 20 minutes each. Two faults that only main could show delayed two publications, one by hours. Nothing waits for a hosted machine.
+- Product: images 11 to 15 % smaller, start-up about a second faster, account creation and sign-in the same or better.
+- Slower: a sign-out request by less than a tenth of a second, a shut-down by a few tenths (few samples). An update asks for a little more free room, by design.
+- What follows is in four tasks: the module and the cache, the rehearsal of what only main does, the unsteady checks, and three small cuts. A test part that never ran before now runs alone on a finished image first.

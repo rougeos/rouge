@@ -5,7 +5,7 @@ status: in-progress
 owner: t172-languages
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:11Z
+updated: 2026-12-27T15:19Z
 parent: T172
 ---
 
@@ -42,3 +42,8 @@ It lands before the region setting or together with it.
 - 2026-12-27T15:11Z Correction on the four other checks of F14: they failed because a first, broken start of the test had left Flathub's name turned away in that machine, not because of its network.
   - Repeated without that: 81 checks. Two fail because the machine has a real network behind Flathub, one because I had stopped the service.
   - One is a race in the test itself, once in four runs of mine: a call made right after the kill can still reach the dying process (connection reset).
+- 2026-12-27T15:19Z Ten real apps (6.2 GB with their runtimes), written into os/docs/apps-service.md:
+  - French added to English: 18 s, 9 MB downloaded, 27 MB on the disk.
+  - Chinese on top: 16 s, 14 MB, 43 MB.
+  - All 15 translations had the new language after it. After the next start of the machine the session was in Chinese, with the files there already.
+  - The test machine is stopped and removed.

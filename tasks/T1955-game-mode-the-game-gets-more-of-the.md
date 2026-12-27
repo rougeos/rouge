@@ -5,7 +5,7 @@ status: in-progress
 owner: t274-smooth
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:08Z
+updated: 2026-12-27T15:23Z
 parent: T274
 ---
 
@@ -35,3 +35,11 @@ This task is the base's half: the game's share of the processor, the memory and 
 - 2026-12-27T15:08Z Design, a draft of the words with Kit, and a trial pack are in build/t1955.
   - Nothing built.
   - The pack was tried end to end in a throwaway container; the test PC's run is the coordinator's.
+- 2026-12-27T15:17Z Trial on the test PC: with the weight no frame was late, without it some were; the grouping alone and the performance mode changed nothing.
+  - The page in build/t1955 is rewritten for the first version: one program and one unit of the person's manager.
+  - The performance mode waits for a measurement on a laptop.
+  - Nothing built.
+- 2026-12-27T15:23Z The first version is accepted and is being built: one small program and one unit of the person's manager.
+  - The desktop starts the unit when a game is in front, and stops it afterwards. Kit has the words (T1961).
+  - In the trial the processor share alone kept every frame on time; the performance mode changed nothing and is left out until it is measured on a laptop.
+  - The updater waits for a game 24 hours at most, counted by itself.
