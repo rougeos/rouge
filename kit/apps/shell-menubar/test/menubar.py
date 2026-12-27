@@ -39,6 +39,8 @@ window, test/app/shell.tsx in the components' tests):
   helper from a folder that stands for the image (KIT_SYSTEM_IMAGE), holding the declaration of
   every app the image ships, as it is here, and one desktop entry of another app; an entry added
   while a window of its app has the focus changes the id into the name (T613);
+- the desktops (T629), from the same feed: no dot while there is one, a dot for each of several with
+  the one shown marked, and a press on a dot asks the compositor for it by its number;
 - the clock follows the session's zone (TZ): the clock of a bar in a zone 5:30 east of UTC and
   of a bar in UTC, read in the same minute, say that minute in each zone, in the bar's words
   ("Thu Jan 15  4:40 PM");
@@ -60,7 +62,7 @@ headless session:
     python3 apps/shell-menubar/test/menubar.py     # after building the bar and test/app/shell.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import errno, fcntl, json, os, shutil, socket, subprocess, sys, tempfile, threading, time
+import errno, fcntl, json, os, select, shutil, socket, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -423,6 +425,30 @@ def main():
               {"an entry there": editor, "none yet": before, "installed since": after})
         send(ours, {"focus": None})
         label_once(bar, "menu-bar-app-name", None)
+
+        # The desktops.
+        def row(numbers, shown):
+            return {"focus": None, "area": {"end": 0, "backs": 0}, "desktops": {"all": numbers, "inSight": shown}}
+        send(ours, row([1], 1))
+        time.sleep(0.3)
+        alone = find(bar.tree(), "menu-bar-desktops")
+        send(ours, row([1, 7, 9], 7))
+        third = label_once(bar, "menu-bar-desktop-3", "Desktop 3")
+        chosen = ["selected" in (find(bar.tree(), f"menu-bar-desktop-{n}").get("states") or []) for n in (1, 2, 3)]
+        at = find(bar.tree(), "menu-bar-desktop-3")["bounds"]  # the bar is at the screen's corner
+        x0, y0 = at[0] + at[2] / 2, at[1] + at[3] / 2
+        pointer("move", int(x0), int(y0))
+        time.sleep(0.2)
+        pointer("click")
+        asked, end = b"", time.monotonic() + 5
+        while b'"desktop"' not in asked and time.monotonic() < end:
+            if select.select([ours], [], [], 0.2)[0]:
+                asked += ours.recv(4096)
+        said = [line for line in asked.decode().split("\n") if '"desktop"' in line]
+        check("menubar.desktops", not alone and third == "Desktop 3" and chosen == [False, True, False] and said == ['{"desktop":9}'],
+              {"with one": bool(alone), "the third of three": third, "shown": chosen, "pressed": said})
+        send(ours, {"focus": None, "area": None, "desktops": None})
+        label_once(bar, "menu-bar-desktop-3", None)
 
         battery = label(bar, "menu-bar-battery")
         check("menubar.battery", battery == "Battery 57%", {"battery": battery})

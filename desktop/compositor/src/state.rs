@@ -1690,7 +1690,7 @@ impl Comp {
     /// answered with the VT to switch to (0 for a kept release), and, while
     /// a piece of the shell says `keys = system`, the system keys (volume,
     /// the lights, the media keys: feed.rs), which are kept and sent on that
-    /// piece's feed (answered 0). So is the launcher's key, while a piece has
+    /// piece's feed (answered 0). So are the desktops' keys (desktops.rs), and the launcher's, while a piece has
     /// the launcher (launcher.rs). Caps Lock goes to the client as any key;
     /// its state after the key goes on the feed. While the screen is locked
     /// (lock.rs) the VT keys and the system keys do as ever, and every other
@@ -1719,6 +1719,7 @@ impl Comp {
         // And whether it may be typing (`Presses::pressed`).
         let mut stroke = Stroke::Command;
         let mut is_launcher = false;
+        let mut desktop = None;
         // An app opens, and nobody has the keyboard, or still the launcher it
         // was started from (opening.rs): this key is dropped, and whether it
         // was Escape.
@@ -1749,6 +1750,9 @@ impl Comp {
             } else if !is_locked && crate::launcher::is_key(first, held) && data.launcher_key_kept() {
                 is_launcher = true;
                 KeyFate::Launcher
+            } else if let Some(way) = crate::desktops::way_of_key(first, held).filter(|_| !is_locked) {
+                desktop = Some(way);
+                KeyFate::Dropped
             } else if let Some(key) = first.and_then(crate::feed::SystemKey::from_sym)
                 && data.system_keys_kept()
             {
@@ -1862,6 +1866,9 @@ impl Comp {
         // Last: they may move the keyboard, which the next key then follows.
         if is_launcher {
             self.launcher_key(time);
+        }
+        if let Some(way) = desktop {
+            self.step_desktop(self.pointer_screen(), way);
         }
         if is_lock {
             // (Refused, it says so in the log.)
@@ -3011,6 +3018,7 @@ impl Comp {
         self.space.unmap_elem(window);
         // (Where it comes again is another matter.)
         crate::desktops::tell(window, true);
+        self.tidy_desktops();
         if let Some(t) = window.toplevel() {
             self.feed_gone(t.wl_surface());
         }
@@ -3602,6 +3610,7 @@ impl XdgShellHandler for Comp {
         self.restore_window_goes(&window);
         self.session_window_gone(&window);
         self.space.unmap_elem(&window);
+        self.tidy_desktops();
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             d.borrow_mut().mapped = false;
         }

@@ -357,6 +357,14 @@ surface's `name`; its piece file then says `launcher = <the app's id>.<name>`.
   `comesBackOn={comeBack => …}` is called as the program starts, and `comeBack` mounts the part at
   once if it is away or left out (`apps/shell/src/onLauncherWanted.ts`).
 
+## The desktops' row
+
+A screen can have several desktops (T629, desktop/compositor/docs/proposals/several-desktops.md). The piece
+that declares `areaSurface` (below) is told of those of the bar's screen in its state line:
+`"desktops":{"all":[1,3],"inSight":3}`, from left to right, each by a number that is never used again. It
+says `{"desktop":3}` to go to one, at the person's press. The menu bar shows a dot for each while there are
+several (`useDesktops`, apps/shell-menubar).
+
 ## The desktop's edge and the column
 
 The compositor can move the desktop's end edge in and show one surface of one piece beside it: the

@@ -28,15 +28,25 @@
 //!   it (`desktop_at`), and not where they are by now.
 //! - An app that asks by itself gets the mark and no more.
 //!
-//! **Not yet:** nobody can reach a second desktop but by the check's commands, or by going to a window
-//! there.
+//! **How long the row is:** past the last desktop that has windows there is an empty one, for who goes
+//! there. Empty ones at the end go once they are left; one in the middle stays, so that no desktop's
+//! position changes by itself.
+//!
+//! **How the person goes there:** Super and Control with the left or the right arrow, on the pointer's
+//! screen, one desktop a press; and through the shell, which is told of the main screen's row (feed.rs).
+//! Neither while the screen is locked.
 
 use std::{
     collections::VecDeque,
     sync::atomic::{AtomicU32, Ordering},
 };
 
-use smithay::{backend::input::InputTime, desktop::Window, reexports::wayland_protocols::xdg::shell::server::xdg_toplevel};
+use smithay::{
+    backend::input::InputTime,
+    desktop::Window,
+    input::keyboard::{ModifiersState, keysyms},
+    reexports::wayland_protocols::xdg::shell::server::xdg_toplevel,
+};
 
 use crate::{
     dialogs::{parent_of, parents, root_of},
@@ -84,11 +94,13 @@ pub struct Row {
     desktops: Vec<DesktopId>,
     /// The one in sight, by its position.
     at: usize,
+    /// For the check: empty ones at the end stay.
+    pub is_kept: bool,
 }
 
 impl Default for Row {
     fn default() -> Row {
-        Row { desktops: vec![DesktopId::new()], at: 0 }
+        Row { desktops: vec![DesktopId::new()], at: 0, is_kept: false }
     }
 }
 
@@ -112,6 +124,15 @@ impl Row {
         new
     }
 
+    /// Those at the end that are left and empty go. Whether any did.
+    fn tidy(&mut self, is_empty: impl Fn(DesktopId) -> bool) -> bool {
+        let before = self.desktops.len();
+        while !self.is_kept && self.desktops.len() > self.at + 1 && self.desktops.last().is_some_and(|d| is_empty(*d)) {
+            self.desktops.pop();
+        }
+        self.desktops.len() != before
+    }
+
     /// The desktops of a screen that goes come to the end, but the one it showed: the windows of that
     /// one are among those in sight, so on the one that this row shows.
     pub fn join(&mut self, gone: Row) {
@@ -120,7 +141,83 @@ impl Row {
     }
 }
 
+/// Which way a key goes along the row, if it is one of the desktops'. `first` is the key's first-level
+/// symbol, as for the system keys.
+pub fn way_of_key(first: Option<u32>, held: &ModifiersState) -> Option<Way> {
+    let is_ours = held.logo && held.ctrl && !(held.alt || held.shift);
+    match first.filter(|_| is_ours)? {
+        keysyms::KEY_Left => Some(Way::Left),
+        keysyms::KEY_Right => Some(Way::Right),
+        _ => None,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Way {
+    Left,
+    Right,
+}
+
+/// What the shell says at a press on one of the bar's dots: `{"desktop":3}`, the desktop's number.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Say {
+    pub desktop: u32,
+}
+
 impl Comp {
+    /// The next desktop of a screen's row is shown, or the one before. Past the last there is an empty
+    /// one, unless that one is empty itself.
+    pub fn step_desktop(&mut self, screen: ScreenId, way: Way) {
+        if self.lock.is_shut() || !self.buttons_down.is_empty() {
+            return;
+        }
+        let row = &self.screens[screen].row;
+        let to = match way {
+            Way::Left => row.at.checked_sub(1).map(|n| row.desktops[n]),
+            Way::Right => row.desktops.get(row.at + 1).copied(),
+        };
+        let from = row.in_sight();
+        let to = match (to, way) {
+            (Some(to), _) => to,
+            (None, Way::Right) if self.windows_in_sight().any(|w| self.desktop_of(w) == from) => self.screens[screen].row.add(),
+            _ => return,
+        };
+        if let Err(why) = self.go_to_desktop(to) {
+            tracing::debug!("desktop {} is not shown: {why}", to.0);
+        }
+    }
+
+    /// The desktop of that number.
+    pub fn desktop_numbered(&self, number: u32) -> Option<DesktopId> {
+        self.screens.ids().find_map(|s| self.screens[s].row.desktops.iter().copied().find(|d| d.0 == number))
+    }
+
+    /// The shell asks for a desktop, at the person's press.
+    pub fn desktop_said(&mut self, say: Say) {
+        let to = self.desktop_numbered(say.desktop).filter(|_| !self.lock.is_shut()).ok_or("no such desktop, or the screen is locked");
+        if let Err(why) = to.and_then(|to| self.go_to_desktop(to)) {
+            tracing::debug!("desktop {}, asked for by the shell, is not shown: {why}", say.desktop);
+        }
+    }
+
+    /// The main screen's row, as the shell is told.
+    pub fn desktops_told(&self) -> serde_json::Value {
+        let row = &self.screens[self.main_screen()].row;
+        serde_json::json!({"all": row.desktops.iter().map(|d| d.0).collect::<Vec<_>>(), "inSight": row.in_sight().0})
+    }
+
+    /// Windows went from a desktop out of sight, or another is in sight: the empty ones at the end go.
+    pub fn tidy_desktops(&mut self) {
+        let mut has_gone = false;
+        for s in self.screens.ids() {
+            has_gone |= self.screens[s].row.tidy(|d| self.space.of(Some(d)).next().is_none());
+        }
+        if has_gone {
+            self.feed_area();
+        }
+    }
+
     /// The desktop that a window is on: a dialog's is its window's, whichever screen it lies on.
     pub fn desktop_of(&self, w: &Window) -> DesktopId {
         self.space.away(w).unwrap_or_else(|| self.screens[self.window_screen(&root_of(w))].row.in_sight())
@@ -179,6 +276,8 @@ impl Comp {
         }
         // (Told once, with who is active now.)
         self.configure_all(leaving.iter().chain(&coming));
+        self.tidy_desktops();
+        self.feed_area();
         self.pointer_recheck = true;
         self.schedule_redraw();
         Ok(())
@@ -232,6 +331,7 @@ impl Comp {
         let Some(desktop) = to else {
             self.show(&its);
             self.configure_all(its.iter());
+            self.tidy_desktops();
             return self.stack(w);
         };
         let had = its.iter().any(|o| self.keyboard_on(o));
@@ -327,5 +427,31 @@ mod tests {
         row.join(gone);
         assert_eq!(row.desktops(), [first, last, left, right]);
         assert_eq!((row.in_sight(), row.position(shown)), (first, None));
+    }
+
+    #[test]
+    fn empty_ones_at_the_end_go_once_they_are_left() {
+        let mut row = Row::default();
+        let (a, b, c, d) = (row.in_sight(), row.add(), row.add(), row.add());
+        row.at = 2;
+        assert!(row.tidy(|_| true));
+        assert_eq!(row.desktops(), [a, b, c], "not the one in sight, nor what is before it");
+        row.at = 0;
+        assert!(!row.tidy(|e| e == b), "one in the middle stays");
+        row.is_kept = true;
+        assert!(!row.tidy(|_| true));
+        row.is_kept = false;
+        assert!(row.tidy(|_| true) && row.position(d).is_none());
+        assert_eq!(row.desktops(), [a], "one stays");
+    }
+
+    #[test]
+    fn the_keys_are_super_and_control_with_an_arrow() {
+        let held = |logo, ctrl, shift| ModifiersState { logo, ctrl, shift, ..Default::default() };
+        let left = Some(keysyms::KEY_Left);
+        assert_eq!(way_of_key(left, &held(true, true, false)), Some(Way::Left));
+        assert_eq!(way_of_key(Some(keysyms::KEY_Right), &held(true, true, false)), Some(Way::Right));
+        assert_eq!([held(false, true, false), held(true, false, false), held(true, true, true)].map(|h| way_of_key(left, &h)), [None; 3]);
+        assert_eq!(way_of_key(Some(keysyms::KEY_Up), &held(true, true, false)), None);
     }
 }

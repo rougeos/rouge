@@ -29806,7 +29806,7 @@ STEP_SECONDS = {
     "held_menu": (9, 9), "menu_drag": (10, 10), "popup_grabs": (5, 5), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (11, 11), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15), "frame_cost": (2, 2), "screens": (8, 8), "screens_own": (8, 8),
     "held_pictures": (10, 10), "screens_go": (27, 27), "screens_pace": (15, 15),
     # T629: on a hosted arm64 runner (gh-52053151086); the random run is a third of what it was there.
-    "desktops": (8, 8), "desktops_long": (32, 0), "desktops_elsewhere": (2, 2),
+    "desktops": (8, 8), "desktops_long": (32, 0), "desktops_elsewhere": (2, 2), "desktops_row": (5, 5),
     # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
     "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
     # T1516: on the remote build machine.
@@ -31134,11 +31134,11 @@ def screens_pace(renderer, target, work):
 
 class Desktops:
     """A compositor whose screens show one desktop of several, and what a check does on it (T629)."""
-    CTRL, LOGO = 29, 125
+    CTRL, LOGO, LEFT, RIGHT = 29, 125, 105, 106
 
-    def __init__(self, renderer, target, rt, name):
+    def __init__(self, renderer, target, rt, name, args=()):
         self.target = target
-        self.comp, self.ctl, self.env, self.log = start(renderer, target, rt, name, {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+        self.comp, self.ctl, self.env, self.log = start(renderer, target, rt, name, {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, args)
         self.probes = []
 
     def __enter__(self):
@@ -31202,6 +31202,14 @@ class Desktops:
 
     def click(self, x, y):
         self.do("test_click", x=x, y=y)
+
+    def key(self, code):
+        """With Super and Control."""
+        for k in (self.CTRL, self.LOGO):
+            self.do("test_key", code=k, state="press")
+        self.do("test_key", code=code)
+        for k in (self.CTRL, self.LOGO):
+            self.do("test_key", code=k, state="release")
 
     def drag(self, a, b):
         """A window moved from anywhere in it, with the modifiers."""
@@ -31512,6 +31520,107 @@ def desktops_elsewhere(renderer, target, work):
         say(was == (one, []) and got == (empty, [i]), f"nobody is waited for on the next desktop: {was}, then {got}, window {i}")
 
 
+def desktops_row(renderer, target, work):
+    """T629: the row of desktops as the person has it: its keys, how long it is, and what the shell is
+    told of it and can say."""
+    rt = os.path.join(work, renderer + "-desktops-row")
+    folder, path = os.path.join(rt, "shell.d"), os.path.join(rt, "bar.sock")
+    for d in (rt, folder):
+        os.mkdir(d, 0o700)
+    say = lambda ok, what: check(ok, f"{renderer}: {what} (T629)")
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
+        listener.bind(path)
+        listener.listen(4)
+        with open(os.path.join(folder, "bar.shell"), "w") as f:
+            f.write(f"command = {os.path.abspath(os.path.join(target, 'examples', 'probe-client'))} --connect {path}\nfeed = yes\narea = org.rouge.Shell.column\n")
+        with Desktops(renderer, target, rt, "wayland-row", ("--shell-folders", folder)) as k:
+            bar = ShellProbe(listener)
+            bar("layer bar top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
+            last = [None]
+
+            def told():
+                """The row as the bar was last told of it, which is as it is."""
+                time.sleep(0.1)
+                r = bar("feed")
+                for line in json.loads(r)["lines"] if r.startswith("{") else []:
+                    last[0] = json.loads(line).get("desktops", last[0])
+                row = k.rows()[0]
+                say(last[0] == {"all": row["desktops"], "inSight": row["in_sight"]}, f"the bar is told of the row: {last[0]}, {row}")
+                return row["desktops"], row["in_sight"]
+
+            left, right = (lambda: k.key(k.LEFT)), (lambda: k.key(k.RIGHT))
+            k.motion(790, 590)
+            right()
+            left()
+            (one,), at = told()
+            a = k.app("a")
+            right()
+            (_, two), at2 = told()
+            empty = k.shown(), k.keyboard()
+            right()
+            got = told()
+            say(at == one and at2 == two and empty == ([], None) and got == ([one, two], two), f"past a desktop with windows there is an empty one, and past an empty one nothing: {empty}, {got}")
+            left()
+            got = told(), k.shown(), k.keyboard()
+            say(got == (([one], one), ["a"], "a"), f"an empty one at the end goes as it is left: {got}")
+            n = int(a("keys").split()[1])
+            left()
+            n1 = int(a("keys").split()[1])
+            k.key(30)
+            n2 = int(a("keys").split()[1])
+            say(n2 - n1 == n1 - n + 1, f"no app is sent the arrow: {n}, {n1}, {n2}")
+
+            right()
+            b = k.app("b", rgb="aa3355")
+            right()
+            c = k.app("c", rgb="33aa55")
+            row, at = told()
+            say(len(row) == 3 and row[0] == one and at == row[2] and two not in row, f"a number is never used again: {row}, not {two}")
+            left()
+            left()
+            got = told(), k.shown(), k.keyboard()
+            say(got == ((row, one), ["a"], "a"), f"a key right after a key goes on from there: {got}")
+            right()
+            k.gone(b)
+            left()
+            got = told()
+            say(got == (row, one), f"an empty one in the middle stays: {got}")
+            k.gone(c)
+            time.sleep(0.2)
+            got = told()
+            say(got == ([one], one), f"with the last window of the last one gone they both go, out of sight: {got}")
+
+            # The bar's word.
+            right()
+            k.app("d", rgb="aaaa33")
+            (_, two), _ = told()
+            word = lambda n: bar("feed-write " + (json.dumps({"desktop": n}) + "\n").encode().hex())
+            word(one)
+            got = told()
+            word(99999)
+            got2 = told()
+            word(two)
+            got3 = told(), k.keyboard()
+            say(got == got2 == ([one, two], one) and got3 == (([one, two], two), "d"), f"the bar asks for one: {got}; for none that there is: {got2}; and for the other: {got3}")
+
+            # Not now.
+            w = k.win("d")
+            k.button(w["x"] + 5, w["y"] + 5, "press")
+            left()
+            held = told()
+            k.button(w["x"] + 5, w["y"] + 5, "release")
+            k.do("lock")
+            wait_for(lambda: lock_state(k.ctl)["stage"] == "locked", 5)
+            left()
+            word(one)
+            locked = told()
+            k.do("unlock")
+            wait_for(lambda: lock_state(k.ctl)["stage"] == "open", 5)
+            left()
+            got = told()
+            say(held == locked == ([one, two], two) and got == ([one, two], one), f"not while a button is held: {held}, nor under the lock: {locked}; then again: {got}")
+
+
 # What `desktops_long` does: the seed of its choices, and how many. Another run is another seed.
 DESKTOPS_LONG = [(629, 90)]
 
@@ -31647,6 +31756,11 @@ def desktops_long(renderer, target, work):
                 if sum(len(r["desktops"]) for r in rows) < 5:
                     return k.add(output=pick.choice(rows)["output"])
 
+            def arrow():
+                k.motion(*point())
+                k.key(way := pick.choice([k.LEFT, k.RIGHT]))
+                return way
+
             def screen():
                 rows = k.rows()
                 if len(rows) == 1:
@@ -31733,7 +31847,7 @@ def desktops_long(renderer, target, work):
                 for t in hidden - set(quiet):
                     quiet[t] = heard(apps[t]["p"])
 
-            some = [(open_, 5), (dialog, 5), (over, 4), (close_, 3), (hide, 2), (mode, 2), (press, 4), (move, 4), (menu, 3), (menu_gone, 1), (follow, 4), (add, 2), (screen, 2), (lock, 1), (go, 12)]
+            some = [(open_, 5), (dialog, 5), (over, 4), (close_, 3), (hide, 2), (mode, 2), (press, 4), (move, 4), (menu, 3), (menu_gone, 1), (follow, 4), (arrow, 6), (add, 2), (screen, 2), (lock, 1), (go, 12)]
             wrong = []
             for i in range(steps):
                 f = pick.choices([f for f, _ in some], [n for _, n in some])[0]
@@ -31790,7 +31904,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, keyboard_layout, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, typed_log, lock_password, lock_check, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace, desktops, desktops_elsewhere, desktops_long]
+    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, keyboard_layout, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, typed_log, lock_password, lock_check, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace, desktops, desktops_elsewhere, desktops_row, desktops_long]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

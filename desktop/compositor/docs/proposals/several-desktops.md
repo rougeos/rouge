@@ -1,7 +1,7 @@
 # Several desktops, and the gestures between them
 
-Design for task T629. Nobody can reach a second desktop yet: of the building (section 9), pieces 1 to 5 are
-done.
+Design for task T629. There are several desktops, changed at once, with no motion yet: of the building
+(section 9), pieces 1 to 6 are done.
 The owner, 2026-12-22: "To support at some point in the compositor: virtual desktops + trackpad
 gestures."
 
@@ -90,6 +90,9 @@ that is out of sight.
 - Empty desktops at the end of the row go when they are left.
 - An empty one in the middle stays, until it is removed in the overview.
 
+An empty desktop that shows at the end is not passed: there is one at most. When the last window of the
+last desktop closes out of sight, that desktop goes too, and so do the empty ones before it.
+
 So a desktop's position never changes by itself. This follows what the owner asked of the overview:
 "more stability to the location of things" (T801). The cost is an empty desktop to cross sometimes.
 
@@ -115,7 +118,9 @@ So a desktop's position never changes by itself. This follows what the owner ask
 
 **Keys.** Control with the arrows, as on macOS, moves by a word in most Linux apps, so it cannot be
 taken. The proposal is the Super key and Control with left or right, as on Windows (K). It goes in
-the table of system keys when that is made. No key sends a window to another desktop: that is D202.
+the table of system keys when that is made. The keys move the row of the pointer's screen, one desktop a
+press, however long it is held. No key sends a window to another desktop: that is D202. A press on a dot
+in the bar goes to that desktop.
 A mouse has the keys, the bar and the overview.
 
 ## 5. How it moves
@@ -298,8 +303,8 @@ T985 already keeps the room for this. With a row for each screen:
 | 6 | Full screen as a desktop. | question 3 |
 | 7 | Swipes from our own reading of the pad: earlier, and with our own thresholds. | D222, stage 6 |
 
-**Steps 1 to 3 in pieces,** each landing by itself. Pieces 1 to 5 are built and change nothing that can be
-seen. Nobody can reach a second desktop before piece 6.
+**Steps 1 to 3 in pieces,** each landing by itself. Pieces 1 to 6 are built. From piece 6 on a person can reach
+a second desktop; before it nothing could be seen.
 The lines are estimates, without the checks.
 
 | | Piece | Where | Lines | Shown by |
