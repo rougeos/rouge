@@ -39,7 +39,7 @@ film() { # NAME SIZE PIXELS PICTURES WHAT ENCODER ARGUMENTS...
     ffmpeg -v error -y -f lavfi -i "testsrc2=size=$size:rate=25,noise=alls=9:allf=t:all_seed=7" \
         -frames:v "$pictures" -pix_fmt "$pixels" -c:v "$@" "$out/films/$name.$suffix"
     local layout=nv12
-    [ "$pixels" = yuv420p ] || layout=p010le
+    [ "$pixels" != yuv420p10le ] || layout=p010le
     echo "$name.$suffix $layout $what" >>"$out/films/list"
 }
 # The plainest one of all goes first: tests/real-decoder tries the others only after it.
@@ -54,6 +54,9 @@ deblock=2,-1:ref=5:bframes=6:open-gop=1:scaling-list=default"
     x265 many 1280x720 yuv420p 50 "HEVC, 8 bits, twelve slices a picture" slices=12:ctu=32
     x265 tools 1918x1078 yuv420p 50 "HEVC, 8 bits, many tools, an odd size" "$tools"
     x265 lists 1280x720 yuv420p 25 "HEVC, 8 bits, scaling lists of its own" "scaling-list=$out/films/lists.txt"
+    # The same pictures as `pairs`, in slice headers with bytes added against start codes.
+    tests/widen-entries "$out/films/pairs.$suffix" "$out/films/added.$suffix"
+    echo "added.$suffix nv12 HEVC, 8 bits, slice headers with added bytes" >>"$out/films/list"
     x265 deep 1280x720 yuv420p10le 50 "HEVC, 10 bits, usual settings" keyint=30
     x265 deeptools 1918x1078 yuv420p10le 50 "HEVC, 10 bits, many tools, an odd size" "$tools"
     x265 large 3840x2160 yuv420p10le 25 "HEVC, 10 bits, large" ""
@@ -72,6 +75,8 @@ b-pyramid=normal:direct=spatial:open-gop=1:slices=4:weightp=2"
         ref=16:bframes=8:b-adapt=2:b-pyramid=normal:direct=temporal:keyint=300
     x264 lists 416x240 yuv420p 50 "H.264, scaling lists of its own" high \
         "8x8dct=1:cqm4=$(seq -s, 16 31):cqm8=$(seq -s, 16 79)"
+    x264 plaincodes 640x360 yuv420p 50 "H.264, High without its arithmetic coder" high "cabac=0:8x8dct=1"
+    x264 grey 640x360 gray 50 "H.264, without colour" high keyint=30
     x264 deep 1280x720 yuv420p10le 50 "H.264, 10 bits, usual settings" high10 keyint=30
     x264 large 3840x2160 yuv420p 25 "H.264, large" high ""
 }

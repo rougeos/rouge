@@ -119,6 +119,10 @@ What players were seen to do (VLC 3.0.24, mpv 0.40.0, both with FFmpeg 7.1.6):
   installs packages and loads kernel modules: only for a machine that is thrown away. The workflow
   `video-translator` runs it on x86_64 and arm64. A new format needs a file in `tests/formats`, an
   entry in `FORMATS` of `compare-traces`, and its name in the workflow's list.
+- `tests/conformance/run FORMAT FOLDER FILMS`: every public conformance film of a format through the same
+  way, whole and slice by slice. `tests/conformance/FORMAT.tsv` names each film with its checksum and says
+  how it ends: it passes, or it is refused, with the reason. `tests/conformance/fetch` gets the films; none
+  is kept here.
 - `tests/needs LIBRARY GLIBC`: what the built library asks of a system.
 - `tests/loads LIBRARY`: whether it loads next to glibc 2.33, in a container of an old system.
 - `tests/pack LIBRARY FOLDER DECODER` makes a folder for a computer with a real decoder, and

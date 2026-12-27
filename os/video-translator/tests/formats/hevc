@@ -60,5 +60,7 @@ strong-intra-smoothing=0:temporal-mvp=0"
     # would hide rows given as columns.
     lopsided >"$out/lists.txt"
     x265 lists 640x360 yuv420p "scaling-list=$out/lists.txt"
+    # Slice headers with bytes added against start codes in them.
+    tests/widen-entries "$out/pairs.$suffix" "$out/added.$suffix"
     x265 deep 640x360 yuv420p10le keyint=30
 }
