@@ -7,7 +7,7 @@
 
 Not tried here: root, the kernel's trace, the keyboard of the kernel (the control socket's keys are
 pressed), `rouge-session`, the image's own paths, and every figure: there is no card."""
-import contextlib, json, os, shutil, signal, subprocess, sys, tempfile, time
+import contextlib, json, os, shutil, signal, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -122,7 +122,7 @@ class Trial(run.Machine):
 
     def start_app(self, unit, env, words):
         given = dict(os.environ, **self.d.ours, HOME=self.home, **env)
-        if unit.startswith("app-com.rougeos.Files@"):
+        if words == self.files_words():
             # Its own data folder, as the image's wrapper makes it (os/files/kit-launcher/kit-react).
             given["XDG_DATA_HOME"] = os.path.join(self.home, "apps", "com.rougeos.Files", "data")
             os.makedirs(given["XDG_DATA_HOME"], exist_ok=True)
@@ -138,6 +138,36 @@ class Trial(run.Machine):
     def files_words(self):
         from kitapp import CLI, NODE
         return [NODE, CLI, "start", "--app", os.path.realpath(FILES)]
+
+    # No user manager here: Files is started as the pack's own app is, and read from its own lines.
+    def files_traced(self, is_on):
+        pass
+
+    def files_stop(self):
+        pass
+
+    def files_start(self):
+        began = time.monotonic()
+        process = self.start_app(None, {"KIT_TRACE_LAUNCH": "1"}, self.files_words())
+        lines, seen, at = [], threading.Event(), []
+
+        def read():
+            for line in process.stderr:
+                if not seen.is_set():
+                    lines.append(line.strip())
+                    if '"what":"first-frame"' in line:
+                        at.append(time.monotonic())
+                        seen.set()
+            seen.set()
+
+        threading.Thread(target=read, daemon=True).start()
+        seen.wait(15)
+        self.stop_app(None, process)
+        if not at:
+            print("\n".join(lines), flush=True)
+            return None
+        times = {r["what"]: r["ms"] for r in (json.loads(l) for l in list(lines) if l.startswith('{"event":"trace-launch"'))}
+        return (at[0] - began) * 1000, times
 
     def own_app(self, folder):
         from kitapp import CLI, NODE
@@ -183,6 +213,14 @@ class Cut(BaseException):
 
 def parts(work):
     refusals()
+    # An earlier start's line is before the asking; of the others the first first-frame counts.
+    entry = lambda at, message: json.dumps({"__REALTIME_TIMESTAMP": str(int(at * 1e6)), "MESSAGE": message})
+    said = lambda what, ms: json.dumps({"event": "trace-launch", "what": what, "ms": ms}, separators=(",", ":"))
+    journal = "\n".join((entry(99.0, said("first-frame", 1)), entry(100.02, "another line"), entry(100.05, [1, 2]),
+                         entry(100.1, said("first-commit", 80)), entry(100.14, said("first-frame", 110))))
+    found = run.first_frame(journal, 100.0)
+    check("files.first-frame-from-the-journal", bool(found) and abs(found[0] - 140) < 0.01
+          and found[1] == {"first-commit": 80, "first-frame": 110} and run.first_frame(journal, 101.0) is None, found)
     # The thread works 0 to 30 ms with a sleep of 1 ms in it, sleeps 5, works 10; preempted time counts as work.
     line = lambda t, prev, state, after: f"x-1 [000] d..2. {t:.6f}: sched_switch: prev_comm=a b prev_pid={prev} prev_prio=120 prev_state={state} ==> next_comm=c next_pid={after} next_prio=120"
     trace = "\n".join([line(1.000, 0, "S", 7), line(1.010, 7, "R", 0), line(1.013, 0, "S", 7), line(1.020, 7, "S", 0), line(1.021, 0, "S", 7),

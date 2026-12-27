@@ -6,7 +6,7 @@
 
 What it changes, and puts back, also when it is stopped: the kept drawing programs of the test person are
 moved aside and back (never deleted; the ones its own starts made are removed); their session is ended and
-started 12 times; rouge-dev-apps.service is masked for the run; apps are opened and ended; a keyboard of the
+started 12 times; rouge-dev-apps.service is masked for the run and Files' unit has a drop-in; apps are opened and ended; a keyboard of the
 kernel and a kernel trace of one thread come and go. Root does the last two and the session, no more.
 
 It refuses, before it touches anything, when an app is open, the screen is off or locked, or the session is
@@ -26,7 +26,11 @@ SCROLL_S, SCROLL_SKIP_S = 8.0, 2.0
 SHORT_SLEEP_S = 0.002
 TRACE = "/sys/kernel/tracing/instances/looks"
 DEV_APPS = "rouge-dev-apps.service"
-FILES = "/usr/lib/rouge/apps/files"
+FILES_UNIT = "app-com.rougeos.Files.service"
+# As the person: says when it asks, and then asks the session bus to start Files.
+ASK_FILES = ("import subprocess,time;print(time.time(),flush=True);subprocess.run(['/usr/bin/gdbus','call','--session',"
+             "'--timeout','30','--dest','com.rougeos.Files','--object-path','/com/rougeos/Files','--method',"
+             "'org.freedesktop.Application.Activate','@a{sv} {}'],stdout=subprocess.DEVNULL)")
 KIT = "/usr/lib/rouge/kit"
 
 
@@ -186,10 +190,13 @@ class Machine:
 
     # --- apps ----------------------------------------------------------------
 
+    def in_manager(self, *cmd):
+        """Run by root as a transient unit of the person's manager: their bus refuses one asked through setpriv."""
+        return ["systemd-run", "--user", "-M", f"{PERSON}@", "--quiet", "--collect", "--pipe", "--expand-environment=no", *cmd]
+
     def start_app(self, unit, env, words):
-        """An app as a transient unit of the person's manager, as rouge-dev-app starts one; its lines come back."""
-        cmd = self.as_person("systemd-run", "--user", "--quiet", "--collect", "--pipe", "--slice=app.slice", f"--unit={unit}",
-                             *(f"--setenv={k}={v}" for k, v in env.items()), "--", *words)
+        """An app of the pack as a transient unit of the person's manager; its lines come back."""
+        cmd = self.in_manager("--slice=app.slice", f"--unit={unit}", *(f"--setenv={k}={v}" for k, v in env.items()), "--", *words)
         with self.root():
             return subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace")
 
@@ -197,8 +204,38 @@ class Machine:
         self.run(self.as_person("systemctl", "--user", "stop", unit), 30)
         process.wait(20)
 
-    def files_words(self):
-        return ["/usr/bin/kit-react", "start", "--app", FILES]
+    # --- Files, through its own unit -------------------------------------------------
+
+    def files_traced(self, is_on):
+        """Files' unit says its launch times, by a drop-in that lives in the person's runtime folder."""
+        folder = f"{self.runtime_dir()}/systemd/user/{FILES_UNIT}.d"
+        if is_on:
+            os.makedirs(folder, exist_ok=True)
+            with open(f"{folder}/looks.conf", "w") as f:
+                f.write("[Service]\nEnvironment=KIT_TRACE_LAUNCH=1\n")
+        elif os.path.isdir(folder):
+            shutil.rmtree(folder)
+        else:
+            return
+        self.run(self.as_person("systemctl", "--user", "daemon-reload"))
+
+    def files_stop(self):
+        self.run(self.as_person("systemctl", "--user", "stop", FILES_UNIT), 30)
+
+    def files_start(self):
+        """One start of Files, which hands every other way of starting it to this unit: ms from the asking to
+        the line that says its first frame is out, and the times the launcher says, or None."""
+        self.files_stop()
+        time.sleep(0.6)
+        asked_at = float(self.run(self.in_manager("--wait", "--", "/usr/bin/python3", "-I", "-c", ASK_FILES), 40).split()[0])
+        end = time.monotonic() + 15
+        while True:
+            journal = self.run(["journalctl", "--no-pager", "-q", "-o", "json", f"--since=@{int(asked_at) - 1}",
+                                f"_SYSTEMD_USER_UNIT={FILES_UNIT}"])
+            found = first_frame(journal, asked_at)
+            if found or time.monotonic() >= end:
+                return found
+            time.sleep(0.1)
 
     def own_app(self, folder):
         """Our app's command and environment: the image's node, module and fonts. The wrapper kit-react runs
@@ -214,6 +251,22 @@ class Machine:
 
     def runtime_dir(self):
         return f"/run/user/{self.uid}"
+
+
+def first_frame(journal, asked_at):
+    """From the journal's lines, one JSON object each: (ms from `asked_at` to the arrival of the first
+    frame's line, the launcher's times by name) for what came after `asked_at`; None with no first frame."""
+    times, arrived = {}, None
+    for line in journal.splitlines():
+        entry = json.loads(line)
+        message, at = entry.get("MESSAGE"), int(entry["__REALTIME_TIMESTAMP"]) / 1e6
+        if at < asked_at or not isinstance(message, str) or not message.startswith('{"event":"trace-launch"'):
+            continue
+        said = json.loads(message)
+        times.setdefault(said["what"], said.get("ms", float("nan")))
+        if said["what"] == "first-frame" and arrived is None:
+            arrived = at
+    return None if arrived is None else ((arrived - asked_at) * 1000, times)
 
 
 class Run:
@@ -282,6 +335,8 @@ class Run:
         # Each step whatever became of the one before: the kept programs go back also under a session that
         # would not end.
         attempt("the trace", self.m.trace_remove)
+        # Before the session ends: its new start brings Files up again, without it.
+        attempt("Files' drop-in", lambda: self.m.files_traced(False))
         attempt("ending the session", self.m.session_stop)
         attempt("the kept programs", caches)
         # The session before the unmasking: its start is to open no window that was not there.
@@ -342,47 +397,27 @@ class Run:
 
     def app_starts(self):
         self.say(f"2. T590, Files from its start to the frame that shows its first content, {STARTS} starts, ms")
-        self.say("   'asked': from the command that starts its unit to the arrival of the app's line that says the frame is out.")
-        self.say("   'launcher': from the framework's launcher starting, inside that unit, by the app's own clock.")
+        self.say("   'asked': from the call on the session bus that starts its unit to the arrival of the app's line that says")
+        self.say("   the frame is out. 'launcher': from the framework's launcher starting, inside that unit, by the app's own clock.")
         asked, content, frames = [], [], []
-        for n in range(STARTS):
-            unit = f"app-com.rougeos.Files@looks{n}.service"
-            began = time.monotonic()
-            process = self.m.start_app(unit, {"KIT_TRACE_LAUNCH": "1"}, self.m.files_words())
-            self.apps_running = (unit, process)
-            found, seen_at = self.lines_until(process, '"what":"first-frame"', 15)
-            self.m.stop_app(unit, process)
-            self.apps_running = None
-            times = {r["what"]: r["ms"] for r in (json.loads(l) for l in found if l.startswith('{"event":"trace-launch"'))}
-            if "first-frame" not in times:
-                self.heard(found)
-                raise Stop(f"start {n + 1} said no first frame in 15 s")
-            asked.append((seen_at - began) * 1000)
-            content.append(times.get("first-commit", float("nan")))
-            frames.append(times["first-frame"])
-            time.sleep(0.3)
+        try:
+            self.m.files_traced(True)
+            for n in range(STARTS):
+                found = self.m.files_start()
+                if not found:
+                    raise Stop(f"start {n + 1} said no first frame in 15 s")
+                asked.append(found[0])
+                content.append(found[1].get("first-commit", float("nan")))
+                frames.append(found[1]["first-frame"])
+                time.sleep(0.3)
+        finally:
+            self.m.files_stop()
+            self.m.files_traced(False)
         self.say("   each, asked: " + " ".join(f"{v:.0f}" for v in asked))
         self.say("   each, launcher: " + " ".join(f"{v:.0f}" for v in frames))
         for name, values in (("asked to first frame", asked), ("launcher to content ready", content), ("launcher to first frame", frames)):
             v = sorted(values)
             self.say(f"   {name}: the first {values[0]:.0f}, the middle one {statistics.median(v):.0f}, the slowest {v[-1]:.0f}")
-
-    def lines_until(self, process, mark, seconds):
-        """The app's lines until one holds `mark`, or the time is over; what comes later is read and dropped."""
-        lines, seen, at = [], threading.Event(), []
-
-        def read():
-            for line in process.stderr:
-                if not seen.is_set():
-                    lines.append(line.strip())
-                    if mark in line:
-                        at.append(time.monotonic())
-                        seen.set()
-            seen.set()
-
-        threading.Thread(target=read, daemon=True).start()
-        seen.wait(seconds)
-        return list(lines), at[0] if at else None
 
     # --- T061 and T535 ----------------------------------------------------------------
 
