@@ -3,6 +3,7 @@ use std::fs::File;
 use std::io::{Seek, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 
+use super::super::message::tests::Chance;
 use super::*;
 
 fn memory(bytes: &[u8]) -> File {
@@ -67,8 +68,35 @@ fn room_for_a_large_picture_is_given_back() {
     for _ in 0..SMALLER * 2 {
         assert_eq!((show(10), show(1000)), (large, large));
     }
-    let after: Vec<usize> = (0..SMALLER).map(|_| show(10)).collect();
-    assert!(after[SMALLER as usize - 2] == large && after[SMALLER as usize - 1] < large / 4, "{after:?}");
+    // And again, once the pictures get smaller still.
+    let mut before = large;
+    for width in [100, 10] {
+        let after: Vec<usize> = (0..SMALLER).map(|_| show(width)).collect();
+        assert!(after[SMALLER as usize - 2] == before && after[SMALLER as usize - 1] < before / 4, "{after:?}");
+        before = after[SMALLER as usize - 1];
+    }
+}
+
+#[test]
+fn a_size_is_one_that_a_picture_can_have() {
+    let size = |width: f32, height: f32, scale: f32| SurfaceSize { width, height, scale };
+    assert_eq!(within(size(640.0, 480.0, 2.0)), size(640.0, 480.0, 2.0), "as it is");
+    assert_eq!(within(size(640.0, 480.0, 0.9)), size(640.0, 480.0, 1.0), "an engine draws no fewer");
+    for unseen in [size(0.0, 480.0, 1.0), size(640.0, 0.0, 1.0), size(-1.0, 480.0, 1.0), size(f32::NAN, 480.0, 1.0)] {
+        assert_eq!(within(unseen), UNSEEN);
+    }
+    let mut chance = Chance(20);
+    let many = (0..10_000).map(|_| [32_768, 32_768, 170].map(|most| chance.below(most) as f32 + 0.5)).map(|[w, h, s]| size(w, h, s / 10.0));
+    for asked in [size(6000.0, 4500.0, 2.0), size(20_000.0, 10.0, 1.0), size(1e9, 1e9, 1e9)].into_iter().chain(many) {
+        let told = within(asked);
+        assert_eq!(within(told), told, "both sides ask it");
+        // What an engine that rounds up asks for.
+        let pixels = |scale: f32| ((told.width * scale).ceil() as u32, (told.height * scale).ceil() as u32);
+        let fits = |(width, height): (u32, u32)| width.max(height) <= SIDE && width * height <= PIXELS;
+        assert!(told.scale <= asked.scale.clamp(1.0, 16.0) && fits(pixels(told.scale)), "{asked:?}: {told:?}");
+        assert!(told.scale >= 1.0 || !fits(pixels(1.01)), "{asked:?}: {told:?}");
+        assert!(asked.width > 32_768.0 || (told.width, told.height) == (asked.width, asked.height), "the view is where it was");
+    }
 }
 
 /// A real buffer of a graphics driver's: the kernel's virtual card, which `tests/ci/box.sh start --card`

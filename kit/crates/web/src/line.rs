@@ -34,9 +34,7 @@ pub use channel::{Line, pair};
 pub use ledger::{LENT, Ledger, PAGES, Verdict};
 #[cfg(target_os = "linux")]
 pub use picture::{Opened, Room};
-pub use picture::{Picture, Pixels, Plane};
-#[cfg(target_os = "linux")]
-pub(crate) use picture::{PIXELS, SIDE};
+pub use picture::{Picture, Pixels, Plane, UNSEEN, within};
 
 /// The interface's number. A new message or field is not a new number; taking one away or
 /// changing what it means is.

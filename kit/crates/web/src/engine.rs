@@ -30,7 +30,7 @@ use kit_core::surface::{Alpha, DmabufPlane, Frame, FrameHandle, Input, Layer, Su
 use crate::ViewOptions;
 use crate::folder::{self, Folder};
 use crate::line::message::{ADDRESS, Answer, Asks, Command as Do, Life, TYPED, ToApp, ToEngine, fitting, lets_go, written};
-use crate::line::{End, Ledger, Line, NUMBER, Opened, PIXELS, Picture, Pixels, Room, SIDE, Verdict, WAITING_BYTES, pair};
+use crate::line::{End, Ledger, Line, NUMBER, Opened, Picture, Pixels, Room, UNSEEN, Verdict, WAITING_BYTES, pair, within};
 
 /// How long the engine may take to answer.
 pub const ANSWER: Duration = Duration::from_secs(5);
@@ -52,8 +52,6 @@ const PASSED_ON: [&str; 12] = [
 ];
 /// Set for a trial, it lets the program's own errors through to the app's. They may hold addresses.
 const ERRORS: &str = "KIT_WEB_ENGINE_ERRORS";
-/// A view that was never laid out: a page in the background loads all the same.
-const UNSEEN: SurfaceSize = SurfaceSize { width: 800.0, height: 600.0, scale: 1.0 };
 /// How far a picture may go past its view, in pixels a side: a graphics card rounds sizes up.
 const SPARE: u32 = 64;
 /// The longest side of a page's own list, which may be larger than its view.
@@ -541,20 +539,6 @@ fn in_parts(input: Input, mut say: impl FnMut(Input)) {
         }
         input => say(input),
     }
-}
-
-/// A size that the line takes, for whatever a layout gives. One without a side is as one that was never
-/// given. One with more pixels than a picture may have gets fewer to the point, as it would never be shown.
-fn within(size: SurfaceSize) -> SurfaceSize {
-    let side = |v: f32| if v.is_finite() { v.clamp(0.0, 32_768.0) } else { 0.0 };
-    let (width, height) = (side(size.width), side(size.height));
-    if width == 0.0 || height == 0.0 {
-        return UNSEEN;
-    }
-    let scale = if size.scale.is_finite() { size.scale.clamp(0.1, 16.0) } else { 1.0 };
-    let most = (SIDE as f32 / width.max(height)).min((PIXELS as f32 / (width * height)).sqrt());
-    // A little less than the most, as an engine rounds a side up.
-    SurfaceSize { width, height, scale: scale.min(most * 0.999) }
 }
 
 /// Goes with a picture; dropped, the picture is the engine's again.

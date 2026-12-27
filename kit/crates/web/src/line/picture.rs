@@ -8,7 +8,7 @@
 //! while it is shown. Then a wrong picture is on the screen, and nothing else: nothing but colors is
 //! ever read from it.
 
-use kit_core::surface::Layer;
+use kit_core::surface::{Layer, SurfaceSize};
 use serde::{Deserialize, Serialize};
 
 use super::{End, HANDLES};
@@ -18,8 +18,10 @@ use super::{End, HANDLES};
 #[cfg(target_os = "linux")]
 const SMALLER: u32 = 120;
 /// The longest side in pixels, and the most pixels: a screen of 7680x4320 and half as many again.
-pub(crate) const SIDE: u32 = 16_384;
-pub(crate) const PIXELS: u32 = 48 * 1024 * 1024;
+const SIDE: u32 = 16_384;
+const PIXELS: u32 = 48 * 1024 * 1024;
+/// A view that was never laid out: a page in the background loads all the same.
+pub const UNSEEN: SurfaceSize = SurfaceSize { width: 800.0, height: 600.0, scale: 1.0 };
 /// The longest row of a graphics card's in bytes: a picture's own, and room for how it lines rows up.
 const STRIDE: u32 = SIDE * 4 * 2;
 /// `AR24` and `AB24`: four bytes a pixel, BGRA and RGBA in memory (DRM_FORMAT_ARGB8888, ABGR8888).
@@ -57,6 +59,21 @@ pub enum Pixels {
 pub struct Plane {
     pub offset: u32,
     pub stride: u32,
+}
+
+/// The size that a page is drawn at, for whatever a layout gives: the app and the engine have this one rule, as a
+/// picture larger than its view ends the engine. One without a side is as one that was never given. There is a
+/// pixel to the point at least, but for a view that would then have more pixels than a picture may: it gets fewer.
+pub fn within(size: SurfaceSize) -> SurfaceSize {
+    let side = |v: f32| if v.is_finite() { v.clamp(0.0, 32_768.0) } else { 0.0 };
+    let (width, height) = (side(size.width), side(size.height));
+    if width == 0.0 || height == 0.0 {
+        return UNSEEN;
+    }
+    let scale = if size.scale.is_finite() { size.scale.clamp(1.0, 16.0) } else { 1.0 };
+    let most = (SIDE as f32 / width.max(height)).min((PIXELS as f32 / (width * height)).sqrt());
+    // A little less than the most, as an engine rounds a side up.
+    SurfaceSize { width, height, scale: scale.min(most * 0.999) }
 }
 
 impl Picture {

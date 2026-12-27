@@ -7,6 +7,7 @@ use std::time::Instant;
 
 use cef::*;
 use kit_core::surface::{self as ks, Alpha, Frame as Picture, FrameHandle, Input, Layer, SurfaceClient, SurfaceHold, SurfaceSize};
+use kit_web::line::within;
 use kit_web::{Events, ViewOptions, WebEvent, WebView};
 
 use crate::{BROWSERS, CefEngine, IS_LOADED, keys, mark};
@@ -31,7 +32,8 @@ pub struct CefView {
 
 impl CefView {
     pub(crate) fn new(id: u32, engine: Arc<CefEngine>, size: Option<SurfaceSize>, events: Events) -> Self {
-        let size = size.unwrap_or(SurfaceSize { width: 800.0, height: 600.0, scale: 1.0 });
+        // One without a side when there is none yet.
+        let size = within(size.unwrap_or_default());
         CefView { id, engine, hold: OnceLock::new(), events, created: Instant::now(), first: AtomicBool::new(false), size: Mutex::new(size), buttons: Mutex::new(0) }
     }
 
@@ -164,7 +166,7 @@ wrap_render_handler! {
         }
         fn screen_info(&self, _browser: Option<&mut Browser>, info: Option<&mut ScreenInfo>) -> ::std::os::raw::c_int {
             let Some(i) = info else { return 0 };
-            i.device_scale_factor = self.view.size.lock().unwrap().scale.max(1.0);
+            i.device_scale_factor = self.view.size.lock().unwrap().scale;
             // The page's screen is its view, so the engine places a list of the page's inside it by itself.
             let mut view = Rect::default();
             self.view_rect(None, Some(&mut view));
@@ -332,6 +334,7 @@ fn cursor(t: CursorType) -> ks::Cursor {
 
 impl SurfaceClient for CefView {
     fn resized(&self, size: SurfaceSize) {
+        let size = within(size);
         let scale_changed = {
             let mut s = self.size.lock().unwrap();
             let changed = s.scale != size.scale;
