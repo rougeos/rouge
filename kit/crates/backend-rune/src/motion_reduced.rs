@@ -132,6 +132,8 @@ pub(crate) fn element(h: &Host, id: NodeId, st: &Style, plan: &Plan, e: El) -> E
 /// The view of `h` has run. What it drew unseen, and what is to land, takes another commit, which
 /// an update of the state asks for: it runs once this view's commit is made. (A wake asked from a
 /// view for a time that has come is not one the renderer keeps.)
+/// Not `after_presented`: an update runs with no window shown, so nothing can stay unseen for
+/// want of a frame that is presented.
 pub(crate) fn after_view(h: &Host) {
     let is_hiding = h.program.moving.borrow().values().any(|s| s.slot == h.slot && s.is_hidden);
     if !is_hiding && !h.motion.is_landing.get() {
