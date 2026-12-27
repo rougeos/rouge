@@ -207,6 +207,20 @@ def wait_for(pred, timeout=10.0, step=0.05):
     return None
 
 
+def caught_up(ctl, *clients):
+    """Waits until the clients (probes) that read have taken all the compositor
+    told them, the compositor has their answers, and a frame shows it (a
+    picture is the last frame drawn). The compositor acts on a request as it
+    reads it, so nothing is then on its way. Not a wait for anything it does
+    later by the clock."""
+    for c in clients:
+        if not getattr(c, "frozen", False):
+            said = c("sync")
+            if said != "synced":
+                check(False, f"a client did not say it had caught up: {said!r}")
+    wait_for(lambda: not ask(ctl, {"cmd": "frames"})["due"], 5, 0.002)
+
+
 def frames(ctl):
     return ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
 
@@ -384,8 +398,11 @@ class Probe:
     def __init__(self, target, cenv):
         self.p = subprocess.Popen([os.path.join(target, "examples", "probe-client")], env=cenv,
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+        self.frozen = False  # told to read nothing (`freeze`), until `thaw`
 
     def __call__(self, line, timeout=10):
+        if line in ("freeze", "thaw"):
+            self.frozen = line == "freeze"
         try:
             self.p.stdin.write(line + "\n")
             self.p.stdin.flush()
@@ -10905,13 +10922,17 @@ def modes(renderer, target, work):
     I32_MAX = 2147483647
     extra = ("--no-shell-folders", "--shell", f"{tp} --set s --styled")
     name = renderer
-    probes = []
+    probes, shells = [], []
     run = {"n": 0}
+
+    def rest():
+        caught_up(run["ctl"], *probes, *shells)
 
     def close_all():
         while probes:
             probes.pop().close()
-        time.sleep(0.3)
+        # Their windows are gone once the compositor has read their ends.
+        wait_for(lambda: not wins(), 5)
         # Each part starts after the quiet time of the one before (mode.rs:
         # ten seconds after a take-out); the quiet time's own checks are
         # made between two of these.
@@ -10977,7 +10998,7 @@ def modes(renderer, target, work):
 
     def follow(pr):
         pr("frame 500")
-        time.sleep(0.2)
+        rest()
 
     def full(pr):
         """The fullscreen state of the probe's last configure."""
@@ -11116,7 +11137,7 @@ def modes(renderer, target, work):
         p0 = place(i)
         pr("maximize")
         follow(pr)
-        time.sleep(1.1)
+        time.sleep(1.1)  # by the clock: the second of a take-out's quiet and pings
         pr("freeze")
         mod_drag(400, 300, 60, 50)
         m = md(i)
@@ -11128,7 +11149,7 @@ def modes(renderer, target, work):
         p0 = place(i)
         pr("fullscreen on")
         follow(pr)
-        time.sleep(1.1)
+        time.sleep(1.1)  # by the clock: the second of a take-out's quiet and pings
         pr("freeze")
         mod_drag(400, 300, 60, 50)
         g = byid(i)
@@ -11137,7 +11158,7 @@ def modes(renderer, target, work):
               f"{name}: Fullscreen + the modifier drag, the client not reading: normal, taken out, at {(g['x'], g['y'])} (R12)")
         pr("thaw")
         pr("buffer 800 600")
-        time.sleep(0.2)
+        rest()
         g = byid(i)
         rows = pic()
         # (Away from the pointer, which the take-out leaves over the window.)
@@ -11161,7 +11182,7 @@ def modes(renderer, target, work):
               f"{name}: a new window of that client asking for fullscreen at map is mapped normal: {md(j)} (G)")
         w = byid(j)
         ctl_ask({"cmd": "test_click", "x": w["x"] + 20, "y": w["y"] + 20})
-        time.sleep(0.2)
+        rest()
         r = pr("fullscreen on")
         check(not md(j).get("taken_out") and md(j).get("mode") == "fullscreen",
               f"{name}: once the person presses in one of its windows, fullscreen is granted again: {md(j)} (G)")
@@ -11179,7 +11200,7 @@ def modes(renderer, target, work):
             pr("unmap")
             m = md(i)
             pr("remap")
-            time.sleep(0.2)
+            rest()
             # (Its client still draws at the size it was last given: an
             # output-sized normal window, placed by the cascade.)
             check(m.get("mode") == "normal" and m.get("saved") is None and md(i).get("mode") == "normal"
@@ -11199,7 +11220,7 @@ def modes(renderer, target, work):
             m0, p0 = md(i), place(i)
             for c in ("frame 300", "frame 300", "buffer 200 150", "frame 300", "buffer 260 180"):
                 pr(c)
-            time.sleep(0.2)
+            rest()
             m1, p1 = md(i), place(i)
             # The place stays (a fullscreen one's at the output's origin, its
             # last buffer, 260x180, drawn centered on the backdrop, which
@@ -11227,14 +11248,14 @@ def modes(renderer, target, work):
                 for c in steps:
                     if c == "drag":
                         mod_drag(400, 300, 60, 50)
-                        time.sleep(0.2)
+                        rest()
                     elif c != "noop":
                         pr(c)
                         follow(pr)
                 marked = bool(md(i).get("taken_out"))
                 if gone == "toplevel":
                     pr("shape destroy-toplevel")
-                    time.sleep(0.2)
+                    rest()
                     left = wins()
                     ok = i not in left and len(left) == n0 and alive()
                     if marked:
@@ -11269,12 +11290,12 @@ def modes(renderer, target, work):
             pr("fullscreen on")
             follow(pr)
             mod_drag(400, 300, dx, dy)
-            time.sleep(0.2)
+            rest()
 
         def clicks(pr, x, y):
             b = presses(pr)
             ctl_ask({"cmd": "test_click", "x": x, "y": y})
-            time.sleep(0.15)
+            rest()
             return presses(pr) - b
 
         # A: a geometry alone lifts nothing, and nothing of the buffer
@@ -11283,7 +11304,7 @@ def modes(renderer, target, work):
         out_by_person(pr, i)
         x, y = place(i)[:2]
         pr("geometry 0 0 300 200")
-        time.sleep(0.2)
+        rest()
         px, py = min(x + 340, 790), y + 100
         rows = pic()
         got = clicks(pr, px, py)
@@ -11294,7 +11315,7 @@ def modes(renderer, target, work):
         # even with a main buffer of the saved size.
         pr("subsurface -200 -100 900 700")
         pr("buffer 300 200")
-        time.sleep(0.2)
+        rest()
         rows = pic()
         qx, qy = max(x - 50, 2), y + 50
         got = clicks(pr, qx, qy)
@@ -11307,7 +11328,7 @@ def modes(renderer, target, work):
         out_by_person(pr, i)
         pr("buffer 340 240")
         pr("geometry 20 20 300 200")
-        time.sleep(0.2)
+        rest()
         lifted = md(i).get("crop")
         check(lifted is None, f"{name}: a 300x200 geometry in a 340x240 buffer (a 20-point shadow): the crop lifts: {lifted} (A)")
         close_all()
@@ -11355,7 +11376,7 @@ def modes(renderer, target, work):
         # (Centered on the point (10, 10) of the window: it reaches 240
         # points left of it.)
         pr("popup 500 60 aa0000")
-        time.sleep(0.2)
+        rest()
         qx, qy = x - 50, y + 10
         rows = pic()
         got = clicks(pr, qx, qy)
@@ -11373,10 +11394,10 @@ def modes(renderer, target, work):
         b = next(k for k in wins() if k not in before)
         held = md(b).get("mode")
         mod_drag(400, 300, 60, 50)
-        time.sleep(0.2)
+        rest()
         demoted = md(b).get("mode")
         pr("buffer 200 150")
-        time.sleep(0.2)
+        rest()
         check(held == "fullscreen" and demoted == "normal" and md(b).get("mode") == "normal" and pr("states").startswith("states max 0 full 0"),
               f"{name}: a second window granted fullscreen, waiting to map, when the first is taken out: demoted, maps normal: {held}, {demoted}, {md(b)} (B: S2, C3)")
         close_all()
@@ -11387,7 +11408,7 @@ def modes(renderer, target, work):
         a = next(k for k in wins() if k not in before)
         follow(pr)
         mod_drag(400, 300, 60, 50)
-        time.sleep(0.2)
+        rest()
         check(md(a).get("taken_out") and md(b).get("mode") == "normal",
               f"{name}: a mapped fullscreen sibling behind it: demoted too: {md(b)} (B: S2, C3)")
         close_all()
@@ -11428,7 +11449,7 @@ def modes(renderer, target, work):
         follow(pr)
         out_by_person(pr, i)
         pr("buffer 300 200")
-        time.sleep(0.2)
+        rest()
         x, y = place(i)[:2]
         k0 = pr("keys")
         ctl_ask({"cmd": "test_key", "code": 29})
@@ -11448,12 +11469,12 @@ def modes(renderer, target, work):
         check(md(i).get("taken_out") and pr("keys") != k0 and md(i).get("mode") == "normal" and not full(pr),
               f"{name}: a key delivered to it lifts nothing: {md(i)}, {r} (ruling 2; N3, N12)")
         pr("popup 80 40 aa0000")
-        time.sleep(0.2)
+        rest()
         # (The popup is 80 by 40, centered on the window's point (10, 10).)
         on_popup = clicks(pr, x + 15, y + 15)
         after_popup = md(i).get("taken_out")
         pr("popup-destroy")
-        time.sleep(0.2)
+        rest()
         on_content = clicks(pr, x + 150, y + 100)
         r = pr("fullscreen on")
         check(on_popup > 0 and after_popup and on_content > 0 and not md(i).get("taken_out") and md(i).get("mode") == "fullscreen" and full(pr),
@@ -11481,16 +11502,16 @@ def modes(renderer, target, work):
         pr, i = new()
         pr("noack on")
         pr("fullscreen on")
-        time.sleep(0.2)
+        rest()
         g = place(i)
         b0 = presses(pr)
         ctl_ask({"cmd": "test_click", "x": 300, "y": 250})
-        time.sleep(0.15)
+        rest()
         at = pr("pointer").split()[5:7]
         check(g[:2] == (0, 0) and presses(pr) == b0 + 2 and at == ["50", "50"],
               f"{name}: fullscreen with a smaller buffer: placed at the output's origin, centered by an offset that hits agree with: {g}, at {at} (C: C11)")
         pr("decoration server")
-        time.sleep(0.2)
+        rest()
         check(place(i)[:2] == (0, 0), f"{name}: a decoration change on a fullscreen window moves nothing: {place(i)} (C: S13, C10)")
         pr("noack off")
         close_all()
@@ -11500,7 +11521,7 @@ def modes(renderer, target, work):
         pr("noack on")
         pr("fullscreen on")
         pr("buffer 100 100")
-        time.sleep(0.2)
+        rest()
         mod_drag(780, 580, -10, -10)
         g = place(i)
         check(0 <= g[0] and g[0] + 300 <= 800 and 0 <= g[1] and g[1] + 200 <= 600,
@@ -11523,10 +11544,10 @@ def modes(renderer, target, work):
         x, y = place(i)[:2]
         ctl_ask({"cmd": "test_click", "x": x + 150, "y": y + 100})
         pr("pointer")  # (the probe reads the enter and sets its cursor)
-        time.sleep(0.2)
+        rest()
         over = pixel(pic(), x + 154, y + 104)
         ctl_ask({"cmd": "test_click", "x": x + 150, "y": y - 20})
-        time.sleep(0.1)
+        rest()
         bar = pixel(pic(), x + 154, y - 16)
         check(close(over, (0, 0xff, 0xff)) and not close(bar, (0, 0xff, 0xff)),
               f"{name}: the client's cursor over its window, the default one over its frame: {over}, {bar} (D: S11, C15)")
@@ -11606,30 +11627,31 @@ def modes(renderer, target, work):
         probe = os.path.join(target, "examples", "probe-client")
         fresh(("--shell", f"{probe} --connect {sock}"))
         ov = ShellProbe(listener)
+        shells.append(ov)
         ov("layer bar top 0 30 cc0000 anchor=tlr")
         ov("layer ov overlay 100 100 00cc00")
         pr, i = new()
         pr("cursor 00ffff")
         pr("noack on")
         pr("fullscreen on")
-        time.sleep(0.2)
+        rest()
         rows = pic()
         check(close(pixel(rows, 20, 10), (0, 0, 0)) and close(pixel(rows, 360, 260), (0, 0xcc, 0)),
               f"{name}: a fullscreen window in front is above the top layer and below the overlay: {pixel(rows, 20, 10)}, {pixel(rows, 360, 260)} (L)")
         o0, p0 = presses(ov), presses(pr)
         ctl_ask({"cmd": "test_click", "x": 400, "y": 300})
-        time.sleep(0.2)
+        rest()
         check(presses(ov) > o0 and presses(pr) == p0, f"{name}: a press on the overlay over it reaches the overlay (L)")
         ov("layer-destroy ov")
         ov("layer-destroy bar")
-        time.sleep(0.2)
+        rest()
         # B: the backdrop (the window centered, not yet followed).
         p0 = presses(pr)
         ctl_ask({"cmd": "test_click", "x": 400, "y": 300})
-        time.sleep(0.2)
+        rest()
         over_window = pixel(pic(), 404, 304)
         ctl_ask({"cmd": "test_click", "x": 100, "y": 100})
-        time.sleep(0.2)
+        rest()
         rows = pic()
         p1 = presses(pr)
         # (A click is two button events, the press and the release: the
@@ -11640,11 +11662,11 @@ def modes(renderer, target, work):
         follow(pr)
         # P: a popup of the fullscreen window, drawn and hit above it.
         pr("popup 80 40 aa0000")
-        time.sleep(0.2)
+        rest()
         rows = pic()
         p1 = presses(pr)
         ctl_ask({"cmd": "test_click", "x": 15, "y": 15})
-        time.sleep(0.2)
+        rest()
         check(close(pixel(rows, 15, 15), (0xaa, 0, 0)) and presses(pr) > p1, f"{name}: a popup of a fullscreen window is drawn and hit above it: {pixel(rows, 15, 15)} (P)")
         pr("popup-destroy")
         close_all()
@@ -11652,7 +11674,7 @@ def modes(renderer, target, work):
         pr, i = new()
         pr("noack on")
         pr("fullscreen on")
-        time.sleep(0.2)
+        rest()
         mod_drag(30, 30, 60, 50)
         check(md(i).get("mode") == "normal" and md(i).get("taken_out"), f"{name}: the modifier drag from the backdrop takes the window out: {md(i)} (B)")
         close_all()
@@ -11721,7 +11743,7 @@ def modes(renderer, target, work):
         follow(pa)
         mod_drag(400, 300, 60, 50)
         t0 = time.monotonic()
-        time.sleep(0.2)
+        rest()
         mb = md(b)
         pc, c = new(w=200, h=150, rgb="335533", flags="fullscreen")
         mc = md(c)
@@ -11762,20 +11784,20 @@ def modes(renderer, target, work):
         pr("fullscreen on")
         follow(pr)
         mod_drag(400, 300, 60, 50)
-        time.sleep(0.2)
+        rest()
         pr("buffer 300 200")
-        time.sleep(0.2)
+        rest()
         x, y = place(i)[:2]
         ctl_ask({"cmd": "test_motion", "x": x + 150, "y": y + 100})
         o0, p0 = presses(ov), presses(pr)
         ov("layer cover top 0 0 cc0000 anchor=tblr")
-        time.sleep(0.2)
+        rest()
         ctl_ask({"cmd": "test_button", "x": 0, "y": 0, "state": "press", "still": True})
         ctl_ask({"cmd": "test_button", "x": 0, "y": 0, "state": "release", "still": True})
-        time.sleep(0.2)
+        rest()
         o1, p1 = presses(ov), presses(pr)
         ov("layer-destroy cover")
-        time.sleep(0.2)
+        rest()
         check(o1 > o0 and p1 == p0 and md(i).get("taken_out"),
               f"{name}: a layer surface mapped over the window under a still pointer gets the press; the window's flag stays: "
               f"layer {o0} -> {o1}, window {p0} -> {p1}, {md(i)} (ruling 2 (a); N5)")
@@ -11841,7 +11863,7 @@ def modes(renderer, target, work):
             # The release of the way out's own keys is no serial to grab with.
             regrab_r = pr("popup 800 600 aa0000 grab release")
             pr("popup-destroy")
-            time.sleep(0.2)
+            rest()
             wb = byid(b)
             nb = clicks(pb, wb["x"] + 100, wb["y"] + 75)
             check(g == "ok done 0" and int(d1) >= 1 and (d0 is None or int(d1) == int(d0) + 1) and nb > 0 and md(i).get("taken_out")
@@ -11887,7 +11909,7 @@ def modes(renderer, target, work):
             ctl_ask({"cmd": "test_motion", "x": 230, "y": 160})
             p1, s1, m1 = place(i), pr("states"), md(i)
             ctl_ask({"cmd": "test_button", "x": 230, "y": 160, "state": "release"})
-            time.sleep(0.2)
+            rest()
             check(r == "ok" and m1.get("mode") == "maximized" and p1 == p0 and s1 == s0 and pr("states") == s0,
                   f"{name}: the client's {what.split()[0]} request on a maximized window is refused: {r}, {m1}, {p0} -> {p1}, {s0} -> {s1} (ruling 3; N7, Astra #2)")
             close_all()
@@ -11902,7 +11924,7 @@ def modes(renderer, target, work):
         ctl_ask({"cmd": "test_motion", "x": x + 360, "y": y + 100})
         ctl_ask({"cmd": "test_button", "x": x + 360, "y": y + 100, "state": "release"})
         mod_up()
-        time.sleep(0.2)
+        rest()
         s = pr("states")
         check(md(i).get("mode") == "maximized" and s == "states max 1 full 0 size 800 600" and place(i)[:2] == (0, 0),
               f"{name}: the client maximizing during the person's resize: the resize ends, the maximized size and place stand: {s}, {place(i)} (ruling 3; N8, Astra #2)")
@@ -11919,7 +11941,7 @@ def modes(renderer, target, work):
         pr("maximize")
         pr("ack-last")
         pr("buffer 800 600")
-        time.sleep(0.2)
+        rest()
         check(place(i)[:2] == (0, 0) and md(i).get("mode") == "maximized",
               f"{name}: a resize's last commit after the window was maximized moves nothing: {place(i)}, {md(i)} (ruling 3; Astra #1)")
         pr("noack off")
@@ -11936,7 +11958,7 @@ def modes(renderer, target, work):
         ctl_ask({"cmd": "test_motion", "x": x + 360, "y": y + 100})
         ctl_ask({"cmd": "test_button", "x": x + 360, "y": y + 100, "state": "release"})
         mod_up()
-        time.sleep(0.2)
+        rest()
         c1 = pr("configures")
         pr("remap")
         s = pr("states")
@@ -11958,12 +11980,12 @@ def modes(renderer, target, work):
         w64 = int(s64.split()[6])
         a = pr("ack-last")
         pr(f"buffer {w64} 200")
-        time.sleep(0.1)
+        rest()
         g1 = place(i)
         pr("ack-last")
         sf = pr("states")
         pr("buffer 400 200")
-        time.sleep(0.2)
+        rest()
         g = place(i)
         check(a == "configures 1" and sf == "states max 0 full 0 size 400 200" and g1[0] + w64 == x + 300 and g[0] + 400 == x + 300,
               f"{name}: a left-edge resize whose last configure was held back: the right edge stays at {x + 300} through both commits: "
@@ -12016,10 +12038,10 @@ def modes(renderer, target, work):
         out_by_person(pr, i)
         pr("subsurface 0 0 400 300")
         pr("buffer 300 200")
-        time.sleep(0.1)
+        rest()
         c1 = md(i).get("crop")
         pr("subsurface-size 100 100")
-        time.sleep(0.2)
+        rest()
         c2 = md(i).get("crop")
         check(c1 == [300, 200] and c2 is None,
               f"{name}: the root fitting with a subsurface reaching out keeps the crop; the subsurface's own commit that fits lifts it: {c1}, {c2} (Astra #9)")
@@ -12035,7 +12057,7 @@ def modes(renderer, target, work):
         r = pr("popup-reposition 200")
         pr("noack off")
         pr("ack-last")
-        time.sleep(0.2)
+        rest()
         c1 = int(pr("popup-done").split()[3])
         check(r == "configures 64" and c1 - c0 == 65,
               f"{name}: 200 popup repositions never acknowledged: {r}, then one after an acknowledgement ({c1 - c0} in all) (ruling 5; N10)")
@@ -12077,16 +12099,16 @@ def modes(renderer, target, work):
         pr, i = new(flags="maximized nobuffer")
         s0 = pr("states")
         ov("layer top30 top 0 30 cc0000 anchor=tlr exclusive=30")
-        time.sleep(0.2)
+        rest()
         s1 = pr("states")
         check(s0.endswith("size 800 600") and s1.endswith("size 800 570"),
               f"{name}: maximized, waiting to map, the usable area shrinks: configured again: {s0}, {s1} (C: C13)")
         pr("buffer 800 570")
-        time.sleep(0.2)
+        rest()
         y0 = place(i)[1]
         n0 = pr("configures")
         ov("layer-anchor top30 blr")
-        time.sleep(0.2)
+        rest()
         n1 = pr("configures")
         check(y0 == 30 and place(i)[1] == 0 and n1 == n0,
               f"{name}: the usable area moves, its size kept: the window moves, nothing sent: {y0} -> {place(i)[1]}, {n0} -> {n1} (C: C16)")
@@ -12100,7 +12122,7 @@ def modes(renderer, target, work):
         pr("fullscreen on")
         follow(pr)
         ov("layer low bottom 0 300 cc0000 anchor=blr exclusive=300")
-        time.sleep(0.2)
+        rest()
         pr("fullscreen off")
         g = place(i)
         check(p0[1] + 200 > 300 and 0 <= g[1] and g[1] + 200 <= 300,
@@ -12109,7 +12131,7 @@ def modes(renderer, target, work):
         close_all()
         # D: an empty usable area (a layer reserving all of it).
         ov("layer all bottom 0 600 cc0000 anchor=blr exclusive=600")
-        time.sleep(0.2)
+        rest()
         pr, i = new()
         for c in ("maximize", "unmaximize", "fullscreen on"):
             pr(c)
@@ -15450,9 +15472,9 @@ def cursor_pictures(renderer, target, work):
         def move(x, y):
             ask(ctl, {"cmd": "test_motion", "x": x, "y": y})
 
-        def shows(cursor, x, y, settle=True):
-            if settle:
-                time.sleep(0.25)
+        def shows(cursor, x, y, is_fresh=True):
+            if is_fresh:
+                caught_up(ctl, pr)
             rows = pic()
             px, py = at_px(x, scale), at_px(y, scale)
             bw = round(BOX.get(cursor, (24, 24))[0] * scale)
@@ -15463,7 +15485,7 @@ def cursor_pictures(renderer, target, work):
             return ok, got
 
         def at_pointer(x, y):
-            time.sleep(0.25)
+            caught_up(ctl, pr)
             return pixel(pic(), at_px(x, scale), at_px(y, scale))
 
         pr = Probe(target, cenv)
@@ -15506,14 +15528,12 @@ def cursor_pictures(renderer, target, work):
                   f"{at}: wait's sixth frame, {style}: our spinner on the pointer, turning (the centre {centre}, {n1 - n0} frames in 0.5 s)")
             # One byte changed: drawn as sent (the I-beam's stem, dark, under the hot spot).
             r = pr(f"cursor-xcursor {files}/text {nominal} 0 {style} flip")
-            time.sleep(0.3)
             ok, got = shows("text", mx, my)
             p = at_pointer(mx, my)
             check(r.startswith("ok") and not ok and not near(p, WHITE, 8), f"{at}: text with one byte changed, {style}: drawn as sent (at the pointer {p}, not our white hot spot; {got})")
             # The same pixels with the buffer turned (a transform other than
             # normal): drawn as sent (review finding 4).
             r = pr(f"cursor-xcursor {files}/text {nominal} 0 {style} turned")
-            time.sleep(0.3)
             ok, got = shows("text", mx, my)
             p = at_pointer(mx, my)
             check(r.startswith("ok") and not ok, f"{at}: text with its buffer turned 180, {style}: drawn as sent, not our stand-in (at the pointer {p}; {got})")
@@ -15522,7 +15542,6 @@ def cursor_pictures(renderer, target, work):
             ok = r.startswith("ok") and wait_for(lambda: shows("text", mx, my)[0], 3)
             check(ok, f"{at}: text with its hot spot a point off: ours, at our hot spot ({r}; {shows('text', mx, my, False)[1]})")
             r = pr(f"cursor-xcursor {files}/text {nominal} 0 {style} 2 0")
-            time.sleep(0.3)
             ok, got = shows("text", mx, my)
             check(r.startswith("ok") and not ok, f"{at}: text with its hot spot two points off: drawn as sent ({r}; {got})")
             # Why it is drawn as sent is said when it changes, not every
@@ -15636,7 +15655,6 @@ def cursor_pictures(renderer, target, work):
 
         def body(pr, pic, shows, at_pointer, mx, my):
             r = pr(f"cursor-xcursor {files}/text 48 0 b2")
-            time.sleep(0.3)
             ok, got = shows("text", mx, my)
             p = at_pointer(mx, my)
             check(r.startswith("ok") and not ok and dark(p), f"{renderer}, {label}: text's picture drawn as sent ({p}; {got})")
@@ -26744,7 +26762,7 @@ def touchpad_replay(renderer, target, work):
     the log before the probe had read it). `log-stop` ends with a roundtrip
     too, so each log holds every event sent before it.
 
-    Not in the four parts: its tools are built in their own workspace, by the
+    Not in the parts: its tools are built in their own workspace, by the
     workflow's touchpad job, which runs this step by name (`--only
     touchpad_replay --touchpad-target DIR`)."""
     tools = TOUCHPAD_TARGET[0]
@@ -31017,18 +31035,19 @@ def window_align(renderer, target, work):
 
 # Steps run only when named with --only: their tools are built by a job of
 # their own (the workflow's touchpad job builds desktop/touchpad and runs
-# touchpad_replay), so the four parts do not count or run them.
+# touchpad_replay), so the parts do not count or run them.
 ASKED = [touchpad_replay, dialogs_cost]
 TOUCHPAD_TARGET = [os.path.join("..", "touchpad", "target", "checked")]
 
 
 # Each step's time on a hosted runner, pixman and gles, in seconds (T2128: the
-# mean of arm64 and x86_64, all 254 steps of run 52132740676). Only for sharing
+# mean of arm64 and x86_64, all 254 steps of run 52132740676; modes and
+# cursor_pictures from run 52142566336, with their waits). Only for sharing
 # the steps out evenly: a step missing here counts as DEFAULT_SECONDS, and the
 # check prints each step's time to refresh these.
 STEP_SECONDS = {
-    "modes": (137, 138), "stuck": (58, 59), "material_move": (40, 66), "drag_picture": (51, 52), "painter": (50, 52),
-    "popup_exit": (51, 50), "grip_band": (49, 49), "cursor_pictures": (47, 48), "app_states": (44, 44),
+    "modes": (75, 76), "stuck": (58, 59), "material_move": (40, 66), "drag_picture": (51, 52), "painter": (50, 52),
+    "popup_exit": (51, 50), "grip_band": (49, 49), "cursor_pictures": (23, 24), "app_states": (44, 44),
     "windows_come_back": (85, 0), "window_exit": (41, 43), "glides": (41, 42), "materials": (41, 41),
     "card_times": (4, 69), "edge": (34, 35), "window_enter": (32, 34), "row_pictures": (30, 34),
     "scale_follow": (31, 32), "fills": (30, 32), "cursors": (31, 30), "row_swipes": (30, 31), "activation": (30, 30),
