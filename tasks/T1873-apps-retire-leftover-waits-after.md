@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T09:30Z
+updated: 2026-12-27T09:40Z
 parent: T118
 ---
 
@@ -96,6 +96,8 @@ Check which background jobs still serve current work when memory pressure delays
 - 2026-12-27T09:19Z A finished Files assignment still appeared to have a mailbox listener. I checked its empty queue, task and process list. No matching program was running. I removed the stale registration and left the messages intact. This does not count as a memory saving.
 - 2026-12-27T09:30Z Two OS jobs overlapped at 09:28 UTC. The Mac reported warning pressure and wrote about 785 MiB to swap in five seconds while the disk build and root storage tests ran, each with a 6 GiB threshold.
   - OS temporarily reduced the shared lock from two slots to one for subsequent work. I verified the slot file. The current jobs keep running. Mac will defer its disk rehearsal until pressure is normal and other disk work has finished. OS will restore capacity once its jobs are done and swap has settled.
+- 2026-12-27T09:40Z After the overlapping jobs exited, the virtual machine helper fell from 12.85 GiB resident at 09:32:24 UTC to 1.08 GiB at 09:40:35. Pressure was normal at both readings.
+  - The swap write counter was unchanged from 09:38:54 to 09:40:35. The jobs were already running when OS reduced the limit. Compare later jobs before attributing the change to the limit.
 
 ## Result
 
