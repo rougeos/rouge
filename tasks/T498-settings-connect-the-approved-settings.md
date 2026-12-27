@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t498
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T17:28Z
+updated: 2026-12-27T17:40Z
 blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 parent: T118
 ---
@@ -112,3 +112,7 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - Kit T2144 has the OS examples. The installed service and desktop confirmation remain separate checks.
 - 2026-12-27T17:28Z D443 leaves the first permission request to the desktop. For a confirmed new installation, try showing when permissions will be requested in place of switches. Only give that explanation if the app requests access.
   - An unreadable or missing service is not proof of a first start. Asked OS and Kit which reading confirms the state. The proposed wording is open.
+- 2026-12-27T17:38Z OS corrected the first permission dialog guidance after checking both interfaces. The saved answer can belong to an earlier install. The two services identify different folders. Neither the list of permission names nor the old answer identifies a first start.
+  - Use Apps.Access for requested permissions and keep first start unknown until OS supplies a current installation reading. Do not show the first start explanation on that evidence alone.
+- 2026-12-27T17:40Z OS proposed first_start in Apps.Access for the current installation, including reinstalls that kept data. It can be false when the service is switched off. Treat first_start_missing, neither field and a failed request as unknown.
+  - Requested asks from the same service. A present empty list means no permission is declared. Until the list exists, avoid promising a dialog or duplicating the mapping from Flatpak. Both fields await delivery.
