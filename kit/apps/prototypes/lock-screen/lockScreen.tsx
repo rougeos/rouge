@@ -114,6 +114,10 @@ const MESSAGE_H = 8 + 20;
 /** The clock's top and height in A, C and D (lockClock.tsx: 116 + 4 + 24). */
 const CLOCK_TOP = 0.1;
 const CLOCK_H = 144;
+/** Layout D: how far above the lower edge the line under the field ends, as a share of the height:
+ *  as far as the time starts below the upper one, so the two mirror each other and the middle stays
+ *  free for the picture (T1618; a fixed distance was too little on a large display). */
+const PROMPT_BOTTOM = 0.1;
 /** The scene's blur of the time against the interface's own, at the same radius: the scene's reads
  *  about half as strong (measured on held pictures, T310), so it is given twice the number. */
 const TIME_BLUR = 2;
@@ -366,14 +370,18 @@ export const LockScreen: FC<LockScreenProps> = props => {
   const slot = (chosen - win.start) + (win.before > 0 ? 1 : 0);
   const rowTop = isRow ? Math.round(h * 0.4) : design === "b" ? Math.round(h * 0.8) : Math.round(h * 0.74);
   const bigAvatar: AvatarSize = design === "b" ? "huge" : "large";
-  // D (T310): the person and the field centered in the space under the clock; "Signed in" under
-  // the name takes its space only when it is shown, or sits in the line under the field.
+  // D: the person and the field at the bottom of the screen (T1618); "Signed in" under the name
+  // takes its space only when it is shown, or sits in the line under the field.
   const isOneBar = design === "d";
   const isSessionUnderName = !isOneBar || sessionPlace === "name";
   const personH = PERSON_H + (isSessionUnderName && (user.isSignedIn || !isOneBar) ? SESSION_H : 0);
   const blockH = personH + FIELD_GAP + FIELD_H + (isSessionUnderName ? 0 : MESSAGE_H);
-  const clockBottom = Math.round(h * CLOCK_TOP) + CLOCK_H;
-  const bigTop = design === "b" ? Math.round(h * 0.24) : isOneBar ? Math.round(clockBottom + (h - clockBottom - blockH) / 2) : Math.round(h * 0.36);
+  // The message's line counts whether or not it is part of the block. On a low display the space
+  // under it gives way first, so that the block starts below the time; lower still, the block stays
+  // on the screen and lies over the time. The controls are drawn over both, never covered.
+  const oneH = blockH + (isSessionUnderName ? MESSAGE_H : 0);
+  const oneTop = Math.min(Math.max(h - Math.round(h * PROMPT_BOTTOM) - oneH, Math.round(h * CLOCK_TOP) + CLOCK_H), h - oneH);
+  const bigTop = design === "b" ? Math.round(h * 0.24) : isOneBar ? oneTop : Math.round(h * 0.36);
   const fieldTop = isRow ? rowTop + AVATAR[rowAvatar].d + 8 + 16 + 64 : bigTop + personH + FIELD_GAP;
   const fieldLeft = isRow
     ? Math.min(Math.max(inset, slotX(slot, win.slots, rowAvatar, w) + TILE_W[rowAvatar] / 2 - FIELD_W / 2), w - inset - FIELD_W)
