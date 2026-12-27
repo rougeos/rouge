@@ -2,7 +2,7 @@
 
 **State: a proposal, nothing built.** The way to the service is agreed with the base's coordinator (2026-12-27): the service is the base's, the menu, the window and the dialogs are the desktop's. Names of files and calls below may change with the base's interface file. **(assumed)** marks what was neither read nor tried.
 
-Settled already: a menu in the bar and a Control Center tile that opens the same menu ([D210](../../../decisions/D210-status-items-classic-plus-a-control-center.md)); every paired device is the computer's, shared by everyone ([D35](../../../decisions/D035-shared-config-wifi-and-bluetooth.md)); pairings survive a restart (T896). The look waits for the owner's answer on the Wi-Fi menu (T1897): this page names rows and states only.
+Settled already: a menu in the bar and a Control Center tile that opens the same menu ([D210](../../../decisions/D210-status-items-classic-plus-a-control-center.md)); every paired device is the computer's, shared by everyone ([D35](../../../decisions/D035-share-wifi-bluetooth.md)); pairings survive a restart (T896). The look waits for the owner's answer on the Wi-Fi menu (T1897): this page names rows and states only.
 
 ## 1. What a person does
 
