@@ -325,8 +325,10 @@ question 5.
 
 - **Only the session's compositor is answered.** It opens the connection itself, at every start. The service takes it
   from nobody but the leader of a login session that our own sign-in opened, and for that session's account. So no other
-  program can guess, or use up the person's tries. A sign-in has the same rule through the helper: the two screens are
-  the only places that can count a wrong one.
+  program can ask here, or use up the lock's tries. A sign-in has the same rule through the helper: the two screens are
+  the only places that count a wrong one against the lock.
+- **A program of the person's own has another way to ask.** The service tells it whether the person's password is right,
+  as Settings needs, with a count of its own and the same waits. The lock's check answers the lock alone.
 - **The connection is made on the compositor's connection thread,** with a connect that waits: one that does not is
   refused while the service's queue is full (M, T1305). So the desktop never waits for it.
 - **There is a check once the service has said so.** It closes a caller that it does not answer without a word, and
