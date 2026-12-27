@@ -34,6 +34,7 @@ case "$1" in
 esac""",
     "loginctl": "echo \"loginctl $*\" >>$T/asked",
     "chvt": "", "udevadm": "", "modprobe": "", "flock": "",
+    "python3": "echo python3 >>$T/asked; read -r s rest <$T/proc/uptime; echo ${s%.*}",
     # Time passes only when the script waits.
     "sleep": "read -r s rest <$T/proc/uptime; echo \"$((${s%.*} + 1)).0 0\" >$T/proc/uptime",
 }
@@ -60,6 +61,9 @@ class Rules(unittest.TestCase):
                  f"head -n 1 {self.t}/words\n[ \"$(wc -l <{self.t}/words)\" -le 1 ] || sed -i.bak 1d {self.t}/words\n")
         self.put("run/credentials/@system/rouge.test.greeter", "1")
         self.put("proc/uptime", "100.0 0\n")
+        # As the TEST image: the text login is kept.
+        self.put("usr/libexec/rouge-test/session/keeps-text-login", "")
+        self.put("proc/self/mountinfo", "20 1 0:1 / /home rw - btrfs /dev/x rw\n")
         # The session of the screen's main process.
         self.put("proc/7/cgroup", "0::/user.slice/user-849.slice/session-3.scope\n")
         self.put("sys/class/drm/card0/present", "")
@@ -119,6 +123,85 @@ class Rules(unittest.TestCase):
         self.assertEqual((status, started), (0, ["getty@tty1.service"]))
         with open(os.path.join(self.t, "run/issue.d/50-rouge-no-account.issue")) as f:
             self.assertIn("does not know", f.read())
+
+    def without_the_text_login(self):
+        os.unlink(os.path.join(self.t, "usr/libexec/rouge-test/session/keeps-text-login"))
+        self.put("sys/class/drm/card0-eDP-1/status", "connected\n")
+
+    def screen_never_runs(self):
+        body = TOOLS["systemctl"].replace('start) echo active >"$T/active.$2" ;;', "start) ;;")
+        self.put("bin/systemctl", f"#!/bin/sh\nT={self.t}\n{body}\n")
+
+    def waiting(self):
+        return self.run_rules("not-new", args=("--waiting",))[0] == 0
+
+    def test_a_start_owes_a_screen_until_one_is_in_front(self):
+        self.assertFalse(self.waiting())
+        self.without_the_text_login()
+        self.assertTrue(self.waiting())
+        self.run_rules("new")
+        self.assertFalse(self.waiting())
+
+    def test_no_screen_is_a_failed_start_after_three_attempts_and_two_minutes(self):
+        self.without_the_text_login()
+        self.screen_never_runs()
+        self.put("proc/uptime", "10.0 0\n")
+        status, started, asked = self.run_rules("not-new")
+        self.assertIn("rouge-start-failed@rouge-greeter.service.service", asked)
+        self.assertEqual(started.count("rouge-greeter.service"), 6)
+        # A Python's start only at the end of an attempt, from the third on.
+        self.assertEqual(asked.count("python3\n"), 4)
+        self.assertNotIn("getty@tty1.service", started)
+        # Late in a start, three attempts are still made.
+        self.put("proc/uptime", "900.0 0\n")
+        self.assertEqual(self.run_rules("not-new")[1].count("rouge-greeter.service"), 3)
+
+    def test_after_a_screen_was_shown_a_lost_one_restarts_nothing(self):
+        self.without_the_text_login()
+        self.run_rules("not-new")
+        os.unlink(os.path.join(self.t, "active.rouge-greeter.service"))
+        self.screen_never_runs()
+        status, started, asked = self.run_rules("not-new", args=("ann",))
+        self.assertNotIn("rouge-start-failed", asked)
+        self.assertIn("getty@tty1.service", started)
+
+    def test_without_a_display_nothing_is_counted(self):
+        self.without_the_text_login()
+        os.unlink(os.path.join(self.t, "sys/class/drm/card0-eDP-1/status"))
+        self.screen_never_runs()
+        self.assertNotIn("rouge-start-failed", self.run_rules("not-new")[2])
+
+    def test_a_test_machine_that_asks_is_like_one_without_the_text_login(self):
+        self.put("sys/class/drm/card0-eDP-1/status", "connected\n")
+        self.put("run/credentials/@system/rouge.test.cannot-start", "1")
+        self.assertIn("rouge-start-failed@", self.run_rules("no-account")[2])
+
+    def logind_does_not_answer(self):
+        self.put("bin/loginctl", "#!/bin/sh\nexit 1\n")
+
+    def test_logind_that_cannot_be_asked_for_two_minutes_is_a_failed_start(self):
+        self.without_the_text_login()
+        self.logind_does_not_answer()
+        self.put("proc/uptime", "10.0 0\n")
+        status, _, asked = self.run_rules("not-new")
+        self.assertEqual(status, 1)
+        self.assertNotIn("rouge-start-failed", asked)
+        self.put("proc/uptime", "121.0 0\n")
+        self.assertIn("rouge-start-failed@", self.run_rules("not-new")[2])
+        # Not with a person's folder open.
+        self.put("proc/self/mountinfo", "20 1 0:1 / /home/ann rw - btrfs /dev/x rw\n")
+        self.assertNotIn("rouge-start-failed", self.run_rules("not-new")[2])
+
+    def test_a_session_that_left_or_no_display_answers_the_question(self):
+        self.without_the_text_login()
+        self.screen_never_runs()
+        self.run_rules("not-new", args=("ann",))
+        self.assertFalse(self.waiting())
+        os.unlink(os.path.join(self.t, "run/rouge-screen.shown"))
+        os.unlink(os.path.join(self.t, "sys/class/drm/card0-eDP-1/status"))
+        self.run_rules("not-new")
+        self.put("sys/class/drm/card0-eDP-1/status", "connected\n")
+        self.assertFalse(self.waiting())
 
 
 if __name__ == "__main__":

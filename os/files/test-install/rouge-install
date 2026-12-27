@@ -64,6 +64,7 @@ each step and the result are also in the journal: journalctl -t rouge-install.
 """
 import base64
 import binascii
+import contextlib
 import fcntl
 import hashlib
 import json
@@ -1611,6 +1612,11 @@ class Install:
         for d in (top, target, esp):
             os.mkdir(d, 0o700)
         self.same()
+        self.mount(p1, esp)
+        write_screen(esp)
+        sh("umount", esp)
+        self.mounts.remove(esp)
+        self.same()
         self.mount(p2, top)
         for s in ("@os", "@homes", "@machine", "@install-tmp"):
             sh("btrfs", "-q", "subvolume", "create", f"{top}/{s}")
@@ -1737,8 +1743,29 @@ class Install:
             self.kernel_reads(2, "root")
         except Exception as e:  # noqa: BLE001
             journal(f"the finished table could not be checked: {e}: {getattr(e, 'detail', '')}")
+        self.remove_words(p1)
         self.phase = "done"
         return t1 - t0, t2 - t1, deployed[0]
+
+    def remove_words(self, p1):
+        """The words of an installation that did not finish (write_screen) go
+        as its last step, or a finished one whose first starts fail would say
+        it did not finish. Where that cannot be done, the first good start of
+        the installed system removes them."""
+        try:
+            where = tempfile.mkdtemp(prefix="rouge-words.", dir="/run")
+            self.same()
+            self.mount(p1, where)
+            try:
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(f"{where}/EFI/rouge/cannot-start.words")
+                sh("sync", "--file-system", where)
+            finally:
+                sh("umount", where)
+                self.mounts.remove(where)
+            os.rmdir(where)
+        except Exception as e:  # noqa: BLE001
+            journal(f"the screen's words of an unfinished installation were not removed: {e}")
 
     def written_back(self, top, esp, p1):
         """Whether what was written is on the disk, before it says it is
@@ -1928,6 +1955,33 @@ def write_answers(esp, answers):
             os.fsync(f.fileno())
     except OSError as e:
         journal(f"the setup's suggestions could not be written: {e}")
+
+
+SCREEN = "/usr/lib/rouge/stop/cannot-start.efi.signed"
+
+
+def write_screen(esp, source=SCREEN):
+    """The screen of a computer that cannot start (os/docs/cannot-start.md),
+    with the words of an installation that did not finish: written before
+    anything else, so that a disk cut short says what happened once it has a
+    loader. The installed system's first start removes the words. Left out
+    where it cannot be written, and the installation goes on."""
+    if not os.path.isfile(source):
+        return
+    try:
+        os.makedirs(f"{esp}/EFI/Linux", exist_ok=True)
+        os.makedirs(f"{esp}/EFI/rouge", exist_ok=True)
+        # The words first: the program is not to be there without them.
+        with open(f"{esp}/EFI/rouge/cannot-start.words", "w", encoding="ascii") as f:
+            f.write("installation\n")
+            f.flush()
+            os.fsync(f.fileno())
+        with open(source, "rb") as s, open(f"{esp}/EFI/Linux/rouge-cannot-start.efi", "wb") as f:
+            shutil.copyfileobj(s, f)
+            f.flush()
+            os.fsync(f.fileno())
+    except OSError as e:
+        journal(f"the screen for a computer that cannot start could not be written: {e}")
 
 
 def execute(t, o, keys, arch, image):

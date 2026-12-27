@@ -1,0 +1,18 @@
+[Unit]
+Description=Note and remove what a failed start wrote down (rouge-update boot clear)
+# Only after a start that failed: a good computer's starts run nothing here.
+ConditionPathExists=|/sys/firmware/efi/efivars/RougeStartFailed-4466e527-f888-45c4-be44-918f1fb07fb6
+ConditionPathExists=|/sys/firmware/efi/efivars/RougeStartRetries-4466e527-f888-45c4-be44-918f1fb07fb6
+ConditionPathExists=|/sys/firmware/efi/efivars/RougeStartScreen-4466e527-f888-45c4-be44-918f1fb07fb6
+WantsMountsFor=/var/lib/rouge/machine
+
+[Service]
+# Nothing waits for it: it waits itself until this start is good.
+Type=exec
+ExecStart=/usr/bin/rouge-update boot clear
+# One more group of calls is refused (os/docs/service.md, task T1228).
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

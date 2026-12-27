@@ -1145,5 +1145,23 @@ r, seen = drive(patches=[("table", lambda self, *a: None)],
 check("and is told in its own words", told(r, failed=True, code="room_short", nothing_written=False)
       and r["why"] == ri.RoomShort.sentence, r)
 
+with tempfile.TemporaryDirectory() as d:
+    signed, esp = os.path.join(d, "signed"), os.path.join(d, "esp")
+    os.mkdir(esp)
+    ri.write_screen(esp, signed)
+    check("no signed screen, nothing written", os.listdir(esp) == [], os.listdir(esp))
+    with open(signed, "wb") as f:
+        f.write(b"MZ screen")
+    ri.write_screen(esp, signed)
+    with open(f"{esp}/EFI/Linux/rouge-cannot-start.efi", "rb") as f, open(f"{esp}/EFI/rouge/cannot-start.words") as w:
+        check("the screen and the installation's words", f.read() == b"MZ screen" and w.read() == "installation\n")
+    said = []
+    kept, ri.journal = ri.journal, said.append
+    try:
+        ri.write_screen(signed, signed)
+    finally:
+        ri.journal = kept
+    check("where it cannot be written it is said, and nothing else", "could not be written" in " ".join(said), said)
+
 print(f"{fails} failed")
 sys.exit(1 if fails else 0)

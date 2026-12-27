@@ -115,6 +115,8 @@ depends:
 - rouge/sound.bst
 # The graphics card for a container that asks (spec 37, T1562).
 - rouge/gpu-cdi.bst
+# The screen of a computer that cannot start (T1540).
+- rouge/cannot-start.bst
 - rouge/presets.bst
 # The font preferences (T373): Noto for each script, the Han variant by the
 # text's language (os/docs/fonts.md).

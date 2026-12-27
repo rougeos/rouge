@@ -4,7 +4,7 @@ For whoever writes the program (task T1757). The requests to the account service
 
 ## When it runs
 
-On a computer with no account, in the sign-in screen's place, on terminal 1, where the sign-in screen is turned on (the credential `rouge.test.greeter`): the two come on together. A TEST machine that was given a developer's key has no setup. A computer that is neither new nor has an account shows the text login with one line (the screen of T1540 takes that over later).
+On a computer with no account, in the sign-in screen's place, on terminal 1, where the sign-in screen is turned on (the credential `rouge.test.greeter`): the two come on together. A TEST machine that was given a developer's key has no setup. A computer that is neither new nor has an account has failed to start ([cannot-start.md](cannot-start.md)); the TEST image shows the text login with one line.
 
 ## The program
 
