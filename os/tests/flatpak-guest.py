@@ -27,6 +27,7 @@ import json
 import os
 import pwd
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -60,6 +61,42 @@ def as_user(user, cmd, timeout=600):
            "DBUS_SESSION_BUS_ADDRESS": f"unix:path=/run/user/{uid}/bus", "HOME": f"/home/{user}"}
     return sh(drop(user) + ["systemd-run", "--user", "--wait", "--pipe", "--quiet", "--collect",
                             "--", "sh", "-c", cmd], timeout=timeout, env=env)
+
+
+# As the person: a yes to all that each of the installed apps asks for of what
+# the image asks about, kept for this install and build, as the desktop's
+# dialog leaves it at the first start (os/docs/flatpak-ceiling.md).
+ALLOW = r"""
+import json, os, re, socket, subprocess, sys
+for app in sys.argv[1:]:
+    folder = f"{os.environ['FLATPAK_USER_DIR']}/app/{app}"
+    build = os.path.realpath(f"{folder}/current/active")
+    number, birth = subprocess.run(["stat", "-c", "%i %.9W", folder], check=True, capture_output=True, text=True).stdout.split()
+    with open(f"{build}/metadata") as f:
+        asks = f.read()
+    words = [w for w, mark in (("files", r"^filesystems="), ("notifications", r"^org\.freedesktop\.(\*|Notifications)=")) if re.search(mark, asks, re.M)]
+    with socket.socket(socket.AF_UNIX) as s:
+        s.connect("/run/rouge-answers/answers")
+        s.sendall(json.dumps({"method": "com.rougeos.Answers.Save", "parameters": {
+            "app": app, "origin": "first", "answers": [{"word": w, "yes": True} for w in words],
+            "asked": {"installation": f"{int(number):x}-{int(birth.replace('.', '')):x}", "commit": os.path.basename(build)}}}).encode() + b"\0")
+        said = b""
+        while not said.endswith(b"\0"):
+            more = s.recv(65536)
+            if not more:
+                break
+            said += more
+    if not words or b'"error"' in said or not said.endswith(b"\0"):
+        sys.exit(f"{app}: {words}: {said}")
+"""
+
+
+def allow(user, *apps):
+    """The person's yes, before the first start of apps that ask for their
+    files or for notifications: nobody is there to answer the dialog."""
+    rc, out = as_user(user, f"python3 -I -c {shlex.quote(ALLOW)} {' '.join(apps)}")
+    if rc != 0:
+        raise RuntimeError(f"the yes of {user} is not kept: {out}")
 
 
 def drop(user):
@@ -309,6 +346,7 @@ def install(user):
     res["list"] = as_user(user, "flatpak list --user --columns=application,installation")
     res["root_after"] = sorted(os.listdir(home))
     res["install_greedy"] = as_user(user, f"flatpak install --user -y --noninteractive rouge-test {GREEDY}", timeout=900)
+    allow(user, APP, GREEDY)
     res["list"] = as_user(user, "flatpak list --user --columns=application,installation")
     rc, res["deploy"] = sh(f"ls -d {home}/config/flatpak/app/{APP}/*/stable/active/files "
                            f"{home}/config/flatpak/runtime/{RUNTIME}/*/1/active/files; "
@@ -681,6 +719,7 @@ def dirs(user):
     res = {"install": as_user(user, f"flatpak install --user -y --noninteractive rouge-test {given} {not_given}", timeout=600),
            "theirs": sh(f"cat {theirs}")[1], "before": sh(f"sha256sum {theirs}")[1]}
     sh(f"rm -f {home}/user/Downloads/fg-downloaded")
+    allow(user, given)
     for key, app, args in (("given", given, ""), ("not_given", not_given, "--nofilesystem=~/user")):
         res[key] = as_user(user, f"flatpak run {args} --command=bash {app} -c \"$(cat {WORK}/dirs.sh)\" dirs 2>&1",
                            timeout=180)[1]
@@ -1081,6 +1120,7 @@ def ceiling(user):
             "org.freedesktop.portal.CeilOwn org.rouge.Test.Platform2 "
             f"{NAME}.Office {NAME}.OfficeOther {NAME}.OfficeZ.App org.freedesktop.secrets org.bleachbit.BleachBit")
     res["install"] = as_user(user, f"flatpak install --user -y --noninteractive rouge-test {apps}", timeout=600)
+    allow(user, "org.rouge.Test.Ceil.Wild")
     # Under the TEST image's own list: an app keeps its own MPRIS name and
     # gets the player names its package declares, no other (D408); asking
     # for every player's name at once gives it none more.
@@ -2608,6 +2648,8 @@ def secrets(user, other):
     # stays for 60 s after they left, was gone by then.
     off = [as_user(u, "flatpak remote-modify --user --disable flathub") for u in (user, other)]
     res = {"install": secrets_install(user, [APP, SECOND]), "install_other": secrets_install(other, [APP])}
+    allow(user, APP)
+    allow(other, APP)
     res["flathub"] = off + [as_user(u, "flatpak remote-modify --user --enable flathub") for u in (user, other)]
 
     def ctl(what):
@@ -3048,6 +3090,7 @@ def f4(user, other):
         res["net_words"] = [w for w in NET_WORDS if w in res["install"][1]]
         return res
     res["list"] = as_user(user, "flatpak list --user --app --columns=application,version,runtime,installation")
+    allow(user, FLATHUB_APP)
     res["run"] = as_user(user, f"flatpak run {FLATHUB_APP} --version", timeout=300)
     res["size"] = sh(f"du -sh {home}/config/flatpak")[1]
     res["root_after"] = sorted(os.listdir(home))

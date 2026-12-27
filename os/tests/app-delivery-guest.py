@@ -48,6 +48,7 @@ APP = "com.rougeos.TestSample"
 ORDINARY = "org.example.Ordinary"  # anyone's app, made here: it asks for no permission
 RELEASE = "1.0.0"  # the version every app here is published as
 OVERRIDES = "/usr/share/rouge/flatpak/overrides"
+GRANTS = "/var/lib/rouge/flatpak/grants"
 KEYS = "/usr/share/ostree/trusted.gpg.d"
 SOURCES = "/usr/share/rouge/flatpak/sources"
 RESERVED = "/usr/share/rouge/flatpak/reserved-ids"
@@ -747,6 +748,16 @@ echo done
 """
 
 
+def lets_folder(*apps):
+    """The computer's grant file (os/docs/flatpak-ceiling.md) for each: the
+    person's folder, which the image's override asks for, passes the ceiling."""
+    os.makedirs(GRANTS, exist_ok=True)
+    for app in apps:
+        with open(f"{GRANTS}/{app}", "w") as f:
+            f.write("rouge-flatpak-grant 1\nfilesystem ~/user\n")
+        os.chmod(f"{GRANTS}/{app}", 0o644)
+
+
 def folder(user):
     """What the person's folder is to an app of ours that needs none (T701,
     os/files/flatpak/no-folders.list) and to anyone's app; then a file given
@@ -759,6 +770,9 @@ def folder(user):
     checks["the image carries an override of its own for our app"] = (
         os.path.realpath(f"/var/lib/flatpak/overrides/{APP}") == f"{OVERRIDES}/{APP}"
         and not os.path.exists(f"{OVERRIDES}/{ORDINARY}"))
+    # Neither asks for the person's folder, so nobody is asked about it: root's
+    # grant lets it through for both, and the image's override keeps it from ours.
+    lets_folder(APP, ORDINARY)
     rc, out = u(f"flatpak install --user -y --noninteractive {NAME} {ORDINARY}", timeout=600)
     checks["an ordinary app is installed beside it"] = rc == 0
     if rc:
@@ -985,6 +999,8 @@ def beside(user, step):
         note("published for this test, signed with both keys", publish("/run/apprepo/tests", "a", "b"))
         interface(u)
         rc, out = u(f"flatpak install --user -y --noninteractive {NAME} {TRIAL}", timeout=600)
+        # The framework's packages cannot ask for the person's files yet.
+        lets_folder(TRIAL)
         checks["the trial is installed beside the image's Files"] = rc == 0 and os.path.isdir("/usr/lib/rouge/apps/files")
         note("installed", out + "\n" + u("flatpak list --user --columns=ref,active")[1])
         _, out = u(f"flatpak run --user --command=sh {TRIAL} -c 'read -r l < {home}/{MARKER}; echo \"read=$l\"; echo \"data=$XDG_DATA_HOME\"' 2>&1")

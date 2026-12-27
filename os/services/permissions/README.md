@@ -11,7 +11,7 @@ Varlink on `$XDG_RUNTIME_DIR/rouge-permissions/questions`, one call a connection
 | Our Flatpak, at a start (patch 0014, [os/docs/flatpak-ceiling.md](../../docs/flatpak-ceiling.md)) | `Start` | may this app start? |
 | The desktop's piece that draws the questions | `Watch`, `Shown`, `Answer`, `Close` | the one question to show now, and what became of it |
 
-Nothing asks today: the desktop does not draw the questions yet, and no image has the ceiling's `ask` lines that make Flatpak call.
+The TEST image asks: its ceiling has the `ask` lines that make Flatpak call, and the desktop draws the questions. Integrity G38 presses through them, and tries [the way back](../../docs/flatpak-ceiling.md#when-the-question-fails-the-way-back). A product image has no ceiling yet, so nothing calls there.
 
 ## What a start gets
 

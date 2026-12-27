@@ -347,8 +347,9 @@ def part_sp():
         b.boot()
         b.run("mkdir -p /run/sp && chmod 755 /run/sp", check=True)
         b.push(SPG, "/run/sp/spg.py")
+        b.push(FG, "/run/sp/fg.py")
         b.push(FG_REPO, "/run/sp/flatpak-repo.sh")
-        b.run("chmod 644 /run/sp/spg.py /run/sp/flatpak-repo.sh", check=True)
+        b.run("chmod 644 /run/sp/spg.py /run/sp/fg.py /run/sp/flatpak-repo.sh", check=True)
         made = b.ag("setup", "u1").get("result", {})
         if not (isinstance(made.get("u1"), dict) and made["u1"].get("uid")):
             raise RuntimeError(f"setup: {made}")

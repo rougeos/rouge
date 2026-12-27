@@ -734,6 +734,7 @@ def run(user):
     jobs.changes(s, note, evidence, SOURCE, REPO, WORK, PORT)
 
     installed = fg.as_user(user, f"flatpak install --user -y --noninteractive {SOURCE} {APP}", timeout=900)
+    fg.allow(user, APP)
     listed = s.one("List", keep="list")[0]
     app = {a["id"]: a for a in listed.get("apps", [])}.get(APP, {})
     note("List has an app once it is installed", installed[0] == 0 and app.get("source") == SOURCE and app.get("place") == "account"

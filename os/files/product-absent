@@ -49,7 +49,7 @@ delivery/web-engine.bst      # the web engine's extension over it (T1662): in no
 delivery/web-test-app.bst    # a TEST app with a web view (T1662): in no image, never published
 delivery/web-test-repo.bst   # those two in a repository of their own (T1662): in no image
 test/machine-secret-none.bst  # the stand-in keeper of the machine's secret (T260): whoever has the disk has the key
-test/flatpak-ceiling.bst     # the TEST image's Flatpak ceiling (T277): its #yes block is TEST only; and its list of the tests' apps that count as confirmed (T1733)
+test/flatpak-ceiling.bst     # the TEST image's Flatpak ceiling (T277): a product has a list of its own; and its list of the tests' apps that count as confirmed (T1733)
 test/btvirt.bst       # virtual Bluetooth controllers (T896): BlueZ's own test program, TEST/dev image only
 rouge/image-policy.bst  # the policy and public TEST keys for the published TEST/dev image (T1546): no product may trust them
 rouge/setup-rights.bst    # what the base lets the setup screens do, and does around them (T1757): only with them

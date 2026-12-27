@@ -261,12 +261,12 @@ desktop's"), and the line makes the file unreadable.
 Two kinds of block, marked by comment lines that Flatpak skips, are for
 the lint: lines between `#open` and `#end` were asked again and are not
 ruled; lines between `#yes` and `#end` are what the person is to be asked
-about, given to every app while no dialog can ask. Both are allowed on the
-TEST image and refused on a product image. They are marks for the lint,
-nothing more: to Flatpak they are comments, and every line in a block is in
-force like any other. The TEST image has a `#yes` block and, since
+about, given to every app all the same. Both are allowed on the TEST image
+and refused on a product image. They are marks for the lint, nothing more: to
+Flatpak they are comments, and every line in a block is in force like any
+other. The TEST image has neither: no `#open` block since
 [D451](../../decisions/D451-the-list-of-what-a-sandboxed-app-may-reach.md),
-no `#open` block.
+and no `#yes` block since it asks.
 
 **A product image must ask.** Its ceiling has the lines `ask files` and
 `ask notifications`, or the lint refuses it: without them our Flatpak asks
@@ -290,15 +290,15 @@ socket is never given.
   Wayland, sound (the PulseAudio socket), the graphics card, a private
   `/dev/shm`, the Documents and Flatpak portals, the file chooser and the
   network monitor, the Secret portal (D196: a secret of the app's own,
-  `os/services/secrets/`), and two style files to read (below). In a `#yes`
-  block, because no dialog can say yes yet: the user's folder and
-  notifications. By D451, the owner's full list: three session bus names
-  (the app menu registrar, StatusNotifierWatcher, FileManager1) and the
-  desktop portal's other interfaces (Settings and Trash among them), all
-  but the game mode's. Not given: the older name for keeping the screen on,
-  `org.freedesktop.ScreenSaver` (an app asks the portal's `Inhibit`
-  instead; integrity G18), and `org.freedesktop.portal.GameMode` (ours
-  starts by itself). Everything else is refused: the whole
+  `os/services/secrets/`), and two style files to read (below). Asked about:
+  the person's files and notifications (`ask files`, `ask notifications`; the
+  notification portal is every app's). By D451, the owner's full list: three
+  session bus names (the app menu registrar, StatusNotifierWatcher,
+  FileManager1) and the desktop portal's other interfaces (Settings and Trash
+  among them), all but the game mode's. Not given: the older name for keeping
+  the screen on, `org.freedesktop.ScreenSaver` (an app asks the portal's
+  `Inhibit` instead; integrity G18), and `org.freedesktop.portal.GameMode`
+  (ours starts by itself). Everything else is refused: the whole
   session and system buses, host commands (`org.freedesktop.Flatpak`),
   other programs' names and portal names, the raw PipeWire socket, the
   ssh and GnuPG agents, the shared keyring, X11, `ipc`, 32-bit code,
@@ -338,6 +338,27 @@ socket is never given.
 - **Product image**: no ceiling file yet, so no app is granted anything,
   and every start prints the "Nothing is granted" line. Its list is
   written (below) and goes in when what it needs is there.
+
+## When the question fails: the way back
+
+If the question does not come, or cannot be answered, an app that was never
+asked about does not start. This one line, run by an administrator as root,
+takes the question out on the running computer:
+
+```
+sed -e 's|^ask files$|filesystem ~/user|' -e '/^ask /d' /usr/share/rouge/flatpak/ceiling > /run/rouge-ceiling && mount --bind /run/rouge-ceiling /usr/share/rouge/flatpak/ceiling
+```
+
+- It counts from the next start of an app, with no new sign-in. Every app gets
+  the person's folder and may notify, as on the TEST image before the question.
+- It lasts until the computer starts again. Undone sooner by
+  `umount /usr/share/rouge/flatpak/ceiling`.
+- No answer is lost: once the image's own list is back, an app that was asked
+  about is not asked again.
+- The desktop reads the list once, when it starts. One that started while the
+  question was out draws none until the person signs in again.
+
+Integrity G38 runs this line.
 
 ## The product's list
 
