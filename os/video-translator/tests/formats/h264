@@ -14,10 +14,26 @@ x264() { # NAME SIZE PROFILE PARAMETERS [FILTER]
     film "$1" "$2" libx264 -pix_fmt yuv420p -preset medium -profile:v "$3" \
         -x264-params "log-level=error:$4" -vf "${5:-null}"
 }
+# A public conformance film (tests/conformance/h264.tsv), over and over up to the count.
+conformance() { # NAME FILM
+    local folder digest stream
+    read -r folder digest stream < <(awk -F'\t' -v file="$2.zip" '$2 == file { print $1, $3, $4 }' \
+        tests/conformance/h264.tsv)
+    curl -fsSL --retry 3 --max-time 120 -o "$out/$2.zip" \
+        "https://www.itu.int/wftp3/av-arch/jvt-site/draft_conformance/$folder/$2.zip"
+    echo "$digest  $out/$2.zip" | sha256sum -c --quiet
+    for _ in $(seq $pictures); do unzip -p "$out/$2.zip" "$stream"; done >"$out/$2.joined"
+    ffmpeg -v error -y -f h264 -i "$out/$2.joined" -c copy -frames:v $pictures -f h264 "$out/$1.$suffix"
+    rm "$out/$2.zip" "$out/$2.joined"
+}
 films() {
+    # Slice headers with a byte added against start codes in them: in the first picture, a slice's
+    # frame number and order count are zeros, long enough for one.
+    conformance added BASQP1_Sony_C
     x264 plain 640x360 high keyint=30
     # Constrained Baseline: no B pictures, no CABAC, no weights. Main: all three.
-    x264 baseline 416x240 baseline keyint=30:ref=3
+    # "simple" is also the second film of the test with a silent decoder.
+    x264 simple 416x240 baseline keyint=30:ref=3
     x264 main 640x360 main keyint=30:ref=3:bframes=3
     # What High adds, and a size that is not of whole macroblocks.
     x264 tools 1918x1078 high "8x8dct=1:cqm=jvt:constrained-intra=1:chroma-qp-offset=-3:deblock=2,-1:\

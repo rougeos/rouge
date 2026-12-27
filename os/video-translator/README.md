@@ -9,15 +9,6 @@ it hands each picture to the kernel's decoder.
 decoder, which checks the way through and the parameters but decodes nothing. It has not yet
 played on a machine with a real decoder of this kind.
 
-## Not done yet
-
-- **High 4:2:2, H.264's and HEVC's:** comes after the first try on a Mac. libva has a profile for
-  H.264's (`VAProfileH264High422`, in the 2.24.1 that our base system pins); the pictures'
-  memory needs NV16 and P210 in the common part.
-- **Interlaced H.264:** refused at the sequence, as the decoder's driver does.
-- **10 bits are not checked for H.264:** the kernel's virtual decoder has no layout for them. An
-  8-bit film with the same tools is compared there; High 10's first real check is on a Mac.
-
 ## Rules
 
 - **A film is written by a stranger, and this code runs inside the player.** A broken film ends as
@@ -101,7 +92,7 @@ What players were seen to do (VLC 3.0.24, mpv 0.40.0, both with FFmpeg 7.1.6):
 ## Tests
 
 - `cargo test`: the parts, from bytes made by hand.
-- `fuzz/run hevc 60`: one format's fuzz target for a minute. The stable compiler is enough.
+- `fuzz/run hevc 60` (or `h264`): one format's fuzz target for a minute. The stable compiler is enough.
 
 - `tests/virtual-decoder FORMAT FOLDER`: generated films through this library and through
   GStreamer, into the kernel's virtual decoder (`visl`), which traces each control that it gets.
@@ -133,13 +124,36 @@ Both say how long a picture may wait before it is shown. The player keeps that o
 the film, and the decoder gives each picture back as soon as it is done. So nothing is lost in the
 picture.
 
+H.264 differs in these, for the same reason:
+
+| Field | Given to the decoder |
+| --- | --- |
+| `level_idc` | The least level for the size and the number of references |
+| `constraint_set_flags` | Only what makes the profile Constrained Baseline |
+| `num_ref_idx_l0_default_active_minus1` | The count of a slice that states none of its own, or 0 |
+
+### H.264: what was held against GStreamer
+
+On the virtual decoder, by `tests/compare-traces`. A real decoder has not yet shown any of it.
+
+| Point | Shown by |
+| --- | --- |
+| Scaling lists are given in rows | The film `lists`, whose lists are not symmetrical |
+| libva's reference lists are the final ones, after the film's reordering | The films `plain` and `weights`, whose lists are not in the order they start in |
+| Weights | The film `weights` |
+| `PFRAME` and `BFRAME`, which the documentation does not define | Every film |
+| Sizes of a header's parts leave out the bytes added against start codes | The conformance film `BASQP1_Sony_C`: the first picture's slice headers hold such a byte |
+| `frame_idx` is the number of a long-term reference | Open: no film here has one |
+| Whether `header_bit_size` would count a start code | Open: slices are given without one |
+
 "Full" support of a format means that each public conformance film either passes or is refused,
 with the reason written beside it. None fails.
 
 ## Not done
 
-- **10 bits on the virtual decoder.** It has no 10-bit layout, so Main 10 is refused there, and the
-  test holds that. Whether 10-bit films play is for a real decoder to show.
+- **10 bits on the virtual decoder.** It has no 10-bit layout, so HEVC's Main 10 and H.264's High 10
+  are refused there, and the test holds that. An 8-bit film with the same tools is compared.
+  Whether 10-bit films play is for a real decoder to show.
 - **Colour in 4:2:2** (NV16 and P210 pictures). libva has profiles for it for HEVC (Main 4:2:2 10)
   and, from 2.24 on, for H.264 (High 4:2:2). It is a later step for both formats, after the
   ordinary profiles have played on a real decoder. The kind of colour then goes beside `depth` in
@@ -148,7 +162,7 @@ with the reason written beside it. None fails.
   decoder's pictures without a copy. For that it needs a display whose graphics take shared pictures
   (`EGL_EXT_image_dma_buf_import`), and the test machines have none. mpv is tested with pictures
   copied to the processor.
-- **Interlaced H.264**, as said above.
+- **Interlaced H.264:** refused at the first picture, as the decoder's driver does not take it.
 - **VP9 and AV1.**
 
 When a film does not play, `VIDEO_TRANSLATOR_LOG=1` makes the driver say on the standard error what
