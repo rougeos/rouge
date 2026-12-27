@@ -184,14 +184,16 @@ was in sight fades over the one that is, in 0.18 s, as a window that closes does
 **What is under way:**
 
 - A menu closes when the row begins to move, and the column beside the desktop goes back.
-- A window being dragged by its frame stays under the pointer, and is on the desktop in sight when it
-  is let go. So is something dragged from an app, until it is dropped.
-- A resize ends.
+- A window being dragged by its frame stays under the pointer, over the row, and is on the desktop in sight
+  when it is let go. Its dialogs come along, and the window that a dialog belongs to. It keeps the keyboard.
+- Something dragged from an app comes along too. Let go before the row is at rest, it lands nowhere.
+- While any other button is held (a resize, a selection in an app) the row does not move.
 - A scroll's glide ends, as at any touch.
 
 **A window taken to another desktop:** dragged to the screen's edge and held there for a moment, as
 on macOS (D, [1]); dragged while a key or a swipe moves the row; or moved in the overview. Where
-another screen touches that edge, the window crosses to it instead. If snapping also wants a drag to
+another screen touches that edge, the window crosses to it instead. The first change comes after 0.5 s at
+the edge, and each one after that 1 s later: our picks, to be tried by hand. If snapping also wants a drag to
 the edge (Q167), one of the two has to give way.
 
 ## 6. How it is built
@@ -314,7 +316,7 @@ T985 already keeps the room for this. With a row for each screen:
 | 6 | Full screen as a desktop. | question 3 |
 | 7 | Swipes from our own reading of the pad: earlier, and with our own thresholds. | D222, stage 6 |
 
-**Steps 1 to 3 in pieces,** each landing by itself. Pieces 1 to 9 are built. From piece 6 on a person can reach
+**Steps 1 to 3 in pieces,** each landing by itself. Pieces 1 to 10 are built. From piece 6 on a person can reach
 a second desktop; before it nothing could be seen.
 The lines are estimates, without the checks.
 
@@ -332,7 +334,7 @@ The lines are estimates, without the checks.
 | 10 | **A window taken along** (step 3). | `grabs.rs`, `drag.rs`, `desktops.rs` | 250 | a drag through a change; none is lost |
 
 - After piece 6 there are several desktops to use. After piece 9 the owner can say how the swipe feels in
-  real use. Until piece 10 the row does not move while a button is held.
+  real use.
 - **The end edge** (T1731): when the row begins to move, the column beside the desktop goes back first, as
   at a press on the desktop (E).
 - **Away from a full screen window,** the bar has to come over it as the row leaves it. That is what T1639

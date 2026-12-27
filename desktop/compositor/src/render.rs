@@ -229,6 +229,8 @@ pub struct SceneInput<'a> {
     /// The window the compositor's own grab moves or resizes (blur.rs, the
     /// move rule).
     pub grabbed: Option<&'a Window>,
+    /// While a row of desktops moves, what the pointer takes along (carried.rs): over it, and on none.
+    pub carried: Option<crate::carried::Carried>,
     /// The window with the keyboard's focus (its popups' included): its
     /// materials take part before others' (schedule.rs, `taking_part`).
     pub focused: Option<Window>,
@@ -256,7 +258,7 @@ where
 impl SceneInput<'_> {
     /// The windows of the pass, back to front.
     fn windows(&self) -> impl DoubleEndedIterator<Item = &Window> {
-        self.space.of(self.away).filter(|w| self.of_screen.is_none_or(|s| crate::screens::in_pass(w, s)))
+        self.space.of(self.away).filter(|w| self.of_screen.is_none_or(|s| crate::screens::in_pass(w, s)) && self.carried.as_ref().is_none_or(|c| c.has(w)))
     }
 }
 
@@ -297,6 +299,7 @@ macro_rules! scene_input {
             material: $c.material_global.drawn || $c.material_global.off_for_failure,
             tint: $c.tint,
             grabbed: $c.grab_window.as_ref(),
+            carried: $c.carried_over(screen),
             focused: $c.seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|f| $c.window_of(&f)),
             gone: &$c.leaving.gone,
             front_full: $c.mode_front_fullscreen(screen),
@@ -2035,6 +2038,10 @@ where
             beside_the_edge(r, &mut out, s, e, &map, scale);
         }
         layers(r, &mut out, s, &map, &rest, scale);
+        if let Some(c) = &s.carried {
+            let its = SceneInput { carried: Some(crate::carried::Carried { is_it: true, ..c.clone() }), ..s.clone() };
+            windows(r, &mut out, &its, out_geo, scale);
+        }
         out.extend(cards);
         return out;
     }
