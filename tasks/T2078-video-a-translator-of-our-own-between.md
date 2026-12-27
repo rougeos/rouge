@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T14:40Z
+updated: 2026-12-27T15:08Z
 parent: T2071
 ---
 
@@ -67,3 +67,10 @@ Whoever writes it has not read the source of the existing one, and does not read
   - So the test with real players needs no virtual machine of ours.
   - That run is red only because its script called a tool that was not installed; the check job in it passed, with a minute of fuzzing.
   - Written since: the kernel's calls, opening the decoder, picture memory, and one film's queue. They compile; nothing has run them yet.
+- 2026-12-27T14:58Z Interlaced H.264 in VLC: no way found to make it go over to the processor by itself.
+  - Tried on the stub: refusing at the start of a picture, at its parameters and at its hand-over, each with six error codes. VLC 3.0.24 kept asking each time and took no picture for display.
+  - mpv does go over after 3 or 4 errors.
+  - The driver's own part is pushed (83132d438): libva's calls, the queues and the pictures' memory. A run with the kernel's virtual decoder is under way (52125547568).
+- 2026-12-27T15:08Z First runs with the virtual decoder: libva loads the driver, and with the call tracer FFmpeg decoded its 10 pictures through it (run 52126783193).
+  - At full speed with the kernel's traces switched on, FFmpeg hung. The thread that had handed over the first picture was gone, so a fault inside the kernel's tracing is suspected, not yet shown. The next run checks that (52127348330).
+  - An agent waits in the queue for the shared light slot for several minutes at times (five were waiting at 06:53).

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T14:52Z
+updated: 2026-12-27T14:57Z
 parent: T863
 ---
 
@@ -212,3 +212,6 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
   - Removing somebody took 0.3 s at most, giving or taking the right 0.08 s; the limit for both is 3 s.
   - One repair was not needed in that run: the test's filler found nothing to fill. It is shown by itself only.
   - It is in the twelfth joint branch.
+- 2026-12-27T14:57Z Run 52120153332 of base/stop-answers (group short-5): its two reds, AC9 and AC10, are the two faults of the tests repaired in 66c294345. That branch stands on the commit before.
+  - AC9: the test's person has no desktop there, so the service has nobody to tell; its whole journal has no line of the notice. The order is right: the notice is started and waited for before the first program is ended.
+  - Nothing to repair. Both branches together merge without a conflict and hold both repairs.

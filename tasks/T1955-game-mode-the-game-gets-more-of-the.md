@@ -1,11 +1,11 @@
 ---
 id: T1955
 title: Game mode: the game gets more of the computer, other programs less
-status: queued
-owner: os-coordinator
+status: in-progress
+owner: t274-smooth
 area: os
 created: 2026-12-27
-updated: 2026-12-27T04:52Z
+updated: 2026-12-27T15:08Z
 parent: T274
 ---
 
@@ -27,3 +27,11 @@ This task is the base's half: the game's share of the processor, the memory and 
 - [ ] The words between the desktop and the base are agreed: a game is in front, it has ended
 - [ ] Other programs get less while it is on, and everything is as before when it ends, also when the game or the desktop crashes
 - [ ] Preparing an update waits while it is on
+
+## Log
+
+- 2026-12-27T14:57Z assigned: t274-smooth
+- 2026-12-27T15:00Z started
+- 2026-12-27T15:08Z Design, a draft of the words with Kit, and a trial pack are in build/t1955.
+  - Nothing built.
+  - The pack was tried end to end in a throwaway container; the test PC's run is the coordinator's.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2088-h264
 area: os
 created: 2026-12-27
-updated: 2026-12-27T14:38Z
+updated: 2026-12-27T15:08Z
 parent: T2078
 ---
 
@@ -30,3 +30,4 @@ The owner on 2026-12-27: "Let's have agents start work now to implement the comp
 - 2026-12-27T14:27Z assigned: t2088-h264
 - 2026-12-27T14:28Z started
 - 2026-12-27T14:38Z Merged the parent's 870b04e17. Sources used: the kernel's documentation and UAPI headers, libva 2.22.0's va.h, H.264 (06/2026) from the ITU; no other library's source. The format is written (start returns a plain sequence too); building and testing next. A build waited on the shared light lock.
+- 2026-12-27T15:08Z Committed and pushed the format: 20 unit tests pass (15 planted faults each caught), clippy and rustfmt clean, the fuzz target ran 61 s (10 million runs) without a fault and found a planted one. Next: the list of conformance films; they are downloading.
