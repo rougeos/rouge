@@ -26,6 +26,8 @@ export { answersService } from "./answersService.ts";
 export type {
   AnswerState, AnswersRead, AnswersRefusal, AnswersSave, AnswersService, AnswerWord, AnswerWordName, AppAnswers,
 } from "./answersService.ts";
+export { takeAppNotices } from "./appNoticesService.ts";
+export type { AppNotice, AppNoticeEntry, AppNoticesTaken, StoredNotices } from "./appNoticesService.ts";
 export { appsService, appsServiceError, installationsOf } from "./appsService.ts";
 export type {
   AppBranch, AppCatalogue, AppExtra, AppJob, AppJobs, AppPermission, AppPermissions, AppsServiceError, AppSource, CatalogueRefresh, Given, GivenPermission,
