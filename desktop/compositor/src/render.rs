@@ -735,10 +735,12 @@ impl Picture {
         scale: f64,
         step: crate::card_times::Step,
     ) -> Result<(GlesTexture, RenderElementStates), String> {
+        let made = std::time::Instant::now();
         if self.prepare(size, scale) || self.gles.is_none() {
             self.gles = Some(Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, size).map_err(|e| format!("{e:?}"))?);
             self.age = 0;
         }
+        crate::stamps::row(3, made);
         let mut tex = self.gles.clone().ok_or("no picture")?;
         let times = crate::card_times::of(r);
         if let Some(t) = &times {
@@ -1162,6 +1164,9 @@ impl<R: RoundDraw, E: RenderElement<R>> RenderElement<R> for Rounded<E> {
 /// How a renderer draws a client's element: cut to a rounded rectangle, and
 /// out to its outermost pixels when it is enlarged.
 pub trait RoundDraw: Renderer + Sized {
+    /// The speed trial's (blur.rs, `keep_half`).
+    fn keep_half(_frame: &mut Self::Frame<'_, '_>) {}
+
     /// Whether it shrinks with the filter set for enlarging: Smithay's pixman
     /// renderer at our pin never reads the other one.
     const ONE_FILTER: bool;
@@ -1591,6 +1596,10 @@ pub(crate) fn fragment_to_pixels(frame: &mut smithay::backend::renderer::gles::G
 impl RoundDraw for GlesRenderer {
     const ONE_FILTER: bool = false;
 
+    fn keep_half(frame: &mut Self::Frame<'_, '_>) {
+        crate::blur::keep_half(frame);
+    }
+
     fn draw_round<E: RenderElement<Self>>(
         e: &E,
         frame: &mut Self::Frame<'_, '_>,
@@ -1619,7 +1628,11 @@ impl RoundDraw for GlesRenderer {
                 clip.squares(),
                 dst,
                 &inside,
-                |f, at| corner_picture::<E, Self, GlesTexture>(e, f.renderer().as_mut(), src, dst, at, clip, cache),
+                |f, at| {
+                    let made = corner_picture::<E, Self, GlesTexture>(e, f.renderer().as_mut(), src, dst, at, clip, cache);
+                    crate::blur::keep_half(f);
+                    made
+                },
                 |f, part| e.draw(f, src, dst, part, &[], cache),
             );
         };
@@ -2127,14 +2140,21 @@ fn cards_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache,
     let mut out = Cards { elems: Vec::new(), states: None };
     cache.cards.retain(|c| s.cards.iter().any(|at| at.desktop == c.desktop));
     let (false, Some(px), Some(area)) = (s.cards.is_empty(), px, under_the_bar(s, scale)) else { return out };
+    let whole = std::time::Instant::now();
     for at in &s.cards {
+        let t = std::time::Instant::now();
         let own = SceneInput { away: at.away, ..s.clone() };
         let card = crate::row::card(&mut cache.cards, at.desktop, &cache.blur_gles, &cache.blur_pixman);
         let mut elems = desktop_half(r, &own, scale);
+        let t = crate::stamps::row(0, t);
         elems.extend(cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full));
+        let t = crate::stamps::row(1, t);
         crate::blur::prepass_gles(r, &mut elems, scale, px, &mut card.blur_gles);
+        let t = crate::stamps::row(2, t);
         picture_filter(r, &own, scale, &mut card.picture, &mut card.sharp);
-        match card.picture.draw_gles(r, &elems, (px.w, px.h).into(), scale, crate::card_times::Step::Card) {
+        let drawn = card.picture.draw_gles(r, &elems, (px.w, px.h).into(), scale, crate::card_times::Step::Card);
+        crate::stamps::row(4, t);
+        match drawn {
             Ok(drawn) => {
                 cache.seen_through.extend(seen_through(&elems, &drawn.1, px, scale));
                 crate::cost::pass(s.cost, r, "desktop's picture", &elems, px, scale, &drawn.1);
@@ -2146,6 +2166,7 @@ fn cards_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache,
             }
         }
     }
+    crate::stamps::row(5, whole);
     out.over_black(&mut cache.black, px)
 }
 

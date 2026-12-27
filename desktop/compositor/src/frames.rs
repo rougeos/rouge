@@ -852,6 +852,40 @@ mod tests {
         }
     }
 
+    #[test]
+    fn trial_what_a_shadow_costs() {
+        for scale in [1.0, 2.0] {
+            let key = shadow_key(18, true, scale, Appearance::Light, 800).unwrap();
+            let other = shadow_key(18, false, scale, Appearance::Light, 800).unwrap();
+            for (name, n) in [("active", key.width() as i32), ("inactive", other.width() as i32)] {
+                let b = (n - 1) / 2 - ((SHADOW_INSIDE + SHADOW_FADE) as f64 * scale) as i32;
+                let a = ((n - 1) / 2).min(b + (corner_run(18) as f64 * scale) as i32 + 20);
+                let src = vec![200u8; (n * n * 4) as usize];
+                let mut t = Vec::new();
+                for _ in 0..50 {
+                    let from = std::time::Instant::now();
+                    let mut px = src.clone();
+                    clear_under(&mut px, n, 18.0 * scale, b.max(1));
+                    let cut = nine_slices(&px, n, a);
+                    t.push(from.elapsed().as_secs_f64() * 1e6);
+                    drop(cut);
+                }
+                t.sort_by(f64::total_cmp);
+                println!("painted {name} at {scale}: {n} px, {:.0} us, longest {:.0}", t[25], t[49]);
+            }
+            let px = |v: u32| (v as f64 * scale).round() as i32;
+            let (b, a) = (px(super::MADE_SHADOW_REACH), px(super::MADE_SHADOW_REACH + corner_run(18)));
+            let mut t = Vec::new();
+            for _ in 0..50 {
+                let from = std::time::Instant::now();
+                drop(nine_slices(&made_shadow(2 * a + 1, px(18), b, made_look(true, false), scale as f32), 2 * a + 1, a));
+                t.push(from.elapsed().as_secs_f64() * 1e6);
+            }
+            t.sort_by(f64::total_cmp);
+            println!("made at {scale}: {} px, {:.0} us, longest {:.0}", 2 * a + 1, t[25], t[49]);
+        }
+    }
+
     /// The painter's shadow is cleared in the same pixels, also at a radius
     /// between two pixels, and every other is as it was painted.
     #[test]

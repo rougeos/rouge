@@ -40,6 +40,8 @@ zbus = { version = "5", default-features = false, features = ["tokio"] }
 # For the check of an app's picture shown as it is (test/scanout-check.py) and nothing else: a
 # build with it takes orders from the environment that no session's build reads.
 scanout-check = []
+# The speed trial's (T1803, not to land): builds over test/stamps/patch.py's copy of Smithay.
+stamps = []
 
 # The check's small client only (examples/test-client.rs): not in the
 # compositor's binary.
