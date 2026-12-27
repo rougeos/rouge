@@ -261,6 +261,18 @@ def main():
         got, shut, back = picked(down_return), closed(), keyboard()
         check("shell-menus.keys", got == ["file-one"] and shut and back, {"picked": got, "closed": shut, "keyboard": back})
 
+        # A menu of the bar opened at once after a choice in the other surface's menu, which still
+        # blinks (T1592): the two surfaces' popups share one stack of grabs, and neither surface has
+        # the keyboard itself, so only the new menu's own grab gives it the keys.
+        p = opened("dock")
+        first = picked(down_return)
+        click(title("bar-file"))
+        p2 = place()
+        got = picked(down_return)
+        shut, back = closed(), keyboard()
+        check("shell-menus.at-once", p and p2 and first == ["dock-one"] and got == ["file-one"] and shut and back,
+              {"place": p2, "picked": [first, got], "closed": shut, "keyboard": back})
+
         p = opened()
         got, shut, back = picked(lambda: click(row(p, 1))) if p else None, closed(), keyboard()
         check("shell-menus.press", got == ["file-two"] and shut and back, {"place": p, "picked": got, "closed": shut, "keyboard": back})
