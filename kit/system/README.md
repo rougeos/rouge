@@ -63,6 +63,20 @@ One source, `keyboard.settings`: which key is for shortcuts, `~/config/desktop/k
 compositor reads the file. The value, the writes and what becomes of a file that cannot be taken are as
 in `appearance` below.
 
+### `network`
+
+One source, `network.settings`: whether the desktop looks for a sign-in page after it joins a network,
+`~/config/desktop/network.json`, `{"isSignInCheckOn": true}` or `false`. It is the person's choice,
+not what the network service says. The writes are as in `appearance` below, and so is what a write does
+with a file that cannot be taken. What is read is not:
+
+- **No file, or no such key:** `{"state":"value","value":{}}`, nothing chosen, which readers take as on.
+- **A file that is there and cannot be taken or read, a value that is not true or false, or a file
+  where a folder of its path should be:** `{"state":"unknown"}`, also after a choice that was known.
+  Nobody is to take that for on. The next file that can be taken is a value again.
+- **A write** over a broken file puts it aside, and the person's new choice holds. A file that cannot
+  be read is left, and the write is `unavailable`.
+
 ### `appearance`
 
 One source, `appearance.settings`: what the person has set in `~/config/desktop/appearance.json` (Dark Mode,
