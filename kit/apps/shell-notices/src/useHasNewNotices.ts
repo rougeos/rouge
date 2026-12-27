@@ -8,7 +8,7 @@ import { startNotices } from "./start.ts";
 //
 
 export const useHasNewNotices = controller(function useHasNewNotices(): boolean {
-  // Before the first query: it opens the table.
+  // Before the first query: it makes the tables.
   void startNotices();
   return useLiveQuery("SELECT id FROM notices WHERE isSeen = 0 LIMIT 1", [], ["notices"]).length > 0;
 });
