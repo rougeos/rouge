@@ -1,0 +1,37 @@
+[package]
+name = "rouge-disks"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "External disks, for the person at the screen (os/services/disks/README.md)"
+publish = false
+
+# A workspace and lock file of its own.
+[workspace]
+
+[[bin]]
+name = "rouge-disks"
+path = "src/main.rs"
+
+[dependencies]
+futures-lite = "2"
+libc = "0.2"
+rouge-peer = { path = "../../peer" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", default-features = false, features = ["macros", "net", "rt", "sync", "time"] }
+# Tokio's side only: the other one has threads of its own.
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+
+[dev-dependencies]
+# The tests' own udisks, over a connection without a bus.
+zbus = { version = "5", default-features = false, features = ["p2p", "tokio"] }
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+debug = false
+# A panic ends the process; systemd starts it again whole.
+panic = "abort"
