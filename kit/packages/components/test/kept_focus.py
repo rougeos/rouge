@@ -14,7 +14,9 @@ the app's own and one inside a box that is switched off around it:
 - `tab`: Tab goes on from its place;
 - `left`: once the keyboard has left it, it cannot get it back.
 
-Then: the others inside that box, which get no keyboard either; what is typed in the same turn as the field is switched off, while the app is busy; a press on
+Then: the others inside that box, which get no keyboard either; what is typed in the same turn as the field is switched off, while the app is busy; paste, cut and
+undo in a field, and a paste asked for before it; an input method's open composition; another
+window taking the keyboard for a moment; a press on
 what is kept; a button that switches itself off by its own press; Escape; the page moving the focus.
 
     python3 packages/components/test/kept_focus.py   # Linux, after building test/app/keptFocus.tsx
@@ -28,7 +30,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from driving import click, key, typed, wait_for  # noqa: E402
-from kitapp import App, InspectError, centre, find, pointer, screenshot  # noqa: E402
+from kitapp import App, InspectError, centre, find, pointer, screenshot, send_input  # noqa: E402
 from png import read  # noqa: E402
 from reading import focused, node, out  # noqa: E402
 
@@ -284,6 +286,107 @@ def back_reaches_field(a):
     return focused(a) in (["field"], [])
 
 
+def edits(a, kind):
+    """What changes a field's text without typing in it: by its keys, and by an app's Edit menu."""
+    ok = tab_to(a, kind)
+    empty(a)
+    typed("zz")
+    key("ctrl+a", "ctrl+c")
+    empty(a)
+    key("ctrl+v")
+    ok = ok and is_out(a, kind, "zz")
+    check(f"kept.{kind}.enabled-pastes", ok, out(a, kind))
+    for name, chord, is_selected in (("paste", "ctrl+v", False), ("cut", "ctrl+x", True), ("undo", "ctrl+z", False)):
+        ok = tab_to(a, kind)
+        empty(a)
+        typed("ab")
+        ok = ok and is_out(a, kind, "ab")
+        if is_selected:
+            key("ctrl+a")
+        switch_off(a)
+        key(chord)
+        time.sleep(0.3)
+        settled(a)
+        check(f"kept.{kind}.{name}-changes-nothing", ok and out(a, kind) == "ab", out(a, kind))
+        switch_off(a, False)
+    ok = tab_to(a, kind)
+    empty(a)
+    typed("ab")
+    ok = ok and is_out(a, kind, "ab")
+    key("ctrl+j")
+    ok = ok and is_out(a, "off", "yes")
+    time.sleep(0.5)
+    settled(a)
+    check(f"kept.{kind}.paste-asked-before-changes-nothing", ok and out(a, kind) == "ab", out(a, kind))
+    switch_off(a, False)
+
+
+def composing(a):
+    """An input method's text that is still open when the field is switched off."""
+    send_input("ime-start\n")
+    time.sleep(0.3)
+    try:
+        # Away and back, so that the input method is told of the field.
+        ok = tab_to(a, "after-field")
+        key("shift+Tab")
+        ok = ok and has_keyboard(a, "field")
+        empty(a)
+        typed("ab")
+        ok = ok and is_out(a, "field", "ab")
+        send_input("preedit e\n")
+        time.sleep(0.4)
+        send_input("ime \u00e9\n")
+        time.sleep(0.4)
+        settled(a)
+        if out(a, "field") != "ab\u00e9":
+            print(f"UNJUDGED kept.composing: the input method's commit did not reach the enabled field: {out(a, 'field')!r}", flush=True)
+            return
+        send_input("preedit e\n")
+        time.sleep(0.4)
+        before = out(a, "field")
+        switch_off(a)
+        send_input("ime \u00fc\n")
+        time.sleep(0.6)
+        settled(a)
+        at_once = out(a, "field")
+        switch_off(a, False)
+        typed("c")
+        time.sleep(0.4)
+        settled(a)
+        after = out(a, "field")
+        check("kept.composing.nothing-goes-in", ok and at_once == before and after == before + "c", (before, at_once, after))
+    finally:
+        send_input("ime-stop\n")
+        time.sleep(0.3)
+
+
+def window_loses_the_keyboard(a):
+    """Another window in front for a moment while the field is switched off, and the app at work."""
+    ok = tab_to(a, "field")
+    empty(a)
+    typed("ab")
+    ok = ok and is_out(a, "field", "ab")
+    switch_off(a)
+    forget(a)
+    key("ctrl+w")
+    time.sleep(1.0)
+    settled(a)
+    # Typed in the other window, which has no element with the keyboard: the app hears it, and so
+    # takes a batch while this window is without the keyboard.
+    typed("q")
+    ok = ok and wait_for(lambda: "window:q" in heard(a))
+    key("ctrl+w")
+    time.sleep(1.0)
+    settled(a)
+    forget(a)
+    typed("x")
+    key("space", "Return")
+    settled(a)
+    seen = (heard(a), focused(a), out(a, "field"))
+    check("kept.window.comes-back-to-what-is-kept", ok and seen == ([], ["field"], "ab"), seen)
+    switch_off(a, False)
+
+
 def page_moves(a):
     ok = tab_to(a, "field")
     switch_off(a)
@@ -325,6 +428,10 @@ if __name__ == "__main__":
         each(a, *kind)
     same_turn(a)
     press_on_kept(a)
+    for kind in ("field", "area"):
+        edits(a, kind)
+    composing(a)
+    window_loses_the_keyboard(a)
     page_moves(a)
     raw_presses(a)
     box(a)

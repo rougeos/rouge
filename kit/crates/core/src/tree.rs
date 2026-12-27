@@ -839,7 +839,7 @@ impl Tree {
 
     /// Whether this node takes the person's edits: an input, not one that is disabled.
     pub fn takes_edits(&self, id: NodeId) -> bool {
-        self.nodes.get(&id).is_some_and(|n| n.kind == Kind::Input && !n.props.disabled)
+        self.nodes.get(&id).is_some_and(|n| n.kind == Kind::Input) && !self.is_disabled_within(id)
     }
 
     /// Whether the app may insert text in this node: one that takes edits, and not a secure one,

@@ -3,7 +3,7 @@
 // enabled; an element of the app's own that hears every press; two inside a box that is switched off
 // around them; a button that switches itself off by its own press; and all that the app hears.
 import { useEffect, useLayoutEffect, useRef, useState, type FC } from "react";
-import { addKeyListener, native, render, type HostNode } from "@rouge-kit/react";
+import { addFieldListener, addKeyListener, native, render, Window, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Column, Dialog, Row, SegmentedControl, Select, Slider, Switch, TextArea, TextInput } from "../../src/index.ts";
 
@@ -85,7 +85,11 @@ const App: FC = () => {
   const [field, setField] = useState("");
   const [area, setArea] = useState("");
   const [heard, setHeard] = useState<readonly string[]>([]);
+  const [isAside, setIsAside] = useState(false);
   const other = useRef<HostNode>(null);
+  // Does an edit in the field that has the keyboard, as an app's Edit menu does.
+  const paste = useRef<() => void>(undefined);
+  useEffect(() => addFieldListener(told => { paste.current = told && (() => told.edit("paste")); }), []);
 
   const hear = (what: string) => setHeard(before => [...before, what]);
   useEffect(() => addKeyListener(e => {
@@ -101,6 +105,12 @@ const App: FC = () => {
       return;
     }
     if (e.cmd && e.key === "f") return setHeard([]);
+    // Paste asked for, then the field switched off before the clipboard's text is here.
+    if (e.cmd && e.key === "j") {
+      paste.current?.();
+      return setIsOff(true);
+    }
+    if (e.cmd && e.key === "w") return setIsAside(before => !before);
     if (e.cmd && e.key === "i") {
       setField("");
       setArea("");
@@ -142,6 +152,7 @@ const App: FC = () => {
   );
 
   return (
+    <>
     <Page>
       {isOpen ? undefined : readouts}
       {isOpen ? (
@@ -187,6 +198,14 @@ const App: FC = () => {
         </Dialog>
       ) : undefined}
     </Page>
+    {isAside ? (
+      <Window title="Aside" onClose={() => setIsAside(false)}>
+        <Page testID="aside">
+          <Readout>Aside</Readout>
+        </Page>
+      </Window>
+    ) : undefined}
+    </>
   );
 };
 

@@ -561,6 +561,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         // The renderer's own ring, which an element that asks for none has too.
         e = e.no_focus_ring()
     }
+    if is_kept && n.kind == Kind::Input {
+        // Not only keys change a field: the renderer then refuses its paste, cut, undo and what an
+        // input method commits too.
+        e = e.read_only(true)
+    }
     if let Some(kind) = p.popup.as_deref() {
         e = e
             .has_popup(match kind {

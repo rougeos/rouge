@@ -28,6 +28,8 @@ pub(crate) struct FieldEdits {
     pub(crate) focused: Option<NodeId>,
     /// What was switched off while it had the keyboard, and keeps it ([`Host::keeps_keyboard`]).
     pub(crate) kept: Option<NodeId>,
+    /// What had the focus at the app's last batch: looked up again only once the focus has moved.
+    had_focus: Option<NodeId>,
     /// The field the edits go to, and which of [`EDITS`] it can do, as the app was last told.
     told: Cell<Option<(NodeId, [bool; 6])>>,
     /// A field that an edit was just done in: its caret is brought into view once a frame has drawn
@@ -139,8 +141,14 @@ impl Host {
     /// switched off it keeps the keyboard, until the focus moves (view.rs).
     pub(crate) fn keeps_keyboard(&mut self, current: Option<&str>) {
         let tree = self.tree();
-        let kept = current.and_then(|key| tree.find_key_in(self.root, key)).filter(|id| tree.is_disabled_within(*id));
+        let id = current.and_then(|key| {
+            // Finding a key walks the whole tree, and this runs with every batch of the app's.
+            let is_still = |id: &NodeId| tree.nodes.get(id).is_some_and(|n| n.key == key) && tree.root_of(*id) == Some(self.root);
+            self.field_edits.had_focus.filter(is_still).or_else(|| tree.find_key_in(self.root, key))
+        });
+        let kept = id.filter(|id| tree.is_disabled_within(*id));
         drop(tree);
+        self.field_edits.had_focus = id;
         self.field_edits.kept = kept;
     }
 
@@ -166,6 +174,10 @@ impl Host {
     /// Does an edit in a field, as the edit's key does there.
     pub(crate) fn edit_field(&mut self, id: NodeId, edit: FieldEdit, tx: &mut Tx) {
         crate::password::admits(self, id, "");
+        // Asked for before the field was switched off, in the same batch.
+        if !self.tree().takes_edits(id) && edit != FieldEdit::Copy {
+            return;
+        }
         let Some(e) = self.editors.get_mut(&id) else { return };
         let (key, shift) = match edit {
             // Read off this thread: it goes in once it is there.
