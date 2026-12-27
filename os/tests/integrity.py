@@ -9047,6 +9047,60 @@ def t_two_people():
     record("G27", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(head + ev))
 
 
+def t_app_view():
+    """G28 (task T1983): with two people signed in as in G27, what an app of one
+    can learn about the other's programs, and a dev environment's container too
+    (os/tests/app-view-guest.py)."""
+    title = "Two people signed in at once: an app of one learns nothing about the other's programs"
+    crit = ("A sandboxed app with the permissions of an ordinary app, and a container without a network, of one of two "
+            "signed-in people: neither sees anything of the other person's programs or of the system's services that "
+            "is not in its list. The same look finds the other's program where nothing hides it, and is red for an app "
+            "once the image's permission ceiling gives it the system bus")
+    here = os.path.dirname(os.path.abspath(__file__))
+    args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", *smbios_cred("rouge.test.greeter", "1")]
+    for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service",
+                 "rouge-screen-ended.service"):
+        args += smbios_cred(f"systemd.unit-dropin.{unit}~90-g28", "[Service]\nEnvironment=ROUGE_SETUP_UNLESS=/usr\n")
+    ev, checks = [], {}
+    t0 = time.time()
+    v = vm(overlay("G28"), "G28", memory=6144, extra_args=args)
+
+    def phase(script, word):
+        rc, out = v.run(f"python3 -I /run/g27/{script} {word} 2>&1", timeout=1800)
+        out = out.replace("\r", "")
+        for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M):
+            checks[n] = ok == "True" and checks.get(n, True)
+        if rc != 0 or not re.search(rf"^end {word}$", out, re.M):
+            checks[f"the guest ran to its end: {word}"] = False
+        ev.append(f"--- {word}  [{time.time() - t0:.0f} s]\n{out[-6000:]}")
+        print(ev[-1], flush=True)
+
+    try:
+        v.start()
+        v.login(300)
+        if v.run("test -e /usr/lib/systemd/system/rouge-greeter.service")[0] != 0:
+            v.poweroff()
+            record("G28", title, crit, "recorded", "this image has no sign-in screen")
+            return
+        v.run("mkdir -p /run/g27 && chmod 755 /run/g27", check=True)
+        for name in ("app-view-guest.py", "app-view-look.sh", "two-people-guest.py", "greeter-guest.py",
+                     "flatpak-repo.sh"):
+            push_file(v, os.path.join(here, name), f"/run/g27/{name}")
+        v.run("chmod 644 /run/g27/*.py /run/g27/*.sh", check=True)
+        phase("two-people-guest.py", "setup")
+        phase("two-people-guest.py", "both")
+        phase("app-view-guest.py", "view")
+        checks["ran to its end"] = True
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError, IndexError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["ran to its end"] = False
+    finally:
+        v.stop()
+    head = [f"--- G28 took {time.time() - t0:.0f} s"]
+    record("G28", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(head + ev))
+
+
 def t_delivery():
     """DL1 to DL5 (tasks T245, T701 and T1240; decisions D402 and D406; os/docs/app-delivery.md):
     an app of ours, built with the framework as one shared Flatpak extension
@@ -9856,6 +9910,7 @@ TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by opt
 TESTS["G20"] = t_greeter  # the sign-in screen (task T1306)
 TESTS["G26"] = t_setup  # the first start's setup (task T1757)
 TESTS["G27"] = t_two_people  # two people signed in at once (task T1980)
+TESTS["G28"] = t_app_view  # what an app of one person can learn about another's programs (task T1983)
 TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591), G11 (the picture helper, T675), G12 (what an app of the image starts, T657), G14 (the picture of the song that plays, T882) G21 (what the compositor offers, T611) and G22 (our services' locks, T1692)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)

@@ -189,6 +189,8 @@ GROUPS = {
     "people": [
         # Two people signed in at once (T1980): one boot.
         "G27",
+        # What an app of one of them can learn about the other's programs (T1983): one boot.
+        "G28",
     ],
     "memory": [
         # The memory guarantees: one boot of a 4 GiB machine, a few minutes.
