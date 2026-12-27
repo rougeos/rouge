@@ -5,7 +5,7 @@ status: in-progress
 owner: t2071-video
 area: os
 created: 2026-12-27
-updated: 2026-12-27T18:25Z
+updated: 2026-12-27T18:42Z
 parent: T2071
 ---
 
@@ -79,3 +79,4 @@ Before it reaches people, it is tried properly on a real Nvidia card: jumping in
   - The check that notices when a browser drops a line is done by hand, on a computer with an Nvidia card: once a week with the weekly review, in each of the three browsers. The build cannot see it: the image has no browser and the test machines no such card.
   - The three things to look at are in os/docs/apps-service.md, "When a browser's version moves".
 - 2026-12-27T18:25Z Chromium, Chrome and Brave go in with AV1 left to the processor. An AV1 film beside one of another format can end the browser's graphics process on these cards; with AV1 left to the processor it did not happen in any try. Chrome and Brave were not played.
+- 2026-12-27T18:42Z base/video-settings: one line of why in the person's file, the thirteenth merged, and a first install's write added to the App Store's service test (F14). Pushed for the accounts tests.

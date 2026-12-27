@@ -1,11 +1,11 @@
 ---
 id: T2037
 title: Files' package: on a USB stick an item is known to be the same while the app holds it
-status: in-progress
+status: done
 owner: t2037-held-items
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T16:40Z
+updated: 2026-12-27T18:47Z
 parent: T2035
 ---
 
@@ -24,7 +24,7 @@ What is held keeps the volume busy: it cannot be ejected. So everything held on 
 - [x] On FAT and exFAT, in the check's own mounted images, an app can prove that the item of a name is still the one it holds: after an edit in place and a rename yes; after it was deleted and made again, replaced by another, or the volume mounted again, no
 - [x] Each operation of @rouge-kit/fs has a line in the check for FAT and exFAT that says what it does there: rename, move, copy, a new folder, the Trash and back, opening, links; what it cannot do ends with a kind that Files can put into words
 - [x] What is held can be let go at once, for all items of one volume together, and the check shows that the volume can be unmounted then and not before
-- [ ] The README says it, with an example; Apps knows how Files uses it
+- [x] The README says it, with an example; Apps knows how Files uses it
 
 ## Log
 
@@ -62,3 +62,9 @@ What is held keeps the volume busy: it cannot be ejected. So everything held on 
 - 2026-12-27T15:14Z checked: What is held can be let go at once, for all items of one volume together, and the check shows that the volume can be unmounted then and not before
 - 2026-12-27T15:14Z Handed in to the coordinator: head 9152eae73. Unticked: Apps being told how Files uses it.
 - 2026-12-27T16:40Z On main with the forty-second version (c8de522f3). Apps has been told how Files uses it. Left: the README's example, tried in Files itself.
+- 2026-12-27T18:47Z checked: The README says it, with an example; Apps knows how Files uses it
+- 2026-12-27T18:47Z done
+
+## Result
+
+On main since c8de522f3 (the forty-second version). An app holds items of a USB stick with holdEntries, knows that they are still the same ones on FAT and exFAT too, and lets go of all of them with releaseHeld before an eject. The README has the example; Apps used it for the selection a dialog hands over (T2158): the unchanged file was accepted, both replacements refused, and nothing stayed open. Checked on made-up disks of the kinds that sticks have. A real stick comes with Files' own part (T2031, T2035).

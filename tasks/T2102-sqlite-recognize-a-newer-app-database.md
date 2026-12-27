@@ -1,11 +1,11 @@
 ---
 id: T2102
 title: SQLite — Recognize a newer app database before changing journal mode
-status: in-progress
+status: done
 owner: t2063-state-room
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T16:35Z
+updated: 2026-12-27T18:41Z
 parent: T2099
 ---
 
@@ -30,3 +30,8 @@ Provide a supported way to detect a newer version before persistent setup change
 - 2026-12-27T16:35Z Kit run 52134761661 on c407b4445: every job that counts passed (arm64, macOS, both compositor jobs); x86_64 build still running and not decisive. For Apps, once on main: LiveDb.open(path, { newestVersion: 7 }) answers the LiveDb or { reason: "newer", found, newest }; test with 'reason' in the answer. Keep Files' recheck inside its write transaction.
 - 2026-12-27T16:35Z checked: Reproduce with a closed, generated SQLite database with user_version 8 and journal_mode DELETE, then with WAL. An app supporting up to 7 can refuse it without changing the saved file.
 - 2026-12-27T16:35Z checked: Show how Files identifies a newer version without parsing an error message. Confirm an ordinary supported open and an unrelated error still work. Tell Apps what to use.
+- 2026-12-27T18:41Z done
+
+## Result
+
+On main with 993d12960. An app gives newestVersion when it opens its database, and a newer one is refused and left as it was. The whole run 52149312574 was read job by job on both processor types and macOS.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t-ci-small
 area: os
 created: 2026-12-27
-updated: 2026-12-27T17:52Z
+updated: 2026-12-27T18:42Z
 blocked: Built and accepted; waits for the thirteenth joint branch (run 52138384319) to land.
 parent: T2098
 ---
@@ -43,3 +43,4 @@ Three small cuts of the weekly review (T2098).
 - 2026-12-27T17:11Z Third 'Done when' item not met on purpose: sealing side by side measured slower (disk-bound), reverted. Merges cleanly with main; updates.yml is as main's. Waiting for the coordinator: the full run
 - 2026-12-27T17:12Z Sealing's limit on a build runner: the disk, about 220 MB/s written with up to 90 % iowait when two or three images are sealed at once, while memory had 8.9 GB free. Next: after joint-13 is on main, one commit on base/ci-small-2
 - 2026-12-27T17:52Z blocked: Built and accepted; waits for the thirteenth joint branch (run 52138384319) to land.
+- 2026-12-27T18:42Z base/ci-small-2 pushed (9077d5955): one commit on main plus base/module-ancestor, 36 checks in check-sources (compared by program). Run 52154152190 with [image] [lint] [aarch64] to show the limits on the grown images
