@@ -3514,6 +3514,23 @@ def trial_end(v, a, x, ev, what):
         and st.get("next_change") is None
 
 
+# Asks the login service for all it has and bootctl for its list, then counts
+# the line systemd writes for a file in EFI/Linux that it cannot read, in this
+# start's journal (T2113).
+QUIET = ("busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.DBus.Properties GetAll s "
+         "org.freedesktop.login1.Manager >/dev/null; echo ASKED=$?; bootctl list --json=short 2>/run/bootctl-said | "
+         "python3 -c 'import json,sys; e=json.load(sys.stdin); print(\"SCREENS=%d DEFAULT=%s\" % "
+         "(sum(x.get(\"id\")==\"rouge-cannot-start.efi\" for x in e), "
+         "\",\".join(x[\"id\"] for x in e if x.get(\"isDefault\"))))'; "
+         "echo NOISE=$({ journalctl -b -o cat --no-pager; cat /run/bootctl-said; } | grep -c 'cannot-start.efi.* is not a UKI')")
+
+
+def quiet(v, when, ev):
+    _, out = v.run(QUIET, timeout=300)
+    ev.append(f"{when}: {' '.join(out.split())}")
+    return bool(re.search(r"ASKED=0\s+SCREENS=1 DEFAULT=bootc_\S*\s+NOISE=0\b", out))
+
+
 def t_trial_good():
     """G1: a good update leaves no counter and an ordinary start writes
     nothing; a power cut in the first start keeps the new version; cuts
@@ -3532,6 +3549,10 @@ def t_trial_good():
         screen = ("ls /boot >/dev/null; f=/boot/EFI/Linux/rouge-cannot-start.efi; "
                   "until [ -f $f ]; do sleep 1; done; stat -c %y $f; sha256sum <$f")
         _, kept = v.run(screen, timeout=200)
+        # An older screen on the partition is replaced by the next start, once:
+        # the end of this test finds the file as that start wrote it.
+        v.run("echo old >>/boot/EFI/Linux/rouge-cannot-start.efi; sync /boot/EFI/Linux/rouge-cannot-start.efi",
+              check=True)
         # A cut with the entry counted and nothing applied: A runs, and the
         # next run stages and counts again.
         ok &= follow_to(v, "two", ev)
@@ -3539,12 +3560,16 @@ def t_trial_good():
         v, note = started(m)
         ok &= v is not None and image_digest(v) == a
         v.run(INSECURE)
+        v.run("ls /boot >/dev/null; until cmp -s /usr/lib/rouge/stop/cannot-start.efi.signed "
+              "/boot/EFI/Linux/rouge-cannot-start.efi; do sleep 1; done", timeout=200, check=True)
+        _, kept = v.run(screen, timeout=200)
         ev.append(f"cut after staging: runs {image_digest(v)} (A is {a}); entries {entry_names(v)}")
         # A later version staged over one that is staged and counted: its entry
         # is the counted one.
         ok &= follow_to(v, "panic", ev)
         ok &= follow_to(v, "two", ev)
         ok &= len(counted(entry_names(v, "/boot/loader/entries.staged"))) == 1
+        ok &= quiet(v, "after the updates", ev)
         # One cut in the new version's first start, at the kernel's first line.
         mk = v.mark()
         v.send("\nsystemctl reboot\n")
@@ -3567,6 +3592,10 @@ def t_trial_good():
         ev.append(f"an ordinary start: {kernels} start; the EFI partition's files are "
                   f"{'unchanged' if same else 'CHANGED:' + before + after}; entries {entry_names(v)}")
         ok &= ok2 and same and kernels == 1
+        _, out = v.run("NEWPASSWORD=g1-pass-t2113 rouge-accounts create g1 >/dev/null; "
+                       "PASSWORD=g1-pass-t2113 rouge-accounts signin g1 >/dev/null; echo RC=$?", timeout=300)
+        ok &= "RC=0" in out
+        ok &= quiet(v, "after a start and a sign-in", ev)
         # --again counts too, and a cut right after the start was marked good
         # keeps the mark.
         for cmd in ("rouge-update back", "rouge-update --again"):
@@ -3602,7 +3631,9 @@ def t_trial_good():
     record(tid, "A good update leaves no counter; cuts around it keep a version that starts",
            "The staged entry is counted (+3); a cut before the restart leaves A; one cut in the new version's first "
            "start keeps the new version; once good no entry has a counter, and the next ordinary start changes no file "
-           "of the EFI partition (but systemd's random seed)", "pass" if ok else "fail", "\n".join(ev))
+           "of the EFI partition (but systemd's random seed). An older file of the screen is replaced by one start. "
+           "After updates, and after a start with a sign-in, the login service and bootctl are asked: the screen "
+           "is listed once and is not the default, and no line says it is not a UKI", "pass" if ok else "fail", "\n".join(ev))
 
 
 def t_trial_failed(tid="G4", where="B"):

@@ -68,6 +68,7 @@ Changes that are a design of ours and not a fault of the project. Each could be 
 | Flatpak (1.18.6) | `os/patches/flatpak/0012-tell-the-standard-folders.patch` | An app that is given the person's folder `~/user` is told where the standard folders in it are, as one with the whole home (T1958, D407). Ours: the layout is ours. |
 | Flatpak (1.18.6) | `os/patches/flatpak/0006-permissions-before-the-install.patch` | What an app would get on this machine, told before it is installed, and what is refused: `remote-info --show-permissions`, `--show-refused` and a library call (T782; `os/docs/flatpak-ceiling.md`). Builds on 0001 and 0003. 326 changed lines, since 2026-12-23. Without the ceiling it would hold as a general feature. Not reported; the owner has not been asked. |
 | Smithay's example compositor (the test compositor of the TEST image only) | `os/graphics-test/patches/0001` to `0003` | Three conveniences for our tests: the output's scale from a variable, software drawing allowed by a variable, and a build without a library the image does not have. |
+| systemd (261.5), `src/shared/bootspec.c` | No patch: the screen's program carries an empty `.linux` section instead (T2113). | Reading `EFI/Linux`, systemd goes on to the next profile, up to 256, when a file is not a unified kernel image at all, and writes a line each time. It should stop at the first. | None | 2026-12-27 | Not reported; the owner has not been asked. |
 
 ## Dropped
 
