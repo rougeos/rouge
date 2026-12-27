@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T21:06Z
+updated: 2026-12-27T21:19Z
 parent: T2071
 ---
 
@@ -149,3 +149,10 @@ Whoever writes it has not read the source of the existing one, and does not read
   - The small folder for the laptop is ready.
 - 2026-12-27T21:06Z The laptop's third trial is good: all seventeen parts passed. The six films that were wrong in the second trial are right now, and the change of HEVC's list of earlier pictures is what repaired two of them (five tries each way).
   - Both outside readers now read the H.264 half and the part that both formats share.
+- 2026-12-27T21:19Z Both outside readers have read the second form of the translator. One list went to the authors of T2078 and T2088. It asks for this, none of it built yet:
+  - A picture that could not be translated no longer leaves an older one in its place to refer to.
+  - The end of a film waits for its last picture.
+  - A picture whose parts did not all come is refused.
+  - What a film does not use is not checked, so that films of other players are not refused for it.
+  - Then: the same runs again, and the landing. No third reading; the coordinator reads the difference.
+- 2026-12-27T21:19Z The second readings are judged. Work on the first part of the points taken begins on base/video-translator, from bd0530349.
