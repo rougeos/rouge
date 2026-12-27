@@ -2,6 +2,11 @@
 //! windows of our apps, run as the session's compositor unit
 //! (`rouge-compositor.service`, spec 34 section 3). See README.md.
 
+// The build for people (without `test-hooks`) has no control socket, and much here is reached
+// only through it. The linker leaves that out; the build with the feature, which every check
+// lints, still says what nothing at all reaches.
+#![cfg_attr(not(feature = "test-hooks"), allow(dead_code))]
+
 mod activation;
 mod app_scale;
 mod apps;

@@ -24,7 +24,7 @@ export LIBRARY_PATH=$D/root/usr/lib64 LD_LIBRARY_PATH=$D/root/usr/lib64
 export RUNE_CPU_FIRST=off
 C=$T/desktop/compositor; W=$T/build/speed-trial; mkdir -p "$W"; cd "$C"
 bad=0
-cargo build --release --locked --bins --examples >"$W/build.log" 2>&1 || { grep -vE '^ *(Compiling|Downloaded)' "$W/build.log" | tail -40; exit 1; }
+cargo build --release --locked --features test-hooks --bins --examples >"$W/build.log" 2>&1 || { grep -vE '^ *(Compiling|Downloaded)' "$W/build.log" | tail -40; exit 1; }
 grep -E '^warning|^ *-->' "$W/build.log" || true
 P=$W/pack; S=$P/speed; rm -rf "${P:?}"; mkdir -p "$S/compositor/test/pack" "$S/compositor/target/examples"
 cp target/release/rouge-compositor "$S/compositor/target/"

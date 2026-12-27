@@ -156,7 +156,7 @@ use std::{
         ffi::OsStrExt,
         net::UnixStream,
     },
-    path::{Path, PathBuf},
+    path::Path,
     rc::Rc,
     sync::atomic::Ordering,
     time::{Duration, Instant},

@@ -2424,8 +2424,14 @@ On Linux, with Rust 1.99.1 (`rust-toolchain.toml`) or newer and the development 
 cd desktop/compositor
 cargo build --release              # target/release/rouge-compositor
 cargo build --release --examples   # and the check's clients, target/release/examples/
-cargo build --profile checked --bins --examples   # the same with overflow checks, for the check
+cargo build --profile checked --features test-hooks --bins --examples   # with overflow checks, for the checks
 ```
+
+**Two builds (T1995).** Without a feature the program is the one for people. With `test-hooks`, which every
+check and every test or development image builds with, it also has what only the checks use: the options
+marked so below, the control socket and the test variables. The build for people has none of them, not even
+their names (`test/plain-check.py`), and its lint for dead code is off, since what only the control socket
+reaches is left unused there. `scanout-check` takes `test-hooks` with it.
 
 The binary links `libgbm`, `libseat`, `libudev`, `libinput`, `libpixman-1`, `libxkbcommon` and
 glibc. It loads EGL and OpenGL ES at run time.
@@ -2441,23 +2447,50 @@ In the session, as the unit's program (spec 34): `--start open`, until the sign-
 a VT, with a logind session: `rouge-compositor --start open`. Options:
 
 ```
---headless [--size WxH]           no screen (default 1280x800; 1 to 16384 a side)
 --scale F|auto                    the output's scale (0.25 to 8; default auto: from the screen's density)
---physical-size WxH [--internal]  the screen's size in mm, and whether it is a laptop's own panel, for
-                                  the default (headless; on a screen, instead of the connector's)
---scale-way exact|shrink          how scales between whole numbers are drawn (default exact)
 --renderer auto|gles|pixman       default auto: EGL on a GPU, else pixman
 --socket NAME                     the Wayland socket's name (default: the first free wayland-N)
---control                         turn the control socket on (development and tests only)
---control-path PATH               where, inside XDG_RUNTIME_DIR (default $WAYLAND_DISPLAY.control)
 --shell CMD                       start CMD as one of the shell's processes (repeatable; after the folders')
+--shell-reserving CMD             the same, for one that keeps space from windows
 --no-shell-folders                read no folder of shell pieces
 --shell-folders DIR[:DIR...]      read these folders of shell pieces instead, lowest first
 --drm-device /dev/dri/cardN       the card (default: the first with a connected connector)
---wallpaper gradient|none         what is behind everything (default gradient; none: a plain color, for checks)
+--cursor-theme DIR                our cursor theme, whose pictures a client's cursor is recognized by
+--material on|off                 whether surfaces' materials are blurred (default on)
+--wallpaper gradient|none         what is behind everything (default gradient; none: a plain color)
 --start locked|open               how it starts (default: locked on a screen, but for a permission to open; open
                                   headless). open: for the checks, and until T1306 (above, "The lock")
 ```
+
+Only in a build with `test-hooks`:
+
+```
+--headless [--size WxH]           no screen (default 1280x800; 1 to 16384 a side)
+--physical-size WxH [--internal]  the screen's size in mm, and whether it is a laptop's own panel, for
+                                  the default (headless; on a screen, instead of the connector's)
+--scale-way exact|shrink          how scales between whole numbers are drawn (default exact)
+--control                         turn the control socket on
+--control-path PATH               where, inside XDG_RUNTIME_DIR (default $WAYLAND_DISPLAY.control)
+```
+
+**Variables a person or the system sets, in both builds:**
+
+| Variable | What it is for |
+| --- | --- |
+| `ROUGE_COMPOSITOR_LOG` | The log's filter (below) |
+| `ROUGE_REDUCED_MOTION` | `1`: less motion |
+| `ROUGE_COMPOSITOR_RENDERER` | `gles` or `pixman`, in place of the renderer's own choice |
+| `ROUGE_COMPOSITOR_SCANOUT` | An app's picture on the screen's own plane (off by default) |
+| `ROUGE_COMPOSITOR_SCREENS` | `all`: a screen for every connected connector (off by default) |
+| `ROUGE_CURSOR_RECOGNITION` | `off`: a client's cursor is drawn as sent |
+
+`ROUGE_SHELL_FEED` is not read: the compositor sets it for the shell's processes. The other variables it reads
+are the system's own (`XDG_*`, `NOTIFY_SOCKET`, `CREDENTIALS_DIRECTORY`, `STATE_DIRECTORY`, the locale's, and
+the like). Every other `ROUGE_` variable this page names is a test one (`src/test_hooks.rs` lists them all)
+and is read only with `test-hooks`.
+
+The control socket alone changes the touchpad's settings and the scale while the compositor runs: the build
+for people has no way to do either yet.
 
 Logs go to stderr (the journal under systemd). The filter is `ROUGE_COMPOSITOR_LOG`, by default
 `warn,rouge_compositor=info`. Whatever it says, the libraries' modules that handle keys (Smithay's
@@ -2466,12 +2499,13 @@ are kept, if whoever starts the compositor sets it. Else, in a session (`NOTIFY_
 `$XDG_STATE_HOME/rouge-compositor` or `~/.local/state/rouge-compositor`, made with the rights 0700. One that is
 there with other rights, of another owner, or as a link, is not used: a line in the log, and no places are kept.
 Nested and headless, nothing is kept without `STATE_DIRECTORY`. `ROUGE_COMPOSITOR_RENDERER=gles|pixman`
-overrides the renderer's choice; it is for tests only (a drop-in's `Environment=`), and the session never sets it.
+overrides the renderer's choice (a drop-in's `Environment=`); the session never sets it.
 
 On the dev image, until the element exists (as root; `dev` is signed in):
 
 ```sh
-# copy the stripped binary to /home/dev/user/rouge-compositor, then:
+# copy the stripped binary (built with --features test-hooks, for --control) to
+# /home/dev/user/rouge-compositor, then:
 mkdir -p /run/systemd/system/rouge-session@dev.service.d
 cat > /run/systemd/system/rouge-session@dev.service.d/60-mine.conf <<'EOF'
 [Service]
@@ -2559,7 +2593,7 @@ may no longer be enough.
 Without a screen, on any Linux build machine with Mesa (for llvmpipe):
 
 ```sh
-cargo build --profile checked --bins --examples
+cargo build --profile checked --features test-hooks --bins --examples
 python3 -I test/headless-check.py --target target/checked   # both renderers; --renderer pixman|gles for one
 ```
 
@@ -3417,9 +3451,11 @@ its own and without; one opened at 2. Then
 `scale_cost` prints, without judging it,
 the time of a whole frame at 2560x1600 and 3840x2160, 1.5 nudged, each way (MEASURE lines).
 
-`.github/workflows/desktop.yml` runs the `checked` build, the unit tests (`cargo test --profile
+`.github/workflows/desktop.yml` runs the `checked` build with `test-hooks`, the unit tests (`cargo test --profile
 checked --bins`: today the rule on owners and modes of the pieces' folders), `cargo clippy -D
 warnings` and this check on
+arm64. The job with the virtual card also builds the program without a feature, runs `test/plain-check.py`, the unit
+tests and clippy on it, and `test/shown-check.py` with it; all of it on
 arm64 on pushes to `main` and `kit/` branches that touch this folder, and on x86_64 too on `main`
 and in a run that `kit/tests/tools/ci desktop` starts (T990); on a branch, a first job of
 a few seconds ends the run when the branch changes nothing of the workflow's paths against `main`
