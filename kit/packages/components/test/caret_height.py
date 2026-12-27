@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The caret, a line's selection highlight and the line box, in every text field size and in text
 areas: one height, at one place (T207; kit/docs/caret.md, "Height" and "Selection"). A text
-field's line is the font's own (scale.ts `line`: 15, 16, 17 pt at 12, 13, 14 pt), and the
+field's line is the font's own (scale.ts `line`: 15, 16, 16 pt at 12, 13, 13 pt), and the
 caret and each line's highlight are the line box, as AppKit draws both.
 
 For each field it clicks the field (the caret goes to the end of its text, "H "), takes a picture
@@ -50,7 +50,7 @@ import caret as C  # noqa: E402
 
 # (text size, AppKit's caret top above and bottom below the baseline, in points), reported beside
 # ours. AppKit's text view at the font's own line height: its caret is the line fragment.
-FIELDS = {"f-small": (12, 12.0, 3.0), "f-regular": (13, 13.0, 3.0), "f-large": (14, 14.0, 3.0), "f-area": (13, 13.0, 3.0),
+FIELDS = {"f-small": (12, 12.0, 3.0), "f-regular": (13, 13.0, 3.0), "f-large": (13, 13.0, 3.0), "f-area": (13, 13.0, 3.0),
           "f-area2": (13, 13.0, 3.0)}
 # Fields with no glyph beside the caret, and the field with text whose caret rows theirs must
 # match, in its own picture (the fields are the same size).
@@ -64,7 +64,7 @@ BOXES = {"f-small": ("small", 1, True, 0), "f-regular": ("regular", 1, True, 0),
 BETWEEN = [1.25, 1.5, 1.75]
 
 # The text areas of four lines at each control size, held to one height for caret, highlight and line.
-# (control size, the lines it is tall: the paragraph wraps onto three lines at 14 pt).
+# (control size, the lines it is tall: the paragraph wraps onto three lines at 13 pt).
 AREAS = {"f-multi": ("regular", 4), "f-multi-small": ("small", 5), "f-multi-large": ("large", 5)}
 
 
@@ -245,7 +245,7 @@ def selection_check(a, fid, tag, base_px, caret_px, scale, shots):
     # f-area2's selection runs over two lines (its caret is on the second): its bottom is the
     # caret's, its top the first line's (multi_check judges tops over several lines).
     # The highlight's edges are whole rows; the caret's may lie between two where the line box
-    # does (a 17 pt line centred in a 28 pt field at scale 1): half a device pixel more then.
+    # does (a 15 pt line centred in a 20 pt field at scale 1): half a device pixel more then.
     tol = max(0.25, 0.55 / scale)
     ok = (fid == "f-area2" or abs(got[0] - caret[0]) <= tol) and abs(got[1] - caret[1]) <= tol
     check(f"selection.{tag}", ok, {"above, below the baseline": got, "caret": caret, "scale": round(scale, 3)})

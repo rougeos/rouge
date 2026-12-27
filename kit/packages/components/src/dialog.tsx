@@ -138,7 +138,7 @@ const Title = tiwi.text`
   mx-4
   text-xl
   font-semibold
-  truncate
+  truncate-fade
 `;
 
 // What is between the title and the buttons. At rest at an end it has no fade there, so a dialog
@@ -166,7 +166,7 @@ const Middle = tiwi.scroll`
 
 const Description = tiwi.text`
   shrink-0
-  text-sm
+  text-xs
   text-secondary
   whitespace-normal
 `;

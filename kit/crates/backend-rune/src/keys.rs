@@ -9,6 +9,9 @@ use crate::host::Host;
 /// Keys no focused element used go to the client as window-level shortcuts (`Event::Key`).
 /// The key is not consumed, so the renderer's own default (scrolling on Page Down) still runs.
 pub fn on_key(h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx) -> bool {
+    if crate::password::has_keyboard(h) && !crate::password::may_tell(k) {
+        return false;
+    }
     let Some(key) = key_name(&k.key) else { return false };
     let early = crate::signals::early(h, tx, 0);
     emit(Event::Key { key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl, repeat: tx.key_repeat(), root: h.node(), early });

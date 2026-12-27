@@ -93,7 +93,7 @@ export const APPS: readonly LauncherApp[] = [
   app("Keyboard", keyboard, "gray", 10, ["input", "layout"]),
   app("Thermals", thermometer, "red", 5, ["temperature", "fans"]),
   app("Games", gamepad2, "violet", 50, ["play"]),
-  app("App Store", layoutGrid, "blue", 95, ["software", "install"]),
+  app("Software", layoutGrid, "blue", 95, ["app store", "install"]),
   app("Recorder", mic, "red", 18, ["voice memos", "audio"]),
   app("Scanner", fileImage, "teal", 8, ["scan", "document"]),
   app("Remote Desktop Connection Manager for Teams and Classrooms", appWindow, "teal", 3, ["vnc", "rdp"]),

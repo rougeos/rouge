@@ -78,6 +78,7 @@ Dated accounts, kept for their numbers and their reasoning; not updated when the
 | [macos-scrolling-values.md](macos-scrolling-values.md) | macOS scrolling's constants and formulas, as the target for ours |
 | [perf-review/2026-12-22.md](perf-review/2026-12-22.md) | The first weekly review of the framework's and the compositor's bottlenecks, the build system and the product, with its ranked cuts (T389) |
 | [organization-review/2026-12-23.md](organization-review/2026-12-23.md) | The weekly review of how kit and the desktop are organized, ranked, with what to do about each (T1022) |
+| [renderer-upstream/2026-12-27.md](renderer-upstream/2026-12-27.md) | What the renderer's upstream did since 2026-12-24, which of its open reports concern our pin, and why the move stays in January (T1950) |
 | [renderer-upstream/2026-12-24.md](renderer-upstream/2026-12-24.md) | What the renderer's upstream did since 2026-12-21, a trial of our patches on its head, and when to move (T385) |
 | [renderer-upstream/2026-12-21.md](renderer-upstream/2026-12-21.md) | Where the renderer's upstream went in a week, against what we build on it (T042) |
 | [proposals/pill-ends.md](proposals/pill-ends.md) | The longer end of a pill, as designed with the owner (T347) |
@@ -146,7 +147,7 @@ reference; the parts dated in their text are records.
 | [proposals/live-scene-values.md](proposals/live-scene-values.md) | A scene's numbers changed while it runs, for a design round (T295); not built |
 | [proposals/hyphens.md](proposals/hyphens.md) | A hyphen where a word longer than its line is cut (T958): the soft hyphen, which is drawn; and patterns by language, their data, licenses and sizes |
 | [proposals/kept-props.md](proposals/kept-props.md) | What the core keeps of what it was sent, weighed: a list's records, equal class lists, the other props (T1100); not built |
-| [proposals/emoji-size.md](proposals/emoji-size.md) | Emoji as large as the Mac's at every text size (T131): the Mac's rule, where it would be decided, the line and the caret, what would differ from text, and what it costs; an estimate, nothing built |
+| [proposals/emoji-size.md](proposals/emoji-size.md) | Emoji as large as the Mac's at every text size (T131): the Mac's rule, the font at 84% and the renderer's rule that land together, what differs from text, and what it costs |
 | [proposals/password-field.md](proposals/password-field.md) | A password field whose text the app never has (T1825, D248; settled, nothing built): what an app writes, where the text is from the key to the service, the fixed list of calls that take one, and what the field does not protect from |
 | [proposals/web-view-component.md](proposals/web-view-component.md) | A web page inside an app, as a developer writes it (T1658; a design, nothing built beyond the first proof): the page as an object, its state, the questions a page asks, sign-ins, and what the browser needs beyond it |
 | [proposals/web-view-engine.md](proposals/web-view-engine.md) | The engine under it (T1659; a study): how Chromium is embedded, its sandbox inside an app's, what a machine that builds it must be and costs, security updates. The trial of the sandbox is in `desktop/web-runtime-eval/sandbox-probe` (T1676) |

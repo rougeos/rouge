@@ -19,7 +19,7 @@ import { tiwi } from "@rouge-kit/style";
 import { t, Tr, type Text } from "@rouge-kit/intl";
 import { arrowBigUp, arrowBigUpDash, keyboard, sun, volumeLevel, type FilledIcon, type Icon as IconData } from "@rouge-kit/icons";
 import { Icon, Row } from "@rouge-kit/components";
-import type { SystemChange } from "./overlay.ts";
+import { OVERLAY_PILL, type SystemChange } from "./overlay.ts";
 
 //
 // Types.
@@ -53,10 +53,10 @@ const GLYPHS = {
   capsOff: { outline: arrowBigUp },
 } satisfies Record<string, Glyph>;
 
-/** The icon's size, and what the level's or the words' place leaves of the width: 14 before the
- *  icon, 18 of it, 12 between and 18 at the end (T344's: a level of 170 in the pill's 232). */
+/** The icon's size, and what is around the place of the level or the words: 14 before the icon, 18 of
+ *  it, 12 between and 18 at the end (T344's: a level of 170 in 232). */
 const ICON = 18;
-const AROUND = 14 + 18 + 12 + 18;
+const AROUND = 14 + ICON + 12 + 18;
 
 /** A cut's width, on the 24 unit grid (the twins' gap). */
 const CUT = 2;
@@ -67,9 +67,6 @@ const CUT = 2;
 
 interface OverlayContentProps {
   readonly change: SystemChange;
-  /** Its size, in points: the pill's at rest. */
-  readonly width: number;
-  readonly height: number;
   readonly testID: string;
 }
 
@@ -89,8 +86,6 @@ const Content = tiwi(Row)`
 const GlyphBox = tiwi.view`
   relative
   shrink-0
-  w-[18px]
-  h-[18px]
   text-white
 `;
 
@@ -124,12 +119,16 @@ const Fill = tiwi.view`
 `;
 
 // The words' place: as wide as the words, up to the level's; longer words fade out over their
-// last 16 pt.
+// last 16 pt, the whole fade as soon as they are cut by a point (the fade's default grows over the
+// last 96 pt still hidden, which made words a few points too long read as cut), and 16 pt however
+// narrow the place (not its default 12% of the place).
 const Fade = tiwi.scroll`
   shrink
   min-w-0
+  scroll-fade-[100%]
   scroll-fade-e-4
   scroll-fade-min-0
+  scroll-fade-reveal-e-[1px]
 `;
 
 const Words = tiwi.text`
@@ -145,8 +144,8 @@ const Words = tiwi.text`
 //
 
 export const OverlayContent: FC<OverlayContentProps> = props => {
-  const { change, width, height, testID } = props;
-  const place = width - AROUND;
+  const { change, testID } = props;
+  const room = OVERLAY_PILL.w - AROUND;
   // Drawn from silent to full; amplified above full is drawn full.
   const level = change.kind === "capsLock" ? 0 : Math.min(1, Math.max(0, change.level));
   const percent = Math.round(level * 100);
@@ -167,19 +166,19 @@ export const OverlayContent: FC<OverlayContentProps> = props => {
   }
 
   return (
-    <Content role="status" aria-label={label} focusable={false} testID={testID} style={{ w: width, h: height }}>
-      <GlyphBox role="none">
+    <Content role="status" aria-label={label} focusable={false} testID={testID} style={{ w: OVERLAY_PILL.w, h: OVERLAY_PILL.h }}>
+      <GlyphBox role="none" style={{ w: ICON, h: ICON }}>
         {glyph.twin ? <GlyphLayer role="none"><Icon icon={glyph.twin} isFilled size={ICON} /></GlyphLayer> : null}
         {glyph.fill ? <GlyphLayer role="none"><Icon icon={{ name: "fill", o: "", f: glyph.fill }} isFilled size={ICON} /></GlyphLayer> : null}
         {glyph.outline ? <GlyphLayer role="none"><Icon icon={glyph.outline} size={ICON} stroke={1.75} /></GlyphLayer> : null}
         {glyph.cuts ? <GlyphLayer role="none"><Cut icon={{ name: "cuts", o: glyph.cuts }} size={ICON} stroke={CUT} /></GlyphLayer> : null}
       </GlyphBox>
       {change.kind !== "capsLock" ? (
-        <Track role="none" style={{ w: place }}>
-          <Fill role="none" $look={change.kind === "volume" && change.isMuted ? "muted" : "on"} style={{ w: level * place }} />
+        <Track role="none" style={{ w: room }}>
+          <Fill role="none" $look={change.kind === "volume" && change.isMuted ? "muted" : "on"} style={{ w: level * room }} />
         </Track>
       ) : (
-        <Fade horizontal role="none" style={{ max_w: place }}>
+        <Fade horizontal role="none" style={{ max_w: room }}>
           <Words>{change.isOn ? <Tr>Caps Lock On</Tr> : <Tr>Caps Lock Off</Tr>}</Words>
         </Fade>
       )}

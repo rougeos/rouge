@@ -181,14 +181,15 @@ const ROLES = new Set(["button", "switch", "checkbox", "radio", "textbox", "slid
 /** A slider's knob (`box`) against its track: the track's drawn rows, read in a column 4 pt past
  *  the knob's end (or before its start, where the knob is at the end), centred on the knob's
  *  centre line. `dy` is the track's centre less the knob's, in points; null if no track shows
- *  (a disabled slider's faint track). */
-export function sliderCentring(pic, box, bg) {
+ *  (a disabled slider's faint track). What the track stands on is read 2 pt above the knob in the
+ *  same column, not from the page: a panel has a color of its own (T1604). */
+export function sliderCentring(pic, box) {
   const s = pic.scale, y0 = Math.round(box[1] * s), y1 = Math.round((box[1] + box[3]) * s);
   for (const x of [box[0] + box[2] + 4, box[0] - 4]) {
     const px = Math.round(x * s);
     if (px < 0 || px >= pic.w) continue;
-    const rows = [];
-    for (let y = y0; y < y1; y++) if (dist(at(pic, px, y), bg) > 12) rows.push(y);
+    const rows = [], ground = at(pic, px, Math.max(0, y0 - Math.round(2 * s)));
+    for (let y = y0; y < y1; y++) if (dist(at(pic, px, y), ground) > 12) rows.push(y);
     if (rows.length) return { dy: round((rows[0] + rows[rows.length - 1] + 1) / 2 / s - (box[1] + box[3] / 2)), rows: rows.length };
   }
   return null;
@@ -565,7 +566,7 @@ export function checkFolder(dir) {
           // The library's slider: a 4 pt track under a knob, never 30 pt tall. A taller slider is
           // a level bar drawn as one thick track with no knob of the library's (the Control
           // Center's brightness and volume, T203), not held to these.
-          const c = sliderCentring(pic, box, under);
+          const c = sliderCentring(pic, box);
           if (c) {
             row.track = c;
             if (Math.abs(c.dy) > TOL.centre) failures.push(`${what}: knob ${c.dy} pt off the track's centre line`);

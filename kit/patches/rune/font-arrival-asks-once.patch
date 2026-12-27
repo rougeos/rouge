@@ -1,0 +1,54 @@
+Subject: [PATCH] runtime: a font that arrives asks for one frame, not one a turn
+
+A runtime whose text is behind the fonts asked for a frame at every turn of the loop until it
+committed one. A covered window commits nothing, so the loop never rested. The runtime now keeps
+which change of the fonts it asked for, and asks once for each.
+---
+ changelog/unreleased/2026-12-27-font-arrival-asks-once.md | 1 +
+ crates/rune-runtime/src/runtime/commit.rs                 | 4 ++++
+ crates/rune-runtime/src/runtime/font_families.rs          | 3 ++-
+ 3 files changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/changelog/unreleased/2026-12-27-font-arrival-asks-once.md b/changelog/unreleased/2026-12-27-font-arrival-asks-once.md
+new file mode 100644
+index 000000000..e5b993fad
+--- /dev/null
++++ b/changelog/unreleased/2026-12-27-font-arrival-asks-once.md
+@@ -0,0 +1 @@
++- **A font that arrives while a window is covered asks for one frame.** The window commits nothing while it is covered, so it asked again at every turn of the loop.
+diff --git a/crates/rune-runtime/src/runtime/commit.rs b/crates/rune-runtime/src/runtime/commit.rs
+index f5487ec88..db2b630f1 100644
+--- a/crates/rune-runtime/src/runtime/commit.rs
++++ b/crates/rune-runtime/src/runtime/commit.rs
+@@ -130,6 +130,9 @@ macro_rules! measurement {
+     #[doc(hidden)] pub commit_gen: u64,
+     /// The [`crate::text::TextSystem::text_epoch`] that laid out the committed tree.
+     #[doc(hidden)] pub text_epoch: u64,
++    /// The `text_epoch` a frame was last asked for: a covered window commits nothing, so it
++    /// must ask once per epoch, not every turn.
++    #[doc(hidden)] pub asked_text_epoch: u64,
+     /// The memo pass the current commit's first view build was. Memos none of its builds used
+     /// go once it applies.
+     memo_since: u64,
+@@ -222,6 +225,7 @@ impl CommitState {
+             view_commits: 0,
+             commit_gen: 0,
+             text_epoch: 0,
++            asked_text_epoch: 0,
+             dirty: true,
+             relayout: false,
+             viewport_stepped: false,
+diff --git a/crates/rune-runtime/src/runtime/font_families.rs b/crates/rune-runtime/src/runtime/font_families.rs
+index 49aa592d1..7d2fc57fe 100644
+--- a/crates/rune-runtime/src/runtime/font_families.rs
++++ b/crates/rune-runtime/src/runtime/font_families.rs
+@@ -195,7 +195,8 @@ impl RuntimeCore {
+                 self.commit.dirty = true;
+             }
+             self.commit.relayout = true;
+-            return true;
++            let epoch = self.text.text_epoch();
++            return std::mem::replace(&mut self.commit.asked_text_epoch, epoch) != epoch;
+         }
+         false
+     }

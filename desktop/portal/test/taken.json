@@ -1,0 +1,14 @@
+{
+  "parameters": {
+    "run": "run",
+    "entries": [
+      {
+        "number": 1,
+        "app": "org.example.Chat",
+        "id": "message-1",
+        "notice": { "title": "Mia", "body": "Lunch?\nAt noon", "posted": 1767000000000, "is_transient": true, "is_quiet": false }
+      },
+      { "number": 2, "app": "org.example.Mail", "id": "inbox" }
+    ]
+  }
+}

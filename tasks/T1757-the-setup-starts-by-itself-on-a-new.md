@@ -1,11 +1,12 @@
 ---
 id: T1757
 title: The setup starts by itself on a new computer, with the stick's answers
-status: queued
+status: in-progress
 owner: t1558-installer
 area: os
 created: 2026-12-26
-updated: 2026-12-27T03:55Z
+updated: 2026-12-27T05:17Z
+blocked: In the ninth joint branch; its full run 52061671260 is under way. Then it is merged.
 parent: T863
 ---
 
@@ -67,3 +68,8 @@ After an installation the new system has no account, and nothing opens a screen 
 - 2026-12-27T03:54Z Run 52049679472 at c6e0f952d is green: G26 all 41 checks, G20 and the accounts tests pass. The frame word is played by the test until the desktop says it (T1934). Ready for the coordinator.
 - 2026-12-27T03:55Z Run 52049679472 is green on c6e0f952d: G26 passes every check, G20 and the account service's tests too. It goes in with the ninth joint branch.
   - In the test the desktop's word that its first picture is on the screen is still played by the test itself (T1934); until the desktop says it, the last step of the setup makes the account but does not sign the person in.
+- 2026-12-27T04:02Z started
+- 2026-12-27T04:02Z blocked: The ninth joint branch on main; its own run is green.
+- 2026-12-27T04:47Z A sign-in that is given up while the session gets ready is taken back; committed locally, not pushed.
+- 2026-12-27T04:49Z The repair is read by the coordinator and in the ninth joint branch (cbaaf71f6): a sign-in that is given up while the session gets ready is taken back. G20 and G26 run with it in that branch's full run.
+- 2026-12-27T05:17Z blocked: In the ninth joint branch; its full run 52061671260 is under way. Then it is merged.
