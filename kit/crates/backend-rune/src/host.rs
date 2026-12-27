@@ -616,16 +616,9 @@ impl Host {
         // rule (T094).
         let mut asks_focus: Option<NodeId> = None;
         let mut moves_focus = false;
-        // What has the keyboard keeps it when this batch switched it off, unless the batch also
-        // puts the focus elsewhere.
-        let current = tx.focused().map(str::to_string);
-        let is_sent_away = effects.iter().any(|fx| match fx {
-            Effect::Focus(key) => current.as_ref() != Some(key),
-            Effect::Blur => true,
-            Effect::FocusFirst(id, _) => self.first_focusable(*id).is_some(),
-            _ => false,
-        });
-        self.keeps_keyboard(current.as_deref().filter(|_| !is_sent_away));
+        // What has the keyboard keeps it when this batch switched it off (field_edits.rs). A move of
+        // the focus that the batch asks for comes after, and takes it away as any move does.
+        self.keeps_keyboard(tx.focused());
         for fx in effects {
             match &fx {
                 Effect::InputCreated(id) | Effect::AutoFocusCreated(id)

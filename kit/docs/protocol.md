@@ -517,7 +517,7 @@ sent) keeps it, so that what the person still types goes nowhere else:
   pointer's or a screen reader's, does nothing;
 - enabled again it has the focus, with its caret and selection;
 - once the focus has left it (Tab, a press elsewhere, an op that moves it, a dialog that opens), it is
-  disabled as any other node. An op that moves the focus in the same batch takes it away at once.
+  disabled as any other node. So does an op that moves the focus in the same batch.
 
 This holds too for a node with the focus inside a node that is switched off. A node that leaves the
 tree loses the focus as any other does.
