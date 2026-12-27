@@ -122,7 +122,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
   - In T2019 a resize occupied both read slots while one file was closing. The correction in c6734c28a let another document open immediately, even after closing the first window. Check both Linux targets with Kit.
   - In T2020, moving one viewer to a simulated 2× display made both read a larger picture. With each viewer reading the scale inside its own Kit window, only the moved viewer read again. Closing either left the other readable.
   - The T2022 trial used the same Close Window command as Files (T1770). It asked to close only the focused picture and kept it until the host confirmed. Check the shortcut, focus, placement and exit after the last close on the installed desktop.
-  - T2023 compares portrait and landscape first pages under the same size limit (D542). Find when Preview knows the page size and allow for the toolbar, page margins and available space before the design comparison.
+  - T2023 compared 720 and 864 point limits on paper (D542). On a short screen, scaling the margins with the page cost up to three points of width. Try measuring inside the fixed margins with both orientations. Keep the window still if the first page size comes too late. The limit awaits a visual comparison.
 
 ## Shared checks
 
