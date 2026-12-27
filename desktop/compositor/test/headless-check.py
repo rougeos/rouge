@@ -356,8 +356,12 @@ def stalled_reader(renderer, ctl, target, cenv):
         check(got >= 20, f"{renderer}: with a stalled reader, the animated window got {got} frame callbacks in about 1 s")
 
         # The stalled client is dropped once its answer is not all read
-        # within 5 s; then its socket ends after what was in flight.
-        time.sleep(5.0)
+        # within 5 s, at the next of the compositor's looks, one a second.
+        # Nothing is read before: that would let the answer go on. Then its
+        # socket ends after what was in flight.
+        end = select.poll()
+        end.register(hog, 0)
+        end.poll(10_000)
         hog.settimeout(3)
         try:
             while hog.recv(1 << 20):
