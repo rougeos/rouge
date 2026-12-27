@@ -577,5 +577,20 @@ class Scrub(unittest.TestCase):
         self.assertEqual(v.answers, ["not asked for"])
 
 
+class KernelFaults(unittest.TestCase):
+    """crash-guest.py's picking of the kernel's lines (T1888)."""
+
+    def test_a_fault_is_told_under_the_thread_that_made_it(self):
+        faults = load("crash_guest", "crash-guest.py").faults
+        # The process was 2328; the kernel names its thread, 2340.
+        fault = ("WorkerThread[2340]: segfault at 0 ip 00007f0000001234 sp 00007f0000002000 error 4 "
+                 "in kit_node_host.node[1234,7f0000000000+2000000] likely on CPU 1")
+        trap = "traps: node-MainThread[77] general protection fault ip:1 sp:2 error:0 in node[1,0+1]"
+        code, other = "Code: 48 8b 00 <48> 8b 00", "usb 1-1: new device"
+        self.assertEqual(faults([other, fault, other, code, "Code: not after a fault", trap, code, other]),
+                         [fault, code, trap, code])
+        self.assertEqual(faults([other, code]), [])
+
+
 if __name__ == "__main__":
     unittest.main()
