@@ -1,6 +1,6 @@
 // A call that takes passwords (test/password_call.py, D248): the three fields of a page that changes a
-// password, an ordinary field, and each call's end as the app has it. `Slow` holds the app's code for a
-// moment between its own look at the fields and the call.
+// password, an ordinary field, and each call's end as the app has it. Return calls only when the two are the
+// same, as a page does; `Change` does not look. `Slow`: the app's code works for a moment before it calls.
 import { useRef, useState, type FC } from "react";
 import { render, usePassword, type Password } from "@rouge-kit/react";
 import { passwordCalls } from "@rouge-kit/react/password-call";
@@ -79,7 +79,8 @@ const App: FC = () => {
     if (!again.isSame) {
       return;
     }
-    const until = performance.now() + (isSlow ? 1000 : 0);
+    // Under the second after which the window is drawn busy.
+    const until = performance.now() + (isSlow ? 800 : 0);
     while (performance.now() < until);
     void change();
   };

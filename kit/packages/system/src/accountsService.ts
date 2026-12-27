@@ -6,7 +6,8 @@
 // What the accounts are is read from the service's own file, not here. Every change says which revision of
 // the account the person was looking at, and does nothing once there is a newer one.
 //
-// A call waits for as long as the service works on it, and goes on when the page that asked has closed.
+// A call waits for as long as the service works on it, which can be minutes, and goes on when the page that
+// asked has closed. One person has at most four at once: the service closes a fifth without a word.
 import type { Password } from "@rouge-kit/react";
 import { passwordCalls } from "@rouge-kit/react/password-call";
 import { callService, type CallOptions, type ServiceMethod, type ServiceResult } from "./serviceCall.ts";
@@ -17,14 +18,15 @@ import { countOf, fieldsOf } from "./serviceRead.ts";
  *  the next try comes too early (`seconds`). `lastAdministrator`: the computer would have none. `signedIn`:
  *  they are signed in. `value`: `field` cannot be set to that. `taken`: the sign-in name is in use. `space`,
  *  `memory`: the computer has not enough. `busy`: it is somebody else's turn. `repair`: the account needs a
- *  repair first. `failed`: an error, with nothing left of the change.
+ *  repair first. `failed`: an error, with nothing left of the change. `notYet`: this service cannot do it yet;
+ *  the account's `may` does not have it, and a page that goes by that does not offer it.
  *
  *  These come from here: `noPassword`, a field is empty; `notSame`, a new password and its repetition are not
  *  the same; `noService`, there is no such service; `notSent`, it could not be asked; `other`, a refusal that
  *  this file does not know. */
 export type AccountRefusal =
   | "notAllowed" | "changed" | "wrong" | "early" | "lastAdministrator" | "signedIn" | "value" | "taken" | "space" | "memory" | "busy"
-  | "repair" | "failed" | "noPassword" | "notSame" | "noService" | "notSent" | "other";
+  | "repair" | "failed" | "notYet" | "noPassword" | "notSame" | "noService" | "notSent" | "other";
 
 export type AccountNotDone =
   | {
@@ -35,7 +37,8 @@ export type AccountNotDone =
       /** How long until the next try of a password. */
       readonly seconds?: number;
     }
-  /** It may or may not have been done: read again. Never ask again by itself. */
+  /** It may or may not have been done: the service does not know, or the connection closed without an answer.
+   *  Read again. Never ask again by itself. */
   | { readonly kind: "notKnown" };
 
 /** `revision` is the account's new one. */
@@ -87,6 +90,17 @@ export const accountsService: AccountsService = {
   removeOwn: async ({ revision, password }, options) => asEnd(await callService(removeOwn, { revision, password }, options)),
 };
 
+/** The errors that say that nothing was done, whatever they are about: the service's own, and those of its
+ *  protocol. Any other error is one that this file does not know, so nor is what became of the change. */
+const NOT_DONE: Readonly<Record<string, AccountRefusal>> = {
+  [`${NAME}.NotYet`]: "notYet",
+  [`${NAME}.BadRequest`]: "other",
+  "org.varlink.service.InterfaceNotFound": "noService",
+  "org.varlink.service.MethodNotFound": "notYet",
+  "org.varlink.service.MethodNotImplemented": "notYet",
+  "org.varlink.service.InvalidParameter": "other",
+};
+
 /** `names`: the parameters that the service calls otherwise than we do. */
 function asEnd<R extends object>(
   result: ServiceResult<R>, names: Readonly<Record<string, string>> = {},
@@ -94,17 +108,23 @@ function asEnd<R extends object>(
   switch (result.kind) {
     case "done": return { ...result.value, kind: "done" };
     case "failed": {
-      if (result.error === `${NAME}.NotKnown`) return { kind: "notKnown" };
+      if (result.error !== `${NAME}.Refused`) {
+        const reason = NOT_DONE[result.error];
+        return reason ? { kind: "refused", reason } : { kind: "notKnown" };
+      }
       const { reason, field, seconds } = result.parameters;
       return {
         kind: "refused",
-        reason: (result.error === `${NAME}.Refused` && typeof reason === "string" && REASONS[reason]) || "other",
+        reason: (typeof reason === "string" && REASONS[reason]) || "other",
         ...(typeof field === "string" && { field: names[field] ?? field }),
         ...(typeof seconds === "number" && { seconds }),
       };
     }
     case "notSent": {
       const { reason } = result;
+      // The service closed without an answer. That it had not read the call by then is chance, so it is the
+      // same end as when it had.
+      if (reason === "noConnection") return { kind: "notKnown" };
       const isOurs = reason === "noPassword" || reason === "notSame" || reason === "noService" || reason === "notAllowed" || reason === "busy";
       return { kind: "refused", reason: isOurs ? reason : "notSent" };
     }

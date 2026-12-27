@@ -274,8 +274,9 @@ pub(crate) fn call(call: PasswordCall, done: Done) {
 }
 
 /// What the field of password `key` holds now, drawn from here as the call's other fields are. The app's own
-/// look at whether two are the same is a moment old: a letter typed right after Return would set a password
-/// that nobody repeated.
+/// look at whether two are the same may be old: one that waits for something before it calls would set a
+/// password with a letter in it that nobody repeated. (One that calls as it answers a key cannot: what is
+/// typed meanwhile waits for that answer, busy.rs.)
 fn text_to_send(h: &Host, key: u64) -> Result<&str, Unsent> {
     let id = h.tree().password_field(key).ok_or(Unsent::NoPassword)?;
     let edit = h.editors.get(&id).filter(|e| !e.text.is_empty() && !has_run_out(id)).ok_or(Unsent::NoPassword)?;

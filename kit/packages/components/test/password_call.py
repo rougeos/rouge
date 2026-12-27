@@ -3,14 +3,18 @@
 test/app/passwordCall.tsx and a stand-in for the accounts service, whose socket only the checks' build of
 the native module can be told (KIT_TEST_PASSWORD_SOCKET).
 
-- `message`: one message, whole, with what is in the fields and the other parameters as they are;
-- `done`: the call's end and its value; the fields are empty then, the repeated one too;
-- `stays`: after a refusal the text stays, and the app has the reason, the field and the seconds;
-- `not-known`: the service says so, or closes with no answer; also when the app stops waiting;
+- `message`: one message, whole, with what is in the fields and the other parameters as they are: the
+  service's own example (os/accounts/examples.jsonl);
+- `ends`: every end that the service's examples have, as the app has it;
+- `done`: the fields are empty then, the repeated one too;
+- `stays`: after a refusal the text stays;
+- `not-known`: the service closes with no answer, before it reads or after; or the app stops waiting;
 - `early`: a refusal of a service that closes before it reads;
 - `full`: a service whose queue is full is asked again for a second, and is then busy;
-- `nothing`: a field is empty, the two are not the same at the moment of sending, though they were when the app
-  looked, a password is given as a text, the call is not on the list, or there is no service: nothing goes out;
+- `order`: a letter typed while the app works on Return is not in what it sends: the framework gives keys to a
+  field in the order of the app's answers (docs/threads.md). It goes in afterwards;
+- `nothing`: a field is empty, the two are not the same and the app did not look, a password is given as a text,
+  the call is not on the list, or there is no service: nothing goes out;
 - `waits`: an answer after more than the ten seconds that other calls have;
 - `closed`: with the page closed the call goes on, and the app hears of its end;
 - `memory`: once a call has gone out its message is nowhere in the program's memory, with the fields still
@@ -37,6 +41,8 @@ NAME = "com.rougeos.Accounts"
 # Made up.
 PLAIN, CURRENT, SECRET = "wqzjxkvbyhgf", "hgtrnbvcfdsz", "mzkqvwpxjrtu"
 DONE = {"parameters": {"revision": 8}}
+with open(os.path.join(KIT, "..", "os", "accounts", "examples.jsonl")) as f:
+    EXAMPLES = {e["name"]: e for e in map(json.loads, f)}
 
 
 def b64(text):
@@ -138,35 +144,57 @@ def ended(a, act, tries=20):
         return said
 
 
+def expected(answer):
+    """What the app has of an answer to `SetPassword`: the reasons and the parameters by our names."""
+    said = answer.get("parameters", {})
+    kind = answer.get("error", "").removeprefix(f"{NAME}.")
+    if kind in ("", "NotKnown"):
+        return {"kind": "notKnown"} if kind else {"kind": "done", "revision": said["revision"]}
+    first, *rest = said.get("reason", "").split("_")
+    ours = {"NotYet": "notYet", "BadRequest": "other"}
+    end = {"kind": "refused", "reason": ours.get(kind) or first + "".join(word.capitalize() for word in rest)}
+    if "field" in said:
+        end["field"] = {"new_password": "newPassword"}.get(said["field"], said["field"])
+    return end | ({"seconds": said["seconds"]} if "seconds" in said else {})
+
+
 def calls(a, service):
-    fill(a)
+    want = EXAMPLES["set-password"]["request"]
+    current, new = (base64.b64decode(want["parameters"][name]).decode() for name in ("password", "new_password"))
+    fill(a, current, new, new)
+    service.answer = EXAMPLES["set-password-done"]["answer"]
     end = ended(a, pressed(a, "do-change"))
-    want = {"method": f"{NAME}.SetPassword", "parameters": {"password": b64(CURRENT), "new_password": b64(SECRET), "revision": 7}}
     texts = [call[:-1].decode() for call in service.calls]
-    check("password-call.message", len(texts) == 1 and json.loads(texts[0]) == want and service.calls[0].count(b"\0") == 1, texts)
+    check("password-call.message.is-the-service's-own-example", len(texts) == 1 and json.loads(texts[0]) == want and service.calls[0].count(b"\0") == 1, texts)
     ok = is_out(a, "fields", "empty, empty, empty")
     check("password-call.done.and-the-fields-are-empty", end == {"kind": "done", "revision": 8} and ok, (end, out(a, "fields")))
     fill(a)
-    service.answer = refused(reason="early", seconds=5)
-    end = ended(a, pressed(a, "do-change"))
-    check("password-call.stays.with-the-reason-and-the-seconds",
-          end == {"kind": "refused", "reason": "early", "seconds": 5} and out(a, "fields") == "filled, filled, filled same", (end, out(a, "fields")))
-    service.answer = refused(reason="value", field="new_password")
-    end = ended(a, pressed(a, "do-change"))
-    check("password-call.stays.with-the-field-by-our-name", end == {"kind": "refused", "reason": "value", "field": "newPassword"}, end)
-    service.answer = {"error": f"{NAME}.NotKnown", "parameters": {}}
-    end = ended(a, pressed(a, "do-change"))
+    answers = {name: e["answer"] for name, e in EXAMPLES.items() if "error" in e.get("answer", {})}
+    wrong = {}
+    for name, service.answer in answers.items():
+        end = ended(a, pressed(a, "do-change"))
+        if end != expected(service.answer):
+            wrong[name] = end
+    kinds = {answer["error"].rsplit(".", 1)[1] for answer in answers.values()}
+    check("password-call.ends.each-as-the-service's-examples", not wrong and kinds == {"Refused", "NotKnown", "NotYet", "BadRequest"}, wrong or (len(answers), sorted(kinds)))
+    check("password-call.stays.after-each-of-them", out(a, "fields") == "filled, filled, filled same", out(a, "fields"))
+    service.answer = {"error": f"{NAME}.Later", "parameters": {"reason": "wrong"}}
+    later = ended(a, pressed(a, "do-change"))
+    service.answer = refused(reason="later")
+    reason = ended(a, pressed(a, "do-change"))
+    check("password-call.ends.of-a-later-service", later == {"kind": "notKnown"} and reason == {"kind": "refused", "reason": "other"}, (later, reason))
     service.answer = None
-    silent = ended(a, pressed(a, "do-change"))
-    check("password-call.not-known.said-or-closed", end == silent == {"kind": "notKnown"}, (end, silent))
+    end = ended(a, pressed(a, "do-change"))
+    check("password-call.not-known.closed-without-an-answer", end == {"kind": "notKnown"}, end)
     service.is_held = True
+    before = len(service.calls)
     a.inspect.act("do-change")
-    wait_for(lambda: len(service.calls) == 6)
+    wait_for(lambda: len(service.calls) == before + 1)
     end = ended(a, lambda: a.inspect.act("do-stop"))
     service.let_go()
-    check("password-call.not-known.the-app-stops-waiting", len(service.calls) == 6 and end == {"kind": "notKnown"}, (len(service.calls), end))
+    check("password-call.not-known.the-app-stops-waiting", len(service.calls) == before + 1 and end == {"kind": "notKnown"}, (len(service.calls) - before, end))
     service.is_held = False
-    service.answer = DONE
+    service.answer = EXAMPLES["remove-own-begun"]["answer"]
     before = len(service.calls)
     end = ended(a, pressed(a, "do-remove"))
     got = json.loads(service.calls[-1][:-1])
@@ -174,6 +202,7 @@ def calls(a, service):
     check("password-call.done.another-call-empties-its-own-field",
           len(service.calls) == before + 1 and got == want and end == {"kind": "done"} and is_out(a, "fields", "empty, filled, filled same"),
           (got, end, out(a, "fields")))
+    service.answer = DONE
 
 
 def early(a, service):
@@ -181,6 +210,10 @@ def early(a, service):
     service.is_early, service.answer = True, refused(reason="not_allowed")
     ends = [ended(a, pressed(a, "do-change")) for _ in range(20)]
     check("password-call.early.a-refusal-is-heard-20-times", ends == [{"kind": "refused", "reason": "notAllowed"}] * 20, [e for e in ends if e != ends[0]] or ends[0])
+    # As a person's fifth connection at once is closed.
+    service.answer = None
+    ends = [ended(a, pressed(a, "do-change")) for _ in range(20)]
+    check("password-call.not-known.closed-before-it-reads-20-times", ends == [{"kind": "notKnown"}] * 20, [e for e in ends if e != ends[0]] or ends[0])
     service.is_early, service.answer = False, DONE
 
 
@@ -211,20 +244,28 @@ def full(a, service):
     service.open()
 
 
-def nothing(a, service):
+def order(a, service):
     service.calls.clear()
+    service.answer = refused(reason="wrong", seconds=0)
     a.inspect.act("do-slow")
     is_out(a, "slow", "yes")
     fill(a)
-    end = ended(a, lambda: key("Return"))
-    ok = end == {"kind": "done", "revision": 8} and len(service.calls) == 1
-    check("password-call.nothing.control-return-sends", ok, (end, len(service.calls)))
-    fill(a)
-    # Into the last field, which had Return: the app has looked at the two, and calls a second after.
+    # The keyboard is in the last field, which repeats the new password.
     end = ended(a, lambda: (key("Return"), typed("j")))
-    check("password-call.nothing.a-letter-typed-after-return", end == {"kind": "refused", "reason": "notSame"} and out(a, "fields") == "filled, filled, filled", (end, out(a, "fields")))
+    sent = [json.loads(call[:-1])["parameters"]["new_password"] for call in service.calls]
+    ok = is_out(a, "fields", "filled, filled, filled")
+    check("password-call.order.a-letter-after-return-is-not-in-what-return-sends",
+          end == {"kind": "refused", "reason": "wrong", "seconds": 0} and sent == [b64(SECRET)] and ok, (end, sent, out(a, "fields")))
     a.inspect.act("do-slow")
     is_out(a, "slow", "no")
+    service.answer = DONE
+
+
+def nothing(a, service):
+    service.calls.clear()
+    fill(a, again=SECRET + "j")
+    end = ended(a, pressed(a, "do-change"))
+    check("password-call.nothing.two-that-are-not-the-same", end == {"kind": "refused", "reason": "notSame"}, end)
     fill(a, current="")
     end = ended(a, pressed(a, "do-change"))
     check("password-call.nothing.an-empty-field", end == {"kind": "refused", "reason": "noPassword"}, end)
@@ -237,7 +278,7 @@ def nothing(a, service):
     check("password-call.nothing.a-password-given-as-a-text", str(end).startswith("mistake: ") and "`password` is a password" in end and PLAIN[:4] not in end, end)
     end = ended(a, pressed(a, "do-call-another"))
     check("password-call.nothing.a-call-that-is-not-on-the-list", str(end).startswith("mistake: ") and "takes no password" in end, end)
-    check("password-call.nothing.has-gone-out", len(service.calls) == 1 and out(a, "fields") == "filled, filled, filled same", (len(service.calls), out(a, "fields")))
+    check("password-call.nothing.has-gone-out", len(service.calls) == 0 and out(a, "fields") == "filled, filled, filled same", (len(service.calls), out(a, "fields")))
     service.close()
     end = ended(a, pressed(a, "do-change"))
     service.open()
@@ -294,7 +335,7 @@ def main():
             a.wait_first_frame(30)
             a.wait_sockets()
             a.inspect.idle(5)
-            for part in (calls, early, full, nothing, waits, memory):
+            for part in (calls, early, full, order, nothing, waits, memory):
                 part(a, service)
         except Exception as e:  # noqa: BLE001: a step that got stuck is a failure of its own
             check("password-call.ran-to-its-end", False, repr(e))

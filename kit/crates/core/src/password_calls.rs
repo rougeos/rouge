@@ -317,37 +317,78 @@ mod tests {
         assert_eq!(all_of(sent.connection.into()), "why\0");
     }
 
-    /// The service's own file, once it is there: each of its methods takes the passwords of the list, and
-    /// one that is not on the list takes none. One that the service does not have yet is not judged.
-    #[test]
-    fn the_list_is_the_services_own() {
-        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../os/accounts/com.rougeos.Accounts.varlink");
-        let Ok(text) = std::fs::read_to_string(file) else { return };
-        assert!(text.lines().any(|line| line.trim() == "interface com.rougeos.Accounts"));
-        check_list(&text);
+    const FILE: &str = include_str!("../../../../os/accounts/com.rougeos.Accounts.varlink");
+    const EXAMPLES: &str = include_str!("../../../../os/accounts/examples.jsonl");
+
+    /// By the interface's own rule: each parameter named `password`, or with a name that ends in `_password`,
+    /// is one, and no other is.
+    fn is_password(parameter: &str) -> bool {
+        parameter == "password" || parameter.ends_with("_password")
     }
 
-    fn check_list(interface: &str) {
-        let text: String = interface.lines().map(|line| line.split('#').next().unwrap_or_default()).collect::<Vec<_>>().join(" ");
-        let mut methods = 0;
-        for method in text.split("method ").skip(1) {
+    /// The methods of an interface that take a password, each with its passwords in order.
+    fn password_methods(interface: &str) -> Vec<(String, Vec<String>)> {
+        let text = interface.lines().map(|line| line.split('#').next().unwrap_or_default()).collect::<Vec<_>>().join(" ");
+        let of = |method: &str| {
             let (name, rest) = method.split_once('(').unwrap();
-            let parameters = rest.split("->").next().unwrap();
-            let passwords: Vec<_> =
-                parameters.split([',', '(', ')']).filter_map(|p| Some(p.split_once(':')?.0.trim())).filter(|p| p.contains("password")).collect();
-            let listed = CALLS.iter().find(|l| l.method == name.trim()).map_or(&[][..], |l| l.passwords);
-            assert_eq!(passwords, listed, "{name}");
-            methods += 1;
-        }
-        assert!(methods > 0);
+            let parameters = rest.split("->").next().unwrap().split([',', '(', ')']);
+            let names = parameters.filter_map(|p| Some(p.split_once(':')?.0.trim().to_owned()));
+            (name.trim().to_owned(), names.filter(|name| is_password(name)).collect::<Vec<_>>())
+        };
+        text.split("method ").skip(1).map(of).filter(|(_, passwords)| !passwords.is_empty()).collect()
+    }
+
+    fn sorted(mut methods: Vec<(String, Vec<String>)>) -> Vec<(String, Vec<String>)> {
+        methods.sort();
+        methods
+    }
+
+    #[test]
+    fn the_list_is_the_services_own() {
+        assert!(FILE.lines().any(|line| line == "interface com.rougeos.Accounts"));
+        // Where it listens is said there in words.
+        assert!(CALLS.iter().all(|l| l.interface == "com.rougeos.Accounts" && FILE.contains(l.socket)));
+        let ours = CALLS.iter().map(|l| (l.method.to_owned(), l.passwords.iter().map(|&name| name.to_owned()).collect()));
+        assert_eq!(sorted(ours.collect()), sorted(password_methods(FILE)));
     }
 
     #[test]
     fn a_new_password_in_the_services_file_is_not_missed() {
-        let of = |parameters: &str| format!("interface com.rougeos.Accounts\n# method Old(password: string) -> ()\nmethod Change(revision: int) -> ()\nmethod RemoveOwn({parameters}) -> ()\n");
-        check_list(&of("revision: int, password: string"));
-        for parameters in ["revision: int", "password: string,\n  other_password: ?string", "revision: int, secret: (password: string, pin_password: string)"] {
-            assert!(std::panic::catch_unwind(|| check_list(&of(parameters))).is_err(), "{parameters}");
+        let of = |parameters: &str| {
+            password_methods(&format!("interface a.B\n# method Old(password: string) -> ()\nmethod Change(revision: int) -> (password: string)\nmethod New({parameters}) -> ()\n"))
+        };
+        let new = |passwords: &[&str]| vec![("New".to_owned(), passwords.iter().map(|&name| name.to_owned()).collect::<Vec<_>>())];
+        assert_eq!(of("revision: int, password: string"), new(&["password"]));
+        assert_eq!(of("password: string,\n  pin_password: ?string"), new(&["password", "pin_password"]));
+        assert_eq!(of("secret: (revision: int, own_password: string)"), new(&["own_password"]));
+        assert!(of("passwords: int, password_hint: string").is_empty());
+    }
+
+    /// Each example of a call that takes a password, made from what was typed, is the example.
+    #[test]
+    fn a_call_is_the_services_own_example() {
+        let mut made = vec![];
+        for line in EXAMPLES.lines() {
+            let example: Value = serde_json::from_str(line).unwrap();
+            let Some(request) = example.get("request") else { continue };
+            let method = request["method"].as_str().unwrap();
+            let (passwords, others): (Map<_, _>, Map<_, _>) = request["parameters"].as_object().unwrap().clone().into_iter().partition(|(name, _)| is_password(name));
+            let typed: Vec<(String, String)> =
+                passwords.into_iter().map(|(name, value)| (name, String::from_utf8(BASE64_STANDARD.decode(value.as_str().unwrap()).unwrap()).unwrap())).collect();
+            let keys = typed.iter().enumerate().map(|(key, (name, _))| (name.clone(), key as u64)).collect();
+            let call = PasswordCall::new(method, &Value::Object(others).to_string(), &keys);
+            if typed.is_empty() {
+                assert!(call.is_err(), "{method}");
+                continue;
+            }
+            let call = call.unwrap();
+            let texts: Vec<_> = call.keys.iter().map(|&(name, key)| (name, typed[key as usize].1.as_str())).collect();
+            let mut block = [0; MAX_CALL_BYTES + 1];
+            let length = call.write(&texts, &mut block).unwrap();
+            assert_eq!(serde_json::from_slice::<Value>(&block[..length - 1]).unwrap(), *request, "{}", example["name"]);
+            made.push(call.listed.method);
         }
+        made.dedup();
+        assert_eq!(made.len(), CALLS.len(), "{made:?}");
     }
 }

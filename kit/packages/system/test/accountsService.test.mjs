@@ -3,7 +3,7 @@
 // with real fields, are packages/components/test/password_call.py. Run with Node's type stripping.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { constants } from "node:os";
 import { Password } from "../../react/src/password.ts";
 import { passwordCalls } from "../../react/src/passwordCall.ts";
@@ -35,13 +35,12 @@ test("each call by its name, with the passwords apart from the rest", async () =
     ["com.rougeos.Accounts.SetPassword", { revision: 7 }, ["password", "new_password"]],
     ["com.rougeos.Accounts.RemoveOwn", { revision: 7 }, ["password"]],
   ]);
-  // The service's own file, once it is there.
-  const file = new URL("../../../../os/accounts/com.rougeos.Accounts.varlink", import.meta.url);
-  if (!existsSync(file)) return;
-  const { name, methods } = readInterface(readFileSync(file, "utf8"));
+  // The service's own file.
+  const { name, methods } = readInterface(readFileSync(new URL("../../../../os/accounts/com.rougeos.Accounts.varlink", import.meta.url), "utf8"));
   for (const [method, others, passwords] of calls) {
-    const said = methods[method.slice(name.length + 1)];
-    if (said) assert.deepEqual(Object.keys(said.parameters.fields).sort(), [...Object.keys(others), ...passwords].sort(), method);
+    const { fields } = methods[method.slice(name.length + 1)].parameters;
+    assert.deepEqual(Object.keys(fields).sort(), [...Object.keys(others), ...passwords].sort(), method);
+    assert.deepEqual(Object.keys(fields).filter((field) => /^(.+_)?password$/.test(field)), passwords, method);
   }
 });
 
@@ -52,13 +51,18 @@ test("why a call did not go out", async () => {
     [{ reason: "noConnection", errno: errno.ENOENT }, "noService"],
     [{ reason: "noConnection", errno: errno.ECONNREFUSED }, "noService"],
     [{ reason: "noConnection", errno: errno.EACCES }, "notAllowed"],
-    [{ reason: "noConnection", errno: errno.EMFILE }, "notSent"],
-    [{ reason: "noConnection", errno: 0 }, "notSent"],
   ];
   for (const [answer, reason] of ends) {
     const calls = native(answer);
     assert.deepEqual(await accountsService.setPassword({ revision: 7, password, newPassword }), refused(reason));
     assert.equal(calls.length, 1, reason);
+  }
+});
+
+test("no connection for another reason, or one closed without an answer, is not known", async () => {
+  for (const code of [errno.EMFILE, errno.ECONNRESET, 0]) {
+    native({ reason: "noConnection", errno: code });
+    assert.deepEqual(await accountsService.removeOwn({ revision: 7, password }), { kind: "notKnown" });
   }
 });
 
