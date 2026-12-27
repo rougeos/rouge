@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T12:12Z
+updated: 2026-12-27T12:13Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -64,3 +64,5 @@ Start with a focused design round and the interface with the system. Check the i
   - In T2032 an unnumbered eject confirmation could be mistaken for the matching disk still in use. The design now tries showing both numbers. T2046 covers accessible row and disclosure names, in addition to the Eject buttons in T2038.
 - 2026-12-27T12:12Z OS and Kit agreed to display the numbers on both matching disks, including a notice that is already visible when the second disk connects. T2046 is assigned with T2038 for the sidebar.
   - The T2032 preview and offscreen examples use the two badges. When the first drive leaves, its confirmation names Disk 1 and the other window stays on Disk 2.
+- 2026-12-27T12:13Z In T2044, closing one cache with an outstanding read released its native folder watch. Removing its last subscriber alone left the watch alive. Late work stayed closed and the other folder continued to update.
+  - Use explicit cleanup for the closing volume and leave other volumes alone. The checks used generated folders on macOS. The system trial must still cover actual Linux mounts and outstanding writes.
