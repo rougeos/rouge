@@ -83,6 +83,8 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 
 ## Files and Preview
 
+- **Exercise localization in Files (T1924).** Check the browser with long accented text, including counts and sizes. Repair app strings and send layout examples to Kit. Once T1921 lands, gather the messages and run the same screens in German and Korean.
+
 - **Browse.** Keep large icons on a sorted grid with no free placement, alongside List and Columns (T775, T776, T1126). Load details on demand. Check an edit during a full sort (T1133, T1403). Keep the view per window (D530). Sort order remains open (T637). List now shows visible thumbnails after the first listing (657851192, T524, Kit T642). The cache is still in memory.
   - T1466 confirmed the current size and date when one of two readers returns. T1403 covers the separate trial of sorting every row.
   - In 12,000 files a burst left eight sizes stale. Listening for changed names corrected all eight in 200 ms (T1479). T1726 repeated the burst with two readers in 130 ms. One notification for a file with two names updated both. Integrate this after the List review.
