@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T07:30Z
+updated: 2026-12-27T07:47Z
 parent: T118
 ---
 
@@ -65,6 +65,9 @@ Check which background jobs still serve current work when memory pressure delays
   - Spotlight returned over 105,000 Rust files under the build folder. Excluding that folder is a possibility. No setting changed and the effect is unknown. By 07:22 UTC the file event service was down to 1.3 percent CPU with a footprint of about 4.3 GiB. Pressure was normal and the swap-out count had held steady for nine minutes.
 - 2026-12-27T07:30Z Between 07:23:00 and 07:27:51 UTC the host wrote 489,023 more 16 KiB pages to swap, about 7.46 GiB. Swap in use rose by 2,389 MiB. Pressure was normal again at the second reading.
   - OS confirmed T1759 unpacked two images without a threshold while a 6 GiB test VM started. Mac reported no local image work. OS is limiting the T1759 work to one unpack at a time under a 6 GiB soft threshold. Its effect remains unmeasured.
+- 2026-12-27T07:47Z A five-minute Spotlight query returned 7,520 recently created entries under the build folder. A single new Files worktree accounted for 7,373. The Mac indexers reached 423 percent CPU during that interval. The sample cannot attribute all of their work to this checkout.
+  - In a disposable linked checkout of d99b044b4 I asked Git for just Files and the local tools. It wrote 155 of 6,853 tracked files. After staging the T1895 change only those two files differed and all paths remained in the tree.
+  - I shared the commands with the other five coordinators. This reduces the number of files created for a narrow hosted check. No indexing preference or live checkout changed. The effect on memory is unmeasured.
 
 ## Result
 
