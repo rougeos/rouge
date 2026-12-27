@@ -110,8 +110,8 @@ const Box = tiwi.view`
 `;
 
 const StillBox = tiwi.view`
-  w-[440px]
-  h-[200px]
+  w-[480px]
+  h-[252px]
 `;
 
 //
