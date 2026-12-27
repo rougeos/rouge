@@ -2058,6 +2058,18 @@ jobs:
             | sed "s/^/$v: /" | tee -a out/image-${{ matrix.arch }}.txt
           [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: a removed file is back, or a needed one is gone (os/tools/image-absent)" >&2; exit 1; }
         done
+    # Nothing of the test session or of a development image in a product image
+    # (os/files/product-absent, task T1915): the listed paths, and test options
+    # in units, drop-ins, environment files and scripts.
+    - name: Nothing of a test image in the product images
+      run: |
+        for v in $PRODUCTS; do
+          sudo podman run --rm --network none -v "$PWD/os/tools/product-absent:/tmp/product-absent:ro" \
+            -v "$PWD/os/files/product-absent:/tmp/product-absent.list:ro" -e LIST=/tmp/product-absent.list \
+            localhost/$v:${{ matrix.arch }} /bin/bash /tmp/product-absent image / 2>&1 \
+            | sed "s/^/$v: /" | tee -a out/image-${{ matrix.arch }}.txt
+          [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: something of a test image is in it (os/tools/product-absent)" >&2; exit 1; }
+        done
     # The picture of start-up (T217, D424): every image holds it, and the
     # product images alone start quietly, so that it stays on screen. The
     # signed start file is checked at sealing and in integrity.yml. A step of
