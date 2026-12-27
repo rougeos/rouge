@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T23:26Z
+updated: 2026-12-27T23:32Z
 blocked: Waiting for the owner to compare the top bars and shorter setup flow in iteration 4.
 waiting: the owner
 parent: T118
@@ -245,3 +245,4 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - The screens still need a check with the updated simulator before the interface lands.
 - 2026-12-27T23:26Z T2242 recovered all five simulated lost replies by matching the plan ID in Watch. A new paused disk can change the reminder on that same plan. For a refusal before starting or backing out, keep the computer’s reminder. After Start read the matching final result.
   - OS T2185 still needs the disk identifier in the warning. Check both warnings and the case where only the second of two unnamed disks is affected.
+- 2026-12-27T23:32Z The OS draft dc347a933 now includes a disk ID for every Windows warning. T2245 checks the two generated 256 GB disks and a stale list. If the list lacks an ID, refresh it once and keep the plan. If it is still missing, ask for a new plan and review it again.
