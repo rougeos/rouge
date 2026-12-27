@@ -122,6 +122,119 @@ app that is not ours gets by default is the owner's to rule (D184). Other makers
 | The app hangs right after | Nothing in the launcher. The window shows it, as for any press (D202). The command runs when the app comes back, as a key would |
 | The command was disabled in between | nothing, as with its key |
 
+## The proposed standard, and other makers' apps (the owner's two points, 2026-12-27)
+
+The owner: "To be clear: we would be using the same protocol for this and for the top menus? Two things: - Give
+me context on the shape of the proposed standard. - Give me a plan for what we could do to support this in 3rd
+party apps in the beginning. What about maybe a new section of the flatpak appstream that describes the menus
+(with localization), and the corresponding shortcuts. In that \"compatibility mode\" the OS would send the shortcut
+keys to the app so that it would be seen by the app in the same way as the user doing it on the keyboard. We
+could use agents to fill the appstream in our own registry where many 3rd party apps will be hosted."
+
+### One protocol for the launcher, the list and the top menus
+
+Yes. The launcher and the list of shortcuts ask for the app's commands once. The top bar asks the same question,
+with two additions: separators, and "tell me when they change". The app writes its menus once and nothing for
+any of the three.
+
+What follows: if question 1 is a yes, D151 changes for our own apps. They would not publish through the proposed
+standard. It would be something the desktop reads from other makers' apps, when they have it.
+
+### The shape of the proposed standard
+
+**Read on 2026-12-27 from search results and other projects' pages. The protocol's own file and its merge request
+refuse automated readers, so I have not read its text.** The names of its requests are not given here.
+
+The proposal is now [`xdg-dbus-annotation-v1`](https://gitlab.freedesktop.org/wayland/wayland-protocols/-/merge_requests/493),
+which follows merge request 52. It does less than its use for menus suggests:
+
+1. The app puts its menus on the session bus, in a form that already exists: GTK's `org.gtk.Menus` with
+   `org.gtk.Actions`, or `com.canonical.dbusmenu`, which Qt uses.
+2. The protocol only says "this window's menus are at this object": for each window, an interface name and an
+   object path, one of each name a window. It can point at other things too, such as the accessibility tree.
+3. The desktop reads the menus over the bus, is told of changes there, and runs an item by calling the app there.
+
+**Where it stands:** its file was written by a KDE developer (commit of 2026-08-24, seen in a mirror's listing).
+A comment of 2026-08-31 says it [needs two more approvals](https://github.com/pop-os/cosmic-epoch/issues/894),
+and a MATE change merged on 2026-11-30 still says
+["once it lands"](https://github.com/mate-desktop/mate-desktop/pull/727). So it was not in as of the end of
+November. Whether wayland-protocols 1.50 or later has it since, I could not confirm. GTK 4 has a
+[merge request](https://github.com/lah7/gtk3-classic/issues/136), not known as merged; GTK 3 will not get it.
+I found no desktop or app that ships it.
+
+| | The proposed standard | Ours |
+| --- | --- | --- |
+| What the app sends | menus and actions on the bus; the protocol carries only where they are | the list of rows, on its own connection to the compositor |
+| When | published all the time, changes signaled | at the key; for the top bar, also on changes |
+| Who may read and run | any program of the person's that is on the bus (a sandboxed one only if let through) | the desktop only |
+| What comes back | a call on the bus to run an item | `run`, after the person's press |
+| Which apps | none found with this protocol. GTK and Qt menus exist already, linked to their window by GNOME's or KDE's own protocol | ours, once they have menus |
+| For | one way for every desktop, if it is agreed and toolkits take it | built when we want, small, and no program can press buttons in another |
+| Against | not agreed; open to every program on the bus | no other maker speaks it; we keep it up |
+
+### Other makers' apps at the start: a description in our registry
+
+The owner's idea, worked out. A file for each app says its menus, their words in each language and their
+shortcuts. The launcher and the list show them. To run one, the desktop gives the window the keyboard back and
+then presses the shortcut in it, as the person would.
+
+**Where the file lives.** AppStream has no field for menus or shortcuts. Its `<custom>` part holds only pairs of
+words, catalogs often drop it, and it does not say how to translate them
+([AppStream](https://www.freedesktop.org/software/appstream/docs/chap-Metadata.html)). So it is a file of ours
+beside the app's description, keyed by the app's id, and held by our registry. It does not go inside the app's
+package, so it can also cover an app that comes from Flathub (D124).
+
+```json
+{ "app": "org.example.Editor", "versions": ">=4.2 <5",
+  "rows": [ { "place": [ {"en": "File", "fr": "Fichier"} ],
+              "title": {"en": "New Window", "fr": "Nouvelle fenêtre"},
+              "shortcut": "Shift+Mod+N" } ] }
+```
+
+**What it cannot do:**
+
+| Case | What happens | What the person sees |
+| --- | --- | --- |
+| A menu item with no shortcut | it cannot be run | it is not listed |
+| An item that is gray or ticked | the desktop cannot know | no row is dimmed or checked. Picking one that is gray does what its key does: usually nothing |
+| The app speaks another language than the desktop, or has no translation | the words come from our file | rows that do not read like the app's menus. English where the file has no other |
+| Shortcuts that differ by language | some apps translate them too | the wrong command may run, unless the file gives the key for that language |
+| The app's version is outside the file's | the file is not used | nothing listed for that app, until the file is brought up to date |
+| The person changed the shortcut in the app | the desktop cannot know | the list shows the old key, and picking the row does whatever that key does now |
+| The window closed, or a dialog is in front | keys go only to the window with the keyboard | if closed, "… is no longer open"; with a dialog, the dialog gets the key |
+| A text field takes the key itself | as when the person presses it | the field acts, not the menu item |
+| The keyboard's layout has no such key | it cannot be pressed | the row is left out |
+
+**Rules that keep it safe**, because agents write these files and a wrong line presses a wrong key:
+
+- Only shortcuts with Command or Control: never a bare letter, which would be typed into a document.
+- Nothing that deletes, sends, pays or quits.
+- Each file is checked against the running app before it is published, and checked again for a new version.
+- The row always shows its key, so the person sees what will be pressed.
+- The file is signed as the rest of the registry is, and the desktop reads it as data from outside.
+
+**What apps already tell, which is better where it is there:**
+
+| Source | Gives | Lacks |
+| --- | --- | --- |
+| GTK and Qt menus on the bus | the app's own words, gray and ticked, changes, and a way to run an item without keys | only apps that set a menu bar; a menu may fill only when opened; GTK needs our compositor to take its window link |
+| The accessibility tree | names, keys and states of what is on screen, and a way to press it | often off until a screen reader asks; menus may not exist until opened; it shows the whole window, which is far more than a launcher should read |
+
+**My pick, in this order:** our protocol for apps built on our framework; the menus an app puts on the bus;
+our file, with key presses, for chosen apps that publish nothing; otherwise nothing. The accessibility tree is
+left for agents and their own rules (T747).
+
+**I tried no app for this.** Before building, take five that people use, on a hosted runner: what each puts on the
+bus, and how often a file's shortcut does the named thing.
+
+**What it asks of others** (the coordinator asks them):
+
+- **OS (the registry):** to hold one such file an app, signed, delivered to the machine with the app's
+  description and updates, for Flathub's apps too.
+- **Apps:** the way agents write and check the files, and whether the store says which apps have one.
+- **The desktop:** pressing a shortcut in the window with the keyboard, after the panel has closed and the
+  person's own keys are up.
+
 ## How it shows
 
 For the design rounds, with what I would draw first:
@@ -202,10 +315,8 @@ Only what they publish today, from public documentation (R):
 | Electron | not known | | |
 | Everything else | nothing | | |
 
-- **There is no agreed standard.** The proposal D151 most likely means is
-  [wayland-protocols 52](https://gitlab.freedesktop.org/wayland/wayland-protocols/-/merge_requests/52): it links a window to an
-  object on the bus. In February 2026 a [KDE report](https://bugs.kde.org/show_bug.cgi?id=424485) still says that the toolkits have not
-  agreed. The proposal's own page could not be read for this note.
+- **There is no agreed standard.** What D151 most likely means, and where it stands, is in "The shape of the
+  proposed standard" above.
 - **What it would take:** one of these two links in the compositor, and a reader on the bus that turns either menu
   into the same rows. The compositor hands over rows, whoever made them, so the launcher does not change.
 - **What must be checked there:** the bus name a window gives is a claim. It has to belong to the same app as
@@ -240,6 +351,9 @@ Not in the first build. An app that publishes nothing is the fallback of T083 (Q
 4. **The compositor and the backend:** the protocol, the question at the key, the run. On the launcher's branch (T972), which is not on
    `main` yet.
 5. **The launcher's rows and the list,** as the rounds settled them. Then the owner says whether menu items stay in the launcher.
+   - **The two keys on our desktop.** The compositor holds the launcher's key, so the panel cannot hear it. While
+     the panel shows the list of shortcuts, the compositor turns it into the launcher instead of closing it, and
+     the other way round for the list's key.
 
 **The checks,** each seen to fail first:
 
