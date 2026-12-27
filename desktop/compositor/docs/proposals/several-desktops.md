@@ -1,7 +1,8 @@
 # Several desktops, and the gestures between them
 
-Design for task T629. There are several desktops, changed at once, with no motion yet: of the building
-(section 9), pieces 1 to 6 are done.
+Design for task T629. There are several desktops, changed by keys, by the bar's dots and by three or four
+fingers, and the row is seen to move: pieces 1 to 10 of the building (section 9) are done. No hand has tried
+the swipe on a touchpad of ours yet.
 The owner, 2026-12-22: "To support at some point in the compositor: virtual desktops + trackpad
 gestures."
 
@@ -246,8 +247,8 @@ shrinks to a fractional scale (R, `render.rs`, `ShrinkCache`).
 - An app whose window is seen on the way has its callbacks at the screen's pace, also on the desktop that
   is not in sight yet.
 - The spring is the one that the desktop's end edge moves by (`spring.rs`), with a step at each refresh.
-  The first picture of a movement may be late, for much is drawn anew in it. The step after it is one
-  refresh all the same: the row waits, and does not jump.
+  The first picture of a movement may miss its refresh, for much is drawn anew in it. The step after it is
+  one refresh all the same: the row waits, and does not jump.
 - The bar and the dock are drawn over the moving pictures, so their own blur is made at each refresh.
   By their area that is less than half the cost of one 560x380 pt window's (E), which `blur-behind.md`
   has at 9 to 15 ms on our software renderers at scale 2. If that does not hold 60 Hz there, their
@@ -361,20 +362,43 @@ fingers feel.
 
 ## 10. Questions for the owner
 
-Held for now: none has been asked. The first goes together with T985's question on the menu bar.
-The first build has my picks for questions 2 and 5. Question 2 is asked once the owner has used it.
+None has been asked. There are two kinds: what only a hand on a touchpad can answer, and what waits for
+other work.
+
+### To ask after some real use
+
+These want a few days of use, not a canvas. Each has a value today, so nothing waits for the answers. All of
+them are easy to change.
+
+| What to ask | Today | What would say it is wrong |
+| --- | --- | --- |
+| **Is the swipe too sensitive, or too heavy?** | 60 mm of finger travel is one desktop, on every touchpad and screen. Half of that, or a quick stroke, goes to the next. | It changes by accident, or a normal stroke falls back. |
+| **Is one desktop a swipe right?** | However hard the stroke, it goes one along. A second stroke right after it goes one more. | It feels held back. |
+| **Three and four fingers do the same. Is that right?** (question 5) | Both go sideways along the row. Upward is kept for the overview. | One of the two is wanted for something else. |
+| **Does the row come to rest fast enough?** | The standard movement of 0.3 s from the lift, and the same for a key. | One waits for it, or it goes by too fast to see where one went. |
+| **A window held at the screen's side: does the desktop change too soon, or too late?** | After half a second at the side, and again after each further second there. | It changes when the window was only to be put near the side, or one stands there waiting. |
+| **The empty desktop at the end: is it in the way?** (question 2) | Going past the last desktop with windows shows a new, empty one. Empty ones at the end go once they are left; one in the middle stays. | One lands on it without wanting to, or misses a way to make a desktop by hand. |
+| **Is the dock right on top, standing still?** | The desktops move under the bar and the dock. | It looks loose from the desktop it belongs to. |
+| **Is the black gap between two desktops right?** | 24 points. | It reads as a flash, or two desktops look like one. |
+
+Something dragged out of an app and let go while the row still moves lands nowhere, and the app is told that
+it was not taken. That is our pick too: worth a question only if it turns up.
+
+### Waiting for other work
+
+The first goes together with T985's question on the menu bar.
 
 1. **With several screens: does each have its own desktops, or do all screens change together?**
    My pick: each its own. On macOS one setting decides this and, by users' reports (U, [17]), whether
    each screen has a menu bar.
-2. **Do desktops come and go by themselves, or by hand?** My pick: a new one appears past the last,
-   empty ones at the end go, and nothing else ever moves (section 3).
+2. **Do desktops come and go by themselves, or by hand?** Asked after real use, above. My pick: a new one
+   appears past the last, empty ones at the end go, and nothing else ever moves (section 3).
 3. **Does a full screen window become a desktop of its own?** My pick: yes, as on macOS.
 4. **Does floating or tiling belong to a desktop, a screen or the whole session** (Q167)? My pick: to a
    desktop, so that one can tile while the next one floats. If a scrolling layout is among the modes
    (Q167), it would want the sideways swipe too, and that has to be settled with it.
 5. **Is it right that three and four fingers do the same,** sideways for desktops and up for the
-   overview? My pick: yes. Windows gives them different meanings.
+   overview? Asked after real use, above. My pick: yes. Windows gives them different meanings.
 
 ## Sources
 
