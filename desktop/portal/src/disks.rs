@@ -97,7 +97,9 @@ fn new_ones(text: &[u8], last: &mut u64) -> Vec<String> {
     folders
 }
 
-/// Whether the portal's path, which ends with a NUL, is of a file in one of the folders.
+/// Whether the portal's path, which ends with a NUL, is of a file in one of the folders. Not the
+/// folder itself: no dialog gives an app a whole volume (T2034). One that ever does has to be let go
+/// of too, and this is the line that decides it.
 fn is_inside(path: &[u8], folders: &[String]) -> bool {
     folders.iter().any(|folder| path.strip_prefix(folder.as_bytes()).is_some_and(|rest| rest.starts_with(b"/")))
 }
