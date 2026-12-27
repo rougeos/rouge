@@ -1,7 +1,8 @@
 // What is switched off while it has the keyboard (test/kept_focus.py, T1886): a dialog that switches
 // off what a person could be on, as a form does while it sends, each followed by a button that stays
-// enabled; a button that switches itself off by its own press; and all that the app hears.
-import { useEffect, useRef, useState, type FC } from "react";
+// enabled; an element of the app's own that hears every press; two inside a box that is switched off
+// around them; a button that switches itself off by its own press; and all that the app hears.
+import { useEffect, useLayoutEffect, useRef, useState, type FC } from "react";
 import { addKeyListener, native, render, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Column, Dialog, Row, SegmentedControl, Select, Slider, Switch, TextArea, TextInput } from "../../src/index.ts";
@@ -46,6 +47,18 @@ const Place = tiwi.view`
   h-4
 `;
 
+// An app's own, with a look for a hover and a press: nothing of it shows while it is switched off.
+const Raw = tiwi.view`
+  w-16
+  h-6
+  bg-fill-2
+  hover:bg-danger
+  press:bg-danger
+  focus-visible:ring-2
+  ring-focus-ring
+  disabled:opacity-disabled
+`;
+
 const Readouts = tiwi(Row)`
   flex-wrap
   gap-2
@@ -68,6 +81,7 @@ const App: FC = () => {
   const [isOpen, setIsOpen] = useState(true);
   const [isOff, setIsOff] = useState(false);
   const [isSent, setIsSent] = useState(false);
+  const [isSentAway, setIsSentAway] = useState(false);
   const [field, setField] = useState("");
   const [area, setArea] = useState("");
   const [heard, setHeard] = useState<readonly string[]>([]);
@@ -77,6 +91,11 @@ const App: FC = () => {
   useEffect(() => addKeyListener(e => {
     if (e.cmd && e.key === "d") return setIsOff(before => !before);
     if (e.cmd && e.key === "o") return setIsOpen(true);
+    // Switched off, and the keyboard put elsewhere, by one change of the app's.
+    if (e.cmd && e.key === "h") {
+      setIsOff(true);
+      return setIsSentAway(true);
+    }
     if (e.cmd && e.key === "g") {
       if (other.current) native.focus(other.current);
       return;
@@ -89,6 +108,11 @@ const App: FC = () => {
     }
     hear(`window:${e.cmd ? "cmd+" : ""}${e.key}`);
   }), []);
+
+  useLayoutEffect(() => {
+    if (isSentAway && other.current) native.focus(other.current);
+    setIsSentAway(false);
+  }, [isSentAway]);
 
   const close = (how: string) => {
     hear(how);
@@ -145,6 +169,19 @@ const App: FC = () => {
           </Line>
           <Slider testID="slider" label="Slider" defaultValue={0.5} step={0.1} isDisabled={isOff} onChange={() => hear("slider")} />
           <Button testID="after-slider">After slider</Button>
+          <Line>
+            <Raw
+              testID="raw" focusable role="button" aria-label="Raw" disabled={isOff}
+              onPress={() => hear("press:raw")} onDoublePress={() => hear("double:raw")}
+              onLongPress={() => hear("long:raw")} onContextMenu={() => hear("context:raw")}
+            />
+            <Button testID="after-raw">After raw</Button>
+          </Line>
+          <Line disabled={isOff}>
+            <Raw testID="in-a" focusable role="button" aria-label="In A" onPress={() => hear("press:in-a")} />
+            <Raw testID="in-b" focusable role="button" aria-label="In B" onPress={() => hear("press:in-b")} />
+          </Line>
+          <Button testID="after-box">After box</Button>
           <Button testID="send" isDisabled={isSent} onPress={() => { hear("press:send"); setIsSent(true); }}>Send</Button>
           <Button testID="after-send">After send</Button>
         </Dialog>

@@ -2,7 +2,8 @@
 """What is switched off while it has the keyboard keeps it, and takes nothing (docs/protocol.md,
 "Switched off"; T1886), with real keys in test/app/keptFocus.tsx.
 
-For a field, a text area, a button, a switch, a select's trigger, a segment and a slider:
+For a field, a text area, a button, a switch, a select's trigger, a segment, a slider, an element of
+the app's own and one inside a box that is switched off around it:
 
 - `stays`: the keyboard is still on it, and it is told as disabled;
 - `nothing`: letters, Space, Return, Backspace, Delete and the arrows are heard by no other element,
@@ -13,13 +14,13 @@ For a field, a text area, a button, a switch, a select's trigger, a segment and 
 - `tab`: Tab goes on from its place;
 - `left`: once the keyboard has left it, it cannot get it back.
 
-Then: what is typed in the same turn as the field is switched off, while the app is busy; a press on
+Then: the others inside that box, which get no keyboard either; what is typed in the same turn as the field is switched off, while the app is busy; a press on
 what is kept; a button that switches itself off by its own press; Escape; the page moving the focus.
 
     python3 packages/components/test/kept_focus.py   # Linux, after building test/app/keptFocus.tsx
 
 Exit status: the number of failures."""
-import os, subprocess, sys
+import os, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -41,6 +42,8 @@ KINDS = (
     ("select", "select", "after-select"),
     ("segments", "segments-a", "after-segments"),
     ("slider", "slider-knob", "after-slider"),
+    ("raw", "raw", "after-raw"),
+    ("in-a", "in-a", "after-box"),
 )
 
 
@@ -112,7 +115,7 @@ def works(a, kind, id):
         # The caret stands where it stood: between the two letters.
         typed("c")
         return wait_for(lambda: out(a, kind) == "acb")
-    if kind in ("button", "switch"):
+    if kind in ("button", "switch", "raw", "in-a"):
         key("space")
         return wait_for(lambda: heard(a) == [f"press:{kind}"])
     if kind == "select":
@@ -135,6 +138,9 @@ def each(a, kind, id, after):
         key("Left")
         ok = ok and is_out(a, kind, "ab")
     check(f"kept.{kind}.control-has-the-keyboard", ok, focused(a))
+    # Over it, so that a look of a hover would show.
+    x, y = centre(a, id)
+    pointer("move", int(x), int(y))
     forget(a)
     before = values(a)
     switch_off(a)
@@ -160,6 +166,53 @@ def each(a, kind, id, after):
     key("shift+Tab")
     settled(a)
     check(f"kept.{kind}.left", id not in focused(a) and focused(a) != [], focused(a))
+    switch_off(a, False)
+
+
+def raw_presses(a):
+    """Every press there is, on the app's own element: heard enabled, none of them switched off."""
+    ok = tab_to(a, "raw")
+
+    def press_it():
+        forget(a)
+        click(a, "raw")
+        pointer("click")
+        pointer("rclick")
+        pointer("down")
+        time.sleep(0.9)
+        pointer("up")
+        settled(a)
+
+    press_it()
+    said = set(heard(a))
+    check("kept.raw.control-hears-every-press", ok and {"press:raw", "double:raw", "context:raw", "long:raw"} <= said, sorted(said))
+    ok = tab_to(a, "raw")
+    switch_off(a)
+    press_it()
+    check("kept.raw.no-press-of-any-sort", ok and heard(a) == [] and focused(a) == ["raw"], (heard(a), focused(a)))
+    # Held: no look of a press.
+    pointer("down")
+    held = picture(a, "raw", f"{OUT}/raw-held.png")
+    pointer("up")
+    check("kept.raw.control-still-has-the-keyboard", focused(a) == ["raw"], focused(a))
+    key("Tab")
+    plain = picture(a, "raw", f"{OUT}/raw-held-plain.png")
+    different = sum(p != q for r, s in zip(held, plain) for p, q in zip(r, s))
+    check("kept.raw.no-pressed-look", different == 0, different)
+    switch_off(a, False)
+
+
+def box(a):
+    """The other element inside a box that is switched off around the keyboard's."""
+    ok = tab_to(a, "in-a")
+    switch_off(a)
+    click(a, "in-b")
+    settled(a)
+    by_press = focused(a)
+    ok = ok and tab_to(a, "after-box")
+    key("shift+Tab")
+    settled(a)
+    check("kept.box.the-others-get-no-keyboard", ok and "in-b" not in by_press and "in-b" not in focused(a) and "in-a" not in focused(a), (by_press, focused(a)))
     switch_off(a, False)
 
 
@@ -233,6 +286,14 @@ def page_moves(a):
     settled(a)
     check("kept.page.puts-the-focus-elsewhere", ok and "field" not in focused(a), focused(a))
     switch_off(a, False)
+    ok = tab_to(a, "field")
+    forget(a)
+    key("ctrl+h")
+    ok = ok and is_out(a, "off", "yes") and has_keyboard(a, "place")
+    typed("x")
+    settled(a)
+    check("kept.page.by-the-change-that-switches-it-off", ok and heard(a) == ["window:x"], (focused(a), heard(a)))
+    switch_off(a, False)
 
 
 def escape(a, id):
@@ -250,7 +311,7 @@ def escape(a, id):
 if __name__ == "__main__":
     OUT = os.path.join(KIT, "build", "kept-focus")
     os.makedirs(OUT, exist_ok=True)
-    a = App(bundle=BUNDLE, size="800x900", n=1, painter="cpu")
+    a = App(bundle=BUNDLE, size="800x1000", n=1, painter="cpu")
     a.wait_first_frame(30)
     a.wait_sockets()
     settled(a)
@@ -259,6 +320,8 @@ if __name__ == "__main__":
     same_turn(a)
     press_on_kept(a)
     page_moves(a)
+    raw_presses(a)
+    box(a)
     own_press(a)
     for id in ("field", "button"):
         escape(a, id)
