@@ -123,7 +123,7 @@ const Empty = tiwi.view`
 `;
 
 const EmptyText = tiwi.text`
-  text-tertiary
+  text-secondary
 `;
 
 // The first header's row is 28 pt, as a sidebar row, and its heading fills it (its text sits at
@@ -157,14 +157,14 @@ const Header = tiwi(Row)`
 const HeaderText = tiwi.text`
   text-xs
   font-semibold
-  text-tertiary
+  text-secondary
   truncate
   min-w-0
 `;
 
 const HeaderCount = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
 `;
 
 const Line = tiwi(Row)`
@@ -208,7 +208,7 @@ const MarkCell = tiwi.view`
 
   ${{
     tint: {
-      queued: "text-tertiary",
+      queued: "text-secondary",
       "in-progress": "text-accent",
       done: "text-positive",
       blocked: "text-warning",

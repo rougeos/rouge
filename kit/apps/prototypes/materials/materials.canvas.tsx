@@ -206,7 +206,7 @@ const SidebarPane = tiwi.view`
 const SidebarHeading = tiwi.text`
   text-xs
   font-semibold
-  text-tertiary
+  text-secondary
   px-2
   pb-1
 `;

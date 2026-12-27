@@ -76,7 +76,7 @@ export async function createResolver({ cssFile, css } = {}) {
   const input = css ?? (cssFile ? readFileSync(cssFile, "utf8") : DEFAULT_CSS);
   const base = cssFile ? dirname(resolvePath(cssFile)) : process.cwd();
   // Tokens that are not colours and still differ in dark: custom properties in a
-  // `@media (prefers-color-scheme: dark)` block (the theme's disabled fade).
+  // `@media (prefers-color-scheme: dark)` block. The theme has none since T862; an app's own may.
   const darkVars = new Map();
   const readDark = (text) => {
     for (const m of text.matchAll(/@media\s*\(\s*prefers-color-scheme:\s*dark\s*\)\s*\{/g)) {
