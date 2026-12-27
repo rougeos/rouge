@@ -28,10 +28,12 @@ depends:
 - test/node-addon.bst
 # freedesktop-sdk's Noto fonts (task T231): the fallbacks the desktop's
 # pictures are drawn with (Latin, Greek, Cyrillic, Arabic, Hebrew and the
-# rest; Chinese, Japanese and Korean; colour emoji).
+# rest; Chinese, Japanese and Korean).
 - freedesktop-sdk.bst:components/noto-fonts.bst
 - freedesktop-sdk.bst:components/noto-cjk.bst
-- freedesktop-sdk.bst:components/noto-emoji.bst
+# The system's emoji, Noto 3D at the Mac's size (task T131), in the place of
+# freedesktop-sdk's flat ones.
+- rouge/emoji-font.bst
 # Inter and Fira Code, the desktop's own fonts, in the folder that every
 # program and every sandboxed app reads (tasks T341, T381).
 - rouge/desktop-fonts.bst
