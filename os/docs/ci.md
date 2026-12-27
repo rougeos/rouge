@@ -32,7 +32,7 @@ A push to a work branch runs every job (about 50, 45 to 60 minutes) unless its h
 | Word | Runs, beside the x86_64 image (which always runs) |
 | --- | --- |
 | `[integrity]` | the integrity tests (`integrity.yml`, both halves) |
-| `[integrity:T1,tamper-2]` | only those integrity tests or groups (`os/tests/integrity_groups.py`); an unknown name fails the run at its first job |
+| `[integrity:T1,tamper-2]` | only those integrity tests or groups (`os/tests/integrity_groups.py`); an unknown name fails the run at its first job. NW0, a measurement of 15 minutes that judges nothing, runs only when it is named here or in a run by hand (`only=NW0`), never in a full run |
 | `[updates]` | the update tests (`updates.yml`) |
 | `[accounts]` | the accounts tests (`accounts.yml`) |
 | `[lint]` | the lint and measurements of the x86_64 images (of both architectures, with `[aarch64]`) |

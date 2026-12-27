@@ -66,6 +66,10 @@ depends:
 # until both outside readings are done and the desktop asks
 # (os/files/product-absent).
 - services/answers/answers.bst
+# The computer's networks for the person at the screen (task T898), with what
+# the base gives it (rouge/network-rights.bst): TEST/dev image only until both
+# outside readings are done (os/files/product-absent).
+- services/network/network.bst
 # Unprivileged per-user power and brightness session service (task T601, D300):
 # TEST/dev image only for now (os/files/product-absent).
 - services/power/power.bst

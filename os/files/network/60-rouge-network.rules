@@ -1,16 +1,21 @@
-// Only the system reads and changes the networks until the service is there
-// (D411, T897).
+// Only the system reads and changes the networks (D411, T897), and for people's
+// screens one service of ours (T898).
 //
 // Every right of NetworkManager's is refused to everyone, at once and
 // without a question, administrators included. Root is not asked: polkit and
 // NetworkManager let it through before any rule is read. Reading the state
-// is no right of polkit's: the bus closes it, to everyone but root
-// (rouge-network.conf).
+// is no right of polkit's: the bus closes it, to everyone but root and that
+// service (rouge-network.conf).
 //
-// The service of ours that people's screens will go through (T898) gets an
-// opening of its own here when it lands: for the service, not for a person.
+// The service (os/services/network) runs as a user of its own and gets four of
+// them: join and leave, save and forget for the whole computer, Wi-Fi on and
+// off, look around. It asks who calls it; a person never gets these.
 polkit.addRule(function(action, subject) {
-    if (action.id.indexOf("org.freedesktop.NetworkManager.") == 0)
-        return polkit.Result.NO;
-    return polkit.Result.NOT_HANDLED;
+    var prefix = "org.freedesktop.NetworkManager.";
+    if (action.id.indexOf(prefix) != 0)
+        return polkit.Result.NOT_HANDLED;
+    var ours = ["network-control", "settings.modify.system", "enable-disable-wifi", "wifi.scan"];
+    if (subject.user == "rouge-network" && ours.indexOf(action.id.substring(prefix.length)) >= 0)
+        return polkit.Result.YES;
+    return polkit.Result.NO;
 });

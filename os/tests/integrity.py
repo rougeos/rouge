@@ -32,7 +32,7 @@ import traceback
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 import vmtest  # noqa: E402
-from integrity_groups import GROUPS, NO_TEST_DISK  # noqa: E402  (which CI job runs which test; also the run order)
+from integrity_groups import GROUPS, NO_TEST_DISK, selected  # noqa: E402  (which CI job runs which test; also the run order)
 import published_desktop  # noqa: E402
 import person_times  # noqa: E402
 
@@ -1522,6 +1522,168 @@ TPM_TRIES = (
     "echo \"area=$(systemctl is-active rouge-machine-area.service)\"; "
     "echo \"failed_units=$(systemctl list-units --state=failed --no-legend --plain | awk '{print $1}' | tr '\\n' ' ')\""
 )
+
+
+def t_network_answers():
+    """NW0: what the network service's words for a failed join are written
+    from (T898): what NetworkManager and the Wi-Fi program say of each kind
+    of join, of leaving, and of the way back to the old network. It judges
+    nothing but that every case came to its end."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    out, rcs = [], []
+    with vm(overlay("NW0"), "NW0") as v:
+        v.login(300)
+        for f in ("network-radios.py", "network-answers-guest.py"):
+            push_file(v, os.path.join(here, f), f"/run/{f}")
+        for case in ("passwords", "others", "refusing", "changed", "stronger", "leaving", "back", "looking"):
+            rc, o = v.run(f"python3 -I /run/network-answers-guest.py {case} 2>&1", timeout=900)
+            rcs.append(rc)
+            out.append(f"[{case}: {rc}]\n{o}")
+        _, o = v.run("journalctl -b -u wpa_supplicant -o short-monotonic --no-pager | "
+                     "grep -vE 'SCAN|BSS-|REGDOM' | cut -c1-200 | tail -150")
+        out.append(f"[the Wi-Fi program's log]\n{o}")
+        v.poweroff()
+    record("NW0", "What is said when a Wi-Fi network is joined, left, or cannot be joined",
+           "Recorded: every message of a wrong password (WPA2, WPA3, both), a password that changed, no address, nobody "
+           "there, leaving, and the way back; every case comes to its end", "recorded" if not any(rcs) else False, "\n".join(out))
+
+
+def network_parts(v, *parts):
+    """Runs parts of network-service-guest.py in the machine: what each found,
+    by its name, and everything they said."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for f in ("network-radios.py", "network-service-guest.py"):
+        push_file(v, os.path.join(here, f), f"/run/{f}")
+    checks, said = {}, []
+    for part in parts:
+        _, out = v.run(f"python3 -I /run/network-service-guest.py {part} 2>&1", timeout=1200)
+        said.append(out)
+        try:
+            checks.update(json.loads(out.strip().splitlines()[-1])["checks"])
+        except (ValueError, IndexError, KeyError, TypeError):
+            checks[part] = {"an answer from the guest": False}
+    _, log = v.run("journalctl -b -u rouge-network -o short-monotonic --no-pager | cut -c1-200 | tail -60")
+    return checks, "\n".join(said) + f"\n[the service's log]\n{log}"
+
+
+def network_record(tid, title, crit, checks, said, *parts):
+    """One result out of several parts, each of which has to have checks."""
+    of = [checks.get(p, {}) for p in parts]
+    wrong = [what for c in of for what, ok in c.items() if not ok]
+    record(tid, title, crit, all(of) and not wrong, f"wrong: {wrong}\n{sum(map(len, of))} checks\n{said}")
+
+
+def t_network_service():
+    """NW4 to NW7: rouge-network says how the networks are, joins and leaves
+    them for the person at the screen alone, and gives no password away
+    (T898, os/tests/network-service-guest.py)."""
+    qsock = os.path.join(tempfile.mkdtemp(prefix="nw4-"), "qmp.sock")
+    cable = {}
+    with vm(overlay("NW4"), "NW4", extra_args=["-qmp", f"unix:{qsock},server=on,wait=off"]) as v:
+        v.login(300)
+        checks, said = network_parts(v, "prepare", "file")
+
+        def cable_says(word):
+            return v.run(f"for i in $(seq 100); do grep -q '\"cable\":\"{word}\"' /run/rouge/network/state.json && echo yes && break; sleep 0.1; done")[1].strip() == "yes"
+        _, card = v.run("ls -d /sys/class/net/*/device | cut -d/ -f5 | grep -v '^wl' | head -1")
+        for up, word in ((False, "unplugged"), (True, "joined")):
+            network_link(qsock, up)
+            cable[f"the cable is {'put back' if up else 'pulled'}: {word}"] = cable_says(word)
+        checks["cable"] = cable
+        more, rest = network_parts(v, "ends", "who", "secrets")
+        checks.update(more)
+        v.poweroff()
+    network_record("NW4", "The file says how the networks are, and is right by the time a call is answered",
+                   "The file is there from the start, first with a cable and no radio. It then says on, off, joining and joined, each right "
+                   "after the reply of the call that did it; a cable that is pulled and put back shows. systemd reads the interface's file, "
+                   "and the service has its 42 threads", checks, f"{said}\n[the cable, {card.strip()}] {cable}", "prepare", "file", "cable")
+    network_record("NW5", "Each way that a join ends is said by its name, and a join that failed leaves nothing",
+                   "With one network saved and joined: a wrong password at another (WPA2, WPA3, both), one that lets nobody in, one that gives no "
+                   "address, one that is not there (the computer never leaves its own for it), another join, Wi-Fi turned off. After each the saved "
+                   "networks are what they were and the old one is back. A password that changed at the router is noticed, and the new one takes its "
+                   "place under the same identifier", checks, rest, "ends")
+    network_record("NW6", "Only the person at the screen changes the networks",
+                   "The second person joins what the first one saved. Every call is refused, and changes nothing, from the person signed in behind, a "
+                   "sandboxed app, another service's user and an account that is not signed in; root may", checks, rest, "who")
+    network_record("NW7", "Nobody is given a password",
+                   "After a join, the password is in no reply, not in the log, in no file that a person can read, for root only in NetworkManager's "
+                   "own, and not in the service's memory. The service's own user is refused it by NetworkManager, and every call that it does not "
+                   "need. A person cannot listen to the bus", checks, rest, "secrets")
+
+
+def network_link(qsock, up):
+    """Pulls the machine's cable, or puts it back."""
+    import socket
+    with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(30)
+        s.connect(qsock)
+        f = s.makefile("rw")
+        f.readline()
+        for execute, arguments in (("qmp_capabilities", {}), ("set_link", {"name": "n0", "up": up})):
+            f.write(json.dumps({"execute": execute, "arguments": arguments}) + "\n")
+            f.flush()
+            while not {"return", "error"} & (answer := json.loads(f.readline())).keys():
+                pass
+            if "error" in answer:
+                raise RuntimeError(f"{execute}: {answer['error']}")
+
+
+def t_network_life():
+    """NW8, NW9: rouge-network through restarts of either service, a sleep and
+    a sign-out, and with networks whose names are special (T898)."""
+    with vm(overlay("NW8"), "NW8") as v:
+        v.login(300)
+        checks, said = network_parts(v, "prepare", "restarts", "names")
+        v.poweroff()
+    network_record("NW8", "Whatever is stopped or killed, the networks are in order afterwards",
+                   "The service is aborted, stopped, and killed at several moments of a join; NetworkManager is restarted in a join and stopped; the "
+                   "computer sleeps in a join (a stand-in for the sleep itself); the person who joined signs out. Each time the computer is on a "
+                   "saved network afterwards and nothing is left that was only tried. The file's folder keeps its place, owner and mode, and no "
+                   "old file is left while the service is away. After Leave the computer stays off. Of two passwords that a kill left for one network, the "
+                   "newer stays", checks, said, "prepare", "restarts")
+    network_record("NW9", "Networks with special names are listed and joined",
+                   "A name that is not text, a hidden one (also when it is saved), one name with two securities, and an open network that encrypts", checks, said, "names")
+
+
+def t_network_quiet():
+    """NW10, NW13, NW14, NW16, NW17: rouge-network looks around for an open
+    list alone, works without the machine area, cannot be kept from the person
+    by others, has room for the networks it promises, and the apps' service
+    reads its file (T898)."""
+    d = overlay("NW10")
+    with vm(d, "NW10") as v:
+        v.login(300)
+        checks, said = network_parts(v, "prepare", "looks", "flood", "room", "costs")
+        v.poweroff()
+    # Another TPM: the machine area does not open.
+    with vm(d, "NW13") as v:
+        v.login(300)
+        one, first = network_parts(v, "closed")
+        mark = v.mark()
+        v.send("\nsystemctl reboot\n")
+        two, second = {}, f"no login after the restart\n{tail(v)}"
+        if relogin(v, mark):
+            two, second = network_parts(v, "after-closed")
+            v.poweroff()
+        checks.update(one | two)
+    network_record("NW10", "Nothing looks around for a list that nobody has open",
+                   "On a network, with no list open, no look around ends within 40 s; with one open, at least two do; 12 s after it is closed, none for 30 s. "
+                   "An open list ends when somebody else comes to the screen. The name of a network that was only near is not in the log",
+                   checks, said, "prepare", "looks")
+    network_record("NW13", "Without the machine area a network is joined and not kept",
+                   "The disk of NW10 started with another TPM: root joins a network, and the file says that it is not kept. After a restart it is not known",
+                   checks, f"{first}\n[after the restart]\n{second}", "closed", "after-closed")
+    network_record("NW14", "Others cannot keep the person at the screen or root out",
+                   "While a person who is not at the screen holds 40 silent connections and calls from 16 threads, and another account opens "
+                   "connections all the time, each call of the person at the screen and of root is answered within 2 s. The person's own silent "
+                   "connections do not keep root out", checks, said, "flood")
+    network_record("NW16", "Apps are not updated over a connection that costs",
+                   "The apps' service of a signed-in person, in the image's unit with all its locks, makes no round of updates while the file says "
+                   "that the connection costs, and makes one when it says that it does not", checks, said, "costs")
+    network_record("NW17", "There is room for the 300 networks that the service promises to keep",
+                   "300 networks fit in their folder of the machine area, by its own count, also with the longest names and passwords. One more is "
+                   "refused as `full` and the computer stays on its network; with one forgotten it is joined and kept. In a folder with no room at "
+                   "all a network is joined, and the reply and the file say that it is not saved", checks, said, "room")
 
 
 def t_tpm_tries():
@@ -9647,6 +9809,10 @@ TESTS["CA1"] = t_computer  # the computer's language, keyboard, time zone and na
 TESTS["NW1"] = t_network  # the network (task T897): the cable, Wi-Fi over a restart, and no machine area; records NW1, NW2 and NW3
 TESTS["S2"] = t_esp_check  # a check of the ESP that hangs, fails or finds it dirty (task T308); records S2, S3 and S4
 TESTS["BH1"] = t_battery_history  # UPower's history is kept in the machine area (task T1537)
+TESTS["NW0"] = t_network_answers  # what is said when a network cannot be joined (task T898)
+TESTS["NW4"] = t_network_service  # the service rouge-network (task T898): its file, the ends of a join, who may call, passwords; records NW4 to NW7
+TESTS["NW8"] = t_network_life  # the same through restarts, and with special names; records NW8 and NW9
+TESTS["NW10"] = t_network_quiet  # the same when nobody looks, without the machine area, and under a flood; records NW10, NW13, NW14 and NW16
 TESTS["TT1"] = t_tpm_tries  # a power cut is not a failed try on the TPM (task T1548)
 
 
@@ -9674,17 +9840,14 @@ def main():
     A = ap.parse_args()
     person_times.install(vmtest)
     vmtest.VM.login = _login_and_check
-    asked = [t for ts in GROUPS.values() for t in ts if not A.only or t in A.only.split(",")]
-    if any(t not in NO_TEST_DISK for t in asked) and not (A.disk and A.dump and A.uki_cmdline):
+    order = selected(A.only)
+    if any(t not in NO_TEST_DISK for t in order) and not (A.disk and A.dump and A.uki_cmdline):
         ap.error("--disk, --dump and --uki-cmdline are needed by every test but " + ", ".join(sorted(NO_TEST_DISK)))
     A.image_b = bool(A.image_b_disk)
     os.makedirs(A.out, exist_ok=True)
     A.work = tempfile.mkdtemp(prefix="rouge-it-work-", dir="/var/tmp")
     A.enrolled_vars = vmtest.enrolled_vars(A.keys, os.path.join(A.work, "vars-enrolled.fd"))
     sh("modprobe", "nbd", "max_part=8")
-    order = [t for ts in GROUPS.values() for t in ts]
-    if A.only:
-        order = [t for t in order if t in A.only.split(",")]
     for t in order:
         t0 = time.time()
         CURRENT = t

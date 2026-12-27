@@ -9,7 +9,8 @@ Adding a test is one line in GROUPS, with its note above it (and in NEEDS if it 
 not every job makes; in NO_TEST_DISK if it does not need the TEST disk).
 
     integrity_groups.py plan [--only T1,T2] [--half all|test|product]
-        Print the job matrix (JSON) for the tests asked for (all by default).
+        Print the job matrix (JSON) for the tests asked for (by default all but
+        those of BY_NAME).
     integrity_groups.py merge --out DIR [--only T1,T2] [--half ...] GROUPDIR...
         Merge the groups' results into DIR/results.json and DIR/results.md;
         exit non-zero if a test asked for was run by no group or by two, or
@@ -203,6 +204,29 @@ GROUPS = {
         # to DL5.
         "DL1",
     ],
+    # The computer's networks over virtual radios (T898). Most of their time is
+    # waiting, so each is a group of its own.
+    "network": [
+        # What is said when a network is joined, left, or cannot be joined: one
+        # start, 871 s in run 52056953676. A measurement: see BY_NAME.
+        "NW0",
+    ],
+    "network-calls": [
+        # The network service: its file, each end of a join, who may call, and
+        # passwords (records NW4 to NW7): one start.
+        "NW4",
+    ],
+    "network-life": [
+        # The same through restarts, a sleep and a sign-out, and with special
+        # names (records NW8 and NW9): one start.
+        "NW8",
+    ],
+    "network-quiet": [
+        # The same when nobody looks, under a flood, for the apps' service, and
+        # without the machine area, and with 300 networks (records NW10, NW13,
+        # NW14, NW16 and NW17): three starts.
+        "NW10",
+    ],
     # PC (records PC, PA, PE): five starts of TEST, eight of the product, 295 s
     # in base run 50915238670. A group of its own since T320: it needs the
     # product image, which comes later than the TEST image, and in memory it
@@ -216,6 +240,10 @@ GROUPS = {
 # What a test needs beyond the sealed, installed TEST disk; the job makes it
 # only when a test of its group needs it.
 NEEDS = {"P0": "product", "PN": "nvidia", "PD": "product", "PC": "product", "U1": "imageb", "U3": "imageb imageold", "DL1": "apprepo"}
+
+# Tests that run only when they are asked for by their name or their group's:
+# they measure and judge nothing, so a full run has no use for them.
+BY_NAME = {"NW0"}
 
 # The results a test must give, where one that is missing would otherwise go
 # unseen: the verdict fails without it (T1308).
@@ -257,7 +285,7 @@ def check(tests):
 
 def selected(only):
     if not only:
-        return order()
+        return [t for t in order() if t not in BY_NAME]
     asked = [t.strip() for t in only.split(",") if t.strip()]
     unknown = [t for t in asked if t not in order()]
     if unknown:
