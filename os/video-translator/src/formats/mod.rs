@@ -90,6 +90,8 @@ impl Film {
 #[derive(Clone, Debug, Default)]
 pub struct Abilities {
     pub controls: BTreeMap<u32, Ability>,
+    /// The bytes of compressed data that one of its buffers holds. A format keeps it for `fits`.
+    pub room: usize,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -184,6 +186,17 @@ impl References {
     }
 }
 
+/// Whether a picture's compressed data, in pieces of these sizes, has room in a buffer of the
+/// decoder's. A format asks before it copies the first piece, for all of the picture's slices with
+/// what it puts before each, also where they go one by one: the slices of a broken film may all name
+/// the same bytes, and their copies would fill the computer's memory.
+pub fn fits(sizes: impl IntoIterator<Item = usize>, room: usize) -> Result<(), Fault> {
+    let all = sizes.into_iter().fold(0, usize::saturating_add);
+    (all <= room)
+        .then_some(())
+        .ok_or(Fault::Broken("more data than a picture has room for"))
+}
+
 /// One request: the controls and the compressed data that go to the kernel together.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Request {
@@ -216,5 +229,19 @@ pub enum Fault {
 impl From<crate::bits::Broken> for Fault {
     fn from(_: crate::bits::Broken) -> Self {
         Fault::Broken("a slice's header")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slices_over_the_same_bytes_count_each_time() {
+        let mebibyte = 1 << 20;
+        assert_eq!(fits([mebibyte], mebibyte), Ok(()));
+        assert!(fits([mebibyte, 1], mebibyte).is_err());
+        assert!(fits(vec![mebibyte; 1000], 107 * mebibyte).is_err());
+        assert!(fits([usize::MAX, 2], usize::MAX - 1).is_err());
     }
 }

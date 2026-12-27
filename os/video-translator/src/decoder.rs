@@ -57,12 +57,14 @@ fn open(video: &Path, media: Option<&Media>, film: &Film) -> Result<Opened, Refu
         size,
         is_whole: true,
     };
-    if video.set_layout(Side::Film, &data).map_err(failed)?.pixel_format != kind.pixel_format {
+    let data = video.set_layout(Side::Film, &data).map_err(failed)?;
+    if data.pixel_format != kind.pixel_format {
         return Err(Refusal::Profile);
     }
 
     let abilities = Abilities {
         controls: video.abilities(kind.menus),
+        room: data.size as usize,
     };
     for menu in kind.menus.iter().filter(|_| media.is_some()) {
         let choices = abilities.controls.get(menu).map(|it| &it.choices);

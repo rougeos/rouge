@@ -1,7 +1,9 @@
 //! HEVC (H.265), Main and Main 10. Section numbers are those of ITU-T H.265.
 #![forbid(unsafe_code)]
 
-use super::{Abilities, Control, Fault, Film, Format, Opening, References, Refusal, Request, Sent, Slice};
+use super::{
+    fits, Abilities, Control, Fault, Film, Format, Opening, References, Refusal, Request, Sent, Slice,
+};
 use crate::bits::Bits;
 use crate::border::kernel_abi::*;
 use crate::border::plain::{all_bytes, bytes, read, Writable};
@@ -28,6 +30,8 @@ pub struct Hevc {
     entry_points: usize,
     takes_matrix: bool,
     has_start_codes: bool,
+    /// The bytes that one of the decoder's buffers holds.
+    room: usize,
     /// A picture was missing, and another one stood in for it. Said once a film.
     had_stand_in: bool,
 }
@@ -56,6 +60,7 @@ impl Format for Hevc {
         {
             return Err(Refusal::Decoder("HEVC's parameter sets"));
         }
+        self.room = decoder.room;
         self.takes_slices = decoder.has(HEVC_SLICE_PARAMS);
         self.takes_matrix = decoder.has(HEVC_SCALING_MATRIX);
         self.entry_points = decoder.entries(HEVC_ENTRY_POINT_OFFSETS);
@@ -153,6 +158,7 @@ impl Format for Hevc {
             return Err(Fault::NotOffered("a way to tell where a slice begins"));
         }
         let prefix: &[u8] = if self.has_start_codes { &START_CODE } else { &[] };
+        fits(slices.iter().map(|it| prefix.len() + it.nal.len()), self.room)?;
         let mut translated: Vec<(&SentSlice, HevcSliceParams)> = Vec::with_capacity(slices.len());
         let mut independent = None;
         for slice in &slices {
@@ -1919,5 +1925,37 @@ mod tests {
             (slice.ref_idx_l0[..2].to_vec(), slice.ref_idx_l1[..2].to_vec()),
             (vec![1, 0], vec![0, 1])
         );
+    }
+
+    #[test]
+    fn slices_that_all_name_the_same_bytes_are_refused_before_a_copy() {
+        // The first slice of a picture, and data up to a MiB.
+        let mut slice = slice(0, None);
+        let mut data = slice.data.to_vec();
+        data.resize(1 << 20, 1);
+        slice.parameters[..4].copy_from_slice(&(data.len() as u32).to_le_bytes());
+        slice.data = data.into();
+        let film = Film {
+            profile: PROFILE_HEVC_MAIN,
+            width: 128,
+            height: 64,
+            depth: 8,
+        };
+        // Whole pictures, and slice by slice.
+        for slices_at_once in [600, 1] {
+            let mut format = Hevc::default();
+            let decoder = crate::recording::decoder(&ALL, slices_at_once);
+            format.start(&decoder, &film).unwrap();
+            let mut translate = |count: usize| {
+                let sent = Sent {
+                    picture: two_blocks(),
+                    matrix: None,
+                    slices: vec![slice.clone(); count],
+                };
+                format.picture(&sent, &References::default())
+            };
+            assert!(translate(1).is_ok());
+            assert!(matches!(translate(MOST_SLICES), Err(Fault::Broken(_))));
+        }
     }
 }
