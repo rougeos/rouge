@@ -37,7 +37,8 @@ export interface InstalledApp {
    *  shown as that and never as "it does not". */
   readonly isInImage: boolean | undefined;
   readonly isRunning: boolean;
-  /** Whether its source has a newer build, as of when the source was last asked. */
+  /** Whether its source has an update for it, as of when the source was last asked. That can be language
+   *  files alone, for the build that is installed. */
   readonly hasUpdate: Given<boolean, "never-asked" | "not-offered" | "unknown-source" | "source-off">;
   /** When the installed build was made: seconds since 1970. */
   readonly builtAt: Given<number, "not-given">;
