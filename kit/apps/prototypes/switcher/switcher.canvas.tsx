@@ -132,7 +132,7 @@ const Played: FC<PlayedProps> = props => {
       <ScreenBox style={{ w: SCREEN_W, h: SCREEN_H }}>
         <SwitcherDesktop switcher={switcher} look={look} />
       </ScreenBox>
-      <Note>Keys, once this page has been clicked: Tab and Shift-Tab hold ⌘ and step; Return lets go of ⌘; Escape takes it back; the arrows move; ` goes to the next window of the app in front. The panel comes 150 ms after the first Tab. A press on an icon chooses it, a press outside the panel cancels, and the pointer resting on the panel changes nothing.</Note>
+      <Note>Keys, after a press on one of the buttons above the screen: Tab and Shift-Tab hold ⌘ and step; Return lets go of ⌘; Escape takes it back; the arrows move; ` goes to the next window of the app in front. The panel comes 150 ms after the first Tab. A press on an icon chooses it, a press outside the panel cancels, and the pointer resting on the panel changes nothing.</Note>
     </Page>
   );
 };
