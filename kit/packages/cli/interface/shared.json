@@ -9,6 +9,7 @@
     "icon",
     "id",
     "isListedInCanvas",
+    "languages",
     "launcherSurface",
     "links",
     "locksScreen",

@@ -1,20 +1,27 @@
-// The language messages are formatted in. Stage 1 of the build plan (the proposal's section 9.2)
-// has two: English, and a pseudo-language made from the English to show what was never wrapped
-// (`KIT_LANG=pseudo-long`). Other languages, their catalogs and a change while the app runs come
-// with the later stages, without a change at any call site.
+// The language messages are formatted in: English, which the code is; the language of a compiled
+// catalog, chosen when the app starts (catalog.ts); or a pseudo-language made from the English to
+// show what was never wrapped (`KIT_LANG=pseudo-long`). A change while the app runs comes later,
+// without a change at any call site.
 import type { LanguageRules, Message, Pattern } from "./messageFormat.ts";
+import { loadCatalog, type Catalog } from "./catalog.ts";
 
 //
 // Types.
 //
 
-export type Language = "en" | "pseudo-long";
+/** "en", "pseudo-long", or a BCP 47 tag that a catalog was found for. */
+export type Language = string;
+
+export interface Choice {
+  readonly language: Language;
+  /** The language's plurals and numbers: a translation is formatted by these, English by `ENGLISH`. */
+  readonly rules: LanguageRules;
+  readonly catalog: Catalog | undefined;
+}
 
 //
 // Constants.
 //
-
-const LANGUAGES: readonly Language[] = ["en", "pseudo-long"];
 
 const cardinal = new Intl.PluralRules("en");
 const ordinal = new Intl.PluralRules("en", { type: "ordinal" });
@@ -27,6 +34,21 @@ export const ENGLISH: LanguageRules = {
   number: (n, fn) => (fn === "integer" ? integer : decimal).format(n),
   isRightToLeft: false,
 };
+
+/** A language's own rules, each of Intl's made at its first use. */
+export function rulesOf(language: string): LanguageRules {
+  const made = new Map<string, Intl.PluralRules | Intl.NumberFormat>();
+  const of = <T extends Intl.PluralRules | Intl.NumberFormat>(key: string, make: () => T): T => {
+    if (!made.has(key)) made.set(key, make());
+    return made.get(key) as T;
+  };
+  const locale = new Intl.Locale(language) as Intl.Locale & { getTextInfo?: () => { direction?: string } };
+  return {
+    plural: (n, type) => of(type, () => new Intl.PluralRules(language, { type })).select(n),
+    number: (n, fn) => of(fn, () => new Intl.NumberFormat(language, fn === "integer" ? { maximumFractionDigits: 0 } : {})).format(n),
+    isRightToLeft: locale.getTextInfo?.().direction === "rtl",
+  };
+}
 
 // Letters with marks that Latin fonts carry (Latin-1 and Latin Extended-A), so that pseudo text
 // stays readable and is drawn in the app's own font.
@@ -43,21 +65,34 @@ const PSEUDO_PAD = "·";
 // The current language.
 //
 
-const fromEnvironment = (): Language => {
-  const asked = typeof process === "undefined" ? undefined : process.env.KIT_LANG;
-  return LANGUAGES.find((l) => l === asked) ?? "en";
-};
+/** The compiled catalogs beside the module that runs: in a bundle, `app.locales` beside
+ *  `app.mjs`; from the sources there is none, and the text is English. */
+const catalogFolder = (): string | undefined =>
+  import.meta.url?.startsWith("file:") ? process.getBuiltinModule("node:url").fileURLToPath(import.meta.url).replace(/\.[cm]?[jt]s$/, ".locales") : undefined;
 
-let current: Language = fromEnvironment();
+function choose(env: Readonly<Record<string, string | undefined>>, folder: string | undefined): Choice {
+  if (env.KIT_LANG === "pseudo-long") return { language: "pseudo-long", rules: ENGLISH, catalog: undefined };
+  const catalog = folder ? loadCatalog(folder, env) : undefined;
+  return catalog ? { language: catalog.language, rules: rulesOf(catalog.language), catalog } : { language: "en", rules: ENGLISH, catalog: undefined };
+}
+
+const environment = () => (typeof process === "undefined" ? {} : process.env);
+
+let chosen: Choice | undefined;
 const listeners = new Set<(language: Language) => void>();
 
-export const currentLanguage = (): Language => current;
+/** Chosen at the first use, which is when the catalog is read: one file, once. */
+export const currentChoice = (): Choice => (chosen ??= choose(environment(), catalogFolder()));
 
-/** For checks and tools; an app's language comes from `KIT_LANG` (and later from the system). */
-export function setLanguage(language: Language) {
-  if (language === current) return;
-  current = language;
-  for (const listener of listeners) listener(language);
+export const currentLanguage = (): Language => currentChoice().language;
+
+/** For checks and tools, as `KIT_LANG` would have chosen it, from `folder`; an app's language is
+ *  chosen at its start. */
+export function setLanguage(language: Language, folder = catalogFolder()) {
+  const before = currentLanguage();
+  chosen = choose({ KIT_LANG: language }, folder);
+  if (chosen.language === before) return;
+  for (const listener of listeners) listener(chosen.language);
 }
 
 /** Calls `listener` with each new language; returns what stops it. The renderer uses it to keep
