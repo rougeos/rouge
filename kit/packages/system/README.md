@@ -694,30 +694,36 @@ answers, with `imageApps: "not-known"`. `known` with no such app is a system tha
 Look goes by what the machine says when it is asked, so a page keeps no answer of `list` beside it. A
 service older than the field gives `not-known` for every machine, as it cannot say that it saw them all.
 
-`answersService` is what the person said each app may do (today, notifications), for Settings. Its
-switch, in a controller: read, save with the revision that was read, and read again for every end
-but `kept`.
+**What the person said each app may do** (today, notifications) is `answers.list`, read with
+`useSystemValue` and kept current, and `answersService`, which saves. Both are for Settings and the
+desktop alone: the list names every app with an answer, so put it in no log. A switch, in a
+controller:
 
 ```ts
-const readAgain = async () => {
-  const read = await answersService.read(app);
-  if (read.kind === "read") setAnswers(read);
-  setIsUnavailable(read.kind !== "read");
-};
+const list = useSystemValue(answers.list);
 
-const allow = async (isOn: boolean) => {
-  if (answers === undefined) return;
-  const saved = await answersService.save(app, [{ word: "notifications", yes: isOn }], { revision: answers.revision });
-  if (saved.kind === "kept") return setAnswers({ kind: "read", apps: [saved.app], revision: saved.revision });
-  // `changed`: something else was, so show that and let the person press again. `notKnown`: it may
-  // have been kept. Neither is saved again by itself.
-  await readAgain();
+const allow = (isOn: boolean) => {
+  if (list.kind !== "value") return;
+  // `answers.list` has been read again when this ends, whatever the end.
+  return answersService.save(app, [{ word: "notifications", yes: isOn }], { revision: list.value.revision });
 };
 ```
 
-Nothing tells of a change made elsewhere yet: read again when the window becomes active, and after each
-save. Poll nothing. A word that is missing from an app's `words` is not allowed, and `noService` is not
-a no.
+A save that is not `kept` may be `changed` (something else was, so the list shows it: let the person
+press again) or `notKnown` (it may have been kept). Neither is saved again by itself.
+
+- **A change made elsewhere** (another window, the desktop's question, an app removed) is read: the
+  service writes a number for the person in `/run/rouge/answers`, and the list is read when it says
+  another one. Nothing polls and nothing asks on a timer.
+- **`unknown` is never "refused".** A reading that fails leaves it, also the one for a service that
+  has started again and does not answer. The file's next change ends it, or `answers.refresh()`.
+- **Call `answers.refresh()`** on a press of "Try Again" and when the app's window becomes active
+  again, never on a timer.
+- **Where nothing tells of changes** (a system without that folder) the list is read at its first
+  watch, after the app's own save and at a `refresh`.
+- A word that is missing from an app's `words` is not allowed, and `noService` is not a no.
+- `answersService.read(app?)` reads once, for a program that shows nothing and goes on following
+  nothing.
 
 ### Changing an account
 
@@ -796,8 +802,8 @@ send, from the program that takes them from the portal
 tests. It answers as the test says: steps, errors, half an answer, a close. For a service that runs for
 each person, start the app under test with the fake's `folder` as `XDG_RUNTIME_DIR`.
 `unreadableImage` there has the apps service's answers for a system whose own apps cannot be read.
-`startFakeAnswers` there stands in for the answers service (`service` is `answersService` asked of it),
-and `fakeAnswers` has what it answers, for the fake controller of a canvas entry.
+`startFakeAnswers` there stands in for the answers service (`answers` and `service` are `answers` and
+`answersService` asked of it; `forget` and `restart` are changes made elsewhere), and `fakeAnswers` has what it answers, for the fake controller of a canvas entry.
 
 ## The first account, for the setup program
 
@@ -1002,6 +1008,6 @@ helper (`test/fakeHelper.mjs`), and the values read from its lines; then the sta
 accounts made for the test, on Linux, and the app's own folders; then the running apps over a tree of
 units made for the test, and, where the user has a service manager, over real units against its own
 count; then the calls to a service, against the package's fake one, the apps service's readers
-against its interface file, and the answers service, with its stand-in, against its own. The trial of the answers service against
+against its interface file, and the answers service, with its stand-in, against its own. `answers.list` is checked over that stand-in too. The trial of the answers service against
 the real program, on a built system, is `test/answersTrial.mjs`; its head says how it is run. The helper with an app's side
 (Node with this package, its wakeups at rest) is checked by `kit/system/tests/power.py`.
