@@ -2169,7 +2169,12 @@ fn commit_at(dir: &str) -> Res<()> {
     COMMITS.set(COMMITS.get() + 1);
     // Read before the commit: a change made during it asks for another one.
     let made = CHANGES.load(std::sync::atomic::Ordering::SeqCst);
-    File::open(dir).map_err(|e| format!("{dir}: {e}")).and_then(|d| commit(&d))?;
+    let committed = File::open(dir).map_err(|e| format!("{dir}: {e}")).and_then(|d| commit(&d));
+    // Some root tests make folders with the images' directory on the
+    // machine's own disk, which need not be btrfs: there is nothing to commit.
+    #[cfg(test)]
+    let committed = committed.or_else(|e| if dir == crate::folder::IMAGES && e.ends_with("(os error 25)") { Ok(()) } else { Err(e) });
+    committed?;
     COMMITTED.fetch_max(made, std::sync::atomic::Ordering::SeqCst);
     Ok(())
 }
