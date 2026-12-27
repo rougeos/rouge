@@ -29881,6 +29881,7 @@ STEP_SECONDS = {
     "windows_come_back": (53, 0),
     "machine_sleeps": (16, 0),
     "keyboard_layout": (33, 0),
+    # T1967: 5.9 s on hosted runners (gh-52080245019, gh-52080250810); nothing with gles.
     "keyboard_lock_key": (6, 0),
     # T563: 10.3 s pixman, 16.0 s gles on run 51350580473 (five compositors,
     # and two more on gles; most of it pictures decoded).
