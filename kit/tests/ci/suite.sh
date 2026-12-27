@@ -50,7 +50,10 @@ build)
   # The backend crate's own tests (T542), here because the renderer they link with is here. This crate
   # alone is not optimized for them: the link takes 17 s and not 77 (arm64), and what the stage above built is
   # left as it is. The renderer's own tests are never built.
-  stage backend-tests "cargo test --release --locked -p kit-node-host -p kit-backend-rune --lib \
+  # No --lib: with it cargo builds the module's package a test program though it says `test = false`,
+  # an empty one linked against the whole renderer, 74 to 83 s (T2140). Without it the examples are
+  # built too: the scrolling tool is there from above, and the macOS window is nothing on Linux.
+  stage backend-tests "cargo test --release --locked -p kit-node-host -p kit-backend-rune \
     --config profile.release.package.kit-backend-rune.opt-level=0" || failed=1
   wait "$helper" || failed=1
   cat "$KIT_CI_LOGS/system-helper.log"
