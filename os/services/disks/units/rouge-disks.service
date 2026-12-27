@@ -4,7 +4,12 @@
 [Unit]
 Description=External disks
 Requires=rouge-disks.socket
-After=rouge-disks.socket
+# DeviceAllow= below knows a kind of disk by its driver, and leaves out one that
+# is not loaded when the service starts: that of a card in the computer's own
+# reader (a module on both architectures) and that of an optical drive (a
+# module on aarch64). Otherwise they are loaded with the first card or drive.
+Wants=modprobe@mmc_block.service modprobe@sr_mod.service
+After=rouge-disks.socket modprobe@mmc_block.service modprobe@sr_mod.service
 # Each sign-in starts it (os/files/disks-rights), so that its files are there
 # before anybody calls. udisks is started by the first look at it.
 # Without this line, five quick failures leave the service and its socket

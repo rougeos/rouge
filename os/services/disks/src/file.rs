@@ -6,7 +6,6 @@
 //!
 //! /run/rouge/disks/errors.json: for the next process of this service alone.
 
-use std::collections::BTreeMap;
 use std::ffi::CString;
 use std::fs::{self, DirBuilder, OpenOptions, Permissions};
 use std::io::{self, ErrorKind, Write};
@@ -14,7 +13,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
-use crate::base::Errors;
+use crate::base::Records;
 use crate::messages::State;
 
 const FILE: &str = "state.json";
@@ -102,31 +101,32 @@ impl Files {
         put(&self.folder(uid)?.join(FILE), &serde_json::to_vec(state)?, 0o644)
     }
 
-    pub fn remember(&self, errors: &BTreeMap<u64, Errors>) -> io::Result<()> {
-        put(&self.folder.join(ERRORS), &serde_json::to_vec(errors)?, 0o600)
+    pub fn remember(&self, records: &Records) -> io::Result<()> {
+        put(&self.folder.join(ERRORS), &serde_json::to_vec(records)?, 0o600)
     }
 
     /// Nothing, if there is no file: it is written before anything is opened, and
     /// only the next start of the computer takes it away.
-    pub fn remembered(&self) -> io::Result<BTreeMap<u64, Errors>> {
+    pub fn remembered(&self) -> io::Result<Records> {
         match fs::read(self.folder.join(ERRORS)) {
-            Err(e) if e.kind() == ErrorKind::NotFound => Ok(BTreeMap::new()),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(Records::default()),
             text => Ok(serde_json::from_slice(&text?)?),
         }
     }
 }
 
-/// Since the computer's start in milliseconds, with its sleep.
+/// Since the computer's start in microseconds, with its sleep.
 pub fn since_start() -> u64 {
     let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
     // SAFETY: fills one timespec.
     unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut t) };
-    t.tv_sec as u64 * 1000 + t.tv_nsec as u64 / 1_000_000
+    t.tv_sec as u64 * 1_000_000 + t.tv_nsec as u64 / 1000
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::base::Errors;
 
     #[test]
     fn one_file_a_person() {
@@ -152,12 +152,16 @@ mod tests {
         files.say(1002, None).unwrap();
         assert_eq!(fs::read_dir(root.join(me.to_string())).unwrap().count(), 0, "nothing is left beside it");
         // For the next process: what this one kept, and nothing from a file that is not whole.
-        assert_eq!(files.remembered().unwrap(), BTreeMap::new());
-        let errors = BTreeMap::from([(41, Errors::Counted(3)), (42, Errors::NotCounted), (43, Errors::NotKnown)]);
-        files.remember(&errors).unwrap();
-        assert_eq!(Files::new(&root).unwrap().remembered().unwrap(), errors);
+        assert_eq!(files.remembered().unwrap(), Records::default());
+        for mut records in [Records::default(), Records::not_known()] {
+            for (seq, errors) in [(41, Errors::Counted(3, 1)), (42, Errors::NotCounted), (43, Errors::NotKnown), (44, Errors::NotWritten)] {
+                records.set(seq, Some(errors));
+            }
+            files.remember(&records).unwrap();
+            assert_eq!(Files::new(&root).unwrap().remembered().unwrap(), records);
+        }
         assert_eq!(fs::metadata(root.join(ERRORS)).unwrap().permissions().mode() & 0o777, 0o600);
-        for text in ["", "{\"41\":", "{\"41\":3}"] {
+        for text in ["", "{}", "{\"of\":{\"41\":", "{\"of\":{\"41\":3},\"lost_below\":0}"] {
             fs::write(root.join(ERRORS), text).unwrap();
             assert!(files.remembered().is_err(), "{text}");
         }

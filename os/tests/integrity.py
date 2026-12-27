@@ -9209,11 +9209,12 @@ def t_external_disks():
     crit = ("rouge-disks runs as its own user without a capability. The person at the screen finds each external disk in a file of "
             "their own, and none inside the computer; somebody behind finds and opens nothing, and learns nothing. With one volume of "
             "two held, an eject is `busy` and that volume stays as it was. Who lets go at `closing` is waited for; a slow disk is "
-            "written out whole before `done`, and is whole with the disk pulled out at once; a disk that fails to write is never `done`, and an error "
-            "that a disk adds after the word of a sleep, with nothing written, does not make it `failed`; "
+            "written out whole before `done`, and is whole with the disk pulled out at once; a disk that fails to write is never `done`, nor is one "
+            "that counts an error for another reason, and after a sleep the file says that this may be why; "
             "one that is pulled out meanwhile is `gone`. A call for a disk that has gone never reaches the next one, also after a sleep. "
             "After a sign-out the disk is closed and the next person can open it. Ended in the middle of an eject, the service starts "
             "again and finds how things are. An app that has looked at a file no longer keeps the disk, because of the desktop's portal. "
+            "A card in the computer's own reader is opened also when it is put in after the service's start. "
             "Each of the base's text files is tried with and without it")
     guest = os.path.join(os.path.dirname(os.path.abspath(__file__)), "external-disks-guest.py")
     slow = 10_000_000
@@ -9222,7 +9223,7 @@ def t_external_disks():
     for name, table in {"two": f"label: gpt\nsize=512MiB, type={data}\ntype={data}\n",
                         "a": "label: dos\ntype=c\n", "b": "label: dos\ntype=c\n",
                         "odd": "label: dos\nsize=64MiB, type=7\ntype=83\n", "bad": "label: dos\ntype=7\n",
-                        "in": f"label: gpt\ntype={data}\n", "plain": ""}.items():
+                        "in": f"label: gpt\ntype={data}\n", "card": "label: dos\ntype=c\n", "plain": ""}.items():
         img[name] = os.path.join(A.work, f"g29-{name}.img")
         with open(img[name], "wb") as f:
             f.truncate((3 << 30) if name == "two" else (128 << 20))
@@ -9233,7 +9234,8 @@ def t_external_disks():
     serial = {"two": "TWO01", "a": "AAA01", "b": "BBB01", "odd": "ODD01", "bad": "BAD01", "plain": "PLN01", "disc": "DSC01"}
     said, order, t0 = {}, [], time.time()
     v = vm(overlay("G29"), "G29", usb=True, extra_args=[
-        "-drive", f"file={img['in']},if=none,format=raw,id=inside", "-device", "virtio-blk-pci,drive=inside,serial=IN01"])
+        "-drive", f"file={img['in']},if=none,format=raw,id=inside", "-device", "virtio-blk-pci,drive=inside,serial=IN01",
+        "-drive", f"file={img['card']},if=none,format=raw,id=card", "-device", "sdhci-pci,id=reader", "-device", "sd-card,drive=card"])
 
     def g(cmd, timeout=300):
         _, out = v.run(f"python3 -I /run/g29/external-disks-guest.py {cmd} 2>&1", timeout=timeout)
@@ -9270,6 +9272,7 @@ def t_external_disks():
         v.login(300)
         v.run("mkdir -p /run/g29 && chmod 755 /run/g29", check=True)
         push_file(v, guest, "/run/g29/external-disks-guest.py")
+        g("card-away")
         # First the disk service as it comes, without our text files.
         g("without udev polkit options bus")
         g("setup", timeout=600)
@@ -9287,6 +9290,7 @@ def t_external_disks():
         v.unplug("two")
         # From here on the image as it is, and the service.
         g("with-files")
+        g("card")
         g("unit")
         plug("two")
         for case in ("two", "busy", "let-go"):
@@ -9348,7 +9352,7 @@ def t_external_disks():
         g("rights")
         g("form")
         v.unplug("a")
-        # An error with nothing written, after the word of a sleep and without one.
+        # An error with nothing written, after a sleep and without one.
         for case in ("word", "no-word"):
             plug("a")
             g(f"error {case}")
@@ -9435,11 +9439,17 @@ def t_external_disks():
         **{f"{x}-{k}": w for x in ("sleep", "swap") for k, w in {
             "slept": "1", "disk": r"a new attachment; .*", "file": r"was open True, was writing not_known, during a sleep True", "folder": "gone",
             "held": r"who.txt from the held folder: (?!AAA01|BBB01).*", "eject": off}.items()},
-        "word-slept": r"after [0-3]\.\d s, 0", "word-held": "0 1 1", "word-errors": "1", "word-eject": off, "word-let-go": "0",
-        "no-word-errors": "1", "no-word-eject": r"NotEjected failed .*", "no-word-let-go": "0",
+        "word-slept": "over",
+        **{f"{x}-{k}": w for x, slept in (("word", ", after a sleep"), ("no-word", "")) for k, w in {
+            "errors": "1", "eject": r"NotEjected failed .*", "eject-file": rf"failed{slept}, asked by person, power -; " + stick + r"p1 SAME \d+ vfat closed",
+            "again-eject": off, "again-eject-file": done}.items()},
+        # A card in the computer's own reader, which was empty when the service started.
+        "card-made": "0", "card-without-driver": "not loaded, not loaded", "card-without": r"(NotOpened|Refused gone) .*",
+        "card-with-driver": "not loaded, loaded", "card-file": r"card, \S.* \d+; p1 EOS \d+ vfat closed", "card-open": r"ok /run/media/ann/\S+ \(.*",
+        "card-reads": "0: EOS01-1 / wrote", "card-eject": r"ok on .*", "card-eject-file": r"done, asked by person, power on; card, .* vfat closed",
         # And the file of whoever asked says it each time.
         **{f"{x}-eject{y}-file": done for x, y in (("back", ""), ("same", "-a"), ("same", "-b"), ("stale", "-b"), ("readonly", ""), ("odd", ""),
-                                                   ("plain", ""), ("behind", ""), ("signout-bob", ""), ("sleep", ""), ("swap", ""), ("word", ""))},
+                                                   ("plain", ""), ("behind", ""), ("signout-bob", ""), ("sleep", ""), ("swap", ""))},
         "killed-again-file": done, "handed-with-file": done, "disc-eject-file": r"done, asked by person, power on; .*",
         "end-unit": "active, started again 2 times", "end-memory": r"\d+ [1-3]?\d", "end-names": "0",
     }

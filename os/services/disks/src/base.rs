@@ -3,12 +3,12 @@
 //! (disks.rs) know only this; real.rs is the computer, and the tests have one
 //! of their own.
 
-use std::any::Any;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+use tokio::time::Instant;
 
-use crate::messages::{Kind, Name, State};
+use crate::messages::{Kind, Name, ReadOnly, State};
 
 /// Why something that was asked of udisks was not done.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -73,9 +73,15 @@ pub struct Volume {
 }
 
 impl Volume {
-    /// Whether the kernel can write to it at all.
-    pub fn can_be_written(&self) -> bool {
-        !self.is_locked && !matches!(self.file_system.as_deref(), Some("iso9660" | "squashfs" | "erofs"))
+    /// Why it is only for reading, if it was from the first.
+    pub fn read_only(&self) -> Option<ReadOnly> {
+        match self.file_system.as_deref() {
+            _ if self.is_locked => Some(ReadOnly::Switch),
+            Some("iso9660" | "udf" | "squashfs" | "erofs") => Some(ReadOnly::FileSystem),
+            // Opened so because it did not open for writing.
+            Some("ntfs") => Some(ReadOnly::NotClean),
+            _ => None,
+        }
     }
 }
 
@@ -115,57 +121,71 @@ pub struct People {
     pub is_sleeping: bool,
 }
 
-/// What a disk had counted that it could not do, before its first volume that
-/// can be written to was opened. It counts more than lost writing: an optical
-/// drive also each question that it does not know, and it is asked some at
-/// every opening.
+/// What a disk has counted that it could not do. It counts more than lost
+/// writing: an optical drive also each question that it does not know, and it is
+/// asked some at every opening.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Errors {
     /// Nothing was opened that can be written to, so nothing can be lost.
     NotWritten,
-    Counted(u64),
+    /// What it answered with an error, and what it did not answer in time.
+    Counted(u64, u64),
     /// This kind of disk does not count.
     NotCounted,
     NotKnown,
 }
 
 impl Errors {
-    pub fn of(count: Option<u64>) -> Errors {
-        count.map_or(Errors::NotCounted, Errors::Counted)
+    /// Whether it is certain that there were none since, with this count now. One
+    /// that went down is no count of the same thing.
+    pub fn are_all(self, now: Errors) -> bool {
+        self == Errors::NotWritten || (self != Errors::NotKnown && self == now)
     }
 
-    /// Whether it is certain that there were no more since, with this count now.
-    pub fn is_all(self, now: Option<u64>) -> bool {
-        match (self, now) {
-            (Errors::Counted(before), Some(now)) => now <= before,
-            (Errors::NotWritten, _) | (Errors::NotCounted, None) => true,
-            _ => false,
+    /// Whether it has counted more since, and nothing less.
+    pub fn are_fewer(self, now: Errors) -> bool {
+        matches!((self, now), (Errors::Counted(a, b), Errors::Counted(c, d)) if a <= c && b <= d && self != now)
+    }
+}
+
+/// What each disk had counted before its first volume that can be written to was
+/// opened, by its `seq`, until the computer starts again: also of a disk that is
+/// not on the list for a while. None: nothing was opened on it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Records {
+    of: BTreeMap<u64, Errors>,
+    /// Below this number, a disk that is not in here may have been.
+    lost_below: u64,
+}
+
+impl Records {
+    const MOST: usize = 256;
+
+    /// Of no disk, of those that are still to come neither.
+    pub fn not_known() -> Records {
+        Records { of: BTreeMap::new(), lost_below: u64::MAX }
+    }
+
+    pub fn get(&self, seq: u64) -> Option<Errors> {
+        self.of.get(&seq).copied().or_else(|| (seq < self.lost_below).then_some(Errors::NotKnown))
+    }
+
+    pub fn set(&mut self, seq: u64, errors: Option<Errors>) {
+        match errors {
+            Some(errors) => self.of.insert(seq, errors),
+            None => self.of.remove(&seq),
+        };
+        while self.of.len() > Records::MOST {
+            let oldest = self.of.pop_first().map_or(0, |(seq, _)| seq);
+            self.lost_below = self.lost_below.max(oldest + 1);
         }
     }
 }
 
-/// What a disk has counted at one moment, since it was plugged in.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Count {
-    /// What it could not do, or did not answer.
-    pub errors: u64,
-    /// The bytes of the writes that have ended, well or not. (Not the number of
-    /// writes: the kernel counts a flush as one.) An error is counted before the
-    /// end of its write.
-    pub written: u64,
-    /// Something was asked of it that has not ended, a write or not.
-    pub is_asked: bool,
-    /// `errors` once more, read last: a stretch from here on begins with it, so
-    /// that an error in between is not in it.
-    pub errors_after: u64,
-}
-
-/// How the last of a disk went out.
+/// Why it is not known that a disk has everything.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Flushed {
-    /// Nothing uses the disk, and it has said that it wrote everything.
-    Done,
+pub enum NotOut {
     /// Something still uses it, though no volume is open.
     Used,
     Failed,
@@ -194,18 +214,14 @@ pub trait Base: 'static {
     async fn open(&self, volume: &Volume, person: &str, is_read_only: bool) -> Result<String, Fault>;
     /// It writes out first, for as long as that takes.
     async fn close(&self, volume: &Volume) -> Result<(), Fault>;
-    /// Has the disk write out what it holds. `is_alone`: with nobody else using
-    /// it.
-    async fn flush(&self, disk: &Disk, is_alone: bool) -> Flushed;
-    /// Has the kernel write out what it holds for every disk.
-    async fn write_out(&self);
-    /// The computer waits with a sleep while this is kept, a few seconds at most.
-    async fn hold_sleep(&self) -> Option<Box<dyn Any>>;
+    /// Has the disk write out what it holds. While what comes back is kept,
+    /// nobody else can use the disk.
+    async fn flush(&self, disk: &Disk) -> Result<Self::Held, NotOut>;
     async fn switch_off(&self, switch: &str) -> Result<(), Fault>;
     async fn open_tray(&self, tray: &str) -> Result<(), Fault>;
 
-    /// None: this kind does not count its errors.
-    fn count(&self, disk: &Disk) -> Option<Count>;
+    /// What it has counted since it was plugged in. Never `NotWritten`.
+    fn errors(&self, disk: &Disk) -> Errors;
     /// Bytes written to it since it was plugged in.
     fn written(&self, disk: &Disk) -> u64;
     /// Whether something is being written to it at this moment.
@@ -213,16 +229,20 @@ pub trait Base: 'static {
     /// Whether the volume at this folder can only be read now. None: there is
     /// none.
     fn is_read_only(&self, folder: &str) -> Option<bool>;
-    /// The number of the kernel's last event about any device.
-    fn last_event(&self) -> u64;
+    /// The number of the kernel's last event about any device. None: it cannot be
+    /// read.
+    fn last_event(&self) -> Option<u64>;
+    /// When the login service said last that the computer goes to sleep, or that
+    /// it has woken.
+    fn slept(&self) -> Option<Instant>;
     /// A number above every one that an earlier process gave.
     fn first_number(&self) -> u64;
 
-    /// Keeps the errors of each disk, by its `seq`, for a process after this one.
-    fn remember(&self, errors: &BTreeMap<u64, Errors>);
-    /// Empty: no process before this one has opened anything. None: that is not
-    /// known.
-    fn remembered(&self) -> Option<BTreeMap<u64, Errors>>;
+    /// Keeps them for a process after this one.
+    fn remember(&self, records: &Records);
+    /// Empty: no process before this one has opened anything. None: they cannot be
+    /// read.
+    fn remembered(&self) -> Option<Records>;
 
     /// One person's file, replaced whole. None: not known.
     fn say(&self, uid: u32, state: Option<&State>);

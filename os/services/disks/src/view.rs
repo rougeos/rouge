@@ -92,7 +92,7 @@ impl File {
 
         let volume = |d: &Disk, v: &crate::base::Volume, numbers: &mut Numbers| {
             let id = d.volume(v.place);
-            let open = d.open.get(&v.place);
+            let open = d.open(v.place);
             let state = match (open, v.content) {
                 (Some(_), _) if d.closing(people).is_some() => VolumeState::Closing,
                 (Some(_), _) => VolumeState::Open,
@@ -157,6 +157,7 @@ impl File {
             end: end.how,
             // Nothing of the volumes that are somebody else's.
             busy: (end.how == messages::Ended::Busy).then(|| end.busy.iter().filter(|b| volumes.iter().any(|v| v.volume == **b)).cloned().collect()),
+            after_sleep: end.after_sleep.then_some(true),
             power: end.power,
             volumes,
         };
@@ -178,6 +179,8 @@ pub struct End {
     pub asked_by: messages::AskedBy,
     pub how: messages::Ended,
     pub busy: Vec<String>,
+    /// It failed for nothing but errors that can have come of a sleep.
+    pub after_sleep: bool,
     pub power: Option<messages::Power>,
 }
 

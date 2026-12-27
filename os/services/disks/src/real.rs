@@ -2,16 +2,15 @@
 //! The computer: udisks and the login service (bus.rs), the kernel (device.rs)
 //! and the files (file.rs), as the rules ask for them.
 
-use std::any::Any;
-use std::collections::BTreeMap;
 use std::fs::File;
 use std::rc::Rc;
 
 use rouge_peer::log;
 use tokio::sync::Notify;
 use tokio::task::spawn_blocking;
+use tokio::time::Instant;
 
-use crate::base::{Base, Count, Disk, Errors, Fault, Flushed, People, Volume};
+use crate::base::{Base, Disk, Errors, Fault, NotOut, People, Records, Volume};
 use crate::bus::{self, Bus};
 use crate::device::{self, Device};
 use crate::file::{Files, since_start};
@@ -55,18 +54,9 @@ impl Base for Real {
         spawn_blocking(move || device::hold(&device, seq)).await.ok()?
     }
 
-    async fn flush(&self, disk: &Disk, is_alone: bool) -> Flushed {
+    async fn flush(&self, disk: &Disk) -> Result<File, NotOut> {
         let (device, seq) = (disk.device.clone(), disk.seq);
-        spawn_blocking(move || device::flush(&device, seq, is_alone)).await.unwrap_or(Flushed::Failed)
-    }
-
-    async fn write_out(&self) {
-        // SAFETY: it takes nothing and gives nothing.
-        let _ = spawn_blocking(|| unsafe { libc::sync() }).await;
-    }
-
-    async fn hold_sleep(&self) -> Option<Box<dyn Any>> {
-        self.bus.hold_sleep().await.map(|hold| Box::new(hold) as Box<dyn Any>)
+        spawn_blocking(move || device::flush(&device, seq)).await.unwrap_or(Err(NotOut::Failed))
     }
 
     /// The open device keeps its number after the disk has gone, so the name is
@@ -95,8 +85,8 @@ impl Base for Real {
         self.bus.open_tray(tray).await
     }
 
-    fn count(&self, disk: &Disk) -> Option<Count> {
-        self.device.count(&disk.device)
+    fn errors(&self, disk: &Disk) -> Errors {
+        self.device.errors(&disk.device)
     }
 
     fn written(&self, disk: &Disk) -> u64 {
@@ -111,24 +101,28 @@ impl Base for Real {
         self.device.mounts().ok()?.iter().find(|m| m.folder == folder).map(|m| m.is_read_only)
     }
 
-    fn last_event(&self) -> u64 {
+    fn last_event(&self) -> Option<u64> {
         self.device.last_event()
     }
 
-    /// The milliseconds since the computer's start: nobody makes a thousand
+    fn slept(&self) -> Option<Instant> {
+        self.bus.slept()
+    }
+
+    /// The microseconds since the computer's start: nobody makes a million
     /// numbers a second for as long as a process runs.
     fn first_number(&self) -> u64 {
         since_start() + 1
     }
 
-    fn remember(&self, errors: &BTreeMap<u64, Errors>) {
-        if let Err(e) = self.files.remember(errors) {
+    fn remember(&self, records: &Records) {
+        if let Err(e) = self.files.remember(records) {
             log!("rouge-disks: the file of the errors: {e}");
             std::process::exit(1);
         }
     }
 
-    fn remembered(&self) -> Option<BTreeMap<u64, Errors>> {
+    fn remembered(&self) -> Option<Records> {
         self.files.remembered().inspect_err(|e| log!("rouge-disks: the file of the errors: {e}")).ok()
     }
 

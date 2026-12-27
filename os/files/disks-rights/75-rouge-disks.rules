@@ -21,8 +21,10 @@ GROUP="rouge-disks", MODE="0640"
 
 # After a sleep in which the port had no power, the kernel would take a disk
 # with the same maker, model and serial number for the one that was there. Off:
-# it is a new disk then.
-SUBSYSTEMS=="usb", ENV{DEVTYPE}=="disk", TEST=="../../../../../../power/persist", ATTR{../../../../../../power/persist}="0"
+# it is a new disk then. The switch is at the USB device, which is not always
+# as far above the disk; $id is the nearest one that has it. (A key cannot
+# have $id in it, so a command writes there.)
+ENV{DEVTYPE}=="disk", SUBSYSTEMS=="usb", ATTRS{power/persist}=="?*", RUN+="/usr/bin/sh -c 'echo 0 >/sys/bus/usb/devices/$id/power/persist'"
 
 # udisks names a volume's folder after the label, which the next disk can have
 # too. In its place, a name that was never there before: this start of the

@@ -155,6 +155,8 @@ pub struct Ejected {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub busy: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub after_sleep: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub power: Option<Power>,
 }
 

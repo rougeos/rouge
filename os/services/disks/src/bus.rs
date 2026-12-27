@@ -2,6 +2,7 @@
 //! udisks and the login service on the system bus: how things are, read whole,
 //! and the few calls that change something. Their words end in this file.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
@@ -9,8 +10,9 @@ use std::time::Duration;
 use futures_lite::StreamExt;
 use rouge_peer::log;
 use tokio::sync::Notify;
+use tokio::time::Instant;
 use zbus::message::{Message, Type};
-use zbus::zvariant::{Array, DynamicType, ObjectPath, OwnedFd, OwnedObjectPath, OwnedValue, Value};
+use zbus::zvariant::{Array, DynamicType, ObjectPath, OwnedObjectPath, OwnedValue, Value};
 use zbus::{Connection, MessageStream};
 
 use crate::base::{Content, Disk, Fault, Mount, People, Person, Volume};
@@ -122,6 +124,7 @@ pub fn disks(objects: &Objects, of: &Device, mounts: &[Mounted]) -> Vec<Disk> {
             let (name, numbers) = (device(block)?, numbers(block));
             let here = mounts.iter().filter(|m| m.numbers == numbers || m.source.strip_prefix("/dev/") == Some(&name));
             let mount = here.clone().find_map(|m| Some(Mount { person: person(&m.folder)?.to_owned(), folder: m.folder.clone(), is_read_only: m.is_read_only }));
+            // Also by a part that is not shown.
             is_machines |= of.is_held(&name) || (mount.is_none() && here.count() > 0);
             let content = match text(block, "IdUsage") {
                 _ if object.contains_key(FILES) && is_openable => Content::Files,
@@ -142,11 +145,12 @@ pub fn disks(objects: &Objects, of: &Device, mounts: &[Mounted]) -> Vec<Disk> {
                 mount,
             })
         };
+        let parts = all(PARTITION).filter(|(_, _, p)| self::path(p, "Table").as_deref() == Some(*path));
+        let parts = parts.filter_map(|(path, object, p)| Some((path, object, object.get(BLOCK)?, p)));
+        let parts = parts.filter_map(|(path, object, block, p)| Some((volume(path, object, block, number(p, "Number") as u32)?, block, p)));
         // Not the parts that hold others, nor those that are only there to start a
         // computer from the disk: udisks knows them.
-        let parts = all(PARTITION).filter(|(_, _, p)| self::path(p, "Table").as_deref() == Some(*path) && !is(p, "IsContainer"));
-        let parts = parts.filter_map(|(path, object, p)| Some((path, object, object.get(BLOCK).filter(|b| !is(b, "HintIgnore"))?, number(p, "Number") as u32)));
-        let mut volumes: Vec<Volume> = parts.filter_map(|(path, object, block, place)| volume(path, object, block, place)).collect();
+        let mut volumes: Vec<Volume> = parts.filter(|(_, block, p)| !is(p, "IsContainer") && !is(block, "HintIgnore")).map(|(v, ..)| v).collect();
         volumes.sort_by_key(|v| v.place);
         if volumes.is_empty() {
             volumes.extend(volume(path, object, block, 0));
@@ -177,6 +181,7 @@ pub fn disks(objects: &Objects, of: &Device, mounts: &[Mounted]) -> Vec<Disk> {
 
 pub struct Bus {
     bus: Connection,
+    slept: Rc<Cell<Option<Instant>>>,
 }
 
 impl Bus {
@@ -187,15 +192,16 @@ impl Bus {
         let stream = tokio::net::UnixStream::connect(SOCKET).await.map_err(|e| format!("the bus: {e}"))?;
         let bus = zbus::connection::Builder::unix_stream(stream).build().await.map_err(|_| "the bus does not take the service")?;
         let mut stream = MessageStream::from(&bus);
-        let me = Bus { bus };
+        let slept = Rc::new(Cell::new(None));
+        let me = Bus { bus, slept: slept.clone() };
         let ask = |e: Fault| format!("the bus: {e}");
         let mut owners = HashMap::new();
         for name in [UDISKS, LOGIN] {
             me.listen(&format!("type='signal',sender='{BUS}',interface='{BUS}',member='NameOwnerChanged',arg0='{name}'")).await.map_err(ask)?;
             me.listen(&format!("type='signal',sender='{name}'")).await.map_err(ask)?;
-            // One that is not there yet is heard when it comes.
-            if let Ok(m) = me.send(BUS, "/org/freedesktop/DBus", BUS, "GetNameOwner", &name, Some(TIME)).await {
-                owners.insert(name.to_owned(), m.body().deserialize::<String>().unwrap_or_default());
+            let owner = me.send(BUS, "/org/freedesktop/DBus", BUS, "GetNameOwner", &name, Some(TIME)).await;
+            if let Some(owner) = there(owner).map_err(ask)? {
+                owners.insert(name.to_owned(), owner.body().deserialize::<String>().map_err(|_| ask(unread("a name's owner")))?);
             }
         }
         // On a task of its own: the library stops reading, answers too, when a
@@ -216,6 +222,8 @@ impl Bus {
                     owners.insert(name, now);
                 } else if !owners.values().any(|o| o == sender) {
                     continue; // any program can send one that looks the same
+                } else if header.member().is_some_and(|m| m.as_str() == "PrepareForSleep") {
+                    slept.set(Some(Instant::now()));
                 }
                 changed.notify_one();
             }
@@ -298,12 +306,9 @@ impl Bus {
         Ok(people)
     }
 
-    /// The login service waits with a sleep until this is dropped, five seconds at
-    /// the most. Anybody may ask for that.
-    pub async fn hold_sleep(&self) -> Option<OwnedFd> {
-        let what = ("sleep", "rouge-disks", "Writing out external disks", "delay");
-        let answer = self.send(LOGIN, "/org/freedesktop/login1", MANAGER, "Inhibit", &what, Some(TIME)).await.ok()?;
-        answer.body().deserialize().ok()
+    /// When the login service said last that a sleep begins, or that it is over.
+    pub fn slept(&self) -> Option<Instant> {
+        self.slept.get()
     }
 
     /// One of the calls of udisks that change something. Nobody is asked for a
@@ -338,6 +343,15 @@ impl Bus {
 
     pub async fn open_tray(&self, drive: &str) -> Result<(), Fault> {
         self.change(drive, DRIVE, "Eject", HashMap::new()).await.map(drop)
+    }
+}
+
+/// Who has a name on the bus. None: nobody yet, and who comes is heard. Not to
+/// know it would mean to hear nothing of them.
+fn there<T>(owner: Result<T, Fault>) -> Result<Option<T>, Fault> {
+    match owner {
+        Err(Fault::Lost(why)) if why == "org.freedesktop.DBus.Error.NameHasNoOwner" => Ok(None),
+        owner => owner.map(Some),
     }
 }
 
@@ -477,6 +491,10 @@ mod tests {
             let disk = list.read(&[mount("0:44", "/dev/sda2", folder)]).remove(0);
             assert!(disk.is_machines && disk.volumes[0].mount.is_none(), "{folder}");
         }
+        // Also by the first part, which is not in the list of volumes.
+        assert!(list.read(&[mount("8:1", "/dev/sda1", "/boot")])[0].is_machines);
+        fs::create_dir_all(list.device.sys.join("class/block/sda1/holders/md0")).unwrap();
+        assert!(list.read(&[])[0].is_machines);
     }
 
     #[test]
@@ -515,5 +533,11 @@ mod tests {
         assert_eq!(fault("org.freedesktop.UDisks2.Error.NotMounted"), Fault::NotOpen);
         assert!(matches!(fault("org.freedesktop.UDisks2.Error.NotAuthorized"), Fault::Refused(_)));
         assert!(matches!(fault("org.freedesktop.DBus.Error.NoReply"), Fault::Lost(_)));
+        // Who has a name: somebody, nobody yet, or it is not known.
+        assert_eq!(there(Ok(":1.7")), Ok(Some(":1.7")));
+        assert_eq!(there::<()>(Err(fault("org.freedesktop.DBus.Error.NameHasNoOwner"))), Ok(None));
+        for name in ["org.freedesktop.DBus.Error.NoReply", "org.freedesktop.DBus.Error.AccessDenied"] {
+            assert!(there::<()>(Err(fault(name))).is_err());
+        }
     }
 }

@@ -5,7 +5,10 @@
 use tokio::task::{JoinHandle, LocalSet};
 
 use super::*;
-use crate::base::{Count, Errors, Person, Volume};
+use std::sync::mpsc::sync_channel;
+use std::sync::{Arc, Weak};
+
+use crate::base::{Errors, Person, Volume};
 use crate::messages::{Kind, Name, State, VolumeState};
 
 const ANN: u32 = 1000;
@@ -23,47 +26,52 @@ struct World {
     held_until: BTreeMap<String, Instant>,
     /// Closing it takes this long.
     writing: BTreeMap<String, Duration>,
+    /// udisks does not close these, whatever holds them.
+    refuses_closing: BTreeSet<String>,
     /// These go away in the middle of their closing.
     pulled: BTreeSet<String>,
+    /// And the list still has them then.
+    is_listed_on: bool,
+    gone: BTreeSet<u64>,
     refuses_writing: bool,
     refuses: bool,
+    /// It is opened, and the answer does not come.
+    loses_answer: bool,
+    /// It is opened, and cannot be written to.
+    opens_to_read: bool,
     old_folder: bool,
     is_used: bool,
     held: std::rc::Weak<()>,
+    /// Nobody else can use the disk while this is there; and whether it was when
+    /// the errors were looked at last.
+    alone: std::rc::Weak<()>,
+    was_alone: std::cell::Cell<bool>,
     errors: u64,
     errors_at_close: u64,
     /// What the service has kept for a process after it. None: it cannot be read.
-    kept: Option<BTreeMap<u64, Errors>>,
+    kept: Option<Records>,
     /// The same, at the moment when something was opened.
-    kept_at_open: Option<BTreeMap<u64, Errors>>,
-    /// These disks do not count their errors.
-    counts_none: bool,
-    /// Writes that have ended, and whether one has not.
-    writes: u64,
-    is_asked: bool,
-    /// When the kernel writes everything out, this many errors come of it.
-    errors_at_write_out: u64,
+    kept_at_open: Option<Records>,
+    /// What these disks say in place of their errors.
+    counts: Option<Errors>,
+    /// The next flush fails. The kernel says that once.
     flush_fails: bool,
     /// The kernel still writes, though no volume is on its list any more.
     writes_until: Option<Instant>,
     /// Switched off, it is gone before the answer comes; so is a disc.
     goes_at_once: bool,
     event: u64,
+    no_event: bool,
+    slept: Option<Instant>,
 }
 
 struct Fake {
     world: RefCell<World>,
-    /// Twice while the computer waits with a sleep.
-    hold: Rc<()>,
     changed: Notify,
     began: Instant,
 }
 
 impl Fake {
-    fn is_held(&self) -> bool {
-        Rc::strong_count(&self.hold) > 1
-    }
-
     fn do_it(&self, what: String) {
         self.world.borrow_mut().done.push(what);
     }
@@ -101,11 +109,12 @@ impl Base for Rc<Fake> {
         let held = Rc::new(());
         let mut world = self.world.borrow_mut();
         world.held = Rc::downgrade(&held);
-        world.disks.iter().any(|d| d.seq == disk.seq).then_some(held)
+        (world.disks.iter().any(|d| d.seq == disk.seq) && !world.gone.contains(&disk.seq)).then_some(held)
     }
 
     fn is_there(&self, disk: &base::Disk, _: &Rc<()>) -> bool {
-        self.world.borrow().disks.iter().any(|d| d.seq == disk.seq)
+        let world = self.world.borrow();
+        world.disks.iter().any(|d| d.seq == disk.seq) && !world.gone.contains(&disk.seq)
     }
 
     async fn look_again(&self, _: &Volume) -> Result<(), Fault> {
@@ -124,11 +133,11 @@ impl Base for Rc<Fake> {
                 return Err(Fault::Refused("a test".into()));
             }
             let Some(disk) = world.disks.iter().find(|d| d.volumes.iter().any(|v| v.path == volume.path)) else { return Err(Fault::Refused("gone".into())) };
-            (disk.seq, if world.old_folder { 1 } else { world.event }, is_read_only || volume.is_locked || volume.file_system.as_deref() == Some("iso9660"))
+            (disk.seq, if world.old_folder { 1 } else { world.event }, is_read_only || world.opens_to_read || volume.is_locked || volume.file_system.as_deref() == Some("iso9660"))
         };
         let folder = format!("/run/media/{person}/boot-{seq}-p{}-{event}", volume.place);
         self.volume(&volume.path, |v| v.mount = Some(Mount { person: person.into(), folder: folder.clone(), is_read_only }));
-        Ok(folder)
+        if self.world.borrow().loses_answer { Err(Fault::Lost("a test".into())) } else { Ok(folder) }
     }
 
     async fn close(&self, volume: &Volume) -> Result<(), Fault> {
@@ -136,12 +145,21 @@ impl Base for Rc<Fake> {
         if self.world.borrow().held_until.get(&volume.path).is_some_and(|until| *until > Instant::now()) {
             return Err(Fault::Busy);
         }
+        if self.world.borrow().refuses_closing.contains(&volume.path) {
+            return Err(Fault::Refused("a test".into()));
+        }
         let time = self.world.borrow().writing.get(&volume.path).copied().unwrap_or_default();
         sleep(time).await;
         if self.world.borrow().pulled.contains(&volume.path) {
-            self.world.borrow_mut().disks.retain(|d| !d.volumes.iter().any(|v| v.path == volume.path));
-            self.changed.notify_one();
-            return Ok(()); // as udisks says
+            let is_it = |d: &base::Disk| d.volumes.iter().any(|v| v.path == volume.path);
+            let mut world = self.world.borrow_mut();
+            if !world.is_listed_on {
+                world.disks.retain(|d| !is_it(d));
+                self.changed.notify_one();
+                return Ok(()); // as udisks says
+            }
+            let seq = world.disks.iter().find(|d| is_it(d)).map(|d| d.seq);
+            world.gone.extend(seq);
         }
         self.volume(&volume.path, |v| v.mount = None);
         let mut world = self.world.borrow_mut();
@@ -150,27 +168,26 @@ impl Base for Rc<Fake> {
         Ok(())
     }
 
-    async fn hold_sleep(&self) -> Option<Box<dyn Any>> {
-        Some(Box::new(self.hold.clone()))
-    }
-
-    async fn write_out(&self) {
-        sleep(Duration::from_millis(20)).await;
-        let mut world = self.world.borrow_mut();
-        (world.writes, world.errors) = (world.writes + 1, world.errors + world.errors_at_write_out);
-    }
-
-    async fn flush(&self, disk: &base::Disk, is_alone: bool) -> Flushed {
-        if !is_alone {
-            sleep(Duration::from_millis(20)).await;
-            assert!(self.is_held(), "it slept before all was written out");
-            return if self.world.borrow().flush_fails { Flushed::Failed } else { Flushed::Done };
-        }
+    async fn flush(&self, disk: &base::Disk) -> Result<Rc<()>, NotOut> {
         self.do_it(format!("flush {}", disk.device));
-        if self.world.borrow().is_used || self.is_writing(disk) { Flushed::Used } else { Flushed::Done }
+        let is_writing = self.is_writing(disk);
+        let mut world = self.world.borrow_mut();
+        if world.is_used || is_writing {
+            return Err(NotOut::Used);
+        }
+        if std::mem::take(&mut world.flush_fails) {
+            return Err(NotOut::Failed);
+        }
+        let alone = Rc::new(());
+        world.alone = Rc::downgrade(&alone);
+        Ok(alone)
     }
 
+    /// Not while anybody has the disk for themselves.
     async fn switch_off(&self, switch: &str) -> Result<(), Fault> {
+        if self.world.borrow().alone.strong_count() > 0 {
+            return Err(Fault::Busy);
+        }
         self.do_it(format!("off {switch}"));
         self.goes(switch).await;
         self.changed.notify_one();
@@ -179,7 +196,7 @@ impl Base for Rc<Fake> {
 
     /// As the kernel: not while anybody has the drive open.
     async fn open_tray(&self, tray: &str) -> Result<(), Fault> {
-        if self.world.borrow().held.strong_count() > 0 {
+        if self.world.borrow().held.strong_count() + self.world.borrow().alone.strong_count() > 0 {
             return Err(Fault::Busy);
         }
         self.do_it(format!("tray {tray}"));
@@ -187,9 +204,10 @@ impl Base for Rc<Fake> {
         Ok(())
     }
 
-    fn count(&self, _: &base::Disk) -> Option<Count> {
+    fn errors(&self, _: &base::Disk) -> Errors {
         let world = self.world.borrow();
-        (!world.counts_none).then_some(Count { errors: world.errors, written: world.writes, is_asked: world.is_asked, errors_after: world.errors })
+        world.was_alone.set(world.alone.strong_count() > 0);
+        world.counts.unwrap_or(Errors::Counted(world.errors, 0))
     }
 
     fn written(&self, _: &base::Disk) -> u64 {
@@ -202,19 +220,24 @@ impl Base for Rc<Fake> {
         world.disks.iter().flat_map(|d| &d.volumes).filter_map(|v| v.mount.as_ref()).find(|m| m.folder == folder).map(|m| m.is_read_only)
     }
 
-    fn last_event(&self) -> u64 {
-        self.world.borrow().event
+    fn last_event(&self) -> Option<u64> {
+        let world = self.world.borrow();
+        (!world.no_event).then_some(world.event)
+    }
+
+    fn slept(&self) -> Option<Instant> {
+        self.world.borrow().slept
     }
 
     fn is_writing(&self, _: &base::Disk) -> bool {
         self.world.borrow().writes_until.is_some_and(|until| until > Instant::now())
     }
 
-    fn remember(&self, errors: &BTreeMap<u64, Errors>) {
-        self.world.borrow_mut().kept = Some(errors.clone());
+    fn remember(&self, records: &Records) {
+        self.world.borrow_mut().kept = Some(records.clone());
     }
 
-    fn remembered(&self) -> Option<BTreeMap<u64, Errors>> {
+    fn remembered(&self) -> Option<Records> {
         self.world.borrow().kept.clone()
     }
 
@@ -274,8 +297,8 @@ impl Trial {
     fn new(disks: Vec<base::Disk>) -> Trial {
         let person = |uid, name: &str| Person { uid, name: name.into() };
         let people = People { signed_in: vec![person(ANN, "ann"), person(BOB, "bob")], at_screen: Some(ANN), ..People::default() };
-        let world = World { disks, people, event: 1, kept: Some(BTreeMap::new()), ..World::default() };
-        Trial::start(Rc::new(Fake { world: RefCell::new(world), hold: Rc::default(), changed: Notify::new(), began: Instant::now() }))
+        let world = World { disks, people, event: 1, kept: Some(Records::default()), ..World::default() };
+        Trial::start(Rc::new(Fake { world: RefCell::new(world), changed: Notify::new(), began: Instant::now() }))
     }
 
     /// The service starts, on a computer that is as it is.
@@ -293,7 +316,7 @@ impl Trial {
     }
 
     async fn open(&self, uid: u32, volume: &str) -> Reply {
-        self.disks.open(uid, volume).await
+        self.disks.open(uid, volume, &|| true).await
     }
 
     async fn eject(&self, uid: u32, disk: &str) -> Reply {
@@ -303,6 +326,14 @@ impl Trial {
     fn eject_later(&self, uid: u32, disk: &str) -> JoinHandle<Reply> {
         let (disks, disk) = (self.disks.clone(), disk.to_owned());
         spawn_local(async move { disks.eject(uid, &disk).await })
+    }
+
+    /// It is begun, and this waits only until it is under way.
+    async fn open_later(&self, uid: u32, volume: &str) -> JoinHandle<Reply> {
+        let (disks, volume) = (self.disks.clone(), volume.to_owned());
+        let open = spawn_local(async move { disks.open(uid, &volume, &|| true).await });
+        sleep(Duration::from_millis(20)).await;
+        open
     }
 
     fn file(&self, uid: u32) -> State {
@@ -335,6 +366,14 @@ fn opened(reply: Reply) -> (u64, String) {
         Reply::Opened { opening, folder, .. } => (opening, folder),
         other => panic!("not opened: {other:?}"),
     }
+}
+
+fn is_done(reply: &Reply) -> bool {
+    matches!(reply, Reply::Ejected { .. })
+}
+
+fn has_failed(reply: &Reply) -> bool {
+    matches!(reply, Reply::NotEjected { end: Ended::Failed, volumes: None, .. })
 }
 
 const fn refused(why: Refused) -> Reply {
@@ -492,9 +531,16 @@ fn done_is_the_disks_word_and_not_udisks() {
     };
     // Errors from before the opening are not this one's.
     assert!(matches!(end(|w| w.errors = 7, |_| {}), (Reply::Ejected { .. }, Ended::Done, true, None)));
+    // Fewer than that is no count of the same thing.
+    assert!(matches!(end(|w| w.errors = 7, |w| w.errors = 6), (Reply::NotEjected { end: Ended::Failed, .. }, Ended::Failed, false, None)));
     // A kind that never counts has the flush alone. One that did count has to say it still.
-    assert!(matches!(end(|w| w.counts_none = true, |_| {}), (Reply::Ejected { .. }, Ended::Done, true, None)));
-    assert!(matches!(end(|_| {}, |w| w.counts_none = true), (Reply::NotEjected { end: Ended::Failed, .. }, Ended::Failed, false, None)));
+    assert!(matches!(end(|w| w.counts = Some(Errors::NotCounted), |_| {}), (Reply::Ejected { .. }, Ended::Done, true, None)));
+    assert!(matches!(end(|_| {}, |w| w.counts = Some(Errors::NotCounted)), (Reply::NotEjected { end: Ended::Failed, .. }, Ended::Failed, false, None)));
+    // It could not be read, at the opening, at the eject, or at both.
+    let unread = |w: &mut World| w.counts = Some(Errors::NotKnown);
+    for (before, at_eject) in [(unread as fn(&mut World), (|w| w.counts = None) as fn(&mut World)), (|_| {}, unread), (unread, |_| {})] {
+        assert!(matches!(end(before, at_eject), (Reply::NotEjected { end: Ended::Failed, .. }, Ended::Failed, false, None)));
+    }
     // Closed, `ok`, and flushed: but the disk has failed to write.
     assert!(matches!(end(|_| {}, |w| w.errors_at_close = 1), (Reply::NotEjected { end: Ended::Failed, .. }, Ended::Failed, false, None)));
     // Something that is no volume uses it.
@@ -504,6 +550,142 @@ fn done_is_the_disks_word_and_not_udisks() {
         w.pulled.insert("sda1".into());
     });
     assert!(matches!(gone, (Reply::NotEjected { end: Ended::Gone, volumes: None, .. }, Ended::Gone, false, Some((true, Writing::Yes)))));
+    // The same, and the list still has it at the end of the eject.
+    let gone = end(|_| {}, |w| {
+        w.pulled.insert("sda1".into());
+        w.is_listed_on = true;
+    });
+    assert!(matches!(gone, (Reply::NotEjected { end: Ended::Gone, volumes: None, .. }, Ended::Gone, false, Some((true, Writing::Yes)))));
+}
+
+/// Between the disk's word and the decision, nobody else can write to it.
+#[test]
+fn it_is_decided_with_nobody_else_at_the_disk() {
+    trial(|| async {
+        let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
+        opened(t.open(ANN, "boot-41-p1").await);
+        assert!(!t.fake.world.borrow().was_alone.get());
+        // (That it was let go before the switching off, the switching off looks at.)
+        assert!(matches!(t.eject(ANN, "boot-41").await, Reply::Ejected { power: Power::Off, .. }));
+        assert!(t.fake.world.borrow().was_alone.get());
+    });
+}
+
+/// What an eject could not say is no truer after something else has been tried.
+#[test]
+fn an_opening_that_fails_leaves_the_account_as_it_was() {
+    trial(|| async {
+        let disk = |seq, device: &str| base::Disk { switch: None, ..stick(seq, device, &["HOLIDAY"]) };
+        let t = Trial::new(vec![disk(41, "sda"), disk(42, "sdb"), disk(43, "sdc")]);
+        opened(t.open(ANN, "boot-41-p1").await);
+        t.change(|w| w.errors_at_close = 1).await;
+        assert!(has_failed(&t.eject(ANN, "boot-41").await));
+        t.change(|w| (w.errors_at_close, w.refuses) = (0, true)).await;
+        for (seq, volume) in [(41, "boot-41-p1"), (42, "boot-42-p1")] {
+            assert_eq!(t.open(ANN, volume).await, Reply::NotOpened);
+            assert_eq!(t.fake.world.borrow().kept_at_open.as_ref().unwrap().get(seq), Some(Errors::NotKnown));
+        }
+        assert!(has_failed(&t.eject(ANN, "boot-41").await), "the failed opening is no new account");
+        assert!(is_done(&t.eject(ANN, "boot-42").await), "nothing was ever open on it");
+        // The process ends in the middle of the opening, and nothing was opened.
+        t.change(|w| (w.kept, w.kept_at_open) = (w.kept_at_open.clone(), None)).await;
+        let t = Trial::start(t.fake.clone());
+        t.change(|_| {}).await;
+        assert!(has_failed(&t.eject(ANN, "boot-42").await));
+        // Opened to be read alone: nothing new can be lost, and what was is still lost.
+        t.change(|w| (w.refuses, w.refuses_writing) = (false, true)).await;
+        for path in ["sda1", "sdc1"] {
+            t.fake.volume(path, |v| v.file_system = Some("ntfs".into()));
+        }
+        t.change(|_| {}).await;
+        for volume in ["boot-41-p1", "boot-43-p1"] {
+            assert!(matches!(t.open(ANN, volume).await, Reply::Opened { read_only: Some(ReadOnly::NotClean), .. }));
+        }
+        t.change(|w| w.errors += 1).await;
+        assert!(has_failed(&t.eject(ANN, "boot-41").await));
+        assert!(is_done(&t.eject(ANN, "boot-43").await));
+        // One that succeeds is a new account.
+        t.change(|w| w.refuses_writing = false).await;
+        opened(t.open(ANN, "boot-41-p1").await);
+        assert!(is_done(&t.eject(ANN, "boot-41").await));
+    });
+}
+
+#[test]
+fn a_disk_that_is_off_the_list_for_a_while() {
+    trial(|| async {
+        let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
+        opened(t.open(ANN, "boot-41-p1").await);
+        t.change(|w| w.errors_at_close = 1).await;
+        assert!(has_failed(&t.eject(ANN, "boot-41").await));
+        t.change(|w| w.disks[0] = stick(42, "sdb", &["MORE"])).await;
+        assert_eq!(t.file(ANN).disks[0].attachment, "boot-42");
+        t.change(|w| w.disks.push(stick(41, "sda", &["HOLIDAY"]))).await;
+        assert!(has_failed(&t.eject(ANN, "boot-41").await));
+        assert!(is_done(&t.eject(ANN, "boot-42").await));
+    });
+}
+
+#[test]
+fn what_is_kept_of_the_disks_has_an_end() {
+    let mut records = Records::default();
+    (1..=256).for_each(|seq| records.set(seq, Some(Errors::NotWritten)));
+    assert_eq!((records.get(1), records.get(1000)), (Some(Errors::NotWritten), None));
+    records.set(300, Some(Errors::Counted(1, 0)));
+    // The oldest went, and nobody takes it for one on which nothing was opened.
+    assert_eq!((records.get(1), records.get(2), records.get(299)), (Some(Errors::NotKnown), Some(Errors::NotWritten), None));
+    // Of an old disk that comes back, no more can be said.
+    records.set(1, Some(Errors::Counted(1, 0)));
+    assert_eq!(records.get(1), Some(Errors::NotKnown));
+}
+
+/// The kernel says once that it could not write something. A card counts no
+/// errors, so nothing else would tell.
+#[test]
+fn a_flush_that_failed() {
+    trial(|| async {
+        let t = Trial::new(vec![base::Disk { switch: None, ..stick(41, "mmcblk0", &["EOS"]) }]);
+        t.change(|w| w.counts = Some(Errors::NotCounted)).await;
+        opened(t.open(ANN, "boot-41-p1").await);
+        t.change(|w| w.flush_fails = true).await;
+        for _ in 0..2 {
+            assert!(has_failed(&t.eject(ANN, "boot-41").await));
+        }
+        opened(t.open(ANN, "boot-41-p1").await);
+        assert!(is_done(&t.eject(ANN, "boot-41").await));
+    });
+}
+
+/// The system stops the writing to a volume, and no disk has counted an error.
+#[test]
+fn a_volume_that_stops_by_itself() {
+    trial(|| async {
+        let disks = [41, 42, 43].map(|seq| base::Disk { switch: None, ..stick(seq, ["sda", "sdb", "sdc"][seq as usize - 41], &["HOLIDAY"]) });
+        let t = Trial::new(disks.to_vec());
+        for volume in ["boot-41-p1", "boot-42-p1", "boot-43-p1"] {
+            opened(t.open(ANN, volume).await);
+        }
+        let stop = |path: &str| t.fake.volume(path, |v| v.mount.as_mut().unwrap().is_read_only = true);
+        // No event tells it: the eject is the first to see it.
+        stop("sda1");
+        assert!(has_failed(&t.eject(ANN, "boot-41").await));
+        assert!(has_failed(&t.eject(ANN, "boot-41").await));
+        // Taken out then, something may have been lost.
+        stop("sdb1");
+        t.change(|_| {}).await;
+        t.change(|w| w.disks.retain(|d| d.seq != 42)).await;
+        assert_eq!(t.file(ANN).vanished.iter().map(|v| (v.was_open, v.was_writing)).collect::<Vec<_>>(), [(true, Writing::NotKnown)]);
+        // It stopped while no process of the service was there.
+        stop("sdc1");
+        let t = Trial::start(t.fake.clone());
+        t.change(|_| {}).await;
+        assert_eq!(t.file(ANN).disks[1].volumes[0].read_only, Some(ReadOnly::Fault));
+        assert!(has_failed(&t.eject(ANN, "boot-43").await));
+        // It has stopped before anybody looked at it for the first time.
+        t.change(|w| (w.opens_to_read, w.disks[0]) = (true, base::Disk { switch: None, ..stick(44, "sda", &["HOLIDAY"]) })).await;
+        assert!(matches!(t.open(ANN, "boot-44-p1").await, Reply::Opened { read_only: Some(ReadOnly::Fault), .. }));
+        assert!(has_failed(&t.eject(ANN, "boot-44").await));
+    });
 }
 
 #[test]
@@ -554,12 +736,20 @@ fn a_disk_that_was_pulled_out() {
         // A while after one.
         t.change(|w| w.disks.clear()).await;
         assert!(!was(&t)[6].3);
+        // Asleep and awake between two looks: only the login service's word tells it.
+        for (seq, ago, during_sleep) in [(48, WAKING / 2, true), (49, WAKING * 2, false)] {
+            t.change(|w| w.disks = vec![stick(seq, "sdd", &["D"])]).await;
+            t.fake.world.borrow_mut().slept = Some(Instant::now());
+            sleep(ago).await;
+            t.change(|w| w.disks.clear()).await;
+            assert_eq!(was(&t).last().unwrap().3, during_sleep, "{seq}");
+        }
         // No more than twenty.
         for seq in 50..70 {
             t.change(|w| w.disks = vec![stick(seq, "sda", &["A"])]).await;
         }
         let file = t.file(ANN);
-        assert_eq!((file.vanished.len(), file.vanished[0].attachment.as_str()), (20, "boot-47"));
+        assert_eq!((file.vanished.len(), file.vanished[0].attachment.as_str()), (20, "boot-49"));
     });
 }
 
@@ -587,6 +777,102 @@ fn what_somebody_leaves_open_is_closed_after_them() {
         assert_eq!((file.ejected[0].eject, file.ejected[0].asked_by, file.ejected[0].end, file.ejected[0].power), (disk.closing.unwrap().eject, AskedBy::SignOut, Ended::Done, Some(Power::On)));
         assert_eq!((t.states(ANN), &file.disks[0].used_by), (vec![VolumeState::Closed], &None));
         opened(t.open(ANN, "boot-41-p1").await);
+    });
+}
+
+/// Whatever keeps it open: no try follows at once, and with its person back
+/// there is none any more.
+#[test]
+fn a_sign_out_that_cannot_close() {
+    trial(|| async {
+        let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
+        opened(t.open(ANN, "boot-41-p1").await);
+        t.change(|w| w.held_until = BTreeMap::from([("sda1".into(), Instant::now() + Duration::from_secs(3600))])).await;
+        t.done();
+        let ann = t.fake.world.borrow().people.signed_in[0].clone();
+        t.change(|w| {
+            w.people.signed_in.remove(0);
+            w.people.at_screen = Some(BOB);
+        })
+        .await;
+        sleep(Duration::from_secs(40)).await;
+        // Ten tries of a second each, three seconds apart; and in each of them again and again.
+        let tries = t.done().iter().filter(|d| *d == "close sda1").count();
+        assert!((90..=125).contains(&tries), "{tries}");
+        // Something else keeps it: the next try waits as well.
+        t.change(|w| {
+            w.held_until.clear();
+            w.refuses_closing = BTreeSet::from(["sda1".into()]);
+        })
+        .await;
+        sleep(Duration::from_secs(90)).await;
+        t.done();
+        sleep(Duration::from_secs(230)).await;
+        let tries = t.done().iter().filter(|d| *d == "close sda1").count();
+        assert!((190..=210).contains(&tries), "ten times twenty seconds, and three between them: {tries}");
+        assert_eq!(t.file(BOB).disks[0].closing.as_ref().map(|c| c.asked_by), Some(AskedBy::SignOut));
+        t.change(|w| {
+            w.people.signed_in.push(ann);
+            w.people.at_screen = Some(ANN);
+        })
+        .await;
+        sleep(Duration::from_secs(30)).await;
+        t.done();
+        sleep(Duration::from_secs(60)).await;
+        assert_eq!(t.done(), Vec::<String>::new());
+        assert_eq!(t.states(ANN), [VolumeState::Open]);
+    });
+}
+
+/// Held and refused are two ends.
+#[test]
+fn why_a_volume_was_not_closed() {
+    trial(|| async {
+        let t = Trial::new(vec![stick(41, "sda", &["DATA", "MORE"])]);
+        for volume in ["boot-41-p1", "boot-41-p2"] {
+            opened(t.open(ANN, volume).await);
+        }
+        t.change(|w| w.refuses_closing = BTreeSet::from(["sda1".into()])).await;
+        assert!(has_failed(&t.eject(ANN, "boot-41").await));
+        assert_eq!(t.states(ANN), [VolumeState::Open, VolumeState::Closed]);
+        assert_eq!(t.file(ANN).ejected[0].busy, None);
+        // One of each: only what is held is called so.
+        opened(t.open(ANN, "boot-41-p2").await);
+        t.change(|w| w.held_until = BTreeMap::from([("sda2".into(), Instant::now() + Duration::from_secs(60))])).await;
+        let Reply::NotEjected { end: Ended::Busy, volumes: Some(volumes), .. } = t.eject(ANN, "boot-41").await else { panic!() };
+        assert_eq!(volumes, ["boot-41-p2"]);
+    });
+}
+
+#[test]
+fn an_order_that_nobody_waits_for() {
+    trial(|| async {
+        let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
+        t.change(|_| {}).await;
+        t.done();
+        let caller = Arc::new(());
+        let order = |wish, caller| Order { uid: ANN, wish, tell: sync_channel(1).0, caller, _place: Arc::default() };
+        let (open, eject) = (|| Wish::Open { volume: "boot-41-p1".into() }, || Wish::Eject { attachment: "boot-41".into() });
+        for wish in [open(), eject()] {
+            t.disks.clone().serve(order(wish, Weak::new())).await;
+        }
+        assert_eq!(t.done(), Vec::<String>::new());
+        // They leave while it waits for its turn.
+        let turn = t.disks.inner().disks[0].turn.clone();
+        let before = turn.lock().await;
+        let waits = spawn_local(t.disks.clone().serve(order(open(), Arc::downgrade(&caller))));
+        sleep(Duration::from_secs(1)).await;
+        drop(caller);
+        drop(before);
+        waits.await.unwrap();
+        assert_eq!(t.done(), Vec::<String>::new());
+        // What has begun goes on.
+        let caller = Arc::new(());
+        let goes_on = spawn_local(t.disks.clone().serve(order(open(), Arc::downgrade(&caller))));
+        sleep(Duration::from_millis(20)).await;
+        drop(caller);
+        goes_on.await.unwrap();
+        assert_eq!(t.states(ANN), [VolumeState::Open]);
     });
 }
 
@@ -630,7 +916,7 @@ fn a_process_that_starts_finds_what_is_open() {
         assert_eq!(opened(t.open(ANN, "boot-41-p1").await).1, folder);
         assert_eq!(t.open(BOB, "boot-41-p1").await, refused(Refused::Behind));
         // Opened by nobody knows whom: nor is it known what the disk had counted then.
-        t.fake.world.borrow_mut().kept = Some(BTreeMap::new());
+        t.fake.world.borrow_mut().kept = Some(Records::default());
         let t = Trial::start(t.fake.clone());
         t.change(|_| {}).await;
         assert!(matches!(t.eject(ANN, "boot-41").await, Reply::NotEjected { end: Ended::Failed, .. }));
@@ -652,7 +938,8 @@ fn an_end_in_the_middle_of_an_eject() {
             let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
             t.change(|w| w.errors = 3).await;
             opened(t.open(ANN, "boot-41-p1").await);
-            assert_eq!(t.fake.world.borrow().kept_at_open, Some(BTreeMap::from([(41, Errors::Counted(3))])), "kept before udisks is asked");
+            assert_eq!(t.fake.world.borrow().kept_at_open.as_ref().unwrap().get(41), Some(Errors::NotKnown), "kept before udisks is asked");
+            assert_eq!(t.fake.world.borrow().kept.as_ref().unwrap().get(41), Some(Errors::Counted(3, 0)));
             // Closed, with the kernel still writing, and then the process ends.
             t.fake.volume("sda1", |v| v.mount = None);
             t.change(|w| (w.errors, w.writes_until) = (3 + at_close, Some(Instant::now() + Duration::from_secs(30)))).await;
@@ -667,11 +954,15 @@ fn an_end_in_the_middle_of_an_eject() {
             assert!(began.elapsed() > Duration::from_secs(29), "not while the disk is still written to: {:?}", began.elapsed());
             *to.borrow_mut() = Some(reply);
             if !is_kept {
-                // Nor by the process after that. A disk that is new since is a new account.
+                // Nor by the process after that. A disk that comes now may have been there
+                // before. An opening is a new account.
                 let t = Trial::start(t.fake.clone());
                 t.change(|w| w.disks.push(stick(42, "sdb", &["MORE"]))).await;
-                assert!(matches!(t.eject(ANN, "boot-41").await, Reply::NotEjected { end: Ended::Failed, .. }));
-                assert!(matches!(t.eject(ANN, "boot-42").await, Reply::Ejected { .. }));
+                for disk in ["boot-41", "boot-42"] {
+                    assert!(has_failed(&t.eject(ANN, disk).await));
+                }
+                opened(t.open(ANN, "boot-42-p1").await);
+                assert!(is_done(&t.eject(ANN, "boot-42").await));
             }
         });
         out.take().unwrap()
@@ -684,86 +975,42 @@ fn an_end_in_the_middle_of_an_eject() {
     }
 }
 
-/// A good disk can count an error for a sleep. It is no lost writing if nothing
-/// was written in that stretch, and everything had been written out before it.
+/// A good disk can count an error for a sleep, with nothing lost. That cannot be
+/// told from a lost one, so it is no `done`; but the file says what may be why.
 #[test]
-fn what_a_sleep_adds() {
+fn a_sleep_with_something_open() {
     type Step = fn(&mut World);
-    let nothing: Step = |_| {};
     let one_more: Step = |w| w.errors += 1;
-    let write: Step = |w| w.writes += 1;
-    // Before the sleep, in it, and after it, with whether all of it was written.
-    let cases: [(&str, Step, Step, Step, bool); 10] = [
-        ("one more in the sleep", write, one_more, nothing, true),
-        ("and then writing", write, one_more, write, true),
-        ("something is read meanwhile", write, |w| (w.errors, w.is_asked) = (w.errors + 1, true), |w| w.is_asked = false, true),
-        ("a write in the same stretch", nothing, |w| (w.errors, w.writes) = (w.errors + 1, w.writes + 1), nothing, false),
-        ("a write that does not end", nothing, |w| (w.errors, w.is_asked) = (w.errors + 1, true), nothing, false),
-        ("and ends later", nothing, |w| (w.errors, w.is_asked) = (w.errors + 1, true), |w| (w.writes, w.is_asked) = (w.writes + 1, false), false),
-        ("what was written out before it", |w| w.errors_at_write_out = 1, nothing, nothing, false),
-        ("the disk did not take all of it", |w| w.flush_fails = true, one_more, nothing, false),
-        ("before the sleep", |w| (w.errors, w.writes) = (w.errors + 1, w.writes + 1), one_more, nothing, false),
-        ("after the sleep", nothing, one_more, |w| (w.errors, w.writes) = (w.errors + 1, w.writes + 1), false),
+    // Whether it slept, what else happened, and what the entry says.
+    let cases: [(&str, bool, Step, Option<bool>); 6] = [
+        ("one more, and a sleep", true, one_more, Some(true)),
+        ("one more, and none", false, one_more, None),
+        ("one less", true, |w| w.errors -= 1, None),
+        ("it cannot be read any more", true, |w| w.counts = Some(Errors::NotKnown), None),
+        ("the disk did not take all of it", true, |w| (w.errors, w.flush_fails) = (w.errors + 1, true), None),
+        ("something uses it", true, |w| (w.errors, w.is_used) = (w.errors + 1, true), None),
     ];
-    for (name, before, during, after, is_whole) in cases {
+    for (name, has_slept, step, is) in cases {
         trial(|| async move {
-            let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
-            t.change(|w| w.errors = 1316).await;
+            let t = Trial::new(vec![base::Disk { switch: None, ..stick(41, "sda", &["HOLIDAY"]) }]);
+            // One before the opening is none since.
+            t.change(|w| (w.errors, w.slept) = (3, Some(Instant::now()))).await;
             opened(t.open(ANN, "boot-41-p1").await);
-            // Each time again.
-            for _ in 0..2 {
-                t.change(before).await;
-                t.change(|w| w.people.is_sleeping = true).await;
-                t.change(|w| {
-                    during(w);
-                    w.people.is_sleeping = false;
-                })
-                .await;
-                t.change(after).await;
+            sleep(Duration::from_secs(60)).await;
+            if has_slept {
+                t.fake.world.borrow_mut().slept = Some(Instant::now());
             }
-            let reply = t.eject(ANN, "boot-41").await;
-            assert_eq!(matches!(reply, Reply::Ejected { .. }), is_whole, "{name}: {reply:?}");
+            t.change(step).await;
+            assert!(has_failed(&t.eject(ANN, "boot-41").await), "{name}");
+            assert_eq!(t.file(ANN).ejected[0].after_sleep, is, "{name}");
+            // Opened and ejected again, as the interface says.
+            t.change(|w| w.is_used = false).await;
+            t.fake.world.borrow_mut().counts = None;
+            opened(t.open(ANN, "boot-41-p1").await);
+            assert!(is_done(&t.eject(ANN, "boot-41").await), "{name}");
+            assert_eq!(t.file(ANN).ejected[0].after_sleep, None);
         });
     }
-    // Nobody was told of one more, and the eject comes on it.
-    trial(|| async {
-        let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
-        opened(t.open(ANN, "boot-41-p1").await);
-        for is_sleeping in [true, false] {
-            t.change(|w| w.people.is_sleeping = is_sleeping).await;
-        }
-        t.fake.world.borrow_mut().errors += 1;
-        assert!(matches!(t.eject(ANN, "boot-41").await, Reply::Ejected { .. }));
-    });
-    // Without a sleep, an error is an error.
-    trial(|| async {
-        let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
-        opened(t.open(ANN, "boot-41-p1").await);
-        t.change(|w| w.errors += 1).await;
-        assert!(matches!(t.eject(ANN, "boot-41").await, Reply::NotEjected { end: Ended::Failed, .. }));
-    });
-}
-
-/// The computer waits with a sleep until everything is written out, and only
-/// while there is something to be written.
-#[test]
-fn a_sleep_waits() {
-    trial(|| async {
-        let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
-        t.change(|_| {}).await;
-        assert!(!t.fake.is_held());
-        opened(t.open(ANN, "boot-41-p1").await);
-        t.change(|_| {}).await;
-        assert!(t.fake.is_held());
-        for is_sleeping in [true, false] {
-            // (That it was held at the flush, the flush looks at.)
-            t.change(|w| w.people.is_sleeping = is_sleeping).await;
-            assert_eq!(t.fake.is_held(), !is_sleeping);
-        }
-        assert!(matches!(t.eject(ANN, "boot-41").await, Reply::Ejected { .. }));
-        t.change(|_| {}).await;
-        assert!(!t.fake.is_held());
-    });
 }
 
 /// A drive counts what it is asked and does not know. Errors are looked at from
@@ -785,7 +1032,7 @@ fn where_nothing_can_be_written_nothing_is_lost() {
         // These count from the second one, which is for writing.
         t.change(|w| w.errors = 5).await;
         opened(t.open(ANN, "boot-43-p2").await);
-        assert_eq!(t.fake.world.borrow().kept_at_open.as_ref().unwrap()[&43], Errors::Counted(5));
+        assert_eq!(t.fake.world.borrow().kept.as_ref().unwrap().get(43), Some(Errors::Counted(5, 0)));
         // And here somebody made it one for writing.
         t.fake.volume("sdd1", |v| v.mount.as_mut().unwrap().is_read_only = false);
         t.change(|_| {}).await;
@@ -866,7 +1113,65 @@ fn an_opening_that_fails() {
         assert_eq!(t.done(), ["1001: Opening", "open sda1", "close sda1", "closed sda1", "1001: Failed"]);
         t.change(|w| w.old_folder = false).await;
         opened(t.open(BOB, "boot-41-p1").await);
+        t.eject(BOB, "boot-41").await;
+        // Whether a folder is a new one cannot be told.
+        t.change(|w| (w.disks, w.no_event) = (vec![stick(42, "sda", &["HOLIDAY"])], true)).await;
+        t.done();
+        assert_eq!(t.open(BOB, "boot-42-p1").await, Reply::NotOpened);
+        assert_eq!(t.done(), ["1001: Opening", "1001: Failed"]);
     });
+}
+
+/// Its folder is not given to anybody, also when it cannot be closed again.
+#[test]
+fn an_opening_that_fails_and_stays_open() {
+    type Step = fn(&mut World);
+    let cases: [(&str, Step, Step); 3] = [
+        ("not a new folder", |w| w.old_folder = true, |w| w.old_folder = false),
+        ("no answer", |w| w.loses_answer = true, |w| w.loses_answer = false),
+        ("nobody can say whether it is new", |w| w.old_folder = true, |_| {}),
+    ];
+    for (name, before, after) in cases {
+        for held in [700, 60_000] {
+            trial(|| async move {
+                let t = Trial::new(vec![base::Disk { switch: None, ..stick(41, "sda", &["HOLIDAY"]) }]);
+                t.change(before).await;
+                t.change(|w| w.held_until = BTreeMap::from([("sda1".into(), Instant::now() + Duration::from_millis(held))])).await;
+                assert_eq!(t.open(ANN, "boot-41-p1").await, Reply::NotOpened, "{name}");
+                let volume = t.file(ANN).disks[0].volumes.remove(0);
+                assert_eq!((volume.state, volume.folder, volume.opening), (VolumeState::Failed, None, None), "{name}");
+                assert_eq!(t.fake.world.borrow().disks[0].volumes[0].mount.is_some(), held > 1000, "{name}: tried for a second");
+                t.change(after).await;
+                if held > 1000 {
+                    assert_eq!(t.states(ANN), [VolumeState::Failed]);
+                    // An eject closes it, and nobody knows what was written to it.
+                    sleep(Duration::from_secs(60)).await;
+                    assert!(has_failed(&t.eject(ANN, "boot-41").await), "{name}");
+                    assert!(t.fake.world.borrow().disks[0].volumes[0].mount.is_none());
+                } else {
+                    assert!(is_done(&t.eject(ANN, "boot-41").await), "{name}");
+                }
+            });
+        }
+    }
+}
+
+/// How things are cannot be read any more in the middle of an opening.
+#[test]
+fn an_opening_whose_end_is_not_known() {
+    for (is_opened, state) in [(true, VolumeState::Open), (false, VolumeState::Failed)] {
+        trial(|| async move {
+            let t = Trial::new(vec![base::Disk { switch: None, ..stick(41, "sda", &["HOLIDAY"]) }]);
+            t.change(|w| w.refuses = !is_opened).await;
+            let open = t.open_later(ANN, "boot-41-p1").await;
+            t.change(|w| w.is_lost = true).await;
+            assert_eq!(open.await.unwrap(), Reply::NotKnown);
+            t.fake.world.borrow_mut().is_lost = false;
+            sleep(READ_AGAIN * 2).await;
+            assert_eq!(t.states(ANN), [state]);
+            assert!(has_failed(&t.eject(ANN, "boot-41").await));
+        });
+    }
 }
 
 #[test]
@@ -890,6 +1195,17 @@ fn why_a_volume_is_only_for_reading() {
         sleep(FAULTS + Duration::from_secs(1)).await;
         let volumes = &t.file(ANN).disks[0].volumes;
         assert_eq!((volumes[1].read_only, volumes[2].read_only, volumes[2].opening), (Some(ReadOnly::FileSystem), Some(ReadOnly::Fault), Some(number)));
+        // What was seen goes before what its kind says.
+        for (seq, kind) in [(42, "ntfs"), (43, "udf")] {
+            let mut disk = stick(seq, "sdb", &["MORE"]);
+            disk.volumes[0].file_system = Some(kind.into());
+            t.change(|w| w.disks = vec![disk]).await;
+            let volume = format!("boot-{seq}-p1");
+            assert_eq!(why(t.open(ANN, &volume).await), None);
+            t.fake.volume("sdb1", |v| v.mount.as_mut().unwrap().is_read_only = true);
+            t.change(|_| {}).await;
+            assert_eq!(why(t.open(ANN, &volume).await), Some(ReadOnly::Fault), "{kind}");
+        }
     });
 }
 
@@ -909,6 +1225,9 @@ fn while_the_computer_is_switched_off() {
         let disks = t.file(ANN).disks;
         assert_eq!((disks[0].closing.as_ref().map(|c| c.asked_by), disks[0].volumes[0].state, &disks[1].closing), (Some(AskedBy::Shutdown), VolumeState::Closing, &None));
         assert_eq!(t.open(ANN, "boot-42-p1").await, refused(Refused::Closing));
+        for disk in ["boot-41", "boot-42"] {
+            assert_eq!(t.eject(ANN, disk).await, refused(Refused::Closing));
+        }
         sleep(Duration::from_secs(5)).await;
         assert!(t.file(ANN).disks[0].closing.as_ref().is_some_and(|c| c.written >= 40), "it says that it moves");
         // It was called off.

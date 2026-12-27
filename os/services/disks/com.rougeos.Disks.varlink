@@ -15,7 +15,8 @@
 # what the call did, or something newer. So show what the file says, never what
 # a reply said. After a reply that was lost, read the file:
 #   Open: the volume is `open`, or it is not
-#   Eject: the disk has `closing`, or `ejected` has its end
+#   Eject: the disk has `closing`, or `ejected` has its end. Neither: the
+#     service has started again since, and it is not known how it ended
 # Both calls may be sent again: see there.
 #
 # Who may call: a person's programs outside a sandbox. The kernel says who
@@ -68,7 +69,8 @@ type State (
   disks: []Disk,
 
   # The last eject of each disk that was one. Both lists keep their entries
-  # until the person signs out, 20 at the most: then the oldest goes.
+  # until the person signs out, 20 at the most: then the oldest goes. When the
+  # service starts again, both begin empty.
   ejected: []Ejected,
 
   # Those that were taken out without an eject.
@@ -185,6 +187,11 @@ type Ejected (
   end: Ended,
   # Only with `busy`: those that are still held.
   busy: ?[]string,
+  # Only with `failed`, and then true or absent. It is not known whether
+  # everything was written, because the computer slept while the disk was open:
+  # a good disk can count an error for that, and nothing else speaks against it.
+  # Open it and eject it again.
+  after_sleep: ?bool,
   # Only with `done`.
   power: ?Power
 )
@@ -230,7 +237,8 @@ type Writing (no, yes, not_known)
 # same answer as the first time, and nothing changes.
 #
 # It ends within 30 seconds; wait 40. When it has not ended by then, the end is
-# NotKnown and the opening goes on: the file tells.
+# NotKnown, and an opening that has begun goes on: the file tells. One that still
+# waits for its turn then, or when its caller leaves, is not begun any more.
 method Open(volume: string) -> (opening: int, folder: string, read_only: ?ReadOnly)
 
 # Closes every volume of a disk, writes out what is left and switches the disk
@@ -240,8 +248,9 @@ method Open(volume: string) -> (opening: int, folder: string, read_only: ?ReadOn
 # under way is never cut off: the end is `busy`.
 #
 # It has no limit in time: what is left is written first, which can take
-# minutes. A connection that closes does not end it. A second call while one is
-# under way waits for that one's end, with its number.
+# minutes. Once `closing` is in the file, a connection that closes does not end
+# it. A second call while one is under way waits for that one's end, with its
+# number.
 #
 # When the caller signs out meanwhile, it goes on with the same number, still
 # `asked_by` person. Whoever is at the screen then finds the disk with
@@ -267,13 +276,14 @@ error NotOpened ()
 #   locked: the screen is locked. Only of Open.
 #   in_use: somebody else has this disk open
 #   encrypted, not_readable: see VolumeState. Only of Open.
-#   closing: the disk is being ejected. Only of Open.
+#   closing: of Open, the disk is being ejected; of both, the computer is being
+#     switched off or started again
 #   not_allowed: a sandboxed app, or not a person
 error Refused (reason: string)
 
 # It cannot be done now, and nothing was done. It can be asked again later.
 #   not_running: the part of the system that opens disks is not there
-#   busy: too many calls at once
+#   busy: eight calls of this person are under way already
 error Unavailable (reason: string)
 
 # It is not known how it ended. The same holds for a connection that closes

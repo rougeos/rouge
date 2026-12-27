@@ -8,7 +8,7 @@ use std::os::fd::AsRawFd;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
 
-use crate::base::{Count, Flushed};
+use crate::base::{Errors, NotOut};
 
 /// `BLKGETDISKSEQ` of linux/fs.h.
 const GET_SEQ: u32 = 0x8008_1280;
@@ -111,12 +111,13 @@ pub fn is_still(held: &File, wanted: u64) -> bool {
 }
 
 /// The disk writes out what it holds. That is allowed to whoever may read it.
-/// `is_alone`: the kernel refuses it while anything uses the disk.
-pub fn flush(device: &str, wanted: u64, is_alone: bool) -> Flushed {
-    match open(device, if is_alone { libc::O_EXCL } else { 0 }) {
-        Ok(file) if is_still(&file, wanted) && file.sync_all().is_ok() => Flushed::Done,
-        Err(e) if e.raw_os_error() == Some(libc::EBUSY) => Flushed::Used,
-        _ => Flushed::Failed,
+/// The kernel refuses it while anything uses the disk, and lets nothing use it
+/// while the file is open.
+pub fn flush(device: &str, wanted: u64) -> Result<File, NotOut> {
+    match open(device, libc::O_EXCL) {
+        Ok(file) if is_still(&file, wanted) && file.sync_all().is_ok() => Ok(file),
+        Err(e) if e.raw_os_error() == Some(libc::EBUSY) => Err(NotOut::Used),
+        _ => Err(NotOut::Failed),
     }
 }
 
@@ -146,22 +147,17 @@ impl Device {
         is_name(device) && fs::read_dir(self.sys.join("class/block").join(device).join("holders")).is_ok_and(|mut all| all.next().is_some())
     }
 
-    /// What it answered with an error, and what it did not answer in time: a
-    /// write that ends so is in the second number alone.
-    fn errors(&self, device: &str) -> Option<u64> {
+    /// A write that is not answered in time is in the second number alone.
+    pub fn errors(&self, device: &str) -> Errors {
+        // The only kind that has no such files.
+        if device.starts_with("mmcblk") {
+            return Errors::NotCounted;
+        }
         let number = |file| u64::from_str_radix(self.read(device, file)?.strip_prefix("0x")?, 16).ok();
-        Some(number("device/ioerr_cnt")? + number("device/iotmo_cnt").unwrap_or(0))
-    }
-
-    /// None: this kind of disk does not count its errors.
-    pub fn count(&self, device: &str) -> Option<Count> {
-        let errors = self.errors(device)?;
-        // The seventh and the ninth. The kernel reads them the other way round,
-        // so no write that ends meanwhile is in neither.
-        let stat = self.read(device, "stat")?;
-        let mut stat = stat.split_ascii_whitespace().map(|n| n.parse::<u64>().ok());
-        let (sectors, asked) = (stat.nth(6)??, stat.nth(1)??);
-        Some(Count { errors, written: sectors * 512, is_asked: asked > 0, errors_after: self.errors(device)? })
+        match (number("device/ioerr_cnt"), number("device/iotmo_cnt")) {
+            (Some(refused), Some(late)) => Errors::Counted(refused, late),
+            _ => Errors::NotKnown,
+        }
     }
 
     pub fn written(&self, device: &str) -> u64 {
@@ -176,8 +172,8 @@ impl Device {
         inflight.split_ascii_whitespace().nth(1).is_some_and(|n| n != "0")
     }
 
-    pub fn last_event(&self) -> u64 {
-        fs::read_to_string(self.sys.join("kernel/uevent_seqnum")).ok().and_then(|n| n.trim_ascii().parse().ok()).unwrap_or(0)
+    pub fn last_event(&self) -> Option<u64> {
+        fs::read_to_string(self.sys.join("kernel/uevent_seqnum")).ok()?.trim_ascii().parse().ok()
     }
 
     /// What udev keeps of a device under one of our names.
@@ -234,14 +230,22 @@ mod tests {
         fs::write(root.join("kernel/uevent_seqnum"), "4163\n").unwrap();
         fs::write(root.join("b8:16"), "S:disk/by-id/x\nE:ROUGE_LABELS=no\nE:ROUGE_LABEL=MY\\x20DISK\nE:ROUGE_EXTERNAL=1\n").unwrap();
         let device = Device { sys: root.clone(), udev: root.clone(), mounts: root.join("none") };
-        assert_eq!((device.seq("sdb"), device.written("sdb"), device.last_event()), (Some(41), 160 * 512, 4163));
-        assert_eq!(device.count("sdb"), Some(Count { errors: 33, written: 160 * 512, is_asked: false, errors_after: 33 }));
-        // A flush under way, and ended.
-        for (stat, is_asked) in [("  10 0 80 5   20 0 160 9 1 5 5 0 0 0 0 1 0\n", true), ("  10 0 80 5   21 0 160 9 0 5 5 0 0 0 0 2 0\n", false)] {
-            fs::write(sdb.join("stat"), stat).unwrap();
-            assert_eq!(device.count("sdb"), Some(Count { errors: 33, written: 160 * 512, is_asked, errors_after: 33 }));
+        assert_eq!((device.seq("sdb"), device.written("sdb"), device.last_event()), (Some(41), 160 * 512, Some(4163)));
+        assert_eq!(device.errors("sdb"), Errors::Counted(31, 2));
+        // One that cannot be read is not one that is not counted.
+        for file in ["device/ioerr_cnt", "device/iotmo_cnt"] {
+            for text in [Some("31\n"), Some(""), None] {
+                match text {
+                    Some(text) => fs::write(sdb.join(file), text).unwrap(),
+                    None => fs::remove_file(sdb.join(file)).unwrap(),
+                }
+                assert_eq!(device.errors("sdb"), Errors::NotKnown, "{file}: {text:?}");
+            }
+            fs::write(sdb.join(file), "0x0\n").unwrap();
         }
-        assert_eq!((device.seq("sdc"), device.count("sdc"), device.seq("../block/sdb")), (None, None, None));
+        assert_eq!((device.errors("sdb"), device.errors("mmcblk0")), (Errors::Counted(0, 0), Errors::NotCounted));
+        fs::remove_file(root.join("kernel/uevent_seqnum")).unwrap();
+        assert_eq!((device.seq("sdc"), device.seq("../block/sdb"), device.last_event()), (None, None, None));
         assert!(!device.is_held("sdb") && !device.is_removable("sdb"));
         fs::write(sdb.join("holders/dm-0"), "").unwrap();
         assert!(device.is_held("sdb"));

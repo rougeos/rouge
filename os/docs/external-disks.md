@@ -61,18 +61,19 @@ One file goes through the document portal, as from anywhere else. An app gets no
 - **A write is never cut off.** An eject during a copy ends `busy`. Volumes that nobody held are closed then. The others stay open, with the same `opening` and folder as before.
 - **`done` with `power: on`** is just as good: the reader or drive stays on, and the card or disk can be taken out.
 - **`failed` stays.** When the disk could not write something, each further eject of it ends `failed` too, until a volume of it is opened again. It ends so too when the service cannot know whether everything was written. The disk stays on. Say that not everything may be on it; the person can still take it out.
+- **`failed` with `after_sleep`** is the milder one: the computer slept while the disk was open, and the disk has counted an error since. A good disk can do that for a sleep alone, with nothing lost, but the two cannot be told apart. Say that it is not known whether everything was written, and offer to open the disk and eject it again. If nothing else is wrong, that ends `done`.
 - **A copy is finished** when its data has been written out (`fsync`), not when the last piece was handed over.
 - **A disk belongs to whoever opened one of its volumes first,** with all of them, until they are closed. Others see that it is in use, and by whom.
 - **After a sign-out** the volumes are closed by the service. The sign-out does not wait for that, so the next person may find the disk `closing`.
 - **After a sleep** it depends on the port. Where it kept its power, the disk is the same one and stays open. Where it lost it, an open disk is gone and comes back as a new attachment, and `vanished` says `during_sleep`. Seen so far: the first on one real computer, with a virtual USB drive (`s2idle`); the second in a virtual machine. Not tried: a laptop, or a real stick on a port that loses its power.
-- **A sleep can wait up to five seconds** while a volume is open for writing. The service has everything written out first, and lets the computer sleep as soon as that is done. With no such volume open, a sleep does not wait for it.
+- **When the service starts again,** `ejected` and `vanished` begin empty, and an open volume gets another `opening`. A disk that is there with neither `closing` nor an entry in `ejected` after a lost reply: say that it is not known how its eject ended.
 
 ## What is not there
 
 - No formatting, no unlocking of an encrypted disk, no repair.
 - No program can be started from an external disk (`noexec`).
 - A disk in a Thunderbolt or USB4 case is not listed: the disk service under ours counts it as inside the computer. One line in the udev rule would change that. It is left out until there is such a device to try it on.
-- An SD card in the computer's own reader has no count of errors in the kernel. `done` rests on the flush alone there.
+- An SD card in the computer's own reader has no count of errors in the kernel. `done` rests on the flush alone there. When a flush fails, the kernel says it once: the card counts as "not known" from then on, and its ejects end `failed` until a volume is opened anew.
 - A card in some USB readers looks like a stick. An eject then switches its reader off, and the reader has to be plugged in again.
 - Not tried with real devices yet: card readers, optical drives, a stick on a port that loses its power in sleep. Not tried at all: NTFS, ext4, XFS and Btrfs.
 
@@ -88,3 +89,5 @@ Only root and `rouge-disks` may speak to udisks, the disk service under ours. Ea
 | `75-rouge-disks.rules` (udev) | the service cannot read a disk, a folder's name comes back, and after a sleep the kernel can take another disk for the same one |
 
 The service checks who calls: a person's own program outside a sandbox, and for most calls the person at the screen. It asks udisks for nothing but opening, closing and switching off, and does not take its word for the last two: before `done`, it opens the disk for itself alone, has it written out, and compares the disk's own count of errors.
+
+A volume is opened by the kernel alone. The image is not built with a program that would do it in the kernel's place, such as ntfs-3g (`os/elements/rouge/disks-rights.bst`): it could still write after the volume is closed.

@@ -659,7 +659,8 @@ def ended(x):
     if x is None:
         return "no entry"
     busy = "".join(f" {v.rsplit('-', 1)[1]}" for v in x.get("busy", []))
-    return f"{x['end']}{busy}, asked by {x['asked_by']}, power {x.get('power', '-')}"
+    slept = ", after a sleep" if x.get("after_sleep") else ""
+    return f"{x['end']}{busy}{slept}, asked by {x['asked_by']}, power {x.get('power', '-')}"
 
 
 def vanished(x):
@@ -1033,40 +1034,79 @@ def sleep_open(case):
 
 
 def error(case):
-    """An error that a good disk counts while nothing is written, as some do for
-    a sleep. After the login service's word of one it is no lost writing. The
-    sleep is a stand-in: over a real one, this machine loses the disk."""
-    held = lambda: sh("systemd-inhibit --list --no-pager --no-legend | grep -c rouge-disks")[1]
+    """An error that a disk counts while nothing is written, as some good ones do
+    for a sleep: it cannot be told from a lost write, so it is no `done`. After a
+    sleep the file says that this may be why. The sleep is a stand-in, of which
+    the login service gives its word: over a real one, this machine loses the
+    disk."""
     d, a = plugged("AAA01")
-    before = held()
     p = open_it(f"{case}-open", ANN, a)
-    opened = held()
     person(ANN, "big", f"{p}/word.bin", 5)
+    person(ANN, "sh", f"sync -f {p}")
     if case == "word":
         drop, mark = "/run/systemd/system/systemd-suspend.service.d", f"{RUN}/slept"
         os.makedirs(drop, exist_ok=True)
         with open(f"{drop}/90-g29.conf", "w") as f:
-            f.write("[Service]\nExecStart=\nExecStart=/bin/sh -c 'systemd-inhibit --list --no-pager --no-legend | "
-                    f"grep -c rouge-disks >{mark}.new; mv {mark}.new {mark}'\n")
-        sh("systemctl daemon-reload")
-        t = time.monotonic()
-        sh("systemctl suspend -i")
-        wait(lambda: os.path.exists(mark), 20)
-        took = time.monotonic() - t
-        # Held once more: the service has heard of the wake.
-        again = wait(lambda: held() == "1", 20)
-        say("word-slept", "the sleep, and who has it wait still", f"after {took:.1f} s, {read(mark, 'none').strip()}")
-        say("word-held", "who has a sleep wait: before the opening, after it, after the sleep", f"{before} {opened} {'0' if again is None else '1'}")
+            f.write(f"[Service]\nExecStart=\nExecStart=/usr/bin/touch {mark}\n")
+        sh("systemctl daemon-reload; systemctl suspend -i")
+        awake = lambda: "false" in sh("busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager PreparingForSleep")[1]
+        end = wait(lambda: os.path.exists(mark) and awake(), 20)
+        say("word-slept", "the sleep", "none" if end is None else "over")
         os.remove(f"{drop}/90-g29.conf")
         sh("systemctl daemon-reload")
-    else:
-        person(ANN, "sh", f"sync -f {p}")
     n = errors(d)
     refused_question(d)
     say(f"{case}-errors", "errors that the question added", errors(d) - n)
     eject(f"{case}-eject", ANN, d, a)
-    wait(lambda: held() == "0", 5)
-    say(f"{case}-let-go", "who has a sleep wait after the eject", held())
+    open_it(f"{case}-again", ANN, a)
+    eject(f"{case}-again-eject", ANN, d, a)
+
+
+def reader(on):
+    """The computer's own card reader, with a card in it: its driver takes it up,
+    as if the card were put in, or lets go of it."""
+    place = next(os.path.basename(os.path.dirname(p)) for p in glob.glob("/sys/bus/pci/devices/*/class") if read(p).startswith("0x0805"))
+    with open(f"/sys/bus/pci/drivers/sdhci-pci/{'bind' if on else 'unbind'}", "w") as f:
+        f.write(place)
+    cards = lambda: [os.path.basename(p) for p in glob.glob("/sys/block/mmcblk*") if re.fullmatch(r"mmcblk\d+", os.path.basename(p))]
+    wait(lambda: bool(cards()) == on, 20)
+    return (cards() or ["none"])[0]
+
+
+def card_away():
+    """Something to read on the card, and then the reader is empty."""
+    wait(lambda: glob.glob("/dev/mmcblk0p1"), 20)
+    rc, o = sh(f"mkfs.vfat -n EOS /dev/mmcblk0p1 && mkdir -p {RUN}/m && mount /dev/mmcblk0p1 {RUN}/m && echo EOS01-1 > {RUN}/m/who.txt && umount {RUN}/m")
+    say("card-made", "a card in the computer's own reader", f"{rc} {o[-200:] if rc else ''}".strip())
+    reader(False)
+
+
+def card():
+    """A card put in after the service has started, without its driver loaded at
+    that start and with it: a reader that is empty loads none."""
+    def starts(mask):
+        sh(f"systemctl {'mask' if mask else 'unmask'} --runtime modprobe@mmc_block.service; systemctl stop rouge-disks.service; modprobe -r mmc_block")
+        loaded = lambda: "loaded" if re.search(r"\d+ mmc$", read("/proc/devices"), re.M) else "not loaded"
+        before = loaded()
+        sh("systemctl start rouge-disks.service")
+        after = loaded()
+        d = reader(True)
+        a = f"{boot()}-{seq(d)}"
+        wait(lambda: of(ANN, "disks", a), 15)
+        return f"{before}, {after}", d, a
+
+    driver, d, a = starts(True)
+    say("card-without-driver", "the driver, before the service's start and after it", driver)
+    open_it("card-without", ANN, a)
+    reader(False)
+    driver, d, a = starts(False)
+    say("card-with-driver", "the same", driver)
+    say("card-file", "ann's file", shown(of(ANN, "disks", a)))
+    p = open_it("card-open", ANN, a)
+    say("card-reads", "ann: reads and writes there", person(ANN, "sh", f"cat {p}/who.txt && echo x > {p}/new.txt && echo wrote")[1])
+    eject("card-eject", ANN, d, a)
+    reader(False)
+    wait(lambda: of(ANN, "disks", a) is None, 10)
 
 
 def slept(case):
@@ -1088,7 +1128,7 @@ def after_all():
     say("end-unit", "the service", f"{show('ActiveState')}, started again {show('NRestarts')} times")
     say("end-memory", "its memory now, and the most it had, in MB", " ".join(str(int(show(x)) >> 20) for x in ("MemoryCurrent", "MemoryPeak")))
     log = sh("journalctl -b -o cat --no-pager -u rouge-disks.service")[1]
-    say("end-names", "labels, folders and serial numbers in its journal", len(re.findall(r"DATA|MORE|SAME|FILM|/run/media|(?:TWO|AAA|BBB|ODD|BAD|PLN|ROA|DSC)01", log)))
+    say("end-names", "labels, folders and serial numbers in its journal", len(re.findall(r"DATA|MORE|SAME|FILM|EOS|/run/media|(?:TWO|AAA|BBB|ODD|BAD|PLN|ROA|DSC)01", log)))
     say("end-journal", "its journal", " / ".join(x for x in log.splitlines() if x.startswith("rouge-disks:"))[-580:])
 
 

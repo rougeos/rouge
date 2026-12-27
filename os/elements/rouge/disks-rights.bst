@@ -37,6 +37,10 @@ config:
 # The bus file that comes with udisks is left out: ours stands alone for that
 # name, and the image is not made with another file that speaks of it. Done
 # when the image is composed, as it is another element's file.
+#
+# Nor is it made with a program that opens one of these file systems in the
+# kernel's place (such as ntfs-3g): it can still write after the volume is
+# closed, and what rouge-disks looks at before it says `done` is the kernel's.
 public:
   bst:
     integration-commands:
@@ -45,3 +49,9 @@ public:
       rm org.freedesktop.UDisks2.conf
       others="$(grep -rlF '"org.freedesktop.UDisks2"' . %{sysconfdir}/dbus-1 | grep -vx './rouge-disks.conf' || true)"
       if [ -n "${others}" ]; then echo "another bus file for the disks: ${others}" >&2; exit 1; fi
+    - |
+      for kind in vfat msdos exfat ntfs lowntfs ext2 ext3 ext4 xfs btrfs f2fs hfs iso9660 udf; do
+        for helper in %{bindir}/mount.${kind}* %{sbindir}/mount.${kind}* %{bindir}/${kind}-3g*; do
+          if [ -e "${helper}" ]; then echo "a disk would be opened by ${helper}, and not by the kernel" >&2; exit 1; fi
+        done
+      done
