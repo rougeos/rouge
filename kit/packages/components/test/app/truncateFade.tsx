@@ -258,6 +258,8 @@ const App: FC = () => {
         <Pane>
           <Rows ground="glass" />
         </Pane>
+      </Glass>
+      <Glass>
         <Pane>
           <Library ground="glass" />
         </Pane>
