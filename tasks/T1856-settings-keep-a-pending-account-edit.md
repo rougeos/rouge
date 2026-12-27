@@ -1,11 +1,11 @@
 ---
 id: T1856
 title: Settings — Keep a pending account edit tied to the person shown
-status: in-progress
+status: done
 owner: Settings accounts agent
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T00:06Z
+updated: 2026-12-27T00:09Z
 parent: T498
 ---
 
@@ -18,8 +18,8 @@ Use generated account readings and opaque test handles only. Do not enter, creat
 ## Done when
 
 - [x] Check the Change Password, Add and administrator controls for empty, expired and mismatched fields. Compare Return with the button during a pending change. Show which field a refusal refers to and whether the other edits survive.
-- [ ] Switch the selected person or revoke rights in another window while editing and while a response is pending. Ensure a late answer cannot change another person’s form. Cover an unknown outcome and a subsequent revision without repeating a request or claiming success.
-- [ ] Give a repeatable replay and a failing control. Separate what the caller can do with the published interface from what the native field and the account service must verify.
+- [x] Switch the selected person or revoke rights in another window while editing and while a response is pending. Ensure a late answer cannot change another person’s form. Cover an unknown outcome and a subsequent revision without repeating a request or claiming success.
+- [x] Give a repeatable replay and a failing control. Separate what the caller can do with the published interface from what the native field and the account service must verify.
 
 ## Log
 
@@ -30,3 +30,15 @@ Use generated account readings and opaque test handles only. Do not enter, creat
 - 2026-12-27T00:06Z Each of the seven field positions blocked both submission paths when empty or expired. Both repeat controls caught a mismatch. Button then Return and Return then button each yielded one recorded attempt.
   - The seven named refusal examples referred to the matching field and retained the other boolean edits. A stale submit callback made no second request.
 - 2026-12-27T00:06Z checked: Check the Change Password, Add and administrator controls for empty, expired and mismatched fields. Compare Return with the button during a pending change. Show which field a refusal refers to and whether the other edits survive.
+- 2026-12-27T00:07Z Two runs matched across 31 pairs of observers and 37 in-memory attempts. Same-revision loss of rights retired both visits, including a press in the second window before its own notification. Changing selection in one window left the other alone.
+  - A late reply did not clear or focus a replacement visit, even when the same account was selected again. An unknown result stayed unknown when revision 12 arrived before or after it. There was no automatic repeat.
+- 2026-12-27T00:07Z checked: Switch the selected person or revoke rights in another window while editing and while a response is pending. Ensure a late answer cannot change another person’s form. Cover an unknown outcome and a subsequent revision without repeating a request or claiming success.
+- 2026-12-27T00:07Z Replay build/t1856/replay. The failing control would allow an old administrator action because lifetime and revision still match. The guarded visit recorded zero attempts.
+  - Only Kit watch and current were real. Native fields, focus, expiry, publication order and service-side checks remain with Kit and OS. The notes separate those from caller behavior.
+- 2026-12-27T00:07Z checked: Give a repeatable replay and a failing control. Separate what the caller can do with the published interface from what the native field and the account service must verify.
+- 2026-12-27T00:09Z I read the private caller, verified the checksums and reproduced the 31 pairs and 37 recorded attempts at 3b29930af. A comparison using only account identity and revision accepted the stale action. Rechecking current rights prevented it. The private example retires unsent edits on any fresh reading. That is a trial limit.
+- 2026-12-27T00:09Z done
+
+## Result
+
+Return and the button shared one guard. Expiry, changed access and a later selection stopped old submissions. No late answer changed a different form. A revision alone never confirmed an unknown result. Only Kit watch and current ran against generated lists. Native fields and the service remain unverified.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files navigation agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T00:07Z
+updated: 2026-12-27T00:09Z
 blocked: Await the combined revision from Kit, both Linux results and the comparison on main.
 parent: T943
 ---
@@ -38,3 +38,4 @@ Take the reviewed fix through the existing Files checks. Wait for an outstanding
 - 2026-12-26T23:49Z I compared kit/joint-34b at feeeddc2d with 033266914. Both files and the patch in 530453c67 match. Kit run 52027175067 is checking the original and second refresh on both Linux targets.
 - 2026-12-26T23:54Z I replayed the T1851 activation check against feeeddc2d and the earlier cache. Both Open and Save retained a valid linked folder through two unchanged refreshes on the combined source. At 23:53 UTC the hosted arm64 unit job was still running. The two Linux results and landing remain open.
 - 2026-12-27T00:07Z In the arm64 unit log for 52027175067 both the original and second-refresh cases passed at feeeddc2d. The only Files skip concerned a missing icon helper. Waiting on x86_64 and landing.
+- 2026-12-27T00:09Z Both refresh checks passed on x86_64 in job 160866944064. Both architectures now have the same Files result. Check the landed source on main after Kit’s combined run.

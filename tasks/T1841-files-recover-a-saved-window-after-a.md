@@ -5,7 +5,7 @@ status: in-progress
 owner: Files launch agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T00:07Z
+updated: 2026-12-27T00:09Z
 blocked: Waiting for the joint Kit run on arm64 and x86_64 and the comparison on main. Track the separate Mac navigation timeout independently.
 parent: T1709
 ---
@@ -39,3 +39,4 @@ Keep at most one matching offer while the explicit Open is unresolved. The reque
 - 2026-12-26T23:33Z I checked Kit’s T1839 draft against 5e39f6fec. Kit clarified that a restore can come later if the desktop does not know the windows yet, that all queued Opens must have failed, and that closing a temporary window keeps the saved visit. Closing a restored browser still retires its row.
 - 2026-12-26T23:49Z I compared kit/joint-34b at feeeddc2d with 5e39f6fec. The patch in 0725ad99e and both launcher and test files match. Kit run 52027175067 is checking this source on both Linux targets.
 - 2026-12-27T00:07Z I read the arm64 unit log for 52027175067. All six late restore cases passed at feeeddc2d, including missing Open, retirement and provisional Close. Files passed 714 with one unrelated skip for the absence of an icon helper. Waiting on x86_64 and landing.
+- 2026-12-27T00:09Z All six late restore checks passed in x86_64 job 160866944064. Both architectures passed 714 Files tests and skipped the same unrelated no-helper case. Verify against main after Kit lands the combined change.
