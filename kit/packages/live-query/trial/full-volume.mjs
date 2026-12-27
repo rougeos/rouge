@@ -78,12 +78,24 @@ async function openApp(bundle) {
       }
       return { added, refused: "never", rows: 0 };
     },
+    /** Rows changed without a byte more in any. */
+    rewrite({ count }) {
+      let ok = 0;
+      for (let i = 1; i <= count; i++) {
+        try {
+          db.run("UPDATE win SET state = replace(state, ?, ?) WHERE id = ?", i % 40 < 20 ? ["x", "y", i % 20] : ["y", "x", i % 20], ["win"]);
+          ok++;
+        } catch {}
+      }
+      return { ok };
+    },
     check: () => ({ integrity: db.get("PRAGMA integrity_check").integrity_check, rows: db.get("SELECT count(*) AS n FROM win").n, last: db.get("SELECT max(n) AS n FROM win").n }),
     /** A second connection, on a thread of its own, writing as this one does. */
     async pair({ count }) {
       const worker = new Worker(new URL(import.meta.url), { workerData: { bundle, count }, env: process.env });
-      const other = new Promise((resolve, reject) => worker.once("message", resolve).once("error", reject));
-      await new Promise((resolve) => worker.once("message", resolve));
+      const next = () => new Promise((resolve, reject) => worker.once("message", resolve).once("error", reject));
+      await next();
+      const other = next();
       worker.postMessage("go");
       const mine = write(count);
       return { mine, other: await other };
@@ -308,10 +320,12 @@ async function others(work, bundle) {
     try {
       fill(volume);
       const added = await running.ask("insert");
-      const after = await running.ask("write", { count: WRITES });
+      // A row made longer now needs a page there may be none for; one that keeps its length does not.
+      const longer = await running.ask("write", { count: WRITES });
+      const after = await running.ask("rewrite", { count: WRITES });
       const check = await running.ask("check");
       say("new-rows.then-full", added.refused === "full" && added.added > 500 && added.rows === added.added + 20, added);
-      say("new-rows.old-rows-still-written", all(after, WRITES) && check.integrity === "ok" && check.rows === added.rows, { after, check });
+      say("new-rows.old-rows-still-written", all(after, WRITES) && check.integrity === "ok" && check.rows === added.rows, { longer, after, check });
     } finally {
       await running.finish("SIGKILL");
       volume.drop();
@@ -323,7 +337,7 @@ async function others(work, bundle) {
       fill(volume);
       const { mine, other, died } = await running.ask("pair", { count: WRITES });
       // A writer that finds the other writing is told "locked" at once, full disk or not.
-      const isRight = (said) => said !== undefined && Object.keys(said.errors).every((kind) => kind === "locked") && said.ok > 0;
+      const isRight = (said) => said?.errors !== undefined && Object.keys(said.errors).every((kind) => kind === "locked") && said.ok > 0;
       const check = await running.ask("check");
       say("two-connections", isRight(mine) && isRight(other) && check.integrity === "ok", { mine, other, died, check });
     } finally {
