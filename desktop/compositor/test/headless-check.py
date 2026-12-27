@@ -31750,6 +31750,19 @@ def row_moves(renderer, target, work):
             moving = k.do("desktops")["moving"]
             say(moving == [], f"and so does a scroll: {moving}")
 
+            # The lock, on the way.
+            k.go(one)
+            k.motion(W - 1, H - 1)
+            k.key(k.RIGHT)
+            k.do("lock")
+            moving = k.do("desktops")["moving"]
+            stage_is(k.ctl, "locked", 5)
+            k.do("unlock")
+            stage_is(k.ctl, "open")
+            # (The lock's own way out goes on for a while.)
+            as_at_rest = bool(wait_for(lambda: k.picture() == pictures[others[0]], 4))
+            say(moving == [] and (sight(), k.keyboard()) == (others[0], "b") and as_at_rest, f"a lock on the way puts it at rest, on the desktop that was chosen: {moving}, {sight()}, {k.keyboard()}")
+
             # Gone on the way: the window, and the desktop it was alone on.
             k.go(one)
             k.key(k.RIGHT)
