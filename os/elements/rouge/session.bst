@@ -2,8 +2,10 @@
 # T1980, T1994): rouge-session@.service opens the user's logind session through
 # our PAM service (rouge-signin, from rouge/accounts.bst) and runs the
 # compositor in it, locked but for the sign-in's permission; rouge-screen keeps
-# a screen in front while nobody's session is. In no product image yet, with the
-# compositor (os/files/product-absent); what only a test has is test/session.bst.
+# a screen in front while nobody's session is. The image's stack names the
+# compositor beside it (the build for people, or test/compositor-hooks.bst). In no
+# product image yet (os/files/product-absent); what only a test has is
+# test/session.bst.
 # License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
@@ -21,7 +23,6 @@ depends:
 - freedesktop-sdk.bst:components/systemd.bst
 - freedesktop-sdk.bst:components/util-linux-full.bst
 - freedesktop-sdk.bst:components/python3.bst
-- rouge/compositor.bst
 
 variables:
   strip-binaries: ''

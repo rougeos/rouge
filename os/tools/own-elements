@@ -74,13 +74,18 @@ license_texts() (
   cd "$1"
   bad=0
   say() { echo "own-elements: license texts: $*" >&2; bad=1; }
-  code() { grep -v '^[[:space:]]*#' "$1" || true; }
+  included() { sed -n '/^(@):/,/^$/s/^- \(include\/[^ ]*\)$/\1/p' "$1"; }
+  code() { # an element's own lines and those of the files it includes
+    local inc
+    grep -v '^[[:space:]]*#' "$1" || true
+    for inc in $(included "$1"); do grep -v '^[[:space:]]*#' "../${inc}" || true; done
+  }
   kind_of() { sed -n 's/^kind: *\([A-Za-z_-]*\).*/\1/p' "$1" | head -1; }
   brings() { code "$1" | grep -E '%\{install-licenses\}|%\{(project_)?licensedir\}|(install |cp ).*/licenses/' >/dev/null; }
   cargo() { # its own sources, or those of a file it includes
     local inc
     ! grep -E '^- kind: cargo' "$1" >/dev/null || return 0
-    for inc in $(sed -n '/^(@):/,/^$/s/^- \(include\/[^ ]*\)$/\1/p' "$1"); do
+    for inc in $(included "$1"); do
       ! grep -E '^- kind: cargo' "../${inc}" >/dev/null || return 0
     done
     return 1
@@ -141,6 +146,7 @@ self_test() {
   fresh; el a.bst 'kind: manual' "  licensedir: '%{datadir}/licenses/x'"; expect "a.bst installs no license text" "a variable nothing uses"
   fresh; el a.bst 'kind: manual' '    %{install-licenses}'; expect ok "install-licenses"
   fresh; el a.bst '# License texts: none. Only our files.' 'kind: manual'; expect ok "a word why"
+  fresh; printf '%s\n' "${install}" > "${t}/include/i.yml"; el a.bst 'kind: manual' '(@):' '- include/i.yml'; expect ok "texts an included file installs"
   fresh; el a.bst '# License texts: none.' 'kind: manual'; expect "a.bst installs no license text" "none without a word"
   fresh; el a.bst '# License texts: none. Ours.' 'kind: manual' "${install}"; expect "says it brings none" "both"
   fresh; el a.bst 'kind: manual'; el b.bst '# License texts for: a.bst' 'kind: manual' "${install}"; expect ok "another brings them"
@@ -248,7 +254,7 @@ cache_elements() {
   # The TEST/dev image's signature policy and keys (task T1546).
   echo rouge/image-policy.bst
   # Our own compositor (task T240), TEST/dev image only for now.
-  echo rouge/compositor.bst
+  printf '%s\n' rouge/compositor.bst test/compositor-hooks.bst
   # The desktop's portal backend (task T341), TEST/dev image only: a small
   # Rust build.
   echo services/portal/portal.bst
