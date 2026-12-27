@@ -28,6 +28,7 @@ struct State {
     laps: [(f64, f64); 5],
     blur: [f64; 5],
     outside: Counted,
+    probed: [f64; 3],
     rows: Vec<Vec<f64>>,
 }
 
@@ -54,23 +55,68 @@ pub fn is_on() -> bool {
     *ON.get_or_init(|| std::env::var_os("ROUGE_STAMPS").is_some())
 }
 
-/// The trial's: what is called once a pass is over, where nothing waits for it (ROUGE_SPARE):
-/// "flush", or "handover", a fence made and let go of again, which gives the driver something
-/// to hand over.
-pub fn spare() -> Option<&'static str> {
-    static SPARE: OnceLock<Option<String>> = OnceLock::new();
-    SPARE.get_or_init(|| std::env::var("ROUGE_SPARE").ok()).as_deref()
+/// The trial's: how fast this thread runs at the moment, read by fixed work of its own before and
+/// after each pass (ROUGE_SPIN: how many times the work; unset or 0: none). The work takes place
+/// outside the pass's own time.
+fn spin_times() -> u64 {
+    static TIMES: OnceLock<u64> = OnceLock::new();
+    *TIMES.get_or_init(|| std::env::var("ROUGE_SPIN").ok().and_then(|v| v.parse().ok()).unwrap_or(0))
 }
 
-/// How long that call took, kept with the pass before it.
-pub fn spare_took(us: f64) {
-    if is_on() {
-        STATE.with_borrow_mut(|s| {
-            if let Some(last) = s.rows.last_mut().and_then(|r| r.last_mut()) {
-                *last = us;
-            }
-        });
+/// Arithmetic that touches no memory past the registers, each step waiting for the one before: its
+/// time goes with the core's clock alone. In µs.
+fn spin() -> f64 {
+    if spin_times() == 0 {
+        return 0.0;
     }
+    let from = clock(libc::CLOCK_MONOTONIC);
+    let mut x = std::hint::black_box(1u64);
+    for _ in 0..20_000 * spin_times() {
+        x = x.wrapping_mul(0x5851_f42d_4c95_7f2d).wrapping_add(1);
+        x ^= x >> 29;
+    }
+    std::hint::black_box(x);
+    (clock(libc::CLOCK_MONOTONIC) - from) as f64 / 1e3
+}
+
+/// The lines of the memory walked, and the words of each.
+const LINES: usize = 1024;
+const WORDS: usize = 16;
+
+/// Lines that each name the next, all of them once round, in an order no processor guesses.
+fn lines() -> Vec<u32> {
+    let mut order: Vec<usize> = (0..LINES).collect();
+    let mut x = 0x2545_f491_4f6c_dd1du64;
+    for i in (1..LINES).rev() {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        order.swap(i, (x % (i as u64 + 1)) as usize);
+    }
+    let mut lines = vec![0u32; LINES * WORDS];
+    for i in 0..LINES {
+        lines[order[i] * WORDS] = (order[(i + 1) % LINES] * WORDS) as u32;
+    }
+    lines
+}
+
+/// 64 KB of our own walked once, a line at a time: slow where the caches lost it. In µs.
+fn walk() -> f64 {
+    thread_local! {
+        static MEMORY: Vec<u32> = lines();
+    }
+    if spin_times() == 0 {
+        return 0.0;
+    }
+    MEMORY.with(|m| {
+        let from = clock(libc::CLOCK_MONOTONIC);
+        let mut at = 0u32;
+        for _ in 0..LINES {
+            at = m[at as usize];
+        }
+        std::hint::black_box(at);
+        (clock(libc::CLOCK_MONOTONIC) - from) as f64 / 1e3
+    })
 }
 
 /// The check's: one flush more in every pass, to see it counted.
@@ -116,7 +162,10 @@ pub fn begin() {
         return;
     }
     let outside = counted();
+    // The walk first, as the pass finds the memory; then again, with it at hand.
+    let probed = [walk(), spin(), walk()];
     STATE.with_borrow_mut(|s| {
+        s.probed = probed;
         let now = mark();
         // SAFETY: no argument, no memory.
         let core = unsafe { libc::sched_getcpu() };
@@ -154,6 +203,7 @@ pub fn end() {
     let core = unsafe { libc::sched_getcpu() };
     let used = usage();
     let inside = counted();
+    let spun_after = spin();
     STATE.with_borrow_mut(|s| {
         if !std::mem::take(&mut s.is_open) || s.rows.len() >= MOST {
             return;
@@ -172,8 +222,8 @@ pub fn end() {
         row.extend([inside.passes as f64, inside.cpu_ns as f64 / 1e3]);
         row.extend((0..KINDS.len()).map(|k| s.outside.n[k] as f64));
         row.push(s.outside.passes as f64);
-        // What a spare call after this pass took (`spare_took`).
-        row.push(0.0);
+        row.extend(s.probed);
+        row.push(spun_after);
         s.rows.push(row);
     });
 }
@@ -186,6 +236,6 @@ pub fn take() -> (Vec<String>, Vec<Vec<f64>>) {
     names.extend(KINDS.iter().flat_map(|k| [format!("{k}_n"), format!("{k}_us")]));
     names.extend(["passes".to_string(), "card_calls_cpu_us".to_string()]);
     names.extend(KINDS.iter().map(|k| format!("between_{k}_n")));
-    names.extend(["between_passes", "spare_us"].map(String::from));
+    names.extend(["between_passes", "walk_us", "spin_us", "walk_again_us", "spin_after_us"].map(String::from));
     (names, STATE.with_borrow_mut(|s| std::mem::take(&mut s.rows)))
 }

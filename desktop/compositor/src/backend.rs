@@ -1059,21 +1059,6 @@ impl Comp {
             }
             Err(e) => self.frame_failed(screen, &format!("headless frame: {e}")),
         }
-        if let Some(how) = crate::stamps::spare()
-            && let Backend::Headless(h) = &mut self.backend
-            && let HeadlessGfx::Gles { renderer, .. } = &mut h.gfx
-        {
-            let from = Instant::now();
-            // SAFETY: the context is current; the fence made here is let go of here.
-            let _ = renderer.with_context(|gl| unsafe {
-                let fence = (how == "handover").then(|| gl.FenceSync(smithay::backend::renderer::gles::ffi::SYNC_GPU_COMMANDS_COMPLETE, 0));
-                gl.Flush();
-                if let Some(fence) = fence {
-                    gl.DeleteSync(fence);
-                }
-            });
-            crate::stamps::spare_took(from.elapsed().as_secs_f64() * 1e6);
-        }
     }
 
     /// The frame drawn is on the screen at `at`, a refresh of a headless screen with flips.

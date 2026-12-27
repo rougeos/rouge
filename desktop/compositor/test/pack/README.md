@@ -63,13 +63,13 @@ at both screen sizes, three and six windows all drawing, one window with no blur
 once more with a second compositor drawing on the card beside it. One run with the stamps off is
 in it: the counting calls are in the build all the same.
 
-`./run.sh --cores` (about two minutes) says first whether the whole speed for the thread that
-draws was had (T1591: what was asked, read back from the kernel, and what is in effect), then
-reads the everyday scene and three windows all drawing with each pass's core, that core's clock at
-its start and the time since the pass before (`cores.txt`).
-
-`./run.sh --spare-flush` (about two and a half minutes) reads six windows, one and all drawing, by
-turns: as ever, with a flush after each pass, with a fence and a flush after each pass, and as ever
-(`flush.txt`). The spare call is after the pass's own time; how long it took is told of its own.
+`./run.sh --cores` (about two and a half minutes) says first whether the whole speed for the
+thread that draws was had (T1591: what was asked, read back from the kernel, and what is in
+effect), then reads the everyday scene and three windows all drawing with fixed work before and
+after each pass, outside the pass's own time: arithmetic that stays in the registers, whose time
+goes with the core's clock alone, and a walk through 64 KB of the thread's own, twice, the first
+slow where the caches lost it. Short passes, long ones in which the sync is the slow call and the
+other long ones are told apart (`cores.txt`). The everyday scene at 5120x2880 also runs without
+the work, to see what it changes.
 
 The last scene reads what the trial's own telling of the fence costs, with and without.
