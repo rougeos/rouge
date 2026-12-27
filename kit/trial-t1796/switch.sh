@@ -36,19 +36,24 @@ ls -l "$KIT_COMPOSITOR" | wc -l
 R=$PWD/../build/rune-proposed
 git clone -q --depth 1 --branch popup-release-grab https://github.com/rougeos/rune "$R"
 git -C "$R" log -1 --format='renderer: %h %s'
-git -C "$R" apply "$PWD/patches/rune/proposed/command-switches.patch" || exit 1
+git -C "$R" apply "$PWD/patches/rune/proposed/command-switches.patch" "$PWD/patches/rune/proposed/control-letter-on-surfaces.patch" || exit 1
 mkdir -p .cargo
 { echo '[patch."https://github.com/rougeos/rune"]'
   for c in rune rune-core rune-dbus rune-edit rune-gpu rune-image rune-kit-core rune-media-av rune-media-surface \
            rune-present rune-render-core rune-render-fx rune-text rune-transfer rune-window; do
     echo "$c = { path = \"$R/crates/$c\" }"; done; } >> .cargo/config.toml
 build() { CARGO_BUILD_JOBS=4 crates/node-host/build-addon.sh > ../build/switch.log 2>&1 || { grep -E "^error" -A 16 ../build/switch.log | head -80; exit 1; }; }
-trial() { (eval "$(tests/lib/session.sh start 1)" >/dev/null 2>&1; timeout 500 python3 trial-t1796/switch.py) 2>&1 | grep -E "PASS|FAIL|Traceback|Error|error|^ " | grep -v environ | head -80; }
+trial() { (eval "$(tests/lib/session.sh start 1)" >/dev/null 2>&1; timeout 500 python3 trial-t1796/switch.py) 2>&1 | grep -E "PASS|FAIL|Traceback|Error|error|^ " | grep -v environ | head -100; }
 section "build"
 build
 (cd packages/components/test/app && node ../../../cli/node/cli.mjs build --entry keySwitch.tsx --css app.css --out dist/keySwitch.mjs) | tail -1
 section "the switch turned while they run"
 trial
+section "fault: without the patch for Control on popups and layer surfaces"
+git -C "$R" apply -R "$PWD/patches/rune/proposed/control-letter-on-surfaces.patch" || exit 1
+build
+trial
+git -C "$R" apply "$PWD/patches/rune/proposed/control-letter-on-surfaces.patch" || exit 1
 section "fault: each runtime keeps the keys it was made with"
 sed -i 's/key_platform_set: None,/key_platform_set: Some(crate::KeyPlatform::current()),/' "$R/crates/rune-runtime/src/runtime/input/focus_machine.rs"
 git -C "$R" diff | grep -c "key_platform_set: Some(crate::KeyPlatform::current())"

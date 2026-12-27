@@ -7,7 +7,9 @@ We make no requests to Rune's maintainers for now (D67).
 
 This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and two for emoji, meant for one pin: their size by their text's (`emoji-by-text-size.patch`) and a sharper filter (`emoji-sharper-downscale.patch`), both against `918b033e`, their notes at the end.
 
-`proposed/command-switches.patch` (on the fork's `popup-release-grab`, T1796, D257): the Command key's switch goes both ways while a program runs (`set_command_is_logo(bool)`), and a runtime that was given no set of keys follows it. It needs the framework's one call to pass `true`.
+`proposed/command-switches.patch` (on the fork's `popup-release-grab`, T1796, D257): the Command key's switch goes both ways while a program runs (`set_command_is_logo(bool)`), and a runtime that was given no set of keys follows it. The pin that takes it needs the framework's one call (`backend-rune/src/lib.rs`) to pass `true`, in the same commit.
+
+`proposed/control-letter-on-surfaces.patch` (same base, T1796): Control with a letter is a key on a popup and a layer surface where the logo key is Command. Without it no Control chord arrives there, which is so on the current pin.
 
 ## Building with a proposed patch
 

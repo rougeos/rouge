@@ -1,3 +1,10 @@
+keys: the Command key's switch goes both ways while a program runs
+
+`set_command_is_logo` takes whether the logo key is Command, and may be called at any time. A runtime
+that was given no `KeyPlatform` of its own reads `KeyPlatform::current()` each time it asks, so every
+window, popup and layer surface follows. One that was given a platform keeps it. A `Mods` made before
+the call keeps its `cmd` until the next key event or change of the modifiers.
+
 diff --git a/crates/rune-core/src/keys.rs b/crates/rune-core/src/keys.rs
 index 4b200a46..bd80d865 100644
 --- a/crates/rune-core/src/keys.rs

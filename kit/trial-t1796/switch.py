@@ -142,6 +142,10 @@ def main():
         key(A, CTRL)
         key(X)
         check("switch.held.logo-across-to-control.control-is-command", value("w") == "x", value("w"))
+    except Exception as error:
+        check(f"switch.ran-to-its-end ({type(error).__name__}: {error})", False)
+        if window:
+            print("--- the window's app said:\n" + "\n".join(l for l in open(window.err_path, errors="replace").read().splitlines() if l.strip())[-3000:], flush=True)
     finally:
         if window:
             window.stop()
