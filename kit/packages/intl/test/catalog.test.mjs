@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadCatalog, matchLanguage, wantedLanguages } from "../src/catalog.ts";
-import { msg, setLanguage, useLocale } from "../src/index.ts";
+import { msg, onLanguageChange, setLanguage, textEngineTag, useLocale } from "../src/index.ts";
 
 // Under kit's own tests/run, not the system's temporary folder.
 const RUN = join(dirname(fileURLToPath(import.meta.url)), "../../../tests/run");
@@ -123,4 +123,37 @@ test("a bad file is said once and the text is English", () => {
     console.error = error;
   }
   assert.equal(said.length, Object.keys(bad).length);
+});
+
+test("the text engine is told the person's Japanese, Chinese or Korean when the app is in none", () => {
+  const dir = folder({ de: { messages: {} }, ko: { messages: {} } });
+  const kept = Object.fromEntries(["LANG", "LANGUAGE", "LC_ALL", "LC_MESSAGES", "KIT_LANG"].map((k) => [k, process.env[k]]));
+  const sent = [];
+  const stop = onLanguageChange(() => sent.push(textEngineTag()));
+  /** The tag of an app asked for `language` (one without a file is in English) on this system. */
+  const tag = (language, system) => {
+    for (const k of Object.keys(kept)) delete process.env[k];
+    Object.assign(process.env, system);
+    setLanguage(language, dir);
+    return textEngineTag();
+  };
+  try {
+    assert.equal(tag("en", { LANG: "en_US.UTF-8" }), "en");
+    assert.equal(tag("en", { LANG: "en_US.UTF-8", LANGUAGE: "ja" }), "ja");
+    assert.equal(tag("en", { LANG: "en_US.UTF-8", LANGUAGE: "zh_TW:en" }), "zh-TW");
+    assert.equal(tag("en", { LANG: "en_US.UTF-8", LANGUAGE: "de:ko" }), "ko");
+    assert.equal(tag("en", { LANG: "ja_JP.UTF-8" }), "ja-JP");
+    assert.equal(tag("en", { LANG: "C", LANGUAGE: "ja" }), "en");
+    assert.equal(tag("de", { LANG: "zh_CN.UTF-8" }), "zh-CN", "German words, a Chinese person");
+    assert.equal(tag("ko", { LANG: "zh_CN.UTF-8" }), "ko", "the app's own comes first");
+    // An app's own choice that has no file yet still shapes its Han characters.
+    assert.equal(tag("zh-Hant", { LANG: "en_US.UTF-8" }), "zh-Hant");
+    assert.equal(useLocale().language, "en");
+    assert.equal(sent.at(-1), "zh-Hant", "a change of the tag alone is told");
+  } finally {
+    stop();
+    for (const [k, v] of Object.entries(kept)) if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+    setLanguage("en", dir);
+  }
 });

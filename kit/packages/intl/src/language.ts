@@ -3,7 +3,7 @@
 // show what was never wrapped (`KIT_LANG=pseudo-long`). A change while the app runs comes later,
 // without a change at any call site.
 import type { LanguageRules, Message, Pattern } from "./messageFormat.ts";
-import { loadCatalog, type Catalog } from "./catalog.ts";
+import { loadCatalog, wantedLanguages, type Catalog } from "./catalog.ts";
 
 //
 // Types.
@@ -17,6 +17,8 @@ export interface Choice {
   /** The language's plurals and numbers: a translation is formatted by these, English by `ENGLISH`. */
   readonly rules: LanguageRules;
   readonly catalog: Catalog | undefined;
+  /** The BCP 47 tag the text engine shapes by, which need not be the words' (`textTag`). */
+  readonly textTag: string;
 }
 
 //
@@ -70,10 +72,26 @@ const PSEUDO_PAD = "·";
 const catalogFolder = (): string | undefined =>
   import.meta.url?.startsWith("file:") ? process.getBuiltinModule("node:url").fileURLToPath(import.meta.url).replace(/\.[cm]?[jt]s$/, ".locales") : undefined;
 
+/** Japanese, Chinese and Korean write Han characters each in their own forms. */
+const hasHanForms = (tag: string) => ["ja", "zh", "ko"].includes(new Intl.Locale(tag).language);
+
+/**
+ * The tag the text engine shapes by. A person's own files and names are in their languages whatever
+ * the app's words are in, so an app that is in none of Japanese, Chinese and Korean takes the first
+ * of those the person has (`LANGUAGE`, else the locale), for its forms of Han characters.
+ */
+function textTag(language: Language, env: Readonly<Record<string, string | undefined>>): string {
+  const words = languageTag(language);
+  const asked = env.KIT_LANG && env.KIT_LANG !== "pseudo-long" ? wantedLanguages(env).languages : [];
+  const person = wantedLanguages({ ...env, KIT_LANG: undefined }).languages;
+  return [words, ...asked, ...person].find(hasHanForms) ?? words;
+}
+
 function choose(env: Readonly<Record<string, string | undefined>>, folder: string | undefined): Choice {
-  if (env.KIT_LANG === "pseudo-long") return { language: "pseudo-long", rules: ENGLISH, catalog: undefined };
+  const of = (language: Language, rules: LanguageRules, catalog?: Catalog) => ({ language, rules, catalog, textTag: textTag(language, env) });
+  if (env.KIT_LANG === "pseudo-long") return of("pseudo-long", ENGLISH);
   const catalog = folder ? loadCatalog(folder, env) : undefined;
-  return catalog ? { language: catalog.language, rules: rulesOf(catalog.language), catalog } : { language: "en", rules: ENGLISH, catalog: undefined };
+  return catalog ? of(catalog.language, rulesOf(catalog.language), catalog) : of("en", ENGLISH);
 }
 
 const environment = () => (typeof process === "undefined" ? {} : process.env);
@@ -86,17 +104,20 @@ export const currentChoice = (): Choice => (chosen ??= choose(environment(), cat
 
 export const currentLanguage = (): Language => currentChoice().language;
 
+/** For the renderer: the text engine's tag. */
+export const textEngineTag = (): string => currentChoice().textTag;
+
 /** For checks and tools, as `KIT_LANG` would have chosen it, from `folder`; an app's language is
  *  chosen at its start. */
 export function setLanguage(language: Language, folder = catalogFolder()) {
-  const before = currentLanguage();
-  chosen = choose({ KIT_LANG: language }, folder);
-  if (chosen.language === before) return;
+  const before = currentChoice();
+  chosen = choose({ ...environment(), KIT_LANG: language }, folder);
+  if (chosen.language === before.language && chosen.textTag === before.textTag) return;
   for (const listener of listeners) listener(chosen.language);
 }
 
-/** Calls `listener` with each new language; returns what stops it. The renderer uses it to keep
- *  the text engine in the app's language. */
+/** Calls `listener` with the words' language when it or the text engine's tag changes; returns what
+ *  stops it. The renderer uses it to keep the text engine and the menu's words current. */
 export function onLanguageChange(listener: (language: Language) => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
