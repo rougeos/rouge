@@ -22,6 +22,7 @@ interface Kind {
   readonly isDestructive?: boolean;
   readonly isAlternateDisabled?: boolean;
   readonly isConfirmDisabled?: boolean;
+  readonly hasNoCancel?: boolean;
 }
 
 //
@@ -40,6 +41,7 @@ const KINDS: Readonly<Record<string, Kind>> = {
   destructive: { ...SHORT, body: "none", isDestructive: true },
   noAlternate: { ...SHORT, body: "none", isAlternateDisabled: true },
   noConfirm: { ...SHORT, body: "none", isConfirmDisabled: true },
+  oneButton: { ...SHORT, body: "none", hasNoCancel: true },
 };
 
 //
@@ -83,7 +85,7 @@ const One: FC<OneProps> = props => {
       isConfirmDisabled={isConfirmDisabled}
       alternate={hasAlternate ? { label: alternate, isDisabled: isAlternateDisabled, onPress: () => onPress("alternate") } : undefined}
       onConfirm={() => onPress("confirm")}
-      onCancel={() => onPress("cancel")}
+      onCancel={kind.hasNoCancel ? undefined : () => onPress("cancel")}
       testID="dialog"
     >
       {body === "choices" ? <RadioGroup label="App" options={[{ value: "a", label: "Text Editor" }, { value: "b", label: "Files" }]} defaultValue="a" testID="app" /> : undefined}

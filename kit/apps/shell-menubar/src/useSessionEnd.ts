@@ -2,7 +2,7 @@
 // once it has begun (T2200, T933). For the design round: it offers nothing yet, and the canvas
 // stands in for it. Every name and text here is another's words: plain text, and in no log.
 import { controller } from "@rouge-kit/react";
-import type { Icon } from "@rouge-kit/icons";
+import type { AppIconFile } from "@rouge-kit/system";
 import type { SessionEnd } from "./useSystemMenu.ts";
 
 //
@@ -13,7 +13,7 @@ import type { SessionEnd } from "./useSystemMenu.ts";
 export interface UnfinishedWork {
   readonly id: string;
   readonly name: string;
-  readonly icon: Icon;
+  readonly icon: AppIconFile | undefined;
   /** What it says it is doing. */
   readonly summaries: readonly string[];
   /** It has stopped answering, so it cannot hold the session. */
@@ -22,7 +22,7 @@ export interface UnfinishedWork {
 
 export type SessionQuestion =
   | { readonly kind: "unfinished"; readonly end: SessionEnd; readonly apps: readonly UnfinishedWork[]; readonly hasOthers: boolean }
-  | { readonly kind: "signedIn"; readonly end: SessionEnd; readonly people: readonly string[]; readonly more: number }
+  | { readonly kind: "signedIn"; readonly end: SessionEnd; readonly people: readonly string[]; readonly more: number; readonly administrators: readonly string[] }
   | { readonly kind: "held"; readonly end: SessionEnd; readonly lines: readonly { readonly who: string; readonly why: string }[] }
   | { readonly kind: "failed"; readonly end: SessionEnd }
   | { readonly kind: "sleepRefused"; readonly apps: readonly string[] };
@@ -40,7 +40,7 @@ export interface SessionEndController {
   readonly waiting: SessionWaiting | undefined;
   /** The end that has begun: the screen is covered. */
   readonly begun: SessionEnd | undefined;
-  /** The question's default button: finish first, or try again. */
+  /** The question's default button: wait, restart with a password, or try again. */
   readonly confirm: () => void;
   readonly cancel: () => void;
   /** Ends now, whatever is unfinished. */

@@ -1,6 +1,7 @@
 // One app in the question before a session ends: which it is, and what it says it is doing.
 import type { FC } from "react";
-import { Column, Icon, Row } from "@rouge-kit/components";
+import { AppIcon, Column, Icon, Row } from "@rouge-kit/components";
+import { appWindow } from "@rouge-kit/icons";
 import { t, Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import type { UnfinishedWork } from "./useSessionEnd.ts";
@@ -48,7 +49,7 @@ export const UnfinishedApp: FC<UnfinishedAppProps> = props => {
 
   return (
     <Layout role="group" aria-label={work.name}>
-      <Icon icon={work.icon} size={20} />
+      <AppIcon icon={work.icon} size={32} standIn={<Icon icon={appWindow} size={32} stroke={1} />} />
       <Texts role="none">
         <Name>{work.name}</Name>
         {work.isNotResponding ? (

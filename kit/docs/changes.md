@@ -27,6 +27,11 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-27: a dialog with one button (T2200)
+
+**New.** A `Dialog` without `onCancel` has its confirm button alone, which Return and Escape both
+press: for what can only be told.
+
 ## 2026-12-27: the key for shortcuts is the person's, and changes while an app runs (T1796)
 
 **Act if** your app formats a shortcut once and keeps the string (`formatShortcut`, `shortcutKeys`

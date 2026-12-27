@@ -2,11 +2,11 @@
 // a desktop with work on it. The bar, the menu and the dialog are the desktop's own components; the
 // windows, the apps, the people and everything that happens are made up. LibreOffice Writer stands
 // for an app that is not ours and has not been saved: its question is drawn as an app might draw it.
-import { useState, type FC } from "react";
+import { useMemo, useState, type FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
-import { fileText, folder, refreshCw } from "@rouge-kit/icons";
-import { Button, Column, Dialog, Preview, ProgressBar, Row, SegmentedControl, WindowFrame } from "@rouge-kit/components";
-import { fake, Fakes, type Fake } from "@rouge-kit/react";
+import { image } from "@rouge-kit/icons";
+import { Button, Column, Dialog, Icon, Preview, ProgressBar, Row, SegmentedControl, useAppIcon, WindowFrame } from "@rouge-kit/components";
+import { decodedImage, fake, Fakes, type DecodedImage, type Fake } from "@rouge-kit/react";
 import { useDoNotDisturb, useHasNewNotices } from "@rouge-kit/shell-notices";
 import { tiwi } from "@rouge-kit/style";
 import { PLAIN_BAR } from "./barShape.ts";
@@ -26,7 +26,7 @@ import { useSystemMenu, type SessionEnd, type SystemMenuRow } from "./useSystemM
 //
 
 type Case = "nothing" | "copying" | "several" | "unsaved" | "someoneElse" | "update" | "failed" | "sleepHeld";
-type Show = "desktop" | "menu" | "chosen";
+type Show = "desktop" | "menu" | "chosen" | "waiting";
 
 /** What the desktop is doing, after what was chosen. */
 interface Stage {
@@ -57,6 +57,7 @@ const SHOWS: readonly { value: Show; label: string }[] = [
   { value: "desktop", label: "Desktop" },
   { value: "menu", label: "Menu Open" },
   { value: "chosen", label: "After Choosing" },
+  { value: "waiting", label: "After Wait" },
 ];
 const ROWS: readonly { value: SessionEnd | "sleep"; label: string }[] = [
   { value: "restart", label: "Restart" },
@@ -65,11 +66,14 @@ const ROWS: readonly { value: SessionEnd | "sleep"; label: string }[] = [
   { value: "sleep", label: "Sleep" },
 ];
 
-const FILES: UnfinishedWork = { id: "com.rougeos.Files", name: "Files", icon: folder, summaries: ["Copying 214 photos"] };
+/** Never opened: the entry stands in for the reading of them. */
+const iconOf = (name: string) => ({ folder: "/usr/share/icons", file: name, stamp: "1" });
+
+const FILES: UnfinishedWork = { id: "com.rougeos.Files", name: "Files", icon: iconOf("files"), summaries: ["Copying 214 photos"] };
 const SEVERAL: readonly UnfinishedWork[] = [
   FILES,
-  { id: "com.rougeos.Software", name: "Software", icon: refreshCw, summaries: ["Updating 3 apps"] },
-  { id: "org.example.Converter", name: "Converter", icon: fileText, summaries: ["Converting a video"], isNotResponding: true },
+  { id: "com.rougeos.Software", name: "Software", icon: iconOf("software"), summaries: ["Updating 3 apps"] },
+  { id: "org.example.Converter", name: "Converter", icon: undefined, summaries: ["Converting a video"], isNotResponding: true },
 ];
 
 const QUIET: Stage = { question: undefined, waiting: undefined, begun: undefined, away: undefined, note: undefined };
@@ -83,7 +87,7 @@ const stageOf = (kind: Case, row: SystemMenuRow): Stage => {
     return { ...QUIET, away: "The lock screen" };
   }
   if (row === "sleep") {
-    return kind === "sleepHeld" ? { ...QUIET, question: { kind: "sleepRefused", apps: ["Files"] } } : { ...QUIET, away: "Locked, then asleep" };
+    return kind === "sleepHeld" ? { ...QUIET, question: { kind: "sleepRefused", apps: [] } } : { ...QUIET, away: "Locked, then asleep" };
   }
   const isWholeComputer = row !== "signOut";
   if (kind === "copying" || kind === "several") {
@@ -93,16 +97,36 @@ const stageOf = (kind: Case, row: SystemMenuRow): Stage => {
     return { ...QUIET, waiting: { end: row, appName: "LibreOffice Writer" } };
   }
   if (kind === "someoneElse" && isWholeComputer) {
-    return { ...QUIET, question: { kind: "signedIn", end: row, people: ["Marie Laurent"], more: 0 } };
+    return { ...QUIET, question: { kind: "signedIn", end: row, people: ["Marie Laurent"], more: 0, administrators: ["Alex Morgan"] } };
   }
   if (kind === "update" && isWholeComputer) {
-    return { ...QUIET, question: { kind: "held", end: row, lines: [{ who: "Firmware updates", why: "Updating the computer’s firmware" }] } };
+    return { ...QUIET, question: { kind: "held", end: row, lines: [{ who: "Firmware updates", why: "The computer’s firmware is being updated" }] } };
   }
   if (kind === "failed") {
     return { ...QUIET, question: { kind: "failed", end: row } };
   }
   return { ...QUIET, begun: row };
 };
+
+/** A made-up app icon, `side` pixels wide: a rounded square of the color, with a white mark. */
+function picture(name: string, side: number): DecodedImage {
+  const rgba = new Uint8Array(side * side * 4);
+  const [red, green, blue] = name === "files" ? [55, 126, 243] : [132, 88, 214];
+  for (let at = 0; at < side * side; at++) {
+    const [x, y] = [(at % side + 0.5) / side - 0.5, (Math.floor(at / side) + 0.5) / side - 0.5];
+    const corner = Math.hypot(Math.max(Math.abs(x) - 0.24, 0), Math.max(Math.abs(y) - 0.24, 0)) - 0.2;
+    const isFolder = (Math.abs(x) < 0.24 && y > -0.08 && y < 0.18) || (x > -0.24 && x < -0.02 && y > -0.17 && y <= -0.08);
+    const isRing = Math.abs(Math.hypot(x, y) - 0.19) < 0.045;
+    const isMark = name === "files" ? isFolder : isRing;
+    rgba.set(isMark ? [255, 255, 255] : [red - y * 30, green - y * 40, blue - y * 30], at * 4);
+    rgba[at * 4 + 3] = 255 * Math.min(Math.max(0.5 - corner * side, 0), 1);
+  }
+  const decoded = decodedImage({ width: side, height: side, rgba });
+  if (decoded.kind !== "decoded") {
+    throw new Error(`the made-up icon's pixels are refused: ${decoded.kind}`);
+  }
+  return decoded.image;
+}
 
 const asked = (kind: Case): readonly SessionEnd[] => {
   if (kind === "copying" || kind === "several") {
@@ -230,7 +254,15 @@ const Note = tiwi.text`
 
 const Desk: FC<{ readonly kind: Case; readonly show: Show; readonly row: SessionEnd | "sleep" }> = props => {
   const { kind, show, row } = props;
-  const [stage, setStage] = useState<Stage>(show === "chosen" ? stageOf(kind, row) : QUIET);
+  const [stage, setStage] = useState<Stage>(() => {
+    const after = stageOf(kind, row);
+    if (show === "waiting" && after.question?.kind === "unfinished") {
+      return { ...QUIET, waiting: { end: after.question.end, appName: after.question.apps[0]?.name ?? "" } };
+    }
+    return show === "chosen" ? after : QUIET;
+  });
+  // At the dialog's size and a scale of 2.
+  const icons = useMemo(() => new Map(["files", "software"].map((name) => [name, picture(name, 64)])), []);
   const cancel = () => setStage(QUIET);
   const fakes: readonly Fake[] = [
     fake(useSystemMenu, () => ({ personName: "Alex Morgan", canLock: true, asked: asked(kind), choose: (chosen: SystemMenuRow) => setStage(stageOf(kind, chosen)) })),
@@ -242,13 +274,14 @@ const Desk: FC<{ readonly kind: Case; readonly show: Show; readonly row: Session
         const { question } = stage;
         if (question?.kind === "unfinished") {
           setStage({ ...QUIET, waiting: { end: question.end, appName: question.apps[0]?.name ?? "" } });
-        } else if (question?.kind === "failed") {
+        } else if (question?.kind === "failed" || question?.kind === "signedIn") {
           setStage({ ...QUIET, begun: question.end });
         }
       },
       cancel,
       endAnyway: () => setStage({ ...QUIET, begun: stage.question && "end" in stage.question ? stage.question.end : stage.waiting?.end }),
     })),
+    fake(useAppIcon, (icon) => ({ image: icon && icons.get(icon.file) })),
     fake(useDesktops, () => ({ row: { all: [1], inSight: 1 }, go: () => undefined })),
     fake(useFocusedApp, () => ({ app: { appId: "org.example.Writer", title: "Letter to the Landlord" } })),
     fake(useAppName, () => ({ name: "LibreOffice Writer" })),
@@ -269,11 +302,12 @@ const Desk: FC<{ readonly kind: Case; readonly show: Show; readonly row: Session
                 <FilesBody role="none">
                   {[["Harbor at dusk.jpg", "4.2 MB"], ["Lighthouse.jpg", "3.8 MB"], ["Market stalls.jpg", "5.1 MB"], ["Old bridge.jpg", "4.6 MB"], ["Ferry crossing.jpg", "3.9 MB"]].map(([name, size]) => (
                     <FileRow key={name} role="none">
+                      <Icon icon={image} isFilled className="text-secondary" />
                       <FileName>{name}</FileName>
                       <FileSize>{size}</FileSize>
                     </FileRow>
                   ))}
-                  {kind === "copying" || kind === "several" || kind === "sleepHeld" ? (
+                  {kind === "copying" || kind === "several" ? (
                     <Copying role="none">
                       <ProgressBar label="Copying 214 photos" value={0.4} />
                       <FileSize>Copying 214 photos to Backup Disk</FileSize>
@@ -327,7 +361,7 @@ const Desk: FC<{ readonly kind: Case; readonly show: Show; readonly row: Session
 export const Session = entry("System menu and the end of a session", () => {
   const k = useKnobs({
     case: knob<Case>("copying", CASE_ORDER),
-    show: knob<Show>("desktop", ["desktop", "menu", "chosen"]),
+    show: knob<Show>("desktop", ["desktop", "menu", "chosen", "waiting"]),
     chosen: knob<SessionEnd | "sleep">("restart", ["restart", "shutDown", "signOut", "sleep"]),
   });
   return (

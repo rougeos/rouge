@@ -1,11 +1,14 @@
 // The question before a session ends, and what stands in the way of an end or of a sleep (T2200,
-// T933). One dialog that changes, never a second on top of it.
-import type { FC } from "react";
-import { Column, Dialog } from "@rouge-kit/components";
+// T933). One dialog that changes, never a second on top of it. A title asks only where a button
+// answers it; where nothing can be done now, it says so.
+import { useState, type FC } from "react";
+import { Column, Dialog, PasswordInput, Select } from "@rouge-kit/components";
 import { plural, select, t } from "@rouge-kit/intl";
+import { usePassword } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { UnfinishedApp } from "./unfinishedApp.tsx";
 import { useSessionEnd } from "./useSessionEnd.ts";
+import { useSystemMenu } from "./useSystemMenu.ts";
 
 //
 // Style.
@@ -15,20 +18,29 @@ const Apps = tiwi(Column)`
   gap-2
 `;
 
+const Administrator = tiwi.text`
+  text-xs
+  text-primary
+`;
+
 //
 // Component.
 //
 
 export const SessionQuestionDialog: FC = () => {
   const { question, confirm, cancel, endAnyway } = useSessionEnd();
+  const { personName } = useSystemMenu();
+  const password = usePassword();
+  const [chosen, setChosen] = useState<string>();
   if (!question) {
     return undefined;
   }
   if (question.kind === "sleepRefused") {
     const appName = question.apps[0];
+    // The system's own lines and other people's come without their text.
     const description = appName
       ? t`${appName} has work that has to finish first.`
-      : t`Someone else’s work has to finish first.`;
+      : t`Something on this computer has to finish first.`;
     return (
       <Dialog
         title={t`The Computer Cannot Sleep Yet`}
@@ -42,20 +54,31 @@ export const SessionQuestionDialog: FC = () => {
   }
 
   const { end } = question;
-  const title = select(end, { restart: "Restart the Computer?", shutDown: "Shut Down the Computer?", other: "Sign Out of Your Account?" });
+  const asked = select(end, { restart: "Restart the Computer?", shutDown: "Shut Down the Computer?", other: `Sign Out ${personName}?` });
 
   if (question.kind === "unfinished") {
-    const { apps, hasOthers } = question;
+    const { apps } = question;
     const count = apps.length;
-    const anyway = select(end, { restart: "Restart Anyway", shutDown: "Shut Down Anyway", other: "Sign Out Anyway" });
-    // The rows name the apps, so the sentence does not.
-    const own = plural(count, { one: "An app has work that is not finished.", other: "# apps have work that is not finished." });
+    const appName = apps[0]?.name ?? "";
+    let unfinished;
+    if (count === 0) {
+      unfinished = t.string`Someone else’s work is not finished.`;
+    } else if (count === 1) {
+      unfinished = t.string`${appName} is not finished yet.`;
+    } else {
+      unfinished = t.string`${plural(count, { one: "# app is", other: "# apps are" })} not finished yet.`;
+    }
+    const wait = select(end, {
+      restart: "The computer can wait and restart by itself.",
+      shutDown: "The computer can wait and shut down by itself.",
+      other: "The computer can wait and sign you out by itself.",
+    });
     return (
       <Dialog
-        title={title}
-        description={hasOthers && count === 0 ? t`Someone else’s work is not finished.` : own}
-        confirmLabel={t`Finish First`}
-        alternate={{ label: anyway, onPress: endAnyway }}
+        title={asked}
+        description={t`${unfinished} ${String(wait)}`}
+        confirmLabel={t`Wait`}
+        alternate={{ label: select(end, { restart: "Restart Anyway", shutDown: "Shut Down Anyway", other: "Sign Out Anyway" }), onPress: endAnyway }}
         testID="session-question"
         onConfirm={confirm}
         onCancel={cancel}
@@ -69,20 +92,45 @@ export const SessionQuestionDialog: FC = () => {
     );
   }
 
-  let description;
   if (question.kind === "signedIn") {
-    const names = question.people.join(", ");
-    const count = question.people.length + question.more;
-    description = plural(count, {
-      one: `${names} is signed in too. Ask them to sign out, then try again.`,
-      other: `${names} are signed in too. Ask them to sign out, then try again.`,
+    const { people, administrators } = question;
+    const names = people.join(", ");
+    const signedIn = plural(people.length + question.more, { one: `${names} is signed in.`, other: `${names} are signed in.` });
+    const needed = select(end, {
+      shutDown: "A shutdown needs an administrator’s password.",
+      other: "A restart needs an administrator’s password.",
     });
-  } else if (question.kind === "held") {
-    const [line] = question.lines;
-    const why = line?.why ?? "";
-    description = t`The system has to finish something first: ${why}`;
+    const administrator = chosen ?? administrators[0] ?? "";
+    return (
+      <Dialog
+        title={asked}
+        description={t`${String(signedIn)} ${String(needed)}`}
+        confirmLabel={select(end, { shutDown: "Shut Down", other: "Restart" })}
+        testID="session-question"
+        onConfirm={confirm}
+        onCancel={cancel}
+      >
+        {administrators.length > 1 ? (
+          <Select label={t`Administrator`} options={administrators.map((name) => ({ value: name, label: name }))} value={administrator} onChange={setChosen} />
+        ) : (
+          <Administrator>{administrator}</Administrator>
+        )}
+        <PasswordInput label={t`Password`} placeholder={t`Password`} password={password} shouldAutoFocus onSubmit={confirm} />
+      </Dialog>
+    );
+  }
+
+  let title;
+  let description;
+  if (question.kind === "held") {
+    title = select(end, { restart: "The Computer Cannot Restart Yet", shutDown: "The Computer Cannot Shut Down Yet", other: "You Cannot Be Signed Out Yet" });
+    // The holder's own words, on their own: nothing of ours is joined to them.
+    const why = question.lines[0]?.why ?? "";
+    description = why ? why.replace(/[^.!?…]$/u, "$&.") : t`The system has to finish something first.`;
   } else {
-    description = t`The computer could not do this just now. Nothing has been closed.`;
+    title = select(end, { restart: "The Computer Could Not Restart", shutDown: "The Computer Could Not Shut Down", other: "You Could Not Be Signed Out" });
+    // True while nothing is asked to close before the call.
+    description = t`Nothing has been closed.`;
   }
   return (
     <Dialog
