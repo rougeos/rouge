@@ -100,7 +100,7 @@ test("every call answers a closed folder as closed", { skip: linux }, async (t) 
   assert.deepEqual(await copyWithoutReplacing(there, here), { ...failed, side: "from" });
   d.write("f", "x");
   assert.deepEqual(await copyWithoutReplacing({ directory: d.handle, name: "f" }, there), { ...failed, side: "to" });
-  assert.deepEqual(await moveToTrash(there, d.handle), failed);
+  assert.deepEqual(await moveToTrash(there, d.handle, { path: "x", deletedAt: new Date() }), failed);
   assert.deepEqual(await putBack(gone, "x", there), failed);
   assert.deepEqual(await readTrashRecord(gone, "x"), failed);
   assert.deepEqual((await identifyEntries(gone, ["x"])).directory, failed);
