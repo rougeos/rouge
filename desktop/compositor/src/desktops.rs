@@ -14,16 +14,18 @@
 //!    asks for attention where it is.
 //! 3. A desktop's number is never used again. Its position in the row may change.
 //!
-//! **Not yet:** nobody can reach a second desktop but by the check's commands. An app is told that
-//! its window has left the screen, and no more; and a window that comes, or that the person goes to,
-//! does not bring its desktop into sight.
+//! **What an app is told** of its window that goes out of sight: that it has left the screen
+//! (`wl_surface.leave`, by the library), and that it is `suspended`, a state of xdg-shell for a window
+//! that nobody sees, so that it can stop drawing. Its frame callbacks go on once a second, as a
+//! covered window's do (render.rs, `answer_away`): one that waits for them does not hang. It is not
+//! told why, nor that there are desktops.
+//!
+//! **Not yet:** nobody can reach a second desktop but by the check's commands. A window that comes, or
+//! that the person goes to, does not bring its desktop into sight.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use smithay::{
-    backend::input::InputTime, desktop::Window,
-    reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State,
-};
+use smithay::{backend::input::InputTime, desktop::Window, reexports::wayland_protocols::xdg::shell::server::xdg_toplevel};
 
 use crate::{
     dialogs::{parent_of, parents, root_of},
@@ -120,9 +122,7 @@ impl Comp {
         let coming: Vec<Window> = self.space.of(Some(to)).cloned().collect();
         self.screens[screen].row.at = position;
         self.hide(&leaving, from);
-        for w in &coming {
-            self.space.put(w, None);
-        }
+        self.show(&coming);
         // (No menu that closed above fades on the desktop that comes.)
         self.leaving.screen_goes(screen);
         tracing::debug!("desktop {} is shown, and {} no longer: {} windows come and {} go", to.0, from.0, coming.len(), leaving.len());
@@ -137,6 +137,8 @@ impl Comp {
                 self.windows_inactive();
             }
         }
+        // (Told once, with who is active now.)
+        self.configure_all(leaving.iter().chain(&coming));
         self.pointer_recheck = true;
         self.schedule_redraw();
         Ok(())
@@ -152,13 +154,12 @@ impl Comp {
         }
         let its: Vec<Window> = self.space.of(from).filter(|o| *o == w || parents(o).any(|p| p == *w)).cloned().collect();
         let Some(desktop) = to else {
-            for o in &its {
-                self.space.put(o, None);
-            }
+            self.show(&its);
+            self.configure_all(its.iter());
             return self.stack(w);
         };
         let had = its.iter().any(|o| self.keyboard_on(o));
-        let was_active = its.iter().filter_map(|o| o.toplevel()).any(|t| t.with_pending_state(|s| s.states.contains(State::Activated)));
+        let was_active = its.iter().filter_map(|o| o.toplevel()).any(|t| t.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Activated)));
         for o in &its {
             self.end_move_resize(o);
         }
@@ -174,6 +175,7 @@ impl Comp {
         if had {
             self.keyboard_to_top();
         }
+        self.configure_all(its.iter());
     }
 
     /// Windows go to a desktop that is out of sight, on top of those there, in their order.
@@ -181,8 +183,32 @@ impl Comp {
         for w in windows {
             self.space.put(w, Some(desktop));
             self.forget_window(w);
+            tell(w, false);
+        }
+        self.answer_away(None);
+    }
+
+    /// Windows that were out of sight are in sight, on top, in their order.
+    fn show(&mut self, windows: &[Window]) {
+        for w in windows {
+            self.space.put(w, None);
+            tell(w, true);
         }
     }
+
+    /// What those windows' apps are to be told goes out now, if anything changed. A window that has not
+    /// had its first configure gets it with that.
+    fn configure_all<'a>(&self, windows: impl Iterator<Item = &'a Window>) {
+        for tl in windows.filter_map(Window::toplevel).filter(|tl| tl.is_initial_configure_sent()) {
+            crate::mode::configure(tl, true);
+        }
+    }
+}
+
+/// Whether a window is in sight, for its app's next configure.
+pub fn tell(w: &Window, is_in_sight: bool) {
+    let Some(tl) = w.toplevel() else { return };
+    tl.with_pending_state(|s| if is_in_sight { s.states.unset(xdg_toplevel::State::Suspended) } else { s.states.set(xdg_toplevel::State::Suspended) });
 }
 
 #[cfg(test)]

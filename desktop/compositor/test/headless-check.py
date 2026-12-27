@@ -2529,8 +2529,13 @@ def kept_awake(renderer, target, work):
         # Only what is seen: covered whole, hidden; and one column of it left.
         slides("unmap")
         then({FILM: False}, True)
+        # (Another desktop is T629's.)
+        first = ask(ctl, {"cmd": "desktops"})["rows"][0]["in_sight"]
+        second = ask(ctl, {"cmd": "test_desktop_add"})["desktop"]
+        shows = lambda d: ask(ctl, {"cmd": "test_desktop_go", "desktop": d})
         for what, end, again in (("covered whole", lambda: bar(f"layer cover overlay {SIZE[0]} {SIZE[1]} 202020 anchor=tblr"), lambda: bar("layer-destroy cover")),
-                                 ("hidden", lambda: film("unmap"), lambda: film("remap"))):
+                                 ("hidden", lambda: film("unmap"), lambda: film("remap")),
+                                 ("on a desktop out of sight", lambda: shows(second), lambda: shows(first))):
             end()
             ok, r = comes({}, False)
             again()
@@ -31250,6 +31255,20 @@ def desktops(renderer, target, work):
             b("redraw")
         time.sleep(0.2)
         say(passes() == were, "what it draws there asks for no frame")
+        waits = []
+        for _ in range(3):
+            t = time.monotonic()
+            r = b("frame 3000")
+            waits.append(round(time.monotonic() - t, 2) if r == "done 1" else r)
+        got = b("suspended"), a("suspended")
+        say(got == ("suspended 1",) * 2 and all(type(t) is float and 0.7 < t < 1.3 for t in waits[1:]),
+            f"an app is told that nobody sees its window, and may draw once a second: {got}, {waits} s")
+        were = [int(p("configures").split()[1]) for p in (a, b)]
+        k.go(one)
+        got = b("suspended"), a("suspended")
+        now = [int(p("configures").split()[1]) - n for p, n in zip((a, b), were)]
+        k.go(two)
+        say(got == ("suspended 0",) * 2 and now == [1, 1], f"and is told once as it is seen again: {got}, {now} configures")
 
         # And back.
         c = k.app("c", rgb="33aa55")
@@ -31584,6 +31603,8 @@ def desktops_long(renderer, target, work):
                     parent = by.get(w["dialog"]["parent"])
                     if parent and parent["desktop"] != w["desktop"]:
                         wrong.append(f"{w['title']} is on {w['desktop']}, and its window {parent['title']} on {parent['desktop']}")
+                    if w["suspended"] == w["in_sight"]:
+                        wrong.append(f"{w['title']} is in sight {w['in_sight']}, and suspended {w['suspended']}")
                     if (w["focused"] or w["active"]) and not w["in_sight"]:
                         wrong.append(f"{w['title']} is out of sight, focused {w['focused']}, active {w['active']}")
                 if sum(w["active"] for w in ws) > 1:
