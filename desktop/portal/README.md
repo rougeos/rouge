@@ -57,6 +57,8 @@ What happens when the file is not as it should be:
 
 The log never quotes the file. The program never repairs or replaces it.
 
+Apps hear a change through the front end, which keeps no values of its own. So every value is signaled as this program starts, for what changed while it was away, and again when a front end takes its name, for what changed while there was none.
+
 The folder above it, `~/config`, has to be there: it is where the folder's coming is seen. Without it the program looks again every 30 s. The base system makes `~/config/desktop` at each sign-in.
 
 ## How it is made
