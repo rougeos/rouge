@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T12:38Z
+updated: 2026-12-27T12:46Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -76,3 +76,4 @@ Start with a focused design round and the interface with the system. Check the i
   - Use the new folder from the system for every mount. The preview has no intermediate wake state to remove. The system trial is outstanding, including separate coverage for card readers.
 - 2026-12-27T12:38Z Replayed the saved window upgrade and thumbnail trials. Wait for active transfers to finish before upgrading. After a confirmed restart, keep interrupted attempts in history without restarting them.
   - For disk thumbnails, reuse only within the same volume opening. In T2051 the experimental store otherwise showed earlier pictures after a drive change and restart. The current reader passed.
+- 2026-12-27T12:46Z T2053 will try a change of disk during Save. Keep the name the person typed and retire the earlier replacement prompt. The dialog design remains in T659.
