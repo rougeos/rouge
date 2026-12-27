@@ -119,7 +119,8 @@ export type TransferWindowReason = "work" | "result" | undefined;
 interface Job {
   readonly request: TransferAttempt;
   readonly binding: TransferBinding | undefined;
-  saved?: "pending" | "claimed" | "answered";
+  isClaimed?: boolean;
+  conflictSave?: ReturnType<typeof setTimeout>;
   committedBytes?: number;
   controller?: AbortController;
   result?: TransferResult;
@@ -142,6 +143,7 @@ function resultPhase(result: TransferResult) {
 }
 
 const MAX_RUNNING = 2;
+const CONFLICT_SAVE_DELAY_MS = 100;
 
 export class TransferQueue {
   readonly requests: TransferRequests | undefined;
@@ -406,9 +408,6 @@ export class TransferQueue {
         if (!this.canEnqueue) return undefined;
         const accept = () => {
           if (!this.canEnqueue) return;
-          if (this.requests) {
-            for (const job of jobs.values()) job.saved = job.result ? "answered" : "pending";
-          }
           // Other groups may have arrived while this one was preparing.
           if (this.jobs.size) {
             for (const [id, job] of jobs) this.jobs.set(id, job);
@@ -483,7 +482,7 @@ export class TransferQueue {
     next.committedBytes = previous.committedBytes;
     const accept = () => {
       if (this.isStopping || this.jobs.get(request.id) !== previous) return;
-      if (this.requests) next.saved = next.result ? "answered" : "pending";
+      if (previous.conflictSave !== undefined) clearTimeout(previous.conflictSave);
       this.jobs.set(request.id, next);
       if (!next.result) this.waiting.add(next);
       this.schedule();
@@ -570,7 +569,7 @@ export class TransferQueue {
         this.schedule();
         return;
       }
-      job.saved = "claimed";
+      job.isClaimed = true;
       if (controller.signal.aborted) {
         job.controller = undefined;
         this.running--;
@@ -634,6 +633,11 @@ export class TransferQueue {
   }
 
   private record(job: Job, result: TransferResult) {
+    if (job.conflictSave !== undefined) {
+      clearTimeout(job.conflictSave);
+      job.conflictSave = undefined;
+    }
+    const previous = job.result;
     job.row = undefined;
     // The same result identifies this attempt for every view and action.
     job.result = Object.freeze(result.kind === "exists" && result.sizes
@@ -647,14 +651,23 @@ export class TransferQueue {
     if (written !== undefined) {
       this.meter.observe({ id, phase: "completed", completedBytes: written, totalBytes: written }, this.now());
     }
-    if (job.saved && this.requests && !this.isEnded) {
-      const previous = job.saved;
-      job.saved = "answered";
-      try {
-        this.requests.answer(job.request, job.result, previous);
-      } catch {
-        // Keep the observed result. The durable claim still names both
-        // locations if the app ends before it can record the outcome.
+    const requests = this.requests;
+    if (requests && !this.isEnded && this.jobs.get(id) === job) {
+      const observed = job.result;
+      const save = () => {
+        try {
+          return requests.answer(job.request, observed, job.isClaimed ? "claimed" : "pending", previous);
+        } catch {
+          // Leave the durable claim as evidence if the answer cannot be saved.
+        }
+      };
+      // An unsaved conflict keeps Finish waiting without an actionable row.
+      // Give only this write one more chance. Never dispatch the job again.
+      if (save() === "busy" && observed.kind === "exists" && !this.isStopping) {
+        job.conflictSave = setTimeout(() => {
+          job.conflictSave = undefined;
+          if (!this.isStopping && this.jobs.get(id) === job && job.result === observed) save();
+        }, CONFLICT_SAVE_DELAY_MS);
       }
     }
   }

@@ -1,7 +1,7 @@
 // A stand-in for a service of the system's, for tests (@rouge-kit/system/testing; T817): it listens
 // on a socket of its own in a temporary folder and answers each call as the test says, whole or cut
 // anywhere. A canvas entry needs none of it: it fakes the controller (D209).
-import { readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
@@ -11,7 +11,7 @@ import { isDeepStrictEqual } from "node:util";
 import { listAt, type Accounts } from "./accountsList.ts";
 import { accountsServiceOver, type AccountsService } from "./accountsService.ts";
 import { networkAt, type Network } from "./network.ts";
-import { answersServiceAt, type AnswerState, type AnswersRead, type AnswersSave, type AnswersService } from "./answersService.ts";
+import { answersAt, type Answers, type AnswerState, type AnswersRead, type AnswersSave, type AnswersService } from "./answersService.ts";
 import { powerService } from "./powerService.ts";
 import { observeRunningApps as observe, type RunningApp } from "./runningApps.ts";
 import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
@@ -212,8 +212,14 @@ export const unreadableImage = {
 export interface FakeAnswers {
   /** `answersService`, asked of this stand-in. */
   readonly service: AnswersService;
+  /** `answers`, of this stand-in. */
+  readonly answers: Answers;
   /** Its socket. */
   readonly path: string;
+  /** Where it writes the person's revision, as the service does. */
+  readonly folder: string;
+  /** The service started again: the revision's file is gone until the next call. */
+  readonly restart: () => void;
   /** The calls that came, by method, in order. */
   readonly calls: readonly string[];
   /** What `rouge-apps` does when an app is removed (`Forget`): its answers are gone, and the revision is
@@ -236,13 +242,26 @@ export async function startFakeAnswers(
     const state: AnswerState = yes === undefined ? "unanswered" : yes ? "yes" : "no";
     return { id, words: [{ word: "notifications", state, may_ask: yes === undefined }] };
   };
+  let folder = "";
+  const file = () => join(folder, `${process.getuid!()}.json`);
+  /** As the service writes it: before the reply, whole, and only when it says something new. */
+  const say = () => {
+    const text = `{"version":1,"revision":${revision}}\n`;
+    if (existsSync(file()) && readFileSync(file(), "utf8") === text) return;
+    writeFileSync(`${file()}.new`, text);
+    renameSync(`${file()}.new`, file());
+  };
   const forget = (app: string) => {
     kept.delete(app);
     revision++;
+    say();
   };
   const serve = (call: FakeCall) => {
     const { app, origin, answers: given, revision: known } = call.parameters as { app?: string; origin?: string; answers?: { word: string; yes: boolean }[]; revision?: number };
-    if (call.method === "Read") return call.answer({ apps: (app === undefined ? [...kept.keys()].sort() : [app]).map(appOf), revision });
+    if (call.method === "Read") {
+      say();
+      return call.answer({ apps: (app === undefined ? [...kept.keys()].sort() : [app]).map(appOf), revision });
+    }
     if (call.method === "Forget" && app !== undefined) {
       forget(app);
       return call.answer({});
@@ -252,12 +271,17 @@ export async function startFakeAnswers(
     if (given.some(({ word }) => word !== "notifications")) return call.fail("UnknownWord");
     for (const { yes } of given) kept.set(app, yes);
     revision++;
+    say();
     call.answer({ app: appOf(app), revision });
   };
   const fake = await startFakeService({ interface: "com.rougeos.Answers", socket: { path: "" } }, (call) => onCall(call, () => serve(call)));
   const path = join(fake.folder, "service");
+  folder = join(fake.folder, "answers");
+  mkdirSync(folder);
+  const { service, ...followed } = answersAt(path, folder);
   return {
-    path, service: answersServiceAt(path), calls: fake.calls, forget, stop: fake.stop,
+    path, folder, service, answers: followed, calls: fake.calls, forget, stop: fake.stop,
+    restart: () => rmSync(file(), { force: true }),
   };
 }
 

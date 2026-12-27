@@ -25,9 +25,10 @@ export type {
 } from "./serviceCall.ts";
 export { accountsService } from "./accountsService.ts";
 export type { AccountAddition, AccountChange, AccountEdit, AccountNotDone, AccountRefusal, AccountRemoval, AccountsService } from "./accountsService.ts";
-export { answersService } from "./answersService.ts";
+export { answers, answersService } from "./answersService.ts";
+export type { AnswersList } from "./answersList.ts";
 export type {
-  AnswerState, AnswersRead, AnswersRefusal, AnswersSave, AnswersService, AnswerWord, AnswerWordName, AppAnswers,
+  Answers, AnswerState, AnswersRead, AnswersRefusal, AnswersSave, AnswersService, AnswerWord, AnswerWordName, AppAnswers,
 } from "./answersService.ts";
 export { takeAppNotices } from "./appNoticesService.ts";
 export type { AppNotice, AppNoticeEntry, AppNoticesTaken, StoredNotices } from "./appNoticesService.ts";

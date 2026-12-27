@@ -107,11 +107,13 @@ impl Share {
 pub(crate) struct Landing {
     /// The pointer input it answers, for the drags (drags.rs, draggable.rs).
     pub input: Option<u64>,
+    /// Its number (busy.rs, `batch_submitted`).
+    pub batch: u64,
 }
 
 impl Drop for Landing {
     fn drop(&mut self) {
-        crate::busy::batch_applied();
+        crate::busy::batch_applied(self.batch);
         if let Some(n) = self.input {
             crate::drags::applied(n);
             // What is dragged is drawn from the app's new placement on, in this frame.
@@ -422,6 +424,9 @@ impl Host {
 
     /// Does what the batches left this state to do. Whether its view must run again.
     pub(crate) fn take_share(&mut self, tx: &mut Tx) -> bool {
+        if self.is_share_held() {
+            return false;
+        }
         let Some(share) = self.program.shares.borrow_mut().remove(&self.slot) else { return false };
         if let Some(to) = share.gives_inputs_to {
             self.give_inputs_to(to);
@@ -473,6 +478,17 @@ impl Host {
         }
         let is_drawn_again = !crate::shell::active() && crate::windows::heed(self, tx);
         share.is_changed || is_drawn_again || is_awaited
+    }
+
+    /// In the behaviour checks' build only: while the file that KIT_TEST_HOLD_SHARES names is there, no
+    /// further window takes its share, and nothing waits for it to: what a batch left for that window is
+    /// late, and the other windows go on. The first batch after the file is gone takes it all.
+    fn is_share_held(&self) -> bool {
+        #[cfg(feature = "test-hooks")]
+        if self.slot != OWN_WINDOW && std::env::var_os("KIT_TEST_HOLD_SHARES").is_some_and(|file| std::path::Path::new(&file).exists()) {
+            return true;
+        }
+        false
     }
 
     /// Puts the texts the app inserts at their inputs' carets, in order: each as a paste, one undo

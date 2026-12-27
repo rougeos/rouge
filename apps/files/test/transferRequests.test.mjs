@@ -31,7 +31,7 @@ const binding = { sourceParent: Uint8Array.of(1), destinationParent: Uint8Array.
 const request = { operation: "copy", source: "From", name: "note", destination: "To" };
 const turn = () => new Promise(resolve => setImmediate(resolve));
 
-async function session(t) {
+async function session(t, quit = assert.fail) {
   const path = join(dir, t.name + ".db");
   const db = await LiveDb.open(path);
   const windows = new FilesWindows(db);
@@ -45,8 +45,8 @@ async function session(t) {
     const { promise, resolve } = Promise.withResolvers();
     calls.push({ request, options, saved, finish: resolve });
     return promise;
-  }, undefined, { setUnfinishedWork(value) { work.push(value); return true; }, quit: assert.fail }, store);
-  return { db, windows, store, queue, work, calls };
+  }, undefined, { setUnfinishedWork(value) { work.push(value); return true; }, quit }, store);
+  return { db, windows, store, queue, work, calls, observer };
 }
 
 test("an upgrade from v4 preserves the window and creates no work", async t => {
@@ -252,6 +252,109 @@ test("Stop during claim prevents dispatch, and a waiting cancellation survives t
   assert.equal(calls.length, 2);
   assert.deepEqual(store.read().map(row => row.result.kind), Array(4).fill("canceled"));
   assert.equal(work.at(-1), undefined);
+});
+
+async function blockedConflict(t) {
+  const quit = t.mock.fn();
+  const { db, observer, store, queue, work, calls } = await session(t, quit);
+  queue.enqueue(request, binding);
+  db.raw.exec("PRAGMA busy_timeout = 0");
+  observer.raw.exec("BEGIN IMMEDIATE");
+  const pending = new Set();
+  t.mock.method(globalThis, "setTimeout", fn => { pending.add(fn); return fn; });
+  t.mock.method(globalThis, "clearTimeout", fn => pending.delete(fn));
+  const writes = t.mock.method(store, "answer");
+  calls[0].finish({ kind: "exists" });
+  await turn();
+  assert.equal(store.read()[0].state, "claimed");
+  assert.equal(writes.mock.callCount(), 1);
+  assert.equal(pending.size, 1);
+  const [save] = pending;
+  return { db, store, queue, calls, work, quit, pending, writes,
+    unlock() { observer.raw.exec("ROLLBACK"); },
+    fire() { pending.delete(save); save(); },
+  };
+}
+
+for (const action of ["Stop", "close"]) {
+  test(action + " cancels the original claim and retires its pending conflict save", async t => {
+    const f = await blockedConflict(t);
+    f.unlock();
+    if (action === "Stop") {
+      f.work.at(-1).onQuitRequest();
+      f.queue.answerQuit(f.queue.snapshot().quit, "stop");
+    } else {
+      f.queue.end();
+    }
+    assert.equal(f.pending.size, 0);
+    f.fire(); // Even a callback already taken off the timer must be harmless.
+    assert.equal(f.writes.mock.callCount(), 2);
+    assert.equal(f.calls.length, 1);
+    assert.equal(f.quit.mock.callCount(), action === "Stop" ? 1 : 0);
+    assert.equal(f.store.read()[0].result.kind, "canceled");
+  });
+}
+
+test("a second busy conflict save stays uncertain and stops retrying", async t => {
+  const f = await blockedConflict(t);
+  f.fire();
+  f.unlock();
+  assert.equal(f.writes.mock.callCount(), 2);
+  assert.equal(f.pending.size, 0);
+  assert.equal(f.store.read()[0].state, "claimed");
+  assert.equal(f.calls.length, 1);
+  assert.ok(f.work.at(-1));
+});
+
+for (const change of ["batch", "attempt", "answer"]) {
+  test("a delayed conflict save cannot replace another " + change, async t => {
+    const f = await blockedConflict(t);
+    f.unlock();
+    if (change === "batch") {
+      f.db.raw.exec("UPDATE transfer_requests SET batch = 'other'");
+    } else if (change === "attempt") {
+      const replacement = { ...f.calls[0].request, attempt: 2 };
+      f.db.raw.run("UPDATE transfer_requests SET request = ?", [JSON.stringify(replacement)]);
+    } else {
+      f.db.raw.exec(`UPDATE transfer_requests SET state = 'answered', result = '{"kind":"failed"}'`);
+    }
+    const before = f.db.get("SELECT * FROM transfer_requests");
+    f.fire();
+    assert.equal(f.writes.mock.calls.at(-1).result, "changed");
+    f.queue.end();
+    assert.deepEqual(f.db.get("SELECT * FROM transfer_requests"), before);
+    assert.equal(f.calls.length, 1);
+    assert.equal(f.pending.size, 0);
+  });
+}
+
+test("a refused conflict save leaves the claim available for cancellation without a timer", async t => {
+  const { db, store, queue, calls } = await session(t);
+  queue.enqueue(request, binding);
+  const writes = t.mock.method(store, "answer");
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  db.raw.exec("CREATE TEMP TRIGGER refuse BEFORE UPDATE ON transfer_requests BEGIN SELECT RAISE(ABORT, 'full'); END");
+  calls[0].finish({ kind: "exists" });
+  await turn();
+  db.raw.exec("DROP TRIGGER refuse");
+  t.mock.timers.tick(1000);
+  assert.equal(writes.mock.callCount(), 1);
+  assert.equal(store.read()[0].state, "claimed");
+  queue.end();
+  assert.equal(store.read()[0].result.kind, "canceled");
+});
+
+test("a reader can cancel an exact conflict during the deferred save notification", async t => {
+  const f = await blockedConflict(t);
+  f.unlock();
+  const stop = f.store.subscribe(() => {
+    if (f.store.read()[0].result?.kind === "exists") f.queue.cancel(f.queue.snapshot().transfers[0]);
+  });
+  f.fire();
+  stop();
+  assert.equal(f.store.read()[0].result.kind, "canceled");
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.pending.size, 0);
 });
 
 test("a refused outcome write after a move stays claimed and cannot become Retry", async t => {
