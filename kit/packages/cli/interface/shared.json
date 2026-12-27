@@ -6,6 +6,7 @@
     "description",
     "hasSurfaces",
     "hasWindow",
+    "helper",
     "icon",
     "id",
     "isListedInCanvas",
@@ -29,6 +30,7 @@
   ],
   "environment": [
     "KIT_ADDON",
+    "KIT_APP_HELPER",
     "KIT_APP_ID",
     "KIT_LANG",
     "KIT_LAUNCHED_AT",

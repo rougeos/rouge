@@ -286,7 +286,7 @@ pub fn templates() -> Vec<Value> {
             "bind": {"id": f("id"), "label": f("a.b"), "checked": f("c"), "selected": f("s"), "expanded": f("e"), "shown": {"not": f("h")}, "disabled": f("d"),
                 "actionsDisabled": [f("x"), null]},
             "styles": [{"by": {"eq": [f("s"), {"lit": true}]}, "cases": {"true": {"gap": 8.0}}}],
-            "on": {"press": 3, "longPress": 4, "actions": [5]},
+            "on": {"press": 3, "longPress": 4, "context": 6, "actions": [5]},
             "children": [
                 {"kind": "text", "bind": {"text": {"cat": [fmt("bytes"), fmt("date"), fmt("time"), fmt("datetime"), fmt("number"), fmt("relative")]}}},
                 {"kind": "text", "bind": {"text": {"plural": f("n"), "one": "# file", "other": "# files"}}},
@@ -332,8 +332,9 @@ pub fn events() -> Vec<Event> {
         zoom("end"),
         Event::Range { id: 7, first: 1, last: 20 },
         Event::Rows { id: 7, first: 1, last: 20, req: 4 },
-        Event::Row { id: 7, key: "r1".into(), action: 3, mods },
-        Event::Row { id: 7, key: "r1".into(), action: 3, mods: none },
+        Event::Row { id: 7, key: "r1".into(), action: 3, mods, at: None },
+        Event::Row { id: 7, key: "r1".into(), action: 3, mods: none, at: None },
+        Event::Row { id: 7, key: "r1".into(), action: 3, mods: none, at: Some([1.5, 2.5]) },
         Event::FocusedFirst { ask: 7, found: true },
         Event::FocusPlace { ask: 8, rect: Some([1.5, 2.5, 3.5, 4.5]), visible: Some([1.5, 2.5, 3.5, 4.5]) },
         Event::FocusPlace { ask: 8, rect: None, visible: None },
@@ -397,9 +398,10 @@ pub fn events() -> Vec<Event> {
             Launch::Action { name: "new".into(), input: Some("a".into()) },
             Launch::Action { name: "new".into(), input: None },
         ]
-        .map(|launch| Event::Launch { launch, ask: None }),
+        .map(|launch| Event::Launch { launch, ask: None, is_by_press: false }),
     );
-    all.push(Event::Launch { launch: Launch::Open { paths: vec!["/a".into()] }, ask: Some(3) });
+    all.push(Event::Launch { launch: Launch::Open { paths: vec!["/a".into()] }, ask: Some(3), is_by_press: false });
+    all.push(Event::Launch { launch: Launch::Activate, ask: None, is_by_press: true });
     all
 }
 

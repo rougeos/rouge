@@ -14,6 +14,7 @@ import { FolderCacheContext } from "./useFolder.ts";
 import { FilesWindowContext } from "./useWindowState.ts";
 import { matchItem, noAnswer } from "./showItem.ts";
 import type { VisitHandler } from "./useNavigation.ts";
+import type { thumbnailStore } from "./thumbnailStore.ts";
 import { TransferRequests } from "./transferRequests.ts";
 import { FilesWindows } from "./windowState.ts";
 
@@ -23,11 +24,12 @@ export async function startFiles(
   home: string, db: LiveDb, key?: string,
   identify = process.platform === "linux" ? identifyEntries : undefined,
   serve?: typeof serveShowRequests,
+  thumbnails?: ReturnType<typeof thumbnailStore>,
 ) {
   // Only the session queue owns Kit's work summary. Transfer commands need
   // a presenter for that queue's Quit question even after the last browser closes.
   const cache = new FolderCache(home, undefined, undefined, undefined, { setUnfinishedWork, quit },
-    new TransferRequests(db));
+    new TransferRequests(db), { isHome: true, store: thumbnails });
   let active: ReturnType<FilesWindows["open"]> | undefined;
   type Answer = (window: string | false) => void;
   // A verified request holds its listing until the screen subscribes.
@@ -89,6 +91,7 @@ export async function startFiles(
       }
     }
     dialogs.clear();
+    void thumbnails?.close();
     cache.close();
     try {
       active?.finish(reason);
@@ -157,6 +160,9 @@ export async function startFiles(
       get: cache.get.bind(cache),
       preload: cache.preload.bind(cache),
       readThumbnail: cache.readThumbnail.bind(cache),
+      observeDetails: cache.observeDetails.bind(cache),
+      sortReading: cache.sortReading.bind(cache),
+      subscribeSort: cache.subscribeSort.bind(cache),
       subscribe(path: string, notify: () => void) {
         // Session end can run between a render and its passive subscription.
         if (finished) {
