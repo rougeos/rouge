@@ -244,4 +244,4 @@ const Updates: FC = () => {
 // Entries.
 //
 
-export const UpdatesPage = entry("Spinner: progress", () => <Updates />, { group: "Components/Spinner", size: [808, 716], moving: true });
+export const UpdatesPage = entry("Spinner: progress", () => <Updates />, { group: "Components/Spinner", size: [808, 708], moving: true });
