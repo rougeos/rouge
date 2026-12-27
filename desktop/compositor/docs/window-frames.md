@@ -306,8 +306,18 @@ running; if not, exiting after painting is the next step.
 Shadows and corners as above, in `src/frames.rs`, on both renderers by the same way: the body cut
 to three rectangles (Smithay's crop element) and the corners copied from the client's shared-memory
 buffer through the mask. A dmabuf window (only offered on a real GPU) keeps square corners until
-the GLES shader path, which is measured with it on the lab's GPU. Each window has its own copies of
-the slices it draws, so that no two elements of a frame share a buffer.
+the GLES shader path, which is measured with it on the lab's GPU.
+
+**A shadow's picture is shared** (T629): one for each radius, state (active or not), appearance and scale,
+and for each new answer of the painter. To make one takes 0.5 to 0.9 ms at scale 2 (timed on the arm64
+build machine), and until then a click on another window made two.
+
+- The eight used last are kept, for all screens together: both states, in light and dark, at two scales. A
+  ninth takes the place of the one used longest ago, which is made again when a window next wants it. It
+  is never drawn wrong for that: a window keeps the picture it draws until it wants another.
+- An active one takes up to 1.0 MB at scale 2, an inactive one 0.4 MB, and as much again as textures. Each
+  window had its own before.
+- The damage tracker follows an element by its id, so each window has ids of its own for the parts.
 
 Since T377 (2026-12-21), on GLES the corners are cut in a shader instead (`src/render.rs`,
 `Rounded`; README, "Shadows and rounded corners"): every window's surfaces, whatever the buffer,

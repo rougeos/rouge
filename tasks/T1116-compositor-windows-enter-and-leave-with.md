@@ -5,7 +5,7 @@ status: in-progress
 owner: t622-window-edge
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T07:05Z
+updated: 2026-12-27T08:34Z
 preview: canvas kit/t1116-window-motion: Prototypes/Windows/Windows: opening and closing (try)
 ---
 
@@ -176,3 +176,28 @@ First a design on a page, with the check of T620 in it. The look and its values 
 - 2026-12-27T07:05Z Ready to be measured on the two real machines, not yet to land: 47fdc3d0b, the packs gh-52071405009 (x86_64) and gh-52071410215 (arm64), sent to the coordinator with the commands.
   - On 47fdc3d0b: 472 unit tests, the lint and the steps it touches pass on arm64 (gh-52071398545). The whole workflow was green on the commit before it and has not run on this one.
   - Waiting for: the two machines, through the coordinator, and T629's third piece on main.
+- 2026-12-27T07:22Z Main with several desktops (T629, 0a4ee3a16) is merged: 4958b75a7.
+  - The coordinator's three points are in, on both painters, each check line seen red with its fault (gh-52073214598, 475 unit tests, lint):
+  - a window that opens on a desktop out of sight comes at once and takes no place among those entering;
+  - one that goes out of sight on its way in is whole when it is seen again;
+  - a window that is leaving ends as another desktop is shown.
+  - The desktop's whole workflow runs on this head now.
+- 2026-12-27T07:23Z Both real machines have answered (coordinator, #13144): a window that comes or goes leaves no refresh without its picture, at 2560x1600 and at 5120x2880, on both.
+  - Before landing: the branch meets the desktops that move (T629, pieces 4 to 8, kit/joint-39). The rule for the two together is the coordinator's: while a screen's row moves, no window of that screen enters or leaves, and what is on its way ends at once.
+- 2026-12-27T07:28Z The desktops that move (kit/joint-39, 086dde632) are merged, locally until the running workflow on 4958b75a7 ends (a push would cancel it).
+  - While a screen's row moves none of its windows enters or leaves: what is on its way ends as the row begins, and one that opens or closes meanwhile does so at once, with the reason told.
+  - A new check step, row_windows, does the same in two compositors, with and without the animation, in both orders, and compares their pictures. It has not run yet, and the merge has not been compiled: seven faults are ready to be put in with it.
+- 2026-12-27T07:45Z The desktop's whole workflow on 4958b75a7 is green on both processor types, 12 of 12 jobs (run 52074584605).
+  - Pushed 8ad6416a0: the desktops that move, the row under the fingers and what the pointer takes along (kit/joint-39-2, 3f88c8730) are merged, with the rule for the two together and its check, row_windows. A hosted job builds it now and runs the checks near it, the unit tests, the lint and seven faults.
+- 2026-12-27T07:49Z The merge with the moving desktops is read by the coordinator: right. While a screen's desktops move, no window of it enters or leaves, and the check covers both orders, the keys, the fingers, a window taken along and a second screen. Its first job did not compile (one name defined twice after the merge); its author repairs it. It lands first in the fortieth version.
+- 2026-12-27T07:49Z The coordinator has read 8ad6416a0: the rule with the moving row is right, nothing to change.
+  - 8ad6416a0 did not compile (a function's name was there twice after the merge); repaired in e244f1b7d. The hosted job with row_windows and its seven faults runs on that one.
+  - 91f5543d0 (the row's corrected first-picture rule) is merged locally and is pushed when that job has ended. Then the whole workflow, on both processor types.
+- 2026-12-27T08:08Z The first run of row_windows (gh-52077245001) said nothing yet: the build, 486 unit tests and the lint pass, but the check itself was wrong in two places, and none of the seven faults was judged.
+  - It took a new window to open on the screen beside, which it does not; the windows are dragged there now.
+  - And window_enter's dialogs out of sight were opened as if the person had asked for them. Since the desktops' new pieces such a dialog brings its window's desktop back, as it should; the check opens them unasked now.
+  - Both repaired and running again, with 91f5543d0 merged.
+- 2026-12-27T08:15Z The thirty-ninth version of the desktop is on main (ae8d13980). This piece is planned for the fortieth.
+- 2026-12-27T08:34Z row_windows passes on both painters on f8230e0ba (gh-52079313522): once the row moves the pictures are the same to the byte as without the animation, in every case. The checks near it, 486 unit tests and the lint pass.
+  - Six of the seven faults are caught by a red line. With the seventh (what the row's desktops said of their windows taken as the pass's own) the compositor itself ended, so the step ends in an error, which is red as well.
+  - Main (1b52ac40f) is merged: deefde9d8, the desktop's code unchanged by it. The desktop's whole workflow runs on that head, on both processor types.

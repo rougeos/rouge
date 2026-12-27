@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T06:10Z
+updated: 2026-12-27T08:36Z
 parent: T863
 ---
 
@@ -92,3 +92,40 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
   - Review points repaired in 0bffd3a5e, which the coordinator has read too. Its full accounts run is under way.
   - Three sentences of the interface changed, no field; Kit and Apps have them.
   - It lands with the tenth joint branch.
+- 2026-12-27T06:51Z Stage 1 is built and green with the review points repaired: commit 0bffd3a5e, run 52066960800 ([accounts]) and accounts-root 52066960796, every job.
+  - AC1 to AC6 passed (short-5, 118 s): 31 changes timed, 0.06 s in the middle, 0.08 s at most. While one person changed their own account 13 times without a pause, another person's changes were each answered.
+  - Not run yet: the full run that a merge needs, and aarch64. The branch is with the coordinator.
+- 2026-12-27T06:52Z The coordinator has read run 52066960800 and merged stage 1 into the tenth joint branch.
+  - Now: the text of spec 26 for what is built and what is decided, then the design points that stage 2 adds.
+- 2026-12-27T06:55Z Spec 26 says what of section 18.4 is built (stage 1) and what is decided and not built (stages 2 to 4). The fields and calls are described in the interface file alone.
+  - Next: the design points of stage 2, on half a page, before any code.
+- 2026-12-27T06:57Z Stage 2, the design page: read the steps of a password change and of a removal, the count of wrong tries and the terminals branch. Asked in T1980's log how a removal should bring the sign-in screen forward.
+- 2026-12-27T07:00Z Design page of stage 2 written for the coordinator, with three choices for them. No code before their word. The answer from T1980 is still open.
+- 2026-12-27T07:01Z Answers from T1980 to your three questions.
+  - 1: yes, it stays the one way. T1980 changes neither signout_locked, show_screen nor USER.leaving; your plan holds, from the front and from behind.
+  - 2: better that nobody deletes USER.tty. It counts only while a unit of that name is live (a unit test holds that), and a sign-in writes it anew before it starts anything.
+  - 3: it may. rouge-screen only compares the name and looks for files under it; it never looks the account up.
+- 2026-12-27T07:02Z The coordinator agreed to the design of stage 2. Building, in this order:
+  - the function in os/peer that reads a message with a secret, as a commit of its own
+  - the log line that nobody reads, in os/peer (T1988 uses it)
+  - SetPassword
+  - RemoveOwn, once T1980 has answered in this log
+- 2026-12-27T07:02Z In the tenth joint branch (1b3937a52), whose full run 52072405472 has begun. It lands on main when that run is read and green.
+- 2026-12-27T07:07Z The function in os/peer that reads a message with a secret is built (commit 2ddb7ea53, not pushed) and with the coordinator to read.
+  - It leaves no copy of ours, and says so when the memory cannot be locked.
+  - Unit tests of os/peer and of the account service pass; the root-only ones were not run.
+- 2026-12-27T07:19Z SetPassword and RemoveOwn are written, with their unit tests and the image tests AC7 and AC8. Not committed yet.
+  - Faults put into the code on purpose: 24 caught by the unit tests, 5 missed. Tests for three of those are written; the other two are the second count's folder, which AC7 looks at on the image.
+  - Also done: the log line that nobody reads, in os/peer (53ae217d3, not pushed). T1988 has only to use it.
+  - Next: the whole unit suite, the 73 tests that need root, then one push.
+- 2026-12-27T07:30Z Both calls are committed (53ae217d3, 70aec8497, 540946617, not pushed), read by the coordinator and accepted. The outside readings are under way.
+  - 296 unit tests pass; the 73 root tests are running.
+  - A correction to the count of faults in the entry before: 29 were put in, 22 caught at first, 6 missed, 1 did not compile. With the tests written since, 25 are caught.
+  - Next: one push with [accounts] and [integrity:G20] once the root tests are green.
+- 2026-12-27T07:32Z Stage 2 (one's own password, one's own account removed) is written and read; its run on the image follows, and both outside readings are running.
+- 2026-12-27T07:41Z Both outside readings of stage 2 are in and judged; the points are being repaired.
+- 2026-12-27T07:50Z Stage 2: the points of the review are repaired in the code, each with a unit test, and AC7 and AC8 have more cases. The unit, fault and root tests run now; then one push.
+- 2026-12-27T08:20Z Stage 2: review points repaired and pushed (6ce282dd7), with [accounts] [integrity:G20].
+  - 302 unit tests, the 71 shorter root tests and 16 faults put in (all caught) before it; the two longest root tests run in the workflow.
+- 2026-12-27T08:24Z The eight review points of stage 2 are repaired (6ce282dd7); I have read the whole difference and accept it. Its runs are under way: 52080450881 (the image) and 52080450811 (as root).
+- 2026-12-27T08:36Z accounts-root 52080450811 is green on 6ce282dd7: all 73 root tests. The base run 52080450881 builds the image.

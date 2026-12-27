@@ -2262,7 +2262,8 @@ def t_install():
                f"(24 GiB) on a pty closed 25 s after the answer: exit {lost_rc} (129: SIGHUP held to the end), "
                f"{time.time() - t0:.0f} s; the journal's line, then what the terminal showed before it went:\n{out.strip()[-2500:]}")
         state1 = state(v)
-        _, left = v.run("ls -d /run/rouge-install.* 2>/dev/null | wc -l")
+        # Folders: the lock of the one installation (/run/rouge-install.lock) stays.
+        _, left = v.run("ls -d /run/rouge-install.*/ 2>/dev/null | wc -l")
         same = state0 is not None and state1 is not None and state0 == state1
         diff = "could not be read" if state0 is None or state1 is None else \
             sorted(set(state1) ^ set(state0)) or "none"

@@ -386,9 +386,10 @@ impl Comp {
     /// does not answer: its content and popups are no client's, and its frame
     /// comes before them. Its drag region stays the compositor's, as a bar is.
     ///
-    /// No window is hit beside the desktop's area (edge.rs).
+    /// No window is hit beside the desktop's area (edge.rs), nor while the
+    /// screen's desktops move (row.rs).
     pub fn window_hit(&self, pos: Point<f64, Logical>) -> WinHit {
-        if self.edge_strip().is_some_and(|s| s.contains(pos)) {
+        if self.edge_strip().is_some_and(|s| s.contains(pos)) || self.screens[self.screen_at(pos)].row.is_moving() {
             return WinHit::Nothing;
         }
         self.window_hit_among(pos, |w, loc, g| self.is_near(w, loc, g, pos))

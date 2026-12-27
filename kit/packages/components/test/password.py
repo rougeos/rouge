@@ -211,8 +211,8 @@ def disabled(a):
     check("password.clear.empties-and-focus-gives-the-keyboard", ok and out(a, "first") == "empty", (out(a, "first"), out(a, "third"), node(a, "first").get("states")))
 
 
-def scan(pid):
-    """How often each word is in the process's own memory, from its first six letters on: as a JavaScript
+def scan(pid, words={"plain": PLAIN, "secret": SECRET}):
+    """How often each of `words` is in the process's own memory, from its first six letters on: as a JavaScript
     string (its length is in the four bytes before it), and in all."""
     found = collections.Counter()
     size = 0
@@ -233,13 +233,13 @@ def scan(pid):
                 data[at - lo:at - lo + len(piece)] = piece
                 size += len(piece)
                 at += len(piece) or PAGE - at % PAGE
-            for name, word in (("plain", PLAIN), ("secret", SECRET)):
+            for name, word in words.items():
                 for wide, start in ((1, word[:6].encode()), (2, word[:6].encode("utf-16-le"))):
                     for m in re.finditer(re.escape(start), bytes(data)):
                         length = struct.unpack("<i", data[m.start() - 4:m.start()])[0] if m.start() >= 4 else 0
                         found[f"{name}"] += 1
-                        found[f"{name} js"] += 6 <= length <= 12 or wide == 2
-    return {k: found[k] for k in ("plain", "plain js", "secret", "secret js")}, size
+                        found[f"{name} js"] += 6 <= length <= len(word) or wide == 2
+    return {k: found[k] for name in words for k in (name, f"{name} js")}, size
 
 
 def core_limit(pid):

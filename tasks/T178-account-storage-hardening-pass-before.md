@@ -5,8 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-26T20:40Z
-blocked: What is left here (fewer writes of the disk's own records at once, and the remaining points) touches the same files as T1557, which is being repaired. It goes on after that has landed.
+updated: 2026-12-27T08:43Z
 ---
 
 ## Goal
@@ -123,3 +122,31 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
 - 2026-12-26T19:00Z First real run on the test PC. At its start the room was 1 of 5 GB: the signed-in account's file held the rest of the disk. After a sign-out gave the space back, a second run made all 5 GB within its ten seconds.
   - A disk that the installer writes gets its room at once; this one is older.
 - 2026-12-26T20:40Z blocked: What is left here (fewer writes of the disk's own records at once, and the remaining points) touches the same files as T1557, which is being repaired. It goes on after that has landed.
+- 2026-12-27T07:08Z unblocked
+- 2026-12-27T07:08Z Goes on, with a new first item. In one of eleven test runs a person's folder turned read-only on a completely full disk in heavy use, and its last writes were lost.
+  - The change under test has nothing to do with it, so main has the same fault. First the test has to show the system's own message, then the cause, then a proposal.
+- 2026-12-27T07:11Z Started: a folder turned read-only once under a full disk in heavy use (accounts S-C, run 52062606156).
+  - The test reported no kernel line. Likely why: it asked the journal, which stores nothing while the partition is full. Fixed in the test (reads the kernel's buffer, and proves it with a mark); local commit on base/room-ro, not pushed.
+  - Next: repeat the case on hosted runners from a test-only branch.
+- 2026-12-27T07:42Z Read-only folder under a full disk in heavy use: reproduced on a hosted runner, with the kernel's lines, and the cause found.
+  - The test now reads the kernel's log itself; the journal had missed the mark in 2 of 3 runs.
+  - Proposal for the coordinator written (not code). Nothing landed.
+- 2026-12-27T07:49Z The cause of a folder that became read-only is found, and shown again on a hosted machine.
+  - On a full disk in heavy use, making a person's folder smaller took longer than its time, and the service ended the running program with a signal. The file system took that for a fault of its own and went read-only.
+  - The repair is being built: a shrink that has to stop is cancelled in the file system, no longer ended by a signal.
+  - The test now reads the kernel's own lines, also while the disk is full.
+  - It changes how folders shrink, so both outside readers see it before it lands.
+- 2026-12-27T07:58Z Building the change on base/room-ro: a shrink that has to stop is cancelled in the file system, no longer ended by a signal (a folder could become read-only on a full disk in heavy use).
+  - Upstream, looked up in general terms: the kernel repaired a neighbouring case in 2020 (44d354abf33e); the wait seen here is still there in master; no repair found. Reporting it is the owner's call.
+- 2026-12-27T08:13Z The root tests stood still from 07:47Z to 08:13Z: they asked for a build slot from the Mac's side, where the lock cannot work, and would have waited for ever.
+  - They start again inside the build machine. The lock now refuses such a call at once.
+- 2026-12-27T08:28Z A shrink that has to stop is cancelled in the file system, no longer ended by a signal. A folder could become read-only on a full disk in heavy use.
+  - base/room-ro pushed (4dbf3fab1), runs 52081457357 and 52081457322 going. All 75 root tests and 290 unit tests passed on the build machine.
+  - Next: the repeats on hosted runners with the run's image. Not landed: two outside readings first.
+- 2026-12-27T08:33Z Read whole: the cancel in place of the signal (4dbf3fab1). Accepted as it stands.
+  - All 75 root tests and 290 unit tests pass; 24 of 24 cancelled shrinks leave the folder writable, at its size and whole.
+  - Both outside readers are reading it. The repeats on hosted runners follow the image of its run.
+- 2026-12-27T08:43Z Both outside readers have read the change. The cancel itself is right. How it is carried changes once:
+  - Each resize runs in a small program of the service's own, which holds the folder and cancels the resize when it is told to stop, also when the service has died.
+  - A few small points beside it. The repeats on hosted runners go on, since the kernel's side stays the same.
+  - Next: one push, one short reading of the difference, then it lands.

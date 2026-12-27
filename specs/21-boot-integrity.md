@@ -586,7 +586,7 @@ This is not an open question. The owner accepted these limits in D103: physical 
 
 1. **db holds our two offline certificates**, not the key that signs releases. That key is a certificate, "generation N", issued by an offline key. A release carries its generation.
 2. **To stop old releases for good**, the generation is raised for a named fault: an offline key issues certificate N+1 and signs a dbx entry for certificate N (`EFI_CERT_X509_SHA256`, revocation time zero, 92 bytes), and key N is deleted. Ordinary releases keep their generation, so going back one version works as before. A leaked signing key is handled in the same way.
-3. **A computer applies the entry only when** the version it runs is marked good, the version it keeps to go back to is of the newer generation too, and so are the boot loader and every other signed program on the ESP. So the last working version still starts by itself (D185), and an update that fails still falls back (T054). Publishing the fix twice in a row shortens the wait.
+3. **A computer applies the entry only when** the version it runs is marked good, the version it keeps to go back to is of the newer generation too, and so are the boot loader, in both its places, and the screen for a computer that cannot start (D425). Only what this computer needs to start counts, and no other program on the ESP. So the last working version still starts by itself (D185), and an update that fails still falls back (T054). Publishing the fix twice in a row shortens the wait.
 4. **The updater refuses to stage** a release whose signer dbx already lists.
 5. **Order by version** (never an older one, D194) stays the updater's rule. It depends on the image's signature being checked before staging (section 8).
 

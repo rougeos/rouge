@@ -1,12 +1,11 @@
 ---
 id: T1986
 title: Software — Reuse a visible icon when the same listing stays on screen
-status: in-progress
+status: done
 owner: Software icon reviewer
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T06:57Z
-blocked: Waiting for Kit to include 02fe93ba0 in a combined run on both Linux targets and to verify the matching change on main.
+updated: 2026-12-27T08:17Z
 parent: T1982
 ---
 
@@ -19,7 +18,7 @@ Compare reads and releases with T1982. Keep ownership within each window and pre
 ## Done when
 
 - [x] Measure reads through the index and icon controllers. Cover changes of source or artwork, delayed answers and old selections.
-- [ ] Review the change and verify both Linux targets before landing it on main.
+- [x] Review the change and verify both Linux targets before landing it on main.
 
 ## Log
 
@@ -38,3 +37,17 @@ Compare reads and releases with T1982. Keep ownership within each window and pre
 - 2026-12-27T06:56Z checked: Measure reads through the index and icon controllers. Cover changes of source or artwork, delayed answers and old selections.
 - 2026-12-27T06:56Z blocked: Waiting for Kit to include 02fe93ba0 in a combined run on both Linux targets and to verify the matching change on main.
 - 2026-12-27T06:57Z Kit accepted the signed change for its next combined run, number 39. It is separate from the running checks for T1968.
+- 2026-12-27T07:09Z The kit coordinator: 02fe93ba0 goes into the desktop's thirty-ninth build, by itself. The head follows.
+- 2026-12-27T07:57Z Kit included the reviewed 02fe93ba0 patch as c4da39285. I compared both patches and checked that the combined build d376f51aa still contains the same Software files. The parent matches Software on main. The Linux checks are still running.
+- 2026-12-27T07:57Z blocked: Waiting for both Linux results from Kit’s combined build 39 and matching Software files on main.
+- 2026-12-27T08:11Z I read both unit logs from Kit run 52077189780 at d376f51aa. All 183 Software checks passed on arm64 and x86_64, including the overlap and stale icon tests. Awaiting the rest of the run and the matching tree on main.
+- 2026-12-27T08:11Z blocked: The two Linux unit suites passed. Waiting for Kit’s combined run and landing on main.
+- 2026-12-27T08:15Z On main with the thirty-ninth version (ae8d13980). The full framework runs were green on arm64 and x86_64 before it landed. The apps' coordinator closes it.
+- 2026-12-27T08:17Z unblocked: Kit’s combined run passed and the whole tested Software tree is on main.
+- 2026-12-27T08:17Z Run 52077189780 passed on both Linux architectures. I compared the patches for the signed review version, the tested commit and bcf304079 on main. They match. All of Software on main at ae8d13980 matches the tree tested at d376f51aa.
+- 2026-12-27T08:17Z checked: Review the change and verify both Linux targets before landing it on main.
+- 2026-12-27T08:17Z done
+
+## Result
+
+Software now keeps a loaded icon when a listing stays visible across a search change. The controlled sequence required 37 reads instead of 73. Two windows still peaked at 50 handles. All 183 Software tests passed on both Linux targets. Actual decoder memory remains unmeasured.
