@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 # What a person or the system sets, in every build (README, "Run").
 STAY = [b"ROUGE_COMPOSITOR_LOG", b"ROUGE_COMPOSITOR_RENDERER", b"ROUGE_COMPOSITOR_SCANOUT", b"ROUGE_COMPOSITOR_SCREENS",
-        b"ROUGE_CURSOR_RECOGNITION", b"ROUGE_REDUCED_MOTION", b"ROUGE_SHELL_FEED"]
+        b"ROUGE_CURSOR_RECOGNITION", b"ROUGE_REDUCED_MOTION", b"ROUGE_SHELL_FEED", b"ROUGE_SHELL_LOCK"]
 # The names of our protocols' tables (protocols/*.xml), in the program's symbols: no variables.
 PROTOCOL = re.compile(rb"ROUGE_[A-Z_]+_V[0-9]+_INTERFACE")
 # A value that each test option takes (None: it takes none).

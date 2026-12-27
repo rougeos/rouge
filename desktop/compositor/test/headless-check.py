@@ -25878,9 +25878,7 @@ def lock_line(renderer, target, work):
         press(c.ctl, ENTER)
         return until(d, lambda t: t["stage"] == "open", 5)
 
-    keyboards = os.path.join(rt, "wayland-lock-line.keyboards")
-    os.mkdir(keyboards, 0o700)
-    with lock_draws(renderer, target, rt, "wayland-lock-line", right, {"ROUGE_KEYBOARD_FOLDER": keyboards}) as (c, born):
+    with lock_draws(renderer, target, rt, "wayland-lock-line", right) as (c, born):
         d = born()
         until(d, lambda t: t.get("stage") == "open")
         main = d.told()["screens"]
@@ -25926,13 +25924,6 @@ def lock_line(renderer, target, work):
         say(until(d, lambda t: t["typed"] == 13 and t["caps"]), f"no more than 13 are told; and Caps Lock: {d.told()}")
         press(c.ctl, CAPS, ESCAPE)
         say(until(d, lambda t: t["typed"] == 0 and not t["caps"]), f"Escape empties it: {d.told()}")
-        own = os.path.join(keyboards, f"{os.geteuid()}.json")
-        with open(own + ".new", "w") as f:
-            f.write('{"layout":"de","variant":""}')
-        os.rename(own + ".new", own)
-        got = until(d, lambda t: t["layout"] == "German")
-        os.remove(own)
-        say(got and until(d, lambda t: t["layout"] == "English (US)"), f"another keyboard layout is told, and the first again: {d.told()}")
         text, keys = json.dumps(d.lines()), d.p("keys")
         say(right[:4] not in text and keys.startswith("keys 0 enter 0"), f"no letter is in what it is told, and it never has the keyboard: {keys}")
         c.accounts.says = b'{"answer":"wrong","seconds":3}\n'
@@ -25975,8 +25966,10 @@ def lock_line(renderer, target, work):
 
         # A menu.
         words = lambda: [l for l in d.lines() if "n" not in l][1:]
+        until(d, lambda t: t["typed"] == 0)
         d.says({"menu": "open"})
-        say(wait_for(lambda: words() == [{"menu": "closed"}], 2) and not c.program()["menu"], f"a menu with no press is closed at once: {words()}")
+        # (Sooner than it would be for the cover coming, which closes it too.)
+        say(wait_for(lambda: words() == [{"menu": "closed"}], 0.5, 0.02) and not c.program()["menu"], f"a menu with no press is closed at once: {words()}")
         click(c, d)
         d.says({"menu": "open"})
         wait_for(lambda: c.program()["menu"], 2)
@@ -26021,7 +26014,8 @@ def lock_line(renderer, target, work):
         if renderer == "gles":
             return
 
-        # Nothing answered since it was open, and all before: the cover, and not for being late.
+        # All answered but that it was open: nothing of it is seen, from the first moment of the
+        # next lock on, and not for being late.
         lock(c, d)
         press(c.ctl, ESCAPE)
         c.type(right)
@@ -26030,9 +26024,9 @@ def lock_line(renderer, target, work):
         until(d, lambda t: t["stage"] == "opening")
         assert stage_is(c.ctl, "open")
         press(c.ctl, KEYS["q"], held=(CONTROL, SUPER))
-        stage_is(c.ctl, "locked")
-        ok = covered(c, 0.6)
-        say(ok and until(d, lambda t: t["stage"] == "locked") and blue(c), f"a picture of before it was open is not shown; a new one is: {c.program()}")
+        time.sleep(0.3)
+        now = c.program()
+        say(now["shown"] == 0 and not now["late"] and until(d, lambda t: t["stage"] == "locked", 5) and blue(c), f"a picture of before it was open is not shown; a new one is: {now}, {c.program()}")
 
         # It dies in the middle of a password.
         c.type(right[:3])
@@ -26115,9 +26109,10 @@ def lock_line(renderer, target, work):
             does()
             ok = covered(c, 1)
             ended = c.logged().count(": ended, to start again") - n
-            d = born(40)
-            until(d, lambda t: t.get("stage") == "locked")
-            d.up()
+            if ended:
+                d = born(40)
+                until(d, lambda t: t.get("stage") == "locked")
+                d.up()
             say(ok and ended == 1 and blue(c) and c.stage() == "locked", f"{what}: ended, the cover, and started again: {ok}, {ended}, {c.program()}")
         say(opens(c, d), "and none of it opened or kept shut")
 
@@ -26136,13 +26131,23 @@ def lock_line(renderer, target, work):
     note.bind(os.path.join(rt, "notify"))
     threading.Thread(target=lambda: all(iter(lambda: note.recv(4096), b"")), daemon=True).start()
     bus = LoginBus(os.path.join(rt, "bus"))
-    env = {"NOTIFY_SOCKET": note.getsockname(), "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/bus",
+    # (A session alone follows the person's own keyboard layout.)
+    keyboards = os.path.join(rt, "keyboards")
+    os.mkdir(keyboards, 0o700)
+    env = {"NOTIFY_SOCKET": note.getsockname(), "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/bus", "ROUGE_KEYBOARD_FOLDER": keyboards,
            "ROUGE_IDLE_AFTER_FILE": os.path.join(rt, "idle-after"), "PATH": tools + ":" + os.environ.get("PATH", "")}
     with lock_draws(renderer, target, rt, "wayland-lock-line-sleep", right, env) as (c, born):
         wait_for(lambda: bus.sleep_lines, 5)
         d = born()
         until(d, lambda t: t.get("stage") == "open")
         d.up()
+        own = os.path.join(keyboards, f"{os.geteuid()}.json")
+        with open(own + ".new", "w") as f:
+            f.write('{"layout":"de","variant":""}')
+        os.rename(own + ".new", own)
+        german = until(d, lambda t: t["layout"] == "German")
+        os.remove(own)
+        say(german and until(d, lambda t: t["layout"] == "English (US)"), f"another keyboard layout is told, and the first again: {german}, {d.told()}")
 
         def let_go(within=1.0):
             return bool(select.select([bus.sleep_lines[-1]], [], [], within)[0])
