@@ -29,6 +29,10 @@ Each entry says what changed, and one of:
 
 ## 2026-12-27
 
+- **New: an app can offer the windows of a run that crashed** (T2075, D559; [app-structure.md](app-structure.md),
+  "After a crash"). `crashedRun()`, `forgetCrash(run)` and `currentRun()` from `@rouge-kit/react`.
+- **New: an `activate` launch has `isByPress`,** true when a person asked for it. A test that compares a
+  launch whole now sees the field.
 - **Act, if the log says so: an inline `style` key that nobody knows** (`top`, `left`, `inset`) was
   and is ignored. In development the log now names it, once for each kind of element, with the
   element's `testID` when it has one. An element placed out of flow takes `abs`, not `top`.
