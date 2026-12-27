@@ -883,11 +883,11 @@ mod tests {
 
     #[test]
     fn a_comment_says_its_language() {
-        let xml = "<comment>Image</comment><comment xml:lang=\"sr@latin\">Slika</comment><comment xml:lang=\"zh_TW\">\u{5716}</comment><comment xml:lang=\"x-test\">x</comment>";
+        let xml = "<comment>Image</comment><comment xml:lang=\"sr@latin\">Slika</comment><comment xml:lang=\"zh_TW\">\u{5716}</comment><comment xml:lang=\"klingon\">x</comment>";
         let of = |locale: &str| comment(xml, &Locale::new(locale)).map(|t| (t.text, t.language));
         assert_eq!(of("sr_RS.UTF-8@latin"), Some(("Slika".into(), Some("sr-Latn".into()))));
         assert_eq!(of("zh_TW"), Some(("\u{5716}".into(), Some("zh-TW".into()))));
-        assert_eq!(of("x-test"), Some(("x".into(), None)));
+        assert_eq!(of("klingon"), Some(("x".into(), None)));
         assert_eq!(of("tr_TR"), Some(("Image".into(), None)));
     }
 
