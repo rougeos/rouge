@@ -18,7 +18,7 @@
 #      other systems, no working security chip, and an offline install started
 #      with Secure Boot on;
 #   IG rouge-install into given partitions of a disk with 4096-byte sectors
-#      that holds another system (task T1876);
+#      that holds another system, with power cuts on the way (task T1876);
 #   P  power cuts on bootc's writes to the EFI partition: 3 seconds after
 #      `bootc rollback`, 3 inside the finalize of an update restart, 2 after
 #      `bootc switch` and the update after them (task T270);
