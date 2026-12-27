@@ -961,7 +961,24 @@ def part_c_ended(cr):
             and p.get("kernel_log_read") is True)
 
 
+def part_repeat(variant):
+    """REPEAT ONLY, not for merge: part C's metadata rounds, many times."""
+    b = new_box("CDE")
+    minutes = os.environ.get("ROUGE_REPEAT_MINUTES", "15")
+    r = b.ag("repeat", variant, minutes, timeout=3600)
+    res = r["result"]
+    with open(os.path.join(A.out, "repeat.json"), "w") as f:
+        json.dump(res, f, indent=1)
+    print("REPEAT", json.dumps({k: res.get(k) for k in ("variant", "cycles", "rounds_after_first", "bad")}), flush=True)
+    for line in res.get("kmsg", []):
+        if re.search(r"BTRFS (error|warning|critical)|BTRFS:|forced readonly|aborted|cut here|WARNING:|I/O error", line):
+            print("KMSG", line)
+    record("S-C", "Repeat", "repeat only", not res.get("bad"), json.dumps(res.get("bad")))
+
+
 def part_cde():
+    if os.environ.get("ROUGE_REPEAT"):
+        return part_repeat(os.environ["ROUGE_REPEAT"])
     b = new_box("CDE")
     t0 = time.time()
     c = b.ag("partC", str(COUNTS["C_meta"]), timeout=3600 + COUNTS["C_meta"] * 900)

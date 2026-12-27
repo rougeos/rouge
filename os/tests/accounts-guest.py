@@ -3640,6 +3640,91 @@ def part_c_space(meta_rounds):
     return out
 
 
+# --- REPEAT ONLY (branch base/room-ro-repeat), not for merge ------------------
+
+WATCH = r"""p=; while :; do
+ e=; for f in /sys/fs/btrfs/*-*/exclusive_operation; do d=${f%/exclusive_operation}; v=$(cat $f 2>/dev/null); [ "$v" = none ] || e="$e ${d##*/}=$v"; done
+ q=$(ps -eo pid,stat,wchan:30,args | grep '[b]trfs filesystem resize' | tr -s ' ' | tr '\n' ';')
+ m=$(grep -E ' /home/c1/user | /run/rouge-accounts/mnt/c1 ' /proc/mounts | cut -d' ' -f4 | cut -c1-2 | tr '\n' ' ')
+ n="excl:$e | $q | mounts: $m"
+ [ "$n" = "$p" ] || echo "$(cut -d' ' -f1 /proc/uptime) $n"; p=$n; sleep 0.3; done"""
+
+
+def sh_out(cmd):
+    return subprocess.run(["sh", "-c", cmd], capture_output=True, text=True, timeout=120).stdout
+
+
+def repeat_state():
+    return {"partition": sh_out(f"btrfs filesystem usage -b {IMAGES}; df -B1 {IMAGES}"),
+            "folder": sh_out("btrfs filesystem usage -b /home/c1/user; df -B1 /home/c1/user"),
+            "allocation": sh_out("cd /sys/fs/btrfs; for d in *-*; do echo $d $(cat $d/label); for k in data metadata system; do "
+                                 "echo \" $k total=$(cat $d/allocation/$k/total_bytes) used=$(cat $d/allocation/$k/bytes_used)\"; done; done"),
+            "mounts": sh_out("grep -E 'btrfs' /proc/mounts"),
+            "processes": sh_out("ps -eo pid,stat,wchan:30,args | grep -E '[b]trfs|[l]oop'")}
+
+
+def cmd_repeat(variant, minutes):
+    env = {"asis": None, "noshrink": "0", "longwait": "300"}[variant]
+    if env is not None:
+        os.makedirs("/run/systemd/system/rouge-accounts.service.d", exist_ok=True)
+        with open("/run/systemd/system/rouge-accounts.service.d/99-repeat.conf", "w") as f:
+            f.write(f"[Service]\nEnvironment=ROUGE_ACCOUNTS_SHRINK_SECONDS={env}\n")
+        subprocess.run(["systemctl", "daemon-reload"], check=True)
+        subprocess.run(["systemctl", "restart", "rouge-accounts.service"], check=True)
+        time.sleep(3)
+    out = {"variant": variant, "env": sh_out("systemctl show -p Environment rouge-accounts.service"),
+           "install_room": sh_out("journalctl -b -u rouge-metadata-room -o cat | tail -5")}
+    watch = subprocess.Popen(["bash", "-c", WATCH], stdout=open("/run/ag/watch.log", "w"), stderr=subprocess.STDOUT)
+    end = time.time() + 60 * float(minutes)
+    first = part_c_space(3)
+    out["first"] = {"meta": first.get("meta"), "kernel_log_read": (first.get("partition") or {}).get("kernel_log_read"),
+                    "journal_marks": sh_out(f"journalctl -k -b -o cat | grep -c {KLOG_MARK}").strip()}
+    bad = (first.get("meta") or {}).get("failed_rounds") or first.get("error")
+    if bad:
+        out["state"] = repeat_state()
+    fillp = f"{IMAGES}/.ag-fill"
+    rounds, cycle, shrinks = 0, 0, []
+    while not bad and time.time() < end:
+        cycle += 1
+        signin("c1", passwords_of("c1"))
+        for i in range(3):
+            t0 = time.time()
+            filled = fill(fillp)["free_after"]
+            meta = fill_meta(f"{fillp}/meta", 120)
+            before = repeat_state() if rounds == 0 else None
+            ch = churn("c1", i)
+            sync = syncfs("/home/c1/user")
+            ro = bool(os.statvfs("/home/c1/user").f_flag & os.ST_RDONLY)
+            k = klog_since(t0)
+            rounds += 1
+            if before:
+                out["first_state"] = before
+            if ch.get("failed") or sync != 0 or ro or k:
+                bad = {"cycle": cycle, "round": i + 1, "fill": filled, "meta": meta, "churn": ch, "syncfs": sync,
+                       "read_only": ro, "kernel": k}
+                out["state"] = repeat_state()
+                unfill(fillp)
+                break
+            unfill(fillp)
+        def rm():
+            shutil.rmtree("/home/c1/user/churn", ignore_errors=True)
+            return True
+        if not bad:
+            as_user("c1", rm)
+        ok, reply, _ = signout("c1")
+        if reply.get("outcome") != "closed":
+            bad = bad or {"signout": reply}
+        elif bad:
+            bad["signout"] = reply.get("outcome")
+    watch.kill()
+    out.update({"cycles": cycle, "rounds_after_first": rounds, "bad": bad,
+                "journal_btrfs": sh_out("journalctl -k -b -o cat | grep -iE 'BTRFS (error|warning)|BTRFS:|forced readonly|aborted' | tail -20"),
+                "kmsg": kernel_lines(time.time() - time.monotonic() + 5)[-400:],
+                "service": sh_out("journalctl -b -u rouge-accounts -o cat | grep -E 'shrink|urgent|killed|Read-only|LOST|rebalanced' | tail -40"),
+                "watch": open("/run/ag/watch.log").read().splitlines()[-300:]})
+    return out
+
+
 def churn(user, seed):
     """Inside the folder, as its owner: rewrite a 256 MiB file in place,
     make 2,000 small files, delete half, then write until ENOSPC. Every
@@ -5824,6 +5909,8 @@ def main():
         res = {"gb-alone": cmd_gb_alone, "gb-back": cmd_gb_back, "gb-during": cmd_gb_during, "gb-ready": cmd_gb_ready, "gb-cut": cmd_gb_cut, "gb-off": cmd_gb_off, "gb-after": cmd_gb_after,
                "gb-wipe": cmd_gb_wipe, "gb-told": cmd_gb_told,
                "gb-waits": cmd_gb_waits}[cmd](*args)
+    elif cmd == "repeat":
+        res = cmd_repeat(*args)
     elif cmd == "homed-ran":
         res = cmd_homed_ran()
     elif cmd == "lock":
