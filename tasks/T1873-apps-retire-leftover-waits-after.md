@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T06:44Z
+updated: 2026-12-27T06:52Z
 parent: T118
 ---
 
@@ -50,6 +50,10 @@ Check which background jobs still serve current work when memory pressure delays
   - Both jobs advanced. The Mac coordinator agreed to run the next image unpack and seal alone and measure before and after. The separate cost of each job remains unknown.
 - 2026-12-27T06:44Z Kit identified the other job as its desktop build. Kit will send future builds tonight to hosted machines. The image packaging was the Mac job. The OS tests began later. Total swap writes increased by 6.77 GiB between 06:38:50 and 06:41:45 UTC and held steady through 06:44:29.
   - I verified the OS proposal in 70ff92067. It gives the local disk build a 6 GiB soft memory threshold. OS will compare the next two builds with and without it. This change has yet to be measured.
+- 2026-12-27T06:50Z I checked the OS coordinator’s 44 readings of an image unpack without the new threshold. From 06:45:04 to 06:45:35 UTC swap use rose by 3,489 MiB. Guest file cache reached 16,767 MiB. The guest still reported about 17 GiB available. Six samples showed a host warning.
+  - The warning cleared before the job ended. By 06:50 UTC the VM helper’s footprint was 4.0 GiB. The 42 shared listeners used about 650 MiB. No stalled job found. Compare the next real unpack with the soft threshold.
+- 2026-12-27T06:52Z Two finished Kit jobs appeared live at 06:51 UTC because their recorded process numbers were in use again. One belonged to an active Kit listener, the other to a different program. Neither old job occupied memory. I verified the programs and listener names, left both running and alerted Kit.
+  - A listener entry alone is insufficient evidence for cleanup. All four current Apps subscriptions matched their programs and names.
 
 ## Result
 
