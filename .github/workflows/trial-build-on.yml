@@ -1,0 +1,19 @@
+# A trial, never merged (T1571): can a container be built on the published
+# image with the runner's own Podman and Docker?
+name: trial-build-on
+on:
+  push:
+    branches: [trial/t1571-build-on-image]
+permissions:
+  contents: read
+jobs:
+  build-on:
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: bash .github/trial/build-on.sh
