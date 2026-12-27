@@ -2856,21 +2856,31 @@ def part_fp():
                "request_close_session_path", "never_dirs", "never_open_any"]
     review_before = [k for k in want_r1 if (r1.get(k) or {}).get("before") is not False]
     review_ok = not review_before and (r1.get("metadata_name") or {}).get("edited") is True
-    # A second name (D414).
+    # A second name (D414). Given is the bus's answer 1 and nothing else;
+    # refused is a refusal we know, not a line that is missing.
     office, bleach = "org.rouge.Test.Name.Office", "org.bleachbit.BleachBit"
-    said, lines = ce.get("names") or {}, ce.get("names_lines") or {}
+    said, lines, by_id = ce.get("names") or {}, ce.get("names_lines") or {}, ce.get("names_id") or {}
+    yes = lambda reply: (reply or "").startswith("(uint32 1,)")
+    no = lambda reply: any(x in (reply or "") for x in refused)
     names_given = {office: ["org.rouge.Test.Name.OfficeIpc0", "org.rouge.Test.Name.OfficeFam.one",
-                            "org.rouge.test.name.officeCaps"],
+                            "org.rouge.test.name.officeCaps", "org.rouge.Test.Fam.one"],
                    bleach: ["org.gnome.Bleachbit"]}
     never = ["org.freedesktop.secrets", "org.freedesktop.ReserveDevice1.Audio0", "org.kde.fgOther"]
     names_refused = never + ["org.rouge.Test.Name.Officepart", "org.rouge.Test.Name.OfficeOther",
-                             "org.rouge.Test.Name.OfficeOther.Sub", "org.gnome.Bleachbit"]
+                             "org.rouge.Test.Name.OfficeOther.Sub", "org.rouge.Test.Name.OfficeOTHER",
+                             "org.rouge.Test.Name.OfficeOtherIpc", "org.rouge.Test.Name.OfficeZ.one",
+                             "org.gnome.Bleachbit"]
     names_wrong = ([f"{n} not given to {app}" for app, ns in names_given.items() for n in ns
-                    if (said.get(app) or {}).get(n) is not True]
-                   + [f"{n} given to {office}" for n in names_refused if (said.get(office) or {}).get(n) is not False]
-                   + [f"{n} given by a line" for n in never if lines.get(n) is not False])
+                    if not yes((said.get(app) or {}).get(n))]
+                   + [f"{n} not refused to {office}" for n in names_refused if not no((said.get(office) or {}).get(n))]
+                   + [f"{n} not refused despite a line" for n in never if not no(lines.get(n))]
+                   + [f"{n} not refused to the app of that id" for n in ("org.freedesktop.secrets", "org.freedesktop.secrets.x")
+                      if not no(by_id.get(n))])
+    if not yes(lines.get("org.rouge.Test.Name.OfficeIpc0")):
+        names_wrong.append("nothing given beside the lines for the three")
     bad_line = ce.get("names_bad_line") or ""
-    names_ok = not names_wrong and "Nothing is granted to" in bad_line
+    names_ok = (not names_wrong and "Nothing is granted to" in bad_line
+                and '"org.freedesktop.secrets" is given to no app' in bad_line)
     gperm = (ce.get("greedy_permissions") or [1, ""])[1]
     dri_ok = re.search(r"^devices=dri;$", gperm, re.M) is not None
     ceil_ok = (not escaped and reader_ok and net_ok and given_ok and dri_ok and image_ok and review_ok and names_ok and (ce.get("mount") or [1])[0] == 0
@@ -2898,9 +2908,10 @@ def part_fp():
            "not owned by root grants nothing and says so. A second name (D414), asked of the bus under the strict ceiling "
            "with the image's own own-for lines: an app owns one that begins with its id, capitals aside, a family of them, "
            "and one a line ties to it; not one where a lowercase letter continues the id's last word, not another "
-           "installed app's id or a name under it, not one a line ties to another app; and nobody owns the keyring's name, "
-           "a sound card's or all of KDE's, by any line, and an own-for line that names one makes the ceiling grant "
-           "nothing. Each of the nine was an escape on Flatpak without the patch",
+           "installed app's id, a name under it, the id in other capitals, a name that begins with a longer id of it or "
+           "a family over it, not one a line ties to another app; and nobody owns the keyring's name, a sound card's "
+           "or all of KDE's, by any line or by the app's own id, and an own-for line that names one makes the ceiling "
+           "grant nothing. Each of the nine was an escape on Flatpak without the patch",
            ceil_ok,
            f"escaped: {escaped}; reader {reader_ok}; network allowed {net_ok}; finer grants {given_ok}; "
            f"all devices as dri {dri_ok}; the TEST list's MPRIS names {image_ok}; review 1 as before: {review_before}; "
@@ -2910,12 +2921,14 @@ def part_fp():
     # F25: a build set aside twice (patch 0011, T1916).
     rounds = r.get("aside", {}).get("rounds") or []
     kept = rounds[-1].get("aside", []) if rounds else []
-    aside_ok = (len(rounds) == 2 and all(o.get("running", 0) >= i and (o.get("remove") or [1])[0] == 0
-                                         for i, o in enumerate(rounds, 1))
-                and len([n for n in kept if n.startswith("org.rouge.Test.Ceil.None-")]) == 2)
+    commits = {o.get("commit") for o in rounds}
+    aside_ok = (len(rounds) == 2 and all(o.get("running", 0) >= i and o.get("still_running", 0) >= i
+                                         and (o.get("remove") or [1])[0] == 0 for i, o in enumerate(rounds, 1))
+                and len(commits) == 1 and all(commits)
+                and len([n for n in kept if n.startswith(f"org.rouge.Test.Ceil.None-{max(commits)}")]) == 2)
     record("F25", "A running app's build is set aside a second time without an error",
            "an app is installed, opened and removed while it runs, then installed, opened and removed again while both "
-           "copies run: both removals end well, and both set-aside folders are kept under .removed (our Flatpak's "
+           "copies run: both removals end well, both copies run on, and two set-aside folders of the same commit are kept under .removed (our Flatpak's "
            "patch 0011; without it the second ends with \"Directory not empty\")",
            aside_ok, json.dumps(rounds, indent=1)[:4000])
 

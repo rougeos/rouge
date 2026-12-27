@@ -18,12 +18,14 @@ its answers come through. A wildcard bus name in the ceiling covers the
 names under it, but an app that asks to own every media player's name
 (org.mpris.MediaPlayer2.*) gets none by it. A second name, outside the
 app's id and the names under it, is owned when it begins with the id,
-capitals aside, with no letter that continues a word after it, or when an
-"own-for ID NAME" line of the ceiling ties it to the app; never a name
-other programs answer (as below), never one that is another installed
-app's id, lies under one or covers one, and never the keyring
-(org.freedesktop.secrets), a sound card (org.freedesktop.ReserveDevice1)
-or all of KDE's names. The own of the app's id that
+capitals aside, with no letter that continues a word after it and not
+so with another installed app's longer id, or when an "own-for ID NAME"
+line of the ceiling ties it to the app; never a name other programs
+answer (as below), never one that is another installed app's id, lies
+under one or covers one. No app owns the keyring
+(org.freedesktop.secrets), a sound card (org.freedesktop.ReserveDevice1),
+all of KDE's names or every media player's, by any line or by its own
+id. The own of the app's id that
 Flatpak gives every app is not given when the id is, or is above or
 under, a name other programs answer (the portals, Flatpak, D-Bus,
 systemd, logind, the accessibility bus, and the names the ceiling
@@ -85,7 +87,7 @@ index fcd17ba..803588f 100644
  GFile *flatpak_get_data_dir (const char *app_id);
  GFile *flatpak_get_data_dirs_parent (void);
 diff --git a/common/flatpak-context.c b/common/flatpak-context.c
-index 878f305..b46baca 100644
+index 878f305..7b10542 100644
 --- a/common/flatpak-context.c
 +++ b/common/flatpak-context.c
 @@ -23,6 +23,7 @@
@@ -132,7 +134,7 @@ index 878f305..b46baca 100644
          {
            if (!sandboxed)
              {
-@@ -4623,3 +4630,750 @@ flatpak_context_compute_allowed_features (FlatpakContext                   *cont
+@@ -4623,3 +4630,796 @@ flatpak_context_compute_allowed_features (FlatpakContext                   *cont
                                                flatpak_context_features,
                                                evaluator);
  }
@@ -194,6 +196,8 @@ index 878f305..b46baca 100644
 +  char       *error;
 +  gboolean    any[CEILING_N_KINDS];
 +  GHashTable *values[CEILING_N_KINDS]; /* value => GINT (a mode for filesystems, else 1) */
++  GPtrArray  *installed; /* the other installed apps' ids, lowercase; NULL until asked */
++  gboolean    installed_unknown;
 +};
 +
 +void
@@ -205,6 +209,7 @@ index 878f305..b46baca 100644
 +  for (int k = 0; k < CEILING_N_KINDS; k++)
 +    g_hash_table_destroy (ceiling->values[k]);
 +  g_free (ceiling->error);
++  g_clear_pointer (&ceiling->installed, g_ptr_array_unref);
 +  g_free (ceiling);
 +}
 +
@@ -253,8 +258,8 @@ index 878f305..b46baca 100644
 +  return strncmp (name, parent, l) == 0 && (name[l] == '\0' || name[l] == '.');
 +}
 +
-+/* Owned by no app, whatever a line says: the keyring, a sound card, and
-+ * KDE's names all at once. */
++/* Owned by no app, whatever a line says: the keyring, a sound card, KDE's
++ * names all at once and every media player's (D408). */
 +static gboolean
 +ceiling_never_own (const char *name)
 +{
@@ -266,7 +271,8 @@ index 878f305..b46baca 100644
 +  return g_str_has_suffix (name, ".*") &&
 +         (ceiling_is_under ("org.freedesktop.secrets", base) ||
 +          ceiling_is_under ("org.freedesktop.ReserveDevice1", base) ||
-+          ceiling_is_under ("org.kde", base));
++          ceiling_is_under ("org.kde", base) ||
++          ceiling_is_under ("org.mpris.MediaPlayer2", base));
 +}
 +
 +static gboolean
@@ -649,21 +655,27 @@ index 878f305..b46baca 100644
 +         ceiling_any_name_overlaps (ceiling, CEILING_PORTAL_SERVICE, name);
 +}
 +
-+/* Whether name is the id of another installed app, lies under one, or is a
-+ * family that covers one. TRUE also when that cannot be told. An app that is
-+ * not installed yet is not known. */
-+static gboolean
-+ceiling_other_app (FlatpakCeiling *ceiling, const char *name)
++/* The other installed apps' ids, listed once, at the first second name that
++ * is asked. NULL when they cannot be told. An app that is not installed yet is
++ * not known. */
++static GPtrArray *
++ceiling_installed (FlatpakCeiling *ceiling)
 +{
-+  g_autofree char *base = ceiling_name_base (name);
-+  g_autofree char *lower = g_ascii_strdown (base, -1);
-+  gboolean is_family = g_str_has_suffix (name, ".*");
 +  g_autoptr(GPtrArray) dirs = g_ptr_array_new_with_free_func (g_object_unref);
++  g_autoptr(GPtrArray) ids = g_ptr_array_new_with_free_func (g_free);
 +  g_autoptr(GError) error = NULL;
-+  GPtrArray *system = flatpak_get_system_base_dir_locations (NULL, &error);
++  GPtrArray *system;
 +
++  if (ceiling->installed != NULL || ceiling->installed_unknown)
++    return ceiling->installed;
++  ceiling->installed_unknown = TRUE;
++
++  system = flatpak_get_system_base_dir_locations (NULL, &error);
 +  if (error != NULL || system == NULL)
-+    return TRUE;
++    {
++      g_debug ("No second names: cannot list the installations: %s", error ? error->message : "none");
++      return NULL;
++    }
 +  g_ptr_array_add (dirs, flatpak_get_user_base_dir_location ());
 +  g_ptr_array_add (dirs, g_file_new_for_path (CEILING_IMAGE_APPS));
 +  for (guint i = 0; i < system->len; i++)
@@ -671,27 +683,56 @@ index 878f305..b46baca 100644
 +
 +  for (guint i = 0; i < dirs->len; i++)
 +    {
-+      g_autofree char *path = g_build_filename (g_file_peek_path (g_ptr_array_index (dirs, i)), "app", NULL);
++      const char *base = g_file_peek_path (g_ptr_array_index (dirs, i));
++      g_autofree char *path = base ? g_build_filename (base, "app", NULL) : NULL;
 +      g_autoptr(GError) dir_error = NULL;
-+      g_autoptr(GDir) dir = g_dir_open (path, 0, &dir_error);
++      g_autoptr(GDir) dir = path ? g_dir_open (path, 0, &dir_error) : NULL;
 +      const char *entry;
 +
 +      if (dir == NULL)
 +        {
-+          if (g_error_matches (dir_error, G_FILE_ERROR, G_FILE_ERROR_NOENT))
++          if (dir_error != NULL && g_error_matches (dir_error, G_FILE_ERROR, G_FILE_ERROR_NOENT))
 +            continue;
-+          return TRUE;
++          g_debug ("No second names: cannot list the apps of an installation: %s",
++                   dir_error ? dir_error->message : "it has no path");
++          return NULL;
 +        }
 +      while ((entry = g_dir_read_name (dir)) != NULL)
-+        {
-+          g_autofree char *other = NULL;
++        if (strcmp (entry, ceiling->app_id) != 0)
++          g_ptr_array_add (ids, g_ascii_strdown (entry, -1));
++    }
 +
-+          if (strcmp (entry, ceiling->app_id) == 0)
-+            continue;
-+          other = g_ascii_strdown (entry, -1);
-+          if (ceiling_is_under (lower, other) || (is_family && ceiling_is_under (other, lower)))
-+            return TRUE;
-+        }
++  ceiling->installed_unknown = FALSE;
++  ceiling->installed = g_steal_pointer (&ids);
++  return ceiling->installed;
++}
++
++/* Whether name is the id of another installed app, lies under one, or is a
++ * family that covers one; with by_id (the name is asked for because it begins
++ * with this app's id), also when it begins with a longer id of another app and
++ * no lowercase letter follows that: it is that app's. TRUE also when the apps
++ * cannot be told. */
++static gboolean
++ceiling_other_app (FlatpakCeiling *ceiling, const char *name, gboolean by_id)
++{
++  g_autofree char *base = ceiling_name_base (name);
++  g_autofree char *lower = g_ascii_strdown (base, -1);
++  gboolean is_family = g_str_has_suffix (name, ".*");
++  GPtrArray *installed = ceiling_installed (ceiling);
++
++  if (installed == NULL)
++    return TRUE;
++
++  for (guint i = 0; i < installed->len; i++)
++    {
++      const char *other = g_ptr_array_index (installed, i);
++      gsize l = strlen (other);
++
++      if (ceiling_is_under (lower, other) || (is_family && ceiling_is_under (other, lower)))
++        return TRUE;
++      if (by_id && l > strlen (ceiling->app_id) &&
++          strncmp (lower, other, l) == 0 && !g_ascii_islower (base[l]))
++        return TRUE;
 +    }
 +  return FALSE;
 +}
@@ -705,7 +746,8 @@ index 878f305..b46baca 100644
 +ceiling_second_name (FlatpakCeiling *ceiling, const char *name)
 +{
 +  g_autofree char *base = NULL;
-+  gboolean is_given = FALSE;
++  gboolean by_line = FALSE;
++  gboolean by_id = FALSE;
 +  GHashTableIter iter;
 +  gpointer key;
 +  gsize id_len;
@@ -715,10 +757,8 @@ index 878f305..b46baca 100644
 +
 +  base = ceiling_name_base (name);
 +  id_len = strlen (ceiling->app_id);
-+  is_given = g_ascii_strncasecmp (base, ceiling->app_id, id_len) == 0 && !g_ascii_islower (base[id_len]);
-+
 +  g_hash_table_iter_init (&iter, ceiling->values[CEILING_OWN_FOR]);
-+  while (!is_given && g_hash_table_iter_next (&iter, &key, NULL))
++  while (!by_line && g_hash_table_iter_next (&iter, &key, NULL))
 +    {
 +      const char *line = key;
 +      const char *given;
@@ -728,11 +768,15 @@ index 878f305..b46baca 100644
 +        continue;
 +      given = line + id_len + 1;
 +      l = strlen (given);
-+      is_given = strcmp (given, name) == 0 ||
++      by_line = strcmp (given, name) == 0 ||
 +                 (g_str_has_suffix (given, ".*") && strncmp (name, given, l - 1) == 0);
 +    }
 +
-+  return is_given && !ceiling_system_name (ceiling, name) && !ceiling_other_app (ceiling, name);
++  by_id = !by_line && g_ascii_strncasecmp (base, ceiling->app_id, id_len) == 0 &&
++          !g_ascii_islower (base[id_len]);
++
++  return (by_line || by_id) && !ceiling_system_name (ceiling, name) &&
++         !ceiling_other_app (ceiling, name, by_id);
 +}
 +
 +static void
@@ -748,8 +792,7 @@ index 878f305..b46baca 100644
 +
 +      /* A media player's name is an app's when the app names it; never every
 +       * player's at once, whatever the ceiling or a grant file says. */
-+      if (((ceiling_has_name (ceiling, own, key) &&
-+            !g_str_equal (key, "org.mpris.MediaPlayer2.*")) ||
++      if ((ceiling_has_name (ceiling, own, key) ||
 +           (own == CEILING_OWN && ceiling_second_name (ceiling, key))) &&
 +          !(own == CEILING_OWN && ceiling_never_own (key)))
 +        max = FLATPAK_POLICY_OWN;
@@ -866,9 +909,14 @@ index 878f305..b46baca 100644
 +   * not when the id is, or is above or under, a name other programs answer
 +   * here, unless the ceiling or the app's grants give that own. */
 +  context->ceiling_implicit_own = TRUE;
-+  if (ceiling->app_id != NULL && !ceiling_has_name (ceiling, CEILING_OWN, ceiling->app_id))
++  if (ceiling->app_id != NULL)
 +    {
-+      if (ceiling_system_name (ceiling, ceiling->app_id))
++      /* The names no app owns are not an app's by its id either. */
++      g_autofree char *family = g_strconcat (ceiling->app_id, ".*", NULL);
++
++      if (ceiling_never_own (family) ||
++          (!ceiling_has_name (ceiling, CEILING_OWN, ceiling->app_id) &&
++           ceiling_system_name (ceiling, ceiling->app_id)))
 +        context->ceiling_implicit_own = FALSE;
 +    }
 +

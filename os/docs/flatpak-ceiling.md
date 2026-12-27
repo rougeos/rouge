@@ -176,7 +176,9 @@ How each is applied:
   asks to own, is given in two cases. It **begins with the app's id**,
   capitals aside, and no lowercase letter follows the id in it
   (`org.libreoffice.LibreOfficeIpc0`, or a family such as
-  `net.mullvad.mullvadbrowser.*`). Or an **`own-for` line** of the image
+  `net.mullvad.mullvadbrowser.*`), unless it also begins so with the longer
+  id of another installed app: then it is that app's. Or an **`own-for`
+  line** of the image
   ties it to that app (`own-for org.bleachbit.BleachBit
   org.gnome.Bleachbit`); a line's family (`name.*`) covers the names
   under it. In both cases it is not given when it is, or is above or
@@ -186,10 +188,17 @@ How each is applied:
   the image; when they cannot be listed, no second name is given).
   Nobody is given `org.freedesktop.secrets`, a sound card
   (`org.freedesktop.ReserveDevice1` and below), a family that covers
-  one of those, or all of KDE's names at once (`org.kde.*`), whatever an
-  `own` line, `OPEN-ANY` or a grant file says, and an `own-for` line
-  that names one makes the file unreadable. The lines are the product's
-  list too: a product image may carry them.
+  one of those, all of KDE's names at once (`org.kde.*`) or every media
+  player's (`org.mpris.MediaPlayer2.*`, or a family that covers it),
+  whatever an `own` line, `OPEN-ANY` or a grant file says; an app whose
+  id is one of them does not own it by its id either, and an `own-for`
+  line that names one makes the file unreadable. The lines are the
+  product's list too: a product image may carry them.
+  What counts is what is asked in the end, the package and the person's
+  changes together. Two apps may each have a line for one name: the one
+  that starts first has it. An app that asks for `name.*` gets the bare
+  `name` with it (the bus proxy's rule); a line `name.*` does not give
+  an app that asks for the bare `name` alone.
 - Portals: Flatpak's proxy normally lets every app call and receive
   signals from every `org.freedesktop.portal.*` name. With the patch, a
   `portal-service` line gives that one service (calls, and signals from

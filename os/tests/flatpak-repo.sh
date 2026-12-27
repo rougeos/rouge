@@ -197,8 +197,11 @@ named() {
   rm -rf "$d"
 }
 n=org.rouge.Test.Name
-named $n.Office "$n.OfficeIpc0=own\n$n.OfficeFam.*=own\norg.rouge.test.name.officeCaps=own\n$n.Officepart=own\n$n.OfficeOther=own\n$n.OfficeOther.Sub=own\norg.freedesktop.secrets=own\norg.freedesktop.ReserveDevice1.Audio0=own\norg.kde.*=own\norg.gnome.Bleachbit=own\n"
+named $n.Office "$n.OfficeIpc0=own\n$n.OfficeFam.*=own\norg.rouge.test.name.officeCaps=own\n$n.Officepart=own\n$n.OfficeOther=own\n$n.OfficeOther.Sub=own\n$n.OfficeOTHER=own\n$n.OfficeOtherIpc=own\n$n.OfficeZ.*=own\norg.rouge.Test.Fam.one=own\norg.freedesktop.secrets=own\norg.freedesktop.ReserveDevice1.Audio0=own\norg.kde.*=own\norg.gnome.Bleachbit=own\n"
 named $n.OfficeOther "$n.Elsewhere=own\n"
+named $n.OfficeZ.App "$n.Elsewhere=own\n"
+# One whose id no app owns.
+named org.freedesktop.secrets "$n.Elsewhere=own\n"
 named org.bleachbit.BleachBit "org.gnome.Bleachbit=own\n"
 # An app whose id falls under the portals' names (it must not own it).
 d="$dir/ceil-portalid"
