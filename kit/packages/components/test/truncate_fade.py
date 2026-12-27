@@ -22,8 +22,9 @@ the text in place of a fade shows as ink on the translucent ground, where it is 
 - `tf.a11y.*`: the whole string stays the text's accessible name, cut or not, faded or not.
 - `names.<ground>.<appearance>.<control>.<row>`: in List (one line, its first row selected in the
   accent, and two lines), Sidebar and Table, a name too long fades at its end (the last inked
-  column of each of its lines nearly gone), a Hebrew one at its left, and one that fits has full
-  ink at both ends. `names.a11y.*`: the whole name is what a screen reader has of each row.
+  columns of each of its lines at under half the line's ink), a Hebrew one at its left, and one
+  that fits has full ink at both ends. At scale 1 the last columns that still show ink are a fade's
+  at 0.13 to 0.41 of the line's, by the letter that falls there; cut with an ellipsis, 0.8 or more. `names.a11y.*`: the whole name is what a screen reader has of each row.
 Linux, in the headless session (tests/lib/session.sh), at the session's scale.
 Pictures: tests/results/truncate-fade/.
   python3 truncate_fade.py"""
@@ -166,9 +167,9 @@ def names_of(a, ground, look, scale):
             pic = picture(a, f"names-{control}{sfx}-{row}", f"names-{control}-{row}-{ground}.{look}")
             ends = line_ends(cropped(pic, scale), scale)
             if row == "long":
-                good = all(first >= 0.6 and last <= 0.3 for first, last in ends)
+                good = all(first >= 0.6 and last <= 0.5 for first, last in ends)
             elif row == "he":
-                good = all(first <= 0.3 and last >= 0.6 for first, last in ends)
+                good = all(first <= 0.5 and last >= 0.6 for first, last in ends)
             else:
                 good = all(first >= 0.6 and last >= 0.6 for first, last in ends)
             check(f"names.{ground}.{look}.{control}.{row}", len(ends) == lines and good, {"first_last_ink": ends})

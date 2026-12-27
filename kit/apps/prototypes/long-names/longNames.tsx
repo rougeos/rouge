@@ -137,6 +137,13 @@ const SidePane = tiwi.view`
   min-h-0
 `;
 
+const Fill = tiwi.view`
+  flex
+  flex-col
+  grow
+  min-h-0
+`;
+
 const Stack = tiwi.view`
   flex
   flex-col
@@ -170,7 +177,9 @@ export const LongNames: FC<LongNamesProps> = props => {
               <WindowFrame title="Conversations" layout="unified" width={size.window} height={HEIGHT} testID="names-chat">
                 <Body role="none">
                   <SidePane role="none" style={{ w: size.sidebar + 40 }}>
-                    <List label="Conversations" items={CONVERSATIONS} defaultSelected={["club"]} accessoryPlacement="title" look="accent" isInSidebar className="grow min-h-0" testID="names-chat-list" />
+                    <Fill role="none">
+                        <List label="Conversations" items={CONVERSATIONS} defaultSelected={["club"]} accessoryPlacement="title" look="accent" isInSidebar className="grow" testID="names-chat-list" />
+                      </Fill>
                   </SidePane>
                   <WindowContent testID="names-chat-content">
                     <Stack role="none">
