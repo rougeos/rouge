@@ -58,6 +58,11 @@ Each entry says what changed, and one of:
 - **Note. The notifications of apps come to the desktop** (T1832): `takeAppNotices` of `@rouge-kit/system`
   is for the desktop's program alone. An app sends its own through the portal; a call for it in the framework
   comes later.
+- **Note: a short click shows.** `Button`, `IconButton`, joined buttons and `Pressable` are drawn
+  pressed for at least 0.08 s from the press, however soon the pointer, Space or Return is let
+  go. `onPress` runs when it did. A `Pressable` that shows its click another way takes
+  `hasPressHold={false}`; an element of your own made with `usePressable` asks with
+  `hasPressHold: true`.
 - **Act, when a name can be edited in a row of your `Table`: a refused name has its reason under the
   field, `edit={{ …, error }}`, in the place of `isInvalid`** (T887). Give the words, "Name already in
   use.", and show them nowhere else.

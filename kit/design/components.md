@@ -35,7 +35,7 @@ Not a component in the reference (it uses plain text nodes), but every component
 
 - **Anatomy:** one pressable box, a row with its content centred.
 - **Look it adds:** the arrow cursor; no outline; a 2 px `focus-ring` on keyboard focus only.
-- **States:** disabled takes no input (and the variants fade it); pressed state exposed for toggle buttons; an "open" state when it triggers a popup that is open.
+- **States:** disabled takes no input (and the variants fade it); pressed state exposed for toggle buttons; an "open" state when it triggers a popup that is open. A click is seen however short: the pressed look stays at least 80 ms from the press, with no fade, and the action is not held back (the owner, 2026-12-26, T1592). A switch, a checkbox, a radio button, a segment and a sidebar row show their click already and hold nothing.
 - **Behaviour:** activates on pointer release inside, Enter and Space; submits a form when typed as submit. When it triggers a popup, the popup's behaviour is merged onto it (open state, the id of what it controls, its handlers): the trigger is any button, not a special component. In the reference this composition is done by cloning the element with extra props; in ours a trigger is a role the core gives an element.
 - **Accessibility:** role button; name from its text or its label; description; pressed (for toggles); key shortcuts (the command's shortcut, announced); expanded and controls (when a trigger).
 - **Leans on:** the headless button (consistent activation including disabled-but-focusable handling) and the browser's focus-visible heuristic.

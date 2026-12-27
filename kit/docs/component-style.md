@@ -160,6 +160,10 @@ export const SwitchRow: FC<SwitchRowProps> = props => {
   hook's props. `usePressable` itself is for an element that cannot be a `Pressable`, one that is
   not a view (Link, a run of text), which passes what it needs by name. A `Pressable` that also
   arranges its children writes `Row`'s or `Column`'s classes first (`flex flex-row min-w-0`).
+- **A short click shows:** a `Pressable` is drawn pressed for a moment at least; one that shows
+  its click another way passes `hasPressHold={false}`.
+  A row React reuses for another item (an index key, no `testID`) is the same element, so it keeps
+  the pressed look for the rest of that moment.
 - A component that wraps another one names its own props and maps them; it does not re-export
   the wrapped component's props.
 
