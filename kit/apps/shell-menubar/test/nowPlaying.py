@@ -207,7 +207,11 @@ def player_checks():
         dots, still = [3, 3, 3, 3], [7, 12, 9, 6]
         # (The play key above paused it.)
         player.tell(status="Playing")
-        x = round(drawn(bar, "bar-now-playing-level")[0])
+        # Where the level comes to rest: the item is still moving when the song has just come back.
+        time.sleep(0.3)
+        rest = wait(lambda: bar.inspect.drawn("bar-now-playing-level", surface="menu-bar"),
+                    lambda d: d is not None and not d.get("moving"), 5)
+        x = round(rest["bounds"][0])
 
         def bars(want):
             got = wait(lambda: heights(x), lambda g: all(abs(a - b) <= 1 for a, b in zip(g, want)), 5)
