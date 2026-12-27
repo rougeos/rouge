@@ -5,7 +5,7 @@ status: in-progress
 owner: t622-window-edge
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T08:15Z
+updated: 2026-12-27T08:34Z
 preview: canvas kit/t1116-window-motion: Prototypes/Windows/Windows: opening and closing (try)
 ---
 
@@ -198,3 +198,6 @@ First a design on a page, with the check of T620 in it. The look and its values 
   - And window_enter's dialogs out of sight were opened as if the person had asked for them. Since the desktops' new pieces such a dialog brings its window's desktop back, as it should; the check opens them unasked now.
   - Both repaired and running again, with 91f5543d0 merged.
 - 2026-12-27T08:15Z The thirty-ninth version of the desktop is on main (ae8d13980). This piece is planned for the fortieth.
+- 2026-12-27T08:34Z row_windows passes on both painters on f8230e0ba (gh-52079313522): once the row moves the pictures are the same to the byte as without the animation, in every case. The checks near it, 486 unit tests and the lint pass.
+  - Six of the seven faults are caught by a red line. With the seventh (what the row's desktops said of their windows taken as the pass's own) the compositor itself ended, so the step ends in an error, which is red as well.
+  - Main (1b52ac40f) is merged: deefde9d8, the desktop's code unchanged by it. The desktop's whole workflow runs on that head, on both processor types.
