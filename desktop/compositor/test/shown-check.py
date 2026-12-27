@@ -124,7 +124,7 @@ class Session:
                f"NOTIFY_SOCKET={note.getsockname()}", f"STATE_DIRECTORY={rt}", *env]
         # The piece never draws, so READY=1 waits to its bound, past the first frame.
         command = (f"PATH={tools}:$PATH; export PATH; exec {tools}/rouge-compositor --renderer gles --drm-device {card} "
-                   f"--socket wayland-{name} --start open --no-shell-folders --shell 'sleep 600'")
+                   f"--socket wayland-{name} --start open --control --no-shell-folders --shell 'sleep 600'")
         subprocess.run(["systemd-run", "--quiet", "--no-block", f"--unit={self.unit}", *(f"-p{p}" for p in props),
                         *(f"--setenv={e}" for e in env), "/bin/sh", "-c", command], check=True)
 

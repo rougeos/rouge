@@ -250,7 +250,7 @@ jobs:
       if: ${{ !cancelled() }}
       run: |
         mkdir -p ../../build
-        sudo python3 -I test/shown-check.py --target target/plain 2>&1 | tee ../../build/shown-check.log
+        sudo python3 -I test/shown-check.py --target target/checked 2>&1 | tee ../../build/shown-check.log
         rc=${PIPESTATUS[0]}
         tail -1 ../../build/shown-check.log >> "$GITHUB_STEP_SUMMARY"
         if grep -q '^UNJUDGED' ../../build/shown-check.log; then echo "::warning::shown: UNJUDGED"; fi
