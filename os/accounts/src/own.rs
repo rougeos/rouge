@@ -183,7 +183,7 @@ pub(crate) fn under_way() -> UnderWay<'static> {
 }
 
 /// The longest the service's stop waits for the others' answers.
-const ANSWERS_WAIT: Duration = Duration::from_secs(2);
+const ANSWERS_WAIT: Duration = Duration::ZERO;
 
 fn user_lock(name: &str) -> Arc<Mutex<()>> {
     static LOCKS: OnceLock<Mutex<HashMap<String, Arc<Mutex<()>>>>> = OnceLock::new();
