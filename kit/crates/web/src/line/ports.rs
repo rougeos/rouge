@@ -124,9 +124,9 @@ impl Port {
         let mut name = 0;
         // SAFETY: a new name into a variable of ours.
         ok(unsafe { mach_port_allocate(me(), RIGHT_RECEIVE, &raw mut name) })?;
-        let port = Port(name);
+        let (port, most) = (Port(name), QUEUE);
         // SAFETY: one number, as this flavor has.
-        ok(unsafe { mach_port_set_attributes(me(), name, LIMITS_INFO, &raw const QUEUE, 1) })?;
+        ok(unsafe { mach_port_set_attributes(me(), name, LIMITS_INFO, &raw const most, 1) })?;
         Ok(port)
     }
 
@@ -511,4 +511,4 @@ fn registered() -> io::Result<Vec<Right>> {
 
 #[cfg(test)]
 #[path = "ports_tests.rs"]
-mod tests;
+pub(super) mod tests;

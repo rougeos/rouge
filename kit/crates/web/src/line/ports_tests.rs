@@ -11,7 +11,7 @@ unsafe extern "C" {
 }
 
 /// Both sides in this process, met. The kernel names this process as the sender, so it is the one let in.
-fn joined() -> (Ports, Ports) {
+pub(in super::super) fn joined() -> (Ports, Ports) {
     let app = Ports::new().unwrap();
     let mut engine = None;
     app.start(|| {
@@ -30,7 +30,7 @@ fn nothing(side: &Ports) -> bool {
 }
 
 /// The next message, past what only the kernel and this side's own threads say.
-fn next(side: &Ports) -> Result<(Vec<u8>, Vec<Right>), End> {
+pub(in super::super) fn next(side: &Ports) -> Result<(Vec<u8>, Vec<Right>), End> {
     let mut buffer = Vec::new();
     loop {
         if let Some((_, rights)) = side.receive(&mut buffer)? {
@@ -46,6 +46,12 @@ fn holds(port: &Port) -> u32 {
     // SAFETY: a name of ours, and room for the answer.
     ok(unsafe { mach_port_get_refs(me(), port.0, RIGHT_SEND, &raw mut refs) }).unwrap();
     refs
+}
+
+pub(in super::super) fn other_port() -> (impl Sized, Right) {
+    let port = Port::new().unwrap();
+    let right = port.right().unwrap();
+    (port, right)
 }
 
 fn text(rights: usize) -> Vec<u8> {
