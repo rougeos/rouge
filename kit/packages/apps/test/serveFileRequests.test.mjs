@@ -7,13 +7,14 @@
 import { after, afterEach, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
+import { holdEntries } from "@rouge-kit/fs";
 import { loadHost } from "@rouge-kit/react/platform";
 import { serveFileRequests } from "../src/index.ts";
 import { picked } from "./picked.mjs";
@@ -238,6 +239,30 @@ test("a file that took another's place is said, and never sent unseen", options,
   assert.deepEqual(seen, [{ kind: "changed", items: [1, 2] }, { kind: "changed", items: [1] }]);
   assert.deepEqual(items.map(({ name, inode }) => [name, inode]), ["a", "b"].map((name) => [name, statSync(join(path, name)).ino]));
   assert.ok(!("filter" in rest));
+});
+
+test("what the dialog holds must be what is chosen", options, async () => {
+  await owns(true);
+  const path = folder("a", "b");
+  const seen = [];
+  serve(async (request, { pinChoice }) => {
+    const fd = openSync(path, "r");
+    const hold = await holdEntries(fd, ["a", "b"]).finally(() => closeSync(fd));
+    const [a, b] = hold.entries.map(({ item }) => item);
+    const shown = await picked(path, ["a", "b"]);
+    const held = (folderHeld, ...items) => ({ ...shown, folderHeld, items: shown.items.map((item, i) => ({ ...item, held: items[i] })) });
+    const directory = hold.directory.item;
+    // As they are, without one of them, each as the other, and a file as the folder.
+    for (const one of [held(directory, a, b), held(directory, undefined, b), held(directory, b, a), held(a, a, b)]) {
+      const { kind, items } = await pinChoice(one);
+      seen.push(items ? [kind, items] : kind);
+    }
+    await hold.release();
+    seen.push((await pinChoice(held(directory, a, b))).kind);
+    return { kind: "chosen", choice: (await pinChoice(shown)).choice };
+  });
+  chosen(await choose("1", "open", "'several': <true>"));
+  assert.deepEqual(seen, ["pinned", "pinned", ["changed", [0, 1]], "folderUnavailable", "folderUnavailable"]);
 });
 
 for (const [disk, place] of [["in memory", root], ["on the temporary folder's disk", elsewhere]]) {

@@ -1,6 +1,6 @@
 // What passes between the app that shows other apps' Open and Save dialogs and the framework
 // (serveFileRequests.ts; README.md, "Dialogs for other apps").
-import type { EntryIdentity, Identity } from "@rouge-kit/fs";
+import type { EntryIdentity, HeldItem, Identity } from "@rouge-kit/fs";
 import type { WindowParent } from "@rouge-kit/react";
 import type { FilePath } from "./filePath.ts";
 import type { FileFilter } from "./matchFilters.ts";
@@ -109,6 +109,8 @@ export interface Picked {
   readonly folder: FilePath;
   /** What `identifyEntries` said of the folder when it was shown. */
   readonly folderIdentity: Identity;
+  /** The folder as the dialog holds it (`holdEntries`): see `PickedItem.held`. */
+  readonly folderHeld?: HeldItem;
   /** One, unless the request allows several. For several names to save, one for each, in their order. */
   readonly items: readonly PickedItem[];
 }
@@ -118,6 +120,10 @@ export interface PickedItem {
   readonly name: FilePath;
   /** What `identifyEntries` said of it when the person selected it: `missing` for a new name. */
   readonly identity: EntryIdentity;
+  /** The item as the dialog holds it, from when the person selected it (`holdEntries`): then it must also be what
+   *  has the name now, on a FAT or an exFAT disk too. Let go of by then, the folder counts as gone. Left out, only
+   *  `identity` is compared. */
+  readonly held?: HeldItem;
 }
 
 export type PinResult =

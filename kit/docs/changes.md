@@ -37,6 +37,12 @@ Format it as you draw, or draw `Shortcut`; a component that formats it itself ca
 
 ## 2026-12-27
 
+- **New: a dialog for another app can hand `pinChoice` what it holds** (`@rouge-kit/apps`, T2137). `Picked.folderHeld`
+  and `PickedItem.held` take the items of `holdEntries` (`@rouge-kit/fs`), held from when the person selects them. A
+  held file that was replaced is then `changed`, on a FAT or an exFAT stick too; a hold that was let go of answers
+  `folderUnavailable`. Both are optional, and without them every answer is what it was
+  ([README](../packages/apps/README.md), "Dialogs for other apps").
+
 - **New: an app can refuse a database that a newer version made, and leave it as it was** (T2102).
   `LiveDb.open(path, { newestVersion: 7 })` answers the `LiveDb`, or `{ reason: "newer", found, newest }`;
   `openState` takes the same option. Without it, nothing changes
