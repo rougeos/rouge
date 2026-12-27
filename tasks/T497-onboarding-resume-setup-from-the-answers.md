@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T04:29Z
+updated: 2026-12-27T04:48Z
 blocked: Waiting for the owner to compare the top bars and shorter setup flow in iteration 4.
 waiting: the owner
 parent: T118
@@ -229,3 +229,4 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-27T04:14Z blocked: Waiting for the owner to compare the top bars and shorter setup flow in iteration 4.
 - 2026-12-27T04:29Z Kit reviewed the shared lock screen code in 080dc7a7f and agreed to the two alternatives for comparison. I prepared a private rendering with the bright backdrop to check the softer control bar.
   - Before landing, keep one bar style, move Frost into the package, name its exports and dependencies, and use logical padding and alignment. Keep the comparison controls in the prototype. Use the current text colors and the production desktop and system data in the app.
+- 2026-12-27T04:48Z Compared both bars over the lock screen’s bright sample in light and dark. The standard bar separates the controls from the background more clearly. The soft white network and accessibility icons lose contrast over the pale area. This was a private visual comparison, with no change to the two examples or owner choice.

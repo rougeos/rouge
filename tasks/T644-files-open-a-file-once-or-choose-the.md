@@ -5,9 +5,11 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T04:46Z
+updated: 2026-12-27T04:50Z
+blocked: Waiting for feedback on the wording and result icons in iteration 6. T1953 tracks the separate scrolling example.
+waiting: the owner
 parent: T572
-preview: canvas kit/t644-open-choice: Prototypes/Open With/Open With: to try; Prototypes/Open With/Open With: when it comes up; Prototypes/Open With/Open With: what Always can save; Prototypes/Open With/Open With: long names, many apps; Prototypes/Open With/Open With: Files’ smallest window; Prototypes/Open With/Open With: no app opens it; Prototypes/Open With/Open With: the file and the choice each have an answer
+preview: canvas kit/t644-file-types: Prototypes/Open With/Open With: to try; Prototypes/Open With/Open With: when it comes up; Prototypes/Open With/Open With: what Always can save; Prototypes/Open With/Open With: long names, many apps; Prototypes/Open With/Open With: Files’ smallest window; Prototypes/Open With/Open With: no app lists this type; Prototypes/Open With/Open With: the file and the choice each have an answer
 ---
 
 ## Goal
@@ -46,6 +48,8 @@ Keep the current selection and folder on cancellation, failure or a missing app.
   - You can try this app once wording is confusing. Also... how confident are we that these are ACTUALLY can't open the file?
   - For the dialogs with icons, let's try the icon to the right of the title.
 - 2026-12-27T04:43Z agent, state: The sample only knows which file types an app lists. An app under Other Apps might still open the file. I’ll say that support is unknown and keep the three buttons. I’ll also ask Kit for an isolated scrolling example and a dialog with its icon to the right of the title.
+- 2026-12-27T04:49Z agent, iteration 6: Reopen Open With and select Browser under Other Apps. It might open a PDF even though it doesn’t list PDFs. Open Once stays available. Only a suggested app can become the default in this sample.
+  - In the last example each icon follows the result it belongs to. How does that placement look? The separate scrolling trial is T1953.
 
 ## Done when
 
@@ -161,3 +165,9 @@ Keep the current selection and folder on cancellation, failure or a missing app.
   - 2026-12-27T04:43Z agent, state: The sample only knows which file types an app lists. An app under Other Apps might still open the file. I’ll say that support is unknown and keep the three buttons. I’ll also ask Kit for an isolated scrolling example and a dialog with its icon to the right of the title.
 - 2026-12-27T04:44Z The separate scrolling preview is T1953 in Kit. The icons here belong to individual outcomes in OpenWithAnswers. Place each beside its own title in the sample.
 - 2026-12-27T04:46Z The sample knows which file types each app lists. Other Apps may still open the file. Preparing the wording and outcome icons in a separate draft on kit/t644-support, leaving the current preview available.
+- 2026-12-27T04:47Z Prepared the private Open With draft. Other Apps now explains that the file type is unlisted, and choosing one says “This app may not open this file type.” Selection, buttons and scrolling are unchanged.
+  - Each outcome has a wrapping title followed by its icon, with details below. Reviewed the five-file diff and git diff --check passed. Drawing review remains with the Apps coordinator.
+- 2026-12-27T04:48Z I reviewed seven examples from the local draft in both appearances. The three buttons still fit the small window. The result icons now follow their individual titles. The earlier branch has an older canvas. Repeating the drawing on the current canvas before posting.
+- 2026-12-27T04:49Z preview: canvas kit/t644-file-types: Prototypes/Open With/Open With: to try; Prototypes/Open With/Open With: when it comes up; Prototypes/Open With/Open With: what Always can save; Prototypes/Open With/Open With: long names, many apps; Prototypes/Open With/Open With: Files’ smallest window; Prototypes/Open With/Open With: no app lists this type; Prototypes/Open With/Open With: the file and the choice each have an answer
+- 2026-12-27T04:49Z Reviewed local design ecb4ae0ab with the current canvas from 81a04aeba. Scoped types and all seven drawings passed in light and dark. The three actions fit at 680 × 360. Each outcome has its own icon just after its title. Suggested and Other Apps still use sample declarations. No file was actually opened.
+- 2026-12-27T04:50Z blocked: Waiting for feedback on the wording and result icons in iteration 6. T1953 tracks the separate scrolling example.

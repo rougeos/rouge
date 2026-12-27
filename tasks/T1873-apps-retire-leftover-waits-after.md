@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T04:38Z
+updated: 2026-12-27T04:48Z
 parent: T118
 ---
 
@@ -37,6 +37,8 @@ Check which background jobs still serve current work when memory pressure delays
 - 2026-12-27T04:22Z Kit’s area listeners are back. A local graphics module build unexpectedly recompiled a dependency outside the shared lock. The compiler reached 6.9 GiB and the machine briefly returned to warning. The command ended on its own. The Mac coordinator confirmed kernel and module builds will move off this machine.
 - 2026-12-27T04:38Z The compositor compiler and account tests finished. The virtual machine’s measured footprint fell from 9.0 to 5.5 GiB. The swap-out count held steady from 04:23 to 04:38 UTC while pressure still showed a warning.
   - The next two local jobs are in the build queue. Its first job waits up to five minutes for memory pressure to clear. The second waits for the first to enter a slot. Neither wait needs stopping.
+- 2026-12-27T04:48Z After 864 MiB of additional swap writes, I asked OS to keep heavy jobs from starting alongside each other when pressure persists. OS changed the shared queue at 04:48 UTC. After five minutes of warning a heavy job now waits for an empty queue of running jobs or for normal pressure.
+  - OS checked continued pressure, normal pressure and recovery on a copy. I checked the installed script and shell syntax. Jobs already running were left alone.
 
 ## Result
 
