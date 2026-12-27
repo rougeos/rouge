@@ -4477,7 +4477,8 @@ try:
     ok, error, ws = read()
 except Exception as e:  # noqa: BLE001
     ok, error, ws = False, f"{type(e).__name__}: {e}", []
-ws = [{k: w.get(k) for k in ("id", "app_id", "title", "x", "y", "width", "height", "frame", "focused")} for w in ws if isinstance(w, dict)]
+ws = [{k: w.get(k) for k in ("id", "app_id", "title", "x", "y", "width", "height", "frame", "focused", "mapped", "sandbox")}
+      for w in ws if isinstance(w, dict)]
 print(json.dumps({"ok": ok, "error": error, "windows": ws} if checked else ws))
 """
 
@@ -4886,16 +4887,17 @@ def g9_battery(line):
             or o["state"] != "value" or not isinstance(o["value"], dict):
         return ""
     val = o["value"]
-    if set(val) != {"isPresent", "percentage", "state", *G9_TIMES}:
+    if set(val) != {"isPresent", "percentage", "state", "warning", *G9_TIMES}:
         return ""
 
     def num(x):
         return x is None or (isinstance(x, (int, float)) and not isinstance(x, bool) and x > 0)
     if val["isPresent"] is False:
-        return "none" if all(val[k] is None for k in ("percentage", "state", *G9_TIMES)) else ""
+        return "none" if all(val[k] is None for k in ("percentage", "state", "warning", *G9_TIMES)) else ""
     pc = val["percentage"]
     if (val["isPresent"] is True and (pc is None or (isinstance(pc, (int, float)) and not isinstance(pc, bool) and 0 <= pc <= 100))
             and val["state"] in (None, "charging", "discharging", "empty", "full", "notCharging")
+            and val["warning"] in (None, "none", "low", "critical", "action")
             and all(num(val[k]) for k in G9_TIMES)):
         return "battery"
     return ""
@@ -5328,7 +5330,10 @@ def t_play():
             "the window of Files has the keyboard and is drawn active again, and the new one has not (T455); 'zebra' typed there, the "
             "same app by the entry whose client presents its token (T1397): its new window has the keyboard within 1 s of being there; "
             "with no variable naming Flatpak's folders (XDG_DATA_DIRS, FLATPAK_*) in any of the shell's programs (T1284); stop "
-            "and sign-out exit 0. Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-launcher-quagga.png, G7-launcher-zebra.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
+            "and sign-out exit 0. Before that sign-out the tests' Flatpak app is started beside Files and Files pressed; after it the person "
+            "signs in again and the session is started (rouge-dev-apps.service masked): within 90 s, with nothing pressed, that app "
+            "has one window again and Files one, in front of it and with the keyboard (T1806); then the logo key with W closes "
+            "Files' window (T1796). Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-launcher-quagga.png, G7-launcher-zebra.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
             "ours' lines on the session's pause and return")
     # G8, recorded from the same machine and session (task T519, D225,
     # os/docs/apps.md): Files, the first app of ours in the image.
@@ -5423,7 +5428,7 @@ def t_play():
              "them, none not found; /usr/bin/pw-dump and /usr/bin/wpctl are executable files. After `rouge-session start`, "
              "as the signed-in user, with its input held open: `kit-system power` prints {\"protocol\":1,\"family\":\"power\"} "
              "and then, within 1 s of its start, the no-battery line (source power.battery, state value, isPresent false, "
-             "percentage, state, timeToEmpty, timeToFull, health and chargeCycles null, and no other key: the VM has no "
+             "percentage, state, warning, timeToEmpty, timeToFull, health and chargeCycles null, and no other key: the VM has no "
              "battery, and upower.service runs); `kit-system sound` prints {\"protocol\":1,\"family\":\"sound\"} and then, "
              "within 1 s, either {\"source\":\"sound.output\",\"state\":\"noService\"} or a value with exactly isPresent, "
              "name, volume and isMuted (false and three nulls, or true with a string or null, a number of at least 0 or "
@@ -5594,6 +5599,7 @@ def t_play():
     files_proc = "kit-react[.]mjs start --app /usr/lib/rouge/apps/files( |$)"
     u = "s1"
     pw = f"{u}-{random.getrandbits(32):08x}"
+    password = pw  # `pw` is a picture's width further down
     ours = "/usr/libexec/rouge-compositor"
     opener = "/usr/libexec/rouge-dev/rouge-dev-app"
     tmp7 = tempfile.mkdtemp(prefix="g7-")
@@ -6760,10 +6766,7 @@ def t_play():
         seen = {w.get("app_id"): w.get("frame") or w for w in windows()}
         covers = [f for a, f in seen.items() if a != "com.rougeos.Files"]
         f_at = seen.get("com.rougeos.Files")
-        free = [(x, y) for y in range(f_at["y"] + f_at["height"] - 60, f_at["y"] + 60, -20)
-                for x in range(f_at["x"] + f_at["width"] - 10, f_at["x"] + 10, -10)
-                if not any(c["x"] - 10 < x < c["x"] + c["width"] + 10 and c["y"] - 10 < y < c["y"] + c["height"] + 10
-                           for c in covers)] if f_at else []
+        free = uncovered(f_at, covers) if f_at else []
         if free:
             press(qsock, *free[0])
             time.sleep(2)
@@ -7282,12 +7285,65 @@ def t_play():
             # Only the last line: this log is public.
             ev22.append("no result from the guest (its output is in /run/g7/locks)")
         ev22.append(f"--- G22 took {round(time.time() - t22)} s")
+        # T1806: an app that is open at a sign-out is open again after the next sign-in, with no
+        # press, behind the window that was in front. Here the tests' Flatpak app behind Files.
+        def is_files(w):
+            return w.get("app_id") == "com.rougeos.Files" and w.get("mapped")
+
+        def is_test_app(w):
+            return (w.get("sandbox") or {}).get("app") == "com.rougeos.test.Wayland" and w.get("mapped")
+        both = {"Files": is_files, "the tests' app": is_test_app}
+        if not any(is_files(w) for w in windows()):
+            rcrun(f"{mgr} busctl --user --timeout=30 call com.rougeos.Files /com/rougeos/Files "
+                  f"org.freedesktop.Application Activate 'a{{sv}}' 0", timeout=90, lines=3)
+        rc_z, o_z = rcrun(f"{mgr} systemd-run --user --quiet --collect --slice=app.slice "
+                          f"--unit=app-com.rougeos.test.Wayland@7e57.service "
+                          f"flatpak run com.rougeos.test.Wayland shm --size 480x300 --seconds 120", timeout=90, lines=3)
+        _, ws = wait_windows(both, seconds=60)
+        front = next((w for w in ws if is_files(w)), None)
+        free = uncovered(front.get("frame") or front, [w.get("frame") or w for w in ws if w is not front and w.get("mapped")]) if front else []
+        if free:
+            press(qsock, *free[0])
+            time.sleep(2)
+        left = windows()
+        checks["before the sign-out, Files is in front of the tests' app"] = (
+            rc_z == 0 and any(is_test_app(w) for w in left) and [w.get("app_id") for w in left if w.get("focused")] == ["com.rougeos.Files"])
+        ev.append(f"--- the tests' app started (rc {rc_z}) {o_z}; pressed on Files at {free[:1]}; windows before the sign-out: {json.dumps(left)[:3000]}")
+
         # The sign-out with the session running, as a person does it (T1136).
         rc2 = person_times.until_screen_changes(v, qsock, f"rouge-accounts signout {u} > /run/g7/so 2>&1",
                                                 person_times.SIGNOUT)
         _, so = v.run("tail -3 /run/g7/so | cut -c1-300")
         checks["sign-out"] = rc2 == 0
         ev.append(f"--- sign-out with the session running (rc {rc2})\n{so}")
+
+        # No dev apps at this sign-in: Tasks and the demo would take the keyboard first.
+        v.run("mkdir -p /run/systemd/user && ln -sfn /dev/null /run/systemd/user/rouge-dev-apps.service", check=True)
+        t_again = time.time()
+        rc_in, o_in = rcrun(f"PASSWORD='{password}' rouge-accounts signin {u}", timeout=300, lines=3)
+        rc_s, o_s = rcrun(f"rouge-session start {u}", timeout=150, lines=3)
+        wait_windows(both, seconds=90)
+        time.sleep(4)
+        back = windows()
+        at = {n: [i for i, w in enumerate(back) if t(w)] for n, t in both.items()}
+        focused = [w.get("app_id") for w in back if w.get("focused")]
+        # The list is from the back to the front.
+        checks["after the next sign-in, the tests' app is open again with no press, behind Files"] = (
+            rc_in == 0 and rc_s == 0 and [len(at[n]) for n in both] == [1, 1]
+            and at["the tests' app"][0] < at["Files"][0] and focused == ["com.rougeos.Files"])
+        ev.append(f"--- signed in again (rc {rc_in}, {rc_s})\n{o_in}\n{o_s}\nwindows: {json.dumps(back)[:3000]}")
+
+        # T1796: in our apps the logo key is Command. With W it closes Files' window.
+        qmp_input([[{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": k}}}]
+                   for k, down in (("meta_l", True), ("w", True), ("w", False), ("meta_l", False))])
+        end = time.time() + 20
+        while time.time() < end and any(is_files(w) for w in windows()):
+            time.sleep(1)
+        ok_w, shut, error = windows_checked()
+        checks["the logo key with W, Command in our apps, closes Files' window"] = (
+            focused == ["com.rougeos.Files"] and ok_w and not any(is_files(w) for w in shut))
+        ev.append(f"--- after the logo key and W: {json.dumps(shut)[:2000]} {error}")
+        ev.append(f"--- from the second sign-in to here: {round(time.time() - t_again)} s")
         v.poweroff()
     except Exception:  # noqa: BLE001
         ev.append(traceback.format_exc())
@@ -8393,6 +8449,15 @@ def x11_apps(v, qsock, user, checks, ev):
     guest("X2", "killed")
     guest("X2", "never")
     guest("X2", "end", "B")
+
+
+def uncovered(f, others):
+    """The places on the window at frame `f`, from its lower right, that none of the frames
+    `others` is on or within 10 points of: a press there reaches that window."""
+    return [(x, y) for y in range(f["y"] + f["height"] - 60, f["y"] + 60, -20)
+            for x in range(f["x"] + f["width"] - 10, f["x"] + 10, -10)
+            if not any(c["x"] - 10 < x < c["x"] + c["width"] + 10 and c["y"] - 10 < y < c["y"] + c["height"] + 10
+                       for c in others)]
 
 
 def press_key(qsock, qcode):

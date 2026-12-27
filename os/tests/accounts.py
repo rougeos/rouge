@@ -1243,14 +1243,16 @@ def part_b(kind):
 
 def ts_with_imports(folder, *names):
     """The files `names` of a folder of TypeScript, and those of the same
-    folder that they import, however many files their owners make of them."""
+    folder that they import, however many files their owners make of them.
+    An `import type` is not followed: node takes it out as it reads the file."""
     found, left = [], list(names)
     while left:
         name = left.pop()
         if name not in found:
             found.append(name)
             with open(os.path.join(folder, name)) as f:
-                left += re.findall(r"""from ["']\./([\w.-]+\.ts)["']""", f.read())
+                text = re.sub(r"^(?:import|export) type [^;]*;", "", f.read(), flags=re.M)
+                left += re.findall(r"""from ["']\./([\w.-]+\.ts)["']""", text)
     return [os.path.join(folder, name) for name in sorted(found)]
 
 
@@ -2157,7 +2159,7 @@ FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
 APPSG = os.path.join(HERE, "apps-service-guest.py")
 APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
-APPS_CHECKS = 73  # so that one that is not reached fails
+APPS_CHECKS = 78  # so that one that is not reached fails
 
 
 def judge_would_get(lo):
@@ -3111,8 +3113,11 @@ def part_fp():
     # F14: the App Store's service (T807), as the second user, who has none
     # of the repository's apps.
     b.push(APPSG, "/run/ag/apps-service-guest.py")
-    for path in ts_with_imports(os.path.join(HERE, "..", "..", "kit", "packages", "system", "src"), "appsService.ts", "serviceCall.ts"):
+    # The desktop's reader and, for the Store's own reading (T1869), its listings.ts.
+    reader = ts_with_imports(os.path.join(HERE, "..", "..", "kit", "packages", "system", "src"), "appsService.ts", "serviceCall.ts")
+    for path in reader + ts_with_imports(os.path.join(HERE, "..", "..", "apps", "app-store", "src"), "listings.ts"):
         b.push(path, f"/run/ag/{os.path.basename(path)}")
+    b.push(os.path.join(HERE, "store-sources.mjs"), "/run/ag/store-sources.mjs")
     b.push(APPS_JOBS, "/run/ag/jobs.py")
     for folder, name in (("flatpak-would-get", "would-get.json"), ("apps-service-answers", "answers.json")):
         examples = {}
