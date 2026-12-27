@@ -201,7 +201,7 @@ const FIRST_START = `const { workerData: { bundle, gate }, parentPort } = requir
   import(bundle).then(async ({ LiveDb }) => {
     let db;
     parentPort.on("message", async ({ reserved, round }) => {
-      if (reserved === undefined) return db?.raw.close(), parentPort.postMessage({});
+      if (reserved === undefined) return db?.raw.close(), (db = undefined), parentPort.postMessage({});
       process.env.ROUGE_RESERVED_DIR = reserved;
       parentPort.postMessage("ready");
       Atomics.wait(gate, 0, round - 1);
@@ -220,7 +220,8 @@ const FIRST_START = `const { workerData: { bundle, gate }, parentPort } = requir
 test("two threads that open a new one at once both get it, one at least as new, and both write: fifty rounds", needsAddon, async () => {
   const gate = new Int32Array(new SharedArrayBuffer(4));
   const worker = new Worker(FIRST_START, { eval: true, workerData: { bundle: pathToFileURL(bundle).href, gate }, env: process.env });
-  const answer = () => new Promise((resolve, reject) => worker.once("message", resolve).once("error", reject));
+  const answer = () => new Promise((resolve) => worker.once("message", resolve));
+  worker.on("error", (error) => assert.fail(error));
   const wrong = [];
   try {
     for (let round = 1; round <= 50; round++) {
