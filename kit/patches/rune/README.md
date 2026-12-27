@@ -17,7 +17,7 @@ the patch applied, on the remote build machine (`docs/remote.md`), with nothing 
 ```sh
 set -e
 R=$PWD/../build/rune-proposed
-PIN=pin-2026-12-27z   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
+PIN=pin-2026-12-28a   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
 [ -d $R/.git ] || git clone -q --depth 1 --branch $PIN https://github.com/rougeos/rune $R
 git -C $R fetch -q --depth 1 origin tag $PIN
 git -C $R checkout -q -f $PIN
@@ -407,7 +407,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | Control with a letter reaches a popup and a layer surface where the logo key is Command (`control-letter-on-surfaces.patch`, `f20061c2`, in the pin from `f20061c2`) | behaviour `command-key`, its two lines of the shell's piece | T1796 |
 | The Command key's switch goes both ways while a program runs (`command-switches.patch`, `904cb592`, in the pin from `904cb592`) | by hand on both processor types, until the framework follows the person's choice | T1796 |
 | A press is judged against the view as it is (`press-on-the-view-as-it-is.patch`, `9171de1b`, in the pin from `9171de1b`): the window or surface pressed takes what is queued, and builds a changed view, before the press is read | behaviour `shell-menus.at-once`, which failed now and then without it; the measure is presses timed to the menu's close (none of 840 lost, 10 of 840 without it) | T1592 |
-| A popup's fields are focused as its runtime says (`popup-field-focus.patch`, `af924499`): in a runtime that borrows its state, the focus sync writes the runtime's focus over the fields' `focused` flags before it reads them | behaviour `overlay-surfaces`, `os.surface.field` (`secret`, `row`, `tab`, `plain`), red without it | T2043 |
+| A popup's fields are focused as its runtime says (`popup-field-focus.patch`, `af924499`, in the pin from `af924499`): in a runtime that borrows its state, the focus sync writes the runtime's focus over the fields' `focused` flags before it reads them | behaviour `overlay-surfaces`, `os.surface.field` (`secret`, `row`, `tab`, `plain`), red without it | T2043 |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`, in the pin from `f17fb003`): a press held still is told on time with nothing else moving | behaviour `long-press`, on both painters | T872 |
 | A press under a text area's last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`, in the pin from `f17fb003`) | behaviour `text-foot.*` | T901 |
@@ -3398,4 +3398,4 @@ size.
   app can no longer move a popup's focus by setting a field's flag, which the kit never does.
 - **Tests**: none in the renderer. `packages/components/test/overlay_surfaces.py`, `os.surface.field`.
 - **Upstream**: not reported.
-- **In the pin**: not yet; `af924499` on `9171de1b`.
+- **In the pin** since 2026-12-28: `af924499` (tag `pin-2026-12-28a`).
