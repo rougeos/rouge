@@ -12,6 +12,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@rouge-kit/react": "*"
+    "@rouge-kit/react": "*",
+    "@rouge-kit/system": "*"
   }
 }

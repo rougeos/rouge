@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T16:19Z
+updated: 2026-12-27T17:42Z
 waiting: the owner
 parent: T197
 ---
@@ -41,7 +41,7 @@ Lean: 1
 
 - [x] A second person joins what the first saved, and neither can read the password by any call
 - [x] A sandboxed app is refused, and so is a program of an account that is not signed in
-- [ ] The setup user can save a network before any account exists
+- [x] The setup user can save a network before any account exists
 - [x] Both outside harnesses have read the whole, and their findings are weighed
 
 ## Log
@@ -187,3 +187,13 @@ Lean: 1
 - 2026-12-27T16:19Z NW18 passes on main's image (run 52134773152): 21 checks in 97 s, two starts.
   - The rule for the setup's user taken out, widened to any sign-in screen, or without its session: the unit test notices each.
   - Next: the image test seen red, with a service that does not see who is at the screen. That commit is not to land.
+- 2026-12-27T16:36Z NW18 seen red (run 52136611030): with a service that does not see who is at the screen, the setup's program is refused, lists nothing and keeps nothing.
+  - The fault is out again; the last push asks for the image and the whole group network-calls.
+- 2026-12-27T17:14Z Run 52138707218 (the image and the group): NW18, NW5, NW6 and NW7 pass, NW4 is red on one check, and the fault is the test's.
+  - After Leave the computer was already going back to its saved network by itself. The interface allows that; the check did not.
+  - The check now says what the interface says. The group runs again on the same run's image.
+- 2026-12-27T17:36Z checked: The setup user can save a network before any account exists
+- 2026-12-27T17:36Z NW18 is done, on the branch base/network-setup, with main merged in: run 52143401517 is green, NW4 to NW7 and NW18.
+  - On a computer with no account the setup's program joins a network and it is kept. After the first account and a restart it is joined before anybody signs in.
+  - It adds 94 to 102 s to the group network-calls. The service is unchanged.
+- 2026-12-27T17:42Z NW18 accepted at 6936ea9cf (run 52143401517 green): a network saved during a new computer's setup is there at the next start, before anybody signs in. It lands with the fourteenth joint branch.

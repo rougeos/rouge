@@ -106,6 +106,7 @@ shares no build with the renderer.
     | --- | --- | --- |
     | `libgtk-4.so*` | GTK 4 | 2.5 |
     | `libgtk-3.so*` | GTK 3 | the window's height to the power 2/3, over 10; from 3.4 to 7.9 |
+    | `libgtk-3.so*` and `libwx_gtk3*` | wxWidgets | the same, in steps of a quarter point |
     | `libQt6Widgets.so*`, with or without `libQt6Quick.so*` | Qt Widgets | 6 (a list, which moves by whole rows, then goes 15% less far) |
     | `libQt6Quick.so*` without Widgets | Qt Quick | 1 (it drops the first three frames of each stroke, so 100 points move it 88) |
     | `libxul.so` | Firefox | 4 |
@@ -126,7 +127,13 @@ shares no build with the renderer.
       without them a cut glide runs on by 800 points.
     - GTK 3 does not count beside `libdecor*` or `libSDL*`: libdecor maps it to draw a title bar for a
       program that draws its own content (SDL's do). That program is unknown.
-      wxWidgets (`libwx_gtk3*`) maps SDL too, to play sounds, and its windows are GTK 3's (T1844).
+      wxWidgets (`libwx_gtk3*`) maps SDL too, to play sounds, and its windows are GTK 3's (T1844). So does
+      GIMP, whose image library (`libgegl-0*`) loads plugins that need SDL (T2091).
+    - wxWidgets counts a scroll in whole 120ths of a wheel's click, 12 to a point, and drops what is left
+      of one at each movement. A slow scroll moved its own widgets less far, or not at all. It gets
+      whole steps of three of them, and the rest with the next (T1881;
+      [docs/toolkits.md](docs/toolkits.md), "wxWidgets").
+    - The steps are of the app's own points, also in a window shown at another size.
     - It is read from `/proc/PID/maps` once for a client, before its first window's first configure,
       on a thread of its own. The window waits for it 100 ms at most; later than that, the client is
       unknown for as long as it lives.
@@ -153,7 +160,7 @@ shares no build with the renderer.
     | two fingers put down on the touchpad | the stop at once, then the hold that says fingers rest there |
     | the pointer leaves the window, whatever moves it, or a grab takes it | the stop at once, then a hold of one finger for 100 ms |
     | a key that goes to the app, a button, a wheel | nothing more, so its content stands; the stop 300 ms after the last movement |
-    | any of these in GTK 3 and in Firefox, which the hold does not stop, or not always | the stop 300 ms after the last movement; none if the pointer left |
+    | any of these in GTK 3, wxWidgets and Firefox, which the hold does not stop, or not always | the stop 300 ms after the last movement; none if the pointer left |
 
     - One finger that rests, or that moves the pointer over the same window, does not end it, nor do
       three, nor a mouse: as in our own apps.
@@ -349,9 +356,10 @@ shares no build with the renderer.
     when a zone shrinks or goes.
 - **GTK's apps drawn smaller** (T761, decision D235; `src/app_scale.rs`; what the trial showed is in
   [the report](../docs/proposals/gtk-three-quarters.md)): F, three quarters, of their size.
-  - Which: those whose toolkit is GTK 4 or GTK 3 (T755's answer), if the session's switch names that
-    version, the file `rouge-gtk-style` in `XDG_RUNTIME_DIR`. It is there once these apps' text was
-    raised for it ([gtk-style.md](../portal/docs/gtk-style.md)). No switch: nothing is scaled, as now.
+  - Which: those whose toolkit is GTK 4 or GTK 3, wxWidgets with it (T755's answer), if the session's
+    switch names that version, the file `rouge-gtk-style` in `XDG_RUNTIME_DIR`. It is there once these
+    apps' text was raised for it ([gtk-style.md](../portal/docs/gtk-style.md)). No switch: nothing is
+    scaled, as now.
   - The app keeps its own points: it opens at the size it wants and is told a scale of F times the
     screen's. Its window is that many times smaller in ours. A buffer drawn at the scale told covers
     its pixels one for one, so an app that draws at any scale (GTK 4) is as sharp as by itself. One
@@ -1712,8 +1720,15 @@ What a client can and cannot do today:
     unmapped or gone is no longer the focus. A reader ignores keys it does not know.
   - While windows ask for attention (T511), the state line names their apps:
     `"attention":[{"app_id":…}]`, each app once, 32 at most. With no such key none asks.
-  - The app id and the title are what a client claims, not an identity: any client can call
-    itself any app. Control characters (C0 and C1), U+2028 and U+2029 and the explicit
+  - **Of an app in a sandbox, the app id is its sandbox's** (T2065), here and in `focus`, whatever its
+    window says. So it can show no other app's name. If the sandbox gave no id, or none that is one, the
+    app id is empty and no name is shown.
+  - **One app, one name, on purpose.** LibreOffice has desktop entries of their own for its Writer and the
+    others, and its windows name them. The menu bar says "LibreOffice" for them all. To show such an entry's
+    name, the entry found by the window's word would have to belong to the same Flatpak, and the list of names
+    does not say whose an entry is.
+  - The title, and the app id of a program in no sandbox, are what a client claims, not an identity: such a
+    program can call itself any app. Control characters (C0 and C1), U+2028 and U+2029 and the explicit
     bidirectional controls (U+202A to U+202E, U+2066 to U+2069) are taken out, then a title is cut
     at 512 characters and an app id at 255. U+061C, U+200E and U+200F stay, on purpose: they are
     ordinary marks of right-to-left text and cannot reorder anything across an isolate, and the

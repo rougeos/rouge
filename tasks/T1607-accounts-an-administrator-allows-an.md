@@ -1,11 +1,11 @@
 ---
 id: T1607
 title: Accounts: a switch on the account page that lets a person change their own app data
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T23:07Z
+updated: 2026-12-27T18:30Z
 parent: T1115
 ---
 
@@ -62,3 +62,34 @@ The mark lets Files offer changes. It gives nobody a view of another person's fi
   - Files needs to know its own switch as it is now, apart from who may change it.
   - Seen off, or not readable: both windows give up their pending edits at once, even if it is switched on again right after.
   - The design must say what happens to a change that was already sent when the switch goes off. Files does not assume that it is undone.
+- 2026-12-27T17:00Z started
+- 2026-12-27T17:00Z The interface is being written: the field in the accounts file, the call, and what each caller hears. Apps and Kit see the words before anything is built.
+- 2026-12-27T17:05Z The words are drafted, for Apps and Kit to read. Nothing is built or pushed.
+  - Each row of the accounts file says whether the switch is on (app_data_changes). One call, SetAppDataChanges, sets it without a password.
+  - An administrator sets anybody's. Anyone else only switches their own off. Their own on is not_allowed until the desktop can ask for an administrator's password (T878, second stage).
+  - Files' three questions are answered in the draft. A quick off and on that Files did not see shows in the row's revision.
+  - Dev mode would get a call of its own, since its rules differ. Nothing of it is built.
+  - Checked: the interface file is well formed, and Kit's reader of today reads all 18 example lists.
+- 2026-12-27T17:11Z The words are with Apps and Kit: one field in each row of the accounts file, one word in what the reader may do, one call without a password.
+  - A person who is no administrator switches it off alone, and on once the desktop can ask for an administrator's password. Built after their answers.
+- 2026-12-27T17:11Z Apps agrees, with one correction that is taken: the call carries the row's revision, as every other one does. Switching on needs the current one, switching off holds in any case.
+  - It is being built.
+- 2026-12-27T17:16Z The words are settled: SetAppDataChanges(account, revision, app_data_changes).
+  - Switching on needs the row's revision, else changed, so that an old press never undoes a later off. Switching off holds with any revision. What is so already stays.
+  - The build has begun: the record's field, the call and the row are written, and the unit tests are being run.
+- 2026-12-27T17:22Z Built and pushed to base/app-data-switch (a72bd1006): the record's field, the call, the row, the examples, and AC11 to AC13 for the image.
+  - Before the push: the 319 unit tests of the account service, the image build's own 154, the harness's 136, service-check sources and the interface's form, all without a fault. log-lines is on the joint branch and not here yet; no new line of mine uses what it refuses.
+  - Root tests and the image run now. Part AC is started on the image by hand, since a push can only name the accounts tests as a whole.
+- 2026-12-27T17:23Z Built and pushed (a72bd1006 on base/app-data-switch): 319 unit tests, 136 of the test tools' own.
+  - Running: the root tests (52144269156), the image with part AC (52144269343).
+  - Both outside readings start now, together with the two language fields of T172 that it lies on.
+- 2026-12-27T17:37Z The root tests passed on a72bd1006: 77 on GitHub (run 52144269156), and here the two that GitHub leaves out.
+  - The image is still being built. Part AC starts on it by itself.
+- 2026-12-27T17:45Z Review points repaired, with their tests, each seen red first. 321 unit tests pass. Not pushed yet: it goes up in one push with T172's repairs.
+  - Part AC runs on the image of a72bd1006 meanwhile (run 52146851531).
+- 2026-12-27T17:55Z Part AC passed on the image of a72bd1006 (run 52146851531): AC1 to AC13, every line. The call took 0.04 s at most.
+  - An administrator sets the switch for themselves, for somebody signed in and for somebody signed out. Anybody else only switches their own off. A service killed in the middle finishes it, and a copy written by hand into the folder counts for nothing.
+  - Next: T172's repairs are merged in, then one push with the full run.
+- 2026-12-27T18:30Z T172's repaired head is merged in and pushed as a124b262c, with every job (run 52152607280; root tests 52152607177).
+  - On the merged state 328 unit tests and the image build's own 156 pass, and service-check sources.
+  - The new AC tests also run on the older image (run 52152664264), where the repaired case has to fail.

@@ -9,7 +9,8 @@ the app's own (D209, [docs/app-structure.md](../../docs/app-structure.md)), so a
 fakes the controller and shows the screen in any state with no service running. The design is
 D228; the study is [docs/proposals/system-values.md](../../docs/proposals/system-values.md).
 
-Plain calls are here too: `appFolders()`, [the app's own folders](#the-apps-own-folders), and
+Plain calls are here too: `appFolders()`, [the app's own folders](#the-apps-own-folders), `appHelper()`,
+the path of [the app's own compiled program](../../docs/app-helper.md), and
 `callService` and `followService`, [calls to the system's own services](#calling-a-service-of-the-systems).
 
 ```ts
@@ -45,6 +46,13 @@ export const useBatteryStatus = controller(function useBatteryStatus(): BatteryS
 Within a value, a field the service does not know is `undefined`, never 0.
 
 ## The sources
+
+### `keyboard.settings`
+
+Which key the person has chosen for shortcuts, read and written
+([the file and its rules](../../system/README.md#keyboard)): `shortcutKey`, `command` or `control`;
+`undefined` is not set, which is Command. `set({ shortcutKey: "control" })`, and `undefined` puts it
+back. An app needs none of this to follow the choice. `noService` where there is no helper.
 
 ### `appearance.settings`
 
@@ -192,8 +200,8 @@ const name = installed.kind === "value" ? installed.value.names.get(window.appId
 - An app installed, renamed or removed while yours runs is a new value, a moment later.
 - An id that is not there has no name to show. Show the whole id: a part of it could read as another
   app's name.
-- **Show it, never trust it.** The id is what the window says of itself, and an app outside the image
-  names itself. Decide nothing by either.
+- **Show it, never trust it.** The id of a program in no sandbox is what its window says of itself, and
+  an app outside the image names itself. Decide nothing by either.
 - `noService` never comes. `unknown` until the image's apps are read, a few milliseconds after the
   helper starts. The first value holds those alone; the other apps' names come in the next, at most
   100 ms later. `isWhole` is false until every place was read, and stays so where one
@@ -960,7 +968,7 @@ export const usePlayerTime = controller(function usePlayerTime(p: MediaPlayer): 
 ## What runs
 
 The values come from the framework's helper, `kit-system` ([kit/system](../../system/README.md)),
-one process per family (`appearance`, `power`, `sound`, `player`, `apps`, `units`, `storage`, `computer`), started at the family's first watch and ended after
+one process per family (`appearance`, `keyboard`, `power`, `sound`, `player`, `apps`, `units`, `storage`, `computer`), started at the family's first watch and ended after
 its last. An app that reads no source starts nothing and loads nothing more. A helper that ends shows its
 values as unknown, and is started again after a pause.
 

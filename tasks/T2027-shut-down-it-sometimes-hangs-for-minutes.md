@@ -5,7 +5,8 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-27
-updated: 2026-12-27T16:27Z
+updated: 2026-12-27T18:16Z
+blocked: The ten repeats of part B-restart on main's image, three at a time
 ---
 
 ## Goal
@@ -22,7 +23,7 @@ A person would see a computer that takes three minutes to switch off. Nobody kno
 
 ## Done when
 
-- [ ] When a shut-down hangs in a test, the test's report holds what every task of the machine waits for (the kernel's own list), taken before the test gives up
+- [x] When a shut-down hangs in a test, the test's report holds what every task of the machine waits for (the kernel's own list), taken before the test gives up
 - [ ] Part B-restart is repeated on one image often enough to say how often it hangs, on the landing branch and on an image of main without T178
 - [x] The cause is named with evidence and repaired, or, if it never comes again, the task says so with the number of tries
 
@@ -76,3 +77,9 @@ A person would see a computer that takes three minutes to switch off. Nobody kno
   - All three must-fail runs have now failed on their own check: O34, O35, O36.
 - 2026-12-27T16:27Z On `main` with the twelfth joint branch: a shut-down no longer waits for the start folder. The cause was shown by the same test without the change (186.5 s) and with it (5.5 s).
 - 2026-12-27T16:27Z checked: The cause is named with evidence and repaired, or, if it never comes again, the task says so with the number of tries
+- 2026-12-27T16:32Z checked: When a shut-down hangs in a test, the test's report holds what every task of the machine waits for (the kernel's own list), taken before the test gives up
+- 2026-12-27T16:32Z Item 1 holds: on the run made to hang (52128525791, O36 without the repair), the report's serial-O36.log has the kernel's list of blocked tasks and of all tasks, asked twice (about 30 s and 100 s into the shut-down), well before the test gave up.
+  - It shows the expire thread in autofs_do_expire_multi and a task in autofs_expire_wait.
+  - Now: part B-restart ten times on main's image with the change (job short-9, three at a time), once the image run 52137629737 has ended.
+- 2026-12-27T18:16Z Waits for the ten repeats of part B-restart on main's image with the change: the first three run since 18:02Z, three at a time. Nothing else is open.
+- 2026-12-27T18:16Z blocked: The ten repeats of part B-restart on main's image, three at a time

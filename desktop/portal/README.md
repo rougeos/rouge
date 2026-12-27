@@ -23,12 +23,17 @@ The bus name is `org.freedesktop.impl.portal.desktop.rouge` on the session bus, 
 | `org.gnome.desktop.interface` | `enable-animations` | the opposite of `reduced-motion`, for GTK 3 and GTK 4 before 4.20 |
 | | `font-name`, `document-font-name`, `monospace-font-name`, `text-scaling-factor`, `font-antialiasing`, `font-rendering`, `font-hinting`, `icon-theme`, `cursor-theme` | fixed: our font and size (D223) |
 | `org.gnome.desktop.wm.preferences` | `button-layout` | fixed: `close,minimize,maximize:`, our side and order (D223) |
+| `com.rougeos.desktop.keyboard` | `shortcut-key` | `command` or `control`: the key for shortcuts (D257). Ours; the front end passes it on to apps, in a sandbox too |
 
 **`font-rendering` "manual" and `font-hinting` "none" belong together, and stay** (T761). Left to its own choice, which is "slight", GTK 4 cuts the top row off the words in its buttons at some sizes, and `test/letters.py` fails. Other values were not tried. Firefox reads the second one too, and draws its letters with slightly softer top and bottom edges, as our own apps do. That was measured and accepted.
 
 The fixed values are not decoration. Once the portal answers a single value, GTK 4 takes all of its settings from the portal, and has values of its own for what is missing. With the four appearance keys alone, a GTK 4 window's text grew from 10 to 11 pt and its minimize and maximize buttons went (seen, GTK 4.22.5).
 
 ## Where the setting lives
+
+The key for shortcuts is in `keyboard.json`, beside the file below, `{"shortcutKey": "command"}` or
+`"control"`, written by `kit-system keyboard`. Not there or not said is `command`. It is read by the
+same rules as the appearance's file.
 
 `~/config/desktop/appearance.json`, in the folder [specs/04-state-model.md](../../specs/04-state-model.md) (9.3) gives the desktop's own settings. Settings and the desktop's program write it, through the framework's helper (`kit-system appearance`, [kit/system](../../kit/system/README.md)): a new file renamed over the old, under a lock on the folder. This program only reads it, and is its only reader but for that writer; our own apps and the shell ask the portal like any other app.
 
@@ -108,6 +113,7 @@ python3 -I test/dialogs.py --program target/checked/rouge-portal
 python3 -I test/awake.py --program target/checked/rouge-portal
 python3 test/unit.py --program target/checked/rouge-portal --notices target/checked/rouge-portal-notices
 python3 test/style.py --program target/checked/rouge-gtk-style
+python3 -I test/lists.py --program target/checked/rouge-gtk-style
 python3 test/toolkits.py --program target/checked/rouge-portal
 ```
 
@@ -118,6 +124,7 @@ python3 test/toolkits.py --program target/checked/rouge-portal
 - `test/notices.py` checks `rouge-portal-notices`, between stand-ins for the front end, for `rouge-answers` and for the desktop's program. Its last step has the real front end. The program lets in only programs of a login session, which the workflow's machines do not have, so it is built once more for this check, with the feature `any-caller`. The build without it is shown to refuse them: `cp target/checked/rouge-portal-notices as-shipped`, then build with `--features any-caller`, then `python3 -I test/notices.py --program target/checked/rouge-portal-notices --as-shipped as-shipped`. The same job runs it; one step takes a minute, for a limit is a count a minute.
 - `test/unit.py` starts both from `units/` with the person's own service manager and bus. It stops `rouge-portal` where it stands, then ends it twelve times in a row, and sees it come back each time. It sees `rouge-portal-notices` started by the bus and by its socket, a program of the person's let in, and what ends one that dies at every start. It is run by hand: the workflow's machines have no such manager.
 - `test/style.py` does the same for `rouge-gtk-style` ([docs/gtk-style.md](docs/gtk-style.md)). It is run by hand too.
+- `test/lists.py` asks a real GTK 3 how high its drop-down lists are with the file that `rouge-gtk-style` writes, and whether one at a fixed height shows its words. The same job runs it.
 - `test/letters.py` sees that GTK 4 draws our font whole with the values served: no row of a letter's pixels outside the box GTK reckons for its text. With GTK's own choice (hinting "slight") it fails at 13 px at a scale of 2 and at 17.33 px at 1.5: the words in GTK 4's buttons had lost their top row there (T761). It is run by hand, at each new GTK 4: the workflow's machines have an older one.
 - `test/toolkits.py` starts a GTK 4, a libadwaita, a GTK 3 and a Qt 6 app behind the front end, reading their settings as in a sandbox, and changes the file under them. It is run by hand, where those toolkits are.
 

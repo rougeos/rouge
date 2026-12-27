@@ -13,7 +13,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 6dfea7fe5c19d60a7d1d8d94eaeee77b274c5b1e
+  ref: 62ed2c99d015ac6262c8ba17d8c9e853fe8c0c08
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
@@ -42,6 +42,7 @@ config:
   - install -d "%{install-root}%{unitdir}/multi-user.target.wants"
   - ln -s ../rouge-apple-fwextract.service "%{install-root}%{unitdir}/multi-user.target.wants/rouge-apple-fwextract.service"
   - ln -s ../rouge-apple-fwextract-isp.service "%{install-root}%{unitdir}/multi-user.target.wants/rouge-apple-fwextract-isp.service"
+  - ln -s ../rouge-apple-fwextract-als.service "%{install-root}%{unitdir}/multi-user.target.wants/rouge-apple-fwextract-als.service"
   - ln -s ../rouge-apple-wireless-load.service "%{install-root}%{unitdir}/multi-user.target.wants/rouge-apple-wireless-load.service"
   - |
     set -eu
@@ -55,4 +56,5 @@ config:
     sys.path.insert(0, sys.argv[2])
     import apfs, img4, fwextract
     assert callable(fwextract.run_extraction)
+    assert callable(fwextract.stage_als_calibration)
     PY

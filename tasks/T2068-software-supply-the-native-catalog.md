@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T14:37Z
+updated: 2026-12-27T18:13Z
 blocked: The desktop's forty-second version on main (T2067 and the reader's source)
 parent: T1003
 ---
@@ -62,3 +62,16 @@ Please coordinate the offline input with Kit. Identify the smallest route to del
 - 2026-12-27T14:37Z blocked: The desktop's forty-second version on main (T2067 and the reader's source)
 - 2026-12-27T14:37Z checked: Confirm where the reader source, pins and licenses belong and how the signed app build receives the right binary on each target.
 - 2026-12-27T14:37Z checked: With Apps and Kit, verify the packaged reader starts from the installed sandbox on x86_64 and aarch64 when the fixture is available. Report blockers to Apps.
+- 2026-12-27T16:43Z started
+- 2026-12-27T16:43Z Making the pin's branch base/desktop-42 for the forty-second version (c8de522f3): from base/joint-13, with main, the reader and the packaging commit.
+- 2026-12-27T16:50Z Pushed base/desktop-42 (36e4bd93f), full run 52140289011.
+  - From base/joint-13 (82ba522e4) with main and both reader commits; the pin is c8de522f3 in 14 elements; the own-elements exception is gone.
+  - node-host: new vendor digest; the compositor digest is unchanged.
+  - DL1 now has the TEST app call appHelper(): the reader reads our source catalogue and refuses it cut short.
+  - Passed here: own-elements check, license-texts, offered-globals (31), kit-module self-test, service-check sources, notices --files.
+  - Not added: the Japanese name assert. The two language fields are not on this branch (base/languages-account is not merged).
+- 2026-12-27T18:03Z Run 52140289011: both images built; two red so far.
+  - G21: the menu blink raises rouge_popup_exit_manager_v1 to 2; the list says 1. The new request only ends the client's own popup grab. Row raised.
+  - DL1: my check wrote the catalogue to a read-only home and read the app's answer from the journal, where it does not arrive. Now both go through the app's data folder.
+  - DL2 to DL5 passed. Fix is ready; pushing when the run ends.
+- 2026-12-27T18:13Z Run 52140289011 ended: all green but DL1 and G21 (updates, accounts, lint, product tests included). Repair pushed, ea1fbd859, with the integrity groups memory and play.

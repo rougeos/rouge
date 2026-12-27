@@ -5,9 +5,11 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T13:53Z
+updated: 2026-12-27T14:23Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T109
-preview: canvas kit/t1639-full-screen-bar: Menu bar over full screen (try it)
+preview: canvas kit/t1639-bar-crops: Menu bar over full screen (try it)
 ---
 
 ## Goal
@@ -29,17 +31,10 @@ To settle on a page of one screen first:
 
 ## Choice
 
-Is this how the menu bar should come over full screen apps?
+Is this the movement you meant?
 
-1. Yes, and the app moves down with the bar
-2. Yes, and the bar covers the app's top
-3. Not yet, I say what to change
-
-Lean: 1
-
-## Answer
-
-- 2026-12-27T13:20Z option 2: Yes, and the bar covers the app's top; This will work like the notification center: the rounded corners of the desktop come down, cropping the content instead of moving it.
+1. Yes
+2. Not yet, I say what to change
 
 ## Thread
 
@@ -59,6 +54,12 @@ Lean: 1
   - For games: if it has a cursor we could keep it working when pushing at the top. When no cursor (FPS) only the shortcut keys would work.
 - 2026-12-27T13:33Z agent: Agreed, and noted as you wrote it: a game with a pointer gets the bar at the top, a game without one by the key only.
   - The key opens the first menu in any mode, with the arrows and Escape giving focus back: noted as you wrote it (T1790), and you can try it in the next preview.
+- 2026-12-27T14:22Z agent, iteration 2: As you described it: the picture stands still, and the black bar comes down with the desktop's rounded corners, cropping it. When the bar goes, the corners go up with it.
+  - A game that keeps the pointer works like the film: push it to the top.
+  - Push the pointer to the top. Control and the period open the first menu (a stand-in key): arrows move, Escape closes.
+  - The game shown here takes the pointer away, so only the key works there.
+  - Reduce Motion is a switch under the screen: a preview cannot read your Mac's setting yet.
+  - your turn: try it, then answer the question
 
 ## Done when
 
@@ -93,3 +94,9 @@ Lean: 1
 - 2026-12-27T13:33Z Replied in the thread on the coordinator's word: the key outside full screen is T1790. Iteration 2 gets one key that opens the leftmost menu, in place of the held Escape.
 - 2026-12-27T13:53Z Iteration 2 is pushed on kit/t1639-bar-crops (25d890375): the app stands still and bar and corners come down as one, with the stand-in key and a Reduce Motion switch.
   - Hosted run gh-52117448067: 65 of 68; the three failures were faults in the trial's pixel reading (pointer counted as app pixels). Run again as gh-52118580655.
+- 2026-12-27T14:22Z Iteration 2 checked: hosted run gh-52120822559, 71 of 71, on kit/t1639-bar-crops (11b4ab34d).
+  - In every drawn frame the corners hang from the bar and the app's box does not move; on the still library no app pixel below the bar's edge changes.
+  - The film draws flat on the hosted runner, so its moving picture was not judged there. Sent to the coordinator before posting.
+- 2026-12-27T14:22Z preview: canvas kit/t1639-bar-crops: Menu bar over full screen (try it)
+- 2026-12-27T14:23Z asked: Is this the movement you meant? (1: Yes; 2: Not yet, I say what to change)
+- 2026-12-27T14:23Z Iteration 2 posted with the question, preview set on kit/t1639-bar-crops (11b4ab34d), after the coordinator's look.

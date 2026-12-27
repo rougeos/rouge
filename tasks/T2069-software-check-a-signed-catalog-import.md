@@ -5,7 +5,7 @@ status: queued
 owner: Apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T16:29Z
+updated: 2026-12-27T17:30Z
 blocked: Waiting for the reader, Kit T2067 and OS T2068 to deliver a signed package with T516 access.
 parent: T1003
 ---
@@ -38,3 +38,8 @@ Verify the display and search against a known catalog, including the language an
   - Test both cases separately. A child left after the last window closes matters for replacing the old sandbox. A zombie under a still-open window has already stopped.
 - 2026-12-27T16:29Z T2126 repeated the nested worker case with the checkout reader on Linux arm64. A surviving worker with a live event loop collected its own helper reliably. Ending the owner could leave a zombie even after the helper stopped.
   - Check child disappearance separately from its exit status with the real launcher. Test the visible window and the windowless exit on both targets. The separate worker was a control, not an architecture choice.
+- 2026-12-27T17:13Z T2142 supplied a private shared writer and two-reader test. On failure the previous data remained intact. The test caught a partial update with the transaction removed.
+  - Hand over only a complete import from the current request after checking the open source, current inventory, branch, architecture, locale and reader format. A valid key alone cannot identify a late result.
+- 2026-12-27T17:24Z T2148 connects the T2106 trial reader to the T2142 index writer on generated input. Check the previous reader cannot overwrite the new catalog if the same source returns. The signed package still needs its own run.
+- 2026-12-27T17:30Z In T2148 both search readers retained the prior catalog through cancellation at 128 records, truncation after 3,430 records and a failed write. A complete empty catalog removed only its own rows. A stale answer after a newer publication made no change.
+  - The trial used the Mac helper on generated input. Confirm delivery of invalidations and actual shutdown of readers under the installed app on both Linux targets.

@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T02:29Z
+updated: 2026-12-27T18:17Z
 parent: T898
 ---
 
@@ -21,3 +21,9 @@ It goes with the next change of the kernel, because a change of that element reb
 
 - [ ] The module is in the kernel element's part for tests, and the test images still load it
 - [ ] A check on the product images says that it is not there
+
+## Log
+
+- 2026-12-27T18:17Z T1114's trial (VPN apps in the sandbox) needs three more entries in the kernel's settings, to come with the same change:
+  - routing rules by person, for IPv4 and for IPv6
+  - the packet filter's match by control group

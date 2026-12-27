@@ -356,8 +356,12 @@ def stalled_reader(renderer, ctl, target, cenv):
         check(got >= 20, f"{renderer}: with a stalled reader, the animated window got {got} frame callbacks in about 1 s")
 
         # The stalled client is dropped once its answer is not all read
-        # within 5 s; then its socket ends after what was in flight.
-        time.sleep(5.0)
+        # within 5 s, at the next of the compositor's looks, one a second.
+        # Nothing is read before: that would let the answer go on. Then its
+        # socket ends after what was in flight.
+        end = select.poll()
+        end.register(hog, 0)
+        end.poll(10_000)
         hog.settimeout(3)
         try:
             while hog.recv(1 << 20):
@@ -3029,6 +3033,8 @@ def app_states(renderer, target, work):
         copy("title Sunday")
         ok, r = comes(lambda: bool(program("Sunday")) and not program("Holiday"), True)
         expect(ok, f"its title is told as it changes: {now()['programs']}")
+        # A person's key first: before one, no window asks for attention (T1523).
+        ask(ctl, {"cmd": "test_key", "code": 30})
         lone = client(None)
         lone(f"toplevel 200 150 33aa55 app={SLIDES}")
         lone("title Alone")
@@ -3040,8 +3046,18 @@ def app_states(renderer, target, work):
         talk(f"toplevel 220 160 aa3355 app={TERM}")
         ok, r = comes(lambda: app(TALK), (1, True, None))
         expect(ok and app(TERM) == (1, True, None), f"an app in a sandbox is that app, whatever its window says: {r}, the terminal {app(TERM)}")
-        for w in (win(TERM, True), win(FILM)):  # (it opened by itself, so it asks for attention until it has had the focus)
-            ask(ctl, {"cmd": "test_focus", "id": w["id"]})
+        # (Both opened by themselves, so they ask for attention until they have had the focus.)
+        asking = lambda: [a["app_id"] for a in now().get("attention", [])]  # noqa: E731
+        ok, r = comes(asking, [SLIDES, TALK])
+        own = {"app_id": TALK, "title": "probe", "id": TALK}
+        ask(ctl, {"cmd": "test_focus", "id": win(TERM, True)["id"]})
+        ok2, r2 = comes(lambda: now()["focus"], own)
+        talk(f"app-id {FILM}")
+        ok3, r3 = stays(lambda: now()["focus"], own, 0.2)
+        expect(ok and ok2 and ok3, f"its window asks for attention, and has the focus, under the id its sandbox gave, one in no sandbox under its own word: {r}; {r2}; "
+                                   f"and still when it says another app's: {r3} (T2065)")
+        talk(f"app-id {TERM}")
+        ask(ctl, {"cmd": "test_focus", "id": win(FILM)["id"]})
         comes(lambda: (now()["focus"] or {}).get("title"), "Sunday")
         time.sleep(0.1)
         built = lambda: ask(ctl, {"cmd": "feed"})["feed"]["built"]  # noqa: E731
@@ -3057,10 +3073,12 @@ def app_states(renderer, target, work):
             p2 = client(None, dict(plain, WAYLAND_DISPLAY=b2.path))
             p2(f"toplevel 200 140 aa3355 app=org.example.{k}")
             p2(f"title {k}")
+            nameless = comes(asking, [SLIDES, ""])
             ask(ctl, {"cmd": "test_focus", "id": win(f"org.example.{k}", True)["id"]})
-            told[k] = comes(lambda: now()["focus"], {"app_id": f"org.example.{k}", "title": k})[0], program(k), [a["id"] for a in now()["apps"]] == [TALK, TERM] or now()["apps"]
+            told[k] = (nameless[0] or nameless, comes(lambda: now()["focus"], {"app_id": "", "title": k})[0] or now()["focus"], program(k),
+                       [a["id"] for a in now()["apps"]] == [TALK, TERM] or now()["apps"])
             gone(p2)
-        expect(set(map(str, told.values())) == {"(True, None, True)"}, f"one whose sandbox gave it no id, or one that is none, is told as nobody: {told}")
+        expect(set(map(str, told.values())) == {"(True, True, None, True)"}, f"one whose sandbox gave it no id, or one that is none, is told as nobody, and not as its window says: {told}")
 
         # Opening.
         t0 = time.monotonic() * 1000
@@ -5359,6 +5377,7 @@ def keyboard_layout(renderer, target, work):
 
     person(renderer, target, rt, own, session, say, has, writes, line, told)
     leftovers(renderer, target, rt, session, has, line, told)
+    shortcut_key(renderer, target, rt)
 
     # No answer at all, and no such service: the start does not wait, and the
     # environment's layout holds.
@@ -5383,6 +5402,55 @@ def keyboard_layout(renderer, target, work):
         finally:
             pr.close()
             stop(comp, log_file)
+
+
+def shortcut_key(renderer, target, rt):
+    """T1796, D257: the key for shortcuts is read from the person's file, on a
+    thread of its own: a disk that takes long to be read holds up neither the
+    start nor an answer. A file that cannot be taken changes nothing, and none
+    is Command."""
+    say = lambda ok, what: check(ok, f"{renderer}: {what} (T1796)")
+    # Not there at the start, so that its making is told.
+    folder = os.path.join(rt, "shortcut", "desktop")
+    file = os.path.join(folder, "keyboard.json")
+    os.makedirs(folder)
+
+    def put(text):
+        with open(file + ".new", "w") as f:
+            f.write(text)
+        os.rename(file + ".new", file)
+
+    put('{"shortcutKey": "control"}')
+    wait = 1.5
+    comp, ctl, _, log = start(renderer, target, rt, "wayland-shortcut-key", {
+        "ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_SHORTCUT_KEY_FOLDER": folder,
+        "ROUGE_COMPOSITOR_TEST_SHORTCUT_KEY_MS": str(int(wait * 1000))})
+    try:
+        def asked():
+            t0 = time.monotonic()
+            key = ask(ctl, {"cmd": "info"}).get("shortcut_key")
+            return key, round(time.monotonic() - t0, 2)
+
+        def becomes(key):
+            return bool(wait_for(lambda: asked()[0] == key, 10))
+
+        def said(words):
+            with open(log.name, errors="replace") as f:
+                return sum(words in l for l in f)
+
+        got = asked()
+        say(got[0] == "command" and got[1] < wait / 2, f"the start does not wait for the file: Command until it is read: {got}")
+        say(becomes("control"), f"control is taken: {asked()[0]}")
+        put("{")
+        # The thread is in its wait from here: an answer meanwhile.
+        got = asked()
+        say(got[1] < wait / 2, f"a disk that takes long holds up no answer: {got}")
+        got = bool(wait_for(lambda: said("keyboard.json cannot be taken"), 10)), asked()[0]
+        say(got == (True, "control"), f"a broken file changes nothing: {got}")
+        os.unlink(file)
+        say(becomes("command"), f"no file is Command: {asked()[0]}")
+    finally:
+        stop(comp, log)
 
 
 def keyboard_lock_key(renderer, target, work):
@@ -13813,6 +13881,7 @@ def app_scaled(renderer, target, work):
                                       (both, ("libQt6Widgets.so.6",), 1), (both, ("libQt6Widgets.so.6", "libgtk-3.so.0"), 1), (both, ("libQt6Quick.so.6",), 1),
                                       (both, ("libgtk-3.so.0", "libdecor-0.so.0"), 1), (both, ("libgtk-3.so.0", "libSDL2-2.0.so.0"), 1), (both, (), 1),
                                       (both, ("libgtk-3.so.0", "libSDL3.so.0", "libwx_gtk3u_core-3.4.so.0"), 0.75),
+                                      (both, ("libgtk-3.so.0", "libSDL3.so.0", "libdecor-0.so.0", "libgegl-0.4.so.0"), 0.75),
                                       (four, ("libgtk-4.so.1",), 0.75), (four, ("libgtk-3.so.0",), 1), (three, ("libgtk-4.so.1",), 1), (three, ("libgtk-3.so.0",), 0.75),
                                       ((), ("libgtk-4.so.1",), 1), ((), ("libgtk-3.so.0",), 1)):
             turn(*versions)
@@ -13832,7 +13901,17 @@ def app_scaled(renderer, target, work):
                     clock += 8_000 if i < 10 else 400_000
                     ask(ctl, {"cmd": "test_scroll", "source": "finger", "dy": 10 if i < 10 else 0, "time_us": clock})
                 moved = float(pr("scrolled").split()[2]) * by * want
-                check(abs(moved - 100) < 0.2, f"{name}: {files[0]}: 100 points of a finger move its content by {moved:.2f} points of the screen (which apps, scroll)")
+                near = 0.2 + (by * want / 4 if "libwx_gtk3u_core-3.4.so.0" in files else 0)
+                check(abs(moved - 100) < near, f"{name}: {files[0]}: 100 points of a finger move its content by {moved:.2f} points of the screen (which apps, scroll)")
+                # A slow one moves it as far, for wxWidgets in the whole units it counts in (T1881).
+                pr("scrolled-reset")
+                clock += 1_000_000
+                for i in range(401):
+                    clock += 8_000 if i < 400 else 400_000
+                    ask(ctl, {"cmd": "test_scroll", "source": "finger", "dy": 0.25 if i < 400 else 0, "time_us": clock})
+                moved, units = float(pr("scrolled").split()[2]), int(pr("scrolled-units").split()[2])
+                check(abs(moved * by * want - 100) < near and (near == 0.2 or units == 12 * moved),
+                      f"{name}: {files[0]}: 100 slow points move it by {moved * by * want:.2f}, in units of wxWidgets {units} of {12 * moved:.1f} (which apps, scroll)")
             gone(pr)
 
         # Switched while an app runs: it stays as it is, its next window too, and the next app follows.
@@ -17674,13 +17753,15 @@ def toolkits(renderer, target, work):
 
     def got(p):
         r = p("scrolled").split()
+        units = tuple(int(u) for u in p("scrolled-units").split()[1:])
         p("scrolled-reset")
-        return {"h": float(r[1]), "v": float(r[2]), "stops": int(r[4]), "sources": r[9], "v120": (int(r[11]), int(r[12]))}
+        return {"h": float(r[1]), "v": float(r[2]), "stops": int(r[4]), "sources": r[9], "v120": (int(r[11]), int(r[12])), "units": units}
 
     comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-toolkits", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
     try:
         ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
         for files, toolkit, factor in (((), "unknown", 1), (("libgtk-4.so.1",), "gtk4", 2.5), (("libgtk-3.so.0.2404.1",), "gtk3", 300 ** (2 / 3) / 10),
+                                       (("libgtk-3.so.0", "libSDL3.so.0", "libwx_gtk3u_core-3.2.so.0"), "wx", 300 ** (2 / 3) / 10),
                                        (("libQt6Widgets.so.6",), "qt-widgets", 6), (("libQt6Quick.so.6",), "qt-quick", 1),
                                        (("libgtk-3.so.0", "libxul.so"), "firefox", 4), (("libgtk-3.so.0", "chrome_100_percent.pak"), "chromium", 12),
                                        (("libQt6Quick.so.6", "libQt6Widgets.so.6", "libQt6QuickWidgets.so.6"), "qt-widgets", 6),
@@ -17706,11 +17787,16 @@ def toolkits(renderer, target, work):
             # KDE's desktop style gets the wheel's angle beside the distance, 2 units a point, in steps
             # of half a point; nothing else gets one.
             angle = 2 if toolkit == "qt-kde" else 0
-            near = 0.6 if angle else 0.1
+            # wxWidgets gets quarter points, so that nothing is dropped of the 120ths of a click it
+            # counts in, 12 a point (T1881). The last quarter may be left when the fingers lift.
+            rest = factor / 4 if toolkit == "wx" else 0
+            near = 0.6 if angle else 0.1 + rest
+            check(toolkit != "wx" or all(x["units"] == (12 * x["h"], 12 * x["v"]) for x in (g, s)),
+                  f"{name}: {toolkit}: all of a slow scroll counts in an app that keeps whole 120ths of a click: {g} {s}")
             check(g["v120"] == (0, 60 * angle) and abs(s["v120"][0] - 10 * angle) <= 1 and abs(s["v120"][1] - 20 * angle) <= 1
                   and (not angle or (s["v"] * 2, s["h"] * 2) == (s["v120"][1], s["v120"][0])),
                   f"{name}: {toolkit}: the wheel's angle beside the distance: {g} {s}")
-            check(abs(g["v"] * factor - 60) < 0.06 and g["stops"] == 1 and abs(s["v"] * factor - down) < near and abs(s["h"] * factor - across) < near,
+            check(abs(g["v"] * factor - 60) < 0.06 + rest and g["stops"] == 1 and abs(s["v"] * factor - down) < near and abs(s["h"] * factor - across) < near,
                   f"{name}: {toolkit}: 60 points of a finger move its content by {g['v'] * factor:.2f}, 20 slow ones by {s['v'] * factor:.2f} "
                   f"and 10 across by {s['h'] * factor:.2f}: {g} {s}")
             ask(ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120})
@@ -24108,8 +24194,13 @@ def edge(renderer, target, work):
             """The largest difference, in points, between where the edge is and where it is to be."""
             return max((abs(p - w) if p is not None else 999) for (_, p), w in zip(seen, want))
 
-        for act, whole, left, back in ((d.say_in, 0.4, d.END, False), (lambda: d.say({"area": "back"}), 0.3, d.END, True)):
-            got = d.follow(act)
+        go_back = lambda: d.say({"area": "back"})
+        for act, other, whole, left, back in ((d.say_in, go_back, 0.4, d.END, False), (go_back, d.say_in, 0.3, d.END, True)):
+            for _ in range(3):  # (Read too late, the first says nothing of when it began: once more.)
+                got = d.follow(act)
+                if 1 in got:
+                    break
+                d.follow(other)
             seen, name = list(got.values()), "back" if back else "in"
             at = since(got)
             rest = [spring(left, 0, whole, t)[0] for t in at]
@@ -29097,12 +29188,256 @@ def popup_exit(renderer, target, work):
         check(r.startswith("dead") and told and ask(ctl, {"cmd": "info"}).get("ok"),
               f"{name}: an exit numbered 7: {r}, logged: {told}; the compositor goes on (protocol)")
 
+    def finished(on):
+        """T1592: `finish`. The popup and its chain give up the grab and all input and are drawn on."""
+        name, ctl = on.name, on.ctl
+        p, w = on.new("toplevel 420 300 4a6a8a")
+        p("keys-on")
+
+        def grabs():
+            return ask(ctl, {"cmd": "info"}).get("grabs")
+
+        def done():
+            """popup_done events the client's popups have had, all told; -1 where the client is gone."""
+            said = p("popup-done").split()
+            return int(said[1]) if said[0] == "done" else -1
+
+        def menu(sub=False):
+            ask(ctl, {"cmd": "test_click", "x": w["x"] + 380, "y": w["y"] + 270})
+            r = [p("popup-at 160 110 200 120 22aa22 grab last")]
+            if sub:
+                r.append(p("submenu 80 60 aa2222 grab last"))
+            return r
+
+        def key():
+            ask(ctl, {"cmd": "test_key", "code": 30})
+            return p("keys-on")
+
+        def is_at(x, y, rgb):
+            want = tuple(int(rgb[i:i + 2], 16) for i in (0, 2, 4))
+            return bool(wait_for(lambda: close(pixel(on.settled(), w["x"] + x, w["y"] + y), want), 2))
+
+        def pressed(x, y):
+            """Where the client says a press at (x, y) of its window went: the surface's own place."""
+            before = p("pointer").split()
+            ask(ctl, {"cmd": "test_click", "x": w["x"] + x, "y": w["y"] + y})
+            after = p("pointer").split()
+            return int(after[3]) - int(before[3]), after[5:7]
+
+        r = menu()
+        held = (grabs(), key())
+        asked = (p("popup-finish"), p("kfocus"), grabs(), key(), done())
+        check(r == ["ok done 0"] and held == ({"pointer": True, "keyboard": True}, "keys-on popup")
+              and asked[:4] == ("ok", "kfocus main", {"pointer": False, "keyboard": False}, "keys-on main") and asked[4] == 0,
+              f"{name}: a finished menu gives the keyboard back with no popup_done: {held} then {asked} (finish keyboard)")
+        # Each of these on a menu finished just before: a picture takes long, and it goes after 1 s.
+        def finished_menu():
+            p("popup-destroy")
+            menu()
+            n = done()
+            p("popup-finish")
+            return n
+
+        n = finished_menu()
+        drawn = (is_at(170, 120, "22aa22"), p("popup-redraw 200 120 2222aa"), is_at(170, 120, "2222aa"))
+        check(drawn == (True, "ok", True), f"{name}: it is still drawn, and takes a new picture: {drawn} (finish drawn)")
+        n = finished_menu()
+        input = (pressed(170, 120), pressed(30, 30), done() - n, is_at(170, 120, "22aa22"))
+        check(input == ((2, ["170", "120"]), (2, ["30", "30"]), 0, True),
+              f"{name}: a press on it, and one beside it, are the window's, and it stays: {input} (finish input)")
+        n = finished_menu()
+        where = p("popup-xy")
+        moved = (where, p("popup-reposition 1"), p("popup-xy"), p("popup-finish"), is_at(170, 120, "22aa22"), done() - n)
+        check(moved[1] == "configures 1" and moved[0] == moved[2] and moved[3:] == ("ok", True, 0), f"{name}: asked to move, it is told the place it has, and finished again it stays: {moved} (finish again)")
+        n = finished_menu()
+        t0 = time.monotonic()
+        went = bool(wait_for(lambda: done() > n, 3))
+        after = time.monotonic() - t0
+        check(went and 0.8 < after < 2 and is_at(170, 120, "4a6a8a"), f"{name}: left there, it is dismissed: popup_done {went} after {after:.2f} s (finish a second)")
+        p("popup-destroy")
+
+        r, n = menu(), done()
+        p("popup-finish")
+        t0 = time.monotonic()
+        again = menu()
+        first_done = done() - n
+        # (The one popup_done the new one's answer counts is the finished one's.)
+        check(r == ["ok done 0"] and again == ["ok done 1"] and grabs() == {"pointer": True, "keyboard": True} and key() == "keys-on popup" and time.monotonic() - t0 < 0.9
+              and first_done == 1,
+              f"{name}: another menu asked for meanwhile has the grab, and its client lives; the finished one is dismissed: {r}, {again}, {first_done} (finish next)")
+        p("popup-destroy")
+
+        for which in ("popup-finish submenu", "popup-finish"):
+            r, n = menu(sub=True), done()
+            asked = (p(which), grabs(), key(), done() - n)
+            check(r == ["ok done 0"] * 2 and asked[:3] == ("ok", {"pointer": False, "keyboard": False}, "keys-on main") and asked[3] == 0
+                  and pressed(170, 120) == (2, ["170", "120"]) and pressed(45, 45) == (2, ["45", "45"]),
+                  f"{name}: {which}: the whole chain, menu and submenu, is finished: {r}, {asked} (finish chain)")
+            p("submenu-destroy")
+            p("popup-destroy")
+
+        ask(ctl, {"cmd": "test_click", "x": w["x"] + 380, "y": w["y"] + 270})
+        p("popup-at 160 110 200 120 22aa22")
+        n = done()
+        asked = (p("popup-finish"), done() - n, pressed(170, 120))
+        check(asked == ("ok", 0, (2, ["100", "60"])),
+              f"{name}: a popup with no grab is not finished: it keeps its input: {asked} (finish other)")
+        p("popup-destroy")
+
+        menu()
+        n = done()
+        p("popup-finish")
+        p("popup-redraw 300 200 aa2222")
+        grown = bool(wait_for(lambda: done() > n, 0.6))
+        check(grown, f"{name}: a finished popup that grows is dismissed: {grown} (finish size)")
+        p("popup-destroy")
+
+        menu()
+        n = done()
+        p("popup-finish")
+        ask(ctl, {"cmd": "lock"})
+        t0 = time.monotonic()
+        locked = bool(wait_for(lambda: done() > n, 0.6))
+        ask(ctl, {"cmd": "unlock"})
+        # (Not destroyed first, which would empty the seat's list by itself.)
+        r = (menu(), grabs())
+        check(locked and r == (["ok done 0"], {"pointer": True, "keyboard": True}),
+              f"{name}: the lock dismisses a finished popup at once, and the next menu has the grab: {locked} after {time.monotonic() - t0:.2f} s, {r} (finish lock)")
+        p("popup-destroy")
+
+        one = ask(ctl, {"cmd": "desktops"})["rows"][0]["in_sight"]
+        two = ask(ctl, {"cmd": "test_desktop_add"})["desktop"]
+        menu()
+        n = done()
+        p("popup-finish")
+        went = ask(ctl, {"cmd": "test_desktop_go", "desktop": two}).get("ok")
+        gone = bool(wait_for(lambda: done() > n, 0.6))
+        ask(ctl, {"cmd": "test_desktop_go", "desktop": one})
+        r = (menu(), grabs())
+        check(went and gone and r == (["ok done 0"], {"pointer": True, "keyboard": True}),
+              f"{name}: a change of desktop dismisses a finished popup at once, and the next menu has the grab: {went}, {gone}, {r} (finish desktop)")
+        p("popup-destroy")
+
+        def nothing():
+            """Where a grab and a key are: (no grab, the keyboard the window's)."""
+            return grabs() == {"pointer": False, "keyboard": False} and p("kfocus") == "kfocus main" and key() == "keys-on main"
+
+        # Opened from the finished one, with a grab asked before it has read a popup_done: told so
+        # once, given nothing, and the finished one stays.
+        first = menu()
+        p("popup-finish")
+        r = p("submenu 80 60 aa2222 grab last")
+        ok = (r, nothing(), is_at(170, 120, "22aa22"))
+        check(first == ["ok done 0"] and ok == ("ok done 1", True, True),
+              f"{name}: a popup asked for from a finished one, with a grab, is dismissed and its client lives: {first}, {ok} (finish from finished)")
+        p("submenu-destroy")
+        p("popup-destroy")
+
+        # And from that one, which is in no tree. (On a menu finished just before: a picture takes
+        # long, and the finished one may go meanwhile.)
+        menu()
+        p("popup-finish")
+        p("submenu 80 60 aa2222 grab last")
+        r = p("subsub 60 40 2222aa grab last")
+        ok = (r, nothing())
+        check(r.startswith("ok done") and r != "ok done 0" and ok[1], f"{name}: a popup asked for from a dismissed one is dismissed, and given nothing: {ok} (finish from dismissed)")
+        p("submenu-destroy")
+        p("popup-destroy")
+
+        # A submenu made before the finish, whose grab and first commit come after it.
+        menu()
+        p("submenu-make 80 60")
+        n = done()
+        p("popup-finish")
+        r = p("submenu-made 80 60 aa2222 grab last")
+        ok = (r, done() - n, nothing())
+        check(ok[1:] == (2, True), f"{name}: a submenu made before the finish is given no grab after it: {ok} (finish made before)")
+        p("submenu-destroy")
+        p("popup-destroy")
+
+        # The same where the menus ended another way, and the client has a press again.
+        menu()
+        p("submenu-make 80 60")
+        ask(ctl, {"cmd": "test_desktop_go", "desktop": two})
+        ask(ctl, {"cmd": "test_desktop_go", "desktop": one})
+        ask(ctl, {"cmd": "test_click", "x": w["x"] + 380, "y": w["y"] + 270})
+        r = p("submenu-made 80 60 aa2222 grab last")
+        ok = (r, nothing())
+        check(r.startswith("ok done") and ok[1], f"{name}: a submenu of a menu that a change of desktop ended is given no grab: {ok} (finish made before, ended)")
+        p("submenu-destroy")
+        p("popup-destroy")
+
+        # The grab was the submenu's alone: finished, its menu goes on as it was.
+        ask(ctl, {"cmd": "test_click", "x": w["x"] + 380, "y": w["y"] + 270})
+        p("popup-at 160 110 200 120 22aa22")
+        r = p("submenu 80 60 aa2222 grab last")
+        n = done()
+        asked = (p("popup-finish submenu"), grabs(), pressed(170, 120))
+        time.sleep(1.3)
+        check(r == "ok done 0" and asked == ("ok", {"pointer": False, "keyboard": False}, (2, ["100", "60"])) and done() - n == 1,
+              f"{name}: what is under the popup the grab was given to is not finished: {r}, {asked}, popup_done {done() - n} (finish grab's lowest)")
+        p("popup-destroy")
+
+        # A new place told before the finish and acknowledged after it.
+        menu()
+        p("noack on")
+        p("popup-reposition 1")
+        n = done()
+        p("popup-finish")
+        p("noack off")
+        p("popup-ack")
+        moved = bool(wait_for(lambda: done() > n, 0.6))
+        check(moved, f"{name}: a finished popup that takes a place told before is dismissed: {moved} (finish moved)")
+        p("popup-destroy")
+
+        # A subsurface with a picture, larger than the popup, and no commit of the popup.
+        menu()
+        n = done()
+        p("popup-finish")
+        p("popup-sub 300 200 aa2222")
+        grown = bool(wait_for(lambda: done() > n, 0.6))
+        check(grown, f"{name}: a subsurface that a finished popup gets counts at once: {grown} (finish subsurface)")
+        p("popup-destroy")
+
+        # Finished with a button still down on it: its release is nobody's.
+        menu()
+        at = {"cmd": "test_button", "x": w["x"] + 170, "y": w["y"] + 120}
+        p("order")
+        ask(ctl, {**at, "state": "press"})
+        before = p("order")
+        p("popup-finish")
+        ask(ctl, {**at, "state": "release"})
+        after = p("order")
+        check("press" in before and "release" not in after,
+              f"{name}: the release of a press made on a finished popup goes to no window: {before}; {after} (finish release)")
+        p("popup-destroy")
+
+        # A second menu finished within the first one's second has a second of its own.
+        menu()
+        p("popup-finish")
+        t0 = time.monotonic()
+        time.sleep(0.2)
+        menu()
+        n = done()
+        p("popup-finish")
+        apart, t0 = time.monotonic() - t0, time.monotonic()
+        went = bool(wait_for(lambda: done() > n, 3))
+        after = time.monotonic() - t0
+        seen = f"{went} after {after:.2f} s, {apart:.2f} s after the first (finish twice)"
+        # Later than this and the first one's timer was over before the second: it says nothing.
+        if apart < 0.9:
+            check(went and after > 0.9, f"{name}: a second finish has a second of its own: {seen}")
+        else:
+            print(f"UNJUDGED {name}: a second finish has a second of its own: the second came too late: {seen}", flush=True)
+        p("popup-destroy")
+
     run_at(1, pictures, painter=True)
     run_at(1.5, pictures, painter=True)
     run_at(1, halfway)
     run_at(1, in_place, env={"ROUGE_REDUCED_MOTION": "1"})
     run_at(1, ways)
     run_at(1, undrawn)
+    run_at(1, finished)
 
 
 def window_exit(renderer, target, work):
@@ -30687,152 +31022,41 @@ ASKED = [touchpad_replay, dialogs_cost]
 TOUCHPAD_TARGET = [os.path.join("..", "touchpad", "target", "checked")]
 
 
-# Each step's time on a hosted arm64 runner, pixman and gles, in seconds
-# (T365: measured on run 50933242678; the first gles step of each part there
-# paid llvmpipe's first start, and has its earlier time). Only for sharing
-# the steps out evenly: a step missing here counts as DEFAULT_SECONDS, and
-# the check prints each step's time to refresh these.
+# Each step's time on a hosted runner, pixman and gles, in seconds (T2128: the
+# mean of arm64 and x86_64, all 254 steps of run 52132740676). Only for sharing
+# the steps out evenly: a step missing here counts as DEFAULT_SECONDS, and the
+# check prints each step's time to refresh these.
 STEP_SECONDS = {
-    # T867: painter and painter_front on a hosted runner, with the checks of a refused picture.
-    "modes": (138, 138), "painter": (49, 53), "painter_front": (11, 12), "stuck": (63, 63), "scale_follow": (31, 31),
-    "scale_follow_review": (28, 28), "cursor_pictures": (50, 51), "cursors": (26, 26), "scale_review": (21, 22), "scale_ways": (22, 23),
-    "shape_review": (17, 17), "scale_cost": (18, 12), "pieces_review": (11, 12), "server_frames": (11, 12),
-    "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (12, 13), "scales": (7, 7),
-    "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
-    "shadow_reach": (8, 9), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
-    "held_menu": (9, 9), "menu_drag": (10, 10), "popup_grabs": (5, 5), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (11, 11), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15), "frame_cost": (2, 2), "screens": (8, 8), "screens_own": (8, 8),
-    "held_pictures": (10, 10), "screens_go": (27, 27), "screens_pace": (15, 15),
-    # T629: on a hosted arm64 runner (gh-52053151086); the random run is a third of what it was there.
-    "desktops": (8, 8), "desktops_long": (32, 0), "desktops_elsewhere": (2, 2), "desktops_row": (5, 5), "row_pictures": (20, 24), "row_moves": (16, 18), "row_swipes": (24, 28), "row_carries": (12, 13),
-    # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
-    "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
-    # T1516: on the remote build machine.
-    "typed_log": (1, 0), "lock_password": (9, 30), "lock_check": (42, 0),
-    # T1505: with its three cases of a piece that shows nothing (gh-51667812416).
-    "session_ready": (11, 12),
-    # T983: on a hosted arm64 runner (gh-51415848365).
-    "own_size": (2, 2),
-    # T879: on a hosted arm64 runner (gh-51373118699).
-    "bar_menus": (20, 20),
-    # T426: on a hosted arm64 runner (gh-51536777979).
-    "windows_return": (10, 12),
-    # T426: 36 s on a hosted arm64 runner (gh-51643615200); nothing with gles.
-    "windows_come_back": (53, 0),
-    "machine_sleeps": (16, 0),
-    "keyboard_layout": (33, 0),
-    # T1967: 5.9 s on hosted runners (gh-52080245019, gh-52080250810); nothing with gles.
-    "keyboard_lock_key": (6, 0),
-    # T563: 10.3 s pixman, 16.0 s gles on run 51350580473 (five compositors,
-    # and two more on gles; most of it pictures decoded).
-    "corners_any": (11, 17),
-    # T796: the time of run 51424252725 without what its failures waited.
-    "buffer_format": (2, 2),
-    # T377, T563: 12.0 s pixman, 12.7 s gles on the same run; the surface left
-    # out of the scene and the third stack since, about 8 s (4.2 of them waits).
-    "corners_review": (20, 21),
-    # 19.6 s pixman, 24.8 s gles on a runner (three scenes, most of it frames timed).
-    "crowds": (20, 25),
-    "outermost": (6, 6),
-    # T530, T563: 35.5 s pixman, 35.6 s gles on the same run; the lists'
-    # bounds since, about 2 s.
-    "materials": (38, 38),
-    # T1512: on a hosted arm64 runner (gh-51684779131).
-    "material_move": (38, 66),
-    # T1590: gles alone; not yet measured on a runner.
-    "material_shared": (0, 30),
-    "card_times": (5, 60),
-    "blur_look": (0, 55),
-    # T812: about 2 s on either renderer on the remote build machine but for
-    # its waits, one and a half times that for a runner.
-    "dark_fallback": (3, 3),
-    "surface_parents": (1, 1),
-    # T816: 39.1 s pixman, 35.0 s gles on a runner (three compositors).
-    "fills": (39, 35),
-    # T816 with T810: 4.6 s pixman, 5.7 s gles on a runner (three compositors, two windows each).
-    "fill_wallpaper": (5, 6),
-    # T369, T449: not yet measured on a runner; 2.4 s on an arm64 build machine, both renderers.
-    "scrolling": (3, 3),
-    # T755: 12.6 s on either renderer on run 51520037534; 34.3 s on run 51354134611.
-    "toolkits": (13, 13),
-    "glides": (34, 34),
-    # T370: not yet measured on a runner; 0.1 s on an arm64 build machine.
-    "touchpad": (1, 1),
-    # T449: not yet measured on a runner; 5.0 s on an arm64 build machine.
-    "holds": (6, 6),
-    # T1025: 5.4 s on a hosted arm64 runner (gh-51433243562), both renderers.
-    "pinches": (6, 6),
-    # T431: not yet measured on a runner.
-    "desktop_corners": (8, 10),
-    # T810: 18.8 s pixman, 19.1 s gles on run 51344104038.
-    "wallpaper": (19, 19),
-    # T588: not yet measured; a hundred rounds of a client each.
-    "unreadable": (39, 21),
-    "focus_feed": (8, 8),
-    # T609: not yet measured on a runner; 6 s, 9 s and 4 s on an
-    # arm64 build machine.
-    "connections": (7, 7),
-    # T1486: 23 s and 5 s with each renderer on a hosted arm64 runner
-    # (gh-51674969000 and gh-51671584449); of the first most is some 25,000
-    # requests one at a time, of the second a fixed wait.
-    "behind": (23, 23),
-    "asked_unread": (5, 5),
-    "buffers_held": (8, 8),
-    "sandboxed": (3, 3), "copied_types": (2, 2), "pasted": (10, 10),
-    # T1393: 39.7 s with each renderer on a hosted arm64 runner (gh-51649061251), 36 s on x86_64.
-    "drag_picture": (52, 56),
-    # T1514: 20.3 s pixman, 20.6 s gles on an arm64 runner (run 51688007786).
-    "callback_times": (21, 21),
-    "late_pass": (16, 16),
-    # T764: 15.8 s with each renderer on the remote build machine (7 s of it
-    # fixed waits), 16.0 s at 2 CPUs; not yet measured on a runner.
-    "nobody_there": (17, 17),
-    # T868: 12.3 s with each renderer on a hosted arm64 runner.
-    "kept_awake": (13, 13),
-    # T662: 43.8 s with each renderer on a hosted arm64 runner (gh-51494600475); 20 s of it fixed waits.
-    "app_states": (44, 44),
-    # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
-    "desktop_press": (3, 3),
-    # T511: 15.1 s pixman, 15.2 s gles on an arm64 build machine (one wait of 3.2 s in it).
-    "activation": (33, 32), "dialogs": (25, 3),
-    # T1039: not yet measured; it draws nothing of its own, so with gles it returns at once.
-    "pointer_lookup": (11, 0),
-    # T555: 14.6 s pixman, 14.7 s gles on the remote build machine with the
-    # readings' checks (6.5 s of it fixed waits); not yet measured on a runner.
-    "system_keys": (15, 15),
-    # T972: 15.5 s pixman, 15.6 s gles on a hosted arm64 runner.
-    "launcher": (16, 16),
-    # The same: 8.9 s and 8.9 s.
-    "launcher_edges": (9, 9),
-    # T1731: 32.8 s pixman, 32.9 s gles on a hosted arm64 runner (gh-51993307812); its ends 24.8 s on both.
-    "edge": (33, 33), "edge_ends": (25, 25),
-    # T455: 19.4 s pixman, 19.5 s gles on a hosted arm64 runner; its edges 21.2 s and
-    # 21.1 s on run 51463737468.
-    "opening": (20, 20),
-    "opening_edges": (21, 21),
-    # T1396: 8.6 s on either renderer on a hosted arm64 runner (gh-51642174544); 3.7 s of it fixed waits.
-    "named_app": (9, 9),
-    "focus_after_menu": (8, 8),
-    # T769: 18.1 s pixman, 17.0 s gles on run 51365974317, two clients more since.
-    "popup_exit": (21, 22),
-    # T1116: on a hosted arm64 runner (gh-52052862449), pixman and gles.
-    "window_exit": (41, 43), "window_enter": (33, 32), "row_windows": (23, 25),
-    # T583, T683: 20.3 s pixman, 20.4 s gles on the remote build machine,
-    # the same at 2 CPUs; not yet measured on a runner.
-    "popup_keyboard": (22, 22),
-    # T448: measured on run 51007547152 (16.5 s pixman, 16.7 s gles).
-    "corner_grips": (17, 17),
-    # T451: 22.3 s pixman on run 51265318314; the rule draws nothing, so it
-    # returns at once with gles.
-    "window_align": (23, 0),
-    # T448, second round: 47.9 s pixman, 48.6 s gles on run 51032730457; the
-    # tint's three pictures a scale since, about a second in all.
-    "grip_band": (50, 50),
-    # T761: 23.1 s pixman, 25.1 s gles on run 51504356041.
-    "app_scaled": (23, 25),
-    # T478: run by the touchpad job only (ASKED); not yet measured on a
-    # runner: 5.1 s with each renderer on the remote build machine (two
-    # replays of a 2.3 s trace, and a compositor's start).
-    "touchpad_replay": (8, 8),
+    "modes": (137, 138), "stuck": (58, 59), "material_move": (40, 66), "drag_picture": (51, 52), "painter": (50, 52),
+    "popup_exit": (51, 50), "grip_band": (49, 49), "cursor_pictures": (47, 48), "app_states": (44, 44),
+    "windows_come_back": (85, 0), "window_exit": (41, 43), "glides": (41, 42), "materials": (41, 41),
+    "card_times": (4, 69), "edge": (34, 35), "window_enter": (32, 34), "row_pictures": (30, 34),
+    "scale_follow": (31, 32), "fills": (30, 32), "cursors": (31, 30), "row_swipes": (30, 31), "activation": (30, 30),
+    "screens_go": (29, 29), "scale_follow_review": (28, 27), "edge_ends": (27, 27), "app_scaled": (23, 26),
+    "corners_review": (24, 25), "lock_password": (14, 35), "blur_look": (0, 48), "unreadable": (22, 25),
+    "dialogs": (43, 3), "kept_awake": (23, 23), "row_moves": (23, 23), "row_windows": (23, 23),
+    "scale_ways": (21, 23), "crowds": (21, 22), "lock_check": (43, 0), "opening_edges": (21, 22), "opening": (21, 21),
+    "scale_review": (20, 22), "shadow_reach": (20, 21), "bar_menus": (20, 20), "callback_times": (20, 20),
+    "popup_keyboard": (20, 20), "server_frames": (19, 19), "wallpaper": (19, 19), "shape_review": (17, 18),
+    "launcher": (17, 17), "menu_drag": (17, 17), "nobody_there": (17, 17), "behind": (17, 16),
+    "corner_grips": (16, 17), "keyboard_layout": (33, 0), "machine_sleeps": (32, 0), "toolkits": (16, 16),
+    "windows_return": (15, 16), "scale_after": (14, 16), "screens_pace": (15, 15), "system_keys": (15, 15),
+    "session_ready": (14, 15), "lock_cover": (13, 13), "desktop_corners": (12, 12), "lock_input": (24, 0),
+    "scale_cost": (13, 11), "shapes": (12, 12), "corners_any": (10, 13), "painter_front": (11, 12),
+    "pieces_review": (11, 12), "desktops": (11, 11), "first_click": (11, 11), "held_menu": (11, 11),
+    "lesser": (11, 11), "shell": (11, 11), "speed": (11, 11), "held_pictures": (10, 10), "late_pass": (10, 10),
+    "pasted": (10, 10), "row_carries": (10, 10), "screens": (10, 10), "stage1": (10, 10), "window_align": (20, 0),
+    "desktops_row": (9, 9), "launcher_edges": (9, 9), "named_app": (8, 9), "run": (8, 9), "focus_after_menu": (8, 8),
+    "focus_feed": (8, 8), "screens_own": (8, 8), "touchpad_replay": (8, 8), "buffers_held": (7, 7),
+    "lock_table": (14, 0), "scales": (7, 7), "pointer_lookup": (12, 0), "popup_grabs": (6, 6), "pinches": (5, 6),
+    "asked_unread": (5, 5), "connections": (5, 5), "desktops_long": (10, 0), "fill_wallpaper": (5, 5),
+    "first_place": (5, 5), "holds": (5, 5), "key_release": (8, 0), "material_shared": (0, 8), "outermost": (4, 4),
+    "pieces": (4, 4), "keyboard_lock_key": (6, 0), "sandboxed": (3, 3), "scrolling": (3, 3), "lock_starts": (5, 0),
+    "protocol": (2, 3), "buffer_format": (2, 2), "dark_fallback": (2, 2), "desktop_press": (2, 2),
+    "desktops_elsewhere": (2, 2), "layer_first": (2, 2), "own_size": (2, 2), "window_frames": (2, 2),
+    "control_file": (1, 2), "frame_cost": (1, 2), "popup_parents": (1, 1), "surface_parents": (1, 1),
+    "faults": (0, 1), "typed_log": (1, 0), "bad_options": (0, 0), "cascade": (0, 0), "copied_types": (0, 0),
+    "display_props": (0, 0), "frame_rule": (0, 0), "touchpad": (0, 0),
 }
 DEFAULT_SECONDS = 15
 SHARD_TOTAL = [0]
@@ -33343,8 +33567,7 @@ def desktops_long(renderer, target, work):
 def shard_of(units, spec):
     """The K-th of N parts of the (renderer, step) pairs, by spec "K/N". Every
     pair is put in exactly one part: the longest first, each into the part
-    with the least time so far; the parts are then numbered from the shortest
-    (the workflow's first job also runs the unit tests and clippy). A part
+    with the least time so far; the parts are then numbered from the shortest. A part
     runs its pairs in the usual order."""
     k, n = (int(v) for v in spec.split("/"))
     assert 1 <= k <= n, f"--shard {spec}: K from 1 to N"

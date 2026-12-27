@@ -3754,9 +3754,8 @@ def cmd_shrink_died():
     cancels; the service is back, the folder writable, its files whole.
 
     The end has to come while the shrink moves data, and on a fast machine
-    that is a moment: the folder's reads are slowed (the service's cgroup,
-    the folder's own device) until the signal is sent, and it is sent when
-    both the resizer's process and the file system say that it runs. A try in
+    that is a moment: the signal is sent when both the resizer's process and
+    the file system say that it runs. A try in
     which no shrink was cancelled judges nothing; the next one is made."""
     name, fillp = "sd", f"{IMAGES}/.fill-died"
     if not new_space_user(name):
@@ -3778,12 +3777,6 @@ def cmd_shrink_died():
                 with open(f"/sys/fs/btrfs/{fsid}/exclusive_operation") as op:
                     return op.read().strip() == "resize"
         return False
-
-    def slow_reads(rate):
-        """What the service and its resizer read from the folder's device, at
-        most `rate` a second; nothing: no limit."""
-        limit = f"/dev/mapper/home-{name} {rate}" if rate else ""
-        run(f"systemctl set-property --runtime rouge-accounts.service 'IOReadBandwidthMax={limit}'")
 
     res = {"tries": [], "cancelled_a_shrink": False}
     begun = time.time()
@@ -3815,22 +3808,17 @@ def cmd_shrink_died():
         time.sleep(3)
         t0, before = time.time(), size_mib()
         main = run("systemctl show -p MainPID --value rouge-accounts.service").strip()
-        slow_reads("16M")
-        try:
-            limited = run("cat /sys/fs/cgroup/system.slice/rouge-accounts.service/io.max").strip()
-            fill_to(fillp, (svc_space()["reserve"] >> 20) * 7 // 8)
-            end = time.time() + 60
-            while not shrinking() and time.time() < end:
-                time.sleep(0.01)
-            # A shrink that is refused is in this state for a moment only.
-            time.sleep(0.5)
-            pid = resizing().split("\n")[0]
-            d = {"data_mib": data, "below_mib": below >> 20, "size_mib": before, "reads_limited": limited,
-                 "running_at_kill": bool(pid) and shrinking()}
-            t1 = time.time()
-            run("systemctl kill --kill-whom=main -s ABRT rouge-accounts.service")
-        finally:
-            slow_reads("")
+        fill_to(fillp, (svc_space()["reserve"] >> 20) * 7 // 8)
+        end = time.time() + 60
+        while not shrinking() and time.time() < end:
+            time.sleep(0.01)
+        # A shrink that is refused is in this state for a moment only.
+        time.sleep(0.5)
+        pid = resizing().split("\n")[0]
+        d = {"data_mib": data, "below_mib": below >> 20, "size_mib": before,
+             "running_at_kill": bool(pid) and shrinking()}
+        t1 = time.time()
+        run("systemctl kill --kill-whom=main -s ABRT rouge-accounts.service")
         while resizing() and time.time() - t1 < 400:
             time.sleep(0.02)
         d["resizer_ended_s"] = round(time.time() - t1, 3)

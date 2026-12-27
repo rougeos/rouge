@@ -100,6 +100,12 @@ export interface NativeOpenedFile {
   close(): Promise<void>;
 }
 
+/** The items of one hold, held open (`@rouge-kit/fs`, `holdEntries`). */
+export interface NativeHold {
+  isAt(index: number, directory: number, name?: Uint8Array): Promise<{ kind: "same" | "other" | "missing" | "released" | "failed"; errno?: number }>;
+  release(): Promise<void>;
+}
+
 /** What a running copy shares with the thread that shows it. One that is collected cancels its copy. */
 export interface NativeCopyControl {
   cancel(): void;
@@ -241,16 +247,16 @@ export interface NativeHost {
    *  from older modules). `errno` is the system's own number, positive. */
   renameWithoutReplacing?(directory: number, from: Uint8Array, to: Uint8Array): Promise<
     | { kind: "renamed" | "exists" | "missing" | "unsupported" }
-    | { kind: "invalidName"; name: "from" | "to" }
-    | { kind: "failed"; errno: number }
+    | { kind: "invalidName"; name: "from" | "to"; reason?: "fileSystem" }
+    | { kind: "failed"; errno: number; leftAs?: string }
   >;
   /** Moves an entry of an open directory to another only if its name is free there (`@rouge-kit/fs`;
    *  absent from older modules). `errno` is the system's own number, positive. */
   moveWithoutReplacing?(
-    fromDirectory: number, from: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array,
+    fromDirectory: number, from: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, hold?: NativeHold, index?: number,
   ): Promise<
     | { kind: "moved" | "exists" | "missing" | "otherItem" | "otherVolume" | "intoItself" | "unsupported" }
-    | { kind: "invalidName"; name: "from" | "to" }
+    | { kind: "invalidName"; name: "from" | "to"; reason?: "fileSystem" }
     | { kind: "failed"; errno: number }
   >;
   /** Opens an entry of an open directory for reading only if it is a regular file (`@rouge-kit/fs`;
@@ -265,8 +271,16 @@ export interface NativeHost {
    *  be opened. */
   createFolder?(directory: number, name: Uint8Array, mode: number): Promise<
     | NativeOpenedFile
-    | { kind: "exists" | "unsupported" | "invalidName" | "noSpace" }
+    | { kind: "exists" | "unsupported" | "noSpace" }
+    | { kind: "invalidName"; reason?: "fileSystem" }
     | { kind: "unproven"; errno?: number }
+    | { kind: "failed"; errno: number }
+  >;
+  /** Opens a folder below an open directory, never outside it or on another mount (`@rouge-kit/fs`;
+   *  absent from older modules). `errno` is the system's own number, positive. */
+  openFolder?(directory: number, path: Uint8Array): Promise<
+    | NativeOpenedFile
+    | { kind: "missing" | "notFolder" | "outside" | "invalidName" }
     | { kind: "failed"; errno: number }
   >;
   /** The lasting identities of an open directory and of entries of it (`@rouge-kit/fs`; absent from
@@ -277,6 +291,16 @@ export interface NativeHost {
     values: Int32Array;
     identities: Uint8Array;
   }>;
+  /** Holds an open directory and entries of it (`@rouge-kit/fs`; absent from older modules), with
+   *  `names` as for `identifyEntries`. `hold` has the items of the answers that hold one, in order. */
+  holdEntries?(directory: number, names: Uint8Array, lengths: Uint32Array): Promise<{
+    kinds: Uint8Array;
+    values: Int32Array;
+    hold: NativeHold;
+  }>;
+  /** Lets go of every item held on the volume of an open directory (`@rouge-kit/fs`; absent from older
+   *  modules). A number is the system's `errno`: the volume could not be told. */
+  releaseHeld?(directory: number): Promise<number | null>;
   /** Where entries of an open directory lead, and whether that is a folder inside another one
    *  (`@rouge-kit/fs`; absent from older modules). */
   linkedFolders?(directory: number, names: readonly Uint8Array[], within: number, cancel: NativeCancel): Promise<
@@ -285,39 +309,42 @@ export interface NativeHost {
   NativeCancel?: new () => NativeCancel;
   /** Moves an entry of an open directory to an open Trash folder, with its record (`@rouge-kit/fs`;
    *  absent from older modules). */
-  moveToTrash?(directory: number, name: Uint8Array, item: Uint8Array | undefined, trash: number, path: Uint8Array, deletedAt: string): Promise<
+  moveToTrash?(
+    directory: number, name: Uint8Array, item: Uint8Array | undefined, trash: number, path: Uint8Array, deletedAt: string, hold?: NativeHold, index?: number,
+  ): Promise<
     | { kind: "trashed"; trashName: Uint8Array }
     | { kind: "missing" | "otherItem" | "otherVolume" | "intoItself" | "unsupported" | "invalidName" | "noTrash" }
     | { kind: "failed"; errno: number }
   >;
   /** Moves an item of an open Trash folder to an open directory only if its name is free there
    *  (`@rouge-kit/fs`; absent from older modules). */
-  putBack?(trash: number, name: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array): Promise<
+  putBack?(trash: number, name: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, hold?: NativeHold, index?: number): Promise<
     | { kind: "restored"; isRecordLeft: boolean }
     | { kind: "exists" | "missing" | "otherItem" | "otherVolume" | "intoItself" | "unsupported" | "noTrash" }
-    | { kind: "invalidName"; name: "from" | "to" }
+    | { kind: "invalidName"; name: "from" | "to"; reason?: "fileSystem" }
     | { kind: "failed"; errno: number }
   >;
   /** Copies a regular file of an open directory to another only if its name is free there, on a
    *  thread of its own (`@rouge-kit/fs`; absent from older modules). `control` is a new one. */
   copyWithoutReplacing?(
     fromDirectory: number, from: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, control: NativeCopyControl,
+    hold?: NativeHold, index?: number,
   ): Promise<
     | { kind: "copied"; completedBytes: number; isShared: boolean }
     | { kind: "exists"; incoming?: number; existing?: number }
     | { kind: "missing" | "notRegular" | "otherItem" | "sourceChanged" | "canceled" | "unsupported" | "noSpace" }
-    | { kind: "invalidName"; name: "from" | "to" }
+    | { kind: "invalidName"; name: "from" | "to"; reason?: "fileSystem" }
     | { kind: "failed"; side: "from" | "to"; errno: number }
   >;
   /** As `copyWithoutReplacing`, of the regular file open as the descriptor `file`
    *  (`@rouge-kit/fs`; absent from older modules). */
   copyOpenFileWithoutReplacing?(
-    file: number, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, control: NativeCopyControl,
+    file: number, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, control: NativeCopyControl, hold?: NativeHold, index?: number,
   ): Promise<
     | { kind: "copied"; completedBytes: number; isShared: boolean }
     | { kind: "exists"; incoming?: number; existing?: number }
     | { kind: "missing" | "notRegular" | "otherItem" | "sourceChanged" | "canceled" | "unsupported" | "noSpace" }
-    | { kind: "invalidName"; name: "from" | "to" }
+    | { kind: "invalidName"; name: "from" | "to"; reason?: "fileSystem" }
     | { kind: "failed"; side: "from" | "to"; errno: number }
   >;
   NativeCopyControl?: new () => NativeCopyControl;
@@ -413,6 +440,11 @@ export interface OpenOptions {
   /** Other processes open the database too. Without it the database is this process's alone, on any
    *  number of connections and threads: another process is refused with "database is locked". */
   readonly isShared?: boolean;
+  /** The log stays when the last connection closes, with the room it has (`LiveDb.openState`). SQLite
+   *  deletes it otherwise, and on a full disk could not make it again. */
+  readonly keepsLog?: boolean;
+  /** How long the opening tries while another process has the file; without it, five seconds. */
+  readonly openWaitMs?: number;
 }
 
 /** node:sqlite on Node, bun:sqlite on Bun; statements are cached by SQL text. */
@@ -439,7 +471,8 @@ function forOneProcess(path: string): string {
 function wrapSqlite(mod: any, path: string, options?: OpenOptions): SyncDb {
   const Ctor = isBun ? mod.Database : (mod.DatabaseSync ?? mod.Database);
   const isFile = path !== ":memory:" && path !== "";
-  const raw = isBun ? new Ctor(path, { create: true }) : new Ctor(isFile && !options?.isShared ? forOneProcess(path) : path);
+  const nodeOptions = options?.keepsLog ? { allowExtension: true } : {};
+  const raw = isBun ? new Ctor(path, { create: true }) : new Ctor(isFile && !options?.isShared ? forOneProcess(path) : path, nodeOptions);
   const cache = new Map<string, any>();
   const stmt = (sql: string) => {
     let s = cache.get(sql);
@@ -453,9 +486,114 @@ function wrapSqlite(mod: any, path: string, options?: OpenOptions): SyncDb {
     exec: (sql) => raw.exec(sql),
     close: () => raw.close(),
   };
-  db.exec(`PRAGMA busy_timeout = ${LAST_START_MS}; PRAGMA journal_mode = WAL`);
-  db.exec("PRAGMA busy_timeout = 0; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON");
+  try {
+    if (options?.keepsLog) keepLog(mod, raw);
+    db.exec(`PRAGMA busy_timeout = ${options?.openWaitMs ?? LAST_START_MS}; PRAGMA journal_mode = WAL`);
+    db.exec("PRAGMA busy_timeout = 0; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON");
+  } catch (error) {
+    // Left open it would hold the file until the collector finds it.
+    raw.close();
+    throw error;
+  }
   return db;
+}
+
+/** SQLite's own switch for keeping the log (SQLITE_FCNTL_PERSIST_WAL). node:sqlite cannot set it, so
+ *  our native module does, loaded into this one connection as SQLite's extension
+ *  (crates/node-host/src/sqlite_keep_log.rs). Loading is off again before anyone has the database.
+ *  Throws if the switch could not be set. */
+function keepLog(mod: any, raw: any) {
+  if (isBun) {
+    raw.fileControl(mod.constants.SQLITE_FCNTL_PERSIST_WAL, 1);
+    return;
+  }
+  loadOwn(raw, "sqlite3_extension_init");
+}
+
+/** Sets what node:sqlite cannot: our native module, loaded into this one connection as SQLite's
+ *  extension, does at `entry`. Loading is off again after. Throws if it could not be set. */
+function loadOwn(raw: any, entry: string) {
+  try {
+    raw.loadExtension(addonPath(), entry);
+  } finally {
+    raw.enableLoadExtension(false);
+  }
+}
+
+/** The `user_version` of the database at `path`, what its log holds included, with the file, its log
+ *  and their folder left as they are. Undefined where there is no file. */
+export async function readUserVersion(path: string, options?: OpenOptions): Promise<number | undefined> {
+  const { existsSync } = process.getBuiltinModule("node:fs");
+  if (!existsSync(path)) return undefined;
+  const mod: any = isBun ? await import("bun:sqlite" as string) : await import("node:sqlite");
+  const raw = isBun ? new mod.Database(path) : new mod.DatabaseSync(options?.isShared ? path : forOneProcess(path), { allowExtension: true });
+  try {
+    // A log that is there is left: the close would write it into the file.
+    if (!isBun && existsSync(`${path}-wal`)) loadOwn(raw, "sqlite3_kit_leave_log");
+    raw.exec(`PRAGMA busy_timeout = ${options?.openWaitMs ?? LAST_START_MS}`);
+    return userVersion(raw);
+  } finally {
+    raw.close();
+  }
+}
+
+/** It stands in the file's header, and is read where the list of tables cannot be. */
+function userVersion(raw: any): number {
+  return Number(raw.prepare("PRAGMA user_version").get().user_version);
+}
+
+/** Empties the database at `path` if it is damaged, in the file it is in: no file is removed or
+ *  renamed, so a program that has the database, or has just made it, keeps the same one. SQLite does it
+ *  under its own locks, all of it or nothing. One whose `user_version` is above `newest` is never emptied:
+ *  a newer SQLite may have written what this one cannot read, and calls damage. Throws SQLite's "busy"
+ *  where anyone else is at it. Does nothing under Bun, which has no way to it. */
+export async function emptyIfDamaged(path: string, waitMs: number, newest?: number): Promise<void> {
+  if (isBun) return;
+  const { DatabaseSync } = await import("node:sqlite");
+  // One at a time: two that had each looked would each keep the other from emptying, and go on doing
+  // so. The lock is a file's beside the database, made only here, and the system frees it for a
+  // program that dies.
+  const lock = new DatabaseSync(forOneProcess(`${path}.lock`));
+  try {
+    lock.exec(`PRAGMA busy_timeout = ${waitMs}; BEGIN EXCLUSIVE`);
+    const raw = new DatabaseSync(forOneProcess(path), { allowExtension: true });
+    try {
+      // The close would delete the log otherwise, and the room that is in it.
+      keepLog(undefined, raw);
+      // The locking mode keeps what the look takes until the close, of a file that is no database too:
+      // nobody can write it between the look and the emptying, one that did not ask for the lock either.
+      raw.exec(`PRAGMA busy_timeout = ${waitMs}; PRAGMA locking_mode = EXCLUSIVE`);
+      if (isSound(raw) || isNewer(raw, newest)) return;
+      raw.enableLoadExtension(true);
+      loadOwn(raw, "sqlite3_kit_reset");
+      raw.exec("VACUUM");
+    } finally {
+      raw.close();
+    }
+  } finally {
+    lock.close();
+  }
+}
+
+/** Whether a damaged one's `user_version` is above `newest`; one that is no database has none. */
+function isNewer(raw: any, newest: number | undefined): boolean {
+  if (newest === undefined) return false;
+  try {
+    return userVersion(raw) > newest;
+  } catch (error: any) {
+    if (error.errcode % 256 !== 11 && error.errcode % 256 !== 26) throw error;
+    return false;
+  }
+}
+
+/** SQLite's quick check. Throws for any fault but damage (SQLITE_CORRUPT, SQLITE_NOTADB). */
+function isSound(raw: any): boolean {
+  try {
+    return raw.prepare("PRAGMA quick_check(1)").get().quick_check === "ok";
+  } catch (error: any) {
+    if (error.errcode % 256 !== 11 && error.errcode % 256 !== 26) throw error;
+    return false;
+  }
 }
 
 /** Calls `onWrite` at each write to the file at `path`, also while its writer keeps it open; and
