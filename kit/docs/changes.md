@@ -44,6 +44,9 @@ Each entry says what changed, and one of:
   library and Files ([making-an-app.md](making-an-app.md), "Languages").
 - **Act, when an app declares a language: install the bundle's translations.** `kit-react build`
   writes `dist/app.locales/` beside `dist/app.mjs`; whatever copies the bundle copies that too.
+- **Note: Han characters follow the person** (T1921). An app that is in none of Japanese, Chinese
+  and Korean tells the text engine the first of those the person has, so their file names keep
+  their forms. Nothing to change in an app.
 - **New. `Spinner`** (T1609): the one spinner for something whose length is not known. `<Spinner />`
   is 16 pt in the color of the text around it; `size` is 12, 16, 20 or 32, `tone="accent"` draws it
   in the accent, and `label` is what a screen reader says (default "Loading"). It shows after 0.3 s

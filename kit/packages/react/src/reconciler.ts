@@ -4,7 +4,7 @@ import Reconciler from "react-reconciler";
 import { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority, ContinuousEventPriority, NoEventPriority } from "react-reconciler/constants.js";
 import { createContext, createElement, type ReactNode, type RefObject } from "react";
 // intl depends on nothing of ours (only on react): keep it so, or this import makes a cycle.
-import { currentLanguage, languageTag, onLanguageChange, t } from "@rouge-kit/intl";
+import { onLanguageChange, t, textEngineTag } from "@rouge-kit/intl";
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
 import type { AccessibleAction, FocusPlace, Glyph, ScrollPlace, TextCaret } from "./elements.ts";
 import { answerCutText, askCutText } from "./cutText.ts";
@@ -1831,7 +1831,7 @@ export function render(element: ReactNode) {
       cut: t.string`Cut`, copy: t.string`Copy`, paste: t.string`Paste`,
       learnSpelling: t.string`Learn Spelling`, noGuesses: t.string`No Guesses Found`,
     });
-    const sendLanguage = () => host.request(JSON.stringify({ op: "language", tag: languageTag(currentLanguage()), words: fieldMenuWords() }));
+    const sendLanguage = () => host.request(JSON.stringify({ op: "language", tag: textEngineTag(), words: fieldMenuWords() }));
     sendLanguage();
     onLanguageChange(sendLanguage);
     // Report when React's first tree is on screen (launch time comes from the launcher).
