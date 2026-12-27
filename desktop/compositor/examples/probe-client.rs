@@ -2612,8 +2612,10 @@ fn main() {
                 made.popup.grab(cx.state.seat.as_ref().unwrap(), serial);
                 made.surface.commit();
                 cx.state.popup_configured = false;
-                // One refused as it is made has popup_done and no configure.
-                while !cx.state.popup_configured && cx.state.popup_done == done_before {
+                // One refused as it is made has popup_done and no configure. One whose menus
+                // were ended before this commit was told then, and has neither.
+                let end = Instant::now() + Duration::from_secs(1);
+                while !cx.state.popup_configured && cx.state.popup_done == done_before && Instant::now() < end {
                     cx.dispatch_for(Duration::from_millis(50));
                 }
                 if cx.state.popup_configured {

@@ -29048,10 +29048,17 @@ def popup_exit(renderer, target, work):
         ok = (r, nothing(), is_at(170, 120, "22aa22"))
         check(first == ["ok done 0"] and ok == ("ok done 1", True, True),
               f"{name}: a popup asked for from a finished one, with a grab, is dismissed and its client lives: {first}, {ok} (finish from finished)")
-        # And from that one, which is in no tree.
+        p("submenu-destroy")
+        p("popup-destroy")
+
+        # And from that one, which is in no tree. (On a menu finished just before: a picture takes
+        # long, and the finished one may go meanwhile.)
+        menu()
+        p("popup-finish")
+        p("submenu 80 60 aa2222 grab last")
         r = p("subsub 60 40 2222aa grab last")
         ok = (r, nothing())
-        check(ok == ("ok done 1", True), f"{name}: a popup asked for from a dismissed one is dismissed, and given nothing: {ok} (finish from dismissed)")
+        check(r.startswith("ok done") and r != "ok done 0" and ok[1], f"{name}: a popup asked for from a dismissed one is dismissed, and given nothing: {ok} (finish from dismissed)")
         p("submenu-destroy")
         p("popup-destroy")
 
@@ -29074,7 +29081,7 @@ def popup_exit(renderer, target, work):
         ask(ctl, {"cmd": "test_click", "x": w["x"] + 380, "y": w["y"] + 270})
         r = p("submenu-made 80 60 aa2222 grab last")
         ok = (r, nothing())
-        check(ok[1] is True, f"{name}: a submenu of a menu that a change of desktop ended is given no grab: {ok} (finish made before, ended)")
+        check(r.startswith("ok done") and ok[1], f"{name}: a submenu of a menu that a change of desktop ended is given no grab: {ok} (finish made before, ended)")
         p("submenu-destroy")
         p("popup-destroy")
 
