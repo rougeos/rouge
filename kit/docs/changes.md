@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-27
 
+- **Note: an app's window state is saved on a full disk with several connections writing too** (T2063).
+  Before, two writing without a pause could let the log of `openState` outgrow its room, and a write was
+  then told "full". Nothing to change if you write through `run` and `transaction`; `raw` writes are not
+  covered. A read held open is the limit ([app-structure.md](app-structure.md), "The app's small state").
+
 - **New: an app can refuse a database that a newer version made, and leave it as it was** (T2102).
   `LiveDb.open(path, { newestVersion: 7 })` answers the `LiveDb`, or `{ reason: "newer", found, newest }`;
   `openState` takes the same option. Without it, nothing changes
