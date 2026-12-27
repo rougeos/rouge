@@ -50,5 +50,27 @@ sed -i 's/half=half)$/half=False)/' /var/tmp/try/speed/compositor/test/pack/run.
 grep "THE SWITCH IS NOT AS MEANT" "$W/unswitched.log" | head -2 || { echo "it did not say so"; tail -20 "$W/unswitched.log"; bad=1; }
 echo "== the two ways, recorded on the software painter"
 python3 -I test/half/record.py target/release "$KIT_JOB_FILES" || bad=1
+# The step with its bound for movement, as it is, and then seen to fail: the half size made to
+# skip pixels on the single blur's way (the pack above is made already).
+step() { local rc=0; timeout 900 python3 -I test/headless-check.py --renderer gles --only half_behind --target target/release >"$W/$1.log" 2>&1 || rc=$?
+  echo "-- $1: exit $rc, $(grep -c '^PASS' "$W/$1.log" || true) passed, $(grep -c '^FAIL' "$W/$1.log" || true) failed"
+  grep -E '^FAIL|moving a pixel a frame: the picture changes|odd side' "$W/$1.log" | cut -c1-230 || true; return $rc; }
+echo "== half_behind as it stands"
+step stands || { tail -15 "$W/stands.log"; bad=1; }
+echo "== fault: the half size skips pixels instead of averaging them"
+cp src/blur.rs "$W/blur.rs.kept"
+python3 -I - <<'END'
+p = "src/blur.rs"
+s = open(p).read()
+o = "    let halving = is_half.then(|| Halving::new(size));\n    let drawn = r.bind(&mut levels[usize::from(is_half)])"
+# The first of the two is a blur on its own, the second the shared steps.
+assert s.count(o) == 2, s.count(o)
+n = o.replace("\n", "\n    let _ = r.downscale_filter(if is_half { TextureFilter::Nearest } else { TextureFilter::Linear });\n", 1)
+open(p, "w").write(s.replace(o, n, 1))
+END
+cargo build --release --locked --bins --examples >"$W/build.log" 2>&1 || { tail -30 "$W/build.log"; bad=1; }
+step skips && { echo "NOT CAUGHT"; bad=1; }
+grep -qE '^FAIL.*moving a pixel a frame: the picture changes' "$W/skips.log" || { echo "the moving check did not catch it"; tail -15 "$W/skips.log"; bad=1; }
+cp "$W/blur.rs.kept" src/blur.rs
 echo "JOB: bad=$bad"
 exit $bad
