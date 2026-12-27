@@ -2487,8 +2487,13 @@ def kept_awake(renderer, target, work):
         # Only what is seen: covered whole, hidden; and one column of it left.
         slides("unmap")
         then({FILM: False}, True)
+        # (Another desktop is T629's.)
+        first = ask(ctl, {"cmd": "desktops"})["rows"][0]["in_sight"]
+        second = ask(ctl, {"cmd": "test_desktop_add"})["desktop"]
+        shows = lambda d: ask(ctl, {"cmd": "test_desktop_go", "desktop": d})
         for what, end, again in (("covered whole", lambda: bar(f"layer cover overlay {SIZE[0]} {SIZE[1]} 202020 anchor=tblr"), lambda: bar("layer-destroy cover")),
-                                 ("hidden", lambda: film("unmap"), lambda: film("remap"))):
+                                 ("hidden", lambda: film("unmap"), lambda: film("remap")),
+                                 ("on a desktop out of sight", lambda: shows(second), lambda: shows(first))):
             end()
             ok, r = comes({}, False)
             again()
@@ -31104,16 +31109,6 @@ def desktops(renderer, target, work):
         got = b("suspended"), a("suspended")
         say(got == ("suspended 1",) * 2 and all(type(t) is float and 0.7 < t < 1.3 for t in waits[1:]),
             f"an app is told that nobody sees its window, and may draw once a second: {got}, {waits} s")
-        k.go(one)
-        b("keep-awake on")
-        a("idle-ask seen 500")
-        time.sleep(0.9)
-        seen = a("idle-told seen")
-        k.go(two)
-        time.sleep(0.9)
-        got = a("idle-told seen")
-        b("keep-awake off")
-        say(seen.endswith("-") and "idled" in got, f"it keeps the screen on only while it is seen: {seen}, then {got}")
         were = [int(p("configures").split()[1]) for p in (a, b)]
         k.go(one)
         got = b("suspended"), a("suspended")
