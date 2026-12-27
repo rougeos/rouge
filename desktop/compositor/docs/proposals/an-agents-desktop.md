@@ -14,24 +14,22 @@ You ask an agent to find three trains for Friday, and go on writing a letter in 
 - **The menu bar shows the agent's name** while it uses one of your apps. One key stops every agent at once.
 - **To look, open the agent's app.** It shows the agent's desktop, small and live. The agent does not notice.
 - **To step in, zoom until it fills the screen.** Now you are on that desktop and can use it like any other. The agent
-  stops, and goes on when you leave.
-- **Some things wait for you:** a password, a question of the system, an app that has only one window. The agent's app
-  says so. Nothing pops up over your work.
+  stops and sees nothing, and goes on when you leave.
+- **What you type there stays.** When you have left, the agent can read it, a card number too, but no password field.
+- **Some things wait for you:** a password, a question of the system, an app with one window. The agent's app says so.
+- **Some things it can't use at first:** a map, a drawing, something that is dragged, a button with no name.
 - **When the agent is done, its windows close.** One with something unsaved stays, and the agent's app shows it. A locked
   screen changes nothing. Signing out ends the agent's work.
 
-What it cannot hide: the app is yours, and shared. Pages that the agent visited are in your history, and if you quit the
-browser, the agent's window goes too.
-
-**Two questions are the owner's** (section 9): how you get to see that desktop, and what the agent does while you are
-there. The lines above on looking and stepping in follow my picks.
+What it cannot hide: the pages it visited are in your history, and if you quit the browser, its window goes too. **Two
+questions are the owner's** (section 9); the lines above on looking and stepping in follow my picks.
 
 ## 2. Marks and words
 
-**(R)** read in our source, **(M)** measured in the trial of section 13, **(D)** public documentation (Sources), **(E)**
-an estimate. What has no mark is proposed here. **[OS]** is the base system's side. **The service** is the system's
-service for agents (T1928). **An act** is one use of a control by an agent. **In sight** and **the row** are the words of
-[several-desktops.md](several-desktops.md): a screen has a row of desktops and shows one.
+**(R)** read in our source, **(M)** measured in the trial of section 13, **(D)** public documentation, linked there,
+**(E)** an estimate. What has no mark is proposed here. **[OS]** is the base system's side. **The service** is the
+system's service for agents (T1928). **An act** is one use of a control by an agent. **In sight** and **the row** are the
+words of [several-desktops.md](several-desktops.md): a screen has a row of desktops and shows one.
 
 ## 3. What it is in the compositor
 
@@ -48,8 +46,7 @@ service for agents (T1928). **An act** is one use of a control by an agent. **In
 - **One for each agent at work,** so that an agent's pictures and window lists never hold another's windows.
 - **Its size and scale are the main screen's,** and follow them. The room is as if the bar and the dock were there, so
   nothing moves on a visit. There is always a main screen: the last one is only darkened as it goes (R, `backend.rs`).
-- **An app is told** what any app out of sight is told: no screen, the main screen's scale, and `suspended` (section 7).
-  It never hears that there is an agent.
+- **An app is told** only what any app out of sight is told: no screen, the main screen's scale, `suspended` (section 7).
 
 ### Every place that goes through all windows
 
@@ -80,11 +77,10 @@ neighbors, read on 2026-12-27 (R). "As it is": what it does for a hidden desktop
 | `mode.rs`, `release_input` | Takes the input back from an app and closes the menus of its windows | **Change:** called for one side, it leaves the other's menus and grab |
 | `state.rs`, `popup_grab_allowed` | A menu needs a press, and a window in sight | **Change:** section 5 |
 | `state.rs`, `move_request`, `resize_request`, `drag_asked` | Need the serial of a press that is held | As they are: there is none |
-| **Screens, scale, lookups** | | |
+| **Screens, scale, lookups, frames** | | |
 | `scale.rs`, `each_surface`, `lay_out_again`, `refit_to_usable`; `app_scale.rs`, `refresh_factors`; `mode.rs`, `mode_refit`; `scale.rs`, `change_screen`; `backend.rs`, `remove_screen`; `render.rs`, `forget_shown`, `answer_frames`; `state.rs`, `none_active` | Every window is told, or laid out again | As they are |
 | `screens.rs`, `window_screen`; `surface_screen`; `state.rs`, `window_for_surface`, `window_of`, `client_named`; `dialogs.rs`, `holder`, `belongs_to`, `let_go`, `place_over`; `grabs.rs`, `resize_commit`; `sessions.rs`, `session_names`, `name_had_no_more`; `apps.rs`, `apps_ask`, `launch_taken`; `feed.rs`, `feed_is_mapped` | Find one window, its screen, its name or its app | As they are |
 | `state.rs`, `stuck_started`, `answered` | All windows of an app that does not answer | As it is: a browser hangs for both. The service is told |
-| **Frames** | | |
 | `render.rs`, `answer_away` | A callback a second | **Change** while a picture is asked for (section 7) |
 | `frames.rs`, `frames_prepare` | Prepares the title bars of a screen's pass, in one list | **Change:** a list of its own for a picture |
 | `awake.rs`, `keepers_shown` | Only a window in sight keeps the screen on | As it is |
@@ -99,8 +95,7 @@ caller has to choose. The overview (T801) and an app switcher, not built yet, ta
 
 **The start says it.** The service asks the compositor for a token for this agent, and starts the app with it, or hands it
 to the app that is open. It is made by the compositor itself, as `press_token` does (R, `activation.rs`), but its record
-names the agent's desktop and no press. So it opens nothing in front, whoever shows it. The first rule that fits decides,
-before the window is shown:
+names the agent's desktop and no press. So it opens nothing in front, whoever shows it. The first rule that fits decides:
 
 | | The new window | Goes to |
 | --- | --- | --- |
@@ -138,16 +133,16 @@ An app of ours is told that the start is an agent's, and opens no other window.
 **An app with one window only** (from D437 and spec 38): when the person has it open, the agent uses what the app
 declares, or asks for the window. Else it opens with the agent, and the person's press on its icon brings it to them.
 
-**Which starts show their token (M, T1296, `docs/activation.md`).** A second start, given to the app that is open: GTK 4,
-GTK 3 (by the variable's older name, so both are set), Firefox and Chromium do, before their first picture. Chromium with
-a page as an app does not: rule 5. Qt 6 Widgets opens a second program, and GLFW never reads a token: rule 4. A start that
-opens a tab puts it in the person's window, **so [OS] always asks for a new window.**
+**Which starts show their token (M, T1296, `docs/activation.md`).** With the app open, GTK 4, GTK 3 (by the variable's
+older name: both are set), Firefox and Chromium do. Chromium with a page as an app doesn't: rule 5. Qt 6 Widgets opens a
+second program, GLFW reads no token: rule 4. A tab would open in the person's window, **so [OS] asks for a new one.**
 
 ## 5. How the agent acts there
 
-**No second seat, and no pointer.** An app that declares nothing is used by named controls only (D437, rule 4). The
-decision also has a last step, "an input of the agent's own in that window". **I read it narrowly:** text into a field
-that has a name, and nothing else. So the compositor is needed for text in Chromium, menus and pictures.
+**No second seat, and no pointer at first.** For an app that declares nothing, D437 says "buttons by name only" (rule 4).
+The owner said there too that we "might also want to do it in a way where they can click around without moving the user's
+cursor, nor moving the user's input focus". So names come first, with text into a field that has a name, and a pointer is
+a later step (below). The compositor is needed for text in Chromium, menus and pictures.
 
 **What works by name in a window that nobody sees (M).** The keyboard was in another window all the time.
 
@@ -169,9 +164,9 @@ Chromium and Electron give no way to set a field's text (M for Chromium; spec 38
 - **Keys to that one app (my pick, piece 8).** The compositor tells the app: the keyboard is in this window; the keys; it
   has left. If the person is in another window of that app, also that it is back there. No other app hears of it, and our
   own record of who has the keyboard does not change. Against it: for a moment the app is told something untrue.
-- **A second seat,** as for two people at one computer (D): a second `wl_seat` with its own keyboard, clipboard and menus.
-  Every app would see it (our filter knows interfaces and not objects; R, `globals.rs`), and about 90 places in 25 files
-  name the one seat (R). How toolkits cope with two is not known, and not tried.
+- **A second seat,** as for two people at one computer ([D](https://wayland.app/protocols/wayland#wl_seat)): a second
+  `wl_seat` with a keyboard, clipboard and menus. Every app would see it (our filter knows interfaces and not objects; R,
+  `globals.rs`), and about 90 places in 25 files name the one seat (R). How toolkits cope is not known.
 
 **Tried (M):** the person and the agent typed by turns in two windows of the same app, three turns. The person's text was
 whole in all five toolkits, the agent's in Qt, Firefox and Chromium. GTK 3 kept only the last turn (I assume that it
@@ -185,9 +180,9 @@ at that moment. So in the app that the person types in, it waits for a pause of 
 ### Menus
 
 An app's menu asks for a grab. Ours is refused without a press in a window in sight, and that closes the menu at once (R,
-`state.rs`, `grab`; D; M). **Proposed: a menu that holds no input.** On an agent's desktop the menu is shown and nothing
-is grabbed. In the trial it stayed open in GTK 3 and GTK 4. **But it helped to choose a row in none of the five,** so it
-is a late piece, for our own apps' menus and for what a picture shows.
+`state.rs`, `grab`; [D](https://wayland.app/protocols/xdg-shell#xdg_popup:request:grab); M). **Proposed: a menu that holds
+no input.** On an agent's desktop the menu is shown and nothing is grabbed. In the trial it stayed open in GTK 3 and GTK
+4. **But it helped to choose a row in none of the five,** so it is a late piece, for our own apps' menus and for pictures.
 
 - **It ends** when its app closes it, at the service's `close-menu`, with its window, when its app hangs, at the stop key.
 - **Neither side ends the other's.** It is in no grab and not in our record of the person's (`client_grab`), and
@@ -196,7 +191,17 @@ is a late piece, for our own apps' menus and for what a picture shows.
   person's goes early when another grab is given, and an agent's is given none.
 - **Not known:** whether an app closes the person's menu by itself as it opens one in its other window.
 
-**Left without a way, on purpose:** a drawing, a map, dragging, hovering, a control with no name.
+### A pointer of its own, later
+
+A map, a drawing, dragging, hovering and a control with no name need one. It would go as the keys do (piece 8): to that
+one app's `wl_pointer`, at a place in the window, and ours does not move. **Not tried.** It needs:
+
+- **A picture first,** to know where to press (piece 5), and the surface that is at that place in a window out of sight.
+- **The person's pointer left alone** when it is over another window of that app: the app is told that it is back there,
+  the cursor that it asks for is not shown, and the agent waits while the person holds a button in that app.
+- **No move, resize or drag and drop.** They need a press that our own pointer holds (R, `move_request`, `drag_asked`), so
+  an agent's is refused as it is. Dragging inside a window, as on a map, would work.
+- **The owner's word:** rule 4 says names only. A place has no name, so nobody can tell what a press there does.
 
 ## 6. What must never happen
 
@@ -215,6 +220,7 @@ the person's window in the same app, and in another.
 | **Holds the pointer** (in a game too, once T1672 offers it) | It asks for a move, a resize, a drag and a menu with old serials. The pointer has no grab | The serial is not looked at |
 | **Keeps the screen on, counts as the person** | It asks to, and acts go on. The screen goes dark on time | `keepers_shown` takes all windows; an act calls `person_input` |
 | **Closes the person's menu,** or theirs an agent's | One open on each side. A swipe, the lock and an act each end only their own | `dismiss_popups` takes all windows |
+| **Sees what the person does on its desktop** | A visit with typing in it. Each word of section 8 says no, one that is under way too, and nothing is said unasked but that they came | `picture` does not ask who is there |
 | **Comes back after a restart** | The record has none of the agent's | `entries_open` takes all windows |
 
 - **The clipboard's rule.** An app may copy while it has the keyboard, and the compositor can't tell which of its windows
@@ -231,21 +237,17 @@ the person's window in the same app, and in another.
 
 **While nobody looks we draw nothing:** the windows are in no screen's pass. What is left is the apps' own work.
 
-**Told `suspended`, but not for a picture (M).** From a button pressed by name to the app's new buffer, one run each:
+**Told `suspended` ([D](https://wayland.app/protocols/xdg-shell#xdg_toplevel:enum:state)), but not for a picture.** From a
+button pressed by name to the app's new buffer, one run each (M):
 
-| | Told, a callback a second (today) | Not told, a callback a second | For that time not suspended, a callback each 16 ms |
-| --- | --- | --- | --- |
-| GTK 4 | 0.26 s, 0.25 of it its own wait | the same | the same |
-| GTK 3 | 0.09 s | 0.09 s | 0.02 s |
-| Qt 6 Widgets | **never**; 4 ms after it is taken back | 0.1 s, its own wait | 0.1 s |
-| Firefox | up to 0.93 s | up to 0.88 s | 0.02 s |
-| Chromium | 0.14 s | 0.14 s | 0.02 s |
-
+- **With a callback a second, as today:** GTK 4 0.26 s, GTK 3 0.09 s, Chromium 0.14 s, Firefox up to 0.93 s, told or not.
+  **Qt never while told,** and 4 ms after that is taken back.
+- **Not suspended, a callback each 16 ms:** 0.02 s, but for GTK 4 (0.26 s) and Qt (0.1 s), which wait by themselves.
 - **At rest and for an act** nothing is lifted. The app's code ran each time, and only Qt stops drawing when told.
 - **For a picture** the compositor lifts it, for that one window: no longer `suspended`, 60 callbacks a second. It takes
   the picture once no new buffer has come for 100 ms, or after 1 s. It says `suspended` again 2 s after the last picture,
   so that an agent that looks often does not switch the app on and off (E, all three).
-- **For the live picture** (section 9) it stays lifted while that is in sight. **Not looked at:** a web page may start a film.
+- **For the live picture** (section 9) it stays lifted while that is in sight. **Not looked at:** a film on a page.
 
 **The picture.** The scene code can draw one desktop's windows, for the row's cards (R, `render.rs`, `desktop_half`), and
 the test socket draws a scene into a buffer and reads it back (`snapshot`). New are one window alone, and its title bar.
@@ -254,16 +256,13 @@ the test socket draws a scene into a buffer and reads it back (`snapshot`). New 
 - **One pixel for a point,** no larger than asked. A window of 1200 by 800 is 3.8 MB before it is packed.
 - **Packed on a thread of its own,** or the person's screen would stutter. Its time is measured with piece 5.
 
-**Left out of it, also on that desktop:**
+**Left out of it, also on that desktop:** a window hidden from captures, by its mark (T1139), its shape filled. A password
+field: ours by the same mark, in another maker's app an area that the service names from the tree. A question of the
+system over that window (section 6). All else: other windows, the bar, the lock.
 
-- **A window hidden from captures,** by its mark (T1139). Its shape is filled.
-- **A password field:** ours by the same mark. In another maker's app the service names the area to cover, from the tree.
-- **A question of the system** over that window (section 6), and **all else:** other windows, the bar, the lock.
-
-**Memory.** A hidden window holds what any window does: its app's buffers, two or three of its size (E). No picture is
-kept between two requests. A live one holds the size that it is shown at; a whole screen is 33 MB at 4K
-([several-desktops.md](several-desktops.md), section 6). **Not known:** what ten such windows hold in the card, and an
-agent's share of it (Q64).
+**Memory.** A hidden window holds its app's buffers, two or three of its size (E). No picture is kept. A live one holds
+the size that it is shown at, 33 MB for a whole screen at 4K ([several-desktops.md](several-desktops.md), section 6).
+**Not known:** what ten hold in the card, and an agent's share (Q64).
 
 ## 8. The line to the service
 
@@ -279,7 +278,7 @@ request's number (E). A line that is not understood ends the right to ask until 
 | `desk` *name* | A number, for one agent at work. The name is what the marks show |
 | `token` *desk* | A token for one start, good once and for 60 s |
 | `windows` *desk* | Of each: number, app and instance by its sandbox, process, title, size, whose dialog it is, whether its app answers, whether it is hidden from captures, whether a token explains it |
-| `begin` *window* | Go on; or no: neither this agent's nor given to it, the person is there, a question waits, the app does not answer |
+| `begin` *window* | Go on; or no: neither this agent's nor given to it, a question waits, the app does not answer |
 | `end` *window* | What changed: windows that came, went, or opened with the person; a menu; a copy not taken |
 | `picture` *window or desk, largest size, areas to cover* | A descriptor with the picture, its size, and what was left out |
 | `type` *window, text* | Done, or no (section 5) |
@@ -287,16 +286,17 @@ request's number (E). A line that is not understood ends the right to ask until 
 
 **Unasked it says:** a window came, went, or is now the person's; an app asks to be seen; the person came or left; a
 question waits; and **stop**. **It never gives** a title, a number or a picture of a window that is neither on that
-desktop nor given by the person, also of an app that both use.
+desktop nor given by the person, also of an app that both use. **While the person is on that desktop** `token`, `windows`,
+`begin`, `picture` and `type` say no, and a picture under way is thrown away. What came and went is told afterwards.
 
 **What we ask of the service [OS]:**
 
 - **Read only its own window's tree.** One browser's tree has the person's windows beside the agent's. Title and size tell
   them apart: the size was the same as the compositor's in GTK 4, GTK 3, Qt and Firefox, and in Chromium up to 42 points
   more (M). When two windows fit, it reads none, and says so.
+- **Read no tree while the person is on that desktop,** and listen to none of its changes: they carry what is typed.
 - Say `begin` before each act, `end` after it, and do nothing when `begin` says no. Give tokens to its own starts only.
 - Keep the computer awake for an agent at work (D430). The compositor doesn't, and lets the screen go dark.
-- **Both outside readers** read this section and section 6 before the line is built.
 
 ## 9. How the person sees it
 
@@ -316,6 +316,14 @@ desktop nor given by the person, also of an app that both use.
 | **It stops when you arrive, and goes on when you leave (my pick)** | One rule, easy to learn. Nothing moves under your hands | You can't watch it from there. The picture is for that |
 | It goes on, and stops in a window only while you type or press there | You can help in one window while it works in another. The rule for your own windows (D437) | You both work in the same few windows. A page changes as you read it |
 
+**What it can read of your visit.** While you are there, nothing: no picture, no list of windows, no text. (With the
+second answer that holds only for the window that you use, as it goes on in the others.) After you leave, with both
+answers: what you typed into an ordinary field is still there, and it can read it. Only password fields are left out.
+
+- **Better than a sentence, as a later step:** a field that you typed in is left out of the tree and of pictures until its
+  page or window changes. The compositor knows the window that got your keys, not the field, so the service has to hear
+  during the visit which field has the focus, and nothing else. About 100 lines, mostly the service's (E; not tried). It
+  ends where the next page shows the number again, and an app that does not tell its focus needs its whole window closed.
 - **How A is drawn.** The agent's app marks a place in its window and names the desktop. The compositor draws it there
   itself, 30 times a second at most (E). The app never has the pixels, and no other app can ask. Windows hidden from
   captures are seen: it is the person's own screen, and no picture leaves it.
@@ -324,16 +332,14 @@ desktop nor given by the person, also of an app that both use.
 
 ## 10. The mark, and the key that stops everything
 
-Only what touches the compositor. The look, and which key, are a design round of their own.
-
 - **In the menu bar:** a line of the feed names the agents at work and the app that each one uses.
 - **On the person's own window,** when they ask for it there, or in the agent mode (D437). They name it by a press on it,
   and the service hears of that window only. The compositor draws the mark outside the app's pixels, so no app can hide or
   copy it. It comes with the first `begin` and stays 2 s after the last act (E). While the person types there, `begin`
   says no until 2 s after their last key or press (E).
-- **The key** is decided in the compositor's `key_input`, before any app, as the system keys are (R, `state.rs`). First
-  the compositor stops by itself: no `begin`, token, text or picture. Then it says **stop**, and the service cancels what
-  is under way. If it hangs for 1 s, the compositor ends it and starts it again.
+- **The key** (which one, and the marks' look, are a design round) is decided in the compositor's `key_input`, before any
+  app, as the system keys are (R, `state.rs`). First the compositor stops by itself: no `begin`, token, text or picture.
+  Then it says **stop**, and the service cancels what is under way. If it hangs for 1 s, the compositor starts it anew.
 - Windows stay, and the person goes on or ends it from the agent's app. Behind the lock the key does nothing.
 
 ## 11. Beginnings and ends
@@ -361,18 +367,19 @@ the checks (E). Pieces 1 to 5 are driven by the test socket.
 | 3 | **Whose window:** the token, the six rules, the person's press on an agent's window | `activation.rs`, `state.rs` | 250 | 1 | Each rule and each wrong case of section 4. `test/toolkits/activation.py` with an agent's token |
 | 4 | **Acts:** begin, end, the clipboard's rule | `state.rs`, `pasted.rs` | 150 | 3 | The trial's `away.py`, made a check. Section 6: clipboard, "counts as the person" |
 | 5 | **The picture,** with what is left out | `render.rs`, `frames.rs`, `backend.rs` | 300 | 1, T1139's mark | To the pixel the same as the window in sight. A window over it on the person's side, and a marked one, are not in it. At rest no frame and no wake-up |
-| 6 | **The line** | new `agents.rs`; `pieces.rs`, `shell.rs` | 400 | 2 to 5, both readers | A made-up service that sends each word wrongly, too long, too often. No other client reaches it |
+| 6 | **The line** | new `agents.rs`; `pieces.rs`, `shell.rs` | 400 | 2 to 5; both outside readers have read sections 6 and 8 | A made-up service that sends each word wrongly, too long, too often. No other client reaches it |
 | a | **[OS] Starts** with the agent's token, in the sandbox and by the bus | the service (T1928) | | 6 | Firefox and Chromium from Flathub, open on the person's side: the new window is the agent's |
-| b | **[OS] Acts by name,** in its own window's tree only (spec 38, piece 7) | the service | | a | Two windows of one browser with the same title and size: it reads its own or none. A form filled in Firefox while the person types there |
+| b | **[OS] Acts by name,** in its own window's tree only (spec 38, piece 7) | the service | | a | Two windows of one browser with the same title and size: it reads its own or none. A form filled in Firefox while the person types there. |
 | 7 | **The stop key and the marks** | `state.rs`, `feed.rs`, `decorations.rs`; the bar in `kit/` | 250 | 6, a design round | The key, with a service that hangs. Nothing is done after it |
 | 8 | **Text by keys to one app** | `agents.rs`, `layout.rs` | 200 | 6 | The trial's typing by turns, with a held key, an input method and a menu of the person's. Their text is whole |
 | 9 | **The live picture** (question 1, A) | a new protocol, `render.rs`; `kit/` | 400 | 5, the owner's answer | The app has no pixels of it. Another app that asks gets nothing. Out of sight it costs no frame |
-| 10 | **The visit** (question 1, B; question 2) | `desktops.rs`, `row.rs`, `swipe.rs` | 250 | 9 | The random run with visits. After leaving, all of section 6 again |
+| 10 | **The visit** (question 1, B; question 2) | `desktops.rs`, `row.rs`, `swipe.rs` | 250 | 9 | The random run with visits. During one each word of section 8 says no, and the service reads nothing. After it, all of section 6 again |
 | 11 | **Menus that hold no input** | `state.rs`, `mode.rs`, `scale.rs` | 200 | 4 | Section 6: menus. An app of ours, its menu opened and a row chosen by name |
+| 12 | **A pointer of its own** (section 5) | `agents.rs`, `state.rs`, `render.rs` | 300 | 5, 8, a trial, the owner's word | A map moved and a place pressed in all five toolkits, while the person's pointer works in the same app |
 | c | **[OS] Sound, sleep, signing out** | | | b | An unsaved window at sign-out is shown, and nothing is lost |
 
 - **If only one thing is built now:** pieces 1 and 2. The overview and the captures need the same two names.
-- **Left out:** a second seat, a pointer, a window moved between agents, two agents on one desktop.
+- **Left out:** a second seat, a window moved between agents, two agents on one desktop.
 
 ## 13. What was tried, and what is not known
 
@@ -389,10 +396,3 @@ window, out of sight and in sight, driven by its accessibility tree.
 **Not tried:** Electron. Apps from Flathub in their sandbox. An app of ours. A graphics card. Two seats. Qt Quick.
 Scrolling, long lists. A real page, with a film or a sign-in. How often an app in daily use opens a window without a
 token. **Assumed:** that the processes which open the system's own questions can be told from an app's [OS].
-
-## Sources
-
-[xdg-shell](https://wayland.app/protocols/xdg-shell): `suspended`, "not ordinarily being repainted"; `xdg_popup.grab`, "If
-the compositor denies the grab, the popup will be immediately dismissed".
-[xdg-activation](https://wayland.app/protocols/xdg-activation-v1): what a token is.
-[`wl_seat`](https://wayland.app/protocols/wayland#wl_seat): "a group of keyboards, pointer and touch devices".
