@@ -194,6 +194,11 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D543](D543-notes-defer-recovery-file.md) | Defer a second recovery file for Notes | decided | 2026-12-26 |
 | [D544](D544-standalone-apps.md) | Publish Cosmos and Apple ecosystem support as standalone apps | decided | 2026-12-26 |
 | [D545](D545-refuse-temporary-home-writes.md) | Start by refusing writes at the top of a temporary Home | decided | 2026-12-27 |
+| [D546](D546-files-folder-sort.md) | Remember a folder’s sort order for future visits | decided | 2026-12-27 |
+| [D547](D547-quick-look-pdf-pages.md) | Read every page of a PDF in Files Quick Look | decided | 2026-12-27 |
+| [D548](D548-files-verified-move.md) | Remove the unchanged original after a verified move to another disk | decided | 2026-12-27 |
+| [D549](D549-files-stopped-folder.md) | Keep completed files and show the stopped result in the same transfer | decided | 2026-12-27 |
+| [D550](D550-files-transfer-window.md) | Keep all Files transfers in one window | decided | 2026-12-27 |
 
 ### Apps
 
@@ -238,6 +243,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D411](D411-networkmanager-now-our-own-later.md) | NetworkManager now, hidden behind a service of our own, while a manager of our own is built beside it | decided | 2026-12-27 |
 | [D412](D412-vpn-apps-in-the-sandbox.md) | VPN apps such as Tailscale run as sandboxed apps, through an interface of the system | decided | 2026-12-23 |
 | [D413](D413-nothing-runs-outside-the-sandbox-but-our-own.md) | No program runs outside the sandbox except the system's own | decided | 2026-12-23 |
+| [D414](D414-a-second-name-for-an-app.md) | An app may use names that begin with its own id, and any other only from a list in the OS | decided | 2026-12-27 |
 | [D415](D415-the-trash-beside-the-files.md) | The Trash stands beside a person's files, not inside them | decided | 2026-12-24 |
 | [D416](D416-a-version-that-does-not-start-is-left.md) | A new version that does not start is left by the computer itself | decided | 2026-12-26 |
 | [D417](D417-some-versions-may-not-be-skipped.md) | Some versions may not be skipped, and the update command takes them by itself | decided | 2026-12-26 |
@@ -259,6 +265,11 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D433](D433-organizations-set-up-and-manage-computers-easily.md) | Setting up and managing the computers of a company or a school is very easy | decided | 2026-12-27 |
 | [D434](D434-rich-parental-controls.md) | Rich parental controls for accounts that are not administrators | decided | 2026-12-27 |
 | [D435](D435-an-environments-programs-never-read-the-clipboard.md) | A program in a dev environment never reads what was copied by itself; an app with a window pastes after a press | decided | 2026-12-27 |
+| [D436](D436-accessories-are-set-up-in-settings.md) | Accessories can be customized in Settings, first those that lack good support on Linux | decided | 2026-12-27 |
+| [D437](D437-an-agent-uses-the-persons-apps-without-disturbing.md) | An agent uses the person's own apps, signed in, on a desktop of its own that nobody sees, and never disturbs the person | decided | 2026-12-27 |
+| [D438](D438-a-kernel-rule-of-ours-keeps-downloaded-programs-from-running.md) | A small rule of ours, loaded by the unchanged kernel, keeps downloaded programs from running | decided | 2026-12-27 |
+| [D439](D439-an-app-that-opens-the-camera-directly-waits-for-the-answer.md) | An app that opens the camera directly is held until the person answers, and closed when the yes is taken back | decided | 2026-12-27 |
+| [D440](D440-computers-trust-two-offline-keys.md) | Computers trust only two offline keys, and the key in GitHub is issued by one of them | decided | 2026-12-27 |
 
 ### App state and integrations
 
@@ -284,7 +295,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D515](D515-first-apps-in-parallel.md) | Start five first-party apps in parallel | decided | 2026-12-23 |
 | [D516](D516-private-home-trash.md) | Keep discarded items private from apps with general Home access | decided | 2026-12-23 |
 | [D517](D517-restoring-files-selection.md) | Restore a selection only for the same item at the same location | decided | 2026-12-23 |
-| [D518](D518-files-transfer-speeds.md) | Show transfer speeds in Files | decided | 2026-12-23 |
+| [D518](D518-files-transfer-speeds.md) | Show transfer speeds in Files | refined | 2026-12-23 |
 | [D519](D519-settings-storage.md) | Explain disk usage in Settings | refined | 2026-12-23 |
 | [D520](D520-files-app-removal.md) | Ask what to keep when an app goes to Trash | decided | 2026-12-23 |
 | [D521](D521-file-dialog-portal.md) | The shared desktop portal service handles Open and Save requests | decided | 2026-12-23 |
@@ -437,3 +448,4 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D249](D249-a-short-click-is-seen.md) | A short click on a button is seen, and a menu blinks the item that was chosen | decided | 2026-12-26 |
 | [D250](D250-text-has-two-grays.md) | Text has two strengths, what cannot be used has one color, and words are never in the accent | decided | 2026-12-26 |
 | [D251](D251-a-large-controls-text-is-13-points.md) | The text of a large control is 13 points, as a regular one's | decided | 2026-12-26 |
+| [D252](D252-a-second-person-signs-in-beside-the-first.md) | A second person signs in beside the first, from the first version | decided | 2026-12-26 |

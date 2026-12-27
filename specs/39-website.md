@@ -127,6 +127,6 @@ Audience pages are surfaced cleanly in the footer and a quiet home-page section 
 ## 9. Open questions
 
 - **Naming and permanent domain (`Q79`):** Brand name, domain, and permanent `/help` recovery URL (`T1540`).
-- **Cloudflare deployment target (`T1647`):** Staging `workers.dev` vs. custom subdomain vs. local-only until first design round passes (waiting in owner's inbox).
+- **Cloudflare deployment target (settled for now, `T1647`, 2026-12-27):** Owner chose option 3 — local `wrangler`/Vite dev and Electron previews only for now; wire remote Cloudflare Workers deployment later once the first home page design (`T1645`) is approved.
 - **Website localization scope:** Which locales ship on the public website first and how URL routing (`/`, `/fr/`, `/ko/`, etc.) pairs with localized screenshots.
 - **Screenshot storage in git vs. R2/assets:** Whether regenerated WebP shots live directly in `web/public/shots/` (small, self-contained git diffs) or in Cloudflare R2 / build artifacts once multiple locales multiply image count.

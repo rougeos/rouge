@@ -5,7 +5,7 @@ status: in-progress
 owner: t1825-password-field
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T01:27Z
+updated: 2026-12-27T02:42Z
 parent: T1813
 ---
 
@@ -78,3 +78,33 @@ It is needed before Settings can change a password. The base builds other parts 
   - An input keeps the first password it is given, in the core and in the client; one table and one thread for every field that holds something; every key, paste and menu edit goes through one function first.
   - The check is stricter: Return with a plain input that shows what it was given, the limit letter by letter, a disabled field compared with its repeat, the end of the time read twice.
   - Checked on the Mac: the handle's Node test 8 of 8, each of its two new tests seen to fail with its fault, types clean. The build, x86_64 and eleven faults run in five hosted jobs now (gh-52037921281, gh-52037932044, gh-52037945589, gh-52037957900, gh-52037970417).
+- 2026-12-27T01:44Z Read the five jobs on a11eeaa1a. Core, 81 backend tests and clippy are green on arm64 and x86_64; 13 of 14 faults turned red what was named before.
+  - Three lines of the limit's check were red with the clean build, on both: a click sets the caret among the dots, and the two fields are not equally wide, so I think the letter went in at different places. The check now presses End first; the next run shows whether that was it.
+  - One fault was not caught (an expiry said twice): a slip in the table undid it. Repaired: a field leaves the table only where its text is wiped.
+  - Merged main at bdbc2b254; only changes.md met. With the logo key as Command (T1796) in, a key with a modifier now counts as typed exactly where the renderer types it.
+  - Head 3974308a4. Running on it: the workflow (arm64, macOS), a clean x86_64 job (gh-52039765485), five faults (gh-52039782213, gh-52039798180). (My entry before said eleven faults; they were fourteen.)
+- 2026-12-27T01:53Z Head 3974308a4 is with the coordinator for both outside readers' second reading.
+  - Read on it: a clean x86_64 job (gh-52039765485) with core, 81 backend tests, clippy and the password part 33 of 33; the same part 33 of 33 on arm64 (gh-52039782213). The limit's three red lines were the caret's place, as thought: with End pressed first they pass.
+  - Seventeen faults in all, each seen red on the line named before, the expiry said twice now too.
+  - The workflow (arm64, macOS) still runs. Not tried: a real suspend, assistive technology for real, accents on macOS, a real input method, the GPU painter.
+- 2026-12-27T01:59Z The coordinator has read the native part and the interface at 3974308a4: both hold.
+  - Both outside readers have it for their second reading.
+  - A small commit for the renderer's fork is written, asked for by the coordinator; it is being tried on the build machine. The workflow on 3974308a4 is still running.
+- 2026-12-27T02:04Z The small commit for the renderer's fork is tried on the build machine and told to the coordinator by message; the password check with it: 33 of 33.
+  - The workflow on 3974308a4: macOS, unit, conformance and pictures green, five behaviour shards still running.
+- 2026-12-27T02:12Z Second reading judged by the coordinator: six points to repair, no third outside reading after them.
+  - Repaired at e273796cc, each with a check:
+  - what one surface hands to another of a password is taken while it is held, and let go when nobody takes it;
+  - an edit that comes by no key begins the field's time anew;
+  - the checks of Return in a disabled field, of focus() and of 'said once' look closer.
+  - The workflow on 3974308a4: all green but the launches part, which stood still at the place that T1633 names.
+  - Jobs: gh-52042700495 (arm64), gh-52042717970 (x86_64), gh-52042738151 (the faults).
+- 2026-12-27T02:30Z The repairs at e273796cc are checked: 83 Rust tests, clippy and 34 of 34 lines of the password check, on arm64 and x86_64.
+  - Seven faults put back one at a time, each red on the line named beforehand.
+  - Three small commits for the renderer's fork are with the coordinator for the next pin; what they change was measured once by hand.
+  - Waiting for the coordinator's reading, then the whole runs.
+- 2026-12-27T02:40Z The coordinator has accepted e273796cc and the three commits for the renderer's fork; they are in its next version.
+  - The page now says that a paste was measured on Wayland, and not on X11 or macOS.
+  - Next: merge the commit of T1592 that moves the pin, then the thirty-sixth build once it is on main, and run this task's own parts on that.
+- 2026-12-27T02:42Z Merged the commit that moves the renderer to its next version, with this task's three commits in it (774ca2db8).
+  - Waiting for the thirty-sixth build on main; then this task's own parts run on that.

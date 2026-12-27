@@ -2,7 +2,7 @@
 
 The system's half of idle sleep (D166, D430; spec 22 section 12.8). The desktop's compositor says when nobody is at a graphical session; this program:
 
-- writes `/run/rouge/sleep/idle-after`, the wait the desktop keeps, from the two times and whether the computer is on battery, and again at SIGHUP;
+- writes `/run/rouge/sleep/idle-after`, the wait the desktop keeps, from the two times and whether the computer is on battery, and again at SIGHUP; always a number, 1680 where no sleep follows, as open apps are updated once nobody is there;
 - orders the sleep (logind's `Suspend`) once all of this has held for `IdleActionSec` without a break: the desktop's word, somebody at a graphical session and nowhere else, no `idle` or `sleep` inhibitor, weak ones counted. With a time of `never`, only after a wake that nobody follows; with `IdleActionSec=infinity` (TEST images), never. logind's own idle action is off, so where this is not running nothing sleeps the computer;
 - reads and sets the two times for who asks: `com.rougeos.Sleep` (`com.rougeos.Sleep.varlink`) on `/run/rouge-idle-guard/socket`.
 

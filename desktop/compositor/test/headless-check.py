@@ -112,15 +112,18 @@ def ask(path, req, timeout=10):
         s.settimeout(timeout)
         s.connect(path)
         s.sendall((json.dumps(req) + "\n").encode())
-        buf = b""
-        while not buf.endswith(b"\n"):
-            chunk = s.recv(1)
+        # In pieces: a byte at a time, a long answer outlasts the compositor's deadline for
+        # reading it, and is cut.
+        buf = bytearray()
+        while b"\n" not in buf[-65536:]:
+            chunk = s.recv(65536)
             if not chunk:
                 break
             buf += chunk
-        answer = json.loads(buf)
+        line, _, rest = bytes(buf).partition(b"\n")
+        answer = json.loads(line)
         if answer.get("ok") and "bytes" in answer:
-            answer["png"] = recv_exact(s, answer["bytes"])
+            answer["png"] = rest + recv_exact(s, answer["bytes"] - len(rest))
     return answer
 
 
@@ -642,6 +645,28 @@ def popup_grabs(renderer, target, work):
         ask(ctl, {"cmd": "test_click", "x": pa[0], "y": pa[1]})
         r = a("popup 40 40 ff0000 grab last")
         check(r == "ok done 0", f"{renderer}: and once it is let go, it does: {r} (T890)")
+
+        # A menu that a change of the screen closes ends as at the lock, before its app has taken
+        # it away: the next one opens.
+        def goes():
+            ask(ctl, {"cmd": "test_screen_add", "width": SIZE[0], "height": SIZE[1]})
+            time.sleep(0.3)
+            r = ask(ctl, {"cmd": "test_screen_remove", "output": "HEADLESS-1"})
+            time.sleep(0.3)
+            return r
+
+        for what, change, old, new, ids in (("a change of scale", lambda: ask(ctl, {"cmd": "set_scale", "scale": 1.25}), a, b, (wb["id"], wa["id"])),
+                                            ("a screen that goes", goes, b, a, (wa["id"], wb["id"]))):
+            was = int(old("popup-done").split()[1])
+            did, closed = change(), int(old("popup-done").split()[1]) - was
+            wins = {w["id"]: w for w in ask(ctl, {"cmd": "windows"})["windows"]}
+            x, y = free(*(wins[i] for i in ids))
+            ask(ctl, {"cmd": "test_click", "x": x, "y": y})
+            front = focused()
+            new("popup-destroy")
+            r = new("popup 40 40 ff0000 grab last")
+            check(did["ok"] and closed == 1 and front == [ids[0]] and r == "ok done 0",
+                  f"{renderer}: a menu closed by {what} has ended, and the next one opens: closed {closed} time(s), then {r} (T629)")
     finally:
         for p in probes:
             p.close()

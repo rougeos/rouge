@@ -80,11 +80,10 @@ class Machine(unittest.TestCase):
         host = {"before": 0.4, "after": 0.8, "steal": 3.5}
         slow = [{"part": "X", "boot": 1, "t": 1, "op": "signin", "user": "u1", "ok": True, "seconds": 40.0, "error": ""}]
         bad, lines = request_times.judge(slow, host=host)
-        said = "the machine's fixed computing took 0.40 s before and 0.80 s after, 3.5 % of its time taken away"
+        said = f"the machine's fixed computing took {0.8 / request_times.USUAL:.1f} times its usual time, 3.5 % of its time taken away"
         self.assertEqual(len(bad), 1)
         self.assertIn(said, bad[0])
         self.assertEqual(lines[-1], said)
-        self.assertEqual(request_times.speed(host, usual=0.2), "the machine was 4.0 times slower than usual, 3.5 % of its time taken away")
         # The machine's speed changes no verdict.
         fast = [dict(slow[0], seconds=1.0)]
         self.assertEqual(request_times.judge(fast, host=host)[0], [])

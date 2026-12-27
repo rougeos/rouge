@@ -143,7 +143,7 @@ logind_wait() {
     systemctl restart systemd-logind
 }
 
-check image_says_never says never
+check image_says_a_time says 1680
 must mountpoint -q /var/lib/rouge/area
 # The stand-in suspend counts its successes as the kernel does, in a file laid
 # over the kernel's; while fail is there, it counts none.
@@ -267,8 +267,9 @@ check sandbox_may_not_set says_in NotAllowed "$r"
 forget
 must idle true
 as g23admin SetTimes '{"plugged":0}'
-check never_said says never
+check never_says_a_time says 1680
 check never_stays stays
+check never_hint_true hint_is true
 # A wake that nobody follows, with never.
 by_hand
 check never_wake_sleeps sleeps $((n + 2)) 25
@@ -300,7 +301,7 @@ cat $d/watch
 must logind_wait infinity
 sleep 3
 busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager IdleActionUSec
-check infinity_says_never says never
+check infinity_says_a_time says 1680
 must idle true
 n=$(slept)
 must systemctl suspend
