@@ -18,7 +18,7 @@ It is not a service: it has no socket and no name on a bus, and it holds no priv
 ## The request
 
 ```
-picture-helper (--fit WxH | --fill WxH | --facts) [--page N] [--kinds LIST] [--max-source SIDE] [--max-seconds S]
+picture-helper (--fit WxH | --fill WxH | --facts | --sizes) [--page N] [--kinds LIST] [--max-source SIDE] [--max-seconds S]
                [--background] [--in-flatpak]
 ```
 
@@ -28,7 +28,8 @@ picture-helper (--fit WxH | --fill WxH | --facts) [--page N] [--kinds LIST] [--m
 | `--fit WxH` | The whole picture inside W by H pixels, its shape kept. A picture made of pixels is never enlarged. A PDF page and an SVG have no pixels of their own, so they are drawn as large as the box allows. Over 128 MiB of pixels, the answer is made smaller to stay within them. |
 | `--fill WxH` | Exactly W by H pixels: the picture covers the box and is cropped at its center. A smaller picture is enlarged. A box of more than 128 MiB of pixels is a `badRequest`. |
 | `--page N` | The page of a PDF, counted from 1 (the default), whatever number is printed on it. A picture has one page. |
-| `--facts` | The facts alone, with no pixels. It takes the place of a size: exactly one of the three is given. |
+| `--facts` | The facts alone, with no pixels. It takes the place of a size: exactly one of these and `--sizes` is given. |
+| `--sizes` | The sizes of all pages of a PDF: an answer of its own, below. |
 | `--kinds LIST` | Take these kinds only, for instance `jpeg,png,webp,avif,gif`. Another kind is `unsupported`, judged from the file's first bytes before any decoder is started: a cover that is a PDF never starts Poppler. Without it, every kind below is taken. |
 | `--max-source SIDE` | Refuse a picture whose own width or height is over SIDE, before it is decoded. It can only lower the helper's own limit. It says nothing about a PDF, whose pages are measured in points. |
 | `--max-seconds S` | A shorter time limit than the helper's own. |
@@ -58,6 +59,38 @@ One line of JSON, 1,024 bytes at most with its newline, then `width` × `height`
 **The facts come with the first picture**, so a viewer asks once and knows the original size and the number of pages.
 
 **An answer is whole or it is an error.** Nothing is written before the picture is finished, so an error never comes after half of the pixels.
+
+## The sizes of all pages
+
+For a viewer that lays out a whole PDF before it has drawn it (Quick Look gives a wide page among tall ones its own room). It is a request of its own:
+
+```
+picture-helper --sizes [--max-seconds S] [--background] [--kinds LIST]
+```
+
+The file is standard input, as ever. `--sizes` takes the place of a size, like `--facts`: with `--fit`, `--fill`, `--facts` or `--page` it is a `badRequest`. It is for a PDF: a picture is `unsupported`.
+
+The answer is one line of JSON, 1,024 bytes at most with its newline, then `sizes` × 8 bytes, then the end:
+
+```json
+{"protocol":1,"kind":"pdf","pages":3,"sizes":3,"unit":"points"}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `pages` | How many pages the file has |
+| `sizes` | How many sizes follow: all of them, and at most 10,000. With more pages than that, these are the first 10,000; ask for one of the others with `--facts --page N` |
+| `unit` | Always `points` (72 to an inch) |
+
+**Each size is 8 bytes:** the width, then the height, each a 32-bit float, little-endian. It is what `original` says of that page: its crop box, upright, after the page's rotation. **The sizes are always in page order, from page 1.** A list is never shorter than `sizes` says: a reading stopped by `--max-seconds` answers the error `outOfTime`, with no sizes, never a part of the list that could pass for all of it. A page whose size cannot be told is **0 by 0**; asking for it gives its error.
+
+Three pages, A4 upright, A4 on its side and a square of 200, are the line above and these 24 bytes (as numbers: 595.32 841.92, 841.92 595.32, 200 200):
+
+```
+7b d4 14 44 e1 7a 52 44   e1 7a 52 44 7b d4 14 44   00 00 48 43 00 00 48 43
+```
+
+A caller checks it as it checks a picture: `protocol` 1; `pages` whole and at least 1; `sizes` whole, equal to the smaller of `pages` and 10,000; `unit` `points`; exactly `sizes` × 8 bytes, then the end; exit status 0; and each size either 0 by 0, or both numbers from 1 to 1,000,000,000 (the helper has checked this too). Errors are the same one line as for a picture.
 
 ## Errors
 
@@ -126,7 +159,8 @@ An animated GIF, WebP or PNG gives its first frame.
 | Limit | Value | Why |
 | --- | --- | --- |
 | Asked sides | 1 to 8,192, and 128 MiB of pixels in all | `DecodedImage`'s own limits |
-| The file | 512 MiB | A decoder has it in its memory |
+| The file | 512 MiB | A decoder that is given a stream has it all in its memory |
+| Sizes in one answer | 10,000 pages | 80,000 bytes. What Poppler says of that many pages, under 2 MiB, is all the decoder holds |
 | Original sides | 32,768, and 200 million pixels | The largest phone cameras give 200 million. Not measured at that size |
 | Memory | 1 GiB for each process in the sandbox (address space) | Highest seen on x86_64: 384 MB, a 48-megapixel JPEG at full size through the library; 243 MB, a 24-megapixel AVIF; 123 MB, a PDF page that draws a 48-megapixel JPEG |
 | Time | 10 seconds, from the start to the last byte taken | The slowest seen on x86_64 was 0.60 s, a PNG of 48 megapixels. The rest is room for slow machines |
@@ -223,7 +257,7 @@ From a Node process of 255 MB, on the same machine (measured before the program 
 
 A fresh one for each file, made with `bwrap`:
 
-- **Files:** `/usr` and the library cache, read-only. For all but a JPEG also the fonts' configuration and an empty `/tmp` of 1 MiB. The picture comes as standard input and has no name there. Nothing of the account is visible, and nothing else can be written to.
+- **Files:** `/usr` and the library cache, read-only. For all but a JPEG also the fonts' configuration and an empty `/tmp` of 1 MiB. The file comes as standard input. A PDF that is an ordinary file is also at `/document`, read only ("A PDF by a name"). Nothing else of the account is visible, and nothing else can be written to.
 - **Nothing else:** no network, no session or system bus, no other process in sight, no environment of yours, no way to learn how many processors there are.
 - **A system-call filter**, the memory and time limits above, and no way to gain rights.
 - **It ends with the helper**, and the helper ends with its caller, whatever ended them. Files that the caller has open beside its standard ones are closed before the sandbox is made.
@@ -231,6 +265,21 @@ A fresh one for each file, made with `bwrap`:
 So a program that has the network, like the artwork's, can hand over a hostile file: the decoder has no network.
 
 The file is standard input because a sealed memory file cannot be mounted into a sandbox: `bwrap` refuses it. As standard input both kinds work.
+
+### A PDF by a name
+
+Poppler reads a PDF given as a stream to its end before it draws anything, twice for a page. A file it can open by a name, it reads only where it needs to. So the time and memory of a page hardly depend on the file's size.
+
+An ordinary file that is a PDF is therefore mounted into the decoder's sandbox as `/document` (task T1942). This is as safe as the stream for these reasons, each held by a test:
+
+- **The name is fixed,** the same for every file. The file's own name and folder are never told.
+- **The helper mounts the file it already holds open** (`bwrap --ro-bind-fd`), read only, not a path. So a file that is exchanged for another meanwhile is never read.
+- **The sandbox stays without `/proc`,** where the mount's origin could be read.
+- **What does not change:** the decoder reads the same bytes, has nothing else of the account, and can write nowhere.
+
+**The stream is kept** for a memory file sealed against writing (it cannot be mounted), for a file that has no name any more, for a file system where the mount fails (the helper then starts the decoder once more, without it), and inside another Flatpak app, which has no mounts of its own. Those take the time and memory of before.
+
+A file that gets shorter while it is read ends the decoder or gives an error, never the helper.
 
 **What a decoder taken over by a hostile file could still do:**
 
@@ -292,6 +341,9 @@ One sub-sandbox kept for many files would start each in under 1 ms. It was not c
   - in a decoder's place, 64 threads leave most of the memory limit free, and there are four processors, whatever the machine has;
   - a decoder that lies about its answer is not believed;
   - in a sandbox like Flatpak's, `--in-flatpak` gives pictures; without Landlock there, an error;
+  - a PDF's decoder finds an ordinary file as `/document`, cannot write to it and learns nothing of its name or folder; a sealed memory file, a file with no name left and one that cannot be mounted come as a stream; a file exchanged at its path is not read;
+  - `--sizes`: each page's size, the first 10,000 of 12,000, its errors, and a decoder of sizes that lies;
+  - a page of a PDF of 500 MB takes at most 0.35 s and 64 MiB more than one of 10 MB; a reading of it that is canceled leaves no process; a file cut short while it is read gives a picture or an error;
   - a unit that forbids sandboxes gets an error and no pixels;
   - a decoder that never ends is stopped, and nothing of a request is left once its time, its reader or its caller has gone, with a pipe as the output and with a pair of sockets.
 - **The element's own tests** (`cargo test`, on both architectures): the system-call filter under the build machine's kernel, sizing and cropping, the kinds by their first bytes, the request, the answer's line.
