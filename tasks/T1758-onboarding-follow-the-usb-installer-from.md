@@ -5,7 +5,7 @@ status: done
 owner: Onboarding integration agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T07:41Z
+updated: 2026-12-27T08:00Z
 parent: T497
 ---
 
@@ -40,6 +40,7 @@ Use generated replies only. The stick has no network. T1757 takes the computerâ€
 - 2026-12-26T19:17Z done
 - 2026-12-27T07:41Z OS clarified the installation screen for T1759. Show the required disk size in decimal GB and rely on the service to allow a disk up to 5% under the advertised size.
   - The installer chooses the system and swap space. Neither needs a prompt.
+- 2026-12-27T08:00Z OS T1759 can report an unreadable installation source during Watch as well as Plan. Its failure note will say when the disk was already erased. Preserve the complete warning.
 
 ## Result
 
