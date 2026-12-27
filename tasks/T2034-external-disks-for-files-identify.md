@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-27T16:04Z
+updated: 2026-12-27T16:15Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2031
@@ -133,3 +133,7 @@ Lean: 1
 - 2026-12-27T16:04Z The service rouge-disks is written, on the branch only (not pushed): 33 unit tests and clippy pass.
   - Its unit started in a build machine, with another user: 34 threads, 4 MB. It was 64 MB first, from the C library's big pages; two settings in the unit turn them off.
   - Against stand-ins for the disk service and the sign-in service it opened, said busy, refused who is behind, followed a sign-out and a restart. An eject that ends well could not be shown there: the stand-in disk refuses to be flushed. G29 has to show it.
+- 2026-12-27T16:15Z Pushed: the service rouge-disks with its units, element, licences and README (threat list), and G29 rewritten against it. A run with G29 alone has started.
+  - G29 asks everything as Files asks. Two short cases of the disk service as it comes stay in front, to show why ours is there.
+  - Rereading the service found two faults, each now with a test that was red before. After a failed eject, a second one said done. And an optical drive's tray could not open while the service held the drive.
+  - G29 has an optical disc now too, in a virtual USB drive.

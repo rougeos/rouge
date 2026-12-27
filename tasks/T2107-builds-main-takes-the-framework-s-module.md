@@ -5,7 +5,7 @@ status: in-progress
 owner: t1491-module
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:48Z
+updated: 2026-12-27T16:13Z
 parent: T2098
 ---
 
@@ -39,3 +39,6 @@ The cause, measured in T2098: main takes a module only from a run of the head th
   - Nvidia's user space 633 MB and the firmware 462 MB: 1.1 of 1.8 GB. Debug files 0.37 GB. 0.4 GB in the docs was from before these.
   - They now have an entry of their own, named by their BuildStream keys: a branch that changes neither restores main's and saves none.
   - Built in seconds from their sources, but main's copy is what the nightly check compares, so they stay cached.
+- 2026-12-27T16:13Z Run 52132763249, image jobs green: the elements' entry is 0.42 GB on x86_64 and 0.46 on aarch64 (were 1.11 and 1.19).
+  - The large elements' entry, 0.70 and 0.73 GB, is saved by this branch only until main has one.
+  - The branch's earlier entry was deleted at once; nothing was built twice. The test jobs are still running.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T16:10Z
+updated: 2026-12-27T16:15Z
 parent: T1733
 ---
 
@@ -61,3 +61,8 @@ No app can do it today. The screenshot tool (T065) belongs to the desktop and do
   - That is a sandboxed app of ours, Firefox 162 and Chromium 159, each with the made-up picture and the made-up camera.
   - The run was the test PC's script as it is, with its clean-up. Two points of it are being run once more: a piece of Chromium that stayed behind, and the rule inside the account's own session manager.
   - The wait for the machine's slot was about ten minutes each time.
+- 2026-12-27T16:15Z The base's half of the trial is done on the TEST image: the second run is clean too.
+  - Without our rule 22 of 39 cases red, with it none, twice. The test PC's script leaves nothing behind.
+  - The account's own session manager starts with the rule in the place where the image will have it, and other programs see what they saw. Without the rule's script it does not start: the rule cannot fall out unnoticed.
+  - Ready for the coordinator: the rule, and the pack for the test PC (328 MB, about three minutes, Firefox alone).
+  - Not tried here: buffers on a graphics card, the pointer apart from the picture, the choice handed on once. They need Kit's half.

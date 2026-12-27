@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T16:05Z
+updated: 2026-12-27T16:19Z
 waiting: the owner
 parent: T197
 ---
@@ -184,3 +184,6 @@ Lean: 1
 - 2026-12-27T15:58Z Started on the last open item: a test on an image without an account, NW18, on a branch of its own from main.
 - 2026-12-27T16:05Z NW18 is written: two starts of a machine of its own, in the group network-calls (9.3 min now; the group setup has 9.0 and gets four more starts with G30).
   - Its first run is started by hand on the image of main's green run 52119376345, without a build.
+- 2026-12-27T16:19Z NW18 passes on main's image (run 52134773152): 21 checks in 97 s, two starts.
+  - The rule for the setup's user taken out, widened to any sign-in screen, or without its session: the unit test notices each.
+  - Next: the image test seen red, with a service that does not see who is at the screen. That commit is not to land.

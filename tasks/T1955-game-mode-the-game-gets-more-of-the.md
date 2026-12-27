@@ -5,7 +5,7 @@ status: in-progress
 owner: t274-smooth
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:45Z
+updated: 2026-12-27T16:21Z
 parent: T274
 ---
 
@@ -49,3 +49,5 @@ This task is the base's half: the game's share of the processor, the memory and 
 - 2026-12-27T15:44Z Pushed as base/game-mode (4c089e81c). Run 52132190224 has the G3 machine only, for the new check; the full run is asked of the coordinator after it.
 - 2026-12-27T15:45Z The image check is renumbered G31 (G28 to G30 are taken), in a commit not yet pushed, so that the run under way is not stopped.
   - The screen not dimming or locking in a pad-only game is the desktop's part; the page and spec 34 say so.
+- 2026-12-27T16:21Z Run 52132190224: the image check passed, all 13 of its checks (the weight set, the rest idle, no idle sleep, given back after a stop, a kill, the game's end and the desktop's death, an update put off and then run after 24 hours).
+  - Its lint found the two units missing from the reserved list and not refusing one group of calls; fixed, and the check renamed G31. Pushed as 5b82f95dc, run 52136594610.

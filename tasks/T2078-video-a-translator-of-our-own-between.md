@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T16:12Z
+updated: 2026-12-27T16:18Z
 parent: T2071
 ---
 
@@ -104,3 +104,6 @@ Whoever writes it has not read the source of the existing one, and does not read
   - A fault that T2088 found is being repaired: a picture of more than 8 slices, handed over slice by slice, stopped the driver. The picture's memory went to the decoder only after its last slice, and the ninth slice waited for the first.
   - The laptop's folder will open the decoder's two files only, chosen from what the kernel lists, so that no camera is opened.
   - The structures are to be checked against the base's own libva, 2.24.1.
+- 2026-12-27T16:18Z The fault with more than 8 slices a picture is repaired (b39527cdb). A film with 12 slices plays whole and slice by slice on x86_64 and arm64, and agrees with GStreamer (run 52135748775). T2088's author has the commit.
+  - Our copies of libva's structures and numbers agree with the base's own version, 2.24.1: 261 places and numbers. The check fails when a field is moved, and runs with the others from now on.
+  - The laptop's folder now opens the decoder's two files only. Its test beside a virtual camera is running.

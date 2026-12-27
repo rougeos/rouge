@@ -5,7 +5,7 @@ status: in-progress
 owner: t1632-small-writes
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:46Z
+updated: 2026-12-27T16:27Z
 blocked: Built, read and green on its own branch. It is in the twelfth joint branch (run 52128091572), whose landing is the coordinator's.
 parent: T1207
 ---
@@ -51,3 +51,4 @@ T1632 tried the ways to do it. The only fast one that kept writing while another
   - The one failure is part CDE's harness (shrinkDied), which e8e2e594c on main mends; this branch is older than it.
   - A program opened by Files gets no ROUGE_RESERVED_DIR.
 - 2026-12-27T15:46Z blocked: Built, read and green on its own branch. It is in the twelfth joint branch (run 52128091572), whose landing is the coordinator's.
+- 2026-12-27T16:27Z On `main` with the twelfth joint branch.

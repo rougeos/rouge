@@ -5,7 +5,7 @@ status: in-progress
 owner: t-ci-small
 area: os
 created: 2026-12-27
-updated: 2026-12-27T16:02Z
+updated: 2026-12-27T16:24Z
 parent: T2098
 ---
 
@@ -33,3 +33,4 @@ Three small cuts of the weekly review (T2098).
 - 2026-12-27T15:31Z Trial of the side-by-side sealing: updates parts I, MS, K, IG, G by hand on main run 52119376345's image
 - 2026-12-27T15:46Z Fourth cut (asked by the coordinator): os/tools/check-sources runs what 'lint (sources)' runs; the job calls it. On the Mac 27 pass, 2 need Linux, 62 s with the load at 25; red with a line taken out of settings-notices.toml. Committed, not pushed (the sealing trial is running)
 - 2026-12-27T16:02Z Sealing trial 52130586777 green but SLOWER side by side: seal step I 248 to 281 s, MS 249 to 305, G 273 to 413, IG 217 to 224; only K better (596 to 493). Memory was not the limit (8.9 GB free at the least). Kernel steps of one image went 36 to 77 s. Diagnosing with timed logs and vmstat; pushed with the fault run for the two other checks
+- 2026-12-27T16:24Z Run 52134474255: lint (sources) red on the job's own runner with the notices line out (28 others ok, the root and seal-image ones too). The lint jobs run the same check first, so they never reached the size check: cancelled my run, will push again without that fault
