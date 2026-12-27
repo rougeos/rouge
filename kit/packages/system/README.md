@@ -692,6 +692,32 @@ each person, start the app under test with the fake's `folder` as `XDG_RUNTIME_D
 `startFakeAnswers` there stands in for the answers service (`service` is `answersService` asked of it),
 and `fakeAnswers` has what it answers, for the fake controller of a canvas entry.
 
+## The first account, for the setup program
+
+`@rouge-kit/system/first-account` makes the first account of a new computer, shows its recovery key and signs
+the person in (T1817). It is for the setup program only: the service's socket refuses any other, which
+reads here as a computer that does not answer. It is an entry of its own, not part of the main one. The
+design, with every way it can end, is
+[docs/proposals/first-account.md](../../docs/proposals/first-account.md).
+
+`useFirstAccount()` gives where the operation is, and with it the moves that are possible there: `create`
+in `ready`, `leave` while the folder is made, `confirm` and `leave` while the key is shown, `askAgain` in
+`notKnown`. A move of a state that has passed does nothing. Read it in a controller of the app's own.
+
+- It belongs to the program and not to a page: a page that goes away ends nothing.
+- Keep the password in a ref, never in state, a draft or a saved answer, and draw the key from the state.
+  Neither is wiped from memory before the program ends.
+- `before` in `ready` says how the last try ended. `undone` is that the key that was shown opens nothing: give
+  the password page a new `key` then, as the example there does, so that its fields are empty.
+- `isSlow` in `confirming` and `signingIn`: it has taken a minute. Say so, and offer nothing: how it ends is
+  not known.
+- `notKnown` with `isKeyConfirmed`: the person is to keep the key.
+- `over`: show the same picture on. The system ends the program.
+
+`@rouge-kit/system/first-account/testing` has `fakeFirstAccount(script)`, the same operation over a
+connection in memory, for the canvas and for tests, and `sampleRecoveryKey` for a single page. It refuses a
+`create` of a wrong form as the service does, whatever the script says.
+
 ## Setting a value
 
 ```ts
