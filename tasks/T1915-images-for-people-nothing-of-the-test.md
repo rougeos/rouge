@@ -5,7 +5,7 @@ status: in-progress
 owner: t1888-crashes
 area: os
 created: 2026-12-27
-updated: 2026-12-27T11:34Z
+updated: 2026-12-27T14:16Z
 blocked: Done and accepted; it waits for the eleventh joint branch to land on main (the coordinator's). The two builds of the compositor wait for Kit's T1995.
 ---
 
@@ -17,8 +17,8 @@ Today no image for people carries the desktop at all: the list of what they must
 
 ## Done when
 
-- [ ] The test session's element is on the list of what an image for people must not carry
-- [ ] The image job looks in the finished image: no unit, script or drop-in starts the compositor with a test option, and a made-up fault turns it red
+- [x] The test session's element is on the list of what an image for people must not carry
+- [x] The image job looks in the finished image: no unit, script or drop-in starts the compositor with a test option, and a made-up fault turns it red
 
 ## Log
 
@@ -32,3 +32,7 @@ Today no image for people carries the desktop at all: the list of what they must
   - The check also says how many units, environment files and scripts it read, and fails when it finds none to read (739, 1 and 209 on the real image). Read, and merged into the eleventh joint branch.
 - 2026-12-27T10:02Z blocked: Done and accepted; it waits for the eleventh joint branch to land on main (the coordinator's). The two builds of the compositor wait for Kit's T1995.
 - 2026-12-27T11:34Z The eleventh joint branch's full run started at 11:34Z on 022977caf (run 52102315716).
+- 2026-12-27T14:12Z checked: The test session's element is on the list of what an image for people must not carry
+- 2026-12-27T14:12Z checked: The image job looks in the finished image: no unit, script or drop-in starts the compositor with a test option, and a made-up fault turns it red
+- 2026-12-27T14:12Z On main since 14:00Z with the eleventh joint branch (90c7e62ba). Left here: the compositor's two builds, with Kit's T1995.
+- 2026-12-27T14:16Z The two builds of the compositor are pushed with the forty-first pin on base/desktop-41: people's without the checks' hooks, the TEST image's with them, and both stripped programs read in the run. A full run is under way.

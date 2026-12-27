@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T13:43Z
+updated: 2026-12-27T14:52Z
 parent: T863
 ---
 
@@ -193,3 +193,22 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
   - Running now: the image run 52115351862 (accounts, G20, G23; the last one took 87 minutes) and the root tests 52115351834.
 - 2026-12-27T13:43Z Root tests on 66c294345: all 79 of the account service passed. 77 ran on GitHub (run 52115351834, 16.4 minutes), the two that its kernel cannot run passed in the build machine before the push.
   - The image run 52115351862 still goes.
+- 2026-12-27T14:26Z Image run 52115351862: AC1 to AC9 pass on an image, two reds in one group.
+  - The storage case with two folders is the test's own filler, which takes twice the level it is given; it had never had anything to fill there before.
+  - AC10's case of two administrators at each other: the second is refused at once where the test expects it to wait. Its author says which of the two is right.
+- 2026-12-27T14:29Z The image run of the repairs (52115351862) is red in one job; both causes are in the tests, and both are repaired in one commit, not pushed yet: the run still goes.
+  - AC10, two administrators at each other: the second is refused at once where the test let it wait. That is right. A right that is taken counts from the moment it is written down, and a change that is written down is always finished. The test now has both orders.
+  - Part C, two folders: the test's own filler went on past the level it was given. Tried by itself on a small file system: red before, green now.
+  - Next: the group short-5 by hand on the same image.
+- 2026-12-27T14:29Z Both reds were the tests' own: the second administrator's no at once is right, since a right counts as taken from the moment it is written down, and the filler took its level twice. Both repaired; the one group runs again on the same image.
+- 2026-12-27T14:33Z The image run 52115351862 has ended: every job is green but short-5, whose two reds (S-C, AC10) are the tests' and are repaired.
+  - Pushed: base/account-others at 15ad38bbf, tests and one sentence of spec 26, no code of the service.
+  - Running: the group short-5 by hand on the same image, run 52123326774, about 20 minutes.
+- 2026-12-27T14:51Z The group short-5 on the same image is green (run 52123326774, 18.2 minutes): S-C, S-D, S-E and AC1 to AC10, with the times of both parts. With the other jobs of 52115351862, every part of the account tests, G20 and G23 has now passed on this image.
+  - Both orders of two administrators at each other were seen: one waits and is refused with its file already new; the other is refused in 0.001 s.
+  - Not shown on an image: the repaired filler. It had nothing above its level to take this time, as in most runs. It is shown by itself only, on a small file system.
+  - Stage 3 is whole from my side: base/account-others at 15ad38bbf.
+- 2026-12-27T14:52Z Stage 3 is green on a real image: every group of run 52115351862, and the group with the two corrected tests again on the same image (52123326774).
+  - Removing somebody took 0.3 s at most, giving or taking the right 0.08 s; the limit for both is 3 s.
+  - One repair was not needed in that run: the test's filler found nothing to fill. It is shown by itself only.
+  - It is in the twelfth joint branch.

@@ -21,6 +21,11 @@ dev/focus-mac, sets it).
                                                print what keeps the nearest of these modules from
                                                being taken: the files that differ
 
+A module that a branch's run of the workflow made has one line more, which the checkout that
+fetches it adds (dev/addon-prebuilt): the branch it is for. It is listed like a file, BRANCH below,
+so that it matches only a worktree with that branch checked out, and never the main checkout; and so
+that a script from before this line, which finds no such file, takes it for no checkout at all.
+
 Of the theme (kit/design/theme.css) a module holds only the values the core reads (THEME_READS),
 so only those count: a change of any other value leaves every module good.
 
@@ -53,6 +58,8 @@ IN_CRATE = ["Cargo.toml", "build.rs"]
 # Settings that change what Cargo makes of the same files. A build under one is never stamped.
 SETTINGS = ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS", "CARGO_BUILD_TARGET", "CARGO_PROFILE_RELEASE_")
 ABSENT = "absent"
+# Not a file: the branch a branch's module is for (checkout_branch).
+BRANCH = ".preview-branch"
 THEME = "kit/design/theme.css"
 # The tokens kit/crates/core/src/theme.rs asks the theme for, which the module holds as they were
 # when it was built (a check compares the two). What one of them takes by var() is read too.
@@ -69,6 +76,17 @@ THEME_READS = """
 def features():
     """The Cargo features a build is asked with (build-addon.sh), in one spelling."""
     return ",".join(sorted(set(os.environ.get("KIT_ADDON_FEATURES", "").replace(",", " ").split()))) or "default"
+
+
+def checkout_branch(top):
+    """The branch a linked worktree has checked out; ABSENT in the main checkout, or on no branch."""
+    def said(*args):
+        p = subprocess.run(["git", "-C", top, *args], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        return p.stdout.splitlines() if p.returncode == 0 else []
+    folders = said("rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir")
+    if len(folders) != 2 or folders[0] == folders[1]:
+        return ABSENT
+    return next(iter(said("symbolic-ref", "-q", "--short", "HEAD")), ABSENT)
 
 
 def theme_values(css):
@@ -178,7 +196,7 @@ def differing(top, files, known):
     """The listed files that are not the same in `top`. `known` keeps its hashes."""
     for rel, want in files.items():
         if rel not in known:
-            known[rel] = digest(os.path.join(top, rel), rel)
+            known[rel] = checkout_branch(top) if rel == BRANCH else digest(os.path.join(top, rel), rel)
         # A stamp from before T2014 holds the theme's hash as a whole: the same file is the same.
         if known[rel] != want and not (rel == THEME and digest(os.path.join(top, rel)) == want):
             yield rel
@@ -192,7 +210,8 @@ def why(top, modules, built_here=False):
         if read is None or (built_here and read[0].get("by") != "here"):
             continue
         facts, files = read
-        said = [f"{r} (a value the module holds)" if r == THEME else r for r in differing(top, files, known)]
+        said = [f"{r} (a value the module holds)" if r == THEME else f"the branch it is for ({files[r]})" if r == BRANCH else r
+                for r in differing(top, files, known)]
         if facts["features"] != features():
             said.append(f"the Cargo features it was built with ({facts['features']}, asked: {features()})")
         said = said or ["the module is not the one its stamp was written for"]

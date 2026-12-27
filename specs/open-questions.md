@@ -124,6 +124,7 @@ Numbers are given out in ranges, so that two coordinators never take the same on
 | Q542 | When should Files open an unlocked external volume, including after USB power loss during sleep? | owner | [Files](16-files-app.md#external-disks) (T2036) | Show the disk immediately. Open on first use, automatically on connection, or on first use with automatic reopening after wake if the trial succeeds. Backup drives have their own schedule. |
 | Q543 | Which Arc workflows should Cosmos keep? Should a Favorite return to its live tab, and can different tab sets share a profile? | owner | [Cosmos](17-first-party-apps.md#cosmos) (T2058, T2059, T2064) | D555 sets the controls for the design round. Compare the behavior before choosing the defaults. |
 | Q544 | Start a fresh adapter worker for each operation or keep one warm for a single caller and source until idle? | owner | [Adapter access](adapter-access.md) (T2081, Q209) | D260 settles account ownership. Both alternatives propose fresh permission checks and a new channel on each attempt. |
+| Q545 | When Files cannot use the reserved window store, should a new window open temporarily, offer a choice or wait for Retry? | owner | [Files](16-files-app.md#window-state) (T1207) | D554 reserves space. This covers first allocation and contention. Keep an explicit Restore separate. |
 
 ## Resolved without a decision
 
