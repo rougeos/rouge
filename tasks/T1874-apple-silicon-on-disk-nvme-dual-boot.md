@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-27
-updated: 2026-12-27T01:24Z
+updated: 2026-12-27T01:46Z
 ---
 
 ## Goal
@@ -41,3 +41,5 @@ Build and verify the Apple Silicon on-disk UEFI boot chain and dual-boot NVMe in
   - Tag rouge-aura-t261-rev1 (3be6029f0c8d8c7238ae3d17eeeadd0f7786b516) on branch rouge-t261-selector (2 signed commits: 9347cef kboot_rouge FDT u32 cells + 3be6029 T261 bounded/fallible versioned ESP bundle selector).
   - Verified: 31/31 Rust tests, ASan+UBSan kboot_rouge host suite, 7/7 byte-for-byte rouge-esp-pieces interop checks, and all 3 bare-metal aarch64 builds (Stage-1 LAB_PROXY=1/0 vital 0x071e60, Stage-2 ESP_STAGE2=1 vital 0x10dab8, all within 0x120000 cap).
   - Next: package variants/apple/aura-stage2.bst + esp-bundle.bst in BuildStream and run local sandbox build + CI.
+- 2026-12-27T01:46Z Built variants/apple/u-boot.bst (14 s) and variants/apple/aura-stage2.bst (1m44s, 31/31 Rust tests + kboot_rouge host test + bare-metal Stage-2 build + verify-logo) locally in BuildStream sandbox; own-elements check PASS.
+  - Pushed branch mac/esp-bundle (20f5f6ee9) with u-boot.bst, aura-stage2.bst, esp-bundle.bst (wired to rouge/esp-pieces.bst and stack.bst), allowed-paths, and hardware/apple/docs/uboot-audit.md. Dispatched warm base.yml variant=apple variant-only=true CI run 52039979708.

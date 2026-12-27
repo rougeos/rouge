@@ -5,7 +5,7 @@ status: in-progress
 owner: t826-dev-env
 area: os
 created: 2026-12-23
-updated: 2026-12-27T01:26Z
+updated: 2026-12-27T01:40Z
 ---
 
 ## Goal
@@ -95,3 +95,8 @@ Lean: 1
   - On the question whether the Rex protocol is open: its public pages were read again. Published as open are only conventions between a program and its terminal; the control interface is documented; how an app and a server first talk, and the live stream of a screen, are not described anywhere we found.
   - So the server and the terminal start with a protocol of our own, kept apart so that a second one can be added. Asking the makers of Rex is the owner's.
   - Next: draft 5 of the design.
+- 2026-12-27T01:28Z Draft 5 started: the owner's answers (D432). Reading, then a survey of open session keepers. No trial planned.
+- 2026-12-27T01:40Z Draft 5 of the design is written (untracked), for the coordinator.
+  - A link is offered after an install and at the first host command. A call with no link is refused at once, and dev mode grants the name per account so that it can be heard.
+  - The session server is proposed to be zmx (MIT) inside each environment's container, so none of our own to write. Measured in a throwaway container: 3.7 MB for an idle session, 12 MB with a full history.
+  - Interfaces for Apps and Kit and the order of building are at the end. Three questions for the owner. Nothing is built.
