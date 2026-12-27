@@ -56,6 +56,8 @@ mod people;
 #[cfg(not(feature = "homed"))]
 mod record;
 #[cfg(not(feature = "homed"))]
+mod resizer;
+#[cfg(not(feature = "homed"))]
 mod session;
 #[cfg(not(feature = "homed"))]
 mod signin;
@@ -80,6 +82,11 @@ mod volume;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // The service's own: one resize of one folder (resizer.rs).
+    #[cfg(not(feature = "homed"))]
+    if args.first().map(String::as_str) == Some("resize") {
+        std::process::exit(resizer::main(args.get(1).map(String::as_str)));
+    }
     if args.first().map(String::as_str) == Some("serve") {
         #[cfg(feature = "homed")]
         server::run();

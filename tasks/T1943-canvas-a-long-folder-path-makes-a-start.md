@@ -1,11 +1,11 @@
 ---
 id: T1943
 title: Canvas: a long folder path makes a start wait 50 seconds and fail
-status: in-progress
+status: done
 owner: t1943-canvas-paths
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T08:33Z
+updated: 2026-12-27T10:41Z
 ---
 
 ## Goal
@@ -31,3 +31,8 @@ Work folders of agents are long, so this comes back. The socket needs a short pa
 - 2026-12-27T08:32Z checked: A preview or an off-screen drawing whose folder has a long path starts as quickly as any other, seen with a path over 120 characters
 - 2026-12-27T08:32Z checked: A socket that cannot be opened ends the start at once, with the reason and the path's length
 - 2026-12-27T08:33Z Read whole, right, and joined as the third piece of the fortieth. Tried by the coordinator on the Mac from a work folder of over 117 characters: with the repair the off-screen drawing ends well in 7 s, without it the start fails after 11 s.
+- 2026-12-27T10:41Z done
+
+## Result
+
+A preview or a drawing off screen starts as quickly from a folder with a long path as from any other, and a socket that cannot be opened ends the start at once with the reason. On main in 0f3579fca with the fortieth version, the whole runs green on both processor types and on macOS (kit 52090782158, desktop 52090795296).

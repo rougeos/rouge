@@ -5,7 +5,7 @@ status: queued
 owner: queued: the performance review of the week of 2026-12-28
 area: kit
 created: 2026-12-24
-updated: 2026-12-27T03:30Z
+updated: 2026-12-27T11:34Z
 ---
 
 ## Goal
@@ -37,3 +37,11 @@ More parts mean more machines at once, and each pays for its own start. So measu
 - 2026-12-26T16:07Z For this review, from T1714: without a graphics card a blurred entrance of a panel of 640 by 300 points takes 58 ms a frame at scale 1 and 227 ms at scale 2 on a hosted runner, so it has room for a few frames only.
   - To measure first: a notice, which is much smaller. To weigh then: whether the software painter leaves the blur out of an entrance and only fades and scales.
 - 2026-12-27T03:30Z For the review: the Tasks app runs git three times, one after the other, before it draws its first picture (seen while looking for T1887's cause). Starting them after the first picture, or side by side, would show the window sooner. Not measured yet.
+- 2026-12-27T10:12Z From the level bars' work (T1614): with empty caches the first change of song in the menu bar stalls while the drawing code is compiled for its first use. Seen on hosted machines that draw in software, on main without that change; a check of the item's width passes only because an earlier one has filled the caches. To look at in the review: what a person sees at the first use after an installation or an update, on a real card, and whether the common draws can be prepared while nothing waits for them.
+- 2026-12-27T10:59Z Measured for the review, from the fortieth version's two whole runs (desktop 52090795296, kit 52090782158):
+  - The desktop's verdict takes 24 minutes from the start, not the 15 that our notes give. The slowest part took 1,434 s.
+  - In each of its eight parts the check itself takes 1,016 to 1,128 s, the build 88 to 179 s, the packages 16 to 134 s. The unit tests and clippy, in part 1 alone, take 90 to 106 s more.
+  - The framework's verdict takes 26 minutes: the build and its hand-over 280 to 320 s, then the slowest of six behaviour parts, 1,254 s. The parts lie between 904 and 1,254 s.
+  - So the checks' own steps are the time, not the set-up. To weigh: build the compositor once for a processor type and hand it to more and shorter parts (it is built four times today), and the parts of both workflows cut again by measured times.
+- 2026-12-27T11:33Z The job "autocorrect floors" went red twice because the server of its two dictionaries answered "unavailable" for a moment, and it asked again only once, after a second. From the forty-first version on it asks for a minute.
+- 2026-12-27T11:34Z Counted for the review: os.window.submenu on macOS was red once (main's run 52096417118: a submenu did not open within the wait, on macOS 26). The same job repeated is green, macOS 27 in the same run was green, and so were 264 kept runs before it. If it comes back, it gets a task of its own.

@@ -1,0 +1,74 @@
+---
+id: T2031
+title: Files — Browse external disks and eject them safely
+status: in-progress
+owner: apps-coordinator
+area: apps
+created: 2026-12-27
+updated: 2026-12-27T12:27Z
+blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
+parent: T117
+---
+
+## Goal
+
+The owner, 27 December 2026
+
+“For the files app: correctly manage external disks.”
+
+Let a person find a connected disk, open the right volume, use their files and know when it is safe to unplug. Keep Home available if the disk disappears. Never send an old operation to a different disk with the same name.
+
+Start with a focused design round and the interface with the system. Check the installed app on disposable volumes before calling this ready.
+
+## Done when
+
+- [x] Agree with OS and Kit how Files learns about permitted disks and volumes, requests access and ejects a device. Respect the existing limits on opening paths from other apps.
+- [ ] Review the sidebar and the connected, read-only, busy, removed and ejected states with the owner. Distinguish multiple volumes and disks with the same name.
+- [ ] Browse and use the same authorized volume from Files and the native chooser. Check write refusal, saved state, recent folders, previews, open documents and cancellation during removal.
+- [ ] Exercise a busy disk, interrupted copy, surprise unplug and reconnect with disposable media. A failed move keeps the original. A successful eject requires confirmation for the entire disk.
+- [ ] Verify both architectures and inspect the installed result on main.
+
+## Log
+
+- 2026-12-27T11:41Z started: The current Files browser starts from Home. T322 checks that asking for the disk service finds a USB disk. That leaves the access granted to Files and the eject result to establish.
+- 2026-12-27T11:42Z T2032 is the first design round. T2033 checks what happens to old work when a disk returns.
+  - OS T2034 and Kit T2035 cover the disk service, the authorized volume and the desktop handoff. The current refusal of arbitrary folder requests outside Home stays in place (D504). T1931 already asks about dragging between disks.
+- 2026-12-27T11:43Z OS confirmed on-demand disk detection and will try the service with disposable media. Kit plans a shared disk interface for Files and the chooser. The desktop owns the explanation of a busy disk.
+  - A sandboxed editor needs access only to the selected document. T2036 asks when to mount an unlocked volume. T2032 and T2033 can proceed under either choice.
+- 2026-12-27T11:43Z The existing file identity check excludes FAT and exFAT. Even a disk copied block for block can have its predecessor’s file identities. Asked OS and Kit to check an open directory and document handoff on removable media, including a renewed mount on the same device.
+- 2026-12-27T11:45Z OS will exercise one FAT and one exFAT volume on the same device. The planned interface distinguishes each connection from each mount and signals closing before attempting to unmount.
+  - Kit T2037 is testing how to hold the selected item during an action. Kit already allows an unproven identity in the chooser. Copy and Move require stronger proof.
+  - The Files session shares its transfer queue across windows. Give up idle handles when a disk starts closing without interrupting a write on another disk.
+- 2026-12-27T11:49Z The first design draws two volumes called Archive on different drives. Each drive has an eject action.
+  - The accessibility tree announces the same generic action twice. Asked Kit for a per-row name in T2038. The toolbar can name the device now.
+- 2026-12-27T11:50Z Reviewed the proposed OS interface. A volume can reopen at the same path while a drive stays connected. Requested proof of the current mount when Kit opens the folder and a way to check a missed eject reply.
+  - D239 covers a chosen document or subfolder. The whole external volume as a grant is a separate question. D504 still governs folder requests from another app.
+- 2026-12-27T11:52Z OS and Kit agree to check the active mount on both sides of opening the root. A new service run invalidates old state. A numbered result lets Files recover a missed reply. The desktop resolves busy holders through T113.
+  - T2033 reproduced stale data on path reuse. The model kept Home and the second drive usable. Both transfer endpoints need the current mount throughout the queue.
+  - I reviewed all eight design states. The four focused entries rendered in both appearances in 856 ms. The disk names, access rights and eject outcomes are simulated.
+- 2026-12-27T11:52Z checked: Agree with OS and Kit how Files learns about permitted disks and volumes, requests access and ejects a device. Respect the existing limits on opening paths from other apps.
+- 2026-12-27T11:52Z blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
+- 2026-12-27T11:59Z T2039 checks a copy waiting through a remount. Two different disks can both have a folder with the same relative path. Files currently reuses the first open folder for an equal path. The check must include the volume.
+  - Asked OS and Kit to cover a drive swapped during sleep. A fresh list alone may not establish that the same physical drive is present after waking.
+- 2026-12-27T11:59Z OS proposes a check after wake before work can resume. While the result is pending, hold queued work and new choices on the affected volume. A changed mount invalidates both.
+  - Verifying that the check precedes the first access is still open. An exact clone may be indistinguishable after sleep.
+- 2026-12-27T12:03Z T2039 kept both original mount references through queueing, a name conflict and a retry. On restart, all three unfinished requests were refused and the committed copy stayed final.
+  - The private test refused dispatch during wake checks. The native producer still needs to bind and check both folders before acting, including when the relative paths and file identities match.
+- 2026-12-27T12:06Z Two drives can have the same name and capacity, with identical volume names. Asked OS and Kit about a shared distinguishing hint that stays with the attachment.
+  - Check the visible and spoken eject names against the system message after reordering, removal of the other drive and a delayed confirmation.
+- 2026-12-27T12:07Z Kit proposed shared names for identical disks. Keep any distinguishing number attached to the same disk while it is present and while its eject or removal is still shown. An actual label ending in a digit must remain distinct from this number.
+  - T2032 will show a case with matching devices. Any safe notice belongs to one attachment and eject request only.
+- 2026-12-27T12:08Z OS and Kit accepted the duplicate-name case for the shared examples. The service keeps the number separate from the name and reserves it through the last eject or disappearance record. Files should retire an old notice when its record leaves.
+  - T2041 passed two distinct directory handles to a simulated copy, checked both openings through selection and the handoff, then refreshed only the original destination. A loss of access after publication left the copy final. Native tests still require the real service and Kit.
+- 2026-12-27T12:11Z Kit added T2045 for opening a folder inside a verified volume. After a retry Files can start from that same opening. T2037 holds the item within it.
+  - In T2032 an unnumbered eject confirmation could be mistaken for the matching disk still in use. The design now tries showing both numbers. T2046 covers accessible row and disclosure names, in addition to the Eject buttons in T2038.
+- 2026-12-27T12:12Z OS and Kit agreed to display the numbers on both matching disks, including a notice that is already visible when the second disk connects. T2046 is assigned with T2038 for the sidebar.
+  - The T2032 preview and offscreen examples use the two badges. When the first drive leaves, its confirmation names Disk 1 and the other window stays on Disk 2.
+- 2026-12-27T12:13Z In T2044, closing one cache with an outstanding read released its native folder watch. Removing its last subscriber alone left the watch alive. Late work stayed closed and the other folder continued to update.
+  - Use explicit cleanup for the closing volume and leave other volumes alone. The checks used generated folders on macOS. The system trial must still cover actual Linux mounts and outstanding writes.
+- 2026-12-27T12:25Z The T2049 comparison with generated pictures showed why access to a document must end when its volume closes.
+  - Asked OS and Kit to check the installed portal and the case of a fresh Open in the same app.
+- 2026-12-27T12:26Z OS T2034 and Kit T2035 will test that a grant for a file on an external disk ends when the volume closes.
+  - The simulation does not establish a fault in the installed system.
+- 2026-12-27T12:27Z Replayed T2048 with two saved windows. A simulated visit to a removed disk never reached the same folder under Home or on a replacement when the trial checked the opening first. History could reach earlier Home visits by skipping confirmed removals.
+  - T2049 kept the other picture available and released late reads. Verify both cases again with Kit and the installed system.

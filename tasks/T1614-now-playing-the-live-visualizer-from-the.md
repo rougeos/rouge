@@ -5,7 +5,7 @@ status: in-progress
 owner: t1614-visualizer
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T09:26Z
+updated: 2026-12-27T10:50Z
 blocked: Waiting: the helper's part (622a404ae) for kit-coordinator to land; the feed's 'away' for T1516 and T426; the bar's drawing for T555's look.
 parent: T555
 ---
@@ -49,3 +49,9 @@ The desktop's own helper program reads what the computer plays, turns it into a 
 - 2026-12-27T08:15Z The thirty-ninth version of the desktop is on main (ae8d13980). This piece is planned for the fortieth.
 - 2026-12-27T09:08Z Bar's half on kit/t1614-bars. Costs measured (gh-52080759466): spring 59.7 frames a second, step per reading 23.3, 30 Hz toward the reading 27.5; whole surface damaged in each. Width lines: repeats running.
 - 2026-12-27T09:26Z Damage, read and not measured (kit-coordinator's word): a surface drawn by the processor always counts as changed as a whole; on a card overlay surfaces go through PresentDamage (renderer, window/surface/damage.rs). The 573,440 px are the software painter's. Coordinator takes step-per-reading (b).
+- 2026-12-27T09:37Z The film with a hard beat looked at frame by frame by the coordinator: a step a reading reads as sharply as the spring, and lands a frame or two earlier on each beat. That way is taken. It goes into the joint branch after the fortieth.
+- 2026-12-27T10:12Z kit/t1614-bars at 2654f53db: steps by the key, cost check, 31 PASS 0 FAIL on 3 arm64 and 1 x86_64 cold runs, 10 faults red. Width lines were a cold cache: main fails the same without player_checks. Waiting for the coordinator's word to merge the fortieth.
+- 2026-12-27T10:12Z Read whole by the coordinator and taken for the forty-first version (kit/t1614-bars 2654f53db). Left: main merged once the fortieth is there, and the part run once more on both processor types.
+- 2026-12-27T10:12Z Coordinator read 2654f53db and takes it for the forty-first. Left: merge origin/main when told the fortieth is there, one menubar run on each type, send the head. No runs of mine left going.
+- 2026-12-27T10:49Z Fortieth merged, head 683109dc4: menubar part 59 PASS 0 FAIL 0 UNJUDGED on arm64 (gh-52096532735) and x86_64 (gh-52096546399). Sent to kit-coordinator for the forty-first.
+- 2026-12-27T10:50Z Main with the fortieth is merged (683109dc4) and the menu bar's part is green once more on both processor types (59 PASS, 0 FAIL). Joined into the forty-first version.

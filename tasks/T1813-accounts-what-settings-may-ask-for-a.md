@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T09:58Z
+updated: 2026-12-27T12:09Z
 parent: T863
 ---
 
@@ -24,7 +24,7 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
 - [x] The calls are written down and agreed with Kit and Apps before they are built
 - [x] A person changes their password, name, language and keyboard, and nobody else's
 - [ ] An administrator adds and removes an account with their own password in the same request
-- [ ] An app in a sandbox is refused, and a program in a container finds no way to the service, shown by a test for each
+- [x] An app in a sandbox is refused, and a program in a container finds no way to the service, shown by a test for each
 - [ ] Read by both outside readers before it merges
 
 ## Log
@@ -140,3 +140,35 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
   - Not ticked: the item about a sandbox and a container. AC4 shows the refusal of an app in a sandbox; no test looks from inside a container yet. It comes with stage 3's image tests.
   - Stage 3 is under way on base/account-others: first Remove and SetAdministrator, then one function in os/peer that asks anew at each call whether somebody is an administrator, then the idle guard with it.
 - 2026-12-27T09:58Z checked: A person changes their password, name, language and keyboard, and nobody else's
+- 2026-12-27T10:29Z checked: An app in a sandbox is refused, and a program in a container finds no way to the service, shown by a test for each
+- 2026-12-27T10:29Z A correction, and item 4 of 'Done when' is ticked: a test from inside a container does exist, SPC7c (rootless Podman finds no /run/rouge at all). It passed in run 52080450881, beside AC4 for an app in a sandbox. So stage 3 adds none.
+  - Remove and SetAdministrator are written on base/account-others, with their unit tests and the image tests AC9 and AC10. Nothing of it has run on an image yet, and nothing is committed.
+  - Found on the way: the table of what the accounts verdict wants named AC1 to AC6 only. AC7 and AC8 were recorded and passed, but the verdict would not have missed them. It names AC1 to AC10 from stage 3 on.
+- 2026-12-27T11:08Z Stage 3 is written and committed on its own branch, not pushed yet.
+  - Four commits: a password's text looked at byte by byte, Remove and SetAdministrator, the shared question whether a caller is an administrator, and the idle guard's use of it.
+  - Unit tests: 306 passed for the accounts, 54 for the callers' check, 9 for the idle guard.
+  - 33 faults put in on purpose: 31 caught, two missed. One has its test since; both are being run again.
+  - The root tests are running. Nothing of stage 3 has run on an image yet.
+- 2026-12-27T11:33Z Stage 3 is whole and has the eleventh joint branch in it, with the resizer of T178. The merge had no conflicts.
+  - On the merged code: 306 unit tests of the accounts, 54 of the callers' check and 9 of the idle guard pass, also in a sandbox like the image build's.
+  - All 33 faults put in on purpose are caught.
+  - Two repairs came out of it. One new test asked for root in the accounts file, which the image build's sandbox does not have: it would have failed the build.
+  - An older test of what a secret leaves behind took minutes in a build that is not optimized. It takes seconds now.
+  - The root tests run once on the merged code. Then the branch is pushed for its run.
+- 2026-12-27T11:34Z The eleventh joint branch's full run started at 11:34Z on 022977caf (run 52102315716).
+- 2026-12-27T11:37Z The complete eleventh joint branch is in stage 3's branch, and the branch is pushed with no build.
+  - The root tests run on GitHub from now on: run 52102661759, on 5022e294d.
+  - The local run was stopped in the middle, and its mounts, devices and files are removed.
+- 2026-12-27T11:44Z On the complete merge (5022e294d): 311 unit tests of the accounts, 54 of the callers' check, 9 of the idle guard pass.
+  - The two root tests that the workflow leaves out pass in the build machine. They held 287 MiB at most.
+  - Clippy says nothing of the lines this stage wrote.
+- 2026-12-27T11:56Z The root tests are green on GitHub: run 52102661759 on 5022e294d, all three parts, 12.5 minutes.
+  - The image run of stage 3 is under way: run 52104604557 on 33508a648, with the accounts tests, G20 and G23.
+  - A first push for it started nothing: it carried an empty commit, and the workflow starts only where a file under os/ changed.
+- 2026-12-27T11:56Z Correction of a number in two entries above: 30 faults were put in on purpose, not 33.
+  - 28 were caught in the first round. The two others are caught too: one by a test that was added, one by a test that the first round had not started.
+- 2026-12-27T11:57Z Stage 3 is read and accepted by the coordinator as it stands, and is with both outside readers.
+  - Nothing in the accounts, the callers' check or the idle guard changes until their points come back.
+  - For that round: the test no_copy_of_a_password_is_left takes over 70 s of processor time in a build that is not optimized.
+- 2026-12-27T11:58Z Stage 3 (an administrator removes an account, gives and takes the right) is built on base/account-others and read by the coordinator; both outside readings run. The image run is 52104604557.
+- 2026-12-27T12:09Z Stage 3: both outside readings are in and judged. Two faults in what a removal that stops half way answers, and a few smaller points; all with its author, no further outside round.

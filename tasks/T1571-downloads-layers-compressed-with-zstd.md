@@ -5,7 +5,7 @@ status: in-progress
 owner: t1571-zstd
 area: os
 created: 2026-12-26
-updated: 2026-12-27T08:56Z
+updated: 2026-12-27T12:07Z
 blocked: On main. Left: main's own run publishes the first zstd image; then the two published images are read back, and a container is built on one with Podman and Docker.
 parent: T322
 ---
@@ -45,3 +45,5 @@ It waits for the joint branch, since the updater's guess of the room it needs ch
 - 2026-12-27T08:56Z checked: The updater asks for enough free room: its factor goes by the unpacked size, with a test
 - 2026-12-27T08:56Z checked: A computer with a gzip image updates to a zstd one and fetches only the layers that changed: seen in the update tests
 - 2026-12-27T08:56Z blocked: On main. Left: main's own run publishes the first zstd image; then the two published images are read back, and a container is built on one with Podman and Docker.
+- 2026-12-27T12:07Z The first image with zstd layers could not be signed on main (run 52099913886, both tries): skopeo adds a note about zstd to the entries of an index it copies, and refuses where it must keep the digests.
+  - Our index now has that note itself (os/tools/dev-publish), and the self-test copies an index of ours with skopeo, so every branch's lint finds this.

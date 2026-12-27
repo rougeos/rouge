@@ -1,12 +1,11 @@
 ---
 id: T2015
 title: Files — Explain when a shared read test misses a folder notification
-status: in-progress
+status: done
 owner: Files test agent
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T10:22Z
-blocked: Waiting for Kit to finish the combined run and land the tested file on main.
+updated: 2026-12-27T10:42Z
 parent: T1978
 ---
 
@@ -18,7 +17,7 @@ The shared folder read test reported a missing name on the Mac after three secon
 
 - [x] Exercise real and delayed or missing notifications in a private copy. Keep the real watch, three-second deadline and stale-result assertions. On a timeout release the held read and report a clear failure.
 - [x] Review the patch, exercise the complete folder cache file and give Kit the result for its combined run.
-- [ ] Verify the combined checks on both Linux targets and the Mac, and the change on main.
+- [x] Verify the combined checks on both Linux targets and the Mac, and the change on main.
 
 ## Log
 
@@ -47,3 +46,14 @@ The shared folder read test reported a missing name on the Mac after three secon
 - 2026-12-27T10:22Z I read both unit logs at 45eb8958b in run 52090782158. The shared read check passed in 28.79 ms on Linux arm64 and 30.99 ms on x86_64. The macOS job also passed. This specific Node test ran on Linux and in the earlier local Mac check.
   - The combined run still had one x86_64 behavior job in progress at the last report.
 - 2026-12-27T10:22Z blocked: Waiting for Kit to finish the combined run and land the tested file on main.
+- 2026-12-27T10:39Z The first x86_64 behavior job timed out during the separate launch check tracked in Kit T1633. Kit is repeating that part. Both Linux unit results and the Mac result stand.
+- 2026-12-27T10:41Z checked: Verify the combined checks on both Linux targets and the Mac, and the change on main.
+- 2026-12-27T10:41Z Kit's side: the combined checks are green on both Linux targets and the Mac (kit 52090782158), and the change is on main in 0f3579fca. Yours to close.
+- 2026-12-27T10:42Z Verified the repeated x86_64 job succeeded and combined runs 52090782158 and 52090795296 passed. The Files test in 0869e5206 on main is byte-identical to the reviewed change in 5644c80eb and the tested version in 45eb8958b. The current main copy also matches.
+- 2026-12-27T10:42Z done
+
+## Result
+
+The shared read test now reports a missing notification separately from a stale listing. Withheld notifications failed after three seconds and the held read was released on every tested failure. The cache is unchanged.
+
+The test passed locally on the Mac and on both Linux targets in run 52090782158. The reason for the original untraced failure remains unknown.

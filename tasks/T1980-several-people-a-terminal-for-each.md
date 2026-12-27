@@ -5,7 +5,8 @@ status: in-progress
 owner: t1558-installer
 area: os
 created: 2026-12-27
-updated: 2026-12-27T08:39Z
+updated: 2026-12-27T11:21Z
+blocked: the eleventh joint branch's full run and landing
 parent: T1940
 ---
 
@@ -55,3 +56,12 @@ The trial with two people (T1940) says what is there today.
   - The text console's own switch keys are off, except on a development image.
   - The test on two people gets the crash of the session in front, once and until it gives up.
 - 2026-12-27T08:39Z Review points repaired and pushed (52cdda7f8). The text console's own switch keys are off, except on a development image. G27 passes with the branch's files over the older image; the account service's 26 tests and the screen rules' 23 pass. Not yet built: the new image, G3, G20, G26.
+- 2026-12-27T10:19Z Entry by the coordinator; the agent is at work.
+  - The review points are repaired in its worktree and tried on a virtual machine; not pushed yet.
+  - Run 52082660909 on the version before is red in two tests: how long a sign-out takes when the screen hangs (G20), and how a session starts by default (G3). Both are repeated on a virtual machine on the Mac now.
+  - One push follows, with everything in it.
+- 2026-12-27T10:30Z Review points repaired and pushed. G27 and G20 pass with the branch's files over the older image; the run of the pushed head (G27, G3, G20, G26) is under way.
+- 2026-12-27T10:41Z a6bab9291 read: the repairs and both test changes are right. It joins the eleventh when runs 52095132043 and 52095132039 are green.
+- 2026-12-27T11:20Z The run of the pushed head (a6bab9291) is green: base 52095132043, G3, G20, G26 and G27 among its tests, and accounts-root 52095132039. Waiting for the coordinator.
+- 2026-12-27T11:21Z Run 52095132043 on a6bab9291 read to its end: 262 checks pass, G3, G20, G26 and G27 among them. Joined to base/joint-11.
+- 2026-12-27T11:21Z blocked: the eleventh joint branch's full run and landing

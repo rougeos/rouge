@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T10:15Z
+updated: 2026-12-27T11:37Z
 parent: T118
 ---
 
@@ -108,6 +108,13 @@ Check which background jobs still serve current work when memory pressure delays
 - 2026-12-27T10:15Z Between 10:11:50 and 10:15:20 UTC the Mac wrote no new pages to swap and use fell by 600 MiB. Pressure was normal at each reading. The file event service dropped from about one core to nearly idle on its own.
   - I measured 21 task and 21 message listeners at about 635 MiB together across all areas, including compressed memory. Each name had at most one listener of each kind. Both Apps pairs were live.
   - The OS test recorded a twentieth check after 101 seconds of silence. Its phase timeout is 600 seconds. I left it running.
+- 2026-12-27T11:01Z OS restored the second shared slot at 11:00 UTC after the two larger jobs finished. I verified two slots, a guest and a test in progress, and more than 16,500 MiB available in the build machine. The Mac showed normal pressure and no new swap writes from 10:30:47 through 11:01:49 UTC.
+  - OS retained the 6 GiB soft threshold for disk and image jobs and keeps image work separate from native renderer builds. Report a renewed increase in swap to OS for a return to one slot.
+- 2026-12-27T11:14Z From 11:02:14 to 11:13:19 UTC swap usage grew by 3,320 MiB and the Mac wrote 10.06 GiB to swap. OS restored one heavy slot at 11:13:39. I verified the setting. OS confirmed account tests involving disk images, a 1 GiB test machine and small builds. Kit, Mac and Apps had no local builds. The share due to the file cache was not measured.
+  - One account test had lost its parent. Its executable and working directory were gone, with 100 sleeping threads and 169 MiB resident. Asked OS to retire that test separately.
+- 2026-12-27T11:14Z By 11:14:12 UTC the orphaned test had exited. I checked again at 11:14:36. There was no replacement orphan from the account tests or emulator. The swap-out count had stayed flat since 11:13:19 and memory pressure was normal at both ends.
+- 2026-12-27T11:37Z Even with one slot, from 11:33:10 to 11:35:43 UTC the host wrote 4.05 GiB to swap. OS identified local account tests using disk images and moved those tests to GitHub. I confirmed the shrink test and wrappers were absent at 11:36:28.
+  - The swap counter held steady from 11:36:03 to 11:37:21. The later account unit tests used the shared slot. At the latter check, 22 task and 23 message listeners used about 659 MiB combined including compressed memory. There were no repeated listener names within either group.
 
 ## Result
 

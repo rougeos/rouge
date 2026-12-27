@@ -5,8 +5,7 @@ status: in-progress
 owner: t1817-first-account
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T09:14Z
-blocked: the trial against the real service on the base team's next image; what it has to show is in the log. The rest (8382b54a1) is read and joined into Kit's next joint branch.
+updated: 2026-12-27T12:21Z
 parent: T497
 ---
 
@@ -88,3 +87,22 @@ For example, the person confirms their recovery step. If the answer arrives, the
   - Not run: the real service, the image, a whole kit run.
 - 2026-12-27T09:14Z Read whole and joined into the fortieth joint branch: 60 of 60 on both processor types and 47 of 47 faults caught. Left after the landing: the trial against the real service on an image.
 - 2026-12-27T09:14Z blocked: the trial against the real service on the base team's next image; what it has to show is in the log. The rest (8382b54a1) is read and joined into Kit's next joint branch.
+- 2026-12-27T10:41Z On main in 0f3579fca with the fortieth version. Left: the trial against the real service on the base team's next image.
+- 2026-12-27T12:10Z The fortieth version is on an image of the base team's (run 52096882287, all green). Its setup test uses a stand-in program, so the trial needs a small program of ours in its place: the plan for it is being written.
+- 2026-12-27T12:10Z unblocked
+- 2026-12-27T12:15Z The plan of the trial against the real service is with the coordinator. It comes from reading the base's test, its stand-in and the service on main; nothing was run.
+  - A small Node program of ours runs the operation, and a script on root's side ends the service, cuts and checks. Both are put on the test's disk, with nothing in `os/elements`.
+  - Three machines and four starts, beside the base's own test (G26), show the three points of 09:05Z.
+  - The base adds one test that starts them.
+- 2026-12-27T12:15Z blocked: the coordinator's answer to the plan of the trial; nothing is started on the base's machine or its test workflow before that
+- 2026-12-27T12:15Z The plan of the image trial is accepted: a small program of ours drives the real operation in the place of the base's stand-in; three machines, four starts; the service is ended during both steps that matter. Written now, tried against our stand-in first; the base runs it after its landing.
+- 2026-12-27T12:15Z unblocked
+- 2026-12-27T12:15Z The coordinator agreed to the plan (12:15Z): the trial's two files are written now, on `kit/t1817-image-trial`, and tried in Node against our own stand-in. Nothing of the base's is started.
+- 2026-12-27T12:20Z The trial's two files are on `kit/t1817-image-trial` at `32b1936bd`: `program.mjs`, and root's side `guest.py`.
+  - The program runs green in Node on the Mac, against a service of the test's own.
+  - Root's side is tried now on a hosted runner (), with its real systemd and journal and stand-ins for the service, the sign-in screen and the session.
+  - The base team has the number G30 for the test.
+- 2026-12-27T12:21Z The trial's two files are on `kit/t1817-image-trial` at `32b1936bd`: `program.mjs`, and root's side `guest.py`.
+  - The program runs green in Node on the Mac, against a service of the test's own.
+  - Root's side is tried now on a hosted runner (gh-52107674504), with its real systemd and journal and stand-ins for the service, the sign-in screen and the session.
+  - The base team gave the test the number G30; its lines in `integrity.py` are written after their eleventh joint branch has landed.

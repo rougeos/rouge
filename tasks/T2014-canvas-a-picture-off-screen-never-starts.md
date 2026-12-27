@@ -1,11 +1,11 @@
 ---
 id: T2014
 title: Canvas: a picture off screen never starts a native build unasked, and desktop-look waits for the bar
-status: in-progress
+status: done
 owner: t1943-canvas-paths
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T09:17Z
+updated: 2026-12-27T10:41Z
 ---
 
 ## Goal
@@ -30,3 +30,8 @@ Two small faults of the tools that draw pictures, both met while branches were l
 - 2026-12-27T09:17Z checked: A change of the theme's values alone is drawn with a kept module where that gives the same picture, or the message says why it cannot
 - 2026-12-27T09:17Z checked: The check desktop-look takes its first picture once the menu bar has drawn, on both scales
 - 2026-12-27T09:17Z Read whole and tried by the coordinator on the Mac: a changed surface color is drawn with the kept module within a second; a changed selection color is refused by name, and nothing compiles. Joined into the fortieth joint branch.
+- 2026-12-27T10:41Z done
+
+## Result
+
+A picture drawn off screen never starts a build unasked: it names the file that made the kept modules unusable, and `--build` asks for one. A change of theme values that the module does not read is drawn with a kept module. On main in 0f3579fca with the fortieth version, the whole runs green on both processor types and on macOS (kit 52090782158, desktop 52090795296).

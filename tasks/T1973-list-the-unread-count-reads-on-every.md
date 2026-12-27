@@ -5,7 +5,8 @@ status: in-progress
 owner: t1974-sidebar-badge
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T08:15Z
+updated: 2026-12-27T09:55Z
+blocked: the count at rest is a small design round that follows the owner's answer on a sidebar's long badge (T1974)
 parent: T862
 ---
 
@@ -38,3 +39,4 @@ The same rule holds for any text on an accent fill, a default button's title inc
   - The check was red with today's code (violet, 1.0 to 1) and green with the change.
   - Hosted job gh-52072000354: types ok, 201 component tests pass.
 - 2026-12-27T08:15Z On main (ae8d13980): the count of a selected row reads with every accent, violet included. Left: the count of a row at rest, which is a small design round after T1974's answer.
+- 2026-12-27T09:55Z blocked: the count at rest is a small design round that follows the owner's answer on a sidebar's long badge (T1974)

@@ -1,12 +1,11 @@
 ---
 id: T1888
 title: Image tests: a crash of our programs leaves its stack
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T08:56Z
-blocked: On main; the joint run kept the memory of the crash that the test makes. Left: the length of a run without a crash, read from main's own run (52084267186).
+updated: 2026-12-27T10:59Z
 parent: T1887
 ---
 
@@ -22,7 +21,7 @@ Only the test machines change. What an app of a person's leaves behind when it c
 
 - [x] A program of ours that is made to crash in the desktop's test (G7) leaves its stack in the report, or its dump as a file beside it, with the build id of each module of ours
 - [x] It is written where the unstripped modules of an image are, found by build id
-- [ ] A run without a crash is no slower
+- [x] A run without a crash is no slower
 
 ## Log
 
@@ -50,3 +49,12 @@ Only the test machines change. What an app of a person's leaves behind when it c
 - 2026-12-27T08:56Z checked: A program of ours that is made to crash in the desktop's test (G7) leaves its stack in the report, or its dump as a file beside it, with the build id of each module of ours
 - 2026-12-27T08:56Z checked: It is written where the unstripped modules of an image are, found by build id
 - 2026-12-27T08:56Z blocked: On main; the joint run kept the memory of the crash that the test makes. Left: the length of a run without a crash, read from main's own run (52084267186).
+- 2026-12-27T10:59Z The length of a run without a crash, in the graphics group, the same eight tests each time: 493 s on main with the change (52084267186), 480 and 483 s before (52030909826, 52018387428). The sealing step, which the change does not touch, went from 112 to 123 s between the same runs, so 10 s is what the runners vary by.
+  - The play group, where the test makes its crash, took 1061 s as a job, against 1031 and 1116.
+- 2026-12-27T10:59Z checked: A run without a crash is no slower
+- 2026-12-27T10:59Z unblocked
+- 2026-12-27T10:59Z done
+
+## Result
+
+On main since the tenth landing. A crash of one of our programs in the desktop's tests leaves its stack in the report, or its memory as a file beside it, with the build id of each module; a run without a crash takes no measurable time more.
