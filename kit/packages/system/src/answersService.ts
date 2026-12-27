@@ -73,8 +73,10 @@ export interface Answers {
    *  Settings and the desktop alone: it names every app with an answer. */
   readonly list: OwnSource<AnswersList>;
   /** Reads `list` again: at a press of "Try Again", and when the app's window becomes active. Never
-   *  on a timer. It ends once `list` shows the new reading, or after two seconds. */
-  readonly refresh: () => Promise<void>;
+   *  on a timer. `isCurrent`: `list` shows a reading that began after this call, which may be
+   *  `unknown` or `noService`. False: two seconds passed, or nothing watches `list`, and what it
+   *  shows may be from before. */
+  readonly refresh: () => Promise<{ readonly isCurrent: boolean }>;
 }
 
 const NAME = "com.rougeos.Answers";
@@ -102,7 +104,12 @@ export function answersAt(path: string, folder: string): Answers & { readonly se
   const reading: AnswersService["read"] = async (app, options) => asRead(await callService(read, { app }, options));
   return {
     list: answersListOf(`${folder}/${process.getuid!()}.json`, () => reading(), following),
-    refresh: () => reread(following),
+    refresh: async () => {
+      const asked = [...following];
+      const isRead = await reread(asked);
+      // A watch that ended meanwhile was not read for: it only stopped waiting.
+      return { isCurrent: isRead && asked.length > 0 && asked.every((one) => following.has(one)) };
+    },
     service: {
       read: reading,
       // The other origins, `first` and `alone`, are the desktop's own questions.

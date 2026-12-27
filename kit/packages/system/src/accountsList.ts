@@ -140,7 +140,9 @@ export function listAt(file: string): ListAt {
         };
       },
     },
-    reread: () => reread(following),
+    reread: async () => {
+      await reread(following);
+    },
   };
 }
 

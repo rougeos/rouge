@@ -182,13 +182,15 @@ export function followStateFile<T>(
  *  hang on one. */
 const REREAD_MS = 2000;
 
-/** Resolves once each of `followed` has told a reading that began after this call, or after two
- *  seconds: what is read later is told all the same. At once where nothing follows the file. */
-export async function reread(followed: Iterable<FollowedState>): Promise<void> {
+/** Resolves once each of `followed` has told a reading that began after this call (`true`), or after
+ *  two seconds (`false`): what is read later is told all the same. At once where nothing follows the
+ *  file. */
+export async function reread(followed: Iterable<FollowedState>): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([
-    Promise.all([...followed].map((one) => one.refresh())),
-    new Promise((resolve) => { timer = setTimeout(resolve, REREAD_MS); }),
+  const isRead = await Promise.race([
+    Promise.all([...followed].map((one) => one.refresh())).then(() => true),
+    new Promise<boolean>((resolve) => { timer = setTimeout(resolve, REREAD_MS, false); }),
   ]);
   clearTimeout(timer);
+  return isRead;
 }

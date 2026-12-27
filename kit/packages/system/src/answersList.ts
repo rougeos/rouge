@@ -6,7 +6,8 @@
 // One `Read` at a time; what comes meanwhile is one more after it. So a later answer is never older,
 // and the numbers are never compared for order: after a restore the service's revision is lower, and
 // that is what is held. An answer whose number the file has passed while it was on its way is not
-// told: the next one is.
+// told: the next one is. The third such in a row is told all the same, so that a service that changes
+// at every reading cannot keep the list still.
 //
 // A `Read` that fails leaves the value `unknown`, never the answers from before. It is not tried
 // again by itself: the file's next word, or `refresh`, ends it.
@@ -22,6 +23,9 @@ export interface AnswersList {
   /** One number for the person, which `answersService.save` takes. */
   readonly revision: number;
 }
+
+/** How many passed answers in a row are kept back. */
+const MAX_PASSED = 2;
 
 /** The file holds one number. */
 const MAX_FILE = 100;
@@ -61,14 +65,17 @@ export function answersListOf(file: string, read: () => Promise<AnswersRead>, fo
         if (isReading || isOver) return;
         isReading = true;
         let isPassed = false;
+        let passed = 0;
         do {
           hasNews = false;
           const asked = waiting;
           waiting = [];
+          // It never rejects: `callService` ends every call with a result (serviceCall.ts).
           const answer = await read();
           if (isOver) return;
           // Passed while it was on its way: it is not told, and whoever waits, waits for the next.
-          isPassed = answer.kind === "read" && hasNews && said !== "none" && said !== answer.revision;
+          isPassed = answer.kind === "read" && hasNews && said !== "none" && said !== answer.revision && passed < MAX_PASSED;
+          passed = isPassed ? passed + 1 : 0;
           if (isPassed) {
             waiting.push(...asked);
             continue;

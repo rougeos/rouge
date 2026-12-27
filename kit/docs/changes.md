@@ -33,7 +33,7 @@ Each entry says what changed, and one of:
   (T1744; [README](../packages/system/README.md#calling-a-service-of-the-systems)). Read it with
   `useSystemValue`; it is read again after another window's or the desktop's change, and after your
   `answersService.save`. In Settings, use it in place of your own `read`, call `answers.refresh()` on
-  "Try Again" and when the window becomes active, and never on a timer. `unknown` is not a no.
+  "Try Again" and when the window becomes active, and never on a timer; it answers `{ isCurrent }`. `unknown` is not a no.
 - **New: an app can refuse a database that a newer version made, and leave it as it was** (T2102).
   `LiveDb.open(path, { newestVersion: 7 })` answers the `LiveDb`, or `{ reason: "newer", found, newest }`;
   `openState` takes the same option. Without it, nothing changes

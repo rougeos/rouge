@@ -161,6 +161,70 @@ test("an answer that the file has passed is not told, whatever number the file s
   assert.deepEqual([told, current(list).value.revision], [[41], 41]);
 });
 
+test("with a service that changes at every reading, the third answer is told all the same", async (t) => {
+  const { told, state, word, settled } = await watched(t);
+  await settled();
+  let n = 0;
+  state.end = (call) => {
+    const nth = ++n;
+    word(50 + nth);
+    setTimeout(() => call.answer({ apps: [], revision: 100 + nth }), QUIET_MS);
+  };
+  word(50);
+  await until(() => told.length === 2, "an answer");
+  state.end = undefined;
+  assert.equal(told[1], 103);
+});
+
+test("`refresh` does not end with an answer that was passed on its way", async (t) => {
+  const { fake, list, reads, state, word, settled } = await watched(t);
+  await settled();
+  const gates = [];
+  state.end = (call) => {
+    const revision = 41 + gates.length + 1;
+    gates.push(() => call.answer({ apps: [], revision }));
+  };
+  let isOver = false;
+  let answered;
+  const refreshed = fake.answers.refresh().then((answer) => {
+    isOver = true;
+    answered = answer;
+  });
+  await until(() => gates.length === 1, "a reading");
+  word(43);
+  await pause(QUIET_MS);
+  gates[0]();
+  await until(() => reads() === 3, "the next reading");
+  await pause(100);
+  assert.equal(isOver, false);
+  state.end = undefined;
+  gates[1]();
+  assert.deepEqual(await refreshed.then(() => answered), { isCurrent: true });
+  assert.equal(current(list).value.revision, 43);
+});
+
+test("`refresh` says whether the list shows a reading that began after it", async (t) => {
+  const { fake, list, state, stop, settled } = await watched(t);
+  await settled();
+  state.end = (call) => call.fail("Failed");
+  assert.deepEqual(await fake.answers.refresh(), { isCurrent: true }, "a reading that failed is one");
+  assert.equal(current(list).kind, "unknown");
+  state.end = () => {};
+  assert.deepEqual(await fake.answers.refresh(), { isCurrent: false }, "no answer within two seconds");
+  stop();
+  assert.deepEqual(await fake.answers.refresh(), { isCurrent: false }, "nothing watches");
+});
+
+test("a watch that ends while `refresh` waits was not read for", async (t) => {
+  const { fake, reads, state, stop, settled } = await watched(t);
+  await settled();
+  state.end = () => {};
+  const refreshed = fake.answers.refresh();
+  await until(() => reads() === 2, "a reading");
+  stop();
+  assert.deepEqual(await refreshed, { isCurrent: false });
+});
+
 test("a revision lower than the one held is held: a restore", async (t) => {
   const { told, state, word, settled } = await watched(t);
   await settled();
@@ -181,15 +245,18 @@ test("a save ends with the list already read again, also where nothing tells of 
   assert.equal(current(list).value.revision, 43);
 });
 
-test("where there is no folder: one reading, and `refresh` for the next", async (t) => {
+test("where there is no folder: a reading at the first watch, after a save and at a refresh", async (t) => {
   let here;
   const { fake, list, told, reads, settled } = await watched(t, {}, (fake) => (here = answersAt(fake.path, join(fake.folder, "not-there"))));
   await settled();
   fake.forget(MAPS);
   await pause(QUIET_MS);
-  assert.deepEqual([reads(), current(list).value.revision], [1, 41]);
+  assert.deepEqual([reads(), current(list).value.revision], [1, 41], "at the first watch, and not at another's change");
+  await here.service.save(MAPS, ON, { revision: 42 });
+  assert.deepEqual([reads(), current(list).value.revision], [2, 43], "after its own save");
   await here.refresh();
-  assert.deepEqual([reads(), current(list).value.revision], [2, 42]);
+  await pause(QUIET_MS);
+  assert.deepEqual([reads(), current(list).value.revision], [3, 43], "at a refresh, and no more");
 });
 
 test("a folder that comes later is watched", async (t) => {

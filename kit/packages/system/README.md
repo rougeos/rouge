@@ -712,15 +712,20 @@ const allow = (isOn: boolean) => {
 A save that is not `kept` may be `changed` (something else was, so the list shows it: let the person
 press again) or `notKnown` (it may have been kept). Neither is saved again by itself.
 
-- **`save` and `refresh` end once the list is read again, or after two seconds.** After those the value
-  may still be the one from before. A save with its revision is then refused as `changed` and keeps
-  nothing; hold the switch until `revision` is another one, if you would rather not send it.
-- **An answer that a newer change has passed on its way is not shown:** the next reading is.
+- **`save` and `refresh` end when `list` shows a reading that began after them, or after two seconds.**
+  Two seconds is a service that has not answered yet: the list may still show what was there before,
+  and the save's own answer does not say so. Keep the switch off until `list` changes or says
+  `unknown`. A save at the old `revision` is refused as `changed` and keeps nothing.
+- **An answer that a newer change has passed on its way is not shown:** the next reading is. The third
+  such in a row is shown all the same.
 - **A change made elsewhere** (another window, the desktop's question, an app removed) is read: the
   service writes a number for the person in `/run/rouge/answers`, and the list is read when it says
   another one. Nothing polls and nothing asks on a timer.
 - **`unknown` is never "refused".** A reading that fails leaves it, also the one for a service that
   has started again and does not answer. The file's next change ends it, or `answers.refresh()`.
+- **`refresh` answers `{ isCurrent }`.** True: `list` shows a reading that began after the call. That
+  reading may have failed, so look at what `list` says (`unknown`, `noService`). False: the two seconds
+  ran out, or nothing watches `list`.
 - **Call `answers.refresh()`** on a press of "Try Again" and when the app's window becomes active
   again, never on a timer.
 - **Where nothing tells of changes** (a system without that folder) the list is read at its first
