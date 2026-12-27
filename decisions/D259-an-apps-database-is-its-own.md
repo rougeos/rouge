@@ -39,7 +39,7 @@ Its reason did not hold. The computer returns to an earlier version by itself on
 
 ## What it costs, and what follows
 
-- **An older version can meet a newer database** when a person goes back by choice, or restores a backup. It then opens nothing and changes nothing, and says so, as [spec 10](../specs/10-reactive-data.md) asks.
+- **An older version can meet a newer database** when a person goes back by choice, when a newer copy of the app is removed again, or when a backup is restored. It then opens nothing and changes nothing, and says so, as [spec 10](../specs/10-reactive-data.md) asks.
 - **What one app needs from another needs an interface.** That is more work than reading a table.
 
 ## Open
