@@ -135,6 +135,16 @@ try:
     ok, last = value(NOTHING)
     report(ok, "nothing-under-way", last)
 
+    # Alone, so that no line of this person's says "others" for it: a line of this person's after it
+    # shows that the list was read while it stood.
+    command({"lines": [line("another account's", 21, user=uid + 1)]})
+    quiet = helper.rest(2.5)
+    command({"lines": [line("another account's", 21, user=uid + 1), line("Sending", 21)]})
+    ok, last = value({"apps": [app("org.example.Mail", "Sending")], "hasOthers": False})
+    report(quiet == [] and ok, "another-accounts-line-is-not-counted", (quiet, last))
+    command({"lines": []})
+    value(NOTHING)
+
     helper.say({"watch": []})
     time.sleep(0.3)
     fake.rest(0.2)
