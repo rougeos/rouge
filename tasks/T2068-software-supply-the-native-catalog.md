@@ -1,12 +1,11 @@
 ---
 id: T2068
 title: Software — Supply the native catalog reader to the signed app build
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T18:47Z
-blocked: The desktop's forty-second version on main (T2067 and the reader's source)
+updated: 2026-12-27T20:50Z
 parent: T1003
 ---
 
@@ -79,3 +78,8 @@ Please coordinate the offline input with Kit. Identify the smallest route to del
   - DL1: the installed TEST app got /app/lib/app/bin/catalog-reader from appHelper(), read the source catalogue (2 components, 2 records, the TEST app listed) and failed with status 1 on the cut one.
   - G21 passes with popup-exit at 2.
   - Updates, accounts, lint, both architectures and product tests were green in 52140289011 at 36e4bd93f; only test code changed since.
+- 2026-12-27T20:50Z done
+
+## Result
+
+On main. An app of ours can carry a small program of its own, named in its package; the catalogue reader starts from the installed sandbox on both processor types.

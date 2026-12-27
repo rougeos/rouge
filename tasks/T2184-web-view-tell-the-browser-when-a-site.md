@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T20:06Z
+updated: 2026-12-27T20:08Z
 parent: T503
 ---
 
@@ -21,3 +21,11 @@ The T2054 draft already gives questions numbers and associates them with a page.
 
 - [ ] Specify what Cosmos can observe on withdrawal, a new document at the same address, a stopped navigation and closure. Explain how to distinguish an identical replacement and handle a late or repeated press.
 - [ ] Tell Apps what the proposed interface provides for a hidden page, including which request is shown if more than one is pending. Separate the proposal from what is running today.
+
+## Log
+
+- 2026-12-27T20:08Z Two profiles in the T2058 sample at c96a871e2. In Personal select the pinned Last light. Studio already has Last light selected, linked to its Photos Favorite. Both are tab 2 with the same title and address.
+  - 1. Personal asks to use the camera. Start a swipe to Studio, then reverse it. Personal stays selected. The gesture answers nothing.
+  - 2. Complete the swipe. Studio can ask the same question. A Personal press still in flight must never count for Studio. The top layout reaches the same case through the profile menu.
+  - 3. While Personal is hidden, withdraw its request and immediately ask again. On returning, only the new question is current. A late press on the old one should report that it did not count.
+  - 4. Repeat with a reload at the same address and with a pending link stopped before commit. A new document ends the old question. If the original document is still there, consult its current state. Closing the tab and opening the Favorite anew must leave the old press retired.

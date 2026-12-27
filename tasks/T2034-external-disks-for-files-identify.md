@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-27T19:45Z
+updated: 2026-12-27T20:23Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2031
@@ -197,3 +197,18 @@ Lean: 1
   - Not run on the branch: x86_64, in both. For `desktop`, main runs it after the landing.
 - 2026-12-27T19:45Z The desktop's half is on main: when a disk is being ejected, the files that apps were given from it are let go of, with no right added or taken away. Its own runs of the desktop's and the framework's checks were green.
   - The next desktop version the image takes has it, and the disks' service goes on top of that.
+- 2026-12-27T19:55Z Run 52158594625 (2836492bf, G29 only) is red in one row of 163, and the fault is the test's own.
+  - The case "the word of a sleep" watched a time that systemd forgets once the unit has ended, so it saw no sleep.
+  - What the service does was as wanted: with that word, an error added with nothing written ends `done`; without it, the same error ends `failed`. The sleep waits only while a volume is open for writing.
+  - Repaired in 7ae19d558: the stand-in for the sleep leaves the mark itself, and says whether anything still had it wait. Run 52162867652.
+  - The branch is ready for the joint one, at 6e327373a.
+  - The trial commit has left the 12 elements, and the three old portal commits are reverted: main has them as 9c7014e08.
+  - G29 stands at another line in the list of tests, where it does not meet the fourteenth's G30.
+  - It merges without a conflict with `base/joint-14` and with main.
+- 2026-12-27T19:55Z A correction to the entry before: G29 compares 159 rows, not 163. One of them was red.
+- 2026-12-27T20:23Z Run 52162867652 (7ae19d558, G29 only) is green: every answer as wanted, 159 rows.
+  - The announced sleep began after 0.3 s, and the service had let go of it by then.
+  - An error added after that word, with nothing written, ends `done`; the same error without a sleep ends `failed`.
+  - The service is ready for the two outside readers, and the coordinator has the list of known gaps. Its sources, rights files and doc are the same at the branch's head, 6e327373a.
+  - Still to come: the run on the real pin, with the fifteenth joint branch.
+- 2026-12-27T20:23Z G29 is green on an image, all 159 rows, the announced sleep among them. Both outside readings of the service have begun.

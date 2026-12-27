@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T19:03Z
+updated: 2026-12-27T20:22Z
 ---
 
 ## Goal
@@ -26,3 +26,4 @@ It costs a second look at every landing. And if the system's word of a change ca
 
 - 2026-12-27T19:03Z Four more tests that wait for a file's change failed once on the Mac under load and pass alone: accountsList (a file that goes; the folder that comes again), network (no file; the new folder), folderCache (a mutation during a shared read).
   - On the Mac the system's file-events service is behind; on Linux the hosted runs are green. Judged there.
+- 2026-12-27T20:22Z One more: first-rows.off counts how many frames the app draws, and a slow machine drew two, as many as are always asked about (red once, in the base's run 52162628015; four in seven earlier ones). Repair on kit/check-first-rows: six frames of its own before the count. Its trial has a slow start put in, with the old count and the new.

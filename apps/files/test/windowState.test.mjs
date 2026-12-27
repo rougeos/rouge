@@ -28,6 +28,7 @@ await build({
       export { LiveDb } from "@rouge-kit/live-query";
       export { FilesWindows, visibleSelection } from "./src/windowState.ts";
       export { openFilesDb } from "./src/openFilesDb.ts";
+      export { NewerFilesDatabase } from "./src/writeFilesDb.ts";
       export { FolderCacheContext, useFolder } from "./src/useFolder.ts";
       export { FilesWindowContext, useWindowState } from "./src/useWindowState.ts";
     `,
@@ -42,7 +43,7 @@ await build({
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
 });
 const liveUrl = pathToFileURL(bundle).href;
-const { LiveDb, FilesWindows, visibleSelection, openFilesDb, FilesWindowContext, useWindowState, FolderCacheContext, useFolder } = await import(liveUrl);
+const { LiveDb, FilesWindows, visibleSelection, openFilesDb, NewerFilesDatabase, FilesWindowContext, useWindowState, FolderCacheContext, useFolder } = await import(liveUrl);
 const left = { path: "work", selected: [".draft", "gone"], direction: "descending" };
 const right = { path: "work", selected: ["second"], direction: "ascending" };
 
@@ -491,8 +492,58 @@ test("saved names keep exact text and byte keys and reject an unpaired surrogate
   }
 });
 
+const newer = error => error instanceof NewerFilesDatabase && error.found === 8;
+
+for (const mode of ["DELETE", "WAL"]) {
+  test("Files refuses a newer database before changing its journal in " + mode, async t => {
+    if (mode === "WAL") {
+      try {
+        process.env.KIT_ADDON ??= addonPath();
+      } catch (error) {
+        if (process.env.CI) throw error;
+        return t.skip("leaving the log intact needs the Kit native module");
+      }
+    }
+    const data = await provisionData(join(dir, "newer-" + mode));
+    const path = join(data, "windows.sqlite");
+    // Stop the WAL writer after commit, before SQLite checkpoints version 8 on close.
+    const child = spawnSync(process.execPath, ["--input-type=module"], {
+      input: `
+        import { openFilesDb, FilesWindows } from ${JSON.stringify(liveUrl)};
+        const db = await openFilesDb();
+        const windows = new FilesWindows(db);
+        db.raw.exec("PRAGMA journal_mode = ${mode}; PRAGMA wal_checkpoint(TRUNCATE)");
+        windows.create("Saved");
+        db.raw.exec("PRAGMA user_version = 8");
+        ${mode === "WAL" ? 'process.kill(process.pid, "SIGKILL")' : "db.raw.close()"};
+      `,
+      encoding: "utf8", timeout: 5000,
+    });
+    if (mode === "WAL") {
+      assert.equal(child.signal, "SIGKILL", child.stderr);
+      assert.equal((await readFile(path)).readUInt32BE(60), 7, "only the log knows version 8");
+      assert.ok((await stat(path + "-wal")).size > 0);
+    } else {
+      assert.equal(child.status, 0, child.stderr);
+      assert.equal((await readFile(path))[18], 1, "rollback journal format");
+    }
+    const snapshot = async () => Promise.all((await readdir(data)).sort().map(async name =>
+      [name, await readFile(join(data, name))]));
+    const before = await snapshot();
+    await assert.rejects(openFilesDb(), newer);
+    assert.deepEqual(await snapshot(), before);
+  });
+}
+
+test("Files keeps the SQLite error from a damaged database", async () => {
+  const data = await provisionData(join(dir, "damaged"));
+  await writeFile(join(data, "windows.sqlite"), Buffer.alloc(1536, 97));
+  await assert.rejects(openFilesDb(), { errcode: 26 });
+});
+
 test("an interrupted migration rolls back and a newer version is left intact", async t => {
-  const db = await LiveDb.open(join(dir, "versions.db"));
+  const data = await provisionData(join(dir, "versions"));
+  const db = await openFilesDb();
   t.after(() => db.raw.close());
   assert.throws(() => db.transaction(() => {
     new FilesWindows(db);
@@ -502,10 +553,15 @@ test("an interrupted migration rolls back and a newer version is left intact", a
   const windows = new FilesWindows(db);
   const key = windows.create();
   windows.save(key, left);
-  db.raw.exec("PRAGMA user_version = 8");
-  assert.throws(() => new FilesWindows(db), /Unsupported/);
+  const peer = await LiveDb.open(join(data, "windows.sqlite"));
+  t.after(() => peer.raw.close());
+  peer.raw.exec("PRAGMA user_version = -1");
+  assert.throws(() => new FilesWindows(db), error => error.constructor === Error);
+  peer.raw.exec("PRAGMA user_version = 8");
+  assert.throws(() => new FilesWindows(db), newer);
+  assert.throws(() => windows.save(key, right), newer);
   assert.equal(db.get("PRAGMA user_version").user_version, 8);
-  assert.equal(db.get("SELECT path FROM open_windows").path, left.path);
+  assert.deepEqual(windows.get(key), left);
 });
 
 test("a killed process recovers exactly its last committed window edit", async () => {
@@ -2039,15 +2095,15 @@ test("a legacy connection cannot carry proof through A to B to A or attach a lat
   pending.shift()(ids);
   await settled();
   assert.equal(proof(db, "a"), before);
-  assert.throws(() => view.update(left), /Unsupported/);
-  assert.throws(() => view.update({ direction: "ascending" }), /Unsupported/);
-  assert.throws(() => view.activate(), /Unsupported/);
-  assert.throws(() => view.view.set("columns"), /Unsupported/);
-  assert.throws(() => view.sidebar.resize(245), /Unsupported/);
-  assert.throws(() => view.sidebar.setCollapsed(true), /Unsupported/);
-  assert.throws(() => windows.resize("a", { width: 950, height: 600 }), /Unsupported/);
-  assert.throws(() => windows.create(), /Unsupported/);
-  assert.throws(() => windows.retire("a"), /Unsupported/);
+  assert.throws(() => view.update(left), newer);
+  assert.throws(() => view.update({ direction: "ascending" }), newer);
+  assert.throws(() => view.activate(), newer);
+  assert.throws(() => view.view.set("columns"), newer);
+  assert.throws(() => view.sidebar.resize(245), newer);
+  assert.throws(() => view.sidebar.setCollapsed(true), newer);
+  assert.throws(() => windows.resize("a", { width: 950, height: 600 }), newer);
+  assert.throws(() => windows.create(), newer);
+  assert.throws(() => windows.retire("a"), newer);
   assert.deepEqual(windows.get("a"), right);
   view.finish("ended");
 });

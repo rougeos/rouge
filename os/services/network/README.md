@@ -64,4 +64,4 @@ It stores nothing. The saved networks and their passwords are in NetworkManager'
 
 ## Tests
 
-`src/tests.rs` runs the calls against a list and a joining thread of its own, and holds every line of `examples.jsonl` to the code. `src/network/tests.rs` runs the joining thread against a NetworkManager of its own. On the TEST image: NW4 to NW10, NW13, NW14, NW16 and NW17 of `os/tests/integrity.py` (`os/tests/network-service-guest.py`), with virtual radios (`os/tests/network-radios.py`).
+`src/tests.rs` runs the calls against a list and a joining thread of its own, and holds every line of `examples.jsonl` to the code. `src/network/tests.rs` runs the joining thread against a NetworkManager of its own. On the TEST image: NW4 to NW10, NW13, NW14 and NW16 to NW18 of `os/tests/integrity.py` (`os/tests/network-service-guest.py`), with virtual radios (`os/tests/network-radios.py`).

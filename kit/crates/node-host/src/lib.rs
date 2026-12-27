@@ -56,10 +56,17 @@ fn backend() -> &'static impl Backend {
     &kit_backend_rune::BACKEND
 }
 
-/// JavaScript thread: whether the logo key is Command here (`kit_core::backend::is_command_logo`).
-/// The environment is read once, for the window and for the app's code.
+/// JavaScript thread: whether the logo key is Command here: on our desktop, unless the person chose
+/// Control (`commandkey` tells a change).
 #[napi]
 pub fn is_command_logo() -> bool {
+    is_our_desktop() && !kit_core::backend::is_control_chosen()
+}
+
+/// Whether this is a desktop that has a key for shortcuts of the person's choice
+/// (`kit_core::backend::is_command_logo`). The environment is read once, for the window and for the
+/// app's code.
+fn is_our_desktop() -> bool {
     static IS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *IS.get_or_init(|| kit_core::backend::is_command_logo(std::env::var("XDG_CURRENT_DESKTOP").ok().as_deref()))
 }
@@ -67,7 +74,7 @@ pub fn is_command_logo() -> bool {
 fn window(title: String, width: f64, height: f64, args: Vec<String>) -> WindowSpec {
     WindowSpec {
         title,
-        is_command_logo: is_command_logo(),
+        is_command_logo: is_our_desktop(),
         width: width as f32,
         height: height as f32,
         // The launcher sets it from the app's declaration (`kit.minSize`).
@@ -85,6 +92,13 @@ fn window(title: String, width: f64, height: f64, args: Vec<String>) -> WindowSp
         // Our checks' only (docs/environment.md); the launcher keeps it from the app's code.
         test_shows_before_content: std::env::var("KIT_TEST_SHOW_BEFORE_CONTENT").is_ok_and(|v| v == "1"),
     }
+}
+
+/// Main thread, first thing after the module is loaded: the Vulkan loader closes no driver from
+/// here on (kit_backend_rune::keep_graphics_drivers, T1887).
+#[napi]
+pub fn keep_graphics_drivers() {
+    kit_backend_rune::keep_graphics_drivers()
 }
 
 /// Main thread: open the window and run the drawing loop until it closes. Blocks.

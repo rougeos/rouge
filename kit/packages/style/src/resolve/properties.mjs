@@ -389,7 +389,11 @@ export const PROPS = {
   "object-fit": () => no("no image element yet"), "object-position": () => no("no image element yet"),
   fill: () => no("SVG fill"), stroke: () => no("SVG stroke"), "stroke-width": () => no("SVG stroke"),
   // Our own utilities (utilities.css): what Tailwind lacks.
-  "--ui-spring": (v) => { const [d, b] = splitSpace(v).map(parseFloat); return r({ motion: { d, b } }); },
+  "--ui-spring": (v) => {
+    const [d, b, purpose] = splitSpace(v);
+    const motion = { d: parseFloat(d), b: parseFloat(b) };
+    return r({ motion: purpose === "travel" ? { ...motion, travel: true } : motion });
+  },
   "--ui-enter": (v) => presence("enter", v),
   // A time of no less than nothing (enter-delay-40, enter-delay-[40ms]), in seconds.
   "--ui-enter-delay": (v) => {

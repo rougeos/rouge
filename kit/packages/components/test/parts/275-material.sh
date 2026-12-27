@@ -3,5 +3,5 @@
 # nothing asked elsewhere (T530); the frame's background painted by the compositor, with the
 # wallpaper's color, and by the app while it moves on a curve (T815). UNJUDGED without the
 # compositor's binary, FAIL on main.
-part material 2
+part material 8
 run() { timeout 300 python3 packages/components/test/material.py; }

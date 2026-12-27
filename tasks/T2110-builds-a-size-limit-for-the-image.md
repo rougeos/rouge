@@ -5,7 +5,7 @@ status: in-progress
 owner: t-ci-small
 area: os
 created: 2026-12-27
-updated: 2026-12-27T18:42Z
+updated: 2026-12-27T20:11Z
 blocked: Built and accepted; waits for the thirteenth joint branch (run 52138384319) to land.
 parent: T2098
 ---
@@ -44,3 +44,6 @@ Three small cuts of the weekly review (T2098).
 - 2026-12-27T17:12Z Sealing's limit on a build runner: the disk, about 220 MB/s written with up to 90 % iowait when two or three images are sealed at once, while memory had 8.9 GB free. Next: after joint-13 is on main, one commit on base/ci-small-2
 - 2026-12-27T17:52Z blocked: Built and accepted; waits for the thirteenth joint branch (run 52138384319) to land.
 - 2026-12-27T18:42Z base/ci-small-2 pushed (9077d5955): one commit on main plus base/module-ancestor, 36 checks in check-sources (compared by program). Run 52154152190 with [image] [lint] [aarch64] to show the limits on the grown images
+- 2026-12-27T19:48Z The new size check stopped its first image: /usr of the arm64 image is 73 MB over its limit.
+  - It is meant to be so: the fonts for the first release's languages came with the thirteenth, 206 MB unpacked, and the limits were written from the image before it. They are written anew from an image with the fonts.
+- 2026-12-27T20:11Z Run 52154152190: both lint jobs red on size, from noto-fonts 112.5 MB and noto-cjk 93.1 MB (D262). Limits written anew from that run; the growth list now names main's run; base/joint-14 merged in (no new check steps). Pushed for a second reading with [lint] [aarch64]

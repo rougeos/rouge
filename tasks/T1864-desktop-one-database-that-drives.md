@@ -5,7 +5,7 @@ status: in-progress
 owner: t1864-desktop-database
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T19:03Z
+updated: 2026-12-27T20:22Z
 ---
 
 ## Goal
@@ -57,3 +57,7 @@ Today only the notifications and Do Not Disturb are in SQLite. The rest is read 
 - 2026-12-27T18:47Z started
 - 2026-12-27T18:49Z Draft of the page (kit/docs/proposals/desktop-database.md, on kit/t1864-desktop-database) and a plan sent to kit-coordinator; waiting for the answer before code.
 - 2026-12-27T19:03Z Step 1 written and committed on kit/t1864-desktop-database: @rouge-kit/shell-db, notices and Do Not Disturb on it, unit checks 22 pass and 1 skipped (needs the native module); eight faults put back and each seen red. Next: hosted checks on both processor types.
+- 2026-12-27T20:16Z Step 1 with the coordinator's points is on kit/t1864-desktop-database at 2f0465857.
+  - arm64 gh-52158941619 and x86_64 gh-52158950366 (at e0483bbd4) pass: typecheck, shell-db 26/26, shell-notices 44/44, menu bar, Control Center, notices and desktop program parts.
+  - Faults seen caught: gh-52164227326 (two processes) and gh-52164854256 (nothing written: 16 failures); eight more locally.
+- 2026-12-27T20:22Z Step 1 is on main with 263f8fea7 as e0483bbd4 had it: one database in memory that the desktop draws from, with the notices and Do Not Disturb as its first tables. What was refined since (2f0465857) comes with the forty-fifth. Step 2's plan is accepted: the sound output's volume as the first live value, measured against main before anything else moves.

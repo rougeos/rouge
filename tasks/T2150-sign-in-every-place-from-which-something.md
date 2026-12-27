@@ -5,7 +5,7 @@ status: in-progress
 owner: os-start-places
 area: os
 created: 2026-12-27
-updated: 2026-12-27T18:17Z
+updated: 2026-12-27T20:50Z
 blocked: T2157, after which spec 32 names the places as they then are
 parent: T114
 ---
@@ -34,3 +34,4 @@ This piece only finds out and writes down. The list itself, its question to the 
 - 2026-12-27T18:02Z Run 52146608044 green: G33 passes on x86_64 in 28 s. base/start-places at f3cf06831, not merged. The test reads the unit folders and generators and plants nothing; the planted units were my VM trial. Table and proposed spec text in the untracked build/t2150/page.md; waiting on the coordinator
 - 2026-12-27T18:17Z Read and accepted. The test G33 is in the fourteenth joint branch. What a sign-in reads that nobody needs is taken away in T2157; spec 32 section 3.2 gets its text when that is done.
 - 2026-12-27T18:17Z blocked: T2157, after which spec 32 names the places as they then are
+- 2026-12-27T20:50Z On main with the fourteenth joint branch: the list is held on every image (G33). The spec's text comes with the next one (T2157).

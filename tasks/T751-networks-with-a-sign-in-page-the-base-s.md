@@ -5,7 +5,7 @@ status: in-progress
 owner: t-network-service
 area: os
 created: 2026-12-23
-updated: 2026-12-27T19:44Z
+updated: 2026-12-27T20:50Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -75,3 +75,12 @@ Lean: 1
 - 2026-12-27T19:44Z Review points repaired: the check hands on no page address any more, only sign_in or unknown.
   - What was found goes for good as soon as the computer is on anything else (cable in and out again, a sleep, a wake).
   - 60 + 5 unit tests pass; the first image run is in its tests, the next push waits for it.
+- 2026-12-27T20:07Z First image run: the sign-in screen, the setup and another service are refused, and nobody asks by itself (10 checks); a hotel's network is noticed, once per question (9 checks).
+  - A sleep takes the answer away while NetworkManager stands still: seen. Then the test took its stand-in for the sleep away too early and the machine really slept: a fault of the test, repaired.
+  - NetworkManager 1.58.1 does not ask for a network's own announcement (option 114) and hands none on, so it is not used.
+  - Second run is on its way, with the review points in it.
+- 2026-12-27T20:08Z The version after the review is read and accepted by the coordinator. Left: this image run, one run with the check taken out, the fourteenth, a full run.
+- 2026-12-27T20:09Z The version after the review is read and accepted: the service that asks looks at one line of the reply and says one of two words; the page's address is not kept at all. Its image tests are running.
+- 2026-12-27T20:50Z Second image run: NW19 to NW22 pass (44 checks), the sleep and the wake among them; in NW23 one of 19 checks is red.
+  - That one is G22's comparison: a service in the computer's own network keeps /sys writable although its unit asks for the lock. One line in the unit closes it, as in rouge-apps; seen before and after on the build machine.
+  - Next is the run with the check taken out, which has to be red.

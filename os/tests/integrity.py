@@ -1722,6 +1722,30 @@ def t_network_quiet():
                    "all a network is joined, and the reply and the file say that it is not saved", checks, said, "room")
 
 
+def t_network_setup():
+    """NW18: the setup of a new computer saves a network, which is there from
+    the next start on (T898)."""
+    qsock = os.path.join(tempfile.mkdtemp(prefix="nw18-"), "qmp.sock")
+    screen = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-qmp", f"unix:{qsock},server=on,wait=off"]
+    t0 = time.time()
+    with vm(overlay("NW18"), "NW18", extra_args=screen + smbios_cred("rouge.test.greeter", "1")) as v:
+        v.login(300)
+        checks, first = network_parts(v, "setup")
+        mark = v.mark()
+        v.send("\nsystemctl reboot\n")
+        second = f"no login after the restart\n{tail(v)}"
+        if relogin(v, mark):
+            more, second = network_parts(v, "after-setup")
+            checks.update(more)
+            v.poweroff()
+    network_record("NW18", "The setup of a new computer saves a network, and the computer joins it from its next start on",
+                   "On a computer with no account, a program of the setup's user in the setup's own session at the screen lists the networks near by, "
+                   "joins one with a password, and it is kept. Every call is refused, and changes nothing, from the setup's user without that session, "
+                   "and from the sign-in screen's user, also in its own session. After the first account, made as the setup makes it, and a restart, the network "
+                   "is there and joined before anybody signs in; the account's person sees it as saved. Neither the setup nor the person can read its password",
+                   checks, f"NW18 took {time.time() - t0:.0f} s\n{first}\n[after the restart]\n{second}", "setup", "after-setup")
+
+
 def t_tpm_tries():
     """TT1: losing power adds nothing to the TPM's count of failed tries, which
     closes the chip to anything with a PIN when it is too high (task T1548)."""
@@ -2932,6 +2956,87 @@ def t_setup():
     record("G26", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
 
 
+def t_first_account():
+    """G30 (task T1817): the setup's own operation against the real account
+    service. As G26, with the program and root's side of
+    kit/packages/system/trial in the stand-in's place, and a drop-in changes
+    the program that the setup's unit starts, and nothing else. The files come
+    on @machine, which the image keeps for root alone (rouge-machine-area): at
+    each start, before the setup, they are copied to where its user can read
+    them."""
+    title = "The setup's own operation makes the first account, over a power cut and the service's end (TEST image)"
+    crit = ("A new computer starts into the setup by itself, and the operation gets to the recovery key. After the program's "
+            "death and after a power cut at the key, the first page says that the key shown before opens nothing, and a new "
+            "one comes. Once confirmed the person is signed in, and the key that was shown opens the folder later, one with a "
+            "letter changed does not. The service killed during confirm, before and after the account's record is written, "
+            "and during the sign-in, leaves no picture that stays: a new key, or the sign-in screen with the account there, "
+            "before which the setup says nothing but that it is over. Neither the password nor a key is in the journal, the "
+            "setup's folders or a dump")
+    repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    kit = os.path.join(repo, "kit/packages/system")
+    unit = "rouge-setup-first.service"
+    folder = "first-account-trial"
+    at = f"/run/{folder}-program"
+    with open(os.path.join(repo, "os/services/setup/units", unit)) as f:
+        start = re.search(r"^ExecStart=.*$", f.read(), re.M).group()
+    real = "--shell /usr/libexec/rouge-setup/program"
+    if real not in start:
+        raise RuntimeError(f"{unit} starts another program: {start}")
+    start = start.replace(real, f'--shell "/usr/bin/node {at}/trial/program.mjs"')
+    qsock = os.path.join(tempfile.mkdtemp(prefix="g30-"), "qmp.sock")
+    args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-qmp", f"unix:{qsock},server=on,wait=off"]
+    args += smbios_cred("rouge.test.greeter", "1")
+    args += smbios_cred(f"systemd.unit-dropin.{unit}~90-g30", f"[Service]\nExecStart=\n{start}\n")
+    args += smbios_cred("tmpfiles.extra", f"C {at} - - - - /var/lib/rouge/machine/{folder}\n")
+    ev, checks = [], {}
+    t0 = time.time()
+
+    def machine(name):
+        d = overlay(name)
+        with os_root(d) as (top, _, _):
+            for path in ("package.json", "trial/program.mjs", "trial/guest.py", "src/firstAccountOperation.ts"):
+                to = os.path.join(top, "@machine", folder, path)
+                os.makedirs(os.path.dirname(to), exist_ok=True)
+                shutil.copyfile(os.path.join(kit, path), to)
+            sh("chmod", "-R", "u=rwX,go=rX", os.path.join(top, "@machine", folder))
+        return vm(d, name, extra_args=args)
+
+    def part(v, name):
+        t = time.time()
+        _, out = v.run(f"python3 -I {at}/trial/guest.py {name}", timeout=900)
+        got = re.findall(r"^check (.+?): (True|False) ?(.*)$", out.replace("\r", ""), re.M)
+        for n, ok, _ in got:
+            checks[f"{name}: {n}"] = ok == "True"
+        checks[f"{name}: it ran to its end"] = f"trial {name}: " in out
+        ev.append(f"--- {name}, {time.time() - t:.0f} s\n{out[-16000:]}")
+
+    v = machine("G30")
+    try:
+        v.start()
+        v.login(300)
+        part(v, "at-key")
+        v.power_cut()
+        mark = v.mark()
+        v.start()
+        if not relogin(v, mark):
+            raise RuntimeError("no login after the power cut")
+        part(v, "signed-in")
+        v.poweroff()
+        for name in ("confirm-ended", "signin-ended"):
+            v = machine(f"G30-{name}")
+            v.start()
+            v.login(300)
+            part(v, name)
+            v.poweroff()
+    except (vmtest.Timeout, RuntimeError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["ran to its end"] = False
+    finally:
+        v.stop()
+    ev.insert(0, f"--- G30 took {time.time() - t0:.0f} s")
+    record("G30", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
+
+
 def t_graphics():
     """G1 and G2 (task T069): graphics in the TEST image, in a VM with no
     graphics card (a virtio display, software rendering). G1: Smithay's
@@ -3540,10 +3645,12 @@ def t_idle_sleep():
 def t_own_language():
     """G25 (task T1776): a person's own language and keyboard reach their
     session, in own-language-guest.py."""
-    visits = [f"{who}_{what}" for who in ("noa_image", "mia_image", "mia_computer", "noa_computer")
+    visits = [f"{who}_{what}" for who in ("noa_image", "mia_image", "mia_computer", "noa_computer", "mia_back")
               for what in ("signed_in", "manager", "program", "compositor", "login", "sshd", "every_process", "layout",
                            "system_same", "signed_out")]
-    checks = ["first_account", "second_account", "one_file", "file_modes", "screen_image", *visits, "computer_chosen",
+    visits += [f"mia_more_{what}" for what in ("signed_in", "manager", "program", "compositor", "login", "sshd", "bus",
+                                               "every_process", "layout", "system_same", "changes", "signed_out")]
+    checks = ["first_account", "second_account", "one_file", "file_modes", "screen_image", *visits, "mia_computer_changes", "computer_chosen",
               "screen_anew", "screen_computer", "screen_after_mia", "file_after_visits", "service_anew",
               "file_after_service", "file_wiped", "finished"]
     crit = ("The first account, made as the setup screen makes it, has Swiss French of its own, words and keys, the second has "
@@ -3554,7 +3661,11 @@ def t_own_language():
             "sign-in through login's and sshd's PAM stacks, and in no process another; LANGUAGE and LC_ are nowhere, and the "
             "system's own LANG stays the image's. The keymap that the desktop gives a program has the Swiss French layout "
             "both times, and for the other the American and then the German one. The sign-in screen has the image's language, then the "
-            "computer's once it is started again, also after the person with her own. The file is the same one after the "
+            "computer's once it is started again, also after the person with her own. In her last session the person with her own took "
+            "four more languages and other formats (T172): from her next sign-in LANGUAGE goes up to her first English one, PANGO_LANGUAGE has "
+            "them all but the one that the image lacks (the desktop's own pieces, which do not use it, go without), and eight LC_ have the "
+            "formats, in each of those places and in a program "
+            "that the session's bus starts. There she gives them back, and after the next sign-in none of it is left. The file is the same one after the "
             "sign-outs and after the service's stop and start, and is gone once the account is wiped")
     here = os.path.dirname(os.path.abspath(__file__))
     got, ev = {}, []
@@ -3765,6 +3876,20 @@ def game_mode_step(v, step, user, checks, ev):
         ev.append(f"--- {step}: no result from the guest:\n{o[-3000:]}")
 
 
+def g32_portal_connections(v, user, checks, ev):
+    """G32: os/tests/portal-connection-guest.py, in G3's machine after G24."""
+    t0 = time.time()
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "portal-connection-guest.py"),
+              "/run/g3/portal-connection-guest.py")
+    _, o = v.run(f"python3 -I /run/g3/portal-connection-guest.py {user} 2>&1 | tail -1", timeout=200)
+    try:
+        r = json.loads(o.strip().splitlines()[-1])
+        checks.update({str(k): x is True for k, x in r["checks"].items()})
+        ev.append(f"in {round(time.time() - t0, 1)} s\n" + json.dumps(r["seen"])[:6000])
+    except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+        ev.append(f"no result from the guest:\n{o[-3000:]}")
+
+
 def t_session():
     """G3 and G4 (task T208; spec 34): a signed-in user's graphical session in
     the TEST image, in a VM with a virtio display (software rendering). A
@@ -3874,6 +3999,15 @@ except (ValueError, KeyError, TypeError):
     d = overlay("G3")
     v = vm(d, "G3", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
                                 "-qmp", f"unix:{qsock},server=on,wait=off"])
+    title32 = "What the portal's front end set for a connection that it made for an app stands"
+    crit32 = ("os/tests/portal-connection-guest.py, as root beside the person's sound servers (task T2057). WirePlumber runs "
+              "with the rule of os/files/sound/50-rouge-portal.conf, whose two files are root's. Two connections with the front "
+              "end's words and rights, one for a picture and one for the cameras, stood in for, as the image's front end offers "
+              "neither yet: the first knows of the made-up source that it was given and of what it needs to read it, the second "
+              "of no source. Both lists are the same with a second source, and after the session manager was started again. The "
+              "person's yes to the cameras for this app gives the camera to the second connection and nothing to the first; "
+              "their no takes it back. Then the sound servers run as the image has them")
+    ev32, checks32 = [], {}
     title24 = "An app gets from the sound server what it needs to play and to record"
     crit24 = ("From inside a Flatpak app with the sound permission alone (com.rougeos.test.Sound): the server answers; "
               "a silent stream plays; a recording from a null source that the test makes gets its bytes; there is no "
@@ -4182,6 +4316,8 @@ except (ValueError, KeyError, TypeError):
         checks24["a program outside the app is refused one too"] = (
             "load=1" in o and "denied" in o.lower() and "g24-host" not in o and "g24-asked" not in o)
         ev24.append(f"--- outside the app\n{o}")
+        # G32, beside the same sound servers.
+        g32_portal_connections(v, user, checks32, ev32)
         # READY=1 is sent once the shell's pieces that show something are in
         # (T1505); at the bound of 2 s it is a fault.
         _, ready = v.run(f"{comp_log(uid)} --no-pager -o cat | grep -a 'session: READY=1' | cut -c1-300 | head -5",
@@ -4678,6 +4814,8 @@ except (ValueError, KeyError, TypeError):
     record("G3", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
     ok5 = verdict(rchecks, lost and len(rchecks) < 13) if lost else all(rchecks.values()) and len(rchecks) == 13
     record("G5", title5, crit5, ok5, f"checks: {rchecks}\n" + "\n".join(ev5))
+    ok32 = verdict(checks32, lost and len(checks32) < 9) if lost else all(checks32.values()) and len(checks32) == 9
+    record("G32", title32, crit32, ok32, f"checks: {checks32}\n" + "\n".join(ev32))
     ok24 = verdict(checks24, lost and len(checks24) < 10) if lost else all(checks24.values()) and len(checks24) == 10
     record("G24", title24, crit24, ok24, f"checks: {checks24}\n" + "\n".join(ev24))
     ok31 = verdict(checks31, lost and len(checks31) < 13) if lost else all(checks31.values()) and len(checks31) == 13
@@ -5951,6 +6089,11 @@ def t_play():
               "A decoder that answers a size that was not asked for, a wrong count of pages, a page missing that is there, or a word that is not a decoder's gives failed. "
               "With --in-flatpak, in a sandbox like Flatpak's, a JPEG, a PNG and an SVG give a picture; in the same with Landlock's first call refused, and outside of "
               "any, cannotConfine and no pixels. "
+              "A PDF's decoder finds an ordinary file as /document, which it cannot write to, and nothing of its own name or folder; a sealed memory file, "
+              "a file with no name left and one that cannot be mounted come as a stream; a file changed for another at its path after the caller opened it is "
+              "not read. --sizes gives the size of each page as it is seen, the first 10,000 of 12,000, in page order, and its errors, outOfTime and no list when stopped by --max-seconds; a decoder of sizes that lies is not believed. "
+              "A page of a PDF of 500 MB takes at most 0.35 s and 64 MiB more than one of 10 MB; a reading of it canceled leaves no process; a file cut to 1,000 "
+              "bytes while it is read ends in a picture or damaged or failed. "
               "In a unit of the user's manager the helper gives a picture; in one with RestrictNamespaces=yes it gives cannotConfine and no pixels "
               "for a JPEG, a PNG and a PDF. Ends: a decoder that never ends is stopped by --max-seconds 1 (outOfTime, in under 3 s), and within 1 s of that, "
               "of its reader closing the output while it decodes or after ten bytes of a 16 MB answer, and of its caller being killed (each with a pipe and with a "
@@ -6458,7 +6601,7 @@ def t_play():
 
         # G11: the picture helper, in this user's session.
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "picture-guest.py"), "/run/g7/picture-guest.py")
-        _, o = v.run(f"python3 -I /run/g7/picture-guest.py {u} 2>&1 | tail -1", timeout=300)
+        _, o = v.run(f"python3 -I /run/g7/picture-guest.py {u} 2>&1 | tail -1", timeout=600)
         try:
             r = json.loads(o.strip().splitlines()[-1])
             checks11 = {str(k): x is True for k, x in r["checks"].items()}
@@ -9131,6 +9274,61 @@ def t_two_people():
     record("G27", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(head + ev))
 
 
+def t_app_view():
+    """G28 (task T1983): with two people signed in as in G27, what an app of one
+    can learn about the other's programs, and a dev environment's container too
+    (os/tests/app-view-guest.py)."""
+    title = "Two people signed in at once: an app of one learns nothing about the other's programs"
+    crit = ("A sandboxed app with the permissions of an ordinary app but the right to use the network, and a container "
+            "without a network, of one of two signed-in people: neither sees anything of the other person's programs or "
+            "of the system's services that is not in its list. What comes with the right to use the network is counted "
+            "here and decided in T2143. The same look finds the other's program where nothing hides it and for root, and "
+            "is red for an app once the image's permission ceiling gives it the system bus")
+    here = os.path.dirname(os.path.abspath(__file__))
+    args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", *smbios_cred("rouge.test.greeter", "1")]
+    for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service",
+                 "rouge-screen-ended.service"):
+        args += smbios_cred(f"systemd.unit-dropin.{unit}~90-g28", "[Service]\nEnvironment=ROUGE_SETUP_UNLESS=/usr\n")
+    ev, checks = [], {}
+    t0 = time.time()
+    v = vm(overlay("G28"), "G28", memory=6144, extra_args=args)
+
+    def phase(script, word):
+        rc, out = v.run(f"python3 -I /run/g27/{script} {word} 2>&1", timeout=1800)
+        out = out.replace("\r", "")
+        for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M):
+            checks[n] = ok == "True" and checks.get(n, True)
+        if rc != 0 or not re.search(rf"^end {word}$", out, re.M):
+            checks[f"the guest ran to its end: {word}"] = False
+        ev.append(f"--- {word}  [{time.time() - t0:.0f} s]\n{out[-6000:]}")
+        print(ev[-1], flush=True)
+
+    try:
+        v.start()
+        v.login(300)
+        if v.run("test -e /usr/lib/systemd/system/rouge-greeter.service")[0] != 0:
+            v.poweroff()
+            record("G28", title, crit, "recorded", "this image has no sign-in screen")
+            return
+        v.run("mkdir -p /run/g27 && chmod 755 /run/g27", check=True)
+        for name in ("app-view-guest.py", "app-view-look.sh", "two-people-guest.py", "greeter-guest.py",
+                     "flatpak-repo.sh"):
+            push_file(v, os.path.join(here, name), f"/run/g27/{name}")
+        v.run("chmod 644 /run/g27/*.py /run/g27/*.sh", check=True)
+        phase("two-people-guest.py", "setup")
+        phase("two-people-guest.py", "both")
+        phase("app-view-guest.py", "view")
+        checks["ran to its end"] = True
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError, IndexError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["ran to its end"] = False
+    finally:
+        v.stop()
+    head = [f"--- G28 took {time.time() - t0:.0f} s"]
+    record("G28", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(head + ev))
+
+
 def t_delivery():
     """DL1 to DL5 (tasks T245, T701 and T1240; decisions D402 and D406; os/docs/app-delivery.md):
     an app of ours, built with the framework as one shared Flatpak extension
@@ -9151,7 +9349,8 @@ def t_delivery():
                 "exported desktop entry's command, run as a service of the user's manager, opens one window of the app on "
                 "the compositor. From inside the app, the framework's picture helper is at the path the framework starts it "
                 "from, and started as it does (flatpak-spawn, a sandbox for the one file, no network) gives the pixels of a "
-                "JPEG and a PNG; started without that sandbox it refuses (T1017). Its command started "
+                "JPEG and a PNG; started without that sandbox it refuses (T1017). The app's own appHelper() names the compiled program its package "
+                "holds, which reads the source's catalogue and lists the TEST app, and refuses it cut short (T2068). Its command started "
                 "again while it is open ends with 0, and there is still one window of it (T661). The image's Flatpak fetches the "
                 "source's catalogue and finds in it the TEST app's name, summary, description, release and both icons (T669)"),
         "DL2": ("Updates follow the image's keys: a new key is taken, a withdrawn one refused, an older build can be published again",
@@ -9952,6 +10151,72 @@ def t_product_credentials():
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+# G33: every folder the person's service manager takes units from, by priority
+# ({uid} and {user} are the person's), and every generator it runs at its start.
+# A new entry is a new place from which something could start at a sign-in
+# (spec 32 section 3.2): what a person is shown of those must know it before it
+# is written here.
+G33_UNIT_PATH = [
+    "/home/{user}/.config/systemd/user.control",
+    "/run/user/{uid}/systemd/user.control",
+    "/run/user/{uid}/systemd/transient",
+    "/run/user/{uid}/systemd/generator.early",
+    "/home/{user}/.config/systemd/user",
+    "/home/{user}/.config/systemd/user.attached",
+    "/etc/systemd/user",
+    "/run/user/{uid}/systemd/user",
+    "/run/user/{uid}/systemd/user.attached",
+    "/run/systemd/user",
+    "/run/user/{uid}/systemd/generator",
+    "/home/{user}/.local/share/systemd/user",
+    "/var/lib/flatpak/exports/share/systemd/user",
+    "/usr/local/share/systemd/user",
+    "/usr/share/systemd/user",
+    "/usr/local/lib/systemd/user",
+    "/usr/lib/systemd/user",
+    "/run/user/{uid}/systemd/generator.late",
+]
+G33_GENERATORS = [
+    "/usr/lib/systemd/user-environment-generators/30-systemd-environment-d-generator",
+    "/usr/lib/systemd/user-environment-generators/50-rouge-session",
+    "/usr/lib/systemd/user-environment-generators/60-flatpak",
+    "/usr/lib/systemd/user-generators/podman-user-generator",
+    "/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator",
+]
+
+
+def t_start_places():
+    """G33 (task T2150): where a person's service manager takes what it starts
+    from, against the lists above. It plants nothing: it reads what the manager
+    of a signed-in person says, and which generators the image holds."""
+    crit = ("a signed-in person's service manager has the unit folders that are written down, in that order, and "
+            "the image holds the generators that are written down and no other")
+    user, pw = "noa", "Sign-in-33"
+    d = overlay("G33")
+    with vm(d, "G33") as v:
+        v.login(300)
+        rc1, out1 = v.run(f"NEWPASSWORD='{pw}' rouge-accounts create {user} --size 1G", timeout=120)
+        rc2, out2 = v.run(f"PASSWORD='{pw}' rouge-accounts signin {user} && systemctl start user@$(id -u {user}).service",
+                          timeout=120)
+        _, uid = v.run(f"id -u {user}")
+        uid = uid.strip()
+        _, paths = v.run(f"setpriv --reuid={uid} --regid=$(id -g {user}) --init-groups env "
+                         f"XDG_RUNTIME_DIR=/run/user/{uid} systemctl --user show -P UnitPath")
+        _, generators = v.run("for d in {/run,/etc,/usr/local/lib,/usr/lib}/systemd/user{,-environment}-generators; "
+                              'do for f in "$d"/*; do [ ! -e "$f" ] || echo "$f"; done; done')
+        v.poweroff()
+    want = [p.format(user=user, uid=uid) for p in G33_UNIT_PATH]
+    got = paths.split()
+    found = sorted(generators.split())
+    checks = {"signed in": rc1 == 0 and rc2 == 0, "unit folders": got == want, "generators": found == G33_GENERATORS}
+    record("G33", "The places a sign-in starts things from are the ones written down", crit, all(checks.values()),
+           f"checks: {checks}\nunit folders not written down: {[p for p in got if p not in want]}; "
+           f"written down and not there: {[p for p in want if p not in got]}\n" + "\n".join(got) +
+           f"\n--- generators\n{generators}" +
+           # The account's own words only when it failed: they hold its recovery key.
+           ("" if checks["signed in"] else f"\n--- account (rc {rc1}, {rc2})\n{out1[-500:]}\n{out2[-500:]}"))
+
+
 TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvidia, "E1": t_transient, "T1": t1, "T2": t2, "T3": t3, "T4": t4,
          "T5": t5, "T6": t6, "T7": t7, "T8": t8, "T10": t10, "U1": t_update, "V1": t_verity_repro,
          "SL1": t_sleep_normal, "SL2": t_sleep_stuck, "SL3": t_sleep_hang_power_cut,
@@ -9964,7 +10229,10 @@ TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec
 TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by option (tasks T240, T301; spec 34)
 TESTS["G20"] = t_greeter  # the sign-in screen (task T1306)
 TESTS["G26"] = t_setup  # the first start's setup (task T1757)
+TESTS["G30"] = t_first_account  # the setup's own operation against the account service (task T1817)
 TESTS["G27"] = t_two_people  # two people signed in at once (task T1980)
+TESTS["G28"] = t_app_view  # what an app of one person can learn about another's programs (task T1983)
+TESTS["G33"] = t_start_places  # the places a sign-in starts things from (task T2150)
 TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591), G11 (the picture helper, T675), G12 (what an app of the image starts, T657), G14 (the picture of the song that plays, T882) G21 (what the compositor offers, T611) and G22 (our services' locks, T1692)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)
@@ -9991,6 +10259,7 @@ TESTS["NW4"] = t_network_service  # the service rouge-network (task T898): its f
 TESTS["NW19"] = t_network_online  # whether a network wants a sign-in page (task T751); records NW19 to NW23
 TESTS["NW8"] = t_network_life  # the same through restarts, and with special names; records NW8 and NW9
 TESTS["NW10"] = t_network_quiet  # the same when nobody looks, without the machine area, and under a flood; records NW10, NW13, NW14 and NW16
+TESTS["NW18"] = t_network_setup  # a network saved by the setup of a new computer, before there is an account
 TESTS["TT1"] = t_tpm_tries  # a power cut is not a failed try on the TPM (task T1548)
 
 

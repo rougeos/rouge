@@ -5,7 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-27T19:38Z
+updated: 2026-12-27T19:54Z
 ---
 
 ## Goal
@@ -17,12 +17,13 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
 ## Done when
 
 - [x] Headroom for the outer file system's own bookkeeping is enforced, or shown by a longer experiment not to be needed
-- [ ] A slow growth of one folder does not fail another user's sign-in with Busy
-- [ ] Shutdown and a concurrent sign-in cannot interleave
+- [x] A slow growth of one folder does not fail another user's sign-in with Busy
+- [x] Shutdown and a concurrent sign-in cannot interleave
 - [ ] Space left set aside by an interrupted operation is found and given back
 - [ ] A folder that an outside operation keeps from opening is retried, and the user is told why
 - [ ] Free space is read again after a partial growth; a shrink that ran out of time says so; a commit that fails is not followed by a read of free space as if it had passed
-- [ ] The user's folder is mounted noatime (asked by the file index, T144)
+- [ ] noatime for the user's folder: dropped. The default already writes an access time at most once a day, inside room the folder's image has set aside, and no cost of it has been measured.
+  - The file index's own request (T144) stays with that task.
 - [ ] Reviewed by an outside harness, merged, and checked on the lab machine
 
 ## Log
@@ -198,3 +199,10 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
   - The rest is small or can be dropped. The order waits for the coordinator.
 - 2026-12-27T19:38Z Looked at on today's code: two of the seven items are true since other changes, noatime has no reason without the file index, and nothing that is left loses files.
   - One branch takes the rest: a sign-in that fails gives back the room it had set aside, a full look before a folder is made smaller, and two answers that say more exactly what went wrong.
+- 2026-12-27T19:54Z checked: A slow growth of one folder does not fail another user's sign-in with Busy
+- 2026-12-27T19:54Z checked: Shutdown and a concurrent sign-in cannot interleave
+- 2026-12-27T19:54Z reworded item 7 of 'Done when'; it was: The user's folder is mounted noatime (asked by the file index, T144)
+- 2026-12-27T19:54Z Items 2 and 3 ticked: both were already true from changes merged since this list was written (T1557; the resizer of our own).
+  - T922 and T354 go into one work branch with this task's repairs (base/account-room), not merged yet:
+  - a shrink that nobody waits for takes nothing back for a folder that is only busy, or for a free-space figure that is short for a moment;
+  - a sign-in that fails gives back the room it had set aside.
