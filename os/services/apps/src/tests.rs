@@ -1529,7 +1529,7 @@ fn jobs_change_apps() {
     let limit = Limits { silence: Duration::from_secs(20), total: Duration::from_secs(60) };
     let worker = Arc::new(Worker { program: built("rouge-apps"), apps: apps.clone(), one: limit, refresh: limit });
     let jobs = Arc::new(Jobs::new(worker, halves, root().join("none/bus"), state));
-    jobs.begin().unwrap();
+    jobs.run().unwrap();
     let run = |ask: &Ask| until(&jobs, &jobs.ask(ask.clone(), By::Person).unwrap(), is_end);
 
     let install = asked(&apps, EDITOR);
@@ -1556,6 +1556,21 @@ fn jobs_change_apps() {
         let row = jobs.list().jobs.into_iter().find(|j| j.kind == JobKind::UpdateAll).unwrap();
         assert_eq!((row.step, row.by), (end, By::Itself));
     }
+
+    // One that the person chose for their account comes on the same day, once
+    // (T2089). What they told Flatpak themselves stays.
+    sh(&apps.account, "flatpak config --user --set languages ''; flatpak config --user --unset languages; flatpak config --user --set extra-languages eo");
+    let paths = || apps.in_account().unwrap().into_iter().find(|i| i.piece.id == "org.example.Platform.Locale").unwrap().paths;
+    let set = || apps.open().unwrap().extra_languages().unwrap();
+    let rounds = || jobs.list().jobs.iter().filter(|j| j.kind == JobKind::UpdateAll).count();
+    let now = 1001 * 24 * 3600 + 60;
+    assert!(!paths().contains(&"/fr".to_string()) && !jobs.make_round(now));
+    let before = rounds();
+    for (chosen, all, made) in [(vec!["fr"], vec!["eo", "fr"], 1), (vec!["fr"], vec!["eo", "fr"], 1), (vec!["eo"], vec!["eo"], 2), (vec![], vec!["eo"], 2), (vec!["it"], vec!["eo", "it"], 3), (vec![], vec!["eo"], 3)] {
+        jobs.fetch_languages(chosen.iter().map(|l| l.to_string()).collect(), now);
+        assert_eq!((set(), rounds() - before), (all.into_iter().map(String::from).collect::<Vec<_>>(), made), "{chosen:?}");
+    }
+    assert!(["/fr", "/eo", "/it"].iter().all(|l| paths().contains(&l.to_string())), "{:?}", paths());
 
     let remove = Ask::Remove { id: EDITOR.into(), installations: read(&apps, EDITOR) };
     assert_eq!(run(&remove).step, DONE);
@@ -1602,7 +1617,7 @@ fn played_sharing(state: PathBuf, newer: &[&str], shared: &[&str], kept: Duratio
     let program = fresh("worker").join("worker");
     // One app is refused whatever is asked of it, and each time is noted.
     let refused = program.with_file_name("refused");
-    self::program(&program, &format!(r#"call=$(cat); case "$call" in *'"Installed"'*) echo '{{"Installed":["org.example.A"]}}';; *Newer*) sleep 1; echo '{{"Newer":{{"apps":{newer},"shared":{shared}}}}}';; *org.example.Gone*) echo asked >> {}; echo '{{"Failed":"NotInstalled"}}';; *) echo '{{"May":"shop"}}';; esac"#, refused.display()));
+    self::program(&program, &format!(r#"call=$(cat); case "$call" in *'"Installed"'*) echo '{{"Installed":["org.example.A"]}}';; *Newer*) sleep 1; echo '{{"Newer":{{"apps":{newer},"shared":{shared}}}}}';; *'"Speak"'*) echo '{{"Speaks":[]}}';; *org.example.Gone*) echo asked >> {}; echo '{{"Failed":"NotInstalled"}}';; *) echo '{{"May":"shop"}}';; esac"#, refused.display()));
     let (say, words) = mpsc::channel::<Word>();
     let (words, tasks) = (Arc::new(Mutex::new(words)), Arc::new(Mutex::new(Vec::new())));
     let (noted, order) = (tasks.clone(), Arc::new(Mutex::new(Vec::new())));
@@ -1715,7 +1730,7 @@ fn parts_of(jobs: &Jobs, all: &str) -> Vec<String> {
 #[test]
 fn jobs_run_one_by_one_and_can_be_cancelled() {
     let Played { jobs, say, tasks, .. } = played(fresh("state"));
-    jobs.begin().unwrap();
+    jobs.run().unwrap();
     let ask = |id: &str| jobs.ask(install_of(id), By::Person);
     let a = ask("A").unwrap();
     until(&jobs, &a, |s| *s == JobStep::Preparing);
@@ -1774,7 +1789,7 @@ fn the_person_does_not_wait_for_the_services_own() {
     let Played { jobs, say, tasks, .. } = played(fresh("state"));
     let own = jobs.ask(install_of("A"), By::Itself).unwrap();
     let theirs = ["B", "C"].map(|id| jobs.ask(install_of(id), By::Person).unwrap());
-    jobs.begin().unwrap();
+    jobs.run().unwrap();
     for job in theirs.iter().chain([&own]) {
         say.send(Word::Failed(Reason::SourceDown, None)).unwrap();
         until(&jobs, job, is_end);
@@ -1785,7 +1800,7 @@ fn the_person_does_not_wait_for_the_services_own() {
 #[test]
 fn a_job_waits_for_another_source_only_while_it_prepares() {
     let Played { jobs, say, .. } = played(fresh("state"));
-    jobs.begin().unwrap();
+    jobs.run().unwrap();
     let job = jobs.ask(install_of("A"), By::Person).unwrap();
     until(&jobs, &job, |s| *s == JobStep::Preparing);
     let row = || jobs.list().jobs.into_iter().find(|j| j.job == job).unwrap();
@@ -1821,7 +1836,7 @@ fn a_job_waits_for_another_source_only_while_it_prepares() {
 #[test]
 fn a_download_of_the_services_own_makes_way() {
     let Played { jobs, say, tasks, .. } = played_with(fresh("state"), &["A", "B"], crate::jobs::KEPT);
-    jobs.begin().unwrap();
+    jobs.run().unwrap();
     let step = |job: &str| until(&jobs, job, |_| true).step;
     let all = jobs.ask(Ask::All, By::Itself).unwrap();
     let parts = parts_of(&jobs, &all);
@@ -1884,7 +1899,7 @@ fn nothing_is_downloaded_for_an_update_that_was_stopped() {
     // While what came before is being put in place, which then fails.
     let stopped = |stop: &dyn Fn(&Jobs, &str)| {
         let Played { jobs, say, tasks, .. } = played(state_with_parts(&update_of("A")));
-        jobs.begin().unwrap();
+        jobs.run().unwrap();
         let all = jobs.ask(Ask::All, By::Itself).unwrap();
         let its = parts_of(&jobs, &all).remove(0);
         until(&jobs, &its, |s| *s == JobStep::Installing);
@@ -1902,7 +1917,7 @@ fn nothing_is_downloaded_for_an_update_that_was_stopped() {
 fn a_setting_that_cannot_be_read_stops_updates_too() {
     let state = fresh("state");
     let Played { jobs, tasks, .. } = played(state.clone());
-    jobs.begin().unwrap();
+    jobs.run().unwrap();
     let all = jobs.ask(Ask::All, By::Itself).unwrap();
     let its = parts_of(&jobs, &all).remove(0);
     has_asked(&tasks, &["pull org.example.A"]);
@@ -1917,7 +1932,7 @@ fn a_setting_that_cannot_be_read_stops_updates_too() {
 #[test]
 fn an_update_of_all_ends_as_its_parts_did() {
     let Played { jobs, say, .. } = played_with(fresh("state"), &["A", "B", "C"], crate::jobs::KEPT);
-    jobs.begin().unwrap();
+    jobs.run().unwrap();
     let failed = |error: Reason| Word::Failed(error, None);
     let ends = |words: [Word; 3]| {
         let all = jobs.ask(Ask::All, By::Person).unwrap();
@@ -1936,7 +1951,7 @@ fn an_update_of_all_ends_as_its_parts_did() {
 fn the_parts_of_a_long_update_stay_in_the_list() {
     let kept = Duration::from_millis(1500);
     let Played { jobs, say, .. } = played_with(fresh("state"), &["A", "B"], kept);
-    jobs.begin().unwrap();
+    jobs.run().unwrap();
     let all = jobs.ask(Ask::All, By::Person).unwrap();
     let parts = parts_of(&jobs, &all);
     say.send(Word::Pulled(part_of("A"))).unwrap();
@@ -1959,7 +1974,7 @@ fn a_removal_that_was_cut_is_made_whole() {
     let jobs = json!([saved("1-1", remove), saved("1-2", install_of("B"))]);
     std::fs::write(state.join("jobs"), json!({"jobs": jobs, "pulled": null, "is_unclean": true}).to_string()).unwrap();
     let Played { jobs, tasks, errands, .. } = played(state);
-    jobs.begin().unwrap();
+    jobs.run().unwrap();
     has_asked(&tasks, &["leftovers org.example.A", "clean false"]);
     has_asked(&errands, &[r#"{"Forget":"org.example.A"}"#, r#""Reload""#, KEEP]);
 }
@@ -1972,7 +1987,7 @@ const KEEP: &str = r#"{"Keep":["org.example.A"]}"#;
 #[test]
 fn a_new_app_is_asked_about_anew() {
     let Played { jobs, say, order, errands, .. } = played(fresh("state"));
-    jobs.begin().unwrap();
+    jobs.run().unwrap();
     let job = jobs.ask(install_of("B"), By::Person).unwrap();
     say.send(Word::Pulled(part_of("B"))).unwrap();
     has_asked(&order, &[KEEP, "pull org.example.B", r#"{"Forget":"org.example.B"}"#, "place 1"]);
@@ -1988,7 +2003,7 @@ fn a_new_app_is_asked_about_anew() {
 #[test]
 fn what_nobody_asked_for_is_not_put_in_place() {
     let Played { jobs, say, tasks, .. } = played(fresh("state"));
-    jobs.begin().unwrap();
+    jobs.run().unwrap();
     let job = jobs.ask(install_of("B"), By::Person).unwrap();
     say.send(Word::Pulled(part_of("A"))).unwrap();
     say.send(PLACED).unwrap();
@@ -1999,7 +2014,7 @@ fn what_nobody_asked_for_is_not_put_in_place() {
 #[test]
 fn updates_that_are_turned_off_stop() {
     let Played { jobs, say, tasks, .. } = played(fresh("state"));
-    jobs.begin().unwrap();
+    jobs.run().unwrap();
     let off = || jobs.set_updates(Updates::Off, &|| true).unwrap();
     let on = || jobs.set_updates(Updates::On, &|| true).unwrap();
     let own = || jobs.ask(Ask::All, By::Itself);
@@ -2065,7 +2080,7 @@ fn a_round_is_made_once_a_day_also_on_a_full_disk() {
     // Nothing can be written in this place.
     std::fs::create_dir_all(state.join("round/in-the-way")).unwrap();
     let Played { jobs, say, tasks, .. } = played(state.clone());
-    jobs.begin().unwrap();
+    jobs.run().unwrap();
     let round = |now: u64| {
         say.send(Word::Failed(Reason::SourceDown, None)).unwrap();
         assert!(jobs.make_round(now));
@@ -2089,7 +2104,7 @@ fn no_round_over_a_connection_that_costs() {
     let mut p = played(fresh("state"));
     let file = fresh("network").join("state.json");
     Arc::get_mut(&mut p.jobs).unwrap().network = file.clone();
-    p.jobs.begin().unwrap();
+    p.jobs.run().unwrap();
     let states = [(state(1, costs), false), (state(1, r#""metered":false,"#), true), (state(1, ""), true), (state(2, costs), true), (Some("{".into()), true), (None, true)];
     for (day, (state, goes)) in (1..).zip(states) {
         match &state {
@@ -2103,11 +2118,61 @@ fn no_round_over_a_connection_that_costs() {
     }
 }
 
+// A new language does not go over a connection that costs, nor is it lost when
+// the service ends meanwhile (T2089).
+#[test]
+fn a_new_language_waits_as_a_round_does() {
+    const NOW: u64 = 10 * 24 * 3600;
+    let (state, file) = (fresh("state"), fresh("network").join("state.json"));
+    std::fs::write(state.join("round"), (NOW - 60).to_string()).unwrap();
+    std::fs::write(&file, r#"{"version":1,"metered":true}"#).unwrap();
+    let start = || {
+        let mut p = played(state.clone());
+        Arc::get_mut(&mut p.jobs).unwrap().network = file.clone();
+        p.jobs.run().unwrap();
+        p
+    };
+    let p = start();
+    assert!(!p.jobs.make_round(NOW));
+    p.jobs.fetch_languages(vec!["fr".into()], NOW);
+    pulls_are(&p, &[]);
+    let again = start();
+    std::fs::remove_file(&file).unwrap();
+    round_of(&again, NOW + 600, 1);
+    pulls_are(&again, &["A"]);
+    // The same one is no news, also after a restart.
+    again.jobs.fetch_languages(vec!["fr".into()], NOW + 700);
+    assert!(!again.jobs.make_round(NOW + 700));
+    pulls_are(&again, &["A"]);
+}
+
+// What the person asked for goes first, and has asked the sources without the
+// new language: a round of its own comes after it.
+#[test]
+fn a_new_language_comes_after_an_update_of_all() {
+    let p = played(fresh("state"));
+    p.jobs.run().unwrap();
+    let all = p.jobs.ask(Ask::All, By::Person).unwrap();
+    pulls_are(&p, &["A"]);
+    let (jobs, (say, said)) = (p.jobs.clone(), mpsc::channel());
+    std::thread::spawn(move || {
+        jobs.fetch_languages(vec!["fr".into()], 10 * DAY_S);
+        say.send(())
+    });
+    assert!(said.recv_timeout(Duration::from_millis(500)).is_err());
+    pulls_are(&p, &["A"]);
+    p.say.send(Word::Pulled(vec![])).unwrap();
+    until(&p.jobs, &all, is_end);
+    p.say.send(Word::Pulled(vec![])).unwrap();
+    said.recv_timeout(Duration::from_secs(10)).unwrap();
+    pulls_are(&p, &["A", "A"]);
+}
+
 #[test]
 fn a_cut_job_is_said_and_its_second_half_goes_on() {
     let state = fresh("state");
     let before = played(state.clone());
-    before.jobs.begin().unwrap();
+    before.jobs.run().unwrap();
     let ask = install_of("A");
     let job = before.jobs.ask(ask.clone(), By::Person).unwrap();
     before.say.send(Word::Pulled(part_of("A"))).unwrap();
@@ -2119,7 +2184,7 @@ fn a_cut_job_is_said_and_its_second_half_goes_on() {
     let list = after.jobs.list().jobs;
     let interrupted = JobStep::Failed { error: Reason::Interrupted, too_old: None };
     assert_eq!(list.iter().map(|j| (j.job.clone(), j.step)).collect::<Vec<_>>(), [(waits, interrupted), (job.clone(), interrupted)]);
-    after.jobs.begin().unwrap();
+    after.jobs.run().unwrap();
     let again = after.jobs.ask(ask, By::Person).unwrap();
     assert_ne!(again, job);
     until(&after.jobs, &again, |s| *s == JobStep::Installing);
@@ -2142,7 +2207,7 @@ fn a_download_that_nobody_wants_is_let_go() {
         let pulled = json!({"ask": install_of("A"), "parts": part_of("A"), "when": when});
         std::fs::write(state.join("jobs"), json!({"jobs": [], "pulled": pulled, "is_unclean": true}).to_string()).unwrap();
         let played = played(state);
-        played.jobs.begin().unwrap();
+        played.jobs.run().unwrap();
         played
     };
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
@@ -2720,7 +2785,7 @@ const DAY_S: u64 = 24 * 3600;
 fn an_update_of_its_own_waits_for_the_app_to_close() {
     let state = fresh("state");
     let p = played_sharing(state.clone(), &["A", "B"], &["org.example.Platform"], crate::jobs::KEPT);
-    p.jobs.begin().unwrap();
+    p.jobs.run().unwrap();
     *p.in_use.lock().unwrap() = in_use(&["A", "Platform"]);
     round_of(&p, 10 * DAY_S, 1);
     pulls_are(&p, &["B"]);
@@ -2732,7 +2797,7 @@ fn an_update_of_its_own_waits_for_the_app_to_close() {
     pulls_are(&p, &["B"]);
     // Kept over a restart.
     let again = played_sharing(state, &["A", "B"], &["org.example.Platform"], crate::jobs::KEPT);
-    again.jobs.begin().unwrap();
+    again.jobs.run().unwrap();
     again.say.send(Word::Pulled(vec![])).unwrap();
     again.say.send(Word::Pulled(vec![])).unwrap();
     *again.in_use.lock().unwrap() = in_use(&["Platform"]);
@@ -2746,7 +2811,7 @@ fn an_update_of_its_own_waits_for_the_app_to_close() {
 #[test]
 fn an_update_of_its_own_goes_on_when_nobody_is_there() {
     let p = played(fresh("state"));
-    p.jobs.begin().unwrap();
+    p.jobs.run().unwrap();
     *p.in_use.lock().unwrap() = in_use(&["A"]);
     round_of(&p, 10 * DAY_S, 0);
     assert!(p.jobs.release());
@@ -2761,7 +2826,7 @@ fn an_update_of_its_own_goes_on_when_nobody_is_there() {
 #[test]
 fn with_nobody_ever_away_an_open_app_is_left_alone() {
     let p = played(fresh("state"));
-    p.jobs.begin().unwrap();
+    p.jobs.run().unwrap();
     *p.in_use.lock().unwrap() = in_use(&["A"]);
     for day in 10..40 {
         round_of(&p, day * DAY_S, 0);
@@ -2780,7 +2845,7 @@ fn an_own_update_holds_off_sleep_while_it_runs() {
     let listener = UnixListener::bind(p.jobs.see_somebody()).unwrap();
     let (accepted, holds) = mpsc::channel();
     std::thread::spawn(move || listener.incoming().flatten().for_each(|s| drop(accepted.send(s))));
-    p.jobs.begin().unwrap();
+    p.jobs.run().unwrap();
     let person = p.jobs.ask(update_of("A"), By::Person).unwrap();
     pulls_are(&p, &["A"]);
     assert!(holds.recv_timeout(Duration::from_millis(500)).is_err(), "the person's own");
@@ -2802,7 +2867,7 @@ fn an_own_update_holds_off_sleep_while_it_runs() {
 fn an_own_update_that_is_cut_runs_again_after_a_pause() {
     let mut p = played_with(fresh("state"), &["A"], crate::jobs::KEPT);
     Arc::get_mut(&mut p.jobs).unwrap().pause = Duration::from_secs(2);
-    p.jobs.begin().unwrap();
+    p.jobs.run().unwrap();
     *p.in_use.lock().unwrap() = in_use(&["A"]);
     round_of(&p, 10 * DAY_S, 0);
     *p.in_use.lock().unwrap() = in_use(&[]);
@@ -2831,7 +2896,7 @@ fn an_own_update_that_is_cut_runs_again_after_a_pause() {
 #[test]
 fn what_the_person_asks_for_does_not_wait() {
     let p = played_with(fresh("state"), &["A", "B"], crate::jobs::KEPT);
-    p.jobs.begin().unwrap();
+    p.jobs.run().unwrap();
     *p.in_use.lock().unwrap() = in_use(&["A", "B"]);
     let update = p.jobs.ask(update_of("A"), By::Person).unwrap();
     pulls_are(&p, &["A"]);
@@ -2845,7 +2910,7 @@ fn what_the_person_asks_for_does_not_wait() {
 
     // While a round of its own is at its parts.
     let p = played_with(fresh("state"), &["A", "B"], crate::jobs::KEPT);
-    p.jobs.begin().unwrap();
+    p.jobs.run().unwrap();
     *p.in_use.lock().unwrap() = in_use(&["A"]);
     let round = begin_round(&p, 10 * DAY_S);
     pulls_are(&p, &["B"]);
@@ -2863,7 +2928,7 @@ fn what_the_person_asks_for_does_not_wait() {
 #[test]
 fn a_waiting_update_that_is_refused_is_asked_once() {
     let p = played_with(fresh("state"), &["Gone"], crate::jobs::KEPT);
-    p.jobs.begin().unwrap();
+    p.jobs.run().unwrap();
     *p.in_use.lock().unwrap() = in_use(&["Gone"]);
     round_of(&p, 10 * DAY_S, 0);
     let asked = || std::fs::read_to_string(&p.refused).unwrap_or_default().lines().count();

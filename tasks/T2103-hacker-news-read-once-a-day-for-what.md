@@ -5,7 +5,8 @@ status: in-progress
 owner: t-daily-news
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:11Z
+updated: 2026-12-27T16:58Z
+blocked: The next reading is tomorrow's, from the written rule alone (item 3).
 ---
 
 ## Goal
@@ -35,3 +36,4 @@ The rule stands in `agents/coordinators.md`. One agent reads for all areas; the 
   - Nothing for the security notes.
 - 2026-12-27T15:11Z checked: The first reading, of the last three days, is judged and passed on to the areas
 - 2026-12-27T15:11Z The first reading is judged and passed on: T114, T1693, T2096 and, for the Mac, the three points of Asahi's report on Linux 7.4.
+- 2026-12-27T16:58Z blocked: The next reading is tomorrow's, from the written rule alone (item 3).

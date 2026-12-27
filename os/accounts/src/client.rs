@@ -115,7 +115,7 @@ pub fn run(args: &[String]) -> i32 {
     let mut req = match build(args) {
         Ok(r) => r,
         Err(e) => {
-            eprintln!("{e}");
+            rouge_peer::log!("{e}");
             return 2;
         }
     };
@@ -132,14 +132,14 @@ pub fn run(args: &[String]) -> i32 {
             }
         }
     }
-    print!("{line}");
+    _ = std::io::Write::write_all(&mut std::io::stdout(), line.as_bytes());
     // Succeeded, but data may have been lost (a sign-out of a folder held by
     // another user's processes: spec 26 section 6.6): said on standard
     // error, and a distinct exit status.
     let lost = ok && serde_json::from_str::<Value>(line.trim()).is_ok_and(|v| v["data_may_be_lost"] == json!(true));
     if lost {
         let w = serde_json::from_str::<Value>(line.trim()).ok().and_then(|v| v["warning"].as_str().map(String::from));
-        eprintln!("warning: {}", w.unwrap_or_else(|| "data may be lost".into()));
+        rouge_peer::log!("warning: {}", w.unwrap_or_else(|| "data may be lost".into()));
     }
     crate::util::zero(&mut line);
     if lost { 3 } else if ok { 0 } else { 1 }
@@ -185,7 +185,7 @@ fn pam() -> i32 {
     // SAFETY: prctl with integer arguments.
     unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) };
     let (Some(user), Some(ty)) = (env("PAM_USER"), env("PAM_TYPE")) else {
-        eprintln!("rouge-accounts pam: PAM_USER and PAM_TYPE are set by pam_exec");
+        rouge_peer::log!("rouge-accounts pam: PAM_USER and PAM_TYPE are set by pam_exec");
         return 1;
     };
     let mut req = match ty.as_str() {
@@ -227,7 +227,7 @@ fn pam() -> i32 {
     }
     if !ok {
         let err = refused.or_else(|| serde_json::from_str::<Value>(line.trim()).ok().and_then(|v| v["error"].as_str().map(String::from)));
-        eprintln!("rouge-accounts pam {ty} {user}: {}", err.unwrap_or_default());
+        rouge_peer::log!("rouge-accounts pam {ty} {user}: {}", err.unwrap_or_default());
     }
     if ok { 0 } else { 1 }
 }

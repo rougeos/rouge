@@ -269,7 +269,7 @@ It asks the source, so that what it says is what an install would bring now.
 | `can` | `yes`, or why an install would be refused. Missing: `not-known`, while the system's own apps cannot be read (`image_apps` in `List`) and the account does not have the app. Offer no install then |
 | `permissions` | what the app would get here, and what it asks for and is refused: see [Permissions](#permissions). Something granted earlier to the same id counts |
 
-The person's languages are what `LANG` says in their service manager: their own language, else the computer's, else the image's `en_US.UTF-8` ([computer-answers.md](computer-answers.md), "A person's own"). It holds from the next sign-in. For a change that is to hold at once there is Flatpak's own `xa.languages`.
+The person's languages are what `LANG` says in their service manager: their own language, else the computer's, else the image's `en_US.UTF-8` ([computer-answers.md](computer-answers.md), "A person's own"). It holds from the next sign-in.
 
 **A language that is added comes with the next update, also when nothing has a new build** (T1250).
 
@@ -277,6 +277,22 @@ The person's languages are what `LANG` says in their service manager: their own 
 - `Update` fetches it for the app and for the runtime it uses. `UpdateAll` and the service's own updates fetch it for every app and for all that apps share.
 - `List` does not say when only a runtime lacks it.
 - A language that a translation was never made in counts as fetched after that.
+
+**The person's own new language is fetched at once, before the next sign-in** (T2089). Without its files an app can lose all its words in the new session, not only the new ones.
+
+- The service watches the person's own row in the accounts' list (`/run/rouge/accounts-list/<uid>.json`), from two minutes after its start. Nobody calls it for this.
+- It adds the language to Flatpak's own setting `extra-languages`, for the account, and takes out the one it had added before. What the person set there themselves stays, and so do the files of the old language.
+- Then the daily round is due at once, by the rules of [Updates by themselves](#updates-by-themselves): what the person asked for goes first; it waits for a network and for one that does not cost; it does nothing while updates are off. What waits is not lost when the service ends.
+- `List` says `update: true` meanwhile, and `Watch` shows the round as it does each day's.
+- An open app gets the files as it gets an update: when it is closed, or when nobody uses the computer.
+- The computer's language, for someone who has chosen none of their own, comes with the daily updates after the next sign-in.
+
+What it costs, measured on 2026-12-27 in a virtual machine (4 processors, aarch64) with ten apps of Flathub's and their runtimes, 6.2 GB in all: Calculator, Text Editor, Calendar, Maps, Firefox, LibreOffice, GIMP, Inkscape, Okular and VLC.
+
+| Added to English | Time | Downloaded | On the disk |
+| --- | --- | --- | --- |
+| French | 18 s | 9 MB | 27 MB |
+| then Chinese, too | 16 s | 14 MB | 43 MB |
 
 `can` is one of:
 

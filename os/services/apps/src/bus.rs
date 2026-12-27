@@ -166,7 +166,7 @@ fn call(socket: &Path, method: &str, parameters: Value) -> Result<Option<Value>,
     for _ in 0..10 {
         let mut s = match UnixStream::connect(socket) {
             Err(e) if e.kind() == ErrorKind::NotFound => {
-                eprintln!("rouge-apps: no {}: nobody keeps answers here", socket.display());
+                rouge_peer::log!("rouge-apps: no {}: nobody keeps answers here", socket.display());
                 return Ok(None);
             }
             s => s.map_err(|e| format!("{}: {e}", socket.display()))?,

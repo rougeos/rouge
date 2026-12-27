@@ -56,6 +56,8 @@ reserved rouge-dev-keys
 reserved rouge-dev-user
 reserved rouge-esp-pieces
 reserved rouge-flatpak-remotes
+reserved rouge-game
+reserved rouge-game-reset
 reserved rouge-gpu-cdi
 reserved rouge-graphical
 reserved rouge-greeter

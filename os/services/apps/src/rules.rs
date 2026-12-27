@@ -70,7 +70,7 @@ pub fn ask_both(socket: &Path, id: &str, metadata: Vec<u8>, allowed: Vec<String>
         serde_json::from_slice(&answer).map_err(|e| e.to_string())
     };
     let Answer { declares, gets } = said().unwrap_or_else(|e| {
-        eprintln!("rouge-apps: rouge-apps-rules did not say what {id} gets: {e}");
+        rouge_peer::log!("rouge-apps: rouge-apps-rules did not say what {id} gets: {e}");
         Answer { declares: None, gets: Err(String::new()) }
     });
     // This computer's fault, unless it says that it is the app's.
@@ -125,7 +125,7 @@ pub fn answer(s: &mut UnixStream, every: &Path, overrides: &[&Path]) -> Result<(
     }
     let every = std::fs::read(every).map_err(|e| format!("{}: {e}", every.display()));
     let said = no_override_is_closed(overrides, &id).and(every).map_err(|e| {
-        eprintln!("rouge-apps: this computer's rules for apps cannot be read: {e}");
+        rouge_peer::log!("rouge-apps: this computer's rules for apps cannot be read: {e}");
         "rules-not-readable"
     });
     let gets = said.and_then(|every| permissions::of(metadata.as_bytes(), &every, &|asked| permissions_here(&id, asked, &allowed)));

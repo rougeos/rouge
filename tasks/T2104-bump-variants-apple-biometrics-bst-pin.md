@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-27
-updated: 2026-12-27T16:41Z
+updated: 2026-12-27T18:37Z
 ---
 
 ## Goal
@@ -23,3 +23,5 @@ Track biometrics.bst forward via os/tools/bst source track, verify cargo tests a
 
 - 2026-12-27T16:41Z started
 - 2026-12-27T16:41Z Pushed mac/t474-als-biometrics (971660255) bumping variants/apple/biometrics.bst and variants/apple/fwextract.bst to 62ed2c99d015ac6262c8ba17d8c9e853fe8c0c08 after passing local BuildStream sandbox build of config.bst, fwextract.bst (85/85 tests), and biometrics.bst (all 4 cargo test modes against updated os/peer). Warm Apple variant-only CI run 52139148199 is in progress.
+- 2026-12-27T18:30Z Apple variant CI run 52139148199 on mac/t474-als-biometrics (971660255) passed all checks (including biometrics.bst bumped to 62ed2c99d with latest os/peer hardening); handed to os-coordinator for D186 merge onto main.
+- 2026-12-27T18:37Z The pin's code is read by the OS coordinator; it lands beside the thirteenth joint branch.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T16:42Z
+updated: 2026-12-27T18:17Z
 blocked: Waiting for review of section headings and the row menu in iteration 8. Saving the folder choice is tracked by T1957.
 waiting: the owner
 preview: canvas kit/t771-groups: Apps/Files/Apps
@@ -207,3 +207,13 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-27T05:57Z preview: canvas kit/t771-groups: Apps/Files/Apps
 - 2026-12-27T05:57Z blocked: Waiting for review of section headings and the row menu in iteration 8. Saving the folder choice is tracked by T1957.
 - 2026-12-27T16:42Z Kit T1670 landed in 4cdf3c009. The preview already uses its proposed row menu. Check the submitted row keys again before dispatch, including during the menu delay in T1592. Leave iteration 8 unchanged during review.
+- 2026-12-27T17:11Z Agreed how to stop pending changes in Show App Data with OS T1607. Read the value on the current own account. End pending edits across windows if it turns off, the reading is lost or the account or revision changes. A quick off and on can look like a single revision change.
+  - Recheck before each file. Already sent work finishes or fails normally. Keep an authorized recovery copy on the original file under D535. No change to the preview.
+- 2026-12-27T17:24Z T2146 checked the transfer queue with two readers and simulated accounts. After a change reached Files, neither Retry nor the next waiting file could restart a retired edit. Already sent work kept its result.
+  - The switch can change before Files hears about it. Keep a final check after any preparation and before dispatch. No preview change.
+- 2026-12-27T17:48Z In T2152 two processes saw off at different times. Files could still send a simulated request after Settings had learned of the change. Once Files read the new revision it canceled the pending edit, even if it missed the intervening off reading.
+  - Check the current own row again after preparation and before each dispatch. Asked Kit and OS how Files can refresh that reading independently of the watch.
+- 2026-12-27T17:51Z OS confirmed the list is replaced before a switch reply. Kit T2154 requests a fresh checked reading just before each edit. A timer or loss of the reader cannot stand in for a completed read.
+  - Check the account ID, revision and saved value after the read and before dispatch. A change concurrent with that final step can still overlap a file operation.
+- 2026-12-27T18:17Z Kit accepted the new account read for group 44 (T2144 and T2154, 3f32c72ba). In the two-process trial an edit stopped on the new revision even when the watch missed turning the setting off and back on. A fresh edit could proceed.
+  - This is the last check before dispatch. A change after dispatch cannot recall an operation.

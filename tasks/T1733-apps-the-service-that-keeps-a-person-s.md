@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T16:08Z
+updated: 2026-12-27T18:35Z
 parent: T277
 ---
 
@@ -208,3 +208,28 @@ Lean: 1
   - lint (sources), accounts short-1 (F14), short-3 (RP4), short-9 (AN): the branch's own tests and notices, repaired in three local commits.
   - integrity network-calls (NW4): NetworkManager was already joining the network again; nothing of this branch.
   - The review points are repaired in the sources, each with a test; the builds wait for a slot of the shared lock.
+- 2026-12-27T16:51Z Review points repaired; main is merged in (0013 before 0014), and base/first-dialog is pushed at abbbbd989 for its full run.
+  - In the local machine: part RP 56 of 56 checks, part AN 38 of 38 (without the power cut). Unit tests: rouge-permissions 23, rouge-answers 26, rouge-apps 124.
+  - Each repair was taken out once, and a test failed for each.
+  - The log lines of rouge-answers and rouge-permissions go through rouge_peer::log! (T1988).
+  - RT-AN on run 52128884611: main's green run 52119376345 has the same sign-out of 10.3 s, on purpose held by the test's own program. It is left out there only since the power cut follows.
+- 2026-12-27T17:06Z accounts-root 52140463431 is red in one test, and not by this branch: space::root::a_request_does_not_wait_for_a_resize_that_nobody_waits_for (space.rs:5984).
+  - Main's own run 52137629692 at fc0859799 and base/module-ancestor fail in the same line; base/joint-13 passes it.
+  - os/accounts and os/peer are main's here, without a change.
+  - The full run 52140463555 goes on; lint (sources) is green.
+- 2026-12-27T17:11Z Second look by two outside readers, at the changed parts only: small review points, no third round.
+  - The repairs and the merge of main go up in one push after the thirteenth has landed.
+- 2026-12-27T17:16Z Eight small review points repaired, each with a unit test that fails without its repair (rouge-permissions: 29 tests). Committed on the branch, not pushed: the full run 52140463555 still goes.
+  - rouge-answers follows in a commit of its own: only what was said about an install counts for it. 26 tests.
+  - The last push comes with main, once the thirteenth joint branch has landed.
+- 2026-12-27T18:02Z Full run 52140463555 of base/first-dialog (abbbbd989), read to its end: all green but G7 in integrity play, which is the crash of Tasks at its start (T1887) and not of this branch. All accounts groups are green, part RP on the image too.
+  - Since then on the branch, not pushed: eight review points, rouge-answers' rule for an answer that names no install, and Access.first_start in rouge-apps. In the local machine part RP holds 57 of 57 checks.
+  - Waiting for the thirteenth joint branch on main. Then the merge and the last push.
+- 2026-12-27T18:21Z Two small pieces for the last push, while it waits for the thirteenth joint branch.
+  - Access says which words an app declares (asks, asks_missing): the reading of Flatpak's patch, not a second one. 128 unit tests with the real library.
+  - rouge-answers tells that a person's answers have changed: a file for each person in /run/rouge/answers, with the number alone. 30 unit tests; the new checks of part AN (AN9) are next, in the local machine.
+- 2026-12-27T18:35Z Both pieces are on base/first-dialog, not pushed yet: 9aa0702bb (Access says which words an app declares) and ada3b3a59 (a file in /run says that a person's answers have changed).
+  - Part RP 58 of 58, part AN without the power cut 44 of 44, in the local machine with the real programs.
+  - Unit tests: rouge-apps 128 and 3, rouge-answers 30, the account service 314 (79 need root and run in the cloud).
+  - Two things outside the service itself: the folder is the base's (rouge/answers-rights.bst), and the account service takes a person's file away at the sign-out and with the account.
+  - Waiting for the thirteenth joint branch on main: then the merge and the one push.
