@@ -169,7 +169,8 @@ async function openFile(name: string, { path, version }: FileSpec, tables: reado
       if (check?.quick_check !== "ok" || (found !== 0 && found !== version)) {
         throw new Broken("not sound, or of another version");
       }
-      // Shown before the file is written to: one whose rows cannot be is left byte for byte.
+      // Shown before the version is stamped: a file whose rows cannot be shown is left byte for byte.
+      // `load` has made the tables that were missing, so a file that lacked one has been written to.
       show(load(file, tables));
       if (found !== version) {
         file.exec(`PRAGMA user_version = ${version}`);
