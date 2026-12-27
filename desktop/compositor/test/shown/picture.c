@@ -37,6 +37,7 @@ struct picture {
   uint64_t modifier;
   uint64_t seq;
   int is_said;
+  struct spa_source *timer;
 };
 
 static void die(const char *what) {
@@ -218,6 +219,24 @@ static void on_process(void *d) {
   }
 }
 
+/* An app that was slow has every buffer. It gives them back without a word, we look when a round begins, and only
+ * pictures begin one: with none left to draw into, that would be never. So then it is looked for at the pictures' own
+ * rate. Not sooner after a picture has gone out, and never when its round is over: the app marks a buffer as in use
+ * when it takes it, which is often later than that, and the next picture would be drawn into the one it reads. */
+static void look_again(struct picture *p) {
+  struct timespec next = {.tv_nsec = 1000000000 / p->rate - 1};
+  for (uint32_t i = 0; i < p->count; i++)
+    if (p->made[i].is_ours) return;
+  if (p->count) pw_loop_update_timer(pw_main_loop_get_loop(p->loop), p->timer, &next, NULL, false);
+}
+static void on_timer(void *d, uint64_t n) {
+  struct picture *p = d;
+  for (uint32_t i = 0; i < p->count; i++)
+    if (p->made[i].is_ours) return;
+  on_process(p);
+  look_again(p);
+}
+
 static void on_state(void *d, enum pw_stream_state old, enum pw_stream_state state, const char *error) {
   struct picture *p = d;
   if (state == PW_STREAM_STATE_PAUSED && !p->is_said) {
@@ -263,6 +282,7 @@ static void ready(struct picture *p, const uint32_t *w, size_t n) {
   m->is_ours = 0;
   pw_stream_queue_buffer(p->stream, m->given);
   pw_stream_trigger_process(p->stream);
+  look_again(p);
 }
 
 /* One message off the line: which one, or 0 at its end. */
@@ -320,6 +340,7 @@ int main(int argc, char **argv) {
   p.stream = pw_stream_new(core, "rouge-picture", pw_properties_new(PW_KEY_NODE_NAME, "rouge-picture", PW_KEY_MEDIA_TYPE, "Video", NULL));
   struct spa_hook hook = {0};
   pw_stream_add_listener(p.stream, &hook, &stream_events, &p);
+  p.timer = pw_loop_add_timer(l, on_timer, &p);
   pw_loop_add_io(l, p.line, SPA_IO_IN | SPA_IO_HUP | SPA_IO_ERR, false, on_line, &p);
   pw_main_loop_run(p.loop);
   /* No good-bye to PipeWire: how a picture ends is not decided here. */

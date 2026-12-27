@@ -1,11 +1,14 @@
-/* T2131, a trial that never lands: an app that is shown something, without a portal.   read NODE [choice]
+/* T2131, a trial that never lands: an app that is shown something, without a portal.   read NODE [choice] [slow]
+ *
+ * `slow`: its first picture takes it a third of a second, as with a browser that sets up its card for it.
  *
  * `choice`: it offers its layouts as the browsers do, for the other side to choose, and not as settled.
  *
  * It takes a card's buffer in the one layout that a program can read without a card's help, or else plain memory, and
  * says what it sees a quarter down the middle (a pointer may lie in the very middle):
  *   first card|plain COLOR WxH
- *   color COLOR                  each time it is another */
+ *   color COLOR                  each time it is another
+ *   changed under me ...         a picture was drawn into while it was read (`slow`) */
 #include <errno.h>
 #include <linux/dma-buf.h>
 #include <pipewire/pipewire.h>
@@ -17,11 +20,12 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <unistd.h>
 
 static struct pw_stream *stream;
 static struct spa_video_info_raw format;
 static uint32_t color;
-static int pictures;
+static int pictures, is_slow;
 
 static void on_process(void *d) {
   struct pw_buffer *b = NULL, *next;
@@ -38,7 +42,13 @@ static void on_process(void *d) {
   if (at == MAP_FAILED) printf("cannot map a picture: %s\n", strerror(errno));
   else {
     if (is_card) ioctl((int)s->fd, DMA_BUF_IOCTL_SYNC, &sync);
-    uint32_t c = *(uint32_t *)(at + s->chunk->offset + (size_t)s->chunk->stride * (format.size.height / 4) + 4 * (format.size.width / 2)) & 0xffffff;
+    volatile uint32_t *there = (uint32_t *)(at + s->chunk->offset + (size_t)s->chunk->stride * (format.size.height / 4) + 4 * (format.size.width / 2));
+    uint32_t c = *there & 0xffffff;
+    if (is_slow && !pictures)
+      for (int i = 0; i < 333; i++) { /* nobody may draw into it now */
+        usleep(1000);
+        if ((*there & 0xffffff) != c) { printf("changed under me after %d ms\n", i + 1); break; }
+      }
     sync.flags = DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ;
     if (is_card) ioctl((int)s->fd, DMA_BUF_IOCTL_SYNC, &sync);
     munmap(at, size);
@@ -66,12 +76,13 @@ static void on_state(void *d, enum pw_stream_state old, enum pw_stream_state sta
 static const struct pw_stream_events events = {PW_VERSION_STREAM_EVENTS, .state_changed = on_state, .param_changed = on_param, .process = on_process};
 
 int main(int argc, char **argv) {
-  if (argc != 2 && argc != 3) { fprintf(stderr, "usage: read NODE [choice]\n"); return 2; }
+  if (argc < 2) { fprintf(stderr, "usage: read NODE [choice] [slow]\n"); return 2; }
   uint8_t mem[1024];
   struct spa_pod_builder b = SPA_POD_BUILDER_INIT(mem, sizeof(mem));
   const struct spa_pod *params[2];
   struct spa_pod_frame f, c;
-  int is_choice = argc == 3;
+  int is_choice = 0;
+  for (int i = 2; i < argc; i++) is_choice |= !strcmp(argv[i], "choice"), is_slow |= !strcmp(argv[i], "slow");
   pw_init(NULL, NULL);
   struct pw_main_loop *loop = pw_main_loop_new(NULL);
   stream = pw_stream_new_simple(pw_main_loop_get_loop(loop), "shown-read", pw_properties_new(PW_KEY_MEDIA_TYPE, "Video", PW_KEY_MEDIA_CATEGORY, "Capture",

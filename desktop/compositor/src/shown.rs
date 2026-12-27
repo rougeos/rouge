@@ -484,7 +484,7 @@ impl Comp {
             let log = std::mem::take(&mut s.log);
             json!({
                 "size": [s.size.w, s.size.h], "buffers": s.told_as(), "pictures": log.pictures, "copies": log.copies, "mapped": log.mapped, "no_room": log.no_room,
-                "no_time": log.no_time, "no_buffer": log.no_buffer, "failed": log.failed, "is_read": s.line.as_ref().is_none_or(|l| l.is_read),
+                "no_time": log.no_time, "no_buffer": log.no_buffer, "lent": s.buffers.iter().filter(|b| b.whose == Whose::Reader).count(), "failed": log.failed, "is_read": s.line.as_ref().is_none_or(|l| l.is_read),
             })
         });
         json!({"passes": passes, "picture": picture})
