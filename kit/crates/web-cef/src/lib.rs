@@ -26,7 +26,7 @@ mod pump;
 mod view;
 
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
@@ -44,6 +44,10 @@ pub struct CefEngine {
 }
 
 static ENGINE: OnceLock<Arc<CefEngine>> = OnceLock::new();
+
+/// Whether the framework can be called at all. On macOS its library is loaded by the start, and until
+/// then every one of its functions is a null pointer.
+pub(crate) static IS_LOADED: AtomicBool = AtomicBool::new(cfg!(not(target_os = "macos")));
 
 /// Start-up marks, for measurements: when the engine was asked to start, when Chromium's
 /// context was ready.
@@ -148,6 +152,7 @@ fn start(config: &EngineConfig) -> Result<(), String> {
         if unsafe { load_library(Some(&*c.as_ptr().cast())) } != 1 {
             return Err(format!("cannot load the Embedded Framework at {lib}"));
         }
+        IS_LOADED.store(true, Ordering::Release);
         mac::install_app_protocol();
     }
     let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);

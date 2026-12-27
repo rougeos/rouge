@@ -9,7 +9,7 @@ use cef::*;
 use kit_core::surface::{self as ks, Alpha, Frame as Picture, FrameHandle, Input, Layer, SurfaceClient, SurfaceHold, SurfaceSize};
 use kit_web::{Events, ViewOptions, WebEvent, WebView};
 
-use crate::{BROWSERS, CefEngine, keys, mark};
+use crate::{BROWSERS, CefEngine, IS_LOADED, keys, mark};
 
 /// The platform's cursor handle in `on_cursor_change` (unused: we map the cursor type).
 #[cfg(target_os = "macos")]
@@ -50,9 +50,10 @@ impl CefView {
         BROWSERS.with(|b| b.borrow().get(&self.id).cloned())
     }
 
-    /// Runs `f` with the browser on the UI thread: now if this is it, else posted.
+    /// Runs `f` with the browser on the UI thread: now if this is it, else posted. A surface may tell
+    /// its size before the engine has started.
     fn with(self: &Arc<Self>, f: impl FnOnce(&Browser) + Send + 'static) {
-        if currently_on(ThreadId::UI) == 1 {
+        if IS_LOADED.load(Ordering::Acquire) && currently_on(ThreadId::UI) == 1 {
             if let Some(b) = self.browser() {
                 f(&b)
             }
