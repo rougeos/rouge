@@ -72,6 +72,23 @@ A table of one value has its row from before the first read on, and `kind` says 
 
 **The battery has two readers.** The bar reads the kernel's files (`/sys/class/power_supply`), once a minute; the tile, the column and the notices ask the power service. Without that service the bar still shows the battery, and the column has no tile and no notice comes. One writer comes with the battery's own step, which decides between them.
 
+## What the first live value costs
+
+The sound output through the database, against the same program reading the helper directly. One hosted arm64 runner, headless, a stand-in for the helper that says a new volume every 300 ms; the two "main" columns are the same program measured twice (run gh-52171768721).
+
+| | main | main again | through the database |
+| --- | --- | --- | --- |
+| Helper's line to commit, median / 95th, ms | 1.21 / 1.82 | 1.20 / 1.82 | 1.37 / 2.12 |
+| The same, worst, ms (392, 392, 400 changes) | 2.12 | 2.89 | **5.08** |
+| Start to the first shown frame, median, ms (40 starts) | 2574 | 2591 | 2568 |
+| Resident memory, median, MB | 411.9 | 412.2 | 412.4 |
+
+- **The worst case is over the limit of 1 ms**: it is the first change after the program starts, 4.2 to 5.1 ms in each of the eight runs against about 2. Of the 400 changes 9 took over 3 ms; main had none. Every later change costs about 0.2 ms more.
+- To the shown frame the medians are 27 to 29 ms in all three. The headless compositor's own timing spreads this figure up to 1.6 s on main itself, so it cannot tell 1 ms apart.
+- Not measured: a real key, sound service or screen, and x86_64.
+
+So no further value is moved until the first change's cost is settled.
+
 ## Never written
 
 - What a notice says is in no log line, no backup and no temporary file.
