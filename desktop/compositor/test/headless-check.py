@@ -31487,6 +31487,7 @@ def row_pictures(renderer, target, work):
     """T629: a row that stands between two desktops (row.rs), by the control socket: each desktop
     is moved whole, with its round corners and black between the two, and the bar and the dock stay.
     At 1, 2 and 1.5 in the shrink way."""
+    global SIZE
     BAR, DOCK, GAP = 28, 60, 24
     (W, H), POINTER = SIZE, 24
     say = lambda ok, what: check(ok, f"{renderer}{at_scale}: {what} (T629)")
@@ -31500,7 +31501,12 @@ def row_pictures(renderer, target, work):
             listener.bind(path)
             listener.listen(4)
             args = ("--no-shell-folders", "--shell", f"{os.path.abspath(os.path.join(target, 'examples', 'probe-client'))} --connect {path}", "--scale", str(scale)) + (("--scale-way", way) if way else ())
-            with Desktops(renderer, target, rt, "wayland-row-pictures", args) as k:
+            try:
+                SIZE = px(W), px(H)
+                k = Desktops(renderer, target, rt, "wayland-row-pictures", args)
+            finally:
+                SIZE = W, H
+            with k:
                 shell = ShellProbe(listener)
                 shell(f"layer bar top 0 {BAR} 000000 anchor=tlr exclusive={BAR} keyboard=none")
                 k.do("set_desktop_corners", radius=16)
@@ -31559,7 +31565,7 @@ def row_pictures(renderer, target, work):
                     return round(time.monotonic() - t, 2) if r == ["done 1"] * 3 else r
 
                 was = k.picture()
-                c("redraw")
+                c("paint text 0")
                 got = pace(c), k.picture() != was
                 k.do("test_row", at=None)
                 got += (pace(c),)
@@ -31574,8 +31580,12 @@ def row_pictures(renderer, target, work):
                         k.do("test_row", at=0.25 + n / 16)
                         time.sleep(0.05)
                     drew = k.do("card_times")["times"]["px"]
+                    # (A step that drew nothing is not in the answer. This one is, once a window there draws.)
+                    c("paint text 1")
+                    k.picture()
+                    then = k.do("card_times")["times"]["px"]
                     k.do("card_times", mode="off")
-                    say(drew["card"]["written"] == 0 < drew["frame"]["written"], f"while only the row moves nothing in the desktops' pictures is drawn: {drew}")
+                    say("card" not in drew and drew["frame"]["written"] > 0 and then.get("card", {}).get("written", 0) > 0, f"while only the row moves nothing in the desktops' pictures is drawn, and a window that draws is: {drew}, {then}")
                     k.do("test_row", at=None)
 
                 # Another screen shows nothing of it.

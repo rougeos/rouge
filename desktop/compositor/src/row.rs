@@ -26,7 +26,7 @@ use crate::{
     state::Comp,
 };
 
-/// Between two desktops, in points (kit/design/theme.css).
+/// Between two desktops, in points: the design's (the page, section 5).
 pub const GAP: f64 = 24.0;
 
 /// A desktop seen while the row moves.
