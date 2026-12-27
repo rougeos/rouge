@@ -16,6 +16,7 @@ import { BrightnessBar } from "./brightnessBar.tsx";
 import { DarkModeTile } from "./darkModeTile.tsx";
 import { DoNotDisturbTile } from "./doNotDisturbTile.tsx";
 import { VolumeBar } from "./volumeBar.tsx";
+import { WifiTile } from "./wifiTile.tsx";
 
 //
 // Constants.
@@ -90,6 +91,7 @@ export const ControlColumn: FC<ControlColumnProps> = props => {
     <Scroller>
       <Layout role="dialog" aria-label={t`Controls and Notifications`} keys={KEYS} testID={testID} onKeyDown={onKey}>
         <Tiles role="group" aria-label={t`Quick Controls`} focusGroup testID={`${testID}-tiles`}>
+          <WifiTile toggleRef={takeFirst} testID={`${testID}-wifi`} />
           <DoNotDisturbTile toggleRef={takeFirst} testID={`${testID}-do-not-disturb`} />
           <AccessibilityTile toggleRef={takeFirst} testID={`${testID}-accessibility`} />
           <BatteryTile testID={`${testID}-battery`} />
