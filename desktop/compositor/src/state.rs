@@ -3396,6 +3396,10 @@ impl Comp {
             }
             return self.window_screens(window);
         }
+        // On a desktop out of sight: where a row that moves shows that one (row.rs).
+        if let Some(desktop) = self.window_for_surface(root).and_then(|w| self.space.away(&w)) {
+            return self.screens.ids().filter(|s| self.cards(*s).iter().any(|c| c.away == Some(desktop))).fold(0, |on, s| on | s.bit());
+        }
         let screen = self.surface_screen(root);
         if layer_map_for_output(&self.screens[screen].output).layer_for_surface(root, WindowSurfaceType::TOPLEVEL).is_some() {
             return screen.bit();

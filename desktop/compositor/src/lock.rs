@@ -307,6 +307,7 @@ struct Cover {
 }
 
 /// The cover over a pass, for the scene (render.rs).
+#[derive(Clone)]
 pub struct CoverDraw<'a> {
     pub id: &'a Id,
     pub commit: CommitCounter,
