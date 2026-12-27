@@ -39,7 +39,8 @@ export type StateDb =
       readonly reason?: undefined;
     }
   /** `noFolder`: the system gives the app none. `noRoom`: the disk was full when the room was to be
-   *  set aside; the next start tries again. `inUse`: another process has the database open. */
+   *  set aside; the next start tries again. `inUse`: another process has the database open, the app's
+   *  last start included while it is still ending. */
   | { readonly db?: undefined; readonly reason: "noFolder" | "noRoom" | "inUse" };
 
 /** The room set aside in the database's file for rows to come, and as much again in its log. */
@@ -50,6 +51,9 @@ const LOG_PAGES = 64;
 /** How long a write of one connection waits for another's to end. Other databases tell a writer at once;
  *  here a write not made is a window forgotten, and each takes milliseconds, on a full disk too. */
 const WRITERS_WAIT_MS = 1000;
+/** How long the opening tries while another process has the file. An app opens its state as it starts,
+ *  before it answers anyone: it is told at once, not after the five seconds other databases wait. */
+const OPEN_WAIT_MS = 50;
 
 /** Whether `error` says that the disk is full, of any database of the framework's, of node:sqlite
  *  and of Bun's. */
@@ -145,7 +149,7 @@ export class LiveDb {
       let raw: SyncDb | undefined;
       let isNew = false;
       try {
-        raw = await openSqlite(path, { keepsLog: true });
+        raw = await openSqlite(path, { keepsLog: true, openWaitMs: OPEN_WAIT_MS });
         raw.exec(`PRAGMA busy_timeout = ${WRITERS_WAIT_MS}`);
         const check = raw.get<{ quick_check: string }>("PRAGMA quick_check(1)");
         if (check?.quick_check !== "ok") {

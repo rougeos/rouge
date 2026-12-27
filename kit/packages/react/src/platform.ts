@@ -416,6 +416,8 @@ export interface OpenOptions {
   /** The log stays when the last connection closes, with the room it has (`LiveDb.openState`). SQLite
    *  deletes it otherwise, and on a full disk could not make it again. */
   readonly keepsLog?: boolean;
+  /** How long the opening tries while another process has the file; without it, five seconds. */
+  readonly openWaitMs?: number;
 }
 
 /** node:sqlite on Node, bun:sqlite on Bun; statements are cached by SQL text. */
@@ -459,7 +461,7 @@ function wrapSqlite(mod: any, path: string, options?: OpenOptions): SyncDb {
   };
   try {
     if (options?.keepsLog) keepLog(mod, raw);
-    db.exec(`PRAGMA busy_timeout = ${LAST_START_MS}; PRAGMA journal_mode = WAL`);
+    db.exec(`PRAGMA busy_timeout = ${options?.openWaitMs ?? LAST_START_MS}; PRAGMA journal_mode = WAL`);
     db.exec("PRAGMA busy_timeout = 0; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON");
   } catch (error) {
     // Left open it would hold the file until the collector finds it.

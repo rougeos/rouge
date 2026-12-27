@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
+import { Worker } from "node:worker_threads";
 
 const addon = process.env.KIT_ADDON ?? fileURLToPath(new URL("../../../target/addon/kit_node_host.node", import.meta.url));
 const hasAddon = existsSync(addon);
@@ -136,20 +137,60 @@ test("a damaged one, or one that is gone, is made anew and said to be new", need
   gone.db.raw.close();
 });
 
-test("one that another process has open is in use, and is left as it is", needsAddon, async () => {
-  const reserved = be();
-  (await withRow()).db.raw.close();
-  const path = join(reserved, "windows.sqlite");
-  const holder = spawn(process.execPath, ["-e", `const { DatabaseSync } = require("node:sqlite");
-    const db = new DatabaseSync(${JSON.stringify(`${pathToFileURL(path).href}?vfs=unix-excl`)});
-    db.exec("INSERT INTO win VALUES (7)"); console.log("held"); setInterval(() => {}, 1000);`], { stdio: ["ignore", "pipe", "inherit"] });
-  await new Promise((resolve) => holder.stdout.once("data", resolve));
-  try {
-    assert.deepEqual(await LiveDb.openState("windows.sqlite"), { reason: "inUse" });
-  } finally {
-    await new Promise((resolve) => holder.once("exit", resolve).kill("SIGKILL"));
+// The other process holds a write, or only has the file open, the ordinary way or as ours does.
+for (const [what, statements] of [
+  ["holds a write", 'db.exec("BEGIN IMMEDIATE; INSERT INTO win VALUES (7)")'],
+  ["only has it open", 'db.exec("SELECT count(*) FROM win")'],
+]) {
+  for (const way of ["?vfs=unix-excl", ""]) {
+    test(`one that another process ${what}${way ? "" : ", opened the ordinary way,"} is in use, told at once and left as it is`, needsAddon, async () => {
+      const reserved = be();
+      (await withRow()).db.raw.close();
+      const path = join(reserved, "windows.sqlite");
+      const holder = spawn(process.execPath, ["-e", `const { DatabaseSync } = require("node:sqlite");
+        const db = new DatabaseSync(${JSON.stringify(`${pathToFileURL(path).href}${way}`)});
+        ${statements}; console.log("held"); setInterval(() => {}, 1000);`], { stdio: ["ignore", "pipe", "inherit"] });
+      await new Promise((resolve) => holder.stdout.once("data", resolve));
+      try {
+        const began = performance.now();
+        assert.deepEqual(await LiveDb.openState("windows.sqlite"), { reason: "inUse" });
+        const took = performance.now() - began;
+        assert.ok(took < 100, `told after ${Math.round(took)} ms`);
+      } finally {
+        await new Promise((resolve) => holder.once("exit", resolve).kill("SIGKILL"));
+      }
+      const after = await LiveDb.openState("windows.sqlite");
+      assert.equal(rows(after.db), 1, "nothing of the other's unfinished write, and nothing lost");
+      after.db.raw.close();
+    });
   }
-  const after = await LiveDb.openState("windows.sqlite");
-  assert.equal(rows(after.db), 2);
-  after.db.raw.close();
+}
+
+test("the app's own second thread in the middle of a write does not keep it from opening", needsAddon, async () => {
+  be();
+  (await withRow()).db.raw.close();
+  const gate = new Int32Array(new SharedArrayBuffer(4));
+  const worker = new Worker(
+    `const { workerData: { bundle, gate }, parentPort } = require("node:worker_threads");
+     import(bundle).then(async ({ LiveDb }) => {
+       const { db } = await LiveDb.openState("windows.sqlite");
+       db.transaction(() => {
+         db.run("INSERT INTO win VALUES (2)", [], ["win"]);
+         parentPort.postMessage("writing");
+         Atomics.wait(gate, 0, 0, 10000);
+       });
+       db.raw.close();
+     });`,
+    { eval: true, workerData: { bundle: pathToFileURL(bundle).href, gate }, env: process.env },
+  );
+  const ended = new Promise((resolve, reject) => worker.once("exit", resolve).once("error", reject));
+  await new Promise((resolve) => worker.once("message", resolve));
+  const opened = await LiveDb.openState("windows.sqlite");
+  const seen = opened.db && rows(opened.db);
+  Atomics.store(gate, 0, 1);
+  Atomics.notify(gate, 0);
+  await ended;
+  assert.equal(seen, 1, opened.reason);
+  assert.equal(rows(opened.db), 2);
+  opened.db.raw.close();
 });
