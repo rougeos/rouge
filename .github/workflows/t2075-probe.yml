@@ -31,7 +31,7 @@ jobs:
           "empty-list-kept": [(R+"node/runs.mjs", "all.length > 0 && ", "")],
           "another-run-recorded": [(R+"node/runs.mjs", "if (was?.run === run) writeRecord(folder, \"crash.json\", run,", "if (was) writeRecord(folder, \"crash.json\", run,")],
           "read-takes-it": [(R+"src/runs.ts", "return record?.run === is?.run ? undefined : record;", "if (is) rmSync(`${is.folder}/crash.json`, { force: true });\n  return record?.run === is?.run ? undefined : record;")],
-          "forget-does-nothing": [(R+"src/runs.ts", "rmSync(`${is.folder}/crash.json`, { force: true });\n}", "}")],
+          "forget-does-nothing": [(R+"src/runs.ts", "rmSync(`${is.folder}/crash.json`, { force: true });\n}", "void 0;\n}")],
         }
         bad = 0
         for name, edits in [("none", [])] + list(FAULTS.items()):
