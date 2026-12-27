@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { readFileSync, renameSync } from "node:fs";
+import fs, { readdirSync, readFileSync, renameSync, statSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -16,7 +16,7 @@ import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as React from "react";
 import { act, create as render } from "react-test-renderer";
-import { connectTo, firstAccountOver } from "../src/firstAccountOperation.ts";
+import { connectTo, firstAccountOver, keyMarkIn } from "../src/firstAccountOperation.ts";
 import { fakeFirstAccount, sampleRecoveryKey } from "../src/firstAccountTesting.ts";
 import { ANSWERS_BY_NAME, ASKED, KEY, SAID, STEPS_BEFORE } from "./firstAccountLines.mjs";
 
@@ -310,7 +310,7 @@ test("the stand-in: the time to hold a key ends with the word on it", (t) => {
 // Connections that the test holds: what comes on them, and when, is its own to say.
 //
 
-function byHand() {
+function byHand(keyMark) {
   const connections = [];
   const notes = [];
   const connect = (onText, onClose) => {
@@ -321,7 +321,7 @@ function byHand() {
       close: () => { own.isClosed = true; },
     };
   };
-  const operation = firstAccountOver(connect, { note: (line) => notes.push(line) });
+  const operation = firstAccountOver(connect, { note: (line) => notes.push(line), keyMark });
   operation.subscribe(() => {});
   /** The newest connection, ready. */
   const next = () => {
@@ -684,6 +684,60 @@ while True:
     if (i > 0) press(operation.current(), "create");
     assert.equal(labelOf(await ended), i === 0 ? "ready" : "ready refused user");
   }
+});
+
+test("a_key_shown_before_is_named", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const folder = await mkdtemp(join(tmpdir(), "kit-"));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const synced = t.mock.method(fs, "fsyncSync");
+  /** The program, started again. */
+  const start = (where = folder) => byHand(keyMarkIn(where));
+  const isNew = (one) => {
+    one.next().say(SAID.state.new);
+    return one.label();
+  };
+
+  // No key was shown: a refusal, a visit that was left, and one whose connection closed.
+  const first = start();
+  assert.equal(isNew(first), "ready");
+  for (const end of [(c) => c.say(SAID.create.space), () => first.current().leave(), (c) => c.end()]) {
+    press(first.current(), "create");
+    end(first.next());
+  }
+  assert.deepEqual([readdirSync(folder), isNew(start())], [[], "ready"]);
+
+  // One was: the mark is on the disk before anybody is told of the key, and has nothing in it.
+  let there;
+  first.operation.subscribe(() => {
+    if (first.label() === "key") there = [readdirSync(folder), statSync(join(folder, "key-shown")).size, synced.mock.callCount()];
+  });
+  first.toKey();
+  assert.deepEqual(there, [["key-shown"], 0, 2]);
+
+  // Each start after it says so, until there is an account.
+  assert.equal(isNew(start()), "ready undone");
+  const again = start();
+  t.mock.timers.tick(30_000);
+  assert.equal(again.label(), "notKnown");
+  again.current().askAgain();
+  assert.equal(isNew(again), "ready undone");
+  const over = start();
+  over.next().say(SAID.state["not-new"]);
+  assert.equal(over.label(), "over");
+
+  // A folder that takes no mark: the key is shown all the same, and the log names no path.
+  const nowhere = start(join(folder, "none"));
+  nowhere.toKey();
+  assert.deepEqual([nowhere.label(), nowhere.current().recoveryKey, nowhere.notes], ["key", KEY, ["that a key is shown could not be kept"]]);
+  assert.equal(isNew(start(join(folder, "none"))), "ready");
+});
+
+test("the stand-in: a key that was shown before", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { state, tick } = shownOf(t, fakeFirstAccount({ isKeyShownBefore: true }));
+  tick(10);
+  assert.equal(labelOf(state()), "ready undone");
 });
 
 test("no_secret_is_told", async (t) => {
