@@ -11,8 +11,8 @@
 - `disabled`: what is typed on after the field was disabled is heard by nobody;
 - `clear`: `clear()` empties, `focus()` gives the keyboard;
 - `memory`: twelve letters are in the program's memory as the native side's text while the field is open,
-  never as a JavaScript string, and nowhere once it has closed. The controls: the same search finds a
-  word typed in an ordinary field, as a JavaScript string too;
+  never as a JavaScript string, and nowhere once it has closed. The control, in each search: it finds a
+  word typed in an ordinary field, which the app keeps, as a JavaScript string;
 - `dumps`: the limit for a core dump is zero while something is typed, and what it was afterwards;
 - `expires`: with nobody touching it, a field is emptied after its time (here 2 s) and says so once; one
   that is typed in stays.
@@ -218,7 +218,7 @@ def memory(a, before_limit):
     is_out(a, "open", "no")
     a.inspect.idle(5)
     found, size = scan(pid)
-    check("password.memory.nowhere-once-closed", found["secret"] == 0, (found, f"{size >> 20} MB"))
+    check("password.memory.nowhere-once-closed", found["secret"] == 0 and found["plain js"] > 0, (found, f"{size >> 20} MB"))
     if before_limit != "0":
         check("password.dumps.as-before-afterwards", core_limit(pid) == before_limit, (before_limit, core_limit(pid)))
 

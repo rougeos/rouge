@@ -86,7 +86,7 @@ const App: FC = () => {
         </>
       ) : undefined}
       <Row>
-        <Button testID="do-close" onPress={() => { setIsOpen(false); setPlain(""); }}>Close</Button>
+        <Button testID="do-close" onPress={() => setIsOpen(false)}>Close</Button>
         <Button testID="do-disable" onPress={() => setIsDisabled(before => !before)}>Disable</Button>
         <Button testID="do-clear" onPress={() => { first.clear(); second.clear(); }}>Clear</Button>
         <Button testID="do-focus" onPress={() => first.focus()}>Focus</Button>
