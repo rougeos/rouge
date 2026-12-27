@@ -179,8 +179,8 @@ const appColumns = (pictures: ReadonlyMap<string, DecodedImage>): readonly Table
 ];
 const ABSENT_CASES = [
   { id: "rest", caption: "At Rest", selected: [], isFocused: false },
-  { id: "focused", caption: "Selected, with the Focus", selected: ["mail", "notes", "browser", "radio"], isFocused: true },
-  { id: "unfocused", caption: "Selected, without the Focus", selected: ["mail", "notes", "browser", "radio"], isFocused: false },
+  { id: "focused", caption: "Selected, with the Focus", selected: ["notes", "videos", "browser", "radio"], isFocused: true },
+  { id: "unfocused", caption: "Selected, without the Focus", selected: ["notes", "videos", "browser", "radio"], isFocused: false },
 ] as const;
 const SAMPLES: readonly Sample[] = [
   { id: "folder", name: "Selected Work", kind: "Folder", size: "--" },
@@ -660,15 +660,15 @@ const FocusPair: FC<FocusPairProps> = props => {
   );
 };
 
-/** An apps folder: installed apps, two being installed, whose rows are disabled, and removed ones whose
- *  data was kept, whose rows are absent. */
+/** An apps folder: installed apps, and those that are not there now, whose rows are absent: two being
+ *  installed, and three that were removed and whose data was kept. */
 const AppsTable: FC<AppsTableProps> = props => {
   const { selected, isFocused, testID } = props;
   const pictures = usePictures(APPS);
   const columns = useMemo(() => appColumns(pictures), [pictures]);
   return (
     <Table label="Apps" rows={APPS} rowKey={(a) => a.id} columns={columns} defaultSelected={selected}
-      isDisabled={(a) => a.status === "Installing"} isAbsent={(a) => a.status === "Uninstalled"}
+      isAbsent={(a) => a.status !== "Installed"}
       isFramed forceState={isFocused ? ["focus"] : undefined} testID={testID} />
   );
 };
@@ -890,7 +890,7 @@ export const TablePictures = entry("Table: pictures in rows", () => (
 export const TableAbsentRows = entry("Table: rows whose item is not there now", () => (
   <Preview>
     <Stack3>
-      <PictureNote>Browser, Music and Radio were removed and their data kept: their rows are paler, and are still selected, opened and reached with the keyboard as any other. Videos and Player are being installed: their rows are disabled, paler still, and cannot be selected. A selected row has its full contrast, whether its app is there or not; the Status column then tells them apart. The apps' icons are drawn as they are (isPictureIcon), without the corner and the line of a photo.</PictureNote>
+      <PictureNote>Two states: an app that is there, and one that is not there now, whose row is paler. Videos and Player are being installed; Browser, Music and Radio were removed and their data kept. A paler row is selected and reached with the keyboard as any other, so that an app being installed can be moved to the Trash. A selected row has its full contrast, whether its app is there or not; the Status column says which it is. The apps' icons are drawn as they are (isPictureIcon), without the corner and the line of a photo.</PictureNote>
       <Row4>
         {ABSENT_CASES.map((c) => (
           <Labeled key={c.id}>
