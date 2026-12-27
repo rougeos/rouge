@@ -172,10 +172,11 @@ def once(a):
 
 
 def one_button(a):
-    opened(a, "oneButton", "plain")
-    check("dialog-choice.one-button.no-cancel", not find(a.tree(), "dialog-cancel"), find(a.tree(), "dialog"))
+    # One key an opening, and nothing to close in between: where a key does nothing, its own line says so.
     for name in ("Return", "Escape"):
         opened(a, "oneButton", "plain")
+        if name == "Return":
+            check("dialog-choice.one-button.no-cancel", not find(a.tree(), "dialog-cancel"), find(a.tree(), "dialog"))
         key(name)
         time.sleep(0.2)
         check(f"dialog-choice.one-button.{name.lower()}", presses(a) == "confirm", presses(a))
