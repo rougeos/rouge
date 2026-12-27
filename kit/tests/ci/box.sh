@@ -76,9 +76,13 @@ start)
   # --shm-size: the compositor and the apps share buffers through /dev/shm; Docker's 64 MB is
   # too small for a 1920x1080 output at scale 2. SYS_NICE: Fedora's sway binary carries that
   # file capability, and exec fails when the container's bounding set lacks it.
-  docker run -d --name "$name" --shm-size=2g --cap-add SYS_NICE \
+  # A TRIAL, never to land (T1844): Flatpak makes its own sandboxes inside the container.
+  sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+  docker run -d --name "$name" --shm-size=2g --privileged \
     -v "$repo:/src" -v "$cargo_home:/cargo" -w /src/kit "$image" sleep infinity >/dev/null
   docker exec -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" "$name" bash /src/kit/tests/ci/setup-fedora.sh "${setup[@]}"
+  # The trial's packages and folders, by root from outside: the job's own user has no way to root (T655).
+  docker exec "$name" bash /src/kit/tests/trial-t1844/prepare.sh
   echo "box: ready in $(( $(date +%s) - t )) s"
   if [ "$image" = "$prepared" ]; then output box=prepared; else output box=installed; fi
   ;;
