@@ -19,7 +19,10 @@
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use smithay::{backend::input::InputTime, desktop::Window};
+use smithay::{
+    backend::input::InputTime, desktop::Window,
+    reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State,
+};
 
 use crate::{
     dialogs::{parent_of, parents, root_of},
@@ -154,6 +157,7 @@ impl Comp {
             return self.stack(w);
         };
         let had = its.iter().any(|o| self.keyboard_on(o));
+        let was_active = its.iter().filter_map(|o| o.toplevel()).any(|t| t.with_pending_state(|s| s.states.contains(State::Activated)));
         for o in &its {
             self.end_move_resize(o);
         }
@@ -162,6 +166,10 @@ impl Comp {
         }
         self.hide(&its, desktop);
         self.stack(w);
+        // (Not left to the next one that has the keyboard: there may be none.)
+        if was_active {
+            self.none_active();
+        }
         if had {
             self.keyboard_to_top();
         }

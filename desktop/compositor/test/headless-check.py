@@ -29638,8 +29638,10 @@ STEP_SECONDS = {
     "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (12, 13), "scales": (7, 7),
     "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (8, 9), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
-    "held_menu": (9, 9), "menu_drag": (10, 10), "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (11, 11), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15), "frame_cost": (2, 2), "screens": (8, 8), "screens_own": (8, 8),
+    "held_menu": (9, 9), "menu_drag": (10, 10), "popup_grabs": (5, 5), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (11, 11), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15), "frame_cost": (2, 2), "screens": (8, 8), "screens_own": (8, 8),
     "held_pictures": (10, 10), "screens_go": (27, 27), "screens_pace": (15, 15),
+    # T629: on a hosted arm64 runner (gh-52053151086); the random run is a third of what it was there.
+    "desktops": (8, 8), "desktops_long": (32, 0),
     # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
     "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
     # T1516: on the remote build machine.
@@ -31110,7 +31112,9 @@ def desktops(renderer, target, work):
         seen = k.picture()
         a("maximize")
         a("frame 100")
+        a("asked off")  # by itself, for no press
         a("d open ask 100 80 aa5533 over=main modal")
+        a("asked on")
         got = at(k.win("a")), k.shown(one), k.shown(), k.keyboard(), k.win("ask")["attention"]
         say(got == ((0, 0, *SIZE), ["b", "a", "ask"], ["c"], "c", True) and k.picture() == seen,
             f"a window out of sight fills the screen and has a dialog as it would in sight, takes nothing, and the dialog asks for attention: {got}")
@@ -31212,12 +31216,19 @@ def desktops(renderer, target, work):
         got = k.shown(), at(k.win("d"))
         say(rows == [{"output": "HEADLESS-1", "in_sight": one, "desktops": [one, two, other]}] and got == (["d", "far"], (was[0] - SIZE[0], *was[1:])),
             f"a screen that goes leaves its other desktops at the end of the main one's row, each window where it was on it: {rows}, {was}, then {got}")
+        # The only one in sight goes along with its window, and nobody is next.
+        k.go(two)
+        a("d open lone 200 150 22aaaa")
+        before = k.shown(), k.keyboard()
+        a("d over lone main")
+        got = k.shown(), k.keyboard(), [w["title"] for w in k.windows() if w["active"]], "lone" in k.shown(one)
+        say(before == (["lone"], "lone") and got == ([], None, [], True), f"the only window in sight goes to its parent's desktop, and none is active: {before}, then {got}")
         r = k.do("test_lookup", step=40)
         say(r["misplaced"] == [] and r["differ"] == 0, f"and each window's place is kept: {r}")
 
 
 # What `desktops_long` does: the seed of its choices, and how many. Another run is another seed.
-DESKTOPS_LONG = [(629, 260)]
+DESKTOPS_LONG = [(629, 90)]
 
 
 def desktops_long(renderer, target, work):
@@ -31364,6 +31375,7 @@ def desktops_long(renderer, target, work):
                 to = pick.choice(row["desktops"])
                 was = {w["title"]: (w["x"], w["y"], w["width"], w["height"]) for w in k.windows()}
                 order = {d: k.shown(d) for r in rows for d in r["desktops"]}
+                held = k.do("info")["grabs"]["keyboard"]
                 for t, h in list(quiet.items()):
                     if t in apps and heard(apps[t]["p"]) != h:
                         wrong.append(f"{t} heard {heard(apps[t]['p'])} out of sight, had {h}")
@@ -31374,8 +31386,12 @@ def desktops_long(renderer, target, work):
                 if was != now:
                     wrong.append(f"places: {was}, then {now}")
                 if (new := {d: k.shown(d) for d in order}) != order and to != row["in_sight"]:
-                    # (The front window of the one shown is raised with its dialogs.)
-                    if {d: o for d, o in new.items() if d != to} != {d: o for d, o in order.items() if d != to} or sorted(new[to]) != sorted(order[to]):
+                    # (The front window of the one shown is raised with its dialogs. On another screen one
+                    # that waited behind a menu comes forward, with its own, as the change ends the menu.)
+                    front = k.keyboard()
+                    waited = next(({t, *a["more"]} for t, a in apps.items() if front == t or front in a["more"]), set()) if held else set()
+                    others = lambda of: {d: [t for t in o if t not in waited] for d, o in of.items() if d != to}
+                    if others(new) != others(order) or any(sorted(new[d]) != sorted(order[d]) for d in order):
                         wrong.append(f"order: {order}, then {new}")
                 return row["output"], to
 
