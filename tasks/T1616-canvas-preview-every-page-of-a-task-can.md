@@ -5,7 +5,7 @@ status: in-progress
 owner: t1943-canvas-paths
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T09:01Z
+updated: 2026-12-27T09:14Z
 parent: T131
 ---
 
@@ -31,3 +31,5 @@ The window also opens on the page that was looked at last, so a new page at the 
   - A narrow window has not been tried, so the first item stays open.
 - 2026-12-27T09:01Z assigned: t1943-canvas-paths
 - 2026-12-27T09:01Z started
+- 2026-12-27T09:10Z Item 1 tried at the smallest window (420x400) and larger: every page could be chosen, but at 420 the appearance switch covered all but 8 points of the pages menu (the thread keeps 340 points). Repair on kit/t1616-preview-narrow (9abfc6678): the focused canvas's window stops at 720x400. Check in apps/canvas/test/focus.py, seen red without the minimum; hosted gh-52085948559 passed (8 checks, types, closing ends the app). Right to left not tried: the layout does not map it yet.
+- 2026-12-27T09:14Z Item 1 was a fault at the smallest window and is repaired: the preview's window goes no narrower than 720 points. Pictures before and after looked at; joined into the fortieth joint branch.

@@ -11,12 +11,15 @@
 // on a screen, `kit-canvas dev`); `key` is a hash of the folders shown, so each project has its
 // own. A client finds its canvas from the folders it is given (default: kit/) and the mode, or
 // from KIT_CANVAS_SESSION (a record's name or a socket path), without hunting for sockets.
+// Where a folder's path is too long for a socket, the sockets are in a short folder of the main
+// checkout's build/ instead (../socket-folder.mjs), and the record names them.
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, openSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { inspectFault, removeSocketFolder, socketFolder, WORK_SOCKET } from "../socket-folder.mjs";
 
 export const KIT = resolve(fileURLToPath(new URL("../../../..", import.meta.url)));
 
@@ -50,6 +53,7 @@ export function listSessions() {
       else {
         rmSync(join(dir, f), { force: true });
         rmSync(join(dir, f.replace(/\.json$/, ".sock")), { force: true });
+        if (r.control) removeSocketFolder(dirname(r.control));
         process.stderr.write(`kit-canvas: removed the record of ${r.name ?? f}: its process (${r.pid}) is gone\n`);
       }
     } catch {}
@@ -89,9 +93,11 @@ export function prepareDev(folders) {
   const mode = process.env.KIT_CANVAS_MODE === "agent" ? "agent" : "live";
   const name = (process.env.KIT_CANVAS_SESSION_NAME ??= sessionName(folders, mode));
   mkdirSync(runDir(), { recursive: true, mode: 0o700 });
-  process.env.KIT_CANVAS_CONTROL ??= join(runDir(), `${name}.sock`);
   if (process.env.KIT_CANVAS_CONTROL === "off") { delete process.env.KIT_CANVAS_CONTROL; return; }
-  process.env.KIT_INSPECT ||= join(runDir(), `${name}.inspect`);
+  if (process.env.KIT_CANVAS_CONTROL !== undefined && process.env.KIT_INSPECT) return;
+  const sockets = socketFolder(runDir(), `${name}.inspect.renderer`);
+  process.env.KIT_CANVAS_CONTROL ??= join(sockets, `${name}.sock`);
+  process.env.KIT_INSPECT ||= join(sockets, `${name}.inspect`);
 }
 
 export function writeRecord(r) {
@@ -125,7 +131,10 @@ export async function startHeadless({ folders, size = "1000x700", timeoutMs = 90
   if (existing) return { ...existing, already: true };
   const dir = join(runDir(), name);
   rmSync(dir, { recursive: true, force: true });
-  const xdg = join(dir, "xdg");
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  // Where the sockets go: the session's folder, or a shorter one when its path is too long.
+  const sockets = socketFolder(dir, WORK_SOCKET);
+  const xdg = join(sockets, "xdg");
   mkdirSync(xdg, { recursive: true, mode: 0o700 });
   const [ow, oh] = OUTPUT;
   writeFileSync(join(dir, "sway.conf"), `output HEADLESS-1 resolution ${ow}x${oh} scale 1 bg #808080 solid_color\ndefault_border none\nfocus_follows_mouse no\nfor_window [title=".*"] floating enable, move position 0 0\n`);
@@ -140,10 +149,13 @@ export async function startHeadless({ folders, size = "1000x700", timeoutMs = 90
     wayland = readdirSync(xdg).find((f) => /^wayland-\d+$/.test(f)) ?? null;
     if (!wayland) await sleep(100);
   }
-  if (!wayland) throw new Error("the headless compositor (sway) did not start; is sway installed?");
+  if (!wayland) {
+    removeSocketFolder(sockets);
+    throw new Error("the headless compositor (sway) did not start; is sway installed?");
+  }
   const swaysock = readdirSync(xdg).map((f) => join(xdg, f)).find((f) => /sway-ipc\..*\.sock$/.test(f)) ?? "";
-  const control = join(runDir(), `${name}.sock`);
-  const inspect = join(dir, "inspect.sock");
+  const control = join(sockets === dir ? runDir() : sockets, `${name}.sock`);
+  const inspect = join(sockets, "inspect.sock");
   const app = spawn(process.execPath, [join(KIT, "packages/canvas/node/cli.mjs"), "dev", ...folders, "--size", size], {
     env: {
       ...env, WAYLAND_DISPLAY: wayland, SWAYSOCK: swaysock, KIT_INSPECT: inspect, KIT_CANVAS_MODE: live ? "" : "agent", KIT_CANVAS_CONTROL: control,
@@ -154,8 +166,12 @@ export async function startHeadless({ folders, size = "1000x700", timeoutMs = 90
     detached: true,
   });
   app.unref();
+  const output = () => existsSync(join(dir, "canvas.log")) ? readFileSync(join(dir, "canvas.log"), "utf8") : "";
   const end = Date.now() + timeoutMs;
+  let fault;
   while (Date.now() < end) {
+    // Looked for first: the control API answers without the inspect socket, and every look would fail.
+    if ((fault = inspectFault(output(), inspect))) break;
     const r = listSessions().find((s) => s.name === name);
     if (r) return r;
     if (app.exitCode !== null) break;
@@ -163,8 +179,10 @@ export async function startHeadless({ folders, size = "1000x700", timeoutMs = 90
   }
   try { process.kill(-app.pid); } catch {}
   try { process.kill(-sway.pid); } catch {}
-  const log = existsSync(join(dir, "canvas.log")) ? readFileSync(join(dir, "canvas.log"), "utf8").split("\n").slice(-30).join("\n") : "";
-  throw new Error(`the headless canvas did not start; its log (${join(dir, "canvas.log")}):\n${log}`);
+  removeSocketFolder(sockets);
+  removeRecord(name);
+  const log = output().split("\n").slice(-30).join("\n");
+  throw new Error(`the headless canvas did not start${fault ? `: ${fault}` : ""}; its log (${join(dir, "canvas.log")}):\n${log}`);
 }
 
 /** Stops a headless session: the canvas, then its compositor. */
@@ -176,6 +194,9 @@ export async function stopHeadless(r) {
   for (let i = 0; i < 30 && r.pid && alive(r.pid); i++) await sleep(100);
   if (r.swayPid) try { process.kill(-r.swayPid, "SIGTERM"); } catch {}
   removeRecord(r.name);
-  if (r.control) rmSync(r.control, { force: true });
+  if (r.control) {
+    rmSync(r.control, { force: true });
+    removeSocketFolder(dirname(r.control));
+  }
   rmSync(join(runDir(), r.name), { recursive: true, force: true }); // its compositor, log and sockets
 }

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1876-into
 area: os
 created: 2026-12-26
-updated: 2026-12-27T09:14Z
+updated: 2026-12-27T09:35Z
 parent: T1558
 ---
 
@@ -70,3 +70,7 @@ It waits for the stages before it (T1559, T1561, the start-up keys, the screens)
 - 2026-12-27T09:14Z Both outside readers have read the change; their points are judged and the repairs are with the author. One push with a new image follows.
   - Two readers found that the new check for the smallest disk could never pass, because of its name. That would have cost a whole image build.
   - Reading the whole stick before the disk is erased is a task of its own.
+- 2026-12-27T09:17Z Review points repaired, locally; unit tests are green on macOS and Linux. The push with the images and the update tests waits for the second run of the installation beside another system (I15).
+- 2026-12-27T09:27Z The eight review points are repaired (00469a223), read and accepted. Pushed once as soon as the second attempt of part IG is green.
+- 2026-12-27T09:35Z The second run of the installation beside another system passes too (I15 and I16, run 52082680008, second attempt). The part takes 30 minutes, 22 of them the tests.
+  - The repaired change is pushed once, with a new image and the update tests: run 52088969266.

@@ -359,6 +359,7 @@ impl Comp {
         if !std::mem::take(&mut self.screens[screen].is_marked) {
             self.mark_windows(screen);
         }
+        self.entering_prepare(screen);
         self.frame_draws.clear();
         let s120 = (scale * 120.0).round() as u32;
         // Front to back, and the pointer before them: past the number of

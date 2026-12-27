@@ -807,7 +807,9 @@ in `ready`, `leave` while the folder is made, `confirm` and `leave` while the ke
 - Keep the password in a ref, never in state, a draft or a saved answer, and draw the key from the state.
   Neither is wiped from memory before the program ends.
 - `before` in `ready` says how the last try ended. `undone` is that the key that was shown opens nothing: give
-  the password page a new `key` then, as the example there does, so that its fields are empty.
+  the password page a new `key` then, as the example there does, so that its fields are empty. It is there from
+  the first `ready` on if a key was shown before the program or the computer was started again. The operation
+  keeps that in an empty file, `key-shown`, in the setup's folder: leave it there.
 - `isSlow` in `confirming` and `signingIn`: it has taken a minute. Say so, and offer nothing: how it ends is
   not known.
 - `notKnown` with `isKeyConfirmed`: the person is to keep the key.
@@ -815,7 +817,8 @@ in `ready`, `leave` while the folder is made, `confirm` and `leave` while the ke
 
 `@rouge-kit/system/first-account/testing` has `fakeFirstAccount(script)`, the same operation over a
 connection in memory, for the canvas and for tests, and `sampleRecoveryKey` for a single page. It refuses a
-`create` of a wrong form as the service does, whatever the script says.
+`create` of a wrong form as the service does, whatever the script says. `isKeyShownBefore` begins as after a
+start again.
 
 ## Setting a value
 

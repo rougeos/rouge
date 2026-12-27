@@ -441,7 +441,8 @@ export interface ScrollProps extends BaseProps {
    *  the fingers in any direction (`"free"`: a canvas, a map, a large image). A mouse wheel and
    *  the keyboard are the same either way. */
   panning?: "locked" | "free";
-  /** Where it shows from when it is built, before its first frame is drawn. */
+  /** Where it shows from when it is built, before its first frame is drawn. Without it, one built
+   *  under the `testID` another just had starts where that one was left (docs/lists.md). */
   initialScroll?: ScrollPlace;
 
   /** `false`: no scroll bar. Every scrolling element draws the theme's overlay scroll bar by default. */

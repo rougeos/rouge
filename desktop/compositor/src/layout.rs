@@ -54,7 +54,7 @@ use std::{
 };
 
 use smithay::{
-    input::keyboard::{SerializedMods, xkb},
+    input::keyboard::{KeysymHandle, SerializedMods, xkb},
     reexports::calloop::{
         Interest, LoopHandle, Mode, PostAction,
         channel::{Event, Sender, channel},
@@ -415,6 +415,31 @@ fn keymap_of(layouts: &str, variants: &str) -> Result<String, &'static str> {
     keymap.map(|k| k.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1)).ok_or(UNKNOWN)
 }
 
+/// The American layout's three rows of letters, each from its first key's code.
+const AMERICAN: [(u32, &str); 3] = [(24, "qwertyuiop"), (38, "asdfghjkl"), (52, "zxcvbnm")];
+
+/// The Latin letter that the key `code` stands for in `layout` of `keymap`: the
+/// one it types with no modifier. Where no key of the layout types the letter
+/// that the American layout has in this key's place, the key stands for that
+/// one, by its place: no two keys stand for one letter so.
+pub fn latin_letter(keymap: &xkb::Keymap, layout: xkb::LayoutIndex, code: xkb::Keycode) -> Option<char> {
+    let types = |code| match keymap.key_get_syms_by_level(code, layout, 0) {
+        [sym] => sym.key_char().filter(char::is_ascii_lowercase),
+        _ => None,
+    };
+    let american = AMERICAN.iter().find_map(|(first, row)| row.chars().nth(code.raw().checked_sub(*first)? as usize));
+    let (min, max) = (keymap.min_keycode().raw(), keymap.max_keycode().raw());
+    american.filter(|&letter| !(min..=max).any(|c| types(c.into()) == Some(letter))).or_else(|| types(code))
+}
+
+/// `latin_letter` of a key of the seat's, in the layout it types with.
+pub fn letter_of(key: &KeysymHandle) -> Option<char> {
+    let xkb = key.xkb().lock().unwrap();
+    // SAFETY: neither is kept.
+    let (keymap, state) = unsafe { (xkb.keymap(), xkb.state()) };
+    latin_letter(keymap, state.key_get_layout(key.raw_code()), key.raw_code())
+}
+
 impl Comp {
     fn person_look(&mut self, file: &Path) {
         let found = chosen(file);
@@ -463,6 +488,8 @@ impl Comp {
 
 #[cfg(test)]
 mod tests {
+    use smithay::input::keyboard::ModifiersState;
+
     use super::*;
 
     #[test]
@@ -486,6 +513,44 @@ mod tests {
         long.push(b' ');
         assert_eq!(names(&long), None);
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// Every layout and variant that the system offers (evdev.lst): one key
+    /// locks, and it is not one that types another Latin letter, unless it is
+    /// the key that types q with AltGr (Sinhala (US) has d there).
+    #[test]
+    fn one_key_locks_on_every_layout() {
+        let list = std::fs::read_to_string(Path::new(XKB).join("rules/evdev.lst")).unwrap();
+        let (mut section, mut names) = ("", Vec::new());
+        for line in list.lines() {
+            if let Some(name) = line.strip_prefix("! ") {
+                section = name.trim();
+                continue;
+            }
+            let mut words = line.split_whitespace();
+            match (section, words.next(), words.next()) {
+                ("layout", Some(layout), _) if layout != "custom" => names.push((layout, "")),
+                ("variant", Some(variant), Some(layout)) => names.push((layout.trim_end_matches(':'), variant)),
+                _ => {}
+            }
+        }
+        assert!(names.len() > 300, "{} names", names.len());
+        let held = ModifiersState { ctrl: true, logo: true, ..ModifiersState::default() };
+        let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+        let mut wrong = Vec::new();
+        for (layout, variant) in &names {
+            let text = keymap_of(layout, variant).unwrap_or_else(|e| panic!("{layout}({variant}): {e}"));
+            let keymap = xkb::Keymap::new_from_string(&context, text, xkb::KEYMAP_FORMAT_TEXT_V1, xkb::KEYMAP_COMPILE_NO_FLAGS).unwrap();
+            let codes = keymap.min_keycode().raw()..=keymap.max_keycode().raw();
+            let locks: Vec<_> = codes.filter(|&c| crate::lock::is_key(|| latin_letter(&keymap, 0, c.into()), &held)).collect();
+            let is_other = |&c: &u32| keymap.key_get_syms_by_level(c.into(), 0, 0).iter().any(|s| s.key_char().is_some_and(|c| c.is_ascii_alphabetic() && c != 'q'));
+            let has_q = |&c: &u32| (0..keymap.num_levels_for_key(c.into(), 0)).any(|l| keymap.key_get_syms_by_level(c.into(), 0, l).iter().any(|s| s.key_char() == Some('q')));
+            if locks.len() != 1 || locks.iter().any(|c| is_other(c) && !has_q(c)) {
+                wrong.push(format!("{layout}({variant}): {locks:?}"));
+            }
+        }
+        println!("{} layouts and variants", names.len());
+        assert!(wrong.is_empty(), "{} of {}: {wrong:#?}", wrong.len(), names.len());
     }
 
     #[test]

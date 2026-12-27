@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T09:19Z
+updated: 2026-12-27T10:15Z
 parent: T118
 ---
 
@@ -94,6 +94,20 @@ Check which background jobs still serve current work when memory pressure delays
 - 2026-12-27T09:18Z The T178 storage checks finished at 09:17:08 UTC and released the slot. Their Linux session peaked at 6,145 MiB. At 09:15:56 the session held 4,145 MiB including 4,119 MiB of files. Linux reported 8,760 MiB cached across the machine and its host helper held 8,052 MiB resident.
   - Between 09:10:10 and 09:17:08 the Mac wrote about 5.50 GiB to swap. Several jobs overlapped. OS has the measurements. The group threshold alone cannot establish how much memory the Mac needs.
 - 2026-12-27T09:19Z A finished Files assignment still appeared to have a mailbox listener. I checked its empty queue, task and process list. No matching program was running. I removed the stale registration and left the messages intact. This does not count as a memory saving.
+- 2026-12-27T09:30Z Two OS jobs overlapped at 09:28 UTC. The Mac reported warning pressure and wrote about 785 MiB to swap in five seconds while the disk build and root storage tests ran, each with a 6 GiB threshold.
+  - OS temporarily reduced the shared lock from two slots to one for subsequent work. I verified the slot file. The current jobs keep running. Mac will defer its disk rehearsal until pressure is normal and other disk work has finished. OS will restore capacity once its jobs are done and swap has settled.
+- 2026-12-27T09:40Z After the overlapping jobs exited, the virtual machine helper fell from 12.85 GiB resident at 09:32:24 UTC to 1.08 GiB at 09:40:35. Pressure was normal at both readings.
+  - The swap write counter was unchanged from 09:38:54 to 09:40:35. The jobs were already running when OS reduced the limit. Compare later jobs before attributing the change to the limit.
+- 2026-12-27T09:54Z From 09:49:28 to 09:54:01 UTC the Mac reported normal pressure at each check and its swap-out count stayed flat. Both pairs of Apps watches were live after the two Preview workers retired theirs.
+  - OS confirmed the new T1980 guest is running a test and has an owner to stop it on completion. Its log was advancing. OS will check again in half an hour. I left it running.
+- 2026-12-27T10:02Z The Mac wrote 4.01 GiB to swap between 09:54:20 and 09:58:41 UTC. The Mac coordinator confirmed its image build ended at 09:58:35 and the disk rehearsal queued behind the new OS test. The two readings cannot isolate the cause.
+  - I saw the test guest exit and the rehearsal start in its place. Only one guest was present at each reading during the handoff. I left the active work running.
+- 2026-12-27T10:03Z More precisely, I counted at most one guest. The 10:02:24 and 10:02:26 samples had none between the OS test and the Mac rehearsal. The swap-out counter was unchanged at the handoff.
+- 2026-12-27T10:03Z All 91 samples from 10:00:37 to 10:03:42 UTC showed normal pressure. During those 185 seconds the Mac wrote 3.25 MiB to swap and swap use fell by about 245 MiB. Only one test VM was present at a time.
+  - The earlier 4.01 GiB of writes fell outside that sampling window. Separating jobs limits overlap. It does not establish what the image build needs by itself.
+- 2026-12-27T10:15Z Between 10:11:50 and 10:15:20 UTC the Mac wrote no new pages to swap and use fell by 600 MiB. Pressure was normal at each reading. The file event service dropped from about one core to nearly idle on its own.
+  - I measured 21 task and 21 message listeners at about 635 MiB together across all areas, including compressed memory. Each name had at most one listener of each kind. Both Apps pairs were live.
+  - The OS test recorded a twentieth check after 101 seconds of silence. Its phase timeout is 600 seconds. I left it running.
 
 ## Result
 

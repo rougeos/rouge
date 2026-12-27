@@ -5,7 +5,7 @@ status: in-progress
 owner: t1886-focus-stays
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T08:57Z
+updated: 2026-12-27T09:16Z
 ---
 
 ## Goal
@@ -31,3 +31,5 @@ The same is wanted for every element that can have the keyboard. For fields it w
   - what is typed then goes into the next field; Space and Return press the next button, switch or segment, or open the next select
   - Return presses the dialog's default button
   - Plan sent to kit-coordinator.
+- 2026-12-27T09:16Z Check kept-focus written (part in shard 5) and seen red on today's code: hosted job gh-52086279615, 41 lines FAIL.
+  - The change is pushed (keeps the keyboard, takes nothing, in the framework's view only); trying it now.
