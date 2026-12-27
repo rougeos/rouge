@@ -79,12 +79,6 @@ fn open(directory: BorrowedFd<'_>, path: &std::ffi::CStr) -> Result<File, OpenFo
     let mut how: libc::open_how = unsafe { std::mem::zeroed() };
     how.flags = (libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC) as u64;
     how.resolve = libc::RESOLVE_BENEATH | libc::RESOLVE_NO_XDEV | libc::RESOLVE_NO_MAGICLINKS;
-    // FAULT: from the folder's path as it is now, and never onto another device.
-    use std::os::unix::fs::MetadataExt;
-    let shown = std::fs::read_link(format!("/proc/self/fd/{}", directory.as_raw_fd())).map_err(OpenFolderError::Other)?;
-    let shown = File::open(shown).map_err(OpenFolderError::Other)?;
-    let device = shown.metadata().map_err(OpenFolderError::Other)?.dev();
-    let directory = std::os::fd::AsFd::as_fd(&shown);
     let mut tried = 0;
     loop {
         // SAFETY: the path is NUL-terminated, and `how` and its size are what openat2 reads; both
@@ -92,11 +86,7 @@ fn open(directory: BorrowedFd<'_>, path: &std::ffi::CStr) -> Result<File, OpenFo
         let fd = unsafe { libc::syscall(libc::SYS_openat2, directory.as_raw_fd(), path.as_ptr(), &raw const how, size_of_val(&how)) };
         if fd >= 0 {
             // SAFETY: `fd` was just returned by openat2 and nothing else holds it.
-            let found = unsafe { File::from_raw_fd(fd as libc::c_int) };
-            if found.metadata().map_err(OpenFolderError::Other)?.dev() != device {
-                return Err(OpenFolderError::Outside);
-            }
-            return Ok(found);
+            return Ok(unsafe { File::from_raw_fd(fd as libc::c_int) });
         }
         let error = io::Error::last_os_error();
         tried += 1;

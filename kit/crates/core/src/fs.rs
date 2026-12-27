@@ -173,7 +173,10 @@ fn through_spare(directory: libc::c_int, from: &CStr, to: &CStr) -> Result<(), R
         let Err(error) = sys::rename(directory, &spare, directory, to).map_err(classify) else {
             return Ok(());
         };
-        return Err(error);
+        return match sys::rename(directory, &spare, directory, from) {
+            Ok(()) => Err(error),
+            Err(error) => Err(RenameError::LeftAs { spare: OsString::from_vec(spare.into_bytes()), error }),
+        };
     }
     Err(RenameError::Exists)
 }
