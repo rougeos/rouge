@@ -333,10 +333,10 @@ Only what they publish today, from public documentation (R):
 
 | | Publishes | The window is linked by | Our compositor has it |
 | --- | --- | --- | --- |
-| Qt apps, with KDE's integration | `com.canonical.dbusmenu`: titles, enabled, checked, shortcuts | `org_kde_kwin_appmenu_manager`, a bus name and a path ([protocol](https://wayland.app/protocols/kde-appmenu)) | no |
+| Qt apps (measured: no KDE integration needed, below) | `com.canonical.dbusmenu`: titles, enabled, checked, shortcuts | `org_kde_kwin_appmenu_manager`, a bus name and a path ([protocol](https://wayland.app/protocols/kde-appmenu)) | no |
 | GTK apps that set a menu bar | `org.gtk.Menus` and `org.gtk.Actions` ([description](https://wiki.gnome.org/Projects/GLib/GApplication/DBusAPI)). Shortcuts are not a standard part | `gtk_shell1`, the same way ([protocol](https://wayland.app/protocols/gtk-shell)) | no |
 | Firefox, Chrome | Firefox from 138 and Chrome from 137, by a user's [report](https://discuss.kde.org/t/global-menu-not-working-with-some-applications/34158/8); in Firefox off unless set | not said there | no |
-| Electron | not known | | |
+| Electron | nothing in our trial, below | | |
 | Everything else | nothing | | |
 
 - **There is no agreed standard.** What D151 most likely means, and where it stands, is in "The shape of the
