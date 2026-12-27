@@ -1,12 +1,11 @@
 ---
 id: T1559
 title: Installer, stage 1: the part that writes the disk
-status: in-progress
+status: done
 owner: t1558-installer
 area: os
 created: 2026-12-25
-updated: 2026-12-26T21:09Z
-blocked: The joint branch base/joint-6 (installer, signature rule, the desktop's thirty-second build) is in its full run, 52009046582.
+updated: 2026-12-27T00:21Z
 parent: T1558
 ---
 
@@ -72,3 +71,8 @@ It is the first stage of the installer's design (T1558). It waits for nobody.
 - 2026-12-26T19:04Z unblocked
 - 2026-12-26T20:44Z blocked: Built, read and accepted. It lands in the joint branch with the signature rule and the desktop's thirty-first build; no agent is on it now.
 - 2026-12-26T21:09Z blocked: The joint branch base/joint-6 (installer, signature rule, the desktop's thirty-second build) is in its full run, 52009046582.
+- 2026-12-27T00:21Z done
+
+## Result
+
+The part that writes the disk is on `main`. The full run before it, 52017867956, passed every test, the cut installations among them.

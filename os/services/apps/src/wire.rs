@@ -342,6 +342,8 @@ pub struct Catalogue {
     /// Seconds since 1970.
     pub asked: u64,
     pub mark: Or<String>,
+    /// The mark of the source that supplied it.
+    pub source_mark: Or<String>,
 }
 
 impl Serialize for Catalogue {
@@ -350,7 +352,7 @@ impl Serialize for Catalogue {
         let mut m = s.serialize_map(None)?;
         m.serialize_entry("path", &self.path)?;
         m.serialize_entry("asked", &self.asked)?;
-        or_missing!(m, "mark" => self.mark);
+        or_missing!(m, "mark" => self.mark, "source_mark" => self.source_mark);
         m.end()
     }
 }
@@ -1049,7 +1051,7 @@ mod tests {
         let setting = |is_given: bool| Setting(if is_given { Ok(Updates::On) } else { Err("not-readable") });
         let mark = |is_given: bool| if is_given { Ok("0a".to_string()) } else { Err("not-known") };
         let watch = |is_given: bool| WatchAnswer { jobs: vec![], updates: setting(is_given), open_mark: mark(is_given), sources_mark: mark(is_given) };
-        let catalogue = |is_given: bool| Catalogue { path: "/p".into(), asked: 1, mark: mark(is_given) };
+        let catalogue = |is_given: bool| Catalogue { path: "/p".into(), asked: 1, mark: mark(is_given), source_mark: mark(is_given) };
         let source = |is_given: bool| SourceState {
             name: "s".into(),
             title: "S".into(),

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T23:01Z
+updated: 2026-12-26T23:56Z
 parent: T863
 ---
 
@@ -61,3 +61,8 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
   - A file has exactly one row that is one's own.
   - The revision is a whole number up to 2^53 - 1, exact in every reader; a greater one counts as a record that cannot be read.
 - 2026-12-26T23:01Z checked: The calls are written down and agreed with Kit and Apps before they are built
+- 2026-12-26T23:56Z Agreed with the framework for its password field (T1825):
+  - The service reads a message of 8,192 bytes at the most. The longest call in plain text is 3,935.
+  - A refusal names a parameter exactly as the interface does (new_password, first_password, name, display_name, language, keyboard).
+  - Each of the two becomes a test of stage 1 or 2.
+- 2026-12-26T23:56Z Correction: the longest call in plain text is 3,928 bytes, 5,976 with its characters escaped. The limits stay.

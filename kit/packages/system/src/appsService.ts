@@ -91,6 +91,9 @@ export interface AppCatalogue {
   readonly askedAt: number;
   /** Which catalogue it is. Only compare it. */
   readonly mark: Given<string, never>;
+  /** The `mark` of the source that supplied it. The catalogue is the source's only when this is
+   *  there and equals the source's own `mark`. */
+  readonly sourceMark: Given<string, "not-known">;
 }
 
 export interface AppSource {
@@ -451,7 +454,7 @@ function readSource(item: unknown): AppSource {
     branch: givenText(o, "branch", ["not-given"]),
     catalogue: given(o, "catalogue", (v) => {
       const c = fieldsOf(v);
-      return { path: textOf(c.path), askedAt: countOf(c.asked), mark: givenText(c, "mark", []) };
+      return { path: textOf(c.path), askedAt: countOf(c.asked), mark: givenText(c, "mark", []), sourceMark: givenText(c, "source_mark", []) };
     }, ["never-fetched"]),
     mark: givenText(o, "mark", []),
   };

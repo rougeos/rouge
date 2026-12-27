@@ -1,0 +1,22 @@
+# The hold on the computer's idle sleep while an update that rouge-apps began
+# itself runs (rouge-apps-hold@.service). In the folder of the service's own
+# socket.
+[Unit]
+Description=Sleep waits for an update of apps (socket)
+Documentation=https://github.com/rougeos/rouge/blob/main/os/docs/apps-service.md
+ConditionEnvironment=FLATPAK_USER_DIR
+
+[Socket]
+ListenStream=%t/rouge-apps/hold
+SocketMode=0600
+DirectoryMode=0700
+# A process for each hold, there as long as its connection. rouge-apps has one
+# at a time; the one before may still be on its way out.
+Accept=yes
+MaxConnections=4
+PollLimitIntervalSec=1s
+PollLimitBurst=100
+TriggerLimitIntervalSec=0
+
+[Install]
+WantedBy=default.target

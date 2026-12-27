@@ -228,6 +228,9 @@ impl Times {
 /// as the sleep record reads it (files/sleep/rouge-sleep-record). With no
 /// battery the computer is plugged in. A file or a supply that is not there is
 /// nothing; any other failure to read is an error.
+///
+/// rouge-apps has a copy (os/services/apps/src/hold.rs): the two belong
+/// together, and a change of one is made in the other.
 pub fn on_battery(supplies: &Path) -> io::Result<bool> {
     let entries = match fs::read_dir(supplies) {
         Ok(entries) => entries,

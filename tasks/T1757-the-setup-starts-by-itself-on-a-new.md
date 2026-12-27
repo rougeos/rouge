@@ -5,7 +5,7 @@ status: queued
 owner: t1558-installer
 area: os
 created: 2026-12-26
-updated: 2026-12-26T23:27Z
+updated: 2026-12-27T00:12Z
 parent: T863
 ---
 
@@ -52,3 +52,8 @@ After an installation the new system has no account, and nothing opens a screen 
 - 2026-12-26T23:09Z Read whole by the coordinator, 5e217e1b5: no fault found. The account service's root tests are green (run 52020617242); the image's run, with the new test G26, is still building. Both outside readings are being prepared, so that they do not wait for it.
 - 2026-12-26T23:17Z The first outside reader is done. It found points that the coordinator's own reading had missed, in what happens when a step is slow or fails, and one in the test. They are judged; the second reader is still at it, and the repairs go to the agent in one message.
 - 2026-12-26T23:27Z The second outside reader is done too. Both agree on the main points, all of them about what happens when a step is slow, fails or runs twice. The agent has one list of repairs; the branch is pushed again once its image run has been read.
+- 2026-12-26T23:35Z Review points repaired, committed locally; to be pushed when run 52020617339 has ended and been read.
+- 2026-12-26T23:36Z The repairs are written and the coordinator read them: right. The screen rules have tests of their own now. Two small points go into the same push. Then one run on the image, and the landing after the seventh joint branch.
+- 2026-12-26T23:49Z Found by the apps coordinator in the source, before any test: the desktop's compositor keeps its own record of windows in the folder that was meant for the setup's progress.
+  - The setup gets that folder under a name of its own, ROUGE_SETUP_PROGRESS, and the compositor keeps its record in memory, as at the sign-in screen.
+- 2026-12-27T00:12Z Review points repaired and pushed: the setup's progress folder is now told as ROUGE_SETUP_PROGRESS. Run 52020617339 read, G26 red there; the next run is under way.

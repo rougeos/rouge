@@ -17,7 +17,7 @@ const APP = {
 };
 const SOURCE = {
   name: "flathub", title: "Flathub", ours: false, state: "on", branch: "stable",
-  catalogue: { path: "/home/ana/config/flatpak/appstream/flathub/x86_64/8c1e47", asked: 1798027200, mark: "4c1f" },
+  catalogue: { path: "/home/ana/config/flatpak/appstream/flathub/x86_64/8c1e47", asked: 1798027200, mark: "4c1f", source_mark: "a07b" },
   mark: "a07b",
 };
 
@@ -43,13 +43,21 @@ test("List: the page's example", async (t) => {
     sharedDisk: { kind: "value", value: 2469606195 },
     sources: [{
       name: "flathub", title: "Flathub", isOurs: false, isOn: true, branch: { kind: "value", value: "stable" },
-      catalogue: { kind: "value", value: { path: SOURCE.catalogue.path, askedAt: 1798027200, mark: { kind: "value", value: "4c1f" } } },
+      catalogue: { kind: "value", value: { path: SOURCE.catalogue.path, askedAt: 1798027200, mark: { kind: "value", value: "4c1f" }, sourceMark: { kind: "value", value: "a07b" } } },
       mark: { kind: "value", value: "a07b" },
     }],
     openMark: { kind: "value", value: "5e1f" },
     sourcesMark: { kind: "value", value: "5e88" },
   });
   assert.deepEqual(fake.calls, ["List"]);
+});
+
+test("a catalogue that no source is noted for has no source mark", () => {
+  const { read } = appsService.list;
+  const sourceMark = (catalogue) => read({ apps: [], sources: [{ ...SOURCE, catalogue }] }).sources[0].catalogue.value.sourceMark;
+  const { source_mark, ...older } = SOURCE.catalogue;
+  assert.deepEqual(sourceMark(older), UNKNOWN);
+  assert.deepEqual(sourceMark({ ...older, source_mark_missing: "not-known" }), UNKNOWN);
 });
 
 test("List: no apps is an empty list, and what is left out says why", () => {

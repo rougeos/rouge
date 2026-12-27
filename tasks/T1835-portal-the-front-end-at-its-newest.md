@@ -5,7 +5,8 @@ status: in-progress
 owner: t1701-portal
 area: os
 created: 2026-12-26
-updated: 2026-12-26T23:10Z
+updated: 2026-12-27T00:14Z
+blocked: Reported to the OS coordinator: the branch goes into joint-8; the image checks are complete with that run.
 parent: T1693
 ---
 
@@ -17,9 +18,9 @@ The base takes it over with its next release, which has no date (T1693). We buil
 
 ## Done when
 
-- [ ] The front end in the image is 1.22.2, built from its pinned source with the base's options, and nothing else of the image changes
+- [x] The front end in the image is 1.22.2, built from its pinned source with the base's options, and nothing else of the image changes
 - [ ] The portal's checks and the sound's are green on the image
-- [ ] T1693 says when this element may go again
+- [x] T1693 says when this element may go again
 
 ## Log
 
@@ -27,3 +28,10 @@ The base takes it over with its next release, which has no date (T1693). We buil
 - 2026-12-26T23:08Z Started: the front end at 1.22.2 as an element of ours, on base/portal-1222.
 - 2026-12-26T23:08Z Given to the agent that built this element for T1701. Pushed with an image build first; the pin of the base stays as it is.
 - 2026-12-26T23:10Z Pushed base/portal-1222 with the element at 1.22.2; its first full build is running. Local checks passed: own-elements, license texts, service-check sources. No interface, unit or portals.conf change between the two releases.
+- 2026-12-27T00:14Z First full build read (run 52022921358, x86_64).
+  - The product image differs from main's at the same base only in the portal's own 6 programs, and a copy of its licence texts under our folder. Translations, unit files, modes and every other path are the same.
+  - Green but for one step of the machine tests, which the OS coordinator has traced to the test itself (repaired on base/joint-8).
+  - The branch goes into joint-8, whose full run holds the repaired test.
+- 2026-12-27T00:14Z checked: The front end in the image is 1.22.2, built from its pinned source with the base's options, and nothing else of the image changes
+- 2026-12-27T00:14Z blocked: Reported to the OS coordinator: the branch goes into joint-8; the image checks are complete with that run.
+- 2026-12-27T00:14Z checked: T1693 says when this element may go again

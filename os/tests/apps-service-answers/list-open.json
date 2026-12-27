@@ -85,7 +85,8 @@
           "catalogue": {
             "path": "/home/u2/config/flatpak/appstream/rouge-test/x86_64/1111111111111111111111111111111111111111111111111111111111111111",
             "asked": 1798027200,
-            "mark": "0123456789abcdef0123456789abcdef"
+            "mark": "0123456789abcdef0123456789abcdef",
+            "source_mark": "0123456789abcdef0123456789abcdef"
           },
           "mark": "0123456789abcdef0123456789abcdef"
         }
