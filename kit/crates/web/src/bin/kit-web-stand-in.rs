@@ -8,7 +8,7 @@
 //! - `dies`, `dies-on-wheel`, `dies-on-press`: the program is gone while it loads, or then.
 //! - `animates`: a step once it is loaded, and one for each picture that comes back: a surface gives
 //!   one back when the next has come.
-//! - `asks`: asks for the camera. The answer is in the title.
+//! - `asks`: asks for the camera. Every answer stays in the title, after the steps.
 //! - `itself`: the title is what the program got from the app.
 //! - `opens`: a press opens a page. `schedule-0` to `schedule-4`: a press opens a page that opens one more
 //!   and closes at once, told in each order that the browser's tabs were proved with.
@@ -50,6 +50,8 @@ mod linux {
         title: String,
         size: SurfaceSize,
         steps: u32,
+        /// Those it got, each with a space before it.
+        answers: String,
         lender: Lender,
         /// What an offered page did before anyone took it.
         later: Option<VecDeque<Later>>,
@@ -125,8 +127,9 @@ mod linux {
                 ToEngine::Answer { answer, .. } => {
                     let words = serde_json::to_string(&answer).unwrap_or_default();
                     for page in self.pages.keys().copied().collect::<Vec<_>>() {
-                        if self.pages[&page].has("asks") {
-                            self.state(page, Some(words.clone()), Life::Live, false);
+                        if let Some(p) = self.pages.get_mut(&page).filter(|p| p.has("asks")) {
+                            p.answers = format!("{} {words}", p.answers);
+                            self.state(page, None, Life::Live, false);
                         }
                     }
                 }
@@ -170,7 +173,7 @@ mod linux {
 
         fn state(&mut self, page: u32, title: Option<String>, life: Life, loading: bool) {
             let Some(p) = self.pages.get_mut(&page) else { return };
-            p.title = title.unwrap_or_else(|| format!("{} {}", std::process::id(), p.steps));
+            p.title = title.unwrap_or_else(|| format!("{} {}{}", std::process::id(), p.steps, p.answers));
             let state = ToApp::State { page, life, address: p.address.clone(), title: p.title.clone(), loading, can_back: false, can_forward: false };
             self.say(state);
         }
@@ -304,7 +307,7 @@ mod linux {
 
     impl Page {
         fn new(address: String, size: SurfaceSize, later: Option<VecDeque<Later>>) -> Page {
-            Page { words: vec![], address, title: String::new(), size, steps: 0, lender: Lender::default(), later }
+            Page { words: vec![], address, title: String::new(), size, steps: 0, answers: String::new(), lender: Lender::default(), later }
         }
 
         fn has(&self, word: &str) -> bool {

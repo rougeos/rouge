@@ -226,8 +226,9 @@ fn a_page_loads_draws_and_takes_input() {
     client.resized(SurfaceSize { width: 20.0, height: 10.0, scale: 2.0 });
     p.until("the new size", |p| p.shown(|s| s.size) == (40, 20));
     client.resized(SurfaceSize { width: f32::NAN, height: 1e9, scale: 0.0 });
+    p.until("a size that no line takes is made one that it does", |p| p.shown(|s| s.size.1) > 20);
     p.view.go("stand-in:elsewhere");
-    p.until("a size that no line takes is made one that it does", |p| p.state.address == "stand-in:elsewhere");
+    p.until("elsewhere", |p| p.state.address == "stand-in:elsewhere");
     p.view.go(&"x".repeat(40_000));
     p.until("an address that is too long", |p| p.heard.iter().any(|e| matches!(e, Event::LoadFailed { .. })));
     assert!(p.state.standing == Standing::Live);
@@ -452,8 +453,14 @@ fn the_engine_ends_after_the_last_page() {
     assert_ne!(next, pid);
     hung.press();
     drop(hung);
-    let after = gone_after(next, IDLE + GRACE + Duration::from_secs(1), "one that hangs");
-    assert!(after > IDLE + GRACE - Duration::from_secs(1), "killed after {after:?}");
+    std::thread::sleep(IDLE + Duration::from_secs(1));
+    assert!(!is_gone(next), "asked to end, and it does not listen");
+    // It is killed when its time is over, and the next one starts only then: both use the same folder.
+    let start = Instant::now();
+    open(&engine, "").loaded();
+    assert!(is_gone(next), "two at once");
+    assert!(start.elapsed() < GRACE, "after {:?}", start.elapsed());
+    engine.quit();
 }
 
 #[test]
@@ -492,7 +499,8 @@ fn a_question_is_answered_once() {
     p.until("the answer", |p| p.state.title.contains("allow"));
     p.press();
     p.until("a step after that", |p| p.shown(|s| s.blue) == 1);
-    assert!(!p.state.title.contains("refuse"));
+    p.hear();
+    assert!(p.state.title.contains("allow") && !p.state.title.contains("refuse"), "{}", p.state.title);
     engine.quit();
 }
 
