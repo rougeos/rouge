@@ -35,6 +35,8 @@ pub struct Apps {
     pub helper: PathBuf,
     /// The list of the ids kept for the system.
     pub reserved: PathBuf,
+    /// The service's own state folder; empty in the units that have none.
+    pub state: PathBuf,
 }
 
 impl Apps {
@@ -46,6 +48,7 @@ impl Apps {
             rules,
             helper: "/usr/libexec/rouge-apps/rouge-apps-names".into(),
             reserved: reserved::LIST.into(),
+            state: PathBuf::new(),
         }
     }
 
@@ -260,7 +263,7 @@ impl Apps {
         // Before anything is read: a change while this reads gives a mark that
         // is older than the answer, and the reader asks again.
         let known = sources::of_image(&self.folders);
-        let look = changed::look(&self.account, &known);
+        let look = changed::look(&self.account, &self.state, &known);
         meanwhile();
         let (account, image) = (self.in_account()?, self.in_image());
         let installation = self.open()?;
@@ -371,8 +374,12 @@ impl Apps {
         if current(image.as_deref().unwrap_or_default()).contains_key(id) {
             return Err(Reason::InImage);
         }
+        let catalogue = self.own_catalogue(&source, &remote);
         std::thread::scope(|s| {
-            let names = s.spawn(|| names::ask(&self.helper, &remote.catalogue, id));
+            let names = s.spawn(|| match &catalogue {
+                Some(folder) => names::ask(&self.helper, folder, id),
+                None => Listed::none("no-catalogue"),
+            });
             let result = self.ask(id, &source, &remote, &account, &image);
             let listed = names.join().unwrap_or(Listed::none("not-listed"));
             match result {
@@ -384,6 +391,14 @@ impl Apps {
                 Err(e) => Err(unanswered(&format!("Look {id} from {}", source.name), &e)),
             }
         })
+    }
+
+    /// The folder of the catalogue here, if the source as it is now supplied
+    /// it: nothing is read from any other.
+    fn own_catalogue(&self, source: &Source, remote: &Remote) -> Option<PathBuf> {
+        let seen = changed::look(&self.account, &self.state, std::slice::from_ref(source)).sources.pop()?;
+        let there = seen.catalogue.ok()?;
+        (there.from.ok()? == seen.mark.ok()?).then(|| remote.catalogue.with_file_name(there.folder))
     }
 
     /// Look's part that waits for the network. The outer failure is the
@@ -494,8 +509,11 @@ impl Apps {
     /// `on_percent` is called whenever something came, the same percent or
     /// another.
     pub fn refresh(&self, source: &str, on_percent: &dyn Fn(u32)) -> Result<bool, Reason> {
-        self.source(source)?;
+        let (known, _) = self.source(source)?;
         let mut last = String::new();
+        // Before the library reads the account's settings: a change from here
+        // on leaves the source with another mark than this one.
+        let before = changed::look(&self.account, &self.state, std::slice::from_ref(&known)).sources.pop();
         let installation = self.open()?;
         let result = installation.refresh(source, |percent, words| {
             // The library may repeat itself about a source that hangs.
@@ -504,6 +522,9 @@ impl Apps {
                 on_percent(percent);
             }
         });
+        if result.is_ok() {
+            changed::fetched(&self.account, &self.state, &known, before.map_or(Err("not-known"), |b| b.mark));
+        }
         result.map_err(|e| {
             // The library says the same of a source whose list it could not
             // get: asked again, that one says why.
@@ -626,13 +647,13 @@ fn catalogue(remote: &Remote, there: Or<changed::There>) -> Option<Catalogue> {
     // The folder itself, not the link that leads there now: the mark and what
     // is read under the path are then of one catalogue. One that went since it
     // was seen is named by the link again, and by no mark.
-    let seen = there.map(|c| (remote.catalogue.with_file_name(c.folder), c.mark)).ok().filter(|(folder, _)| has_it(folder));
-    let (path, mark) = match seen {
-        Some((folder, mark)) => (folder, Ok(mark)),
-        None if has_it(&remote.catalogue) => (remote.catalogue.clone(), Err("not-known")),
+    let seen = there.map(|c| (remote.catalogue.with_file_name(c.folder), c.mark, c.from)).ok().filter(|(folder, ..)| has_it(folder));
+    let (path, mark, source_mark) = match seen {
+        Some((folder, mark, from)) => (folder, Ok(mark), from),
+        None if has_it(&remote.catalogue) => (remote.catalogue.clone(), Err("not-known"), Err("not-known")),
         None => return None,
     };
-    Some(Catalogue { path: path.to_string_lossy().into_owned(), asked, mark })
+    Some(Catalogue { path: path.to_string_lossy().into_owned(), asked, mark, source_mark })
 }
 
 /// FLATPAK_ERROR_NOT_CACHED.

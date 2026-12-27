@@ -5,7 +5,7 @@ status: in-progress
 owner: t1482-agent
 area: os
 created: 2026-12-25
-updated: 2026-12-26T23:27Z
+updated: 2026-12-27T00:02Z
 parent: T1117
 ---
 
@@ -46,3 +46,4 @@ It touches files that the joint branch changes, so it starts after that has land
 - 2026-12-26T22:26Z The last repair round is read and accepted. New in it: the sharing of space runs right after a sign-in and not at the next tick, so that a person who copies much at once finds the room. An image run is under way; it lands after the seventh joint branch.
 - 2026-12-26T23:21Z A new account now sets aside only the smallest folder; flush tests given a lower ceiling. Pushed; image and root-test runs in progress.
 - 2026-12-26T23:27Z The refused eighth account: the rule was at fault. A new account now sets aside only the smallest folder and gets its share at the first sign-in. The coordinator read the change: right, and less code than before. The full runs are under way.
+- 2026-12-27T00:02Z Review points repaired, at 759c72d68. Root-test run 52024074381 passes. Image run 52024074436: every accounts group passes but SV11, a known failure repaired on main since. Waiting for the coordinator to read and land.

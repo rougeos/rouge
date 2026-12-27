@@ -643,6 +643,35 @@ def run(user):
          and after == path and os.path.exists(f"{after}/appstream.xml.gz") and again == ({"step": "done", "changed": False}, None),
          (during, main, left, after, again))
 
+    # Which source supplied a catalogue (T1765), with a second one beside.
+    two = f"{SOURCE}-two"
+
+    def address(url):
+        return fg.as_user(user, f"flatpak remote-modify --user --url={url} {SOURCE}")
+
+    def supplied():
+        """Of each of the two: whether its catalogue is its own."""
+        by = {x["name"]: x for x in s.one("List")[0].get("sources", [])}
+        return tuple(by.get(n, {}).get("mark") is not None and by[n].get("catalogue", {}).get("source_mark") == by[n]["mark"] for n in (SOURCE, two))
+
+    fg.sh(f"cp {WORK}/remotes/{SOURCE}.flatpakrepo {WORK}/remotes/{two}.flatpakrepo")
+    second = fg.as_user(user, f"flatpak remote-add --user --gpg-import={REPO}/key.gpg {two} http://127.0.0.1:{PORT}/")
+    fetched = s.one("Refresh", {"source": two}), supplied()
+    moved = address(f"http://localhost:{PORT}/"), supplied(), s.one("Look", {"id": APP, **test})[0].get("version_missing")
+    note("after another address the catalogue is not the source's, and the other source's stays its own",
+         fetched[1] == (True, True) and moved[1] == (False, True) and moved[2] == "no-catalogue", (second, fetched, moved))
+    failed = address("http://127.0.0.1:1/"), s.one("Refresh", test), supplied(), address(f"http://localhost:{PORT}/"), supplied()
+    note("a refresh that fails changes nothing of it", failed[1][1] is not None and failed[2] == (False, True) and failed[4] == (False, True), failed)
+    fixed = s.one("Refresh", test), supplied()
+    note("a refresh that works makes it the source's", fixed[0][1] is None and fixed[1] == (True, True), fixed)
+    s.restart()
+    kept = supplied()
+    note("which source supplied each is known after a restart", kept == (True, True), kept)
+    address(f"http://127.0.0.1:{PORT}/")
+    s.one("Refresh", test)
+    fg.as_user(user, f"flatpak remote-delete --user --force {two}")
+    fg.sh(f"rm {WORK}/remotes/{two}.flatpakrepo")
+
     # A hostile catalogue costs its own app its name, and nobody else a call.
     with open(f"{WORK}/hostile.py", "w") as f:
         f.write(HOSTILE)
@@ -682,6 +711,30 @@ def run(user):
          and access[1][1] == "com.rougeos.Apps.UnknownApp", access)
     places(s, test)
     permissions(s, test)
+
+    # An update that the service begins itself holds off the idle sleep
+    # (T1722). Its round is held up by the source falling silent.
+    def is_held():
+        return "rouge-apps" in fg.sh("systemd-inhibit --list --no-legend --mode=block")[1]
+
+    def wait(held, seconds):
+        for _ in range(seconds):
+            if is_held() == held:
+                return True
+            time.sleep(1)
+        return False
+
+    def round_begins():
+        s.restart()
+        fg.sh(f"rm -f {home}/config/xdg/state/rouge-apps/round; systemctl kill -s STOP as-web")
+        s.one("SetUpdates", {"on": True})
+        # Its first look is two minutes after its start.
+        return wait(True, 200)
+
+    began = is_held(), round_begins()
+    fg.sh("systemctl kill -s CONT as-web")
+    ended = wait(False, 200)
+    note("sleep waits while an update that the service began runs, and no longer", began == (False, True) and ended, (began, ended))
 
     # Flathub: a network with nothing behind it, then none at all.
     # The name service looks at the file every two seconds.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t863-first-account
 area: os
 created: 2026-12-26
-updated: 2026-12-26T22:58Z
+updated: 2026-12-26T23:58Z
 parent: T863
 ---
 
@@ -40,3 +40,11 @@ The rule is decided (D421): a person's own language and keyboard win, and the co
 - 2026-12-26T22:45Z Tried in a container with the built service and the image's own systemd: own language, none with nothing chosen, none after the computer got German (no restart of the service). LANG was right each time in rouge-signin and in the service manager.
   - The unit's own restrictions were lifted there. G25 on the image is what shows that they allow it.
 - 2026-12-26T22:58Z Review points repaired, on the machine only so far: the first run is still going and a push would end it.
+- 2026-12-26T23:29Z The coordinator read the repairs after both outside readings (543834efd): right. The computer's language is read only for a person who has none of their own, and a keyboard file that could not be written is tried again.
+  - Next: main with the seventh joint branch taken in, one full run, then the landing.
+- 2026-12-26T23:57Z Run of 0c1b55dea read: a person's language and keyboard reach the session, its programs, a text sign-in and one over ssh, for both accounts. The checks that ask for the sign-in screen are red; whether the test or the screen is at fault is being settled.
+- 2026-12-26T23:57Z The first run (52019591686) has ended: CA1 to CA4 and G20 passed, G25 did not.
+  - In G25 LANG was right in every way into a session, for all three states. What failed is the test's own: its machine never asked for a sign-in screen, and one check read the journal wrongly. Repaired here; not yet run on an image.
+  - Waiting for the seventh joint branch on main, then one full run.
+- 2026-12-26T23:58Z Settled: the test, not the screen. G25's machine was never given the credential that turns the sign-in screen on in the TEST image; G20's was, and there the screen came back after each sign-out. G25 has it now (b0f471bb8), not yet run on an image.
+  - That run did not check which layout a program is given: its desktop does not read a person's keyboard yet. The next run does.

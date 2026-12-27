@@ -1,12 +1,11 @@
 ---
 id: T1561
 title: Installer, stage 2: the stick's own mode, and the service behind the screens
-status: in-progress
+status: done
 owner: t1558-installer
 area: os
 created: 2026-12-25
-updated: 2026-12-26T21:09Z
-blocked: The joint branch base/joint-6 (installer, signature rule, the desktop's thirty-second build) is in its full run, 52009046582.
+updated: 2026-12-27T00:21Z
 parent: T1558
 ---
 
@@ -27,7 +26,7 @@ It is the second stage of the installer's design (T1558), after the engine (T155
 - [x] If the screens die, the installation goes on and they can join it again
 - [x] A disk that held an encrypted Linux, or one of several disks that belong together, gets a clear answer and no dead end
 - [x] The mode leaves room for trying the system from the stick (D511)
-- [ ] Read by both outside readers before it merges
+- [x] Read by both outside readers before it merges
 
 ## Log
 
@@ -104,3 +103,13 @@ It is the second stage of the installer's design (T1558), after the engine (T155
 - 2026-12-26T19:17Z Apps has gone through the stand-in with every disk and all seven endings, and it holds (T1758). Their screens match a state to its plan by the plan's id and never repeat Start by themselves.
 - 2026-12-26T20:44Z blocked: Built, read and accepted. It lands in the joint branch with the signature rule and the desktop's thirty-first build; no agent is on it now.
 - 2026-12-26T21:09Z blocked: The joint branch base/joint-6 (installer, signature rule, the desktop's thirty-second build) is in its full run, 52009046582.
+- 2026-12-27T00:21Z checked: Read by both outside readers before it merges
+- 2026-12-27T00:21Z Both outside readings are done and their points were repaired before the merge (e030e3156). One of the two readers left out the question who may call the service; that part was read by the other one and by a fresh reader of ours.
+  - The full run of the joint branch, 52017867956 on 044cf6c97: 61 jobs, 335 tests passed, none failed.
+- 2026-12-27T00:21Z done
+
+## Result
+
+The stick starts into its own mode, and a service writes the disk for the screens to come. It is on `main` with the first stage (T1559).
+
+Left for later stages: the screens, one stick for both systems (T1759), installing beside another system (T1619).

@@ -5,7 +5,7 @@ status: in-progress
 owner: t054-fallback
 area: os
 created: 2026-12-25
-updated: 2026-12-26T23:27Z
+updated: 2026-12-27T00:13Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T054
@@ -95,3 +95,29 @@ Lean: 1
 - 2026-12-26T23:19Z part 2, step 2 committed, not pushed: the initramfs hook counts a start that fails there. Self-tests pass; VM tests G4 (running system) and G5 (initramfs) are written and have not run.
 - 2026-12-26T23:27Z Steps 1 and 2 of the second half are written and read by the coordinator: a start that fails in the running system or before it is counted and restarted by itself. To change before the rest: one counting script for both places, and a version is also set aside when the other one has run for ten minutes.
   - Steps 1 to 3 go to main together: until the third is there, restarts have no end where nothing can be counted.
+- 2026-12-26T23:29Z Steps 1 and 2 changed after review, committed, not pushed: one program counts in both places.
+  - Tried in a container: emergency.target leaves nothing of an open session, so emergency mode restarts whoever was signed in.
+  - Steps 1 to 3 go to main together, never without 3: the third restart of a start that cannot be counted asks for an entry that step 3 adds.
+- 2026-12-26T23:35Z part 2, step 3 committed, not pushed: the screen is put on the EFI partition and kept there; the installer writes it first.
+  - It cannot be a boot entry file: the updater replaces that folder at every update. The loader lists it from EFI/Linux instead.
+  - Self-tests and both builds of the program pass. Not run: the screen's tests in QEMU, the image build, the installer's and the updates' VM tests.
+- 2026-12-26T23:44Z Steps 1 to 3 read and accepted.
+  - The screen lies in EFI/Linux and not among bootc's entries, because bootc replaces that folder whole at every update and its going back expects exactly two entries.
+  - One program counts a failed start in both places.
+  - Step 4 (no sign-in screen; a computer with neither an account nor a new state) is in work on the repaired setup.
+- 2026-12-26T23:50Z part 2, step 4 committed, not pushed: a start that shows no sign-in screen is counted and restarted; the TEST image keeps its text login by one switch.
+  - Unit tests of the screen rules and the self-tests pass. The VM tests and the image build have not run.
+- 2026-12-26T23:52Z Step 4 read and accepted: a start that shows no sign-in screen counts as failed, after three attempts and two minutes, and only with a display connected.
+  - The codes for the help page:
+  - A, every version is out of tries and nothing says why.
+  - B, the system stopped in emergency mode, or a unit the start needs failed.
+  - C, no sign-in or setup screen could be shown, or the computer holds part of an account it does not know.
+  - D, the first stage of the start failed.
+  - E, the installation did not finish.
+  - Both outside readings of the whole branch have started. Still to come: a test of C in a virtual machine, the image, a full run.
+- 2026-12-26T23:52Z The wait for a screen starts no Python any more, and a VM test of a start with no sign-in screen is written (G6, under five minutes by estimate). Committed, not pushed; G6 has not run.
+- 2026-12-27T00:07Z Both outside readings of the counting and the screen are in and judged:
+  - Eleven points to repair, all where a start fails in a way the first design did not count with, and six tests to make stricter.
+  - The order of the loader's list, the names of the entries and the programs' share of it hold.
+  - The list is with the author; no push before the joint branch before it is on main.
+- 2026-12-27T00:13Z review points repaired, committed, not pushed; setup-starts' new head merged in. Local checks pass; the image build and the VM tests have not run.

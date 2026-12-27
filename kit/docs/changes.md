@@ -55,6 +55,11 @@ Each entry says what changed, and one of:
   - Nothing tells of a change yet: read again when your window becomes active, and after each save.
   - `@rouge-kit/system/testing` has `startFakeAnswers` for tests and `fakeAnswers` for a canvas entry.
   - The system's service is not in the image yet: until it is, every read is `noService`.
+- **Act. A catalogue is a source's only when its `sourceMark` says so** (T1765). `list`'s sources have
+  `catalogue.sourceMark`: the catalogue is the source's only if it and the source's `mark` are both values
+  and equal; anything else is "not this source's", and nothing from it is shown until a `refresh` works.
+  `look` answers `name`, `developer` and `version` with `no-catalogue` then
+  ([os/docs/apps-service.md](../../os/docs/apps-service.md), "Results that are kept").
 - **New. An app that keeps a row for each window can learn which rows may go: `forgottenWindows(ids)`** (T1771;
   [app-structure.md](app-structure.md#windows-that-are-forgotten), with the function to copy). It gives those of the
   `ids` that the desktop will never ask for in a `restore` again. `undefined` is "nobody knows": let nothing go, and

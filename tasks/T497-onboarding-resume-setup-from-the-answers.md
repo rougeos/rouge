@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T23:51Z
+updated: 2026-12-26T23:58Z
 blocked: Waiting for the owner to review the fixed Onboarding panel and sign-in handoff in iteration 3.
 waiting: the owner
 parent: T118
@@ -170,3 +170,4 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - T1849 stayed at 140 KiB allocated for 300 edits with one writer and a checkpoint every 32 pages. An open read transaction could still hold up checkpoints. The trial refused an edit before writing and saved it once after release. Keep the 1 MiB allowance.
 - 2026-12-26T23:51Z I replayed T1850 against the revised Kit operation in a776f1dbd. All five startup cases sent zero creation requests. Let Kit manage retries. The private example exposes Back during creation and the slow state during confirmation and sign-in. Each undo has a distinct marker for clearing the fields, even if the key page never appeared.
   - The earlier generated username needed lowercase letters for the new stand-in. With that fixture change the previous 14 results matched exactly.
+- 2026-12-26T23:58Z In T1852 the bundled worker reopened all 216 bytes with a fresh Home on the OS pin and on main. The explicit shell command in fbd28aa3a passes both setup variables. A file in a shell folder would lose them. Verify the real wrapper, native host, access and OS cleanup on the image. T1817 keeps a separate first-account path from the proposed Settings field in T1825.
