@@ -128,9 +128,17 @@ version = "0.1.0"
 dependencies = [
  "hmac",
  "libc",
+ "rouge-peer",
  "serde_json",
  "sha2",
  "unicode-normalization",
+]
+
+[[package]]
+name = "rouge-peer"
+version = "0.1.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

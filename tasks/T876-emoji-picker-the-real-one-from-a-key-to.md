@@ -2,10 +2,10 @@
 id: T876
 title: Emoji picker: the real one, from a key to an emoji in any app
 status: in-progress
-owner: t616-emoji-picker
+owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T08:45Z
+updated: 2026-12-26T10:48Z
 ---
 
 ## Goal
@@ -143,3 +143,4 @@ Lean: 1
   - The third point, typing the emoji as if from a keyboard, gets a trial of its own before anything is built. It was set aside on the page as an open interface for programs. Here the compositor itself would do it, so that reason does not hold.
   - The fourth point is taken as a yes to Unicode's lists with their notice, and starts an inventory of notices, as a task of its own.
 - 2026-12-26T08:45Z The keys: the Globe key arrives as a key of its own, so it can open the picker. It opens as the key is let go, and only if no other key, click or scroll came while it was held, since the same key also changes the function and arrow keys. A PC keyboard with an emoji key of its own opens it too.
+- 2026-12-26T10:48Z assigned: kit-coordinator

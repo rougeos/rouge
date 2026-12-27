@@ -3,7 +3,7 @@
 // value is in files alone, reads it in the app's own process; the list grows by need, and is never
 // a general binding to the bus.
 import type { WriteResult } from "./family.ts";
-import { automaticBrightness } from "./powerService.ts";
+import { automaticBrightness, displayBrightness } from "./powerService.ts";
 import { observeRunningApps, type RunningApp } from "./runningApps.ts";
 import { observeStandardFolders, type StandardFolders } from "./standardFolders.ts";
 
@@ -70,7 +70,14 @@ export interface Battery {
   /** The battery's capacity now against its design, 0 to 100, where the hardware says it. */
   readonly health: number | undefined;
   readonly chargeCycles: number | undefined;
+  /** How low the power service itself says the battery is, by its own settings: `action` is when it
+   *  is about to act (to suspend, to shut down). */
+  readonly warning: BatteryWarning | undefined;
 }
+
+export type BatteryWarning = "none" | "low" | "critical" | "action";
+
+const WARNINGS: readonly BatteryWarning[] = ["none", "low", "critical", "action"];
 
 const STATES: readonly BatteryState[] = ["charging", "discharging", "empty", "full", "notCharging"];
 
@@ -89,6 +96,7 @@ function readBattery(json: unknown): Battery {
     timeToFull: numberOf(o.timeToFull),
     health: numberOf(o.health),
     chargeCycles: numberOf(o.chargeCycles),
+    warning: WARNINGS.find((w) => w === o.warning),
   };
 }
 
@@ -338,8 +346,9 @@ export const folders = { standard } as const;
 
 const running: OwnSource<readonly RunningApp[]> = { family: "running", name: "apps.running", observe: (onValue, onNoService) => observeRunningApps(onValue, onNoService) };
 
-/** The brightness family: whether the light around the computer sets it. */
-export const brightness = { automatic: automaticBrightness } as const;
+/** The brightness family: the built-in screen's light, and whether the light around the computer
+ *  sets it. */
+export const brightness = { automatic: automaticBrightness, display: displayBrightness } as const;
 
 /** One start of an app that is not over. An app has several while a copy runs beside it, or where it
  *  runs in a sandbox that has a unit of its own. */
@@ -470,3 +479,122 @@ const report: HelperSource<StorageReport> = { family: "storage", name: "storage.
  *  ever there (a Mac, a Linux without the service, a sandbox), it is gone (the service stopped),
  *  it is too old (over 30 s), or it is not understood. Drop what was shown before. */
 export const storage = { report } as const;
+
+/** What the person has set for how the system looks and moves. Undefined is not set: the default. */
+export interface AppearanceSettings {
+  readonly colorScheme: "dark" | "light" | undefined;
+  /** `#rrggbb`. */
+  readonly accentColor: string | undefined;
+  readonly contrast: "high" | "normal" | undefined;
+  readonly isMotionReduced: boolean | undefined;
+}
+
+/** A write changes one setting; undefined puts it back to the default. */
+export type AppearanceWrite =
+  | { readonly colorScheme: AppearanceSettings["colorScheme"] }
+  | { readonly accentColor: AppearanceSettings["accentColor"] }
+  | { readonly contrast: AppearanceSettings["contrast"] }
+  | { readonly isMotionReduced: AppearanceSettings["isMotionReduced"] };
+
+function readAppearance(json: unknown): AppearanceSettings {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return {
+    colorScheme: o.colorScheme === "dark" || o.colorScheme === "light" ? o.colorScheme : undefined,
+    accentColor: typeof o.accentColor === "string" ? o.accentColor : undefined,
+    contrast: o.contrast === "high" || o.contrast === "normal" ? o.contrast : undefined,
+    isMotionReduced: typeof o.isMotionReduced === "boolean" ? o.isMotionReduced : undefined,
+  };
+}
+
+const settings: WritableSource<AppearanceSettings, AppearanceWrite> = {
+  family: "appearance",
+  name: "appearance.settings",
+  read: readAppearance,
+  // Null is the helper's word for the default: a line of JSON has no undefined.
+  write: (value) => Object.fromEntries(Object.entries(value).map(([key, set]) => [key, set ?? null])),
+  isAbsentWithoutHelper: true,
+};
+
+/** The appearance family: Dark Mode, the accent, contrast and motion. A change reaches every app by
+ *  the settings portal. `noService` where there is no helper: in a sandbox, and on a Mac. */
+export const appearance = { settings } as const;
+
+/** What is kept on the disk of one question. `unknown`: there is no list to read, so wait.
+ *  `unanswered`: the list has no such question yet, so ask it. `answered` with no `value`: it was
+ *  answered and the list does not say with what, so no change can be confirmed. */
+export type Kept<T> =
+  | { readonly kind: "unknown" }
+  | { readonly kind: "unanswered" }
+  | { readonly kind: "answered"; readonly value: T | undefined };
+
+/** One thing the computer remembers: what is in force, and what is kept. They can differ. */
+export interface Remembered<T> {
+  /** What the computer goes by now; undefined where its service does not say (no service, or a
+   *  language nobody has chosen). It proves nothing about the disk. */
+  readonly inForce: T | undefined;
+  readonly kept: Kept<T>;
+}
+
+/** The computer's own keyboard, as the X keyboard database names it. Several layouts are one list
+ *  with commas (`us,ch`), and so are their variants (`,fr`). `variant` is `""` for none. A person's
+ *  own keyboard is not this. */
+export interface ComputerKeyboard {
+  readonly layout: string;
+  readonly variant: string;
+}
+
+function readKeyboard(json: unknown): ComputerKeyboard | undefined {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return typeof o.layout === "string" && typeof o.variant === "string" ? { layout: o.layout, variant: o.variant } : undefined;
+}
+
+function readName(json: unknown): string | undefined {
+  return typeof json === "string" && json !== "" ? json : undefined;
+}
+
+function remembered<T>(name: string, read: (json: unknown) => T | undefined): WritableSource<Remembered<T>, T> {
+  return {
+    family: "computer",
+    name,
+    read: (json) => {
+      const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+      const kept = (typeof o.kept === "object" && o.kept !== null ? o.kept : {}) as Record<string, unknown>;
+      return {
+        inForce: read(o.inForce),
+        kept: kept.kind === "answered" ? { kind: "answered", value: read(kept.value) }
+          : { kind: kept.kind === "unanswered" ? "unanswered" : "unknown" },
+      };
+    },
+    write: (value) => value,
+    isAbsentWithoutHelper: true,
+  };
+}
+
+/** The computer family: the computer's keyboard, language (a locale name, `fr_CH.UTF-8`) and time
+ *  zone (`Europe/Zurich`; offer and send `Etc/UTC`, never `UTC`). A write is `done` once the choice
+ *  is on the disk, else `refused`, `unavailable` (not sent), `invalid`, `notKept` or `unknown`. */
+export const computer = {
+  keyboard: remembered("computer.keyboard", readKeyboard),
+  language: remembered("computer.language", readName),
+  timeZone: remembered("computer.timeZone", readName),
+} as const;
+
+/** What the account service says to a session at its start (T1621). */
+export interface SessionNotices {
+  /** The computer stopped without shutting down, and what was changed in the last moments before
+   *  may be missing. */
+  readonly lastChangesLost: boolean;
+  /** Another text at the next sign-in; the same while this session's word stands. */
+  readonly stamp: string;
+}
+
+function readSessionNotices(json: unknown): SessionNotices {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return { lastChangesLost: o.lastChangesLost === true, stamp: typeof o.stamp === "string" ? o.stamp : "" };
+}
+
+const session: HelperSource<SessionNotices> = { family: "notices", name: "notices.session", read: readSessionNotices, isAbsentWithoutHelper: true };
+
+/** The notices family: what is said to a session at its start, read once. `noService` where
+ *  nothing is said. */
+export const notices = { session } as const;

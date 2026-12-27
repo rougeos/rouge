@@ -3,9 +3,9 @@
 //! again at the first input (`ext_idle_notify_v1`), unless something keeps
 //! the screen on (awake.rs).
 //!
-//! - **Who**: the shell's own pieces only (globals.rs). How long a person has
-//!   been away is private (D184): it is told to nobody else, and no line of
-//!   the log says it.
+//! - **Who**: the shell's own pieces only (globals.rs), and the login service,
+//!   which lets the machine sleep (away.rs). How long a person has been away is
+//!   private (D184): it is told to nobody else, and no line of the log says it.
 //! - **What counts as the person**: `person_input`'s callers, each device's
 //!   event (udev.rs, `of_the_person`).
 //! - **One timer** for everyone, always set for the very time the next one is
@@ -57,7 +57,8 @@ pub fn switch_counts(switch: Option<Switch>, state: SwitchState) -> bool {
 /// One program's request.
 struct Asked<K> {
     key: K,
-    timeout: Duration,
+    /// None: no time without input is long enough.
+    timeout: Option<Duration>,
     /// When it asked: its time counts from here at the earliest.
     since: Duration,
     /// Input alone counts, whatever keeps the screen on.
@@ -79,12 +80,26 @@ impl<K: Clone + PartialEq> Rule<K> {
         Rule { asked: Vec::new(), last_input: Duration::ZERO, awake: false, awake_until: Duration::ZERO }
     }
 
-    fn ask(&mut self, key: K, timeout: Duration, input_only: bool, now: Duration) {
+    fn ask(&mut self, key: K, timeout: Option<Duration>, input_only: bool, now: Duration) {
         self.asked.push(Asked { key, timeout, since: now, input_only, idle: false });
     }
 
     fn forget(&mut self, key: &K) {
         self.asked.retain(|a| a.key != *key);
+    }
+
+    /// Another time for a request, which counts from now. Who was told stays
+    /// told: only the person takes that back.
+    fn change(&mut self, key: &K, timeout: Option<Duration>, now: Duration) {
+        for a in self.asked.iter_mut().filter(|a| a.key == *key) {
+            (a.timeout, a.since) = (timeout, now);
+        }
+    }
+
+    /// It is told now, whatever its time and whatever keeps the screen on;
+    /// whether it was told before.
+    fn told(&mut self, key: &K) -> bool {
+        self.asked.iter_mut().find(|a| a.key == *key).is_some_and(|a| std::mem::replace(&mut a.idle, true))
     }
 
     /// The person did something: who is told that someone is back.
@@ -114,7 +129,7 @@ impl<K: Clone + PartialEq> Rule<K> {
         }
         let from = self.last_input.max(a.since);
         let from = if a.input_only { from } else { from.max(self.awake_until) };
-        Some(from + a.timeout)
+        Some(from + a.timeout?)
     }
 
     /// Who is told now that nobody is there.
@@ -136,9 +151,17 @@ impl<K: Clone + PartialEq> Rule<K> {
 
 // The protocols.
 
+/// Who is told.
+#[derive(Clone, PartialEq)]
+enum Who {
+    Notice(ExtIdleNotificationV1),
+    /// The login service (away.rs).
+    System,
+}
+
 pub struct Idle {
     _notifier: GlobalId,
-    rule: Rule<ExtIdleNotificationV1>,
+    rule: Rule<Who>,
     timer: Option<(RegistrationToken, Duration)>,
     /// How often the timer woke us (the check's `test_idle`).
     wakes: u64,
@@ -189,7 +212,7 @@ impl Dispatch2<ExtIdleNotifierV1, Comp> for NotifierData {
         };
         let n = init.init(id, NoticeData);
         let now = state.start.elapsed();
-        state.idle.rule.ask(n, Duration::from_millis(timeout.into()), input_only, now);
+        state.idle.rule.ask(Who::Notice(n), Some(Duration::from_millis(timeout.into())), input_only, now);
         state.idle_timer();
     }
 }
@@ -202,7 +225,7 @@ impl Dispatch2<ExtIdleNotificationV1, Comp> for NoticeData {
     }
 
     fn destroyed(&self, state: &mut Comp, _: ClientId, n: &ExtIdleNotificationV1) {
-        state.idle.rule.forget(n);
+        state.idle.rule.forget(&Who::Notice(n.clone()));
         state.idle_timer();
     }
 }
@@ -211,9 +234,41 @@ impl Comp {
     /// The person did something with a device: who was told that nobody is
     /// there is told now that someone is.
     pub fn person_input(&mut self) {
-        for n in self.idle.rule.input(self.start.elapsed()) {
-            n.resumed();
+        let now = self.start.elapsed();
+        self.away.input(now);
+        for who in self.idle.rule.input(now) {
+            self.idle_say(who, false);
         }
+        self.idle_timer();
+    }
+
+    fn idle_say(&mut self, who: Who, is_idle: bool) {
+        match who {
+            Who::Notice(n) if is_idle => n.idled(),
+            Who::Notice(n) => n.resumed(),
+            Who::System => self.away_say(is_idle),
+        }
+    }
+
+    /// The login service is told too, after `timeout` (None: only after a wake
+    /// that nobody follows).
+    pub fn idle_system(&mut self, timeout: Option<Duration>) {
+        self.idle.rule.ask(Who::System, timeout, false, self.start.elapsed());
+        self.idle_timer();
+    }
+
+    pub fn idle_system_change(&mut self, timeout: Option<Duration>) {
+        self.idle.rule.change(&Who::System, timeout, self.start.elapsed());
+        self.idle_timer();
+    }
+
+    /// The machine woke, and nobody did anything since: the login service's own
+    /// time counts from now, so it is told that someone is there first.
+    pub fn idle_system_woke(&mut self) {
+        if self.idle.rule.told(&Who::System) {
+            self.idle_say(Who::System, false);
+        }
+        self.idle_say(Who::System, true);
         self.idle_timer();
     }
 
@@ -238,8 +293,8 @@ impl Comp {
         };
         match self.handle.insert_source(Timer::from_deadline(self.start + at), |_, _, state| {
             state.idle.wakes += 1;
-            for n in state.idle.rule.due(state.start.elapsed()) {
-                n.idled();
+            for who in state.idle.rule.due(state.start.elapsed()) {
+                state.idle_say(who, true);
             }
             // The same timer for the next one: nothing to register that
             // could fail with nobody there to set it again.
@@ -305,7 +360,12 @@ mod tests {
         }
 
         fn ask(&mut self, key: &'static str, timeout: u64, input_only: bool) {
-            self.rule.ask(key, ms(timeout), input_only, self.now);
+            self.rule.ask(key, Some(ms(timeout)), input_only, self.now);
+            self.set();
+        }
+
+        fn change(&mut self, key: &'static str, timeout: Option<u64>) {
+            self.rule.change(&key, timeout.map(ms), self.now);
             self.set();
         }
 
@@ -443,6 +503,45 @@ mod tests {
         l.to(5_000);
         assert_eq!(l.told, [(0, "now", "idled"), (10, "now", "resumed"), (10, "now", "idled")]);
         assert_eq!((l.wakes, l.timer), (2, None));
+    }
+
+    /// Another time counts from when it comes; who was told stays told.
+    #[test]
+    fn another_time_counts_from_when_it_comes() {
+        let mut l = Loop::new();
+        l.ask("system", 480_000, false);
+        l.to(400_000);
+        l.change("system", Some(1_680_000));
+        l.to(2_000_000);
+        assert_eq!(l.told, []);
+        l.to(2_080_000);
+        l.change("system", Some(480_000));
+        l.to(9_000_000);
+        assert_eq!(l.told, [(2_080_000, "system", "idled")]);
+        l.input();
+        l.to(9_480_000);
+        assert_eq!(l.told[1..], [(9_000_000, "system", "resumed"), (9_480_000, "system", "idled")]);
+        // Never: told until somebody comes, and then no more.
+        l.change("system", None);
+        l.input();
+        l.to(99_000_000);
+        assert_eq!((l.told[3..].to_vec(), l.timer), (vec![(9_480_000, "system", "resumed")], None));
+    }
+
+    /// Told at a wake: whatever its time and whatever keeps the screen on, until
+    /// somebody comes.
+    #[test]
+    fn told_at_once_it_stays_so_until_somebody_comes() {
+        let mut l = Loop::new();
+        l.rule.ask("system", None, false, l.now);
+        l.keep_awake(true);
+        assert!(!l.rule.told(&"system"));
+        assert!(l.rule.told(&"system"), "a second wake with nobody there");
+        l.keep_awake(false);
+        l.to(5_000_000);
+        assert_eq!((l.wakes, l.told.len()), (0, 0), "told once");
+        l.input();
+        assert_eq!(l.told, [(5_000_000, "system", "resumed")]);
     }
 
     #[test]

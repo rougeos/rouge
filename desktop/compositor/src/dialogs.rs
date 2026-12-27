@@ -105,7 +105,8 @@ pub fn parents(w: &Window) -> impl Iterator<Item = Window> {
     successors(parent_of(w), parent_of).take(PARENTS_MAX + 1)
 }
 
-fn root_of(w: &Window) -> Window {
+/// The window that all of them belong to in the end, itself if it is no dialog.
+pub fn root_of(w: &Window) -> Window {
     parents(w).last().unwrap_or_else(|| w.clone())
 }
 

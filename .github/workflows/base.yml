@@ -240,7 +240,14 @@ jobs:
     # never be compared, and nobody would know.
     - &src-every-element-is-in-own-elements
       name: Every element is in os/tools/own-elements
-      run: os/tools/own-elements check
+      run: |
+        os/tools/own-elements self-test
+        os/tools/own-elements check
+    # Every license or notice file and every lock file of the repository has
+    # its line in settings-notices.toml (Kit's T1595; kit/docs/notices.md).
+    # Here only: it reads the repository, not an image.
+    - name: Every license notice is on the list that Settings shows
+      run: python3 -I kit/tests/ci/notices.py --files
     # The comparison of the reproducibility check (repro.yml), on made-up
     # files, archives and images.
     - &src-build-again
@@ -271,6 +278,10 @@ jobs:
     - &src-rouge-install
       name: Unit tests of rouge-install
       run: python3 os/tests/rouge-install-unit.py
+    # The installer's service and the stick's mode, with no disk (T1561).
+    - &src-rouge-installer
+      name: Unit tests of the installer's service
+      run: python3 os/tests/rouge-installer-unit.py
     # Every part of the accounts test has its row in the one table that
     # accounts.yml asks (task T1498).
     - &src-accounts-table
@@ -302,6 +313,11 @@ jobs:
     - &src-seal-image
       name: Self-test of os/tools/seal-image's refusal
       run: os/tools/seal-image-test
+    # The comparison of a unit's locks with its process (test G22, task
+    # T1692), over made-up mountinfo and status texts.
+    - &src-unit-locks
+      name: Self-test of os/tests/unit-locks-guest.py
+      run: python3 -I os/tests/test_unit_locks.py
     - name: The services' units and users, as the repository holds them
       run: python3 -I os/tools/service-check sources
 
@@ -654,7 +670,7 @@ jobs:
         # Run again, up to three attempts in all, when it failed while
         # fetching sources: what was fetched, pulled and built is kept
         # (bst-fetch-retry; run 50210484107 failed on one crate, task T138).
-        sudo -E os/tools/bst-fetch-retry $BST --builders 2 build ${PRODUCT_IMAGES} oci/test/image.bst rouge/seal-tools.bst delivery/repo.bst
+        sudo -E os/tools/bst-fetch-retry $BST --builders 2 build ${PRODUCT_IMAGES} oci/test/image.bst rouge/seal-tools.bst delivery/repo.bst rouge/esp-pieces.bst
         echo "BUILD_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
     # After a build step that failed or ran out of time, and before anything
     # reads BuildStream's cache: BuildStream runs as root, under sudo, in a
@@ -1656,6 +1672,7 @@ jobs:
     - *src-flatpak-ceiling-lint
     - *src-offered-globals
     - *src-rouge-install
+    - *src-rouge-installer
     - *src-accounts-table
     - *src-kit-module
     - *src-dev-publish
@@ -1663,6 +1680,7 @@ jobs:
     - *src-rouge-update
     - *src-initramfs-check
     - *src-seal-image
+    - *src-unit-locks
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
@@ -1777,8 +1795,13 @@ jobs:
         # machine-secret (T260): its HKDF and its refusals; it runs on Python,
         # which every image must then carry.
         python3 -I os/tests/test_machine_secret.py
+        # What the computer itself remembers (T863): which files are refused.
+        python3 -I os/tests/test_computer.py
         # Where a variant's keeper may be (os/tools/variant-check, rule 4).
         python3 -I os/tests/test_variant_check.py
+        # A variant's boot bundle on the EFI partition (T261): the manifest,
+        # the paths, the choice of the next entry, the bundles' folder.
+        python3 -I os/tests/test_esp_pieces.py
         # What the list of wake devices takes and does not (D166).
         python3 -I os/tests/test_wake_holders.py
         # The node_modules the desktop's elements lay out in the build sandbox
@@ -1872,7 +1895,7 @@ jobs:
             sudo podman run --rm --cap-add=MKNOD -v "$PWD/os/tests:/t:ro" localhost/$v:${{ matrix.arch }} sh /t/nvidia-device-nodes.sh /usr/libexec/rouge/nvidia-device-nodes | tee -a out/image-${{ matrix.arch }}.txt
           done
         fi
-        if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/extra/nvidia*.ko /usr/lib/firmware/nvidia/[0-9]* /usr/bin/nvidia-smi /usr/lib/udev/rules.d/60-rouge-nvidia.rules /usr/libexec/rouge/nvidia-device-nodes 2>/dev/null' | grep .; then
+        if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/extra/nvidia*.ko /usr/lib/firmware/nvidia/[0-9]* /usr/bin/nvidia-smi /usr/lib/udev/rules.d/60-rouge-nvidia.rules /usr/libexec/rouge/nvidia-device-nodes /usr/share/rouge/gpu/nvidia.mounts 2>/dev/null' | grep .; then
           echo "the product image carries Nvidia's files" >&2; exit 1
         fi
         # The graphics test tools (task T069): in the TEST image, never in the
@@ -1948,10 +1971,15 @@ jobs:
           echo "oci_archive_zst_bytes_$v=$(grep "^$v-$arch.oci.tar " in/report/archives-$arch.txt | sed 's/.*zst_bytes=//')" | tee -a out/image-${{ matrix.arch }}.txt
         done
         grep '^seal_tools_zst_bytes=' in/report/archives-$arch.txt | tee -a out/image-${{ matrix.arch }}.txt
+    # A step of its own, as the ones after it: "Lint and measure" is at the
+    # length GitHub allows for one step's script (21,000 characters).
+    - name: The initramfs of each image
+      run: |
+        arch=${{ matrix.arch }}
         # The initramfs, by part, and the guard of spec 24 section 12.12:
         # every driver for a disk or its controller in the list, and every
         # module's dependencies, are in it. The file list is kept for a diff.
-        for v in $products rouge-test; do
+        for v in $PRODUCTS rouge-test; do
           sudo podman run --rm localhost/$v:$arch sh -c 'cat /usr/lib/modules/*/initramfs.img' > /tmp/initramfs.img
           sudo podman run --rm localhost/$v:$arch sh -c 'cat /usr/lib/modules/*/modules.dep' > /tmp/modules.dep
           sudo podman run --rm localhost/$v:$arch sh -c 'cat /usr/lib/modules/*/modules.builtin' > /tmp/modules.builtin
@@ -1969,6 +1997,31 @@ jobs:
             1) echo "initramfs_extensions_absent_$v=yes" | tee -a out/image-$arch.txt ;;
             *) echo "$v: could not read the initramfs file list" >&2; exit 1 ;;
           esac
+        done
+    - name: The graphics card in containers
+      run: |
+        # The description of the graphics cards for containers (task T1562):
+        # in every image, the udev rule and its program, and the program's
+        # logic run in the image itself against made-up trees (no card needed).
+        for v in $PRODUCTS rouge-test; do
+          sudo podman run --rm localhost/$v:${{ matrix.arch }} udevadm verify --resolve-names=never /usr/lib/udev/rules.d/61-rouge-gpu-cdi.rules | tee -a out/image-${{ matrix.arch }}.txt
+          sudo podman run --rm --cap-add=MKNOD -v "$PWD/os/tests:/t:ro" localhost/$v:${{ matrix.arch }} python3 -I /t/gpu-cdi.py /usr/libexec/rouge/gpu-cdi | tee -a out/image-${{ matrix.arch }}.txt
+        done
+        # Every file a container that asks for Nvidia's card is given is in
+        # the image: Podman starts no container over one that is missing
+        # (nvidia/userspace.bst writes the list).
+        [ -n "${NVIDIA_IMAGE:-}" ] || exit 0
+        for v in rouge-nvidia rouge-test; do
+          sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'n=0; while read -r host inside; do
+              test -f "$host" || { echo "nvidia.mounts names $host, which is not in the image"; exit 1; }; n=$((n+1))
+            done < /usr/share/rouge/gpu/nvidia.mounts; test $n -gt 0 && echo "nvidia.mounts: all $n files are there"' | tee -a out/image-${{ matrix.arch }}.txt
+          # And the computing and video libraries load there.
+          sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'for l in libcuda.so.1 libnvidia-ptxjitcompiler.so.1 libnvidia-nvvm.so.4 \
+              libnvidia-nvvm70.so.4 libnvcuvid.so.1 libnvidia-encode.so.1 libnvidia-opticalflow.so.1; do
+              /lib64/ld-linux-x86-64.so.2 --list "$l" > /tmp/l 2>&1 || { echo "$l: cannot be loaded"; cat /tmp/l; exit 1; }
+              if grep "not found" /tmp/l; then echo "$l: a library it needs is missing"; exit 1; fi
+              echo "$l: all needed libraries found"
+            done' | tee -a out/image-${{ matrix.arch }}.txt
         done
     # The Flatpak permission ceiling (task T277, os/docs/flatpak-ceiling.md),
     # a step of its own: "Lint and measure" is near GitHub's limit of 21,000
@@ -2001,6 +2054,28 @@ jobs:
             localhost/$v:${{ matrix.arch }} /usr/bin/python3 -I /tmp/image-absent check 2>&1 \
             | sed "s/^/$v: /" | tee -a out/image-${{ matrix.arch }}.txt
           [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: a removed file is back, or a needed one is gone (os/tools/image-absent)" >&2; exit 1; }
+        done
+    # The picture of start-up (T217, D424): every image holds it, and the
+    # product images alone start quietly, so that it stays on screen. The
+    # signed start file is checked at sealing and in integrity.yml. A step of
+    # its own: "Lint and measure" is at GitHub's limit for one run block.
+    - name: Quiet start and its picture, in each image
+      run: |
+        for v in $PRODUCTS rouge-test; do
+          r=$(mktemp -d)
+          mkdir -p "$r/usr/lib"
+          cid=$(sudo podman create localhost/$v:${{ matrix.arch }} true)
+          sudo podman cp "$cid:/usr/lib/bootc" "$r/usr/lib/"
+          sudo podman rm -f "$cid" >/dev/null
+          quiet=$(sudo python3 -I os/tools/kargs.py image "$r" --arch ${{ matrix.arch }} \
+            | python3 -I -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["quiet_start"]))')
+          sudo rm -rf "$r"
+          want='["quiet", "loglevel=3", "vt.global_cursor_default=0"]'
+          [ "$v" = rouge-test ] && want='[]'
+          echo "quiet_start_$v=$quiet" | tee -a out/image-${{ matrix.arch }}.txt
+          [ "$quiet" = "$want" ] || { echo "$v: quiet start words are $quiet, not $want" >&2; exit 1; }
+          sudo podman run --rm --network none localhost/$v:${{ matrix.arch }} test -s /usr/share/rouge/splash.bmp \
+            || { echo "$v: no picture of start-up (/usr/share/rouge/splash.bmp)" >&2; exit 1; }
         done
     # The font preferences (task T373, os/docs/fonts.md) in every image: the
     # file under /usr, linked from /etc/fonts/conf.d and read by fontconfig
@@ -2090,6 +2165,19 @@ jobs:
             localhost/$v:${{ matrix.arch }} /usr/bin/python3 -I /tmp/not-opened-kinds check \
             2>&1 | sed "s/^/not_opened_$v: /" | tee -a out/image-${{ matrix.arch }}.txt
           [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: its kinds that no app opens by a click" >&2; exit 1; }
+        done
+    # The TEST/dev image's policy and public TEST keys (task T1546,
+    # rouge/image-policy.bst): there, and in no product image (D107, D133), by
+    # file, beside the element's name in os/files/product-absent.
+    - name: The TEST signing keys, TEST image only
+      run: |
+        set -o pipefail
+        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls /etc/containers/policy.json /etc/containers/registries.d/40-rouge-TEST-dev.yaml /usr/lib/rouge/keys/TEST-dev-1.pub /usr/lib/rouge/keys/TEST-dev-2.pub' | tee -a out/image-${{ matrix.arch }}.txt
+        for v in $PRODUCTS; do
+          if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /etc/containers/policy.json /etc/containers/registries.d/*TEST* /usr/lib/rouge/keys/TEST-* 2>/dev/null' | grep .; then
+            echo "the product image $v holds the TEST image's signing policy or keys" >&2; exit 1
+          fi
+          echo "test_signing_keys_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
         done
     # The play set and the painter (task T299, kit/play.bst and
     # kit/painter.bst) in the TEST/dev image only: by file, beside the
@@ -2295,10 +2383,69 @@ jobs:
   # than 30 days pruned (os/tools/dev-publish). Anywhere else, the
   # rehearsal: the same steps against a registry on this runner, the
   # Release and the pruning printed, not done. One at a time across runs.
+  # The signature the TEST/dev image asks of its updates (task T1546, spec 21
+  # section 8): the index rouge-dev:SHA and each of its images, before any tag
+  # a computer follows moves (dev-tag needs this job). Only this job names the
+  # environment dev-image-signing, whose secrets GitHub hands to runs of main
+  # alone; on any other ref it is skipped, so the environment is never asked
+  # for. A branch's rehearsal signs in dev-tag with a key made there.
+  dev-sign:
+    name: dev sign
+    needs: [dev-x86_64, dev-aarch64]
+    if: >-
+      always() && !cancelled() && github.ref == 'refs/heads/main'
+      && needs.dev-x86_64.result == 'success' && needs.dev-aarch64.result == 'success'
+    environment: dev-image-signing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      index: ${{ steps.sign.outputs.index }}
+    env:
+      SHA: ${{ github.sha }}
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Sign rouge-dev:${{ github.sha }} and its images with the TEST key
+      id: sign
+      env:
+        GH_TOKEN: ${{ github.token }}
+        X86_64: ${{ needs.dev-x86_64.outputs.digest }}
+        AARCH64: ${{ needs.dev-aarch64.outputs.digest }}
+        DEV_IMAGE_KEY: ${{ secrets.DEV_IMAGE_KEY }}
+        DEV_IMAGE_KEY_PASSPHRASE: ${{ secrets.DEV_IMAGE_KEY_PASSPHRASE }}
+      run: |
+        set -o pipefail
+        d="$RUNNER_TEMP/dev-sign"; install -d -m 700 "$d"
+        if [ -z "$DEV_IMAGE_KEY" ] || [ -z "$DEV_IMAGE_KEY_PASSPHRASE" ]; then
+          echo "the dev-image-signing secrets are empty"; exit 1
+        fi
+        ( umask 077
+          printf '%s\n' "$DEV_IMAGE_KEY" > "$d/key"
+          printf '%s\n' "$DEV_IMAGE_KEY_PASSPHRASE" > "$d/passphrase" )
+        unset DEV_IMAGE_KEY DEV_IMAGE_KEY_PASSPHRASE
+        os/tools/dev-publish index ghcr.io/rougeos/rouge-dev "$SHA" | tee index.txt
+        os/tools/dev-publish sign ghcr.io/rougeos/rouge-dev "$SHA" "$d/key" "$d/passphrase" "$X86_64" "$AARCH64"
+        echo "index=$(tail -1 index.txt | sed 's/.* @ \([^ ]*\) .*/\1/')" >> "$GITHUB_OUTPUT"
+    - name: Delete the private key
+      if: always()
+      run: |
+        rm -rf "$RUNNER_TEMP/dev-sign"
+        [ ! -e "$RUNNER_TEMP/dev-sign" ]
+    - name: Read it back with the policy inside each image
+      env:
+        INDEX: ${{ steps.sign.outputs.index }}
+      run: |
+        set -o pipefail
+        sudo -E os/tools/dev-publish verify ghcr.io/rougeos/rouge-dev "$INDEX" | tee -a "$GITHUB_STEP_SUMMARY"
+
   dev-tag:
     name: dev tag
-    needs: [image-x86_64, image-products-x86_64, image-aarch64, lint-x86_64, lint-aarch64, integrity, integrity-product, updates, accounts, lab, dev-x86_64, dev-aarch64, plan]
-    if: always() && !cancelled() && needs.dev-x86_64.result == 'success' && needs.dev-aarch64.result == 'success'
+    needs: [image-x86_64, image-products-x86_64, image-aarch64, lint-x86_64, lint-aarch64, integrity, integrity-product, updates, accounts, lab, dev-x86_64, dev-aarch64, dev-sign, plan]
+    if: >-
+      always() && !cancelled() && needs.dev-x86_64.result == 'success' && needs.dev-aarch64.result == 'success'
+      && (github.ref != 'refs/heads/main' || needs.dev-sign.result == 'success')
     concurrency:
       group: rouge-dev-tag
       cancel-in-progress: false
@@ -2362,6 +2509,7 @@ jobs:
     - name: The index rouge-dev:${{ github.sha }}
       env:
         GH_TOKEN: ${{ github.token }}
+        SIGNED: ${{ needs.dev-sign.outputs.index }}
       run: |
         set -o pipefail
         if [ "$PUBLISH" = true ]; then REG=ghcr.io/rougeos; else REG=localhost:5000; fi
@@ -2369,6 +2517,9 @@ jobs:
         os/tools/dev-publish index $REG/rouge-dev $SHA | tee out/index.txt
         idx=$(tail -1 out/index.txt | sed 's/.* @ \([^ ]*\) .*/\1/')
         echo "INDEX=$idx" >> "$GITHUB_ENV"
+        if [ "$PUBLISH" = true ] && [ "$idx" != "$SIGNED" ]; then
+          echo "the index is $idx, not the one that was signed ($SIGNED)"; exit 1
+        fi
         # The one name resolves per architecture.
         tls=; [ "$PUBLISH" = true ] || tls=--tls-verify=false
         for a in amd64 arm64; do
@@ -2377,6 +2528,34 @@ jobs:
           [ "$got" = "$a" ]
         done
         { echo '### Index'; echo '```'; cat out/index.txt; echo '```'; } >> out/summary.md
+    # Task T1546, as main's job dev-sign does it, with a key made here: refused
+    # before it is signed, taken after.
+    - name: Sign, read back and refuse (rehearsal)
+      if: env.PUBLISH != 'true'
+      run: |
+        set -o pipefail
+        k="$RUNNER_TEMP/dev-sign"; install -d -m 700 "$k/private" "$k/public"
+        : > "$k/private/passphrase"
+        skopeo generate-sigstore-key --output-prefix "$k/private/key" --passphrase-file "$k/private/passphrase" > /dev/null
+        cp "$k/private/key.pub" "$k/public/"
+        verify() { sudo -E os/tools/dev-publish verify localhost:5000/rouge-dev "$INDEX" --keys "$k/public"; }
+        if verify > out/unsigned.txt 2>&1; then echo "an unsigned image was taken"; cat out/unsigned.txt; exit 1; fi
+        grep -q 'A signature was required' out/unsigned.txt || { cat out/unsigned.txt; exit 1; }
+        { echo "before signing, refused:"; grep 'A signature was required' out/unsigned.txt | head -1; } | tee out/sign.txt
+        os/tools/dev-publish sign localhost:5000/rouge-dev "$SHA" "$k/private/key.private" "$k/private/passphrase" \
+          "$(cat release/rouge-dev-x86_64.digest)" "$(cat release/rouge-dev-aarch64.digest)" | tee -a out/sign.txt
+        rm -rf "$k/private"
+        verify | tee -a out/sign.txt
+        { echo '### The signature'; echo '```'; cat out/sign.txt; echo '```'; } >> out/summary.md
+    # Task T1489: before `latest` moves. A list that names a version that is
+    # not published, or drops one that `latest` has, stops the job here.
+    - name: The versions no computer may skip
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -o pipefail
+        os/tools/dev-publish steps $REG/rouge-dev $SHA ghcr.io/rougeos/rouge-dev | tee out/steps.txt
+        { echo '### Versions not to be skipped'; echo '```'; cat out/steps.txt; echo '```'; } >> out/summary.md
     - name: Move the tag latest, or say why not
       env:
         GH_TOKEN: ${{ github.token }}

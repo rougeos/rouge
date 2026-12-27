@@ -5,7 +5,8 @@ status: in-progress
 owner: icons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-26T08:44Z
+updated: 2026-12-26T10:24Z
+blocked: Waiting for the kit coordinator to land Files' icon on the image (T869, step 1: kit/t869-own-icons at e8def1a79, its run is green), then for the image's pin that brings it. After that the last item is a look at the dock and the launcher.
 preview: page App icons: round 8
 ---
 
@@ -314,3 +315,4 @@ Lean: 1
 - 2026-12-26T08:44Z checked: The first set in that style: Files, Settings, Browser, Mail, Calendar, Messages, Photos, Notes, Videos, Music, Passwords, Store, Terminal, Agents;
 - 2026-12-26T08:44Z The set of fourteen is on main in 013dce3f2, with its rules and its check. The owner takes it as a starting point and will tune it later.
   - Nothing on screen changes yet: an app of ours has no icon on the image. That step is T869's, and it is under way.
+- 2026-12-26T10:24Z blocked: Waiting for the kit coordinator to land Files' icon on the image (T869, step 1: kit/t869-own-icons at e8def1a79, its run is green), then for the image's pin that brings it. After that the last item is a look at the dock and the launcher.

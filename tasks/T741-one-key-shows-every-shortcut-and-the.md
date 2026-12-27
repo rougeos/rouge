@@ -2,12 +2,13 @@
 id: T741
 title: One key shows every shortcut, and the quick launcher finds an app's menu items
 status: in-progress
-owner: t194-overlays
+owner: t741-commands
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T02:26Z
+updated: 2026-12-26T11:55Z
+blocked: waiting for the owner's answer
 waiting: the owner
-preview: canvas kit/t741-shortcuts: Launcher: an app's commands
+preview: canvas kit/t741-round-2: Launcher: an app's commands
 ---
 
 ## Goal
@@ -21,6 +22,17 @@ Two uses of one thing: the commands an app declares (T094, D220), with their nam
 
 What to settle in the design: how an app hands its commands to the desktop (ours first; other toolkits' apps only where they already publish a menu, Q161), that an app without the focus is never asked or run, how a result says which app it belongs to, and what a disabled command looks like.
 
+## Choice
+
+If the look is right, one question: may our apps and our desktop use a small protocol of our own to hand an app's commands to the launcher?
+
+For a launcher to list an app's commands, the app has to tell the desktop what they are. You had decided our apps would use the protocol proposed for all Linux desktops. It is still not agreed, and with it any program you run could run an app's commands.
+
+1. Yes: only our desktop can ask. We maintain it ourselves, and the menus of other makers' apps would be read separately, later.
+2. No: we follow the proposed standard, which may still change under us, and any program of yours could run an app's commands.
+
+Lean: 1
+
 ## Thread
 
 - 2026-12-23T23:13Z agent, iteration 1: Both are there to try, over the Files prototype: one key that shows every shortcut, and the launcher finding the commands of the app in front.
@@ -33,6 +45,19 @@ What to settle in the design: how an app hands its commands to the desktop (ours
   - 2. In the launcher, a command that cannot run now: left out, or dimmed after the others? Left out is my pick. The second switch over the screen shows both; type "co" to compare.
   - 3. You decided in D151 that our apps publish their menus through the protocol proposed for all Linux desktops, early, even if it is not ready. Reading for this, I found that it is still not agreed after several years, and that with it any program you run could run an app's commands. May our own apps use a small protocol of ours for this instead, between our apps and our desktop only? Yes is my pick. The desktop would still read the menus that other makers' apps publish, as a step of its own.
   - And may another maker's app, built on our framework, use ours too? It would learn that you opened the launcher while its window was in front, but nothing of what you type. My pick: yes, but only after you have used the first build with our own apps.
+- 2026-12-26T10:39Z owner: - CMD+? works.
+  - Also show the same commands in search results when typing in the normal launcher. And we might have icons to the right of the search bar in the normal launcher to go to the command view.
+  - The commands keyboard interaction (previous next) is a bit weird right now. It goes from one column to the next for the same app before going to the next.
+  - The difference in color between enabled/disabled commands is not strong enough.
+  - When using the keyboard to scroll, the autoscroll should respect the window padding rather than aligning the last item to the bottom edge.
+- 2026-12-26T11:46Z agent, iteration 2: Your five remarks are drawn, in Open Preview, on the launcher as it is today. Command-? stays.
+  - Typing in the launcher finds Files' commands under the apps. A command that cannot run now is left out there.
+  - A button at the right of the search field turns the launcher into the list of shortcuts, and there back to the apps.
+  - The arrows in the list: Up and Down stay in your column and go on into the desktop's part under it; Left and Right go to the row at the same height in the other column, or the nearest.
+  - What cannot run is now the same faint color everywhere, the one proposed in the faint text round.
+  - A scroll by the keys keeps the panel's margin above or under the selected row, and at the first row you see the titles again.
+  - To look at: type "new" or "do"; then press the button, and go down the list with the arrows. The button above the screen opens the launcher again, since Command-Space is the Mac's own.
+  - your turn: is it right now, or what to change? If the look is right, one question is in your inbox too.
 
 ## Done when
 
@@ -61,3 +86,13 @@ What to settle in the design: how an app hands its commands to the desktop (ours
   - The three questions are in the post, D151's last.
 - 2026-12-23T23:14Z The launcher's rows always show the shortcut, the check before it when the command is on (the coordinator's remark; the same entry, no new iteration). Looked at in a picture. The page says the same.
 - 2026-12-24T02:26Z The page is on main in 1216500c4.
+- 2026-12-26T10:48Z assigned: t741-commands
+- 2026-12-26T10:50Z started
+- 2026-12-26T10:50Z Round 2 begins on kit/t741-round-2, from 1c732f786: the round carried onto the launcher as it is now, TypeScript only.
+- 2026-12-26T11:14Z Base changed to main (6beff9b31) at the coordinator's word: main has all the round needs, and a Mac module ready for it.
+- 2026-12-26T11:17Z Round 2 built on kit/t741-round-2 (0b5da84c1). Seen off screen in light and dark at scales 1 and 2. The order of the arrows passes a plain Node test, seen to fail with the old order. A hosted job (gh-51940036904) now tries the keys and the padding on the real panels.
+- 2026-12-26T11:33Z Round 2 drawn and tried, kit/t741-round-2 at 500bc17c1, sent to the coordinator before it is posted. Hosted job gh-51941140152: 0 failed of 96 on the real panels; each of three faults put back was caught (18, 27 and 1 failed). The launcher's own check (launcher.py) has not run.
+- 2026-12-26T11:46Z preview: canvas kit/t741-round-2: Launcher: an app's commands
+- 2026-12-26T11:46Z asked: If the look is right, one question: may our apps and our desktop use a small protocol of our own to hand an app's commands to the launcher? For a launcher to list an app's commands, the app has to tell the desktop what they are. You had decided our apps would use the protocol proposed for all Linux desktops. It is still not agreed, and with it any program you run could run an app's commands. (1: Yes: only our desktop can ask. We maintain it ourselves, and the menus of other makers' apps would be read separately, later.; 2: No: we follow the proposed standard, which may still change under us, and any program of yours could run an app's commands.)
+- 2026-12-26T11:46Z Iteration 2 posted with the preview on kit/t741-round-2, and the protocol question (D151) asked. The launcher's own check (launcher.py) has not run on this yet; a hosted job runs it now.
+- 2026-12-26T11:55Z The launcher's own check (launcher.py) passed on kit/t741-round-2 at 500bc17c1: hosted job gh-51943631034, 39 PASS lines, no FAIL or UNJUDGED, exit 0. Two earlier tries ran no check: the job script lacked a folder, then a test bundle.

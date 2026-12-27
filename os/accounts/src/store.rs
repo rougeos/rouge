@@ -276,6 +276,18 @@ impl Intent {
     }
 }
 
+/// What the sign-in screen shows of an account beside its record: the place
+/// of its last sign-in among all of them (greater is later; a count, since
+/// the clock can jump), whether a sign-out since could not save all, and
+/// whether a sign-in set a log aside since the last clean sign-out (`lost`;
+/// None where the note is there and cannot be read).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Note {
+    pub signin: Option<u64>,
+    pub unsaved: bool,
+    pub lost: Option<bool>,
+}
+
 /// The account service's part of the machine area.
 pub struct Area {
     root: PathBuf,
@@ -348,6 +360,48 @@ impl Area {
         let k = random(32)?;
         write_atomic(&p, &k, 0o600)?;
         Ok(k)
+    }
+
+    fn note_path(&self, name: &str) -> PathBuf {
+        self.root.join("notes").join(format!("{name}.json"))
+    }
+
+    /// The sign-in screen's note of an account (task T1306); the empty note
+    /// where there is none, or where it cannot be read: nothing depends on it
+    /// but what the screen says.
+    pub fn read_note(&self, name: &str) -> Note {
+        let v = read_json(&self.note_path(name)).unwrap_or_else(|e| {
+            eprintln!("{name}: the note: {e}");
+            Some(Value::Null)
+        });
+        match v {
+            None => Note { lost: Some(false), ..Note::default() },
+            Some(Value::Object(v)) => Note {
+                signin: v.get("signin").and_then(Value::as_u64),
+                unsaved: v.get("unsaved") == Some(&Value::Bool(true)),
+                lost: v.get("lost").map_or(Some(false), Value::as_bool),
+            },
+            Some(_) => Note::default(),
+        }
+    }
+
+    pub fn write_note(&self, name: &str, note: &Note) -> Res<()> {
+        let dir = self.root.join("notes");
+        if !dir.exists() {
+            fs::create_dir(&dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
+            fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).map_err(|e| format!("chmod {}: {e}", dir.display()))?;
+        }
+        // Also for one a killed service made and did not sync.
+        fsync_dir(&self.root)?;
+        let data = serde_json::to_vec(&serde_json::json!({"signin": note.signin, "unsaved": note.unsaved, "lost": note.lost})).map_err(|e| e.to_string())?;
+        write_atomic(&self.note_path(name), &data, 0o600)
+    }
+
+    pub fn remove_note(&self, name: &str) -> Res<bool> {
+        if !self.note_path(name).exists() {
+            return Ok(false);
+        }
+        remove_durable(&self.note_path(name))
     }
 
     pub fn read_record(&self, name: &str) -> Res<Option<Record>> {
@@ -434,7 +488,7 @@ impl Area {
 
     /// The revoked list: every entry checked; a damaged list is an error,
     /// never read as empty.
-    fn revoked(&self) -> Res<Vec<(String, String)>> {
+    pub fn revoked(&self) -> Res<Vec<(String, String)>> {
         match read_json(&self.root.join("revoked"))? {
             Some(Value::Array(a)) => a
                 .iter()
@@ -561,6 +615,21 @@ mod tests {
         let names: Vec<String> = a.records().unwrap().into_iter().map(|r| r.user_name).collect();
         assert_eq!(names, vec!["u1".to_string()]);
         assert_eq!(a.unreadable().unwrap(), vec!["u0".to_string()]);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn the_note_is_read_as_written_and_empty_where_there_is_none() {
+        let d = temp_dir("note");
+        let a = Area::open(&d).unwrap();
+        assert_eq!(a.read_note("u1"), Note { lost: Some(false), ..Note::default() });
+        assert!(!a.remove_note("u1").unwrap());
+        let note = Note { signin: Some(3), unsaved: true, lost: Some(true) };
+        a.write_note("u1", &note).unwrap();
+        assert_eq!(a.read_note("u1"), note);
+        std::fs::write(d.join("notes/u1.json"), b"{\"signin\": ").unwrap();
+        assert_eq!(a.read_note("u1"), Note::default());
+        assert!(a.remove_note("u1").unwrap());
         std::fs::remove_dir_all(&d).unwrap();
     }
 }

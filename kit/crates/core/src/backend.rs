@@ -11,10 +11,18 @@ use crate::surface::{PostUi, SurfaceHost};
 /// Where a backend sends events. Called on the backend's drawing thread; must not block.
 pub type EventSink = Arc<dyn Fn(Event) + Send + Sync>;
 
+/// Whether the desktop named by `XDG_CURRENT_DESKTOP` (a list with colons between) is ours, where
+/// the logo key is Command (D63; docs/commands.md, "The platforms").
+pub fn is_command_logo(desktop: Option<&str>) -> bool {
+    desktop.is_some_and(|names| names.split(':').any(|name| name == "Rouge"))
+}
+
 /// The window to open.
 #[derive(Clone, Debug, Default)]
 pub struct WindowSpec {
     pub title: String,
+    /// The logo key is Command, as on our desktop ([`is_command_logo`]).
+    pub is_command_logo: bool,
     /// Logical size in points.
     pub width: f32,
     pub height: f32,
@@ -377,6 +385,11 @@ pub trait Backend: Sync {
     /// code has come to it. On any thread.
     fn expect_answer(&self) {}
 
+    /// A window of the app's comes forward, for a request it is answering
+    /// (crate::show_requests): the one called `window`, or the one used last, or else the next
+    /// that opens. Only with `press`, asked as the window is brought forward.
+    fn come_forward(&self, _window: Option<String>, _press: crate::show_requests::Press) {}
+
     /// How another app is given a file ([`crate::apps::open`]). Without a way of the backend's
     /// own, none can be. Asked for on the JavaScript thread, and used on others.
     fn apps(&self) -> &(dyn crate::apps::Deliver + Sync) {
@@ -478,7 +491,9 @@ pub trait Backend: Sync {
 
 #[cfg(test)]
 mod tests {
-    use super::{ContentSize, DEFAULT_MIN_SIZE, parse_size, window_min_size, window_size_for};
+    use super::{
+        ContentSize, DEFAULT_MIN_SIZE, is_command_logo, parse_size, window_min_size, window_size_for,
+    };
 
     #[test]
     fn min_sizes() {
@@ -534,6 +549,16 @@ mod tests {
         assert_eq!(parse_size(" 640.5x400 "), Some((640.5, 400.0)));
         for bad in ["", "720", "720x", "x420", "0x420", "720x-1", "widexhigh", "infx400"] {
             assert_eq!(parse_size(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_logo_key_is_command_on_our_desktop_alone() {
+        for ours in ["Rouge", "Rouge:GNOME", "X:Rouge"] {
+            assert!(is_command_logo(Some(ours)), "{ours}");
+        }
+        for other in [None, Some(""), Some("KDE"), Some("GNOME:ubuntu"), Some("rouge-like")] {
+            assert!(!is_command_logo(other), "{other:?}");
         }
     }
 }

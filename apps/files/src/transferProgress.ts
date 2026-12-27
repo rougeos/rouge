@@ -38,17 +38,21 @@ export const SAMPLE_MS = 100;
 const MIN_RATE_MS = 1_000;
 
 function record(samples: Sample[], at: number, completedBytes: number) {
-  // Keep the baseline at or just before the window and the latest reading
-  // in each 100 ms interval since. At most 22 samples, even in a burst.
+  // Keep the baseline at or just before the window and the first and last
+  // readings in each 100 ms interval since. At most 43 samples in a burst.
   while (samples.length > 1 && samples[1].at <= at - WINDOW_MS) {
     samples.shift();
   }
   const last = samples.at(-1);
+  const previous = samples.at(-2);
   // Kit can give zero and the current count in the same poll. Start
   // measuring at that count, without charging those bytes to the next poll.
   if (samples.length === 1 && last?.completedBytes === 0 && completedBytes > 0 && at - last.at < SAMPLE_MS) {
     samples.pop();
-  } else if (samples.length > 1 && last && Math.floor(at / SAMPLE_MS) === Math.floor(last.at / SAMPLE_MS)) {
+  } else if (previous && last &&
+    (last.at === at || Math.floor(at / SAMPLE_MS) === Math.floor(previous.at / SAMPLE_MS))) {
+    // Losing the first reading after a stall spreads the next writes over
+    // the whole pause. Replace only a duplicate time or a middle reading.
     samples.pop();
   }
   samples.push({ at, completedBytes });

@@ -12,7 +12,7 @@ There is no new image. The TEST image (`oci/test/image.bst`, artifact `rouge-tes
 - The TEST image already logs root in on every console; whoever can reach a dev machine's console is root already. The door adds no power that the TEST image does not already hand to anyone at the machine.
 - No existing test needs the SSH server off. The tests that a signed-in account would disturb (the account service's stress and space tests, the start-up times of S1, M1's own test user) are kept as they were: the account is made and signed in only on a machine that was given a developer key (below), and CI's other boots give none.
 
-Its name says what it is: os-release's `VARIANT` (and so the console's banner, which names no version: `rouge-update status` and the boot menu do) is "TEST and development, root on the consoles, SSH by key"; its packages are `rouge-test` and `rouge-lab`, never the product's name; it is sealed with throwaway or lab TEST keys only (D133), which no product machine trusts.
+Its name says what it is: os-release's `VARIANT` (and so the console's banner, which names no version: `rouge-update status` and the boot menu do) is "TEST and development, root on the consoles, SSH by key"; its packages are `rouge-test` and `rouge-lab`, never the product's name; it is sealed with throwaway or lab TEST keys only (D133), which no product machine trusts. What a computer with this image takes from `rouge-dev` later has to be signed with a second kind of TEST key, which only this image trusts (`rouge/image-policy.bst`; [ci.md](ci.md), "The TEST/dev image's signature").
 
 ## How the key gets in
 
@@ -36,6 +36,8 @@ In the product image the import is turned off: it carries `systemd.import_creden
 Is a plain file on the ESP acceptable for a dev image? Yes. It is public keys only, and whoever can write the ESP (someone at the machine, or root already) is root on a TEST image anyway, through its consoles. `rouge-dev keys` keeps only lines that are a public key with nothing before it (no `command=`/`from=` options), checked by `ssh-keygen`, and drops and counts the rest. The door is that one name, read by a unit that only the dev image has; the product image has neither the unit nor an SSH server (below).
 
 "Baked-in public keys", the alternative the owner named: a list of keys built into the image. Costs: anyone who wants in needs their own image build; the published lab image would carry the lab's access with it; and a key list would have to come from somewhere other than a tracked file (the repository is public, and a key's comment often names a person). Kept instead, for the lab's disk only: `lab.yml` writes the public keys in the `lab-signing` environment's variable `LAB_SSH_AUTHORIZED_KEYS` (type and key, comments dropped) to the ESP of the published lab disk. That variable does not exist yet; with none, the disk carries no key and `lab/ssh.sh install-key` puts one there once.
+
+The sign-in screen (task T1306) is off: the text login comes as before. It is turned on by the credential `rouge.test.greeter`, for a real machine as a file of any content, `loader/credentials/rouge.test.greeter.cred` on the ESP, from the next start on (in a VM also through SMBIOS).
 
 ## The host key
 

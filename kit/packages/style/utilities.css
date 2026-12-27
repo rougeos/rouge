@@ -51,6 +51,15 @@
 @utility enter-scale-* { --ui-enter: scale --value(integer); }
 @utility exit-scale-* { --ui-exit: scale --value(integer); }
 @utility enter-zoom-* { --ui-enter: zoom --value(integer); }
+/* The standard entrance and exit (D229, docs/motion.md): Appear's fade from and back to 96% of the
+   size, on the core's own times, 0.25 s in and 0.2 s out; with -blur, blurring by its size as it
+   fades. Their times are the core's, so an element that has a spring of its own (motion-resize)
+   plays them on that instead: put the spring on what is around it. The blur is one value for an
+   element: with one of the two on -blur both ways blur, so both take it. */
+@utility enter-standard { --ui-enter: scale; }
+@utility exit-standard { --ui-exit: scale; }
+@utility enter-standard-blur { --ui-enter: scale; --ui-blur-fade: auto; }
+@utility exit-standard-blur { --ui-exit: scale; --ui-blur-fade: auto; }
 
 /* A counter's roll (enter-roll-up: in from below by the element's own height; exit-roll-up: out
    upward by it; the leaving one fades before the entering one shows). The direction of a change

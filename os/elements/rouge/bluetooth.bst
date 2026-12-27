@@ -1,6 +1,7 @@
 # Bluetooth devices stay paired over a restart: BlueZ's folder is in the
 # machine area, shared by everyone who uses the computer (D35, task T896).
 # See files/bluetooth/50-rouge-bluetooth.conf.
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

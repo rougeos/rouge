@@ -9,6 +9,7 @@ usr/src/rouge-kernel-relink/*-rouge-apple/**
 usr/lib/modprobe.d/50-rouge-apple.conf
 usr/lib/udev/rules.d/70-rouge-apple.rules
 usr/lib/udev/rules.d/72-audio-rouge-apple.rules
+usr/lib/udev/rules.d/82-wake-rouge-apple.rules
 usr/lib/bootc/kargs.d/50-rouge-apple.toml
 usr/lib/dracut/dracut.conf.d/50-rouge-apple.conf
 usr/share/rouge/variants/apple/audio-dsp/j313.json

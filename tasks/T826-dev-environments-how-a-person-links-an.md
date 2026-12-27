@@ -5,9 +5,7 @@ status: in-progress
 owner: t826-dev-env
 area: os
 created: 2026-12-23
-updated: 2026-12-26T08:35Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-27T01:40Z
 ---
 
 ## Goal
@@ -42,6 +40,10 @@ Recommended: for one account. Each administrator turns it on for themselves, and
 3. I answer point by point
 
 Lean: 1
+
+## Answer
+
+- 2026-12-27T01:22Z wrote: A. We could maybe categorized such apps in the store so that we offer an env linking dialog on install? I'm not sure I want to automatically link, that wouldn't help users understand what's happening. We could also display a dialog the first time an app tries to run a host command without being linked. B. Isn't the protocol itself open? We don't need to use any of their actual code, I was wondering if the protocol itself would be open so that by default we could have a server running in each env, and our own terminal app, only installed when dev mode is enabled, would automatically have all the environments populated (+ option to add remote environments). That would also make it possible for the official Rex app on other platforms to connect to our environments if the user also has the tailscale container installed (we have another track for VPN support). C. For one account.
 
 ## Done when
 
@@ -85,3 +87,16 @@ Lean: 1
   - Not tried yet: a real editor's window, an environment's own limited engine, two environments, x86_64.
   - Three choices go to the owner. The apps coordinator reads the design next.
 - 2026-12-26T08:35Z asked: Linking an app to a dev environment: three choices before we build it. Your answer is recorded, and the risky part has been tried in a virtual machine. An app from Flathub asked to run commands "on the host", and they ran inside the environment's container. An app without a link was refused. None of our tries to reach the real system through it worked. a) What does an app's own icon open, once it is linked? We had said that "Editor" opens with no environment, and "Editor in work" with one. But an editor with no environment has no working terminal, and so has a file you open from Files. Recommended: the plain icon opens the environment you linked first. "Editor in home" is there for a second one. b) What do we do about Rex? - Anyone may install it in their own containers, for free. We may not ship it without a yes from its makers. - How it sends a terminal's live output is not published. Its terms also do not allow using it to make something that could compete with it, which our Terminal might. - Its app for Linux is announced and not out, so a Rex server would have nothing to connect to on Rouge today. Recommended: our own Terminal opens several environments in one window, first. It keeps nothing running once its window is closed. We offer Rex for each environment when its Linux app is out. Meanwhile you could ask its makers whether we may ship it. c) Is dev mode for one account or for the whole computer? Recommended: for one account. Each administrator turns it on for themselves, and nobody else sees a change. (1: All three as recommended; 2: As recommended, but build our own way to keep terminal sessions running now; 3: I answer point by point)
+- 2026-12-27T01:22Z answered: A. We could maybe categorized such apps in the store so that we offer an env linking dialog on install? I'm not sure I want to automatically link, that wouldn't help users understand what's happening. We could also display a dialog the first time an app tries to run a host command without being linked. B. Isn't the protocol itself open? We don't need to use any of their actual code, I was wondering if the protocol itself would be open so that by default we could have a server running in each env, and our own terminal app, only installed when dev mode is enabled, would automatically have all the environments populated (+ option to add remote environments). That would also make it possible for the official Rex app on other platforms to connect to our environments if the user also has the tailscale container installed (we have another track for VPN support). C. For one account.
+- 2026-12-27T01:26Z The answer is recorded as D432.
+  - Every link is made by the person: offered when such an app is installed, and when an app first tries to run a host command. Nothing is linked by itself.
+  - Each environment runs a server by default. Our terminal app comes with dev mode, shows every environment and can add remote ones.
+  - Dev mode is one account's.
+  - On the question whether the Rex protocol is open: its public pages were read again. Published as open are only conventions between a program and its terminal; the control interface is documented; how an app and a server first talk, and the live stream of a screen, are not described anywhere we found.
+  - So the server and the terminal start with a protocol of our own, kept apart so that a second one can be added. Asking the makers of Rex is the owner's.
+  - Next: draft 5 of the design.
+- 2026-12-27T01:28Z Draft 5 started: the owner's answers (D432). Reading, then a survey of open session keepers. No trial planned.
+- 2026-12-27T01:40Z Draft 5 of the design is written (untracked), for the coordinator.
+  - A link is offered after an install and at the first host command. A call with no link is refused at once, and dev mode grants the name per account so that it can be heard.
+  - The session server is proposed to be zmx (MIT) inside each environment's container, so none of our own to write. Measured in a throwaway container: 3.7 MB for an idle session, 12 MB with a full history.
+  - Interfaces for Apps and Kit and the order of building are at the end. Three questions for the owner. Nothing is built.

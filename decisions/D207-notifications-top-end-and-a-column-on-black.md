@@ -75,8 +75,33 @@ The owner gave a preference: "I like the "on black" option", and for the control
 - The quick controls at the top of the column, now the Control Center of D210: their layout and set.
 - The motion's values, until T291 sets the standard curves.
 
+## Refinement, 2026-12-26: the design as approved, with a blur
+
+The design was worked out with the owner in the canvas from 2026-12-21 to 2026-12-26 (task T203). The owner closed the round on 2026-12-26 with two remarks. The first, at 08:24Z, on the column's content:
+
+> In terms of standard animation I was talking about the motion. I do want the blur.
+
+The second, at 08:30Z, on the whole:
+
+> Yes, let's add the blur to the notices and banners too. And let's actually expand the standard animation library to have entrance/exit standard animations with and without blur so that other apps can benefit. Rest of design is good. Let's ship that for not. We'll iterate for details later.
+
+**What this settles:**
+
+- **The motion is the system's standard (D229), with a blur.** The edge travels on Move. The column's content, the notices and the banners fade on Appear and blur as they do. What a notice or a banner pushes follows on Resize. The content starts 40 ms after the edge ("Let's move the delay to 40ms.", 2026-12-23).
+- **A mistake put right.** On 2026-12-23 the owner wrote: "The enter exit animations in the black panel are not the standard animations." We read it as a word against the blur as well, because the standard has none, and took the blur out. The remark was about the motion only. The standard says how long and on what curve something appears; whether it also blurs is a choice of each design.
+- **Each notice has a box of its own; the sections have none** ("It's the sections that I didn't want to have their own box.", 2026-12-21). This corrects "no boxes around the controls or the notices" above.
+- **A notice is laid out as its banner is**, with its app's icon, in a column of a fixed 392 pt ("Which is why we won't allow resizing this panel.", 2026-12-21).
+- **A notice's controls lie in its corners**, 10 pt from its border, over text that fades out under them. Nothing moves when they show ("The controls on hover shouldn't change the layout.", 2026-12-21). The cost accepted above, a notice that grows by a line of buttons, is gone.
+- **An app's group has no header** (2026-12-23); a button under its newest notice shows the others.
+- **The controls come first**, and the controls and the notices are one scroll the column's whole height.
+- **The rest, approved as built** ("Rest of design is good."): the cropped edge's corners have the radius of the others, the dock stays where it is, and banners sit in the rounded area, not in a black bay.
+
+So of "Still open" above, nothing is left but the Control Center's set of tiles (D210). The owner means to look at details again later.
+
+The names in the library for the standard entrance and exit, with and without a blur, are a task of their own (T1596).
+
 ## Links
 
-- `kit/design/notifications.md`, sections 11, 13 and 14.
-- The canvas, Prototypes / Desktop: "Desktop: notifications and controls on black (compare)" and its cases; "Desktop: notifications (compare)".
-- Tasks T203 and T225. D210, the Control Center.
+- `kit/design/notifications.md`: section 15, the design as approved; sections 11, 13 and 14, how it came to be.
+- The canvas, Prototypes / Desktop: "Desktop: notifications and controls on black" and its cases; the candidates not taken, "Desktop: notifications (compare)".
+- Tasks T203 and T225. D210, the Control Center. D229, the standard motion.

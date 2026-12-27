@@ -273,6 +273,7 @@ fn our_role(rune: &str) -> String {
     match flat.as_str() {
         "textinput" | "multilinetextinput" | "passwordinput" | "searchinput" => "textbox".into(),
         "label" | "paragraph" => "text".into(),
+        "progressindicator" => "progressbar".into(),
         "scrollview" => "scroll".into(),
         "image" => "image".into(),
         "genericcontainer" | "group" | "window" | "pane" => "group".into(),

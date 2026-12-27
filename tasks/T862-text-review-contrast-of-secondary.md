@@ -5,9 +5,10 @@ status: in-progress
 owner: t454-spacing
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T08:41Z
+updated: 2026-12-27T01:38Z
+waiting: the owner
 parent: T854
-preview: canvas kit/t862-faint-text: Faint text: two grays (compare); Faint text: Preview, menus, disabled (compare); Faint text: the accent as text (compare)
+preview: canvas kit/t862-faint-text: Faint text: Preview, menus, disabled (compare); Faint text: two grays (compare); Faint text: actions, the launcher (compare)
 ---
 
 ## Goal
@@ -18,26 +19,21 @@ Please identify the intended styles for essential secondary text and actions acr
 
 ## Choice
 
-Faint text: one gray less?
+Faint text, second look: is it right as drawn?
 
-The three pages in Open Preview show today and the proposal side by side.
+Your three points are in Open Preview: one standard color for disabled, black or white in place of the accent on words, and the sidebar in the second gray when its window is behind another.
 
-The third gray is too faint to read (about 2 to 1; text needs 4.5). The proposal drops it: counts, headers, empty folders and field placeholders take the second gray, and disabled things get one fade in light and dark.
+One thing is new, at the bottom of the third page. In dark, over a white window, the launcher's small gray text reads at 3.8, where text needs 4.5. A slightly stronger second gray, on the see-through material only, brings it to 4.5.
 
-Yellow words on white (1.9 to 1) take a darker shade in light.
-
-You asked for lighter menu shortcuts in T125, so option 2 keeps those as they are.
-
-1. All of it: two grays, menu shortcuts included, and the darker shade for accent words
-2. The same, but menu shortcuts stay lighter, as today
-3. Two grays, shortcuts included, but never the accent on words: actions are black or white
-4. Keep the three grays
+1. All of it, with the stronger gray on the see-through material
+2. All of it, but leave the launcher's gray as it is
+3. Not yet: I will say more in the thread
 
 Lean: 1
 
 ## Answer
 
-- 2026-12-26T08:41Z wrote: I provided more feedback.
+- 2026-12-27T01:30Z wrote: I provided feedback.
 
 ## Thread
 
@@ -52,6 +48,21 @@ Lean: 1
   - I don't think we should use the accent as text for now. Let's go with black/white.
   - For when a window is in background, I think the sidebar text too should move to 2nd gray.
 - 2026-12-26T08:41Z agent, state: Read. Drawing your three points: a standard color for disabled, black and white in place of the accent as text, and the sidebar's text in a background window.
+- 2026-12-26T08:46Z agent, iteration 2: Your three points are drawn. Nothing in the library has changed yet.
+  - Disabled: yes, it should be a standard color, and now it is one. 2.4 and 3.0 were not two colors, they were the contrast of one: the text's own color at 40%. Everything that cannot be used takes it, buttons, rows, links and menu items, the same in light and dark. Today there are two ways to look disabled. It is at the bottom of the second page.
+  - Accent: no words in it, only black or white. Icons, marks and fills keep the accent. The third page shows "See All". Two small texts follow: "latest" in the Tasks app's thread, and the unread count on a selected row.
+  - A window in the background: the sidebar's names and icons go to the second gray, with the title. Its headers are then the same gray as its names, and only their weight tells them apart. It is at the bottom of the first page.
+  - One question is left, at the bottom of the third page. In dark, over a white window, the launcher's small gray text is hard to read (3.8, where text needs 4.5). May the second gray be a little stronger on the see-through material only? My pick is yes. Light stays as it is.
+- 2026-12-27T01:30Z owner: Yes to all the proposed.
+  - A few things:
+  - These colors need to be standard tokens, not just arbitrary values used in components.
+  - The shortcut color for a disabled item in a menu is too close to the enabled color.
+- 2026-12-27T01:30Z agent, state: Read. The shortcut of a disabled item first, measured and drawn again; every color a token of the theme.
+- 2026-12-27T01:35Z agent, iteration 3: Your remark on the disabled item is drawn, in the middle of the first page.
+  - The whole item now fades together, its shortcut too. The shortcut of Paste is much fainter than the ones you can use, and still a little lighter than the word Paste.
+  - Contrast: 1.8 against 5.3 in light, 2.2 against 6.3 in dark. Before, it was 2.5 and 3.3.
+  - Tokens: yes. Every color you said yes to becomes a name in the theme, with its light and its dark value, and a check will refuse text in a color that has no name.
+  - I am building the rest now, as you approved it. Is the disabled shortcut right like this?
 
 ## Done when
 
@@ -102,3 +113,30 @@ Lean: 1
   - "For when a window is in background, I think the sidebar text too should move to 2nd gray."
   - Next: the three points and the open case (small second-gray text on the material, dark, over a white window) drawn as the next iteration.
 - 2026-12-26T08:41Z answered: I provided more feedback.
+- 2026-12-26T08:46Z preview: canvas kit/t862-faint-text: Faint text: two grays (compare); Faint text: Preview, menus, disabled (compare); Faint text: actions, the launcher (compare)
+- 2026-12-26T08:46Z asked: Faint text, second look: is it right as drawn? Your three points are in Open Preview: one standard color for disabled, black or white in place of the accent on words, and the sidebar in the second gray when its window is behind another. One thing is new, at the bottom of the third page. In dark, over a white window, the launcher's small gray text reads at 3.8, where text needs 4.5. A slightly stronger second gray, on the see-through material only, brings it to 4.5. (1: All of it, with the stronger gray on the see-through material; 2: All of it, but leave the launcher's gray as it is; 3: Not yet: I will say more in the thread)
+- 2026-12-26T08:46Z The second look is posted, on kit/t862-faint-text at 3690ba805, pushed with [skip ci]. The library is unchanged.
+  - Disabled: one named color, primary at 40%. A word or an icon takes it; a control with a surface fades whole by the same 40%. Read from the pictures: 2.4 to 2.5 light, 3.0 to 3.3 dark.
+  - Accent: no words in it. Two places on main change with that: the "latest" badge in the Tasks app's thread, and a list's unread count on a row selected in the accent. The accents' darker shades are dropped.
+  - Background window: the sidebar's names and icons in the second gray, 4.8 to 5.0 light, 5.4 to 6.6 dark.
+  - Asked in the inbox, with the open case: the second gray at 68% on the see-through material, in dark.
+  - main is merged into the branch (3db17d092).
+  - Checked: types, the structure check, four entries rendered at scales 1 and 2 with 0 failed, the pages read in light and dark. The copied window has the library's inks; its table header differs in position and in one separator line.
+  - Not checked: nothing on Linux, no workflow run.
+- 2026-12-26T08:59Z The coordinator's word on the step after the owner's yes (#10799): one branch, one commit a step, so that one step can be taken back alone.
+  - The order: the disabled color and its fade; the third gray and the placeholder's gray out; the sidebar; the two texts in the accent; the gray on the see-through material.
+  - It starts from main once T642 is there, because T642 changes the list too. T1593 (sidebar rows) is also open on it.
+  - The menu's caption in dark corrected from 6.6 to 6.2, as it is drawn: 01ac85a41, pushed with [skip ci].
+- 2026-12-27T01:30Z answered: I provided feedback.
+- 2026-12-27T01:30Z The owner answered in the thread, 2026-12-27T01:30Z, in their words:
+  - "Yes to all the proposed."
+  - "These colors need to be standard tokens, not just arbitrary values used in components."
+  - "The shortcut color for a disabled item in a menu is too close to the enabled color."
+  - The second is still a matter of design: measured and drawn again before anything in the library.
+- 2026-12-27T01:30Z The owner's yes is there. What is settled is built now, one commit a step, from the thirty-fifth build on; the shortcut of a disabled item is drawn again first.
+- 2026-12-27T01:31Z preview: canvas kit/t862-faint-text: Faint text: Preview, menus, disabled (compare); Faint text: two grays (compare); Faint text: actions, the launcher (compare)
+- 2026-12-27T01:38Z started
+- 2026-12-27T01:38Z The build has begun on kit/t862-build, from main, one commit a step.
+  - Step 1 is committed there, not run yet: the color and the fade of what cannot be used, the same in light and dark. Rows of lists, tables and sidebars fade whole, so a disabled row's count or date is no longer stronger than its name.
+  - The disabled shortcut of iteration 3 comes with it and needs no line of its own.
+  - Next: the third gray and the placeholder's gray go.
