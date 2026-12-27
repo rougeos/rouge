@@ -29,6 +29,15 @@ import time
 TRACE = "/sys/kernel/tracing/instances/rouge-shown"
 # Terminals that nothing on a test machine uses.
 VTS = (9, 10)
+# libseat before 0.9 (Ubuntu 24.04's) asks logind to bring its session to the front as it starts,
+# which ours on the base does not do. While the second starts, the bus refuses that one call.
+NO_ACTIVATE = "/etc/dbus-1/system.d/rouge-shown-check.conf"
+REFUSAL = """<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-BUS Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig><policy context="mandatory">
+<deny send_destination="org.freedesktop.login1" send_interface="org.freedesktop.login1.Session" send_member="Activate"/>
+</policy></busconfig>
+"""
 
 counts = {"PASS": 0, "FAIL": 0}
 
@@ -66,6 +75,14 @@ def terminal(request, argument):
         return fcntl.ioctl(fd, request, argument)
     finally:
         os.close(fd)
+
+
+def may_activate(is_allowed):
+    if not is_allowed:
+        put(NO_ACTIVATE, REFUSAL)
+    elif os.path.exists(NO_ACTIVATE):
+        os.remove(NO_ACTIVATE)
+    subprocess.run(["busctl", "call", "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ReloadConfig"], check=True)
 
 
 def in_front():
@@ -154,8 +171,10 @@ def run(card, target, rt):
               f"READY=1, which came after it, leaves the word as it is: {first.statuses()}")
         check(any(t <= (shown or 0) for t in frames_shown()), "the card had shown a frame when it was said")
 
+        may_activate(False)
         second = start("second", VTS[1])
         assert second.has("READY=1", 30), "the second compositor is not ready"
+        may_activate(True)
         time.sleep(1)
         assert "another session is in front" in read(second.log), "the second did not start behind"
         check(not any(s.startswith("shown") for s in second.statuses()), f"a session started behind says no word: {second.statuses()}")
@@ -183,12 +202,13 @@ def run(card, target, rt):
         turn(first, second, [1, 2], 3, True)
         assert first.runs() and second.runs(), "a compositor has ended"
     finally:
+        may_activate(True)
         for session in sessions:
             session.end()
         if counts["FAIL"] or not counts["PASS"]:
             for session in sessions:
                 said = subprocess.run(["journalctl", "-u", session.unit, "-n", "8", "--no-pager", "-o", "cat"], capture_output=True, text=True).stdout
-                for line in said.splitlines() + (read(session.log).splitlines()[-15:] if os.path.exists(session.log) else []):
+                for line in said.splitlines() + (read(session.log).splitlines()[:25] if os.path.exists(session.log) else []):
                     print(f"   {session.name}:", line[:300])
 
 
