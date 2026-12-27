@@ -1,11 +1,11 @@
 ---
 id: T1742
 title: Files — Compare two thumbnail cache sizes across views
-status: in-progress
+status: done
 owner: Files thumbnail agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T13:45Z
+updated: 2026-12-27T13:46Z
 parent: T1735
 ---
 
@@ -58,3 +58,10 @@ Lean: 1
 - 2026-12-27T13:40Z The owner chose up to 100 MB per account. Checking which folder holds the database, whether history and backups include it, and what restoring an account does to the cache.
 - 2026-12-27T13:45Z checked: Put the measured tradeoff and recommendation in the owner’s inbox. Record the chosen budget with the storage rules in the Files spec.
 - 2026-12-27T13:45Z D558 records 100,000,000 bytes per account across all views. I checked the trial totals of 78,372,864 bytes after 60 previews and 99,999,744 at peak after 240. The OS snapshot test in T756 restored an empty cache. The backup specification excludes it too. The installed end-to-end backup check is outstanding.
+- 2026-12-27T13:46Z done
+
+## Result
+
+D558 landed in c95e2c767. All three views share up to 100 MB per account including the database. History and backups exclude the thumbnail cache. Files checks the original and can regenerate the pictures after restore.
+
+T2076 checks the reader against disk replacement. The full backup and restore path still needs an installed check.
