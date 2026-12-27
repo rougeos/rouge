@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T19:16Z
+updated: 2026-12-27T19:26Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -106,3 +106,5 @@ Start with a focused design round and the interface with the system. Check the i
   - Kit tested FAT and exFAT in hosted jobs. Connect Files to the new arguments. Real media and the later grant remain separate.
 - 2026-12-27T19:16Z The T2172 replay passed 35 cases. Open and Replace used their original holds to catch a same-name replacement. With no stable identity the model still accepted a swap before acquisition, or a swap when there was no hold.
   - The draft cancels a whole dialog with its test volume. To preserve a Save draft on removal (T2053), keep the dialog and retire only that visit. Route Home and verified disks through one server.
+- 2026-12-27T19:26Z T2174 kept the draft when the open Save dialog lost its disk. Returning to a disk with the same name required a new choice and confirmation. Other requests stayed open.
+  - The private replay released every held item. A late failure after dismissal still lost the name. Physical unplug and the portal remain untested.
