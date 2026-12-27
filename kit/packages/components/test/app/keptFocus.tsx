@@ -53,7 +53,7 @@ const Raw = tiwi.view`
   h-6
   bg-fill-2
   hover:bg-danger
-  press:bg-danger
+  active:bg-danger
   focus-visible:ring-2
   ring-focus-ring
   disabled:opacity-disabled
