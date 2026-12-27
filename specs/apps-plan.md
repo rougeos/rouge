@@ -121,7 +121,8 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 - **Preview (T103).** The first image window is on main. Check motion and gestures in the approved layout (T643, T1120) and try a square limit for fitting the first PDF page in a new window (T685). A test app decoded images on the stock runtime on both architectures (T1017). Verify the installed viewer grant (T844), opening a document through the portal and PDF delivery (T701).
   - In T2019 a resize occupied both read slots while one file was closing. The correction in c6734c28a let another document open immediately, even after closing the first window. Check both Linux targets with Kit.
   - In T2020, moving one viewer to a simulated 2× display made both read a larger picture. With each viewer reading the scale inside its own Kit window, only the moved viewer read again. Closing either left the other readable.
-  - The T2022 trial used the same Close Window command as Files (T1770). It asked to close only the focused picture and kept it until the host confirmed. Check the shortcut, focus, placement and exit after the last close on the installed desktop. For PDFs, compare portrait and landscape first pages under the same size limit (D542).
+  - The T2022 trial used the same Close Window command as Files (T1770). It asked to close only the focused picture and kept it until the host confirmed. Check the shortcut, focus, placement and exit after the last close on the installed desktop.
+  - T2023 compares portrait and landscape first pages under the same size limit (D542). Find when Preview knows the page size and allow for the toolbar, page margins and available space before the design comparison.
 
 ## Shared checks
 
