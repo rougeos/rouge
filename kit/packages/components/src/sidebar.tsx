@@ -32,12 +32,11 @@ import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown, chevronRight } from "@rouge-kit/icons";
 import { native, TemplateList, when, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useCallback, useContext, useMemo, useRef, useState, type FC } from "react";
+import { useCallback, useMemo, useRef, useState, type FC } from "react";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { useKeepInView } from "./selectable.ts";
 import { ROW_INKS, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import { useSidebarEnds } from "./sidebar-ends.ts";
-import { labelStyle, SCALE, TextSizesContext } from "./scale.ts";
 import { t, type Text } from "@rouge-kit/intl";
 
 //
@@ -250,12 +249,9 @@ const Pill = tiwi.view`
   px-0.75
   rounded-md
   corner-continuous
+  text-xs
 
   ${{
-    textSize: {
-      xs: "text-xs",
-      sm: "text-sm",
-    },
     tone: {
       // A resting row is the primary ink, as a selected one: the fill alone marks the selection
       // (owner, T285: fewer shades of gray in the sidebar).
@@ -398,15 +394,9 @@ const HeaderText = tiwi.text`
   min-w-0
   truncate
   px-[6px]
+  text-xs
   font-semibold
   text-tertiary
-
-  ${{
-    textSize: {
-      xs: "text-xs",
-      sm: "text-sm",
-    },
-  }}
 `;
 
 //
@@ -421,10 +411,6 @@ export const Sidebar: FC<SidebarProps> = props => {
     onSelect, onExpandedChange, onAction,
   } = props;
   const forced = useForced(forceState);
-  // T1601's compare only: 14 pt, its labels raised as a large control's are.
-  const isBigText = useContext(TextSizesContext) === "sidebar14";
-  const textSize = isBigText ? "sm" : "xs";
-  const lower = isBigText ? labelStyle(SCALE.sizes.large) : undefined;
   const [selOwn, setSelOwn] = useState<string | null>(defaultSelected);
   const [openOwn, setOpenOwn] = useState<readonly string[]>(defaultExpanded);
   const [isFocusedOwn, setIsFocused] = useState(false);
@@ -570,13 +556,12 @@ export const Sidebar: FC<SidebarProps> = props => {
           <RowBox role="none" style={{ h: rowHeight }}>
             {when(r.isHeader, (
               <Header role="none">
-                <HeaderText $textSize={textSize} role="heading">{r.label}</HeaderText>
+                <HeaderText role="heading">{r.label}</HeaderText>
               </Header>
             ))}
             {when(r.isItem, (
               <Outer role="none">
                 <Pill
-                  $textSize={textSize}
                   $tone={r.tone.is(...TONES)}
                   role="treeitem"
                   testID={`${testID}-${r.key}`}
@@ -596,11 +581,11 @@ export const Sidebar: FC<SidebarProps> = props => {
                   ) : (
                     <IconCell role="none"><icon glyph={r.glyph} stroke={1.75} style={ICON} /></IconCell>
                   )}
-                  <Label style={lower}>{r.label}</Label>
+                  <Label>{r.label}</Label>
                   {/* After the label, before the count and the actions, so their columns line up on
                       every row; at the row's end when it has neither. */}
                   {chevronAt === "end" ? when(r.isExpandable, disclosure()) : undefined}
-                  {when(r.hasBadge, <Badge $ink={r.ink.is(...ROW_INKS)} style={lower}>{r.badge}</Badge>)}
+                  {when(r.hasBadge, <Badge $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
                   {acts.map((a, i) => when((r as any)[`hasAction${i}`], (
                     <Action key={a.id} $ink={r.ink.is(...ROW_INKS)} role="button" aria-label={a.label} focusable={false} testID={`${testID}-${r.key}-${a.id}`}
                       onPress={() => live.current.action(String(r.key), a.id)}>
