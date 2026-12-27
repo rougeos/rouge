@@ -219,7 +219,12 @@ static void on_state(void *d, enum pw_stream_state old, enum pw_stream_state sta
     p->is_said = 1;
     tell(p, (uint32_t[]){NODE, pw_stream_get_node_id(p->stream)}, 2);
   }
-  if (state == PW_STREAM_STATE_STREAMING) on_process(p);
+  if (state == PW_STREAM_STATE_STREAMING) {
+    on_process(p);
+    /* An empty round first: what goes with the first one does not always reach the app (38 of 60 starts lost it,
+     * however long it was waited for), and a window at rest sends no other after it. */
+    pw_stream_trigger_process(p->stream);
+  }
   if (state == PW_STREAM_STATE_STREAMING || old == PW_STREAM_STATE_STREAMING)
     tell(p, (uint32_t[]){READ, state == PW_STREAM_STATE_STREAMING}, 2);
   if (state == PW_STREAM_STATE_ERROR) {

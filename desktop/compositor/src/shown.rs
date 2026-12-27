@@ -6,7 +6,10 @@
 //! - **Where**: after the screen's own frame is handed in, headless with OpenGL ES alone.
 //! - **When**: something was drawn, at most 60 a second, a buffer is free, and the longest recent
 //!   time fits before the next pass begins (`Pace::next_pass`). A picture left out is owed: it is
-//!   tried again, or the last change before a rest would never be shown.
+//!   tried again, or the last change before a rest would never be shown; and after `OWED` it is
+//!   begun with room or without, or under steady work there would be none.
+//! - **How large**: with the rules it starts at half its size, and is whole once the times say that
+//!   whole ones are short enough. Whole ones that turn out long go back to half, for good.
 //! - **Whose the buffers are**: we make three and keep them. Each is free, being drawn, or the
 //!   reader's until it says that it is not.
 
@@ -60,6 +63,10 @@ const LONG: Duration = Duration::from_millis(3);
 /// How long a picture's time counts as recent. By time and not by number: one slow picture that
 /// does not fit any more would else keep every later one from being begun, and measured.
 const RECENT: Duration = Duration::from_secs(2);
+/// The longest that a picture is left out.
+const OWED: Duration = Duration::from_millis(60);
+/// How many pictures at half the size say what a whole one takes: four times as long, at most.
+const FIRST: usize = 5;
 /// The largest picture of a whole screen.
 const MOST: (i32, i32) = (3840, 2160);
 const FORMAT: Fourcc = Fourcc::Xrgb8888;
@@ -180,12 +187,17 @@ pub struct Shown {
     /// The layouts that the reader takes, or all that we draw into.
     layouts: Vec<Modifier>,
     full: Size<i32, Physical>,
+    /// The size that a picture starts with.
+    start: Size<i32, Physical>,
     size: Size<i32, Physical>,
     buffers: Vec<Buffer>,
     set: u32,
     cache: ShrinkCache,
     last_begun: Option<Instant>,
-    is_owed: bool,
+    /// Since when a picture is owed.
+    owed: Option<Instant>,
+    /// At half the size because nothing was measured yet.
+    is_first: bool,
     again: Option<RegistrationToken>,
     recent: VecDeque<(Instant, Duration)>,
     own: VecDeque<Duration>,
@@ -202,6 +214,8 @@ struct Log {
     pictures: Vec<[f64; 5]>,
     /// ms on this thread for a picture written out into memory, or on another for one copied there.
     copies: Vec<f64>,
+    /// Begun without room, because it was owed too long.
+    no_room: u32,
     /// Left out: no time before the next pass, no buffer.
     no_time: u32,
     no_buffer: u32,
@@ -284,8 +298,7 @@ impl Shown {
                         .create_buffer_with_flags(w as u32, h as u32, FORMAT, of.as_ref().unwrap_or(&layouts), GbmBufferFlags::RENDERING)
                         .map_err(|e| format!("a buffer of {w} x {h}: {e}"))?;
                     let mut dmabuf = made.export().map_err(|e| format!("handing out a buffer: {e}"))?;
-                    let layout = dmabuf.format();
-                    r.bind(&mut dmabuf).map_err(|e| format!("drawing into {layout:?}: {e}"))?;
+                    r.bind(&mut dmabuf).map_err(|e| format!("drawing into it: {e}"))?;
                     Store::Card(dmabuf)
                 }
             };
@@ -355,6 +368,7 @@ impl Comp {
             None => None,
         };
         let layouts: Vec<Modifier> = renderer.egl_context().dmabuf_render_formats().iter().filter(|f| f.code == FORMAT).map(|f| f.modifier).collect();
+        let start = if is_half || has_rules { half(full) } else { full };
         let mut shown = Shown {
             screen,
             what,
@@ -364,12 +378,14 @@ impl Comp {
             gbm,
             layouts,
             full,
-            size: if is_half { half(full) } else { full },
+            start,
+            size: start,
             buffers: Vec::new(),
             set: 0,
             cache: ShrinkCache::default(),
             last_begun: None,
-            is_owed: false,
+            owed: None,
+            is_first: has_rules,
             again: None,
             recent: VecDeque::new(),
             own: VecDeque::new(),
@@ -427,7 +443,7 @@ impl Comp {
         let picture = self.shown.as_mut().map(|s| {
             let log = std::mem::take(&mut s.log);
             json!({
-                "size": [s.size.w, s.size.h], "buffers": s.told_as(), "pictures": log.pictures, "copies": log.copies,
+                "size": [s.size.w, s.size.h], "buffers": s.told_as(), "pictures": log.pictures, "copies": log.copies, "no_room": log.no_room,
                 "no_time": log.no_time, "no_buffer": log.no_buffer, "failed": log.failed, "is_read": s.line.as_ref().is_none_or(|l| l.is_read),
             })
         });
@@ -498,12 +514,12 @@ impl Comp {
 
     fn show_later(&mut self, wait: Duration) {
         let Some(s) = &mut self.shown else { return };
-        s.is_owed = true;
+        s.owed.get_or_insert_with(Instant::now);
         if s.again.is_none() {
             let timer = self.handle.insert_source(Timer::from_duration(wait), |_, _, state| {
                 if let Some(s) = &mut state.shown {
                     s.again = None;
-                    if s.is_owed {
+                    if s.owed.is_some() {
                         state.show_next();
                     }
                 }
@@ -531,17 +547,16 @@ impl Comp {
         if let Some(wait) = s.last_begun.and_then(|at| (at + EACH).checked_duration_since(now)).filter(|wait| *wait > frame / 2) {
             return self.show_later(wait);
         }
-        if s.has_rules
-            && let Some(next) = self.screens[screen].pace.next_pass(now, frame)
-            && now + s.longest(now) > next
-        {
+        let is_overdue = s.owed.is_some_and(|since| now.saturating_duration_since(since) >= OWED);
+        let has_room = self.screens[screen].pace.next_pass(now, frame).is_none_or(|next| now + s.longest(now) <= next);
+        if s.has_rules && !has_room && !is_overdue {
             self.shown.as_mut().unwrap().log.no_time += 1;
             return self.show_later(frame);
         }
         let Some(i) = s.buffers.iter().position(|b| b.whose == Whose::Free) else {
             let s = self.shown.as_mut().unwrap();
             s.log.no_buffer += 1;
-            s.is_owed = true; // `show_free` tries again
+            s.owed.get_or_insert(now); // `show_free` tries again
             return;
         };
         let mut s = self.shown.take().unwrap();
@@ -549,7 +564,8 @@ impl Comp {
         let Backend::Headless(h) = &mut self.backend else { return };
         let drawn = s.draw(h, &input, i);
         let begun = Begun { buffer: i, set: s.set, at: now, hand_in: now.elapsed(), written_out: None };
-        (s.last_begun, s.is_owed) = (Some(now), false);
+        (s.last_begun, s.owed) = (Some(now), None);
+        s.log.no_room += u32::from(s.has_rules && !has_room);
         match drawn {
             Ok((fence, written_out)) => {
                 s.buffers[i].whose = Whose::Drawn;
@@ -608,11 +624,19 @@ impl Comp {
         let set = s.set;
         if s.own.len() > 30 {
             s.own.pop_front();
+        }
+        if s.has_rules && s.own.len() >= if s.is_first { FIRST } else { 30 } {
             let mut own: Vec<Duration> = s.own.iter().copied().collect();
             own.sort();
-            if s.has_rules && own[own.len() / 2] > LONG && s.size == s.full {
-                // It takes long: half the size from here on.
-                s.size = half(s.full);
+            let middle = own[own.len() / 2];
+            let size = match s.is_first {
+                true if middle * 4 <= LONG => s.full,
+                false if middle > LONG => half(s.full),
+                _ => s.size,
+            };
+            s.is_first = false;
+            if size != s.size {
+                s.size = size;
                 s.own.clear();
                 s.recent.clear();
                 return self.show_made_again();
@@ -644,13 +668,15 @@ impl Comp {
             return;
         }
         s.buffers[i].whose = Whose::Free;
-        if s.is_owed && s.again.is_none() {
+        if s.owed.is_some() && s.again.is_none() {
             self.show_next();
         }
     }
 
     /// The size has changed: other buffers; with a line, the app is asked about them again.
     fn show_made_again(&mut self) {
+        // The picture that was in the old ones is not shown to anybody any more.
+        self.show_later(Duration::ZERO);
         let Some(s) = &mut self.shown else { return };
         if let Some(line) = &mut s.line {
             s.buffers.clear();
@@ -866,7 +892,9 @@ impl Comp {
                     return;
                 }
                 let Some(s) = &mut self.shown else { return };
-                (s.size, s.buffers) = (s.full, Vec::new());
+                (s.size, s.is_first, s.buffers) = (s.start, s.has_rules, Vec::new());
+                s.own.clear();
+                s.recent.clear();
                 s.set += 1;
                 self.show_made_again();
             }
@@ -909,7 +937,7 @@ impl Comp {
             }
             [READ, is_read] => {
                 self.on_line(|line, _| line.is_read = is_read != 0);
-                self.schedule_redraw();
+                self.show_later(Duration::ZERO);
             }
             _ => {
                 // Its end: it has gone by itself.

@@ -186,7 +186,10 @@ jobs:
           for f in release/vinput release/examples/scroll_trace addon/kit-system addon/kit-system-fake-{helper,units,power,player} compositor/rouge-compositor compositor/rouge-portal compositor/probe-client; do
             if [ -f "kit/target/$f" ]; then chmod +x "kit/target/$f"; fi
           done
-          kit/tests/ci/box.sh start --rust
+          # The trial's own (T2131, never on main): a card of the kernel's making, and PipeWire.
+          sudo modprobe vgem && sudo udevadm settle --timeout=30 && ls -l /dev/dri && sudo chmod a+rw /dev/dri/*
+          KIT_BOX_CARD=1 kit/tests/ci/box.sh start --rust
+          docker exec kit-box dnf -y -q --setopt=install_weak_deps=False install pipewire pipewire-devel wireplumber mesa-libgbm
           { echo "BOX=kit-box"; echo "BOX_USER=ci"; echo "BOX_DIR=/src/kit"; } >> "$GITHUB_ENV"
           # The workspace's packages, unless the command installs them itself.
           if [[ "$COMMAND" != *"npm ci"* ]]; then
