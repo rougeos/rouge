@@ -5,7 +5,7 @@ status: in-progress
 owner: t2165-seen-windows
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T22:50Z
+updated: 2026-12-27T23:24Z
 parent: T486
 ---
 
@@ -36,3 +36,9 @@ The cause is in how they are started. The end of the session first stops what be
   - A stop of the session unit alone, and an app's write at SIGTERM, have gaps; both are with the Kit coordinator.
 - 2026-12-27T22:50Z The base has built its half (on its next joint branch): every app's unit and scope, however it was started, now ends with the session's target, while the desktop's screen is still there. Tried on the test computer with three of our apps and one Flatpak app.
   - What is left here is small: a check that the record of open windows is written before the first app goes, and an app that is told to end while it still writes to its database waits for that write.
+- 2026-12-27T22:58Z Record at an announced end: both new cases pass (windows_come_back 122 PASS, 0 FAIL, hosted gh-52183700862).
+  - With the freeze taken out, both are red: the file is empty after the apps end.
+- 2026-12-27T23:24Z A database write under way at an app's end is now waited for, 4 s at most, with the window gone (branch kit/t2231-end-with-screen).
+  - Hosted run gh-52186575476: the six write cases pass; with the old closing code four are red, and with the count never lowered the failed-write case is red.
+  - An app at rest ends in 63 to 64 ms, as before.
+  - The whole kit run 52187728258 and the compositor's 52187730945 are under way.

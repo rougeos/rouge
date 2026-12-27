@@ -5,8 +5,11 @@ status: in-progress
 owner: t2060-sidebar-rows
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T22:50Z
+updated: 2026-12-27T23:16Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T1690
+preview: canvas kit/t2060-reorder: Sidebar: rows in another order
 ---
 
 ## Goal
@@ -20,6 +23,26 @@ The owner in Files T1690, 27 December 2026
 With Home selected, open the context menu for Downloads to remove the shortcut. Drag Projects above Documents to change the order. Neither action opens or moves a folder.
 
 Sidebar currently exposes selection, expansion and trailing actions. Files needs the menu to know which row was targeted and an accessible way to reorder. Reuse Kit’s drag support (D233). T1627 concerns dragging between apps.
+
+## Choice
+
+**Is this how a favorite is moved in the sidebar?** You asked for it in Files: "a context menu. Both to add and remove", and "We will need re-ordering support."
+
+Open Preview shows a window like that of Files. Take a row under Favorites and pull it up or down. The row lifts under the pointer, and the others make room for it as it passes. Letting go puts it where the room is. Escape puts it back where it was. A folder with folders under it takes them along, closed while it moves.
+
+A right-click on a row has Remove from Favorites, Move Up and Move Down. The last two are there for whoever does not drag, or cannot. "Backup" stands for a disk that is not plugged in: it stays in its place, dimmed.
+
+I also had the other usual way built: the rows stand still, and a line shows where the row will go. In our narrow sidebar the line runs through the name of the lifted row, so I took it out.
+
+1. Yes, as drawn
+2. Yes, but the rows stand still and a line shows the place
+3. Not yet, see my note
+
+Lean: 1
+
+## Thread
+
+- 2026-12-27T23:16Z agent, iteration 1: Iteration 1: a row of the sidebar in another order, by dragging or from its menu. Built on kit/t2060-reorder, light and dark. Dragging by touch has not been tried yet.
 
 ## Done when
 
@@ -52,3 +75,11 @@ Sidebar currently exposes selection, expansion and trailing actions. Files needs
 - 2026-12-27T22:40Z Step 2: the drag with the drop line stands on kit/t2060-reorder (39a1b63af), no renderer patch. Trial gh-52182041399, software and GPU painters: reorder, a parent drawn closed, Escape, a drop far aside, a fixed row, a 2 pt press and edge scrolling behave as planned. Interface thread per frame while dragging: median 1.6 ms, p95 3.9 (software painter, hosted runner). Open: the line lies across the lifted copy; a finger's pan is taken too; Move Up/Down and the spoken place; no checks yet.
 - 2026-12-27T22:44Z Step 1: run 52178603783 on 02f81f80a passed on x86_64 too. row-menu-sidebar 40 PASS, 0 FAIL. Seven UNJUDGED lines on x86_64, all in launches.* and onblack.*, none from this task.
 - 2026-12-27T22:50Z Of the two drawings of a drag, the one where the rows make room goes on. A line has to be drawn across the lifted row's own name. A finger must still be able to scroll the sidebar: the gesture moves to a box around the list.
+- 2026-12-27T22:51Z Step 2: kit-coordinator chose rows making room (#14393). The line is out of the branch, the gesture is on the box around the list's scroll view so a finger's pan stays a pan (from reading the renderer, not tried by touch), the lifted copy is drawn over the list's fade, and the sidebar tells a screen reader the new place. Making the round's pictures: gh-52183922250.
+- 2026-12-27T23:05Z Step 2: the round's pictures are with kit-coordinator (kit/t2060-reorder e7d716896; runs gh-52183922250, gh-52184512477, gh-52185081145). Not yet: a real screen reader, touch, records changing mid-drag, checks.
+- 2026-12-27T23:12Z Round: the coordinator's three changes made (c9211a1ef): Files' icons in the list; the row menu has Remove from Favorites, a separator, Move Up, Move Down; the sentence under the window removed.
+  - The branch's native module was built (run 52185794886) and the entry renders off screen from the worktree (snapshot-mac), typecheck there 0. snapshot-mac ran npm ci in the worktree (164 MB, node_modules).
+  - Checks for what does not depend on the owner's answer written (4214388b3); running with faults as hosted job gh-52185999413, not yet read.
+- 2026-12-27T23:15Z preview: canvas kit/t2060-reorder: Sidebar: rows in another order
+- 2026-12-27T23:15Z Round sent to kit-coordinator: rest, mid-drag, row menu (and on the first row), light and dark, from gh-52186359539. Preview set on the task with the entry.
+- 2026-12-27T23:16Z asked: **Is this how a favorite is moved in the sidebar?** You asked for it in Files: "a context menu. Both to add and remove", and "We will need re-ordering support." Open Preview shows a window like that of Files. Take a row under Favorites and pull it up or down. The row lifts under the pointer, and the others make room for it as it passes. Letting go puts it where the room is. Escape puts it back where it was. A folder with folders under it takes them along, closed while it moves. A right-click on a row has Remove from Favorites, Move Up and Move Down. The last two are there for whoever does not drag, or cannot. "Backup" stands for a disk that is not plugged in: it stays in its place, dimmed. I also had the other usual way built: the rows stand still, and a line shows where the row will go. In our narrow sidebar the line runs through the name of the lifted row, so I took it out. (1: Yes, as drawn; 2: Yes, but the rows stand still and a line shows the place; 3: Not yet, see my note)

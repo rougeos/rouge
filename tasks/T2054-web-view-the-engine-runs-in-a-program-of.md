@@ -5,7 +5,7 @@ status: in-progress
 owner: t2054-engine-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T22:33Z
+updated: 2026-12-27T23:08Z
 ---
 
 ## Goal
@@ -130,3 +130,6 @@ Nothing of Chromium is compiled here. If pictures or keys arrive clearly later t
   - The real engine in its own program: 13 checks on both types, and the two faults put back were seen (gh-52176251290, gh-52176261630).
   - Handed to the coordinator for landing. Next: the macOS side, whose own checks are green (gh-52176793509).
 - 2026-12-27T22:33Z Joined in the forty-sixth's tree after its whole run (52177806082) was read job by job: green in every job on both architectures and on macOS. The macOS half follows on a branch of its own.
+- 2026-12-27T23:08Z The macOS side goes on, on a branch of its own over the joined tree (`kit/t2054-mac-engine`, not pushed yet).
+  - The app now makes both ports of the line itself, and lets the engine's program in with one answer. Every right that comes is judged as it comes, by its kind and by its whole shape.
+  - A Mac job runs the checks with each of 42 faults put back; a Linux job runs the same sources there.
