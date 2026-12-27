@@ -1,12 +1,11 @@
 ---
 id: T862
 title: Text — Review contrast of secondary information in app windows
-status: in-progress
+status: done
 owner: t454-spacing
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T02:30Z
-waiting: the owner
+updated: 2026-12-27T06:08Z
 parent: T854
 preview: canvas kit/t862-faint-text: Faint text: Preview, menus, disabled (compare); Faint text: two grays (compare); Faint text: actions, the launcher (compare)
 ---
@@ -66,7 +65,7 @@ Lean: 1
 
 ## Done when
 
-- [ ] Measure both themes including yellow on white, give Apps guidance and track any needed change to the shared controls.
+- [x] Measure both themes including yellow on white, give Apps guidance and track any needed change to the shared controls.
 
 ## Log
 
@@ -151,3 +150,9 @@ Lean: 1
   - The faintest are disabled: a list row's detail (1.7 / 2.1) and the Light button (1.7 / 2.0).
   - Not of this task: on a page with several password fields, all of them carry one accessible name, on main too. Told to the coordinator.
   - Not checked: x86_64; most prototype pages were read by numbers only.
+- 2026-12-27T06:08Z checked: Measure both themes including yellow on white, give Apps guidance and track any needed change to the shared controls.
+- 2026-12-27T06:08Z done
+
+## Result
+
+D250 is on main with the thirty-sixth build: text has two strengths and one color for what cannot be used, each a named token, and no words in the accent. The guidance for the apps is in the design page. What the measurements left, white on the yellow accent in a list's unread count, is T1973.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1592-press
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T05:19Z
+updated: 2026-12-27T06:48Z
 preview: canvas kit/t1592-press: Press feedback (compare)
 ---
 
@@ -98,3 +98,5 @@ What is settled already and stays: nothing changes on hover; a menu opens at onc
   - A popup's grabs released while it stays mapped (gh-52061063203, a temporary compositor patch): keyboard and pointer go back with no popup_done, the popup still draws; a press on it still reaches it; a second grabbing popup meanwhile kills the client. Sent kit-coordinator the half page.
 - 2026-12-27T05:16Z The coordinator agreed to the blink (go, with four additions: finish ends after 1 s; only the asking client's own chain; our hit test skips the finished popup; lock, a screen going, desktop change and app end take it at once). Branch kit/t1592-menu-blink from 0c67179a1. The check runs on kit/t1592-checks are stopped.
 - 2026-12-27T05:19Z Compositor part written (b8333d413): finish in rouge_popup_exit_v1 version 2, with its checks; building and checking: gh-52061908227.
+- 2026-12-27T05:56Z Menu blink, state: compositor finish (kit/t1592-menu-blink, checks green; 6 of 10 faults seen red, 4 sharpened and rerunning). Framework side written and pushed: unit tests, typecheck, backend and clippy green; the driving check menu-blink and the menu parts are running.
+- 2026-12-27T06:48Z Menu blink: the .key check failed because a menu opened by a click leaves no focus to give back; it now opens the menu from the keyboard (8dab23e61). Running the framework checks with six faults put back one at a time, hosted. Compositor rerun still out.

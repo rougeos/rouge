@@ -5,7 +5,9 @@ status: in-progress
 owner: t1939-several
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T04:45Z
+updated: 2026-12-27T06:57Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T1276
 ---
 
@@ -25,6 +27,31 @@ This is the page that comes before anything is built. It says:
 - the order of the pieces, ours and the base system's
 
 The page the lock and sign-in screens are built from is desktop/compositor/docs/proposals/lock-and-sign-in.md (step 13 there). What is the owner's to choose comes to the inbox in plain words.
+
+## Choice
+
+Several people can be signed in at once on one computer (your decision of the 26th). Two things in the design are yours to choose.
+
+(1) Somebody else comes to the front. Does the sound of the desktop behind stop?
+
+- It stops (my pick). Music pauses where it was, other sounds are silent. Whoever sits there has the speakers to themselves. The price: your alarm does not ring and a call goes silent while somebody else is in front.
+- It goes on. Good for music in a room, but the person in front cannot stop it, and it needs a sound service for the whole computer that we do not have.
+- Each person chooses for their own desktop. The same price as going on.
+
+(2) Who may sign out somebody else, whose desktop is behind?
+
+- An administrator, with their password (my pick). They can already end it by a restart. What the other person had not saved is lost.
+- Nobody. Then only a restart helps, and that ends the desktop of everybody.
+- Anybody with an account here. A child could end the work of a parent.
+
+The design itself is in desktop/compositor/docs/proposals/several-people.md, sections 1 to 3 for what a person sees.
+
+1. Both as you picked: it stops, and an administrator
+2. Sound stops, but another answer on signing out
+3. Another answer on the sound
+4. Explain more
+
+Lean: 1
 
 ## Done when
 
@@ -55,3 +82,15 @@ The page the lock and sign-in screens are built from is desktop/compositor/docs/
   - the 10 s for a slow screen start again with each word, and a session that has gone silent is sent back.
   - The two questions for the owner stay, each with its added line.
   - Checked: the quoted sentences of the lock page word for word, links, tables, line lengths. No figure is newly measured.
+- 2026-12-27T05:43Z asked: Several people can be signed in at once on one computer (your decision of the 26th). Two things in the design are yours to choose. (1) Somebody else comes to the front. Does the sound of the desktop behind stop? - It stops (my pick). Music pauses where it was, other sounds are silent. Whoever sits there has the speakers to themselves. The price: your alarm does not ring and a call goes silent while somebody else is in front. - It goes on. Good for music in a room, but the person in front cannot stop it, and it needs a sound service for the whole computer that we do not have. - Each person chooses for their own desktop. The same price as going on. (2) Who may sign out somebody else, whose desktop is behind? - An administrator, with their password (my pick). They can already end it by a restart. What the other person had not saved is lost. - Nobody. Then only a restart helps, and that ends the desktop of everybody. - Anybody with an account here. A child could end the work of a parent. The design itself is in desktop/compositor/docs/proposals/several-people.md, sections 1 to 3 for what a person sees. (1: Both as you picked: it stops, and an administrator; 2: Sound stops, but another answer on signing out; 3: Another answer on the sound; 4: Explain more)
+- 2026-12-27T05:43Z The page is read by the coordinator and on main, with the base's sentence on the terminal's file. Its two questions are in the owner's inbox.
+- 2026-12-27T06:34Z The base system's trial with two people on an image has ended, every check green (T1940). For the page, with the owner's two answers:
+  - camera, microphone and speakers come back when the session is opened; what the login service hands over comes with the change of person
+  - the whole person behind gets a smaller share of the processor, raised again as the first step of a change
+  - pausing apps frees no memory by itself; that part is T1622's
+  - signing out while another person stays signed in has to lead to the sign-in screen before a second sign-in is offered to anybody
+  - if the sound behind is to stop, the desktop pauses the players itself and starts none again
+- 2026-12-27T06:57Z The page has the results of the base system's trial with two people signed in (T1940):
+  - what each device does when somebody else comes to the front, a smaller share of the processor for everything of the person behind, what a second desktop takes in memory, and that pausing apps alone frees nothing.
+  - The coming of the greeter over somebody else's locked session moved from piece 3 to piece 4.
+  - The two questions to the owner are unchanged.
