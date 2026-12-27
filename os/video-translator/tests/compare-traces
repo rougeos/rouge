@@ -12,6 +12,7 @@ no more of a request that holds them all.
 OPEN_FIELD in the environment names one more field that may differ in this film.
 Exit status: 0 the same but for MAY_DIFFER; 1 different, or nothing to compare.
 """
+import ast
 import collections
 import os
 import re
@@ -154,9 +155,10 @@ def is_reason_true(field, one, other):
         return True
     if one is None or other is None:
         return False
+    one, other = ast.literal_eval(one), ast.literal_eval(other)
     if isinstance(one, list):
         return not collections.Counter(other) - collections.Counter(one)
-    return int(one, 0) >= int(other, 0)
+    return one >= other
 
 
 def main(format, ours, theirs, *only):
