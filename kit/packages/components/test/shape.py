@@ -424,6 +424,10 @@ def run_titled(work):
             return text and (text["bounds"][0], text["bounds"][2], window["bounds"][2])
         got = wait_for(lambda: (lambda g: g if g and abs(g[0] - (g[2] - g[1] + 1) / 2) <= 1 else None)(title()), 5) or title()
         shape = (the_window(ctl) or {}).get("shape") or {}
+        saved = os.path.join(KIT, "tests", "results", "shape")
+        os.makedirs(saved, exist_ok=True)
+        with open(os.path.join(saved, "titled.png"), "wb") as f:
+            f.write(ask(ctl, {"cmd": "picture"})["png"])
         check("shape.titled.centered-with-controls", bool(got) and got[2] == 400 and abs(got[0] - (400 - got[1] + 1) / 2) <= 1
               and len(shape.get("controls") or []) == 2, {"title begins, wide, window": got, "controls": shape.get("controls")})
     except Exception as e:  # noqa: BLE001
