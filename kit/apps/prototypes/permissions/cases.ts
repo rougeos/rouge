@@ -45,7 +45,7 @@ const PAPERKITE: FirstCase = {
 
 const EVERYTHING = (name: string, reason: string, second: string): FirstCase => ({
   name,
-  claimedId: "org.example.MarginaliaFieldNotesAndSketchbook",
+  claimedId: "org.example.MarginaliaFieldNotes",
   tile: "notes",
   isConfirmed: false,
   publisher: undefined,
