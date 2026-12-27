@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T06:18Z
+updated: 2026-12-27T06:55Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T197
@@ -127,3 +127,4 @@ Lean: 1
   - The hidden network: a fault of the service, repaired. A look around takes 10 s on a computer that is joined (3 s on one that is not), and the service gave it exactly 10.
   - The room, by the area's own count: 300 networks take 256 KiB, with the longest names and passwords 320 KiB, of the folder's 1 MiB. The size and the interface's 300 stay; the 301st is refused as full.
   - The new service is in run 52067884234, with NW4 to NW10, NW13, NW14, NW16 and NW17.
+- 2026-12-27T06:55Z Run 52067884234: everything passes but NW6, and that was a second fault of the service: a join went by what had been near when somebody last looked, so a router that had changed from WPA3 to WPA2 was asked for WPA3 and seemed to refuse. Repaired, with a unit test. Next image run under way with all the network tests.

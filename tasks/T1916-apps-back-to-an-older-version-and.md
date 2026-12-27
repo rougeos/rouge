@@ -5,7 +5,7 @@ status: in-progress
 owner: t1138-app-names
 area: os
 created: 2026-12-27
-updated: 2026-12-27T05:14Z
+updated: 2026-12-27T07:11Z
 blocked: Its repair goes up with T1138 and T1958 in one push, once main has stored its images (run 52053463787).
 parent: T1642
 ---
@@ -22,8 +22,8 @@ It needs an app that stays open over a step back and a new update, so nobody mee
 
 ## Done when
 
-- [ ] The second time the same build is set aside under a running app, the update ends well, tested on the image
-- [ ] The patch is a file of its own, and its row is on the list of what our patches would give back to Flatpak
+- [x] The second time the same build is set aside under a running app, the update ends well, tested on the image
+- [x] The patch is a file of its own, and its row is on the list of what our patches would give back to Flatpak
 
 ## Log
 
@@ -32,3 +32,7 @@ It needs an app that stays open over a step back and a new update, so nobody mee
 - 2026-12-27T03:26Z started
 - 2026-12-27T03:34Z Patch 0011 written and pushed (007959921). Reproduced with the unpatched Flatpak (second removal under a running app: Directory not empty); with the patch three rounds end well. Image check F25 is in the same run.
 - 2026-12-27T05:14Z blocked: Its repair goes up with T1138 and T1958 in one push, once main has stored its images (run 52053463787).
+- 2026-12-27T07:02Z In the tenth joint branch (1b3937a52), whose full run 52072405472 has begun. It lands on main when that run is read and green.
+- 2026-12-27T07:11Z F25 passed on the image (run 52062606156): the same build set aside twice under running copies, both removals well.
+- 2026-12-27T07:11Z checked: The second time the same build is set aside under a running app, the update ends well, tested on the image
+- 2026-12-27T07:11Z checked: The patch is a file of its own, and its row is on the list of what our patches would give back to Flatpak

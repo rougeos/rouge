@@ -5,8 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-26T20:40Z
-blocked: What is left here (fewer writes of the disk's own records at once, and the remaining points) touches the same files as T1557, which is being repaired. It goes on after that has landed.
+updated: 2026-12-27T07:11Z
 ---
 
 ## Goal
@@ -123,3 +122,9 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
 - 2026-12-26T19:00Z First real run on the test PC. At its start the room was 1 of 5 GB: the signed-in account's file held the rest of the disk. After a sign-out gave the space back, a second run made all 5 GB within its ten seconds.
   - A disk that the installer writes gets its room at once; this one is older.
 - 2026-12-26T20:40Z blocked: What is left here (fewer writes of the disk's own records at once, and the remaining points) touches the same files as T1557, which is being repaired. It goes on after that has landed.
+- 2026-12-27T07:08Z unblocked
+- 2026-12-27T07:08Z Goes on, with a new first item. In one of eleven test runs a person's folder turned read-only on a completely full disk in heavy use, and its last writes were lost.
+  - The change under test has nothing to do with it, so main has the same fault. First the test has to show the system's own message, then the cause, then a proposal.
+- 2026-12-27T07:11Z Started: a folder turned read-only once under a full disk in heavy use (accounts S-C, run 52062606156).
+  - The test reported no kernel line. Likely why: it asked the journal, which stores nothing while the partition is full. Fixed in the test (reads the kernel's buffer, and proves it with a mark); local commit on base/room-ro, not pushed.
+  - Next: repeat the case on hosted runners from a test-only branch.

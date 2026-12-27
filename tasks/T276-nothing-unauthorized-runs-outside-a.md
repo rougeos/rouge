@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-27T06:26Z
+updated: 2026-12-27T07:02Z
 ---
 
 ## Goal
@@ -130,3 +130,6 @@ Lean: 1
   - Most likely it starts before the places it is locked out of are mounted. It has no need to start that early.
   - Its agent proves the cause and moves the start. The joint branch then runs in full again, with the pieces of the tenth that are ready.
 - 2026-12-27T06:26Z checked: Measured on our image, as a signed-in person:
+- 2026-12-27T06:54Z The journal's writer starts once the places it is locked out of are there (after multi-user.target). Committed on base/system-programs, not pushed. In a VM on the joint run's image, with the change given at start: the locks check has no difference, SP1, SP5 and SP6 pass, and a line made while the writer was stopped is written when it starts.
+- 2026-12-27T07:02Z In the tenth joint branch (1b3937a52), whose full run 52072405472 has begun. It lands on main when that run is read and green.
+- 2026-12-27T07:02Z The journal's writer now starts at the end of the start, once the places it is locked out of are there. Tried in a VM before and after: the three differences are gone.

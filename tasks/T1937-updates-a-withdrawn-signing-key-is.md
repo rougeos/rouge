@@ -1,11 +1,11 @@
 ---
 id: T1937
 title: Updates: a withdrawn signing key is refused by the firmware (D440)
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T03:22Z
+updated: 2026-12-27T07:19Z
 parent: T246
 ---
 
@@ -24,3 +24,8 @@ The design, with what was shown in virtual machines, is in spec 21, sections 5 a
 - [ ] It refuses to stage a release whose signer the firmware's list refuses
 - [ ] In a virtual machine with Secure Boot: after the notice an old image does not start, going back one version and the fall back after a failed update still work, and a power cut at each step leaves a computer that starts
 - [ ] On a real computer, with a person beside it: the same, and whether its firmware asks for a code
+
+## Log
+
+- 2026-12-27T07:19Z started
+- 2026-12-27T07:19Z Design accepted with changes; building on base/signers from the tenth joint branch.

@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-27
-updated: 2026-12-27T05:49Z
+updated: 2026-12-27T07:18Z
 ---
 
 ## Goal
@@ -38,3 +38,7 @@ Current status as of 2026-12-26:
   - Verified all 178 Kconfig symbols in defconfig-fragment resolve with zero missing or renamed symbols.
   - Independent pre-push and D195 reviewer returned PASS across all 47 commits (zero D195 issues, zero agent attribution, clean Rust/C split-file adaptations).
   - Standing by for cloud uclamp-v2 verification run 52057675184 and M1 A/B verification before signing, tagging, and cloud-building rouge-apple-7.4.0-rev6.
+- 2026-12-27T07:18Z OS coordinator accepted rouge-apple-7.4-rev6 (4bfad53855) after pre-push review.
+  - Signed tag rouge-apple-7.4.0-rev6 and branch rouge-apple-7.4-rev6 pushed to rougeos/linux-apple.
+  - Pushed branch mac/kernel-rev6 (6f7ed5c57) pinning os/elements/variants/apple/kernel.bst and adding the uclamp_min schedutil fix row to os/docs/upstream.md.
+  - Dispatched cloud Apple variant CI run 52074141309 (base.yml variant=apple variant-only=true); once green, will run bare-metal M1 verification (boot, sleep/wake, Wi-Fi, sound, Touch ID) before hand-over for joint-11.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T06:28Z
+updated: 2026-12-27T07:02Z
 parent: T1619
 ---
 
@@ -94,3 +94,9 @@ It comes before the rest of T1619 because the Mac's first installation on its ow
 - 2026-12-27T06:27Z It lands together with the ninth joint branch now, in one full run. Joining them needs work in the installer: the screen of a computer that cannot start, the setup's suggestions and the installation beside another system all write to the same start-up partition.
   - Its author joins them and extends the test (I15) by what each leaves there, also after a cut.
 - 2026-12-27T06:28Z Next: this branch and the ninth joint branch are merged. The installer's screen for a computer that cannot start (T1540) and the answers for the first setup (T1757) write to the same start-up partition: what they write is taken into the rules for given partitions.
+- 2026-12-27T06:37Z Merged with the ninth joint branch and main, not pushed: 0db93ddc3, for the tenth joint branch.
+  - The screen of a computer that cannot start and its words are among our places on a given start-up partition, known by the program's own ID. They are written only once the root names that partition, and the words go before the system gets its name.
+  - Checked: the unit suites on macOS and Linux, and a cut before each early command on small file-backed disks of both sector sizes, with the real program.
+  - I15 has the new checks (two more cuts, our places after each, the firmware's list of what it starts). It has not run yet; the tenth joint branch's full run has it.
+- 2026-12-27T06:44Z Joined with the ninth joint branch, read by the coordinator and merged into the tenth: beside another system the screen of a computer that cannot start is there too, and its words go before the installation is called finished. Its test I15 has five cuts now and runs with the tenth.
+- 2026-12-27T07:02Z In the tenth joint branch (1b3937a52), whose full run 52072405472 has begun. It lands on main when that run is read and green.

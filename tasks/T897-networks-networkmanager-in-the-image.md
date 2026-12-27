@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T06:19Z
+updated: 2026-12-27T06:54Z
 parent: T197
 ---
 
@@ -118,3 +118,15 @@ The lab machine and every dev image are reached over the network, so a start wit
   - So on main the machine had no way out from there on, and the look for Flathub's name failed at once. With NetworkManager the route went back, and the look waited 60 s, four times.
   - The second person's session, which stays for 60 s, was gone by then. The routes are now put back and checked, and F23 installs with Flathub off.
   - M1: runs again on the same commit, the first of three (run 52067344992).
+- 2026-12-27T06:30Z M1, the memory group again on the same commit and image: 16 ms in the first of three (run 52067344992), all its tests pass.
+  - The second is running (52069162386).
+  - F23's cause, tried with the real NetworkManager beside a router: its route is printed with no time left, stays away when it is taken away, and goes back as printed. One with a time left is refused by "ip".
+  - The tests' repairs are committed and wait for the repeats, which need the branch where it is.
+- 2026-12-27T06:47Z Pushed 5d1956ffe, the repairs of the four tests' own code, with the words for G7's machine (G16) and the accounts tests: run 52070926658.
+  - No full run: that is decided when the results are read.
+  - M1, the second of three on the same commit and image as the red run: 15 ms (run 52069162386). The third is running (52070857919).
+- 2026-12-27T06:54Z Asked by the coordinator: M1's evidence now says what the probe's worst wake was made of. Pushed with no run of its own.
+  - In it: how late the wake was, how long its read took, the time stolen from the machine, the time a task waited for a processor, the time the probe itself waited, and the serial shell's nearest answer.
+  - No limit and no verdict is changed. One reading takes 3 microseconds.
+  - Tried in a container on one processor: alone, beside busy loops and beside a filler; the fields that machine does not have were tried on files.
+  - Not tried yet: in the test's own machine. The next image build has it.
