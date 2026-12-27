@@ -907,6 +907,18 @@ each person, start the app under test with the fake's `folder` as `XDG_RUNTIME_D
 `startFakeAnswers` there stands in for the answers service (`answers` and `service` are `answers` and
 `answersService` asked of it; `forget` and `restart` are changes made elsewhere), and `fakeAnswers` has what it answers, for the fake controller of a canvas entry.
 
+## The end of a session, and sleep
+
+For the desktop's program (T2200). `leave(leaveService.restart, { onBegun })`, and `signOut` and
+`shutDown`, call the base's service ([os/services/leave](../../../os/services/leave/README.md)) and say
+how it ended (`LeaveEnd`), if the program is still there to hear it. `onBegun` is the one moment to
+cover the screen, for `LEAVE_COVER_MS` at most once the connection is lost. Nothing is asked twice.
+The names and texts in an answer are other people's words: plain text, in no log.
+
+`suspendComputer()` puts the computer to sleep; `refused` says which apps hold it. It locks nothing:
+the menu bar's `sleepComputer` does that first. `loginSession.unfinishedWork` is the apps of this
+person that have work under way (`setUnfinishedWork`), read before the calls above.
+
 ## The first account, for the setup program
 
 `@rouge-kit/system/first-account` makes the first account of a new computer, shows its recovery key and signs

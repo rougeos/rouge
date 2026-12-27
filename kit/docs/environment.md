@@ -53,7 +53,8 @@ the backend, whatever the app.
 | `KIT_ROWS_WAIT_MS` | `crates/backend-rune/src/rows.rs` | How long a frame waits for a virtual list's rows before it gives up and logs a line. Default 1000 ms (`docs/lists.md`). |
 | `KIT_VLIST_MAX` | `packages/react/src/virtualList.tsx` | The most rows a virtual list keeps mounted. Default 200; `0` means no limit. |
 | `KIT_LAUNCHED_AT` | `packages/react/src/reconciler.ts` | Set by the launcher (wall-clock milliseconds) so the app can report its start-up time. Not set by hand. |
-| `KIT_WEB_DATA` | `crates/node-host/src/web.rs` | The web view's profile folder. Default: `kit-web` in the system's temporary folder. |
+| `KIT_WEB_DATA` | `crates/node-host/src/web.rs` | Where the web engine keeps its files. Default: `web` in the app's own cache, or a new folder for the run (`docs/web-view.md`, "Where the engine keeps its files"). |
+| `KIT_WEB_ENGINE` | `crates/node-host/src/web.rs` | Linux: the web engine's program, until it has a package (T1662). Without it a page has stopped. |
 | `KIT_CEF_DIR`, `KIT_WEB_HELPER`, `KIT_WEB_FLAGS` | `crates/web-cef` | The stand-in web engine's distribution folder, its helper executable, and extra engine flags (`docs/web-view.md`, `crates/web-cef/fetch.sh`). |
 
 ### The memory pools
@@ -185,7 +186,7 @@ Set by `kit-canvas` (`packages/canvas/node`) or the canvas's dev scripts for the
 | --- | --- | --- |
 | `KIT_ADDON_LOCKED` | `crates/node-host/build-addon.sh`, `apps/canvas/dev/build-mac` | Set while a build holds the native module's lock, so a nested call does not wait on itself. |
 | `KIT_ADDON_REUSE` | `apps/canvas/dev/build-mac` | `1`: take a native module already made from the same Rust inputs, here or by main's workflow, instead of building one. The previews and a worktree's pictures set it. |
-| `KIT_ADDON_FEATURES` | `crates/node-host/build-addon.sh`, `apps/canvas/dev/addon-inputs` | Cargo features to add to the native module; the checks' build adds `test-hooks`. |
+| `KIT_ADDON_FEATURES` | `crates/node-host/build-addon.sh`, `apps/canvas/dev/addon-inputs` | Cargo features to add to the native module; the checks' build adds `test-hooks` and `kit-node-host/web`. |
 | `KIT_MAC_PREPARED` | `apps/canvas/dev/build-mac` | Set while it holds its worktree's own lock (the packages, a module to reuse), so that its second start does not wait on itself. |
 | `KIT_MAC_BUILD` | `apps/canvas/dev/mac-env.sh` | The root of the Mac's build state. Default under the repository's `build/`. |
 | `KIT_RUNE_PATCH` | `apps/canvas/dev/build-mac` | Build the Mac canvas against a local checkout of the renderer's fork instead of the pinned revision. |

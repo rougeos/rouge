@@ -725,6 +725,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     let selects_initially = n.kind == Kind::Input && p.initial_selection.is_some();
     if listens_focus || n.kind == Kind::Input || is_kept {
         e = e.on_focus_change(move |h: &mut Host, on: bool, tx: &mut Tx| {
+            if !crate::popups::is_focus_told(h, id, false, on) {
+                return;
+            }
             h.focus_moved(tx);
             // Once the keyboard has left it, it is switched off as any other.
             if !on && h.field_edits.kept == Some(id) {
@@ -752,6 +755,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     if listens_within || is_dialog || is_menu {
         e = e.on_focus_within_change(move |h: &mut Host, on: bool, tx: &mut Tx| {
+            if !crate::popups::is_focus_told(h, id, true, on) {
+                return;
+            }
             if is_menu {
                 h.focus_moved(tx);
             }
