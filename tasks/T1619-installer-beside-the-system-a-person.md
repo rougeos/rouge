@@ -5,7 +5,9 @@ status: in-progress
 owner: t1876-into
 area: os
 created: 2026-12-26
-updated: 2026-12-27T19:37Z
+updated: 2026-12-27T20:07Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T1558
 ---
 
@@ -21,9 +23,38 @@ On a Mac the place is made from macOS, and the engine takes the partitions it is
 
 It follows the first installer (T1559, T1561), and what is built there must not stand in its way.
 
+## Choice
+
+How should installing beside Windows work? The design is written, nothing is built. Three points are yours.
+
+How it works, in short. The person makes free room on the disk, our installer puts the system into that room, and afterwards a small menu at the start lets them choose. Windows stays as it was. The delicate part is that new PCs encrypt Windows by default and tie the key to how the computer starts. We change that, so Windows could ask for a 48-digit recovery key. That is why the page has the person look up that key and pause the encryption, in Windows, before anything else.
+
+a) Who makes the room?
+- Windows does it, with its own disk tool, led by a page of ours. Later our app that makes the USB stick presses those buttons for them. Example: Ana opens Windows' disk tool, takes 100 GB from C:, restarts with our stick, and it finds the free room.
+- Or our installer does all of it. One step less for Ana, but it cannot work on an encrypted disk. On the others we saw it shrink a disk without a warning although Windows was only asleep, which can damage that Windows.
+My recommendation: Windows does it.
+
+b) What starts when nobody presses a key?
+- Ours, after a list of five seconds with Windows in it. Ana can turn it round in Settings.
+- Or Windows, until she changes it. Nothing changes for others in the house, but many people would not find our system again.
+My recommendation: ours, after the list. Choosing Windows restarts the computer straight into it, so that its encryption notices nothing of us.
+
+c) How much room do we ask for at least?
+- 40 GB, with 100 suggested. A laptop with a 256 GB disk and 60 GB free can take part. About 19 GB are left for Ana's own files, and the screen says so before anything starts.
+- Or 64 GB, as for a whole disk. More comfortable, but that laptop is refused.
+My recommendation: 40 GB.
+
+What you should know: none of it was tried on a real Windows. Before anyone gets it we need one session on a PC with a fresh Windows and nothing to lose on it, with a person beside it.
+
+1. All three as recommended: Windows makes the room, ours starts after a five-second list, 40 GB at least
+2. Point by point, in my answer
+3. Not now: first finish the installer for a whole disk
+
+Lean: 1
+
 ## Done when
 
-- [ ] A design on one page: how room is made beside Windows, encrypted or not, what can go wrong at each step, and what is checked before anything is written
+- [x] A design on one page: how room is made beside Windows, encrypted or not, what can go wrong at each step, and what is checked before anything is written
 - [ ] The engine installs into partitions it is given, on a disk that holds another system, and a test shows that nothing of the other system changed
 - [ ] Both systems start after it, with protection at start-up on
 - [ ] The Mac's installation uses the same engine
@@ -44,3 +75,10 @@ It follows the first installer (T1559, T1561), and what is built there must not 
 - 2026-12-27T19:37Z The sources for the page are read: Microsoft's documents on encryption, shrinking and start-up partitions, the UEFI and chip specifications, the boot loader's and the updater's source.
   - One finding changes the plan: Windows does not support two start-up partitions on one disk, and the updater already knows a separate partition for the boot images beside a small shared one.
   - Next: small trials with made-up disks.
+- 2026-12-27T19:55Z The design page is written and with the coordinator. Nothing is built.
+  - It recommends that Windows makes the room itself, that its start-up partition is shared and gets only our small loader, and that our boot images go on a boot partition of our own.
+  - Tried with made-up disks and a stand-in for Windows' start program: our loader on a start-up partition of 100 MB starts an image from the boot partition, and its menu starts the other system directly.
+  - Also tried: the usual tool for shrinking a Windows partition from outside does not notice a hibernated system. That is why the page rules it out.
+  - Not verified: anything on a real PC with Windows.
+- 2026-12-27T20:07Z asked: How should installing beside Windows work? The design is written, nothing is built. Three points are yours. How it works, in short. The person makes free room on the disk, our installer puts the system into that room, and afterwards a small menu at the start lets them choose. Windows stays as it was. The delicate part is that new PCs encrypt Windows by default and tie the key to how the computer starts. We change that, so Windows could ask for a 48-digit recovery key. That is why the page has the person look up that key and pause the encryption, in Windows, before anything else. a) Who makes the room? - Windows does it, with its own disk tool, led by a page of ours. Later our app that makes the USB stick presses those buttons for them. Example: Ana opens Windows' disk tool, takes 100 GB from C:, restarts with our stick, and it finds the free room. - Or our installer does all of it. One step less for Ana, but it cannot work on an encrypted disk. On the others we saw it shrink a disk without a warning although Windows was only asleep, which can damage that Windows. My recommendation: Windows does it. b) What starts when nobody presses a key? - Ours, after a list of five seconds with Windows in it. Ana can turn it round in Settings. - Or Windows, until she changes it. Nothing changes for others in the house, but many people would not find our system again. My recommendation: ours, after the list. Choosing Windows restarts the computer straight into it, so that its encryption notices nothing of us. c) How much room do we ask for at least? - 40 GB, with 100 suggested. A laptop with a 256 GB disk and 60 GB free can take part. About 19 GB are left for Ana's own files, and the screen says so before anything starts. - Or 64 GB, as for a whole disk. More comfortable, but that laptop is refused. My recommendation: 40 GB. What you should know: none of it was tried on a real Windows. Before anyone gets it we need one session on a PC with a fresh Windows and nothing to lose on it, with a person beside it. (1: All three as recommended: Windows makes the room, ours starts after a five-second list, 40 GB at least; 2: Point by point, in my answer; 3: Not now: first finish the installer for a whole disk)
+- 2026-12-27T20:07Z checked: A design on one page: how room is made beside Windows, encrypted or not, what can go wrong at each step, and what is checked before anything is written

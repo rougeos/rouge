@@ -5,7 +5,7 @@ status: in-progress
 owner: t2088-h264
 area: os
 created: 2026-12-27
-updated: 2026-12-27T19:47Z
+updated: 2026-12-27T19:53Z
 parent: T2078
 ---
 
@@ -23,7 +23,7 @@ The owner on 2026-12-27: "Let's have agents start work now to implement the comp
 
 - [x] The format is written against the trait, with no unsafe code of its own, and its tests from bytes made by hand pass
 - [x] The fuzz target runs a minute without a fault
-- [ ] Every public H.264 conformance film passes against the kernel's virtual decoder or is refused, with the reason beside it
+- [x] Every public H.264 conformance film passes against the kernel's virtual decoder or is refused, with the reason beside it
 
 ## Log
 
@@ -55,3 +55,6 @@ The owner on 2026-12-27: "Let's have agents start work now to implement the comp
 - 2026-12-27T18:03Z The conformance scripts are merged and H.264's public films are in the workflow (run 52149353062). H.264's films are some 4 GB, so they are fetched each time and not put in the shared Actions cache.
 - 2026-12-27T19:31Z H.264's first pass over the 242 public films: 98 play, the rest are refused with their reason; what differed was libva not carrying a number, and no fault of ours was found. A push now plays 112 films; the whole list runs by hand. Waiting for the run that checks this (52160191918).
 - 2026-12-27T19:47Z All runs green at 5f73cd7ea: 98 public H.264 films pass whole and slice by slice, the others are refused with their reason.
+- 2026-12-27T19:47Z checked: Every public H.264 conformance film passes against the kernel's virtual decoder or is refused, with the reason beside it
+- 2026-12-27T19:47Z Item 3: in run 52155886785 every one of the 242 films either played or was refused; in run 52160191918 the 98 that play passed whole and slice by slice, and each refused film has its reason in the list.
+- 2026-12-27T19:53Z Looked at a refused interlaced film with mpv in the virtual decoder's job (run 52162069226, both architectures): mpv tries three pictures with hardware decoding, then goes on with its own decoder and gives out all 50 frames. Nothing reaches the kernel. Written in the README and held by the test. Not tried: drawing on a screen with the decoder's pictures, VLC. The outside readers for the H.264 half and the common part are not started.
