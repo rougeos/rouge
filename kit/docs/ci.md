@@ -1039,9 +1039,12 @@ builds stood in line on that Mac, and the previews of the design rounds waited b
 push:
 
 ```sh
-kit/tests/tools/ci module --branch kit/NAME   # says the run; MEASURED
+kit/tests/tools/ci module --branch kit/NAME   # says the run
 ```
 
+- Measured on 2026-12-27 (run 52126580199, a change in the core's Rust): the run 3 min 33 s from its
+  start, the fetch 6 s, the first picture 8 s more. About four minutes, and nothing compiled on the
+  Mac.
 - The workflow runs on a `kit/` branch only when started by hand. A branch has a line of its own, so
   it never holds up main's; a second start cancels the first. It keeps no renderer build.
 - A worktree takes main's module first. Only when there is none does it take the branch's: a run by

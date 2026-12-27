@@ -106,7 +106,7 @@ Rust inputs are those of a module already built (`dev/addon-inputs` stamps each 
 files Cargo read for it, its features and its settings), on this machine or by main's own workflow
 (`dev/addon-prebuilt`; [ci.md](ci.md#the-module-main-keeps)). A branch that changes Rust has its
 module built on a hosted Mac instead: after the push, `kit/tests/tools/ci module --branch kit/NAME`
-(MEASURED), then Open Preview fetches it. When it has to build, `build-mac` says
+(about four minutes), then Open Preview fetches it. When it has to build, `build-mac` says
 how long the last builds of the kind took and which worktrees it waits for (`dev/addon-queue`), and the worktree gets a target folder of its own,
 `build/kit-mac/target-<worktree>`, cloned from the main checkout's `target-main` on its first build
 (an APFS clone: about 6 s, and no disk space until a file changes); the first build there compiles
