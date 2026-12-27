@@ -79,8 +79,8 @@ class Unreadable(ValueError):
 
 
 class NotWritten(OSError):
-    """The boot loader on the EFI partition could not be replaced; it is as it
-    was."""
+    """The boot loader on the EFI partition could not be replaced (it is as it
+    was), or does not read back as written."""
 
 
 def need(condition, what):
@@ -493,7 +493,7 @@ def replace(path, data, sync_folder):
     finally:
         os.close(fd)
     if read(path, LOADER_MAX) != data:
-        raise OSError(f"{path} does not read back as written")
+        raise NotWritten(f"{os.path.basename(path)} on the EFI partition does not read back as written")
 
 
 def loader_places(esp, arch, started):
@@ -975,7 +975,17 @@ def scenarios(d, shutil):
         return (state == "waits" and "as it was" in why and not appended(c) and read(path, LOADER_MAX) == s["loader"]
                 and not os.path.exists(path + ".new"))
 
+    def read_back():
+        dep, c, s = computer()
+
+        def spoil(fd):
+            put(os.path.join(c["esp"], "EFI/systemd/systemd-bootx64.efi"), b"not what was written")
+        c["sync_folder"] = spoil
+        state, why = withdraw(dep, c)
+        return state == "waits" and "read back" in why and c.get("warning") and not appended(c)
+
     return [
+        ("a loader that does not read back: said as a warning, nothing given", read_back),
         ("all of the new generation: the loader is replaced and the notice given", loaders),
         ("a missing loader of ours is put back", lambda: loaders(loader=None)),
         ("a damaged one in our folder is replaced", lambda: loaders(loader=b"junk")),
