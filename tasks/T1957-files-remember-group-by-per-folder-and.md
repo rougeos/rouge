@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T05:02Z
+updated: 2026-12-27T05:22Z
 blocked: Waiting for shared Table headings in T1960 and review of the Applications sample in T771. The folder preference trial remains separate from installed storage.
 parent: T771
 ---
@@ -39,3 +39,5 @@ Keep Installed and Uninstalled distinct without making a separate section for bu
 - 2026-12-27T05:00Z Recorded D553. An explicit None in Applications survives a later sort in another window in the trial. Ordinary folder options and the global control remain open.
 - 2026-12-27T05:02Z Kit T1960 tracks section headings. In the current T771 sample, the Status column identifies the two groups. A heading cannot be an app row with actions.
 - 2026-12-27T05:02Z blocked: Waiting for shared Table headings in T1960 and review of the Applications sample in T771. The folder preference trial remains separate from installed storage.
+- 2026-12-27T05:18Z Kit has proposed headings that follow the order Files supplies. A heading must stay out of selection and app actions. I requested a stable group key so translated labels cannot accidentally split or merge groups. T1962 is checking saved settings through a process restart.
+- 2026-12-27T05:22Z T1962 verified both edit orders across restarts in a private database. A newly opened window read the latest choice for each field. Existing windows retained their own choices. Refusing a save left both the visit and the preference unchanged. The installed Files app and the headings remain open.
