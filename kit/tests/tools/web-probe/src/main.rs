@@ -548,6 +548,8 @@ fn reading(p: &mut Probe) {
         }
         println!("  frames the window drew: {}", st.to_submit_ms.len());
         summary("  time in present()", &mut st.present_ms);
+        summary("  engine's frame to the start of our drawing", &mut st.to_draw_ms);
+        summary("  our drawing's wait for a buffer of the screen's", &mut st.buffer_wait_ms);
         summary("  engine's frame to our submit", &mut st.to_submit_ms);
         summary("  engine's frame to the card done", &mut st.to_complete_ms);
         sys::print_cpu("  CPU", &cpu0, &cpu1, secs as f64);
@@ -603,16 +605,15 @@ fn memory(p: &mut Probe) {
 
 /// A person's input to the picture that shows it. The waits between them differ, so that they fall
 /// everywhere between two pictures of the engine's.
-fn latency(p: &mut Probe) {
-    const TIMES: u64 = 300;
+fn latency(p: &mut Probe, times: u64, rest_us: u64) {
     let ms = |d: Duration| d.as_secs_f64() * 1000.0;
     let v = p.open("page", &url(p, "input"), false);
     println!("cold first frame: {:?} ms", p.first_frame_ms(v, Duration::from_secs(30)));
     std::thread::sleep(Duration::from_secs(4));
     let mods = ks::Mods::default();
-    let pause = |i: u64| std::thread::sleep(Duration::from_micros(35_000 + i * 3_700 % 16_667));
+    let pause = |i: u64| std::thread::sleep(Duration::from_micros(rest_us + i * 3_700 % 16_667));
     let (mut moves, mut moves_drawn) = (Vec::new(), Vec::new());
-    for i in 0..TIMES {
+    for i in 0..times {
         let x = if i % 2 == 0 { 80.0 } else { 500.0 };
         p.views[v].3.take_stats();
         let t = Instant::now();
@@ -627,7 +628,7 @@ fn latency(p: &mut Probe) {
     }
     std::thread::sleep(Duration::from_millis(500));
     let (mut keys, mut keys_drawn) = (Vec::new(), Vec::new());
-    for i in 0..TIMES {
+    for i in 0..times {
         let c = char::from(b'a' + (i % 26) as u8).to_string();
         p.views[v].3.take_stats();
         let t = Instant::now();
@@ -719,7 +720,9 @@ fn main() {
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match mode.as_str() {
             "measure" => measure(&mut p),
             "reading" => reading(&mut p),
-            "latency" => latency(&mut p),
+            "latency" => latency(&mut p, 300, 35_000),
+            // As a person's single press: the page has come to rest before each.
+            "rest" => latency(&mut p, 150, 120_000),
             "pages" => {
                 p.next_id = 100;
                 open_and_close(&mut p)

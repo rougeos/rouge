@@ -61,9 +61,38 @@ pub struct FrameStats {
     pub presented: u64,
     /// Milliseconds, one entry per frame drawn (the most recent 4096).
     pub to_submit_ms: Vec<f64>,
+    /// Until the window began the drawing that shows it, and how long that drawing waited for a
+    /// buffer of the screen's (Linux; the renderer tells of its stages only where it is asked to).
+    pub to_draw_ms: Vec<f64>,
+    pub buffer_wait_ms: Vec<f64>,
     pub to_complete_ms: Vec<f64>,
     /// Time spent inside `present` (the copy, when copying), milliseconds.
     pub present_ms: Vec<f64>,
+}
+
+/// The drawing that runs now, or the last one: when it began, and its wait for a buffer.
+static DRAWING: Mutex<Option<Drawing>> = Mutex::new(None);
+
+#[derive(Clone, Copy)]
+struct Drawing {
+    began: std::time::Instant,
+    waits_since: Option<std::time::Instant>,
+    waited: std::time::Duration,
+}
+
+/// A window's drawing goes from one stage to the next (platform.rs), before the surfaces hear of its submit.
+pub(crate) fn frame_stage(e: &rune::FrameStageEvent) {
+    use rune::{FrameStage, StageBoundary};
+    if !matches!(e.stage(), FrameStage::Redraw | FrameStage::Acquire) {
+        return;
+    }
+    let mut drawing = DRAWING.lock().unwrap();
+    match (e.stage(), e.boundary(), &mut *drawing) {
+        (FrameStage::Redraw, StageBoundary::Begin, d) => *d = Some(Drawing { began: e.at(), waits_since: None, waited: Default::default() }),
+        (FrameStage::Acquire, StageBoundary::Begin, Some(d)) => d.waits_since = Some(e.at()),
+        (FrameStage::Acquire, _, Some(d)) => d.waited += d.waits_since.take().map_or(Default::default(), |t| e.at() - t),
+        _ => {}
+    }
 }
 
 pub struct RuneSurface {
@@ -123,6 +152,10 @@ pub fn get(name: &str) -> Arc<RuneSurface> {
                     None => {
                         st.arrived.retain(|(id, _)| *id >= t.frame_id);
                         push_capped(&mut st.stats.to_submit_ms, ms(t.submitted_at));
+                        if let Some(d) = *DRAWING.lock().unwrap() {
+                            push_capped(&mut st.stats.to_draw_ms, ms(d.began));
+                            push_capped(&mut st.stats.buffer_wait_ms, d.waited.as_secs_f64() * 1000.0);
+                        }
                     }
                     Some(c) => {
                         st.arrived.retain(|(id, _)| *id > t.frame_id);
