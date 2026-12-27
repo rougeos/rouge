@@ -47,6 +47,9 @@ const ROOM = 512 * 1024;
 /** Pages the log takes before it is written into the file and starts over (SQLite's own is 1000): about
  *  half of `ROOM`, which leaves the other half for the transaction that crosses the line. */
 const LOG_PAGES = 64;
+/** How long a write of one connection waits for another's to end. Other databases tell a writer at once;
+ *  here a write not made is a window forgotten, and each takes milliseconds, on a full disk too. */
+const WRITERS_WAIT_MS = 5000;
 
 /** Whether `error` says that the disk is full, of any database of the framework's, of node:sqlite
  *  and of Bun's. */
@@ -142,6 +145,7 @@ export class LiveDb {
       let isNew = false;
       try {
         raw = await openSqlite(path, { keepsLog: true });
+        raw.exec(`PRAGMA busy_timeout = ${WRITERS_WAIT_MS}`);
         const check = raw.get<{ quick_check: string }>("PRAGMA quick_check(1)");
         if (check?.quick_check !== "ok") {
           throw Object.assign(new Error(`${path} is damaged: ${check?.quick_check}`), { code: "ERR_SQLITE_ERROR", errcode: 11 });

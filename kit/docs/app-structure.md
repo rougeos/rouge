@@ -437,8 +437,8 @@ if (state.isNew) createTables(state.db);
   start; until then the app keeps its state in memory and says nothing was remembered.
 - **Keep each write small, and leave no statement or transaction open**: an open read keeps the log
   from starting over, and it then grows into the disk. Live queries read and let go.
-- **Two connections** (`openState` twice, one on a worker) see each other's rows. One that writes while
-  the other does is told "database is locked" at once, full disk or not.
+- **Two connections** (`openState` twice, one on a worker) see each other's rows. A write waits for
+  the other's to end, five seconds at the most, where every other database says "locked" at once.
 - **A power cut** may lose the last writes, never the file.
 - A Mac has no such folder: the database is in `data/`, with no promise about room.
 
