@@ -5,7 +5,7 @@ status: in-progress
 owner: t1954-32bit
 area: os
 created: 2026-12-27
-updated: 2026-12-27T04:57Z
+updated: 2026-12-27T05:04Z
 parent: T1668
 ---
 
@@ -31,3 +31,6 @@ It also asks how real the risk is, and whether Wine's newer way (32-bit Windows 
 - 2026-12-27T04:53Z started
 - 2026-12-27T04:53Z Started: reading repo sources, then Flatpak's filter, Wine WoW64, Steam, VMs, translators, compat-entry faults; small trials in rouge-base only.
 - 2026-12-27T04:57Z Finding (source read): Wine's 64-bit way (upstream and Proton 11) still makes a 32-bit system call (set_thread_area through int 0x80) for every 32-bit program and thread; trial under Flatpak's rules running in an x86_64 VM inside rouge-base.
+- 2026-12-27T05:00Z Measured (x86_64 VM in rouge-base, Flatpak 1.18.6's rules): a jump into 32-bit code passes the filter; the 32-bit call Wine makes is killed; the 64-bit modify_ldt is refused. Real Wine run next.
+- 2026-12-27T05:04Z Reading done: VMs (native context AMD/Intel/Apple, Venus only on Nvidia), translators (none practical on x86), Steam (client 64-bit since Nov 2026, a helper and games still 32-bit), compat-entry faults from kernel and NVD records.
+  - PCGamingWiki's query API refused automated reading; no reliable count of 32-bit games found.
