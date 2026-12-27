@@ -68,11 +68,6 @@ const DISPLAYS = [
   { value: "32", label: "32 inch", w: 3008, h: 1692 },
   { value: "wide", label: "Ultrawide", w: 3440, h: 1440 },
 ];
-/** Where the person and the field stand (T1618): the bottom place mirrors the time's at the top. */
-const PROMPTS = [
-  { value: "center", label: "Centered (today)" },
-  { value: "bottom", label: "At the bottom" },
-];
 const VIEWS = [
   { value: "fitted", label: "Fitted" },
   { value: "full", label: "Full size" },
@@ -271,8 +266,6 @@ interface LiveProps {
   /** The screen's size. */
   readonly w: number;
   readonly h: number;
-  /** LockScreen's: where the person and the field stand. */
-  readonly promptBottom?: number;
   /** What to draw around the screen instead of the switches beside it; `lockAgain` is there once
    *  signed in. */
   readonly frame?: (screen: ReactNode, lockAgain: ReactNode) => ReactNode;
@@ -438,7 +431,7 @@ const Crop: FC<CropProps> = props => {
 };
 
 const Live: FC<LiveProps> = props => {
-  const { w, h, promptBottom, frame } = props;
+  const { w, h, frame } = props;
   const [design, setDesign] = useState<LockDesign>("d");
   const [liveBackground, setLiveBackground] = useState<LiveBackground>("gold");
   const [fadeName, setFadeName] = useState("600");
@@ -570,7 +563,6 @@ const Live: FC<LiveProps> = props => {
       users={users}
       w={w}
       h={h}
-      promptBottom={promptBottom}
       background={background}
       fadeLength={fadeName === "300" ? 300 : 600}
       color={COLORS[k.color]}
@@ -707,7 +699,6 @@ const screenOf = (design: LockDesign, background: LockBackgroundKind, users: rea
  *  The screen keeps its state as the view changes; another display is another screen. */
 const LargerDisplays: FC = () => {
   const [display, setDisplay] = useState("27");
-  const [prompt, setPrompt] = useState("center");
   const [view, setView] = useState("fitted");
   const root = useRef<HostNode>(null);
   const [room, setRoom] = useState<readonly [number, number]>([1000, 700]);
@@ -724,13 +715,12 @@ const LargerDisplays: FC = () => {
   const { w, h } = DISPLAYS.find(d => d.value === display)!;
   const scale = view === "full" ? 1 : Math.min(1, room[0] / w, (room[1] - BAR_H) / h);
   const size = { w: Math.floor(w * scale), h: Math.floor(h * scale) };
-  // At full size the window opens on the prompt: the middle across, and as far down as it stands.
+  // At full size the window opens on the prompt: the middle across, at the bottom.
   const pan = useRef<HostNode>(null);
   useEffect(() => {
     if (view !== "full") return;
-    const y = Math.max(0, h - (room[1] - BAR_H));
-    void notifyOnNextCommit().then(() => { if (pan.current) native.scrollTo(pan.current, Math.max(0, (w - room[0]) / 2), prompt === "bottom" ? y : y / 2); });
-  }, [view, prompt, w, h]);
+    void notifyOnNextCommit().then(() => { if (pan.current) native.scrollTo(pan.current, Math.max(0, (w - room[0]) / 2), Math.max(0, h - (room[1] - BAR_H))); });
+  }, [view, w, h]);
 
   return (
     <Window ref={root} measure>
@@ -738,12 +728,10 @@ const LargerDisplays: FC = () => {
         key={display}
         w={w}
         h={h}
-        promptBottom={prompt === "bottom" ? Math.round(h * 0.1) : undefined}
         frame={(screen, lockAgain) => (
           <>
             <Switches>
               <SegmentedControl label="Display" options={DISPLAYS} value={display} size="small" testID="large-display" onChange={setDisplay} />
-              <SegmentedControl label="Prompt" options={PROMPTS} value={prompt} size="small" testID="large-prompt" onChange={setPrompt} />
               <SegmentedControl label="View" options={VIEWS} value={view} size="small" testID="large-view" onChange={setView} />
               {lockAgain}
             </Switches>

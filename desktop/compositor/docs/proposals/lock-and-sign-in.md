@@ -234,6 +234,14 @@ frames' titles come from a program of the shell's). A person at the cover types 
 always. At the sign-in screen (a session of class `greeter`) the padlock stands alone, with no field, until there has
 been somebody to ask.
 
+**Where the lock program puts the person and the field** (T1618, step 5 takes it over; the owner's choice of
+2026-12-26, [lock-screen.md](../../../../kit/design/lock-screen.md), section 4). At the bottom: the line under the field
+ends **0.1 of the display's height** above its lower edge, as far as the time starts below the upper one, on every
+display. On a display too low for that, the space under the line gives way first, so that the block starts below the
+time (the time starts at 0.1 of the height and is 144 pt high); lower still, the block stays on the display and lies over
+the time. The controls at the top are drawn over both, so the power button is never covered. The cover, a stand-in,
+keeps its field under the middle.
+
 **Typing goes on through all of it.** A lock program that dies in the middle of a password comes back to the right
 number of dots.
 
@@ -494,7 +502,7 @@ Each lands alone and leaves the image working. The last column is the check that
 | 2 | **[OS]** T1178, then the check (T1305) | Right, wrong, busy; from any other program; two accounts in turn; nothing is mounted |
 | 3 | **The password in the compositor.** The lock works now, plain: the menu's line and the key appear. On the image it needs the session's unit first (T1317): the service answers the leader of a login session, and only there is that the compositor | A marker typed as the password is in no log and no dump, and another process of the person cannot read it. Dead keys work. A "right" that comes after a sleep, after Escape or after 45 s opens nothing, and one that takes 30 s opens |
 | 4 | **[OS]** The count and the waits of section 6 (T1307), before any real person uses any of this | Too early, a restart in between, a power cut right after a wrong one, a full disk, a wrong date |
-| 5 | **The lock program,** from the prototype, with real data | Killed, stopped or missing in the middle of a password: the cover, the dots go on, the unlock works. A letter typed in a menu is in the field, not in the program. Pictures against the approved ones |
+| 5 | **The lock program,** from the prototype, with real data, the person and the field at the bottom (section 4) | Killed, stopped or missing in the middle of a password: the cover, the dots go on, the unlock works. A letter typed in a menu is in the field, not in the program. Pictures against the approved ones |
 | 6 | **Sleep** | Asked to sleep in each of the four states, and while the lock program hangs, it wakes locked. After waking no frame has anything of the desktop, over 200 cycles. Lid closed, then the monitor or the charger pulled out: it sleeps |
 | 7 | **What works while locked:** the keys and their pill, battery, network, the power menu (needs the leave service) | One line in the check for each row of section 8. Memory full: needs the guard that pauses apps (T1308) [OS] |
 | 8 | **[OS]** The greeter's user, unit and helper; the limits of the handover; the sign-out that waits for it; what `list` keeps (T1306, after 1a). **Ours:** `--greeter`, the plain form | The test image starts to a screen that takes a password, and a desktop comes. The greeter killed ten times is back. A session's compositor that never gets ready, or dies at the change, ends in the greeter with words. Another user cannot open the helper's socket. The lab's capture shows no console between two sessions |
