@@ -11,6 +11,7 @@ in its window (`menu-blink.window`) and in a surface of its own (`.surface`):
 - `.typed`: Tab and Space right after Return press the button beside, in that order;
 - `.letter`: two Tabs and a letter after it reach the field;
 - `.submenu`: the same after a choice in a submenu, whose menus end one after the other;
+- `.popover`: a popover that the choice opens takes a letter;
 
   In a surface of its own these keys are sent once the window has the keyboard back. One sent in
   the same instant as Return is already on its way to the menu's surface, and is lost (T2001);
@@ -97,7 +98,7 @@ def place(work, surfaces):
 
         has_back = lambda: len(o.lines(a, "kit: overlay-window-focus focused=true"))
 
-        def choose_by_keyboard(submenu=False):
+        def choose_by_keyboard(submenu=False, first=False):
             """Opened by the keyboard, so that the trigger has the focus the menu gives back, and its
             second row chosen. (Space presses a button; Return is the default button's.) Returns with
             the window holding the keyboard again, and what was said before the choice."""
@@ -110,8 +111,9 @@ def place(work, surfaces):
             if not wait_for(opened, 5):
                 raise RuntimeError("the menu did not open from the keyboard")
             time.sleep(0.4)
-            o.key(ctl, DOWN)
-            time.sleep(0.3)
+            if not first:
+                o.key(ctl, DOWN)
+                time.sleep(0.3)
             if submenu:
                 o.key(ctl, DOWN)
                 time.sleep(0.2)
@@ -164,6 +166,16 @@ def place(work, surfaces):
         typed = len(got) == 2 and got[0] == "chose deep" and got[1].startswith("typed a")
         stayed = [l.split("kit: ")[1] for l in o.lines(a, "kit: overlay-finish")[-4:]] if surfaces else []
         check(f"menu-blink.{path}.submenu", typed, f"said {got} {stayed}")
+        closed()
+
+        # What a choice opens, a popover with a field, has the keyboard while the menu still blinks.
+        n = choose_by_keyboard(first=True)
+        if not wait_for(opened, 5):
+            raise RuntimeError("the popover did not open")
+        time.sleep(0.4)
+        o.key(ctl, KEY_A)
+        got = did(n)
+        check(f"menu-blink.{path}.popover", got == ["chose one", "named a"], f"said {got}")
         closed()
 
         open_menu()

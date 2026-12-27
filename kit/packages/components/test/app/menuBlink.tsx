@@ -4,7 +4,7 @@
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, Menu, Row, type MenuEntry } from "../../src/index.ts";
+import { Button, Menu, Popover, Row, type MenuEntry } from "../../src/index.ts";
 
 //
 // Constants.
@@ -38,15 +38,30 @@ const Field = tiwi.input`
 
 const App: FC = () => {
   const [text, setText] = useState("");
+  const [name, setName] = useState("");
+  const [isNaming, setIsNaming] = useState(false);
+  const onAction = (v: string) => {
+    console.error(`menu-blink: chose ${v}`);
+    if (v === "one") setIsNaming(true);
+  };
+  const onChangeName = (next: string) => {
+    setName(next);
+    console.error(`menu-blink: named ${next}`);
+  };
   const onChangeText = (next: string) => {
     setText(next);
     console.error(`menu-blink: typed ${next}`);
   };
   return (
     <Page>
-      <Menu label="Menu" entries={ENTRIES} testID="edge" trigger={<Button>Menu</Button>} onAction={v => console.error(`menu-blink: chose ${v}`)} />
+      <Menu label="Menu" entries={ENTRIES} testID="edge" trigger={<Button>Menu</Button>} onAction={onAction} />
       <Button testID="behind" onPress={() => console.error("menu-blink: pressed")}>Behind</Button>
       <Field aria-label="Field" testID="field" value={text} onChangeText={onChangeText} />
+      {isNaming ? (
+        <Popover label="Name" anchor="edge" testID="naming" onClose={() => setIsNaming(false)}>
+          <Field autoFocus aria-label="Name" value={name} onChangeText={onChangeName} />
+        </Popover>
+      ) : undefined}
     </Page>
   );
 };
