@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-27T19:18Z
+updated: 2026-12-27T19:45Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2031
@@ -191,3 +191,9 @@ Lean: 1
   - A disk that fails to write is never `done`, also after the service was ended and started again.
   - Memory: 3 MB. No label, folder or serial number in the journal.
   - Pushed: 2836492bf, with the rule for the errors that a sleep adds and its two new cases, G29 only.
+- 2026-12-27T19:39Z The portal commit 9c7014e08 is ready to land: both runs were read to their end and are green.
+  - `desktop` 52156976092: all jobs green on arm64. The portal's own job has the disks' checks and the step `lists`, which could not run on the build machine.
+  - `kit` 52156979499: 4956 checks pass, none fails. The one known fault is T577, and the nine that were not judged are the same nine as on main.
+  - Not run on the branch: x86_64, in both. For `desktop`, main runs it after the landing.
+- 2026-12-27T19:45Z The desktop's half is on main: when a disk is being ejected, the files that apps were given from it are let go of, with no right added or taken away. Its own runs of the desktop's and the framework's checks were green.
+  - The next desktop version the image takes has it, and the disks' service goes on top of that.

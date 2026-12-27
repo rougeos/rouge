@@ -5,8 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-27T18:37Z
-blocked: Its landing is on main (a resize that has to stop is cancelled in the file system). Its agent works on the shut-down that hangs (T2027) first; the seven items that are left come after it.
+updated: 2026-12-27T19:38Z
 ---
 
 ## Goal
@@ -192,3 +191,10 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
   - On a much faster machine a run can still end unjudged (not tried).
 - 2026-12-27T17:41Z Run 52143262404: the corrected root test passed 20 of 20 on the runner, and the whole accounts-root run is green (55 tests in the main part).
 - 2026-12-27T18:37Z Lands with the thirteenth joint branch. Its full run, 52138384319, is green: 63 jobs, 407 tests, 402 passed and 5 that only record. The test of a shrink that has to stop is steadier with it.
+- 2026-12-27T19:35Z unblocked
+- 2026-12-27T19:35Z The shut-down that hangs (T2027) is closed. Next, before anything is written: each of the seven items is looked at on today's main. Some may be true already since the later changes of the account service; for the others a test shows the fault first.
+- 2026-12-27T19:37Z The open items read against today's code (page in build/t178/left.md, not committed). Two are true already (a slow growth and another's sign-in; shut-down and a sign-in).
+  - One is worth a branch: space set aside by a sign-in that then fails stays set aside until that account signs in and out. It loses disk space, not files.
+  - The rest is small or can be dropped. The order waits for the coordinator.
+- 2026-12-27T19:38Z Looked at on today's code: two of the seven items are true since other changes, noatime has no reason without the file index, and nothing that is left loses files.
+  - One branch takes the rest: a sign-in that fails gives back the room it had set aside, a full look before a folder is made smaller, and two answers that say more exactly what went wrong.

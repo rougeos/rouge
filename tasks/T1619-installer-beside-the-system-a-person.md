@@ -1,11 +1,11 @@
 ---
 id: T1619
 title: Installer: beside the system a person already has
-status: queued
+status: in-progress
 owner: t1876-into
 area: os
 created: 2026-12-26
-updated: 2026-12-27T19:30Z
+updated: 2026-12-27T19:37Z
 parent: T1558
 ---
 
@@ -40,3 +40,7 @@ It follows the first installer (T1559, T1561), and what is built there must not 
 - 2026-12-27T06:44Z From T1876: after an installation into given partitions, the start-up partition's fallback loader is ours. A computer that loses its firmware's list of what to start may then start our system instead of the other one, so the page for people should say how to pick the other system again.
 - 2026-12-27T19:30Z assigned: t1876-into
 - 2026-12-27T19:30Z The page starts now: the engine that writes into given partitions is on main (T1876), so what is missing is how the room is made and what a person has to do first. The page comes to the coordinator, then its choices to the owner. Nothing is built before.
+- 2026-12-27T19:31Z started
+- 2026-12-27T19:37Z The sources for the page are read: Microsoft's documents on encryption, shrinking and start-up partitions, the UEFI and chip specifications, the boot loader's and the updater's source.
+  - One finding changes the plan: Windows does not support two start-up partitions on one disk, and the updater already knows a separate partition for the boot images beside a small shared one.
+  - Next: small trials with made-up disks.

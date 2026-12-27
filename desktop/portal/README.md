@@ -8,6 +8,8 @@
 
 **Notifications** are a second program's, `rouge-portal-notices` (T1832), with a unit and a bus name of its own, so that what apps write and how much of it cannot touch the rest: [docs/notifications.md](docs/notifications.md). It is not offered to apps yet, and nothing starts it.
 
+**Files on external disks** (T2034): when such a disk is to be taken out, this program has the document portal let go of the files on it that apps were given (`disks.rs`, "An external disk is closing" below). No portal of ours is behind that, and no app sees anything of it.
+
 It is a Cargo workspace of its own, a member of neither `kit/`'s nor the compositor's.
 
 ## What it serves
@@ -68,6 +70,7 @@ The folder above it, `~/config`, has to be there: it is where the folder's comin
 - `ways.rs`: hands to each module what concerns it, in the bus's order.
 - `dialogs.rs`: the requests' life, in one task. `dialogs/request.rs`: what an app asks, into what Files is told. `dialogs/look.rs`: the last look at the chosen files and folders, and which folders no app is given. `dialogs/entry.rs`: what an app's installed entry says of its right to save. The last two run on threads of their own, for a disk may never answer.
 - `awake.rs`: the requests to keep the screen on, in one task. `awake/compositor.rs`: what the compositor is told of them, and the few messages of Wayland that takes.
+- `disks.rs`: follows the file of `rouge-disks`, on a thread of its own, and renews the grants for the files of a volume that is closing, in one task.
 - `settings.rs`: the settings interface, and its signals. What readers are given is the state whose signals have begun, never a newer one of the file: so an app is told of every change to what it has read.
 
 **An answer waits for nothing.** The front end calls this program and waits: once as it starts itself, and once for each read by an app. GTK 4 then waits for the front end with no limit of time. So whatever holds up an answer here holds up the start of apps. The one wait is at the program's own start: half a second at most, for the first read of the file.
@@ -84,6 +87,16 @@ The folder above it, `~/config`, has to be there: it is where the folder's comin
 - What asks another program or a person has, from its first version, a limit on the requests under way and a time after which the caller gets an error. That is what the owner's choice in T692 rests on: a stalled Files ends in an error for the app, never in a wait.
 - What a caller sends is bounded as it is read. Its words go neither into the replies of our methods nor into the log. (The bus library answers a question about a property that is not there by itself, and names the property.)
 
+## An external disk is closing
+
+The document portal keeps hold of a file that an app has looked at, after the app has let go. On an external disk that would make every eject end `busy`, with nobody to name. It lets go when the app's grant for that file is given again.
+
+- What is closing is in `/run/rouge/disks/<user ID>/state.json` (the service `rouge-disks`; [one line for each case](../../os/services/disks/examples.jsonl)). Each eject is acted on once, by its number.
+- For each file of a volume that is `closing`, each app's grant is given again with an empty list of rights. The portal adds what it is given to what is there, so no app gains or loses a right, and one that was taken back meanwhile stays so.
+- The document portal is not started for this. All files of a disk have five seconds together. What fails is said in the log, with no name of a file or an app.
+- An app that has a file open keeps the disk busy all the same, and is meant to.
+- The file is watched before the program answers anybody. On a computer without `rouge-disks` nothing is followed, and there is no thread for it.
+
 ## Threats
 
 Who can reach it: every program of the person, directly; every sandboxed app, through the front end only (the image's permission ceiling keeps the `org.freedesktop.impl.portal` names from sandboxes).
@@ -95,6 +108,7 @@ Who can reach it: every program of the person, directly; every sandboxed app, th
   - Should it ever pass the unit's limit, the kernel ends it. The calls under way get an error, and the next call starts it again, however often that happens.
   - A program of the person's that never stops can keep the others waiting. It could as well end this program itself.
 - **What the person's programs control:** the file, and everything else the person owns. The table above is what bad content can do. A sandboxed app cannot reach the file. A link in the folder's own path is followed, and another file system may be mounted there: only the person's own programs can do either, and an answer still comes from memory.
+- **The file of the external disks** is written by a system service, and only that service and root can. Whatever it said, the worst is that grants are given again as they are.
 - **When it cannot tell:** the defaults, or what it last understood.
 - **A panic:** the lints forbid what panics (`unwrap`, `expect`, indexing, unchecked arithmetic), and `unsafe` is forbidden. One that happened all the same in a call would end that call: its caller gets an error or no answer, the others are served. In the signals or the file's thread it would end the program, which is started again.
 

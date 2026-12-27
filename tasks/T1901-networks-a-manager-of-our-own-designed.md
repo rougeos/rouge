@@ -5,7 +5,7 @@ status: in-progress
 owner: t-network-notes
 area: os
 created: 2026-12-27
-updated: 2026-12-27T19:28Z
+updated: 2026-12-27T19:42Z
 parent: T197
 ---
 
@@ -58,3 +58,15 @@ Reading and writing are kept apart. One reader studies NetworkManager's code and
   - Why: from the manuals and the source, networkd covers most of the address situations in the notes, and our program then needs no right over the network itself.
   - What it cannot do: programs that only speak the old internet protocol on a network that only has the new one, and the same new-protocol address as the present manager gives.
   - Read from source, not tried: asking again for an address at once by writing the link's file anew. The page describes a small trial for that.
+- 2026-12-27T19:33Z The stages are set, and the design is written.
+  - 0: a small trial in a virtual machine. 1: the cable only, on every computer, beside NetworkManager. 2: Wi-Fi as today; after its tests NetworkManager may go. 3: phone hotspots and the rest of hotel Wi-Fi. 4: networks of an organization. 5: synchronized networks, once there is a store for them.
+  - The 31 tests of the notes are repaired as the second reading says, with numbers and where each runs, and ten new ones are added.
+- 2026-12-27T19:33Z Ready to be read: the design (build/t1901/design.md) and, apart, the private points.
+  - Nothing was tried on a running system; the page says what rests on reading alone.
+  - Three choices are written for the owner: how much of it is ours, which networks follow a person to their other computers, and whether the computer uses the phone's internet without asking.
+- 2026-12-27T19:34Z The design is read by the coordinator. We write the part that decides; systemd's own services, which are in the image, get addresses and look up names, and the Wi-Fi helper does the handshake.
+  - All four wishes (synchronized networks, hotspots, hotels, organizations) are decisions, so none needs an address client of our own.
+  - Next is a trial on an existing image in a virtual machine: whether networkd asks again for an address when its file is written anew, without losing the one it has. The owner is asked about the way after that.
+- 2026-12-27T19:37Z The design was read by the coordinator: the recommendation, the stages and one deciding process stand. Five points of the page are corrected (what leaving a network does, the order of choice, mobile modems, when the owner is asked what, and what holds without a check server).
+  - Next: the trial, stage 0. It runs by hand on an image that exists, in a branch that never lands (base/networkd-trial).
+- 2026-12-27T19:42Z The trial's first pass is started: each of its six points once, with everything recorded, on the image of run 52138384319 (green, the thirteenth joint branch).
