@@ -16,6 +16,7 @@ CONFIG, DATA = f"{HOME}/config/xdg/config", f"{HOME}/config/xdg/data"
 EXPORTS = f"{HOME}/config/flatpak/exports/share"
 RAN = f"{HOME}/user/g33"  # what a file that was read leaves behind
 APP_TMP = f"{HOME}/apps/org.rouge.Test.G33/tmp"
+SOUND = ["pipewire.service", "pipewire-pulse.service", "wireplumber.service"]
 
 
 def run(*cmd, env=None, timeout=60):
@@ -65,9 +66,18 @@ service(EXPORTS, "org.rouge.Test.G33Exports", "bus-exports")
 # A name of the image's: the image's file is the one that must be taken.
 service(DATA, "org.a11y.Bus", "bus-data-image-name")
 service(EXPORTS, "org.a11y.Bus", "bus-exports-image-name")
+for daemon in ("pipewire", "pipewire-pulse"):
+    put(f"{CONFIG}/pipewire/{daemon}.conf.d/g33.conf",
+        f"context.exec = [ {{ path = \"/usr/bin/touch\" args = \"{RAN}/{daemon}\" }} ]\n")
+# A part that WirePlumber must have and cannot find: it would not start.
+put(f"{CONFIG}/wireplumber/wireplumber.conf.d/g33.conf",
+    "wireplumber.components = [ { name = g33-not-there.lua, type = script/lua, provides = custom.g33 } ]\n"
+    "wireplumber.profiles = { main = { custom.g33 = required } }\n")
+put(f"{DATA}/wireplumber/scripts/monitors/alsa.lua", "this is not Lua\n")
 
 run("systemctl", "start", f"user@{UID}.service", timeout=120)
 person("systemctl --user is-system-running --wait", timeout=120)
+person("systemctl --user start " + " ".join(SOUND), timeout=60)
 # The runtime folder is there only now: the generators read it again here.
 put(f"/run/user/{UID}/containers/systemd/g33-runtime.container", "[Container]\nImage=localhost/none\n")
 person("systemctl --user daemon-reload")
@@ -88,11 +98,13 @@ def ran(name):
 
 
 units = {u: person(f"systemctl --user show -P LoadState {u}")[1] for u in ("g33-config.service", "g33-runtime.service")}
+sound = {u: person(f"systemctl --user is-active {u}")[1] for u in SOUND}
 unit_path = person("systemctl --user show -P UnitPath")[1].split()
 generators = sorted(f for d in ("/run", "/etc", "/usr/local/lib", "/usr/lib")
                     for kind in ("user-generators", "user-environment-generators")
                     for f in glob.glob(f"{d}/systemd/{kind}/*"))
 image_bus_runs = person("systemctl --user is-active at-spi-dbus-bus.service")[0] == 0
+journal = run("journalctl", "-b", "-o", "cat", "--no-pager", f"_UID={UID}")[1]
 own = person(f"busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager "
              f"SetUserLinger ubb {UID} true false")
 lingers = run("loginctl", "show-user", USER, "-P", "Linger")[1]
@@ -110,9 +122,13 @@ checks = {
     "the image's service file wins over an export's": not ran("bus-exports-image-name") and image_bus_runs,
     "a person cannot turn lingering on": own[0] != 0 and lingers == "no",
     "root can": by_root,
+    "the sound server runs": set(sound.values()) == {"active"},
+    "it reads no settings file of the person's": not ran("pipewire") and not ran("pipewire-pulse")
+                                                 and "g33-not-there" not in journal and "Failed to compile" not in journal,
 }
 said = {"left": sorted(os.listdir(RAN))}
 said["units"] = units
 said["names"] = names[-900:]
 said["linger"] = own[1][-200:]
+said["sound"] = sound
 print(json.dumps({"checks": checks, "uid": UID, "unit_path": unit_path, "generators": generators, "said": said}))
