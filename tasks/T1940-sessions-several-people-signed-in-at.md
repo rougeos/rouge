@@ -1,11 +1,11 @@
 ---
 id: T1940
 title: Sessions: several people signed in at once, one in front
-status: queued
-owner: os-coordinator
+status: in-progress
+owner: t1940-trial
 area: os
 created: 2026-12-27
-updated: 2026-12-27T03:58Z
+updated: 2026-12-27T04:16Z
 parent: T1939
 ---
 
@@ -42,3 +42,6 @@ What is missing:
   - Camera, microphone and speakers go one way: a sandboxed app reaches them only through its person's own sound server, so that server lets go of them when its session leaves the front, and takes them again when the session is opened, not when its locked screen comes.
   - Read on the test PC: each output of a sound card can be opened by one program at a time. If the sound of a desktop behind is to go on, the whole computer needs one common sound server. The page says so in the owner's question.
   - Before anything is built: a trial on an image with two people signed in, for what an app keeps that has a device open, sticks, security keys, drawing with the card from behind, the memory of a second desktop, and what a program of one person can read about another's.
+- 2026-12-27T04:16Z started
+- 2026-12-27T04:16Z assigned: t1940-trial
+- 2026-12-27T04:16Z Trial started: an image test (G27) with two people signed in, on branch base/two-people.

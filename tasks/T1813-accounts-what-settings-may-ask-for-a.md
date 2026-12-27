@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T04:12Z
+updated: 2026-12-27T04:21Z
 parent: T863
 ---
 
@@ -67,3 +67,11 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
   - Each of the two becomes a test of stage 1 or 2.
 - 2026-12-26T23:56Z Correction: the longest call in plain text is 3,928 bytes, 5,976 with its characters escaped. The limits stay.
 - 2026-12-27T04:12Z Stage 1 is under way: the file each person's programs read, and the one call that changes a name, a language or a keyboard. First comes the interface file by itself, for Kit and Apps.
+- 2026-12-27T04:15Z The interface file is written, a commit by itself on base/account-calls (f94b48f11), not pushed: every call and every end of the proposal, and 57 example lines.
+  - Calls of a later stage end in an error of their own, NotYet, so a page can be written against all of them now.
+  - Checked: systemd's own check of an interface passes, and the examples fit the file when it is read with the framework's test reader.
+  - Next: the file a person's programs read, the socket and Change.
+- 2026-12-27T04:16Z The interface of the calls is written (f94b48f11) and read. Kit and Apps have it before it goes on main.
+- 2026-12-27T04:18Z The coordinator has read the interface commit and accepts it; it is with Kit and Apps. Two more cases for the tests of stage 1: with several people signed in, a change of one rewrites another's file only where that one is an administrator; and the file is new before the reply, also when the service dies between the two or cannot write it.
+- 2026-12-27T04:18Z The interface has the word add in may, on the reader's own row, once Add is built and the reader is an administrator (asked by Apps): commit 64fc64dd5 on base/account-calls, by itself, not pushed.
+- 2026-12-27T04:21Z Kit and Apps agree with the interface. It goes on main by itself; the calls follow stage by stage.
