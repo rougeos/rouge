@@ -14,7 +14,7 @@ import type { OpenFile } from "@rouge-kit/fs";
 import { t, Tr } from "@rouge-kit/intl";
 import { useViewSize, type DecodedImage, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useEffect, useRef, useState, type FC } from "react";
+import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { Column } from "./column.tsx";
 import { OnMaterial } from "./material-context.ts";
 import { useInPreview } from "./preview.tsx";
@@ -77,6 +77,8 @@ export interface QuickLookProps {
   readonly item: QuickLookItem;
   /** For the round's comparison alone (T650). `flush` when absent. */
   readonly look?: QuickLookLook;
+  /** For the round's comparison alone (T102): drawn beside a PDF's pages, `THUMBNAILS_WIDTH` wide. */
+  readonly thumbnails?: ReactNode;
   readonly testID?: string;
   /** The person asked, in the panel, for the item before or after. The caller selects it, or does
    *  nothing at the end of its list. */
@@ -180,7 +182,7 @@ const Status = tiwi.text`
  *  `CommandWindow` whose shortcut table has `CloseQuickLook`. In a preview it draws in place, over
  *  its container. */
 export const QuickLook: FC<QuickLookProps> = props => {
-  const { item, look = "flush", testID, onClose } = props;
+  const { item, look = "flush", thumbnails, testID, onClose } = props;
   const [isClosed, setIsClosed] = useState(false);
   // At once, where the state is only known at the next render: a second Escape can come before it.
   const hasClosed = useRef(false);
@@ -220,7 +222,7 @@ export const QuickLook: FC<QuickLookProps> = props => {
   const shape = shown?.result.failure ? undefined : picture?.originalSize ?? shown?.item.thumbnail;
   const pages = shown?.result.failure ? undefined : shown?.pages;
   const inViewOf = (id: string) => viewOf?.id === id ? viewOf.inView : FIRST_VIEW;
-  const pagesSizes = room && pages?.shape && pages.count !== undefined ? quickLookPagesSizes(look, room, pages.shape, pages.count) : undefined;
+  const pagesSizes = room && pages?.shape && pages.count !== undefined ? quickLookPagesSizes(look, room, pages.shape, pages.count, thumbnails !== undefined) : undefined;
   const pictureSizes = shown && room && quickLookSizes(look, room, shape, picture !== undefined);
   const sizes = pagesSizes ? { panel: pagesSizes.panel, picture: pagesSizes.page } : pictureSizes;
   // The reading that holds the picture on screen stays while the next one goes on.
@@ -246,6 +248,7 @@ export const QuickLook: FC<QuickLookProps> = props => {
                 <QuickLookContent
                   shown={shown}
                   look={look}
+                  thumbnails={thumbnails}
                   size={sizes.picture}
                   height={pagesSizes?.height ?? 0}
                   inView={inViewOf(shown.item.id)}

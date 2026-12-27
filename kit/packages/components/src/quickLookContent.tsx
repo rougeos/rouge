@@ -5,7 +5,7 @@ import { fileText, image } from "@rouge-kit/icons";
 import { select, t, Tr } from "@rouge-kit/intl";
 import { Image } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useState, type FC } from "react";
+import { useState, type FC, type ReactNode } from "react";
 import { Column } from "./column.tsx";
 import { Icon } from "./icon.tsx";
 import type { QuickLookShown } from "./quickLook.tsx";
@@ -22,6 +22,8 @@ import { WindowTitle } from "./windowTitle.tsx";
 interface QuickLookContentProps {
   readonly shown: QuickLookShown;
   readonly look: QuickLookLook;
+  /** Beside a PDF's pages, for the round's comparison alone (T102). */
+  readonly thumbnails: ReactNode;
   /** The picture's, or the place of a PDF's page, in points. */
   readonly size: Size;
   /** How much of a PDF's pages is seen at once. */
@@ -117,6 +119,18 @@ const Picture = tiwi(Image)`
   shrink-0
 `;
 
+const Pages = tiwi(Row)`
+  w-full
+  flex-1
+  min-h-0
+`;
+
+const Beside = tiwi(Column)`
+  h-full
+  flex-1
+  min-w-0
+`;
+
 const Reason = tiwi.text`
   text-sm
   text-secondary
@@ -127,7 +141,7 @@ const Reason = tiwi.text`
 //
 
 export const QuickLookContent: FC<QuickLookContentProps> = props => {
-  const { shown, look, size, height, inView, isSlow, testID, onLook, onClose } = props;
+  const { shown, look, thumbnails, size, height, inView, isSlow, testID, onLook, onClose } = props;
   const { name, kind, thumbnail } = shown.item;
   const { picture, failure } = shown.result;
   const { pages } = shown;
@@ -171,7 +185,12 @@ export const QuickLookContent: FC<QuickLookContentProps> = props => {
             </Reason>
           </>
         ) : pages ? (
-          <QuickLookPages key={shown.item.id} name={name} pages={pages} size={size} height={height} inView={inView} testID={testID} onLook={onLook} />
+          <Pages key={shown.item.id} role="none">
+            {thumbnails}
+            <Beside role="none">
+              <QuickLookPages name={name} pages={pages} size={size} height={height} inView={inView} testID={testID} onLook={onLook} />
+            </Beside>
+          </Pages>
         ) : picture ? (
           <Picture source={{ pixels: picture.pixels }} fit="cover" label={name} style={box} testID={testID && `${testID}-picture`} />
         ) : thumbnail ? (

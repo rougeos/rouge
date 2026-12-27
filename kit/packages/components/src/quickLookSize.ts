@@ -44,6 +44,9 @@ export const LARGEST_PAGE: Size = { width: 520, height: 1040 };
 /** Around the pages and between them. */
 export const PAGE_GAP = 12;
 
+/** The thumbnails of a PDF's pages beside the column: a drawing of the design round (T102). */
+export const THUMBNAILS_WIDTH = 116;
+
 /** The narrowest panel: room for the close control and a name. */
 const SMALLEST_WIDTH = 260;
 
@@ -81,8 +84,8 @@ export function quickLookSizes(look: QuickLookLook, room: Size, shape: Size | un
 
 /** The sizes for a PDF of `count` pages, the first one of `shape`, in `room`: the panel is as tall as
  *  the pages, or as the room where they do not fit. */
-export function quickLookPagesSizes(look: QuickLookLook, room: Size, shape: Size, count: number): QuickLookPagesSizes {
-  const beside = 2 * PAGE_GAP + (look === "inset" ? 2 * INSET : 0);
+export function quickLookPagesSizes(look: QuickLookLook, room: Size, shape: Size, count: number, hasThumbnails = false): QuickLookPagesSizes {
+  const beside = 2 * PAGE_GAP + (look === "inset" ? 2 * INSET : 0) + (hasThumbnails ? THUMBNAILS_WIDTH : 0);
   const above = BAR_HEIGHT + (look === "inset" ? INSET : 0);
   const scale = Math.min(Math.max(1, Math.min(LARGEST_PAGE.width, room.width - beside)) / shape.width, LARGEST_PAGE.height / shape.height);
   const page = { width: Math.max(1, Math.round(shape.width * scale)), height: Math.max(1, Math.round(shape.height * scale)) };
