@@ -29,14 +29,25 @@ import time
 TRACE = "/sys/kernel/tracing/instances/rouge-shown"
 # Terminals that nothing on a test machine uses.
 VTS = (9, 10)
-# libseat before 0.9 (Ubuntu 24.04's) asks logind to bring its session to the front as it starts,
-# which ours on the base does not do. While the second starts, the bus refuses that one call.
-NO_ACTIVATE = "/etc/dbus-1/system.d/rouge-shown-check.conf"
-REFUSAL = """<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-BUS Bus Configuration 1.0//EN"
- "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
-<busconfig><policy context="mandatory">
-<deny send_destination="org.freedesktop.login1" send_interface="org.freedesktop.login1.Session" send_member="Activate"/>
-</policy></busconfig>
+# libseat before 0.9 (Ubuntu 24.04's) asks logind to bring its session to the front as it opens the
+# seat, which ours on the base does not do. The second is started with this in front of that call.
+STAYS_BEHIND = r"""
+#include <stdarg.h>
+#include <stddef.h>
+#include <string.h>
+int sd_bus_call_methodv(void *, const char *, const char *, const char *, const char *, void *, void **, const char *, va_list);
+int sd_bus_call_method(void *bus, const char *to, const char *path, const char *interface, const char *member,
+                       void *error, void **reply, const char *types, ...) {
+    if (!strcmp(member, "Activate")) {
+        if (reply) *reply = NULL;
+        return 0;
+    }
+    va_list ap;
+    va_start(ap, types);
+    int r = sd_bus_call_methodv(bus, to, path, interface, member, error, reply, types, ap);
+    va_end(ap);
+    return r;
+}
 """
 
 counts = {"PASS": 0, "FAIL": 0}
@@ -77,14 +88,6 @@ def terminal(request, argument):
         os.close(fd)
 
 
-def may_activate(is_allowed):
-    if not is_allowed:
-        put(NO_ACTIVATE, REFUSAL)
-    elif os.path.exists(NO_ACTIVATE):
-        os.remove(NO_ACTIVATE)
-    subprocess.run(["busctl", "call", "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ReloadConfig"], check=True)
-
-
 def in_front():
     return struct.unpack("HHH", terminal(0x5603, bytes(6)))[0]  # VT_GETSTATE
 
@@ -99,7 +102,7 @@ def switch(vt):
 class Session:
     """One compositor, and what it told the service manager's socket, with the time."""
 
-    def __init__(self, card, rt, name, vt, tools):
+    def __init__(self, card, rt, name, vt, tools, env=()):
         self.name, self.vt, self.unit, self.said = name, vt, f"rouge-shown-{name}", []
         self.log = os.path.join(rt, name + ".log")
         note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
@@ -118,7 +121,7 @@ class Session:
         props = ["User=root", "PAMName=login", f"TTYPath=/dev/tty{vt}", "StandardInput=tty-force", f"StandardOutput=append:{self.log}",
                  f"StandardError=append:{self.log}", "CapabilityBoundingSet=", "RuntimeMaxSec=120", "TimeoutStopSec=5", "SendSIGHUP=yes"]
         env = ["XDG_SESSION_TYPE=wayland", "XDG_SESSION_CLASS=user", "LIBSEAT_BACKEND=logind", "NO_COLOR=1",
-               f"NOTIFY_SOCKET={note.getsockname()}", f"STATE_DIRECTORY={rt}"]
+               f"NOTIFY_SOCKET={note.getsockname()}", f"STATE_DIRECTORY={rt}", *env]
         # The piece never draws, so READY=1 waits to its bound, past the first frame.
         command = (f"PATH={tools}:$PATH; export PATH; exec {tools}/rouge-compositor --renderer gles --drm-device {card} "
                    f"--socket wayland-{name} --start open --no-shell-folders --shell 'sleep 600'")
@@ -148,10 +151,12 @@ def run(card, target, rt):
     os.chmod(os.path.join(tools, "systemctl"), 0o755)
     # A copy of the program: root without its rights cannot reach into another person's folders.
     shutil.copy(os.path.join(target, "rouge-compositor"), tools)
+    shim = os.path.join(tools, "stays-behind.so")
+    subprocess.run(["cc", "-shared", "-fPIC", "-o", shim, "-x", "c", "-", "-x", "none", "-l:libsystemd.so.0"], input=STAYS_BEHIND, text=True, check=True)
     sessions = []
 
-    def start(name, vt):
-        sessions.append(Session(card, rt, name, vt, tools))
+    def start(name, vt, env=()):
+        sessions.append(Session(card, rt, name, vt, tools, env))
         return sessions[-1]
 
     try:
@@ -171,10 +176,8 @@ def run(card, target, rt):
               f"READY=1, which came after it, leaves the word as it is: {first.statuses()}")
         check(any(t <= (shown or 0) for t in frames_shown()), "the card had shown a frame when it was said")
 
-        may_activate(False)
-        second = start("second", VTS[1])
+        second = start("second", VTS[1], [f"LD_PRELOAD={shim}"])
         assert second.has("READY=1", 30), "the second compositor is not ready"
-        may_activate(True)
         time.sleep(1)
         assert "another session is in front" in read(second.log), "the second did not start behind"
         check(not any(s.startswith("shown") for s in second.statuses()), f"a session started behind says no word: {second.statuses()}")
@@ -202,7 +205,6 @@ def run(card, target, rt):
         turn(first, second, [1, 2], 3, True)
         assert first.runs() and second.runs(), "a compositor has ended"
     finally:
-        may_activate(True)
         for session in sessions:
             session.end()
         if counts["FAIL"] or not counts["PASS"]:
