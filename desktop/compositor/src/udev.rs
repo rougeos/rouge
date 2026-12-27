@@ -822,7 +822,8 @@ struct Back {
 /// the account service takes a sign-in back if it reads no new N soon after bringing us
 /// forward (T1276). N is one higher each time, and the count is the program's, not a screen's:
 /// the first screen that shows a frame speaks for a return. One is owed from the start and
-/// from each return, and none while the session is behind.
+/// from each return. None is said while the session is behind: the pause drops the frames in
+/// flight (`Flip::paused`), and only a frame in flight counts.
 struct Shown {
     said: u64,
     is_owed: bool,
@@ -838,11 +839,6 @@ impl Shown {
     /// The session is in front again.
     fn returned(&mut self) {
         self.is_owed = true;
-    }
-
-    /// The session is paused.
-    fn paused(&mut self) {
-        self.is_owed = false;
     }
 
     /// A frame is on the screen: the N to say now, if one is owed.
@@ -2181,7 +2177,6 @@ impl Comp {
                 self.cancel_hold();
                 let Backend::Udev(u) = &mut self.backend else { return };
                 u.active = false;
-                u.shown.paused();
                 u.input = false;
                 u.resume_tries = 0;
                 if let Some(t) = u.resume_timer.take() {
@@ -2751,7 +2746,6 @@ mod tests {
         for n in 2..4 {
             f.queued(t);
             assert!(f.paused());
-            word.paused();
             assert_eq!(word.said, n - 1, "nothing at the pause");
             assert_eq!(f.completed(t, &mut word), None, "a completion that comes behind");
             f.returned(t);
@@ -2761,7 +2755,6 @@ mod tests {
             assert_eq!(f.completed(t, &mut word), Some(n));
         }
         // The output set up in a return, for a session started behind.
-        word.paused();
         word.returned();
         assert_eq!(f.set_up(t, &mut word), Some(4));
     }
