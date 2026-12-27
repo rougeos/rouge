@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T15:00Z
+updated: 2026-12-27T16:42Z
 blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
@@ -50,3 +50,5 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-27T14:51Z T2094 checked both interpretations when the offered child closes early. Delivering queued events gave one visit and one download callback. Discarding them gave neither. Kit has the question for the live engine. No real browsing or downloads in this trial.
 - 2026-12-27T15:00Z Kit d5a5af37b supplies a synchronous page state in the proposal. Keep a closed page hidden. Deliver held events after the handler returns, in order, and finish with one close notification.
   - T2097 passed both orders with five placements of the next page’s own visit. Sent the examples to Kit for T2054. This replaces the immediate delivery assumption from the earlier T2094 trial.
+- 2026-12-27T16:29Z OS T1737 landed in fc0859799. On supported hardware an app allowed to use the graphics card also gets decoder access. Check actual decoding in the signed app once the new image is available. The Apple silicon driver work remains separate.
+- 2026-12-27T16:42Z T2133 checks what happens if the engine stops during a change of profile or layout. Use the saved home and the current article from T2058. No change to the preview or Favorite choices.

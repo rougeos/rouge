@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T16:22Z
+updated: 2026-12-27T16:25Z
 blocked: Recheck the separate icon patch on main once the corrected List and cache land. Then run the combined Linux checks and inspect the result on main.
 parent: T2112
 ---
@@ -40,3 +40,4 @@ Use the stored name for classification in the landed List. Keep display labels, 
 - 2026-12-27T16:22Z I applied the patch to a separate copy of the submitted List and cache. Both changed files matched the reviewed versions byte for byte.
   - The original failed the new icon case. The corrected version passed 50 focused tests with no skips and the separate queue check. This was a headless run.
 - 2026-12-27T16:22Z blocked: Recheck the separate icon patch on main once the corrected List and cache land. Then run the combined Linux checks and inspect the result on main.
+- 2026-12-27T16:25Z Applying the submitted List branch to the second Kit 42 candidate at a8cd74c92 produces the same complete Files tree used for this replay. The icon patch remains separate.

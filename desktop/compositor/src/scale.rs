@@ -832,6 +832,8 @@ impl Comp {
 
     /// Every popup dismissed (the lock), or every one on a screen (`only`: a change of its scale).
     pub(crate) fn dismiss_popups(&mut self, only: Option<ScreenId>, by: &str) {
+        // A finished popup first: it is off the seat's grab only through this (finished.rs).
+        self.finished_goes();
         let is_meant = |screen| only.is_none_or(|o| o == screen);
         let windows = self.windows().chain(self.unmapped.iter()).filter(|w| is_meant(self.window_screen(w)));
         let mut roots: Vec<WlSurface> = windows.filter_map(|w| w.toplevel().map(|t| t.wl_surface().clone())).collect();
