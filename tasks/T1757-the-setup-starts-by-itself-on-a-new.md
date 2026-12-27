@@ -5,7 +5,7 @@ status: queued
 owner: t1558-installer
 area: os
 created: 2026-12-26
-updated: 2026-12-27T02:33Z
+updated: 2026-12-27T03:19Z
 parent: T863
 ---
 
@@ -62,3 +62,5 @@ After an installation the new system has no account, and nothing opens a screen 
 - 2026-12-27T02:33Z Why the first sign-in after a power cut ended by itself: the desktop's first picture came just after the limit of 3 seconds on the slow test machine.
   - That would meet a person with a slow computer too, at an ordinary sign-in.
   - A session that has just been started gets a longer limit now, from the setup and from the sign-in screen alike. One that runs already keeps the short one, which finds a desktop that hangs.
+- 2026-12-27T02:36Z Run 52040019347 read: the first session after the setup was stopped just before its first picture. A sign-in now waits longer for a session it starts. Pushed.
+- 2026-12-27T03:19Z The sign-in waits 3 s again; G26 plays the word it waits for until the desktop says it (T1934). Pushed.

@@ -1104,8 +1104,7 @@ impl Comp {
     /// The apps whose windows ask for attention, as those say.
     fn asking(&self) -> Vec<String> {
         let mut asking: Vec<_> = self
-            .space
-            .elements()
+            .windows()
             .filter_map(|w| Some((w.user_data().get::<RefCell<WinData>>().filter(|d| d.borrow().attention)?.borrow().id, w)))
             .collect();
         asking.sort_by_key(|(id, _)| *id);
@@ -1167,7 +1166,7 @@ impl Comp {
     }
 
     fn feed_is_mapped(&self, s: &WlSurface) -> bool {
-        s.is_alive() && self.space.elements().any(|w| w.toplevel().is_some_and(|t| t.wl_surface() == s))
+        s.is_alive() && self.windows().any(|w| w.toplevel().is_some_and(|t| t.wl_surface() == s))
     }
 
     /// The state may have changed: sent once however many changes come

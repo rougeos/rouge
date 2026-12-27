@@ -5,7 +5,7 @@ status: in-progress
 owner: t1832-app-notices
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T02:02Z
+updated: 2026-12-27T02:24Z
 parent: T1599
 ---
 
@@ -82,3 +82,6 @@ An app sends nothing before the person has said yes. The base keeps that answer 
 - 2026-12-27T02:02Z The check of the merged head (gh-52040363351, arm64, 78927577b) ended red. All of the notices is green in it, 44 of 44.
   - Red are two scenarios of T1806's check, which I had added to the job. They need a test app that my script did not build; the script is corrected.
   - That is read and not yet shown by a run: the next whole run, after the readers' points, shows it.
+- 2026-12-27T02:24Z Both outside readers have read step 3, and what the coordinator took from it is in: e232c9137, with main merged in.
+  - On Linux it is green (gh-52042445778, arm64): 44 of 44 checks of the notices. T1806's check is whole there, 13 of 13, so the red of before was the test app that my job had not built.
+  - The whole runs of kit and of the desktop's workflow, x86_64 included, are under way on kit/t1832-app-notices-whole (the same tree).

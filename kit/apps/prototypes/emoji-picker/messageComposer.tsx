@@ -90,7 +90,7 @@ const Input = tiwi.input`
   outline-none
   text-sm
   text-primary
-  placeholder:text-placeholder
+  placeholder:text-secondary
   selection:bg-selection
 `;
 

@@ -5,7 +5,8 @@ status: in-progress
 owner: t135-draggable
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T02:14Z
+updated: 2026-12-27T02:19Z
+waiting: the owner
 preview: canvas kit/t822-split-view: Panels: Files with a preview; Panels: Messages with a thread; Panels: Mail; Panels: a narrow window
 ---
 
@@ -42,6 +43,12 @@ The widths are the app's to keep, in its database (D501), as with a table's colu
 - 2026-12-27T01:47Z agent, state: seen
 - 2026-12-27T01:47Z agent, state: seen: I look at where the sidebar's scroll bar and the resizer can both fit
 - 2026-12-27T01:51Z agent, state: trying it: the whole room between the items and the panel resizes, except while the scroll bar shows
+- 2026-12-27T02:19Z agent, iteration 3: the sidebar's resizer is now between the sidebar's items and the panel: all of that space, 10 pt, and nothing on the panel itself
+  - It is possible with the scroll bar, which lies in the same space. While the scroll bar is hidden, the space resizes. While it shows, just after you scroll or while the pointer is on it, it takes the pointer, so you can still grab it
+  - Try it in Files with a preview: its sidebar is now long enough to scroll. Scrolling with the pointer on the resizer works too
+  - The older examples without panels are gone
+  - Still open from last time: today the last panel takes the room that is left, so in Files the preview grows with the window and the list stays. I would let a panel at the end keep a width of its own, so that the list or the conversation grows instead
+  - Waiting for: does the resizer feel right now, and do you want that last point?
 
 ## Done when
 
@@ -139,3 +146,7 @@ The widths are the app's to keep, in its database (D501), as with a table's colu
   - The older entries without panels are removed (44da049e4). A last trial grabs the bar itself: gh-52042631662.
 - 2026-12-27T02:14Z gh-52042631662: the scroll bar can be grabbed at every place tried from 188 to 199, and the list follows. A double press in the room hides the sidebar, and the arrow keys on the divider change the width.
   - Found before posting: a List in a sidebar (the Messages entry) had the old fault, its divider out of reach. It gets the same arrangement now. The Files entry's sidebar is long enough to scroll.
+- 2026-12-27T02:19Z Iteration 3 posted at 2ef6cadcd.
+  - gh-52042986552 (f3ee31b46, Linux arm64): a List in a sidebar resizes, scrolls and gives way to its scroll bar as a Sidebar does. The pictures of Messages and Mail are unchanged; Files and the narrow window differ by the longer sidebar.
+  - Not seen yet: the pointer's shape over the room, x86_64, the preview on the Mac.
+  - To settle before landing: Tab reaches the sidebar's divider before the sidebar's items; other content in a sidebar's pane that takes the focus up to the panel would cover the divider.
