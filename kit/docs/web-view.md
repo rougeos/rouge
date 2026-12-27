@@ -185,7 +185,8 @@ Nothing of a page lasts yet: cookies and storage are in memory, and gone when th
   address bar shows is the engine's word.
 - Do what the engine may do, and today that is what the app may do: both are in the app's one sandbox. The
   line holds what comes over it; walls around the engine are a task of their own
-  ([proposals/web-view-engine.md](proposals/web-view-engine.md#3-the-sandbox)).
+  ([proposals/web-view-engine.md](proposals/web-view-engine.md#3-the-sandbox)). A process group is
+  no wall: what holds the engine and all that it starts is the walls' task.
 - Keep the app as busy as the limits above allow, or end the line. The app goes on.
 
 **An app** sees all that a person does in the pages it shows, runs scripts in them, and can read the
