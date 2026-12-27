@@ -76,7 +76,7 @@ LIMITS = {
     ("remove-own", ""): (3, "0.24 s"),
     ("remove", ""): (3, "0.31 s"),
     ("set-administrator", ""): (3, "0.08 s"),
-    ("set-app-data-changes", ""): (3, "not measured on a runner yet; a change of the record, as change is"),
+    ("set-app-data-changes", ""): (3, "0.04 s"),
     ("wipe", ""): (3, "0.2 s"),
     ("room", ""): (10, "it moves space out of the open folders"),
     ("admin", ""): (2, "0.03 s"),

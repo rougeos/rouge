@@ -1448,6 +1448,28 @@ mod tests {
         assert_eq!(set(&ann, &ben, 5, true), allowed(6));
     }
 
+    /// An administrator's on and the person's own off at once: both were let through
+    /// at first, and it ends as one after the other, whichever came first.
+    #[test]
+    fn on_and_off_at_once_end_as_one_after_the_other() {
+        let changed = || Said::Refused("changed");
+        for (was, on_first, first, second, is) in [(false, true, Said::Done(2), Said::Done(3), false), (false, false, Said::Done(1), Said::Done(2), true),
+                                                   (true, true, Said::Done(1), Said::Done(2), false), (true, false, Said::Done(2), changed(), false)] {
+            let b = Bed::new("ask-switch-both");
+            let [ann, ben, _] = three(&b, false);
+            b.area.write_record(&Record { app_data_changes: was, ..ben.clone() }).unwrap();
+            let images = Imgs(b.disk.clone());
+            let ctx = b.ctx(&images, &NoHook);
+            let seen = target(&ben);
+            for (who, on) in [(&ann, true), (&ben, false)] {
+                assert!(may_be_switched_by(&b.area, by(who), &seen, on).is_ok());
+            }
+            let press = |on| set_app_data_changes(&ctx, by(if on { &ann } else { &ben }), "ben", &seen, on, || {});
+            assert_eq!((press(on_first), press(!on_first)), (first, second), "{was} {on_first}");
+            assert_eq!(b.area.read_record("ben").unwrap().unwrap().app_data_changes, is, "{was} {on_first}");
+        }
+    }
+
     /// A right that is being taken is none, and the switch of a change that was cut
     /// is as that change left it.
     #[test]

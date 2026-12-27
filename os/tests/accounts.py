@@ -2321,7 +2321,8 @@ AC = {
              "and none from the moment that the right is taken, when their own stays as it is"),
     "AC13": ("The switch is in the account's record alone", "the folder's copy of the record and the header's do not have it; written into the "
              "folder's by hand, it counts for nothing when the account is taken back in, and the display name beside it does; set by an "
-             "administrator before the next sign-in, it stays; beside a removal under way it is set in under 2 s; an account that is gone is changed"),
+             "administrator before the next sign-in, it stays; beside a removal under way it is set in under 2 s and an old press is "
+             "changed within 1 s, and only an account that there is not waits for its end; one that is gone is changed"),
 }
 
 

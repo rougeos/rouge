@@ -1035,19 +1035,29 @@ pub(crate) fn set_administrator(caller: &UnixStream, by: (u32, &str), password: 
     said
 }
 
+/// The name of the account under whose lock alone a call is judged once more, with
+/// `look` as the first judgement. An old press is refused there too. Only of an
+/// account that there is not is the answer had with the administrators' lock:
+/// whoever removed it holds that until every file is written.
+fn whose_lock(caller: &UnixStream, end: Instant, name_of: impl Fn() -> Res<Option<String>>, look: impl Fn() -> Res<Record>) -> Res<String> {
+    match look() {
+        Ok(r) => Ok(r.user_name),
+        Err(e) if e == ask::CHANGED => match name_of()? {
+            Some(name) => Ok(name),
+            None => second_look(caller, end, name_of, look).map(|r| r.user_name),
+        },
+        Err(e) => Err(e),
+    }
+}
+
 /// The app data switch of an account set by `by`. Only the account's lock is held:
 /// nobody becomes an administrator by it, and a removal can take minutes.
 pub(crate) fn set_app_data_changes(caller: &UnixStream, by: (u32, &str), target: &ask::Target, on: bool) -> ask::Said {
     let op = "set-app-data-changes";
     // Of all its waits together.
     let end = Instant::now() + CHECK_WAIT;
-    let look = || ask::may_be_switched_by(&svc().area, by, target, on);
-    let found = look().or_else(|e| match e.as_str() {
-        ask::CHANGED => second_look(caller, end, || ask::name_of(&svc().area, target), look),
-        _ => Err(e),
-    });
-    match found {
-        Ok(r) => asked_change(op, caller, end, &r.user_name, |begin| ask::set_app_data_changes(&ctx(), by, &r.user_name, target, on, begin)),
+    match whose_lock(caller, end, || ask::name_of(&svc().area, target), || ask::may_be_switched_by(&svc().area, by, target, on)) {
+        Ok(name) => asked_change(op, caller, end, &name, |begin| ask::set_app_data_changes(&ctx(), by, &name, target, on, begin)),
         Err(e) => ask::not_begun(op, by.1, &e),
     }
 }
@@ -2483,6 +2493,26 @@ mod tests {
         assert_eq!(look(Instant::now() + short, 9), (Err(ask::CHANGED.to_string()), 2));
         // The change that was under way was undone: it goes on.
         assert_eq!(look(Instant::now() + short, 2), (Ok(()), 2));
+    }
+
+    /// While another account is removed: an old press waits for nobody, and a call
+    /// about an account that there is not for the removal's end.
+    #[test]
+    fn an_old_press_of_the_switch_does_not_wait_for_a_removal() {
+        let (caller, _program) = UnixStream::pair().unwrap();
+        let short = std::time::Duration::from_millis(300);
+        let changed = || -> Res<Record> { Err(ask::CHANGED.into()) };
+        let there = || Ok(Some("ben".to_string()));
+        let removal = admin_lock().lock().unwrap_or_else(|e| e.into_inner());
+        let t = Instant::now();
+        assert_eq!(whose_lock(&caller, t + short, there, || Ok(crate::record::sample("ben"))), Ok("ben".into()));
+        assert_eq!(whose_lock(&caller, t + short, there, changed), Ok("ben".into()));
+        assert_eq!(whose_lock(&caller, t + short, || panic!("asked for nothing"), || Err(ask::NOT_ALLOWED.into())), Err(ask::NOT_ALLOWED.into()));
+        assert!(t.elapsed() < short, "{:?}", t.elapsed());
+        assert_eq!(whose_lock(&caller, t + short, || Ok(None), changed), Err(turns::BUSY.into()));
+        assert!(t.elapsed() >= short);
+        drop(removal);
+        assert_eq!(whose_lock(&caller, Instant::now() + 20 * short, || Ok(None), changed), Err(ask::CHANGED.into()));
     }
 
     /// Between the two locks nobody can make the account another one: both are

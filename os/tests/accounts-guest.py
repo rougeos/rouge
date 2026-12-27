@@ -6641,15 +6641,23 @@ def ac13(say):
     say("switched on by an administrator before that sign-in: it stays on", [reply, row, got["reply"], own], ok and row.get("app_data_changes") is False
         and "error" not in got["reply"] and own.get("display_name") == "Cat Copy" and own.get("app_data_changes") is True)
 
-    # A removal has the administrators' lock, for as long as it takes.
+    # A removal has the administrators' lock, for as long as it takes. Only a call
+    # about an account that there is not waits for it.
     asks(ACA, switch(ACA, ACB, False))
+    revision = list_read(ACA)["rows"][ACB]["revision"]
     old, t0, uid = switch(ACA, ACC, False), time.time_ns(), S["users"][ACC]["uid"]
     finish = held_call(say, ACC, "signout-space", 1, of_row("Remove", ACA, ACC, signed_in=True), by=ACA)
+    early = asks(ACA, switch(ACA, ACB, True, revision=revision - 1))
+    nobodys = beside(ACA, switch(ACA, ACB, True, account="0" * 36))
     meanwhile = [asks(ACA, switch(ACA, ACB, True)), asks(ACB, switch(ACB, ACB, False))]
-    removed = finish()
+    waits = nobodys(3) == {}
+    removed, nobodys = finish(), nobodys()
     note(t0, op="remove", user=ACC, what="held by the test")
-    say("beside a removal under way: another's on and one's own off are done at once", [[r["reply"], r["seconds"]] for r in meanwhile],
+    say("beside a removal under way: an old press is changed within a second", [early["reply"], early["seconds"]], early["reply"] == refusal("changed")
+        and early["seconds"] < 1)
+    say("another's on and one's own off are done at once", [[r["reply"], r["seconds"]] for r in meanwhile],
         all("error" not in r["reply"] and r["seconds"] < 2 for r in meanwhile) and switches(list_read(ACB)["rows"]) == {ACB: False})
+    say("one that there is not waits for the removal, and is changed", [waits, nobodys], waits and nobodys.get("reply") == refusal("changed"))
     gone = asks(ACA, old)
     say("an account that is gone is changed", [removed.get("reply"), gone["reply"], left_of(ACC, uid)], removed.get("reply") == {"parameters": {}}
         and gone["reply"] == refusal("changed") and left_of(ACC, uid) == [])
