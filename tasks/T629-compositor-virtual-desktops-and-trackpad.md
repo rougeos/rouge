@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T06:56Z
+updated: 2026-12-27T07:12Z
 preview: canvas kit/t629-desktops: Several desktops: to try; Several desktops: held between two
 ---
 
@@ -225,3 +225,10 @@ What is the owner's to say when it starts: how the desktops are laid out and sho
   - Both pieces ran from before the clock's correction. The heads with it still run.
 - 2026-12-27T06:56Z The shared shadows are handed in: 32d7b9110 on `kit/t629-shadows`, a commit of its own from main.
   - Green on both processor types (gh-52069794569, gh-52069799811): 468 unit tests and 963 lines in the 20 steps that draw shadows, frames and corners, on both renderers. Not checked: a real screen, and the old build's pictures against the new ones pixel by pixel.
+- 2026-12-27T07:12Z A correction: the two hosted jobs named here for the clock's correction (gh-52070633029, gh-52070641891) ran piece 10's head from before it, 681a04c5f. The pushes of pieces 7 to 10 had been refused and that was not seen.
+  - So far the clock's correction is checked on the build machine only, on arm64. gh-52070633029 is green for the old head: 475 unit tests, 372 and 1108 lines, and `popup_exit` right in three turns on GLES.
+- 2026-12-27T07:12Z Main (0a4ee3a16, with pieces 1 to 3) is merged once into every piece. The heads, compared with origin:
+  - piece 4 6590ff6ae, piece 5 e0d6f179f, piece 6 0bf77c4bd
+  - piece 7 76ba01ae7, piece 8 b3628a49a
+  - piece 9 0bdc188fd, piece 10 2384fd87e
+  - Conflicts were in four files of the menu bar alone, both sides kept. Running at piece 10's head on both processor types: the pieces' checks (gh-52073435452, gh-52073445338) and the menu bar's (gh-52073456234, gh-52073465841).

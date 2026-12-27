@@ -5,7 +5,7 @@ status: in-progress
 owner: t622-window-edge
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T07:05Z
+updated: 2026-12-27T07:28Z
 preview: canvas kit/t1116-window-motion: Prototypes/Windows/Windows: opening and closing (try)
 ---
 
@@ -176,3 +176,14 @@ First a design on a page, with the check of T620 in it. The look and its values 
 - 2026-12-27T07:05Z Ready to be measured on the two real machines, not yet to land: 47fdc3d0b, the packs gh-52071405009 (x86_64) and gh-52071410215 (arm64), sent to the coordinator with the commands.
   - On 47fdc3d0b: 472 unit tests, the lint and the steps it touches pass on arm64 (gh-52071398545). The whole workflow was green on the commit before it and has not run on this one.
   - Waiting for: the two machines, through the coordinator, and T629's third piece on main.
+- 2026-12-27T07:22Z Main with several desktops (T629, 0a4ee3a16) is merged: 4958b75a7.
+  - The coordinator's three points are in, on both painters, each check line seen red with its fault (gh-52073214598, 475 unit tests, lint):
+  - a window that opens on a desktop out of sight comes at once and takes no place among those entering;
+  - one that goes out of sight on its way in is whole when it is seen again;
+  - a window that is leaving ends as another desktop is shown.
+  - The desktop's whole workflow runs on this head now.
+- 2026-12-27T07:23Z Both real machines have answered (coordinator, #13144): a window that comes or goes leaves no refresh without its picture, at 2560x1600 and at 5120x2880, on both.
+  - Before landing: the branch meets the desktops that move (T629, pieces 4 to 8, kit/joint-39). The rule for the two together is the coordinator's: while a screen's row moves, no window of that screen enters or leaves, and what is on its way ends at once.
+- 2026-12-27T07:28Z The desktops that move (kit/joint-39, 086dde632) are merged, locally until the running workflow on 4958b75a7 ends (a push would cancel it).
+  - While a screen's row moves none of its windows enters or leaves: what is on its way ends as the row begins, and one that opens or closes meanwhile does so at once, with the reason told.
+  - A new check step, row_windows, does the same in two compositors, with and without the animation, in both orders, and compares their pictures. It has not run yet, and the merge has not been compiled: seven faults are ready to be put in with it.

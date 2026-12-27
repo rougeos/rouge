@@ -5,7 +5,7 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-27T07:09Z
+updated: 2026-12-27T07:18Z
 preview: canvas kit/t131-emoji-render: Emoji: old, new and the Mac's size, in text fields
 ---
 
@@ -97,8 +97,8 @@ Lean: 1
 
 ## Done when
 
-- [ ] A private review page comparing the open sets beside Apple's, with licence, coverage, format and rendering at text sizes
-- [ ] The owner's choice recorded as a decision; if a set is used, its licence checked against the project's (Q71)
+- [x] A private review page comparing the open sets beside Apple's, with licence, coverage, format and rendering at text sizes
+- [x] The owner's choice recorded as a decision; if a set is used, its licence checked against the project's (Q71)
 
 ## Log
 
@@ -371,3 +371,6 @@ Lean: 1
   - Next: the font goes to the base system when the thirty-eighth is on main, for the first image that has that build.
 - 2026-12-27T07:09Z The size rule is on main with the desktop's thirty-eighth build (6c6f47353, 696cdd40c). The font's element was handed to the base system today, for the first image that has that build: over the font of today the rule would draw emoji too large.
   - Left: the font on an image, then the decision's record.
+- 2026-12-27T07:18Z checked: The owner's choice recorded as a decision; if a set is used, its licence checked against the project's (Q71)
+- 2026-12-27T07:18Z checked: A private review page comparing the open sets beside Apple's, with licence, coverage, format and rendering at text sizes
+- 2026-12-27T07:18Z The owner's choice is recorded: D253 (Noto 3D, 48 and 96 px, under the OFL 1.1, as large as on a Mac). The license is checked against the project's: data in the image alone, with its notice. Left: the font seen on an image.
