@@ -11,9 +11,9 @@ machine (T898). Run as root:
         that is not text. KIND is wpa2, wpa3, both, open or owe (open, and
         encrypted). It gives the address 10.77.N.2, unless told not to. One
         that is full lets nobody in, whatever the password. One that is hidden
-        answers only to who calls its name. One with the word hotel also names
-        itself for names, and a page to sign in at (RFC 8910); what answers
-        there is network-online-guest.py's. One that runs already is replaced.
+        answers only to who calls its name. One with the word hotel also gives
+        the address of a sign-in service (RFC 8910); who answers there is
+        network-online-guest.py's. One that runs already is replaced.
     network-radios.py stop N
     network-radios.py heard N
         The addresses of the radios that are joined to base station N.
@@ -210,7 +210,7 @@ def addresses(card, n, is_hotel=False):
         if answer != nak:
             reply += (b"\x33\x04" + struct.pack("!I", 3600) + b"\x01\x04\xff\xff\xff\0" + b"\x03\x04" + ours)
             if is_hotel:
-                reply += b"\x06\x04" + ours + bytes([114, len(page)]) + page
+                reply += bytes([114, len(page)]) + page
         s.sendto(reply + b"\xff", ("255.255.255.255", 68))
         print({offer: "offered", ack: "given", nak: "refused"}[answer], ".".join(map(str, theirs)), flush=True)
 

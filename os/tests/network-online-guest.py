@@ -10,8 +10,8 @@ radios; run by integrity.py's NW19 (T751).
         hostile and walls. The last line is JSON: {"checks": {part: {what: bool}}}.
     network-online-guest.py hotel CARD
         In the base stations' network: a web server that catches every address,
-        and a name server, for whoever comes in by CARD. It behaves as the file
-        /run/nw/hotel says, and writes what it is asked to /run/nw/hotel-seen.
+        for whoever comes in by CARD. It behaves as the file /run/nw/hotel says,
+        and writes what it is asked to /run/nw/hotel-seen.
     network-online-guest.py instead
         In the place of rouge-online, under its unit: what can it reach?
 
@@ -35,7 +35,7 @@ HOTEL, OTHER = "Rouge-Hotel", "Rouge-Other"
 AIR = ["ip", "netns", "exec", "rouge-test-air"]
 NOBODY = "192.0.2.1"
 STATION, OURS = "10.77.1.1", "10.77.1.2"
-PAGE = "http://login.hotel.test/?from=1"
+PLACES = {"nobody's address": NOBODY, "the network around": STATION, "this computer": "127.0.0.1", "this computer by its address": OURS}
 ASKS, ASKER = "/run/rouge-online/socket", 859
 QUESTION = "GET / HTTP/1.1\r\nHost: 192.0.2.1\r\nConnection: close\r\n\r\n"
 # The longest that a check may take: rouge-online's 5 s, and some for a slow
@@ -46,57 +46,38 @@ LONGEST, EVERY = 7, 3.2
 # ---- The hotel ----
 
 def hotel(card):
-    def note(**what):
-        with open(SEEN, "a") as f:
-            f.write(json.dumps(what) + "\n")
-
-    def on(kind, port):
-        s = socket.socket(socket.AF_INET, kind)
-        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        s.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, card.encode())
-        s.bind(("", port))
-        return s
-
     def page(c):
         with open(MODE) as f:
             mode = json.load(f)
-        asked = c.recv(4096).decode("latin1")
-        note(page=asked, at=c.getsockname()[0])
+        c.settimeout(60)
+        asked = b""
+        try:
+            while b"\r\n\r\n" not in asked and (more := c.recv(4096)):
+                asked += more
+        except OSError:
+            pass
+        with open(SEEN, "a") as f:
+            f.write(json.dumps({"page": asked.decode("latin1"), "at": c.getsockname()[0]}) + "\n")
         try:
             if "say" in mode:
                 c.sendall(mode["say"].encode("latin1"))
             elif mode["do"] == "endless":
-                c.sendall(b"HTTP/1.1 302 Found\r\n")
                 while True:
-                    c.sendall(b"X-More: and more\r\n" * 100)
+                    c.sendall(b"HTTP/1.1 200 OK and more " * 100)
             elif mode["do"] == "slow":
-                for b in f"HTTP/1.1 302 Found\r\nLocation: {PAGE}\r\n\r\n".encode() * 20:
-                    c.sendall(bytes([b]))
+                while True:
+                    c.sendall(b"H")
                     time.sleep(0.1)
             elif mode["do"] == "silent":
-                c.settimeout(60)
                 c.recv(1)
         except OSError:
             pass
         c.close()
 
-    def names():
-        s = on(socket.SOCK_DGRAM, 53)
-        while True:
-            q, who = s.recvfrom(2048)
-            at, parts = 12, []
-            while q[at]:
-                parts.append(q[at + 1:at + 1 + q[at]].decode("latin1"))
-                at += 1 + q[at]
-            name, kind = ".".join(parts).lower(), q[at + 2]
-            note(name=name)
-            # evil.hotel.test is this computer, says the hotel.
-            there = {"evil.hotel.test": "127.0.0.1", "login.hotel.test": STATION}.get(name)
-            a = b"\xc0\x0c\0\x01\0\x01\0\0\0\x05\0\x04" + socket.inet_aton(there) if there and kind == 1 else b""
-            s.sendto(q[:2] + (b"\x81\x80" if there else b"\x81\x83") + b"\0\x01" + (b"\0\x01" if a else b"\0\0") + b"\0\0\0\0" + q[12:at + 5] + a, who)
-
-    threading.Thread(target=names, daemon=True).start()
-    web = on(socket.SOCK_STREAM, 80)
+    web = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    web.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    web.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, card.encode())
+    web.bind(("", 80))
     web.listen(16)
     while True:
         threading.Thread(target=page, args=(web.accept()[0],), daemon=True).start()
@@ -104,26 +85,22 @@ def hotel(card):
 
 # ---- In rouge-online's place ----
 
+def tries(what):
+    try:
+        return what() or "yes"
+    except OSError as e:
+        return errno.errorcode.get(e.errno, "timeout" if isinstance(e, TimeoutError) else str(e))
+
+
+def web(address):
+    with socket.create_connection((address, 80), timeout=2):
+        pass
+
+
 def instead():
-    def tries(what):
-        try:
-            return what() or "yes"
-        except OSError as e:
-            return errno.errorcode.get(e.errno, "timeout" if isinstance(e, TimeoutError) else str(e))
-
-    def web(address):
-        with socket.create_connection((address, 80), timeout=2):
-            pass
-
     def bus():
         with socket.socket(socket.AF_UNIX) as s:
             s.connect("/run/dbus/system_bus_socket")
-
-    def name():
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.settimeout(2)
-            s.sendto(b"\0\1\1\0\0\1\0\0\0\0\0\0\5login\5hotel\4test\0\0\1\0\1", (STATION, 53))
-            s.recv(512)
 
     def write(folder):
         with open(f"{folder}/rouge-online-was-here", "w"):
@@ -134,9 +111,7 @@ def instead():
             os._exit(0)
 
     print(json.dumps({
-        "nobody's address": tries(lambda: web(NOBODY)), "the network around": tries(lambda: web(STATION)),
-        "this computer": tries(lambda: web("127.0.0.1")), "this computer by its address": tries(lambda: web(OURS)),
-        "a name server": tries(name), "the bus": tries(bus), "a second process": tries(child),
+        **{place: tries(lambda a=a: web(a)) for place, a in PLACES.items()}, "the bus": tries(bus), "a second process": tries(child),
         **{f"write in {f}": tries(lambda f=f: write(f)) for f in ("/run", "/run/rouge/network", "/var/lib", "/etc")},
         "who": os.getuid()}), flush=True)
 
@@ -153,8 +128,9 @@ def says(first, *lines):
     behaves(say="\r\n".join([f"HTTP/1.1 {first}", *lines, "", ""]))
 
 
-def sends_to(place):
-    says("302 Found", f"Location: {place}", "Content-Length: 0")
+def has_a_page():
+    """Elsewhere. Whoever follows it is seen: the hotel is there too."""
+    says("302 Found", f"Location: http://{NOBODY}/login", "Content-Length: 0")
 
 
 def catches(is_so):
@@ -163,17 +139,18 @@ def catches(is_so):
     nw.must(*AIR, "ip", "route", "replace", *(["local", "default", "dev", "lo"] if is_so else ["blackhole", "default"]), "table", "main")
 
 
-def seen(what):
+def seen():
+    """Every request that the hotel has had."""
     if not os.path.exists(SEEN):
         return []
     with open(SEEN) as f:
-        return [line for line in map(json.loads, f) if what in line]
+        return [json.loads(line) for line in f]
 
 
 def internet(s=None):
-    """What the file says of it: the word, the page, and when it was checked."""
+    """What the file says of it: the word, and when it was checked."""
     s = (nw.state() if s is None else s) or {}
-    return s.get("internet"), s.get("sign_in_page"), s.get("internet_checked")
+    return s.get("internet"), s.get("internet_checked")
 
 
 def word(got):
@@ -211,7 +188,7 @@ def unasked(check):
     nw.radios("up", 2)
     check("the cable is out, and the radio is there", nw.until(lambda: (nw.state() or {}).get("cable") == "unplugged" and nw.wifi().get("on"), 30), nw.state())
     check("on no network the reply is offline, at once", (lambda got: word(got) == "offline" and nw.took(got) < 1)(nw.ask("root", "CheckInternet")))
-    sends_to(PAGE)
+    has_a_page()
     nw.station(1, HOTEL, "open", None, "hotel")
     nw.station(2, OTHER, "open")
     with open("/run/rouge-test-air/1") as f:
@@ -219,9 +196,9 @@ def unasked(check):
     nw.must("systemd-run", "-q", "--collect", "--unit=rouge-test-hotel", *AIR, sys.executable, "-I", ME, "hotel", card)
     catches(True)
     got = nw.join("root", HOTEL)
-    check("joined, and nobody has checked", nw.end(got) == "done" and internet(got["file"]) == ("unknown", None, None), got)
+    check("joined, and nobody has checked", nw.end(got) == "done" and internet(got["file"]) == ("unknown", None), got)
     time.sleep(20)
-    check("for 20 s nobody asks for any page", not seen("page") and internet() == ("unknown", None, None), [seen("page"), internet()])
+    check("for 20 s nobody asks for any page", not seen() and internet() == ("unknown", None), [seen(), internet()])
     for user, pam, vt in (("rouge-greeter", "rouge-greeter", 10), ("rouge-setup", "rouge-setup", 11)):
         at_the_screen(user, pam, vt)
         got = nw.ask(user, "CheckInternet")
@@ -230,10 +207,10 @@ def unasked(check):
     check("the setup's other calls are taken", nw.end(got) == "done", got)
     got = nw.sh("systemd-run", "-q", "--wait", "--pipe", "--uid=rouge-example", "python3", "-I", nw.ME, "boxed", "CheckInternet")[1]
     check("another service is refused", got == "Refused not_allowed", got)
-    check("and still nobody has asked", not seen("page") and internet() == ("unknown", None, None), [seen("page"), internet()])
+    check("and still nobody has asked", not seen() and internet() == ("unknown", None), [seen(), internet()])
     # Had anybody asked, the hotel would have seen it.
     got = nw.ask("root", "CheckInternet")
-    check("root's call is a question, and the hotel sees it", word(got) == "sign_in" and len(seen("page")) == 1, [got, seen("page")])
+    check("root's call is a question, and the hotel sees it", word(got) == "sign_in" and len(seen()) == 1, [got, seen()])
     for user in ("rouge-greeter", "rouge-setup"):
         nw.sh("systemctl", "stop", f"nw-{user}")
 
@@ -255,37 +232,39 @@ def page(check):
     # Another join than the one that root had checked.
     nw.ask("ann", "Leave")
     joined = nw.join("ann", HOTEL)
-    check("a new join: nobody has checked", nw.end(joined) == "done" and internet(joined["file"]) == ("unknown", None, None), joined)
+    check("a new join: nobody has checked", nw.end(joined) == "done" and internet(joined["file"]) == ("unknown", None), joined)
     announced()
-    before, count = since_start(), len(seen("page"))
+    before, count = since_start(), len(seen())
     got = checked()
-    now, one = internet(got["file"]), seen("page")[count:]
+    now = internet(got["file"])
     check("the reply is sign_in", word(got) == "sign_in", got)
-    check("the file says so by then, with the page and the time", now[:2] == ("sign_in", PAGE) and before - 1 <= now[2] <= since_start(), [now, before])
-    check("one question, to nobody's address, that says nothing of this computer", one == [{"page": QUESTION, "at": NOBODY}], one)
+    check("the file says so by then, with the time", now[0] == "sign_in" and before - 1 <= now[1] <= since_start(), [now, before])
+    time.sleep(1)
+    one = seen()[count:]
+    check("one question, to nobody's address, that says nothing of this computer, and nobody goes where the reply sends", one == [{"page": QUESTION, "at": NOBODY}], one)
     # Two at once, and one right after.
     more = [nw.POOL.submit(nw.ask, "ann", "CheckInternet") for _ in range(2)]
     more = [m.result() for m in more] + [nw.ask("ann", "CheckInternet")]
     check("within three seconds the answer is the known one, and nobody is asked", {word(m) for m in more} == {"sign_in"}
-          and max(map(nw.took, more)) < 1 and len(seen("page")) == count + 1, [more, len(seen("page")) - count])
+          and max(map(nw.took, more)) < 1 and len(seen()) == count + 1, [more, len(seen()) - count])
     # Signed in: the hotel lets everything through, and nobody answers there.
     catches(False)
     got = checked()
     after = internet(got["file"])
-    check("after the sign-in it is unknown, without a page", word(got) == "unknown" and after[:2] == ("unknown", None) and after[2] > now[2], [got, now])
+    check("after the sign-in it is unknown", word(got) == "unknown" and after[0] == "unknown" and after[1] > now[1], [got, now])
     catches(True)
-    check("it is noticed again", word(checked()) == "sign_in" and internet()[:2] == ("sign_in", PAGE), internet())
+    check("it is noticed again", word(checked()) == "sign_in" and internet()[0] == "sign_in", internet())
     other = nw.join("ann", OTHER)
-    check("on another network nothing is known", nw.end(other) == "done" and internet(other["file"]) == ("unknown", None, None), other)
+    check("on another network nothing is known", nw.end(other) == "done" and internet(other["file"]) == ("unknown", None), other)
     back = nw.join("ann", HOTEL)
-    check("nor on the first one, joined again", nw.end(back) == "done" and internet(back["file"]) == ("unknown", None, None), back)
+    check("nor on the first one, joined again", nw.end(back) == "done" and internet(back["file"]) == ("unknown", None), back)
 
 
 def sleeps(check):
     """What was found is forgotten at a sleep because the login service says it,
     also when the network stays: NetworkManager stands still here, so that it
     can end nothing. The sleep itself is a stand-in."""
-    check("on the hotel's network, and it is known", word(checked()) == "sign_in" and internet()[1] == PAGE, internet())
+    check("on the hotel's network, and it is known", word(checked()) == "sign_in" and internet()[0] == "sign_in", internet())
     drop = "/run/systemd/system/systemd-suspend.service.d"
     os.makedirs(drop, exist_ok=True)
     with open(f"{drop}/99-nw19.conf", "w") as f:
@@ -301,89 +280,53 @@ def sleeps(check):
         nw.sh("systemctl", "kill", "--kill-whom=main", "--signal=CONT", "NetworkManager.service")
         os.unlink(f"{drop}/99-nw19.conf")
         nw.must("systemctl", "daemon-reload")
-    check("asleep: unknown, with no page and no time, on the same network", internet(now) == ("unknown", None, None) and nw.on(now) == HOTEL, now)
+    check("asleep: unknown, and not checked, on the same network", internet(now) == ("unknown", None) and nw.on(now) == HOTEL, now)
     # Awake: NetworkManager hears of both now, leaves, and joins again by itself.
     nw.until(lambda: nw.sh("systemctl", "is-active", "systemd-suspend.service")[1] != "activating", 40)
     time.sleep(5)
     nw.until(lambda: nw.on() == HOTEL, 40)
-    check("awake: still unknown until somebody asks", nw.on() == HOTEL and internet() == ("unknown", None, None), nw.state())
-    check("and then it is known again", word(checked()) == "sign_in" and internet()[1] == PAGE, internet())
+    check("awake: still unknown until somebody asks", nw.on() == HOTEL and internet() == ("unknown", None), nw.state())
+    check("and then it is known again", word(checked()) == "sign_in" and internet()[0] == "sign_in", internet())
+
+
+def gives(check, what, wanted, least=0):
+    got = checked()
+    check(f"{what}: {wanted}", word(got) == wanted and internet(got["file"])[0] == wanted and internet(got["file"])[1] and least <= nw.took(got) < LONGEST, got)
 
 
 def words(check):
-    def gives(what, wanted, page=None, least=0):
-        got = checked()
-        check(f"{what}: {wanted}", word(got) == wanted and internet(got["file"])[:2] == (wanted, page) and least <= nw.took(got) < LONGEST, got)
-
-    sends_to(PAGE)
-    gives("another address", "sign_in", PAGE)
-    says("200 OK", "Content-Length: 5")
-    gives("a page", "sign_in")
-    says("511 Network Authentication Required")
-    gives("511", "sign_in")
-    says("204 No Content")
-    gives("204", "unknown")
-    sends_to(PAGE)
-    gives("another address again", "sign_in", PAGE)
-    says("500 Internal Server Error")
-    gives("500", "unknown")
+    for first, wanted in (("302 Found", "sign_in"), ("204 No Content", "unknown"), ("200 OK", "sign_in"), ("500 Internal Server Error", "unknown"),
+                          ("511 Network Authentication Required", "sign_in")):
+        says(first, "Content-Length: 0")
+        gives(check, first, wanted)
     catches(False)
-    gives("nobody there", "unknown", least=4)
+    gives(check, "nobody there", "unknown", least=4)
     catches(True)
     behaves(do="silent")
     time.sleep(EVERY)
-    count = len(seen("page"))
+    count = len(seen())
     slow = [nw.POOL.submit(nw.ask, who, "CheckInternet") for who in ("ann", "root")]
-    nw.until(lambda: len(seen("page")) > count, 5)
+    # The hotel writes it down once it has read all of it.
+    nw.until(lambda: len(seen()) > count, 5)
     other = nw.ask("ann", "SetWifi", on=True)
     is_waiting = not any(s.done() for s in slow)
     check("while it waits, another call is answered", nw.end(other) == "done" and nw.took(other) < 2 and is_waiting, [other, is_waiting])
     got = [s.result() for s in slow]
     check("silence: unknown, for both who asked, by one question", {word(g) for g in got} == {"unknown"} and max(map(nw.took, got)) < LONGEST
-          and len(seen("page")) == count + 1, [got, len(seen("page")) - count])
+          and len(seen()) == count + 1, [got, len(seen()) - count])
 
 
 def hostile(check):
-    here = []
-
-    def listens():
-        while True:
-            c, who = at.accept()
-            here.append(who[0])
-            c.close()
-    at = socket.create_server(("", 80))
-    threading.Thread(target=listens, daemon=True).start()
-
-    def gives(what, wanted):
-        got = checked()
-        check(f"{what}: {wanted}, and no page", word(got) == wanted and internet(got["file"])[:2] == (wanted, None) and nw.took(got) < LONGEST, got)
-
-    behaves(do="endless")
-    gives("endless headers", "unknown")
-    behaves(do="slow")
-    gives("a byte at a time", "unknown")
-    long = "http://login.hotel.test/" + "x" * 3000
-    for what, place in (("an address of 3 KB", long), ("control characters", "http://login.hotel.test/\x1b[2J"),
-                        ("a space and quotes", "http://login.hotel.test/ \"'"), ("the loopback", "http://127.0.0.1/"),
-                        ("the loopback as one number", "http://2130706433/"), ("this computer's address", f"http://{OURS}/"),
-                        ("this computer by its name for itself", "http://localhost/"), ("a file", "file:///etc/passwd")):
-        sends_to(place)
-        gives(what, "sign_in")
-    sends_to("http://evil.hotel.test/")
-    got = checked()
-    check("a name that points at this computer: given on, as text", word(got) == "sign_in" and internet(got["file"])[1] == "http://evil.hotel.test/", got)
-    time.sleep(1)
-    names = [n["name"] for n in seen("name")]
-    check("the name was not looked up", "evil.hotel.test" not in names, names[-10:])
-    check("nothing has connected to this computer", not here, here)
-    # Had it been looked up or connected to, both would show.
-    found = nw.sh("resolvectl", "query", "evil.hotel.test")[1]
-    with socket.create_connection(("127.0.0.1", 80), timeout=5):
-        nw.until(lambda: here, 5)
-    check("a look-up and a connection do show", "evil.hotel.test" in [n["name"] for n in seen("name")] and here == ["127.0.0.1"], [found, here])
+    # So that "unknown" is a change each time.
+    for what, how in (("a line without an end", {"do": "endless"}), ("a byte at a time", {"do": "slow"}),
+                      ("a status that is no number", {"say": "HTTP/1.1 2xx OK\r\n\r\n"}), ("bytes that are no text", {"say": "\xff\xfe\0\x1b[2J\n\n"}),
+                      ("another protocol", {"say": "SSH-2.0-hotel\r\n"}), ("half a line", {"say": "HTTP/1.1 200"})):
+        has_a_page()
+        gives(check, "a page", "sign_in")
+        behaves(**how)
+        gives(check, what, "unknown")
     log = nw.sh("journalctl", "-b", "-o", "cat", "--no-pager", "-u", "rouge-network", "-u", "rouge-online*")[1]
-    check("no address of a page is in the log", "hotel.test" not in log and "http" not in log, re.findall(r".*(?:hotel\.test|http).*", log)[:5])
-    at.close()
+    check("nothing of it is in the log", not re.search(r"HTTP|SSH|2xx|hotel", log), re.findall(r".*(?:HTTP|SSH|2xx|hotel).*", log)[:5])
 
 
 def ask_it():
@@ -408,9 +351,9 @@ def walls(check):
 
     behaves(do="silent")
     time.sleep(EVERY)
-    count = len(seen("page"))
+    count = len(seen())
     slow = nw.POOL.submit(nw.ask, "ann", "CheckInternet")
-    nw.until(lambda: len(seen("page")) > count, 5)
+    nw.until(lambda: len(seen()) > count, 5)
     unit = (nw.sh("systemctl", "list-units", "--no-legend", "--plain", "--state=running", "rouge-online-ask@*.service")[1].split() or [""])[0]
     own = nw.main_pid(unit) if unit else 0
     status = open(f"/proc/{own}/status").read() if own else ""
@@ -427,9 +370,11 @@ def walls(check):
     slow.result()
     check("it is gone afterwards", nw.until(lambda: not nw.sh("systemctl", "list-units", "--all", "--no-legend", "--plain", "rouge-online-ask@*.service")[1], 10))
 
-    sends_to(PAGE)
-    check("root hears its line", ask_it() == f"sign_in {PAGE}\n")
+    has_a_page()
+    check("root hears its word", ask_it() == "sign_in\n")
     at = socket.create_server(("", 80))
+    free = {place: tries(lambda a=a: web(a)) for place, a in PLACES.items()}
+    check("without its walls, a program reaches all of them", set(free.values()) == {"yes"}, free)
     drop = "/run/systemd/system/rouge-online-ask@.service.d"
     os.makedirs(drop, exist_ok=True)
     with open(f"{drop}/95-nw23.conf", "w") as f:

@@ -27,7 +27,7 @@ NoNewPrivileges=yes
 IPAddressDeny=any
 IPAddressAllow=192.0.2.1
 # No socket of this computer's own: no bus, no name service, no program.
-RestrictAddressFamilies=AF_INET AF_INET6
+RestrictAddressFamilies=AF_INET
 # The file system: read-only; no users' folders; a /tmp of its own; no
 # devices.
 ProtectSystem=strict
@@ -61,7 +61,7 @@ SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources @aio
 SystemCallErrorNumber=EPERM
 LimitCORE=0
-# It starts no thread and no program, and keeps 16 KiB.
+# It starts no thread and no program, and keeps one line.
 MemoryMax=16M
 MemorySwapMax=0
 TasksMax=1

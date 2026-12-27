@@ -39,7 +39,8 @@ After `Leave`, NetworkManager stays away from that network, also once Wi-Fi was 
 Whether a network wants a sign-in page (T751) is asked of another program, `rouge-online`: this service has no network, and what strangers send is not read beside passwords.
 
 - It asks only when somebody calls `CheckInternet`, at most once in 3 s, and one at a time. Whoever calls meanwhile hears the same answer. No other call waits for it.
-- What was found holds for the networks that the computer was on at the start and at the end of the check. With another network, or a cable more or less, it is forgotten, and the file has no `internet_checked`. So it is when the computer goes to sleep and when it wakes, which the login service says.
+- What was found holds for the networks that the computer was on at the start and at the end of the check. With another network, or a cable more or less, it is forgotten for good, and the file has no `internet_checked`. So it is when the computer goes to sleep and when it wakes, which the login service says.
+- The reply is the word that the file has when the reply goes out.
 
 It stores nothing. The saved networks and their passwords are in NetworkManager's folder in the machine area. A profile in memory that no join of this process made is of one before it: joined, it is saved; else it is taken away. So is one that could not be saved, once the computer is off that network. One of a join that was given up is never saved, also when it is joined all the same.
 
@@ -52,7 +53,7 @@ It stores nothing. The saved networks and their passwords are in NetworkManager'
 - **What it reads that others control.**
   - From a caller, one message of at most 4096 bytes within 10 s, into its type. A name of 1 to 32 bytes, a password of 1 to 64, an identifier of letters and digits.
   - From the air, the names of networks: any 32 bytes. Shown without control characters, unseen ones and those that turn the direction of writing. They are never logged and never become a file's name.
-  - From `rouge-online`, one line: a word, and with `sign_in` an address of a page, which is a stranger's text. It is held to the interface's limits here once more. It goes into the file and nowhere else: not into the log, and no program gets it.
+  - From `rouge-online`, one of two words. Anything else is no answer.
   - From the system bus, messages that say they are NetworkManager's. Any program may send one, and the bus library does not check a sender that is known by name: only those of the connection that has the name now are heard. The same holds for the login service's word that the computer sleeps, the one message of its that is listened to.
 - **What NetworkManager lets it do.** The calls and messages listed by name in [rouge-network.conf](../../files/network/rouge-network.conf), and four of its rights in [60-rouge-network.rules](../../files/network/60-rouge-network.rules). The call that gives a kept password back is not among them.
 - **Passwords.** One comes in with a call and goes to NetworkManager. All memory of the service is overwritten when it is given back, the bus library's too, so no copy outlives the join. No reply, no file of the service's and no line of its log ever holds one, there is no core file and no swap, and no call gives a kept one back.

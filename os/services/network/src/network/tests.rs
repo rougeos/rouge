@@ -1491,28 +1491,38 @@ impl Online {
         Online(listener)
     }
 
+    /// Looks once in any case.
     fn is_asked(&self, time: Duration) -> Option<UnixStream> {
         let end = Instant::now() + time;
-        while Instant::now() < end {
+        loop {
             if let Ok((s, _)) = self.0.accept() {
                 return Some(s);
             }
+            if Instant::now() >= end {
+                return None;
+            }
             std::thread::sleep(Duration::from_millis(5));
         }
-        None
+    }
+
+    fn asked(&self) -> UnixStream {
+        self.is_asked(Duration::from_secs(5)).expect("nobody asks")
     }
 
     fn says(&self, line: &str) {
-        self.is_asked(Duration::from_secs(5)).expect("nobody asks").write_all(line.as_bytes()).unwrap();
+        self.asked().write_all(line.as_bytes()).unwrap();
     }
 }
 
 const CHECK: fn() -> Wish = || wish("CheckInternet", serde_json::json!({}));
-const PAGE: &str = "http://login.cafe.example/?from=1";
+const SIGN_IN: Reply = Reply::Internet(Internet::SignIn);
+const UNKNOWN: Reply = Reply::Internet(Internet::Unknown);
+const OFFLINE: Reply = Reply::Internet(Internet::Offline);
+const NOT_CHECKED: (Option<&str>, bool) = (Some("unknown"), false);
 
-/// What the file says of it: the word, the page, and whether it was checked.
-fn internet(state: &Json) -> (Option<&str>, Option<&str>, bool) {
-    (state["internet"].as_str(), state["sign_in_page"].as_str(), state["internet_checked"].is_u64())
+/// What the file says of it: the word, and whether it was checked.
+fn internet(state: &Json) -> (Option<&str>, bool) {
+    (state["internet"].as_str(), state["internet_checked"].is_u64())
 }
 
 impl Bed {
@@ -1524,6 +1534,14 @@ impl Bed {
             reply.join().unwrap()
         })
     }
+
+    /// Something else on the cable; 20: nothing.
+    fn cable(&self, state: u32, turn: u32) {
+        self.world(move |w| {
+            (w.cable, w.cable_turn) = (state, turn);
+            w.changed();
+        });
+    }
 }
 
 #[test]
@@ -1531,26 +1549,34 @@ fn a_check_and_what_the_file_says_of_it() {
     let bed = bed("check", at_home);
     let online = Online::new(&bed);
     // Nobody asks by itself.
-    assert_eq!(internet(&bed.until_on("Home")), (Some("unknown"), None, false));
+    assert_eq!(internet(&bed.until_on("Home")), NOT_CHECKED);
     assert!(online.is_asked(Duration::from_millis(300)).is_none());
 
     let before = since_start().as_secs();
-    assert_eq!(bed.check(&online, &format!("sign_in {PAGE}\n")), Reply::Internet(Internet::SignIn));
+    assert_eq!(bed.check(&online, "sign_in\n"), SIGN_IN);
     let state = bed.state();
-    assert_eq!(internet(&state), (Some("sign_in"), Some(PAGE), true));
-    let at = state["internet_checked"].as_u64().unwrap();
-    assert!((before..=since_start().as_secs()).contains(&at));
-    // Once more at once: what is known already, and nobody is asked.
-    assert_eq!(bed.ask(CHECK()), Reply::Internet(Internet::SignIn));
+    assert_eq!(internet(&state), (Some("sign_in"), true));
+    assert!((before..=since_start().as_secs()).contains(&state["internet_checked"].as_u64().unwrap()));
+    std::thread::sleep(CHECK_AGAIN);
+    assert_eq!(bed.check(&online, "unknown\n"), UNKNOWN);
+    assert_eq!(internet(&bed.state()), (Some("unknown"), true));
+}
+
+/// The desktop asks every five seconds, and one that is early is not turned
+/// away.
+#[test]
+fn whoever_asks_often_hears_the_last_answer() {
+    let bed = bed("check-every", at_home);
+    let online = Online::new(&bed);
+    bed.until_on("Home");
+    assert_eq!(bed.check(&online, "sign_in\n"), SIGN_IN);
+    let (begun, state) = (Instant::now(), bed.state());
+    let replies: Vec<_> = (0..20).map(|_| bed.ask(CHECK())).collect();
+    assert!(replies.iter().all(|r| *r == SIGN_IN), "{replies:?}");
+    assert!(begun.elapsed() < CHECK_AGAIN);
     assert_eq!(bed.state(), state);
     std::thread::sleep(CHECK_AGAIN);
-    assert!(online.is_asked(Duration::ZERO).is_none());
-
-    assert_eq!(bed.check(&online, "sign_in\n"), Reply::Internet(Internet::SignIn));
-    assert_eq!(internet(&bed.state()), (Some("sign_in"), None, true));
-    std::thread::sleep(CHECK_AGAIN);
-    assert_eq!(bed.check(&online, "unknown\n"), Reply::Internet(Internet::Unknown));
-    assert_eq!(internet(&bed.state()), (Some("unknown"), None, true));
+    assert!(online.is_asked(Duration::ZERO).is_none(), "asked again");
 }
 
 #[test]
@@ -1560,18 +1586,18 @@ fn a_check_holds_nothing_up() {
     bed.until_on("Home");
     std::thread::scope(|t| {
         let one = t.spawn(|| bed.ask(CHECK()));
-        let _silent = online.is_asked(Duration::from_secs(5)).expect("nobody asks");
+        let _silent = online.asked();
         let two = t.spawn(|| bed.ask(CHECK()));
         std::thread::sleep(Duration::from_millis(100));
         let begun = Instant::now();
         assert_eq!(bed.ask(wish("Leave", serde_json::json!({}))), Reply::Done);
         assert!(begun.elapsed() < Duration::from_millis(700), "{:?}", begun.elapsed());
         // What it was about is gone: both hear at once how things are.
-        assert_eq!((one.join().unwrap(), two.join().unwrap()), (Reply::Internet(Internet::Offline), Reply::Internet(Internet::Offline)));
+        assert_eq!((one.join().unwrap(), two.join().unwrap()), (OFFLINE, OFFLINE));
         assert!(begun.elapsed() < Duration::from_millis(700), "{:?}", begun.elapsed());
     });
     assert!(online.is_asked(Duration::from_millis(100)).is_none(), "asked twice");
-    assert_eq!(internet(&bed.state()), (Some("offline"), None, false));
+    assert_eq!(internet(&bed.state()), (Some("offline"), false));
 }
 
 #[test]
@@ -1581,20 +1607,24 @@ fn a_check_without_an_answer() {
     let failed = unavailable(Unavailable::Failed);
     // Nobody there to ask.
     assert_eq!(bed.ask(CHECK()), failed);
-    assert_eq!(internet(&bed.state()), (Some("unknown"), None, false));
+    assert_eq!(internet(&bed.state()), NOT_CHECKED);
     let online = Online::new(&bed);
-    assert_eq!(bed.check(&online, &format!("sign_in {PAGE}\n")), Reply::Internet(Internet::SignIn));
-    // What is known already stays.
-    for line in ["", "online\n", "sign_in file:///etc/passwd\n", "sign_in http://a.example/\u{1b}\n"] {
+    assert_eq!(bed.check(&online, "sign_in\n"), SIGN_IN);
+    // What the file says already stays.
+    for line in ["", "sign_in", "online\n", "Sign_in\n", "sign_in\n\n", "sign_in http://a.example/\n", "unknown\nsign_in\n"] {
         std::thread::sleep(CHECK_AGAIN);
         assert_eq!(bed.check(&online, line), failed, "{line:?}");
-        assert_eq!(internet(&bed.state()), (Some("sign_in"), Some(PAGE), true));
+        assert_eq!(internet(&bed.state()), (Some("sign_in"), true));
     }
+    // And nobody hears it as the answer of the check that failed.
+    let begun = Instant::now();
+    assert_eq!(bed.check(&online, "unknown\n"), UNKNOWN);
+    assert!(begun.elapsed() > CHECK_AGAIN / 2, "{:?}", begun.elapsed());
     std::thread::sleep(CHECK_AGAIN);
     std::thread::scope(|t| {
         let begun = Instant::now();
         let reply = t.spawn(|| bed.ask(CHECK()));
-        let _silent = online.is_asked(Duration::from_secs(5)).expect("nobody asks");
+        let _silent = online.asked();
         assert_eq!(reply.join().unwrap(), failed);
         assert!(begun.elapsed() < OTHER, "{:?}", begun.elapsed());
     });
@@ -1605,38 +1635,36 @@ fn what_was_found_is_of_one_join() {
     let bed = bed("check-joins", at_home);
     let online = Online::new(&bed);
     bed.until_on("Home");
-    let sign_in = format!("sign_in {PAGE}\n");
-    assert_eq!(bed.check(&online, &sign_in), Reply::Internet(Internet::SignIn));
+    assert_eq!(bed.check(&online, "sign_in\n"), SIGN_IN);
     assert!(matches!(bed.ask(join("Cafe", "")), Reply::Joined { .. }));
-    assert_eq!(internet(&bed.state()), (Some("unknown"), None, false));
-    // Of this one nothing is known: it is asked, and not too soon.
-    let begun = Instant::now();
-    assert_eq!(bed.check(&online, &sign_in), Reply::Internet(Internet::SignIn));
-    assert_eq!(internet(&bed.state()), (Some("sign_in"), Some(PAGE), true), "{:?}", begun.elapsed());
-    // A cable as well, another network on it, and the cable alone.
-    for (cable, turn) in [(100, 1), (100, 2), (30, 2)] {
-        bed.world(move |w| {
-            (w.cable, w.cable_turn) = (cable, turn);
-            w.changed();
-        });
-        bed.until("another", |s| internet(s) == (Some("unknown"), None, false));
-        assert_eq!(bed.check(&online, &sign_in), Reply::Internet(Internet::SignIn));
+    assert_eq!(internet(&bed.state()), NOT_CHECKED);
+    assert_eq!(bed.check(&online, "sign_in\n"), SIGN_IN);
+    // A cable as well, another network on it, and none: the last is what the
+    // computer was on before, and what was found then is gone for good.
+    for (turn, cable, is_plugged) in [(1, 100, true), (2, 100, true), (2, 20, false)] {
+        bed.cable(cable, turn);
+        bed.until("another", |s| internet(s) == NOT_CHECKED && (s["cable"] == "joined") == is_plugged);
+        assert_eq!(bed.check(&online, "sign_in\n"), SIGN_IN);
+        assert_eq!(internet(&bed.state()), (Some("sign_in"), true));
     }
+    bed.cable(100, 3);
+    bed.until("a cable", |s| s["cable"] == "joined");
+    bed.cable(20, 3);
+    bed.until("no cable", |s| s["cable"] == "unplugged");
+    assert_eq!(internet(&bed.state()), NOT_CHECKED);
+    // By cable alone.
     bed.world(|w| {
         w.cable = 100;
         w.end(1);
         w.changed();
     });
     bed.until("off Wi-Fi", |s| s["cable"] == "joined" && s["wifi"]["joined"].is_null());
-    assert_eq!(bed.check(&online, &sign_in), Reply::Internet(Internet::SignIn));
-    assert_eq!(internet(&bed.state()), (Some("sign_in"), Some(PAGE), true));
+    assert_eq!(bed.check(&online, "sign_in\n"), SIGN_IN);
+    assert_eq!(internet(&bed.state()), (Some("sign_in"), true));
     // On nothing: said without asking.
-    bed.world(|w| {
-        w.cable = 20;
-        w.changed();
-    });
-    bed.until("offline", |s| internet(s) == (Some("offline"), None, false));
-    assert_eq!(bed.ask(CHECK()), Reply::Internet(Internet::Offline));
+    bed.cable(20, 3);
+    bed.until("offline", |s| internet(s) == (Some("offline"), false));
+    assert_eq!(bed.ask(CHECK()), OFFLINE);
     assert!(online.is_asked(CHECK_AGAIN).is_none());
     // NetworkManager counts from the start again: nothing is of its old names.
     bed.world(|w| w.stop(true));
@@ -1650,41 +1678,36 @@ fn a_sleep_ends_what_was_found() {
     let bed = bed("check-sleep", at_home);
     let online = Online::new(&bed);
     bed.until_on("Home");
-    let sign_in = format!("sign_in {PAGE}\n");
     for is_going in [true, false] {
-        assert_eq!(bed.check(&online, &sign_in), Reply::Internet(Internet::SignIn));
+        assert_eq!(bed.check(&online, "sign_in\n"), SIGN_IN);
         // Anybody can say it, and one is believed.
         bed.world(move |w| w.sleeps(":1.66", is_going));
         std::thread::sleep(Duration::from_millis(200));
-        assert_eq!(internet(&bed.state()), (Some("sign_in"), Some(PAGE), true));
+        assert_eq!(internet(&bed.state()), (Some("sign_in"), true));
         bed.world(move |w| w.sleeps(LOGIN, is_going));
-        bed.until("forgotten", |s| internet(s) == (Some("unknown"), None, false));
+        bed.until("forgotten", |s| internet(s) == NOT_CHECKED);
     }
     // One that was under way says nothing of the time after it.
     std::thread::sleep(CHECK_AGAIN);
     std::thread::scope(|t| {
         let reply = t.spawn(|| bed.ask(CHECK()));
-        let mut late = online.is_asked(Duration::from_secs(5)).expect("nobody asks");
+        let mut late = online.asked();
         bed.world(|w| w.sleeps(LOGIN, false));
-        assert_eq!(reply.join().unwrap(), Reply::Internet(Internet::Unknown));
-        let _ = late.write_all(sign_in.as_bytes());
+        assert_eq!(reply.join().unwrap(), UNKNOWN);
+        let _ = late.write_all(b"sign_in\n");
     });
-    assert_eq!(internet(&bed.state()), (Some("unknown"), None, false));
+    assert_eq!(internet(&bed.state()), NOT_CHECKED);
+    // One that still waits for its turn is made after it.
+    std::thread::scope(|t| {
+        let reply = t.spawn(|| bed.ask(CHECK()));
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(online.is_asked(Duration::ZERO).is_none(), "too soon");
+        bed.world(|w| w.sleeps(LOGIN, false));
+        online.says("sign_in\n");
+        assert_eq!(reply.join().unwrap(), SIGN_IN);
+    });
+    assert_eq!(internet(&bed.state()), (Some("sign_in"), true));
     assert_eq!(bed.joined().as_deref(), Some("Home"));
-}
-
-/// The desktop asks every five seconds, and one that is early is not turned
-/// away.
-#[test]
-fn whoever_asks_often_hears_the_last_answer() {
-    let bed = bed("check-every", at_home);
-    let online = Online::new(&bed);
-    bed.until_on("Home");
-    assert_eq!(bed.check(&online, "sign_in\n"), Reply::Internet(Internet::SignIn));
-    let begun = Instant::now();
-    let replies: Vec<_> = (0..20).map(|_| bed.ask(CHECK())).collect();
-    assert!(replies.iter().all(|r| *r == Reply::Internet(Internet::SignIn)), "{replies:?}");
-    assert!(begun.elapsed() < CHECK_AGAIN && online.is_asked(Duration::ZERO).is_none());
 }
 
 #[test]
@@ -1692,14 +1715,17 @@ fn a_check_comes_not_too_soon_after_the_last() {
     let bed = bed("check-often", at_home);
     let online = Online::new(&bed);
     bed.until_on("Home");
-    assert_eq!(bed.check(&online, "unknown\n"), Reply::Internet(Internet::Unknown));
+    assert_eq!(bed.check(&online, "unknown\n"), UNKNOWN);
     let begun = Instant::now();
     assert!(matches!(bed.ask(join("Cafe", "")), Reply::Joined { .. }));
     std::thread::scope(|t| {
         let reply = t.spawn(|| bed.ask(CHECK()));
-        // It waits, and nothing else does.
-        assert!(online.is_asked(CHECK_AGAIN.saturating_sub(begun.elapsed() + Duration::from_millis(200))).is_none());
+        // It waits, and nothing else does; also when it is on another network
+        // by the time that it is made.
+        assert!(online.is_asked(CHECK_AGAIN.saturating_sub(begun.elapsed() + Duration::from_millis(400))).is_none());
+        bed.cable(100, 1);
         online.says("sign_in\n");
-        assert_eq!(reply.join().unwrap(), Reply::Internet(Internet::SignIn));
+        assert_eq!(reply.join().unwrap(), SIGN_IN);
     });
+    assert_eq!((internet(&bed.state()), &bed.state()["cable"]), ((Some("sign_in"), true), &"joined".into()));
 }

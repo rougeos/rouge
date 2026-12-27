@@ -23,7 +23,7 @@ use crate::file::{Count, StateFile, since_start};
 use crate::hub::{Hub, Order};
 use crate::manager::{self, Fault, Heard, Lock, Manager, New, Picture, Point, Profile, Radio, Step};
 use crate::messages::{Cable, End, HeldBy, Internet, Joined, Joining, Name, NotJoined, Refused, Reply, Secret, Security, Seen, State, Unavailable, Wifi, Wish};
-use crate::online::{self, Found};
+use crate::online;
 
 const SOCKET: &str = "/run/dbus/system_bus_socket";
 /// The protected store. Mounted: what is saved is there at the next start.
@@ -104,20 +104,27 @@ enum What {
 /// CheckInternet, for all who ask while it is under way.
 struct Check {
     tells: Vec<SyncSender<Reply>>,
-    /// Of these joins, and of no others. None: it says nothing any more.
-    joins: Vec<String>,
-    /// None: it is too soon after the last one.
-    asking: Option<JoinHandle<Option<Found>>>,
-    /// It is over; inside, None: with no answer.
-    end: Option<Option<Found>>,
+    /// None: not yet, it is too soon after the last one.
+    asking: Option<Asking>,
 }
 
-/// What the last one found, for as long as the computer is on the same joins.
+struct Asking {
+    /// Of these joins, and of no others. Empty: it says nothing any more.
+    joins: Vec<String>,
+    task: JoinHandle<Option<Internet>>,
+    /// It is over; inside, None: with no answer.
+    end: Option<Option<Internet>>,
+}
+
+/// What was found. It goes for good once the computer is joined to anything
+/// else, or to anything less.
 struct Checked {
     joins: Vec<String>,
-    found: Found,
+    found: Internet,
     /// In seconds since the computer's start.
     at: u64,
+    /// No check has begun after it.
+    is_last: bool,
 }
 
 #[derive(Default)]
@@ -164,6 +171,8 @@ struct Network<'a> {
     read_again: Option<Instant>,
     /// Told once the file says it.
     told: Vec<(SyncSender<Reply>, Reply)>,
+    /// Told then what the file says of the internet.
+    told_internet: Vec<SyncSender<Reply>>,
     join: Option<Join>,
     waits: Vec<Wait>,
     check: Option<Check>,
@@ -213,6 +222,7 @@ pub async fn serve(hub: &Hub, file: StateFile, bus: zbus::Connection, area: &Pat
         must_read: true,
         read_again: None,
         told: Vec::new(),
+        told_internet: Vec::new(),
         join: None,
         waits: Vec::new(),
         check: None,
@@ -244,16 +254,17 @@ pub async fn serve(hub: &Hub, file: StateFile, bus: zbus::Connection, area: &Pat
                     me.hear(more.ok_or_else(gone)?);
                 }
             }
-            end = check_ends(&mut me.check) => me.end_check(end),
+            // How things are is read before anything is said of it.
+            () = check_ends(&mut me.check) => me.must_read = true,
             () = tokio::time::sleep_until(wake.unwrap_or_else(Instant::now)), if wake.is_some() => {}
         }
     }
 }
 
 /// Until the check under way is over; for ever when there is none.
-async fn check_ends(check: &mut Option<Check>) -> Option<Found> {
+async fn check_ends(check: &mut Option<Check>) {
     match check {
-        Some(Check { asking: Some(asking), end: None, .. }) => asking.await.ok().flatten(),
+        Some(Check { asking: Some(Asking { task, end: end @ None, .. }), .. }) => *end = Some(task.await.ok().flatten()),
         _ => std::future::pending().await,
     }
 }
@@ -290,7 +301,7 @@ impl Check {
     /// Who asked. What is under way is ended.
     fn give_up(self) -> Vec<SyncSender<Reply>> {
         if let Some(asking) = self.asking {
-            asking.abort();
+            asking.task.abort();
         }
         self.tells
     }
@@ -411,6 +422,7 @@ impl Network<'_> {
         self.must_read = false;
         match self.manager.read().await {
             Ok(now) => {
+                self.checked.take_if(|c| c.joins != now.joins());
                 self.now = Some(now);
                 self.note();
             }
@@ -467,8 +479,8 @@ impl Network<'_> {
         }
         // What it was on may have the same names again later.
         self.forget_check();
-        let of_check = self.check.take().map(|c| c.give_up()).unwrap_or_default();
-        let waits = self.waits.drain(..).map(|w| w.tell).chain(of_check);
+        let of_check = self.check.take().map(Check::give_up).unwrap_or_default();
+        let waits = self.waits.drain(..).map(|w| w.tell).chain(of_check).chain(self.told_internet.drain(..));
         let tells: Vec<_> = self.join.take().map(|j| j.tell).into_iter().chain(waits).collect();
         for tell in tells {
             self.tell(tell, Reply::End(End::NotKnown));
@@ -716,28 +728,12 @@ impl Network<'_> {
 
     // ---- Whether the internet is there ----
 
-    /// What the computer is joined to, by cable and by Wi-Fi. Nothing: offline.
-    fn joins(&self) -> Vec<String> {
-        let Some(now) = &self.now else { return Vec::new() };
-        let on = now.radio.as_ref().filter(|_| now.is_on && !now.is_held_off).and_then(|r| r.joined.as_ref());
-        now.cable_joins.iter().cloned().chain(on.filter(|j| j.step == Step::Joined).map(|j| j.path.clone())).collect()
-    }
-
-    /// The last check, if it was of what the computer is on now.
-    fn checked(&self) -> Option<&Checked> {
-        self.checked.as_ref().filter(|c| !c.joins.is_empty() && c.joins == self.joins())
-    }
-
-    fn internet(&self) -> Internet {
-        if self.joins().is_empty() { Internet::Offline } else { self.checked().map_or(Internet::Unknown, |c| c.found.internet()) }
-    }
-
     /// What was found is no longer said, nor what is being asked: the network
     /// may have changed its mind meanwhile.
     fn forget_check(&mut self) {
         self.checked = None;
-        if let Some(check) = &mut self.check {
-            check.joins.clear();
+        if let Some(asking) = self.check.as_mut().and_then(|c| c.asking.as_mut()) {
+            asking.joins.clear();
         }
     }
 
@@ -749,53 +745,47 @@ impl Network<'_> {
         // One of a join that is over is no longer under way.
         self.follow_check();
         if let Some(check) = &mut self.check {
-            return check.tells.push(tell);
-        }
-        let joins = self.joins();
-        if joins.is_empty() || self.is_too_soon() && self.checked().is_some() {
-            let internet = self.internet();
-            return self.tell(tell, Reply::Internet(internet));
-        }
-        self.check = Some(Check { tells: vec![tell], joins, asking: None, end: None });
-    }
-
-    /// How things are is read before it is said of anything.
-    fn end_check(&mut self, end: Option<Found>) {
-        self.must_read = true;
-        if let Some(check) = &mut self.check {
-            check.end = Some(end);
+            check.tells.push(tell);
+        } else if self.is_too_soon() && self.checked.as_ref().is_some_and(|c| c.is_last) {
+            self.told_internet.push(tell);
+        } else {
+            self.check = Some(Check { tells: vec![tell], asking: None });
         }
     }
 
     fn follow_check(&mut self) {
-        let joins = self.joins();
         let is_too_soon = self.is_too_soon();
         // Its end counts only with a look at how things are after it.
-        let Some(check) = self.check.as_mut().filter(|_| self.now.is_some() && !self.must_read) else { return };
-        let reply = if check.joins.is_empty() || check.joins != joins {
-            // It says nothing of these.
-            None
-        } else if let Some(end) = check.end.take() {
-            match end {
-                Some(found) => {
-                    self.checked = Some(Checked { joins, found, at: since_start().as_secs() });
-                    None
-                }
-                // The file goes on saying what was found before.
-                None => Some(Reply::End(End::Unavailable(Unavailable::Failed))),
-            }
-        } else {
-            if check.asking.is_none() && !is_too_soon {
+        let Some(joins) = self.now.as_ref().filter(|_| !self.must_read).map(Picture::joins) else { return };
+        let Some(check) = &mut self.check else { return };
+        let mut is_answered = true;
+        match &mut check.asking {
+            // On nothing there is nobody to ask.
+            _ if joins.is_empty() => {}
+            None if is_too_soon => return,
+            None => {
                 self.check_began = Some(Instant::now());
+                self.checked.iter_mut().for_each(|c| c.is_last = false);
                 let online = self.online.clone();
                 // By itself, so that nothing else waits for it.
-                check.asking = Some(tokio::spawn(async move { online::ask(&online).await }));
+                let task = tokio::spawn(async move { online::ask(&online).await });
+                check.asking = Some(Asking { joins, task, end: None });
+                return;
             }
-            return;
-        };
-        let reply = reply.unwrap_or_else(|| Reply::Internet(self.internet()));
-        for tell in self.check.take().map(Check::give_up).unwrap_or_default() {
-            self.tell(tell, reply.clone());
+            // It says nothing of these.
+            Some(asking) if asking.joins != joins => {}
+            Some(Asking { end: None, .. }) => return,
+            Some(Asking { end: Some(Some(found)), .. }) => {
+                self.checked = Some(Checked { joins, found: *found, at: since_start().as_secs(), is_last: true });
+            }
+            // The file goes on saying what was found before.
+            Some(Asking { end: Some(None), .. }) => is_answered = false,
+        }
+        let tells = self.check.take().map(Check::give_up).unwrap_or_default();
+        if is_answered {
+            self.told_internet.extend(tells);
+        } else {
+            tells.into_iter().for_each(|tell| self.tell(tell, Reply::End(End::Unavailable(Unavailable::Failed))));
         }
     }
 
@@ -1093,6 +1083,7 @@ impl Network<'_> {
             self.hub.hinder(hindrance);
         }
         let state = self.state();
+        let internet = state.as_ref().map(|s| s.internet);
         self.file.say(state)?;
         let is_look_over = std::mem::take(&mut self.is_look_over);
         if self.hub.is_looked_at() && self.now.is_some() {
@@ -1107,6 +1098,9 @@ impl Network<'_> {
         for (tell, reply) in self.told.extract_if(.., |(_, r)| !is_old || matches!(r, Reply::End(_))) {
             let _ = tell.try_send(reply);
         }
+        if let Some(internet) = internet.filter(|_| !is_old) {
+            self.told_internet.drain(..).for_each(|tell| drop(tell.try_send(Reply::Internet(internet))));
+        }
         Ok(())
     }
 
@@ -1116,9 +1110,7 @@ impl Network<'_> {
         let is_on = now.is_on && !now.is_held_off;
         let profile = on.and_then(|j| now.profiles.iter().find(|p| p.path == j.profile)).filter(|_| is_on);
         let mut joined = None;
-        if let (Some(on), Some(profile), Some(radio)) = (on, profile, &now.radio)
-            && on.step == Step::Joined
-        {
+        if let (Some((on, profile)), Some(radio)) = (now.on(), &now.radio) {
             let point = now.points.iter().find(|p| radio.point.as_ref() == Some(&p.path));
             let before = self.joined_bars.take().filter(|(path, _)| *path == on.path).map(|(_, bars)| bars);
             // Between two base stations it is on none for a moment.
@@ -1139,15 +1131,17 @@ impl Network<'_> {
             _ => None,
         };
         let cable = now.cable.unwrap_or(Cable::None);
-        let is_joined = cable == Cable::Joined || joined.is_some();
-        let checked = self.checked().filter(|_| is_joined);
+        let is_joined = !now.joins().is_empty();
         Some(State {
             version: 1,
             kept: self.is_kept(),
             saved: self.count.now(),
-            internet: if is_joined { checked.map_or(Internet::Unknown, |c| c.found.internet()) } else { Internet::Offline },
-            internet_checked: checked.map(|c| c.at),
-            sign_in_page: checked.and_then(|c| c.found.page().cloned()),
+            internet: match &self.checked {
+                _ if !is_joined => Internet::Offline,
+                Some(checked) => checked.found,
+                None => Internet::Unknown,
+            },
+            internet_checked: self.checked.as_ref().map(|c| c.at),
             metered: now.metered.filter(|_| is_joined),
             cable,
             wifi: now.radio.as_ref().map(|_| Wifi { on: is_on, held_off_by: now.is_held_off.then_some(HeldBy::Switch), joined, joining }),

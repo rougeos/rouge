@@ -80,19 +80,11 @@ type State (
   internet: Internet,
 
   # When that was last checked: CLOCK_BOOTTIME in whole seconds, the time since
-  # the computer's start with its sleep. Absent: not since the last join, nor
-  # since the computer last woke. Both take away what was found before, so
-  # `internet` is unknown, without a page, until the first answer after them.
+  # the computer's start with its sleep. Absent: not since anything has changed
+  # in what the computer is joined to (another network, a cable in or out), nor
+  # since it last slept. Each of these takes away what was found before, so
+  # `internet` is unknown until the first answer after it.
   internet_checked: ?int,
-
-  # Only with internet sign_in: the page to open. It is a stranger's text: open
-  # it in the sign-in window alone, and give it to no program and no log. Always
-  # http:// or https:// and at most 2048 bytes of printable ASCII, without
-  # spaces, quotes and brackets < > { }. Never an address that is written as
-  # this computer's own; a name in it has not been looked up. Absent: the
-  # network has given none that can be used. Open http://192.0.2.1/ then, and
-  # the network answers with its page.
-  sign_in_page: ?string,
 
   # true: data costs money or is counted, as on a phone's hotspot. Absent: not
   # known.
@@ -107,7 +99,9 @@ type State (
 #   offline: joined to nothing
 #   unknown: joined, and nobody has checked further, or the check has found
 #     nothing that says more. Not the same as online: do not call it that.
-#   sign_in: the network wants a sign-in page first
+#   sign_in: the network wants a sign-in page first. Open http://192.0.2.1/ in
+#     the sign-in window, and nowhere else: the network sends it to its page.
+#     That address is nobody's, and the page is a stranger's.
 #   no_internet: joined, and the internet does not answer (later, see below)
 #   online: the internet answers (later, see below)
 type Internet (offline, unknown, sign_in, no_internet, online)
@@ -278,15 +272,25 @@ method Forget(network: string, revision: int) -> ()
 # and never by the clock otherwise.
 #
 # The network is asked at most once in 3 seconds, and nobody is turned away for
-# that: sooner, the reply is the last answer. Right after a join or a wake there
-# is none yet, and the reply comes when the 3 seconds are over and the network
-# has been asked. Several calls at once are one check. On no network the reply
-# is offline, at once. After Unavailable `failed` the file still says what was
-# found before.
+# that: sooner, the reply is the last check's answer. When there is none (after
+# a join, a wake, or a check that failed), the reply comes once the 3 seconds
+# are over and the network has been asked. Several calls at once are one check.
 #
-# For now it says sign_in or unknown and never more: `online` and `no_internet`
-# take a server that we know. Nobody can call it at the sign-in screen, and the
-# setup of a new computer is told not_allowed for now.
+# After a wake the computer often leaves its network and joins it anew. A call
+# made in between ends early, and the file has no `internet_checked` for the new
+# join: so call once more for that one.
+#
+# The reply is the word that the file has by then. For now that is one of
+#   sign_in, unknown
+#   offline: on no network. Nobody is asked, and the reply comes at once.
+# and never more: `online` and `no_internet` take a server that we know.
+#
+# Unavailable `failed`: no answer that can be used; the network may have been
+# asked. NotKnown means the same here. In both cases the file says what it said
+# before.
+#
+# Who may call: the person at the screen, and root at any time. The setup of a
+# new computer is told not_allowed for now.
 method CheckInternet() -> (internet: Internet)
 
 

@@ -172,8 +172,6 @@ pub struct State {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub internet_checked: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub sign_in_page: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub metered: Option<bool>,
     pub cable: Cable,
     #[serde(skip_serializing_if = "Option::is_none")]

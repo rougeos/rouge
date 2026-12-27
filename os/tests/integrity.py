@@ -1630,9 +1630,9 @@ def network_link(qsock, up):
 
 
 def t_network_online():
-    """NW19 to NW23: whether a network wants a sign-in page (T751): the word
-    and the page, when it is asked, hostile replies, and the walls around the
-    one that asks (os/tests/network-online-guest.py)."""
+    """NW19 to NW23: whether a network wants a sign-in page (T751): the word,
+    when it is asked, hostile replies, and the walls around the one that asks
+    (os/tests/network-online-guest.py)."""
     qsock = os.path.join(tempfile.mkdtemp(prefix="nw19-"), "qmp.sock")
     with vm(overlay("NW19"), "NW19", extra_args=["-qmp", f"unix:{qsock},server=on,wait=off"]) as v:
         v.login(300)
@@ -1642,23 +1642,22 @@ def t_network_online():
         checks, said = network_parts(v, "unasked", "page", "sleeps", "words", "hostile", "walls", guest="network-online-guest.py",
                                      more=("unit-locks-guest.py",))
         v.poweroff()
-    network_record("NW19", "A network that wants a sign-in page is noticed, with the page",
-                   "On a network of the test's that answers every web request with its own page, CheckInternet replies `sign_in`, and the file "
-                   "says so with the page's address and the time. The network is asked for one page, at an address that is nobody's, by "
-                   "a request that says nothing of this computer. After the sign-in the file says `unknown`, without a page. Two calls within three "
+    network_record("NW19", "A network that wants a sign-in page is noticed",
+                   "On a network of the test's that catches every web request and sends it to its own page, CheckInternet replies `sign_in`, and "
+                   "the file says so with the time. The network is asked for one page, at an address that is nobody's, by a request that says "
+                   "nothing of this computer, and nobody goes where the reply sends. After the sign-in the file says `unknown`. Two calls within three "
                    "seconds are one question. With another join the answer is forgotten, and at a sleep too (a stand-in for the sleep itself), also "
                    "where the network stays", checks, said, "page", "sleeps")
     network_record("NW20", "Each kind of reply gives its word, in time",
-                   "Another address, a page, 511, 204, 500, silence, and nobody there: `sign_in` or `unknown`, each within 7 s. While a "
+                   "302, 200, 511, 204, 500, silence, and nobody there: `sign_in` or `unknown`, each within 7 s. While a "
                    "check waits, another call is answered within 2 s, and the calls that come meanwhile share the one question", checks, said, "words")
     network_record("NW21", "Nobody asks a network by itself, nor for the sign-in screen or the setup",
                    "For 20 s after a join, with nobody signed in, no program of the computer asks the network for a page. With the sign-in screen's "
                    "user at the screen, and with the setup's, CheckInternet is refused and nothing is asked, while the setup's other "
                    "calls are taken; it is also refused to another service's user", checks, said, "unasked")
-    network_record("NW22", "A hostile reply leads nowhere",
-                   "Endless headers, a byte at a time, an address of 3 KB, control characters, an address of this computer in several ways, and a "
-                   "name that points at it: each check ends within 7 s, no such address is in the file, nothing connects to this computer, the "
-                   "name is not looked up, and no address of a page is in the log", checks, said, "hostile")
+    network_record("NW22", "A hostile reply is given up in time",
+                   "A line without an end, a byte at a time, half a line, a status that is no number, another protocol, and bytes that are no "
+                   "text: each check ends within 7 s with `unknown`, and nothing of the reply is in the log", checks, said, "hostile")
     network_record("NW23", "The one that asks can reach one address and nothing else, and rouge-network has no network",
                    "While a check waits, G22's comparison finds the locks of its unit on it. A program in its place, under the same unit, reaches "
                    "192.0.2.1 and not the network around it, this computer, the bus or a second process, and writes nowhere. Only rouge-network may "

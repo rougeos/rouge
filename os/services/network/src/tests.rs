@@ -49,7 +49,7 @@ fn every_example() {
     let joined = |s: Seen| Some(Joined { name: s.name, security: s.security, bars: s.bars, network: s.network });
     let joining = |s: Seen, asked| Some(Joining { name: s.name, security: s.security, network: s.network, asked });
     let wifi = |on, joined, joining| Some(Wifi { on, held_off_by: None, joined, joining });
-    let state = |internet, cable, wifi| State { version: 1, kept: true, saved: 41, internet, internet_checked: None, sign_in_page: None, metered: None, cable, wifi };
+    let state = |internet, cable, wifi| State { version: 1, kept: true, saved: 41, internet, internet_checked: None, metered: None, cable, wifi };
     let on = |internet, joined| state(internet, Cable::Unplugged, wifi(true, joined, None));
     let checked = |internet, network| State { internet_checked: Some(5025), ..on(internet, joined(network)) };
     let phone = seen("Ann's phone", Security::Password, 3, Some("02be55a1"));
@@ -75,8 +75,7 @@ fn every_example() {
         ("not-kept", State { kept: false, saved: 3, ..on(Unknown, joined(home())) }),
         ("name-not-text", on(Unknown, Some(odd))),
         ("checked-unknown", checked(Unknown, home())),
-        ("sign-in", State { sign_in_page: Some("http://sign-in.example/".into()), ..checked(SignIn, cafe()) }),
-        ("sign-in-no-page", checked(SignIn, cafe())),
+        ("sign-in", checked(SignIn, cafe())),
         ("no-internet", checked(NoInternet, home())),
         ("online", checked(Online, home())),
     ];
@@ -516,7 +515,6 @@ fn the_file_is_replaced_whole() {
         saved: 41,
         internet: Internet::Offline,
         internet_checked: None,
-        sign_in_page: None,
         metered: None,
         cable: Cable::Unplugged,
         wifi: None,

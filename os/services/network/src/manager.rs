@@ -78,7 +78,7 @@ pub struct Picture {
     pub is_held_off: bool,
     pub metered: Option<bool>,
     pub cable: Option<Cable>,
-    /// What the cables are joined to: another one after each time.
+    /// Of each cable that is joined: another one after each time.
     pub cable_joins: Vec<String>,
     pub radio: Option<Radio>,
     /// Every Wi-Fi network that is saved, or is being tried.
@@ -116,6 +116,19 @@ pub enum Step {
 }
 
 impl Picture {
+    /// The Wi-Fi network that the computer is on.
+    pub fn on(&self) -> Option<(&Joined, &Profile)> {
+        let is_on = self.is_on && !self.is_held_off;
+        let on = self.radio.as_ref()?.joined.as_ref().filter(|j| is_on && j.step == Step::Joined)?;
+        Some((on, self.profiles.iter().find(|p| p.path == on.profile)?))
+    }
+
+    /// What the computer is joined to, by cable and by Wi-Fi; nothing: it is
+    /// offline. Another one after each join.
+    pub fn joins(&self) -> Vec<String> {
+        self.cable_joins.iter().cloned().chain(self.on().map(|(on, _)| on.path.clone())).collect()
+    }
+
     /// The saved profile of one network, by `is_it`. There can be two, left by a
     /// kill: then the one that is joined, or else the one with the newer
     /// password.
@@ -653,7 +666,7 @@ impl Manager {
         let lists = radio.iter().filter_map(|r| objects.get(&r.path)?.get(WIRELESS)).flat_map(|r| paths(r, "AccessPoints"));
         let near: HashSet<String> = lists.chain(radio.iter().filter_map(|r| r.point.clone())).collect();
         let cables: Vec<_> = all(DEVICE).filter(|(_, d)| number(d, "DeviceType") == 1 && is_managed(d)).collect();
-        let mut cable_joins: Vec<_> = cables.iter().filter(|(_, d)| number(d, "State") == 100).filter_map(|(_, d)| self::path(d, "ActiveConnection")).collect();
+        let mut cable_joins: Vec<_> = cables.iter().filter(|(_, d)| number(d, "State") == 100).map(|(path, d)| self::path(d, "ActiveConnection").unwrap_or_else(|| path.to_string())).collect();
         cable_joins.sort();
         let now = Picture {
             is_on: is(main, "WirelessEnabled").unwrap_or(false),
