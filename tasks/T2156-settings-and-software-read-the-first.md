@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-disk-queue
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T18:29Z
+updated: 2026-12-27T18:44Z
 parent: T1733
 ---
 
@@ -53,3 +53,6 @@ Expose the first-start reading independently from the permission report. Keep ab
 - 2026-12-27T18:28Z assigned: apps-disk-queue
 - 2026-12-27T18:28Z The desktop's coordinator read the branch at cd714e56a and accepts it. All 26 tests pass with the service's new interface and its recorded answers put beside it; without them two are red, as they must be. It goes to main together with the service.
 - 2026-12-27T18:29Z Kit confirmed OS may integrate cd714e56a directly if ready before group 43. If group 43 lands first, Apps will refresh the branch and check both sides together before the OS merge.
+- 2026-12-27T18:35Z Repeated the reader checks on OS ada3b3a59 after the Answers signal was added. All 224 tests and nine Access examples still passed. This checks reply decoding. Following the file remains in T1744.
+- 2026-12-27T18:44Z Merged desktop 43 at 993d12960 into the reader branch. Signed and pushed 0edd3b7ce. Both change notes remain.
+  - Against OS ada3b3a59 the scoped types, nine Access examples, 26 Apps, 15 Answers and 183 Software checks passed again. OS has the head for the joint landing.
