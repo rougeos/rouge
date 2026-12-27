@@ -299,6 +299,55 @@ mod tests {
         assert_eq!(set("{}").send_to(&long, typed).unwrap_err(), Unsent::NoConnection(libc::ENAMETOOLONG));
     }
 
+    /// What lies on a thread's stack once `run` has returned and the thread has ended. (libc has no
+    /// `pthread_attr_setstack` for macOS.)
+    #[cfg(target_os = "linux")]
+    fn stack_after<F: FnOnce() + Send>(run: F) -> Vec<u8> {
+        extern "C" fn start<F: FnOnce()>(run: *mut libc::c_void) -> *mut libc::c_void {
+            // SAFETY: `stack_after`'s own, which waits for this thread.
+            unsafe { &mut *run.cast::<Option<F>>() }.take().unwrap()();
+            std::ptr::null_mut()
+        }
+        const SIZE: usize = 1 << 20;
+        let mut run = Some(run);
+        // SAFETY: the memory is this function's, the thread's alone while it runs, and read once it has ended.
+        unsafe {
+            let stack = libc::mmap(std::ptr::null_mut(), SIZE, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANONYMOUS, -1, 0);
+            assert_ne!(stack, libc::MAP_FAILED);
+            let mut attributes = std::mem::zeroed();
+            assert_eq!(libc::pthread_attr_init(&mut attributes), 0);
+            assert_eq!(libc::pthread_attr_setstack(&mut attributes, stack, SIZE), 0);
+            let mut thread = std::mem::zeroed();
+            assert_eq!(libc::pthread_create(&mut thread, &attributes, start::<F>, (&raw mut run).cast()), 0);
+            assert_eq!(libc::pthread_join(thread, std::ptr::null_mut()), 0);
+            libc::pthread_attr_destroy(&mut attributes);
+            let left = std::slice::from_raw_parts(stack.cast::<u8>(), SIZE).to_vec();
+            libc::munmap(stack, SIZE);
+            left
+        }
+    }
+
+    /// In the window's program the next frame writes over that stack, so a search of its memory cannot tell.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_message_is_wiped_whether_it_went_out_or_not() {
+        const TEXT: &str = "nobody's password, a long one";
+        let mut written = [0; 64];
+        let length = BASE64_STANDARD.encode_slice(TEXT, &mut written).unwrap();
+        let is_in = |stack: &[u8]| stack.windows(length).any(|part| part == &written[..length]);
+        // The control: one that is left there is found.
+        assert!(is_in(&stack_after(|| {
+            std::hint::black_box(written);
+        })));
+        let place = Place::new("wiped");
+        let service = UnixListener::bind(&place.0).unwrap();
+        let send = || set("{}").send_to(&place.0, |_| Ok(TEXT));
+        assert!(!is_in(&stack_after(|| drop(send().unwrap()))));
+        assert!(is_in(all_of(service.accept().unwrap().0).as_bytes()));
+        drop(service);
+        assert!(!is_in(&stack_after(|| assert_eq!(send().unwrap_err(), Unsent::NoConnection(libc::ECONNREFUSED)))));
+    }
+
     #[test]
     fn what_a_service_said_before_it_closed_is_heard() {
         let (ours, mut theirs) = UnixStream::pair().unwrap();
@@ -348,8 +397,10 @@ mod tests {
     #[test]
     fn the_list_is_the_services_own() {
         assert!(FILE.lines().any(|line| line == "interface com.rougeos.Accounts"));
-        // Where it listens is said there in words.
-        assert!(CALLS.iter().all(|l| l.interface == "com.rougeos.Accounts" && FILE.contains(l.socket)));
+        // Where it listens is said there in words: a line of its own, whole.
+        let asking = FILE.lines().find_map(|line| line.trim_start_matches('#').trim().strip_prefix("Asking:")).unwrap();
+        let socket = asking.trim_start().split([',', ' ']).next().unwrap();
+        assert!(CALLS.iter().all(|l| l.interface == "com.rougeos.Accounts" && l.socket == socket), "{socket}");
         let ours = CALLS.iter().map(|l| (l.method.to_owned(), l.passwords.iter().map(|&name| name.to_owned()).collect()));
         assert_eq!(sorted(ours.collect()), sorted(password_methods(FILE)));
     }
