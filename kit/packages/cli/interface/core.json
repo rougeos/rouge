@@ -14,7 +14,7 @@
     "listen": 20,
     "operations": 21,
     "requests": 21,
-    "words": 120
+    "words": 121
   },
   "events": {
     "action": [
@@ -783,7 +783,8 @@
       "ping": "",
       "pulse": "",
       "slide": "",
-      "spin": ""
+      "spin": "",
+      "turn": ""
     },
     "style::values::TextAlign": {
       "center": "",
