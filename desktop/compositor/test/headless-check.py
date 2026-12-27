@@ -26253,9 +26253,24 @@ def screen_unused(renderer, target, work):
         os.rename(os.path.join(home, "screen.new"), os.path.join(home, "screen.json"))
 
     choose('{"lockAfter":30}')
+    # The login service is asked only by a session's compositor: what makes it one.
+    tools_dir = os.path.join(rt, "bin")
+    os.mkdir(tools_dir, 0o700)
+    with open(os.path.join(tools_dir, "systemctl"), "w") as f:
+        f.write("#!/bin/sh\nexit 0\n")
+    os.chmod(os.path.join(tools_dir, "systemctl"), 0o755)
+    note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    note.bind(os.path.join(rt, "notify"))
+
+    def reads():
+        while note.recv(4096):
+            pass
+
+    threading.Thread(target=reads, daemon=True).start()
     bus = LoginBus(os.path.join(rt, "bus"))
     env = {"ROUGE_SHORTCUT_KEY_FOLDER": home, "ROUGE_COMPOSITOR_TEST_SCREEN_SECOND_MS": "100",
-           "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/bus", "ROUGE_IDLE_AFTER_FILE": os.path.join(rt, "idle-after")}
+           "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/bus", "ROUGE_IDLE_AFTER_FILE": os.path.join(rt, "idle-after"),
+           "NOTIFY_SOCKET": note.getsockname(), "PATH": tools_dir + ":" + os.environ.get("PATH", "")}
 
     def tools(c):
         w = window(c.ctl)
@@ -26284,6 +26299,22 @@ def screen_unused(renderer, target, work):
                 f = ask(c.ctl, {"cmd": "frames"})["frames"]
                 return f["drawn"] + f["empty"]
 
+            awake = lambda: ask(c.ctl, {"cmd": "test_idle"})["awake"]
+
+            def keep_on(on):
+                """A window of the shell's own keeps the screen on, or goes: an app's
+                counts only where its unit is known (kept_awake)."""
+                if on:
+                    c.menu("remap" if film else "toplevel 60 60 aa5533")
+                    film[:] = [True]
+                    c.menu("keep-awake on")
+                else:
+                    c.menu("keep-awake off")
+                    c.menu("unmap")
+                assert wait_for(lambda: awake() == on, 5), f"kept on: {awake()}"
+
+            film = []
+            wait_for(lambda: bus.sleep_lines, 5)
             say(wait_for(c.can_lock, 5) and wait_for(lambda: screen()["after"] == 30, 3), f"the choice is read: {screen()}")
             t0 = touch()
             took = until(lambda s: s["dim"] == 0.5, t0)
@@ -26308,18 +26339,18 @@ def screen_unused(renderer, target, work):
             ask(c.ctl, {"cmd": "unlock"})
             assert stage_is(c.ctl, "open")
 
-            c.win("keep-awake on")
+            keep_on(True)
             touch()
             time.sleep(4)
             s = screen()
             say((s["dim"], s["is_off"], c.stage()) == (0, False, "open"), f"kept on by an app, it neither dims nor locks: {s}, {c.stage()}")
-            c.win("keep-awake off")
+            keep_on(False)
             t0 = touch()
-            until(lambda s: s["dim"] > 0, t0)
-            c.win("keep-awake on")
+            assert until(lambda s: s["dim"] > 0, t0) is not None
+            keep_on(True)
             ok = bool(wait_for(lambda: screen()["dim"] == 0, 1))
-            say(ok, "an app that starts to keep it on takes the dim away")
-            c.win("keep-awake off")
+            say(ok, "what starts to keep it on takes the dim away")
+            keep_on(False)
 
             t0 = touch()
             took = until(lambda s: s["is_off"], t0)
