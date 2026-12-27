@@ -22,6 +22,8 @@ export { callService, followService } from "./serviceCall.ts";
 export type {
   CallOptions, FollowOptions, NotSentReason, ServiceAddress, ServiceMethod, ServiceResult, ServiceSocket, UnknownReason,
 } from "./serviceCall.ts";
+export { accountsService } from "./accountsService.ts";
+export type { AccountChange, AccountNotDone, AccountRefusal, AccountRemoval, AccountsService } from "./accountsService.ts";
 export { answersService } from "./answersService.ts";
 export type {
   AnswerState, AnswersRead, AnswersRefusal, AnswersSave, AnswersService, AnswerWord, AnswerWordName, AppAnswers,

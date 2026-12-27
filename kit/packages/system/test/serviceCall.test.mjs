@@ -148,8 +148,21 @@ test("closed with no end is unknown, and is not asked again", async (t) => {
 test("what is not an answer is unreadable", async (t) => {
   let bytes;
   const it = await fake(t, (call) => call.write(bytes));
+  const unreadable = { kind: "unknown", reason: "unreadable" };
   for (bytes of ["{\0", "[]\0", "4\0", message({ parameters: {} }), message({ parameters: { n: "4" } }), message({ parameters: { n: 4 }, continues: true })]) {
-    assert.deepEqual(await callService(it.at(get), {}), { kind: "unknown", reason: "unreadable" }, bytes);
+    assert.deepEqual(await callService(it.at(get), {}), unreadable, bytes);
+  }
+  // Its own fields are of other kinds than an answer's, though the method would read what it has.
+  const any = { ...it.at(get), read: () => "read" };
+  const parameters = { n: 4 };
+  for (const wrong of [{ error: 7, parameters }, { error: null, parameters }, { error: { a: 1 } }, { parameters: [] }, { parameters: "n" }, { error: "a.B", parameters: 7 }, { continues: 0, parameters }]) {
+    bytes = message(wrong);
+    assert.deepEqual(await callService(any, {}), unreadable, bytes);
+    assert.deepEqual(await followService(any, {}, { onProgress: assert.fail }), unreadable, bytes);
+  }
+  for (const right of [{}, { parameters: null }, { parameters, continues: false }]) {
+    bytes = message(right);
+    assert.deepEqual(await callService(any, {}), { kind: "done", value: "read" }, bytes);
   }
 });
 
