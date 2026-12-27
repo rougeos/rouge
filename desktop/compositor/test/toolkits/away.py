@@ -371,11 +371,11 @@ def main():
                     chosen, chose = tree.act(row) if row else (None, None)
                     time.sleep(1)
                     did = app.since(t1, "menu")
-                    after = app.logged(start)
+                    ended = app.logged(start)
                     tell(case, actions=names, taken=taken, drew=drew[0] if drew else None, buffers=len(drew), **{k: of_menu[k] for k in ("popups", "grabs", "dismissed")},
-                         row=bool(row), row_actions=chosen, chose=chose, did=did[0], chosen=did[1], dismissed_after=after["dismissed"])
+                         row=bool(row), row_actions=chosen, chose=chose, did=did[0], chosen=did[1], dismissed_after=ended["dismissed"])
                     # Closed again, if it is still open.
-                    if after["popups"] > after["dismissed"] and did[0] is None and options:
+                    if ended["popups"] > ended["dismissed"] and did[0] is None and options:
                         tree.act(options, ("ShowMenu", "showMenu"))
                         time.sleep(0.5)
                     lift(False)
@@ -399,11 +399,11 @@ def main():
                     focus = tree.ask(at, A + "Component", "GrabFocus") if at else None
                     time.sleep(0.3)
                     sent = ask({"cmd": "trial_type", "id": wid, "codes": codes})
-                    drew = app.drew(start, t0, 1.5)
+                    drew = app.watch(start, t0, 2)
                     did = app.since(t0, "text")
                     logged = app.logged(start)
                     tell(case, focus=bool(focus and focus[0]), same=sent["same"], keyboards=sent["keyboards"], did=did[0], has=words in (app.last("text") or ""),
-                         drew=drew, activates=logged["activates"], keyboard=next((w["id"] == wid for w in windows() if w["focused"]), None), **(extra() if case == "typed-same" else {}))
+                         drew=drew[0] if drew else None, activates=logged["activates"], keyboard=next((w["id"] == wid for w in windows() if w["focused"]), None), **(extra() if case == "typed-same" else {}))
                     lift(False)
 
                 def extra():
