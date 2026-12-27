@@ -14,7 +14,7 @@ machine area's key comes from it).
     os/tests/accounts.py check | jobs | args --job JOB | wanted
         [--mode short|full] [--parts JSON]   (the table of the parts, for accounts.yml)
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 to F24, os/tests/flatpak-guest.py;
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 to F26, os/tests/flatpak-guest.py;
 F14, os/tests/apps-service-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV16, os/tests/service-guest.py), AN (rouge-answers, what each person said an
 app may do: AN1 to AN8, os/tests/answers-guest.py), CT (containers: CT1 to CT11,
@@ -2985,9 +2985,34 @@ def part_fp():
                "request_close_session_path", "never_dirs", "never_open_any"]
     review_before = [k for k in want_r1 if (r1.get(k) or {}).get("before") is not False]
     review_ok = not review_before and (r1.get("metadata_name") or {}).get("edited") is True
+    # A second name (D414). Given is the bus's answer 1 and nothing else;
+    # refused is a refusal we know, not a line that is missing.
+    office, bleach = "org.rouge.Names.Office", "org.bleachbit.BleachBit"
+    said, lines, by_id = ce.get("names") or {}, ce.get("names_lines") or {}, ce.get("names_id") or {}
+    yes = lambda reply: (reply or "").startswith("(uint32 1,)")
+    no = lambda reply: any(x in (reply or "") for x in refused)
+    names_given = {office: ["org.rouge.Names.OfficeIpc0", "org.rouge.Names.OfficeFam.one",
+                            "org.rouge.names.officeCaps", "org.rouge.Names.Fam.one"],
+                   bleach: ["org.gnome.Bleachbit"]}
+    never = ["org.freedesktop.secrets", "org.freedesktop.ReserveDevice1.Audio0", "org.kde.fgOther"]
+    names_refused = never + ["org.rouge.Names.Officepart", "org.rouge.Names.OfficeOther",
+                             "org.rouge.Names.OfficeOther.Sub", "org.rouge.Names.OfficeOTHER",
+                             "org.rouge.Names.OfficeOtherIpc", "org.rouge.Names.OfficeZ.one",
+                             "org.gnome.Bleachbit"]
+    names_wrong = ([f"{n} not given to {app}" for app, ns in names_given.items() for n in ns
+                    if not yes((said.get(app) or {}).get(n))]
+                   + [f"{n} not refused to {office}" for n in names_refused if not no((said.get(office) or {}).get(n))]
+                   + [f"{n} not refused despite a line" for n in never if not no(lines.get(n))]
+                   + [f"{n} not refused to the app of that id" for n in ("org.freedesktop.secrets", "org.freedesktop.secrets.x")
+                      if not no(by_id.get(n))])
+    if not yes(lines.get("org.rouge.Names.OfficeIpc0")):
+        names_wrong.append("nothing given beside the lines for the three")
+    bad_line = ce.get("names_bad_line") or ""
+    names_ok = (not names_wrong and "Nothing is granted to" in bad_line
+                and '"org.freedesktop.secrets" is given to no app' in bad_line)
     gperm = (ce.get("greedy_permissions") or [1, ""])[1]
     dri_ok = re.search(r"^devices=dri;$", gperm, re.M) is not None
-    ceil_ok = (not escaped and reader_ok and net_ok and given_ok and dri_ok and image_ok and review_ok and (ce.get("mount") or [1])[0] == 0
+    ceil_ok = (not escaped and reader_ok and net_ok and given_ok and dri_ok and image_ok and review_ok and names_ok and (ce.get("mount") or [1])[0] == 0
                and (ce.get("umount") or [1])[0] == 0 and (ce.get("upd_update") or [1])[0] == 0
                and (ce.get("image_ceiling") or "").startswith("root 644"))
     record("F9", "The permission ceiling caps every way an app was seen to widen its sandbox",
@@ -3009,11 +3034,48 @@ def part_fp():
            "its own MPRIS name and owns the player names its package declares, one by one or a family of them (name.*), "
            "and no other; an app that asks for every player's name gets none by it (D408). "
            "A ceiling writable by its group grants nothing and says so; a grant file adds to the ceiling, and one "
-           "not owned by root grants nothing and says so. Each of the nine was an escape on Flatpak without the patch",
+           "not owned by root grants nothing and says so. A second name (D414), asked of the bus under the strict ceiling "
+           "with the image's own own-for lines: an app owns one that begins with its id, capitals aside, a family of them, "
+           "and one a line ties to it; not one where a lowercase letter continues the id's last word, not another "
+           "installed app's id, a name under it, the id in other capitals, a name that begins with a longer id of it or "
+           "a family over it, not one a line ties to another app; and nobody owns the keyring's name, a sound card's "
+           "or all of KDE's, by any line or by the app's own id, and an own-for line that names one makes the ceiling "
+           "grant nothing. Each of the nine was an escape on Flatpak without the patch",
            ceil_ok,
            f"escaped: {escaped}; reader {reader_ok}; network allowed {net_ok}; finer grants {given_ok}; "
-           f"all devices as dri {dri_ok}; the TEST list's MPRIS names {image_ok}; review 1 as before: {review_before}\n"
+           f"all devices as dri {dri_ok}; the TEST list's MPRIS names {image_ok}; review 1 as before: {review_before}; "
+           f"second names wrong: {names_wrong}, a line naming the keyring: {bad_line[-120:]!r}\n"
            + json.dumps(ce, indent=1)[:9000])
+
+    # F25: a build set aside twice (patch 0011, T1916).
+    rounds = r.get("aside", {}).get("rounds") or []
+    kept = rounds[-1].get("aside", []) if rounds else []
+    commits = {o.get("commit") for o in rounds}
+    aside_ok = (len(rounds) == 2 and all(o.get("running", 0) >= i and o.get("still_running", 0) >= i
+                                         and (o.get("remove") or [1])[0] == 0 for i, o in enumerate(rounds, 1))
+                and len(commits) == 1 and all(commits)
+                and len([n for n in kept if n.startswith(f"org.rouge.Test.Ceil.None-{max(commits)}")]) == 2)
+    record("F25", "A running app's build is set aside a second time without an error",
+           "an app is installed, opened and removed while it runs, then installed, opened and removed again while both "
+           "copies run: both removals end well, both copies run on, and two set-aside folders of the same commit are kept under .removed (our Flatpak's "
+           "patch 0011; without it the second ends with \"Directory not empty\")",
+           aside_ok, json.dumps(rounds, indent=1)[:4000])
+
+    # F26: the standard folders told to an app (patch 0012, T1958).
+    di = r.get("dirs", {})
+    given, not_given = kv_lines(di.get("given", "")), kv_lines(di.get("not_given", ""))
+    said = lambda d, k: d.get(k, [""])[0]
+    dirs_ok = (said(given, "told") == "yes" and said(given, "download").endswith("/user/Downloads")
+               and said(given, "save") == "yes" and said(given, "wrote") == "no"
+               and "saved" in di.get("file", "").splitlines()
+               and di.get("before") and di.get("before") == di.get("after")
+               and said(not_given, "told") == "no")
+    record("F26", "An app that is given the person's folder is told where Downloads is, and what it saves there is kept",
+           "a test app reads user-dirs.dirs at its own XDG_CONFIG_HOME, takes XDG_DOWNLOAD_DIR from it, saves a file "
+           "there and ends: the file is in the person's Downloads; the app cannot write what it was told, and the "
+           "person's own user-dirs.dirs is unchanged; an app started without ~/user is told nothing (our Flatpak's "
+           "patch 0012; without it the app is told nothing and Downloads is a folder of its Home, lost when it ends)",
+           bool(dirs_ok), json.dumps(di, indent=1)[:4000])
 
     # F19: the two GTK style files (patch 0008, T1188).
     st = r.get("styles", {})
@@ -3445,7 +3507,7 @@ TABLE = [
     Part("O", part_o, "O", "O", ids=numbered("O", 33, (24,))),
     Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
     # The Flatpak tests (640 s).
-    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "SPC7")),
+    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "F25", "F26", "SPC7")),
     # Part P's power cuts (790 s).
     stressed("P-power", functools.partial(part_p, "power", "P-power"), "short-2"),
     # Part P's kills (310 s) and Part A (190 s).

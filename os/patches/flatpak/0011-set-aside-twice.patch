@@ -1,0 +1,26 @@
+Subject: Set a running app's build aside a second time
+
+When the build of a running app is removed or updated, Flatpak moves it
+aside under .removed/<id>-<commit>. If that folder is there already, it
+means to move the old one out of the way and try again, but it does so
+only for EEXIST. rename() says ENOTEMPTY of a folder that holds files, as
+this one does, so the second time the same build is set aside the
+operation fails ("Directory not empty") after the new build is in place.
+Both are accepted.
+
+---
+diff --git a/common/flatpak-dir.c b/common/flatpak-dir.c
+index e2b9ff8..9e32449 100644
+--- a/common/flatpak-dir.c
++++ b/common/flatpak-dir.c
+@@ -12736,7 +12736,9 @@ flatpak_dir_undeploy (FlatpakDir        *self,
+                                cancellable, &local_error))
+         break;
+ 
+-      if (!g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_EXISTS) || retry >= 10)
++      /* rename() says ENOTEMPTY, not EEXIST, of a folder with files in it. */
++      if (!(g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_EXISTS) ||
++            g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_NOT_EMPTY)) || retry >= 10)
+         {
+           g_propagate_error (error, g_steal_pointer (&local_error));
+           return FALSE;
