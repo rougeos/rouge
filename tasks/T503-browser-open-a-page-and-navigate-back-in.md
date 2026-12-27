@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T22:36Z
+updated: 2026-12-27T22:41Z
 blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
@@ -75,3 +75,5 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
   - An expired record could show a notice and open only the address in the original profile. A missing profile needs a separate outcome. T2228 is still open and there is no engine result yet.
 - 2026-12-27T22:36Z Kit took the two-profile example into T2184. Under the proposal, the app names the profile when saving and reopening. An absent or mismatched profile opens nothing and shows a notice. If only the history expired, open the saved address in its original profile with a notice.
   - A new web package in the forty-sixth tree carries WebView and its types. The component still lacks the proposed history interface.
+- 2026-12-27T22:41Z T2234 tried the separate web package in both sample windows with a recording host. All eight submissions sent one navigation each. Changing the layout or address control kept the same surface. Giving the displayed address back as the starting address added 32 navigations.
+  - Returning from another tab reopened the last address without Back history. The app still needs a page per tab and Kit’s profile and restore work. The host only counted calls.
