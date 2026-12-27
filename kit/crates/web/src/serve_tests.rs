@@ -61,3 +61,25 @@ fn a_page_lends_no_more_than_is_taken() {
     assert_eq!(lender.done(2), Some(Layer::Main), "it changed meanwhile");
     assert_eq!((lender.done(2), lender.done(3)), (None, None));
 }
+
+/// The long addresses of some pages keep those of another waiting. It has nothing on its way that the app
+/// could hear, so it gets its turn when one of the others was heard.
+#[test]
+fn a_page_that_waits_for_anothers_room_gets_it() {
+    let (ours, _theirs) = crate::line::pair().unwrap();
+    let line = Line::new(ours).unwrap();
+    let mut pages = Pages::default();
+    let far = |page: u32| ToApp::Visit { page, address: format!("x:{}", "x".repeat(32_000)) };
+    let size = kit_core::surface::SurfaceSize { width: 1.0, height: 1.0, scale: 1.0 };
+    for page in [1, 3, 5, 7, 9, 11] {
+        pages.hear(&ToEngine::NewPage { page, address: String::new(), transparent: false, rate: 0, size }, &line);
+    }
+    for page in [1, 3, 5, 7, 9] {
+        (0..UNHEARD).for_each(|_| assert!(pages.say(far(page), vec![], &line)));
+    }
+    assert!(pages.say(far(11), vec![], &line));
+    let of = |pages: &Pages| (pages.known[&11].sizes.len(), pages.known[&11].later.len());
+    assert_eq!(of(&pages), (0, 1), "it waits");
+    pages.hear(&ToEngine::Heard { page: 1, count: UNHEARD as u32 }, &line);
+    assert_eq!(of(&pages), (1, 0), "it is on its way");
+}

@@ -8,7 +8,7 @@
 //! The engine is chosen here (`engine`), as the backend is in lib.rs; nothing else in this module or in
 //! JavaScript names it.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -21,16 +21,18 @@ use serde_json::{Value, json};
 
 use crate::backend;
 
-/// Of every view, by the number that JavaScript knows it by: its surface and its page.
-static VIEWS: Mutex<Option<HashMap<u32, (String, Arc<engine::Page>)>>> = Mutex::new(None);
-static NEXT: AtomicU32 = AtomicU32::new(1);
-
-fn page(id: u32) -> Option<Arc<engine::Page>> {
-    VIEWS.lock().unwrap().as_ref()?.get(&id).map(|v| v.1.clone())
+struct Shown {
+    /// The name of its surface.
+    source: String,
+    page: engine::Page,
 }
 
-fn view(id: u32) -> Result<Arc<engine::Page>> {
-    page(id).ok_or_else(|| Error::from_reason("no such web view"))
+/// By the number that JavaScript knows it by.
+static VIEWS: Mutex<BTreeMap<u32, Arc<Shown>>> = Mutex::new(BTreeMap::new());
+static NEXT: AtomicU32 = AtomicU32::new(1);
+
+fn shown(id: u32) -> Result<Arc<Shown>> {
+    VIEWS.lock().unwrap().get(&id).cloned().ok_or_else(|| Error::from_reason("no such web view"))
 }
 
 /// Where the engine keeps its files: in the app's own cache, as nothing that a page keeps lasts yet. None
@@ -180,31 +182,31 @@ pub fn web_open(source: String, url: String, transparent: bool, on_said: Functio
     });
     let page = engine::open(host, ViewOptions { url, transparent, frame_rate: 0 }, wake)?;
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
-    VIEWS.lock().unwrap().get_or_insert_default().insert(id, (source, Arc::new(page)));
+    VIEWS.lock().unwrap().insert(id, Arc::new(Shown { source, page }));
     Ok(id)
 }
 
 /// What the view has said since the last call, a list as JSON. Nothing for one that was closed.
 #[napi]
 pub fn web_hear(id: u32) -> String {
-    Value::Array(page(id).map(|p| engine::hear(&p)).unwrap_or_default()).to_string()
+    Value::Array(shown(id).map(|v| engine::hear(&v.page)).unwrap_or_default()).to_string()
 }
 
 #[napi]
 pub fn web_navigate(id: u32, url: String) -> Result<()> {
-    view(id)?.navigate(&url);
+    shown(id)?.page.navigate(&url);
     Ok(())
 }
 
 /// `back`, `forward`, `reload` or `stop`.
 #[napi]
 pub fn web_command(id: u32, command: String) -> Result<()> {
-    let v = view(id)?;
+    let page = &shown(id)?.page;
     match command.as_str() {
-        "back" => WebView::back(&*v),
-        "forward" => WebView::forward(&*v),
-        "reload" => WebView::reload(&*v),
-        "stop" => WebView::stop(&*v),
+        "back" => page.back(),
+        "forward" => page.forward(),
+        "reload" => page.reload(),
+        "stop" => page.stop(),
         _ => return Err(Error::from_reason("unknown web view command")),
     }
     Ok(())
@@ -212,15 +214,15 @@ pub fn web_command(id: u32, command: String) -> Result<()> {
 
 #[napi]
 pub fn web_eval(id: u32, script: String) -> Result<()> {
-    view(id)?.eval(&script);
+    shown(id)?.page.eval(&script);
     Ok(())
 }
 
 #[napi]
 pub fn web_close(id: u32) {
-    let closed = VIEWS.lock().unwrap().as_mut().and_then(|m| m.remove(&id));
-    if let Some((source, page)) = closed {
-        WebView::close(&*page);
-        backend().drop_surface(&source);
+    let closed = VIEWS.lock().unwrap().remove(&id);
+    if let Some(closed) = closed {
+        closed.page.close();
+        backend().drop_surface(&closed.source);
     }
 }
