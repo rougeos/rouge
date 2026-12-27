@@ -47,7 +47,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::{Mutex, OnceLock};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use kit_core::NodeId;
 use kit_core::overlay::{Align, Overlay, Side};
@@ -57,6 +57,7 @@ use rune::popup::{
     PopupAnchorEdge, PopupAnchorRect, PopupConstraintAdjustment, PopupDismissReason, PopupGrabPolicy, PopupGravity, PopupHost, PopupId,
     PopupNotification, PopupOutcome, PopupParent, PopupPlacement, PopupSpec,
 };
+use rune::WakeKey;
 use rune::{Cx, El, OverlayHandle, OverlayTarget, Tx, WindowHandle, el};
 
 use crate::emit;
@@ -84,6 +85,13 @@ fn tracing() -> bool {
     *ON.get_or_init(|| std::env::var("KIT_OVERLAY_TRACE").is_ok_and(|v| v == "1"))
 }
 
+/// The trace's line for a finished popup, as it starts its stay and as it ends (KIT_OVERLAY_TRACE).
+fn trace_finished(node: NodeId, what: &str) {
+    if tracing() {
+        eprintln!("kit: overlay-{what} id={node} wall={:.1}", crate::now_ms());
+    }
+}
+
 /// What the view asked for in its last run: an anchored overlay and its element.
 struct Wanted {
     /// The key of the element it is anchored to.
@@ -100,6 +108,9 @@ struct Wanted {
     corner: Option<i32>,
 }
 
+/// The wake that ends a finished popup's stay (`State::finishing`).
+const FINISHING: WakeKey = WakeKey::new(u64::from_le_bytes(*b"kit-fini"));
+
 /// An overlay shown in a popup.
 struct Shown {
     popup: PopupId,
@@ -112,6 +123,12 @@ struct Shown {
     /// The content's height as the display server last gave it, when shorter than asked: the
     /// content is held to it, and scrolls (`fit`).
     held: Option<f32>,
+    /// How long it stays drawn once it goes (`exit-delay-*`), as its last view had it.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    lingers: f32,
+    /// The compositor was told that it has done its work (`popup_exit::finish`).
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    is_finished: bool,
 }
 
 #[derive(Default)]
@@ -137,6 +154,25 @@ struct State {
     /// never will have it: refused, dismissed, or drawn in the window after all (`opening`).
     keyed: std::collections::HashSet<NodeId>,
     failed: std::collections::HashSet<NodeId>,
+    /// Popups whose overlays are gone and that are drawn until then (`popup_exit::finish`): a
+    /// chosen menu's blink. Another popup's opening takes them at once.
+    finishing: Vec<(NodeId, PopupId, Instant)>,
+}
+
+impl State {
+    /// Dismisses the finished popups that are due by `until`.
+    fn end_finished(&mut self, at: Slot, until: Option<Instant>) {
+        let Some(host) = self.host.as_mut() else { return };
+        self.finishing.retain(|&(node, popup, due)| {
+            let stays = until.is_some_and(|t| due > t);
+            if !stays {
+                crate::material::popup_gone(at, node);
+                host.dismiss(popup, PopupDismissReason::Programmatic);
+                trace_finished(node, "finished");
+            }
+            stays
+        });
+    }
 }
 
 /// The popups of one window, or of one shell surface.
@@ -780,7 +816,7 @@ fn sync(popups: &Popups, s: &mut State, opening_only: bool) {
                     }
                     host.set_content(handle.id(), root(popups.at, id, w.content.clone(), margin, None, w.corner));
                     let asked = placement(&w.overlay, side, anchor, size, room);
-                    s.shown.insert(id, Shown { popup: handle.id(), asked, size, margin, held: None });
+                    s.shown.insert(id, Shown { popup: handle.id(), asked, size, margin, held: None, lingers: 0.0, is_finished: false });
                     woken = true;
                 } else if let PopupOutcome::FallbackInWindow(reason) = outcome {
                     s.failed.insert(id);
@@ -836,7 +872,7 @@ fn tell_others(popups: &Popups, open: Option<NodeId>) {
 }
 
 fn open_modal(s: &State) -> Option<NodeId> {
-    s.wanted.iter().find(|(id, w)| w.overlay.modal && s.shown.contains_key(id)).map(|(id, _)| *id)
+    s.wanted.iter().find(|(id, w)| w.overlay.modal && s.shown.get(id).is_some_and(|sh| !sh.is_finished)).map(|(id, _)| *id)
 }
 
 /// The modal overlay open in a popup of another window, or shell surface, than `at`.
@@ -934,21 +970,50 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
         for (id, w) in &mut s.wanted {
             w.leaves = h.env.get().is_some_and(|env| h.overrides().effective_style(&h.tree(), *id, &env).0.exit.is_some());
             w.corner = h.env.get().and_then(|env| corner(h, *id, &env));
+            if let Some(sh) = s.shown.get_mut(id) {
+                sh.lingers = h.env.get().and_then(|env| h.overrides().effective_style(&h.tree(), *id, &env).0.exit_delay).unwrap_or(0.0);
+                // It will stay once it goes: its work is done. Told now, ahead of what the
+                // choice does, so that no key typed after it is sent here for longer than it
+                // takes this to arrive. The compositor ends its grab, and so does the renderer,
+                // which else goes on giving this popup the keys that are the window's again.
+                #[cfg(target_os = "linux")]
+                if sh.lingers > 0.0
+                    && !sh.is_finished
+                    && let Some(host) = s.host.as_mut()
+                    && crate::popup_exit::finish(host, sh.popup)
+                {
+                    host.release_grab(sh.popup);
+                    sh.is_finished = true;
+                }
+            }
         }
         let Some(host) = s.host.as_mut() else { break 'built (None, Vec::new()) };
         // Gone from the tree: closed.
         let gone: Vec<NodeId> = s.shown.keys().filter(|id| !s.wanted.contains_key(id)).copied().collect();
         // As in the window (overlay.rs): a menu that another replaces, or that goes with its page.
         #[cfg(target_os = "linux")]
-        if h.program.overlays.borrow().closes_at_once(|root| h.draws(root)) {
+        let at_once = h.program.overlays.borrow().closes_at_once(|root| h.draws(root));
+        #[cfg(target_os = "linux")]
+        if at_once {
             for sh in gone.iter().filter_map(|id| s.shown.get(id)) {
                 crate::popup_exit::tell(host, sh.popup, false);
             }
+            s.end_finished(popups.at, None);
         }
+        let Some(host) = s.host.as_mut() else { break 'built (None, Vec::new()) };
+        let mut is_finishing = false;
         for id in gone {
             if let Some(sh) = s.shown.remove(&id) {
-                crate::material::popup_gone(popups.at, id);
-                host.dismiss(sh.popup, PopupDismissReason::Programmatic);
+                #[cfg(target_os = "linux")]
+                if !at_once && sh.lingers > 0.0 && sh.is_finished {
+                    s.finishing.push((id, sh.popup, Instant::now() + Duration::from_secs_f32(sh.lingers)));
+                    is_finishing = true;
+                    trace_finished(id, "finishing");
+                }
+                if !s.finishing.iter().any(|f| f.0 == id) {
+                    crate::material::popup_gone(popups.at, id);
+                    host.dismiss(sh.popup, PopupDismissReason::Programmatic);
+                }
                 if tracing() {
                     eprintln!("kit: overlay-closed id={id}");
                 }
@@ -971,6 +1036,10 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
         }
         apply(&popups, s);
         popups.is_dirty.set(false);
+        // Its wake is armed at the next poll.
+        if is_finishing {
+            popups.wake();
+        }
         // A new one's anchor, from the window's last layout: its trigger was laid out before
         // the press that opens it.
         let new: Vec<(NodeId, String)> = s
@@ -994,7 +1063,10 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
         sync(&popups, s, false);
         tell_others(&popups, open_modal(s));
         let above: Vec<El> = above.iter().filter_map(|id| s.wanted.get(id)).map(in_place).collect();
-        (s.wanted.iter().find(|(_, w)| w.overlay.modal).map(|(id, _)| *id), above)
+        // A menu that finishes is over: a press is an ordinary one from here on, not one the next
+        // frame after it has left the tree would be the first to let through.
+        let modal = s.wanted.iter().find(|(id, w)| w.overlay.modal && !s.shown.get(id).is_some_and(|sh| sh.is_finished));
+        (modal.map(|(id, _)| *id), above)
     };
     let root_el = match modal.or_else(|| open_elsewhere(popups.at)) {
         Some(id) => root_el.child(catcher(id)),
@@ -1019,6 +1091,13 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
         return false;
     }
     let popups = of(h.slot);
+    {
+        let s = &mut *popups.state.borrow_mut();
+        s.end_finished(popups.at, Some(Instant::now()));
+        if let Some(due) = s.finishing.iter().map(|f| f.2).min() {
+            tx.wake_after_key(FINISHING, due.saturating_duration_since(Instant::now()));
+        }
+    }
     let Some(mut host) = popups.state.borrow_mut().host.take() else { return false };
     let notes = rune::popup::lend_parent_state(h, || {
         let notes = host.poll_events();
