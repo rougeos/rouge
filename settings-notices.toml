@@ -294,6 +294,15 @@ elsewhere = "/usr/share/licenses/rouge/flatpak on the image"
 decision = "D423"
 
 [[notice]]
+name = "Noto 3D, the emoji font, changed by us"
+license = "OFL-1.1"
+used = "emoji, in every program"
+keeper = "os"
+text = ["os/files/emoji-font/NOTICE.txt"]
+elsewhere = "/usr/share/licenses/rouge-emoji-font on the image"
+decision = "D253"
+
+[[notice]]
 name = "Node.js"
 license = "MIT"
 used = "runs the framework's apps"
