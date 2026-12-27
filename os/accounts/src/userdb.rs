@@ -157,7 +157,7 @@ fn images() -> Option<&'static HashSet<String>> {
     IMAGES
         .get_or_init(|| {
             locales(std::path::Path::new(LOCALES))
-                .map_err(|e| eprintln!("{LOCALES}: {e}: every language counts as one that the image has"))
+                .map_err(|e| rouge_peer::log!("{LOCALES}: {e}: every language counts as one that the image has"))
                 .ok()
         })
         .as_ref()
