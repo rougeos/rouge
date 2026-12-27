@@ -5,7 +5,7 @@ status: in-progress
 owner: t2200-system-menu
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T21:42Z
+updated: 2026-12-27T22:13Z
 ---
 
 ## Goal
@@ -48,3 +48,15 @@ A row that does nothing yet is not drawn.
 - 2026-12-27T21:42Z Step 2 is drawn on kit/t2200-menu: the menu, the question and the wait, over a desktop with two windows.
   - Pictures come from a hosted job (gh-52175500421), looked at in light and dark; the wording was then made plainer.
   - No checks for the look before the owner's yes.
+- 2026-12-27T21:49Z Step 1 is ready for review: kit/t2200-leave at a9cbe015e.
+  - Hosted job gh-52175071129: 350 node tests, the types, the Rust tests and the session checks pass; five of six helper faults caught.
+  - The sixth, another account's work counted, was not: a check was added, and gh-52176191296 shows it red with the fault and all green without.
+  - Step 2 is drawn on kit/t2200-menu at 8c6ff3d92 and waits for the coordinator's look.
+- 2026-12-27T21:49Z Found on the way (T2213): the image builds the framework's module without the part that lets a menu open out of the menu bar. The base's coordinator is asked to switch it on; the menu's look on an image waits for that build.
+- 2026-12-27T21:58Z Looked at the drawing's 24 pictures. The menu, the waiting item in the bar and the cover stand.
+  - Sent back before the owner's round: with someone else signed in the question asks for an administrator's password, as D422 says; apps with their own icons; titles that say what is so where nothing can be answered; what "Finish First" does in words.
+- 2026-12-27T21:59Z Step 1 read whole and accepted, with one repair: an app's own weak hold does not stop its person's sleep, so it must not be named as the cause.
+  - The base is asked two things before the closing of windows is built: a call that says whether it would, and how long an administrator's yes may wait.
+- 2026-12-27T22:01Z Agreed with the base how an end of the session goes: it is prepared first, on a connection that stays open, so that every refusal is said before a window has closed; closing the connection cancels it; ten minutes at most.
+- 2026-12-27T22:11Z Design round redrawn after the coordinator's look: kit/t2200-menu at f698e6ba5, pictures of every state in light and dark from hosted job gh-52178627073. Sent to the coordinator for a look before the owner sees it. The check of the dialog with one button is still running.
+- 2026-12-27T22:13Z Check of the dialog with one button (hosted job gh-52178736959, f698e6ba5): 0 failures clean; with Escape unwired, the Escape check fails and no other. The Return and no-Cancel checks have not been seen to fail.

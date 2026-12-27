@@ -5,7 +5,7 @@ status: in-progress
 owner: t2210-first-click
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T21:46Z
+updated: 2026-12-27T21:47Z
 ---
 
 ## Goal
@@ -22,3 +22,4 @@ On `main`, run 52173373899, the check `os.mac.several.front` was red once in som
 - 2026-12-27T21:44Z assigned: t2210-first-click
 - 2026-12-27T21:44Z started
 - 2026-12-27T21:46Z Read the path of bringForward. It is dropped silently when the app records the window as already having the keyboard (window_in_use), which follows key-window events and not what is in front on screen. Not proven that this is what happened. Plan sent to kit-coordinator: add trace, repeat the check's beginning on a hosted Mac.
+- 2026-12-27T21:47Z Commit 957b0cef8 (trace only) on kit/t2212-forward. Hosted macOS job gh-52176446618 repeats the check's beginning for about 40 minutes and counts, per repeat, whether the order was skipped or overtaken.

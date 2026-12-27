@@ -5,7 +5,7 @@ status: in-progress
 owner: t2208-switch-windows
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T21:47Z
+updated: 2026-12-27T22:08Z
 ---
 
 ## Goal
@@ -31,3 +31,5 @@ The overview of all windows (T801) and the dock (T780) are tasks of their own.
 - 2026-12-27T21:44Z started
 - 2026-12-27T21:46Z Study done from public sources (Mac, Windows, GNOME) and the desktop's code read. A one-page plan is with kit-coordinator: apps as the classic macOS, two looks, the states, two draft questions. Nothing is drawn yet.
 - 2026-12-27T21:47Z kit-coordinator accepted the plan with changes: the round asks two things (which look; what Alt-Tab does with Control). Look B shown in both forms (apps, windows). Drawing now.
+- 2026-12-27T21:58Z Drawn on kit/t2208-switcher (9b72c5b57): 23 states in two looks, one screen to play, and the study page kit/docs/proposals/switching-windows.md. Pictures looked at in light and dark. A hosted run is playing the entry with a real pointer and keys; after it the pictures go to kit-coordinator.
+- 2026-12-27T22:08Z Pictures of 23 states, light and dark, are with kit-coordinator, with the text of the two questions (branch at 5960d9145). The play entry went through a hosted trial with pointer and keys: 20 passed, 0 failed (gh-52178594975). Nothing is posted to the owner.

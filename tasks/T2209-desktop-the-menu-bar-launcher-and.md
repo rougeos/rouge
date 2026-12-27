@@ -5,7 +5,7 @@ status: in-progress
 owner: t2209-desktop-languages
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T21:46Z
+updated: 2026-12-27T21:51Z
 parent: T165
 ---
 
@@ -34,3 +34,6 @@ This is stage 4 of `kit/docs/proposals/localization.md` for the desktop's own pi
   - To repair: one label joined from pieces, and dates and times that ignore the region.
   - The compositor does not hand PANGO_LANGUAGE to the desktop's program.
   - Plan sent to kit-coordinator; waiting for the answer.
+- 2026-12-27T21:51Z Branch kit/t2209-desktop-languages.
+  - 9eb9ae547 (code): dates and times by language and region, one joined label made a message, PANGO_LANGUAGE passed to the desktop's program. Hosted job gh-52176597844.
+  - e5e9e77c9 (languages): drafts in the seven languages for the desktop (94 texts) and the library (60), guesses marked 'unsure', and a check in npm test that fails on a missing text. Hosted job gh-52176876743 with the pictures.
