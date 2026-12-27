@@ -172,8 +172,7 @@ def ended_at(what, step, stage, wanted):
 
 def to_sign_in_screen(what, end):
     came = wait(lambda: active(GREETER) and not active(UNIT), 120)
-    took = time.monotonic() - end
-    check(f"{what}: the sign-in screen comes", came, f"after {took:.1f} s")
+    check(f"{what}: the sign-in screen comes", came, f"after {time.monotonic() - end:.1f} s" if came else "not in 120 s")
     check(f"{what}: the account is there", '"not-new"' in sh("rouge-accounts", "computer-state")[1])
 
 
@@ -252,7 +251,8 @@ def signed_in():
     session = f"rouge-session@{shown[-1]['user']}.service"
     start = time.monotonic()
     came = wait(lambda: active(session) and not active(UNIT), 240)
-    check("the person's session comes and the setup ends", came, f"after {time.monotonic() - start:.1f} s; {labels(0)}")
+    took = f"after {time.monotonic() - start:.1f} s" if came else "not in 240 s"
+    check("the person's session comes and the setup ends", came, f"{took}; {labels(0)}")
     front = sh("loginctl", "show-seat", "seat0", "-p", "ActiveSession", "--value")[1]
     check("the session is in front", front and sh("loginctl", "show-session", front, "-p", "Name", "--value")[1] == shown[-1]["user"])
     check("what the setup kept is gone", wait(lambda: os.listdir(PROGRESS) == [".done"], 60), os.listdir(PROGRESS))
