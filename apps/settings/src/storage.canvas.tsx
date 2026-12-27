@@ -15,12 +15,16 @@ import { useStorage, type StorageReport } from "./useStorage.ts";
 //
 
 const GB = 1_000_000_000;
+// A single, disjoint disk reading. Programs and runtimes occupy 22 GB
+// outside this account, separate from the 24 GB operating system.
+// The individual program estimates below never determine these amounts.
 const REPORT: StorageReport = {
   diskCapacity: 512 * GB,
   account: {
-    capacity: 314 * GB, used: 234 * GB, free: 80 * GB, shared: 106 * GB, appData: 64 * GB,
+    capacity: 314 * GB, used: 234 * GB, free: 80 * GB, shared: 84 * GB, appData: 64 * GB,
   },
-  programEstimate: 10 * GB,
+  sharedPool: 84 * GB,
+  programBytes: 10 * GB,
   apps: [
     { id: "photos", name: "Photo Editor", isInstalled: true, bytes: 20 * GB, program: 4 * GB, data: 17 * GB, cache: 2 * GB, temporary: GB },
     { id: "music", name: "Music Player", isInstalled: true, bytes: 16 * GB, program: 2 * GB, data: 14 * GB, cache: 2 * GB, temporary: 0 },
@@ -69,7 +73,7 @@ const PARTIAL: StorageReport = {
   account: {
     ...REPORT.account, shared: undefined, appData: undefined,
   },
-  programEstimate: undefined,
+  sharedPool: undefined, programBytes: undefined,
   apps: [
     { id: "photos", name: "Photo Editor", isInstalled: true, bytes: 20 * GB, program: undefined, data: 17 * GB, cache: 2 * GB, temporary: GB },
     { id: "music", name: "Music Player", isInstalled: true, bytes: 16 * GB, program: 2 * GB, data: 14 * GB, cache: 2 * GB, temporary: 0 },
@@ -167,12 +171,12 @@ const sample = (name: string, page: StoragePage, report: StorageReport | undefin
     </Fakes>
   ), { group: "Apps/Settings", size: [width, height], padding: 0 });
 
-export const Storage = sample("Storage", { kind: "overview" }, REPORT, 850);
+export const Storage = sample("Storage", { kind: "overview" }, REPORT, 785);
 export const Compact = sample("Storage in a small window", { kind: "overview" }, REPORT, 660, 470);
-export const People = sample("Storage with account totals", { kind: "overview" }, INDIVIDUAL, 890);
+export const People = sample("Storage with account totals", { kind: "overview" }, INDIVIDUAL, 825);
 export const Apps = sample("Storage by app", { kind: "apps" }, REPORT, 440);
 export const App = sample("Storage in an app", { kind: "app", id: "photos" }, REPORT, 360);
 export const Kept = sample("Storage after removing an app", { kind: "app", id: "maps" }, REPORT, 360);
 export const Files = sample("Storage by file", { kind: "files" }, REPORT, 540);
-export const Partial = sample("Storage with missing figures", { kind: "overview" }, PARTIAL, 830);
+export const Partial = sample("Storage with missing figures", { kind: "overview" }, PARTIAL, 760);
 export const Unavailable = sample("Storage unavailable", { kind: "overview" }, undefined, 260);

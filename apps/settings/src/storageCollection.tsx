@@ -1,11 +1,10 @@
 // Bounded sample lists. T279 tracks virtualized groups for long collections.
 import type { FC } from "react";
 import { Section, SectionRow } from "@rouge-kit/components";
-import { appWindow, archive, box, file, fileArchive, fileVideoCamera, hardDrive } from "@rouge-kit/icons";
+import { appWindow, archive, box, file, fileArchive, fileVideoCamera, folder, hardDrive } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import type { StoragePage } from "./storageBreakdown.tsx";
-import { StorageChart } from "./storageChart.tsx";
-import { storageEstimate, storageSize } from "./storageSize.ts";
+import { storageAppBytes, storageEstimate, storageSize } from "./storageSize.ts";
 import { StorageTile } from "./storageTile.tsx";
 import type { StorageReport } from "./useStorage.ts";
 
@@ -14,7 +13,6 @@ import type { StorageReport } from "./useStorage.ts";
 //
 
 const PREVIEW_COUNT = 3;
-const FOLDER_TONES = ["blue", "indigo", "green", "gold"] as const;
 
 //
 // Props.
@@ -34,18 +32,15 @@ interface StorageCollectionProps {
 
 export const StorageCollection: FC<StorageCollectionProps> = props => {
   const { kind, report, isPreview, testID, onOpen } = props;
-  const { account, apps, files, folders, fileBytes, sharedRuntimes, programEstimate } = report;
+  const { account, apps, files, fileBytes, sharedRuntimes, programBytes } = report;
 
   if (kind === "files") {
     const size = storageSize(fileBytes);
     if (isPreview) {
-      const parts = folders.map((folder, i) => ({ label: folder.name, bytes: folder.bytes, tone: FOLDER_TONES[i]! }));
       return (
-        <Section title={t`Files · ${size}`} testID={testID}>
-          <SectionRow label={t`Space by folder`} isWide>
-            <StorageChart parts={parts} total={fileBytes} />
-          </SectionRow>
-          <SectionRow label={t`Show All`} spokenLabel={t`Show All Files`} testID={`${testID}-all`} onPress={() => onOpen({ kind })} />
+        <Section title={t`Files`} testID={testID}>
+          <SectionRow label={t`Show All Files`} value={size} picture={<StorageTile icon={folder} hue="blue" />}
+            testID={`${testID}-all`} onPress={() => onOpen({ kind })} />
         </Section>
       );
     }
@@ -70,15 +65,16 @@ export const StorageCollection: FC<StorageCollectionProps> = props => {
   }
 
   const data = account.appData === undefined ? undefined : storageSize(account.appData);
-  const programs = programEstimate === undefined ? undefined : storageSize(programEstimate);
+  const programs = programBytes === undefined ? undefined : storageSize(programBytes);
   const shared = sharedRuntimes === undefined ? undefined : storageSize(sharedRuntimes);
-  const total = sharedRuntimes === undefined ? undefined : storageEstimate(account.appData, programEstimate, sharedRuntimes);
+  const bytes = storageAppBytes(report);
+  const total = bytes === undefined ? undefined : storageSize(bytes);
   const note = data === undefined || programs === undefined || shared === undefined
     ? t`Some measurements are missing. Open an app to see the available figures.`
-    : t`Only ${data} of data counts toward your account. The estimate also includes ${programs} for programs and ${shared} for shared runtimes.`;
+    : t`Your account holds ${data} of app data. Programs use ${programs} and shared runtimes use ${shared}.`;
 
   return (
-    <Section title={total === undefined ? t`Apps · Unknown` : t`Apps · About ${total}`} note={note} testID={testID}>
+    <Section title={total === undefined ? t`Apps · Unknown` : t`Apps · ${total}`} note={note} testID={testID}>
       {apps.slice(0, isPreview ? PREVIEW_COUNT : undefined).map(app => {
         const amount = app.isInstalled ? storageEstimate(app.bytes, app.program) : undefined;
         const value = app.isInstalled
@@ -92,7 +88,7 @@ export const StorageCollection: FC<StorageCollectionProps> = props => {
       })}
       {!isPreview && (
         <SectionRow label={t`Shared Runtimes and Extensions`} picture={<StorageTile icon={box} />}
-          value={shared === undefined ? t`Unknown` : t`About ${shared}`}
+          value={shared === undefined ? t`Unknown` : shared}
           testID={`${testID}-shared`} />
       )}
       {isPreview && (

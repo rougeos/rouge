@@ -1,5 +1,5 @@
-// The bar divides the current account only. Growth, other accounts and
-// system space are outside it. No amount is derived from physical free space.
+// The disk is the common scale. Only the account can say how much of it
+// is free to use now and how much more this account could grow.
 import type { FC } from "react";
 import { Column, Row } from "@rouge-kit/components";
 import { t, Tr } from "@rouge-kit/intl";
@@ -60,22 +60,19 @@ export const StorageCapacity: FC<StorageCapacityProps> = props => {
   const disk = storageSize(report.diskCapacity);
   const accountSize = storageSize(capacity);
   const inside = storageSize(free);
+  const occupied = storageSize(used);
   const extra = shared === undefined ? undefined : storageSize(shared);
 
   return (
-    <Layout role="group" aria-label={t`Account storage`} testID={testID}>
+    <Layout role="group" aria-label={t`Disk storage`} testID={testID}>
       <Line role="none">
         <Headline><Tr>{inside} free in your account</Tr></Headline>
         <Note><Tr>Disk capacity · {disk}</Tr></Note>
       </Line>
+      <StorageChart report={report} />
       <Note>{extra === undefined
-        ? <Tr>How much more your account can grow isn’t known yet.</Tr>
-        : <Tr>Your account can grow by up to {extra} from shared space.</Tr>}</Note>
-      <Headline><Tr>Your account · {accountSize}</Tr></Headline>
-      <StorageChart total={capacity} parts={[
-        { label: t`Used`, bytes: used, tone: "blue" },
-        { label: t`Free`, bytes: free, tone: "free" },
-      ]} />
+        ? <Tr>You use {occupied} of {accountSize}. Some disk space hasn’t been identified yet.</Tr>
+        : <Tr>You use {occupied} of {accountSize}. Your account can grow by up to {extra} from shared space.</Tr>}</Note>
     </Layout>
   );
 };

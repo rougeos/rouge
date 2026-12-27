@@ -68,7 +68,7 @@ export const StorageBreakdown: FC<StorageBreakdownProps> = props => {
   return (
     <Layout role="none" testID={testID}>
       {isOverview && <StorageCapacity report={report} testID={`${testID}-capacity`} />}
-      {page.kind !== "files" && (apps.length > 0 || report.programEstimate !== undefined || sharedRuntimes !== undefined) && (
+      {page.kind !== "files" && (apps.length > 0 || report.programBytes !== undefined || sharedRuntimes !== undefined) && (
         <StorageCollection kind="apps" report={report} isPreview={isOverview} testID={`${testID}-apps`} onOpen={onOpen} />
       )}
       {page.kind !== "apps" && files.length > 0 && (

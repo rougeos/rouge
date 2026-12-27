@@ -1,4 +1,5 @@
 import { currentLanguage, languageTag } from "@rouge-kit/intl";
+import type { StorageReport } from "./useStorage.ts";
 
 // Use decimal units throughout, including the disk's advertised capacity.
 export function storageSize(bytes: number): string {
@@ -9,7 +10,13 @@ export function storageSize(bytes: number): string {
   }).format(bytes / scale);
 }
 
-// The combined number is an estimate, never a slice of the account bar.
-export function storageEstimate(data: number | undefined, program: number | undefined, shared = 0) {
-  return data === undefined || program === undefined ? undefined : storageSize(data + program + shared);
+// Only disjoint measurements from the same disk reading can share a bar.
+export function storageAppBytes({ account, programBytes, sharedRuntimes }: StorageReport) {
+  return account.appData === undefined || programBytes === undefined || sharedRuntimes === undefined
+    ? undefined : account.appData + programBytes + sharedRuntimes;
+}
+
+// A per-app estimate is for the detail rows only.
+export function storageEstimate(data: number | undefined, program: number | undefined) {
+  return data === undefined || program === undefined ? undefined : storageSize(data + program);
 }

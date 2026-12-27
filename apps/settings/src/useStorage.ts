@@ -1,6 +1,6 @@
 import { controller } from "@rouge-kit/react";
 
-// Read-only Storage design. The app estimates overlap measured account use.
+// Read-only Storage design. Only the canvas supplies a disjoint disk breakdown.
 // A missing measurement is distinct from a measured zero.
 export type AppStorage = {
   readonly id: string;
@@ -23,7 +23,10 @@ export interface StorageReport {
     readonly appData: number | undefined;
   };
   readonly apps: readonly AppStorage[];
-  readonly programEstimate: number | undefined;
+  // Disk allocations outside the account. The pool can be bigger than the
+  // amount this account could gain. The OS excludes programs and runtimes.
+  readonly sharedPool: number | undefined;
+  readonly programBytes: number | undefined;
   readonly fileBytes: number;
   // Independent, disjoint folder readings. Never add individual file allocations.
   readonly folders: readonly { readonly name: string; readonly bytes: number }[];
