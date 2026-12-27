@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T21:27Z
+updated: 2026-12-27T21:33Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -126,3 +126,7 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-27T20:42Z Kit added the two-window notice example to T2035, including the separate disappearance during sleep.
 - 2026-12-27T21:27Z OS shared a draft update to the T2034 interface before landing. A failed eject marked after_sleep means completion of writes is uncertain. It differs from a disappearance during sleep. Only a current done result confirms removal.
   - After a lost reply, look for closing or the matching eject result. A service restart clears both event lists. Missing evidence leaves the outcome unknown. A failed eject stays failed until a volume is opened again.
+- 2026-12-27T21:31Z T2203 reproduced one stale removal notice on a powered reader. Its previous success was still listed when the next eject lost its reply. Retiring the queued notice at the next request prevented it.
+  - I sent the case to Kit and OS. An unchanged earlier result cannot confirm the next eject. The event can describe the disk without identifying the caller.
+- 2026-12-27T21:33Z OS will clarify the previous eject number as a lower bound. Kit added the powered reader case in T2035.
+  - I replayed the coalesced busy case. A new busy result retired four earlier callbacks in two windows, even with the same opening. Duplicate reports kept the new visit alive. I sent that example to Kit.
