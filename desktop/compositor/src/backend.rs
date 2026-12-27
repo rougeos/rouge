@@ -759,6 +759,7 @@ impl Comp {
         }
         self.space.unmap_output(&output);
         self.lock.screen_goes(screen);
+        self.lock_program_off(&output);
         let to = self.main_screen();
         if self.cost_screen == screen {
             (self.cost, self.cost_screen) = (None, to);

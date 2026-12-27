@@ -516,7 +516,7 @@ impl Queue {
 
 /// Writes with `send(MSG_NOSIGNAL)`: a piece that closed its end is an
 /// error (EPIPE), never SIGPIPE, whatever the process's disposition.
-struct Sender<'a>(&'a UnixStream);
+pub struct Sender<'a>(pub &'a UnixStream);
 
 impl Write for Sender<'_> {
     fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
@@ -642,7 +642,7 @@ enum Open {
 /// The lines in what was read, after the `rest` of what was read before, which
 /// then keeps the line not yet whole. Err: one is none of ours, or too long to
 /// be one; the others count for nothing then.
-fn hear(rest: &mut Vec<u8>, chunk: &[u8]) -> Result<Vec<Said>, &'static str> {
+pub fn hear<T: serde::de::DeserializeOwned>(rest: &mut Vec<u8>, chunk: &[u8]) -> Result<Vec<T>, &'static str> {
     rest.extend_from_slice(chunk);
     let mut said = Vec::new();
     while let Some(n) = rest.iter().position(|b| *b == b'\n') {
@@ -669,7 +669,7 @@ fn hung_up(stream: &UnixStream) -> bool {
 
 /// Our end, shut down both ways before it is dropped: the piece reads
 /// end-of-file at once, even while a clone of it is still in the loop.
-fn close(stream: UnixStream) {
+pub fn close(stream: UnixStream) {
     let _ = stream.shutdown(Shutdown::Both);
 }
 
@@ -1351,7 +1351,7 @@ mod tests {
     fn heard(bytes: &[u8], n: usize) -> (usize, Result<(), &'static str>) {
         let (mut rest, mut said) = (Vec::new(), 0);
         for chunk in bytes.chunks(n) {
-            match hear(&mut rest, chunk) {
+            match hear::<Said>(&mut rest, chunk) {
                 Ok(s) => said += s.len(),
                 Err(why) => return (said, Err(why)),
             }

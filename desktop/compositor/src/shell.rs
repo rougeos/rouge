@@ -11,7 +11,9 @@
 //! only, through `is_shell`.
 //! A piece whose file asks for it (`feed = yes`) is also handed the
 //! focused window's feed the same way, as `ROUGE_SHELL_FEED` (feed.rs); a
-//! `--shell` command never is.
+//! `--shell` command never is. The piece that draws the locked screen
+//! (`lock = yes`) has a line of its own instead, `ROUGE_SHELL_LOCK`, and is
+//! offered fewer globals (lock_program.rs, globals.rs).
 //!
 //! A shell process that exits, is killed or cannot be started is started
 //! again, always: after `FIRST_WAIT`, then after twice as long at each end
@@ -134,6 +136,11 @@ pub fn is_shell(client: &Client) -> bool {
     client.get_data::<ClientState>().is_some_and(|d| d.shell.is_some())
 }
 
+/// Whether a client is the piece that draws the locked screen (lock_program.rs).
+pub fn draws_lock(client: &Client) -> bool {
+    client.get_data::<ClientState>().is_some_and(|d| d.draws_lock)
+}
+
 pub enum Launch {
     Sh(String),
     Argv(Vec<String>),
@@ -200,7 +207,8 @@ pub struct ShellProc {
     /// commit, which carries no zone yet (T351).
     pub reserves: bool,
     /// It makes a surface, so READY=1 waits for it (all but a piece whose
-    /// file says `shows = no`; T1505).
+    /// file says `shows = no`, T1505, or the locked screen's, which the cover
+    /// stands in for).
     pub shows: bool,
     /// The namespace of the layer surface of its that is the launcher's
     /// (`launcher` in its piece file, which needs `feed = yes`; a `--shell`
@@ -209,6 +217,9 @@ pub struct ShellProc {
     /// The namespace of the layer surface of its that lies beside the desktop's
     /// area (`area` in its piece file, by the same rules): edge.rs, T1731.
     pub area: Option<String>,
+    /// It draws the locked screen (`lock = yes` in its piece file, which one
+    /// piece has): lock_program.rs, T2218.
+    pub lock: bool,
     /// When a layer surface of its had its first picture, since it started.
     pub drew: Option<Instant>,
 }
@@ -222,7 +233,7 @@ impl ShellProc {
 
     /// A piece from a folder: a program and its arguments, run with no shell.
     pub fn piece(name: String, d: crate::pieces::Decl) -> Self {
-        Self { launcher: d.launcher, area: d.area, apps: d.apps, restores: d.restores, may_lock: d.may_lock, shows: d.shows, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
+        Self { launcher: d.launcher, area: d.area, apps: d.apps, restores: d.restores, may_lock: d.may_lock, lock: d.lock, shows: d.shows && !d.lock, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
     }
 
     /// Its process runs now (not between two starts, not stopped).
@@ -260,6 +271,7 @@ impl ShellProc {
             stopped: false,
             launcher: None,
             area: None,
+            lock: false,
             drew: None,
         }
     }
@@ -296,7 +308,16 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
         }
         false => None,
     };
+    // The locked screen's line, the same way (lock_program.rs).
+    let lock = match state.shell[i].lock {
+        true => {
+            let (ours, theirs) = crate::feed::pair(true)?;
+            Some((ours, above_stdio(theirs)?))
+        }
+        false => None,
+    };
     let feed_fd = feed.as_ref().map(|(_, t)| t.as_raw_fd());
+    let lock_fd = lock.as_ref().map(|(_, t)| t.as_raw_fd());
     // A failed start never reports the previous run's line.
     state.shell[i].partial.clear();
     state.shell[i].last_line.clear();
@@ -325,13 +346,17 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
         Some(f) => cmd.env(crate::feed::ENV, f.to_string()),
         None => cmd.env_remove(crate::feed::ENV),
     };
+    match lock_fd {
+        Some(f) => cmd.env(crate::lock_program::ENV, f.to_string()),
+        None => cmd.env_remove(crate::lock_program::ENV),
+    };
     cmd.stderr(Stdio::piped());
     crate::session::unblock_signals_in_child(&mut cmd);
     crate::clients::limit_in_child(&mut cmd);
     // SAFETY: only async-signal-safe calls between fork and exec.
     unsafe {
         cmd.pre_exec(move || {
-            for fd in std::iter::once(fd).chain(feed_fd) {
+            for fd in std::iter::once(fd).chain(feed_fd).chain(lock_fd) {
                 let flags = libc::fcntl(fd, libc::F_GETFD);
                 if flags < 0 || libc::fcntl(fd, libc::F_SETFD, flags & !libc::FD_CLOEXEC) < 0 {
                     return Err(std::io::Error::last_os_error());
@@ -346,6 +371,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     let mut child = cmd.spawn()?;
     drop(theirs);
     let feed_ours = feed.map(|(ours, _theirs)| ours);
+    let lock_ours = lock.map(|(ours, _theirs)| ours);
     let pid = child.id();
     let generation = state.shell[i].generation + 1;
     state.shell[i].generation = generation;
@@ -382,7 +408,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
         }
     };
     let socket = Some(std::os::fd::AsRawFd::as_raw_fd(&ours));
-    match state.dh.insert_client(ours, Arc::new(ClientState { socket, shell: Some(i), shell_run: generation, ..ClientState::default() })) {
+    match state.dh.insert_client(ours, Arc::new(ClientState { socket, shell: Some(i), shell_run: generation, draws_lock: state.shell[i].lock, ..ClientState::default() })) {
         Ok(client) => state.shell[i].client = Some(client.id()),
         Err(e) => {
             state.handle.remove(watch);
@@ -407,6 +433,9 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     tracing::info!("shell process `{}` started (pid {pid}): {}", state.shell[i].name, state.shell[i].launch.describe());
     if let Some(f) = feed_ours {
         state.feed_attach(i, generation, f);
+    }
+    if let Some(l) = lock_ours {
+        state.lock_program_attach(generation, l);
     }
     let p = &mut state.shell[i];
     p.child = Some(child);
@@ -521,6 +550,9 @@ fn died(state: &mut Comp, i: usize, end: std::io::Result<ExitStatus>) {
     p.stderr = None;
     p.drew = None;
     state.launcher_died(i);
+    if state.shell[i].lock {
+        state.lock_program_gone();
+    }
     state.edge_died(i);
     let p = &mut state.shell[i];
     let ran = p.started.take().map(|t| t.elapsed());
@@ -609,6 +641,7 @@ pub fn running(state: &Comp, client: &Client) -> Option<usize> {
 /// SIGKILL to those still there after `GRACE`.
 pub fn stop_all(state: &mut Comp) {
     state.feed_detach_all();
+    state.lock_program_gone();
     let mut children: Vec<Child> = Vec::new();
     for p in state.shell.iter_mut() {
         p.stopped = true;

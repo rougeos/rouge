@@ -370,6 +370,8 @@ pub struct Comp {
     pub key_fates: std::collections::HashMap<smithay::input::keyboard::Keycode, KeyFate>,
     /// The launcher's panel, kept off the screen until its key (launcher.rs).
     pub launcher: crate::launcher::Launcher,
+    /// The program that draws the locked screen, over the cover (lock_program.rs).
+    pub lock_program: crate::lock_program::LockProgram,
     /// The end edge of the desktop's area, and what lies beside it (edge.rs).
     pub edge: crate::edge::Edge,
     /// An app that opens, while nobody has the keyboard (opening.rs).
@@ -645,6 +647,7 @@ impl Comp {
             activation,
             key_fates: Default::default(),
             launcher: Default::default(),
+            lock_program: Default::default(),
             edge: Default::default(),
             opening: Default::default(),
             speed: Default::default(),
@@ -983,11 +986,11 @@ impl Comp {
     }
 
     /// The surface under a point, front to back: overlay and top layers,
-    /// windows, bottom and background layers. None while the screen is locked:
-    /// the cover is over them all.
+    /// windows, bottom and background layers. While the screen is locked, what
+    /// the program that draws it has there, or none: the cover is over them all.
     pub fn surface_under(&self, pos: Point<f64, Logical>) -> Option<(WlSurface, Point<f64, Logical>)> {
         if self.lock.is_shut() {
-            return None;
+            return self.lock_program_under(pos);
         }
         let screen = self.screen_at(pos);
         // (A layer map's places are from its own screen's corner.)
@@ -1996,15 +1999,21 @@ impl Comp {
         if !is_down {
             self.activation.presses.went_up(button, std::time::Instant::now());
         }
-        // Locked: known to be held, and nobody's. The release of one pressed
-        // before is nobody's either (lock.rs), and one pressed now is let go
-        // after the lock without a word to anybody.
+        // Locked: known to be held, and nobody's but the locked screen's
+        // (lock_program.rs). The release of one pressed before is nobody's either
+        // (lock.rs), and one pressed now is let go after the lock without a word
+        // to anybody.
         if self.lock.is_shut() {
+            let was_kept = self.kept_presses.contains(&button);
             self.buttons_down.retain(|b| *b != button);
             self.kept_presses.retain(|b| *b != button);
             if is_down {
                 self.button_is_down(button);
-                self.press_kept(button);
+                if !self.lock_program_press(button, time) {
+                    self.press_kept(button);
+                }
+            } else if !was_kept {
+                self.lock_program_release(button, time);
             }
             return;
         }
@@ -2494,8 +2503,8 @@ impl Comp {
         let was = self.screen_at(pointer.current_location());
         self.pointer_motion(&pointer, pos, under, time);
         // The pointer is drawn by us: it moved, so the screen it left and the one it is on
-        // changed. It is not drawn over the cover (render.rs).
-        if !self.lock.is_shut() {
+        // changed. It is not drawn over the cover (render.rs), but over what a program draws there.
+        if !self.lock.is_shut() || self.lock_program.is_seen() {
             self.schedule_redraw_on(was.bit() | self.screen_at(pos).bit());
         }
     }
@@ -2745,6 +2754,8 @@ pub struct ClientState {
     pub shell: Option<usize>,
     /// Which start of it (`ShellProc::generation`).
     pub shell_run: u64,
+    /// It is the piece that draws the locked screen (lock_program.rs).
+    pub draws_lock: bool,
     /// The number of its socket, which is the library's and open for as long
     /// as the client is there (behind.rs, `watch_for_room`).
     pub socket: Option<std::os::fd::RawFd>,
@@ -2911,8 +2922,9 @@ impl CompositorHandler for Comp {
         self.edge_commit(surface);
         // After an unmap the client commits again to ask for its initial
         // configure; it is not sent with the unmap.
-        if !unmapped && !self.launcher_commit(surface) {
-            ensure_initial_configure(self, surface, had_buffer && !has_buffer(surface));
+        let hides = had_buffer && !has_buffer(surface);
+        if !unmapped && !self.lock_program_commit(surface, &root, hides) && !self.launcher_commit(surface) {
+            ensure_initial_configure(self, surface, hides);
         }
         grabs::resize_commit(self, surface);
         self.pointer_recheck = true;
@@ -2933,6 +2945,7 @@ impl CompositorHandler for Comp {
         self.feed_gone(surface);
         self.keeper_gone(surface);
         self.launcher_gone(|l| l.wl_surface() == surface);
+        self.lock_program_lost(|l| l.wl_surface() == surface);
         self.edge_gone(surface);
         // A subsurface, a popup or a drag's picture going takes its pixels with it.
         let is_drag_icon = self.drag.as_ref().is_some_and(|d| d.icon.as_ref() == Some(surface));
@@ -3460,7 +3473,11 @@ impl Comp {
             return self.screens.ids().filter(|s| self.cards(*s).iter().any(|c| c.away == Some(desktop))).fold(0, |on, s| on | s.bit());
         }
         let screen = self.surface_screen(root);
-        if layer_map_for_output(&self.screens[screen].output).layer_for_surface(root, WindowSurfaceType::TOPLEVEL).is_some() {
+        // (The locked screen's also while it is not seen: it is told with the
+        // passes that it may go on drawing.)
+        if self.lock_program.output_of(root).is_some()
+            || layer_map_for_output(&self.screens[screen].output).layer_for_surface(root, WindowSurfaceType::TOPLEVEL).is_some()
+        {
             return screen.bit();
         }
         if matches!(&self.cursor_status, CursorImageStatus::Surface(s) if s == root) || self.drag_icon() == Some(root) {
@@ -3620,6 +3637,10 @@ impl XdgShellHandler for Comp {
     }
 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
+        if surface.wl_surface().client().is_some_and(|c| crate::shell::draws_lock(&c)) {
+            self.lock_program_opens_window();
+            return;
+        }
         // Its client's factor at the scale drawn at now: the scale may have
         // changed while it had no window (app_scale.rs).
         if let Some(d) = surface.wl_surface().client().as_ref().and_then(|c| c.get_data::<ClientState>()) {
@@ -3923,7 +3944,7 @@ impl WlrLayerShellHandler for Comp {
 
     fn new_layer_surface(&mut self, surface: WlrLayerSurface, wl_output: Option<WlOutput>, _layer: Layer, namespace: String) {
         let layer = LayerSurface::new(surface, namespace);
-        if self.launcher_made(&layer) || self.edge_made(&layer) {
+        if self.lock_program_made(&layer, wl_output.as_ref()) || self.launcher_made(&layer) || self.edge_made(&layer) {
             return;
         }
         let output = match &wl_output {
@@ -3949,8 +3970,8 @@ impl WlrLayerShellHandler for Comp {
         if self.popup_refused(&popup, false) {
             return;
         }
-        // Nobody would see it (launcher.rs, edge.rs).
-        if self.launcher.is_kept(&parent) || self.edge.is_kept(&parent) {
+        // Nobody would see it (launcher.rs, edge.rs, lock_program.rs).
+        if self.launcher.is_kept(&parent) || self.edge.is_kept(&parent) || self.lock_program.surfaces().any(|(_, l)| *l.layer_surface() == parent) {
             popup.send_popup_done();
             return;
         }
@@ -3960,6 +3981,9 @@ impl WlrLayerShellHandler for Comp {
     }
 
     fn layer_destroyed(&mut self, surface: WlrLayerSurface) {
+        if self.lock_program_lost(|l| *l.layer_surface() == surface) {
+            return;
+        }
         self.launcher_gone(|l| *l.layer_surface() == surface);
         self.edge_gone(surface.wl_surface());
         self.end_menus_of(surface.wl_surface());
