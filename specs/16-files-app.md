@@ -282,6 +282,10 @@ Installation and permission records, caches and temporary files stay outside thi
 
 **Decided in [D534](../decisions/D534-app-data-account-switch.md) (T1115, OS T1607).** The setting is saved per account and starts off. Administrators can change it for any account. Other people can enable it for themselves after the system confirms an administrator’s password. Anyone can turn it off for themselves. The choice only affects the selected person’s view of their own app data.
 
+**Integration in progress (T1607, T1829, T2144).** Files reads the switch on the current person’s account. If the switch is off, the account reading goes stale or the account or its revision changes, cancel pending changes to app data in every window. This includes a waiting confirmation, Keep Both and Retry. A quick off and on can leave only a new revision as evidence. Even a language change can therefore require a fresh action.
+
+Check again before sending each file change in a batch. An operation already sent may finish or fail. Keep its actual result. Turning the switch back on never restarts canceled work.
+
 **Decided in [D535](../decisions/D535-authorized-recovery-copy.md) (T1155).** A recovery copy already authorized from an opened file may finish after removal or reinstallation. Close the old view, keep using only the original open file and create the destination exclusively. Require fresh confirmation for any new copy. Do not remove an already published document on late cancellation.
 
 The owner also suggested keeping removed apps visible when the person chose to keep their data. [Group them by status](#folder-grouping) by default. Try dimming these rows, with an explicit status and the saved name and icon. They remain selectable (Kit T772). A double-click could offer to reinstall the app. How to handle a different installation source belongs to OS T770.

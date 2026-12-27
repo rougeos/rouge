@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T16:42Z
+updated: 2026-12-27T17:11Z
 blocked: Waiting for review of section headings and the row menu in iteration 8. Saving the folder choice is tracked by T1957.
 waiting: the owner
 preview: canvas kit/t771-groups: Apps/Files/Apps
@@ -207,3 +207,5 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-27T05:57Z preview: canvas kit/t771-groups: Apps/Files/Apps
 - 2026-12-27T05:57Z blocked: Waiting for review of section headings and the row menu in iteration 8. Saving the folder choice is tracked by T1957.
 - 2026-12-27T16:42Z Kit T1670 landed in 4cdf3c009. The preview already uses its proposed row menu. Check the submitted row keys again before dispatch, including during the menu delay in T1592. Leave iteration 8 unchanged during review.
+- 2026-12-27T17:11Z Agreed how to stop pending changes in Show App Data with OS T1607. Read the value on the current own account. End pending edits across windows if it turns off, the reading is lost or the account or revision changes. A quick off and on can look like a single revision change.
+  - Recheck before each file. Already sent work finishes or fails normally. Keep an authorized recovery copy on the original file under D535. No change to the preview.

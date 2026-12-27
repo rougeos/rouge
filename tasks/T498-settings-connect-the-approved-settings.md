@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t498
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T16:50Z
+updated: 2026-12-27T17:11Z
 blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 parent: T118
 ---
@@ -106,3 +106,5 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-27T16:44Z I compared the two stage-three examples on main. Only the allowed actions changed on the signed-in row at revision 7. Refresh the controls from each new list. Keep a recovered account visible by its sign-in name.
   - One published entry permits removal with unknown sign-in state. The remove call requires the warning the person saw. Do not treat an unknown state as signed out. Verify notification delivery and stale confirmations on the installed system before relying on them.
 - 2026-12-27T16:50Z Once memory pressure eased I repeated the Kit reader run. All 14 examples and both windows matched the original trace byte for byte. The explicit reread does not establish how quickly automatic updates arrive.
+- 2026-12-27T17:11Z OS accepted the stale press case for T1607. Send the account ID, displayed revision and desired value. A stale request to enable editing returns changed. Read again and require a fresh press. A newer revision alone cannot prevent disabling.
+  - Show the saved state separately from whether the person can change it. Serialize requests and reread after a lost reply. The administrator prompt belongs to the desktop. The OS change is in development.
