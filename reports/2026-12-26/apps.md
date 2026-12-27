@@ -24,8 +24,8 @@ The most consequential open choice is what happens to unfinished work after a cr
 ## In progress
 
 - Two different favorites can read Dokumente in German or 문서 in Korean. Parent names separated the sample folders (T1975). Kit has three layouts for long labels and status messages under review (T1974).
-- Files could reopen with both files copied and the folder still marked Stopping (T1985). In a simulation, Files recovered the count once it had both the file results and confirmation that the folder walk ended (T1989).
-- A Software trial awaiting Kit checks cut icon reads from 73 to 37 (T1986). In a Settings trial, using the latest press kept a late reply from extending the estimated wait (T1990).
+- A delayed callback created a folder after the trial walker acknowledged Stop. Waiting for outstanding folder changes prevented that. A stopped count still needs every file’s answer (T1985, T1989, T1992).
+- A Software trial cut icon reads from 73 to 37 (T1986). In Settings trials the latest press kept the estimated wait steady (T1990). Two lists shared one nearby network request with a simulated service in one process (T1993).
 
 ## Decided
 
@@ -51,15 +51,16 @@ The 22 open questions and design reviews are in order, oldest first.
 
 ## Problems and bottlenecks
 
-Apps retired 125 redundant listeners (T1873). The Mac wrote 5.1 GiB to swap in 18 minutes while a kernel link and a Kit build overlapped.
+Apps retired 125 redundant listeners. OS stopped an abandoned test VM holding 2.3 GiB (T1873). The Mac’s file event service used a full core for several minutes before settling on its own.
 
-A later image unpack increased swap use by 3.4 GiB in 31 seconds. Kit plans to run further builds remotely tonight. OS will measure the effect of a 6 GiB soft threshold on the next unpack.
+Unpacking an image increased swap use by 3.4 GiB in 31 seconds. OS will measure a 6 GiB soft threshold. Kit will avoid running local tests alongside heavy jobs.
 
 ## Next
 
-Delay a file during a folder walk and check that it cannot change the destination after Files confirms Stop. Check Kit’s next combined run for T1986.
+Try losing the answer after a directory is created. Check the Software icon change in Kit’s next combined run (T1986).
 
 ## Corrections
 
 - 22:57 Pacific. Updated the Favorites comparison and added the evening transfer, icon and memory measurements.
 - 23:12 Pacific. Verified the reinstall fix, translator context and timeout diagnostic on main. Updated the Files and Settings trials.
+- 23:22 Pacific. Added the delayed folder and network trials and the test VM cleanup.

@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T07:16Z
+updated: 2026-12-27T07:22Z
 parent: T118
 ---
 
@@ -59,6 +59,10 @@ Check which background jobs still serve current work when memory pressure delays
 - 2026-12-27T07:13Z At 07:12 UTC 38 shared listeners used about 609 MiB combined, including compressed memory. Both Apps subscription pairs were listening. The running virtual machine shared its parent with an active test in the heavy queue. Pressure was normal. No further cleanup indicated.
 - 2026-12-27T07:16Z At 07:13 UTC the first virtual machine lost its parent when T1980 ran again. The new job had another overlay and firmware file under the same names. The old machine retained 2,379 MiB, mostly compressed. I sent the file and process checks to OS for confirmation before it stops anything.
   - The Mac file event service used about one core and 4.2 GiB through 07:16 UTC. I am checking whether it subsides when the short-lived clients leave. The operating system owns that service.
+- 2026-12-27T07:20Z OS confirmed the first T1980 machine was abandoned and stopped it. I verified both processes had gone by 07:17 UTC. The second ended on its own. OS asked that repeated tests stop the earlier machine first.
+  - At 07:19 the host was at normal pressure. The file event service was still using a core. The count of new clients without a bundle identifier fell from 1,079 in five minutes to zero during a later 45 seconds. This does not establish a cause. I asked OS and Kit about file watches.
+- 2026-12-27T07:22Z Kit identified a short round of local tests that follow file changes. These had finished before the file event service settled. OS reported no local file subscriptions from its tests. Kit will avoid overlapping its checks with heavy jobs.
+  - Spotlight returned over 105,000 Rust files under the build folder. Excluding that folder is a possibility. No setting changed and the effect is unknown. By 07:22 UTC the file event service was down to 1.3 percent CPU with a footprint of about 4.3 GiB. Pressure was normal and the swap-out count had held steady for nine minutes.
 
 ## Result
 
