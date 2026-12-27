@@ -393,11 +393,14 @@ fn picture_set(
     if picture.num_slice_groups_minus1 != 0 {
         return Err(Fault::NotOffered("slice groups"));
     }
-    // 7.4.2.2.
-    let depth_offset = 6 * picture.bit_depth_luma_minus8.min(6) as i8;
+    // The player adds QpBdOffset to the two starting quantizers (seen with FFmpeg, README.md); the
+    // decoder takes the stream's own numbers, in their ranges (7.4.2.2).
+    let depth_offset = 6 * picture.bit_depth_luma_minus8.min(6) as i16;
+    let qp = picture.pic_init_qp_minus26 as i16 - depth_offset;
+    let qs = picture.pic_init_qs_minus26 as i16 - depth_offset;
     let is_sane = picture.pic_fields >> 2 & 3 != 3
-        && (-26 - depth_offset..=25).contains(&picture.pic_init_qp_minus26)
-        && (-26..=25).contains(&picture.pic_init_qs_minus26)
+        && (-26 - depth_offset..=25).contains(&qp)
+        && (-26..=25).contains(&qs)
         && (-12..=12).contains(&picture.chroma_qp_index_offset)
         && (-12..=12).contains(&picture.second_chroma_qp_index_offset);
     if !is_sane {
@@ -418,8 +421,8 @@ fn picture_set(
         num_ref_idx_l0_default_active_minus1: default(0, &[SLICE_P, SLICE_B]),
         num_ref_idx_l1_default_active_minus1: default(1, &[SLICE_B]),
         weighted_bipred_idc: (picture.pic_fields >> 2 & 3) as u8,
-        pic_init_qp_minus26: picture.pic_init_qp_minus26,
-        pic_init_qs_minus26: picture.pic_init_qs_minus26,
+        pic_init_qp_minus26: qp as i8,
+        pic_init_qs_minus26: qs as i8,
         chroma_qp_index_offset: picture.chroma_qp_index_offset,
         second_chroma_qp_index_offset: picture.second_chroma_qp_index_offset,
         flags: flags(&[
@@ -1670,6 +1673,41 @@ mod tests {
             format.picture(&sent, &References::new(DECODED)),
             Err(Fault::Broken("a zero in a scaling matrix"))
         );
+    }
+
+    #[test]
+    fn ten_bits_start_from_the_streams_quantizers() {
+        let ten = Film {
+            depth: 10,
+            ..film(PROFILE_H264_HIGH10)
+        };
+        let mut format = H264::default();
+        format.start(&all_controls(), &ten).unwrap();
+        // What FFmpeg sends for a stream that says -3 and 0, then each limit and beyond it.
+        let mut given = |qp: i8, qs: i8| {
+            let nal = unit(idr_slice(6));
+            let mut picture = picture_bytes(0);
+            // The two depths, and the two quantizers.
+            picture[616..618].copy_from_slice(&[2, 2]);
+            picture[628..630].copy_from_slice(&[qp as u8, qs as u8]);
+            let sent = Sent {
+                picture,
+                matrix: None,
+                slices: vec![Slice {
+                    parameters: slice_bytes(nal.len(), [0, 0], [&[], &[]]),
+                    data: nal.into(),
+                }],
+            };
+            let requests = format.picture(&sent, &References::default()).ok()?;
+            let pps: H264Pps = value(&requests[0], H264_PPS);
+            Some((pps.pic_init_qp_minus26, pps.pic_init_qs_minus26))
+        };
+        assert_eq!(given(9, 12), Some((-3, 0)));
+        assert_eq!(given(37, 37), Some((25, 25)));
+        assert_eq!(given(-26, -14), Some((-38, -26)));
+        for (qp, qs) in [(38, 12), (-27, 12), (9, 38), (9, -15)] {
+            assert_eq!(given(qp, qs), None, "{qp} {qs}");
+        }
     }
 
     #[test]

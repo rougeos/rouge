@@ -2,6 +2,7 @@
 # tests/conformance/h264.sh. Profile, colour, size and scan are read from each film's parameter
 # sets. A result is one of passes, fails, refused (with the reason) or untried. "untried": it has
 # not yet played through the driver.
+# from https://www.itu.int/wftp3/av-arch/jvt-site/draft_conformance
 # folder	file	sha256	stream	profile	colour	size	scan	result	reason
 AVCv1	AUD_MW_E.zip	ecaed4a05d02c8ffc0ec7dd02a640f87ba9d9f8c2dab3273ef1d6da3d7f8568e	AUD_MW_E.264	Constrained Baseline	4:2:0 8 bit	176x144	frames	untried	
 AVCv1	BA1_FT_C.zip	f21e1b0b7b820ac6f078bc5e9aa3284e068d2fdf1192e6c5c42509a070b8bb84	BA1_FT_C.264	Constrained Baseline	4:2:0 8 bit	352x288	frames	untried	

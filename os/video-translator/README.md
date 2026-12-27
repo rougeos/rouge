@@ -99,6 +99,9 @@ What players were seen to do (VLC 3.0.24, mpv 0.40.0, both with FFmpeg 7.1.6):
 - HEVC: the counts of entry points and of bytes added against start codes are left at 0. The
   slice's header is read here for that reason.
 - H.264: heights are rounded up to whole macroblocks, and 65,536 is added to the order counts.
+- 10-bit H.264: `pic_init_qp_minus26` and `pic_init_qs_minus26` come with 6 x (depth - 8) added, so a
+  stream that says -3 and 0 is given as 9 and 12. The decoder gets the stream's numbers. A player that
+  gave the stream's own numbers would be read wrong: none was seen.
 - H.264: each field of a field-coded film is a picture of its own on the same surface, and the
   second lists the first as a reference. Interlaced films are refused for now (the sequence says
   `frame_mbs_only_flag` = 0): the driver does not take them yet. Nothing before the first picture
