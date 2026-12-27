@@ -1,11 +1,11 @@
 ---
 id: T2205
 title: Desktop: the screen locks by itself after ten minutes
-status: queued
+status: in-progress
 owner: t2204-when-it-locks
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T21:30Z
+updated: 2026-12-27T22:48Z
 parent: T1276
 ---
 
@@ -25,3 +25,5 @@ The design is section 7 and step 11 of `desktop/compositor/docs/proposals/lock-a
 ## Log
 
 - 2026-12-27T21:30Z assigned: t2204-when-it-locks
+- 2026-12-27T22:47Z started
+- 2026-12-27T22:48Z Plan sent to kit-coordinator; waiting for the answer before any code. The one thing not provable headless: switching a screen off so that it keeps its place on the card.

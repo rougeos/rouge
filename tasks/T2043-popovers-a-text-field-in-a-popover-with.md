@@ -5,7 +5,7 @@ status: in-progress
 owner: t1592-press
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T22:07Z
+updated: 2026-12-27T22:42Z
 ---
 
 ## Goal
@@ -37,3 +37,6 @@ Who meets it today: nobody that we know. In the apps' windows popovers are drawn
 - 2026-12-27T21:48Z Trials gh-52173053214 and gh-52173063599 (both types): with the renderer patched 101 pass, 2 fail, the two a case of the check's own (a list of no height, red in the window too). Seen red: the renderer as pinned (9 fail), the deferred opening disabled (the app ends), the wait for the state narrowed back to autofocus (the app ends at a popover whose first focus is a button).
 - 2026-12-27T22:04Z gh-52176541351: 103 pass, 0 fail. The pin is moved to af924499 (kit-coordinator read it and pushed it to the fork), main merged, and the whole kit run with [x86_64-now] [macos] is started.
 - 2026-12-27T22:07Z Whole kit run of d184eaca0: 52178603599 (x86_64 at once, macOS).
+- 2026-12-27T22:30Z Run 52178603599: all jobs green on both types and macOS but behaviour-7 (arm64), with one FAIL, launcher.icons.two-frames-a-letter (the known flake, T1641; the same part green on x86_64). The failed job is running again.
+- 2026-12-27T22:33Z Joined in the forty-sixth's tree; the one red of its whole run is a known rare one in the launcher (T1641), and that job is being repeated.
+- 2026-12-27T22:42Z Run 52178603599 passed on the rerun of behaviour-7. Added the done-when's field in a list's row (a virtualised list's, 0800bf083): on trial, gh-52182912638.

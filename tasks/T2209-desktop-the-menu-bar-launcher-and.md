@@ -5,7 +5,7 @@ status: in-progress
 owner: t2209-desktop-languages
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T21:51Z
+updated: 2026-12-27T22:50Z
 parent: T165
 ---
 
@@ -18,9 +18,9 @@ This is stage 4 of `kit/docs/proposals/localization.md` for the desktop's own pi
 ## Done when
 
 - [ ] The menu bar, its menus, the Control Center, the notifications, the launcher and the locked screen's words come from catalogs, each text written localized in place
-- [ ] Drafts for the seven languages beside English, each marked as a draft until a person who speaks it has read it
+- [x] Drafts for the seven languages beside English, each marked as a draft until a person who speaks it has read it
 - [ ] The desktop starts in the person's language and shows dates, times and counts its way; seen in pictures in German, Korean and Simplified Chinese with nothing cut or overlapping
-- [ ] A check fails when a text of the desktop has no entry in a catalog
+- [x] A check fails when a text of the desktop has no entry in a catalog
 
 ## Log
 
@@ -37,3 +37,10 @@ This is stage 4 of `kit/docs/proposals/localization.md` for the desktop's own pi
 - 2026-12-27T21:51Z Branch kit/t2209-desktop-languages.
   - 9eb9ae547 (code): dates and times by language and region, one joined label made a message, PANGO_LANGUAGE passed to the desktop's program. Hosted job gh-52176597844.
   - e5e9e77c9 (languages): drafts in the seven languages for the desktop (94 texts) and the library (60), guesses marked 'unsure', and a check in npm test that fails on a missing text. Hosted job gh-52176876743 with the pictures.
+- 2026-12-27T22:44Z Both hand-ins are ready on kit/t2209-desktop-languages, head df6effb32. Not landed.
+  - After the pictures: a tile's words and a notice's title take two lines where a language needs them.
+  - Hosted jobs passed: gh-52178980838 (tests, types, behaviour; pictures in eight languages), gh-52180863077 (the head), gh-52182262845 (the built desktop started as a German session prints German words, dates and times).
+  - Not checked: a real account's language on the image (T172), no native reader, screen readers, and the workflow 'kit' itself.
+- 2026-12-27T22:44Z checked: Drafts for the seven languages beside English, each marked as a draft until a person who speaks it has read it
+- 2026-12-27T22:44Z checked: A check fails when a text of the desktop has no entry in a catalog
+- 2026-12-27T22:50Z Read and looked at by the coordinator (German, French, Korean) and accepted for the next landing. Before it: the web view's five missing languages. The Korean line break is T2236.
