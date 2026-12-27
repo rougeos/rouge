@@ -9139,11 +9139,11 @@ def server_frames(renderer, target, work):
                 "close": (x + 15, y - 14), "minimize": (x + 35, y - 14), "zoom": (x + 55, y - 14),
                 "title": (x + 182, y - 14), "above": (x + 150, y - BAR - 30)}
 
-    def open_window(ctl, cenv, probes, rgb, mode):
+    def open_window(ctl, cenv, probes, rgb, mode, size="300 200"):
         pr = Probe(target, cenv)
         probes.append(pr)
         before = {w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"]}
-        pr(f"toplevel 300 200 {rgb}")
+        pr(f"toplevel {size} {rgb}")
         i = next(w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in before)
         if mode:
             pr("decoration" + (" server" if mode == "server" else ""))
@@ -9372,6 +9372,29 @@ def server_frames(renderer, target, work):
         check(all(close(got[k], want[k]) for k in want), f"{renderer}: at scale 2, the bar and its pieces where expected: {got} (scale 2)")
 
     run_one(renderer + "-scale2", 2, scale2)
+
+    # The title's room (T2024): from 72 points after the bar's start to 12
+    # before its end; a piece narrower than the room (2048 pixels) lies so
+    # that the title is still centered in the window.
+    def title_room(width, first, after):
+        def body(comp, ctl, cenv, probes, scale):
+            _, i = open_window(ctl, cenv, probes, "3355aa", "server", f"{width} 200")
+            w = byid(ctl, i)
+            xs = [first - 1, first + 1] + ([after - 1, after + 1] if after else [])
+            want = [ACTIVE, TITLE] + ([TITLE, ACTIVE] if after else [])
+            inside = w["width"] == width and all(0 <= w["x"] + x < SIZE[0] / scale for x in xs)
+            read = lambda: (lambda rows: [at(rows, scale, w["x"] + x, w["y"] - 14) for x in xs])(pic(ctl))
+            right = lambda got: all(close(c, k) for c, k in zip(got, want))
+            wait_for(lambda: right(read()), 5)
+            got = read()
+            check(inside and right(got), f"{renderer}: the title's room in a bar {width} wide at scale {scale} begins at {first}"
+                  f"{f' and ends at {after}' if after else ''}: at {xs} of {w['x']},{w['width']}: {got} (title room, T2024)")
+        return body
+
+    run_one(renderer + "-title-narrow", 1, title_room(160, 72, 148))
+    run_one(renderer + "-title", 1, title_room(300, 72, 288))
+    # 1200 wide at scale 2: the piece is at its bound, 1024 points.
+    run_one(renderer + "-title-bound", 2, title_room(1200, 118, None))
 
     def fallback(comp, ctl, cenv, probes, scale):
         p1, id1 = open_window(ctl, cenv, probes, "3355aa", "server")

@@ -68,8 +68,11 @@ const BUTTON_SIDE: i32 = 14;
 const BUTTON_X: i32 = 8;
 const BUTTON_STEP: i32 = 20;
 const BUTTON_Y: i32 = (BAR - BUTTON_SIDE) / 2;
-/// The title is centered between this much of the bar on each side.
+/// Where the title's room starts (after the buttons) and how much it keeps
+/// free at the bar's end. The painter centers the title in the bar within it,
+/// and gives the end side up first when it does not fit so (titlePiece.tsx).
 const TITLE_INSET: i32 = 72;
+const TITLE_END: i32 = 12;
 /// The most a title piece may be, in pixels (its kind's bound).
 const TITLE_MAX_PX: f64 = 2048.0;
 /// Two presses on a bar within this time are a double press, unless the pointer
@@ -696,9 +699,11 @@ impl Comp {
             pieces.push((3 + i as usize, BUTTON, i * 4 + look, (BUTTON_SIDE, BUTTON_SIDE), r, String::new()));
         }
         let title = if deco { Self::title_of(tl) } else { String::new() };
-        let tw = ((bar.size.w - 2 * TITLE_INSET) as f64).min(TITLE_MAX_PX / scale).floor() as i32;
+        let tw = ((bar.size.w - TITLE_INSET - TITLE_END) as f64).min(TITLE_MAX_PX / scale).floor() as i32;
         if !title.is_empty() && tw >= 1 {
-            let r = Rectangle::new((bar.loc.x + (bar.size.w - tw) / 2, bar.loc.y).into(), (tw, BAR).into());
+            // (A bar too wide for the piece keeps the title centered all the same.)
+            let x = (bar.size.w - tw + TITLE_INSET - TITLE_END) / 2;
+            let r = Rectangle::new((bar.loc.x + x, bar.loc.y).into(), (tw, BAR).into());
             pieces.push((6, TITLE, state, (tw, BAR), r, title));
         }
 

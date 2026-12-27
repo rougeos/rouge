@@ -255,6 +255,39 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
         unpainted = lines("could not paint")
         check(f"{t}.corner-mask", corner != inside and not unpainted, {"outer corner": corner, "inside": inside, "not painted": unpainted[:3]})
 
+        # A title in the room the compositor gives it in a window `width` wide (decorations.rs:
+        # from 72 to 12 before the end; T2024), in the dark so that its ink is light on the ground:
+        # where its ink begins and ends, in points from the room's start.
+        def inked_title(width, text, y):
+            room = width - 72 - 12
+            x0 = 20
+            show(ctl, (6, 0, room, 28, text, x0, y, True))
+
+            def ink():
+                rows = png_rows(ask(ctl, {"cmd": "picture"})["png"])
+                ground = sum(at(rows, x0 - 4, y + 14))
+                cols = [c for c in range((x0 - 3) * scale, (x0 + room + 3) * scale)
+                        if any(sum(pixel(rows, c, r)) > ground + 90 for r in range((y + 4) * scale, (y + 24) * scale))]
+                return (cols[0] / scale - x0, (cols[-1] + 1) / scale - x0) if cols else None
+            wait_for(ink, 10)
+            time.sleep(0.3)
+            return room, ink()
+
+        ask(ctl, {"cmd": "test_piece_clear"})
+        _, wide = inked_title(400, "Emoji", 240)
+        _, narrow = inked_title(160, "Emoji", 280)
+        long_room, long = inked_title(200, "Quarterly planning notes for the design review", 320)
+        # Centered in the window: 200 from its start, so 128 from the room's.
+        check(f"{t}.title-wide-centered", bool(wide) and abs((wide[0] + wide[1]) / 2 - 128) <= 1.5, {"ink from, to": wide, "center": 128})
+        # No room to be centered in a window 160 wide: whole (as wide as in the wide one), from
+        # the room's start.
+        check(f"{t}.title-narrow-whole", bool(wide and narrow) and narrow[0] <= 2 and abs((narrow[1] - narrow[0]) - (wide[1] - wide[0])) <= 1 / scale,
+              {"ink from, to": narrow, "in the wide window": wide})
+        # Too long for all of it: from the start of the room to its end, where it fades out.
+        check(f"{t}.title-long-cut", bool(long) and 0 <= long[0] <= 2 and long_room - 16 <= long[1] <= long_room,
+              {"ink from, to": long, "room": long_room})
+        ask(ctl, {"cmd": "test_piece_clear"})
+
         # The window's shadows as the compositor asks them (its own size for the radius and the
         # scale), for the design's tokens: each painted, none refused (T329).
         before = len(lines("could not paint"))
