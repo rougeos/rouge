@@ -25,6 +25,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import traceback
@@ -4930,19 +4931,48 @@ def last_words(v, unit):
     """What a program of the session that ended too early leaves to read (T1583,
     T863). `unit` is its service in the user's manager, or the start of its
     name for one with an instance. Of each such service: its core dumps (when,
-    by which signal, as what) and the last lines of the processes that dumped;
+    by which signal, as what; their stacks are `crashes`') and the last lines of the processes that dumped;
     then its own lines among the manager's, which say its result and its exit
     status (none of an end means status 0), and those of the session's unit."""
     _, t = v.run("n=0; for u in $(for f in USER_UNIT _SYSTEMD_USER_UNIT COREDUMP_USER_UNIT; do journalctl -q -F $f; done | "
                  f"sort -u | awk -v u='{unit}' 'index($0, u) == 1' | head -4); do n=1; echo \"-- $u\"; "
                  "journalctl -b -q COREDUMP_USER_UNIT=$u --no-pager -o verbose | grep -a -E "
-                 "'^[A-Z][a-z]{2} 2|COREDUMP_(PID|SIGNAL_NAME|TIMESTAMP|CMDLINE|INVOCATION_ID)=|#[0-9]+ ' | cut -c1-240 | head -60; "
+                 "'^[A-Z][a-z]{2} 2|COREDUMP_(PID|SIGNAL_NAME|TIMESTAMP|CMDLINE|INVOCATION_ID)=' | cut -c1-240 | head -60; "
                  "for p in $(journalctl -b -q COREDUMP_USER_UNIT=$u -o cat --output-fields=COREDUMP_PID | head -3); do "
                  "echo \"-- last lines of $p\"; journalctl -b -q _PID=$p --no-pager -o short-precise | tail -15 | cut -c1-300; done; "
                  "echo '-- the unit and the session then'; journalctl -b -q --no-pager -o short-precise USER_UNIT=$u "
                  "+ _SYSTEMD_USER_UNIT=$u + UNIT=rouge-session@s1.service | tail -40 | cut -c1-300; done; "
                  f"[ $n = 1 ] || echo 'the journal has no unit {unit}'", timeout=60)
     return t.strip()
+
+
+def cores_drive():
+    """An empty drive for the cores of a machine's crashed programs: its file
+    and QEMU's arguments for it."""
+    path = os.path.join(A.work, "cores.raw")
+    with open(path, "wb") as f:
+        f.truncate(384 << 20)
+    return path, ["-drive", f"file={path},format=raw,if=none,id=cores",
+                  "-device", "virtio-blk-pci,drive=cores,serial=cores"]
+
+
+def crashes(v, drive):
+    """What the people's programs that crashed in this boot leave (task
+    T1888): the text for the report, "" with no crash, and the cores of ours
+    in OUT/cores (os/tests/crash-guest.py, which says which)."""
+    # systemd-coredump may still be at work on the last one.
+    _, out = v.run("for i in $(seq 60); do systemctl list-units -q --plain --state=activating,active "
+                   "'systemd-coredump@*' | grep -q . || break; sleep 1; done; journalctl -b -q -o cat "
+                   "--output-fields=COREDUMP_PID MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1 | head -1", timeout=90)
+    if not out.strip():
+        return ""
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "crash-guest.py"), "/run/crash-guest.py")
+    _, out = v.run("python3 -I /run/crash-guest.py /dev/disk/by-id/virtio-cores 2>&1", timeout=300)
+    with contextlib.suppress(tarfile.ReadError), tarfile.open(drive) as tar:
+        for m in tar:
+            if m.isfile() and re.fullmatch(r"core-\d+\.zst", m.name):
+                tar.extract(m, os.path.join(A.out, "cores"), filter="data")
+    return out
 
 
 def t_play():
@@ -5323,7 +5353,8 @@ def t_play():
     except Exception as e:  # noqa: BLE001 - the registry's trouble is not the image's
         main_was = f"not fetched: {type(e).__name__}: {e}"
     d = overlay("G7")
-    v = vm(d, "G7", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
+    cores, cores_args = cores_drive()
+    v = vm(d, "G7", extra_args=[*cores_args, "-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
                                 "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
                                 "-qmp", f"unix:{qsock},server=on,wait=off", *main_disk])
     ev, checks = [], {}
@@ -7003,10 +7034,13 @@ def t_play():
         _, so = v.run("tail -3 /run/g7/so | cut -c1-300")
         checks["sign-out"] = rc2 == 0
         ev.append(f"--- sign-out with the session running (rc {rc2})\n{so}")
+        ev.append(f"--- programs of a person's that crashed:\n{crashes(v, cores) or 'none'}")
         v.poweroff()
     except Exception:  # noqa: BLE001
         ev.append(traceback.format_exc())
         checks["harness"] = False
+        with contextlib.suppress(Exception):
+            ev.append(f"--- programs of a person's that crashed:\n{crashes(v, cores) or 'none'}")
         with contextlib.suppress(Exception):
             v.stop()
         checks8["harness"] = False

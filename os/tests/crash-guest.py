@@ -1,0 +1,98 @@
+"""In the test's machine, as root, once something has crashed (integrity.py,
+`crashes`, task T1888): every crash of a person's program in this boot, with
+its stack as systemd-coredump made it and the build id of each module of ours
+it had mapped. The cores of our apps and shell pieces go to the drive given,
+as a tar: the machine's data is made up, and the results are public.
+
+    crash-guest.py DRIVE
+"""
+import json
+import os
+import re
+import struct
+import subprocess
+import sys
+import tarfile
+
+FRAMES, THREADS, REPORTS = 32, 40, 8
+CORES_MAX = 256 << 20     # of compressed cores, in all
+
+
+def text(value):
+    return bytes(value).decode("utf-8", "replace") if isinstance(value, list) else value or ""
+
+
+def build_id(path):
+    """The GNU build id of a 64-bit little-endian ELF file, or None."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(64)
+            if head[:6] != b"\x7fELF\x02\x01":
+                return None
+            phoff, = struct.unpack_from("<Q", head, 32)
+            size, count = struct.unpack_from("<HH", head, 54)
+            for i in range(count):
+                f.seek(phoff + i * size)
+                kind, _, offset, _, _, length = struct.unpack("<IIQQQQ", f.read(40))
+                if kind != 4:      # PT_NOTE
+                    continue
+                f.seek(offset)
+                notes, at = f.read(length), 0
+                while at + 12 <= len(notes):
+                    name, desc, tag = struct.unpack_from("<III", notes, at)
+                    start = at + 12 + (name + 3 & ~3)
+                    if tag == 3 and notes[at + 12:at + 12 + name] == b"GNU\0":
+                        return notes[start:start + desc].hex()
+                    at = start + (desc + 3 & ~3)
+    except (OSError, struct.error):
+        pass
+    return None
+
+
+def stacks(message):
+    """The message without the frames past FRAMES of a thread and the threads past THREADS."""
+    out, threads, frames = [], 0, 0
+    for line in message.splitlines():
+        if line.lstrip().startswith("Stack trace of thread"):
+            threads, frames = threads + 1, 0
+        elif re.match(r"\s*#\d", line):
+            frames += 1
+        if threads <= THREADS and frames <= FRAMES or line.lstrip().startswith("ELF object"):
+            out.append(line.strip()[:240])
+    return out + ([f"({threads - THREADS} more threads)"] if threads > THREADS else [])
+
+
+journal = subprocess.run(["journalctl", "-b", "-q", "--all", "-o", "json",
+                          "MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1"], capture_output=True, text=True).stdout
+crashed = [e for e in map(json.loads, journal.splitlines())
+           if 1000 <= int(text(e.get("COREDUMP_UID")) or 0) < 60000]
+cores, size = [], 0
+for n, e in enumerate(crashed):
+    pid, exe, command = (text(e.get(f"COREDUMP_{k}")) for k in ("PID", "EXE", "CMDLINE"))
+    print(f"=== process {pid} ({text(e.get('COREDUMP_COMM'))}), {text(e.get('COREDUMP_SIGNAL_NAME'))}, "
+          f"{text(e.get('COREDUMP_USER_UNIT'))}: {command[:240]}")
+    print(*re.findall(r"^Max core file size.*$", text(e.get("COREDUMP_PROC_LIMITS")), re.M))
+    # Ours that hold no key. Not the compositor, which holds the lock's password.
+    ours = exe.startswith("/usr/lib/rouge/") or exe == "/usr/bin/node" and " /usr/lib/rouge/" in command
+    core = text(e.get("COREDUMP_FILENAME"))
+    if ours and os.path.isfile(core):
+        if size + os.path.getsize(core) <= CORES_MAX:
+            size += os.path.getsize(core)
+            cores.append((core, f"core-{pid}.zst"))
+            print(f"its core is beside the results: cores/core-{pid}.zst, {os.path.getsize(core)} bytes")
+        else:
+            print(f"its core is left out: {os.path.getsize(core)} bytes, over the limit for all")
+    if n >= REPORTS:
+        continue
+    print(*stacks(text(e.get("MESSAGE"))), sep="\n")
+    paths = {fields[5] for fields in (line.split(None, 5) for line in text(e.get("COREDUMP_PROC_MAPS")).splitlines())
+             if len(fields) == 6}
+    for path in sorted(p for p in paths if "rouge" in p or p == exe):
+        found = build_id(path)
+        if found:
+            print(f"build id {found} {path}")
+if cores:
+    with tarfile.open(sys.argv[1], "w") as tar:
+        for path, name in cores:
+            tar.add(path, arcname=name)
+    os.sync()

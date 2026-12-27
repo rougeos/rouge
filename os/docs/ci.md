@@ -214,6 +214,16 @@ For whoever publishes a version. A computer that was off for months goes from an
 
 A run started by hand with a variant and `variant-only=true` runs the plan and the variant job, nothing else (task T320): `gh workflow run base.yml --ref <branch> -f variant=<name> -f variant-only=true`. The x86_64 image job skips itself on that input; the plan skips every job it decides (`VARIANT=<name> VARIANT_ONLY=true os/tools/ci-plan show <ref> workflow_dispatch` prints it); the lab, the dev jobs and the tags skip because their images did not run. `variant-only` without a variant stops the plan with an error. The variant job builds the generic owners map it compares with on its own, so it needs no other job. How a variant is built: [hardware-variant.md](hardware-variant.md).
 
+## A crash of our programs in an image test
+
+The integrity tests' desktop machine (G7 and what it records) ends by saying which programs of a person's crashed (task T1888): in G7's evidence, under "programs of a person's that crashed", each with its stack as systemd-coredump made it (module and offset for each frame) and the build ids of our modules it had mapped. The cores of our apps and shell pieces are in the group's artifact, `results/cores/core-<pid>.zst` (`zstd -d`); not the compositor's, which holds the lock's password. `os/tests/crash-guest.py` is what reads them.
+
+Names and lines for an offset come from the unstripped module, by its build id:
+
+- The compositor and Node: the element's artifact holds them under `usr/lib/debug` (the image leaves that domain out). At the commit of the run, `os/tools/bst build ELEMENT`, then `os/tools/bst artifact checkout --deps none --directory DIR ELEMENT` (`rouge/compositor.bst`, `rouge/nodejs.bst`), and compare the build id. The compositor has line tables, Node its symbol names only. GitHub's cache entries hold these artifacts too, but only a workflow can read them.
+- The framework's native module (`kit/node-host.bst`): nothing to fetch. Cargo removes the symbols as it links, so no unstripped copy is ever made.
+- freedesktop-sdk's libraries: the same `usr/lib/debug` of their artifacts.
+
 ## A red run on main: run the failed jobs again
 
 When a run of `main` is red on a test that its change does not touch (a flake), start its failed jobs again ("Re-run failed jobs", or `gh run rerun RUN_ID --failed`), not the whole run: about 25 minutes and a few runners instead of 45 and thirty. The lab and dev tags still move on that run when the second attempt passes, and only then (checked once, task T320):
