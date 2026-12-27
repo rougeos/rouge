@@ -899,7 +899,7 @@ mod tests {
     /// as soon as it is answered.
     #[test]
     fn whoever_finds_an_input_answered_finds_its_batches() {
-        const ROUNDS: u64 = 50_000;
+        const ROUNDS: u64 = 200_000;
         let answer = Answer { input: AtomicU64::new(0), batches: AtomicU64::new(0) };
         let [submitted, answered, seen] = [const { AtomicU64::new(0) }; 3];
         let until = |count: &AtomicU64, n: u64| {
