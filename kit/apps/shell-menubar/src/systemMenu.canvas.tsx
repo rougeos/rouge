@@ -1,7 +1,7 @@
 // The system menu, the question before a session ends and the wait for an app (T2200, T933), over
 // a desktop with work on it. The bar, the menu and the dialog are the desktop's own components; the
-// windows, the apps, the people and everything that happens are made up. "Writer" stands for an app
-// that is not ours and has not been saved: its question is drawn as an app might draw it.
+// windows, the apps, the people and everything that happens are made up. LibreOffice Writer stands
+// for an app that is not ours and has not been saved: its question is drawn as an app might draw it.
 import { useState, type FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { fileText, folder, refreshCw } from "@rouge-kit/icons";
@@ -90,7 +90,7 @@ const stageOf = (kind: Case, row: SystemMenuRow): Stage => {
     return { ...QUIET, question: { kind: "unfinished", end: row, apps: kind === "copying" ? [FILES] : SEVERAL, hasOthers: false } };
   }
   if (kind === "unsaved") {
-    return { ...QUIET, waiting: { end: row, appName: "Writer" } };
+    return { ...QUIET, waiting: { end: row, appName: "LibreOffice Writer" } };
   }
   if (kind === "someoneElse" && isWholeComputer) {
     return { ...QUIET, question: { kind: "signedIn", end: row, people: ["Marie Laurent"], more: 0 } };
@@ -251,7 +251,7 @@ const Desk: FC<{ readonly kind: Case; readonly show: Show; readonly row: Session
     })),
     fake(useDesktops, () => ({ row: { all: [1], inSight: 1 }, go: () => undefined })),
     fake(useFocusedApp, () => ({ app: { appId: "org.example.Writer", title: "Letter to the Landlord" } })),
-    fake(useAppName, () => ({ name: "Writer" })),
+    fake(useAppName, () => ({ name: "LibreOffice Writer" })),
     fake(useClock, () => ({ now: Date.UTC(2026, 0, 15, 16, 40), offset: 0 })),
     fake(useBattery, () => ({ battery: { level: 82, state: "discharging" } })),
     fake(useDoNotDisturb, () => ({ isOn: false, set: () => undefined })),

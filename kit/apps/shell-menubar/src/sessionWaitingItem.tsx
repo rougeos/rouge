@@ -54,12 +54,15 @@ export const SessionWaitingItem: FC = () => {
   }
   const { end, appName } = waiting;
   const anyway = select(end, { restart: "Restart Anyway", shutDown: "Shut Down Anyway", other: "Sign Out Anyway" });
+  const message = select(end, {
+    restart: `Restart is waiting for ${appName}`,
+    shutDown: `Shut Down is waiting for ${appName}`,
+    other: `Sign Out is waiting for ${appName}`,
+  });
 
   return (
-    <Layout role="status" aria-label={t`Waiting for ${appName}`}>
-      <Message>
-        <Tr>Waiting for {appName}</Tr>
-      </Message>
+    <Layout role="status" aria-label={message}>
+      <Message>{message}</Message>
       <Action label={t`Cancel`} onPress={cancel}>
         <ActionLabel>
           <Tr>Cancel</Tr>

@@ -76,15 +76,15 @@ export const SessionQuestionDialog: FC = () => {
     const names = question.people.join(", ");
     const count = question.people.length + question.more;
     description = plural(count, {
-      one: `${names} is signed in too. An administrator is needed, or they can sign out first.`,
-      other: `${names} are signed in too. An administrator is needed, or they can sign out first.`,
+      one: `${names} is signed in too. Ask them to sign out, then try again.`,
+      other: `${names} are signed in too. Ask them to sign out, then try again.`,
     });
   } else if (question.kind === "held") {
     const [line] = question.lines;
     const why = line?.why ?? "";
-    description = t`The system has to finish something first. ${why}`;
+    description = t`The system has to finish something first: ${why}`;
   } else {
-    description = t`The computer did not say whether it can. Nothing has been closed.`;
+    description = t`The computer could not do this just now. Nothing has been closed.`;
   }
   return (
     <Dialog
