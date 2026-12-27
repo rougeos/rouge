@@ -28,13 +28,13 @@ mkdir -p $w/rpms $w/ost; dnf download -q --resolve --setopt=cachedir=$w/dnf --de
 o() { LD_LIBRARY_PATH=$w/ost/usr/lib64 $w/ost/usr/bin/ostree --repo=$w/repo "$@"; }
 ref=runtime/org.freedesktop.Platform/x86_64/26.08
 if o init --mode=bare-user-only && o remote add --no-gpg-verify flathub https://dl.flathub.org/repo/ \
-   && o pull --subpath=/files/lib/x86_64-linux-gnu flathub $ref && o checkout -U --subpath=/files/lib/x86_64-linux-gnu flathub:$ref $w/rt; then
+   && { for try in 1 2 3 4; do o pull --subpath=/files/lib/x86_64-linux-gnu flathub $ref && break; sleep 30; done; } && o checkout -U --subpath=/files/lib/x86_64-linux-gnu flathub:$ref $w/rt; then
   ls $w/rt/libvulkan.so.1*; probe "the runtime's loader" $w/rt/ld-linux-x86-64.so.2 --library-path $w/rt
 else echo "UNJUDGED the runtime's loader: not fetched"; fi
 
 (cd apps/demo && timeout 120 node ../../packages/cli/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css >/dev/null 2>&1)
 eval "$(tests/lib/session.sh start 1)"
-echo "=== resident memory by mapped file, on the GPU"
+echo "=== memory on the GPU"
 python3 tests/tools/t1887/maps.py $w
 echo "=== programs started while a slow driver is being set up"
 cat > $w/slow.sed <<'SED'
@@ -48,9 +48,9 @@ for i in $(seq 1 5); do python3 - $w <<'PY'
 import os, subprocess, sys, tempfile, time
 out = tempfile.TemporaryFile("w+")
 env = dict(os.environ, VK_ADD_DRIVER_FILES=f"{sys.argv[1]}/refusing.json", KIT_NEW_INSTANCE="test", RUNE_CPU_FIRST="off")
-app = subprocess.Popen(["node", "../../cli/node/cli.mjs", "start", "--bundle", "dist/spawns.mjs"], cwd="packages/components/test/app", env=env, stdout=out, stderr=subprocess.STDOUT)
+app = subprocess.Popen(["node", os.path.abspath("packages/cli/node/cli.mjs"), "start", "--bundle", "dist/spawns.mjs"], cwd="packages/components/test/app", env=env, stdout=out, stderr=subprocess.STDOUT)
 time.sleep(8); app.terminate(); app.wait(20); out.seek(0)
-print(" | ".join(l[:150] for l in out.read().splitlines() if l.startswith("slow:") or '"first-frame"' in l or '"spawned"' in l))
+print(" | ".join(l[:150] for l in out.read().splitlines() if l.startswith("slow:") or '"first-frame"' in l or '"spawned"' in l) or "nothing matched: " + out.seek(0) .__str__() + out.read()[-600:].replace(chr(10), " / "))
 PY
 done
 tests/lib/session.sh stop >/dev/null 2>&1
