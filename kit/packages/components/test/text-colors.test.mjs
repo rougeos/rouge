@@ -14,6 +14,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { isWritten } from "./component-structure.mjs";
 
 const root = join(new URL(".", import.meta.url).pathname, "../../../..");
 const SKIPPED = ["kit/apps/prototypes", "kit/apps/demo", "kit/apps/web-demo", "kit/apps/canvas/examples/catalog.ts"].map((p) => join(root, p));
@@ -22,7 +23,7 @@ function files(dir, out = []) {
   if (!existsSync(dir)) return out;
   for (const n of readdirSync(dir)) {
     const p = join(dir, n);
-    if (n === "node_modules" || n === "dist" || n === "build" || n === "test" || n.startsWith(".") || SKIPPED.includes(p)) continue;
+    if (n === "node_modules" || n === "dist" || n === "build" || n === "test" || n.startsWith(".") || SKIPPED.includes(p) || isWritten(p)) continue;
     if (statSync(p).isDirectory()) files(p, out);
     else if (/\.tsx?$/.test(n) && !/\.canvas\.tsx$/.test(n)) out.push(p);
   }

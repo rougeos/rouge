@@ -40,6 +40,10 @@ const Own = tiwi.view`
   h-[52px]
 `;
 
+const OwnWide = tiwi(Own)`
+  w-[400px]
+`;
+
 //
 // Component.
 //
@@ -60,6 +64,9 @@ const TitleRoom: FC = () => (
       <Own>
         <WindowFrame testID="own-160" title={TITLES.documents} isAppWindow />
       </Own>
+      <OwnWide>
+        <WindowFrame testID="own-400" title={TITLES.documents} isAppWindow />
+      </OwnWide>
     </Column>
   </Page>
 );
