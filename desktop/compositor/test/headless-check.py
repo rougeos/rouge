@@ -31644,7 +31644,8 @@ def desktops_long(renderer, target, work):
                 rows = k.rows()
                 row = pick.choice(rows)
                 to = pick.choice(row["desktops"])
-                was = {w["title"]: (w["x"], w["y"], w["width"], w["height"]) for w in k.windows()}
+                ws = k.windows()
+                was = {w["title"]: (w["x"], w["y"], w["width"], w["height"]) for w in ws}
                 order = {d: k.shown(d) for r in rows for d in r["desktops"]}
                 held = k.do("info")["grabs"]["keyboard"]
                 for t, h in list(quiet.items()):
@@ -31656,12 +31657,24 @@ def desktops_long(renderer, target, work):
                     wrong.append(f"not shown: {r}")
                 if was != now:
                     wrong.append(f"places: {was}, then {now}")
+                # (One that lies mostly on the screen beside, which came while it was out of sight, is on the
+                # desktop shown there as soon as it is seen: as if it had been in sight all along.)
+                beside, by, here = None, {w["id"]: w for w in ws}, rows.index(row)
+                if len(rows) == 2 and to != row["in_sight"]:
+                    for w in [w for w in ws if w["desktop"] == to]:
+                        root = w
+                        while root["dialog"]["parent"] in by:
+                            root = by[root["dialog"]["parent"]]
+                        if (root["x"] + root["width"] / 2 > 800) != bool(here):
+                            beside = rows[1 - here]["in_sight"]
+                            order[to].remove(w["title"])
+                            order[beside].append(w["title"])
                 if (new := {d: k.shown(d) for d in order}) != order and to != row["in_sight"]:
                     # (The front window of the one shown is raised with its dialogs. On another screen one
                     # that waited behind a menu comes forward, with its own, as the change ends the menu.)
                     front = k.keyboard()
                     waited = next(({t, *a["more"]} for t, a in apps.items() if front == t or front in a["more"]), set()) if held else set()
-                    others = lambda of: {d: [t for t in o if t not in waited] for d, o in of.items() if d != to}
+                    others = lambda of: {d: [t for t in o if t not in waited] for d, o in of.items() if d not in (to, beside)}
                     if others(new) != others(order) or any(sorted(new[d]) != sorted(order[d]) for d in order):
                         wrong.append(f"order: {order}, then {new}")
                 return row["output"], to
