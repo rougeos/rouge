@@ -138,12 +138,17 @@ def error(name):
 
 
 def said(reply, app=APP):
-    """(state, may_ask, revision) of the one app in a reply, or the reply."""
+    """(state, may_ask, revision) of notifications for the one app in a reply,
+    or the reply. Nothing here answers about another word."""
     p = reply.get("parameters") or {}
     apps = p.get("apps") or [p.get("app")]
-    if len(apps) != 1 or not apps[0] or apps[0]["id"] != app or [w["word"] for w in apps[0]["words"]] != ["notifications"]:
+    if len(apps) != 1 or not apps[0] or apps[0]["id"] != app:
         return reply
-    return apps[0]["words"][0]["state"], apps[0]["words"][0]["may_ask"], p["revision"]
+    words = {w["word"]: (w["state"], w["may_ask"]) for w in apps[0]["words"]}
+    word = words.pop("notifications", None)
+    if word is None or set(words.values()) - {("unanswered", True)}:
+        return reply
+    return *word, p["revision"]
 
 
 def save(user, yes, origin="alone", app=APP, **more):

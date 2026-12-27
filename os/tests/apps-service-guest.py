@@ -132,7 +132,7 @@ def ask(path, message):
 def kill(units):
     subprocess.run(["systemctl", "--user", "kill", "-s", "KILL", units], check=True)
 apps, rules = sys.argv[1:]
-call, question = b'{"method":"com.rougeos.Apps.List"}', b'{"id":"org.example.X","metadata":""}'
+call, question = b'{"method":"com.rougeos.Apps.List"}', b'{"id":"org.example.X","metadata":"","allowed":[]}'
 said, start = {"apps": [], "rules": []}, time.time()
 for _ in range(6):
     kill("rouge-apps.service"); said["apps"].append(ask(apps, call))
@@ -163,7 +163,7 @@ for name, asks in cases.items():
     took = []
     for _ in range(5):
         s, rest, start = socket.socket(socket.AF_UNIX), b"", time.time()
-        s.connect(sys.argv[1]); s.sendall(json.dumps({"id": "org.example.X", "metadata": "[Context]\n" + asks}).encode() + b"\0")
+        s.connect(sys.argv[1]); s.sendall(json.dumps({"id": "org.example.X", "metadata": "[Context]\n" + asks, "allowed": []}).encode() + b"\0")
         while piece := s.recv(65536):
             rest += piece
         took.append(round((time.time() - start) * 1000))
