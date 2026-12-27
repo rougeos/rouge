@@ -29,6 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-27
 
+- **Act, if the log says so: an inline `style` key that nobody knows** (`top`, `left`, `inset`) was
+  and is ignored. In development the log now names it, once for each kind of element, with the
+  element's `testID` when it has one. An element placed out of flow takes `abs`, not `top`.
+- **Note: a scroll view or list keeps its place by its `testID`**, also when it is built anew under
+  it: how new content starts at the top is in [lists.md](lists.md#the-place-is-kept-by-testid).
+
 - **New: the computer's accounts, in `@rouge-kit/system` (T1830).** `useSystemValue(accounts.list)`
   gives the reader's own account, the others, whether the list is whole and what may be done with
   each. `unknown` and `noService` show no row. `startFakeAccounts` (`@rouge-kit/system/testing`)
