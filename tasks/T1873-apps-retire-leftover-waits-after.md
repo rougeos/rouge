@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T09:19Z
+updated: 2026-12-27T09:30Z
 parent: T118
 ---
 
@@ -94,6 +94,8 @@ Check which background jobs still serve current work when memory pressure delays
 - 2026-12-27T09:18Z The T178 storage checks finished at 09:17:08 UTC and released the slot. Their Linux session peaked at 6,145 MiB. At 09:15:56 the session held 4,145 MiB including 4,119 MiB of files. Linux reported 8,760 MiB cached across the machine and its host helper held 8,052 MiB resident.
   - Between 09:10:10 and 09:17:08 the Mac wrote about 5.50 GiB to swap. Several jobs overlapped. OS has the measurements. The group threshold alone cannot establish how much memory the Mac needs.
 - 2026-12-27T09:19Z A finished Files assignment still appeared to have a mailbox listener. I checked its empty queue, task and process list. No matching program was running. I removed the stale registration and left the messages intact. This does not count as a memory saving.
+- 2026-12-27T09:30Z Two OS jobs overlapped at 09:28 UTC. The Mac reported warning pressure and wrote about 785 MiB to swap in five seconds while the disk build and root storage tests ran, each with a 6 GiB threshold.
+  - OS temporarily reduced the shared lock from two slots to one for subsequent work. I verified the slot file. The current jobs keep running. Mac will defer its disk rehearsal until pressure is normal and other disk work has finished. OS will restore capacity once its jobs are done and swap has settled.
 
 ## Result
 
