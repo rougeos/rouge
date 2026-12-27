@@ -5,9 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-27T00:27Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-27T12:57Z
+blocked: Check first launch, a busy writer and a clean restart with the supported error and state interface (Kit T2063). Keep saved windows intact and never retry a file operation on recovery.
 parent: T856
 ---
 
@@ -33,6 +32,10 @@ We tested updates to existing rows. We still need to check new windows and clean
 2. Keep window state in backups and handle full storage in the app
 
 Lean: 1
+
+## Answer
+
+- 2026-12-27T12:55Z option 1: Reserve space for window state and leave it out of history and backups; I'm fine to reserve space, and I really don't think we should optimize anything related to backups/history. It's 1MB, who cares.
 
 ## Thread
 
@@ -77,3 +80,8 @@ Lean: 1
 - 2026-12-26T15:02Z In OS’s second trial on the target, the proposed SQLite mode returned an ordinary full error. Both connections made all 200 state updates in three cases with the log retained.
   - When the same process also read the database as a plain file, a second program could write and only 15 of 28 acknowledged rows remained. The integrity check still passed. This is a test of the proposed mode, not the current product. I flagged that case to Kit and OS on T1694. No storage policy changed.
 - 2026-12-27T00:27Z T1863 reproduced the launch limits on the current Files path. Existing saved state could still open at a page limit, including an overlapping Restore with T1841. A first launch that cannot create the schema or obtain the writer lock fails before Files can accept requests. The storage choice remains open.
+- 2026-12-27T12:55Z answered: option 1 (Reserve space for window state and leave it out of history and backups); I'm fine to reserve space, and I really don't think we should optimize anything related to backups/history. It's 1MB, who cares.
+- 2026-12-27T12:57Z The owner selected option 1. Reserve space for window state and exclude it from snapshots so it stays usable. Leave backed-up app data alone. OS T2062 and Kit T2063 cover the folder and database.
+  - The first launch with an account already full has no reserve. That case is distinct from losing space after setup.
+- 2026-12-27T12:57Z D554 records the reserve and refines D513. A first start can still fail to create the database. In T1208 a temporary view left saved windows intact. T1863 reproduced a first-start failure before the launcher could accept requests.
+- 2026-12-27T12:57Z blocked: Check first launch, a busy writer and a clean restart with the supported error and state interface (Kit T2063). Keep saved windows intact and never retry a file operation on recovery.

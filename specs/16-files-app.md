@@ -345,7 +345,7 @@ Measure from activation or the open action to presentation of the first frame co
 
 ### Image thumbnails on the roadmap
 
-The owner requested image thumbnails in the Files list on 2026-12-22 (T484, T524). Start with an ordinary file icon so the directory can open immediately. Prioritize visible images. Replacing a file or navigating to another folder must prevent an older result from appearing on the wrong row. [D507](../decisions/D507-files-thumbnail-storage.md) places the thumbnail cache in Files’ own storage under `~/apps/com.rougeos.Files/`. [D513](../decisions/D513-app-data-cache-and-temporary-folders.md) keeps them across sign-outs in `cache/`. The window database stays in `data/`. History and backups skip `cache/` and `tmp/`. Use the platform’s directory locations. The paths here describe the layout on disk. Use memory alone when the platform cannot provide an excluded cache (T756, T757).
+The owner requested image thumbnails in the Files list on 2026-12-22 (T484, T524). Start with an ordinary file icon so the directory can open immediately. Prioritize visible images. Replacing a file or navigating to another folder must prevent an older result from appearing on the wrong row. [D507](../decisions/D507-files-thumbnail-storage.md) places the thumbnail cache in Files’ own storage under `~/apps/com.rougeos.Files/`. [D513](../decisions/D513-app-data-cache-and-temporary-folders.md) keeps them across sign-outs in `cache/`. The current window database shares `data/` with transfers until [the window state moves](#window-state). History and backups skip `cache/` and `tmp/`. Use the platform’s directory locations. The paths here describe the layout on disk. Use memory alone when the platform cannot provide an excluded cache (T756, T757).
 
 Before reuse, open the current entry by its exact name and check access, identity and freshness. Discard stale results after edits, replacement, removal or loss of access. If the check fails, show the ordinary icon. Rebuild only from a readable original. A missing or damaged cache must never prevent browsing. T758 measures the cost with generated images.
 
@@ -353,13 +353,13 @@ Before reuse, open the current entry by its exact name and check access, identit
 
 ### Window state
 
-**Open in [Q538](open-questions.md) (T1207).** Should an app set aside about 1 MB in advance for window state, outside file history and backups? Windows would still reopen from a reactive database. Restoring a backup on a different machine would lose their positions, folder choices and panel sizes. [D513](../decisions/D513-app-data-cache-and-temporary-folders.md) still applies while this is open.
+**Decided in [D554](../decisions/D554-window-state-reserve.md) (T1207).** Reserve about 1 MB per app for its reactive window database outside history and backups. A restart retains positions, open folders and panel sizes. A backup restore can lose them. OS T2062 and Kit T2063 cover the storage and interface.
 
 In T1632 a competing writer could use space freed by a reserve file. On the target kernel, a running test app using the current database setup crashed on its first write to a full account (Kit T1694). A preallocated database completed all 200 updates to existing rows in each case tested, including while another program filled the account.
 
 A clean close can remove the write-ahead log and prevent a later write. Check a clean restart, a first launch, new window rows and concurrent sessions on the target system before relying on preallocation.
 
-Files currently opens one database for windows and transfer records. Keep transfer requests, their claims and results in backed-up data alongside other durable work, whatever the answer. A failed write must never cause Files to repeat a transfer.
+Files currently opens one database for windows and transfer records. Keep transfer requests, their claims and results in backed-up data alongside other durable work. Migrate window state separately. A failed write must never cause Files to repeat a transfer.
 
 Files uses the app ID `com.rougeos.Files` and stores its SQLite database in `~/apps/com.rougeos.Files/data/` (T495). Confirm the namespace before the first release as agreed in [D227](../decisions/D227-app-ids-under-com-rougeos.md).
 

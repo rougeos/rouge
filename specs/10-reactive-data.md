@@ -36,6 +36,8 @@ A request is different from a directory listing. The listing can be rebuilt from
 
 ## Reopening with work intact
 
+[Reserve space for window state](../decisions/D554-window-state-reserve.md) (T1207). Set aside about 1 MB per app for window placement, open folders and panel sizes, outside history and backups. Keep durable work such as drafts and pending transfers in backed-up data.
+
 **Decided by the owner, 2026-12-21 ([D501](../decisions/D501-restoring-work-in-apps.md), T412).** Reopening should restore almost exactly what the person was doing. Drive meaningful working state from the database wherever possible. Derive a screen from the saved facts that explain why the user is there. Leave momentary interactions in memory.
 
 The test for a new screen is simple. If the app restarted between this action and the next, what would the person have to retype, find or arrange again?
