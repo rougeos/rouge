@@ -924,6 +924,8 @@ impl CopyAnswer {
 /// JavaScript thread: copies the regular file `from` of the open directory `from_directory` (a
 /// descriptor) to the open directory `to_directory`, as `to`, only if no entry is named `to` there and,
 /// given `item`, only the file of that identity (kit_core::fs), on a thread of its own: Node's pool has four, and a copy can take hours.
+// The arguments are the call's own, one each as JavaScript gives them.
+#[allow(clippy::too_many_arguments)]
 #[napi(ts_return_type = "Promise<CopyAnswer>")]
 pub fn copy_without_replacing<'a>(
     env: &'a Env,
