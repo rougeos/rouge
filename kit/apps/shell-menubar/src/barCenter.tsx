@@ -8,17 +8,26 @@
 // CrossFade; the pill keeps its shape, so there are never two. When and what is its controller's
 // (useBarCenter).
 //
-// It draws in the part of the bar's surface under the bar, which windows are not kept out of; it
-// takes no press there (the surface takes the pointer by regions: only the bar does, topBar.tsx),
-// never the focus, and nothing in it changes on hover. Reduced motion is a known limit (README).
+// What plays is in the bar's middle too (NowPlayingItem, step 3), over the pill: it stays while the
+// pill shows, and its panel and the pill are never out together; a change while the panel is out
+// takes the panel's place, in the panel's own shape (NowPlayingExpanded; useCenterRules, the rules).
+//
+// It draws in the part of the bar's surface under the bar, which windows are not kept out of. The
+// pill takes no press (the surface takes the pointer by regions: the bar, the now-playing item,
+// and its panel's place while it is out), never the focus, and nothing in it changes on hover. Reduced
+// motion is a known limit (README).
 import { useEffect, useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { native } from "@rouge-kit/react";
 import { CrossFade } from "@rouge-kit/components";
+import type { BarShape } from "./barShape.ts";
+import { NowPlayingItem } from "./nowPlayingItem.tsx";
+import { NowPlayingPosition } from "./nowPlayingPosition.tsx";
+import { NowPlayingSource } from "./nowPlayingSource.tsx";
 import { OverlayContent } from "./overlayContent.tsx";
-import { BAR_HEIGHT } from "./topBar.tsx";
 import { useBarCenter } from "./useBarCenter.ts";
-import { OVERLAY_BLUR, OVERLAY_GROW, OVERLAY_PILL, OVERLAY_START_MS, overlayContentKey } from "./overlay.ts";
+import { useNowPlaying } from "./useNowPlaying.ts";
+import { OVERLAY_BLUR, OVERLAY_GROW, OVERLAY_PILL, OVERLAY_START_MS, overlayBoxes, overlayContentKey, type SystemChange } from "./overlay.ts";
 
 //
 // Types.
@@ -31,14 +40,16 @@ type Stage = "start" | "out" | "back" | "gone";
 // Constants.
 //
 
-/** Where the pill rests, and where it grows from: half its size in the middle of the bar. In the
- *  points of the pill's column, as wide as the pill and centered on the screen, on a whole point
- *  (a screen of an odd width in points would put it on a half point, and blur its edges). */
-const TO = { x: 0, y: BAR_HEIGHT + OVERLAY_PILL.gap, w: OVERLAY_PILL.w, h: OVERLAY_PILL.h };
-const FROM = { x: OVERLAY_PILL.w / 4, y: (BAR_HEIGHT - OVERLAY_PILL.h / 2) / 2, w: OVERLAY_PILL.w / 2, h: OVERLAY_PILL.h / 2 };
-
 /** The spring every move of the pill and its content runs on. */
 const SPRING: [number, number] = [OVERLAY_GROW.duration / 1000, OVERLAY_GROW.bounce];
+
+//
+// Props.
+//
+
+interface BarCenterProps {
+  readonly shape: BarShape;
+}
 
 //
 // Style.
@@ -89,21 +100,31 @@ const Fade = tiwi.view`
 // Component.
 //
 
-export const BarCenter: FC = () => {
-  const { change, isOverlayShown } = useBarCenter();
+export const BarCenter: FC<BarCenterProps> = props => {
+  const { shape } = props;
+  const { nowPlaying, levels, onPlayPause, onNext, onPrevious, onSeek } = useNowPlaying();
+  const [isPanelWanted, setPanelWanted] = useState(false);
+  const [isPanelHeld, setPanelHeld] = useState(false);
+  const { change, isOverlayShown, isPanelBlocked, replacement } = useBarCenter(nowPlaying !== undefined, isPanelWanted);
   const [stage, setStage] = useState<Stage>(isOverlayShown ? "out" : "gone");
   const [isContentShown, setContentShown] = useState(isOverlayShown);
   const [left, setLeft] = useState<number | undefined>(undefined);
   const layer = useRef<any>(null);
   const stageRef = useRef(stage);
   stageRef.current = stage;
+  // What played last, for the panel's lower row while the panel goes back after it.
+  const played = useRef(nowPlaying);
+  if (nowPlaying !== undefined) {
+    played.current = nowPlaying;
+  }
+  const last = played.current;
 
   // The pill's whole point, from the layer's width (the screen's): read as the pill comes out,
   // and again once the layer is drawn if it was not yet (a pill shown from the start).
   const place = () => {
     const r = layer.current ? native.rect(layer.current) : null;
     if (r && r[2] > 0) {
-      setLeft(Math.round((r[2] - TO.w) / 2));
+      setLeft(Math.round((r[2] - OVERLAY_PILL.w) / 2));
       return true;
     }
     return false;
@@ -144,27 +165,62 @@ export const BarCenter: FC = () => {
   }, [isOverlayShown]);
 
   const isDrawn = stage !== "gone" && change !== undefined;
+  // Where the pill rests, and where it grows from: half its size in the middle of the bar. In the
+  // points of the pill's column, as wide as the pill and centered on the screen, on a whole point (a
+  // screen of an odd width in points would put it on a half point, and blur its edges).
+  const { rest: to, start: from } = overlayBoxes(OVERLAY_PILL.w, shape.height);
   const p = stage === "out" ? 1 : 0;
   const mix = (a: number, b: number) => a + (b - a) * p;
   const shown = isContentShown ? 1 : 0;
 
+  const contentOf = (c: SystemChange, testID: string) => (
+    <CrossFade contentKey={overlayContentKey(c)} testID={`${testID}-content`}>
+      <OverlayContent change={c} testID={`${testID}-change`} />
+    </CrossFade>
+  );
+
+  // The panel's lower row: the position, or the player's name where the position is not known.
+  const hasPosition = last?.length !== undefined && last.position !== undefined;
+  const footer =
+    last === undefined ? null : (
+      <CrossFade contentKey={hasPosition ? "position" : "source"} resize="instant" testID="bar-now-playing-footer">
+        {hasPosition ? (
+          <NowPlayingPosition nowPlaying={last} testID="bar-now-playing-position" onSeek={onSeek} onHoldChange={setPanelHeld} />
+        ) : (
+          <NowPlayingSource source={last.source} />
+        )}
+      </CrossFade>
+    );
+
   return (
     <Layer role="none" ref={layer} measure>
       {isDrawn ? (
-        <Column role="none" style={left === undefined ? { w: TO.w } : { abs: [left, 0], w: TO.w }}>
-          <Mover role="none" spring={SPRING} style={{ abs: [mix(FROM.x, TO.x), mix(FROM.y, TO.y)], w: mix(FROM.w, TO.w), h: mix(FROM.h, TO.h) }}>
+        <Column role="none" style={left === undefined ? { w: to.w } : { abs: [left, 0], w: to.w }}>
+          <Mover role="none" spring={SPRING} style={{ abs: [mix(from.x, to.x), mix(from.y, to.y)], w: mix(from.w, to.w), h: mix(from.h, to.h) }}>
             <Shape role="none" testID="bar-overlay">
-              <Mover role="none" spring={SPRING} style={{ w: TO.w, h: TO.h, scale: mix(FROM.w / TO.w, 1) }}>
+              <Mover role="none" spring={SPRING} style={{ w: to.w, h: to.h, scale: mix(from.w / to.w, 1) }}>
                 <Fade role="none" style={{ opacity: shown, blur: OVERLAY_BLUR * (1 - shown) }}>
-                  <CrossFade contentKey={overlayContentKey(change)} testID="bar-overlay-content">
-                    <OverlayContent change={change} width={TO.w} height={TO.h} testID="bar-overlay-change" />
-                  </CrossFade>
+                  {contentOf(change, "bar-overlay")}
                 </Fade>
               </Mover>
             </Shape>
           </Mover>
         </Column>
       ) : null}
+      <NowPlayingItem
+        shape={shape}
+        nowPlaying={nowPlaying}
+        levels={levels}
+        isPanelBlocked={isPanelBlocked}
+        isPanelHeld={isPanelHeld}
+        overlay={replacement && contentOf(replacement, "bar-now-playing-overlay")}
+        footer={footer}
+        testID="bar-now-playing"
+        onPanelWanted={setPanelWanted}
+        onPrevious={onPrevious}
+        onPlayPause={onPlayPause}
+        onNext={onNext}
+      />
     </Layer>
   );
 };

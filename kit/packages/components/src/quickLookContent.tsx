@@ -71,7 +71,7 @@ const Name = tiwi.text`
   ms-1.5
   text-sm
   font-semibold
-  truncate
+  truncate-fade
   min-w-0
   flex-1
 `;

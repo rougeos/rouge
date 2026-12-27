@@ -5,8 +5,7 @@ status: in-progress
 owner: t1633-launches
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T03:55Z
-blocked: Not reproduced in 193 full runs of the part. The better report goes to main with the thirty-seventh; the next standstill on a real run says whether anybody still holds the pipe.
+updated: 2026-12-27T10:23Z
 ---
 
 ## Goal
@@ -40,3 +39,15 @@ So the app is not what stands still. The checks after this one are not run then,
   - The new stuck report (f336f65ca on kit/t1633-launches) was tried in run 52053094153: it told a pipe with no writer from one with a hidden writer, and the copies part passed 26 and failed 0 with the report written in the middle of it.
   - Nothing is repaired. The next standstill in a real run will say, with this report, whether anyone holds a writing end and which step let the read go on.
 - 2026-12-27T03:55Z blocked: Not reproduced in 193 full runs of the part. The better report goes to main with the thirty-seventh; the next standstill on a real run says whether anybody still holds the pipe.
+- 2026-12-27T10:20Z unblocked
+- 2026-12-27T10:20Z Seen again with the better report, on x86_64 (run 52090782158, first try of behaviour-5), at the same place: the second start of the app, right after its owner was stopped. The job is repeated.
+  - What the report says:
+  - the second start had run and ended (it is waited for), its standard output is closed, and 313 bytes of its error output wait to be read
+  - the check stands in Python's own start of a program, reading the pipe that says whether the start worked
+  - asked by a second reader, that pipe says that somebody can still write to it
+  - no process that could be looked into holds a writing end. Not looked into: ended processes, the container's first process and the test's window server, both far older than the pipe
+  - So the program is through, the check did nothing wrong, and only the kernel still counts a writer. Asking the pipe, opening and closing a second reader, and a signal did not wake the read.
+  - Next: the step gets a limit of its own, says so in a line and starts the program once more, so that one such standstill no longer ends the whole part.
+- 2026-12-27T10:20Z assigned: t1633-launches
+- 2026-12-27T10:23Z Start limit built (04b73cc34 on kit/t1633-start-limit), design B agreed with the coordinator: the stuck read of Python's status pipe is ended and the run's own result kept, no second run.
+  - Four hosted jobs started on both processor types: a stand-in in five forms plus the old form, and the whole part three times.

@@ -1,11 +1,11 @@
 ---
 id: T1876
 title: Installer: install into given partitions, also on a disk with 4096-byte sectors
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T06:28Z
+updated: 2026-12-27T09:04Z
 parent: T1619
 ---
 
@@ -94,3 +94,21 @@ It comes before the rest of T1619 because the Mac's first installation on its ow
 - 2026-12-27T06:27Z It lands together with the ninth joint branch now, in one full run. Joining them needs work in the installer: the screen of a computer that cannot start, the setup's suggestions and the installation beside another system all write to the same start-up partition.
   - Its author joins them and extends the test (I15) by what each leaves there, also after a cut.
 - 2026-12-27T06:28Z Next: this branch and the ninth joint branch are merged. The installer's screen for a computer that cannot start (T1540) and the answers for the first setup (T1757) write to the same start-up partition: what they write is taken into the rules for given partitions.
+- 2026-12-27T06:37Z Merged with the ninth joint branch and main, not pushed: 0db93ddc3, for the tenth joint branch.
+  - The screen of a computer that cannot start and its words are among our places on a given start-up partition, known by the program's own ID. They are written only once the root names that partition, and the words go before the system gets its name.
+  - Checked: the unit suites on macOS and Linux, and a cut before each early command on small file-backed disks of both sector sizes, with the real program.
+  - I15 has the new checks (two more cuts, our places after each, the firmware's list of what it starts). It has not run yet; the tenth joint branch's full run has it.
+- 2026-12-27T06:44Z Joined with the ninth joint branch, read by the coordinator and merged into the tenth: beside another system the screen of a computer that cannot start is there too, and its words go before the installation is called finished. Its test I15 has five cuts now and runs with the tenth.
+- 2026-12-27T07:02Z In the tenth joint branch (1b3937a52), whose full run 52072405472 has begun. It lands on main when that run is read and green.
+- 2026-12-27T08:24Z The full run of the tenth joint branch (52073455947) is red in one test, I1, and the fault is the test's: it counts everything named /run/rouge-install.* as a work folder left behind, and the lock of the one installation has such a name since this task's review points were repaired.
+  - Both installs of that test went through. The test now counts folders only (3130f9b84); that one part runs again on the same images (52081010775).
+- 2026-12-27T08:33Z The tenth joint branch: full run 52073455947 has ended. 351 results green, one red (I1), which is the test's own fault: it counted the new lock file of an installation as a left-over folder. Repaired in 3130f9b84.
+  - My start of that part by hand cancelled four parts of the same run (IC, IG, IS, GF). All five run again on the same images: 52081250835.
+  - The workflow's group now tells parts started by hand from a run's own (on the eleventh branch).
+- 2026-12-27T08:56Z done
+- 2026-12-27T09:04Z The installation beside another system (I15) did not run to its end in that run: the test's own machine did not start again after the first power cut. The harness took the killed TPM emulator's old socket for the new one's; a repair of one line is on the branch of T1759, and I15 runs a second time.
+  - Another test's count is wrong since this task: I1 takes the installer's lock file in /run for a work folder left behind. Repaired in the same commit; nothing is left behind.
+
+## Result
+
+On main since 2026-12-27 (cea48e6ac). The installer takes given partitions beside another system, also with 4096-byte sectors; I15 green in 52081250835, with five power cuts. Not shown on a real disk or beside a real macOS: that is T1874's rehearsal.

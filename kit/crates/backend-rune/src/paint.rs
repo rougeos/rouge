@@ -49,7 +49,7 @@ pub fn caret_style(c: &theme::Caret, t: &TextStyle) -> rune::CaretStyle {
     // "Selection"). Its `selection_follows`, a highlight as tall as a caret shorter than the
     // line (T181), was dropped: the caret is the line box (T207, T042). Over several lines
     // it is one shape, as AppKit draws it: every line the selection runs past the end of goes
-    // to the text's edge (T207). Its corners are square ([`selection_look`]).
+    // to the text's edge (T207). Its corners are square ([`text_look`]).
     rune::CaretStyle::new()
         .selection_one_shape()
         .width(c.width)
@@ -59,10 +59,12 @@ pub fn caret_style(c: &theme::Caret, t: &TextStyle) -> rune::CaretStyle {
 }
 
 /// The corners of every selection highlight the renderer draws, in a field and in selectable
-/// text: square (`theme::SELECTION_RADIUS`, T207). The renderer holds it for the whole process,
-/// so it is set before the first frame, by each way a runtime is made.
-pub fn selection_look() {
+/// text: square (`theme::SELECTION_RADIUS`, T207). And emoji larger than small text, as the Mac draws
+/// them (T131). The renderer holds both for the whole process, so they are set before the first
+/// frame, by each way a runtime is made.
+pub fn text_look() {
     rune::SelectionStyle::set_corner_radius(kit_core::theme::SELECTION_RADIUS);
+    rune::text::set_emoji_by_text_size(true);
 }
 
 pub fn spring((d, b): (f32, f32)) -> Spring {

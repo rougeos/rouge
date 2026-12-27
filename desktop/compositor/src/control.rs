@@ -16,6 +16,8 @@
 //!   {"cmd":"windows"}   title, app id, geometry, focus of each window, and
 //!                       whether its client answers its pings (`answering`),
 //!                       is maximized, and has a frame drawn (`framed`)
+//!   {"cmd":"desktops"}  each screen's row of desktops (desktops.rs), by their
+//!                       numbers, left to right, and the one `in_sight`
 //!   {"cmd":"close","id":N}  the window's polite close (xdg_toplevel.close;
 //!                       test input only)
 //!   {"cmd":"picture"}   the output as PNG: a header line
@@ -61,8 +63,12 @@
 //!                       pass; "off" as at the start; no mode: the readings.
 //!                       "slow": true traces each pass and keeps the slow ones;
 //!                       "calls": true makes a blur's calls with next to no pixels
-//!   {"cmd":"leaving"}   the popups that have gone and are still seen
+//!   {"cmd":"leaving"}   the popups and windows that have gone and are still seen
 //!                       (leaving.rs), and what their pictures cost
+//!   {"cmd":"entering"}  the windows on their way in (entering.rs)
+//!   {"cmd":"hold_entering","ms":53}  each of them held as it is that long
+//!                       after its first frame; null: let run from its start.
+//!                       Only with test input on
 //!   {"cmd":"hold_leaving","ms":53}  each of them held as it is that long
 //!                       after it went; null: let run. Only with test input on
 //!   {"cmd":"set_scrolling","gain":1,"v_half":130,"top":2.5,"v_grow":5000}
@@ -120,6 +126,9 @@
 //! that is not a stop, stops alone or together; T479's toolkit check),
 //! `test_hold` (fingers resting on a touchpad, through scroll.rs),
 //! `test_pinch` (fingers that spread, close or turn, the same way),
+//! `test_desktop_add` (an empty desktop at the end of a screen's row, whose empty ones all stay),
+//! `test_desktop_go` (its screen shows it), `test_row` (a screen's row stands at a place between two
+//! desktops, as it will while it moves, or is at rest again: row.rs),
 //! `test_piece` (a painter's piece shown at a place), `test_radius` (a
 //! window's corner radius, until the shape protocol), `test_focus` (the
 //! keyboard on a window, mapped or not: the feed's check), `test_ping` (its
@@ -165,7 +174,7 @@ use smithay::{
     wayland::{compositor::with_states, shell::xdg::XdgToplevelSurfaceData},
 };
 
-use crate::screens::ScreenId;
+use crate::screens::{ScreenId, ScreenState};
 use crate::state::{Comp, WinData, win_id};
 
 const MAX_REQUEST: usize = 64 * 1024;
@@ -199,11 +208,17 @@ enum Request {
     /// The color the materials' fills are tinted by (fill.rs), in place of the wallpaper's own:
     /// "#rrggbb", or null for none. The check's alone.
     SetTint { color: Option<String> },
-    /// The popups that have gone and are still seen (leaving.rs), and what they cost.
+    /// The popups and windows that have gone and are still seen (leaving.rs), and what they cost.
     Leaving,
     /// Every one drawn as it is `ms` after it went, and held there; null: let run. The check's alone.
     HoldLeaving { ms: Option<u64> },
+    /// The windows on their way in (entering.rs).
+    Entering,
+    /// `HoldLeaving` for those.
+    HoldEntering { ms: Option<u64> },
     Windows,
+    /// Each screen's desktops, and the one it shows (desktops.rs).
+    Desktops,
     /// The output's last frame as a PNG; `rect` (x, y, width, height in pixels): only that part
     /// of it, cut to the output (a check sampling frames quickly).
     Picture { rect: Option<[i32; 4]>, output: Option<String> },
@@ -329,6 +344,17 @@ enum Request {
     /// `time_us` as for `test_scroll`; `device`: which of the check's
     /// touchpads it comes from (default 0).
     TestHold { phase: String, fingers: Option<u32>, cancelled: Option<bool>, time_us: Option<u64>, device: Option<u32> },
+    /// A swipe of three fingers or more, the same way: `phase` begin and end as for `test_hold`, or
+    /// change, with `dx` and `dy`, the fingers' way since the last change in millimeters (swipe.rs).
+    TestSwipe {
+        phase: String,
+        fingers: Option<u32>,
+        cancelled: Option<bool>,
+        dx: Option<f64>,
+        dy: Option<f64>,
+        time_us: Option<u64>,
+        device: Option<u32>,
+    },
     /// A touchpad's pinch, the same way: `phase` begin and end as for
     /// `test_hold`, or change, with `scale` (since the begin), `turn` (degrees
     /// clockwise since the last change) and `dx` and `dy` (the travel of the
@@ -409,6 +435,12 @@ enum Request {
     TestScreenRemove { output: String },
     /// A headless screen's size in pixels and its rate, each as it was where not given.
     TestScreenSet { output: String, width: Option<u32>, height: Option<u32>, refresh: Option<u32> },
+    /// An empty desktop more at the end of a screen's row (desktops.rs), and its number.
+    TestDesktopAdd { output: Option<String> },
+    /// The screen that has this desktop shows it.
+    TestDesktopGo { desktop: u32 },
+    /// A screen's row stands at `at`, in desktops from the first, or is at rest with none (row.rs).
+    TestRow { output: Option<String>, at: Option<f64> },
     /// A window's shadow piece as the frame asks it (frames.rs,
     /// `shadow_key`), shown at a place: whether it is painted yet.
     TestShadow { radius: u32, active: bool, dark: Option<bool>, x: i32, y: i32 },
@@ -837,6 +869,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 | Request::TestScroll { .. }
                 | Request::TestHold { .. }
                 | Request::TestPinch { .. }
+                | Request::TestSwipe { .. }
         )
     {
         state.person_input();
@@ -866,6 +899,14 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             })
         }
         Request::Windows => json!({"ok": true, "windows": windows(state)}),
+        Request::Desktops => {
+            let row = |s: ScreenId| {
+                let ScreenState { output, row, .. } = &state.screens[s];
+                json!({"output": output.name(), "in_sight": row.in_sight().number(), "desktops": row.desktops().iter().map(|d| d.number()).collect::<Vec<_>>()})
+            };
+            let moving: Vec<String> = state.screens.ids().filter(|s| state.screens[*s].row.goes()).map(|s| state.screens[s].output.name()).collect();
+            json!({"ok": true, "rows": state.screens.ids().map(row).collect::<Vec<_>>(), "moving": moving})
+        }
         Request::Scale => json!({"ok": true, "outputs": state.screens.ids().map(|s| scale_report(state, s)).collect::<Vec<_>>()}),
         Request::DisplayProperties => {
             let mut v = state.backend.display_properties();
@@ -1073,6 +1114,12 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
         }
         Request::Leaving => json!({"ok": true, "leaving": state.leaving.report()}),
+        Request::Entering => json!({"ok": true, "entering": state.entering.report()}),
+        Request::HoldEntering { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
+        Request::HoldEntering { ms } => {
+            state.hold_entering(ms.map(std::time::Duration::from_millis));
+            json!({"ok": true})
+        }
         Request::HoldLeaving { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
         Request::HoldLeaving { ms } => {
             state.hold_leaving(ms.map(std::time::Duration::from_millis));
@@ -1178,12 +1225,16 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestAxis { .. }
             | Request::TestHold { .. }
             | Request::TestPinch { .. }
+            | Request::TestSwipe { .. }
             | Request::TestPieceClear
             | Request::TestMaxTexture { .. }
             | Request::TestDrawTime { .. }
             | Request::TestScreenAdd { .. }
             | Request::TestScreenSet { .. }
             | Request::TestScreenRemove { .. }
+            | Request::TestDesktopAdd { .. }
+            | Request::TestDesktopGo { .. }
+            | Request::TestRow { .. }
             | Request::TestShadow { .. }
             | Request::TestLookup { .. }
             | Request::TestQuietOver
@@ -1419,6 +1470,19 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.gesture_input(&format!("test:{}", device.unwrap_or(0)), Kind::Pinch, step, time);
             json!({"ok": true})
         }
+        Request::TestSwipe { phase, fingers, cancelled, dx, dy, time_us, device } => {
+            let time = time_us.map_or_else(smithay::backend::input::InputTime::now, smithay::backend::input::InputTime::from_micros);
+            let device = format!("test:{}", device.unwrap_or(0));
+            let by = [dx, dy].map(|v| v.unwrap_or(0.0));
+            let is_way = dx.or(dy).is_some() && by.iter().all(|v| v.is_finite() && v.abs() <= 1e4);
+            match (phase.as_str(), fingers, cancelled) {
+                ("begin", Some(n @ 3..=5), None) if !is_way => state.swipe_begins(&device, n),
+                ("change", None, None) if is_way => state.swipe_moves(&device, by, time),
+                ("end", None, c) if !is_way => state.swipe_lifts(&device, c.unwrap_or(false), time),
+                _ => return (json!({"ok": false, "error": "phase begin with fingers 3 to 5, change with dx or dy, or end with cancelled or not"}), None),
+            }
+            json!({"ok": true})
+        }
         Request::TestPiece { kind, state: st, width, height, text, x, y, dark } => {
             let scale = state.draw_scale(state.main_screen());
             let px = |v: u32| (v as f64 * scale).round() as u32;
@@ -1444,6 +1508,24 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
         }
         Request::TestScreenRemove { output } => match named_screen(state, Some(&output)).and_then(|screen| state.remove_screen(screen)) {
+            Ok(()) => json!({"ok": true}),
+            Err(e) => json!({"ok": false, "error": e}),
+        },
+        Request::TestDesktopAdd { output } => match named_screen(state, output.as_deref()) {
+            Ok(screen) => {
+                let row = &mut state.screens[screen].row;
+                row.is_kept = true;
+                json!({"ok": true, "desktop": row.add().number()})
+            }
+            Err(e) => json!({"ok": false, "error": e}),
+        },
+        Request::TestDesktopGo { desktop } => {
+            match state.desktop_numbered(desktop).ok_or("no such desktop").and_then(|to| state.go_to_desktop(to, crate::row::Going::AtOnce)) {
+                Ok(()) => json!({"ok": true}),
+                Err(e) => json!({"ok": false, "error": e}),
+            }
+        }
+        Request::TestRow { output, at } => match named_screen(state, output.as_deref()).and_then(|screen| state.row_stands(screen, at).map_err(String::from)) {
             Ok(()) => json!({"ok": true}),
             Err(e) => json!({"ok": false, "error": e}),
         },
@@ -1717,12 +1799,17 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "toolkit": crate::toolkit::of(tl.wl_surface()).name(),
                 "title": title,
                 "mapped": mapped,
+                // Its number (desktops.rs); null: it is not shown on any.
+                "desktop": loc.map(|_| state.desktop_of(w).number()),
+                "in_sight": state.space.is_in_sight(w),
                 "x": loc.map(|l| l.x), "y": loc.map(|l| l.y),
                 "width": size.w, "height": size.h,
                 "factor": factor, "own": [own.w, own.h],
                 "focused": focus.as_ref() == Some(tl.wl_surface()),
                 // Drawn as the active one: also while a layer surface has the keyboard.
                 "active": tl.with_pending_state(|s| s.states.contains(smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State::Activated)),
+                // Told that nobody sees it (desktops.rs).
+                "suspended": tl.with_pending_state(|s| s.states.contains(smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State::Suspended)),
                 "attention": w.user_data().get::<RefCell<WinData>>().is_some_and(|d| d.borrow().attention),
                 "answering": state.answering(w),
                 "framed": state.frame_draws.contains_key(&win_id(w)),

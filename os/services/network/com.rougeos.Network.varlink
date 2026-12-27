@@ -59,7 +59,9 @@ type Security (open, password, enterprise, other)
 
 # ---- The file: /run/rouge/network/state.json ----
 
-# No file: not known, or no network service. That is not "no network".
+# No file: not known. That is not "no network". The folder is there from the
+# computer's start and stays while the service is stopped or starts again:
+# where there is no folder, this computer has no network service.
 type State (
   # 1. With another number, take the file for "not known".
   version: int,
@@ -168,8 +170,8 @@ method Look() -> (networks: []Seen, is_looking: bool, is_complete: bool)
 
 # A password is a string parameter of the call itself, never inside a type:
 # base64 of what was typed. 8 to 63 bytes, or 64 hexadecimal digits; shorter
-# ones only where a network has WPA3 alone. No reply and no file of the
-# service's ever holds one.
+# ones, and characters other than printable ASCII, only where a network has WPA3
+# alone. No reply and no file of the service's ever holds one.
 #
 # Kept for enterprise networks (stage 4), at the same level: `identity`, the
 # person's name there, and `second_password`, for a certificate's key.
@@ -185,7 +187,9 @@ method Look() -> (networks: []Seen, is_looking: bool, is_complete: bool)
 # takes the place of the old one then, too. So a join that fails changes
 # nothing, and the computer goes back to a network it knows by itself.
 #
-# One at a time: a new one ends the one before it, which hears `replaced`.
+# One at a time: a new one ends the one before it, which hears `replaced`. A
+# call that is refused only after the computer has looked around has ended the
+# one before it all the same.
 
 # One that is not saved. `name` is Name.bytes of a network near by, or base64
 # of a name that was typed. One that is not seen is called by its name, as

@@ -5,8 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T06:18Z
-blocked: waiting for the owner's answer
+updated: 2026-12-27T10:25Z
+blocked: In the eleventh joint branch; its full run and the landing are the coordinator's. The owner's answer on the four Wi-Fi rules is in the inbox.
 waiting: the owner
 parent: T197
 ---
@@ -127,3 +127,46 @@ Lean: 1
   - The hidden network: a fault of the service, repaired. A look around takes 10 s on a computer that is joined (3 s on one that is not), and the service gave it exactly 10.
   - The room, by the area's own count: 300 networks take 256 KiB, with the longest names and passwords 320 KiB, of the folder's 1 MiB. The size and the interface's 300 stay; the 301st is refused as full.
   - The new service is in run 52067884234, with NW4 to NW10, NW13, NW14, NW16 and NW17.
+- 2026-12-27T06:55Z Run 52067884234: everything passes but NW6, and that was a second fault of the service: a join went by what had been near when somebody last looked, so a router that had changed from WPA3 to WPA2 was asked for WPA3 and seemed to refuse. Repaired, with a unit test. Next image run under way with all the network tests.
+- 2026-12-27T07:29Z Run 52071711988 on 19c773daf is green: NW4 to NW10, NW13, NW14, NW16 and NW17, on an image built from that commit.
+  - Ready for both outside readings. Still to do before the merge: T897 lands, main is merged into the branch, and a full run on that head.
+- 2026-12-27T07:32Z The repairs are read and accepted; NW4 to NW10, NW13, NW14, NW16 and NW17 pass on the image. Both outside readings are running.
+  - Told to Kit and Apps: where there is no folder for the networks' state, the computer has no network service; a look around takes about 3 s, and about 10 s while the computer is on a network.
+- 2026-12-27T07:32Z The coordinator accepted 19c773daf, also that a folder with no room for another reason joins and says that it is not saved. Both outside readings of it are under way.
+  - Change of plan: the branch takes over base/joint-11 (with T897 as one commit) once it is pushed, not main. T897's files are then taken from there, and the comment on the room in network-area.conf is corrected here.
+- 2026-12-27T07:32Z blocked: Waits for the coordinator: the judged findings of both outside readings, and base/joint-11 pushed.
+- 2026-12-27T07:43Z Both outside readings are in and judged; the points are being repaired. Then the full run.
+- 2026-12-27T07:43Z unblocked
+- 2026-12-27T07:43Z started
+- 2026-12-27T07:43Z The coordinator's judgement of both outside readings has come. Review points are being repaired, each with a test where one can show it; nothing is pushed before the coordinator has seen the difference.
+- 2026-12-27T08:08Z Review points repaired in two commits on the work branch, not pushed. 45 unit tests, ten of them new; each repair taken out again is noticed by a test. The lint and the service check pass.
+  - A real NetworkManager in a container takes the changed bus file. Not run on the image yet: that is the full run, after the coordinator has read the difference.
+- 2026-12-27T08:08Z blocked: Waits for the coordinator: the difference 19c773daf..head read, and which branch to take over (main or base/joint-11) for the full run.
+- 2026-12-27T08:09Z The count of tests, exactly: 45, of which twelve are new and two went with what they tested.
+- 2026-12-27T08:10Z started
+- 2026-12-27T08:12Z The points of the outside readings are repaired (08ad5e98d, read whole and accepted): an answer says no more than is known, a join that was given up is never saved, and of two passwords for one network the newer stays.
+  - It now goes on top of the eleventh joint branch with NetworkManager, for its full run; a short second reading of the difference runs meanwhile.
+- 2026-12-27T08:12Z unblocked
+- 2026-12-27T08:14Z The joint branch is taken over (a2bbec6a7), with T897's files as they are there. An order that begins too late is answered and touches nothing, with a test; two sentences of the interface.
+  - 46 unit tests and the lint job's checks pass on the merged tree. Pushed once, for the full run.
+- 2026-12-27T08:15Z Four small points of the last outside reading are being repaired, on this computer only: nothing is pushed before the full run has ended and is read.
+- 2026-12-27T08:21Z The four points are repaired and committed on this computer, each with a test that fails without it; 51 unit tests. Waiting for the full run.
+- 2026-12-27T09:19Z The full run is not over yet. One check of the play group is red, G22 (a unit's locks are compared with its process); looking at which test or unit it comes from.
+- 2026-12-27T09:27Z Full run 52079942497, 59 of 60 jobs ended: two parts red.
+  - Updates part I: a fault of the test, repaired on main since.
+  - Integrity group play: G22 alone (a unit's locks are compared with its process); the difference is another service's, not the network's. Being repaired with the four small review points that wait; then one more push.
+- 2026-12-27T09:41Z The full run on a2bbec6a7 is read: every check of the networks passes.
+  - Two were red: one update test, not from here, and G22 (a unit's locks are compared with its process), which is repaired.
+  - One fault of this branch found in the log and repaired: the service ended and was started again when it was there before NetworkManager. It waits now, and the image test checks it.
+  - Pushed once, with the network's tests and the play group.
+- 2026-12-27T09:41Z Full run 52079942497 read: the network's own checks all pass (NW1 to NW17, G16).
+  - G22 was another service's: the account service's folder is now out of reach of the idle guard and of the journal of outside programs.
+  - A fault of the service's own, found in the log: started before NetworkManager, it ended and was started again up to three times. It now waits; a check holds it.
+  - Four commits (dccee1480) read and accepted. Their run is the last before the joint branch.
+- 2026-12-27T10:23Z Run 52089600414 on dccee1480 is green: the network's tests and the play group, G22 among them.
+  - The service is there before NetworkManager and waits for it in one process.
+  - The branch is ready for the next joint branch, whose full run holds the rest.
+- 2026-12-27T10:25Z Run 52089600414 is green on dccee1480: NW4, NW8, NW10, G22 and the rest of its groups. Nothing restarts before NetworkManager is there any more.
+  - Joined to the eleventh joint branch as one commit, together with NetworkManager itself (T897).
+  - The four Wi-Fi rules are still a question to the owner; the service is built so that each can be changed.
+- 2026-12-27T10:25Z blocked: In the eleventh joint branch; its full run and the landing are the coordinator's. The owner's answer on the four Wi-Fi rules is in the inbox.

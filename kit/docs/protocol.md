@@ -449,7 +449,8 @@ the unit in which a Rust `str` is indexed and `str::rfind` answers.
 ### Style objects
 
 The shape `@rouge-kit/style` emits, decoded by `crates/core/src/style.rs` (the field list there
-is the reference). Lengths are in points; `"full"`, `"fit"` and percentages such as `"50%"` are
+is the reference; any other key is dropped, and in development an inline `style` that holds one is
+named in the log). Lengths are in points; `"full"`, `"fit"` and percentages such as `"50%"` are
 accepted for widths and heights. Colours are `"#rrggbbaa"` (or `#rgb`, `#rrggbb`), or
 `{"l": light, "d": dark}` for a colour that follows the appearance. Nested style objects apply
 conditionally and are resolved by the core: `dark`, in the dark appearance (the window's, or the
@@ -535,6 +536,13 @@ An `input` with `password` asks for a password that the client never has (D248,
 - From before the first letter is in until the last is wiped, the process's own limit for a core dump is
   zero.
 - The inspect tree says `empty` or `filled` among its states, and nothing else of it.
+- It goes out in one way: `callWithPasswords(method, others, fields)`, one of the native module's functions, sends one
+  of the calls that `crates/core/src/password_calls.rs` lists. `fields` has a list for each password: its input, by
+  `id` and `key`, and after it every input that has to hold the same (what it repeats, and all that repeat that).
+  These have to be the very ones that the tree has. `others` is a JSON object with the rest. The answer is the open
+  connection, or why nothing was sent. It is sent once, with what the inputs hold then: all of a list have to hold
+  the same, one that repeats another needs that one there, and a new password needs a second one in any case. On
+  Linux the keys pressed after the event that it answers wait for it.
 
 ## Events
 

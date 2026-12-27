@@ -205,15 +205,23 @@ test("the open file may be closed at once", { skip: open_.skip }, async (t) => {
   const bytes = content(3 * MIB);
   writeFileSync(join(work.path, "a"), bytes);
   work.write("other", "other");
-  const fd = openSync(join(work.path, "a"));
-  const going = copyWithoutReplacing({ fd, close: async () => {} }, { directory: archive.handle, name: "b" });
-  closeSync(fd);
-  // The next file opened takes the number.
-  const next = openSync(join(work.path, "other"));
-  t.after(() => closeSync(next));
-  assert.equal(next, fd);
-  assert.equal((await going).kind, "copied");
-  assert.ok(bytes.equals(await readFile(join(archive.path, "b"))));
+  // The next file opened takes the number: this test's, or one of the copy's own, which another
+  // thread opens. The copy is right either way; there are turns until the test's was first.
+  let isTaken = false;
+  for (let turn = 0; turn < 50 && !isTaken; turn++) {
+    const name = `b${turn}`;
+    const fd = openSync(join(work.path, "a"));
+    const going = copyWithoutReplacing({ fd, close: async () => {} }, { directory: archive.handle, name });
+    closeSync(fd);
+    const next = openSync(join(work.path, "other"));
+    isTaken = next === fd;
+    if (isTaken) t.diagnostic(`the number was taken in turn ${turn + 1}`);
+    try {
+      assert.equal((await going).kind, "copied");
+      assert.ok(bytes.equals(await readFile(join(archive.path, name))));
+    } finally { closeSync(next); }
+  }
+  assert.ok(isTaken, "in no turn did the test's own file take the number");
 });
 
 test("an open file is refused as an entry is", { skip: open_.skip }, async (t) => {

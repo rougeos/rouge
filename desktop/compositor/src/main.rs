@@ -18,6 +18,7 @@ mod cost;
 mod cursor;
 mod damage;
 mod decorations;
+mod desktops;
 mod devices;
 mod dialogs;
 mod disk;
@@ -25,6 +26,7 @@ mod display_props;
 mod drag;
 mod edge;
 mod ending;
+mod entering;
 mod entries;
 mod feed;
 mod foreign;
@@ -53,18 +55,21 @@ mod recognize;
 mod record;
 mod render;
 mod restore;
+mod row;
 mod sandbox;
 mod scale;
 mod pace;
 mod pasted;
 mod schedule;
 mod speed;
+mod spring;
 mod screens;
 mod scroll;
 mod session;
 mod sessions;
 mod blur;
 mod card_times;
+mod carried;
 mod fill;
 mod leaving;
 mod lock;
@@ -76,6 +81,7 @@ mod scanout;
 mod scanout_check;
 mod shell;
 mod state;
+mod swipe;
 mod toolkit;
 mod touchpad;
 mod udev;
@@ -491,6 +497,8 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         Some(dirs) => pieces::read(dirs, false),
     };
     state.shell.extend(args.shell.iter().cloned().map(|(cmd, reserves)| shell::ShellProc::new(cmd, reserves)));
+    // Windows fade in where somebody looks, and where the check asks for it (entering.rs).
+    state.entering.is_on = !args.headless || std::env::var("ROUGE_COMPOSITOR_TEST_ENTERING").as_deref() == Ok("1");
     // Test input for the check: headless only, never on the screen.
     state.test_input = args.headless && std::env::var("ROUGE_COMPOSITOR_TEST_INPUT").as_deref() == Ok("1");
     if state.test_input {
@@ -672,6 +680,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
             .run(None, &mut state, |state| {
                 state.activation_follow();
                 state.drag_follow();
+                state.drag_recheck();
                 state.menu_takes_pointer_back();
                 state.pointer_follow();
                 state.restore_turn();

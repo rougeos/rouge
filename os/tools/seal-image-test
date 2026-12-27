@@ -1,8 +1,8 @@
 #!/bin/bash
 # The self-test of seal-image's refusals before it signs anything: an image
 # whose kernel needs a relink kit the tools lack (task T397), and a help
-# address still unknown signed with a key that is no test key (T1540). A stand-in podman
-# hands seal-image a made-up root and stops it at its first command in the
+# address still unknown signed with a key that is no test key (T1540), and a
+# notice that cannot be read (T1937). A stand-in podman hands seal-image a made-up root and stops it at its first command in the
 # tools, so nothing is signed and no root or image is needed. Linux only.
 #
 #   os/tools/seal-image-test
@@ -64,8 +64,77 @@ cert "A release key"
 address refused "the placeholder address, a release key"
 cert "Rouge THROWAWAY TEST db - DO NOT TRUST"
 address goes-on "the placeholder address, a test key"
+# The lab's own certificate: only a run on main signs with its key.
+cp "${here}/../../lab/keys/db.crt" "$t/keys/db.crt"
+address goes-on "the placeholder address, the lab's key"
 cert "A release key"
 printf 'go to help.example.org\n' > "$t/root/usr/lib/rouge/stop/cannot-start.efi"
 address goes-on "a real address, a release key"
+# The second system of a stick (T1759): both digests, and for a stick alone.
+second() { # second refused|goes-on WHAT VAR=VALUE...
+  local out how=$1 what=$2; shift 2
+  out=$(env "$@" PATH="$t/bin:${PATH}" "${here}/seal-image" "$t/tools" image sealed "$t/keys" 2>&1) || true
+  case "${how}" in
+    refused) grep -q 'SEAL_STICK_NVIDIA is' <<<"${out}" && ! grep -q 'sealing went on' <<<"${out}" && return 0 ;;
+    goes-on) grep -q 'sealing went on' <<<"${out}" && return 0 ;;
+  esac
+  echo "BAD ${what}: expected ${how}, got:"; echo "${out}"; failed=$((failed + 1))
+}
+verity=$(printf '%0128d' 1); sha=$(printf '%064d' 2)
+second refused "a second system without a stick" SEAL_STICK_NVIDIA="${verity}:${sha}"
+second refused "a second system without its config" SEAL_STICK=1 SEAL_STICK_NVIDIA="${verity}"
+second goes-on "a stick with a second system" SEAL_STICK=1 SEAL_STICK_NVIDIA="${verity}:${sha}"
+# The notices that withdraw a signing key (T1937): one that is whole goes on;
+# whatever computers could not use is refused.
+dbx="$t/root/usr/lib/rouge/update/dbx"
+mkdir -p "${dbx}"
+made() { openssl req -new -x509 -newkey rsa:2048 -nodes -days 1 -batch -subj "/CN=$1/" \
+  -keyout "$t/keys/$1.key" -out "$t/keys/$1.crt" 2>/dev/null; }
+made KEK; made other; made old; made offline-1; cert "Rouge THROWAWAY TEST db - DO NOT TRUST"
+notice() { # OUT NAMED-CERT SIGNING-KEY [DIGEST] [attributes] [DAY-OF-FEBRUARY]
+  python3 -I - "${here}/../files/update/rouge_signer.py" "$t/keys" "$@" <<'PY'
+import importlib.util, os, struct, subprocess, sys
+spec = importlib.util.spec_from_file_location("r", sys.argv[1])
+r = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(r)
+keys, out, named, key = sys.argv[2:6]
+more = sys.argv[6:] + ["", "", ""]
+digest, noattr, day = more[0] or "sha256", [] if more[1] else ["-noattr"], int(more[2] or 1)
+crt = lambda n: os.path.join(keys, n + ".crt")
+der = subprocess.run(["openssl", "x509", "-in", crt(named), "-outform", "DER"], check=True, capture_output=True).stdout
+body = r.made_list(r.certificate(der)[2])
+stamp = struct.pack("<HBB", 2027, 2, day) + bytes(12)
+message = "dbx".encode("utf-16-le") + bytes.fromhex("cbb219d73a3d9645a3bcdad00e67656f") + r.APPEND + stamp + body
+whole = subprocess.run(["openssl", "smime", "-sign", "-binary", *noattr, "-md", digest, "-outform", "DER",
+                        "-signer", crt(key), "-inkey", os.path.join(keys, key + ".key")], input=message, check=True,
+                       capture_output=True).stdout
+# The bare SignedData inside openssl's wrapper.
+_, at, end = r.tlv(whole, 0, len(whole), 0x30)
+_, _, at = r.tlv(whole, at, end, 0x06)
+_, at, end = r.tlv(whole, at, end, 0xA0)
+signed = whole[at:end]
+with open(out, "wb") as f:
+    f.write(stamp + struct.pack("<IHH", 24 + len(signed), 0x200, 0x0EF1) + r.PKCS7_GUID + signed + body)
+PY
+}
+sealing() { # sealing refused|goes-on WHAT
+  local out
+  out=$(PATH="$t/bin:${PATH}" "${here}/seal-image" "$t/tools" image sealed "$t/keys" 2>&1) || true
+  case "$1" in
+    refused) grep -q 'carries a notice that cannot be used' <<<"${out}" && ! grep -q 'sealing went on' <<<"${out}" && return 0 ;;
+    goes-on) grep -q 'sealing went on' <<<"${out}" && return 0 ;;
+  esac
+  echo "BAD $2: expected $1, got:"; echo "${out}"; failed=$((failed + 1))
+}
+notice "${dbx}/20270101-a.auth" old KEK; sealing goes-on "a whole notice"
+notice "${dbx}/20270101-a.auth" old other; sealing refused "a notice signed by another key"
+notice "${dbx}/20270101-a.auth" db KEK; sealing refused "a notice that names the image's own signer"
+printf 'not a notice\n' > "${dbx}/20270101-a.auth"; sealing refused "a file that is no notice"
+notice "${dbx}/20270101-a.auth" old KEK sha512; sealing refused "a notice with another digest"
+notice "${dbx}/20270101-a.auth" old KEK sha256 attributes; sealing refused "a notice with signed attributes"
+notice "${dbx}/20270101-a.auth" old KEK sha256 "" 30; sealing refused "a notice of 30 February"
+notice "${dbx}/20270101-a.auth" old KEK; mv "$t/keys/offline-1.crt" "$t/offline"
+sealing refused "no offline certificate to hold the notice against"
+mv "$t/offline" "$t/keys/offline-1.crt"; : > "${dbx}/README.txt"; sealing refused "another file in the folder"
 [ "${failed}" = 0 ] || { echo "seal-image self-test: ${failed} case(s) wrong"; exit 1; }
 echo "seal-image self-test: pass"

@@ -1,12 +1,11 @@
 ---
 id: T1968
 title: Software — Stop matching the original install after its copy disappears
-status: in-progress
+status: done
 owner: Software installation agent
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T06:33Z
-blocked: Waiting for Kit’s joint run on both targets and the matching change on main.
+updated: 2026-12-27T07:09Z
 parent: T508
 ---
 
@@ -19,7 +18,7 @@ Keep Done. Prevent a comparison made for the old copy from being attributed to t
 ## Done when
 
 - [x] Reproduce the wrong verdict in the existing Software tests. Cover both source marks, a first missing or absent copy, a different identity, failed or late readings and an unchanged installation. The original outcome remains and no write repeats.
-- [ ] Review the focused change, run the Software checks and hand it to Kit. Verify both Linux targets and match the change on main.
+- [x] Review the focused change, run the Software checks and hand it to Kit. Verify both Linux targets and match the change on main.
 
 ## Log
 
@@ -40,3 +39,12 @@ Keep Done. Prevent a comparison made for the old copy from being attributed to t
 - 2026-12-27T06:00Z Kit included d5226417a in joint 38 at 5bf396b51. The whole Software tree matches the reviewed local commit. Run 52065912802 started on both Linux architectures and macOS. The result and landing are pending.
 - 2026-12-27T06:28Z The arm64 unit checks passed on 5bf396b51. The combined run remains open. The Now Playing check could not find its test player on arm64. I notified Kit.
 - 2026-12-27T06:33Z Kit restored the missing test player to its build artifacts. I verified the signed Software change bf16323d3 and the full Software tree in the new run 52069364401 at 55c3119db. It matches the reviewed change. Both Linux builds are underway.
+- 2026-12-27T07:07Z I read the Linux unit logs of run 52069364401 at 55c3119db. The disputed source, a superseded empty list and an older or failed reading all passed on both targets. The combined run and main comparison remain open.
+- 2026-12-27T07:09Z unblocked: Both Linux targets passed in Kit run 52069364401 and the reviewed change is on main.
+- 2026-12-27T07:09Z Verified the signature of f7b3e698a. The Software tree on main matches the reviewed a3c49d637 and the tested 55c3119db. The separate icon work in T1986 is for Kit’s next run.
+- 2026-12-27T07:09Z checked: Review the focused change, run the Software checks and hand it to Kit. Verify both Linux targets and match the change on main.
+- 2026-12-27T07:09Z done
+
+## Result
+
+Software keeps the installation result but stops matching it to a new copy after observing the original disappear. A same-build replacement without any observed gap before the first identifying reading remains indistinguishable. Verified on both Linux targets and on main.

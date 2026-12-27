@@ -1,11 +1,11 @@
 ---
 id: T490
 title: A box's shadow shows through its own translucent fill
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-27T04:02Z
+updated: 2026-12-27T05:42Z
 preview: canvas kit/t490-shadow: Materials: a window's shadow under its own material (compare)
 ---
 
@@ -43,7 +43,7 @@ Lean: 1
 
 - [x] Reproduced in the smallest case: a translucent box with a shadow over a flat color, the inside measured with and without the shadow; said whether it is the renderer or our painting of the shadow.
 - [x] How much each of our surfaces with a material and a shadow is off today (menu, popover, window in the canvas, the overlays), as numbers, light and dark.
-- [ ] A fix that clips an outer shadow to outside its box, at no measurable cost a frame, or the reason it cannot be done; the pictures that change listed, and put to the owner as a design change if any surface visibly changes (they have looked at these materials as they are).
+- [x] A fix that clips an outer shadow to outside its box, at no measurable cost a frame, or the reason it cannot be done; the pictures that change listed, and put to the owner as a design change if any surface visibly changes (they have looked at these materials as they are).
 
 ## Log
 
@@ -99,3 +99,9 @@ Lean: 1
 - 2026-12-26T10:23Z assigned: kit-coordinator
 - 2026-12-27T04:02Z The repair, its compare entry and its check are handed in with T1604's values: kit/t1604-values at ddb7bc208, for the thirty-seventh landing.
   - The check passes at scales 1 and 2 (gh-52052899198). It fails for a shadow under the window (gh-52044819167) and for a window with no shadow (gh-52045465046).
+- 2026-12-27T05:42Z checked: A fix that clips an outer shadow to outside its box, at no measurable cost a frame, or the reason it cannot be done; the pictures that change listed, and put to the owner as a design change if any surface visibly changes (they have looked at these materials as they are).
+- 2026-12-27T05:42Z done
+
+## Result
+
+On main with the thirty-seventh build (de5dc6aef): the shadow of a drawn window is cast by a box outside its material, so it no longer darkens the inside. The owner chose the look in T1604's round. A check guards it.

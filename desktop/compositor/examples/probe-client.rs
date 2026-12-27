@@ -9,7 +9,8 @@
 //!                                                map a window (nobuffer: configure only; feedback: ask
 //!                                                presentation feedback for its first frame)
 //!   toplevel ... app=ID                          its app id
-//!   unmap                                        commit a null buffer
+//!   unmap [popup]                                commit a null buffer (popup: and destroy its popup, in one
+//!                                                batch)
 //!   remap                                        map it again (initial commit, configure, buffer)
 //!   maximize                                     set_maximized; answers "configures N"
 //!   decoration                                   set_mode(client_side); answers "configures N decorations M"
@@ -25,6 +26,7 @@
 //!   fullscreen on|off                            set_fullscreen / unset_fullscreen; answers "configures N"
 //!   states                                       the last configure: "states max M full F size W H"
 //!   resizing                                     "resizing R": whether the last toplevel configure said so
+//!   suspended                                    "suspended S": the same of that state
 //!   layers-closed                                "closed N": the layer surfaces told `closed`
 //!   buffer W H                                   commit a buffer of this size, whatever was configured
 //!   repaint argb|xrgb AARRGGBB                   commit a buffer of the window's own size in that format, every
@@ -356,6 +358,10 @@
 //!                                                window opens as one the person asked for: with a token of
 //!                                                its `test_token`. What `start` starts does not have it.)
 //!   extra-gone                                   the last of them goes; answers "extras N"
+//!   close                                        the window goes as an app closes it: its shape, its
+//!                                                decoration, its toplevel, its surface, in one batch
+//!   window-flood N W H RRGGBB TIMES              N windows, shown, then all destroyed in one batch, the
+//!                                                last first; TIMES over: "ok MS", how long it took
 //!   asked off|on                                 its windows from now on open without that token, or with it
 //!   activate TEXT                                xdg_activation_v1.activate on the window's surface: "ok"
 //!   still N                                      N commits with nothing new (no buffer, no damage): "ok"
@@ -548,6 +554,7 @@ struct State {
     /// The last toplevel configure's maximized and fullscreen states.
     last_states: (bool, bool),
     is_resizing: bool,
+    is_suspended: bool,
     layers_closed: u32,
     /// A cursor of our own (`cursor`), set at each pointer enter.
     cursor: Option<WlSurface>,
@@ -1619,15 +1626,32 @@ fn main() {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("over {} dropped {}", cx.state.dragged.0, cx.state.dragged.1)
             }
-            ["unmap"] => {
+            ["unmap", what @ ..] => {
                 let wn = win.as_ref().unwrap();
                 wn.surface.attach(None, 0, 0);
                 wn.surface.commit();
+                if what == ["popup"]
+                    && let Some(p) = popup.take()
+                {
+                    cx.state.material_popup = None;
+                    p.popup.destroy();
+                    p.xdg.destroy();
+                    p.surface.destroy();
+                }
                 cx.roundtrip();
                 "ok".into()
             }
             ["remap"] => {
                 cx.map(win.as_mut().unwrap(), false);
+                "ok".into()
+            }
+            // Up to its first picture, which is then any command's that draws one.
+            ["remap", "bare"] => {
+                cx.state.configured = false;
+                win.as_ref().unwrap().surface.commit();
+                while !cx.state.configured {
+                    cx.dispatch_for(Duration::from_millis(50));
+                }
                 "ok".into()
             }
             ["unmaximize"] => {
@@ -2886,6 +2910,10 @@ fn main() {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("resizing {}", cx.state.is_resizing as u8)
             }
+            ["suspended"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("suspended {}", cx.state.is_suspended as u8)
+            }
             ["layers-closed"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("closed {}", cx.state.layers_closed)
@@ -3436,6 +3464,55 @@ fn main() {
                     cx.roundtrip();
                 }
                 format!("extras {}", extras.len())
+            }
+            ["close"] => {
+                let wn = win.take().unwrap();
+                // Its material object outlives it, inert (material.rs).
+                cx.state.material_win = None;
+                if let Some(s) = wn.shape {
+                    s.destroy();
+                }
+                if let Some(d) = wn.decoration {
+                    d.destroy();
+                }
+                wn.toplevel.destroy();
+                wn.xdg.destroy();
+                wn.surface.destroy();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["window-flood", n, w, h, rgb, times] => {
+                let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
+                let t0 = Instant::now();
+                for _ in 0..times.parse::<usize>().unwrap() {
+                    let mut all = Vec::new();
+                    for _ in 0..n.parse::<usize>().unwrap() {
+                        let surface = cx.compositor.create_surface(&cx.qh, ());
+                        let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
+                        let toplevel = xdg.get_toplevel(&cx.qh, ());
+                        let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None, many: Vec::new(), draw: Draw::One, fractional: None };
+                        cx.map(&mut wn, false);
+                        all.push(wn);
+                    }
+                    // The last one's frame drawn: each was on the screen before any goes.
+                    let p: WpPresentation = cx.globals.bind(&cx.qh, 1..=1, ()).expect("wp_presentation");
+                    let last = all.last_mut().unwrap();
+                    let before = cx.state.presented + cx.state.discarded;
+                    p.feedback(&last.surface, &cx.qh, ());
+                    cx.draw(last);
+                    last.surface.commit();
+                    let end = Instant::now() + Duration::from_secs(3);
+                    while cx.state.presented + cx.state.discarded == before && Instant::now() < end {
+                        cx.dispatch_for(Duration::from_millis(5));
+                    }
+                    for wn in all.into_iter().rev() {
+                        wn.toplevel.destroy();
+                        wn.xdg.destroy();
+                        wn.surface.destroy();
+                    }
+                    cx.roundtrip();
+                }
+                format!("ok {}", t0.elapsed().as_millis())
             }
             ["asked", how] => {
                 UNASKED.store(*how == "off", std::sync::atomic::Ordering::Relaxed);
@@ -5004,9 +5081,10 @@ impl Dispatch<XdgToplevel, ()> for State {
             xdg_toplevel::Event::Configure { width, height, states } => {
                 st.size = (width, height);
                 let has = |v: u32| states.as_chunks::<4>().0.iter().any(|c| u32::from_ne_bytes(*c) == v);
-                // xdg_toplevel.state: maximized 1, fullscreen 2, activated 4.
+                // xdg_toplevel.state: maximized 1, fullscreen 2, activated 4, suspended 9.
                 st.last_states = (has(1), has(2));
                 st.is_resizing = has(3);
+                st.is_suspended = has(9);
                 if has(4) != st.activated {
                     st.activated = has(4);
                     st.note(if has(4) { "active" } else { "inactive" });

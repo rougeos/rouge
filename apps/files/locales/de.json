@@ -17,11 +17,12 @@
       "state": "draft",
       "translation": "Übergeordneter Ordner"
     },
-    "J2eKUI7C": {
+    "o1Gk17Oj": {
       "source": "File",
+      "context": "menu title",
+      "note": "Title of the menu containing Close Window.",
       "where": [
-        "src/commands.ts:28",
-        "src/filesTable.tsx:47"
+        "src/commands.ts:29"
       ],
       "state": "draft",
       "translation": "Datei"
@@ -150,7 +151,7 @@
     "KSCnVQSs": {
       "source": "Kind",
       "where": [
-        "src/filesTable.tsx:42"
+        "src/filesTable.tsx:43"
       ],
       "state": "draft",
       "translation": "Art"
@@ -158,7 +159,7 @@
     "kNqMMdfv": {
       "source": "Folder",
       "where": [
-        "src/filesTable.tsx:45"
+        "src/filesTable.tsx:46"
       ],
       "state": "draft",
       "translation": "Ordner"
@@ -166,15 +167,25 @@
     "KLXi-rZH": {
       "source": "Symbolic link",
       "where": [
-        "src/filesTable.tsx:46"
+        "src/filesTable.tsx:47"
       ],
       "state": "draft",
       "translation": "Symbolischer Link"
     },
+    "pfV8qlzg": {
+      "source": "File",
+      "context": "file kind",
+      "note": "Regular file in the Kind column.",
+      "where": [
+        "src/filesTable.tsx:48"
+      ],
+      "state": "draft",
+      "translation": "Datei"
+    },
     "_IX_7x3-": {
       "source": "Other",
       "where": [
-        "src/filesTable.tsx:48"
+        "src/filesTable.tsx:49"
       ],
       "state": "draft",
       "translation": "Andere"

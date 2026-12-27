@@ -25,6 +25,18 @@ if (process.argv[2] === "area") {
   // Before any line: nothing is known of the compositor, so nothing is said to it.
   sayMotion(true);
   askForDesktopEdge(392);
+} else if (process.argv[2] === "desktops") {
+  globalThis.__kitShellFeed = 3;
+  const { askForDesktop, watchDesktops } = await import("../src/index.ts");
+  const say = (...what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
+  say("at first", watchDesktops((row) => {
+    say(row ?? null);
+    if (row?.all.length === 2) {
+      askForDesktop(row.all[0]);
+    }
+  }).now ?? null);
+  // Before any line: nothing is said.
+  askForDesktop(1);
 } else if (process.argv[2] === "awake") {
   globalThis.__kitShellFeed = 3;
   const { askToStayAwake, sayOfAwakeApp, watchAwake } = await import("../src/index.ts");
@@ -90,6 +102,7 @@ if (process.argv[2] === "area") {
       // The same state again, for something else that changed: nothing became of the panel.
       { focus: { app_id: "com.example.Notes", title: "Notes" }, capsLock: true, launcher: "opened", launcherOpenings: 1 },
       { key: "play", repeat: false },
+      { key: "unheardOf", repeat: false },
       { key: "brightnessUp", repeat: false },
       { key: "brightnessDown", repeat: true },
       { key: "keyboardLightUp", repeat: false },
@@ -110,6 +123,7 @@ if (process.argv[2] === "area") {
       ["launcher", "wanted"],
       ["launcher", "opened"],
       ["capsLock", true],
+      ["key", "play", false],
       ["key", "brightnessUp", false],
       ["key", "brightnessDown", true],
       ["key", "keyboardLightUp", false],
@@ -149,6 +163,22 @@ if (process.argv[2] === "area") {
 
   test("a feed of another version is not read", async () => {
     assert.deepEqual(await seen(['{"feed":2}\n{"launcher":"opened"}\n']), { saw: [["at first", null]], back: "" });
+  });
+
+  test("the bar's desktops are told as the compositor says them, and one is asked for by its number (T629)", async () => {
+    const lines = [
+      { feed: 1 },
+      { focus: null, area: { end: 0, backs: 0 }, desktops: { all: [1], inSight: 1 } },
+      { focus: null, capsLock: true, area: { end: 0, backs: 0 }, desktops: { all: [1], inSight: 1 } },
+      { focus: null, area: { end: 0, backs: 0 }, desktops: { all: [1, 7], inSight: 7 } },
+      { focus: null, area: { end: 0, backs: 0 }, desktops: { all: [1, 7], inSight: 9 } },
+    ].map((l) => `${JSON.stringify(l)}\n`);
+    assert.deepEqual(await seen(lines, "desktops"), {
+      // (One that is not understood shows none, as does the feed's end.)
+      saw: [["at first", null], [{ all: [1], inSight: 1 }], [{ all: [1, 7], inSight: 7 }], [null]],
+      back: '{"desktop":1}\n',
+    });
+    assert.deepEqual(await seen(['{"feed":1}\n{"focus":null}\n'], "desktops"), { saw: [["at first", null]], back: "" }, "a compositor that has one is asked for none");
   });
 
   test("the desktop's edge is told as the compositor says it, and only a compositor that says it is told anything (T1732)", async () => {

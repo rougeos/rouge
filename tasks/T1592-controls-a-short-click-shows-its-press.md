@@ -5,7 +5,7 @@ status: in-progress
 owner: t1592-press
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T05:19Z
+updated: 2026-12-27T10:16Z
 preview: canvas kit/t1592-press: Press feedback (compare)
 ---
 
@@ -98,3 +98,21 @@ What is settled already and stays: nothing changes on hover; a menu opens at onc
   - A popup's grabs released while it stays mapped (gh-52061063203, a temporary compositor patch): keyboard and pointer go back with no popup_done, the popup still draws; a press on it still reaches it; a second grabbing popup meanwhile kills the client. Sent kit-coordinator the half page.
 - 2026-12-27T05:16Z The coordinator agreed to the blink (go, with four additions: finish ends after 1 s; only the asking client's own chain; our hit test skips the finished popup; lock, a screen going, desktop change and app end take it at once). Branch kit/t1592-menu-blink from 0c67179a1. The check runs on kit/t1592-checks are stopped.
 - 2026-12-27T05:19Z Compositor part written (b8333d413): finish in rouge_popup_exit_v1 version 2, with its checks; building and checking: gh-52061908227.
+- 2026-12-27T05:56Z Menu blink, state: compositor finish (kit/t1592-menu-blink, checks green; 6 of 10 faults seen red, 4 sharpened and rerunning). Framework side written and pushed: unit tests, typecheck, backend and clippy green; the driving check menu-blink and the menu parts are running.
+- 2026-12-27T06:48Z Menu blink: the .key check failed because a menu opened by a click leaves no focus to give back; it now opens the menu from the keyboard (8dab23e61). Running the framework checks with six faults put back one at a time, hosted. Compositor rerun still out.
+- 2026-12-27T07:16Z Compositor half green on the 38th (head b36254ce0; gh-52072979845: clippy, 470 unit tests, popup checks). A popup refused from a finished menu was still given the grab it asked for; repaired and seen red first. Head and range sent to the coordinator.
+- 2026-12-27T07:27Z Framework half at 10260de91: unit tests, typecheck and clippy green (gh-52073991439). The blink check is green but for one line: in a menu in its own surface, a Space right after Return does not reopen the menu. Trialling whether main does the same. The 50 ms fallback alone was not caught by its check; trying it apart.
+- 2026-12-27T07:34Z Both outside readings of the compositor's half are in, with work: seven points in the code, two in the words, six checks to be made sharper. The author has them. The framework's half was read whole and its shape is right. It goes into the fortieth version if it is not ready for the thirty-ninth.
+- 2026-12-27T07:39Z The outside readings of the compositor half are repaired on the branch, checks running with each repair taken out. The lost key in a popup surface's menu happens on main too, with no blink (gh-52075055199). Two blink checks that could not fail are replaced.
+- 2026-12-27T08:10Z After the merge of the 38th: compositor repairs rerun (the first run's check hung the probe), required behavior parts on arm64 and x86_64 and unit tests running on 66adae76f's framework code.
+- 2026-12-27T08:15Z The thirty-ninth version of the desktop is on main (ae8d13980). This piece is planned for the fortieth.
+- 2026-12-27T08:30Z Compositor repairs green with each of the seven taken out seen red (gh-52079520762: clippy, 470 unit tests, 21 finish lines); unit tests and clippy green (gh-52079539747). Behavior parts on both processor types still running.
+- 2026-12-27T08:34Z Both behavior runs green before the 39th (545 and 546 passed, none failed; image-fonts not judged, the fonts are not on the runner). Merged the 39th (cab255aac); the overlaps read by hand. Running: compositor popup checks with both renderers on both processor types, behavior parts on both, unit tests.
+- 2026-12-27T08:53Z The second outside reading found nothing that stops the change; its five small points are done (53c64c9c8), being checked on both processor types.
+- 2026-12-27T09:09Z All five points verified on both processor types (gh-52084264725, gh-52084267263; the double-finish check seen red at 0.40 s). The desktop workflow runs on both types on the tree joined with the 40th, kit/t1592-on-40 at 8d052ac4d: run 52086031045.
+- 2026-12-27T09:24Z The coordinator took the joined commit into the fortieth (kit/joint-40-2); run 52086031045 on the same desktop/ tree is also its desktop run. Waiting for it, to read the blink's and T1116's steps.
+- 2026-12-27T09:34Z The whole desktop workflow on the joined tree is green on both processor types (run 52086031045), read job by job: no check of the last full run is gone, 50 are new. In the fortieth joint branch; its framework run is under way.
+- 2026-12-27T09:35Z Desktop workflow 52086031045 green on both processor types: no failed line, the finished-popup and window open and close steps green; only two portal lines unjudged, unrelated. Left to the coordinator to land with the fortieth.
+- 2026-12-27T09:35Z Left for the next build: the table of times in the compositor's check has popup_exit at 21 and 22 s, and it takes 47 to 52 s now. Not shown: that the half of the lock and desktop checks that asks for a next menu's grab goes red with a fault.
+- 2026-12-27T09:52Z Taken out of the fortieth joint branch again. Its framework run was red in two parts that had not been run on the branch: in a menu with a surface of its own, what is typed in the tenth of a second after a choice is lost, and a menu opened right after another's choice may not get the keyboard. The author looks for the cause; the blink lands with that repaired.
+- 2026-12-27T10:16Z The way for the lost keys agreed: the renderer lets go of a finished menu's hold on the keyboard at once, in both places that remember it, and the menu's last picture stays. To be shown: a menu opened during the blink keeps the keyboard, and a key is not lost for longer than on main. The key sent at the very moment of the choice, lost on main too, stays T2001.

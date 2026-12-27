@@ -1,11 +1,11 @@
 ---
 id: T1604
 title: Materials: pick the window material's color and opacity again, as the desktop shows it
-status: in-progress
+status: done
 owner: t061-frost
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T04:02Z
+updated: 2026-12-27T05:42Z
 parent: T490
 preview: canvas kit/t1604-look: Material: four choices; Material: on the whole screen
 ---
@@ -50,7 +50,7 @@ A design round: the choices side by side in the focused canvas, over several wal
 - [x] The repair of T490 (no shadow under a window's own material) is in the round's branch, and the canvas and our compositor are read against each other for each choice: the difference is stated.
 - [x] The choices side by side over at least five wallpapers (one very bright, one dark, one gray), light and dark, active window and one behind, with the wallpaper's tint as the desktop has it.
 - [x] For each choice the contrast of the primary, second and third text on it is stated for the worst wallpaper, so that the owner sees what a lighter material costs.
-- [ ] The owner has chosen; the values are in the one place both the framework and the compositor read, with the opaque form for where nothing is blurred, and T490 lands with it.
+- [x] The owner has chosen; the values are in the one place both the framework and the compositor read, with the opaque form for where nothing is blurred, and T490 lands with it.
 
 ## Log
 
@@ -123,3 +123,13 @@ A design round: the choices side by side in the focused canvas, over several wal
   - Every picture is drawn and its checks pass (gh-52052899198: 1319 PASS, no failure, nothing unjudged).
   - The slider failure was the check's, as supposed: in dark the panel is now 14 levels from the page, it was 10, and the check allows 12. The same 182 sliders are measured as before, and a track of 6 pt put in on purpose still fails.
   - Not checked: x86_64, the other behaviour parts, the compositor's own headless check, anything in motion, and the website, whose header takes the new material too.
+- 2026-12-27T05:42Z checked: The owner has chosen; the values are in the one place both the framework and the compositor read, with the opaque form for where nothing is blurred, and T490 lands with it.
+- 2026-12-27T05:42Z done
+
+## Result
+
+On main with the thirty-seventh build (de5dc6aef, 8f1a93309, D226 refined).
+
+The material is #f2f2f2 at 84% in light and #1b1b1b at 85% in dark, the owner's in-between choice, in the one place that the framework and the desktop read. A window's own shadow no longer shows through its material (T490).
+
+Not looked at: the material in motion on a real screen.

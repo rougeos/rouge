@@ -124,6 +124,8 @@ pub struct ScreenState {
     /// The pass under way has found its windows (`mark_windows`) with its callbacks, and nothing
     /// has happened since: its frames are prepared with those.
     pub is_marked: bool,
+    /// Its desktops (desktops.rs).
+    pub row: crate::desktops::Row,
 }
 
 impl ScreenState {
@@ -157,6 +159,7 @@ impl ScreenState {
             wanted: Vec::new(),
             is_due: false,
             is_marked: false,
+            row: Default::default(),
         }
     }
 }
@@ -304,25 +307,27 @@ impl Comp {
         self.seat.get_pointer().map_or_else(|| self.main_screen(), |p| self.screen_at(p.current_location()))
     }
 
-    /// Every window there is, back to front, but those yet to show their first picture (`unmapped`).
+    /// Every window there is, but those yet to show their first picture (`unmapped`): on any
+    /// desktop, those out of sight first, and of each desktop back to front. What is counted or
+    /// listed for a person goes by these.
     pub fn windows(&self) -> impl DoubleEndedIterator<Item = &Window> {
-        self.space.elements()
+        self.space.all()
     }
 
-    /// The windows of the desktops in sight, back to front, covered or not. Today there is one
-    /// desktop, so that is every window.
+    /// The windows of the desktops in sight, back to front, covered or not (desktops.rs).
     pub fn windows_in_sight(&self) -> impl DoubleEndedIterator<Item = &Window> {
         self.space.elements()
     }
 
-    /// The windows of `screen`'s pass, back to front. With one screen, and one desktop on it, that
-    /// is every window, those dragged past its edge too. With more, those that `mark_windows`
+    /// The windows of `screen`'s pass, back to front. With one screen that is every window in sight,
+    /// those dragged past its edge too. With more, those that `mark_windows`
     /// found to reach it, and those its last frame still had: a window that has left a screen is in
     /// one more of its passes, which lets go of what that screen holds of it (its output above all,
-    /// without which it would hear of the other's frames only once a second).
+    /// without which it would hear of the other's frames only once a second). And while the
+    /// screen's row moves, those of the desktops that are seen (row.rs).
     pub fn windows_shown(&self, screen: ScreenId) -> impl DoubleEndedIterator<Item = &Window> {
         let only = self.pass_of(screen);
-        self.windows_in_sight().filter(move |w| only.is_none_or(|s| in_pass(w, s)))
+        self.windows_seen(screen).filter(move |w| only.is_none_or(|s| in_pass(w, s)))
     }
 
     /// The screen whose windows a pass of `screen` asks for; none with one screen, which has all.
@@ -335,7 +340,7 @@ impl Comp {
         if self.screens.is_one() {
             return;
         }
-        for w in self.windows_in_sight() {
+        for w in self.windows_seen(screen) {
             let reaches = self.window_screens(w) & screen.bit();
             if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
                 let passes = &mut d.borrow_mut().passes;
@@ -346,7 +351,7 @@ impl Comp {
 
     /// After a frame of `screen`: a window that no longer reaches it is in no further pass of it.
     pub fn windows_passed(&self, screen: ScreenId) {
-        for w in self.windows_in_sight() {
+        for w in self.windows_seen(screen) {
             if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
                 let passes = &mut d.borrow_mut().passes;
                 passes.showed = (passes.showed & !screen.bit()) | (passes.reaches & screen.bit());

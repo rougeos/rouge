@@ -29,6 +29,31 @@ Each entry says what changed, and one of:
 
 ## 2026-12-27
 
+- **Act, if the log says so: an inline `style` key that nobody knows** (`top`, `left`, `inset`) was
+  and is ignored. In development the log now names it, once for each kind of element, with the
+  element's `testID` when it has one. An element placed out of flow takes `abs`, not `top`.
+- **Note: a scroll view or list keeps its place by its `testID`**, also when it is built anew under
+  it: how new content starts at the top is in [lists.md](lists.md#the-place-is-kept-by-testid).
+- **New, for the setup program only. `useFirstAccount` says after a start again that a key was shown before**
+  (T1817; [README](../packages/system/README.md#the-first-account-for-the-setup-program)). The first `ready` then has
+  `before` with `undone`, as in the same visit, so a page that shows `undone` needs no change. It is kept in an empty
+  file, `key-shown`, in the setup's folder: leave it there when you clear your own answers. `isKeyShownBefore` in
+  `fakeFirstAccount` shows it on the canvas.
+- **Act** (T2014): `apps/canvas/dev/snapshot-mac` no longer compiles the native module unasked. Where no kept module matches, it names the files that differ and ends; `snapshot-mac --build` compiles one.
+- **New: the computer's accounts, in `@rouge-kit/system` (T1830).** `useSystemValue(accounts.list)`
+  gives the reader's own account, the others, whether the list is whole and what may be done with
+  each. `unknown` and `noService` show no row. `startFakeAccounts` (`@rouge-kit/system/testing`)
+  stands in for the service in tests.
+- **New: `accountsService` asks for the other changes of an account** (T1830): `change` (name,
+  language, keyboard; no password), and `remove`, `setAdministrator` and `add` for an administrator.
+  Every call, `setPassword` and `removeOwn` included, now ends only once `accounts.list` has been read
+  again (or after two seconds of reading), so an app needs no reading of its own after one
+  ([the package](../packages/system/README.md), "Changing an account").
+- **Note: emoji are larger in small text, as on the Mac** (T131; the owner, 2026-12-27: "As close as
+  possible to Mac size is what we're aiming for."). 1.25 em up to 16 pt, half a point more for each point
+  of text above that, one em from 24 pt; monospace text keeps one em. The line, the caret and the selection
+  are as before, and an emoji takes the room it is drawn in: a label with emoji is a little wider. Nothing
+  to change. Emoji pictures are also scaled down with a sharper filter.
 - **New: the computer's networks, in `@rouge-kit/system` (T1897).** `useSystemValue(network.state)`
   says how things are (Wi-Fi on, the network joined, the internet, the cable); `useNearbyNetworks()`
   lists what is near by, and the computer looks only while a component that calls it is on screen;
@@ -82,13 +107,27 @@ Each entry says what changed, and one of:
   `isSame`); `clear()` empties the field and `focus()` gives it the keyboard. Of the keys pressed in it
   the app hears Return, Escape, Tab and those with Command or Control. It is emptied when it leaves and
   after five minutes without a key (`onExpire`: empty what belongs with it). One field for one handle, and
-  for good: a field for another is another element, with a `key`. Sending one to a service of
-  ours comes next; until then a page has nothing to do with what is typed.
+  for good: a field for another is another element, with a `key`.
+- **New. `accountsService` of `@rouge-kit/system` changes one's own password (`setPassword`) and removes one's
+  own account (`removeOwn`)** (T1825, T1813; [the package](../packages/system/README.md), "A call that takes a
+  password"). It is given the handles, and the text goes from the field into the call. It ends as `done`,
+  `refused` with a reason, or `notKnown`, and has no time limit. Call in the turn of the press, and keep the
+  fields and the button off while the call runs. A new password goes out only with a field there that repeats it.
+  The service does not have these calls yet: go by `may` in the accounts' file, and offer nothing that it does not
+  name.
 - **Note: a short click shows.** `Button`, `IconButton`, joined buttons and `Pressable` are drawn
   pressed for at least 0.08 s from the press, however soon the pointer, Space or Return is let
   go. `onPress` runs when it did. A `Pressable` that shows its click another way takes
   `hasPressHold={false}`; an element of your own made with `usePressable` asks with
   `hasPressHold: true`.
+- **Note: a name too long for its place fades at its end, where it had an ellipsis** (T1626; the
+  owner: "I'm good to fade both."). It is the library's look, nothing to pass or change:
+  - a `List`'s title and the line under it, a `Sidebar`'s names and section titles, a `Table`'s text
+    cells and column titles, a window's title and a toolbar's, a dialog's title, the labels of a
+    `Button`, a `Select`, a `SegmentedControl` and a `CrossFade`, and `<Text $truncate>`.
+  - A file name keeps both ends: `titleCut="middle"` on a `List`, `cut: "middle"` on a column, as
+    before. Numbers (`isNumeric`) keep their ellipsis.
+  - Words of your own that are a name: write `truncate-fade` where you wrote `truncate`.
 - **Act, when a name can be edited in a row of your `Table`: a refused name has its reason under the
   field, `edit={{ …, error }}`, in the place of `isInvalid`** (T887). Give the words, "Name already in
   use.", and show them nowhere else.
@@ -103,6 +142,14 @@ Each entry says what changed, and one of:
     placeholder. `<Text $tone="tertiary">` and `<AnimatedNumber tone="tertiary">` become `"secondary"`.
   - `text-disabled` for words alone that cannot be used. A control, a row of a `List`, a `Table` or
     a `Sidebar` and a menu's item have `isDisabled`, and need no color from you.
+- **Note: the desktop draws a window's coming and going, for every app** (T1116, D229). A window fades in
+  as it grows from 96% of its size, in a quarter of a second, and fades out the other way when it closes.
+  With reduced motion it only fades.
+  - An app does nothing for it, and does not animate its own window as it opens or closes: the two would
+    be seen on top of each other.
+  - A window takes the pointer and the keyboard from its first frame. Have the content ready in that
+    frame: what comes later is seen to change on the way.
+  - A full-screen window comes and goes at once.
 - **Note: what cannot be used fades the same in light and dark** (T862): `opacity-disabled` is 40% in
   both; it was 65% in dark. A disabled row fades whole, its icon, count and date with its name.
   What each text color is for is in [design/tokens.md](../design/tokens.md), "Text".

@@ -21,6 +21,7 @@
 #   drawn   a font that Pango's own program drew three words in system-ui
 #           with, Latin, Thai and Korean: its name, the sha256 of its file
 #   drawn   picture, the picture's bytes, what the program said
+#   emoji   the file and fontversion fc-match gives for emoji, the file's sha256
 set -u
 fresh() { t=$(mktemp -d /run/f1.XXXXXX); export HOME=$t XDG_CACHE_HOME=$t/cache XDG_CONFIG_HOME=$t/config XDG_DATA_HOME=$t/data; }
 tabs() { tr '\n\t' '  ' | sed 's/ *$//'; }
@@ -56,6 +57,11 @@ printf 'drawn\tpicture\t%s\t%s\n' "$(stat -c %s "$t.png")" "$(tabs < "$t.err")"
 sed -n '/"output"/,$ s/.*"\(description\|checksum\)" : "\([^"]*\)".*/\2/p' "$t.json" | paste - - | sed 's/^/drawn\t/'
 rm -rf "$t" "$t".*
 (cd /usr/share/fonts/rouge && sha256sum *.ttf) | awk '{ print "file\t" $2 "\t" $1 }'
+
+fresh
+e=$(fc-match -f '%{file}' emoji)
+printf 'emoji\t%s\t%s\t%s\n' "$e" "$(fc-match -f '%{fontversion}' emoji)" "$(sha256sum "$e" | cut -c1-64)"
+rm -rf "$t"
 
 j=$(journalctl -b --no-pager -o cat | grep -i 'fontconfig')
 printf 'journal_lines\t%s\n' "$(printf '%s' "$j" | grep -c .)"

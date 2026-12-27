@@ -69,7 +69,6 @@ depends:
 - freedesktop-sdk.bst:vm/base-filesystem.bst
 - freedesktop-sdk.bst:vm/config/flathub.bst
 - freedesktop-sdk.bst:vm/config/journald.bst
-- freedesktop-sdk.bst:vm/config/networkd.bst
 - freedesktop-sdk.bst:vm/config/pipewire.bst
 - freedesktop-sdk.bst:vm/config/resolved.bst
 - freedesktop-sdk.bst:vm/config/sudo.bst
@@ -102,6 +101,8 @@ depends:
 - rouge/bluetooth.bst
 # UPower does not set the keyboard's light (T896).
 - rouge/upower-config.bst
+# NetworkManager, with its saved networks in that area (T897).
+- rouge/network.bst
 # What may wake the computer, and a record of each sleep (D166).
 - rouge/sleep.bst
 - rouge/idle-guard.bst

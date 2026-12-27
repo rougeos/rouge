@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps document formats agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T19:02Z
+updated: 2026-12-27T09:01Z
 blocked: No matching editor was available for the comparison. Test saving and reopening in the intended editors before recommending a default under Q536. Keep the original for comparison.
 parent: T1635
 ---
@@ -32,3 +32,4 @@ Before recommending a default, open, edit, save and reopen representative docume
 - 2026-12-26T19:02Z My replay reproduced the nine file hashes, including the three damaged copies. The checks caught a missing repeated row heading, a formula replaced by its last result and speaker notes that the slide could no longer reach.
   - This checks the examples. It cannot establish what either editor preserves.
 - 2026-12-26T19:02Z blocked: No matching editor was available for the comparison. Test saving and reopening in the intended editors before recommending a default under Q536. Keep the original for comparison.
+- 2026-12-27T09:01Z T2013 tried the existing Linux LibreOffice package with generated copies. The app printed its version but returned no document from the first conversion. Neither spreadsheets nor presentations reached the editor. Try the document again on the published image in T1138. Q536 remains open.

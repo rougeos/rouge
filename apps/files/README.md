@@ -23,17 +23,23 @@ From that root, with `DESTDIR` set to the staging root, run this offline.
   cd apps/files
   node ../../kit/packages/cli/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css
   app=${DESTDIR:?}/usr/lib/rouge/apps/files
-  install -Dm644 package.json "$app/package.json"
-  install -Dm644 dist/app.mjs "$app/dist/app.mjs"
+  install -d "$app/dist/app.locales"
+  install -m 644 package.json "$app/package.json"
+  install -m 644 dist/app.mjs "$app/dist/app.mjs"
+  install -m 644 dist/app.locales/*.json "$app/dist/app.locales/"
   node -p 'require("./package.json").kit.id' > "$app/app-id"
 )
 ```
 
-The launcher reads `app-id` to provision this app’s own folders. These
-three files are the complete app directory. Files adds no external
-npm or Cargo packages. The bundle uses the workspace’s React, React
-Reconciler and Scheduler. Kit supplies their licenses, the shared fonts
-and the runtime. Keep [the Lucide and Feather notices](../../kit/packages/icons/LICENSE-lucide)
+The launcher reads `app-id` to provision this app’s own folders. Keep
+`app.locales` beside `app.mjs` so Kit can find the combined Files and Kit
+catalogs. Set `KIT_LANG=de` or `KIT_LANG=ko` to try the German or Korean
+draft. Files uses English by default.
+
+Files adds no external npm or Cargo packages. The bundle uses the
+workspace’s React, React Reconciler and Scheduler. Kit supplies their
+licenses, the shared fonts and the runtime. Keep
+[the Lucide and Feather notices](../../kit/packages/icons/LICENSE-lucide)
 for bundled Kit icons at `/usr/share/licenses/rouge-kit/lucide/LICENSE`
 even when the play set is absent. Files is MIT-licensed and carries no
 other data files.

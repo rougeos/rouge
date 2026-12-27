@@ -169,7 +169,10 @@
 //!   that `backs` went up and no line had the edge in before it. While the edge is
 //!   away, `"why"` says why the last one is over: `asked`, `press`, `keyboard`,
 //!   `lock`, `fullScreen`, `surface` or `screen`.
-//!   Its state line also says `"locked"`: whether the screen is locked (T1781).
+//!   Its state line also says `"locked"`: whether the screen is locked (T1781); and
+//!   `"desktops":{"all":[1,3],"inSight":3}` (T629, desktops.rs): the main screen's desktops, from left
+//!   to right, each by a number that is never used again, and the one shown. It says
+//!   `{"desktop":3}` to go there, at the person's press on the bar.
 //!   It says, by the rules above, `{"area":"in","end":392}` and `{"area":"back"}`;
 //!   and `{"motion":"reduced"}` or `{"motion":"full"}`, the person's choice as it
 //!   starts and at each change, which holds for all that the compositor moves, and
@@ -382,7 +385,7 @@ impl Conn {
                     Said::Apps(_) => self.apps,
                     Said::Restore(_) => self.restores,
                     Said::Lock(_) => self.may_lock,
-                    Said::Area(_) | Said::Motion(_) => self.area,
+                    Said::Area(_) | Said::Motion(_) | Said::Desktop(_) => self.area,
                 };
                 if said.iter().all(is_its) { Ok(said) } else { Err(NOT_KNOWN) }
             }
@@ -584,6 +587,8 @@ enum Said {
     /// Of the piece that may move the edge of the desktop's area (edge.rs).
     Area(edge::Say),
     Motion(MotionIs),
+    /// Of the same: the desktop to be shown (desktops.rs).
+    Desktop(crate::desktops::Say),
 }
 
 /// `{"motion":"reduced"}`, `{"motion":"full"}`: whether the person wants less of it.
@@ -763,6 +768,7 @@ impl Comp {
                         Said::Restore(s) => restore.push(s),
                         Said::Lock(_) => locks = true,
                         Said::Area(s) => self.edge_said(s),
+                        Said::Desktop(s) => self.desktop_said(s),
                         Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
                     }
                 }
@@ -892,7 +898,7 @@ impl Comp {
         for s in said {
             match s {
                 Said::Awake(s) => awake.push(s),
-                Said::Launcher(_) | Said::Area(_) => {}
+                Said::Launcher(_) | Said::Area(_) | Said::Desktop(_) => {}
                 Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
                 Said::Apps(s) => _ = apps.insert(s),
                 Said::Restore(s) => restore.push(s),
@@ -1020,8 +1026,8 @@ impl Comp {
     }
 
     /// The edge of the desktop's area goes in or back, or an ask for it is over
-    /// (edge.rs), or the screen is locked or open again: the state of the piece
-    /// that asks.
+    /// (edge.rs), or the screen is locked or open again, or another desktop is shown: the state of
+    /// the piece that asks.
     pub fn feed_area(&mut self) {
         if self.feed.conns.values().any(|c| c.area) {
             self.feed_update();
@@ -1103,7 +1109,7 @@ impl Comp {
         }
     }
 
-    /// The apps whose windows ask for attention, as those say.
+    /// The apps whose windows ask for attention, on any desktop, as those say.
     fn asking(&self) -> Vec<String> {
         let mut asking: Vec<_> = self
             .windows()
@@ -1261,6 +1267,7 @@ impl Comp {
             v["area"] = self.edge.told();
             // What lies beside the area shows nothing of the person's behind a lock.
             v["locked"] = self.lock.is_shut().into();
+            v["desktops"] = self.desktops_told();
         }
         v.to_string()
     }

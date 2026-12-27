@@ -702,7 +702,7 @@ impl Comp {
     pub fn restore_stack(&mut self, w: &Window) {
         let rank_of = |w: &Window| sessions::with(&dialogs::root_of(w), |s| s.rank).flatten();
         let Some(rank) = rank_of(w) else { return };
-        let others: Vec<Window> = self.windows_in_sight().filter(|o| *o != w).cloned().collect();
+        let others: Vec<Window> = self.space.of(self.space.away(w)).filter(|o| *o != w).cloned().collect();
         let Some(above) = others.iter().position(|o| rank_of(o).is_none_or(|r| r < rank)) else { return };
         match others[..above].last() {
             Some(under) => self.space.raise_element_above(w, under, false),
@@ -728,7 +728,7 @@ impl Comp {
         if name.is_none() && client.as_ref().is_some_and(has_named) {
             return None;
         }
-        Some(Entry { app, name, place: self.place_now(w)?, had_keyboard, aside: None, is_taken: false })
+        Some(Entry { app, name, place: self.place_now(w)?, desktop: self.desktop_position(w), had_keyboard, aside: None, is_taken: false })
     }
 
     /// The window that has the keyboard, or gets it back: from the desktop's own
@@ -739,7 +739,7 @@ impl Comp {
         Some(dialogs::root_of(&w))
     }
 
-    /// The windows that are open, from the front to the back.
+    /// The windows that are open, on every desktop, those in sight first, from the front to the back.
     fn entries_open(&self) -> Vec<Entry> {
         let focus = self.window_with_keyboard();
         let name_of = |w: &Window| sessions::with(w, |s| s.last_name()).flatten();

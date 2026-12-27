@@ -5,8 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-26T20:40Z
-blocked: What is left here (fewer writes of the disk's own records at once, and the remaining points) touches the same files as T1557, which is being repaired. It goes on after that has landed.
+updated: 2026-12-27T11:12Z
 ---
 
 ## Goal
@@ -123,3 +122,50 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
 - 2026-12-26T19:00Z First real run on the test PC. At its start the room was 1 of 5 GB: the signed-in account's file held the rest of the disk. After a sign-out gave the space back, a second run made all 5 GB within its ten seconds.
   - A disk that the installer writes gets its room at once; this one is older.
 - 2026-12-26T20:40Z blocked: What is left here (fewer writes of the disk's own records at once, and the remaining points) touches the same files as T1557, which is being repaired. It goes on after that has landed.
+- 2026-12-27T07:08Z unblocked
+- 2026-12-27T07:08Z Goes on, with a new first item. In one of eleven test runs a person's folder turned read-only on a completely full disk in heavy use, and its last writes were lost.
+  - The change under test has nothing to do with it, so main has the same fault. First the test has to show the system's own message, then the cause, then a proposal.
+- 2026-12-27T07:11Z Started: a folder turned read-only once under a full disk in heavy use (accounts S-C, run 52062606156).
+  - The test reported no kernel line. Likely why: it asked the journal, which stores nothing while the partition is full. Fixed in the test (reads the kernel's buffer, and proves it with a mark); local commit on base/room-ro, not pushed.
+  - Next: repeat the case on hosted runners from a test-only branch.
+- 2026-12-27T07:42Z Read-only folder under a full disk in heavy use: reproduced on a hosted runner, with the kernel's lines, and the cause found.
+  - The test now reads the kernel's log itself; the journal had missed the mark in 2 of 3 runs.
+  - Proposal for the coordinator written (not code). Nothing landed.
+- 2026-12-27T07:49Z The cause of a folder that became read-only is found, and shown again on a hosted machine.
+  - On a full disk in heavy use, making a person's folder smaller took longer than its time, and the service ended the running program with a signal. The file system took that for a fault of its own and went read-only.
+  - The repair is being built: a shrink that has to stop is cancelled in the file system, no longer ended by a signal.
+  - The test now reads the kernel's own lines, also while the disk is full.
+  - It changes how folders shrink, so both outside readers see it before it lands.
+- 2026-12-27T07:58Z Building the change on base/room-ro: a shrink that has to stop is cancelled in the file system, no longer ended by a signal (a folder could become read-only on a full disk in heavy use).
+  - Upstream, looked up in general terms: the kernel repaired a neighbouring case in 2020 (44d354abf33e); the wait seen here is still there in master; no repair found. Reporting it is the owner's call.
+- 2026-12-27T08:13Z The root tests stood still from 07:47Z to 08:13Z: they asked for a build slot from the Mac's side, where the lock cannot work, and would have waited for ever.
+  - They start again inside the build machine. The lock now refuses such a call at once.
+- 2026-12-27T08:28Z A shrink that has to stop is cancelled in the file system, no longer ended by a signal. A folder could become read-only on a full disk in heavy use.
+  - base/room-ro pushed (4dbf3fab1), runs 52081457357 and 52081457322 going. All 75 root tests and 290 unit tests passed on the build machine.
+  - Next: the repeats on hosted runners with the run's image. Not landed: two outside readings first.
+- 2026-12-27T08:33Z Read whole: the cancel in place of the signal (4dbf3fab1). Accepted as it stands.
+  - All 75 root tests and 290 unit tests pass; 24 of 24 cancelled shrinks leave the folder writable, at its size and whole.
+  - Both outside readers are reading it. The repeats on hosted runners follow the image of its run.
+- 2026-12-27T08:43Z Both outside readers have read the change. The cancel itself is right. How it is carried changes once:
+  - Each resize runs in a small program of the service's own, which holds the folder and cancels the resize when it is told to stop, also when the service has died.
+  - A few small points beside it. The repeats on hosted runners go on, since the kernel's side stays the same.
+  - Next: one push, one short reading of the difference, then it lands.
+- 2026-12-27T08:59Z The new test with a program writing beside the shrink hung: its writer was not stopped when the test's body ended. Found by the apps coordinator from the length of the job. The agent ends it, reads why the body ended, and gives each of these tests a limit.
+- 2026-12-27T09:00Z Why that test's body ended: beside the writer, one shrink that was told to stop ended with "no room" and not with "cancelled". Read in the kernel's source by the coordinator: no fault of the cancel. The kernel forgets the request when a chunk ends, finds no room for the next, and gives the folder its old size back.
+  - The service will read "no room" after its own stop like a cancel, so that nobody is told their disk is full when they are not.
+  - The test checks the size and every file in that case too.
+- 2026-12-27T09:17Z Each resize now runs in a small program of the service's own, which cancels it when it is told to stop; review points repaired. Committed on the work branch; all 78 root tests and 290 unit tests pass on the build machine. Image tests and repeats to come.
+- 2026-12-27T09:27Z The new form is read whole and accepted: each resize runs in a small program of the service's own, which cancels it when it is told to stop.
+  - An outside reader read the difference and found the design right; five small review points are being repaired.
+  - The hosted repeats are dropped: 48 of 48 shrinks on the build machine ended rightly, and the image tests now end the service during a shrink.
+  - One push follows, with the accounts' tests; it lands by itself, before the joint branch.
+- 2026-12-27T09:32Z Pushed the work branch: each resize runs in a small program of the service's own; review points repaired. Waiting for the image tests.
+- 2026-12-27T09:34Z The five review points are repaired (5c05266ba), read and accepted; no further reading.
+  - Run 52088590563 holds the accounts' tests, one of which ends the service during a shrink.
+  - The join with main is made (base/room-ro-land, b01e0384c, clean merge, all local checks pass). Its full run starts once main's image is saved, and is the one it lands on.
+- 2026-12-27T09:57Z The landing run is 52091337789 on base/room-ro-land (b01e0384c, the repair joined with main): a full one. Read to its end, it lands by itself.
+- 2026-12-27T10:32Z Image tests of the pushed head: the new case (the service ended during a shrink) passes, and so does Part C. GB3, GB4 and GB6 are red because the test still looked for the old process name; a one-line repair is committed on the work branch, not pushed.
+- 2026-12-27T10:41Z The branch's run 52088590563: S-C-died, S-C and GB9 pass. GB3, GB4 and GB6 red by the test, which looked for the old program's name; repaired, and that part runs alone on the landing run's image (52096122239).
+- 2026-12-27T10:56Z Part GB alone on the landing run's image (52096122239): GB1 to GB9 pass, and every interruption (sign-in, restart, kill, three power cuts, a switch-off) met a resize under way, with all files whole and the scrubs clean.
+  - The landing run 52091337789: 536 pass, and only GB3, GB4 and GB6 were red, by the test that is repaired since. It lands when the repeats of T2027 have shown that the hanging shut-down is not its doing.
+- 2026-12-27T11:12Z Lands on main: a resize that has to stop is cancelled in the file system and no longer ended by a signal. The landing run and part GB's own run are read. The shut-down that hung once (T2027) came back in none of six repeats; it is not proven to be another cause, and the search goes on there.

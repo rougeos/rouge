@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t498
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T02:16Z
+updated: 2026-12-27T10:01Z
 blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 parent: T118
 ---
@@ -92,3 +92,11 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-27T00:00Z D248 and the agreed field interface landed in 3b29930af. The first design can use a stand-in for the handles. Kit T1825 still has to implement the field and delivery, with outside reviews for both. No account change has run in Settings.
 - 2026-12-27T00:09Z T1856 used only empty and matching flags. Changes of rights in another window could invalidate an action without changing the chosen row’s revision. Recheck current access at submission. Keep any answer tied to the original visit. The private trial also retired drafts on unrelated readings. Revisit that before adopting it.
 - 2026-12-27T02:16Z D436 calls for common controls to appear when a supported accessory connects. Leave room in the T372 layout. Device and feature selection await OS T1911. The current design round and first live setting stay unchanged.
+- 2026-12-27T07:03Z OS T1813 has the account list and ordinary changes on its tenth combined branch. Account removal and password changes remain in development. T1990 checks the Settings feedback with simulated answers.
+  - An early reply means the service did not check the input. The service supplies the wait in seconds, separate from lock and sign-in. A successful reply to removal of one’s own account says only that removal has begun. Kit owns the field and the wire format (D248).
+- 2026-12-27T07:30Z I checked the OS T1813 draft 70aec8497. The page must use the current allowed actions and handle a low memory refusal on any call. A successful reply to removal of the current account is the start. Leave the window up while the session ends. The last administrator cannot remove that account.
+  - The second stage still awaits OS review and delivery. Kit’s public network reader already distinguishes an absent service and an unknown reading (T898, T1897).
+- 2026-12-27T07:33Z OS T1937 plans to add an optional withdrawal detail to the system update report. Existing fields stay unchanged. The current Settings sources do not parse that report directly. Check the shape with Kit when work on the system update page starts.
+- 2026-12-27T08:57Z The account list and Change landed in cea48e6ac (T1813). A person can request changes to their own display name, language and keyboard. Password changes and account removal are still pending on main. Keep the installed Settings checks open.
+- 2026-12-27T10:01Z T2021 checked the existing Kit reader and a simulated Settings list against the third stage of T1813. Show the sign-in name if the display name is missing. A recovered account can still have actions.
+  - When one administrator became the last, their own row lost removal and the administrator action at the same revision. Derive controls from each new list. Check the published examples after the OS and Kit updates.

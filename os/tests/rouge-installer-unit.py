@@ -88,7 +88,11 @@ def describe(p):
 
 ri.check_chip = check_chip
 ri.describe = describe
-ri.verdict = lambda t, running: t["verdict"]
+asked_size = []
+ri.verdict = lambda t, running, sold: asked_size.append(sold) or t["verdict"]
+s.SMALLEST_FILE = os.path.join(tmp, "smallest-disk")
+with open(s.SMALLEST_FILE, "w") as f:
+    f.write("64000000000\n")
 ri.running_disks = lambda: {"sda"}
 ri.check_image = lambda o, arch: {"self": True, "verity": "v" * 64, "digest": None, "shown": "x"}
 s.disk_names = lambda: sorted(disks)
@@ -100,7 +104,45 @@ with open(ri.MEMINFO, "w") as f:
     f.write("MemTotal:    4000000 kB\n")
 s.FOLLOW_FILE = os.path.join(tmp, "follow")
 with open(s.FOLLOW_FILE, "w") as f:
-    f.write("ghcr.io/x/y:z\n")
+    f.write("standard ghcr.io/x/y:z\n")
+
+# The smallest disk is the file's, and without the file none is offered.
+check("the smallest disk asked for", s.look("/dev/sdb", {"sda"})[1]["verdict"] != "not_offered" and asked_size[-1] == 64 * 10 ** 9, asked_size)
+os.rename(s.SMALLEST_FILE, s.SMALLEST_FILE + ".away")
+kept_journal, ri.journal = ri.journal, lambda msg: None
+check("no file, no disk", {d["verdict"] for _, d in s.looked(sorted(disks))} == {"not_offered"})
+ri.journal = kept_journal
+os.rename(s.SMALLEST_FILE + ".away", s.SMALLEST_FILE)
+with open(os.path.join(files, "installer", "smallest-disk")) as f:
+    check("the TEST image's smallest disk is the engine's", int(f.read()) == ri.MIN_BYTES)
+
+# Which system: by the card, and only one that the image's file names.
+kept, said = (ri.nvidia_card, ri.journal, ri.stored_words), []
+ri.stored_words = lambda name: []
+ri.journal = said.append
+for what, lines, card, want in (
+        ("the standard one without such a card", "standard a.b/c:d\nnvidia a.b/n:d\n", None, (None, "a.b/c:d")),
+        ("Nvidia's with one", "standard a.b/c:d\nnvidia a.b/n:d\n", "2684", ("nvidia", "a.b/n:d")),
+        ("the only one there is", "standard a.b/c:d\n", "2684", (None, "a.b/c:d"))):
+    with open(s.FOLLOW_FILE, "w") as f:
+        f.write(lines)
+    ri.nvidia_card = lambda card=card: card
+    said.clear()
+    got = s.system_for_here()
+    check(f"the system: {what}", got == want and len(said) == 1 and (card or "none") in said[0]
+          and (want[0] or "standard") in said[0], (got, said))
+ri.stored_words = lambda name: ["a digest"]
+try:
+    got = s.system_for_here()
+except ri.Refuse as e:
+    got = str(e)
+check("the system: a signed command line with a second one that the file does not name", got == ri.STICK_DAMAGED, got)
+ri.nvidia_card = lambda: None
+check("and a computer without such a card is not refused for it", s.system_for_here() == (None, "a.b/c:d"))
+ri.nvidia_card, ri.journal, ri.stored_words = kept
+ri.nvidia_card = lambda: None
+with open(s.FOLLOW_FILE, "w") as f:
+    f.write("standard ghcr.io/x/y:z\n")
 
 # The child: a stand-in that says what it was told and follows orders in files.
 CHILD = """
@@ -602,7 +644,7 @@ check("the image's list: the installer is in it, sign-ins and the network are no
       {"rouge-installer.socket", "rouge-installer.service", "rouge-setup-screen.service", "systemd-poweroff.service",
          "systemd-reboot.service", "systemd-fsck@.service", "systemd-logind.service"} <= may
       and not any(x.startswith(("sshd", "getty", "serial-getty", "rouge-accounts", "rouge-machine-area",
-                                "systemd-networkd", "rouge-update", "udisks", "systemd-repart",
+                                "systemd-networkd", "NetworkManager", "wpa_supplicant", "rouge-update", "udisks", "systemd-repart",
                                 "systemd-firstboot", "emergency", "rescue", "debug-shell")) for x in may), may)
 
 # -- the note codes and the stand-in, against the interface -------------------

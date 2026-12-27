@@ -61,6 +61,11 @@
 # kernel options (os/files/test-install/installer/stick-kargs) after the
 # image's, signed with the same key. It is not part of the image;
 # os/tools/make-stick puts it on a disk's ESP in place of the image's own.
+# SEAL_STICK_NVIDIA=DIGEST:CONFIG, with SEAL_STICK: the composefs digest and
+# the config's sha256 of the system for Nvidia cards that the stick holds too
+# (task T1759), sealed before this one: composefs_digest in its
+# SEAL_OUT/seal-summary.txt, config in image.txt. The stick's command line
+# gives both, and the installer takes no other.
 #
 # This is the signing step of spec 21 section 6.4, run with TEST keys. With
 # our kernel (built unsigned, with an empty certificate slot), it also
@@ -93,6 +98,10 @@ version="${SEAL_VERSION:-}"
 if [ -n "${version}" ] && ! python3 -I "${here}/../files/update/rouge_version.py" check "${version}"; then
   echo "seal-image: SEAL_VERSION is not a version: ${version}" >&2; exit 1
 fi
+nvidia="${SEAL_STICK_NVIDIA:-}"
+if [ -n "${nvidia}" ] && ! { [ -n "${SEAL_STICK:-}" ] && [[ "${nvidia}" =~ ^[0-9a-f]{128}:[0-9a-f]{64}$ ]]; }; then
+  echo "seal-image: SEAL_STICK_NVIDIA is DIGEST:CONFIG, for SEAL_STICK=1 alone" >&2; exit 1
+fi
 tool() {  # run a command from the tools tree, with the root at /target
   podman run --rm --network none ${sde:+-e SOURCE_DATE_EPOCH="${sde}"} \
     -v "${root}:/target" -v "${keys}:/keys:ro" -v "${work}:/work" -v "${work}/tmp:/var/tmp" \
@@ -118,12 +127,28 @@ fi
 
 # The screen of a computer that cannot start (os/docs/cannot-start.md): its
 # help address is not known yet. Nothing signed with a key that is not a
-# throwaway test key may show the placeholder.
+# test key may show the placeholder. Each test key says so in its name: those
+# made in a job (THROWAWAY TEST) and the lab's (LAB TEST).
 stop="${root}/usr/lib/rouge/stop/cannot-start.efi"
 if [ -f "${stop}" ] && grep -qa 'example\.invalid' "${stop}" \
-  && ! openssl x509 -in "${keys}/db.crt" -noout -subject | grep 'THROWAWAY TEST' >/dev/null; then
+  && ! openssl x509 -in "${keys}/db.crt" -noout -subject | grep ' TEST .*DO NOT TRUST' >/dev/null; then
   echo "seal-image: the screen's help address is still example.invalid (os/files/stop/address): not signed for a release" >&2
   exit 1
+fi
+
+# The notices that withdraw a signing key (D440). One that computers could not
+# use would have every one of them wait, or refuse everything: each is checked
+# whole here (signed by the key-exchange key in the form firmware takes, a
+# date, no certificate this image or the firmware's db holds: the key folder
+# holds both, db.crt and the offline ones), before anything is signed.
+dbx="${root}/usr/lib/rouge/update/dbx"
+if [ -d "${dbx}" ] && [ -n "$(ls -A "${dbx}")" ]; then
+  [ -f "${keys}/KEK.crt" ] || { echo "seal-image: the image carries a notice that cannot be used: no KEK.crt to check it with" >&2; exit 1; }
+  certs=("${keys}/db.crt")
+  for c in "${keys}"/offline-*.crt; do [ ! -f "${c}" ] || certs+=("${c}"); done
+  [ "${#certs[@]}" -gt 1 ] || { echo "seal-image: the image carries a notice that cannot be used: no offline-*.crt in the key folder to hold it against" >&2; exit 1; }
+  python3 -I "${here}/../files/update/rouge_signer.py" notice "${keys}/KEK.crt" "${certs[@]}" -- "${dbx}"/* >&2 \
+    || { echo "seal-image: the image carries a notice that cannot be used" >&2; exit 1; }
 fi
 
 # Keep directory times as they were, so that the result depends only on
@@ -352,11 +377,14 @@ pieces=$(python3 -I "${here}/../files/bootc/rouge-esp-pieces" check "${root}") \
 if [ -n "${pieces}" ]; then echo "${pieces}"; fi
 grep -q 'composefs.digest=v1-sha512-12:' <<<"${cmdline}"
 if grep -q 'composefs[.a-z]*=?' <<<"${cmdline}"; then echo "refusing: verity made optional" >&2; exit 1; fi
+if grep -q 'rouge\.installer' <<<"${cmdline}"; then echo "refusing: the image's own command line speaks of the installer's stick" >&2; exit 1; fi
 
 # 4d. The stick's boot image (SEAL_STICK, see the header).
 if [ -n "${SEAL_STICK:-}" ]; then
   [ -n "${SEAL_OUT:-}" ] || { echo "seal-image: SEAL_STICK needs SEAL_OUT" >&2; exit 1; }
   stick=$(cat "${here}/../files/test-install/installer/stick-kargs")
+  if grep -q 'rouge\.installer\.' <<<"${stick}"; then echo "refusing: stick-kargs names a second system" >&2; exit 1; fi
+  [ -z "${nvidia}" ] || stick="${stick} rouge.installer.nvidia=${nvidia}"
   tool ukify build --linux "/work/kernel/${kver}/vmlinuz" --initrd "/work/kernel/${kver}/initramfs.img" \
     --uname "${kver}" --cmdline "${cmdline} ${stick}" --os-release @/work/osrel ${splash[@]+"${splash[@]}"} \
     --output /work/out/stick.efi --signtool systemd-sbsign --no-sign-kernel \
@@ -390,6 +418,12 @@ rm -rf "${work}/in"
 #     manifest only; step 6 checks the digest of the image as imported.
 labels=("org.rouge.composefs.digest=$(grep -o 'composefs.digest=v1-sha512-12:[0-9a-f]*' <<<"${cmdline}" | cut -d: -f2)")
 [ -z "${version}" ] || labels+=("org.opencontainers.image.version=${version}")
+# The generation of the key the image's programs are signed with (D440), read
+# from the signed start file itself: the updater refuses to stage one that the
+# computer's firmware lists as withdrawn.
+signer=$(python3 -I "${here}/../files/update/rouge_signer.py" signer "${work}/out/${kver}.efi") \
+  || { echo "seal-image: the signer of the signed start file cannot be read" >&2; exit 1; }
+labels+=("org.rouge.boot.signer=${signer}")
 # list:begin
 steps="${SEAL_STEPS:-${root}/usr/lib/rouge/update/steps}"
 if [ -n "${version}" ]; then

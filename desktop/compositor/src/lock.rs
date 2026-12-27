@@ -162,10 +162,11 @@ pub enum Sign {
     Cannot,
 }
 
-/// The key that locks: Control-Command-Q. `sym` is what the key gives by itself,
-/// in Latin letters.
-pub fn is_key(sym: Option<Keysym>, held: &ModifiersState) -> bool {
-    sym.is_some_and(|s| s.raw() == keysyms::KEY_q) && held.ctrl && held.logo && !(held.alt || held.shift)
+/// The key that locks: Control-Command-Q. `letter` is the Latin letter that the
+/// key stands for (layout.rs), asked only with those held: it reads the whole
+/// keymap.
+pub fn is_key(letter: impl FnOnce() -> Option<char>, held: &ModifiersState) -> bool {
+    held.ctrl && held.logo && !(held.alt || held.shift) && letter() == Some('q')
 }
 
 /// How the compositor starts (`--start`).
@@ -307,6 +308,7 @@ struct Cover {
 }
 
 /// The cover over a pass, for the scene (render.rs).
+#[derive(Clone)]
 pub struct CoverDraw<'a> {
     pub id: &'a Id,
     pub commit: CommitCounter,
@@ -717,6 +719,7 @@ impl Comp {
         self.launcher_forget();
         self.launcher_close(by);
         self.edge_back(crate::edge::Why::Lock);
+        self.rows_rest();
         // The keyboard's part of a menu before the pointer's, whose own end
         // would put the keyboard on the menu's window (`end_menus`).
         if let Some((serial, grab)) = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?))) {
@@ -737,6 +740,7 @@ impl Comp {
         self.recent_input.clear();
         self.activation.forget();
         self.leaving.forget();
+        self.entering.forget();
         // The keyboard and the pointer.
         self.keyboard_to_nobody();
         self.focus_return = had;
@@ -1121,11 +1125,11 @@ mod tests {
     #[test]
     fn the_key_that_locks() {
         let held = |ctrl, logo, alt, shift| ModifiersState { ctrl, logo, alt, shift, ..Default::default() };
-        let q = Some(Keysym::new(keysyms::KEY_q));
-        assert!(is_key(q, &held(true, true, false, false)));
+        let q = Some('q');
+        assert!(is_key(|| q, &held(true, true, false, false)));
         for not in [held(true, false, false, false), held(false, true, false, false), held(true, true, true, false), held(true, true, false, true)] {
-            assert!(!is_key(q, &not));
+            assert!(!is_key(|| q, &not));
         }
-        assert!(!is_key(Some(Keysym::new(keysyms::KEY_w)), &held(true, true, false, false)) && !is_key(None, &held(true, true, false, false)));
+        assert!(!is_key(|| Some('w'), &held(true, true, false, false)) && !is_key(|| None, &held(true, true, false, false)));
     }
 }

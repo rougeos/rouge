@@ -109,7 +109,7 @@ An element of yours carries no integration command other than `depmod`: what int
 
 ## What a variant may not touch
 
-- Any file of the generic image: not removed, not replaced, not changed. The only exceptions are the kernel's files and what is built from the kernel (the initramfs, the firmware list).
+- Any file of the generic image: not removed, not replaced, not changed. The only exceptions are the kernel's files, what is built from the kernel (the initramfs, the firmware list) and the one program compiled against its types (`rouge-system-programs`), which must be there.
 - The disk formats of D176: 4 KiB blocks in btrfs, erofs and fs-verity, so that one disk serves 4 KiB and 16 KiB kernels.
 - The root's layout and its composefs setup (`/usr/lib/composefs/`, `/usr/lib/bootc/` other than your `kargs.d` file, our dracut modules).
 - The sealing chain: `os/tools/seal-image`, the sealing tools, systemd-boot, the UKI's sections.
@@ -269,9 +269,25 @@ The variant job:
 5. seals your TEST image with throwaway TEST keys through the unchanged `seal-image`: the module certificate written into your kernel, every module signed, the initramfs made again, the UKI built and signed, the composefs digest checked;
 6. uploads `image-<name>-aarch64`: the unsealed TEST image and the sealing tools, the same two files as the generic `image-aarch64`; and `report-variant-<name>-aarch64` with every check's output and the two owners maps.
 
-Nothing is published to a registry.
+The job publishes nothing; publishing is the next section.
 
 Wait for a run with `os/tools/ci-wait wait RUN_ID` ([ci.md](ci.md)), never `gh run watch`.
+
+## Publishing the Mac's development image (D187, task T1877)
+
+```sh
+gh workflow run base.yml -R rougeos/rouge --ref main -f variant=apple -f variant-only=true -f variant-publish=true
+```
+
+After the variant job passed: `variant dev (apple)` seals the TEST image with throwaway keys, reads it for firmware of Apple's and of its radio chips' maker (`os/tools/mac-firmware-check`: the sealed image file by file and the initramfs inside its UKI; it stops the run before anything is pushed), pushes `ghcr.io/rougeos/rouge-dev:<commit>-apple`, installs it on a disk and starts it in a virtual machine. `dev sign` signs it with the TEST/dev image's key and reads it back with the image's own policy; `variant tag` then writes `rouge-dev:apple-<version>` and moves `rouge-dev:apple`, never backwards (`os/tools/lab-tag --profile apple`). From another branch the same run is a rehearsal against a registry on the runner, and publishes nothing.
+
+How long it takes (rehearsal run 52079493582, 2026-12-27): 57 minutes. The variant job took 50, of which the build 43, with the kernel from the cache and many of our own elements built anew; `variant dev (apple)` took 6.5, of which sealing 2.5 and installing and starting 2.5. The start, emulated, reached its login after 95 seconds.
+
+A Mac installed with `rouge-install --follow ghcr.io/rougeos/rouge-dev:apple ...` updates from that tag, takes only signed images and goes back with `rouge-update back`. A version listed in `os/files/update/steps` is looked for as `rouge-dev:apple-<version>`, so it has to be published here too: `variant tag` stops otherwise.
+
+The image holds none of linux-firmware's `brcm/` and `cypress/`: a Mac's radios take the files that `rouge-apple-fwextract` reads from its own macOS partition.
+
+The start in the virtual machine says that the image starts, and nothing about Apple's hardware.
 
 ## Starting it
 
@@ -291,12 +307,12 @@ On your own hardware, with your boot chain: the UKI is a normal EFI program for 
 
 In our CI, on every build: its kernel element's own checks (for `pages16k`: 16 KiB pages and the release, as built); `kernel-check`; `variant-check`; `bootc container lint`; the initramfs guard; sealing with its digest check.
 
-Not in CI: starting it. The hosted arm64 runners have no KVM, and a start of our aarch64 image under emulation there did not finish in 35 minutes ([spec 36](../../specs/36-page-sizes.md)). So a start under the Mac's hypervisor, by you or by us, and your own tests on your hardware, are part of every change you bring. Say in your task what you started, and what it showed: the page size, no failed unit, the machine area open (needs a TPM: `mac-vm` gives the VM a software one), composefs with verity on.
+Not in CI for a variant's own build: starting it. The hosted arm64 runners have no KVM. (An earlier start of our aarch64 image under emulation there did not finish in 35 minutes, [spec 36](../../specs/36-page-sizes.md); the Mac's image, 16 KiB kernel, does start in the publishing run above.) So a start under the Mac's hypervisor, by you or by us, and your own tests on your hardware, are part of every change you bring. Say in your task what you started, and what it showed: the page size, no failed unit, the machine area open (needs a TPM: `mac-vm` gives the VM a software one), composefs with verity on.
 
 ## Not built yet
 
 - Builds on push, and the variant in every run on `main`.
-- Publishing a variant image (no image is published to a registry yet).
+- Publishing any variant's image but the Mac's, and the Mac's by anything but a run started by hand.
 - A replaced Mesa, a sign-in method in PAM: seams of ours, each to be designed with you.
 - Boot pieces at installation (the selector, `machine` pieces and the first bundle): the seam above covers updates, rollbacks and starts.
 - The Nvidia image in this form (it is still `oci/nvidia/`, an image element of its own, which works because Nvidia adds and replaces nothing).

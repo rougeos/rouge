@@ -60,6 +60,7 @@ Plainly: the folder's encryption protects nothing on a dev machine. The password
 
 - The product image has no SSH server running: `sshd.service` is off by our preset (`disable *`), and systemd's SSH generator is masked in every image (`/etc/systemd/system-generators/systemd-ssh-generator -> /dev/null`, `rouge/presets.bst`). Unmasked, it bound a socket-activated sshd at every boot on `/run/ssh-unix-local/socket` and, in a VM with vsock, on vsock port 22, and took more listening addresses (TCP included, credential `ssh.listen`) and keys for every user (`ssh.ephemeral-authorized_keys-all`). On the product it could not complete a login (no host keys), but it was a root daemon listening for nothing we use.
 - The lint job (`base.yml`) fails if a product image has the dev element's units, script or sshd settings, an enable link for sshd, or the generator unmasked, and lists them in the TEST image.
+- It also fails if a product image holds a path of `os/files/product-absent`, or a unit, drop-in, environment file or script with a test option (`os/tools/product-absent image`, task T1915).
 - Integrity test PD boots the sealed product image with key A given every way above (the ESP file; SMBIOS as `rouge.dev.authorized_keys`, `ssh.authorized_keys.root` and `ssh.ephemeral-authorized_keys-all`; and `ssh.listen=22`) and passes only if no SSH login succeeds and nobody is logged in automatically.
 
 ## Using it

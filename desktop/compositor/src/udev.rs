@@ -2168,6 +2168,11 @@ impl Comp {
                 // Caps Lock as the keyboard holds it after those releases.
                 let caps = kb.modifier_state().caps_lock;
                 self.feed_caps_lock(caps);
+                // (A menu ends as at the lock, and what is left of a grab after it.)
+                let menu = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?)));
+                if let Some((serial, menu)) = menu {
+                    self.end_menus(serial, menu);
+                }
                 kb.unset_grab(self);
                 self.opening_over("the session pauses");
                 let pointer = self.seat.get_pointer().unwrap();
@@ -2502,6 +2507,14 @@ impl Comp {
             InputEvent::GesturePinchEnd { event } => {
                 self.gesture_input(event.device().sysname(), Kind::Pinch, Step::End { cancelled: event.cancelled() }, event.time());
             }
+            // Without the pointer's acceleration: the row goes with the fingers.
+            InputEvent::GestureSwipeBegin { event } => self.swipe_begins(event.device().sysname(), event.fingers()),
+            InputEvent::GestureSwipeUpdate { event } => {
+                use smithay::reexports::input::event::gesture::GestureEventCoordinates;
+                let by = [event.dx_unaccelerated(), event.dy_unaccelerated()].map(|v| v / crate::swipe::UNITS);
+                self.swipe_moves(event.device().sysname(), by, event.time());
+            }
+            InputEvent::GestureSwipeEnd { event } => self.swipe_lifts(event.device().sysname(), event.cancelled(), event.time()),
             // A touchpad gets the values in force now (touchpad.rs, Pads).
             InputEvent::DeviceAdded { mut device } => {
                 // A keyboard shows what is locked from the start, however late it comes.

@@ -1,11 +1,11 @@
 ---
 id: T1609
 title: Spinner: a better standard one, the same everywhere
-status: in-progress
+status: done
 owner: t1609-spinner
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T05:05Z
+updated: 2026-12-27T05:42Z
 parent: T662
 preview: canvas kit/t1609-spinner: Spinner
 ---
@@ -50,11 +50,11 @@ Lean: 1
 
 ## Done when
 
-- [ ] The owner has compared a few designs side by side, moving, at the sizes they are used in, in light and dark, and picked one
-- [ ] One component in the library, with its sizes, its color, a delay before it shows and a name for a screen reader
-- [ ] The window that does not answer, the pointer and the apps use the same drawing
-- [ ] It turns at the screen's rate on the drawing thread, costs nothing when it is out of sight, and has a still or slow form with Reduce Motion
-- [ ] Written down in components.md and motion.md, and the apps are told
+- [x] The owner has compared a few designs side by side, moving, at the sizes they are used in, in light and dark, and picked one
+- [x] One component in the library, with its sizes, its color, a delay before it shows and a name for a screen reader
+- [x] The window that does not answer, the pointer and the apps use the same drawing
+- [x] It turns at the screen's rate on the drawing thread, costs nothing when it is out of sight, and has a still or slow form with Reduce Motion
+- [x] Written down in components.md and motion.md, and the apps are told
 
 ## Log
 
@@ -96,3 +96,19 @@ Lean: 1
   - main now refuses a hand-built entrance, so the spinner appears on enter-standard (a fade and a 4% growth; reduced motion a fade), still after 300 ms.
   - Hosted arm64, gh-52051029883: compositor painter tests 10/0, stuck steps 91 PASS, core tests 19/0, 2/0, 1/0, backend 10/0, painter part 55 PASS, busy 7 PASS, spinner part 2 PASS, node tests 46/0. Its types step failed on a wrong path in the job; rerun alone as gh-52052771470: 0 errors.
 - 2026-12-27T05:05Z The check of a stuck window still expected the framework to leave the window's color alone. Since the ring is the same everywhere, the window is dimmed once, by the framework or by the desktop. The check now asks for once and not twice, and passes on both types of processor.
+- 2026-12-27T05:42Z checked: The owner has compared a few designs side by side, moving, at the sizes they are used in, in light and dark, and picked one
+- 2026-12-27T05:42Z checked: One component in the library, with its sizes, its color, a delay before it shows and a name for a screen reader
+- 2026-12-27T05:42Z checked: The window that does not answer, the pointer and the apps use the same drawing
+- 2026-12-27T05:42Z checked: It turns at the screen's rate on the drawing thread, costs nothing when it is out of sight, and has a still or slow form with Reduce Motion
+- 2026-12-27T05:42Z checked: Written down in components.md and motion.md, and the apps are told
+- 2026-12-27T05:42Z done
+
+## Result
+
+On main with the thirty-seventh build (9c7743d4b).
+
+One spinner everywhere: the ring the owner picked, in the library, for the pointer, and in white over a dimmed window that does not answer. It shows after 0.3 s, has a name for a screen reader, and fades slowly instead of turning with Reduce Motion.
+
+- It grows slightly as it appears.
+- Not looked at yet: the ring in a live window on a real screen.
+- The comet's code is kept on its branch. The ring as a progress sign is T1925, a still ring that fades is T1936.

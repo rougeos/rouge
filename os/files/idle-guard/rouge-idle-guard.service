@@ -39,6 +39,9 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ReadOnlyPaths=/run
 ReadWritePaths=/run/rouge/sleep
+# The account service's own folder: nothing in it is the guard's business.
+# rouge-idle-guard.conf (tmpfiles.d) makes it, so that it is there to close.
+InaccessiblePaths=/run/rouge/accounts
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

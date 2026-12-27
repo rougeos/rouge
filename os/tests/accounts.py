@@ -14,7 +14,7 @@ machine area's key comes from it).
     os/tests/accounts.py check | jobs | args --job JOB | wanted
         [--mode short|full] [--parts JSON]   (the table of the parts, for accounts.yml)
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 to F24, os/tests/flatpak-guest.py;
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 to F26, os/tests/flatpak-guest.py;
 F14, os/tests/apps-service-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV16, os/tests/service-guest.py), AN (rouge-answers, what each person said an
 app may do: AN1 to AN8, os/tests/answers-guest.py), CT (containers: CT1 to CT11,
@@ -946,7 +946,8 @@ def part_c_ended(cr):
     large write into a full partition stopped at write() with ENOSPC, with
     fsync and syncfs succeeding; every sign-out said `closed`; every file
     accepted was there at the next sign-in; the second user got back what
-    the first gave; the metadata rounds all ran; no kernel error. (Each
+    the first gave; the metadata rounds all ran; no kernel error, in a
+    kernel log that was seen to be readable with the partition full. (Each
     failure is also an event of its own; this catches a case that did not
     run at all.)"""
     p, two, snap, meta = (cr.get(k) or {} for k in ("partition", "two", "snapshot", "meta"))
@@ -956,7 +957,21 @@ def part_c_ended(cr):
             and all(two.get(k) is True for k in ("kept_c1_c-two", "kept_c2_c-two", "kept_c2_c-two-more", "kept_c2_c-two-last"))
             and clean(snap.get("write")) and snap.get("kept") is True and snap.get("kept_in_snapshot") is True
             and meta.get("rounds") == COUNTS["C_meta"] and meta.get("failed_rounds") == 0
-            and not any(x.get("kernel") for x in (p, two, snap)))
+            and not any(x.get("kernel") for x in (p, two, snap))
+            and p.get("kernel_log_read") is True)
+
+
+def died_ok(s):
+    """A shrink was cancelled by the end of the service, and no try left
+    anything worse."""
+    tries = s.get("tries") or []
+    return (s.get("cancelled_a_shrink") is True and s.get("signout") == "closed"
+            # The resizer ended by itself each time: cancelled (10), no room
+            # (11), not started (12) or done (0); and nothing else crashed.
+            and all(not t["running_at_kill"] or t["resizer_status"] in (0, 10, 11, 12) for t in tries)
+            and not any(t["other_crashes"] for t in tries)
+            and all(t["writable"] and t["whole"] and not t["read_only"] and not t["kernel"]
+                    and t["answers_s"] is not None and t["answers_s"] < 30 for t in tries))
 
 
 def part_cde():
@@ -1015,6 +1030,11 @@ def part_cde():
                         "running": "/".join(str(r["running_at_signout"][k]) for k in ("files", "sandbox", "container")),
                         "seconds": round(time.time() - t0)},
                ev_e, json.dumps(r, indent=1), extra_fail=r["ok"] != COUNTS["E"])
+    # Task T178. Last, after the parts' crash scans: the ABRT is its own.
+    s = b.ag("shrinkDied", timeout=3600)["result"]
+    record("S-C-died", "The account service ended during a shrink (T178)",
+           "it answers again within 30 s, the folder is writable, its files are whole",
+           died_ok(s), json.dumps(s, indent=1))
     b.poweroff()
 
 
@@ -1604,9 +1624,9 @@ SV_TITLES = {
     "SV8": ("The state survives a start of the machine", "the count goes on after a reboot; the secret's SHA-256, carried "
             "by the host across the reboot, is the same; owner and modes kept; the socket active"),
     "SV13": ("The machine area's folders have their limits", "shared/ 4 MiB, crash/ 6 MiB, services/ 6 MiB, "
-             "shared/bluetooth/ 2 MiB and the skeleton's folder 1 MiB, each filled until a write fails with 'Disk quota "
-             "exceeded'; with all of them full an account is made, renamed and given a new password; a folder with room "
-             "again is written and the service answers"),
+             "shared/bluetooth/ 2 MiB, shared/networkmanager/ 1 MiB and the skeleton's folder 1 MiB, each filled until "
+             "a write fails with 'Disk quota exceeded'; with all of them full an account is made, renamed and given a "
+             "new password; a folder with room again is written and the service answers"),
     "SV14": ("An earlier image's area gets the limits with nothing lost", "the folders made plain and the quotas off, "
              "as before T916; a start killed with a copy made and one killed just after an exchange each leave every "
              "entry as it was; the next start gives every folder its limit, with owners, modes, times and contents the "
@@ -2281,7 +2301,7 @@ FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
 APPSG = os.path.join(HERE, "apps-service-guest.py")
 APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
-APPS_CHECKS = 78  # so that one that is not reached fails
+APPS_CHECKS = 79  # so that one that is not reached fails
 
 
 def judge_would_get(lo):
@@ -2444,7 +2464,8 @@ def judge_folders(fo, h):
         "mounts": all({f"mount={d}" for d in dirs} | {"var_tmp=same"} <= set(lines(k)) for k in ("write", "write_other")),
         "modes": subvols(out("state")) and all(re.search(rf"^{re.escape(d)} u1 700 ", out("state"), re.M) for d in dirs),
         "second start": all(kept | tmp_there | {"sibling=hidden"} <= set(lines(k)) for k in ("read", "read_other")),
-        "snapshot": set(lines("snapshot")) == {"./app.toml", "./data/fg-data", "./config/fg-config", "./.local/state/fg-state",
+        # config/user-dirs.dirs: where the person's own is shown to the app (T1958).
+        "snapshot": set(lines("snapshot")) == {"./app.toml", "./data/fg-data", "./config/fg-config", "./config/user-dirs.dirs", "./.local/state/fg-state",
                                                "cache 2", "tmp 2"},
         "restored": "wrote=yes" in lines("restored_run") and subvols(out("restored_state"))
                     and lines("restored_state")[-1:] == ["data"] and fo.get("snapshot_left") is False,
@@ -3001,9 +3022,34 @@ def part_fp():
                "request_close_session_path", "never_dirs", "never_open_any"]
     review_before = [k for k in want_r1 if (r1.get(k) or {}).get("before") is not False]
     review_ok = not review_before and (r1.get("metadata_name") or {}).get("edited") is True
+    # A second name (D414). Given is the bus's answer 1 and nothing else;
+    # refused is a refusal we know, not a line that is missing.
+    office, bleach = "org.rouge.Names.Office", "org.bleachbit.BleachBit"
+    said, lines, by_id = ce.get("names") or {}, ce.get("names_lines") or {}, ce.get("names_id") or {}
+    yes = lambda reply: (reply or "").startswith("(uint32 1,)")
+    no = lambda reply: any(x in (reply or "") for x in refused)
+    names_given = {office: ["org.rouge.Names.OfficeIpc0", "org.rouge.Names.OfficeFam.one",
+                            "org.rouge.names.officeCaps", "org.rouge.Names.Fam.one"],
+                   bleach: ["org.gnome.Bleachbit"]}
+    never = ["org.freedesktop.secrets", "org.freedesktop.ReserveDevice1.Audio0", "org.kde.fgOther"]
+    names_refused = never + ["org.rouge.Names.Officepart", "org.rouge.Names.OfficeOther",
+                             "org.rouge.Names.OfficeOther.Sub", "org.rouge.Names.OfficeOTHER",
+                             "org.rouge.Names.OfficeOtherIpc", "org.rouge.Names.OfficeZ.one",
+                             "org.gnome.Bleachbit"]
+    names_wrong = ([f"{n} not given to {app}" for app, ns in names_given.items() for n in ns
+                    if not yes((said.get(app) or {}).get(n))]
+                   + [f"{n} not refused to {office}" for n in names_refused if not no((said.get(office) or {}).get(n))]
+                   + [f"{n} not refused despite a line" for n in never if not no(lines.get(n))]
+                   + [f"{n} not refused to the app of that id" for n in ("org.freedesktop.secrets", "org.freedesktop.secrets.x")
+                      if not no(by_id.get(n))])
+    if not yes(lines.get("org.rouge.Names.OfficeIpc0")):
+        names_wrong.append("nothing given beside the lines for the three")
+    bad_line = ce.get("names_bad_line") or ""
+    names_ok = (not names_wrong and "Nothing is granted to" in bad_line
+                and '"org.freedesktop.secrets" is given to no app' in bad_line)
     gperm = (ce.get("greedy_permissions") or [1, ""])[1]
     dri_ok = re.search(r"^devices=dri;$", gperm, re.M) is not None
-    ceil_ok = (not escaped and reader_ok and net_ok and given_ok and dri_ok and image_ok and review_ok and (ce.get("mount") or [1])[0] == 0
+    ceil_ok = (not escaped and reader_ok and net_ok and given_ok and dri_ok and image_ok and review_ok and names_ok and (ce.get("mount") or [1])[0] == 0
                and (ce.get("umount") or [1])[0] == 0 and (ce.get("upd_update") or [1])[0] == 0
                and (ce.get("image_ceiling") or "").startswith("root 644"))
     record("F9", "The permission ceiling caps every way an app was seen to widen its sandbox",
@@ -3025,11 +3071,48 @@ def part_fp():
            "its own MPRIS name and owns the player names its package declares, one by one or a family of them (name.*), "
            "and no other; an app that asks for every player's name gets none by it (D408). "
            "A ceiling writable by its group grants nothing and says so; a grant file adds to the ceiling, and one "
-           "not owned by root grants nothing and says so. Each of the nine was an escape on Flatpak without the patch",
+           "not owned by root grants nothing and says so. A second name (D414), asked of the bus under the strict ceiling "
+           "with the image's own own-for lines: an app owns one that begins with its id, capitals aside, a family of them, "
+           "and one a line ties to it; not one where a lowercase letter continues the id's last word, not another "
+           "installed app's id, a name under it, the id in other capitals, a name that begins with a longer id of it or "
+           "a family over it, not one a line ties to another app; and nobody owns the keyring's name, a sound card's "
+           "or all of KDE's, by any line or by the app's own id, and an own-for line that names one makes the ceiling "
+           "grant nothing. Each of the nine was an escape on Flatpak without the patch",
            ceil_ok,
            f"escaped: {escaped}; reader {reader_ok}; network allowed {net_ok}; finer grants {given_ok}; "
-           f"all devices as dri {dri_ok}; the TEST list's MPRIS names {image_ok}; review 1 as before: {review_before}\n"
+           f"all devices as dri {dri_ok}; the TEST list's MPRIS names {image_ok}; review 1 as before: {review_before}; "
+           f"second names wrong: {names_wrong}, a line naming the keyring: {bad_line[-120:]!r}\n"
            + json.dumps(ce, indent=1)[:9000])
+
+    # F25: a build set aside twice (patch 0011, T1916).
+    rounds = r.get("aside", {}).get("rounds") or []
+    kept = rounds[-1].get("aside", []) if rounds else []
+    commits = {o.get("commit") for o in rounds}
+    aside_ok = (len(rounds) == 2 and all(o.get("running", 0) >= i and o.get("still_running", 0) >= i
+                                         and (o.get("remove") or [1])[0] == 0 for i, o in enumerate(rounds, 1))
+                and len(commits) == 1 and all(commits)
+                and len([n for n in kept if n.startswith(f"org.rouge.Test.Ceil.None-{max(commits)}")]) == 2)
+    record("F25", "A running app's build is set aside a second time without an error",
+           "an app is installed, opened and removed while it runs, then installed, opened and removed again while both "
+           "copies run: both removals end well, both copies run on, and two set-aside folders of the same commit are kept under .removed (our Flatpak's "
+           "patch 0011; without it the second ends with \"Directory not empty\")",
+           aside_ok, json.dumps(rounds, indent=1)[:4000])
+
+    # F26: the standard folders told to an app (patch 0012, T1958).
+    di = r.get("dirs", {})
+    given, not_given = kv_lines(di.get("given", "")), kv_lines(di.get("not_given", ""))
+    said = lambda d, k: d.get(k, [""])[0]
+    dirs_ok = (said(given, "told") == "yes" and said(given, "download").endswith("/user/Downloads")
+               and said(given, "save") == "yes" and said(given, "wrote") == "no"
+               and "saved" in di.get("file", "").splitlines()
+               and di.get("before") and di.get("before") == di.get("after")
+               and said(not_given, "told") == "no")
+    record("F26", "An app that is given the person's folder is told where Downloads is, and what it saves there is kept",
+           "a test app reads user-dirs.dirs at its own XDG_CONFIG_HOME, takes XDG_DOWNLOAD_DIR from it, saves a file "
+           "there and ends: the file is in the person's Downloads; the app cannot write what it was told, and the "
+           "person's own user-dirs.dirs is unchanged; an app started without ~/user is told nothing (our Flatpak's "
+           "patch 0012; without it the app is told nothing and Downloads is a folder of its Home, lost when it ends)",
+           bool(dirs_ok), json.dumps(di, indent=1)[:4000])
 
     # F19: the two GTK style files (patch 0008, T1188).
     st = r.get("styles", {})
@@ -3461,7 +3544,7 @@ TABLE = [
     Part("O", part_o, "O", "O", ids=numbered("O", 33, (24,))),
     Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
     # The Flatpak tests (640 s).
-    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "SPC7")),
+    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "F25", "F26", "SPC7")),
     # Part P's power cuts (790 s).
     stressed("P-power", functools.partial(part_p, "power", "P-power"), "short-2"),
     # Part P's kills (310 s) and Part A (190 s).

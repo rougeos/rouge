@@ -14,6 +14,7 @@ import { runClosing } from "./closing.ts";
 import { handling, type Input } from "./mayConfirm.ts";
 import { goesOnAfterErrors } from "./errors.ts";
 import { runQuitRequest } from "./unfinishedWork.ts";
+import { sayUnknownStyleKeys } from "./styleKeys.ts";
 import { PictureScale, setDisplayScale } from "./displayScale.ts";
 import { setFocusedField, type FieldEdit } from "./focusedField.ts";
 import { hearPassword, leavePasswordField, setPasswordField, wirePassword, type Password, type PasswordField } from "./password.ts";
@@ -773,6 +774,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   }
   if (p.style) w.style = p.style;
   const id = p.testID ?? p.id;
+  if (process.env.NODE_ENV !== "production" && p.style) sayUnknownStyleKeys(type, p.style, id);
   if (id != null) w.id = String(id);
   if (p.role) w.role = p.role;
   const label = p["aria-label"] ?? p.accessibilityLabel;
@@ -960,6 +962,7 @@ function syncInput(node: HostNode, value: unknown) {
 function syncPassword(node: HostNode, password: Password | undefined) {
   if (!password || node.passwordField) return;
   node.passwordField = {
+    id: node.id,
     password,
     clear: () => { ops.push(["cp", node.id]); scheduleFlush(); },
     focus: () => native.focus(node),

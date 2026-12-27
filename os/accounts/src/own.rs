@@ -1445,6 +1445,7 @@ fn op_signout_all(_req: &Value) -> R {
         }
     }
     let budget = space::settings().shrink_budget.min(space::SIGNOUT_ALL_BUDGET);
+    let _all = space::SigningAllOut::begin();
     let (results, threads): (Vec<(String, R)>, Vec<(std::time::Duration, slow::Steps)>) = std::thread::scope(|sc| {
         let hs: Vec<_> = users
             .iter()
@@ -2211,11 +2212,11 @@ mod tests {
         for (shrink, want) in [
             (json!({"lock": true, "skipped": "the folder was not watched"}), false),
             (json!({"from": 9, "to": 5, "cut": 5}), false),
-            (json!({"from": 9, "to": 9, "stopped": "resize to 5 MiB: no answer after 10 s; killed"}), false),
+            (json!({"from": 9, "to": 9, "stopped": "resize to 5 MiB: no answer after 10 s; cancelled"}), false),
             (json!({"from": 9, "to": 5, "cut": 5, "stopped": space::OUT_OF_TIME}), false),
             (json!({"from": 9, "to": 3, "cut": 5, "moved": 2}), true),
             (json!({"from": 9, "to": 3, "cut": 5, "moved": 2, "stopped": space::OUT_OF_TIME}), true),
-            (json!({"from": 9, "to": 5, "cut": 5, "stopped": "resize to 3 MiB: no answer after 9 s; killed"}), true),
+            (json!({"from": 9, "to": 5, "cut": 5, "stopped": "resize to 3 MiB: no answer after 9 s; cancelled"}), true),
             (Value::Null, false),
         ] {
             assert_eq!(moved(&shrink), want, "{shrink}");
