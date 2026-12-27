@@ -1,9 +1,9 @@
 from common import *
 # T2091: apps of GTK 3 from Flathub: what each is taken for at its first window, and what it has mapped by then.
-APPS = sys.argv[1:]
+KIND, SCALE, SIZE, APPS = sys.argv[1], int(sys.argv[2]), tuple(map(int, sys.argv[3].split("x"))), sys.argv[4:]
 MARK = re.compile(r"^lib(gtk-|gdk-3|SDL|sdl|decor|wx_|Qt|xul|cef|gegl)")
 subprocess.run(["flatpak", "override", "--user", "--filesystem=xdg-config/gtk-4.0/gtk.css:ro", "--filesystem=xdg-config/gtk-3.0/gtk.css:ro"])
-style("on"); name = "wl-survey"; comp, ctl, env, log = start(NEW, name, 1, (1600, 1100))
+style("on"); name = f"wl-{KIND}"; comp, ctl, env, log = start(OLD if KIND == "before" else NEW, name, SCALE, SIZE); print(f"--- {KIND}")
 subprocess.run(["dbus-update-activation-environment", f"WAYLAND_DISPLAY={name}"])
 def lines(pid):
     try: return Path(f"/proc/{pid}/maps").read_text().splitlines()
@@ -36,6 +36,10 @@ for app in APPS:
             except Exception: continue
             for n in re.findall(r"NEEDED.*\[(lib(?:SDL|decor)[^\]]*)\]", text): needs.setdefault(n, []).append(l.rsplit("/", 1)[-1])
         print(f"   needed by: {needs}", flush=True)
-    (out / f"{short}.png").write_bytes(hc.ask(ctl, {"cmd": "picture"})["png"])
+    for _ in range(3):
+        if len(mapped(ctl)) < 2: break
+        hc.ask(ctl, {"cmd": "test_key", "code": 1}); time.sleep(1.5)
+    time.sleep(1); print(f"   in the picture: {[(w['title'][:40], w['toolkit'], w['factor'], w['own'], [w['width'], w['height']]) for w in mapped(ctl)]}", flush=True)
+    (out / f"{short}-{KIND}.png").write_bytes(hc.ask(ctl, {"cmd": "picture"})["png"])
     subprocess.run(["flatpak", "kill", app], capture_output=True); until(lambda: not mapped(ctl), 10)
 hc.stop(comp, log)
