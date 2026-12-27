@@ -5,9 +5,11 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T05:00Z
+updated: 2026-12-27T05:07Z
+blocked: Waiting for feedback on the neutral close control and the picture surround in iteration 11.
+waiting: the owner
 parent: T102
-preview: canvas kit/t650-header-fit: Apps/Files/Quick Look Inset; Apps/Files/Quick Look
+preview: canvas kit/t650-neutral: Apps/Files/Quick Look Inset; Apps/Files/Quick Look
 ---
 
 ## Goal
@@ -89,6 +91,8 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
   - Try switching between Dawn, High noon and Last light with the arrow keys. Does the switch feel immediate in both layouts?
 - 2026-12-27T04:57Z owner: Ok. Yeah that's almost good. Let's also match the quick look thing where the window controls don't use the accent color in that case, and show their icon.
 - 2026-12-27T04:58Z agent, state: I’ll try neutral window controls with their icons visible at rest on both versions. I’ll keep the current title bar spacing and picture changes.
+- 2026-12-27T05:07Z agent, iteration 11: The Quick Look close button is gray with the × always visible, even while the first picture loads. The Files window behind it keeps its accent color.
+  - Press Space on a picture in either version. Try Moonrise first to see the loading panel. Does the new control look right, and which surround should we keep, inset or edge to edge?
 
 ## Done when
 
@@ -320,3 +324,8 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
   - Trying a neutral option for the two Quick Look close controls, with primary ink and a stronger pressed fill. The ordinary window controls keep their existing look.
 - 2026-12-27T05:00Z Prepared the private draft on kit/t650-neutral from 9af34c3a5. Quick Look and its slow first read show Close at rest. The icon uses primary ink with fill-4 and a fill-5 press. Removed the panel hover state.
   - Estimated contrast on the solid dark bar rises to 6.36 to 1. Reviewed the three-file diff and git diff --check passed. Appearance on material and actual press feedback still need review.
+- 2026-12-27T05:03Z The close button uses the neutral fill with a foreground symbol in both loading and content. The first two-minute wait for normal memory pressure expired before drawing. Reusing the cached renderer avoids a local build.
+- 2026-12-27T05:07Z Reviewed local preview 9527258e0. The close control has a visible × with a neutral background in the full panel and during the initial wait. Ordinary windows still use their accent. The standard 38 pt header and motion settings are unchanged.
+  - The scoped types passed. Drew both entries and all eight open examples at standard and narrow sizes in light and dark, plus a slow first picture. I have not tried a press or the motion in a live window.
+- 2026-12-27T05:07Z preview: canvas kit/t650-neutral: Apps/Files/Quick Look Inset; Apps/Files/Quick Look
+- 2026-12-27T05:07Z blocked: Waiting for feedback on the neutral close control and the picture surround in iteration 11.

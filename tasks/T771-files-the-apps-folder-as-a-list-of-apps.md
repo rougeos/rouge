@@ -5,8 +5,10 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T05:00Z
-preview: canvas kit/t771-menu: Apps/Files/Apps
+updated: 2026-12-27T05:08Z
+blocked: Waiting for review of the context click and Group By in iteration 7. T1960 covers headings and T1957 covers saving preferences. Real removal needs T770 and T1331.
+waiting: the owner
+preview: canvas kit/t771-context: Apps/Files/Apps
 ---
 
 ## Goal
@@ -55,6 +57,9 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-27T04:53Z owner: I think the Files app should also support "group by" like finder. And like we do for sort, there's a global default (no grouping) and then the user can override per folder. For the Applications folder we would default override to group by status so that Uninstalled apps are separated at the bottom.
   - Also, can you actually make it a context click rather then a "..." menu?
 - 2026-12-27T04:54Z agent, state: I’ll replace the toolbar menu with a context click on the app itself. Group By will follow the same global and per-folder pattern as Sort. The global default will be None. Applications starts grouped by status with Uninstalled last, and you can override it.
+- 2026-12-27T05:08Z agent, iteration 7: Right-click Music while Notes is selected. Music should get the outline and the Reinstall action. Right-click Files to see Move to Trash disabled, or Notes to try the two removal choices. The ••• button is gone.
+  - Group By starts on Status with Uninstalled last. Switch to None to see one alphabetical list. This sample uses the Status column while Kit adds section headings. It uses sample data and keeps the grouping choice only while this preview is open.
+  - Does the context menu target the app you expect?
 
 ## Done when
 
@@ -182,3 +187,8 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-27T04:58Z Reviewed the draft source and whitespace on kit/t771-context. The sample retains the existing isAbsent treatment for uninstalled rows. The T1670 Kit draft needs that preview addition before the scoped type and drawing review.
   - Grouping is local to the sample. T1957 covers persistence. No tests, builds or drawings ran here. The registered preview is unchanged.
 - 2026-12-27T05:00Z Combined Kit’s T1670 row menus with T772 dimming in the private preview. The Files sample type-checks. Its first light and dark pictures rendered with six installed apps followed by two with kept data. Checking the menu on an unselected app.
+- 2026-12-27T05:03Z The second set of pictures waited two minutes for normal memory pressure. The sample uses a new row key when an installation changes. A dialog checks its target and the original selection separately.
+- 2026-12-27T05:08Z Reviewed local preview 8b4a3c593 on 42e6d5fcf. Kept the branch’s existing launcher, folder cache, window store and standard navigation shortcuts. The Files entry type-checks. The grouped and ungrouped examples draw in light and dark. Removed apps keep their explicit Status and T772 treatment.
+  - The offscreen host did not show the system menu. For stills I used Kit’s Preview with preset targets. With Notes selected, Music showed Reinstall and Files showed Reset with Move to Trash disabled. I read the row-key path but did not exercise live pointer input, app launch or removal. T1960 covers section headings. T1957 covers saving choices.
+- 2026-12-27T05:08Z preview: canvas kit/t771-context: Apps/Files/Apps
+- 2026-12-27T05:08Z blocked: Waiting for review of the context click and Group By in iteration 7. T1960 covers headings and T1957 covers saving preferences. Real removal needs T770 and T1331.
