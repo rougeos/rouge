@@ -110,6 +110,9 @@ What players were seen to do (VLC 3.0.24, mpv 0.40.0, both with FFmpeg 7.1.6):
   second lists the first as a reference. Interlaced films are refused for now (the sequence says
   `frame_mbs_only_flag` = 0): the driver does not take them yet. Nothing before the first picture
   tells a player's interlaced film from another.
+- What a person sees then: mpv (`--hwdec=vaapi-copy`) tries three pictures, goes on with its own
+  decoder and gives out every frame. FFmpeg's program ends with 0 and was not seen to do the same. mpv
+  drawing with the decoder's pictures on a screen was not tried, nor was VLC.
 
 ## Tests
 

@@ -39,7 +39,8 @@ interlaced() {
     played interlaced-mpv mpv --no-config -v --hwdec=vaapi-copy --vaapi-device="$card" --ao=no \
         --of=framemd5 --ovc=rawvideo --o="$out/interlaced-mpv.frames" "$out/interlaced.es" || true
     said interlaced-mpv 'hardware\|software\|fallback\|error\|fail\|video-translator: [^rp]' 30
-    echo "  mpv gave out $(grep -vc '^#' "$out/interlaced-mpv.frames" || true) of $pictures frames"
+    judge "mpv goes on with its own decoder, and every frame comes out" \
+        test "$(grep -vc '^#' "$out/interlaced-mpv.frames")" = $pictures
 }
 films() {
     interlaced
