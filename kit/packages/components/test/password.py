@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
 """The password field (D248; docs/protocol.md, "Passwords"), with real keys in test/app/password.tsx.
 
-- `told`: the app is told that something was typed and that two fields hold the same, and Return; the
-  inspect tree says `filled` and holds no text;
+- `told`: the app is told that something was typed and that two fields hold the same, and Return, with
+  no text; the inspect tree says `filled` and holds no text;
 - `keys`: letters, Backspace, Delete, the arrows, Home, End, Page Up and Page Down are heard at the field,
   around it and in the window by nobody, while Return, Escape and Control+S are. The control: an ordinary field that
   asks for the same keys hears them all;
 - `limit`: with 1,023 letters pasted, one more goes in and what follows ends in the field, also a held
   key; a paste that does not fit goes in not at all;
-- `disabled`: what is typed on after the field was disabled is heard by nobody and is in no other field;
-  Control+S after it is heard;
+- `disabled`: what is typed on after the field was disabled is heard by nobody and is in no field, that one
+  included; Control+S after it is heard;
 - `clear`: `clear()` empties, `focus()` gives the keyboard;
 - `memory`: twelve letters are in the program's memory as the native side's text while the field is open,
   never as a JavaScript string, and nowhere once it has closed. The control, in each search: it finds a
   word typed in an ordinary field, which the app keeps, as a JavaScript string;
 - `dumps`: the limit for a core dump is zero while something is typed, and what it was afterwards;
-- `expires`: with nobody touching it, a field is emptied after its time (here 2 s) and says so once; one
-  that is typed in stays.
+- `expires`: with nobody touching it, a field is emptied after its time (here 3 s) and says so once, when
+  the one that repeats it is not the same any more; one that is typed in stays; so is each of two.
 
     python3 packages/components/test/password.py   # Linux, after building test/app/password.tsx
 
@@ -41,7 +41,7 @@ PAGE = os.sysconf("SC_PAGE_SIZE")
 
 
 def start(n, **env):
-    a = App(bundle=BUNDLE, size="700x500", n=n, painter="cpu", env=env)
+    a = App(bundle=BUNDLE, size="700x600", n=n, painter="cpu", env=env)
     a.wait_first_frame(30)
     a.wait_sockets()
     a.inspect.idle(5)
@@ -50,6 +50,12 @@ def start(n, **env):
 
 def is_out(a, name, want):
     return wait_for(lambda: out(a, name) == want)
+
+
+def heard(a):
+    """What the app heard. A readout that cannot be read is not "nothing"."""
+    said = out(a, "heard")
+    return [] if said == "nothing" else (said or "unreadable").split()
 
 
 def forget(a):
@@ -76,11 +82,18 @@ def told(a):
     check("password.told.the-same", ok, out(a, "second"))
     forget(a)
     key("Return")
-    heard = wait_for(lambda: out(a, "heard") != "nothing" and out(a, "heard"))
-    check("password.told.return", heard == "second:submit", heard)
+    wait_for(lambda: heard(a))
+    check("password.told.return", heard(a) == ["second:submit"], heard(a))
     tree = json.dumps(a.tree())
     states = [node(a, id).get("states") for id in ("first", "second")]
     check("password.told.the-tree-has-no-text", SECRET[:6] not in tree and all("filled" in (s or []) for s in states), states)
+    click(a, "third")
+    typed(SECRET)
+    ok = is_out(a, "third", "filled")
+    forget(a)
+    key("Return")
+    wait_for(lambda: heard(a))
+    check("password.told.return-has-no-text", ok and heard(a) == ["third:submit()"], (out(a, "third"), heard(a)))
     clear(a)
     check("password.told.the-tree-says-empty", "empty" in (node(a, "first").get("states") or []), node(a, "first").get("states"))
 
@@ -90,21 +103,20 @@ def keys(a):
     forget(a)
     typed("ab")
     key(*SILENT)
-    heard = (out(a, "heard") or "").split()
-    check("password.keys.control-an-ordinary-field-hears-them", len(heard) == 2 + len(SILENT) and all(h.startswith("asks:") for h in heard), heard)
+    said = heard(a)
+    check("password.keys.control-an-ordinary-field-hears-them", len(said) == 2 + len(SILENT) and all(h.startswith("asks:") for h in said), said)
     for id in ("first", "second"):
         click(a, id)
         forget(a)
         typed("ab c")
         key(*SILENT)
         a.inspect.idle(5)
-        check(f"password.keys.{id}.heard-by-nobody", out(a, "heard") == "nothing" and out(a, id) != "empty", (out(a, "heard"), out(a, id)))
+        check(f"password.keys.{id}.heard-by-nobody", heard(a) == [] and out(a, id) in ("filled", "filled same"), (heard(a), out(a, id)))
     click(a, "first")
     forget(a)
     key("Escape", "ctrl+s", "Return")
-    wait_for(lambda: len((out(a, "heard") or "").split()) >= 3)
-    heard = out(a, "heard")
-    check("password.keys.escape-return-and-a-command-are-heard", heard == "first:Escape window:s first:Enter", heard)
+    wait_for(lambda: len(heard(a)) >= 3)
+    check("password.keys.escape-return-and-a-command-are-heard", heard(a) == ["first:Escape", "window:s", "first:Enter"], heard(a))
     clear(a)
 
 
@@ -118,24 +130,30 @@ def copied(a, letters):
 
 def limit(a):
     copied(a, 1023)
-    for id, extra in (("first", "abc"), ("second", "a")):
+    for id in ("first", "second"):
         click(a, id)
         key("ctrl+v")
-        is_out(a, id, "filled")
-        forget(a)
-        typed(extra)
-    # The same only if the first took the `a` and neither `b` nor `c`.
     ok = is_out(a, "second", "filled same")
-    check("password.limit.a-letter-too-many-does-not-go-in", ok, out(a, "second"))
+    check("password.limit.control-both-have-1023", ok, out(a, "second"))
+    click(a, "first")
+    typed("a")
+    ok = is_out(a, "second", "filled")
+    check("password.limit.one-more-goes-in", ok, out(a, "second"))
+    click(a, "second")
+    typed("a")
+    ok = is_out(a, "second", "filled same")
+    check("password.limit.in-the-other-too", ok, out(a, "second"))
     click(a, "first")
     forget(a)
-    typed("de")
+    typed("bc")
+    a.inspect.idle(5)
+    check("password.limit.a-letter-too-many-does-not-go-in", out(a, "second") == "filled same", out(a, "second"))
     subprocess.run(["wtype", "-P", "g", "-s", "900", "-p", "g"], check=True, timeout=10)
     key("ctrl+v")
     a.inspect.idle(5)
     check("password.limit.nor-a-held-one-nor-a-paste", out(a, "second") == "filled same", out(a, "second"))
-    heard = [h for h in (out(a, "heard") or "").split() if h not in ("first:v", "page:v", "window:v")]
-    check("password.limit.what-is-left-over-is-heard-by-nobody", heard in ([], ["nothing"]), heard)
+    left_over = [h for h in heard(a) if h not in ("first:v", "page:v", "window:v")]
+    check("password.limit.what-is-left-over-is-heard-by-nobody", left_over == [], left_over)
     clear(a)
     copied(a, 1025)
     click(a, "first")
@@ -145,16 +163,20 @@ def limit(a):
 
 
 def disabled(a):
-    click(a, "first")
-    typed("ab")
+    for id in ("second", "first"):
+        click(a, id)
+        typed("ab")
+    before = is_out(a, "second", "filled same")
     forget(a)
     a.inspect.act("do-disable")
-    is_out(a, "disabled", "yes")
+    ok = is_out(a, "disabled", "yes")
+    check("password.disabled.control-disabled-with-the-same-in-both", before and ok, (out(a, "second"), out(a, "disabled")))
     typed("xyz")
     key("BackSpace", "ctrl+s")
     ok = is_out(a, "heard", "window:s")
-    seen = (out(a, "heard"), out(a, "first"), out(a, "second"))
-    check("password.disabled.what-is-typed-on-goes-nowhere", ok and seen[1:] == ("filled", "empty"), seen)
+    a.inspect.idle(5)
+    seen = (heard(a), out(a, "first"), out(a, "second"), out(a, "third"))
+    check("password.disabled.what-is-typed-on-goes-nowhere", ok and seen == (["window:s"], "filled", "filled same", "empty"), seen)
     a.inspect.act("do-disable")
     is_out(a, "disabled", "no")
     clear(a)
@@ -230,10 +252,20 @@ def expires(a):
     click(a, "first")
     for letter in SECRET:
         typed(letter)
-        time.sleep(0.2)
-    check("password.expires.not-while-typed-in", out(a, "expired") == "0" and out(a, "first") == "filled", (out(a, "expired"), out(a, "first")))
-    ok = wait_for(lambda: out(a, "expired") == "1", tries=30)
-    check("password.expires.emptied-and-said-once", ok and out(a, "first") == "empty", (out(a, "expired"), out(a, "first")))
+        time.sleep(0.3)
+    check("password.expires.not-while-typed-in", out(a, "expired") == "nothing" and out(a, "first") == "filled", (out(a, "expired"), out(a, "first")))
+    click(a, "second")
+    typed(SECRET)
+    ok = is_out(a, "second", "filled same")
+    check("password.expires.control-both-hold-the-same", ok and out(a, "expired") == "nothing", (out(a, "second"), out(a, "expired")))
+    wait_for(lambda: out(a, "expired") != "nothing", tries=40)
+    check("password.expires.emptied-and-not-the-same-by-then", out(a, "expired") == "other" and out(a, "first") == "empty", (out(a, "expired"), out(a, "first")))
+    ok = is_out(a, "second", "empty")
+    check("password.expires.each-of-two", ok, out(a, "second"))
+    # Longer than a whole time more: it would have been said again by now.
+    time.sleep(3.5)
+    check("password.expires.said-once", out(a, "expired") == "other", out(a, "expired"))
+    click(a, "first")
     typed("a")
     ok = is_out(a, "first", "filled")
     check("password.expires.takes-another", ok, out(a, "first"))
@@ -242,7 +274,7 @@ def expires(a):
 def main():
     hard = resource.getrlimit(resource.RLIMIT_CORE)[1]
     resource.setrlimit(resource.RLIMIT_CORE, (hard, hard))
-    steps = [(0, {}, (told, keys, limit, disabled)), (1, {}, (memory,)), (2, {"KIT_PASSWORD_LIFE": "2000"}, (expires,))]
+    steps = [(0, {}, (told, keys, limit, disabled)), (1, {}, (memory,)), (2, {"KIT_PASSWORD_LIFE": "3000"}, (expires,))]
     for n, env, parts in steps:
         a = start(n, **env)
         try:

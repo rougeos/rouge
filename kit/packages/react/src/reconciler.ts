@@ -36,7 +36,7 @@ export class HostNode {
   seq = 0;
   /** React has said that it is gone (`detachDeletedInstance`). */
   isGone = false;
-  /** What its password's handle has it do (password.ts). */
+  /** The password it asks for, the first it was given, and what that one's handle has it do (password.ts). */
   passwordField: PasswordField | undefined;
   /** The children it was made with, until it is sent (`send`). */
   firstChildren: Instance[] = [];
@@ -948,22 +948,23 @@ function isTextContent(c: unknown) {
 const pendingInputs = new Set<HostNode>();
 
 function syncInput(node: HostNode, value: unknown) {
-  if (value === undefined || node.props.password) return;
+  if (value === undefined || node.passwordField) return;
   const v = value == null ? "" : String(value);
   if (v === node.nativeValue) return;
   node.nativeValue = v;
   ops.push(["v", node.id, v, node.seq]);
 }
 
-/** The password that an input asks for, where it changed: the one before has no field any more. */
-function syncPassword(node: HostNode, before: Password | undefined, now: Password | undefined) {
-  if (before === now) return;
-  if (before && node.passwordField) leavePasswordField(before, node.passwordField);
-  node.passwordField = now && {
+/** An input keeps the first password it is given, for good: what comes from the host is that one's. */
+function syncPassword(node: HostNode, password: Password | undefined) {
+  if (!password || node.passwordField) return;
+  node.passwordField = {
+    password,
     clear: () => { ops.push(["cp", node.id]); scheduleFlush(); },
     focus: () => native.focus(node),
+    isMounted: () => isMounted(node),
   };
-  if (now && node.passwordField) setPasswordField(now, node.passwordField);
+  setPasswordField(node.passwordField);
 }
 
 // ------------------------------------------------------------------ events
@@ -1314,7 +1315,7 @@ function handle(m: any, traced = false) {
           }
         }
         break;
-      case "password": if (p.password && node.passwordField) hearPassword(p.password, node.passwordField, m); break;
+      case "password": if (node.passwordField) hearPassword(node.passwordField, m); break;
       case "submit": p.onSubmit?.(m.v); p.onSubmitEditing?.({ nativeEvent: { text: m.v } }); break;
       case "focus": (m.on ? p.onFocus : p.onBlur)?.({ type: m.on ? "focus" : "blur", target: node }); break;
       case "focuswithin": p.onFocusWithin?.(m.on); break;
@@ -1472,8 +1473,8 @@ function send(n: Instance) {
   n.wire = withAskedSize(n, wire);
   ops.push(["c", id, KINDS[type], n.wire]);
   if (type === "input") {
-    syncPassword(n, undefined, props.password);
-    n.nativeValue = props.password ? "" : (props.value ?? props.defaultValue ?? "");
+    syncPassword(n, props.password);
+    n.nativeValue = n.passwordField ? "" : (props.value ?? props.defaultValue ?? "");
     if (n.nativeValue) ops.push(["v", id, n.nativeValue, 0]);
   }
   if (type === "tlist") syncRecords(n, [], props.items ?? []);
@@ -1684,7 +1685,7 @@ export const hostConfig: any = {
     node.isGone = true;
     forget(node);
     if (node.type === "image") releaseBytes(bytesOf(node.props));
-    syncPassword(node, node.props.password, undefined);
+    if (node.passwordField) leavePasswordField(node.passwordField);
     // As a rule its batch has gone, and an app whose last window has closed sends no other (T811).
     if (!flushQueued) dropBytes();
   },
@@ -1700,13 +1701,12 @@ export const hostConfig: any = {
     node.wire = wire;
     const prevItems = node.props.items;
     const prevImage = node.props.image;
-    const prevPassword = node.props.password;
     node.props = next;
     if (next.draggable && !handles.has(node)) handles.set(node, undefined);
     if (patch) ops.push(["u", node.id, patch]);
     if (type === "tlist") syncRecords(node, prevItems ?? [], next.items ?? []);
     if (type === "input") {
-      syncPassword(node, prevPassword, next.password);
+      syncPassword(node, next.password);
       syncInput(node, next.value);
     }
     if (type === "image") releaseBytes(bytesOf({ image: prevImage }));

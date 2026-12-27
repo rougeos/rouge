@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use kit_core::props::Spelling;
+use kit_core::props::{Password, Spelling};
 use kit_core::protocol::{FieldEdit, Kind, Op, decode_batch};
 use kit_core::tree::{Effect, PasswordTold, Place, Tree};
 use serde_json::{Map, Value, json};
@@ -191,16 +191,21 @@ fn a_password_is_never_in_the_tree() {
     assert_eq!(t.take_effects(), vec![Effect::ClearPassword(1)]);
     let typed = PasswordTold { empty: false, same: false };
     assert!(t.password_is(1, typed) && !t.password_is(1, typed) && !t.password_is(3, typed));
-    // Another password's from here on: it has nothing of the one before.
-    t.apply(Op::Patch { id: 1, changes: props(json!({"password": {"key": 9}})), classes: None }).unwrap();
-    assert_eq!(t.take_effects(), vec![Effect::ClearPassword(1), Effect::InputConfigured(1)]);
-    assert_eq!(t.inputs[&1].told, PasswordTold::default());
-    // Never an ordinary one: it is emptied, and goes on telling no text.
-    t.apply(Op::Patch { id: 1, changes: props(json!({"password": null, "secure": null})), classes: None }).unwrap();
-    assert_eq!((t.take_effects(), t.take_warnings().len()), (vec![Effect::ClearPassword(1), Effect::InputConfigured(1)], 1));
+    // It keeps its first password, with what was typed: neither another one's from here on nor ordinary.
+    for changes in [json!({"password": {"key": 9, "repeats": 8}}), json!({"password": null, "secure": null, "multiline": true})] {
+        t.apply(Op::Patch { id: 1, changes: props(changes), classes: None }).unwrap();
+        assert_eq!((t.take_effects(), t.take_warnings().len()), (vec![], 1));
+        assert!(t.nodes[&1].props.secure && t.inputs[&1].secure && !t.inputs[&1].multiline);
+        assert_eq!((t.inputs[&1].password, t.inputs[&1].told), (Some(Password { key: 7, repeats: None }), typed));
+    }
     t.apply(Op::Patch { id: 1, changes: props(json!({"placeholder": "p"})), classes: None }).unwrap();
     assert!(t.take_effects().is_empty() && t.take_warnings().is_empty());
-    assert!(t.nodes[&1].props.secure && t.inputs[&1].password.is_some_and(|p| p.key == 9));
+    // An ordinary one that is given one later has it from then on, and nothing of what was in it.
+    t.input_edited(3, "a");
+    t.apply(Op::Patch { id: 3, changes: props(json!({"password": {"key": 7}})), classes: None }).unwrap();
+    assert_eq!((t.take_effects(), t.inputs[&3].value.as_str()), (vec![Effect::ClearPassword(3), Effect::InputConfigured(3)], ""));
+    // Two with the same password are the app's mistake: the newer one is repeated.
+    assert_eq!(t.repeated_by(2), Some(3));
 }
 
 // What a field does with spelling (`spelling`: absent is off, `check`, `correct`), and a secure

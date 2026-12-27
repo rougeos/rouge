@@ -216,9 +216,14 @@ pub(crate) fn slots() -> Vec<Slot> {
 
 /// Notes the element the person used, when an event says so: a press, a key or text it took.
 pub(crate) fn note_used(e: &Event) {
-    if let Event::Press { id, .. } | Event::DoublePress { id, .. } | Event::Row { id, .. } | Event::KeyDown { id, .. } | Event::Input { id, .. } | Event::Password { id, .. } | Event::Submit { id, .. } = e {
-        table().used.node = Some(*id);
+    if let Event::Press { id, .. } | Event::DoublePress { id, .. } | Event::Row { id, .. } | Event::KeyDown { id, .. } | Event::Input { id, .. } | Event::Submit { id, .. } = e {
+        note_used_node(*id);
     }
+}
+
+/// The person used an element.
+pub(crate) fn note_used_node(id: NodeId) {
+    table().used.node = Some(id);
 }
 
 /// The person used a surface: a press in it, or the keyboard it was given.

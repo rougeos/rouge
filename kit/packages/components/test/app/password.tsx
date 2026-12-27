@@ -1,7 +1,7 @@
 // The password field (test/password.py, D248): two that belong together, the first an element that asks
-// for every key, the second a `PasswordInput`; an ordinary field that asks for the same keys; and all
-// that the app hears of them, by where it heard it: at the field, at the page around it, and in the
-// window.
+// for every key, the second a `PasswordInput`; a third that asks for no key and shows the text it is
+// submitted with; an ordinary field that asks for every key; and all that the app hears of them, by where
+// it heard it: at the field, at the page around it, and in the window.
 import { useEffect, useState, type FC } from "react";
 import { addKeyListener, render, usePassword, type KeyDownEvent, type Password } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -63,9 +63,10 @@ const App: FC = () => {
   const [isDisabled, setIsDisabled] = useState(false);
   const [plain, setPlain] = useState("");
   const [heard, setHeard] = useState<readonly string[]>([]);
-  const [expired, setExpired] = useState(0);
-  const first = usePassword({ onExpire: () => setExpired(n => n + 1) });
+  const [expired, setExpired] = useState<readonly string[]>([]);
+  const first = usePassword({ onExpire: () => setExpired(before => [...before, second.isSame ? "same" : "other"]) });
   const second = usePassword({ repeats: first });
+  const third = usePassword();
 
   const hear = (where: string, what: string) => setHeard(before => [...before, `${where}:${what}`]);
   const hearAt = (where: string) => (e: KeyDownEvent) => hear(where, e.key);
@@ -83,12 +84,13 @@ const App: FC = () => {
             onChangeText={text => hear("text", text)} onSubmit={text => hear("submit", text)}
           />
           <PasswordInput testID="second" label="Second" password={second} onSubmit={() => hear("second", "submit")} />
+          <Field testID="third" role="textbox" aria-label="Third" password={third} onSubmit={text => hear("third", `submit(${text})`)} />
         </>
       ) : undefined}
       <Row>
         <Button testID="do-close" onPress={() => setIsOpen(false)}>Close</Button>
         <Button testID="do-disable" onPress={() => setIsDisabled(before => !before)}>Disable</Button>
-        <Button testID="do-clear" onPress={() => { first.clear(); second.clear(); }}>Clear</Button>
+        <Button testID="do-clear" onPress={() => [first, second, third].forEach(password => password.clear())}>Clear</Button>
         <Button testID="do-focus" onPress={() => first.focus()}>Focus</Button>
         <Button testID="do-forget" onPress={() => setHeard([])}>Forget</Button>
         <Button testID="do-fill-1023" onPress={() => setPlain("k".repeat(1023))}>1,023</Button>
@@ -98,7 +100,8 @@ const App: FC = () => {
       <Out id="disabled" value={isDisabled ? "yes" : "no"} />
       <Out id="first" value={said(first)} />
       <Out id="second" value={said(second)} />
-      <Out id="expired" value={`${expired}`} />
+      <Out id="third" value={said(third)} />
+      <Out id="expired" value={expired.join(" ") || "nothing"} />
       <Out id="plain" value={`${plain.length}`} />
       <Out id="heard" value={heard.join(" ") || "nothing"} />
     </Page>

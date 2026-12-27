@@ -376,8 +376,9 @@ export interface InputProps extends BaseProps {
   secure?: boolean;
   /** The field asks for this password (`usePassword`), which the app never has: no `onChangeText`,
    *  and an `onSubmit` with an empty text. It is secure and of one line, whatever else it is given,
-   *  and takes no `value`. One field for one password, and for good: an ordinary field in its place is
-   *  another element, with a `key` of its own. */
+   *  and takes no `value`. One field for one password, and for good: it keeps the first one it is given, so
+   *  a field for another password, or an ordinary one in its place, is another element, with a `key` of
+   *  its own. */
   password?: Password;
   multiline?: boolean;
   /** A multi-line field where Return submits and Shift+Return or Option+Return starts a new line. */

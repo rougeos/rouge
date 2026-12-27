@@ -34,7 +34,8 @@ Each entry says what changed, and one of:
   something was typed (`isEmpty`) and whether two fields hold the same (`usePassword({ repeats })`,
   `isSame`); `clear()` empties the field and `focus()` gives it the keyboard. Of the keys pressed in it
   the app hears Return, Escape, Tab and those with Command or Control. It is emptied when it leaves and
-  after five minutes without a key (`onExpire`: empty what belongs with it). Sending one to a service of
+  after five minutes without a key (`onExpire`: empty what belongs with it). One field for one handle, and
+  for good: a field for another is another element, with a `key`. Sending one to a service of
   ours comes next; until then a page has nothing to do with what is typed.
 - **Act, when an app brings something of others with it. Everything whose notice the product has to show
   is on one list, `settings-notices.toml` at the repository's root** (T1595; [notices.md](notices.md)). A

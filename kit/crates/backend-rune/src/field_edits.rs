@@ -117,12 +117,13 @@ impl Host {
 
     /// Does an edit in a field, as the edit's key does there.
     pub(crate) fn edit_field(&mut self, id: NodeId, edit: FieldEdit, tx: &mut Tx) {
+        crate::password::admits(self, id, "");
         let Some(e) = self.editors.get_mut(&id) else { return };
         let (key, shift) = match edit {
             // Read off this thread: it goes in once it is there.
             FieldEdit::Paste => {
                 return tx.read_clipboard(move |h: &mut Host, content, _tx| {
-                    if !content.has_plain() || !h.tree().takes_edits(id) || !crate::password::has_room(h, id, content.text()) {
+                    if !content.has_plain() || !h.tree().takes_edits(id) || !crate::password::admits(h, id, content.text()) {
                         return;
                     }
                     let Some(e) = h.editors.get_mut(&id) else { return };

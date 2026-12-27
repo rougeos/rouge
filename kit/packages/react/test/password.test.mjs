@@ -47,22 +47,28 @@ const until = async (isTrue) => {
 };
 const sent = async () => { await settled(); return ops.splice(0); };
 
-const app = { rendered: 0, expired: 0, submitted: [] };
+const app = { rendered: 0, expired: 0, submitted: [], errors: [] };
 await new Promise((ready) => {
   const App = () => {
     app.next = usePassword();
     app.again = usePassword({ repeats: app.next, onExpire: () => app.expired++ });
+    app.other = usePassword();
     [app.place, app.setPlace] = useState(1);
+    [app.isOther, app.setIsOther] = useState(false);
+    [app.isTwice, app.setIsTwice] = useState(false);
     app.rendered++;
     useEffect(ready, []);
     const again = { ref: (n) => { if (n) app.againId = n.id; }, password: app.again, onSubmit: (text) => app.submitted.push(text) };
     return h("view", {},
-      h("input", { ref: (n) => { if (n) app.nextId = n.id; }, password: app.next, value: "never sent" }),
-      app.place > 0 ? h("input", { key: app.place, ...again }) : null);
+      h("input", { ref: (n) => { if (n) app.nextId = n.id; }, password: app.isOther ? app.other : app.next, value: "never sent" }),
+      app.place > 0 ? h("input", { key: app.place, ...again }) : null,
+      app.isTwice ? h("view", {}, h("input", { ref: (n) => { if (n) app.twiceId = n.id; }, password: app.again })) : null);
   };
   render(h(App));
 });
 const first = await sent();
+// After `render`, which has the console's lines go through the framework's log.
+console.error = (...said) => app.errors.push(said.join(" "));
 
 test("a field is told which password it asks for, and never a text", () => {
   const made = Object.fromEntries(first.filter((o) => o[0] === "c" && o[2] === "input").map((o) => [o[1], o[3]]));
@@ -103,6 +109,31 @@ test("another field for the same password starts empty, and the one before says 
   event({ t: "password", id: app.againId, empty: false, same: false });
   event({ t: "password", id: before, empty: true, same: false });
   assert.equal(app.again.isEmpty, false);
+});
+
+test("an input keeps its first password, so nothing on its way is told to another", async () => {
+  await sent();
+  app.setIsOther(true);
+  await until(() => ops.some((o) => o[0] === "u" && o[1] === app.nextId));
+  event({ t: "password", id: app.nextId, empty: false, same: false });
+  assert.deepEqual([app.next.isEmpty, app.other.isEmpty], [false, true]);
+});
+
+test("two fields at once with one password are said to be a mistake, and moving it is none", async () => {
+  // It moved to another field above, in one commit.
+  assert.deepEqual(app.errors, []);
+  app.setIsTwice(true);
+  await until(() => app.errors.length > 0);
+  assert.match(app.errors.join(), /^Two fields have the same password/);
+  event({ t: "password", id: app.twiceId, empty: false, same: false });
+  event({ t: "password", id: app.againId, empty: true, same: false });
+  assert.equal(app.again.isEmpty, false);
+  app.setIsTwice(false);
+  await until(() => app.again.isEmpty);
+  app.setPlace(3);
+  await until(() => ops.some((o) => o[0] === "c" && o[2] === "input" && o[1] === app.againId));
+  event({ t: "password", id: app.againId, empty: false, same: false });
+  assert.equal(app.errors.length, 1);
 });
 
 test("without its field it is empty, and its calls do nothing", async () => {

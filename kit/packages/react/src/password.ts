@@ -4,10 +4,12 @@
 // place of the text.
 import { useLayoutEffect, useState, useSyncExternalStore } from "react";
 
-/** What a handle can have its field do, while the field is in a window (reconciler.ts). */
+/** The field of a password, and what its handle can have it do (reconciler.ts). */
 export interface PasswordField {
+  readonly password: Password;
   readonly clear: () => void;
   readonly focus: () => void;
+  readonly isMounted: () => boolean;
 }
 
 interface State {
@@ -82,29 +84,38 @@ export function wirePassword(password: Password): object {
   return { key, repeats: repeats && stateOf(repeats).key };
 }
 
-/** The field of a password came, and holds nothing yet. */
-export function setPasswordField(password: Password, field: PasswordField): void {
-  stateOf(password).field = field;
-  setTold(password, true, false);
+/** The field of a password came, and holds nothing yet. Of two at once the newer one counts. */
+export function setPasswordField(field: PasswordField): void {
+  const state = stateOf(field.password);
+  const before = state.field;
+  state.field = field;
+  setTold(field.password, true, false);
+  if (before && process.env.NODE_ENV !== "production") {
+    // It may leave in the commit that brings this one, which is no mistake.
+    queueMicrotask(() => {
+      if (before.isMounted()) console.error("Two fields have the same password: only the newer one counts. Give each its own usePassword().");
+    });
+  }
 }
 
 /** Its field left, with what was typed in it, unless another has taken its place already. */
-export function leavePasswordField(password: Password, field: PasswordField): void {
-  if (stateOf(password).field !== field) {
-    return;
+export function leavePasswordField(field: PasswordField): void {
+  const state = stateOf(field.password);
+  if (state.field === field) {
+    state.field = undefined;
+    setTold(field.password, true, false);
   }
-  stateOf(password).field = undefined;
-  setTold(password, true, false);
 }
 
 /** What the native part tells of a field (docs/protocol.md, `password`). */
-export function hearPassword(password: Password, field: PasswordField, told: { readonly empty: boolean; readonly same: boolean; readonly expired?: boolean }): void {
-  if (stateOf(password).field !== field) {
+export function hearPassword(field: PasswordField, told: { readonly empty: boolean; readonly same: boolean; readonly expired?: boolean }): void {
+  const state = stateOf(field.password);
+  if (state.field !== field) {
     return;
   }
-  setTold(password, told.empty, told.same);
+  setTold(field.password, told.empty, told.same);
   if (told.expired) {
-    stateOf(password).onExpire?.();
+    state.onExpire?.();
   }
 }
 

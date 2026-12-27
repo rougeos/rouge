@@ -437,15 +437,13 @@ impl Tree {
                 }
                 let read = Props::decode_again(&raw, &was, is_changed);
                 let mut props = self.or_the_rest(kind, &mut raw, read);
-                // An input that asks for a password does so for good. A further window empties its editor
-                // later than this, and the text of an ordinary input is told: a key in between would give
-                // the password away.
-                let let_go = was.password.filter(|_| props.password.is_none());
-                if let Some(password) = let_go {
-                    raw.insert("password".into(), serde_json::json!({"key": password.key, "repeats": password.repeats}));
-                    props.rare_mut().password = let_go;
+                // An input keeps the first password it is given, for good: what is typed in it, and what is
+                // on its way to the interface, is that one's.
+                if let Some(first) = was.password.filter(|_| props.password != was.password) {
+                    raw.insert("password".into(), serde_json::json!({"key": first.key, "repeats": first.repeats}));
+                    props.rare_mut().password = Some(first);
                     (props.secure, props.multiline) = (true, false);
-                    self.warnings.push(format!("input {id}: a password field stays one; an ordinary field is another element"));
+                    self.warnings.push(format!("input {id}: it keeps the password it was given first; another password, or an ordinary field, is another element, with a `key` of its own"));
                 }
                 if let Some(list) = &classes {
                     self.with_classes(kind, &mut props, list);
@@ -461,12 +459,11 @@ impl Tree {
                 n.classes = classes;
                 if n.kind == Kind::Input
                     && let Some(i) = self.inputs.get_mut(&id)
-                    && (i.secure != props.secure || i.multiline != props.multiline || i.password != props.password || let_go.is_some())
+                    && (i.secure != props.secure || i.multiline != props.multiline || i.password != props.password)
                 {
-                    // What was typed for another password is not this one's.
-                    if let_go.is_some() || i.password.map(|p| p.key) != props.password.map(|p| p.key) {
+                    // An ordinary input from here on asks for one: what is in it is none.
+                    if i.password != props.password {
                         self.effects.push((About::Node(id), Effect::ClearPassword(id)));
-                        i.told = PasswordTold::default();
                         i.value.clear();
                     }
                     i.secure = props.secure;
@@ -820,10 +817,10 @@ impl Tree {
         is_news
     }
 
-    /// The input that password field `id` repeats.
+    /// The input that password field `id` repeats: the newest, should the app give two the same password.
     pub fn repeated_by(&self, id: NodeId) -> Option<NodeId> {
         let key = self.inputs.get(&id)?.password?.repeats?;
-        self.inputs.iter().find(|(_, i)| i.password.is_some_and(|p| p.key == key)).map(|(id, _)| *id)
+        self.inputs.iter().filter(|(_, i)| i.password.is_some_and(|p| p.key == key)).map(|(id, _)| *id).max()
     }
 
     /// Whether this node takes the person's edits: an input, not one that is disabled.

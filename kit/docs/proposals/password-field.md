@@ -1,6 +1,7 @@
 # A password field whose text the app never has
 
-**State: settled with the base and the apps, D248; nothing built** (T1825, 2026-12-26).
+**State: settled with the base and the apps, D248. The field and its handle are built (section 8, 1), the
+calls are not** (T1825, 2026-12-26).
 
 - **An app places a field and names a call.** It learns whether something was typed, whether two fields hold the same,
   and what the service answered. Never the text, nor its length.
@@ -43,6 +44,8 @@ await accountsService.setAdministrator({ password: own, account, revision, isAdm
   another account, when the rights are lost. So a text kept after a refusal never says yes for another account.
 - **After a refusal the keyboard goes to the field it names** (`current.focus()`). Return obeys the button's checks.
 - **A handle holds nothing.** Logged, saved or sent elsewhere it is two booleans.
+- **One field for one handle, and for good.** A field keeps the first one it is given: another password, or an
+  ordinary field in its place, is another element, with a `key` of its own.
 - **`TextInput` with `isSecure` stays,** for an app that needs the text itself: a mail server's password.
 
 ## 2. Where the text is, from the key to the service
@@ -55,7 +58,7 @@ await accountsService.setAdministrator({ password: own, account, revision, isAdm
 | The renderer's key events | One letter each | Wiped as each is dropped |
 | The renderer's field | The text, and one more for each frame drawn | Wiped at each edit, each frame and the end (measured); no step to undo |
 | Layout, drawing, the screen reader | None: a dot for each letter, and the field's name | Avoided, but the dots tell the length |
-| `inspect`, and a debug picture | None. The tree has the field's name, not even whether it is empty. The picture has the dots | Avoided. The picture tells the length, as the screen does |
+| `inspect`, and a debug picture | None. The tree has the field's name, and `empty` or `filled`. The picture has the dots | Avoided. The picture tells the length, as the screen does |
 | **Our own part: the core's state, the event at each key, JavaScript** | **Today: the whole text again at every key** | **Avoided: the field tells "something" or "nothing"** (measured) |
 | The message | The text in base64, in one block locked in memory | Wiped once sent (measured), and when sending fails (not tried) |
 | The socket | The message, until the service reads it | Freed by the kernel, not wiped. Only root reads it |
@@ -75,7 +78,9 @@ ordinary memory: it is wiped, but not locked, so once swap on the disk is on (D1
 
 1. The app calls a method of `accountsService` with the handles and its other parameters.
 2. The native part looks the method up in **a fixed list: the socket, the method, and which parameters are passwords.**
-   Not on the list, a password missing, or given as a text: nothing is sent.
+   Not on the list, a password missing, or given as a text: nothing is sent. **Whether there is a password to send
+   it asks its own field,** never `isEmpty`: a handle whose field has just left reads as before until React has let
+   the field go.
 3. It connects to the list's socket, writes the whole message into the block, sends it in one piece and wipes the block.
 4. The connection goes to JavaScript, where [`serviceCall.ts`](../../packages/system/src/serviceCall.ts) reads the
    answer as it does today. So the four ends of a call (D237) stay as they are, and there is no second client.
@@ -118,6 +123,9 @@ prints and saves as nothing, and only `<RecoveryKeyText of={key}>` opens it.
   screen shows how many letters there are.
 - **A window that looks the same, root, and our own code in the framework.** The promise is about apps.
 - **Keys typed when the field does not have the keyboard,** for example after Return. They go to the window, as always.
+  So does a letter still held down while a click gives the keyboard to something else: it goes on repeating there.
+- **A paste asked for just before `clear()`,** which can arrive after it. The person sees its dots, and still has to
+  press the button.
 
 ## 6. macOS, and other Linux desktops
 

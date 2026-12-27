@@ -337,7 +337,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             }
             e = e.on_edit_opt(rune::edit_access_opt(move |h: &mut Host| h.editors.get_mut(&id))).on_input_change(move |h: &mut Host, _tx: &mut Tx| h.tell_text(id));
             if p.password.is_some() {
-                e = e.on_input_paste(move |h: &mut Host, content, _tx| !crate::password::has_room(h, id, content.text()));
+                e = e.on_input_paste(move |h: &mut Host, content, _tx| !crate::password::admits(h, id, content.text()));
             }
             if p.listens(listen::SUBMIT) {
                 e = e.on_submit(move |h: &mut Host, tx: &mut Tx| {
@@ -631,7 +631,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 tx.live_only();
                 return true;
             }
-            let Some(key) = key_name(&k.key).filter(|name| !crate::password::keeps(h, name, k)) else { return false };
+            if (is_password || crate::password::has_keyboard(h)) && !crate::password::may_tell(k) {
+                return false;
+            }
+            let Some(key) = key_name(&k.key) else { return false };
             // `*` stands for any character typed (type-to-select in a menu or a list).
             let typed = matches!(&k.key, rune::Key::Text(t) if !t.trim().is_empty()) && !k.mods.cmd && !k.mods.ctrl;
             // A chord the element does not name goes on to the window (`claims_key`).

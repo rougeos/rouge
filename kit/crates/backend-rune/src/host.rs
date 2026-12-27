@@ -420,7 +420,7 @@ impl Host {
             self.take_inputs(inputs);
         }
         if draws_others {
-            crate::password::tell_all(self, None);
+            crate::password::tell(self, None, false);
         }
         // Drawn even if nothing in it changed: it is waited for.
         let is_awaited = share.effects.iter().any(|e| matches!(e, Effect::PresentedIn(..)));
@@ -492,9 +492,9 @@ impl Host {
     }
 
     /// Tells the app an input's text, which its editor has just changed.
-    pub(crate) fn tell_text(&self, id: NodeId) {
+    pub(crate) fn tell_text(&mut self, id: NodeId) {
         if self.is_password(id) {
-            return crate::password::tell(self, id, false);
+            return crate::password::edited(self, id);
         }
         let Some(v) = self.editors.get(&id).map(|e| e.text.clone()) else { return };
         let seq = self.tree_mut().input_edited(id, &v);
@@ -812,10 +812,6 @@ impl Host {
                 if let (Some(i), Some(e)) = (self.program.tree().inputs.get(&id), self.editors.get_mut(&id)) {
                     e.set_secure(i.secure);
                     e.set_single_line(!i.multiline);
-                }
-                // It may repeat another from here on.
-                if self.is_password(id) {
-                    crate::password::tell(self, id, false);
                 }
             }
             Effect::InputRemoved(id) => self.forget_input(id),

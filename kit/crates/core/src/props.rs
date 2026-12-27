@@ -766,13 +766,6 @@ impl Props {
     }
 }
 
-/// Whether a key pressed in a password field ([`Password`]) may be told to the interface: Return,
-/// Escape and Tab, and a chord with Command or Control. Any other says something of the text: a
-/// letter what it is, Backspace and the arrows how long it is or where the caret stands.
-pub fn told_from_password(key: &str, cmd: bool, ctrl: bool) -> bool {
-    cmd || ctrl || matches!(key, "Enter" | "Escape" | "Tab")
-}
-
 /// Whether an element's `keys` claim a key event: `key` as the `key` event names it, `cmd` the
 /// shortcut modifier (Command on macOS, Control elsewhere), `ctrl` the Control key, `typed`
 /// whether it is a printable character typed without either (`*` claims those). A focused list
