@@ -17,7 +17,7 @@ use kit_core::NodeId;
 use kit_core::motion::Plan;
 use kit_core::protocol::Event;
 use kit_core::style::{Insets, Style};
-use rune::{Anim, AnimExt, El, Tx};
+use rune::{Anim, El, Tx};
 
 use crate::host::{Host, Slot};
 

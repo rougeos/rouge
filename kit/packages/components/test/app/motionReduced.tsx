@@ -1,22 +1,142 @@
 // Travel with Reduce Motion (T1724), and the setting as an app is told it: the fixture of the
 // behaviour part `motion-reduced` (../motion_reduced.py). Each button makes one change.
+import { useEffect, useState, type FC } from "react";
 import { render, useIsMotionReduced } from "@rouge-kit/react";
-import { useEffect, useState, type ReactNode } from "react";
+import { tiwi } from "@rouge-kit/style";
 
-function Button({ id, onPress }: { id: string; onPress: () => void }): ReactNode {
+//
+// Props.
+//
+
+interface ButtonProps {
+  readonly id: string;
+  readonly onPress: () => void;
+}
+
+//
+// Style.
+//
+
+const Page = tiwi.view`
+  flex
+  flex-col
+  gap-2
+  p-3
+  w-full
+  h-full
+`;
+
+const Buttons = tiwi.view`
+  flex
+  flex-row
+  gap-2
+`;
+
+const ButtonBox = tiwi.view`
+  h-6
+  px-2
+  rounded
+  bg-gray-200
+`;
+
+const Caption = tiwi.text`
+  text-xs
+`;
+
+const Lane = tiwi.view`
+  relative
+  h-7
+`;
+
+// A bar out of sight above its lane, or in it: the task's smallest example.
+const Bar = tiwi.view`
+  absolute
+  left-0
+  w-24
+  h-7
+  bg-blue-500
+  motion-move
+
+  ${{
+    down: {
+      yes: `
+        top-0
+      `,
+      no: `
+        -top-7
+      `,
+    },
+    faded: `opacity-50`,
+  }}
+`;
+
+const Still = tiwi.view`
+  absolute
+  left-0
+  w-24
+  h-7
+  bg-blue-500
+  motion-state
+
+  ${{
+    down: {
+      yes: `
+        top-0
+      `,
+      no: `
+        -top-7
+      `,
+    },
+  }}
+`;
+
+const Square = tiwi.view`
+  absolute
+  top-0
+  w-7
+  h-7
+  bg-blue-500
+  motion-move
+
+  ${{
+    at: {
+      start: `
+        left-0
+      `,
+      middle: `
+        left-40
+      `,
+      far: `
+        left-80
+      `,
+    },
+    fading: `enter-fade`,
+  }}
+`;
+
+const Dragged = tiwi.view`
+  w-16
+  h-7
+  rounded
+  bg-blue-300
+  motion-move
+`;
+
+//
+// Component.
+//
+
+const Button: FC<ButtonProps> = props => {
+  const { id, onPress } = props;
+
   return (
-    <view testID={id} role="button" aria-label={id} onPress={onPress} className="h-6 px-2 rounded bg-gray-200">
-      <text className="text-xs">{id}</text>
-    </view>
+    <ButtonBox testID={id} role="button" aria-label={id} onPress={onPress}>
+      <Caption>{id}</Caption>
+    </ButtonBox>
   );
-}
+};
 
-/** A bar out of sight above, or just inside: the task's smallest example. */
-function bar(isDown: boolean, more: string): string {
-  return `absolute left-0 w-24 h-7 bg-blue-500 ${more} ${isDown ? "top-0" : "-top-7"}`;
-}
-
-function App() {
+const App: FC = () => {
   const isReduced = useIsMotionReduced();
   const [isDown, setIsDown] = useState(false);
   const [isFar, setIsFar] = useState(false);
@@ -36,38 +156,37 @@ function App() {
     return () => clearTimeout(timer);
   }, [entering]);
 
+  const down = isDown ? "yes" : "no";
   return (
-    <view className="flex flex-col gap-2 p-3 w-full h-full">
-      <text testID="told" className="text-xs">{isReduced ? "told: reduced" : "told: full"}</text>
-      <view className="flex flex-row gap-2">
-        <Button id="move" onPress={() => setIsDown((d) => !d)} />
-        <Button id="far" onPress={() => setIsFar((f) => !f)} />
+    <Page>
+      <Caption testID="told">{isReduced ? "told: reduced" : "told: full"}</Caption>
+      <Buttons>
+        <Button id="move" onPress={() => setIsDown(d => !d)} />
+        <Button id="far" onPress={() => setIsFar(f => !f)} />
         <Button id="sweep" onPress={() => setStep(0)} />
-        <Button id="enter" onPress={() => setEntering((e) => (e === "no" ? "new" : "no"))} />
-      </view>
-      <view className="relative h-7">
-        <view testID="bar" className={bar(isDown, "motion-move")} />
-      </view>
-      <view className="relative h-7">
-        <view testID="faded" className={bar(isDown, "motion-move opacity-50")} />
-      </view>
-      <view className="relative h-7">
-        <view testID="still" className={bar(isDown, "motion-state")} />
-      </view>
-      <view className="relative h-7">
-        <view testID="far-bar" className={`absolute top-0 w-7 h-7 bg-blue-500 motion-move ${isFar ? "left-80" : "left-0"}`} />
-      </view>
-      <view className="relative h-7">
-        <view testID="swept" className="absolute top-0 w-7 h-7 bg-blue-500 motion-move" style={{ abs: [(step ?? 0) * 8, 0, null, null] }} />
-      </view>
-      <view className="relative h-7">
-        {entering !== "no" && (
-          <view testID="late" className={`absolute top-0 w-7 h-7 bg-blue-500 motion-move enter-fade ${entering === "moved" ? "left-40" : "left-0"}`} />
-        )}
-      </view>
-      <view testID="drag" role="button" aria-label="drag" drag={{ axis: "x" }} className="w-16 h-7 rounded bg-blue-300 motion-move" />
-    </view>
+        <Button id="enter" onPress={() => setEntering(e => (e === "no" ? "new" : "no"))} />
+      </Buttons>
+      <Lane>
+        <Bar testID="bar" $down={down} />
+      </Lane>
+      <Lane>
+        <Bar testID="faded" $down={down} $faded />
+      </Lane>
+      <Lane>
+        <Still testID="still" $down={down} />
+      </Lane>
+      <Lane>
+        <Square testID="far-bar" $at={isFar ? "far" : "start"} />
+      </Lane>
+      <Lane>
+        <Square testID="swept" style={{ abs: [(step ?? 0) * 8, 0, null, null] }} />
+      </Lane>
+      <Lane>
+        {entering !== "no" && <Square testID="late" $fading $at={entering === "moved" ? "middle" : "start"} />}
+      </Lane>
+      <Dragged testID="drag" role="button" aria-label="drag" drag={{ axis: "x" }} />
+    </Page>
   );
-}
+};
 
 render(<App />);
