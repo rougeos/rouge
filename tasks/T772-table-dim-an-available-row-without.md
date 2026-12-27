@@ -5,8 +5,8 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T15:28Z
-blocked: waiting for the owner's answer
+updated: 2026-12-27T03:11Z
+blocked: the owner's word on iteration 2 (two looks, with the share of an installation)
 waiting: the owner
 parent: T771
 preview: canvas kit/t772-absent-main: Table: rows whose item is not there now
@@ -26,6 +26,25 @@ Rows of a removed app are paler but still work, and app icons have no line aroun
 2. Not yet: I say what to change
 
 Lean: 1
+
+## Answer
+
+- 2026-12-27T03:05Z option 2: Not yet: I say what to change
+
+## Thread
+
+- 2026-12-27T03:05Z owner: I don't love having 3 states here. Could we get around it by letting the user select installing apps? They won't be able to run those, but could move to trash and that would cancel the install.
+- 2026-12-27T03:05Z agent, state: seen
+- 2026-12-27T03:06Z agent, state: two states instead of three, a few minutes
+- 2026-12-27T03:06Z agent, iteration 1: two states instead of three: an app that is there, and one that is not there now
+  - an app being installed now looks as a removed one does, paler, since neither can be opened; the Status column says which it is
+  - it can be selected and reached with the keyboard. That Move to Trash cancels the install is for Files to do: I pass your words on to the coordinator
+  - the icons have no line around them, as before
+  - your turn: is this right, or what should change?
+- 2026-12-27T03:10Z agent, iteration 2: An app being installed now says how far it is.
+  - Videos and Player show their share in the Status column. The switch above the tables lets both go on, and each app takes its full contrast when it is done.
+  - What to look at: whether the changing number is easy to read on the paler row and on a selected one.
+  - The two looks are as they were. What I still wait for is whether two looks instead of three is right.
 
 ## Done when
 
@@ -69,3 +88,21 @@ Lean: 1
   - Main merges without a conflict. What is left is the owner's word, then the full run, which also covers the prototypes' part.
 - 2026-12-26T15:28Z T1671 is on main now. Main is merged here after the owner's word, so that the open preview stays as it is.
   - Tried without touching the branch: three conflicts, in the design page, the changes page and the picture check that both tasks extended.
+- 2026-12-27T03:05Z answered: option 2 (Not yet: I say what to change)
+- 2026-12-27T03:06Z The owner answered (2026-12-27T03:05Z): "I don't love having 3 states here. Could we get around it by letting the user select installing apps? They won't be able to run those, but could move to trash and that would cancel the install."
+  - Iteration 2 (this branch, no change to the table itself): an app being installed is a row whose item is not there now, as a removed one is. No row of the apps' list is disabled any more. Looked at in light and dark.
+  - The table keeps its disabled rows for other lists, such as a file chooser's.
+  - What Files does with it, no opening and Move to Trash as a cancel, goes to the coordinators.
+  - After a yes: the picture check that reads the three steps in this entry is written again for two.
+- 2026-12-27T03:06Z blocked: the owner's word on iteration 2
+- 2026-12-27T03:06Z blocked: the owner's word on iteration 1 (two states)
+- 2026-12-27T03:06Z The tool numbers it iteration 1: the round before was a question without one. It is 625489343 on kit/t772-absent-main.
+- 2026-12-27T03:10Z dfe1910c0 on kit/t772-absent-main: the entry shows an installation's share as words in the Status column, and a switch lets it go on. The table is unchanged.
+  - Contrast measured in the Mac picture: on a paler row 5.3 to 1 in light and 6.8 in dark; on a selected row 9.1 and 5.9 with the focus, 14.4 and 9.6 without it.
+  - A table's cell holds text only, so a progress bar in a row is not possible today. The bar we have is in the accent, which is also the color of a selected row with the focus.
+  - Checked: types, 191 plain tests, the entry drawn and looked at in light and dark, and once more at a later step (Videos done, Player at 82%). The switch itself is not tried live.
+  - Seen on the Mac at scale 2: the header reads 0.34 pt off its center in dark. To be read on Linux in the run after the owner's word.
+- 2026-12-27T03:10Z blocked: the owner's word on iteration 2 (two looks, with the share of an installation)
+- 2026-12-27T03:11Z Apps replayed the cancel with simulated replies (T1933): the two looks are enough for it, and the table needs nothing more.
+  - An app being installed stays selectable all the time. Move to Trash can cancel it while it waits, is prepared or downloads; once the files are being put in place, it can no longer be canceled.
+  - The entry's note says an app being installed can be moved to the Trash, without that limit. The sentence is corrected with the work after the owner's word, and Files' own behavior stays with Apps.

@@ -189,7 +189,8 @@ const name = installed.kind === "value" ? installed.value.names.get(window.appId
   names itself. Decide nothing by either.
 - `noService` never comes. `unknown` until the image's apps are read, a few milliseconds after the
   helper starts. The first value holds those alone; the other apps' names come in the next, at most
-  100 ms later.
+  100 ms later. `isWhole` is false until every place was read, and stays so where one
+  never answers. Take no app for removed before it is true.
 
 ### `folders.standard`
 
@@ -684,6 +685,10 @@ with a test against the service's interface file.
 **A service that tells its whole state at each change** is not followed by an app itself: it feeds a source,
 like `brightness.automatic`. That is made here, with `serviceSource` (`src/serviceSource.ts`): the method
 that tells, its reader, the method that changes, and when a change is shown.
+
+`takeAppNotices` is not for an app: with it the desktop's one program fetches the notifications that apps
+send, from the program that takes them from the portal
+([its page](../../../desktop/portal/docs/notifications.md)). They go to whoever asks, once.
 
 `@rouge-kit/system/testing` has `startFakeService`, a stand-in on a socket of its own for an app's
 tests. It answers as the test says: steps, errors, half an answer, a close. For a service that runs for

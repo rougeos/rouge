@@ -94,6 +94,9 @@
 /* Renderer-owned loops. Tailwind's animate-pulse, -ping and -bounce are keyframes we do not draw
    as written; these are our own loops of the same period. Slides move by x y fractions of the
    element's own size, every N s. (animate-spin is drawn exactly and stays.) */
+/* The spinner: one turn every N s; where motion is reduced it does not turn but fades in place
+   (T1609). */
+@utility loop-turn { --ui-loop: turn 0.96; }
 @utility loop-pulse { --ui-loop: pulse 2; }
 @utility loop-ping { --ui-loop: ping 1; }
 @utility loop-bounce { --ui-loop: bounce 1; }

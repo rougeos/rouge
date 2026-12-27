@@ -5,7 +5,7 @@ status: in-progress
 owner: t1601-text-size
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T02:35Z
+updated: 2026-12-27T03:59Z
 preview: canvas kit/t1601-text-size: Window: text sizes (compare); Window: text sizes (compare): buttons and a select; Window: text sizes (compare): Messages; Window: text sizes (compare): a dialog; Window: text sizes (compare): German
 ---
 
@@ -90,3 +90,5 @@ Lean: 1
 - 2026-12-27T02:22Z First hosted round (337faa1f50): behaviour parts 1152 PASS 0 FAIL 5 UNJUDGED (arm64), 1153 PASS 0 FAIL 4 UNJUDGED (x86_64), the UNJUDGED all the onblack menubar timing; unit and picture lines 1295 PASS 0 FAIL, but cap centring did not run (my job script stopped the session first).
   - Cap centring run alone: large at scale 1 read 0.4 pt, as regular does with the same 13 pt line; added to the check's known readings (9cfd0132e). Types, unit, pictures and cap centring running again on both architectures.
 - 2026-12-27T02:35Z Hosted, not a check, both architectures: types, unit tests, component pictures and cap centring 1322 PASS 0 FAIL (52043828794, 52043835541; cap centring 54 measured, 0 failures); behaviour parts 0 FAIL (at 337faa1f50). Head 9cfd0132e. Waiting for the coordinator's word to merge main (after T862) before the whole run.
+- 2026-12-27T03:31Z Merged main with the thirty-sixth (8a1052d86); one conflict in design/components.md, kept both changes (T862's placeholder color, the 13 pt). Hosted jobs on both architectures: 52050956983, 52050964130, 52050971295, 52050979128.
+- 2026-12-27T03:59Z Handed in 8a1052d86. Hosted, not a check, arm64 and x86_64: types, unit, pictures, cap centring 1330 PASS 0 FAIL each; behaviour parts 1156/0 (5 UNJUDGED) and 1157/0 (4 UNJUDGED), the UNJUDGED all onblack menubar timing.

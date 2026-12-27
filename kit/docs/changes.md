@@ -27,8 +27,68 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-27
+
+- **New: the computer's networks, in `@rouge-kit/system` (T1897).** `useSystemValue(network.state)`
+  says how things are (Wi-Fi on, the network joined, the internet, the cable); `useNearbyNetworks()`
+  lists what is near by, and the computer looks only while a component that calls it is on screen;
+  `network.join(seen)`, `network.leave()` and `network.setWifi(isOn)` end as done, needsPassword,
+  notJoined, refused, unavailable or notKnown. Draw the state, never what a call said. No password
+  passes through TypeScript: the field that sends one is still to come (T1825). The names of networks
+  say where the computer is: log none. `startFakeNetwork` (`@rouge-kit/system/testing`) stands in for
+  the service in tests; a canvas entry fakes the controller. Saved networks and the sign-in check come
+  later.
+- **New: an app can be translated** (T1921). `kit-react intl extract | check | add | todo` makes
+  and checks `locales/<language>.json`; `kit.languages` in `package.json` says what the app ships
+  in; `KIT_LANG` tries any language there is a file for. German and Korean drafts are there for the
+  library and Files ([making-an-app.md](making-an-app.md), "Languages").
+- **Act, when an app declares a language: install the bundle's translations.** `kit-react build`
+  writes `dist/app.locales/` beside `dist/app.mjs`; whatever copies the bundle copies that too.
+- **Note: Han characters follow the person** (T1921). An app that is in none of Japanese, Chinese
+  and Korean tells the text engine the first of those the person has, so their file names keep
+  their forms. Nothing to change in an app.
+- **New. `Spinner`** (T1609): the one spinner for something whose length is not known. `<Spinner />`
+  is 16 pt in the color of the text around it; `size` is 12, 16, 20 or 32, `tone="accent"` draws it
+  in the accent, and `label` is what a screen reader says (default "Loading"). It shows after 0.3 s
+  by itself: an app keeps no timer for that. Draw it in place of a turning icon (`animate-spin`).
+- **Note: large controls write at 13 pt, not 14** (T1601; the owner, 2026-12-27: "Go for 13 everywhere
+  then."). This is every control of size `large`: in a window's toolbar, in a dialog (its description
+  too), a large search field wherever it is, and large lists, tables and menus. Heights (28 pt), icons
+  and boxes are as before; labels are narrower, a line is 16 pt instead of 17 (a large text area is a
+  point shorter a line). Nothing to change; a width or height written by hand around a large control's
+  text may now be generous. Pictures of dialogs and toolbars differ for this reason.
+- **Note. The material is a little grayer and more solid, and a window's own shadow no longer shows through
+  it** (T1604, T490). `bg-material` is `#f2f2f2` at 84% in light and `#1b1b1b` at 85% in dark; it was white at 80%
+  and `#1e1e1e` at 76%. The blur, its saturation and the wallpaper's tint are the same.
+  - An app that uses `bg-material` with `backdrop-material`, `WindowFrame` or a menu gets it with nothing to change.
+    One that wrote the old numbers itself should use the token.
+  - The canvas painted a drawn window's shadow under its material, a gray veil that the desktop never had. It is
+    gone, so the canvas shows what the desktop shows.
+  - Where nothing can be blurred behind a menu, its light form is `#f4f4f4`, which was white. The dark one and
+    `chrome` are the same as before.
+
 ## 2026-12-26
 
+- **New. `apps.names` says when its list is whole: `isWhole`** (T1832;
+  [README](../packages/system/README.md#appsnames)). The first value has the image's apps alone, and nothing
+  said so. Before you take an app for removed because it is not in the list, look that it is true. A fake that
+  makes a whole `AppNames` by hand gives it too: `isWhole: true`.
+- **Note. The notifications of apps come to the desktop** (T1832): `takeAppNotices` of `@rouge-kit/system`
+  is for the desktop's program alone. An app sends its own through the portal; a call for it in the framework
+  comes later.
+- **New. An app asks for a password and never has it: `PasswordInput`, with `usePassword()` of
+  `@rouge-kit/react`** (D248, T1825; [protocol.md](protocol.md), "Passwords"). The handle says whether
+  something was typed (`isEmpty`) and whether two fields hold the same (`usePassword({ repeats })`,
+  `isSame`); `clear()` empties the field and `focus()` gives it the keyboard. Of the keys pressed in it
+  the app hears Return, Escape, Tab and those with Command or Control. It is emptied when it leaves and
+  after five minutes without a key (`onExpire`: empty what belongs with it). One field for one handle, and
+  for good: a field for another is another element, with a `key`. Sending one to a service of
+  ours comes next; until then a page has nothing to do with what is typed.
+- **Note: a short click shows.** `Button`, `IconButton`, joined buttons and `Pressable` are drawn
+  pressed for at least 0.08 s from the press, however soon the pointer, Space or Return is let
+  go. `onPress` runs when it did. A `Pressable` that shows its click another way takes
+  `hasPressHold={false}`; an element of your own made with `usePressable` asks with
+  `hasPressHold: true`.
 - **Act, when a name can be edited in a row of your `Table`: a refused name has its reason under the
   field, `edit={{ …, error }}`, in the place of `isInvalid`** (T887). Give the words, "Name already in
   use.", and show them nowhere else.
@@ -65,6 +125,12 @@ Each entry says what changed, and one of:
   `text-primary`, an icon or a mark may keep `text-accent`. The components' tests now read the
   apps' sources too (`packages/components/test/text-colors.test.mjs`): `text-white`, `text-[#828282]`
   and `text-primary/60` are refused. A color that must have none is listed there, with its reason.
+- **Note. A row of a menu is described by the heading over it** (T1912; [component-style.md](component-style.md),
+  "Names and descriptions"). Nothing to write: a screen reader now says "Force Quit, Photos is not
+  answering" where a `Menu`, a `ContextMenu` or a menu of a `MenuBar` has `{ group: "Photos is not answering" }` over
+  that row. Before, the heading was drawn and told to nobody, and two rows of one name sounded the same.
+  - A section ends at the next `group` or at a `separator`. A row that belongs to no heading but follows
+    a section needs a separator before it.
 
 - **Note: after a sign-in, apps that were open are started again with no press** (T1806, D242).
   An app may now be started by the desktop with nobody pressing anything: it gets `restore` for the

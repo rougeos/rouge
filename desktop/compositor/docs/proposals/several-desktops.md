@@ -1,7 +1,11 @@
 # Several desktops, and the gestures between them
 
-Design for task T629. Nothing here is built or decided. The owner, 2026-12-22: "To support at some
-point in the compositor: virtual desktops + trackpad gestures."
+Design for task T629. There is still one desktop: of the building (section 9), pieces 1 and 2 are done.
+The owner, 2026-12-22: "To support at some point in the compositor: virtual desktops + trackpad
+gestures."
+
+How it looks and how the swipe feels were settled with the owner on a canvas prototype, on 2026-12-26
+and 27: section 5. The questions of section 10 are still open.
 
 It goes with the overview of every window (T801), the window layouts and the tiling mode (T122), and
 several screens (T985), whose design is in `several-screens.md` beside this one.
@@ -107,16 +111,40 @@ A mouse has the keys, the bar and the overview.
 
 ## 5. How it moves
 
-Every number here is a starting value (E), to be tried by hand.
+**Settled on the prototype** (the owner, T629), for a first build: "Yeah that's much better. We can try
+with the dock remaining on top for now. I'll see how it feels in real use." So the dock's place and the
+swipe's numbers can both still change once the real desktop has them.
 
-**While the fingers are down,** the row follows them. 60 mm on the touchpad is one desktop, whatever
-the screen's size. In what unit the stock library gives a swipe's travel on our touchpads has to be
-measured first. Past either end the row resists, to an eighth of the screen's width at most.
+- **The whole desktop moves,** as a card with its round corners under the bar, wallpaper included: "Since
+  we're doing rounded corners UNDER the menu bar, it should be the whole desktop "card" that moves."
+- **The bar stays,** black and still, with small dots for the desktops: "I like the dot indicators in the
+  menu bar." They are shown only when there is more than one.
+- **The dock stays,** over the cards.
+- **One swipe goes one desktop at most,** however hard it is, and a weak one comes back. The first
+  version could go two and felt "very sensitive"; this one is "much better".
 
-**At the lift,** the place it would reach in the next 0.15 s at its speed is taken, and the row goes
-to the nearest desktop from there, at most one further than the fingers had brought it. The spring is
-the standard one for this, Follow: 0.3 s with no bounce, from the speed of the fingers (D229). A
-swipe that the library cancels goes back to where it began.
+The gap between two cards is 24 points. That is our pick: the owner was asked and did not mention it.
+
+**While the fingers are down,** the row follows them. Past the desktop next to the one where the swipe
+began it resists, as it does past either end.
+
+- On the prototype, 900 points of two-finger scrolling were one desktop. The Mac lengthens a fast stroke,
+  so this does not say how many millimeters that is on our touchpads.
+- 60 mm for one desktop, whatever the screen's size, is therefore still a starting value (E), to be tried
+  by hand. In what unit the stock library gives a swipe's travel has to be measured first.
+
+**At the lift,** what the speed would add in the next 0.25 s is added to the way the fingers have gone.
+More than half a desktop goes to the next one; less comes back.
+
+- It counts from the desktop where the swipe began, not from where the fingers lifted.
+- A swipe that catches the row on its way counts from the desktop it was going to, so two quick swipes go
+  two desktops along.
+- The spring is the standard one for this, Follow: 0.3 s with no bounce, from the speed of the fingers
+  (D229).
+- A swipe that the library cancels goes back to where it began.
+
+The scroll area that moves by pages (T1605, `kit/docs/proposals/paged-scrolling.md`) has the same rule.
+Its numbers and these are kept in one place, `kit/design/theme.css`.
 
 **The keyboard and the pointer.**
 
@@ -147,23 +175,29 @@ the edge (Q167), one of the two has to give way.
 
 ## 6. How it is built
 
-**The windows out of sight.** 41 functions of the compositor go through the list of windows (R, main
-of 2026-12-23). Read one by one, 17 want every window there is, and 24 only what is in sight. T985
-gives the two questions two names from its first step.
+**The windows out of sight.** Some functions of the compositor want every window there is, and others
+only what is in sight. T985 gave the two questions two names. But 52 functions in 17 files still went
+through the library's list directly (R, main of 2026-12-26), and each had to be read and given one of the
+two: that is piece 1 of section 9.
 
-The library's `Space` then holds only what is in sight, and the other desktops' windows wait beside
-it with their place, as windows that have shown nothing yet do today. The other way was to keep all
-of them in it and leave the hidden ones out in 24 places. The two fail differently: with ours, a
-forgotten place misses a change of scale; with the other, a window that nobody sees takes a click.
+The library's list, its `Space`, then holds only what is in sight. Each desktop out of sight has a
+`Space` of its own, which keeps its windows' places and their order. Our own wrapper around the list
+(`placed.rs`) holds them all, so that whoever moves a window need not know on which desktop it is. Taking
+a window out of the first one tells its app that it has left the screen (R), and a scene can be drawn
+from either.
+
+The other way was to keep all of them in one list and leave the hidden ones out wherever it matters. The
+two fail differently: with ours, a forgotten place misses a change of scale; with the other, a window that
+nobody sees takes a click.
 
 **What a hidden window's app is told:**
 
 - That it has left the screen, and that it is `suspended`, a state the standard protocol has for this
   (D, [14]) and that we do not send yet (R).
-- Its frame callbacks come once a second, as a covered window's do today. **A trap (R):** the library
-  remembers on which screen each surface was last seen, and we leave those on the screen out of the
-  slow callbacks. A window taken away keeps the old answer, so it would get no callback at all, and
-  an app that waits for one would stop. The memory must be cleared when a desktop goes out of sight.
+- Its frame callbacks come once a second, as a covered window's do today. **Two traps (R):** they are
+  sent from a screen's pass, and a hidden window is in none, so they need a timer of their own. And the
+  library remembers on which screen each surface was last seen, which has to be cleared as a desktop goes
+  out of sight. `forget_shown` does that already for a screen that goes.
 - It does not keep the screen on: that already counts only what is in sight (R).
 
 **Before it is seen again.** Three fingers that rest a moment are reported before they move
@@ -177,6 +211,8 @@ shrinks to a fractional scale (R, `render.rs`, `ShrinkCache`).
 
 - It is drawn again only where one of its windows changes. A blur inside it stays right, since
   nothing behind it moves.
+- The spring is there already, with a step at each refresh: the desktop's end edge moves by it (R,
+  `edge.rs`). The compositor also knows whether the person wants reduced motion.
 - The bar and the dock are drawn over the moving pictures, so their own blur is made at each refresh.
   By their area that is less than half the cost of one 560x380 pt window's (E), which `blur-behind.md`
   has at 9 to 15 ms on our software renderers at scale 2. If that does not hold 60 Hz there, their
@@ -187,8 +223,8 @@ shrinks to a fractional scale (R, `render.rs`, `ShrinkCache`).
   is told anything on the way.
 - The agent mode (D89), where the whole desktop moves away, could use the same pictures.
 
-**If the wallpaper stands still** instead and only the windows move, each blur has to be made again
-at each refresh, or be frozen. It is possible. It is a choice of look (section 9).
+The wallpaper goes with its desktop (section 5). Had it stood still, each blur would have to be made
+again at each refresh.
 
 **The shell** learns of the row on the feed it already has: the desktops of each screen, which one is
 in sight, which ones ask for attention. A piece that declares it may ask to go to one. Apps are told
@@ -238,27 +274,60 @@ T985 already keeps the room for this. With a row for each screen:
 
 | | What | Waits for |
 | --- | --- | --- |
-| 1 | Desktops with no motion, on one screen, by the control socket: made, gone to, left. What apps and the keyboard get. The random run. | T985's steps 1 and 2 |
-| 2 | The motion, the swipe from the stock library, the keys. The measurements. | the owner's trial of the prototype, below |
-| 3 | Moving a window: the edge, and a drag while the row moves. The dock and the launcher go to a window elsewhere. | |
-| 4 | The row in the overview, and what the bar shows. | T801 |
+| 1 | Desktops on one screen, with keys and the dots in the bar. They change at once, with no motion. | |
+| 2 | The motion, and the swipe from the stock library. The measurements. | |
+| 3 | A window taken to another desktop: by the edge, and by a drag while the row moves. | |
+| 4 | The row in the overview. | T801 |
 | 5 | A row for each screen, and section 8. | T985's step 5, question 1 |
 | 6 | Full screen as a desktop. | question 3 |
 | 7 | Swipes from our own reading of the pad: earlier, and with our own thresholds. | D222, stage 6 |
 
+**Steps 1 to 3 in pieces,** each landing by itself. Pieces 1 and 2 are built and change nothing that can be
+seen. Nobody can reach a second desktop before piece 6.
+The lines are estimates, without the checks.
+
+| | Piece | Where | Lines | Shown by |
+| --- | --- | --- | --- | --- |
+| 1 | **Two names.** Every function that reads the library's list asks for all windows or for those in sight. | 17 files, one line each time | 150 | all checks unchanged |
+| 2 | **The scene in two halves:** what belongs to a desktop (windows, wallpaper, round corners) and what stays (bar, dock, overlay). | `render.rs` | 150 | the same pixels |
+| 3 | **Desktops,** by the control socket alone: a number for each, going to one, the keyboard, new and closed windows, dialogs. | new `desktops.rs`; `state.rs`, `dialogs.rs`, `screens.rs`, `backend.rs`, `scale.rs`, `control.rs` | 500 | the long random run |
+| 4 | **What a hidden app hears:** it left the screen, `suspended`, one callback a second. | `desktops.rs`, `render.rs`, `state.rs` | 200 | an app that waits for a callback goes on; `awake` lets the screen sleep |
+| 5 | **A window elsewhere:** where a new one opens, and going to it from the dock, the launcher or a link. | `activation.rs`, `opening.rs`, `apps.rs`, `restore.rs` | 200 | the rules of section 3, one by one |
+| 6 | **Keys and dots.** The row's length (question 2's pick), the row on the feed, the bar's dots. | `state.rs`, `feed.rs`, `pieces.rs`; the bar in `kit/` | 300 | a key right after a key |
+| 7 | **A desktop as a picture,** held at any offset by a test command. | `render.rs`, `backend.rs`, `udev.rs`, new `row.rs` | 450 | at rest the same pixels; half way, both halves; the time of a frame |
+| 8 | **The motion,** by the keys. What ends as it begins, presses while it settles, reduced motion. | `row.rs`, `edge.rs` (its spring moves out), `state.rs` | 300 | nothing is lost or goes to the wrong window |
+| 9 | **The swipe,** three or four fingers, with the rule and numbers of section 5. | `udev.rs`, `scroll.rs`, `row.rs`, `control.rs` | 250 | the prototype's strokes; our numbers against `theme.css` |
+| 10 | **A window taken along** (step 3). | `grabs.rs`, `drag.rs`, `desktops.rs` | 250 | a drag through a change; none is lost |
+
+- After piece 6 there are several desktops to use. After piece 9 the owner can say how the swipe feels in
+  real use. Until piece 10 the row does not move while a button is held.
+- **The end edge** (T1731): when the row begins to move, the column beside the desktop goes back first, as
+  at a press on the desktop (E).
+- **Away from a full screen window,** the bar has to come over it as the row leaves it. That is what T1639
+  builds for the pointer at the top. The second to be built uses the first's.
+
+**The same files elsewhere,** on 2026-12-26:
+
+- **T1639** (the bar over full screen) has nothing in the compositor yet. I expect it to change the one
+  branch for a full screen window in the scene (`render.rs`), the same branch in `surface_under`
+  (`state.rs`), and the feed. Piece 2 has divided that branch.
+- **T985** has nothing under way; it waits for a trial with two real screens. Its step 4 (a window over
+  two scales) will be in `scale.rs`, `app_scale.rs`, `render.rs` and `screens.rs`, where only piece 1's
+  single lines meet it. Its step 5 (windows return with their screen) will be in `backend.rs` and
+  `scale.rs`, and needs piece 3: "a window goes back to its desktop". Its page says that a window keeps its
+  desktop's number since its step 2. That is not in the code; piece 3 brings it.
+
 Remembering desktops across a restart belongs to T423 and T426. Tiling belongs to T122.
 
-**A prototype first,** in the canvas, with drawn desktops. The two-finger swipe made for T973 can move
-them, as the Mac keeps three fingers for itself (K). The owner can then judge by hand what words
-settle badly:
-
-- whether the wallpaper moves with its desktop or stands still, and the gap between two;
-- how far the fingers go for one desktop;
-- what the bar shows. The pick: small dots, only when there is more than one desktop.
+**The prototype** is in the canvas, "Several desktops: to try", on the branch `kit/t629-desktops`. It
+draws three desktops and moves them with two fingers, as the Mac keeps three for itself (K). What came of
+it is in section 5. What it could not tell: the distance on our own touchpads, and how three or four
+fingers feel.
 
 ## 10. Questions for the owner
 
 Held for now: none has been asked. The first goes together with T985's question on the menu bar.
+The first build has my picks for questions 2 and 5. Question 2 is asked once the owner has used it.
 
 1. **With several screens: does each have its own desktops, or do all screens change together?**
    My pick: each its own. On macOS one setting decides this and, by users' reports (U, [17]), whether

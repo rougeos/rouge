@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T04:21Z
+updated: 2026-12-27T05:26Z
 parent: T863
 ---
 
@@ -75,3 +75,12 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
 - 2026-12-27T04:18Z The coordinator has read the interface commit and accepts it; it is with Kit and Apps. Two more cases for the tests of stage 1: with several people signed in, a change of one rewrites another's file only where that one is an administrator; and the file is new before the reply, also when the service dies between the two or cannot write it.
 - 2026-12-27T04:18Z The interface has the word add in may, on the reader's own row, once Add is built and the reader is an administrator (asked by Apps): commit 64fc64dd5 on base/account-calls, by itself, not pushed.
 - 2026-12-27T04:21Z Kit and Apps agree with the interface. It goes on main by itself; the calls follow stage by stage.
+- 2026-12-27T04:36Z Stage 1 is written, not pushed: the file for each signed-in account (os/accounts/src/people.rs), the socket and Change (ask.rs), their unit tests, and the image part AC (AC1 to AC6, in the job short-5).
+  - The operations log of the service now begins anew at 16 MiB: with this socket a person's programs can make it write, and it is in memory.
+- 2026-12-27T04:50Z Stage 1 is committed on base/account-calls (de66b10f8), not pushed yet.
+  - The unit tests pass, also as root in a closed namespace as the image's build runs them. 25 faults put into the new code on purpose: 24 were caught, and the last one is caught now by a test added for it.
+  - One test of the lock's check, which this work does not touch, failed once in a full run on the busy build machine. It then passed 20 times out of 20.
+  - The push waits for main's two x86_64 image jobs of run 52053463787: they store the caches it needs.
+- 2026-12-27T04:54Z Merged with the setup's branch (T1757) as a trial, outside both branches: no conflict, everything compiles, 285 unit tests pass.
+  - The setup's own sign-in goes the same way as the sign-in screen's, so the accounts files are rewritten after it too.
+- 2026-12-27T05:26Z Pushed base/account-calls (de66b10f8) with [accounts], after main's image jobs of run 52053463787 had ended green.

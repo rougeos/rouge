@@ -201,6 +201,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D550](D550-files-transfer-window.md) | Keep all Files transfers in one window | decided | 2026-12-27 |
 | [D551](D551-first-setup-appearance.md) | Finish first setup with appearance | decided | 2026-12-27 |
 | [D552](D552-software-name.md) | Call the app for finding and managing apps Software | decided | 2026-12-27 |
+| [D553](D553-files-folder-grouping.md) | Remember grouping per folder and start Applications grouped by status | decided | 2026-12-27 |
 
 ### Apps
 
@@ -272,6 +273,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D438](D438-a-kernel-rule-of-ours-keeps-downloaded-programs-from-running.md) | A small rule of ours, loaded by the unchanged kernel, keeps downloaded programs from running | decided | 2026-12-27 |
 | [D439](D439-an-app-that-opens-the-camera-directly-waits-for-the-answer.md) | An app that opens the camera directly is held until the person answers, and closed when the yes is taken back | decided | 2026-12-27 |
 | [D440](D440-computers-trust-two-offline-keys.md) | Computers trust only two offline keys, and the key in GitHub is issued by one of them | decided | 2026-12-27 |
+| [D441](D441-games-a-game-mode-and-no-exception-for-anti-cheat.md) | A game mode gives the game more of the computer, and no game maker's program runs outside the sandbox | decided | 2026-12-27 |
 
 ### App state and integrations
 

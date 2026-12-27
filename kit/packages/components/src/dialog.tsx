@@ -166,7 +166,7 @@ const Middle = tiwi.scroll`
 
 const Description = tiwi.text`
   shrink-0
-  text-sm
+  text-xs
   text-secondary
   whitespace-normal
 `;

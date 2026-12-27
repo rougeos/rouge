@@ -536,6 +536,9 @@ shares no build with the renderer.
   - **Not yet**: waits after wrong passwords (step 4 of the page), the lock program (step 5), a sleep (step 6) and
     the moves of the approved look (step 9). Nothing writes the permission yet either (T1306). So until then the
     test session starts with `--start open`: an order alone locks it, and the control socket opens it too.
+  - **Several people signed in at once** (T1939, D252): designed, nothing of it built.
+    [docs/proposals/several-people.md](docs/proposals/several-people.md) has the change from one to another, what a
+    desktop behind may do and costs, and the pieces in order.
 - **The password** (T1516; `src/password.rs`, `src/check.rs`; the page's sections 5 and 6). What is typed under the
   lock opens it, once the account service has said that it is right.
   - **Typing**: a dot for each character, 13 at most. Backspace takes the last one, Escape all, Return asks. In a session of
@@ -658,9 +661,10 @@ shares no build with the renderer.
       the system keys and of Caps Lock on its feed, and while it is declared those keys reach no
       client (below, "Security notes"). Only the menu bar asks (T555).
     - `awake` (optional, `yes` or `no`, default `no`; needs `feed = yes`): the piece is told on its
-      feed which apps keep the screen on, and can stop one there (below, "Keeping the screen on").
-      One piece has it, the first that asks: the menu bar, once it shows it (T868). While none has
-      it, no app keeps the screen on.
+      feed which apps keep the screen on, can stop one there, and can hold the screen on for the
+      person for a while (below, "Keeping the screen on"). One piece has it, the first that asks:
+      the desktop's one program, for its Control Center (T868). While none has it, no app keeps the
+      screen on.
     - `apps` (optional, `yes` or `no`, default `no`; needs `feed = yes`): the piece is told on its feed
       how each app is, and may have one asked whether it answers, or a program ended, there (below, "How
       each app is"). One piece has it, the first that asks: the desktop's one program (T662).
@@ -690,8 +694,8 @@ shares no build with the renderer.
     Unlike a `--shell` line, it gets a clean environment: `HOME`, `USER`, `LOGNAME`,
     `XDG_RUNTIME_DIR`, `XDG_SESSION_ID`, `XDG_SEAT`, the user's four base folders
     (`XDG_CONFIG_HOME`, `XDG_CACHE_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`), `LANG`, `LANGUAGE`,
-    every `LC_*`, `TZ` and `DBUS_SESSION_BUS_ADDRESS` from the compositor's, `PATH=/usr/bin`, and
-    the two Wayland variables; nothing else (no `NODE_*`, `LD_*`, `KIT_*`, `XDG_DATA_DIRS` or
+    `KIT_LANG`, every `LC_*`, `TZ` and `DBUS_SESSION_BUS_ADDRESS` from the compositor's, `PATH=/usr/bin`, and
+    the two Wayland variables; nothing else (no `NODE_*`, `LD_*`, other `KIT_*`, `XDG_DATA_DIRS` or
     `XDG_CONFIG_DIRS`), so that a variable planted in the session's environment cannot run code
     in a process with shell rights. The four base folders are passed because on our image the
     person's folders are not at the defaults (the session sets them; the home itself is
@@ -1340,6 +1344,12 @@ shares no build with the renderer.
   - It never waits for the service manager (T1739, `Manager` in `src/session.rs`). While that one's socket is
     full, what it was to be told is told again with the next word, or 100 ms later: of each name the last word.
     The log says so once. If `READY=1` cannot be told at all, the compositor ends.
+  - On a screen it says `STATUS=shown N` once a frame is on the screen (T1276, T1934): at the first
+    page flip that completes when the session starts in front, and again after each return (for a
+    session started behind, when the screen is first set up, its first picture with it). N is one
+    higher each time, whichever screen is first. The account service waits for it before it ends
+    the sign-in screen, so nothing else writes `STATUS` after it: the text `listening on
+    wayland-N` of `READY=1` is left out when a frame came first. Checked by `test/shown-check.py`.
   - It sends `READY=1` once every shell process it waits for (all but a piece with `shows = no`)
     is in, or 2 s after its start (`READY_BOUND` in
     `src/shell.rs`), whichever comes first (task T351). Why: `READY=1` is what lets
@@ -1458,6 +1468,13 @@ shares no build with the renderer.
   - The piece says back, one line each, `{"awake":"stop","id":"…"}` or `{"awake":"allow","id":"…"}`. There is
     no answer but the next state line. A stop for an app that asks for nothing now, or has just gone, does
     nothing. An app that is stopped can be allowed at any time.
+  - **The person's own hour** (the Control Center's "For 1 hour"): the piece says
+    `{"awake":"hold","seconds":3600}`, and 0 to end it. An hour is the most that is taken. The compositor
+    keeps the end, on the clock that counts sleep, so that it comes though the piece has gone; the state
+    line says it while it runs, `"awakeUntil":1767040860000` (milliseconds since 1970). It names no app
+    and needs no piece that shows it. Behind the lock, and while the session does not have the screen, it
+    holds nothing, and afterwards what is left of it holds again. A closed lid and Sleep win. It ends with
+    the session.
   - A stop is for the app, not for a window: it holds for all of its windows and connections, until the
     person allows the app again or the last connection of the app to the desktop has gone. Nothing else
     is looked at: an app that closes everything and comes back has quit, for the person, and if it asks
@@ -1641,8 +1658,8 @@ What a client can and cannot do today:
     in a unit named after any app (D183), and is then shown, and stopped, as that one. It gains nothing
     but the wrong name: what it asked for is what any app may.
   - The piece with `awake = yes` is the only one that can write to the compositor on its feed. What is
-    read there can only take from an app what it asked for, or give that back: it cannot keep the
-    screen on, and no other request is known there. Anything else, or a line of more than 512 bytes,
+    read there can take from an app what it asked for, give that back, or hold the screen on for an
+    hour at most (again and again, as the person asks), and no other request is known there. Anything else, or a line of more than 512 bytes,
     ends the piece's side for writing in one line of the log, and nothing read together with it is done.
     No app keeps the screen on then until the piece starts again, as nobody could stop it. 4 KiB are read
     in one turn of the loop at most.
@@ -3312,7 +3329,7 @@ non-breaking space does not split, `order = +10` and a file of comments only are
 not UTF-8 is logged, and "removed" only when there was a piece (A5); a piece from a folder does
 not see `NODE_OPTIONS` or `LD_PRELOAD` planted in the compositor's environment and sees
 `XDG_RUNTIME_DIR`, `PATH=/usr/bin` and the four base folders but not `XDG_DATA_DIRS`, while a
-`--shell` line keeps them (B6); standard input is
+`--shell` line keeps them, and that it is given `KIT_LANG` (B6); standard input is
 `/dev/null` (B7); with test-only faults (`ROUGE_COMPOSITOR_TEST_FAULT`, headless and
 `ROUGE_COMPOSITOR_TEST_INPUT=1` only), a child whose watch fails is killed, reaped and counted, a
 restart that cannot be scheduled leaves the piece stopped, and a child whose error output is not

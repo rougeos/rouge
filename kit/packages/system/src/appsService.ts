@@ -1,6 +1,6 @@
 // The system's apps service, com.rougeos.Apps (T807), as an app reads it: what is installed, what an
 // app of a source is, and a source's catalogue fetched again. One file for every app that asks it
-// (the App Store, Settings), so that a change of the service is made here once (T817). Its names
+// (Software, Settings), so that a change of the service is made here once (T817). Its names
 // and types are those of its interface file in os/services/apps, which test/appsService.test.mjs
 // holds this file to.
 //

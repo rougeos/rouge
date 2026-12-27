@@ -2771,6 +2771,59 @@ def kept_awake(renderer, target, work):
         check(wrote == "wrote" and ok, f"{renderer}: what the bar says last before it ends is done: {r} (T868)")
         say("allow", FILM)
         then({FILM: False, SLIDES: True}, True)
+
+        # The person's own hour (T868): the bar says how long, the compositor
+        # keeps the end, and the state line says when that is.
+        say("stop", FILM)
+        then({FILM: True, SLIDES: True}, False)
+
+        def hold(seconds):
+            return bar("feed-write " + (json.dumps({"awake": "hold", "seconds": seconds}) + "\n").encode().hex())
+
+        def left():
+            """Seconds to the end the bar was told, or None."""
+            states = [l for l in lines(bar) if "focus" in l]
+            until = states[-1].get("awakeUntil") if states else None
+            return None if until is None else until / 1000 - time.time()
+
+        def holds(want, awake):
+            """An end this many seconds away (None: none), and the screen kept on or not."""
+            fits = lambda: (left() is None) if want is None else (left() is not None and want - 5 < left() <= want + 1)
+            wait_for(lambda: fits() and on() == awake, 5)
+            return fits() and on() == awake, (left(), on())
+
+        hold(7200)
+        ok, r = holds(3600, True)
+        hold(0)
+        ok2, r2 = holds(None, False)
+        check(ok and ok2, f"{renderer}: the person's hour keeps the screen on, one hour at most: {r}; 0 ends it: {r2} (T868)")
+        t0 = time.monotonic()
+        hold(2)
+        ok, r = holds(2, True)
+        off = bool(wait_for(lambda: not on() and left() is None, 6))
+        t = time.monotonic() - t0
+        check(ok and off and 1.9 < t < 5, f"{renderer}: it ends by itself, and the bar is told: {r}, gone after {t:.1f} s (T868)")
+        hold(3600)
+        ok, r = holds(3600, True)
+        ask(ctl, {"cmd": "lock"})
+        locked = bool(wait_for(lambda: lock_state(ctl)["stage"] == "locked" and not on(), 5))
+        ask(ctl, {"cmd": "unlock"})
+        ok2, r2 = holds(3600, True)
+        check(ok and locked and ok2, f"{renderer}: behind the lock the hour holds nothing ({locked}), and open again it does: {r}, {r2} (T868)")
+        hold(4)
+        then({FILM: True, SLIDES: True}, True)
+        t0 = time.monotonic()
+        bar("exit 1 again")
+        time.sleep(0.2)
+        kept = on()
+        off = bool(wait_for(lambda: not on(), 8))
+        t = time.monotonic() - t0
+        bar.close()
+        bar = ShellProbe(listeners["bar"])
+        ok, r = holds(None, False)
+        check(kept and off and t > 2 and ok, f"{renderer}: with the bar gone the hour goes on ({kept}) and still ends, after {t:.1f} s: {r} (T868)")
+        say("allow", FILM)
+        then({FILM: False, SLIDES: True}, True)
         bar("exit 69 enough")
         time.sleep(0.3)
         check(not on(), f"{renderer}: with the bar left stopped no app keeps the screen on: {on()} (T868)")
@@ -8116,7 +8169,7 @@ def pieces_review(renderer, target, work):
     one = os.path.join(rt, "one")
     os.mkdir(one)
     piece(one, "envp", cmd("envp"))
-    planted = {"NODE_OPTIONS": "--require=/nonexistent-t253.js", "LD_PRELOAD": "/nonexistent-t253.so", "KIT_T253": "1",
+    planted = {"NODE_OPTIONS": "--require=/nonexistent-t253.js", "LD_PRELOAD": "/nonexistent-t253.so", "KIT_T253": "1", "KIT_LANG": "de",
                "XDG_CONFIG_HOME": rt + "/cfg", "XDG_CACHE_HOME": rt + "/cache", "XDG_DATA_HOME": rt + "/data",
                "XDG_STATE_HOME": rt + "/state", "XDG_DATA_DIRS": rt + "/dirs", "XDG_CURRENT_DESKTOP": "Rouge"}
     bases = ("XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME")
@@ -8127,7 +8180,7 @@ def pieces_review(renderer, target, work):
         answers = {}
         for g in got:
             who = "shell" if g("env KIT_T253") == "env KIT_T253 1" else "piece"
-            answers[who] = {v: (lambda a: a.split(" ", 2)[2] if a.startswith("env ") else a)(g(f"env {v}")) for v in ("NODE_OPTIONS", "LD_PRELOAD", "XDG_RUNTIME_DIR", "PATH", "WAYLAND_DISPLAY", "XDG_DATA_DIRS", "XDG_CURRENT_DESKTOP", *bases)}
+            answers[who] = {v: (lambda a: a.split(" ", 2)[2] if a.startswith("env ") else a)(g(f"env {v}")) for v in ("NODE_OPTIONS", "LD_PRELOAD", "XDG_RUNTIME_DIR", "PATH", "WAYLAND_DISPLAY", "XDG_DATA_DIRS", "XDG_CURRENT_DESKTOP", "KIT_LANG", *bases)}
             answers[who]["stdin"] = g("stdin").removeprefix("stdin ")
             if who == "shell":
                 answers[who]["spew"] = g("spew 10000")
@@ -8144,6 +8197,8 @@ def pieces_review(renderer, target, work):
           f"{renderer}: B6: a folder piece sees the user's four base folders, not XDG_DATA_DIRS: {[pa.get(v) for v in (*bases, 'XDG_DATA_DIRS')]}")
     check(pa.get("XDG_CURRENT_DESKTOP") == "Rouge",
           f"{renderer}: B6: a folder piece is told which desktop it is on, for the Command key (T1796): {pa.get('XDG_CURRENT_DESKTOP')}")
+    check(pa.get("KIT_LANG") == "de",
+          f"{renderer}: B6: a folder piece is given the framework's language override (T1921): {pa.get('KIT_LANG')}")
     check(sa.get("NODE_OPTIONS") == planted["NODE_OPTIONS"], f"{renderer}: B6: a --shell line keeps the compositor's environment: {sa.get('NODE_OPTIONS')}")
     check(pa.get("stdin") == "/dev/null" and sa.get("stdin") == "/dev/null", f"{renderer}: B7: standard input is /dev/null: {pa.get('stdin')}, {sa.get('stdin')}")
     text = lines_of("wayland-env")
@@ -16493,8 +16548,9 @@ def stuck(renderer, target, work):
     def near(a, b, tol=4):
         return all(abs(x - y) <= tol for x, y in zip(a[:3], b[:3]))
 
-    def ring(rows, cx, cy, r=10):
-        """The pixels on a circle round the spinner's centre, for comparing phases."""
+    def ring(rows, cx, cy, r=12):
+        """The pixels on a circle round the spinner's centre, for comparing phases: its
+        ring's radius, 9 of 24 at 32 points."""
         return [pixel(rows, int(cx + r * math.cos(k * math.tau / 24)), int(cy + r * math.sin(k * math.tau / 24))) for k in range(24)]
 
     def park(ctl):
@@ -16633,9 +16689,9 @@ def stuck(renderer, target, work):
         cx, cy = x + 150, y + 100
         ok = wait_for(lambda: near(pixel(pic(ctl), x + 20, y + 20), DARK), 2)
         rows = pic(ctl)
-        r1 = ring(rows, cx, cy, 9)
+        r1 = ring(rows, cx, cy)
         time.sleep(0.2)
-        r2 = ring(pic(ctl), cx, cy, 9)
+        r2 = ring(pic(ctl), cx, cy)
         light = [p for p in r1 if p[0] > 0x90]
         check(marked and ok and len(light) >= 20 and r1 == r2,
               f"{name}: with no painter, the darkening, and a still ring drawn in code ({len(light)} of 24 light) (D202 2, fallback)")
@@ -23751,18 +23807,20 @@ class EdgeDesk:
         wait_for(lambda: (lambda n: time.sleep(0.15) or self.drawn()[0] == n)(self.drawn()[0]), 5)
 
     def follow(self, act, then=None, at_least=0):
-        """`act`, and each frame drawn from then on until none is: {its number: (when it began, how far
-        in the edge is in it)}. `then` is done once, as soon as a frame has the edge `at_least` in."""
+        """`act`, and each frame drawn from then on until none is: {its number, the first after `act`
+        being 1: (when it began, how far in the edge is in it)}. `then` is done once, as soon as a
+        frame has the edge `at_least` in."""
         n, seen = self.drawn()[0], {}
         act()
         last = time.monotonic()
         while time.monotonic() - last < 0.35:
             before, row = self.drawn(), self.row()
-            if before[0] == n or before[0] in seen or self.drawn() != before:
+            k = before[0] - n
+            if k == 0 or k in seen or self.drawn() != before:
                 continue
-            seen[before[0]] = (before[1], self.edge_in(row))
+            seen[k] = (before[1], self.edge_in(row))
             last = time.monotonic()
-            if then and (seen[before[0]][1] or 0) >= at_least:
+            if then and (seen[k][1] or 0) >= at_least:
                 then()
                 then = None
         return seen
@@ -23852,9 +23910,16 @@ def edge(renderer, target, work):
         end = SIZE[0] - d.END - 1
         say(all(corner(d.inn, end, y) == (0, 0, 0) != corner(d.away, end, y) for y in (d.BAR, SIZE[1] - 1)), "the area's end corners are at the edge")
 
-        # Each frame of the movement: 20 a second, so that none is missed.
+        # Each frame of the movement: 20 a second, so that none is missed. (A busy machine can miss the
+        # first, which begins as soon as it is asked for: its number tells that from a movement that
+        # is a frame ahead.)
         d.do("test_screen_set", output="HEADLESS-1", refresh=20)
         time.sleep(0.3)
+
+        def since(got):
+            """How long the edge had moved as each frame began: one refresh in the first."""
+            began = got[min(got)][0] - 0.05 * min(got) if got else 0
+            return [t - began for t, _ in got.values()]
 
         def compared(seen, want):
             """The largest difference, in points, between where the edge is and where it is to be."""
@@ -23863,12 +23928,11 @@ def edge(renderer, target, work):
         for act, whole, left, back in ((d.say_in, 0.4, d.END, False), (lambda: d.say({"area": "back"}), 0.3, d.END, True)):
             got = d.follow(act)
             seen, name = list(got.values()), "back" if back else "in"
-            # (The first frame has moved for one refresh.)
-            at = [t - seen[0][0] + 0.05 for t, _ in seen] if seen else []
+            at = since(got)
             rest = [spring(left, 0, whole, t)[0] for t in at]
             off = compared(seen, rest if back else [left - r for r in rest]) if seen else None
             places = [p for _, p in seen]
-            say(len(got) >= 5 and list(got) == list(range(min(got), max(got) + 1)) and off <= 1.5,
+            say(len(got) >= 5 and min(got) <= 2 and list(got) == list(range(min(got), max(got) + 1)) and off <= 1.5,
                 f"{name}: each frame has the edge where the standard Move has it as the frame begins: {places}, at most {off if off is None else round(off, 1)} off")
             steps = [b - a for a, b in zip(places, places[1:])] if None not in places else [None]
             say(None not in steps and all((s <= 0) if back else (s >= 0) for s in steps) and places[-1] == (0 if back else d.END) and at[-1] <= 1.75 * whole + 0.05,
@@ -23882,17 +23946,17 @@ def edge(renderer, target, work):
             kept.append(d.do("picture")["png"])  # (Read later: that takes longer than a frame.)
         got = d.follow(d.say_in, turn, 100)
         seen = list(got.values())
-        times = [t - seen[0][0] + 0.05 for t, _ in seen]
+        times = since(got)
 
         def turned(k, keeps_speed):
             """Where the edge is to be when it turns after frame k."""
             left, speed = spring(d.END, 0, 0.4, times[k])
             return [d.END - spring(d.END, 0, 0.4, t)[0] for t in times[:k + 1]] + [
                 spring(d.END - left, -speed if keeps_speed else 0, 0.3, t - times[k])[0] for t in times[k + 1:]]
-        offs = {k: round(compared(seen, turned(k, True)), 1) for k in range(1, min(len(seen) - 1, 7))}
+        offs = {k: round(compared(seen, turned(k, True)), 1) for k in range(2 - min(got), min(len(seen) - 1, 7))}
         k = min(offs, key=offs.get)
         stopped = compared(seen, turned(k, False))
-        say(offs[k] <= 1.5 and stopped > 8 and seen[-1][1] == 0 and list(got) == list(range(min(got), max(got) + 1)),
+        say(offs[k] <= 1.5 and stopped > 8 and seen[-1][1] == 0 and min(got) <= 2 and list(got) == list(range(min(got), max(got) + 1)),
             f"turned round in the middle it goes on from its place and its speed: {[p for _, p in seen]}, at most {offs[k]} off (stopped dead first: {stopped:.0f})")
         rows = [bytes(r) for r in png_rgba(kept[0])[2]] if kept else d.away
         at = d.edge_in(rows[d.ROW])

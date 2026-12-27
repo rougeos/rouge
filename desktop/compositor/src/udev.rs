@@ -603,9 +603,15 @@ pub struct Udev {
     resume_timer: Option<RegistrationToken>,
     /// The session is active: we hold the screen.
     pub active: bool,
+    shown: Shown,
 }
 
 impl Udev {
+    /// Whether the service manager was to be told that a frame is on the screen.
+    pub fn has_shown(&self) -> bool {
+        self.shown.said > 0
+    }
+
     /// The main screen's head.
     pub fn main_head(&self) -> &Head {
         &self.heads[0]
@@ -812,6 +818,39 @@ struct Back {
     empty: bool,
 }
 
+/// The word that a frame of ours is on the screen, `STATUS=shown N` to the service manager:
+/// the account service takes a sign-in back if it reads no new N soon after bringing us
+/// forward (T1276). N is one higher each time, and the count is the program's, not a screen's:
+/// the first screen that shows a frame speaks for a return. One is owed from the start and
+/// from each return. None is said while the session is behind: the pause drops the frames in
+/// flight (`Flip::paused`), and only a frame in flight counts.
+struct Shown {
+    said: u64,
+    is_owed: bool,
+}
+
+impl Default for Shown {
+    fn default() -> Self {
+        Shown { said: 0, is_owed: true }
+    }
+}
+
+impl Shown {
+    /// The session is in front again.
+    fn returned(&mut self) {
+        self.is_owed = true;
+    }
+
+    /// A frame is on the screen: the N to say now, if one is owed.
+    fn frame(&mut self) -> Option<u64> {
+        if !std::mem::take(&mut self.is_owed) {
+            return None;
+        }
+        self.said += 1;
+        Some(self.said)
+    }
+}
+
 /// What we keep of the frame in flight across frames and across a pause
 /// (T443), apart from the screen so that it is checked without one. Smithay
 /// keeps its own pending frame: each change here goes with the same call
@@ -837,13 +876,15 @@ impl Flip {
         }
     }
 
-    /// The page flip completed, and the frame was on the screen at `shown`.
-    fn completed(&mut self, shown: Instant) {
-        self.pending = false;
+    /// The page flip completed, and the frame was on the screen at `shown`. The N to say,
+    /// if this was a frame in flight and one is owed.
+    fn completed(&mut self, shown: Instant, word: &mut Shown) -> Option<u64> {
+        let was = std::mem::replace(&mut self.pending, false);
         self.queued_at = None;
         if let Some(b) = self.back.as_mut().filter(|b| b.queued.is_some()) {
             b.shown.get_or_insert(shown);
         }
+        was.then(|| word.frame()).flatten()
     }
 
     /// A pass found nothing to draw. The line to write, once, if no frame
@@ -892,13 +933,15 @@ impl Flip {
         }
     }
 
-    /// The output was set up, its first commit on the screen now.
-    fn set_up(&mut self, now: Instant) {
+    /// The output was set up, its first commit on the screen now. The N to say, if one is
+    /// owed.
+    fn set_up(&mut self, now: Instant, word: &mut Shown) -> Option<u64> {
         if let Some(b) = &mut self.back {
             b.set_up = true;
             b.queued = Some(now);
             b.shown = Some(now);
         }
+        word.frame()
     }
 
     /// The input devices were opened, or could not be: the first try counts.
@@ -1351,6 +1394,7 @@ impl UdevOpen {
             // Started behind another session, the screen is not ours yet:
             // the session's activation draws the first frame.
             active,
+            shown: Shown::default(),
         };
         if active {
             udev.say_plain_layout(udev.main_head());
@@ -2027,7 +2071,7 @@ impl Comp {
         };
         let shown = now.checked_sub(ago).unwrap_or(now);
         let Backend::Udev(u) = &mut self.backend else { return };
-        let Some(head) = u.head_mut(screen) else { return };
+        let Some(head) = u.heads.iter_mut().find(|h| h.id == screen) else { return };
         match on_output!(&head.screen, |o| o.with_compositor(|c| c.frame_submitted()).map_err(|e| format!("{e:?}"))).unwrap_or(Ok(None)) {
             Ok(fb) => {
                 if let Some(Some(mut fb)) = fb {
@@ -2038,7 +2082,7 @@ impl Comp {
             }
             Err(e) => tracing::warn!("frame submitted: {e:?}"),
         }
-        head.flip.completed(shown);
+        let word = head.flip.completed(shown, &mut u.shown);
         head.black = None;
         if let Some(line) = head.flip.line() {
             tracing::info!("{line}");
@@ -2046,6 +2090,7 @@ impl Comp {
         if let Some(t) = head.flip_watchdog.take() {
             self.handle.remove(t);
         }
+        self.say_shown(word);
         self.screens[screen].frames.flips += 1;
         #[cfg(feature = "scanout-check")]
         self.scanout.check.shown(time.into());
@@ -2060,6 +2105,13 @@ impl Comp {
         {
             // (Notices before now were dropped.)
             self.sync_screens(true);
+        }
+    }
+
+    /// The service manager is told that a frame is on the screen (`Shown`).
+    fn say_shown(&mut self, word: Option<u64>) {
+        if let Some(n) = word {
+            self.unit_says(&[("STATUS", &format!("shown {n}"))]);
         }
     }
 
@@ -2162,6 +2214,7 @@ impl Comp {
                     && !u.active
                 {
                     u.heads[0].flip.returned(Instant::now());
+                    u.shown.returned();
                 }
                 self.resume();
             }
@@ -2370,7 +2423,7 @@ impl Comp {
         let is_scene = scene.is_some();
         u.card.set_up_managed(&mut head.screen, &mut u.renderer, &found, input.output, scene)?;
         head.found = found;
-        head.flip.set_up(Instant::now());
+        let word = head.flip.set_up(Instant::now(), &mut u.shown);
         u.active = true;
         u.say_plain_layout(u.main_head());
         if is_scene {
@@ -2378,6 +2431,7 @@ impl Comp {
             self.lock.on_screen(screen);
         }
         tracing::info!("the session is in front for the first time: the screen is set up on {}", u.heads[0].connector_name);
+        self.say_shown(word);
         let (at, has_window) = (self.ms_since_start(), self.has_window());
         self.screens[screen].frames.drawn(at, t.elapsed(), has_window);
         self.screens[screen].frames.first_flip_ms.get_or_insert(at);
@@ -2573,7 +2627,7 @@ mod tests {
         f.queued(at(t, 9));
         f.input(at(t, 10), at(t, 95), true);
         assert!(f.line().is_none(), "not before it is on the screen");
-        f.completed(at(t, 16));
+        f.completed(at(t, 16), &mut Shown::default());
         assert_eq!(
             f.line().as_deref(),
             Some(
@@ -2582,7 +2636,7 @@ mod tests {
             )
         );
         f.queued(at(t, 26));
-        f.completed(at(t, 33));
+        f.completed(at(t, 33), &mut Shown::default());
         assert!(f.line().is_none(), "once");
     }
 
@@ -2628,7 +2682,7 @@ mod tests {
         let mut f = Flip::default();
         f.returned(t);
         f.taken(t);
-        f.set_up(at(t, 20));
+        f.set_up(at(t, 20), &mut Shown::default());
         assert!(!f.pending, "its commit has been waited for");
         assert!(f.line().is_none(), "not before the input devices were asked for");
         f.input(at(t, 21), at(t, 22), false);
@@ -2649,7 +2703,7 @@ mod tests {
         assert!(f.lost());
         assert!(!f.pending && f.line().is_none());
         f.queued(t + FLIP_TIMEOUT);
-        f.completed(t + FLIP_TIMEOUT * 2);
+        f.completed(t + FLIP_TIMEOUT * 2, &mut Shown::default());
         let line = f.line().unwrap();
         assert!(line.contains("2000 ms after it") && line.contains("queued at 1000"), "{line}");
         assert!(!f.lost(), "nothing in flight");
@@ -2668,6 +2722,62 @@ mod tests {
         f.returned(t);
         f.queued(t);
         assert!(f.empty_pass().is_none());
+    }
+
+    /// The account service's word (T1276): at a start in front, after the first flip that
+    /// completes and not when it is queued, and once.
+    #[test]
+    fn a_start_in_front_says_shown_1_once_its_frame_is_on_the_screen() {
+        let t = Instant::now();
+        let (mut f, mut word) = (Flip::default(), Shown::default());
+        f.queued(t);
+        assert_eq!(word.said, 0, "nothing at the queueing");
+        assert_eq!(f.completed(t, &mut word), Some(1));
+        f.queued(t);
+        assert_eq!(f.completed(t, &mut word), None, "once");
+    }
+
+    #[test]
+    fn each_return_says_the_next_n_and_nothing_is_said_behind() {
+        let t = Instant::now();
+        let (mut f, mut word) = (Flip::default(), Shown::default());
+        f.queued(t);
+        assert_eq!(f.completed(t, &mut word), Some(1));
+        for n in 2..4 {
+            f.queued(t);
+            assert!(f.paused());
+            assert_eq!(word.said, n - 1, "nothing at the pause");
+            assert_eq!(f.completed(t, &mut word), None, "a completion that comes behind");
+            f.returned(t);
+            word.returned();
+            assert_eq!(f.completed(t, &mut word), None, "a completion with nothing queued since the return");
+            f.queued(t);
+            assert_eq!(f.completed(t, &mut word), Some(n));
+        }
+        // The output set up in a return, for a session started behind.
+        word.returned();
+        assert_eq!(f.set_up(t, &mut word), Some(4));
+    }
+
+    #[test]
+    fn a_lost_frame_says_nothing_and_the_next_one_does() {
+        let t = Instant::now();
+        let (mut f, mut word) = (Flip::default(), Shown::default());
+        f.queued(t);
+        assert!(f.lost());
+        assert_eq!(f.completed(t, &mut word), None);
+        f.queued(t);
+        assert_eq!(f.completed(t, &mut word), Some(1));
+    }
+
+    #[test]
+    fn of_two_screens_the_first_to_show_a_frame_speaks_for_both() {
+        let t = Instant::now();
+        let (mut one, mut two, mut word) = (Flip::default(), Flip::default(), Shown::default());
+        one.queued(t);
+        two.queued(t);
+        assert_eq!(two.completed(t, &mut word), Some(1));
+        assert_eq!(one.completed(t, &mut word), None);
     }
 
     /// The watchdog waits out what is left of the timeout from the queue,

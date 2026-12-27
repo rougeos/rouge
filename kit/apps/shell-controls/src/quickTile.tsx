@@ -239,7 +239,7 @@ export const QuickTile: FC<QuickTileProps> = props => {
         <Menu
           label={menuLabel}
           entries={menu}
-          align="start"
+          align="end"
           isInitiallyOpen={isMenuInitiallyOpen}
           testID={`${testID}-detail`}
           trigger={

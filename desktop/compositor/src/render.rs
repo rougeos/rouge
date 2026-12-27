@@ -1941,6 +1941,12 @@ where
 
 /// Everything but the pointer and the wallpaper, front to back, at a scale
 /// (the wallpaper is over a pass's pixels, so each compose puts it last).
+///
+/// It is made of two halves, each part a function of its own: what belongs to
+/// the desktop (its round corners, its windows, the layers below them, and the
+/// wallpaper), and what stays where it is whatever desktop is in sight (what is
+/// dragged, the shell's pieces, the bar, what is beside the desktop's edge, the
+/// dock).
 fn content<R>(r: &mut R, s: &SceneInput<'_>, scale: f64) -> Vec<OutElem<R>>
 where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
@@ -1948,6 +1954,46 @@ where
 {
     let mut out = Vec::new();
     s.entering.begin();
+    over_everything(r, &mut out, s, scale);
+    // As Smithay's space draws it (space_render_elements), with frames:
+    // the layers above windows, the windows from the top, the layers below.
+    let Some(out_geo) = s.space.output_geometry(s.output) else { return out };
+    let map = layer_map_for_output(s.output);
+    let (lower, upper): (Vec<&LayerSurface>, Vec<&LayerSurface>) =
+        map.layers().rev().partition(|l| matches!(l.layer(), Layer::Background | Layer::Bottom));
+    // The overlay above everything; the top layer above the windows, unless
+    // the front window is fullscreen (mode.rs): then below it. What lies
+    // beside the desktop's edge has its own place, whichever it asks for.
+    let (overlay, top): (Vec<&LayerSurface>, Vec<&LayerSurface>) =
+        upper.into_iter().filter(|l| s.edge.is_none_or(|e| !e.is_it(l.wl_surface()))).partition(|l| l.layer() == Layer::Overlay);
+    layers(r, &mut out, s, &map, &overlay, scale);
+    if !s.front_full {
+        // The desktop's corners (corners.rs) under the top layer's surfaces
+        // that reserve the top edge (the bar), above its others and the
+        // windows; none under a full-screen window.
+        let (bar, rest): (Vec<&LayerSurface>, Vec<&LayerSurface>) = top.iter().copied().partition(|l| crate::corners::reserves_top(&l.cached_state()));
+        layers(r, &mut out, s, &map, &bar, scale);
+        menus_beside_the_edge(r, &mut out, s, &map, scale);
+        round_corners(r, &mut out, s, scale);
+        if let Some(e) = s.edge {
+            beside_the_edge(r, &mut out, s, e, &map, scale);
+        }
+        layers(r, &mut out, s, &map, &rest, scale);
+    }
+    windows(r, &mut out, s, out_geo, scale);
+    if s.front_full {
+        layers(r, &mut out, s, &map, &top, scale);
+    }
+    layers(r, &mut out, s, &map, &lower, scale);
+    out
+}
+
+/// What is dragged and the shell's pieces: over every layer and window.
+fn over_everything<R>(r: &mut R, out: &mut Vec<OutElem<R>>, s: &SceneInput<'_>, scale: f64)
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
     // What is dragged, over everything else (the pointer is drawn before it).
     // It takes no input: nothing looks for it under the pointer.
     if let Some((icon, at, k)) = drag_shown(s)
@@ -1960,7 +2006,7 @@ where
                 .into_iter()
                 .map(|e| OutElems::Surface(Counted::new(app, AppSurface::new(e, k)))),
         );
-        tag(s, &out, "drag picture");
+        tag(s, out, "drag picture");
     }
     let before = out.len();
     for (buf, (pw, ph), at) in s.pieces {
@@ -1973,18 +2019,15 @@ where
         }
     }
     tag(s, &out[before..], "shell piece");
-    // As Smithay's space draws it (space_render_elements), with frames:
-    // the layers above windows, the windows from the top, the layers below.
-    let Some(out_geo) = s.space.output_geometry(s.output) else { return out };
-    let map = layer_map_for_output(s.output);
-    let (lower, upper): (Vec<&LayerSurface>, Vec<&LayerSurface>) =
-        map.layers().rev().partition(|l| matches!(l.layer(), Layer::Background | Layer::Bottom));
-    // The overlay above everything; the top layer above the windows, unless
-    // the front window is fullscreen (mode.rs): then below it. What lies
-    // beside the desktop's edge has its own place, whichever it asks for.
-    let (overlay, top): (Vec<&LayerSurface>, Vec<&LayerSurface>) =
-        upper.into_iter().filter(|l| s.edge.is_none_or(|e| !e.is_it(l.wl_surface()))).partition(|l| l.layer() == Layer::Overlay);
-    let layer = |r: &mut R, out: &mut Vec<OutElem<R>>, l: &LayerSurface| {
+}
+
+/// Layer surfaces of the output, front to back, each with its material.
+fn layers<R>(r: &mut R, out: &mut Vec<OutElem<R>>, s: &SceneInput<'_>, map: &LayerMap, which: &[&LayerSurface], scale: f64)
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    for l in which {
         if let Some(geo) = map.layer_geometry(l) {
             let loc = geo.loc.to_physical_precise_round(scale);
             let app = App::of(l.wl_surface());
@@ -2000,55 +2043,60 @@ where
                 out.push(OutElems::Material(m));
             }
         }
-    };
-    for l in &overlay {
-        layer(r, &mut out, l);
     }
-    if !s.front_full {
-        // The desktop's corners (corners.rs) under the top layer's surfaces
-        // that reserve the top edge (the bar), above its others and the
-        // windows; none under a full-screen window.
-        let (bar, rest): (Vec<&LayerSurface>, Vec<&LayerSurface>) = top.iter().copied().partition(|l| crate::corners::reserves_top(&l.cached_state()));
-        for l in bar {
-            layer(r, &mut out, l);
+}
+
+/// The menus of the surface beside the desktop's end edge, seen whole (edge.rs).
+fn menus_beside_the_edge<R>(r: &mut R, out: &mut Vec<OutElem<R>>, s: &SceneInput<'_>, map: &LayerMap, scale: f64)
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    if let Some((l, geo)) = s.edge.and_then(|e| e.shown()).and_then(|l| Some((l, map.layer_geometry(l)?))) {
+        let (before, app) = (out.len(), App::of(l.wl_surface()));
+        let corner: Point<i32, Physical> = geo.loc.to_physical_precise_round(scale);
+        for (popup, offset) in PopupManager::popups_for_surface(l.wl_surface()) {
+            let from: Point<i32, Physical> = (offset - popup.geometry().loc).to_f64().to_physical(scale).to_i32_round();
+            out.extend(
+                render_elements_from_surface_tree::<_, AppSurface<R>>(r, popup.wl_surface(), corner + from, scale, 1.0, Kind::Unspecified)
+                    .into_iter()
+                    .map(|e| OutElems::Surface(Counted::new(app, e))),
+            );
         }
-        // Its menus are seen whole.
-        if let Some((l, geo)) = s.edge.and_then(|e| e.shown()).and_then(|l| Some((l, map.layer_geometry(l)?))) {
-            let (before, app) = (out.len(), App::of(l.wl_surface()));
-            let corner: Point<i32, Physical> = geo.loc.to_physical_precise_round(scale);
-            for (popup, offset) in PopupManager::popups_for_surface(l.wl_surface()) {
-                let from: Point<i32, Physical> = (offset - popup.geometry().loc).to_f64().to_physical(scale).to_i32_round();
-                out.extend(
-                    render_elements_from_surface_tree::<_, AppSurface<R>>(r, popup.wl_surface(), corner + from, scale, 1.0, Kind::Unspecified)
-                        .into_iter()
-                        .map(|e| OutElems::Surface(Counted::new(app, e))),
-                );
-            }
-            tag(s, &out[before..], &format!("layer {}", l.namespace()));
-        }
-        let before = out.len();
-        for p in desktop_corners(s, scale) {
-            let size = Size::<i32, Logical>::from(((p.at.size.w as f64 / scale).round() as i32, (p.at.size.h as f64 / scale).round() as i32));
-            // The whole picture as the source (its own pixels), drawn one for one on its square.
-            let src = Rectangle::from_size((p.at.size.w as f64, p.at.size.h as f64).into());
-            match MemoryRenderBufferRenderElement::from_buffer(r, p.at.loc.to_f64(), &p.buf, None, Some(src), Some(size), Kind::Unspecified) {
-                Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo: p.at })),
-                Err(e) => tracing::warn!("desktop corner: {e:?}"),
-            }
-        }
-        tag(s, &out[before..], "desktop corner");
-        if let Some(e) = s.edge {
-            beside_the_edge(r, &mut out, s, e, &map, scale);
-        }
-        for l in rest {
-            layer(r, &mut out, l);
+        tag(s, &out[before..], &format!("layer {}", l.namespace()));
+    }
+}
+
+/// The desktop's round corners.
+fn round_corners<R>(r: &mut R, out: &mut Vec<OutElem<R>>, s: &SceneInput<'_>, scale: f64)
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let before = out.len();
+    for p in desktop_corners(s, scale) {
+        let size = Size::<i32, Logical>::from(((p.at.size.w as f64 / scale).round() as i32, (p.at.size.h as f64 / scale).round() as i32));
+        // The whole picture as the source (its own pixels), drawn one for one on its square.
+        let src = Rectangle::from_size((p.at.size.w as f64, p.at.size.h as f64).into());
+        match MemoryRenderBufferRenderElement::from_buffer(r, p.at.loc.to_f64(), &p.buf, None, Some(src), Some(size), Kind::Unspecified) {
+            Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo: p.at })),
+            Err(e) => tracing::warn!("desktop corner: {e:?}"),
         }
     }
+    tag(s, &out[before..], "desktop corner");
+}
+
+/// The windows of the pass, front to back, each with its frame and its popups.
+fn windows<R>(r: &mut R, out: &mut Vec<OutElem<R>>, s: &SceneInput<'_>, out_geo: Rectangle<i32, Logical>, scale: f64)
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
     for w in s.windows().rev() {
         // What has gone from over it (leaving.rs).
         if !s.gone_windows.is_empty() {
             let id = crate::state::win_id(w);
-            crate::leaving::draw_windows(r, &mut out, s.gone_windows, s.of_screen, scale, |over| over == Some(id));
+            crate::leaving::draw_windows(r, out, s.gone_windows, s.of_screen, scale, |over| over == Some(id));
         }
         // Its grips' tint over it, when shown: placed from the output's
         // origin in the pass's pixels (grips_show.rs).
@@ -2106,24 +2154,15 @@ where
             }
             Some(f) => {
                 let around = Around { material: s.material, tint: s.tint, is_grabbed: s.grabbed == Some(w), is_focused: s.focused.as_ref() == Some(w), gone: s.gone, cost: s.cost };
-                window_framed(r, &mut out, w, f, &at, scale, &around);
+                window_framed(r, out, w, f, &at, scale, &around);
             }
         }
         s.entering.has(crate::state::win_id(w), own, out.len());
     }
     if !s.gone_windows.is_empty() {
         let shown: Vec<u64> = s.windows().map(crate::state::win_id).collect();
-        crate::leaving::draw_windows(r, &mut out, s.gone_windows, s.of_screen, scale, |over| over.is_none_or(|id| !shown.contains(&id)));
+        crate::leaving::draw_windows(r, out, s.gone_windows, s.of_screen, scale, |over| over.is_none_or(|id| !shown.contains(&id)));
     }
-    if s.front_full {
-        for l in &top {
-            layer(r, &mut out, l);
-        }
-    }
-    for l in lower {
-        layer(r, &mut out, l);
-    }
-    out
 }
 
 /// The surface beside the desktop's end edge, over black: at one place, and as

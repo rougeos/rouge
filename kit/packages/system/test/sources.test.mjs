@@ -99,6 +99,7 @@ test("the apps installed, by their ids, whatever the id", () => {
     assert.deepEqual([got.names.size, got.icons.size], [1, 0], JSON.stringify(icon));
   }
   for (const json of [null, undefined, 7, {}, { apps: null }, { apps: "x" }]) assert.equal(read(json).names.size, 0);
+  assert.deepEqual([{}, { isWhole: false }, { isWhole: 1 }, { isWhole: true }].map((json) => read(json).isWhole), [false, false, false, true]);
 });
 
 test("a source read in the app's own process shares its family with no other", () => {
