@@ -305,6 +305,8 @@ pub struct Lock {
     /// Our line on that sleep, and the end of the time it is held.
     held: Option<OwnedFd>,
     held_clock: Option<RegistrationToken>,
+    /// Until then the program that draws the screen has to be at rest.
+    settle_clock: Option<RegistrationToken>,
     /// A sleep was told and no line for the next one is held yet; and the right
     /// password that waits for that.
     is_unheld: bool,
@@ -421,6 +423,7 @@ impl Lock {
             is_sleeping: false,
             held: None,
             held_clock: None,
+            settle_clock: None,
             is_unheld: false,
             opens: None,
         }
@@ -745,11 +748,16 @@ impl Comp {
         timer.inspect_err(|e| tracing::warn!("no timer for the lock: {e}")).ok()
     }
 
-    /// The machine is about to sleep, and `line` holds it up.
-    pub fn sleep_coming(&mut self, line: Option<OwnedFd>) {
-        if let Some(t) = self.lock.held_clock.take() {
+    /// The clocks of the last sleep, which are not for the next one.
+    fn sleep_clocks_stop(&mut self) {
+        for t in [self.lock.held_clock.take(), self.lock.settle_clock.take()].into_iter().flatten() {
             self.handle.remove(t);
         }
+    }
+
+    /// The machine is about to sleep, and `line` holds it up.
+    pub fn sleep_coming(&mut self, line: Option<OwnedFd>) {
+        self.sleep_clocks_stop();
         (self.lock.is_sleeping, self.lock.is_unheld, self.lock.held) = (true, true, line);
         self.lock_on(Event::Sleep, "the computer is about to sleep");
         // Where it stays open there is nothing to wait for.
@@ -767,7 +775,8 @@ impl Comp {
                 self.lock.held = None;
             }
             // (With no timer the line is held until that one.)
-            self.after(SETTLES, |state| {
+            self.lock.settle_clock = self.after(SETTLES, |state| {
+                state.lock.settle_clock = None;
                 if state.lock.held.is_some() {
                     state.lock_program_settles();
                 }
@@ -778,9 +787,7 @@ impl Comp {
     /// The machine is awake again, or its sleep was called off.
     pub fn sleep_over(&mut self) {
         // (The timer stood still in the sleep, and is for that one.)
-        if let Some(t) = self.lock.held_clock.take() {
-            self.handle.remove(t);
-        }
+        self.sleep_clocks_stop();
         self.lock.held = None;
         // Also where the person's input ended the quiet before: what was drawn
         // then may be gone from the card after the sleep.

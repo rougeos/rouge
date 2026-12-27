@@ -20,7 +20,7 @@ this file goes.
 First `{"lock":1}`, the version. Then the whole state each time it changes, with a number:
 
 ```json
-{"n":7,"stage":"locked","rests":false,"screens":["eDP-1","HDMI-A-1"],"typed":4,"caps":false,"check":"ready","until":null}
+{"n":7,"stage":"locked","rests":false,"screens":["eDP-1","HDMI-A-1"],"typed":4,"caps":false,"layout":"English (US)","check":"ready","until":null}
 ```
 
 | Word | Meaning |
@@ -30,10 +30,11 @@ First `{"lock":1}`, the version. Then the whole state each time it changes, with
 | `screens` | The outputs, each to have a surface: first the one that has the time and the person |
 | `typed` | How many characters, 13 at most: as many as the field shows |
 | `caps` | Caps Lock |
+| `layout` | What the keyboard types with now, by its name in the keyboard's data |
 | `check` | `ready`, `checking`, `wrong`, `wait`, `cannot` |
 | `until` | When the next password can be tried, in seconds since the machine started, sleeps included. It needs no line for each second |
 
-While the screen is open, nothing of the keyboard is in it, so typing in an app sends no line.
+While the screen is open, nothing that is typed is in it, so typing in an app sends no line.
 
 Two more lines come while it has a menu: `{"key":"down"}` (also `up`, `left`, `right`, `tab`,
 `backtab`, `return`) and `{"menu":"closed"}`.
