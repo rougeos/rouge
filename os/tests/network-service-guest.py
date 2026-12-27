@@ -48,6 +48,7 @@ RUN = "/run/nw"
 UNIT, SERVICE = "rouge-network.service", 857
 # The Wi-Fi helper, its user, and its two rights: CAP_NET_ADMIN and CAP_NET_RAW.
 HELPER, HELPER_USER, HELPER_RIGHTS = "wpa_supplicant.service", 860, 1 << 12 | 1 << 13
+HELPER_BUS, HELPER_PATH = "fi.w1.wpa_supplicant1", "/fi/w1/wpa_supplicant1"
 NM, NM_PATH = "org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager"
 PEOPLE = {"bob": 8, "ann": 9}
 # The setup of a new computer (NW18), and the first account as it makes it.
@@ -1139,6 +1140,21 @@ def helper_is(check, when):
     return pid
 
 
+def helper_joined():
+    """Whether the helper's process of this moment says that it has joined a
+    network. Asked so that the question does not start it."""
+    def ask_it(path, interface, what):
+        rc, out = sh("busctl", "--auto-start=no", "--json=short", "get-property", HELPER_BUS, path, interface, what)
+        return json.loads(out)["data"] if rc == 0 else []
+    return any(ask_it(p, f"{HELPER_BUS}.Interface", "State") == "completed" for p in ask_it(HELPER_PATH, HELPER_BUS, "Interfaces"))
+
+
+def home_again():
+    """The computer joined HOME since its base station was started again: all
+    three say so."""
+    return on() == HOME and helper_joined() and radios("heard", 1)
+
+
 def nothing_refused(check):
     """Nothing that it tried was refused, in its log since the start."""
     log = must("journalctl", "-b", "-q", "-o", "cat", "-u", HELPER)
@@ -1155,7 +1171,7 @@ def helper(check):
         """On the network again, with another process than before."""
         nonlocal pid
         start = time.monotonic()
-        came = until(lambda: on() == HOME and main_pid(HELPER) not in (0, pid), 90)
+        came = until(lambda: main_pid(HELPER) not in (0, pid) and helper_joined() and on() == HOME, 90)
         print(f"helper: {what}: on the network again after {time.monotonic() - start:.1f} s", flush=True)
         check(f"{what}: the network is joined again by itself", came, state())
         pid = helper_is(check, what)
@@ -1172,7 +1188,7 @@ def helper(check):
     time.sleep(3)
     back_on = ask("ann", "SetWifi", on=True)
     again()
-    check("off and on: the network is joined again by itself", end(back_on) == "done" and until(lambda: on() == HOME, 90), [back_on, state()])
+    check("off and on: the network is joined again by itself", end(back_on) == "done" and until(home_again, 90), [back_on, state()])
     check("and in the same process", helper_is(check, "off and on") == pid)
     got = join("ann", HOME, RIGHT)
     check("a join that a person asks for", end(got) == "done", got["said"])
@@ -1186,7 +1202,7 @@ def slept(check):
     check("the computer slept, and woke", times == 1, times)
     # The base stations are radios of this computer: they slept too.
     again()
-    check("the network is joined again by itself", until(lambda: on() == HOME, 90), state())
+    check("the network is joined again by itself", until(home_again, 90), state())
     helper_is(check, "after a sleep")
     nothing_refused(check)
 
