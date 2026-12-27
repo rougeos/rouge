@@ -44,6 +44,10 @@ Each entry says what changed, and one of:
   library and Files ([making-an-app.md](making-an-app.md), "Languages").
 - **Act, when an app declares a language: install the bundle's translations.** `kit-react build`
   writes `dist/app.locales/` beside `dist/app.mjs`; whatever copies the bundle copies that too.
+- **New. `Spinner`** (T1609): the one spinner for something whose length is not known. `<Spinner />`
+  is 16 pt in the color of the text around it; `size` is 12, 16, 20 or 32, `tone="accent"` draws it
+  in the accent, and `label` is what a screen reader says (default "Loading"). It shows after 0.3 s
+  by itself: an app keeps no timer for that. Draw it in place of a turning icon (`animate-spin`).
 
 ## 2026-12-26
 
