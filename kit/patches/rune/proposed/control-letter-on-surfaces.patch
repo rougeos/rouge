@@ -1,4 +1,4 @@
-keys: Control with a letter is a key on a popup and a layer surface where Control is not Command
+keys: Control with a letter reaches a popup and a layer surface in Command mode too
 
 xkb gives a control byte as the text of Control with a letter. With Control as the primary key the key
 comes from the keysym; with the logo key as Command it came from that text, was dropped, and no key
