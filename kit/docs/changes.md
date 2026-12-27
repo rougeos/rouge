@@ -36,7 +36,7 @@ Each entry says what changed, and one of:
 - **New: `accountsService` asks for the other changes of an account** (T1830): `change` (name,
   language, keyboard; no password), and `remove`, `setAdministrator` and `add` for an administrator.
   Every call, `setPassword` and `removeOwn` included, now ends only once `accounts.list` has been read
-  again, so an app needs no reading of its own after one ([the package](../packages/system/README.md),
+  again (or after two seconds of reading), so an app needs no reading of its own after one ([the package](../packages/system/README.md),
   "Changing an account").
 - **New: the computer's networks, in `@rouge-kit/system` (T1897).** `useSystemValue(network.state)`
   says how things are (Wi-Fi on, the network joined, the internet, the cable); `useNearbyNetworks()`

@@ -202,6 +202,23 @@ test("removing one's own account ends as it begins, without a reading; refused, 
   await refused.done;
 });
 
+test("a list that is not read for two seconds does not hold the call, and is told later", async (t) => {
+  let held;
+  const fake = await start(t, ADMINISTRATOR, (_, serve) => {
+    held.arm();
+    void serve();
+  });
+  held = holdReads(t, fake.file);
+  const page = await show(t, fake);
+  await settle();
+  const call = track(fake.service.change({ revision: 7, displayName: "Ann M" }));
+  await until(() => call.isOver, "the end");
+  assert.deepEqual(call.end, { kind: "done", revision: 8 });
+  assert.equal(page.value().own.revision, 7);
+  held.release();
+  await until(() => page.value().own.revision === 8, "the list");
+});
+
 test("an end that never comes is waited for, with no limit of ours", async (t) => {
   const fake = await start(t, ADMINISTRATOR, () => {});
   t.mock.timers.enable({ apis: ["setTimeout"] });

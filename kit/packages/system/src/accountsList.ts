@@ -11,7 +11,7 @@
 //
 // The names are people's: they are in no log line and no error.
 import { countOf, fieldsOf, listOf, textOf, truthOf, type Fields } from "./serviceRead.ts";
-import { followStateFile, type FollowedState } from "./stateFile.ts";
+import { followStateFile, reread, type FollowedState } from "./stateFile.ts";
 import type { OwnSource } from "./sources.ts";
 
 /** What the reader may do with an account. `remove` is of one's own on the reader's own account, and of
@@ -121,8 +121,7 @@ export interface Accounts {
 }
 
 export interface ListAt extends Accounts {
-  /** Resolves once a reading that began after this call has been told; at once where nothing watches
-   *  the list. For the calls (accountsService.ts). */
+  /** `reread` of what watches the list (stateFile.ts). For the calls (accountsService.ts). */
   readonly reread: () => Promise<void>;
 }
 
@@ -141,9 +140,7 @@ export function listAt(file: string): ListAt {
         };
       },
     },
-    reread: async () => {
-      await Promise.all([...following].map((followed) => followed.refresh()));
-    },
+    reread: () => reread(following),
   };
 }
 

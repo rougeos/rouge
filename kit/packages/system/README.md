@@ -712,11 +712,12 @@ own `displayName`, `language` or `keyboard` and takes no password: name at least
 account too; `remove`, `setAdministrator` and `add` are an administrator's. The new recovery key is not
 here: its calls come with the native part that shows the key (stage 4 of the service).
 
-- **A call ends as `done`, `refused` with a `reason`, or `notKnown`, after the list has been read again,**
-  whether anything changed or not. So when it resolves, `accounts.list` shows what is so: draw that, and
-  nothing that was guessed from the fields. `removeOwn` that is `done` ends at once: the removal has only
+- **A call ends as `done`, `refused` with a `reason`, or `notKnown`, after the list has been read again,
+  or after two seconds,** whether anything changed or not. So when it resolves, `accounts.list` shows what is
+  so, or after two seconds of a slow disk will once it has been read: draw that, and nothing that was guessed
+  from the fields. `removeOwn` that is `done` ends at once: the removal has only
   begun.
-- **Nothing is asked again by itself,** and there is no time limit.
+- **Nothing is asked again by itself,** and the service has no time limit to answer in.
 - **With `value` and `taken`, `field` is the parameter's name here,** such as `displayName` or `signInName`.
 - **`isSignedIn` of `remove` is what the page showed as the person pressed,** not what the list says by then.
 - `may` decides what a page offers. A call that it does not have still goes out, and ends as `notYet` or

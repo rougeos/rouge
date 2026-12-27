@@ -6,8 +6,9 @@
 // What the accounts are is read from the service's own file, not here (accountsList.ts). Every change of an
 // account says which revision of it the person was looking at, and does nothing once there is a newer one.
 //
-// A call ends once the service has answered and the list has been read again, whether anything changed or
-// not, so that a page that draws the list shows what is so when it hears the end. Nothing is asked again.
+// A call ends once the service has answered and the list has been read again, or after two seconds of
+// reading, whether anything changed or not, so that a page that draws the list shows what is so when it
+// hears the end. Nothing is asked again.
 //
 // A call waits for as long as the service works on it, which can be minutes, and goes on when the page that
 // asked has closed. One person has at most four at once: the service closes a fifth without a word.
@@ -130,7 +131,7 @@ const NAMES: Readonly<Record<string, string>> = {
 
 /** The calls, to the service at `socket`. `passwords` sends those that take one, and only the service's own
  *  address is on its list; a stand-in has none, and is sent the handles, which say no more than whether
- *  something was typed. `afterCall` resolves once the list has been read again. For the package and its
+ *  something was typed. `afterCall` resolves once the list has been read again, or has been waited for long enough. For the package and its
  *  stand-in: an app takes `accountsService`. */
 export function accountsServiceOver(
   socket: ServiceSocket, passwords: PasswordCalls | undefined, afterCall: () => Promise<void>,
