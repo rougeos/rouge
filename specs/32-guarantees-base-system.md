@@ -298,9 +298,13 @@ Ways something could start at sign-in, and what holds:
 | --- | --- | --- |
 | Background portal `RequestBackground(autostart=true)` | Writes `$XDG_CONFIG_HOME/autostart/<id>.desktop` with `X-XDP-Autostart=<id>` (CHECKED `background.c` 1.22.1), i.e. `~/config/xdg/config/autostart/` (CHECKED spec 03 line 158) | The only way (the "API" of D173). Our Background backend shows the system's dialog at that moment, with "no" as the default |
 | systemd's XDG autostart generator | Runs those files only if the session starts `xdg-desktop-autostart.target` (CHECKED systemd.io) | Do **not** start that target. A session step reads the autostart folder, shows the list, and starts only entries carrying `X-XDP-Autostart` that match an installed app the user said yes to; anything else is shown as "not started: unknown" |
-| User systemd units in `~/config/xdg/config/systemd/user` | A standard user unit path (ASSUMED) | Apps cannot write there (`~/config` is not in the sandbox, CHECKED spec 03 section 5); agents cannot either (vision). A sign-in check lists any unit found there in the same list |
 | envd restarting environments that were running | Yes, by design (CHECKED spec 05 line 172) | Shown in the same list, under the agent manager |
-| D-Bus activation by another app | Possible for exported names | Not "at sign-in", but it starts an app unseen: caught by 3.1 as background |
+
+**Closed in the image (T2157; test G33).** At a sign-in none of these is read from a person's folders: container unit files (the image's and `/etc`'s only); temporary-file rules (the runtime folder's excepted); D-Bus service files in the data folder; the sound servers' settings. Flatpak's exported D-Bus services are read, after the image's, so an export cannot take the place of an image service. A person cannot turn lingering on for themselves; an administrator or the system can. Accounts that linger already stay so.
+
+**Listed.** Units in the runtime folder, which are how the session works, with anything else the service manager has loaded from outside the image; autostart entries; the apps whose windows come back (D242); and whether the account lingers. G33 holds the manager's unit folders and the generators to a written list.
+
+A sandboxed app can write none of the person's start places (F16). One that another app starts over D-Bus is not started "at sign-in", but unseen: 3.1 shows it as running in the background.
 
 Who allows it: the user, per app, at the moment the app asks, in the system's dialog; "no" is the default. The answer is kept in the portal permission store (spec 03 section 5), and Settings lists every app allowed to start at sign-in, where the user can change it (D173's reading). It is not one of the lines of the first-launch dialog (D143).
 
