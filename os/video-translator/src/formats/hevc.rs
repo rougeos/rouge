@@ -12,6 +12,7 @@ pub const PROFILES: &[(i32, &[u8])] = &[(PROFILE_HEVC_MAIN, &[8]), (PROFILE_HEVC
 
 const SLICE_B: u32 = 0;
 const SLICE_P: u32 = 1;
+const SLICE_I: u32 = 2;
 const START_CODE: [u8; 3] = [0, 0, 1];
 /// The most slices in a picture of any film (table A.8, level 6.2).
 const MOST_SLICES: usize = 600;
@@ -118,6 +119,9 @@ impl Format for Hevc {
         }
         let matrix = self.matrix(&picture, sent)?;
 
+        if sent.slices.len() > MOST_SLICES {
+            return Err(Fault::Broken("more slices than a picture may have"));
+        }
         let slices = sent
             .slices
             .iter()
@@ -215,6 +219,8 @@ impl Hevc {
             .matrix
             .as_deref()
             .and_then(read)
+            // Also the format's own lists come from the player (va_dec_hevc.h, "app still needs to
+            // send in this structure with default matrix values").
             .ok_or(Fault::Broken("scaling lists that are used and were not sent"))?;
         // Both keep them in rows (va_dec_hevc.h, "raster scan order"), not in the film's order.
         Ok(Some(HevcScalingMatrix {
@@ -243,8 +249,15 @@ fn flags(pairs: &[(bool, u64)]) -> u64 {
         .fold(0, |all, (_, flag)| all | flag)
 }
 
-/// The picture's size in coding tree blocks, and the shift of one (7.4.3.2.1).
-fn blocks(picture: &PictureParametersHevc) -> Result<(u32, u32), Fault> {
+/// The picture's size in coding tree blocks, and the size of one (7.4.3.2.1).
+struct Blocks {
+    width: u32,
+    height: u32,
+    /// CtbLog2SizeY.
+    shift: u32,
+}
+
+fn blocks(picture: &PictureParametersHevc) -> Result<Blocks, Fault> {
     let shift = picture.log2_min_luma_coding_block_size_minus3 as u32
         + 3
         + picture.log2_diff_max_min_luma_coding_block_size as u32;
@@ -252,10 +265,11 @@ fn blocks(picture: &PictureParametersHevc) -> Result<(u32, u32), Fault> {
         return Err(Fault::Broken("the size of the coding blocks"));
     }
     let count = |samples: u16| (samples as u32).div_ceil(1 << shift);
-    Ok((
-        count(picture.pic_width_in_luma_samples),
-        count(picture.pic_height_in_luma_samples),
-    ))
+    Ok(Blocks {
+        width: count(picture.pic_width_in_luma_samples),
+        height: count(picture.pic_height_in_luma_samples),
+        shift,
+    })
 }
 
 /// A sequence of the film's size and depth, in blocks of 64 down to 8, with no tool switched on.
@@ -292,9 +306,12 @@ fn sequence(picture: &PictureParametersHevc, film: &Film) -> Result<HevcSps, Fau
     {
         return Err(Fault::NotOffered("a depth other than the film's"));
     }
-    blocks(picture)?;
     let fields = |at| bit(picture.pic_fields, at);
     let slices = |at| bit(picture.slice_parsing_fields, at);
+    let has_plain_blocks = fields(3);
+    check_sequence(picture, has_plain_blocks)?;
+    // Unused, they say nothing: what a player leaves there is not handed on.
+    let plain = |it| if has_plain_blocks { it } else { 0 };
     Ok(HevcSps {
         pic_width_in_luma_samples: width,
         pic_height_in_luma_samples: height,
@@ -314,15 +331,17 @@ fn sequence(picture: &PictureParametersHevc, film: &Film) -> Result<HevcSps, Fau
         log2_diff_max_min_luma_transform_block_size: picture.log2_diff_max_min_transform_block_size,
         max_transform_hierarchy_depth_inter: picture.max_transform_hierarchy_depth_inter,
         max_transform_hierarchy_depth_intra: picture.max_transform_hierarchy_depth_intra,
-        pcm_sample_bit_depth_luma_minus1: picture.pcm_sample_bit_depth_luma_minus1,
-        pcm_sample_bit_depth_chroma_minus1: picture.pcm_sample_bit_depth_chroma_minus1,
-        log2_min_pcm_luma_coding_block_size_minus3: picture.log2_min_pcm_luma_coding_block_size_minus3,
-        log2_diff_max_min_pcm_luma_coding_block_size: picture.log2_diff_max_min_pcm_luma_coding_block_size,
+        pcm_sample_bit_depth_luma_minus1: plain(picture.pcm_sample_bit_depth_luma_minus1),
+        pcm_sample_bit_depth_chroma_minus1: plain(picture.pcm_sample_bit_depth_chroma_minus1),
+        log2_min_pcm_luma_coding_block_size_minus3: plain(picture.log2_min_pcm_luma_coding_block_size_minus3),
+        log2_diff_max_min_pcm_luma_coding_block_size: plain(
+            picture.log2_diff_max_min_pcm_luma_coding_block_size,
+        ),
         num_short_term_ref_pic_sets: picture.num_short_term_ref_pic_sets,
         num_long_term_ref_pics_sps: picture.num_long_term_ref_pic_sps,
         chroma_format_idc: 1,
         flags: flags(&[
-            (fields(3), HEVC_SPS_PCM_ENABLED),
+            (has_plain_blocks, HEVC_SPS_PCM_ENABLED),
             (fields(4), HEVC_SPS_SCALING_LIST_ENABLED),
             (fields(6), HEVC_SPS_AMP_ENABLED),
             (fields(7), HEVC_SPS_STRONG_INTRA_SMOOTHING_ENABLED),
@@ -335,7 +354,88 @@ fn sequence(picture: &PictureParametersHevc, film: &Film) -> Result<HevcSps, Fau
     })
 }
 
+/// `Broken` unless all of it is so.
+fn hold(is_so: &[bool], what: &'static str) -> Result<(), Fault> {
+    is_so
+        .iter()
+        .all(|it| *it)
+        .then_some(())
+        .ok_or(Fault::Broken(what))
+}
+
+/// What the format allows for a sequence (7.4.3.2.1). The decoder's driver may trust these.
+fn check_sequence(picture: &PictureParametersHevc, has_plain_blocks: bool) -> Result<(), Fault> {
+    let most = blocks(picture)?.shift;
+    let least = picture.log2_min_luma_coding_block_size_minus3 as u32 + 3;
+    let least_transform = picture.log2_min_transform_block_size_minus2 as u32 + 2;
+    let most_transform = least_transform + picture.log2_diff_max_min_transform_block_size as u32;
+    let is_whole = |side: u16| (side as u32).is_multiple_of(1 << least);
+    hold(
+        &[
+            is_whole(picture.pic_width_in_luma_samples),
+            is_whole(picture.pic_height_in_luma_samples),
+        ],
+        "a size that is not in whole blocks",
+    )?;
+    hold(
+        &[
+            least_transform < least,
+            most_transform <= most.min(5),
+            least_transform + picture.max_transform_hierarchy_depth_inter as u32 <= most,
+            least_transform + picture.max_transform_hierarchy_depth_intra as u32 <= most,
+        ],
+        "the sizes of the transform blocks",
+    )?;
+    let least_plain = picture.log2_min_pcm_luma_coding_block_size_minus3 as u32 + 3;
+    let most_plain = least_plain + picture.log2_diff_max_min_pcm_luma_coding_block_size as u32;
+    let is_plain_so = least_plain >= least.min(5)
+        && most_plain <= most.min(5)
+        && picture.pcm_sample_bit_depth_luma_minus1 < picture.bit_depth_luma_minus8 + 8
+        && picture.pcm_sample_bit_depth_chroma_minus1 < picture.bit_depth_chroma_minus8 + 8;
+    hold(&[!has_plain_blocks || is_plain_so], "blocks kept as they are")?;
+    hold(
+        &[
+            picture.log2_max_pic_order_cnt_lsb_minus4 <= 12,
+            picture.sps_max_dec_pic_buffering_minus1 <= 15,
+            picture.num_short_term_ref_pic_sets <= 64,
+            picture.num_long_term_ref_pic_sps <= 32,
+        ],
+        "the sequence's references",
+    )
+}
+
+/// The least quantizer: deeper films go further down (7.4.3.2.1, QpBdOffset).
+fn least_quantizer(picture: &PictureParametersHevc) -> i32 {
+    -6 * picture.bit_depth_luma_minus8 as i32
+}
+
+/// The same for the picture's own set (7.4.3.3.1).
+fn check_picture_set(picture: &PictureParametersHevc) -> Result<(), Fault> {
+    let first = 26 + picture.init_qp_minus26 as i32;
+    hold(
+        &[
+            (least_quantizer(picture)..=51).contains(&first),
+            picture.diff_cu_qp_delta_depth <= picture.log2_diff_max_min_luma_coding_block_size,
+            (-12..=12).contains(&picture.pps_cb_qp_offset),
+            (-12..=12).contains(&picture.pps_cr_qp_offset),
+        ],
+        "the picture's quantizers",
+    )?;
+    hold(
+        &[
+            (-6..=6).contains(&picture.pps_beta_offset_div2),
+            (-6..=6).contains(&picture.pps_tc_offset_div2),
+            picture.log2_parallel_merge_level_minus2 as u32 + 2 <= blocks(picture)?.shift,
+            picture.num_ref_idx_l0_default_active_minus1 <= 14,
+            picture.num_ref_idx_l1_default_active_minus1 <= 14,
+            picture.num_extra_slice_header_bits <= 7,
+        ],
+        "the picture's parameters",
+    )
+}
+
 fn picture_set(picture: &PictureParametersHevc, id: u8) -> Result<HevcPps, Fault> {
+    check_picture_set(picture)?;
     let fields = |at| bit(picture.pic_fields, at);
     let slices = |at| bit(picture.slice_parsing_fields, at);
     let has_tiles = fields(14);
@@ -386,7 +486,7 @@ fn picture_set(picture: &PictureParametersHevc, id: u8) -> Result<HevcPps, Fault
         ..Default::default()
     };
     if has_tiles {
-        let (width, height) = blocks(picture)?;
+        let Blocks { width, height, .. } = blocks(picture)?;
         pps.num_tile_columns_minus1 = picture.num_tile_columns_minus1;
         pps.num_tile_rows_minus1 = picture.num_tile_rows_minus1;
         tiles(
@@ -426,6 +526,19 @@ fn tiles(out: &mut [u8], last: u8, sizes_minus1: &[u16], total: u32) -> Result<(
     Ok(())
 }
 
+/// Which field of a frame a picture is, if it is one (V4L2_HEVC_SEI_PIC_STRUCT_*). HEVC decodes it
+/// like any other picture; it only says how to show it.
+fn field(flags: u32) -> u8 {
+    match (
+        flags & PICTURE_HEVC_FIELD_PIC != 0,
+        flags & PICTURE_HEVC_BOTTOM_FIELD != 0,
+    ) {
+        (false, _) => 0,
+        (true, false) => 1,
+        (true, true) => 2,
+    }
+}
+
 /// The pictures that this one, or a later one, refers to.
 struct Dpb {
     entries: Vec<HevcDpbEntry>,
@@ -455,15 +568,14 @@ impl Dpb {
             .filter_map(|(_, it)| Some((it.order_count, references.timestamp(it.surface)?)))
             .collect();
         for (at, it) in listed() {
-            if it.flags & (PICTURE_HEVC_FIELD_PIC | PICTURE_HEVC_BOTTOM_FIELD) != 0 {
-                return Err(Fault::NotOffered("references to fields"));
-            }
             let sets = [
                 (PICTURE_HEVC_RPS_ST_CURR_BEFORE, &mut dpb.before),
                 (PICTURE_HEVC_RPS_ST_CURR_AFTER, &mut dpb.after),
                 (PICTURE_HEVC_RPS_LT_CURR, &mut dpb.long_term),
             ];
-            let is_used = sets.iter().any(|(flag, _)| it.flags & flag != 0);
+            let uses = sets.iter().filter(|(flag, _)| it.flags & flag != 0).count();
+            hold(&[uses <= 1], "a picture that is referred to in two ways")?;
+            let is_used = uses > 0;
             let timestamp = match references.timestamp(it.surface) {
                 Some(timestamp) => timestamp,
                 None if !is_used => continue,
@@ -491,6 +603,7 @@ impl Dpb {
                 } else {
                     0
                 },
+                field_pic: field(it.flags),
                 pic_order_cnt_val: it.order_count,
                 ..Default::default()
             });
@@ -569,6 +682,8 @@ impl<'a> SentSlice<'a> {
         let end = nal.iter().rposition(|it| *it != 0).map_or(0, |last| last + 1);
         let nal = &nal[..end];
         let header = Header::read(nal, picture, dpb.used())?;
+        hold(&[header.address == sent.slice_segment_address], "a slice's place")?;
+        hold(&[header.size < nal.len()], "a slice without its data")?;
         Ok(SentSlice { sent, nal, header })
     }
 
@@ -594,6 +709,54 @@ impl<'a> SentSlice<'a> {
         })
     }
 
+    /// What the format allows for the numbers that are handed on as they are (7.4.7.1).
+    fn check(&self, picture: &PictureParametersHevc, has_references: bool) -> Result<(), Fault> {
+        let sent = &self.sent;
+        let quantizer = 26 + picture.init_qp_minus26 as i32 + sent.slice_qp_delta as i32;
+        let colour = [
+            (picture.pps_cb_qp_offset, sent.slice_cb_qp_offset),
+            (picture.pps_cr_qp_offset, sent.slice_cr_qp_offset),
+        ];
+        let offsets = -12..=12;
+        let is_colour_so = colour.iter().all(|(all, own)| {
+            offsets.contains(&(*own as i32)) && offsets.contains(&(*all as i32 + *own as i32))
+        });
+        hold(
+            &[(least_quantizer(picture)..=51).contains(&quantizer), is_colour_so],
+            "a slice's quantizers",
+        )?;
+        hold(
+            &[
+                (-6..=6).contains(&sent.slice_beta_offset_div2),
+                (-6..=6).contains(&sent.slice_tc_offset_div2),
+                !has_references || sent.five_minus_max_num_merge_cand <= 4,
+            ],
+            "a slice's parameters",
+        )
+    }
+
+    fn weights(&self) -> Result<HevcWeights, Fault> {
+        let sent = &self.sent;
+        let brightness = sent.luma_log2_weight_denom as i32;
+        let colour = brightness + sent.delta_chroma_log2_weight_denom as i32;
+        hold(
+            &[(0..=7).contains(&brightness), (0..=7).contains(&colour)],
+            "a slice's weights",
+        )?;
+        Ok(HevcWeights {
+            delta_luma_weight_l0: filled(&sent.delta_luma_weight_l0),
+            luma_offset_l0: filled(&sent.luma_offset_l0),
+            delta_chroma_weight_l0: filled(&sent.delta_chroma_weight_l0),
+            chroma_offset_l0: filled(&sent.chroma_offset_l0),
+            delta_luma_weight_l1: filled(&sent.delta_luma_weight_l1),
+            luma_offset_l1: filled(&sent.luma_offset_l1),
+            delta_chroma_weight_l1: filled(&sent.delta_chroma_weight_l1),
+            chroma_offset_l1: filled(&sent.chroma_offset_l1),
+            luma_log2_weight_denom: sent.luma_log2_weight_denom,
+            delta_chroma_log2_weight_denom: sent.delta_chroma_log2_weight_denom,
+        })
+    }
+
     fn parameters(
         &self,
         picture: &PictureParametersHevc,
@@ -603,6 +766,7 @@ impl<'a> SentSlice<'a> {
         let sent = &self.sent;
         let kind = sent.flags >> 2 & 3;
         let is_set = |at| bit(sent.flags, at);
+        hold(&[kind <= SLICE_I, kind == self.header.kind], "a slice's type")?;
         // The players repeat the lists for each slice; only the entries in use must be right.
         let list = |list: usize, is_in_use: bool, last: u8| -> Result<[u8; HEVC_DPB_ENTRIES], Fault> {
             let mut out = [0; HEVC_DPB_ENTRIES];
@@ -619,6 +783,29 @@ impl<'a> SentSlice<'a> {
         };
         let has_first = kind == SLICE_P || kind == SLICE_B;
         let has_second = kind == SLICE_B;
+        let last = [
+            sent.num_ref_idx_l0_active_minus1,
+            sent.num_ref_idx_l1_active_minus1,
+        ];
+        // The picture that motion is taken over from: one of the list that the slice names.
+        let collocated_ref_idx = if has_first && is_set(10) {
+            let from_second = has_second && !is_set(12);
+            hold(
+                &[sent.collocated_ref_idx <= last[from_second as usize]],
+                "the picture that a slice takes motion from",
+            )?;
+            sent.collocated_ref_idx
+        } else {
+            0
+        };
+        self.check(picture, has_first)?;
+        // Without weights the player need not write them.
+        let has_weights = bit(picture.pic_fields, if has_second { 12 } else { 11 }) && has_first;
+        let weights = if has_weights {
+            self.weights()?
+        } else {
+            HevcWeights::default()
+        };
         Ok(HevcSliceParams {
             bit_size: whole((prefix + self.nal.len()).saturating_mul(8))?,
             data_byte_offset: whole(prefix + self.header.size)?,
@@ -628,45 +815,26 @@ impl<'a> SentSlice<'a> {
             slice_type: kind as u8,
             colour_plane_id: (sent.flags >> 4 & 3) as u8,
             slice_pic_order_cnt: picture.current.order_count,
-            num_ref_idx_l0_active_minus1: if has_first {
-                sent.num_ref_idx_l0_active_minus1
+            num_ref_idx_l0_active_minus1: if has_first { last[0] } else { 0 },
+            num_ref_idx_l1_active_minus1: if has_second { last[1] } else { 0 },
+            collocated_ref_idx,
+            five_minus_max_num_merge_cand: if has_first {
+                sent.five_minus_max_num_merge_cand
             } else {
                 0
             },
-            num_ref_idx_l1_active_minus1: if has_second {
-                sent.num_ref_idx_l1_active_minus1
-            } else {
-                0
-            },
-            // libva's 0xff: the slice does not use one.
-            collocated_ref_idx: if sent.collocated_ref_idx == 0xff {
-                0
-            } else {
-                sent.collocated_ref_idx
-            },
-            five_minus_max_num_merge_cand: sent.five_minus_max_num_merge_cand,
+            pic_struct: field(picture.current.flags),
             slice_qp_delta: sent.slice_qp_delta,
             slice_cb_qp_offset: sent.slice_cb_qp_offset,
             slice_cr_qp_offset: sent.slice_cr_qp_offset,
             slice_beta_offset_div2: sent.slice_beta_offset_div2,
             slice_tc_offset_div2: sent.slice_tc_offset_div2,
             slice_segment_addr: sent.slice_segment_address,
-            ref_idx_l0: list(0, has_first, sent.num_ref_idx_l0_active_minus1)?,
-            ref_idx_l1: list(1, has_second, sent.num_ref_idx_l1_active_minus1)?,
+            ref_idx_l0: list(0, has_first, last[0])?,
+            ref_idx_l1: list(1, has_second, last[1])?,
             short_term_ref_pic_set_size: self.header.short_term_bits,
             long_term_ref_pic_set_size: self.header.long_term_bits,
-            weights: HevcWeights {
-                delta_luma_weight_l0: filled(&sent.delta_luma_weight_l0),
-                luma_offset_l0: filled(&sent.luma_offset_l0),
-                delta_chroma_weight_l0: filled(&sent.delta_chroma_weight_l0),
-                chroma_offset_l0: filled(&sent.chroma_offset_l0),
-                delta_luma_weight_l1: filled(&sent.delta_luma_weight_l1),
-                luma_offset_l1: filled(&sent.luma_offset_l1),
-                delta_chroma_weight_l1: filled(&sent.delta_chroma_weight_l1),
-                chroma_offset_l1: filled(&sent.chroma_offset_l1),
-                luma_log2_weight_denom: sent.luma_log2_weight_denom,
-                delta_chroma_log2_weight_denom: sent.delta_chroma_log2_weight_denom,
-            },
+            weights,
             flags: flags(&[
                 (is_set(6), HEVC_SLICE_SAO_LUMA),
                 (is_set(7), HEVC_SLICE_SAO_CHROMA),
@@ -691,6 +859,10 @@ struct Header {
     /// slice_pic_parameter_set_id.
     picture_set: u8,
     is_dependent: bool,
+    /// slice_segment_address: 0 for the first slice only.
+    address: u32,
+    /// slice_type; 0 for a dependent slice, whose header has none.
+    kind: u32,
     /// Bits of st_ref_pic_set() and of the long-term part, as they stand in the header.
     short_term_bits: u16,
     long_term_bits: u16,
@@ -715,8 +887,15 @@ impl Header {
         let mut header = Header::default();
         bits.skip(1)?;
         header.unit_type = bits.number(6)? as u8;
-        bits.skip(6)?;
+        // The slices among the units (table 7-1); the others up to 31 are kept for later.
+        if !matches!(header.unit_type, 0..=9 | 16..=21) {
+            return Err(Fault::Broken("a unit that is no slice"));
+        }
+        if bits.number(6)? != 0 {
+            return Err(Fault::NotOffered("films in several layers"));
+        }
         header.temporal_id_plus1 = bits.number(3)? as u8;
+        hold(&[header.temporal_id_plus1 > 0], "a slice's temporal layer")?;
         let is_idr = matches!(header.unit_type, 19 | 20);
 
         let is_first = bits.flag()?;
@@ -729,12 +908,15 @@ impl Header {
             .ok_or(Fault::Broken("a slice's picture parameter set"))?;
         if !is_first {
             header.is_dependent = slices(5) && bits.flag()?;
-            let (width, height) = blocks(picture)?;
-            bits.skip(width_of(width * height) as usize)?;
+            let Blocks { width, height, .. } = blocks(picture)?;
+            header.address = bits.number(width_of(width * height))?;
+            if header.address == 0 || header.address >= width * height {
+                return Err(Fault::Broken("a slice's place"));
+            }
         }
         if !header.is_dependent {
             bits.skip(picture.num_extra_slice_header_bits as usize)?;
-            let kind = bits.exp_golomb()?;
+            header.kind = bits.exp_golomb()?;
             if slices(4) {
                 bits.skip(1)?;
             }
@@ -754,14 +936,14 @@ impl Header {
                 }
                 has_temporal = slices(2) && bits.flag()?;
             }
-            read_rest(&mut bits, picture, kind, has_temporal, used)?;
+            read_rest(&mut bits, picture, header.kind, has_temporal, used)?;
         }
         if fields(14) || fields(15) {
             let count = bits.exp_golomb()?;
             if count > 0 {
                 let size = bits.exp_golomb()?;
                 // One for each tile, or for each row of blocks in each column of tiles.
-                if size > 31 || count > 20 * blocks(picture)?.1 {
+                if size > 31 || count > 20 * blocks(picture)?.height {
                     return Err(Fault::Broken("a slice's entry points"));
                 }
                 for _ in 0..count {
@@ -776,6 +958,7 @@ impl Header {
         }
         if slices(10) {
             let size = bits.exp_golomb()?;
+            hold(&[size <= 256], "a slice's extension")?;
             bits.skip(size as usize * 8)?;
         }
         if !bits.flag()? {
@@ -925,27 +1108,8 @@ fn read_rest(
 mod tests {
     use super::*;
     use crate::border::plain::zeroed;
-
-    /// Writes a header bit by bit, as an encoder would.
-    #[derive(Default)]
-    struct Writer(Vec<bool>);
-
-    impl Writer {
-        fn bits(mut self, value: u32, count: u32) -> Self {
-            self.0.extend((0..count).rev().map(|at| value >> at & 1 == 1));
-            self
-        }
-        fn golomb(self, value: u32) -> Self {
-            let size = (value + 1).ilog2();
-            self.bits(0, size).bits(value + 1, size + 1)
-        }
-        fn end(mut self) -> Vec<u8> {
-            self.0.push(true);
-            let byte =
-                |bits: &[bool]| (0..8).fold(0, |all, at| all << 1 | *bits.get(at).unwrap_or(&false) as u8);
-            self.0.chunks(8).map(byte).collect()
-        }
-    }
+    use crate::recording::Writer;
+    use crate::sent;
 
     fn film(width: u16, height: u16) -> PictureParametersHevc {
         let mut picture: PictureParametersHevc = zeroed();
@@ -1210,7 +1374,10 @@ mod tests {
             // Its first field is the size of the data.
             let mut parameters = vec![0; std::mem::size_of::<SliceParametersHevc>()];
             parameters[..4].copy_from_slice(&(data.len() as u32).to_le_bytes());
-            Slice { parameters, data }
+            Slice {
+                parameters,
+                data: data.into(),
+            }
         };
         for zeros in 0..3 {
             nal.resize(size + zeros, 0);
@@ -1229,21 +1396,6 @@ mod tests {
         HEVC_START_CODE,
         HEVC_ENTRY_POINT_OFFSETS,
     ];
-
-    /// A structure of libva's as the player sends it: these fields, and 0 in all others.
-    macro_rules! sent {
-        ($kind:ident { $($field:ident: $value:expr),* $(,)? }) => {{
-            let mut all: $kind = zeroed();
-            let mut bytes = vec![0; std::mem::size_of::<$kind>()];
-            $(
-                all.$field = $value;
-                let value = all.$field.to_le_bytes();
-                let at = std::mem::offset_of!($kind, $field);
-                bytes[at..at + value.len()].copy_from_slice(&value);
-            )*
-            bytes
-        }};
-    }
 
     /// A picture of two blocks of 64 without references, whose slices may be dependent ones.
     fn two_blocks() -> Vec<u8> {
@@ -1294,7 +1446,10 @@ mod tests {
                 slice_qp_delta: 5,
             })
         };
-        Slice { parameters, data }
+        Slice {
+            parameters,
+            data: data.into(),
+        }
     }
 
     fn translated(slices: Vec<Slice>) -> Result<Vec<Request>, Fault> {
@@ -1367,5 +1522,180 @@ mod tests {
         } else {
             it
         })));
+    }
+    mod start {
+        include!(concat!(env!("CARGO_MANIFEST_DIR"), "/fuzz/start/hevc.rs"));
+    }
+
+    const PICTURE: usize = std::mem::size_of::<PictureParametersHevc>();
+
+    fn played(film: &crate::recording::Recording, slices: u32) -> Vec<Result<Vec<Request>, Fault>> {
+        let decoder = crate::recording::decoder(&ALL, slices);
+        film.play(&mut Hevc::default(), &decoder).unwrap()
+    }
+
+    #[test]
+    fn the_fuzz_targets_film_is_translated_whole() {
+        let film = start::recording();
+        let whole = played(&film, 600);
+        let by_slice = played(&film, 1);
+        let count = |all: &[Result<Vec<Request>, Fault>]| -> Vec<usize> {
+            all.iter().map(|it| it.as_ref().unwrap().len()).collect()
+        };
+        assert_eq!((count(&whole), count(&by_slice)), (vec![1; 3], vec![2, 1, 1]));
+        for (requests, (_, sent)) in by_slice.iter().zip(&film.pictures) {
+            for (request, slice) in requests.as_ref().unwrap().iter().zip(&sent.slices) {
+                let its: HevcSliceParams = given(std::slice::from_ref(request), HEVC_SLICE_PARAMS)[0];
+                // The film has 8 bytes of data after each header, so the header was read to its end.
+                assert_eq!(its.data_byte_offset as usize, slice.data.len() - 8);
+                assert_eq!(its.num_entry_point_offsets, 1);
+            }
+        }
+        // The last one refers to both others.
+        let requests = whole[2].as_ref().unwrap();
+        let last: HevcSliceParams = given(requests, HEVC_SLICE_PARAMS)[0];
+        assert_eq!(
+            (last.ref_idx_l0[..2].to_vec(), last.ref_idx_l1[..2].to_vec()),
+            (vec![0, 1], vec![1, 0])
+        );
+        let decode: HevcDecodeParams = given(requests, HEVC_DECODE_PARAMS)[0];
+        assert_eq!((decode.num_poc_st_curr_before, decode.num_poc_lt_curr), (1, 1));
+        assert_eq!(decode.dpb[1].flags, HEVC_DPB_LONG_TERM_REFERENCE);
+    }
+
+    /// Whether the film's picture is still taken when one number of it is another.
+    fn is_taken(picture: usize, change: impl FnOnce(&mut Sent)) -> bool {
+        let mut film = start::recording();
+        change(&mut film.pictures[picture].1);
+        match &played(&film, 600)[picture] {
+            Ok(_) => true,
+            Err(Fault::Broken(_)) => false,
+            Err(other) => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn numbers_that_the_format_does_not_allow_are_not_handed_on() {
+        macro_rules! picture {
+            ($field:ident, $value:expr) => {
+                is_taken(2, |sent| {
+                    let at = std::mem::offset_of!(PictureParametersHevc, $field);
+                    let value = $value.to_le_bytes();
+                    sent.picture[at..at + value.len()].copy_from_slice(&value);
+                })
+            };
+        }
+        macro_rules! slice {
+            ($field:ident, $value:expr) => {
+                is_taken(2, |sent| {
+                    let at = std::mem::offset_of!(SliceParametersHevc, $field);
+                    let value = $value.to_le_bytes();
+                    sent.slices[0].parameters[at..at + value.len()].copy_from_slice(&value);
+                })
+            };
+        }
+        // Each at its limit, and beyond it.
+        assert!(picture!(init_qp_minus26, 25i8) && !picture!(init_qp_minus26, 28i8));
+        assert!(picture!(init_qp_minus26, -24i8) && !picture!(init_qp_minus26, -25i8));
+        assert!(picture!(diff_cu_qp_delta_depth, 3u8) && !picture!(diff_cu_qp_delta_depth, 4u8));
+        assert!(picture!(pps_cb_qp_offset, 11i8) && !picture!(pps_cb_qp_offset, 12i8));
+        assert!(picture!(pps_beta_offset_div2, 6i8) && !picture!(pps_beta_offset_div2, 7i8));
+        assert!(picture!(log2_parallel_merge_level_minus2, 4u8));
+        assert!(!picture!(log2_parallel_merge_level_minus2, 5u8));
+        assert!(picture!(sps_max_dec_pic_buffering_minus1, 15u8));
+        assert!(!picture!(sps_max_dec_pic_buffering_minus1, 16u8));
+        assert!(!picture!(log2_max_pic_order_cnt_lsb_minus4, 13u8));
+        assert!(!picture!(log2_diff_max_min_transform_block_size, 4u8));
+        assert!(!picture!(log2_min_transform_block_size_minus2, 1u8));
+        assert!(!picture!(log2_min_transform_block_size_minus2, 200u8));
+        assert!(!picture!(max_transform_hierarchy_depth_inter, 5u8));
+        assert!(!picture!(pic_width_in_luma_samples, 124u16));
+
+        // B, P and I, and the number that stands for none.
+        assert_eq!(
+            [0u32, 1, 2, 3].map(|kind| slice!(flags, kind << 2)),
+            [true, false, false, false]
+        );
+        let motion = |index: u8| {
+            is_taken(2, |sent| {
+                let at = std::mem::offset_of!(SliceParametersHevc, collocated_ref_idx);
+                sent.slices[0].parameters[at] = index;
+            })
+        };
+        assert_eq!([0, 1, 2, 0xff].map(motion), [true, true, false, false]);
+        assert!(slice!(slice_qp_delta, 25i8) && !slice!(slice_qp_delta, 26i8));
+        assert!(slice!(slice_cb_qp_offset, -12i8) && !slice!(slice_cb_qp_offset, -13i8));
+        assert!(slice!(slice_tc_offset_div2, -6i8) && !slice!(slice_tc_offset_div2, -7i8));
+        assert!(slice!(five_minus_max_num_merge_cand, 4u8));
+        assert!(!slice!(five_minus_max_num_merge_cand, 5u8));
+        assert!(slice!(luma_log2_weight_denom, 7u8) && !slice!(luma_log2_weight_denom, 8u8));
+        assert!(!slice!(delta_chroma_log2_weight_denom, 2i8));
+        assert!(!slice!(slice_segment_address, 1u32));
+        // One picture as an earlier and as a long-term one.
+        assert!(!is_taken(2, |sent| sent.picture[28 + 8] |= PICTURE_HEVC_RPS_LT_CURR as u8));
+        // A unit that is no slice; one without a temporal layer; one that ends with its header.
+        let unit = |change: fn(&mut Vec<u8>)| {
+            is_taken(2, |sent| {
+                let mut data = sent.slices[0].data.to_vec();
+                change(&mut data);
+                let size = data.len() as u32;
+                sent.slices[0].parameters[..4].copy_from_slice(&size.to_le_bytes());
+                sent.slices[0].data = data.into();
+            })
+        };
+        assert!(unit(|_| ()));
+        assert!(!unit(|data| data[0] = 33 << 1));
+        assert!(!unit(|data| data[1] = 0));
+        assert!(!unit(|data| data.truncate(data.len() - 8)));
+        // More slices than any film may have.
+        assert!(!is_taken(2, |sent| sent.slices =
+            vec![sent.slices[0].clone(); MOST_SLICES + 1]));
+        assert_eq!(start::recording().pictures[0].1.picture.len(), PICTURE);
+    }
+
+    #[test]
+    fn what_is_not_in_use_is_not_handed_on() {
+        let mut film = start::recording();
+        let sent = &mut film.pictures[2].1;
+        // No weights in the film; the slice's header has none then either, so a plain one stands in.
+        let mut slice: SliceParametersHevc = read(&sent.slices[0].parameters).unwrap();
+        slice.delta_luma_weight_l0 = [7; 15];
+        let header = Header {
+            kind: SLICE_B,
+            ..Default::default()
+        };
+        let it = SentSlice {
+            sent: slice,
+            nal: &[],
+            header,
+        };
+        let weights = |fields: u32| {
+            let mut picture: PictureParametersHevc = read(&sent.picture).unwrap();
+            picture.pic_fields = fields;
+            let dpb = Dpb::new(&picture, &References::new([(5, 500), (6, 600)])).unwrap();
+            it.parameters(&picture, &dpb, 0).unwrap().weights
+        };
+        assert_eq!(weights(1 | 1 << 12).delta_luma_weight_l0[0], 7);
+        // Weights for P slices only.
+        assert_eq!(weights(1 | 1 << 11), HevcWeights::default());
+    }
+
+    #[test]
+    fn a_field_is_decoded_like_any_picture() {
+        let mut film = start::recording();
+        // The picture itself, and the first that it refers to.
+        for (picture, flags) in [
+            (0, PICTURE_HEVC_FIELD_PIC),
+            (28, PICTURE_HEVC_BOTTOM_FIELD | PICTURE_HEVC_FIELD_PIC),
+        ] {
+            film.pictures[2].1.picture[picture + 8] |= flags as u8;
+        }
+        let requests = played(&film, 600).pop().unwrap().unwrap();
+        let slice: HevcSliceParams = given(&requests, HEVC_SLICE_PARAMS)[0];
+        let decode: HevcDecodeParams = given(&requests, HEVC_DECODE_PARAMS)[0];
+        assert_eq!(
+            (slice.pic_struct, decode.dpb[0].field_pic, decode.dpb[1].field_pic),
+            (1, 2, 0)
+        );
     }
 }

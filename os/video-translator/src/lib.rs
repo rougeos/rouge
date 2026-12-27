@@ -5,6 +5,10 @@
 //! never as a crash or a wait without end.
 #![deny(unsafe_code)]
 
+// So that fuzz/start, which the fuzz targets share, also finds this library in its own tests.
+#[cfg(test)]
+extern crate self as video_translator;
+
 pub mod bits;
 #[allow(unsafe_code)]
 pub mod border;

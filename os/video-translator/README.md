@@ -5,15 +5,18 @@ reached another way: through the kernel's stateless V4L2 interface, with one req
 This library stands between the two. It is a VA-API driver: a player loads it through libva, and
 it hands each picture to the kernel's decoder.
 
-**State:** in work. 8-bit HEVC (Main) and H.264 (Constrained Baseline, Main, High) go through the
-driver into the kernel's virtual decoder, which checks the way through and the parameters but decodes
-nothing. HEVC's Main 10 and H.264's High 10 are written and have not played anywhere yet: the virtual
-decoder has no 10-bit layout. No real decoder has been tried.
+**State:** in work. HEVC (Main and Main 10): nine films of our own decode on a Mac with an M1 with every
+picture right. H.264 (Constrained Baseline, Main, High) has not met a real decoder yet, and High 10 has
+not played anywhere. The kernel's virtual decoder, which decodes nothing, checks the way through and the
+parameters of 8-bit films on every change. The public conformance films are still to come.
 
 ## Rules
 
 - **A film is written by a stranger, and this code runs inside the player.** A broken film ends as
   an error for one picture: no crash, no read outside the data, no wait without an end.
+- **A film's numbers are held to the standard's ranges** before the kernel gets them. What the film does
+  not use is given as 0, whatever the player left there.
+- **Of a player's structures only what a call reads is read.** The rest may never have been written.
 - **Refuse early.** A player that is refused before the first picture goes on with the processor.
   One that is refused later may show nothing, and some never change over.
 - **Unsafe code is in `src/border` only.** `bits`, `formats` and `recording` forbid it, and
@@ -38,7 +41,7 @@ decoder has no 10-bit layout. No real decoder has been tried.
 | `src/bits.rs` | Reads the bits of a film's headers |
 | `src/border/` | libva's and the kernel's structures, and all unsafe code |
 | `src/recording.rs` | What a player sent for a film, as bytes, for tests and fuzzing |
-| `fuzz/` | One fuzz target a format |
+| `fuzz/` | One fuzz target a format, and the small film that it starts from |
 
 ## Adding a format
 
@@ -55,10 +58,10 @@ chooses its pictures' layout by it, and refuses it at once if the film is beyond
 film goes on in another size, or states a little more than the player's surfaces have (1088 rows
 for 1080). Leave it out if the format's own rounding covers that.
 
-`picture` is called for each picture. `Sent` holds libva's structures as bytes, none of them
-checked. It returns one `Request`, or several when the decoder takes one slice at a time. Choose
-whole pictures only where the most slices that any film may have fit: a film may start with one
-slice a picture and have hundreds later, and then it is too late to change over.
+`picture` is called for each picture. `Sent` holds libva's structures as bytes, none of them checked; the
+film's data is shared by all slices of a picture. It returns one `Request`, or several when the decoder
+takes one slice at a time. Choose whole pictures only where the most slices that any film may have fit: a
+film may start with one slice a picture and have hundreds later, and then it is too late to change over.
 
 - `References` gives a decoded picture's timestamp, which is how the kernel finds it. Ask for
   every picture that the player lists, also one that this picture does not use: one that is not
@@ -72,9 +75,8 @@ slice a picture and have hundreds later, and then it is too late to change over.
 The steps:
 
 1. Add libva's structures to `src/border/va_abi.rs` with `readable!`, and the kernel's to
-   `src/border/kernel_abi.rs` with `writable!`. Bit fields are plain numbers. Hold the sizes and
-   some offsets against what a C compiler says, as the HEVC block there does, and add libva's
-   structures to `tests/libva_layout.rs`. Name the header or the documentation page.
+   `src/border/kernel_abi.rs` with `writable!`. Bit fields are plain numbers. Add each structure and
+   number to `tests/libva_layout.rs` or `tests/kernel_layout.rs`. Name the header or the documentation page.
 2. Write the format, with tests from bytes made by hand.
 3. Add its entry to `KINDS` in `src/formats/mod.rs`: the kernel's name for the film's data, the
    profiles with their depths, the menus to ask the decoder for, and how to make one. Nothing else
@@ -85,7 +87,10 @@ The steps:
      `Abilities::takes`, which says yes, no, or nothing when the decoder has no such list. HEVC's
      profiles are tried when it says nothing, because the opening sequence shows depth and size. A
      profile that the opening cannot tell from another one needs a yes.
-4. Add `fuzz/targets/<format>.rs`, starting from a sane picture, and run it for a minute.
+4. Write a small film by hand in `fuzz/start/<format>.rs`, with most of the format's tools switched on
+   (`sent!` and `Writer` in `src/recording.rs` help). An ordinary test holds that it is translated whole:
+   if it is not, the fuzzer never gets past the first check. Then add `fuzz/targets/<format>.rs`, which
+   changes bytes of it, and run it for a minute.
 
 What players were seen to do (VLC 3.0.24, mpv 0.40.0, both with FFmpeg 7.1.6):
 
@@ -100,47 +105,85 @@ What players were seen to do (VLC 3.0.24, mpv 0.40.0, both with FFmpeg 7.1.6):
 
 ## Tests
 
-- `cargo test`: the parts, from bytes made by hand.
+- `cargo test`: the parts, from bytes made by hand. `cargo +nightly miri test --lib` runs the same under
+  Miri, which sees a read of what was never written, or two threads in one buffer. It needs
+  `MIRIFLAGS=-Zmiri-disable-isolation`.
 - `fuzz/run hevc 60` (or `h264`): one format's fuzz target for a minute. The stable compiler is enough.
-
+- `tests/libva` and `tests/kernel`: our copies of libva's and the kernel's structures and numbers against
+  their own headers, with a C compiler: every field's place and size. libva's in two versions, 2.22.0 and
+  the base system's 2.24.1; the kernel's as the system has them.
 - `tests/virtual-decoder FORMAT FOLDER`: generated films through this library and through
   GStreamer, into the kernel's virtual decoder (`visl`), which traces each control that it gets.
   Both programs must have meant the same (`tests/compare-traces`), picture by picture and slice by
   slice. The films are played again by a slow decoder with as few places for pictures as can do. A
-  decoder that stops answering must not hold up the player or a second film. And mpv plays a film. It installs packages
-  and loads kernel modules: only for a machine that is thrown away. The workflow
+  decoder that stops answering must not hold up the player or a second film. And mpv plays a film. It
+  installs packages and loads kernel modules: only for a machine that is thrown away. The workflow
   `video-translator` runs it on x86_64 and arm64. A new format needs a file in `tests/formats`, an
   entry in `FORMATS` of `compare-traces`, and its name in the workflow's list.
 - `tests/needs LIBRARY GLIBC`: what the built library asks of a system.
 - `tests/loads LIBRARY`: whether it loads next to glibc 2.33, in a container of an old system.
-- `tests/pack LIBRARY FOLDER` makes a folder for a computer with a real decoder, and
+- `tests/pack LIBRARY FOLDER DECODER` makes a folder for a computer with a real decoder, and
   `tests/real-decoder` is the script in it (`run`): each film is decoded by the processor and by the
-  decoder, and every picture must have the same checksum. Nothing is installed there. The plainest
-  film goes first, and a fault of the kernel or a decoder that does not answer ends the try. The
+  decoder, and every picture must have the same checksum. Then a film of each format is opened ten times
+  in a row, two are played at once, and films are ended in the middle. With `KILL=1` the player is also
+  killed in the middle: only when somebody is beside the computer who can start it again. Nothing is
+  installed there. The plainest film goes first, and a fault of the kernel or a decoder that does not
+  answer ends the try. The
   folder names the decoder's kernel driver, and the script opens that driver's two files only: on
   such a computer another video file may be a camera.
-- `tests/libva`: our copies of libva's structures and numbers against the headers of the libva that
-  is in the base system (2.24.1), with a C compiler: every field's place and size.
 
 Still to come: **recordings.** A recorder writes down what a player sends, in the form of
 `src/recording.rs`, and `Recording::play` hands it to a format. A recording holds pieces of its
 film, so none is kept here: a script makes them again from the public conformance films, fetched by
 checksum.
 
-### What libva does not carry
+### HEVC: what libva does not carry
 
-Two fields of HEVC's sequence cannot be known through libva, so they differ from GStreamer's:
+These fields of the kernel's structures cannot be known through libva:
 
-| Field | Given to the decoder |
-| --- | --- |
-| `sps_max_num_reorder_pics` | The most there can be, or 0 when the player says that nothing is reordered |
-| `sps_max_latency_increase_plus1` | 0: no limit |
+| Field | What the decoder gets | Why that is enough |
+| --- | --- | --- |
+| `sps_max_num_reorder_pics` | The most there can be, or 0 when the player says that nothing is reordered | It says how long a picture may wait before it is shown. The player keeps that order, and the decoder gives each picture back when it is done |
+| `sps_max_latency_increase_plus1` | 0: no limit | The same |
+| `video_parameter_set_id`, `seq_parameter_set_id` | 0 | The sequence goes with each picture, so its number is never looked up |
+| `sps_max_sub_layers_minus1` | 0 | It says how many layers in time the film has. Every layer is decoded, whatever it says |
+| `pic_parameter_set_id` | The number in the slice's header | It is known after all |
+| `DEBLOCKING_FILTER_CONTROL_PRESENT` | Set when one of the values that it brings is set | If all of them are 0, its absence means the same |
+| `SEPARATE_COLOUR_PLANE` | Not set | It is for 4:4:4 only, which is refused |
+| `slice_act_y_qp_offset` and its two like | 0 | For a later part of the format, which no profile here has |
 
-Both say how long a picture may wait before it is shown. The player keeps that order itself, from
-the film, and the decoder gives each picture back as soon as it is done. So nothing is lost in the
-picture.
+The sizes of a slice header's reference sets, the entry points, a slice's temporal layer and its
+kind of unit are not in libva either, or players leave them at 0. They are read from the slice's
+own header.
 
-H.264 differs in these, for the same reason:
+Scaling lists always come from the player, the format's default ones too. libva's header asks for that
+(`va_dec_hevc.h`), so a film that uses lists and comes without them is broken.
+
+### HEVC: what is refused, and when
+
+At the opening, so the player goes on with the processor:
+
+- a profile other than Main and Main 10, or one that the decoder does not list;
+- a depth or a size that the decoder does not take, or a side above 8,192 samples;
+- a decoder without the controls that the format needs;
+- a fifth decoder in one player when four before it have stopped answering.
+
+At a picture, because nothing before it says so. The player gets an error for that picture:
+
+- colour other than 4:2:0, or a depth other than the film's;
+- films in several layers;
+- a tile wider or higher than 256 blocks;
+- more slices or entry points in a picture than the decoder has room for (a film may have up to 600
+  slices);
+- scaling lists, where the decoder has no control for them;
+- numbers outside the standard's ranges, and a header that says something other than the player.
+
+A picture that is one field of an interlaced film is decoded like any other: HEVC has no other way of
+decoding for it. The decoder is told which field it is.
+
+### H.264: what libva does not carry
+
+These too, for the same reason as HEVC's:
 
 | Field | Given to the decoder |
 | --- | --- |
@@ -182,8 +225,7 @@ with the reason written beside it. None fails.
 ## Not done
 
 - **10 bits on the virtual decoder.** It has no 10-bit layout, so HEVC's Main 10 and H.264's High 10
-  are refused there, and the test holds that. An 8-bit film with the same tools is compared.
-  Whether 10-bit films play is for a real decoder to show.
+  are refused there, and the test holds that. Only a real decoder shows 10-bit films.
 - **Colour in 4:2:2** (NV16 and P210 pictures). libva has profiles for it for HEVC (Main 4:2:2 10)
   and, from 2.24 on, for H.264 (High 4:2:2). It is a later step for both formats, after the
   ordinary profiles have played on a real decoder. The kind of colour then goes beside `depth` in

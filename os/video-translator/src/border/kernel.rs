@@ -39,6 +39,8 @@ pub struct Layout {
     pub pitch: u32,
     /// Bytes of the whole buffer.
     pub size: u32,
+    /// Whether the rows are one picture's, and not those of two fields.
+    pub is_whole: bool,
 }
 
 /// A buffer that came back.
@@ -46,16 +48,19 @@ pub struct Layout {
 pub struct Done {
     pub index: u32,
     pub is_broken: bool,
-    /// In nanoseconds, as it was queued.
-    pub time: u64,
 }
 
 /// # Safety
 /// `call` must be one whose structure is `T`, and pointers inside `value` must fit what they say.
 unsafe fn ask<T: Writable>(file: BorrowedFd, call: u64, value: &mut T) -> Result<()> {
+    // SAFETY: the caller's promise; the file is open for as long as it is borrowed.
+    until_heard(|| unsafe { libc::ioctl(file.as_raw_fd(), call as _, value as *mut T) })
+}
+
+/// Makes a call again for as long as a signal of the player's interrupts it.
+fn until_heard(mut call: impl FnMut() -> i32) -> Result<()> {
     loop {
-        // SAFETY: the caller's promise; the file is open for as long as it is borrowed.
-        if unsafe { libc::ioctl(file.as_raw_fd(), call as _, value as *mut T) } >= 0 {
+        if call() >= 0 {
             return Ok(());
         }
         let error = Error::last_os_error();
@@ -70,10 +75,12 @@ fn unsupported(what: &'static str) -> Error {
 }
 
 fn open(path: &Path) -> Result<OwnedFd> {
+    // Miri, which runs some of the tests, does not know this flag.
+    let flags = if cfg!(miri) { 0 } else { libc::O_NONBLOCK };
     let file = std::fs::OpenOptions::new()
         .read(true)
         .write(true)
-        .custom_flags(libc::O_NONBLOCK)
+        .custom_flags(flags)
         .open(path)?;
     Ok(file.into())
 }
@@ -202,6 +209,7 @@ impl Video {
                 pixel_format: it.pixel_format,
                 pitch,
                 size,
+                is_whole: it.field <= FIELD_NONE,
             })
         } else {
             let it: OnePlane = read(body).unwrap_or_else(zeroed);
@@ -212,6 +220,7 @@ impl Video {
                 pixel_format: it.pixel_format,
                 pitch,
                 size,
+                is_whole: it.field <= FIELD_NONE,
             })
         }
     }
@@ -451,7 +460,6 @@ impl Video {
             Ok((buffer, _)) => Ok(Some(Done {
                 index: buffer.index,
                 is_broken: buffer.flags & BUF_FLAG_ERROR != 0,
-                time: buffer.seconds as u64 * 1_000_000_000 + buffer.microseconds as u64 * 1000,
             })),
             Err(error) if error.kind() == ErrorKind::WouldBlock => Ok(None),
             Err(error) => Err(error),
@@ -501,10 +509,7 @@ pub struct Request {
 impl Request {
     fn call(&self, call: u64) -> Result<()> {
         // SAFETY: MEDIA_REQUEST_QUEUE and MEDIA_REQUEST_REINIT take no argument.
-        if unsafe { libc::ioctl(self.file.as_raw_fd(), call as _) } < 0 {
-            return Err(Error::last_os_error());
-        }
-        Ok(())
+        until_heard(|| unsafe { libc::ioctl(self.file.as_raw_fd(), call as _) })
     }
 
     pub fn queue(&self) -> Result<()> {
@@ -614,12 +619,9 @@ impl Mapped {
     /// not all inside both.
     #[must_use]
     pub fn copy_to(&self, at: usize, to: &Shared, to_at: usize, size: usize) -> bool {
-        let fits = self.has(at, size) && to_at.checked_add(size).is_some_and(|end| end <= to.len());
-        if fits {
-            // SAFETY: inside both, which are different memory: one is a mapping, one is a box.
-            unsafe { std::ptr::copy_nonoverlapping(self.at.add(at), to.pointer().add(to_at), size) }
-        }
-        fits
+        // SAFETY: inside the mapping, which is other memory than the box. What the decoder may still
+        // write there is only looked at when it is done.
+        self.has(at, size) && unsafe { to.copy_in(to_at, self.at.add(at), size) }
     }
 }
 
@@ -654,5 +656,27 @@ mod tests {
         };
         assert_eq!(number(HEVC_DECODE_MODE), Some(7));
         assert_eq!(number(HEVC_ENTRY_POINT_OFFSETS), None);
+    }
+
+    #[test]
+    fn an_interrupted_call_is_made_again() {
+        let mut left = 3;
+        let mut call = |end: i32, error: i32| {
+            until_heard(|| {
+                left -= 1;
+                // SAFETY: this thread's own number.
+                unsafe { *libc::__errno_location() = if left > 0 { libc::EINTR } else { error } };
+                if left > 0 {
+                    -1
+                } else {
+                    end
+                }
+            })
+        };
+        assert!(call(0, 0).is_ok());
+        assert_eq!(
+            call(-1, libc::EBUSY).unwrap_err().raw_os_error(),
+            Some(libc::EBUSY)
+        );
     }
 }

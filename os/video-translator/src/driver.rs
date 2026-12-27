@@ -56,6 +56,8 @@ const SLICE_PARAMETERS: u32 = 4;
 const SLICE_DATA: u32 = 5;
 /// The most bytes in one buffer: far above any picture's data, below what would hurt.
 const MOST_BYTES: usize = 1 << 28;
+/// The most slices of one picture, over all formats. Each format has its own limit below this.
+const MOST_SLICES: usize = 1 << 14;
 
 pub struct Driver {
     decoder: Decoder,
@@ -73,10 +75,12 @@ struct Things {
     images: BTreeMap<u32, Image>,
 }
 
-#[derive(Clone, Copy)]
-struct Config {
-    profile: i32,
-    depth: u8,
+/// What a player and we agreed on for a film.
+#[derive(Clone)]
+pub struct Config {
+    pub profile: i32,
+    /// The depths that its pictures may have, the smallest first; never empty.
+    pub depths: Vec<u8>,
 }
 
 #[derive(Clone)]
@@ -168,10 +172,21 @@ fn hold<T>(it: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Things {
+    /// A number that nothing has. Never libva's number for "none", and never 0. They come round
+    /// again after four thousand million, so what still lives is stepped over.
     fn id(&mut self) -> u32 {
-        // Never libva's number for "none"; a player that makes four thousand million things loses.
-        self.last = (self.last + 1) % 0xffff_0000;
-        self.last
+        loop {
+            self.last = self.last % 0xffff_0000 + 1;
+            let it = &self.last;
+            let is_taken = self.configs.contains_key(it)
+                || self.surfaces.contains_key(it)
+                || self.films.contains_key(it)
+                || self.buffers.contains_key(it)
+                || self.images.contains_key(it);
+            if !is_taken {
+                return self.last;
+            }
+        }
     }
 }
 
@@ -204,7 +219,10 @@ impl Run {
 
 impl Driver {
     pub fn new() -> Option<Driver> {
-        let decoder = Decoder::find()?;
+        Driver::of(Decoder::find()?)
+    }
+
+    pub fn of(decoder: Decoder) -> Option<Driver> {
         let media = decoder.media().ok()?;
         Some(Driver {
             decoder,
@@ -245,24 +263,24 @@ impl Driver {
 
     /// `depths`: those that the player asked for; empty if it did not say.
     pub fn create_config(&self, profile: i32, depths: &[u8]) -> Answer<u32> {
-        let offered = self.depths(profile)?;
-        let depth = offered
-            .iter()
-            .rev()
-            .find(|it| depths.is_empty() || depths.contains(it));
-        let depth = *depth.ok_or(Status::UnsupportedFormat)?;
+        let mut accepted = self.depths(profile)?;
+        accepted.retain(|it| depths.is_empty() || depths.contains(it));
+        if accepted.is_empty() {
+            return Err(Status::UnsupportedFormat);
+        }
         let mut things = hold(&self.things);
         let id = things.id();
-        things.configs.insert(id, Config { profile, depth });
+        let config = Config {
+            profile,
+            depths: accepted,
+        };
+        things.configs.insert(id, config);
         Ok(id)
     }
 
-    pub fn config_profile(&self, config: u32) -> Answer<i32> {
-        hold(&self.things)
-            .configs
-            .get(&config)
-            .map(|it| it.profile)
-            .ok_or(Status::InvalidConfig)
+    pub fn config(&self, config: u32) -> Answer<Config> {
+        let known = hold(&self.things).configs.get(&config).cloned();
+        known.ok_or(Status::InvalidConfig)
     }
 
     pub fn destroy_config(&self, config: u32) -> Answer<()> {
@@ -366,15 +384,13 @@ impl Driver {
 
     /// `surfaces`: those that the player means to decode into, if it says so.
     pub fn create_context(&self, config: u32, width: u32, height: u32, surfaces: &[u32]) -> Answer<u32> {
-        let config = *hold(&self.things)
-            .configs
-            .get(&config)
-            .ok_or(Status::InvalidConfig)?;
+        let config = self.config(config)?;
         let film = Film {
             profile: config.profile,
             width,
             height,
-            depth: config.depth,
+            // The surfaces say it better, with the first picture.
+            depth: *config.depths.last().ok_or(Status::InvalidConfig)?,
         };
         let run = Run::open(&self.decoder, &self.media, film)?;
         let mut things = hold(&self.things);
@@ -408,13 +424,21 @@ impl Driver {
         removed.map(drop).ok_or(Status::InvalidContext)
     }
 
-    /// `count` structures of `size` bytes; the caller fills them.
-    pub fn create_buffer(&self, kind: u32, size: usize, count: usize) -> Answer<(u32, Arc<Shared>)> {
+    /// `count` structures of `size` bytes. They are filled before the buffer has a number, so that
+    /// nobody sees them half written.
+    pub fn create_buffer(
+        &self,
+        kind: u32,
+        size: usize,
+        count: usize,
+        fill: impl FnOnce(&Shared),
+    ) -> Answer<u32> {
         let all = size
             .checked_mul(count)
             .filter(|it| *it <= MOST_BYTES)
             .ok_or(Status::AllocationFailed)?;
-        let bytes = Arc::new(Shared::new(all).ok_or(Status::AllocationFailed)?);
+        let bytes = Shared::new(all).ok_or(Status::AllocationFailed)?;
+        fill(&bytes);
         let mut things = hold(&self.things);
         let id = things.id();
         things.buffers.insert(
@@ -423,10 +447,10 @@ impl Driver {
                 kind,
                 size,
                 count,
-                bytes: bytes.clone(),
+                bytes: Arc::new(bytes),
             },
         );
-        Ok((id, bytes))
+        Ok(id)
     }
 
     pub fn buffer(&self, buffer: u32) -> Answer<Buffer> {
@@ -489,21 +513,19 @@ impl Driver {
                 MATRIX => sent.matrix = Some(bytes.copy_out()),
                 // They wait for their data, which comes in the next buffer.
                 SLICE_PARAMETERS if size > 0 => {
+                    if parameters.len() + sent.slices.len() + count > MOST_SLICES {
+                        return Err(Status::MaxNumExceeded);
+                    }
                     let all = bytes.copy_out();
                     parameters.extend(all.chunks(size).take(count).map(<[u8]>::to_vec));
                 }
                 SLICE_DATA => {
-                    let mut waiting = std::mem::take(parameters);
-                    let last = waiting.pop();
-                    // Several slices in one buffer are rare; only then is it copied more than once.
-                    let data = bytes.copy_out();
-                    let each = waiting.into_iter().map(|it| Slice {
-                        parameters: it,
+                    let data: Arc<[u8]> = bytes.copy_out().into();
+                    let each = parameters.drain(..).map(|parameters| Slice {
+                        parameters,
                         data: data.clone(),
                     });
                     sent.slices.extend(each);
-                    sent.slices
-                        .extend(last.map(|parameters| Slice { parameters, data }));
                 }
                 // What the formats here do not use.
                 _ => {}
@@ -679,7 +701,7 @@ impl Driver {
         let colour_at = pitch * height.next_multiple_of(2);
         let size = colour_at / 2 * 3;
         // libva's number of the kind for an image's bytes (VAImageBufferType).
-        let (buffer, _) = self.create_buffer(9, size as usize, 1)?;
+        let buffer = self.create_buffer(9, size as usize, 1, |_| ())?;
         let mut things = hold(&self.things);
         let image = Image {
             id: things.id(),
@@ -695,11 +717,12 @@ impl Driver {
         Ok(image)
     }
 
-    pub fn destroy_image(&self, image: u32) -> Answer<()> {
+    /// Gives the number of the image's buffer, which goes with it.
+    pub fn destroy_image(&self, image: u32) -> Answer<u32> {
         let mut things = hold(&self.things);
         let image = things.images.remove(&image).ok_or(Status::InvalidImage)?;
         things.buffers.remove(&image.buffer);
-        Ok(())
+        Ok(image.buffer)
     }
 
     /// Copies a part of a surface to the start of an image.
@@ -734,6 +757,19 @@ pub struct Surfaced {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_number_that_comes_round_again_is_not_given_twice() {
+        let mut things = Things::default();
+        let config = Config {
+            profile: 1,
+            depths: vec![8],
+        };
+        things.configs.insert(2, config);
+        assert_eq!([things.id(), things.id()], [1, 3]);
+        things.last = 0xffff_0000 - 1;
+        assert_eq!([things.id(), things.id(), things.id()], [0xffff_0000, 1, 3]);
+    }
 
     #[test]
     fn the_decoder_is_opened_for_the_surface_and_not_for_the_first_size() {

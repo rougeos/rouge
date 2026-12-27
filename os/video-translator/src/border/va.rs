@@ -3,7 +3,7 @@
 //!
 //! The rules that make this sound are VA-API's own: a pointer that is not null points to as many
 //! values as the call says, and stays valid during the call.
-use super::plain::Readable;
+use super::plain::{Readable, Shared};
 use super::va_abi::*;
 use crate::decoder::Part;
 use crate::driver::{Buffer, Driver, Image, Status};
@@ -72,12 +72,37 @@ unsafe fn give_all<T: Copy>(at: *mut T, values: &[T]) -> Answer<()> {
         return Err(Status::InvalidParameter);
     }
     // SAFETY: the caller's promise; our own memory cannot overlap the player's.
-    unsafe { std::ptr::copy_nonoverlapping(values.as_ptr(), at, values.len()) };
+    unsafe {
+        let size = std::mem::size_of_val(values);
+        std::ptr::copy_nonoverlapping(values.as_ptr().cast::<u8>(), at.cast::<u8>(), size);
+    }
     Ok(())
 }
 
+/// One field of a player's structure, and no other. A player fills in what a call reads and may
+/// leave the rest as its memory was, so a structure is never read whole.
+macro_rules! field {
+    ($at:expr, $name:ident) => {
+        std::ptr::addr_of!((*$at).$name).read_unaligned()
+    };
+}
+
+/// Where each of a player's structures lies.
+///
 /// # Safety
-/// `at` is null or has `count` values.
+/// `at` is null or points to `count` structures.
+unsafe fn each<T>(at: *mut T, count: usize) -> Answer<impl Iterator<Item = *mut T>> {
+    if count > 4096 || count > 0 && at.is_null() {
+        return Err(Status::InvalidParameter);
+    }
+    // SAFETY: the caller's promise.
+    Ok((0..count).map(move |it| unsafe { at.add(it) }))
+}
+
+/// The numbers in a player's list.
+///
+/// # Safety
+/// `at` is null or has `count` values, all of them written.
 unsafe fn take<T: Readable>(at: *const T, count: usize) -> Answer<Vec<T>> {
     if count == 0 {
         return Ok(Vec::new());
@@ -176,11 +201,11 @@ unsafe extern "C" fn get_config_attributes(
             if entrypoint != ENTRYPOINT_DECODE {
                 return Err(Status::UnsupportedEntrypoint);
             }
-            let mut attributes = take(list, count(size)?)?;
-            attributes
-                .iter_mut()
-                .for_each(|it| it.value = attribute(it.kind, offered));
-            give_all(list, &attributes)
+            for at in each(list, count(size)?)? {
+                let value = attribute(field!(at, kind), offered);
+                std::ptr::addr_of_mut!((*at).value).write_unaligned(value);
+            }
+            Ok(())
         })
     }
 }
@@ -200,18 +225,28 @@ unsafe extern "C" fn create_config(
             if entrypoint != ENTRYPOINT_DECODE {
                 return Err(Status::UnsupportedEntrypoint);
             }
-            let asked = take(list, count(size)?)?
-                .into_iter()
-                .find(|it| it.kind == CONFIG_RT_FORMAT);
-            let depths: Vec<u8> = match asked {
-                Some(it) => [8, 10]
-                    .into_iter()
-                    .filter(|depth| it.value & rt_formats(&[*depth]) != 0)
-                    .collect(),
-                None => Vec::new(),
-            };
-            if asked.is_some() && depths.is_empty() {
-                return Err(Status::UnsupportedFormat);
+            // Empty: the player leaves it to us.
+            let mut depths = Vec::new();
+            for at in each(list, count(size)?)? {
+                match field!(at, kind) {
+                    CONFIG_RT_FORMAT => {
+                        let asked = field!(at, value);
+                        depths = [8, 10]
+                            .into_iter()
+                            .filter(|it| asked & rt_formats(&[*it]) != 0)
+                            .collect();
+                        if depths.is_empty() {
+                            return Err(Status::UnsupportedFormat);
+                        }
+                    }
+                    CONFIG_SLICE_MODE if field!(at, value) & SLICE_MODE_NORMAL == 0 => {
+                        return Err(Status::AttributeNotSupported);
+                    }
+                    _ => {}
+                }
+            }
+            if config.is_null() {
+                return Err(Status::InvalidParameter);
             }
             give(config, it.driver.create_config(profile, &depths)?)
         })
@@ -234,8 +269,8 @@ unsafe extern "C" fn query_config_attributes(
     // SAFETY: the player has room for `max_attributes`, which `init` set to more than these.
     unsafe {
         call(context, |it| {
-            let known = it.driver.config_profile(config)?;
-            let offered = rt_formats(&it.driver.depths(known)?);
+            let known = it.driver.config(config)?;
+            let accepted = rt_formats(&known.depths);
             let kinds = [
                 CONFIG_RT_FORMAT,
                 CONFIG_SLICE_MODE,
@@ -244,9 +279,9 @@ unsafe extern "C" fn query_config_attributes(
             ];
             let attributes = kinds.map(|kind| ConfigAttribute {
                 kind,
-                value: attribute(kind, offered),
+                value: attribute(kind, accepted),
             });
-            give(profile, known)?;
+            give(profile, known.profile)?;
             give(entrypoint, ENTRYPOINT_DECODE)?;
             give_all(list, &attributes)?;
             give(size, attributes.len() as c_int)
@@ -298,24 +333,32 @@ unsafe extern "C" fn create_surfaces2(
                 RT_YUV420_10 => 10,
                 _ => return Err(Status::UnsupportedFormat),
             };
-            for it in take(list, attributes as usize)?
-                .iter()
-                .filter(|it| it.flags & SURFACE_SETTABLE != 0)
-            {
-                match it.kind {
+            // Whatever their flags say: one that we cannot meet must not be passed over.
+            for at in each(list, attributes as usize)? {
+                // The union's number and its pointer start at the same byte.
+                let value = std::ptr::addr_of!((*at).value);
+                let number = || value.cast::<u32>().read_unaligned();
+                let pointer = || match field!(at, value_kind) {
+                    VALUE_POINTER => Ok(value.cast::<*const c_void>().read_unaligned()),
+                    _ => Err(Status::InvalidParameter),
+                };
+                match field!(at, kind) {
                     SURFACE_PIXEL_FORMAT => {
-                        depth = depth_of(it.value as u32).ok_or(Status::UnsupportedFormat)?;
+                        depth = depth_of(number()).ok_or(Status::UnsupportedFormat)?;
                     }
                     // The memory is the decoder's; a player that brings its own is told so.
-                    SURFACE_MEMORY_TYPE if it.value as u32 & (MEMORY_VA | MEMORY_DRM_PRIME_2) == 0 => {
+                    SURFACE_MEMORY_TYPE if number() & (MEMORY_VA | MEMORY_DRM_PRIME_2) == 0 => {
                         return Err(Status::UnsupportedMemory);
                     }
-                    SURFACE_EXTERNAL_MEMORY if it.value != 0 => return Err(Status::UnsupportedMemory),
-                    SURFACE_MODIFIERS if it.value != 0 => {
-                        // A count, a gap, and a pointer to as many modifiers; 0 is plain rows.
-                        let [size, _] = (it.value as *const [u32; 2]).read_unaligned();
-                        let modifiers = (it.value as *const *const u64).add(1).read_unaligned();
-                        if !take(modifiers, size as usize)?.contains(&0) {
+                    SURFACE_EXTERNAL_MEMORY if !pointer()?.is_null() => {
+                        return Err(Status::UnsupportedMemory);
+                    }
+                    SURFACE_MODIFIERS => {
+                        let list = pointer()?.cast::<ModifierList>();
+                        // 0 is plain rows, the only way that these pictures lie.
+                        if !list.is_null()
+                            && !take(field!(list, modifiers), field!(list, count) as usize)?.contains(&0)
+                        {
                             return Err(Status::AttributeNotSupported);
                         }
                     }
@@ -351,7 +394,7 @@ unsafe extern "C" fn query_surface_attributes(
     // SAFETY: `size` holds how many the list has room for; without a list, only the number is asked.
     unsafe {
         call(context, |it| {
-            let depths = it.driver.depths(it.driver.config_profile(config)?)?;
+            let depths = it.driver.config(config)?.depths;
             let both = SURFACE_GETTABLE | SURFACE_SETTABLE;
             let mut attributes: Vec<_> = depths
                 .iter()
@@ -364,11 +407,12 @@ unsafe extern "C" fn query_surface_attributes(
                 (SURFACE_MOST_HEIGHT, SURFACE_GETTABLE, LONGEST_SIDE),
                 (SURFACE_MEMORY_TYPE, both, MEMORY_VA | MEMORY_DRM_PRIME_2),
             ]);
+            // Without a list the player only asks how many there are, and `size` says nothing yet.
+            if list.is_null() {
+                return give(size, attributes.len() as u32);
+            }
             let room = take(size, 1)?[0] as usize;
             give(size, attributes.len() as u32)?;
-            if list.is_null() {
-                return Ok(());
-            }
             if room < attributes.len() {
                 // libva's "max num exceeded" is the answer its documentation names here.
                 return Err(Status::MaxNumExceeded);
@@ -404,7 +448,7 @@ unsafe extern "C" fn create_context(
             if film.is_null() {
                 return Err(Status::InvalidParameter);
             }
-            // Only a hint, so none is no fault.
+            // The surfaces that it means to use. Only a hint, so none is no fault.
             let count = if targets.is_null() {
                 0
             } else {
@@ -434,16 +478,20 @@ unsafe extern "C" fn create_buffer(
     data: *mut c_void,
     buffer: *mut u32,
 ) -> i32 {
-    // SAFETY: `data` is null or has all the bytes; as many were just made in `bytes`.
+    // SAFETY: `data` is null or has all the bytes, and they are the player's.
     unsafe {
         call(context, |it| {
             if buffer.is_null() {
                 return Err(Status::InvalidParameter);
             }
-            let (id, bytes) = it.driver.create_buffer(kind, size as usize, elements as usize)?;
-            if !data.is_null() {
-                std::ptr::copy_nonoverlapping(data.cast::<u8>(), bytes.pointer(), bytes.len());
-            }
+            let fill = |bytes: &Shared| {
+                if !data.is_null() {
+                    let _ = bytes.copy_in(0, data.cast(), bytes.len());
+                }
+            };
+            let id = it
+                .driver
+                .create_buffer(kind, size as usize, elements as usize, fill)?;
             give(buffer, id)
         })
     }
@@ -568,10 +616,10 @@ unsafe extern "C" fn create_image(
     // SAFETY: as in the module's rules.
     unsafe {
         call(context, |it| {
-            let depth = depth_of(take(format, 1)?[0].fourcc).ok_or(Status::InvalidImageFormat)?;
-            if image.is_null() {
+            if format.is_null() || image.is_null() {
                 return Err(Status::InvalidParameter);
             }
+            let depth = depth_of(field!(format, fourcc)).ok_or(Status::InvalidImageFormat)?;
             give(
                 image,
                 describe(&it.driver.create_image(side(width)?, side(height)?, depth)?),
@@ -594,7 +642,13 @@ unsafe extern "C" fn derive_image(context: Context, surface: u32, image: *mut Im
 
 unsafe extern "C" fn destroy_image(context: Context, image: u32) -> i32 {
     // SAFETY: libva's context.
-    unsafe { call(context, |it| it.driver.destroy_image(image)) }
+    unsafe {
+        call(context, |it| {
+            let buffer = it.driver.destroy_image(image)?;
+            lent(it).remove(&buffer);
+            Ok(())
+        })
+    }
 }
 
 unsafe extern "C" fn get_image(
@@ -631,9 +685,12 @@ unsafe extern "C" fn acquire_buffer_handle(context: Context, buffer: u32, handle
     // SAFETY: as in the module's rules.
     unsafe {
         call(context, |it| {
-            let mut wanted = take(handle, 1)?[0];
+            if handle.is_null() {
+                return Err(Status::InvalidParameter);
+            }
             // 0: the player takes what we have.
-            if wanted.memory != 0 && wanted.memory & MEMORY_DRM_PRIME == 0 {
+            let memory = field!(handle, memory);
+            if memory != 0 && memory & MEMORY_DRM_PRIME == 0 {
                 return Err(Status::UnsupportedMemory);
             }
             let Buffer::Picture(picture) = it.driver.buffer(buffer)? else {
@@ -647,12 +704,15 @@ unsafe extern "C" fn acquire_buffer_handle(context: Context, buffer: u32, handle
                 .file()
                 .try_clone_to_owned()
                 .map_err(|_| Status::OperationFailed)?;
-            wanted.handle = file.as_raw_fd() as u64;
-            wanted.kind = IMAGE_BUFFER;
-            wanted.memory = MEMORY_DRM_PRIME;
-            wanted.size = picture.layout.size as u64;
+            let given = BufferHandle {
+                handle: file.as_raw_fd() as u64,
+                kind: IMAGE_BUFFER,
+                memory: MEMORY_DRM_PRIME,
+                size: picture.layout.size as u64,
+                ..Default::default()
+            };
             lent.insert(buffer, file);
-            give(handle, wanted)
+            give(handle, given)
         })
     }
 }
@@ -852,4 +912,258 @@ pub unsafe extern "C" fn __vaDriverInit_1_0(context: Context) -> i32 {
     }))
     .cast();
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::decoder::Decoder;
+    use std::mem::MaybeUninit;
+    use std::ptr::{addr_of_mut, null_mut};
+
+    const DEPTHS: [(i32, u8); 3] = [
+        (PROFILE_HEVC_MAIN, 8),
+        (PROFILE_HEVC_MAIN10, 8),
+        (PROFILE_HEVC_MAIN10, 10),
+    ];
+
+    /// libva's side, with a decoder that is not there.
+    struct Display(Box<DriverContext>);
+
+    impl Display {
+        fn new() -> Display {
+            let loaded = Loaded {
+                driver: Driver::of(Decoder::none(&DEPTHS)).unwrap(),
+                lent: Mutex::default(),
+            };
+            Display(Box::new(DriverContext {
+                data: Box::into_raw(Box::new(loaded)).cast(),
+                table: null_mut(),
+                other_tables: [null_mut(); 3],
+                native_display: null_mut(),
+                x11_screen: 0,
+                version_major: 1,
+                version_minor: 0,
+                max_profiles: 0,
+                max_entrypoints: 0,
+                max_attributes: 0,
+                max_image_formats: 0,
+                max_subpicture_formats: 0,
+                max_display_attributes: 0,
+                vendor: std::ptr::null(),
+            }))
+        }
+        fn context(&mut self) -> Context {
+            &mut *self.0
+        }
+        fn config(&mut self, attributes: &[(u32, u32)]) -> Result<u32, i32> {
+            let (mut config, count) = (0, attributes.len() as c_int);
+            let mut list: Vec<_> = attributes
+                .iter()
+                .map(|(kind, value)| ConfigAttribute {
+                    kind: *kind,
+                    value: *value,
+                })
+                .collect();
+            // SAFETY: a call as a player makes it, here and below.
+            let status = unsafe {
+                create_config(
+                    self.context(),
+                    PROFILE_HEVC_MAIN10,
+                    ENTRYPOINT_DECODE,
+                    list.as_mut_ptr(),
+                    count,
+                    &mut config,
+                )
+            };
+            (status == 0).then_some(config).ok_or(status)
+        }
+        fn surface(&mut self, attribute: *mut SurfaceAttribute) -> i32 {
+            let mut surface = 0;
+            // SAFETY: as above.
+            unsafe { create_surfaces2(self.context(), RT_YUV420, 64, 64, &mut surface, 1, attribute, 1) }
+        }
+    }
+
+    impl Drop for Display {
+        fn drop(&mut self) {
+            // SAFETY: as above, the last one.
+            unsafe { terminate(self.context()) };
+        }
+    }
+
+    /// As a player has it on its stack: nothing is written yet. Miri finds a read of what is not.
+    fn blank<T>() -> MaybeUninit<T> {
+        MaybeUninit::uninit()
+    }
+
+    #[test]
+    fn only_what_the_player_wrote_is_read() {
+        let mut display = Display::new();
+        let config = display.config(&[]).unwrap();
+        // SAFETY: as a player does, with what the call does not read left as it was.
+        unsafe {
+            let mut asked = blank::<[ConfigAttribute; 2]>();
+            let first = asked.as_mut_ptr().cast::<ConfigAttribute>();
+            addr_of_mut!((*first).kind).write(CONFIG_RT_FORMAT);
+            addr_of_mut!((*first.add(1)).kind).write(77);
+            let status = get_config_attributes(
+                display.context(),
+                PROFILE_HEVC_MAIN10,
+                ENTRYPOINT_DECODE,
+                first,
+                2,
+            );
+            assert_eq!(status, 0);
+            let [offered, unknown] = asked.assume_init();
+            assert_eq!(offered.value, RT_YUV420 | RT_YUV420_10);
+            assert_eq!(unknown.value, ATTRIBUTE_NOT_SUPPORTED);
+
+            let mut size = blank::<u32>();
+            let status = query_surface_attributes(display.context(), config, null_mut(), size.as_mut_ptr());
+            assert_eq!((status, size.assume_init()), (0, 7));
+
+            let mut format = blank::<ImageFormat>();
+            addr_of_mut!((*format.as_mut_ptr()).fourcc).write(fourcc_of(8));
+            let mut image = blank::<ImageDescription>();
+            let status = create_image(display.context(), format.as_mut_ptr(), 64, 64, image.as_mut_ptr());
+            assert_eq!(status, 0);
+            let image = image.assume_init();
+
+            // No picture's memory, so it cannot be lent; the request is read before that.
+            let mut handle = blank::<BufferHandle>();
+            addr_of_mut!((*handle.as_mut_ptr()).memory).write(MEMORY_DRM_PRIME);
+            let status = acquire_buffer_handle(display.context(), image.buffer, handle.as_mut_ptr());
+            assert_eq!(status, Status::InvalidBuffer as i32);
+            assert_eq!(destroy_image(display.context(), image.id), 0);
+        }
+    }
+
+    #[test]
+    fn a_surfaces_attribute_is_read_as_what_it_is() {
+        let mut display = Display::new();
+        let linear = 0u64;
+        let mut wanted = ModifierList {
+            count: 1,
+            modifiers: &linear,
+        };
+        let mut attribute = |kind, value: Result<u32, *mut ModifierList>| {
+            let mut it = blank::<SurfaceAttribute>();
+            let at = it.as_mut_ptr();
+            // SAFETY: inside the structure. The flags stay unwritten: they say nothing for us.
+            unsafe {
+                addr_of_mut!((*at).kind).write(kind);
+                match value {
+                    Ok(number) => {
+                        addr_of_mut!((*at).value_kind).write(VALUE_NUMBER);
+                        addr_of_mut!((*at).value).cast::<u32>().write(number);
+                    }
+                    Err(pointer) => {
+                        addr_of_mut!((*at).value_kind).write(VALUE_POINTER);
+                        addr_of_mut!((*at).value)
+                            .cast::<*mut ModifierList>()
+                            .write(pointer);
+                    }
+                }
+            }
+            display.surface(at)
+        };
+        assert_eq!(attribute(SURFACE_PIXEL_FORMAT, Ok(fourcc_of(10))), 0);
+        let unknown = Status::UnsupportedFormat as i32;
+        assert_eq!(attribute(SURFACE_PIXEL_FORMAT, Ok(1)), unknown);
+        // A number where a pointer belongs is no address.
+        let wrong = Status::InvalidParameter as i32;
+        assert_eq!(attribute(SURFACE_MODIFIERS, Ok(4096)), wrong);
+        assert_eq!(attribute(SURFACE_EXTERNAL_MEMORY, Ok(4096)), wrong);
+        assert_eq!(attribute(SURFACE_MODIFIERS, Err(null_mut())), 0);
+        assert_eq!(attribute(SURFACE_MODIFIERS, Err(&mut wanted)), 0);
+        let brought = Status::UnsupportedMemory as i32;
+        assert_eq!(attribute(SURFACE_EXTERNAL_MEMORY, Err(&mut wanted)), brought);
+        let tiled = 1u64;
+        wanted.modifiers = &tiled;
+        let other = Status::AttributeNotSupported as i32;
+        assert_eq!(attribute(SURFACE_MODIFIERS, Err(&mut wanted)), other);
+    }
+
+    #[test]
+    fn a_configuration_answers_with_what_was_accepted() {
+        let mut display = Display::new();
+        let mut answer = |attributes: &[(u32, u32)]| {
+            let config = display.config(attributes)?;
+            let (mut profile, mut entrypoint, mut size) = (0, 0, 0);
+            let (mut list, mut count) = ([ConfigAttribute::default(); 32], 0);
+            // SAFETY: as a player does; the list has the room that `init` promises.
+            unsafe {
+                let status = query_config_attributes(
+                    display.context(),
+                    config,
+                    &mut profile,
+                    &mut entrypoint,
+                    list.as_mut_ptr(),
+                    &mut size,
+                );
+                assert_eq!((status, profile), (0, PROFILE_HEVC_MAIN10));
+                query_surface_attributes(display.context(), config, null_mut(), &mut count);
+            }
+            let formats = list.iter().find(|it| it.kind == CONFIG_RT_FORMAT).unwrap();
+            // Of the surface's attributes, five are not about the depth.
+            Ok((formats.value, count - 5))
+        };
+        assert_eq!(answer(&[]), Ok((RT_YUV420 | RT_YUV420_10, 2)));
+        assert_eq!(answer(&[(CONFIG_RT_FORMAT, RT_YUV420)]), Ok((RT_YUV420, 1)));
+        assert_eq!(
+            answer(&[(CONFIG_SLICE_MODE, SLICE_MODE_NORMAL)]).map(|it| it.1),
+            Ok(2)
+        );
+        // Slices whose headers the player leaves to us; and 4:4:4.
+        let refused = Status::AttributeNotSupported as i32;
+        assert_eq!(answer(&[(CONFIG_SLICE_MODE, 2)]), Err(refused));
+        let refused = Status::UnsupportedFormat as i32;
+        assert_eq!(answer(&[(CONFIG_RT_FORMAT, 4)]), Err(refused));
+    }
+
+    #[test]
+    fn a_buffer_is_filled_before_it_has_a_number() {
+        let mut display = Display::new();
+        let from: Vec<u8> = (0..100).collect();
+        let (mut buffer, mut to) = (0, null_mut());
+        // SAFETY: as a player does.
+        unsafe {
+            let data = from.as_ptr() as *mut c_void;
+            assert_eq!(
+                create_buffer(display.context(), 0, 5, 25, 4, data, &mut buffer),
+                0
+            );
+            assert_eq!(map_buffer(display.context(), buffer, &mut to), 0);
+            assert_eq!(std::slice::from_raw_parts(to.cast::<u8>(), 100), from);
+            // Nothing to copy, and an address that is none.
+            let nowhere = std::ptr::dangling_mut::<u64>().cast();
+            assert_eq!(
+                create_buffer(display.context(), 0, 5, 0, 4, nowhere, &mut buffer),
+                0
+            );
+        }
+    }
+
+    #[test]
+    fn two_threads_may_copy_into_one_buffer() {
+        let shared = Shared::new(1 << 12).unwrap();
+        std::thread::scope(|scope| {
+            for value in 1..=2 {
+                let shared = &shared;
+                scope.spawn(move || {
+                    let from = [value; 1 << 12];
+                    for _ in 0..8 {
+                        // SAFETY: memory of this thread's own, with as many bytes.
+                        assert!(unsafe { shared.copy_in(0, from.as_ptr(), from.len()) });
+                        let seen = shared.copy_out();
+                        assert!(
+                            seen.iter().all(|it| *it == seen[0]),
+                            "half of one, half of the other"
+                        );
+                    }
+                });
+            }
+        });
+    }
 }

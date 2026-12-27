@@ -1,31 +1,12 @@
 //! Our copies of libva's structures and numbers, held against libva's own headers by a C compiler.
 //! `tests/libva` fetches the headers of the version in the base system and runs this.
+mod layout;
+
+use layout::same;
 use std::fmt::Write;
 use std::mem::{offset_of, size_of};
 use video_translator::border::va_abi::*;
 use video_translator::driver::Status;
-
-fn field_size<T, F>(_: fn(T) -> F) -> usize {
-    size_of::<F>()
-}
-
-/// Lines of C that compile only if each field lies where libva has it, with the same size. Every
-/// field of ours must be named. One that stands for several of libva's has its first and last.
-macro_rules! same {
-    ($out:ident, $ours:ident $is:tt $theirs:literal: $($field:ident $first:literal $($last:literal)?,)*) => {
-        let _ = |it: $ours| { let $ours { $($field: _),* } = it; };
-        let size = size_of::<$ours>();
-        writeln!($out, "_Static_assert(sizeof({0}) {1} {size}, \"{0}: size\");", $theirs, stringify!($is)).unwrap();
-        $(
-            let last = [$first $(, $last)?];
-            let last = last[last.len() - 1];
-            let start = offset_of!($ours, $field);
-            let end = start + field_size(|it: $ours| it.$field);
-            writeln!($out, "_Static_assert(offsetof({0}, {1}) == {start} && offsetof({0}, {last}) + \
-                sizeof((({0} *)0)->{last}) == {end}, \"{0}: {1}\");", $theirs, $first).unwrap();
-        )*
-    };
-}
 
 #[test]
 #[ignore = "needs libva's headers: tests/libva"]
@@ -433,25 +414,5 @@ fn libva_has_the_same_layout() {
         writeln!(c, "_Static_assert((unsigned)({name}) == {ours}u, \"{name}\");").unwrap();
     }
 
-    let source = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("libva_layout.c");
-    std::fs::write(&source, &c).unwrap();
-    let answer = std::process::Command::new("cc")
-        .args([
-            "-std=gnu11",
-            "-Wall",
-            "-Werror",
-            "-Wno-unused",
-            "-fsyntax-only",
-            "-I",
-            &headers,
-        ])
-        .arg(&source)
-        .output()
-        .expect("a C compiler");
-    let said = String::from_utf8_lossy(&answer.stderr);
-    assert!(answer.status.success(), "{said}");
-    println!(
-        "{} places and numbers are the same",
-        c.matches("_Static_assert").count()
-    );
+    layout::check("libva_layout.c", &c, &[&headers]);
 }

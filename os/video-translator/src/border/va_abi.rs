@@ -151,6 +151,7 @@ pub const SURFACE_MODIFIERS: u32 = 9;
 pub const SURFACE_GETTABLE: u32 = 1;
 pub const SURFACE_SETTABLE: u32 = 2;
 pub const VALUE_NUMBER: u32 = 1;
+pub const VALUE_POINTER: u32 = 3;
 pub const MEMORY_VA: u32 = 0x0000_0001;
 pub const MEMORY_DRM_PRIME: u32 = 0x2000_0000;
 pub const MEMORY_DRM_PRIME_2: u32 = 0x4000_0000;
@@ -222,6 +223,13 @@ writable! {
         pub layers: [ExportedLayer; 4],
         pub gap: u32,
     }
+}
+
+/// The ways of laying out rows that a player can use, behind a surface's attribute.
+#[repr(C)]
+pub struct ModifierList {
+    pub count: u32,
+    pub modifiers: *const u64,
 }
 
 // va_backend.h: what libva and a driver share.
@@ -341,6 +349,7 @@ pub struct Table {
 const _: () = {
     use std::mem::{offset_of, size_of};
     assert!(size_of::<SurfaceAttribute>() == 24);
+    assert!(offset_of!(ModifierList, modifiers) == 8);
     assert!(size_of::<ImageFormat>() == 48);
     assert!(size_of::<ImageDescription>() == 120);
     assert!(offset_of!(ImageDescription, pitches) == 68);
