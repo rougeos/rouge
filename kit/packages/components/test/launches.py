@@ -188,8 +188,9 @@ def end_stuck_start(frame, found):
     """Now and then a runner's kernel goes on counting a writer of a pipe that no process holds
     (T1633). Where that is the pipe by which Python learns whether a start worked, its read never
     ends, though the program runs or has run. This ends that read, and only that one: Python is in
-    it, nothing waits in the pipe (a start that failed wrote why), and the child has ended or runs
-    its program. /dev/null is put in the pipe's place, so the start returns as one that worked and
+    it, nothing waits in the pipe (a start that failed wrote why), and the child has ended, or runs
+    its program and has no output pipe here (one that has is looked at again once it has ended,
+    when what it wrote can be kept). /dev/null is put in the pipe's place, so the start returns as one that worked and
     the run's own status and output are kept: a second run would deliver its launch twice. What was
     found goes into `found`. Anything else is left alone, a start that just takes long included."""
     while frame and frame.f_code is not subprocess.Popen._execute_child.__code__:
@@ -203,6 +204,8 @@ def end_stuck_start(frame, found):
     with open(f"/proc/{start.pid}/stat") as f:
         has_ended = f.read().rsplit(")", 1)[1].split()[0] == "Z"
     if not has_ended:
+        if start.stdout or start.stderr:
+            return
         # Before its program begins the child has this process's command line.
         with open(f"/proc/{start.pid}/cmdline", "rb") as theirs, open("/proc/self/cmdline", "rb") as ours:
             if theirs.read() in (b"", ours.read()):
@@ -223,8 +226,6 @@ def end_stuck_start(frame, found):
             continue
         fd = out.fileno()
         seen[name] = {"bytes_waiting": waiting(fd)}
-        if not has_ended:
-            continue
         # All that an ended program wrote is here. Where the output's pipe has such a writer too,
         # reading to its end would stand still next, so what waits is kept in a file in its place.
         os.set_blocking(fd, False)
