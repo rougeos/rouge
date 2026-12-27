@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-27
 
+- **Note: emoji are larger in small text, as on the Mac** (T131; the owner, 2026-12-27: "As close as
+  possible to Mac size is what we're aiming for."). 1.25 em up to 16 pt, half a point more for each point
+  of text above that, one em from 24 pt; monospace text keeps one em. The line, the caret and the selection
+  are as before, and an emoji takes the room it is drawn in: a label with emoji is a little wider. Nothing
+  to change. Emoji pictures are also scaled down with a sharper filter.
 - **New: the computer's networks, in `@rouge-kit/system` (T1897).** `useSystemValue(network.state)`
   says how things are (Wi-Fi on, the network joined, the internet, the cable); `useNearbyNetworks()`
   lists what is near by, and the computer looks only while a component that calls it is on screen;
