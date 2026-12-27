@@ -9,7 +9,9 @@ makes it). This computer hands a notice to its firmware only when every
 program it needs to start is of another generation: the running version's
 start file and the kept one's, the boot loader in both places and the stop
 screen. A program this computer does not need to start does not hold the
-notice back.
+notice back. A computer INSTALLED from an image that carries a notice has no
+kept version, so it waits until its first update; the installer that enrols
+the keys is to put the notices into dbx with them (D428, not built).
 
 A generation is named by what dbx names it by: the SHA-256 of its
 certificate's to-be-signed part (EFI_CERT_X509_SHA256). Reading it from a
@@ -19,6 +21,7 @@ Pure functions first (read a signed program, read signature lists, decide);
 then the one step that touches the computer.
 
     python3 -I rouge_signer.py signer FILE     the generation of a signed program
+    python3 -I rouge_signer.py notice FILE...  refused unless each is a notice
     python3 -I rouge_signer.py self-test
 """
 import hashlib
@@ -52,6 +55,10 @@ SECURE_BOOT = "SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
 
 class Unreadable(ValueError):
     pass
+
+
+class NotWritten(OSError):
+    """A file on the EFI partition could not be replaced; it is as it was."""
 
 
 def need(condition, what):
@@ -284,6 +291,9 @@ def replace(path, data, sync_folder):
                 f.flush()
                 os.fsync(f.fileno())
             os.rename(temporary, path)
+        except OSError as e:
+            raise NotWritten(f"{os.path.basename(path)} on the EFI partition cannot be replaced "
+                             f"({e.strerror or e}); the file there is as it was") from e
         finally:
             if os.path.lexists(temporary):
                 os.unlink(temporary)
@@ -326,6 +336,15 @@ def stored_program(manifest, bootc="/usr/bin/bootc", objects="/sysroot/composefs
 
 
 def withdraw(dep, c):
+    """withdraw_now(), where a file that cannot be replaced makes the notice
+    wait."""
+    try:
+        return withdraw_now(dep, c)
+    except NotWritten as e:
+        return "waits", str(e)
+
+
+def withdraw_now(dep, c):
     """One start's work, after it is known good. `dep`: rouge-update's
     deployments(). `c`: esp, efivars, tree (the running root), arch (x64 or
     aa64), program(manifest) -> bytes, sync_folder, make_writable, say.
@@ -648,7 +667,23 @@ def scenarios(d, shutil):
         finally:
             globals()["revoked"] = real
 
+    def no_room():
+        dep, c, s = computer(kept_file=one(b"kept"))
+        path = os.path.join(c["esp"], "EFI/Linux/bootc/bootc_composefs-k.efi")
+        real = os.fsync
+
+        def full(fd):
+            raise OSError(28, "No space left on device")
+        os.fsync = full
+        try:
+            state, why = withdraw(dep, c)
+        finally:
+            os.fsync = real
+        return (state == "waits" and "as it was" in why and not appended(c) and read(path) == s["kept_file"]
+                and not os.path.exists(path + ".new"))
+
     return [
+        ("no room to put a start file back: the old one stays whole, and it waits", no_room),
         ("all of the new generation: the loader is replaced and the notice given", loaders),
         ("an older program nothing needs does not hold it back", lambda: given(stray=one(b"stray"))),
         ("nor one that cannot be read", lambda: given(stray=b"junk")),
@@ -671,6 +706,13 @@ if __name__ == "__main__":
         who = signers(read(sys.argv[2]) or b"")
         need(len(who) == 1, "signed by more than one key")
         print(next(iter(who)).hex())
+    elif len(sys.argv) > 2 and sys.argv[1] == "notice":
+        for name in sys.argv[2:]:
+            try:
+                need(NOTICE.fullmatch(os.path.basename(name)), "its name is not of a notice")
+                notice_hashes(read(name, LIST_MAX) or b"")
+            except (Unreadable, struct.error) as e:
+                sys.exit(f"{name} is not a notice this system can read: {e}")
     elif sys.argv[1:] == ["self-test"]:
         sys.exit(self_test())
     else:

@@ -1,8 +1,8 @@
 #!/bin/bash
 # The self-test of seal-image's refusals before it signs anything: an image
 # whose kernel needs a relink kit the tools lack (task T397), and a help
-# address still unknown signed with a key that is no test key (T1540). A stand-in podman
-# hands seal-image a made-up root and stops it at its first command in the
+# address still unknown signed with a key that is no test key (T1540), and a
+# notice that cannot be read (T1937). A stand-in podman hands seal-image a made-up root and stops it at its first command in the
 # tools, so nothing is signed and no root or image is needed. Linux only.
 #
 #   os/tools/seal-image-test
@@ -67,5 +67,13 @@ address goes-on "the placeholder address, a test key"
 cert "A release key"
 printf 'go to help.example.org\n' > "$t/root/usr/lib/rouge/stop/cannot-start.efi"
 address goes-on "a real address, a release key"
+# A notice that withdraws a signing key (T1937): one that cannot be read is
+# refused.
+mkdir -p "$t/root/usr/lib/rouge/update/dbx"
+printf 'not a notice\n' > "$t/root/usr/lib/rouge/update/dbx/20270101-bad.auth"
+out=$(PATH="$t/bin:${PATH}" "${here}/seal-image" "$t/tools" image sealed "$t/keys" 2>&1) || true
+if ! grep -q 'carries a notice that cannot be read' <<<"${out}" || grep -q 'sealing went on' <<<"${out}"; then
+  echo "BAD a notice that cannot be read: expected refused, got:"; echo "${out}"; failed=$((failed + 1))
+fi
 [ "${failed}" = 0 ] || { echo "seal-image self-test: ${failed} case(s) wrong"; exit 1; }
 echo "seal-image self-test: pass"

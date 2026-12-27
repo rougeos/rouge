@@ -126,6 +126,15 @@ if [ -f "${stop}" ] && grep -qa 'example\.invalid' "${stop}" \
   exit 1
 fi
 
+# A notice that withdraws a signing key (D440) which computers could not read
+# would have every one of them wait for ever: it is refused here, before
+# anything is signed.
+for notice in "${root}"/usr/lib/rouge/update/dbx/*.auth; do
+  [ -e "${notice}" ] || continue
+  python3 -I "${here}/../files/update/rouge_signer.py" notice "${notice}" >&2 \
+    || { echo "seal-image: the image carries a notice that cannot be read" >&2; exit 1; }
+done
+
 # Keep directory times as they were, so that the result depends only on
 # its inputs.
 keep_mtime() { touch -h -r "${work}/mtime-ref" "$1"; }
