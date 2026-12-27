@@ -1,12 +1,29 @@
+commit e3ccc6ce6c91aab1c64675d0ced2ff739bd77e21
+Date:   Sat Dec 26 17:33:09 2026 -0800
+
+    press: an element may ask for a shortest time for its pressed look
+    
+    A click that is over before a frame is drawn, or nearly so, shows nothing: the press and the
+    release land in one turn. El::press_hold(seconds) keeps such an element drawn pressed until that
+    long after the press began, then wakes once to draw it at rest.
+    
+    The look alone waits. on_press runs where it did, at the release or on the key, and a press that
+    lasts longer ends at its release. A press that is cancelled or let go outside its element never
+    starts the wait. on_pressing_change(false) waits with the look, so what follows it agrees with
+    what is drawn; a new press on the same element sends it first.
+    
+    The wait is kept in the runtime by node id, so an element that takes another's place is not
+    pressed by it. A modal the click opened does not drop it; a disabled element is drawn at rest.
+
 diff --git a/changelog/unreleased/2026-12-26-press-hold.md b/changelog/unreleased/2026-12-26-press-hold.md
 new file mode 100644
-index 00000000..c3b5fc6f
+index 000000000..c3b5fc6f3
 --- /dev/null
 +++ b/changelog/unreleased/2026-12-26-press-hold.md
 @@ -0,0 +1 @@
 +- **Added `El::press_hold(seconds)`, a shortest time for a pressed look.** A click, a tap, Space or Return over sooner than `seconds` is still drawn pressed until that long after it began; the runtime wakes once to draw the element at rest. `on_press` runs when it did before, and `on_pressing_change(false)` waits with the look. Nothing changes for an element that does not ask.
 diff --git a/crates/rune-el/src/el/data.rs b/crates/rune-el/src/el/data.rs
-index ba7ec6f5..316a299a 100644
+index ba7ec6f5d..316a299a6 100644
 --- a/crates/rune-el/src/el/data.rs
 +++ b/crates/rune-el/src/el/data.rs
 @@ -17,7 +17,7 @@ use super::El;
@@ -40,7 +57,7 @@ index ba7ec6f5..316a299a 100644
  
  #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 diff --git a/crates/rune-el/src/el/visuals/interaction.rs b/crates/rune-el/src/el/visuals/interaction.rs
-index 6288af1c..16622bb7 100644
+index 6288af1c4..16622bb72 100644
 --- a/crates/rune-el/src/el/visuals/interaction.rs
 +++ b/crates/rune-el/src/el/visuals/interaction.rs
 @@ -274,6 +274,17 @@ impl El {
@@ -62,7 +79,7 @@ index 6288af1c..16622bb7 100644
      /// [`Self::press_scale_inset`] directly to the pressed target while held (and back to `1.0` on
      /// release) instead of keeping it at `1.0`. Defaults to `false`.
 diff --git a/crates/rune-runtime/src/runtime/frame/step.rs b/crates/rune-runtime/src/runtime/frame/step.rs
-index f10f9d12..922f30d8 100644
+index f10f9d129..922f30d8f 100644
 --- a/crates/rune-runtime/src/runtime/frame/step.rs
 +++ b/crates/rune-runtime/src/runtime/frame/step.rs
 @@ -126,6 +126,7 @@ impl RuntimeCore {
@@ -90,7 +107,7 @@ index f10f9d12..922f30d8 100644
              || due_paste
              || self.pointer.hover_delays.waiting()
 diff --git a/crates/rune-runtime/src/runtime/frame/step/cold.rs b/crates/rune-runtime/src/runtime/frame/step/cold.rs
-index 767554d8..294d5fe9 100644
+index 767554d87..294d5fe91 100644
 --- a/crates/rune-runtime/src/runtime/frame/step/cold.rs
 +++ b/crates/rune-runtime/src/runtime/frame/step/cold.rs
 @@ -77,6 +77,7 @@ impl RuntimeCore {
@@ -102,7 +119,7 @@ index 767554d8..294d5fe9 100644
          self.fire_paste_timeout();
          let (wake, spell_marked) =
 diff --git a/crates/rune-runtime/src/runtime/frame/wakes.rs b/crates/rune-runtime/src/runtime/frame/wakes.rs
-index dd592aae..22201d15 100644
+index dd592aaeb..22201d152 100644
 --- a/crates/rune-runtime/src/runtime/frame/wakes.rs
 +++ b/crates/rune-runtime/src/runtime/frame/wakes.rs
 @@ -548,6 +548,7 @@ impl RuntimeCore {
@@ -114,7 +131,7 @@ index dd592aae..22201d15 100644
              .chain(self.pointer.gesture_arena_deadline())
              .chain(self.pointer.help_wake_deadline(self.clock))
 diff --git a/crates/rune-runtime/src/runtime/input/capture.rs b/crates/rune-runtime/src/runtime/input/capture.rs
-index 8cffa684..3cd101a5 100644
+index 8cffa6843..3cd101a55 100644
 --- a/crates/rune-runtime/src/runtime/input/capture.rs
 +++ b/crates/rune-runtime/src/runtime/input/capture.rs
 @@ -12,7 +12,7 @@ use rune_motion::NodeId;
@@ -163,7 +180,7 @@ index 8cffa684..3cd101a5 100644
          self.secondary = Secondary::Up;
          self.clear_buttons_down();
 diff --git a/crates/rune-runtime/src/runtime/input/capture/press.rs b/crates/rune-runtime/src/runtime/input/capture/press.rs
-index 33a08e58..89cd1fe0 100644
+index 33a08e585..89cd1fe06 100644
 --- a/crates/rune-runtime/src/runtime/input/capture/press.rs
 +++ b/crates/rune-runtime/src/runtime/input/capture/press.rs
 @@ -55,6 +55,15 @@ impl Hit {
@@ -183,7 +200,7 @@ index 33a08e58..89cd1fe0 100644
  #[derive(Clone)]
  #[doc(hidden)] pub struct Held {
 diff --git a/crates/rune-runtime/src/runtime/input/capture/pressing.rs b/crates/rune-runtime/src/runtime/input/capture/pressing.rs
-index a2a3f688..e9d10ba7 100644
+index a2a3f6886..e9d10ba73 100644
 --- a/crates/rune-runtime/src/runtime/input/capture/pressing.rs
 +++ b/crates/rune-runtime/src/runtime/input/capture/pressing.rs
 @@ -6,6 +6,13 @@ use super::{PointerState, PressingGone};
@@ -201,7 +218,7 @@ index a2a3f688..e9d10ba7 100644
      #[doc(hidden)]
      pub fn next_pressing_id(&mut self) -> u64 {
 diff --git a/crates/rune-runtime/src/runtime/input/capture/stamp.rs b/crates/rune-runtime/src/runtime/input/capture/stamp.rs
-index 612f9a41..a1cd533c 100644
+index 612f9a412..a1cd533cb 100644
 --- a/crates/rune-runtime/src/runtime/input/capture/stamp.rs
 +++ b/crates/rune-runtime/src/runtime/input/capture/stamp.rs
 @@ -186,6 +186,9 @@ impl crate::runtime::RuntimeCore {
@@ -215,7 +232,7 @@ index 612f9a41..a1cd533c 100644
              .hover_hold
              .active_alone
 diff --git a/crates/rune-runtime/src/runtime/input/focus/keys.rs b/crates/rune-runtime/src/runtime/input/focus/keys.rs
-index bdcb0938..bd9f8de8 100644
+index bdcb0938c..bd9f8de81 100644
 --- a/crates/rune-runtime/src/runtime/input/focus/keys.rs
 +++ b/crates/rune-runtime/src/runtime/input/focus/keys.rs
 @@ -201,6 +201,7 @@ impl RuntimeCore {
@@ -241,7 +258,7 @@ index bdcb0938..bd9f8de8 100644
                  if self.is_node_local_only(i) { tx.local_only = true; }
                  return Handled;
 diff --git a/crates/rune-runtime/src/runtime/input/focus/keys/space.rs b/crates/rune-runtime/src/runtime/input/focus/keys/space.rs
-index 108c02b3..05f173b2 100644
+index 108c02b3b..05f173b26 100644
 --- a/crates/rune-runtime/src/runtime/input/focus/keys/space.rs
 +++ b/crates/rune-runtime/src/runtime/input/focus/keys/space.rs
 @@ -52,6 +52,7 @@ impl RuntimeCore {
@@ -253,7 +270,7 @@ index 108c02b3..05f173b2 100644
              node,
              path: Some(self.tree.node(i).path.to_string()),
 diff --git a/crates/rune-runtime/src/runtime/input/hover/carry.rs b/crates/rune-runtime/src/runtime/input/hover/carry.rs
-index cf9d663b..64d3a3b8 100644
+index cf9d663be..64d3a3b84 100644
 --- a/crates/rune-runtime/src/runtime/input/hover/carry.rs
 +++ b/crates/rune-runtime/src/runtime/input/hover/carry.rs
 @@ -256,18 +256,13 @@ impl RuntimeCore {
@@ -291,7 +308,7 @@ index cf9d663b..64d3a3b8 100644
          let captured = self.pointer.captured_path() == Some(path);
          let capture_inside = if !captured {
 diff --git a/crates/rune-runtime/src/runtime/input/hover/interaction.rs b/crates/rune-runtime/src/runtime/input/hover/interaction.rs
-index 97f48947..62f61ed1 100644
+index 97f489472..62f61ed14 100644
 --- a/crates/rune-runtime/src/runtime/input/hover/interaction.rs
 +++ b/crates/rune-runtime/src/runtime/input/hover/interaction.rs
 @@ -159,13 +159,13 @@ impl RuntimeCore {
@@ -325,7 +342,7 @@ index 97f48947..62f61ed1 100644
              return true;
          }
 diff --git a/crates/rune-runtime/src/runtime/input/key_releases.rs b/crates/rune-runtime/src/runtime/input/key_releases.rs
-index f6254a3b..afd708bb 100644
+index f6254a3bd..afd708bb5 100644
 --- a/crates/rune-runtime/src/runtime/input/key_releases.rs
 +++ b/crates/rune-runtime/src/runtime/input/key_releases.rs
 @@ -710,6 +710,16 @@ impl RuntimeCore {
@@ -346,7 +363,7 @@ index f6254a3b..afd708bb 100644
              tx.with_physical_key(None, |tx| f(app.states(), false, tx));
              if node_local {
 diff --git a/crates/rune-runtime/src/runtime/input/pointer/press.rs b/crates/rune-runtime/src/runtime/input/pointer/press.rs
-index 3a74e6e0..125967c9 100644
+index 3a74e6e01..125967c98 100644
 --- a/crates/rune-runtime/src/runtime/input/pointer/press.rs
 +++ b/crates/rune-runtime/src/runtime/input/pointer/press.rs
 @@ -617,6 +617,15 @@ impl RuntimeCore {
@@ -366,7 +383,7 @@ index 3a74e6e0..125967c9 100644
          let (inside, double) = (held.inside(), held.hit.second());
          let capture::Held { path, drag: d, button, at, down_at, moved, left, link, pressed_on_down, drag_handler, modified_press, activation, vel, .. } = *held;
 diff --git a/crates/rune-runtime/src/runtime/input/pointer/pressing.rs b/crates/rune-runtime/src/runtime/input/pointer/pressing.rs
-index 2d42c1a8..1e389736 100644
+index 2d42c1a87..1e3897369 100644
 --- a/crates/rune-runtime/src/runtime/input/pointer/pressing.rs
 +++ b/crates/rune-runtime/src/runtime/input/pointer/pressing.rs
 @@ -3,6 +3,80 @@
@@ -501,7 +518,7 @@ index 2d42c1a8..1e389736 100644
              .take_all_pressing_gone()
              .into_iter()
 diff --git a/crates/rune-runtime/src/runtime/motion/timer_wake.rs b/crates/rune-runtime/src/runtime/motion/timer_wake.rs
-index 6aa76c40..7ae5d69b 100644
+index 6aa76c40d..7ae5d69bc 100644
 --- a/crates/rune-runtime/src/runtime/motion/timer_wake.rs
 +++ b/crates/rune-runtime/src/runtime/motion/timer_wake.rs
 @@ -735,12 +735,14 @@ impl RuntimeCore {
@@ -521,7 +538,7 @@ index 6aa76c40..7ae5d69b 100644
              self.pointer.gesture_arena_deadline(),
              self.kbd.keymap.pending_deadline(),
 diff --git a/crates/rune-runtime/src/runtime/types/accessors.rs b/crates/rune-runtime/src/runtime/types/accessors.rs
-index 24c94ec9..fdc4120c 100644
+index 24c94ec9a..fdc4120cd 100644
 --- a/crates/rune-runtime/src/runtime/types/accessors.rs
 +++ b/crates/rune-runtime/src/runtime/types/accessors.rs
 @@ -422,6 +422,11 @@ impl Node {
