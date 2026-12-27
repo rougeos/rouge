@@ -71,7 +71,8 @@ impl Picture {
         }
         let row = |stride: u32| (self.width * 4..=STRIDE).contains(&stride);
         let good = match &self.pixels {
-            Pixels::Memory { stride } => row(*stride),
+            // The app makes room for all of its rows, so a thin picture in long rows is a large one.
+            Pixels::Memory { stride } => row(*stride) && stride / 4 * self.height <= PIXELS,
             Pixels::Card { fourcc, modifier, planes } => {
                 let shape = match *modifier {
                     PLAIN => planes.len() == 1 && row(planes[0].stride),

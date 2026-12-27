@@ -142,6 +142,7 @@ fn every_limit_holds() {
         ("width", sized(u32::MAX, 1, u32::MAX)),
         ("pixels", sized(16_384, 16_384, 65_536)),
         ("row shorter than the picture", sized(4, 2, 15)),
+        ("a thin picture in rows of 128 KiB", sized(1, 16_384, 131_072)),
         ("row without end", sized(4, 2, u32::MAX)),
         ("a format of another kind", card(0x3231_564e, 0, &[(0, 16)])),
         ("a layout left unsaid", card(AR24, 0x00ff_ffff_ffff_ffff, &[(0, 16)])),

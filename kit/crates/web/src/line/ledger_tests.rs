@@ -36,7 +36,10 @@ fn download(page: u32, download: u64) -> ToApp {
 
 #[test]
 fn the_hello_comes_first_and_once() {
-    assert!(Ledger::default().take(&state(1)).is_err());
+    // The framework asks for its first page before the program has said anything.
+    let mut l = Ledger::default();
+    let page = l.open().unwrap();
+    assert_eq!(l.take(&state(page)), Err(End::Broken("a message before the hello")));
     assert_eq!(Ledger::default().take(&ToApp::Hello { number: NUMBER + 1, can: vec![] }), Err(End::OtherNumber(NUMBER + 1)));
     assert!(greeted().take(&ToApp::Hello { number: NUMBER, can: vec![] }).is_err());
 }

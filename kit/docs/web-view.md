@@ -64,6 +64,44 @@ scrolls itself. Tab is the page's while it has focus; when the page gives focus 
 (`focus_next`), focus moves to our next or previous element. The page's cursor is shown over the
 element. The caret rectangle for input methods is placed where the page says.
 
+**Whose the pixels are.** A producer that lends a frame for longer than the call gives a `Lent`
+with it (`present(layer, frame, lent)`). It is dropped when nothing reads the pixels any more: after
+a newer frame took its place and the graphics card is done with it, or at once for a frame that is
+copied or cannot be shown. Without one the pixels are the producer's again when the call returns,
+as with the Embedded Framework today, and what the renderer reads later may have changed.
+
+## The engine in a program of its own
+
+Being built (T2054). Today the engine runs in the app's process; what follows is what stands so
+far, in `crates/web/src/line.rs` and beside it, and nothing uses it yet.
+
+The framework and the engine's program talk over one socket without a name, made for that one
+engine, with messages of ours that name no engine. A message and its files travel together. Both
+sides use the same code, and each takes the other's messages as hostile, because the engine runs
+the web's code.
+
+| Limit | |
+| --- | --- |
+| A message | 64 KiB, and 4 files; exactly as many files as it says |
+| An address; a title, name or origin | 32 KiB; 1 KiB |
+| Messages that wait to be sent, on either side | 256 |
+| A picture | 16,384 pixels a side, 48 Mi pixels in all |
+| Pictures that the app holds of one layer | 3 |
+| Pages; offers and questions without an answer | 1,024; 32 and 64 |
+
+- **What breaks a rule ends the line, and with it the engine, never the app.** That holds for the
+  257th message that waits, in both directions. An app that sends too long an address is the one
+  exception: that call is refused, and the line goes on.
+- **Nothing is taken that was not asked for** (`line/ledger.rs`): a page that nobody opened, an
+  answer to no question, a number used before, a word after a page's `closed`.
+- **A picture's file is judged before it is touched** (`line/picture.rs`): it must be of the kind it
+  says, memory or a graphics card's, and as long as its rows need. Memory is read, never mapped: a
+  file that the engine cuts short then gives too few bytes, where a mapping would end the app with a
+  signal. That is one more copy, without a graphics card only.
+- **Unknown messages and fields are ignored**, so either side may be the newer one. A new value of a
+  known field goes only to a side that said in its hello that it takes it.
+- **No text from a page is in an error or a log line.**
+
 ## In React
 
 `<WebView>` (`packages/react/src/webView.tsx`) takes these props and no others:
