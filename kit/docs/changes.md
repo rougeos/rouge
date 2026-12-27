@@ -58,8 +58,9 @@ Each entry says what changed, and one of:
   launch whole now sees the field.
 - **New: on a USB stick an item is known to be the same while the app holds it** (`@rouge-kit/fs`,
   T2037; [README](../packages/fs/README.md#holdentriesdirectory-names--signal-)). `holdEntries` gives
-  held items that `item` of a move, a copy and the Trash takes, also on FAT and exFAT. When an eject
-  begins: stop copies, close watchers and handles, then
+  held items that `item` of a move, a copy and the Trash takes, also on FAT and exFAT. When a volume is
+  closing: begin nothing new, close watchers and handles, leave a running copy alone, and once the last
+  call there has answered
 
   ```ts
   await releaseHeld(stickDirectory);

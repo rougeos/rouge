@@ -541,24 +541,28 @@ for 4, and 10,000 about 100 ms, still for 7 (a hosted arm64 runner).
 
 ## `releaseHeld(directory)`
 
-**What is held keeps the volume busy**: it cannot be ejected. When an eject begins:
+**What is held keeps the volume busy**: it cannot be ejected. When the system says that a volume is
+closing:
 
-1. Make no new holds for that volume.
-2. Stop copies (their `signal`) and wait for the results of every call of this package that is under way
-   there: a copy, a move, a rename, `isAt`. Each has a directory of the volume open until it ends.
-3. Close watchers and the files and directories the app has open there.
-4. `await releaseHeld(stickDirectory)`, then close `stickDirectory`.
-5. Ask the system to eject.
+1. Make no new holds and begin no new call there.
+2. Let go at once of what no running call uses: `release()` those holds, close watchers and the files and
+   directories the app has open there.
+3. **Leave a running copy or move alone.** The system finds the volume busy and says so. To stop it is
+   the person's own choice, made at that transfer (its `signal`).
+4. When the last call there has answered, `await releaseHeld(stickDirectory)`, then close
+   `stickDirectory`. With nothing running that is at once.
 
 ```ts
-const onEjecting = async (stick: FileHandle) => {
-  stopCopies.abort();
-  await copies;
+const onClosing = async (stick: FileHandle) => {
   watcher.close();
+  await Promise.allSettled(running); // every call of this package under way there
   await releaseHeld(stick);
   await stick.close();
 };
 ```
+
+**Never `releaseHeld` under a running call that was given an `item`**: the call looks at the item once
+more before its last step, and a released one is `otherItem`, as if somebody had changed the file.
 
 It releases every hold that this process made on the volume of `directory`, from any thread, also one
 that `holdEntries` was still making. It works where the mount was detached or the disk is gone. An
