@@ -23,11 +23,13 @@
 # - rouge-portal-gtk-style.service, the same way.
 # - the session bus's file for its name, which starts that unit when it is
 #   called and not running.
-# - rouge.portal, what the front end may ask of it, and rouge-portals.conf,
-#   read because the session's XDG_CURRENT_DESKTOP is Rouge (spec 34): the
-#   settings portal and the one that keeps the screen on are answered by
-#   this service and every other one by nobody, so an app that asks for one
-#   is told so at once.
+# - rouge.portal, what the front end may ask of it.
+#
+# And, from os/files/services/portal/, the image's rouge-portals.conf, read
+# because the session's XDG_CURRENT_DESKTOP is Rouge (spec 34): each portal is
+# answered by this service or by rouge-secrets, whichever's .portal file lists
+# it, and every other one by nobody, so an app that asks for one is told so at
+# once (T1536).
 #
 # Sources: desktop/portal/ lives outside os/, which is all that os/tools/bst
 # sees, so the element takes our repository at a pinned commit, then the
@@ -44,10 +46,22 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 013dce3f2bf62142ca5662c84077fad779c739a7
+  ref: eed399c4134919481df6e72964e49cafc0b9098b
 - kind: cargo-vendor
   manifest: desktop/portal/Cargo.toml
   ref: 5f501f5b9201bc9f3d6c5c0afedcbe93aa55f01d41761f6c3f213f5e2f9f796f
+- kind: local
+  path: files/services/portal/rouge-portals.conf
+  directory: image
+- kind: local
+  path: files/license-texts/collect
+  directory: license-texts
+- kind: local
+  path: files/license-texts/texts
+  directory: license-texts/texts
+- kind: local
+  path: files/license-texts/index.d/portal
+  directory: license-texts
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-rust.bst
@@ -84,7 +98,7 @@ config:
   - ln -s ../rouge-portal-gtk-style.service "%{install-root}%{userunitdir}/graphical-session.target.wants/rouge-portal-gtk-style.service"
   - install -Dm644 -t "%{install-root}%{datadir}/dbus-1/services" desktop/portal/units/org.freedesktop.impl.portal.desktop.rouge.service
   - install -Dm644 -t "%{install-root}%{portaldir}/portals" desktop/portal/units/rouge.portal
-  - install -Dm644 -t "%{install-root}%{portaldir}" desktop/portal/units/rouge-portals.conf
+  - install -Dm644 -t "%{install-root}%{portaldir}" image/rouge-portals.conf
   - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
   - |
     set -eu
@@ -132,3 +146,12 @@ config:
     done
     # The build sandbox has coreutils but no sed or grep: plain shell above.
     echo "licences: $have vendored crates, $want packages of the lock file besides ours, $n folders"
+  # A crate that is built and brings no license text is given one by its line
+  # in files/license-texts/index.d/portal, or stops the build (T1730).
+  - |
+    set -eu
+    # To a file first: in a pipe, a failed cargo tree would leave an empty
+    # list and a check that passes.
+    cargo tree --frozen --offline --manifest-path desktop/portal/Cargo.toml -e normal,build \
+      --prefix none --format '{p}|{l}' > compiled.raw
+    bash license-texts/collect - compiled.raw desktop/portal/Cargo.lock .cargo-home/vendor "%{install-root}%{licensedir}"

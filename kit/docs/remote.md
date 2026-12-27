@@ -47,6 +47,13 @@ kit/tests/tools/remote run --hosted kit/t061-menu-keys -- '...'   # start and wa
   same: a run of the branch, of `main`, or one of the hundred newest of other branches. The start
   says which run, or that none fits. When it found one, leave `crates/node-host/build-addon.sh` out
   of the command; `KIT_BUILT` is `yes` inside the job then.
+- **A job that runs behaviour parts ends red on any `UNJUDGED` line** of a part it was run for, by
+  a test of its own: a part that finds no compositor is skipped and `behaviour.sh` still exits 0.
+- **The job's container is not the workflow's machine.** The desktop's workflow runs on the bare
+  machine, which has a system bus with a login service and lets 512 messages wait in a socket for
+  datagrams; the container has neither bus nor service, and lets 10 wait. A check that meets one of
+  them (what the compositor logs at its start, a full socket) is green here and may be red there: try
+  it in an OrbStack machine too, which has both (T1739).
 - **A command that compiles the framework** also gets the renderer's compiled build. The tool sees
   it when the command names that build (`build-addon`, `cargo ... -p kit-...`); `--rust` asks for it.
 - Files written in `$KIT_JOB_FILES` come back in `build/hosted-jobs/ID/files`, up to 500 MB. GitHub

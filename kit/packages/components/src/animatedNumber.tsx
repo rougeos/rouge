@@ -104,7 +104,7 @@ export interface AnimatedNumberProps {
   readonly isLive?: boolean;
   /** The text's size, ink and weight, as Text's; inherited from the text around it when absent. */
   readonly size?: "xs" | "sm" | "base" | "lg" | "xl";
-  readonly tone?: "primary" | "secondary" | "tertiary" | "danger";
+  readonly tone?: "primary" | "secondary" | "danger";
   readonly weight?: "normal" | "medium" | "semibold";
   /** How much a digit blurs as it fades in or out of its roll: by the text's size (the
    *  default: two thirds of its font size, 2 to 12 points), by the digit's box (an eighth of its
@@ -156,7 +156,6 @@ const Layout = tiwi(Row)`
     tone: {
       primary: `text-primary`,
       secondary: `text-secondary`,
-      tertiary: `text-tertiary`,
       danger: `text-danger`,
     },
     weight: {

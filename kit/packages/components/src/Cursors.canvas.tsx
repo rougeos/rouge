@@ -3,7 +3,6 @@
 // running system shows where it has no such shape. No row reacts to hover.
 import type { FC } from "react";
 import { entry } from "@rouge-kit/canvas";
-import { currentPlatform } from "@rouge-kit/commands";
 import { tiwi } from "@rouge-kit/style";
 import { Row } from "./row.tsx";
 import { Column } from "./column.tsx";
@@ -104,7 +103,7 @@ const Target = tiwi.view`
 
 /** Every kind, with what this system lacks. */
 const KindRows: FC = () => {
-  const lacks = currentPlatform() === "mac" ? MAC_LACKS : DESKTOP_LACKS;
+  const lacks = process.platform === "darwin" ? MAC_LACKS : DESKTOP_LACKS;
 
   return (
     <Stage>

@@ -145,6 +145,32 @@ impl Drop for Presenting {
     }
 }
 
+/// The app waits for one window to show it as this batch made it (`Op::PresentedIn`). Told once: by a
+/// frame of that window's own, or that there was none, when the window goes before.
+struct ShownIn {
+    node: NodeId,
+    ask: u64,
+    is_shown: Cell<bool>,
+}
+
+impl ShownIn {
+    fn waits(self, tx: &mut Tx) {
+        tx.after_presented(move |h: &mut Host, outcome, tx: &mut Tx| match outcome {
+            // The window was hidden, or its surface was lost: the next frame that it shows.
+            rune::PresentedOutcome::Discarded if h.tree().nodes.contains_key(&self.node) => self.waits(tx),
+            rune::PresentedOutcome::Discarded => {}
+            // It may draw another root by now.
+            rune::PresentedOutcome::Presented(_) => self.is_shown.set(h.tree().root_of(self.node).is_some_and(|root| h.draws(root))),
+        });
+    }
+}
+
+impl Drop for ShownIn {
+    fn drop(&mut self) {
+        emit(Event::PresentedIn { ask: self.ask, shown: self.is_shown.get() });
+    }
+}
+
 /// What a batch that was applied to the tree leaves to the states that draw it.
 pub(crate) struct Left {
     /// In order, those of a root.
@@ -162,6 +188,7 @@ pub(crate) fn unanswered(effects: Vec<Effect>) {
         match effect {
             Effect::FocusFirst(_, ask) => emit(Event::FocusedFirst { ask, found: false }),
             Effect::FocusPlace(_, ask) => emit(Event::FocusPlace { ask, rect: None, visible: None }),
+            Effect::PresentedIn(_, ask) => emit(Event::PresentedIn { ask, shown: false }),
             _ => {}
         }
     }
@@ -177,6 +204,7 @@ impl Program {
         let mut tree = self.tree.borrow_mut();
         let mut problems = Vec::new();
         let mut created = Vec::new();
+        tree.start_batch();
         for op in ops {
             if let Op::Create { id, .. } = &op {
                 created.push(*id);
@@ -389,6 +417,8 @@ impl Host {
         for inputs in share.inputs {
             self.take_inputs(inputs);
         }
+        // Drawn even if nothing in it changed: it is waited for.
+        let is_awaited = share.effects.iter().any(|e| matches!(e, Effect::PresentedIn(..)));
         self.carry_out(share.effects, tx);
         match share.closes {
             Some(Drawer::Surface(o)) => {
@@ -422,7 +452,7 @@ impl Host {
             });
         }
         let is_drawn_again = !crate::shell::active() && crate::windows::heed(self, tx);
-        share.is_changed || is_drawn_again
+        share.is_changed || is_drawn_again || is_awaited
     }
 
     /// Puts the texts the app inserts at their inputs' carets, in order: each as a paste, one undo
@@ -582,7 +612,9 @@ impl Host {
             }
             self.effect(fx, tx);
         }
-        if !moves_focus && tx.focused().is_none() && let Some(key) = asks_focus.and_then(|id| self.key(id)) {
+        // The focus on an element this batch removed is on nothing: what takes its place may ask.
+        let is_free = tx.focused().is_none_or(|key| self.tree().has_lost(key));
+        if !moves_focus && is_free && let Some(key) = asks_focus.and_then(|id| self.key(id)) {
             // Once the field is shown: a window that is not drawing yet, or a field that comes
             // in with its motion, takes it when it does.
             tx.focus_when_shown(key, false);
@@ -751,6 +783,8 @@ impl Host {
                 let e = elements.iter().find(|e| e.focused && e.key.as_deref().is_some_and(is_inside));
                 emit(Event::FocusPlace { ask, rect: e.map(|e| e.rect), visible: e.map(|e| e.visible) });
             }),
+            Effect::PresentedIn(id, ask) if !self.tree().nodes.contains_key(&id) => emit(Event::PresentedIn { ask, shown: false }),
+            Effect::PresentedIn(node, ask) => ShownIn { node, ask, is_shown: Cell::new(false) }.waits(tx),
             Effect::InputCreated(id) => self.make_editor(id),
             Effect::InputReplaced(id) => {
                 if let (Some(i), Some(e)) = (self.program.tree().inputs.get(&id), self.editors.get_mut(&id)) {

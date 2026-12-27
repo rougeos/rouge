@@ -33,7 +33,7 @@ The machine area is a 128 MiB LUKS2 image with btrfs inside, `/var/lib/rouge/mac
 
 What it holds (read in our tree):
 
-- `shared/`: shared config. `shared/bluetooth/`: the paired Bluetooth devices and their keys, BlueZ's own files.
+- `shared/`: shared config. `shared/computer/`: the computer's language, keyboard, time zone and name ([computer-answers.md](computer-answers.md)). `shared/bluetooth/`: the paired Bluetooth devices and their keys, BlueZ's own files.
 - `accounts/`: the account service's durable files (section 2.2).
 - `crash/`: kernel crash records copied from pstore at boot (`os/files/crash-logs/rouge-crash-logs`).
 - `dev/ssh_host_ed25519_key`: on the TEST/dev image only, and only on a machine given a developer key (`os/files/test-dev/rouge-dev`, `host-key`).
@@ -130,18 +130,33 @@ Limits, recorded:
 
 The dev image's own credential, `rouge.dev.authorized_keys`, is plain text on purpose and read by our script from `/run/credentials/@encrypted` without decryption (`os/files/test-dev/rouge-dev`); it seals nothing.
 
+### 2.7 The signed start file, and the picture of start-up (T217, D424)
+
+The start file (UKI) that `seal-image` makes and signs holds systemd-stub, the kernel, the initramfs, the command line, the boot entry's `os-release` and, since D424, a picture: the `.splash` section, `/usr/share/rouge/splash.bmp` of the image (`os/files/splash/make-splash`, a placeholder for now). The stub measures the sections and then draws the picture, centred on black and never scaled, before the kernel starts. `seal-image` adds it when the image has the file, so an image from before still seals, and stops if the signed file does not hold those bytes.
+
+What keeps it on the screen until the desktop draws:
+
+- The kernel's text console takes the screen only when there is text to show (`FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER`), and the kernel draws no logo of its own (`os/elements/kernel/linux.bst`).
+- The product images start with `quiet loglevel=3 vt.global_cursor_default=0` (`console-kargs` of `os/elements/oci/image.bst` and `oci/nvidia/image.bst`). These are for every console, the serial one too: the journal has the kernel's lines, and the serial console shows only levels 0 to 2 of them.
+- The TEST and development image keeps its text: none of the three, so the picture is there only until the kernel's first line.
+
+What brings text to the screen on a product image: the first thing written to a virtual console. Today that is the login prompt on the first one (`getty@tty1`), until a desktop takes its place; systemd's status lines when a unit fails or takes long (`ShowStatus=auto`, `50-rouge-quiet-console.conf`); and a kernel message of level 0 to 2. A kernel panic before the console has taken the screen is drawn by `DRM_PANIC`, where the graphics driver supports it, and not as text.
+
+Checked: the lint job reads that every image holds the picture, that the product images' `kargs.d` has the three words and the TEST image's none; the integrity job reads the same from each signed command line; test P3 reads the product image's screen in a VM from power on to the login prompt; P2, PN and PC, which read the kernel's lines on the serial console, give their product starts an add-on signed with the product's key that sets `loglevel=7`.
+
 ## 3. What depends on the machine area
 
 | Depends | How | Without the area |
 | --- | --- | --- |
 | `rouge-accounts.service` | `Requires=`, `After=` | Does not start. No user is known to the system (it is also the userdb source), nobody can sign in, no account can be made |
+| `rouge-computer.service` and the watch that starts it | `Wants=`, `After=`, a condition on the mount | Not run: the list of answered questions is not there. localed, timedated and hostnamed answer as the image does (localed names no language), and refuse a change (a new keyboard holds for that start only) |
 | `rouge-crash-logs.service` | `Wants=`, `After=` | Copies nothing; the records stay in pstore for a later boot |
 | `bluetooth.service` | `Wants=`, `After=` (`os/files/bluetooth/50-rouge-bluetooth.conf`) | Starts, with its folder in memory: what is paired then is forgotten at the next start |
 | `sshd` on the TEST/dev image | `Wants=` (`os/files/test-dev/sshd-rouge-dev.conf`) | Starts with a host key for this start only |
 | `rouge-dev-user.service` (dev image) | waits for the account service | Fails: no test account |
 | `systemd-homed` (homed variant only) | `Requires=` (`os/accounts/homed/50-rouge-machine-area.conf`) | Does not start |
 
-Not dependent on it: the boot itself, the OS's integrity (Secure Boot and composefs), the network, SSH by key on the dev image. Of shared config, the network and the hostname are not stored in the area yet, so they are not lost either; they are not kept at all (`/etc` and `/var` are in memory).
+Not dependent on it: the boot itself, the OS's integrity (Secure Boot and composefs), the network, SSH by key on the dev image. Of shared config, the network is not stored in the area yet, so it is not lost either; it is not kept at all (`/etc` and `/var` are in memory).
 
 A machine without any backend therefore starts and runs, but has no accounts, no lasting crash records and a new machine ID at every boot.
 

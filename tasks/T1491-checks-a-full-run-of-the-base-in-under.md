@@ -5,7 +5,7 @@ status: done
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-25T11:40Z
+updated: 2026-12-26T23:28Z
 parent: T1342
 ---
 
@@ -120,6 +120,8 @@ The aim: a full run without a new desktop in under 40 minutes, where it takes 45
   - What decides the length is the image, then the accounts group short-2 (19 minutes).
 - 2026-12-25T11:40Z checked: Three full runs after it, beside three before it
 - 2026-12-25T11:40Z done
+- 2026-12-26T23:28Z Image builds of 40 to 60 minutes instead of 14 on 2026-12-26: bootc was built again in every branch, 27 and 29 minutes in the two finished jobs that were read. Its recipe had changed on main, and the branches took main over before main had saved the new build.
+  - The rule that held for the kernel now holds for bootc, Node and the framework's native module too: main saves a changed one first. It is in os/docs/ci.md.
 
 ## Result
 

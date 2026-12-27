@@ -208,6 +208,17 @@ What keeps one part from harming the others:
 
 The design is [kit/docs/proposals/desktop-program.md](../kit/docs/proposals/desktop-program.md).
 
+### 2.8 What the desktop gives every app by itself
+
+An app starts with no permission ([D184](../decisions/D184-app-permissions-start-from-block-everything.md)), and the owner rules on each thing that every app gets. The first list is [D240](../decisions/D240-what-every-app-may-do-on-the-desktop.md). Ruled since then:
+
+- **What was copied:** only within five seconds of a key or a click in that app, the click that brings its window to the front included ([D247](../decisions/D247-an-app-gets-what-was-copied-only-after-a-press.md); being built, T781).
+- **Its dialogs** stay above its windows, and it may lend a window of its own to the system's Open and Save dialogs ([D246](../decisions/D246-every-app-may-say-a-window-is-a-dialog.md)).
+- **Its menus** may fade as they close; the desktop draws that ([D244](../decisions/D244-every-app-may-have-its-menus-fade.md)).
+- **Its windows** open where they were, always where they can be reached ([D245](../decisions/D245-a-window-opened-again-is-where-it-was.md)).
+
+The list the compositor goes by, one line for each protocol, is `desktop/compositor/src/globals.rs`.
+
 ## 3. UI toolkit for the shell and first-party apps
 
 ### 3.1 Why software rendering dominates the choice
@@ -337,6 +348,8 @@ The industry is converging on a hybrid:
 9. **Permissions.** By default an agent sees and drives only its own desktop. Reading or driving the user's desktop, or a window the user hands over, is a grant the user gives. The tree can contain secrets: password fields are marked as protected in AccessKit and their values are never served.
 
 ## 5. Virtual invisible desktops for agents
+
+The person's own apps, signed in, on a desktop of the agent's that nobody sees, are decided since 2026-12-27 ([D437](../decisions/D437-an-agent-uses-the-persons-apps-without-disturbing.md)). They are windows of the person's own compositor ([38](38-agents-use-apps.md), part e; T1927). What follows is about the other kind: the screen of an agent's closed environment, with empty copies of apps.
 
 ### 5.1 Two designs
 
@@ -1553,7 +1566,7 @@ Decisions D21 to D31 (2026-12-10) add work for the compositor and shell that the
 - The system is multi-user. The OS is verified but not encrypted; each user's folder is encrypted and unlocked by that user's password at our own sign-in screen, the only prompt after power-on.
 - The sign-in screen is ours: a compositor session that runs before any user's folder is unlocked. The proposed route is that it talks to systemd-homed directly.
 - It can read only the machine's shared store (D30), so its own settings, such as display layout, keyboard layout and language, must come from there or from defaults.
-- Fast user switching: more than one user session alive at once, with the display handed between them, and a lock screen per session.
+- Fast user switching: more than one user session alive at once, with the display handed between them, and a lock screen per session. It is in the first version (D252).
 - Accessibility must work at the sign-in screen before anyone has signed in: a screen-reader shortcut, large text and high contrast. Orca and a speech synthesizer are not in the base SDK (section 11).
 
 **Added by D106 and D111 to D114 (2026-12-11)**

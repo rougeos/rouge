@@ -85,6 +85,10 @@
 # And the firmware updater's look for a newer catalogue: daily and after a
 # start, not hourly (T1508).
 #
+# And the portal's front end starts with the session (T1536): it offers the
+# Secret portal only a moment after it has taken its bus name, so a call that
+# wakes it is answered "no such interface".
+#
 # And a limit on the size of one message on a person's session bus (T1538),
 # which takes settings of our own that the bus is started with.
 #
@@ -96,6 +100,10 @@
 # Sockets still start them for whoever asks first. Not covered: a socket used
 # before any session, or a server started again in the minute after a sign-out.
 # Integrity test G3.
+#
+# And rtkit's limits for one person, above what a session's sound asks in one
+# window (T1717). Integrity test G3.
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:
@@ -109,6 +117,8 @@ build-depends:
 - freedesktop-sdk.bst:components/grep.bst
 # The NvPCR definitions and units that are masked below (T1548).
 - freedesktop-sdk.bst:components/systemd.bst
+# For the check of rtkit's unit below.
+- freedesktop-sdk.bst:components/rtkit.bst
 
 variables:
   strip-binaries: ''
@@ -133,9 +143,16 @@ config:
   # Our drop-in states the whole command: it must not outlive a change of theirs.
   - |
     grep -qxF 'ExecStart=/usr/bin/dbus-daemon --session --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only' "%{indep-libdir}/systemd/user/dbus.service"
+  # Our limit holds because the stock file sets none of its own.
+  - |
+    grep -qF '<includedir>system.d</includedir>' "%{datadir}/dbus-1/system.conf"
+    if grep -qE '^[[:space:]]*<limit name="max_message_size"' "%{datadir}/dbus-1/system.conf"; then exit 1; fi
+  - install -Dm644 50-rouge-system-bus-limit.conf "%{install-root}%{datadir}/dbus-1/system.d/rouge-message-size.conf"
   - install -Dm644 session-bus.conf "%{install-root}%{datadir}/rouge/session-bus.conf"
   - install -Dm644 50-rouge-session-bus.conf "%{install-root}%{indep-libdir}/systemd/user/dbus.service.d/50-rouge-session-bus.conf"
   - install -Dm644 50-rouge-portal-front.conf "%{install-root}%{indep-libdir}/systemd/user/xdg-desktop-portal.service.d/50-rouge-portal-front.conf"
+  - install -d "%{install-root}%{indep-libdir}/systemd/user/graphical-session.target.wants"
+  - ln -s ../xdg-desktop-portal.service "%{install-root}%{indep-libdir}/systemd/user/graphical-session.target.wants/xdg-desktop-portal.service"
   - install -Dm644 50-rouge-desktop-folder.conf "%{install-root}%{datadir}/user-tmpfiles.d/50-rouge-desktop-folder.conf"
   - install -Dm644 50-rouge-no-tpm2-setup.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-tpm2-setup.service.d/50-rouge-no-tpm2-setup.conf"
   # No NvPCRs (T1548): every definition masked, and the two units that would
@@ -156,6 +173,10 @@ config:
     for s in pipewire pipewire-pulse; do
       ln -s "../$s.service" "$u/graphical-session.target.wants/$s.service"
     done
+  # Our drop-in states the whole command: it must not outlive a change of theirs.
+  - |
+    grep -qxF 'ExecStart=/usr/libexec/rtkit-daemon' "%{indep-libdir}/systemd/system/rtkit-daemon.service"
+  - install -Dm644 50-rouge-rtkit-limits.conf "%{install-root}%{indep-libdir}/systemd/system/rtkit-daemon.service.d/50-rouge-rtkit-limits.conf"
   - install -d "%{install-root}%{sysconfdir}/systemd/system-generators"
   - ln -s /dev/null "%{install-root}%{sysconfdir}/systemd/system-generators/systemd-ssh-generator"
   - ln -s /dev/null "%{install-root}%{sysconfdir}/systemd/system-generators/systemd-imds-generator"

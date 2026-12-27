@@ -1,11 +1,11 @@
 ---
 id: T1587
 title: Blur: two windows of different sizes make the working pictures again in every frame
-status: in-progress
+status: done
 owner: t1587-blur-chains
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T08:10Z
+updated: 2026-12-26T12:35Z
 parent: T1566
 ---
 
@@ -23,10 +23,10 @@ The owner's bar for the blur (2026-12-25, relayed): "we should still aim for rea
 
 ## Done when
 
-- [ ] It is counted how many pictures a frame makes anew with two and three blurred windows of different sizes, on both painters, and what that costs on a real card beside two windows of the same size
-- [ ] In a steady scene no frame makes a working picture anew, whatever the sizes; the memory they hold has a limit, is counted, and is given back as before
-- [ ] What is seen is the same to the byte, and a check goes red when the pictures are made anew each frame again
-- [ ] desktop/compositor/docs/proposals/frame-cost.md says what was found and what it saves
+- [x] It is counted how many pictures a frame makes anew with two and three blurred windows of different sizes, on both painters, and what that costs on a real card beside two windows of the same size
+- [x] In a steady scene no frame makes a working picture anew, whatever the sizes; the memory they hold has a limit, is counted, and is given back as before
+- [x] What is seen is the same to the byte, and a check goes red when the pictures are made anew each frame again
+- [x] desktop/compositor/docs/proposals/frame-cost.md says what was found and what it saves
 
 ## Log
 
@@ -43,3 +43,20 @@ The owner's bar for the blur (2026-12-25, relayed): "we should still aim for rea
 - 2026-12-26T07:57Z Counted on a hosted runner: two blurred windows of different sizes make 14 working pictures a frame, three make 21, two of the same size none. What that costs on a real card is being read; the pack is with those who run the two machines.
 - 2026-12-26T08:08Z The control was read on a real machine: throwing the working pictures away is what costs, and the time is the processor's. The repair (one set a size) goes into the build after the twenty-fifth. It does not explain all of what a second blurred window costs in a real session; the rest is looked at after it.
 - 2026-12-26T08:10Z Read on the second real machine too: there the making of the pictures costs nothing, so the repair helps one of the two. What does cost there is each further blurred window, whatever its size; that has a task of its own.
+- 2026-12-26T08:51Z The repair is ready for the coordinator: kit/t1587-blur-chains at d209756ba.
+  - gh-51920321556: clean run PASS 0 failed on both painters, unit tests 372/0; four faults put back, each seen red
+  - desktop run 51922434062: arm64 4 of 4 parts and x86_64 4 of 4 passed
+  - not done: no real-card reading of the repair itself
+- 2026-12-26T08:51Z checked: It is counted how many pictures a frame makes anew with two and three blurred windows of different sizes, on both painters, and what that costs on a real card beside two windows of the same size
+- 2026-12-26T08:51Z checked: In a steady scene no frame makes a working picture anew, whatever the sizes; the memory they hold has a limit, is counted, and is given back as before
+- 2026-12-26T08:51Z checked: What is seen is the same to the byte, and a check goes red when the pictures are made anew each frame again
+- 2026-12-26T08:51Z checked: desktop/compositor/docs/proposals/frame-cost.md says what was found and what it saves
+- 2026-12-26T08:59Z Accepted at d209756ba: code, check and page read, and the whole desktop run 51922434062 read on both types: 0 failed, 1,913 and 1,847 checks in the parts that grew, no line UNJUDGED. It goes into the next build (kit/joint-dd). What the repair gains on a real card is read with the trial of T1590.
+- 2026-12-26T12:35Z done
+- 2026-12-26T12:35Z Read on main's second desktop run (51945192492, x86_64): one frame was drawn at rest after a drag, where none is wanted. It is the first in 80 readings of that line. If it comes again it gets a task.
+
+## Result
+
+On main in 5810e89e7: two blurred windows of different sizes no longer make each other's working pictures anew in every frame; main's runs 51943043124 (kit) and 51943045957 with 51945192492 (desktop) read job by job, and what was red in the kit run has its own tasks (T1633, T1640, T1641).
+- On one of the two real machines such windows cost clearly less now. The other one shows no gain.
+- What is left for that one is T1590.

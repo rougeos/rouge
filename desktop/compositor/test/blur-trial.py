@@ -400,6 +400,8 @@ def headless(a):
             env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_FLIPS": "1", "ROUGE_COMPOSITOR_TEST_REFRESH": str(a.hz)}
             comp, ctl, cenv, log = hc.start(a.renderer, a.target, rt, "blur-trial", env, ("--no-shell-folders", "--scale", scale), plain=not a.sizes)
             try:
+                if a.alone:
+                    hc.ask(ctl, {"cmd": "set_material", "on": True, "alone": True})
                 if a.sizes:
                     print(f"\n== headless {size} at {scale}, paced at {a.hz} Hz, wallpaper on: by size", flush=True)
                     Sizes(ctl, cenv, a.target, True).sizes(a.seconds)
@@ -437,6 +439,7 @@ def main():
     ap.add_argument("--renderer", default="auto", choices=["auto", "gles", "pixman"], help="headless")
     ap.add_argument("--seconds", type=float, default=10.0, help="each measurement's length")
     ap.add_argument("--sizes", action="store_true", help="headless, instead: several blurred windows by the sizes of what they read")
+    ap.add_argument("--alone", action="store_true", help="headless: every blur with its own steps, none shared, to read the shared way against")
     ap.add_argument("--slow", action="store_true", help="instead: the slow passes, traced by their parts, at the screen's pace")
     ap.add_argument("--records", type=int, default=30, help="with --slow: the most slow passes printed of a run")
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked", help="where the compositor is built")

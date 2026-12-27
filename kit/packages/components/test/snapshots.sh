@@ -86,9 +86,11 @@ limited 300 node packages/canvas/node/cli.mjs snapshot apps/canvas --only "Lab/D
 limited 60 node apps/canvas/test/display-scale.mjs "$out/display-scale"
 # The bar's black pills keep their longer end and today's pill its own, and the liquid scene's pill
 # is the element's at the hand-over, at scale 1 and 2 (T347; test/pill-ends.mjs). At scale 2 the
-# stills are the prototypes' pictures above.
+# stills are the prototypes' pictures above. The same start draws the entry "Small blurs, at rest":
+# a blur of half a point and less is drawn that small (T1791; apps/canvas/test/small-blurs.mjs).
 for scale in 1 2; do
-  limited 300 node packages/canvas/node/cli.mjs snapshot apps/canvas --only "Foundations/Shapes/Pill ends (compare)" --out "$out/pill-ends/scale-$scale" --scale "$scale"
+  limited 300 node packages/canvas/node/cli.mjs snapshot apps/canvas --only "Foundations/Shapes/Pill ends (compare),Foundations/Motion/Small blurs*" --out "$out/pill-ends/scale-$scale" --scale "$scale"
+  limited 60 node apps/canvas/test/small-blurs.mjs "$out/pill-ends/scale-$scale" "$scale"
   stills=$out/prototypes/scale-$scale
   if [ "$scale" = 1 ]; then
     stills=$out/pill-ends/stills-1

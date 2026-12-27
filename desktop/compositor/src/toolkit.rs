@@ -128,6 +128,8 @@ struct Marks {
     embedded: bool,
     /// It draws its own windows, whatever else it maps.
     own_drawing: bool,
+    /// wxWidgets, drawing with GTK 3.
+    wx_gtk3: bool,
 }
 
 impl Marks {
@@ -148,6 +150,7 @@ impl Marks {
             n if n.starts_with("chrome_100_percent.pak") => self.chromium = true,
             n if n.starts_with("libcef.so") => self.embedded = true,
             n if n.starts_with("libdecor") || n.starts_with("libSDL") => self.own_drawing = true,
+            n if n.starts_with("libwx_gtk3") => self.wx_gtk3 = true,
             _ => {}
         }
     }
@@ -192,7 +195,8 @@ impl Marks {
         if self.gtk4 {
             return Toolkit::Gtk4;
         }
-        if self.gtk3 && !self.own_drawing { Toolkit::Gtk3 } else { Toolkit::Unknown }
+        // wxWidgets asks for SDL to play sounds, and its windows are GTK's.
+        if self.gtk3 && (self.wx_gtk3 || !self.own_drawing) { Toolkit::Gtk3 } else { Toolkit::Unknown }
     }
 }
 
@@ -347,7 +351,7 @@ impl Comp {
             None => tracing::info!("toolkit: {:?} not read within {} ms: unknown", data.process.and_then(Process::pid), WAIT.as_millis()),
         }
         for surface in waiting.iter().filter(|s| s.is_alive()) {
-            crate::state::ensure_initial_configure(self, surface);
+            crate::state::ensure_initial_configure(self, surface, false);
         }
         let _ = self.dh.flush_clients();
     }
@@ -421,6 +425,11 @@ mod tests {
         assert_eq!(of_list(&list(&["/usr/lib64/libdecor-0.so.0", "/usr/lib64/libdecor/plugins-1/libdecor-gtk.so", "/usr/lib64/libgtk-3.so.0"])), Toolkit::Unknown);
         assert_eq!(of_list(&list(&["/app/lib/libSDL2-2.0.so.0", "/usr/lib64/libgtk-3.so.0"])), Toolkit::Unknown);
         assert_eq!(of_list(&list(&["/app/lib/libSDL3.so.0", "/usr/lib64/libgtk-4.so.1"])), Toolkit::Gtk4);
+        // wxWidgets maps SDL for its sounds.
+        let wx = ["/app/lib/libwx_gtk3u_core-3.4.so.0", "/usr/lib/libSDL3.so.0", "/usr/lib/libgtk-3.so.0"];
+        assert_eq!(of_list(&list(&wx)), Toolkit::Gtk3);
+        assert_eq!(of_list(&list(&wx[..2])), Toolkit::Unknown);
+        assert_eq!(of_list(&list(&["/app/lib/libwx_gtk2u_core-3.0.so.0", wx[1], wx[2]])), Toolkit::Unknown, "not drawing with GTK 3");
     }
 
     #[test]

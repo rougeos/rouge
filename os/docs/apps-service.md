@@ -95,11 +95,15 @@ It reads only what is on the machine, so it also answers offline.
       "state": "on",
       "branch": "stable",
       "catalogue": {
-        "path": "/home/ana/config/flatpak/appstream/flathub/x86_64/active",
-        "asked": 1798027200
-      }
+        "path": "/home/ana/config/flatpak/appstream/flathub/x86_64/8c1e47…64 characters…",
+        "asked": 1798027200,
+        "mark": "4c1f…32 characters…"
+      },
+      "mark": "a07b…32 characters…"
     }
-  ]
+  ],
+  "open_mark": "91d2…",
+  "sources_mark": "5e88…32 characters…"
 }}
 ```
 
@@ -134,6 +138,10 @@ It reads only what is on the machine, so it also answers offline.
 
 For an app with `in_image: true`, `update` is true only when the source has something **newer** than the copy that runs. Another build is not enough. The store compares no versions itself.
 
+**`open_mark`** is a mark of the builds that are open: see [When an open app ends or starts](#when-an-open-app-ends-or-starts).
+
+**An app counts as open** once Flatpak has written the process id of its start, the last thing it writes before the app runs.
+
 **`version`, `commit` and `date` are the installed build's**, the one that the next start uses. An app that was open during an update goes on with the build it was started with, and that one is in `open`. To see whether two builds are the same, compare `commit`, never `version`.
 
 **`installation`** is made at the install, stays through updates, and is another one after a reinstall. An app that was installed from a terminal has one too. Give it back to `Update` and `Remove` as it is, and do not keep it: it is made of the number and the birth time of the app's folder, so it changes without a reinstall when an account is restored or copied to another disk. The answer is then `Changed`: read `List` again.
@@ -166,10 +174,51 @@ For a reader written before this field, `can` is a field that is missing with it
 | `ours` | whether it is our own |
 | `state` | `on`, or `off`: turned off or removed in this account. A removed one comes back at the next sign-in |
 | `branch` | its default branch, as the account has it: Flatpak notes it when it installs or updates something. `Look` goes by the same. Missing: `not-given` |
-| `catalogue.path` | the folder of its catalogue |
+| `catalogue.path` | the folder of its catalogue: of this one alone, and gone once another is there. With `catalogue.mark` missing it may be the link that leads to the one that is there |
 | `catalogue.asked` | when the source last answered, in seconds since 1970 |
+| `catalogue.mark` | which catalogue it is: see [Results that are kept](#results-that-are-kept). Missing: `not-known` |
+| `catalogue.source_mark` | the `mark` of the source that supplied it. The catalogue is this source's only if this is there and equals `mark`. Missing: `not-known` |
+| `mark` | which source this is, under this name. Missing: `not-known` |
 
 `catalogue_missing` is `never-fetched`: this is the first run, call `Refresh`.
+
+### Results that are kept
+
+A store that keeps what it read, from one start to the next, has to know without the network whether it still holds. Three marks say it. Each is compared and never read, and stays the same after a restart of the service or the computer and on a new system image, for as long as what it is of does.
+
+| Mark | Another one when |
+| --- | --- |
+| a source's `mark` | the name leads elsewhere: another address or collection, another key of the account's, or its checks turned on or off. A source removed and added again as it was has the mark it had. On and off do not change it |
+| its `catalogue.mark` | the catalogue on this machine is another one. A `Refresh` that finds nothing new leaves it, though `asked` moves |
+| `sources_mark`, in `List` and `Watch` | a new `List` says something else of the sources: one turned on or off, removed or added back, its `mark`, its `catalogue.mark`, its `catalogue.source_mark`, its default `branch` or its `title` |
+
+**Is the catalogue this source's?** Only when `catalogue.source_mark` is there and equals the source's `mark`. Else show nothing from it, and `Refresh`: after an address was changed, what is there is still the old address's until a `Refresh` works.
+
+- The service notes the source at each `Refresh` that works, also one that finds nothing new, and only if the source's `mark` was the same before and after the fetch. A `Refresh` that fails changes nothing.
+- It is `not-known` for a catalogue that something else fetched (the `flatpak` command), one from before the service noted this, and when its note cannot be read. The next `Refresh` that works puts it right.
+
+**Keep a source's results** while its `state` is `on` and its `mark`, `catalogue.mark` and `branch` are the ones they were read under. When one is another, read that source again; the others' results stay. **Where a mark is missing, hold that source's results back** until you have read it again: whether they hold cannot be told.
+
+- A mark is missing when the account does not have the source, or its settings or keys cannot be read. `catalogue.mark` is also missing where the catalogue does not say which it is.
+- `sources_mark_missing`: it cannot be told of all sources together. Go by each source's own.
+- A change while `List` reads is not lost: its `sources_mark` is from before the reading, so `Watch` says another.
+- Compare the two `sources_mark` as the two `open_mark`: at each word of `watch` and when a `list` comes back, holding back only where your `list` had no mark, and never let an older `list` replace a newer one. Nothing is told of what changed while nobody listened, and nothing needs to be: the next `List` or `Watch` has the mark of then.
+- You read the catalogue's files yourself, all under one `path`. Note the folder's inode before you read, and look again after: if it is gone or another, `List` again and read that. Do not keep a `path` beyond the next `List`; `sources_mark` says when to make one.
+- A source's `mark` says nothing of who signs in at its address or what follows `?` in it: those are left out before it is made, so that nothing private is in it or can be tried against it. So a change of them alone is no change.
+
+```ts
+type Saved = { mark: string; catalogue: string; branch: string };
+const word = (g: Given<string, string>) => (g.kind === "value" ? g.value : undefined);
+
+function mayShow(saved: Saved, now: AppSource): "show" | "read again" | "hold back" {
+  if (!now.isOn || now.mark.kind === "missing") return "hold back";
+  if (now.catalogue.kind === "missing" || now.catalogue.value.mark.kind === "missing") return "hold back";
+  const from = now.catalogue.value.sourceMark;
+  if (from.kind === "missing" || from.value !== now.mark.value) return "hold back";
+  const same = saved.mark === now.mark.value && saved.catalogue === now.catalogue.value.mark.value && saved.branch === (word(now.branch) ?? "");
+  return same ? "show" : "read again";
+}
+```
 
 ### The catalogue's folder
 
@@ -212,14 +261,14 @@ It asks the source, so that what it says is what an install would bring now.
 | Field | |
 | --- | --- |
 | `branch` | the one that all of this is about, and that an install would take |
-| `name`, `developer` | from the catalogue on this machine. Missing: `no-catalogue` (never fetched here) or `not-listed` (the catalogue does not say) |
+| `name`, `developer` | from the catalogue on this machine, if this source supplied it (see [Results that are kept](#results-that-are-kept)). Missing: `no-catalogue` (never fetched here, or not known to be this source's) or `not-listed` (the catalogue does not say) |
 | `version` | the newest one in that catalogue, so it can be older than `commit`. Show it, never compare it. Missing: the same two, or `not-given` (the newest one is listed without a version) |
 | `download`, `disk` | bytes, for the app alone. `download` is the most it can be: files the machine has already are not fetched again |
 | `brings` | what else comes with it because the machine lacks it: the runtime, translations, graphics drivers. The same two sizes for each. `partial` means that only the person's languages are fetched, so far less than the sizes say: leave it out of a sum. Empty when nothing comes |
 | `can` | `yes`, or why an install would be refused. Missing: `not-known`, while the system's own apps cannot be read (`image_apps` in `List`) and the account does not have the app. Offer no install then |
 | `permissions` | what the app would get here, and what it asks for and is refused: see [Permissions](#permissions). Something granted earlier to the same id counts |
 
-The person's languages are what `LANG` says in their service manager: today `en_US.UTF-8`, the image's `/etc/locale.conf`. When Settings gets a choice of language, it must reach Flatpak too, there or as Flatpak's own `xa.languages`. As `xa.languages` it holds at once. In the service manager it holds for this service from its next start.
+The person's languages are what `LANG` says in their service manager: their own language, else the computer's, else the image's `en_US.UTF-8` ([computer-answers.md](computer-answers.md), "A person's own"). It holds from the next sign-in. For a change that is to hold at once there is Flatpak's own `xa.languages`.
 
 **A language that is added comes with the next update, also when nothing has a new build** (T1250).
 
@@ -359,6 +408,36 @@ A call that changes something answers at once with a job, `{"job": "18c3d5e7a9b0
 - `Cancel` works until `installing` or `removing`, which are short and need no network. After that: `TooLate`. What a cancelled or failed job had downloaded goes.
 - **After a crash or a power cut** an app is the old build or the new one, never half of one. The job is in the list as `failed`, `Interrupted`. When its download was whole, the same call goes on from there, for a day.
 
+### When an open app ends or starts
+
+`Watch` also carries `open_mark`, beside `jobs`: a mark of what is open, of all apps of the account. `List` carries the same, of what its `apps` say. **If `Watch`'s is another one than your `List`'s, call `List` again.** Compare it and never read it: its form is not promised.
+
+- It is of the content, not a counter. So a build that was open for a moment, seen by your `List` and gone again before the service looked, is still told apart. It is the same after a restart of the service.
+- The service looks once a second, for all watchers together, and only while someone watches. So a change is heard within two seconds, and at most one a second comes of it.
+- An app that ends and is started again with the same build changes nothing that `List` says, and may change no mark. The same number of copies of another build does change it.
+- `open_mark_missing: "not-known"`: what is open cannot be told. It does not mean that nothing is. Keep what you have.
+- While `List` says `open_mark_missing`, its `running: false` and empty `open` mean "not seen", and each app's `restart` is missing as `not-known`.
+- What is open is what Flatpak noted of each start. It cannot be told when those notes cannot be read or understood, are not plain files, are longer than 256 KiB, or are of more than 512 starts.
+- `restart` also depends on what is installed, and no mark tells of that. A job of the service's own does; an update made with `flatpak` in a terminal is seen at your next `List`.
+- A `List` that fails changes nothing either: show what you had as old, never as closed. Call again when `Watch` says another mark, when a new `Watch` begins, or when the person asks.
+- A service older than the field leaves out both.
+
+In the framework's reader each mark is a `Given`, a new object with each answer: compare the values, never the objects.
+
+```ts
+// now: `openMark` of the last `watch`; seen: of your last `list`.
+function isStale(now: Given<string, never>, seen: Given<string, never>): boolean {
+  // What is open cannot be told now: keep what you have.
+  if (now.kind === "missing") return false;
+  // Your `list` had no mark, or has another one.
+  return seen.kind === "missing" || seen.value !== now.value;
+}
+```
+
+Compare the two marks at each word of `watch` and when a `list` comes back, holding back only where your `list` had no mark (then read again only when `watch` says another), and never let an older `list` replace a newer one.
+
+A job's `restart` is what was true when the job ended, and stays. What is true now is `List`'s.
+
 ### Install and Update
 
 - **`Install` needs the `commit` that `Look` answered.** If the source has another build by then, nothing is installed and the job ends with `Changed`: look again, and show the person the new one.
@@ -381,6 +460,23 @@ A call that changes something answers at once with a job, `{"job": "18c3d5e7a9b0
 ## Updates by themselves
 
 They are on unless the person turns them off. The service asks the sources once a day and updates what has something to fetch, also while the App Store is closed, and not over a connection that is known to cost. The jobs have `by: "itself"`.
+
+**They stay out of the way** (D540). An app that is not open is updated at once. One that is open waits until it is closed, or until nobody uses the computer: the login service's `IdleHint` of the person's sessions says so. What apps share waits the same way while an open app uses a part of it.
+
+- The service looks once a minute while something waits, so an app's update begins within a minute of its closing. The wait outlives the service: it goes on after the next sign-in.
+- There is no time after which an app is updated regardless. **Until the desktop reports that nobody is there, an app that is never closed is updated when it is closed or at the person's own request.**
+- `Update` and `UpdateAll` that the person asks for are made at once, open or not.
+- An app that waits has no job and no word of its own: `List` says of it, as of any, that it has `update` and is `running`.
+- An app that is opened while its update downloads is updated all the same, and goes on with its old build until it is started again.
+
+**Sleep waits for them, on the charger.** The computer sleeps two minutes after nobody uses it (D430), and that is when an open app's update begins. While a job with `by: "itself"` runs, the service holds off the idle sleep, so long as the computer is not on battery.
+
+- For five minutes at most, and once each time nobody is there.
+- Never after a wake until somebody has been there: the computer then sleeps two minutes after it, always. After a start of the service, the same.
+- Only the sleep that comes by itself waits. The lid, the power button and Suspend do as ever.
+- A service that dies leaves no hold.
+
+**One that was cut runs again.** A job with `by: "itself"` that fails because there is no network, or because the computer slept meanwhile, waits like one of an open app, and runs again when it is free, ten minutes of being awake later at the earliest. Any other failure leaves it to the next day's round.
 
 ```
 → {"method": "com.rougeos.Apps.SetUpdates", "parameters": {"on": false}}

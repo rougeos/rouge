@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T01:43Z
+updated: 2026-12-27T03:46Z
 blocked: Waiting for T797 design review before native window and queue verification in T856.
 parent: T797
 ---
@@ -37,3 +37,4 @@ Keep every transfer simulated. Preserve the choices under review, including the 
 - 2026-12-24T01:43Z Reviewed the normal and compact frames, including a completed Keep Both copy, at 6c1aa5d18. Registered three examples in T797. The local Kit T804 progress bar overlay is separate from the signed Apps change.
 - 2026-12-24T01:43Z checked: Keep the source name distinct from the proposed and final destinations in Keep Both. Draw the result at the usual and narrow sizes and review it in T797.
 - 2026-12-24T01:43Z blocked: Waiting for T797 design review before native window and queue verification in T856.
+- 2026-12-27T03:46Z D550 settles the presentation in T797. Check the same queue in one shared window and its sidebar summary. Independent windows for individual transfers are out of scope.

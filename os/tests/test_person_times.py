@@ -4,6 +4,7 @@ restart or shut-down fails, and so does a shut-down that hangs. Run with
 `python3 -m unittest test_person_times` in os/tests; nothing here starts a
 machine."""
 import importlib.util
+import json
 import os
 import shutil
 import socket
@@ -272,6 +273,17 @@ class Judged(Fresh):
                 bad = P.judge()[0]
                 self.assertEqual(len(bad), 1)
                 self.assertIn(f"over its limit of {limit} s", bad[0])
+
+    def test_the_times_file_holds_the_machines_speed(self):
+        host = {"before": 0.4, "after": 0.5, "steal": None}
+        with tempfile.TemporaryDirectory() as d:
+            self.machine().add(P.SHUTDOWN, 100)
+            passed, evidence = P.report(d, host)
+            with open(os.path.join(d, "person-times.json")) as f:
+                self.assertEqual(json.load(f)[0]["host"], host)
+        self.assertFalse(passed)
+        self.assertIn("over its limit of 10 s", evidence.splitlines()[0])
+        self.assertIn(P.request_times.speed(host), evidence.splitlines()[0])
 
     def test_a_job_that_saw_no_machine_fails(self):
         self.assertEqual(P.judge()[0], ["no machine was seen: nothing was timed"])

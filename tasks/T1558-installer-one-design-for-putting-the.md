@@ -1,11 +1,11 @@
 ---
 id: T1558
 title: Installer: one design for putting the system on a person's computer
-status: in-progress
+status: done
 owner: t1558-installer
 area: os
 created: 2026-12-25
-updated: 2026-12-26T11:53Z
+updated: 2026-12-26T11:54Z
 parent: T214
 ---
 
@@ -74,3 +74,8 @@ Lean: 1
   - One stick holds both versions. Measured on today's build: the Nvidia version has 84 of its 94 pieces in common with the standard one and adds about 165 MB to a download of 1.1 GB. That is the owner's own condition for one stick.
   - The smallest disk is 64 GB, or 128 if tests show 64 to be tight.
   - The tool that makes the stick (T745) is now part of the way to the installer.
+- 2026-12-26T11:54Z done
+
+## Result
+
+The installer is designed and its four open points are decided (D428). It is built in T1559 and T1561, then the screens; installing beside another system is T1619.

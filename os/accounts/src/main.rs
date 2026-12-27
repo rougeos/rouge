@@ -11,6 +11,8 @@
 //! decision D114), kept buildable until the new service is accepted.
 
 #[cfg(not(feature = "homed"))]
+mod answer;
+#[cfg(not(feature = "homed"))]
 mod check;
 mod client;
 mod mounts;
@@ -30,19 +32,29 @@ mod server;
 #[cfg(not(feature = "homed"))]
 mod dm;
 #[cfg(not(feature = "homed"))]
+mod first;
+#[cfg(not(feature = "homed"))]
 mod folder;
 #[cfg(not(feature = "homed"))]
 mod form;
 #[cfg(not(feature = "homed"))]
+mod greet;
+#[cfg(not(feature = "homed"))]
+mod keyboard;
+#[cfg(not(feature = "homed"))]
 mod room;
 #[cfg(not(feature = "homed"))]
 mod luks;
+#[cfg(not(feature = "homed"))]
+mod memory_guard;
 #[cfg(not(feature = "homed"))]
 mod own;
 #[cfg(not(feature = "homed"))]
 mod record;
 #[cfg(not(feature = "homed"))]
 mod session;
+#[cfg(not(feature = "homed"))]
+mod signin;
 #[cfg(not(feature = "homed"))]
 mod space;
 #[cfg(not(feature = "homed"))]
@@ -53,6 +65,8 @@ mod store;
 mod subid;
 #[cfg(not(feature = "homed"))]
 mod sys;
+#[cfg(not(feature = "homed"))]
+mod tries;
 #[cfg(not(feature = "homed"))]
 mod turns;
 #[cfg(not(feature = "homed"))]

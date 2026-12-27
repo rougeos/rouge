@@ -76,6 +76,33 @@ class Machine(unittest.TestCase):
                          {kind: str(s) for (kind, condition), (s, _) in request_times.LIMITS.items() if not condition})
         self.assertEqual(re.search(r"const GIVEN: u64 = (\d+);", text)[1], str(request_times.LIMITS["signout", request_times.GIVEN][0]))
 
+    def test_a_time_over_its_limit_says_how_fast_the_machine_was(self):
+        host = {"before": 0.4, "after": 0.8, "steal": 3.5}
+        slow = [{"part": "X", "boot": 1, "t": 1, "op": "signin", "user": "u1", "ok": True, "seconds": 40.0, "error": ""}]
+        bad, lines = request_times.judge(slow, host=host)
+        said = f"the machine's fixed computing took {0.8 / request_times.USUAL:.1f} times its usual time, 3.5 % of its time taken away"
+        self.assertEqual(len(bad), 1)
+        self.assertIn(said, bad[0])
+        self.assertEqual(lines[-1], said)
+        # The machine's speed changes no verdict.
+        fast = [dict(slow[0], seconds=1.0)]
+        self.assertEqual(request_times.judge(fast, host=host)[0], [])
+
+    def test_the_machine_is_read_before_and_after(self):
+        self.addCleanup(setattr, request_times, "BEFORE", None)
+        request_times.BEFORE = None
+        self.assertIsNone(request_times.host_end())
+        request_times.host_begin()
+        host = request_times.host_end()
+        self.assertGreater(host["before"], 0)
+        self.assertGreater(host["after"], 0)
+        with tempfile.TemporaryDirectory() as d:
+            stat = os.path.join(d, "stat")
+            with open(stat, "w") as f:
+                f.write("cpu  10 0 10 70 0 0 0 10 5 0\ncpu0 1\n")
+            self.assertEqual(request_times.ticks(stat), (10, 100))
+            self.assertIsNone(request_times.ticks(stat + "-none"))
+
     def test_a_slow_request_is_named_with_its_longest_step(self):
         self.write(log((1, "signin", "u1", 40.0)))
         self.read()

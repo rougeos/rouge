@@ -28,7 +28,7 @@ export const DESKTOP_BAR: BarMetrics = { w: 1440, h: 28, pad: 16, firstH: 18, la
 
 const Note = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
   w-[1440px]
 `;
@@ -106,6 +106,6 @@ export const Taskbar = entry("Desktop: menus in the window and a taskbar (compar
 export const BarMenuOpen = entry("Desktop: a menu bar menu open", () => (
   <Page>
     <ScreenBox><Preview><Desktop layout="bar-and-dock" initialFocus="files" openMenu="File" showsFocusedOnly testID="barmenu" /></Preview></ScreenBox>
-    <Note>Files' File menu open from the global menu bar (the Files window alone): rows of 24 pt, a regular control's height, as in every menu; shortcuts in the tertiary text tone. While a menu is open, the pointer on another title opens that menu in its place with no press, and Left and Right move to the menu before or after, as on a Mac; with none open, the pointer over the titles opens nothing. A press on the open menu's title closes it.</Note>
+    <Note>Files' File menu open from the global menu bar (the Files window alone): rows of 24 pt, a regular control's height, as in every menu; shortcuts in the secondary text tone. While a menu is open, the pointer on another title opens that menu in its place with no press, and Left and Right move to the menu before or after, as on a Mac; with none open, the pointer over the titles opens nothing. A press on the open menu's title closes it.</Note>
   </Page>
 ), OPTIONS);

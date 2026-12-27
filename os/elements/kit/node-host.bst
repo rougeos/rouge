@@ -53,10 +53,10 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 013dce3f2bf62142ca5662c84077fad779c739a7
+  ref: eed399c4134919481df6e72964e49cafc0b9098b
 - kind: cargo-vendor
   manifest: kit/Cargo.toml
-  ref: 5c10fc6de6cec7dab0d11724b2be1ae4122442c0c8a999221d13b38e20721f88
+  ref: f35b47964b58d0ecc2c1e912e01b0fcf4c72883b1f0ccebc65ca5c57e463ccd3
 - kind: local
   path: files/kit
   directory: os-files
@@ -139,6 +139,8 @@ config:
   - install -Dm644 kit/fonts/files/RougeSystemThai.ttf "%{install-root}%{kitdir}/fonts/RougeSystemThai.ttf"
   - install -Dm644 kit/fonts/files/RougeSystemKorean.ttf "%{install-root}%{kitdir}/fonts/RougeSystemKorean.ttf"
   - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
+  # Tailwind's colors and sizes are compiled into the module (kit/crates/style-resolve).
+  - install -Dm644 kit/crates/style-resolve/assets/LICENSE-tailwindcss "%{install-root}%{licensedir}/tailwindcss/LICENSE"
   - install -Dm644 kit/fonts/files/Inter-LICENSE.txt "%{install-root}%{licensedir}/fonts/Inter-LICENSE.txt"
   - install -Dm644 kit/fonts/files/FiraCode-LICENSE.txt "%{install-root}%{licensedir}/fonts/FiraCode-LICENSE.txt"
   - install -Dm644 kit/fonts/files/RougeSystemThai-LICENSE.txt "%{install-root}%{licensedir}/fonts/RougeSystemThai-LICENSE.txt"
@@ -227,3 +229,6 @@ config:
     done < compiled.txt
     [ "$n" -gt 0 ] || { echo "licences: no compiled crate was listed"; exit 1; }
     echo "licences: $have vendored crates ($want in the lock file); $n compiled crates with their licence files, $ours of our own"
+    # What is inside the module and brings no license text (T1738): by os/files/license-texts, read
+    # from the same commit as the lock file. It stops the build when a text is missing.
+    bash os/files/license-texts/collect . compiled.raw kit/Cargo.lock "$v" "%{install-root}%{licensedir}"

@@ -6,6 +6,7 @@
 #
 # The earlier front end over systemd-homed (spec 23, D114) is
 # rouge/accounts-homed.bst, chosen with the project option accounts=homed.
+# License texts for: test/accounts-test-hook.bst
 kind: manual
 
 (@):
@@ -23,6 +24,7 @@ depends:
 
 variables:
   unitdir: '%{indep-libdir}/systemd/system'
+  licensedir: '%{datadir}/licenses/rouge-accounts'
 
 config:
   build-commands:
@@ -69,6 +71,25 @@ config:
   - |
     for u in systemd-homed systemd-homed-activate systemd-homed-firstboot; do
       install -Dm644 own/50-rouge-no-homed.conf "%{install-root}%{unitdir}/${u}.service.d/50-rouge-no-homed.conf"
+    done
+  # License texts (T1730): ours, and every vendored crate's, as
+  # services/apps/apps.bst has them.
+  - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
+  - |
+    for d in ../.vendored-crates/*/; do
+      c=$(basename "$d")
+      texts=0
+      for f in "$d"*; do
+        [ -f "$f" ] || continue
+        b=$(basename "$f")
+        case "$(printf '%s' "$b" | tr '[:upper:]' '[:lower:]')" in
+          license*|licence*|copying*) texts=$((texts + 1)) ;;
+          notice*) ;;
+          *) continue ;;
+        esac
+        install -Dm644 "$f" "%{install-root}%{licensedir}/crates/$c/$b"
+      done
+      [ "$texts" -gt 0 ] || { echo "no licence text in the crate $c (a NOTICE alone is not one)" >&2; exit 1; }
     done
 
 # homed's PAM module out of the common PAM stack (spec 24 section 12, spec 26

@@ -1,12 +1,11 @@
 ---
 id: T277
 title: Flatpak permissions: block everything by default, then an audit of each one (A keep, B tweak, C remove)
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-23T16:44Z
-blocked: No agent is on it. The mechanism is on main; the one open item is the trial with three real Flathub apps under the ceiling (M9). It waits for a slot after the containers work; the core-apps trial ran two Flathub apps under the ceiling on 2026-12-22 (T288), which is not this item
+updated: 2026-12-26T23:01Z
 ---
 
 ## Goal
@@ -78,7 +77,7 @@ Lean: 1
 
 - [x] The list of permission kinds is complete against Flatpak's own documentation and source at our version, and against the portals in the image
 - [x] Each row measured on our image where it can be, and marked not measured where it cannot
-- [ ] The mechanism for the default block proposed and tried in a VM with three real apps from Flathub: what they get, what breaks
+- [x] The mechanism for the default block proposed and tried in a VM with three real apps from Flathub: what they get, what breaks
 - [x] The table put to the owner in groups they can rule on, and their rulings recorded in spec 03
 
 ## Log
@@ -275,3 +274,16 @@ Lean: 1
 - 2026-12-22T00:51Z blocked: No agent is on it. The mechanism is on main; the one open item is the trial with three real Flathub apps under the ceiling (M9). It waits for a slot after the containers work; the core-apps trial ran two Flathub apps under the ceiling on 2026-12-22 (T288), which is not this item
 - 2026-12-23T16:44Z OS coordinator: item 3. Calculator, Firefox and mpv run on the lab PC's desktop under the ceiling, each with its window.
   - The Electron app waits for our own file dialog (the portal service, T341): its chooser is what is to be judged, and it is judged once, with the dialog that ships.
+- 2026-12-26T23:01Z Three real apps from Flathub under our limits, on the test PC and not in a VM: a recorder (Tenacity), a voice chat (Mumble) and a browser (Chromium). All three start, draw, play and record.
+  - Each keeps: the network, sound, the screen, the graphics card, and the person's own files in the user folder.
+  - Refused to each: every device (asked by two), shared memory with other programs, the old screen system X11, the sound server's direct way.
+  - Refused to one: the whole home folder, the shared temporary folder, printing's socket, the shared keyring, the battery, Bluetooth and network names, a name of its own on the bus.
+  - What breaks: the voice chat is silent until its sound system is changed by hand (T1827). Its notifications and the browser's do not appear, which is known (T1733).
+  - What was not tried: printing, a game controller, a camera, a page that opens a Bluetooth device.
+- 2026-12-26T23:01Z checked: The mechanism for the default block proposed and tried in a VM with three real apps from Flathub: what they get, what breaks
+- 2026-12-26T23:01Z unblocked
+- 2026-12-26T23:01Z done
+
+## Result
+
+The rules for what an app may reach are ruled on by the owner, built, and tried with real apps. What is left has tasks of its own: a person's answers (T1733), the camera (T1545), direct sound (T1827).
