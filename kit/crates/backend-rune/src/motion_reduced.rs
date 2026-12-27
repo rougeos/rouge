@@ -25,6 +25,10 @@ use crate::host::{Host, OWN_WINDOW, Slot};
 /// The renderer's longest fade under Reduce Motion.
 const FADE: Duration = Duration::from_millis(180);
 
+/// Longer than a travel spring takes (`motion-move`): a place that has been still for this long
+/// has nothing under way.
+const TRAVEL: Duration = Duration::from_secs(1);
+
 /// What a state has to remember from one view to the next.
 #[derive(Default)]
 pub(crate) struct State {
@@ -36,7 +40,7 @@ pub(crate) struct State {
     is_reduced: Cell<Option<bool>>,
     /// Reduce Motion was just turned on: what is under way lands.
     is_landing: Cell<bool>,
-    /// How often what was unseen has been let in.
+    /// How often what was built has to be built again (`revision`).
     released: Cell<u64>,
 }
 
@@ -74,8 +78,8 @@ impl Seen {
     }
 }
 
-/// Part of what a built subtree is kept by (view.rs): one drawn unseen changes in no other way
-/// when it is let in, and would be kept as it was.
+/// Part of what a built subtree is kept by (view.rs): one drawn unseen, or a point off, changes
+/// in no other way when it is put right, and would be kept as it was.
 pub(crate) fn revision(h: &Host) -> u64 {
     h.motion.released.get()
 }
@@ -89,7 +93,12 @@ pub(crate) fn before_view(h: &Host, is_reduced: bool) {
     state.is_animated.set(state.was_asked.replace(false));
     let was = state.is_reduced.replace(Some(is_reduced));
     // Kept until released, however often the view runs before that.
-    state.is_landing.set(is_reduced && (state.is_landing.get() || was == Some(false)));
+    let is_coming_on = is_reduced && was == Some(false);
+    state.is_landing.set(is_reduced && (state.is_landing.get() || is_coming_on));
+    if is_coming_on {
+        // What travels is built again, to be drawn a point off (`element`).
+        state.released.set(state.released.get() + 1);
+    }
     // Held while it is sent, so that an older one cannot pass it (`connected`).
     let mut told = TOLD.lock().unwrap();
     if *told != is_reduced {
@@ -121,12 +130,22 @@ pub(crate) fn element(h: &Host, id: NodeId, st: &Style, plan: &Plan, e: El) -> E
     if !is_reduced || !plan.travels {
         return e;
     }
-    if is_hidden {
+    let is_under_way = h.motion.is_landing.get() && seen.moved.is_some_and(|at| now.duration_since(at) < TRAVEL);
+    let e = if is_hidden {
         e.opacity(0.0).opacity_motion(Anim::INSTANT)
     } else {
         // Said even where the style says none, so that there is an end for the fade to go to.
         e.opacity(st.opacity.unwrap_or(1.0))
+    };
+    if !is_under_way {
+        return e;
     }
+    // What is under way as the setting comes on lands: a new place, which the renderer goes to at
+    // once, for this one commit. Both what it is laid out at and its offset, whichever moved it.
+    // Not `Tx::settle_keep_scroll`, which lands the whole window: it halts a glide, and until the
+    // window's next frame a finger's movement is taken for a wheel's (T1724).
+    let [x, y] = st.off.unwrap_or_default();
+    e.offset(x, y + 1.0).mt(st.mt.unwrap_or(0.0) + 1.0)
 }
 
 /// The view of `h` has run. What it drew unseen, and what is to land, takes another commit, which
@@ -145,22 +164,21 @@ pub(crate) fn after_view(h: &Host) {
     }
 }
 
-/// Lands what was under way as the setting came on, or lets what was drawn unseen fade in.
+/// Puts back what was drawn a point off to land it, and lets what was drawn unseen fade in.
 /// Whether the view must run again.
 fn release(h: &mut Host, tx: &mut Tx) -> bool {
-    if h.motion.is_landing.replace(false) {
-        tx.settle_keep_scroll();
-        return true;
-    }
+    let is_landed = h.motion.is_landing.replace(false);
     let mut is_shown = false;
     for seen in h.program.moving.borrow_mut().values_mut().filter(|s| s.slot == h.slot) {
         is_shown |= std::mem::take(&mut seen.is_hidden);
     }
     if is_shown {
-        h.motion.released.set(h.motion.released.get() + 1);
         tx.animated();
     }
-    is_shown
+    if is_shown || is_landed {
+        h.motion.released.set(h.motion.released.get() + 1);
+    }
+    is_shown || is_landed
 }
 
 /// Nodes that are gone take theirs with them (host.rs).

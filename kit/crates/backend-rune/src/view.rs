@@ -126,7 +126,7 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         ver = mix(ver, crate::scene::revision());
         // A picture settled or was asked for again (image.rs).
         ver = mix(ver, crate::image::revision());
-        // What was drawn unseen under Reduce Motion has been let in (motion_reduced.rs).
+        // Reduce Motion draws something otherwise for one commit (motion_reduced.rs).
         ver = mix(ver, crate::motion_reduced::revision(h));
         ver = mix(ver, row_root as u64);
         // What keeps the keyboard while it is switched off changes with no change of the tree: it,
