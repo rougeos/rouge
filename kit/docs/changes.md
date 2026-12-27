@@ -29,6 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-27
 
+- **New: `useIsMotionReduced()`, and with Reduce Motion on, Move fades** (T1724;
+  [motion.md](motion.md), "Reduced motion and travel").
+  - An element on `motion-move` or `motion-move-out` whose `top-*`, `left-*` or `translate-*`
+    changes now fades in at its new place, where it appeared at once. Nothing to change.
+  - `useIsMotionReduced()` (`@rouge-kit/react`) says whether the setting is on, on Linux and on
+    macOS. An app needs it only for motion it computes or times by itself.
+
 - **Act, where your app has actions on a table's rows: a right-click on a row now opens a menu for that
   row** (T1670). Put the `Table` in a `ContextMenu` whose `entries` are a function, or in a
   `CommandContextMenu` whose `items` are one. It is called with the keys of the rows the menu is about, and

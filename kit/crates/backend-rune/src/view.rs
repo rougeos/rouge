@@ -436,6 +436,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     } else {
         e = motion::apply(e, &plan, p.matched.is_some());
     }
+    e = crate::motion_reduced::element(h, id, &st, &plan, e);
     if let Some(m) = &p.matched {
         e = e.matched(m.clone())
     }
@@ -998,6 +999,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     }
     // Read here, so the view runs again when it changes.
     crate::paint::set_reduced_motion(cx.is_reduced_motion());
+    crate::motion_reduced::before_view(h, cx.is_reduced_motion());
     // Read here, so the view runs again when it changes (rare: a client connects or leaves).
     crate::ASSISTIVE.store(cx.a11y_active(), std::sync::atomic::Ordering::Relaxed);
     h.env.set(Some(env));
@@ -1045,6 +1047,9 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     {
         root = crate::popups::after_build(h, cx, root);
     }
+    if crate::motion_reduced::needs_frame(h) {
+        cx.wake_at_unix(cx.unix_ms());
+    }
     crate::image::prune(h);
     crate::caret::tell(h);
     crate::field_edits::tell(h);
@@ -1070,9 +1075,10 @@ pub(crate) fn picture_view(h: &Host, cx: &mut Cx<Host>) -> El {
     content(h, col().key("kit-picture").w_full().h_full().min_h(0.0).motion(Spring::NONE), env)
 }
 
-pub fn poll(_h: &mut Host, _now: f64, _tx: &mut Tx) -> bool {
+pub fn poll(h: &mut Host, _now: f64, tx: &mut Tx) -> bool {
+    let is_moving = crate::motion_reduced::poll(h, tx);
     #[cfg(feature = "overlay-surfaces")]
-    return crate::popups::poll(_h, _tx);
+    return crate::popups::poll(h, tx) || is_moving;
     #[cfg(not(feature = "overlay-surfaces"))]
-    false
+    is_moving
 }
