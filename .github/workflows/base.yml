@@ -508,8 +508,9 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
-        # The history, without files: which heads main merged.
-        git fetch -q --no-tags --filter=tree:0 --depth=300 origin "${GITHUB_SHA}" || true
+        # The history and its folders, without files: which heads main merged,
+        # and what each commit of theirs had.
+        git fetch -q --no-tags --filter=blob:none --depth=300 origin "${GITHUB_SHA}" || true
         os/tools/kit-module take ${{ matrix.arch }} "${KIT_KEY}" own-cache-kit | tee out/kit-module.txt
     - name: Import the cache
       if: env.OWN_CACHE == 'true'
