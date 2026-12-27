@@ -345,6 +345,14 @@ pub fn signin_growth(want: u64, need: u64, rooms: (i64, i64)) -> u64 {
     want.min(rooms.0.max(0) as u64).max(need.min(rooms.1.max(0) as u64))
 }
 
+/// A folder gives back only what both plans ask of it (`other`: the same
+/// pass planned another way).
+fn shrinks_of_both(d: &mut [i64], other: &[i64]) {
+    for (d, other) in d.iter_mut().zip(other).filter(|(d, _)| **d < 0) {
+        *d = (*other).max(*d).min(0);
+    }
+}
+
 /// A rebalance's plan, and the line its growth starts above (G1, G2): each
 /// folder keeps `min_free` (a hold changes nothing there), and growth comes
 /// only from above the reserve or the floor held, not from where free space
@@ -2735,12 +2743,24 @@ fn rebalance_pass() -> Vec<String> {
     let growth = |d: i64, free: i64, line: i64| round_down((d.max(0) as u64).min((free - line).max(0) as u64));
     let look = |p: Res<(u64, u64)>| {
         let (psize, pfree) = p.ok()?;
-        let (have, refused): (Vec<Have>, Vec<bool>) =
-            open.iter().map(|(u, id)| with_folder(u, *id, |o| (have_of(o), o.refused_lately())).unwrap_or((NO_HAVE, false))).unzip();
+        let (have, refused): (Vec<Option<Have>>, Vec<bool>) =
+            open.iter().map(|(u, id)| with_folder(u, *id, |o| (try_have_of(o).ok(), o.refused_lately())).unwrap_or((None, false))).unzip();
         // Each folder keeps min_free, hold or not (G1); grows only from
         // above the reserve or the floor held (G2).
-        let free = pfree as i64;
-        let (mut d, line) = pass_plan(&Floor::now(psize), free, &have, band(psize));
+        let free = short_in_test(pfree) as i64;
+        let fl = Floor::now(psize);
+        let known: Vec<Have> = have.iter().flatten().copied().collect();
+        let have: Vec<Have> = have.iter().map(|h| h.unwrap_or(NO_HAVE)).collect();
+        let (mut d, line) = pass_plan(&fl, free, &have, band(psize));
+        // A folder that was not measured (its lock held, or unreadable) is
+        // counted as an empty one above, which lowers every other folder's
+        // share: nothing is taken back that a plan without it would not take
+        // too (T354).
+        if known.len() < have.len() {
+            let mut without = pass_plan(&fl, free, &known, band(psize)).0.into_iter();
+            let without: Vec<i64> = have.iter().map(|h| if h.size > 0 { without.next().unwrap_or(0) } else { 0 }).collect();
+            shrinks_of_both(&mut d, &without);
+        }
         // Not a folder that refused it lately.
         for (d, _) in d.iter_mut().zip(refused).filter(|(d, r)| **d < 0 && *r) {
             *d = 0;
@@ -2759,7 +2779,23 @@ fn rebalance_pass() -> Vec<String> {
         let Some(now) = look(partition()) else { return done };
         seen = now;
     }
-    let (have, d, line, acts) = seen;
+    let (have, mut d, line, mut acts) = seen;
+    if d.iter().any(|d| *d < 0) {
+        // For a moment after btrfs has removed an empty chunk, the partition
+        // reads up to that much short (T922). Nobody waits for this pass: a
+        // folder gives back only what a second reading a little later asks
+        // for too.
+        let until = Instant::now() + SECOND_LOOK;
+        while Instant::now() < until {
+            if somebody_waits() {
+                return done;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let Some(again) = look(partition_seen()) else { return done };
+        shrinks_of_both(&mut d, &again.1);
+        acts = d.iter().any(|d| *d != 0);
+    }
     if !acts {
         if !somebody_waits() {
             levels();
@@ -2806,6 +2842,24 @@ fn rebalance_pass() -> Vec<String> {
     }
     done
 }
+
+/// How long after the first a shrink's second reading of the partition is.
+const SECOND_LOOK: Duration = Duration::from_secs(1);
+
+/// The partition's free space as the pass reads it; the root tests make it
+/// read short for a moment (bytes, until when).
+fn short_in_test(free: u64) -> u64 {
+    #[cfg(test)]
+    if let Some((by, until)) = *SHORT.lock().unwrap_or_else(|e| e.into_inner()) {
+        if Instant::now() < until {
+            return free.saturating_sub(by);
+        }
+    }
+    free
+}
+
+#[cfg(test)]
+static SHORT: Mutex<Option<(u64, Instant)>> = Mutex::new(None);
 
 /// The least free space a sign-in must give a folder whose file system can
 /// be at most `max`: the setting, or a quarter of a small folder.
@@ -6246,6 +6300,46 @@ mod root {
         assert_eq!(t178_sums("fa"), whole);
         rule_holds("fa");
         sign_out("fa");
+    }
+
+    // Tasks T354 and T922: a folder gives nothing back for another that is only
+    // busy, nor for a reading of the partition that is short for a moment.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs, a few GiB"]
+    fn a_pass_takes_nothing_back_for_a_busy_folder_or_a_short_reading() {
+        let base = setup("t922", "8G");
+        let _torn = Torn(base.clone());
+        let (a, b) = (create("pa", 6 << 30), create("pb", 1 << 30));
+        sign_in("pa", &a).unwrap();
+        sign_in("pb", &b).unwrap();
+        fill_nearly_all();
+        rebalance();
+        rebalance();
+        let size = |u: &str| dev_info(&opened(u).dir).unwrap().0;
+        let was = (size("pa"), size("pb"));
+        eprintln!("MEASURE settled: pa {} MiB, pb {} MiB", was.0 >> 20, was.1 >> 20);
+        for busy in ["pa", "pb"] {
+            let fl = folder_lock(busy);
+            let _held = fl.lock().unwrap();
+            let done = rebalance();
+            eprintln!("MEASURE with {busy} busy: {done:?}");
+            assert!(size("pa") >= was.0 && size("pb") >= was.1, "a folder gave back room for one that was busy: {done:?}");
+        }
+        rebalance();
+        let was = (size("pa"), size("pb"));
+        *SHORT.lock().unwrap() = Some((1 << 30, Instant::now() + Duration::from_millis(500)));
+        let done = rebalance();
+        *SHORT.lock().unwrap() = None;
+        eprintln!("MEASURE short for a moment: {done:?}");
+        assert_eq!((size("pa"), size("pb")), was, "a folder was asked for room on a reading that was short for a moment");
+        // Short for longer than that, it is believed.
+        *SHORT.lock().unwrap() = Some((1 << 30, Instant::now() + Duration::from_secs(30)));
+        let done = rebalance();
+        *SHORT.lock().unwrap() = None;
+        eprintln!("MEASURE short and stays so: {done:?}");
+        assert!(size("pa") + size("pb") < was.0 + was.1, "no folder gave back");
+        sign_out("pa");
+        sign_out("pb");
     }
 
     /// A growth that a request stops while its room is being set aside grows
