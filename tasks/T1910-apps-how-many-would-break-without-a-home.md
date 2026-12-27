@@ -5,7 +5,7 @@ status: in-progress
 owner: t807-apps-service
 area: os
 created: 2026-12-27
-updated: 2026-12-27T02:35Z
+updated: 2026-12-27T03:19Z
 parent: T1071
 ---
 
@@ -48,3 +48,11 @@ The base makes the measurement. Apps looks at what it means for Files, for remov
   - Two faults of the trial itself, found by reading it whole and repaired: an app whose starter hands over and ends was taken for ended (VSCodium), and the look into today's Home read the wrong folder. The pilot's ten are run again with the others.
   - A limit to say with the numbers: nothing is pressed in an app, so one that stops at a first question is measured only up to there (Signal).
   - The first six groups run now, on six hosted machines. The organization has 60 at once, so the 17 groups go in three waves.
+- 2026-12-27T03:01Z First 60 of the 150 apps tried. Their numbers are not kept, because the trial itself was at fault for some of them.
+  - Six apps found no display in any of the three Homes: the trial did not say that the session is a Wayland one. One more wanted sound and one the system bus.
+  - Repaired. The 60 are run again with the rest, so that all numbers come from one method.
+  - Clear so far: with a Home that refuses, GIMP and Thunderbird ESR show only an error and Logseq shows no window. All three work today and with a Home of their own.
+- 2026-12-27T03:19Z The repaired trial works (gh-52047829442): eight of the ten apps tried again now open a window, among them all that had found no display.
+  - Two stay out as not measurable: Zed ends by itself, and Hidamari wants the system's login service, which a hosted machine does not have.
+  - Thunderbird ESR shows "Profile Missing" a second time with a Home that refuses, so it counts.
+  - All 17 groups run now, six at a time.

@@ -60,7 +60,7 @@ const LONG: SidebarSection[] = Array.from({ length: 20 }, (_, s) => ({
 
 const Note = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 `;
 
@@ -141,8 +141,8 @@ export const Sidebars = entry("Sidebar", () => (
   <Overview>
     <TallPane><Sidebar label="Sidebar" sections={SECTIONS} defaultSelected="inbox" defaultExpanded={["documents"]} actions={ACTIONS} /></TallPane>
     <Notes>
-      <Note>Click a row to select it; Up and Down move, Home and End go to the ends, typing selects by label; Right expands a row or enters it, Left collapses it or goes to its parent. A row that expands shows a chevron button after its label while the pointer is over it or while it is the keyboard's row; it expands and collapses without selecting. The More button shows on the selected row only (never on hover); the badge is a count in tertiary ink. Archive is disabled: it cannot be selected and the keys pass over it.</Note>
-      <Note>Measured on macOS (AppKit's source list and Finder): rows 24, 32 or 40 pt by sidebar size; 13 pt more indent per level; the selection inset 10 pt from both sides and as tall as the row; the selection gray while the list is not focused (white 17% in dark, black 8% in light), fainter in an inactive window. Ours: the 28 pt row with a 22 pt icon column, 3 pt inside the selection and the 13 pt label, as the reference app's; the selection fill-3 with primary ink (fill-2 in an inactive window); rows at rest in secondary ink; the 8 pt continuous corner; headers 13 pt semibold in tertiary ink at the bottom of a full row; the icons start where the headers' text does (16 pt in), with no column kept for disclosure (the owner); the focus ring (keyboard only) on the selected row, inside its shape, never around the list (the owner).</Note>
+      <Note>Click a row to select it; Up and Down move, Home and End go to the ends, typing selects by label; Right expands a row or enters it, Left collapses it or goes to its parent. A row that expands shows a chevron button after its label while the pointer is over it or while it is the keyboard's row; it expands and collapses without selecting. The More button shows on the selected row only (never on hover); the badge is a count in secondary ink. Archive is disabled: it cannot be selected and the keys pass over it.</Note>
+      <Note>Measured on macOS (AppKit's source list and Finder): rows 24, 32 or 40 pt by sidebar size; 13 pt more indent per level; the selection inset 10 pt from both sides and as tall as the row; the selection gray while the list is not focused (white 17% in dark, black 8% in light), fainter in an inactive window. Ours: the 28 pt row with a 22 pt icon column, 3 pt inside the selection and the 13 pt label, as the reference app's; the selection fill-3 with primary ink (fill-2 in an inactive window); rows at rest in primary ink, secondary in an inactive window; the 8 pt continuous corner; headers 13 pt semibold in secondary ink at the bottom of a full row; the icons start where the headers' text does (16 pt in), with no column kept for disclosure (the owner); the focus ring (keyboard only) on the selected row, inside its shape, never around the list (the owner).</Note>
     </Notes>
   </Overview>
 ), { group: "Components/Sidebar", size: [640, 600] });

@@ -141,7 +141,7 @@ test("controls take their metrics from the one control scale", () => {
       if (!SCALED.has(t.name)) continue;
       if (/\bsize:\s*\{/.test(t.text)) bad.push(`${relative(kit, f)}: ${t.name} has size variants`);
       for (const c of t.text.split(/[\s"'`{}]+/)) {
-        if (/^(h|size|min-h|text)-(?!primary|secondary|tertiary|on-|danger|white)[\w.\[\]-]+$/.test(c) || /^rounded-(?!full$|box$)/.test(c) || /^px-/.test(c)) bad.push(`${relative(kit, f)}: ${t.name} sets ${c}`);
+        if (/^(h|size|min-h|text)-(?!primary|secondary|disabled|on-|danger|white)[\w.\[\]-]+$/.test(c) || /^rounded-(?!full$|box$)/.test(c) || /^px-/.test(c)) bad.push(`${relative(kit, f)}: ${t.name} sets ${c}`);
       }
     }
   }
