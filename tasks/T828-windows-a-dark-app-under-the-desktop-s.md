@@ -5,7 +5,7 @@ status: in-progress
 owner: t622-window-edge
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T01:54Z
+updated: 2026-12-27T10:42Z
 waiting: the owner
 preview: canvas kit/t828-dark-bar: Title bar: a dark app under the desktop's own bar (compare)
 ---
@@ -141,3 +141,6 @@ Lean: 1
   - Waiting for the owner: which height. My lean is 28, the height the desktop's bar has now.
   - After it: buttons and title from the frame's own parts, the numbers' test against the compositor's, the bar with no painter, then the whole workflows once.
 - 2026-12-27T01:54Z From the coordinator: once the height is chosen, the window frame gets a named variant for the desktop's bar in place of the number (titleBarHeight), so that an app cannot pick any height it likes.
+- 2026-12-27T10:42Z The standard opening and closing of windows (T1116) is on main since 0a5fd4155, so this piece lands second. Taking the title bar's ground and the line around the window into the moving picture is now part of it.
+  - The built part, kit/t828-one-window (45018b742), no longer merges with main without conflicts: 17 files, among them render.rs, frames.rs, blur.rs and the desktop's own check.
+  - It is merged once, together with the bar's height, when the owner has chosen it. Until then main would only move on again.

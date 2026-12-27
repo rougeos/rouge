@@ -5,7 +5,7 @@ status: in-progress
 owner: t1886-focus-stays
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T09:16Z
+updated: 2026-12-27T10:30Z
 ---
 
 ## Goal
@@ -33,3 +33,12 @@ The same is wanted for every element that can have the keyboard. For fields it w
   - Plan sent to kit-coordinator.
 - 2026-12-27T09:16Z Check kept-focus written (part in shard 5) and seen red on today's code: hosted job gh-52086279615, 41 lines FAIL.
   - The change is pushed (keeps the keyboard, takes nothing, in the framework's view only); trying it now.
+- 2026-12-27T10:30Z kept-focus passes on the change (86 lines, 0 failed, arm64: hosted job gh-52093955550).
+  - Faults put back and seen caught (jobs gh-52091452903, gh-52091465896):
+  - typed keys not swallowed: 20 FAIL
+  - ring and looks left on: 9 FAIL
+  - not kept focusable: 29 FAIL
+  - never let go after the keyboard left: 10 FAIL
+  - others in a switched-off box not told: 1 FAIL
+  - Two guards that no fault could turn red were removed.
+  - Full kit run with x86_64 started on the branch.

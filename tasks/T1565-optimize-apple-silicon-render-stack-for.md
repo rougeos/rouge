@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-25
-updated: 2026-12-26T17:51Z
+updated: 2026-12-27T10:39Z
 ---
 
 ## Goal
@@ -52,3 +52,4 @@ Audit and optimize all Apple Silicon hardware/kernel/Mesa layers beneath the com
 - 2026-12-26T17:51Z Verified rouge-apple-7.4.0-rev5 live on pristine main (628089d7e, run 51976227644) on bare-metal M1 laptop:
   - Booted cleanly with composefs verity, integrity lockdown, zero failed units, and zero DRM/GPU/IOMMU warnings.
   - Confirmed the shipped device tree properties are active from the image and sustained both internal-resolution and 5K 120 Hz paced uncached blur within the 120 Hz budget with zero missed frames and unchanged idle power (raw readings kept in untracked build/t1565/).
+- 2026-12-27T10:39Z The Linux 7.4 uclamp_min + schedutil v2 fix (4bfad53855) landed on main in f7dd48d36 (rouge-apple-7.4.0-rev6, CI run 52084418528 green) with its upstream-tracking row in os/docs/upstream.md.

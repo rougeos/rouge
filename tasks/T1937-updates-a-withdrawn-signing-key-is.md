@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T10:10Z
+updated: 2026-12-27T10:18Z
+blocked: In the eleventh joint branch; its full run and the landing are the coordinator's.
 parent: T246
 ---
 
@@ -46,3 +47,8 @@ The design, with what was shown in virtual machines, is in spec 21, sections 5 a
   - The image is good, so part K alone is started again on it once the run has ended.
   - Part I is red by the test fault that main has already repaired.
 - 2026-12-27T10:10Z Part K of the VM tests passes, K1 to K5 and the timing verdict, on the built image (run 52090094706); integrity tamper-2 passed in run 52080926509. Part I's one failure there is a test fault already repaired on main.
+- 2026-12-27T10:18Z Part K is green (run 52090094706), read by the coordinator: K1 to K5 and the timing verdict.
+  - The notice waits while an older version is kept, is then given, and the firmware refuses a start file of the retired key.
+  - Falling back and going back still work after it, and the machine starts after a power cut at each write.
+  - In the eleventh joint branch. What the spec says of when a notice waits is complete now.
+- 2026-12-27T10:18Z blocked: In the eleventh joint branch; its full run and the landing are the coordinator's.

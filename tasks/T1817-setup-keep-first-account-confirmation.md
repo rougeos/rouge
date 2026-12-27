@@ -5,7 +5,7 @@ status: in-progress
 owner: t1817-first-account
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T09:14Z
+updated: 2026-12-27T10:41Z
 blocked: the trial against the real service on the base team's next image; what it has to show is in the log. The rest (8382b54a1) is read and joined into Kit's next joint branch.
 parent: T497
 ---
@@ -88,3 +88,4 @@ For example, the person confirms their recovery step. If the answer arrives, the
   - Not run: the real service, the image, a whole kit run.
 - 2026-12-27T09:14Z Read whole and joined into the fortieth joint branch: 60 of 60 on both processor types and 47 of 47 faults caught. Left after the landing: the trial against the real service on an image.
 - 2026-12-27T09:14Z blocked: the trial against the real service on the base team's next image; what it has to show is in the log. The rest (8382b54a1) is read and joined into Kit's next joint branch.
+- 2026-12-27T10:41Z On main in 0f3579fca with the fortieth version. Left: the trial against the real service on the base team's next image.

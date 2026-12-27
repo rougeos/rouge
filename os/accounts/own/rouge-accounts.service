@@ -21,10 +21,14 @@ Restart=on-failure
 RestartSec=1
 TimeoutStopSec=5min
 # No program of the service outlives it (spec 26 section 10, "What is
-# assumed", A3): every process of its cgroup is ended when it stops, so no
-# btrfs program it started can resize a folder after a restart. The
-# default, written so that it is not changed by accident; the start-up also
-# checks its cgroup before it watches an open folder again.
+# assumed", A3): every process of its cgroup has ended before it starts
+# again, so no resize of it goes on after a restart. A SIGTERM must never end
+# one inside the kernel, which can leave the folder read-only: the program
+# that resizes (`rouge-accounts resize`) takes it and cancels, so a stop, or
+# a service that died, ends a resize under way by itself. TimeoutStopSec
+# leaves room for that. The default, written so that it is not changed by
+# accident; the start-up also checks its cgroup before it watches an open
+# folder again.
 KillMode=control-group
 # Disk space (D155, spec 26 section 10): the system reserve never given to
 # users' folders, the least free space a sign-in gives a folder, the time

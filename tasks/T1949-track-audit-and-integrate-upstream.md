@@ -1,11 +1,11 @@
 ---
 id: T1949
 title: Track, audit, and integrate upstream aurora-silicon commits (kernel, bootloader, and Mesa)
-status: in-progress
+status: done
 owner: mac-coordinator
 area: mac
 created: 2026-12-27
-updated: 2026-12-27T09:01Z
+updated: 2026-12-27T10:39Z
 ---
 
 ## Goal
@@ -50,3 +50,9 @@ Current status as of 2026-12-26:
   - M5 (G17G, AGX3): aurora-silicon/mesa is a hard requirement (both AGX3 agx3c ISA and drm/aurora v2 UAPI) until upstream Mesa merges AGX3 + drm/aurora.
   - Packaging path when M5 GPU bring-up starts: vm/mesa-default.bst is a leaf runtime dep in rouge/system.bst, so an Apple-variant mesa element can be staged via a dedicated OS variant-check seam without patching freedesktop-sdk or losing its public cache, keeping M1/M2 on drm/asahi and M3-M6 on drm/aurora (plus a companion Flatpak GL extension if needed).
   - Decision: keep M1 on freedesktop-sdk Mesa for now, review aurora-silicon/mesa and upstream Mesa merges on the regular kernel-rebase cadence, and open a dedicated M5 Mesa task when M5 GPU bring-up begins.
+- 2026-12-27T10:39Z rouge-apple-7.4.0-rev6 (dc173427d2) landed on main in f7dd48d36 (joined Apple variant run 52084418528 green; 16 KiB pages, variant-check pass, 7.4.0-rouge-apple). Deleted merged branch mac/kernel-rev6 and cleaned up /var/tmp/t1949-audit.
+- 2026-12-27T10:39Z done
+
+## Result
+
+Audited all 926 non-merge upstream aurora-silicon/linux commits (0039090a6437..9a4bffc4757b, 0 RED, 0 new YELLOW) under hardware/apple/docs/kernel-audit/7.4.0-aurora-20261227.md (ac34f86d0), rebased 46 carried Rouge commits plus the uclamp_min/schedutil v2 fix onto 9a4bffc4757b as signed tag rouge-apple-7.4.0-rev6 (4bfad53855), verified on hosted Apple CI (52081489139, 52084418528) and bare-metal M1, landed on main (f7dd48d36), and evaluated aurora-silicon/mesa (stay on freedesktop-sdk Mesa 26.2.8 for M1; stage Apple Mesa element when M5 AGX3 GPU bring-up begins).

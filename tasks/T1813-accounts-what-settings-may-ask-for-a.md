@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T09:58Z
+updated: 2026-12-27T11:08Z
 parent: T863
 ---
 
@@ -24,7 +24,7 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
 - [x] The calls are written down and agreed with Kit and Apps before they are built
 - [x] A person changes their password, name, language and keyboard, and nobody else's
 - [ ] An administrator adds and removes an account with their own password in the same request
-- [ ] An app in a sandbox is refused, and a program in a container finds no way to the service, shown by a test for each
+- [x] An app in a sandbox is refused, and a program in a container finds no way to the service, shown by a test for each
 - [ ] Read by both outside readers before it merges
 
 ## Log
@@ -140,3 +140,12 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
   - Not ticked: the item about a sandbox and a container. AC4 shows the refusal of an app in a sandbox; no test looks from inside a container yet. It comes with stage 3's image tests.
   - Stage 3 is under way on base/account-others: first Remove and SetAdministrator, then one function in os/peer that asks anew at each call whether somebody is an administrator, then the idle guard with it.
 - 2026-12-27T09:58Z checked: A person changes their password, name, language and keyboard, and nobody else's
+- 2026-12-27T10:29Z checked: An app in a sandbox is refused, and a program in a container finds no way to the service, shown by a test for each
+- 2026-12-27T10:29Z A correction, and item 4 of 'Done when' is ticked: a test from inside a container does exist, SPC7c (rootless Podman finds no /run/rouge at all). It passed in run 52080450881, beside AC4 for an app in a sandbox. So stage 3 adds none.
+  - Remove and SetAdministrator are written on base/account-others, with their unit tests and the image tests AC9 and AC10. Nothing of it has run on an image yet, and nothing is committed.
+  - Found on the way: the table of what the accounts verdict wants named AC1 to AC6 only. AC7 and AC8 were recorded and passed, but the verdict would not have missed them. It names AC1 to AC10 from stage 3 on.
+- 2026-12-27T11:08Z Stage 3 is written and committed on its own branch, not pushed yet.
+  - Four commits: a password's text looked at byte by byte, Remove and SetAdministrator, the shared question whether a caller is an administrator, and the idle guard's use of it.
+  - Unit tests: 306 passed for the accounts, 54 for the callers' check, 9 for the idle guard.
+  - 33 faults put in on purpose: 31 caught, two missed. One has its test since; both are being run again.
+  - The root tests are running. Nothing of stage 3 has run on an image yet.

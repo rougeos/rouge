@@ -5,7 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-27T09:57Z
+updated: 2026-12-27T11:12Z
 ---
 
 ## Goal
@@ -164,3 +164,8 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
   - Run 52088590563 holds the accounts' tests, one of which ends the service during a shrink.
   - The join with main is made (base/room-ro-land, b01e0384c, clean merge, all local checks pass). Its full run starts once main's image is saved, and is the one it lands on.
 - 2026-12-27T09:57Z The landing run is 52091337789 on base/room-ro-land (b01e0384c, the repair joined with main): a full one. Read to its end, it lands by itself.
+- 2026-12-27T10:32Z Image tests of the pushed head: the new case (the service ended during a shrink) passes, and so does Part C. GB3, GB4 and GB6 are red because the test still looked for the old process name; a one-line repair is committed on the work branch, not pushed.
+- 2026-12-27T10:41Z The branch's run 52088590563: S-C-died, S-C and GB9 pass. GB3, GB4 and GB6 red by the test, which looked for the old program's name; repaired, and that part runs alone on the landing run's image (52096122239).
+- 2026-12-27T10:56Z Part GB alone on the landing run's image (52096122239): GB1 to GB9 pass, and every interruption (sign-in, restart, kill, three power cuts, a switch-off) met a resize under way, with all files whole and the scrubs clean.
+  - The landing run 52091337789: 536 pass, and only GB3, GB4 and GB6 were red, by the test that is repaired since. It lands when the repeats of T2027 have shown that the hanging shut-down is not its doing.
+- 2026-12-27T11:12Z Lands on main: a resize that has to stop is cancelled in the file system and no longer ended by a signal. The landing run and part GB's own run are read. The shut-down that hung once (T2027) came back in none of six repeats; it is not proven to be another cause, and the search goes on there.

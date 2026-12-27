@@ -1020,7 +1020,7 @@ def t_room_cut(tag):
                   f"before: partition free {sp1.get('partition_free')}, dev's folder {dev_of(sp1).get('fs_size')} "
                   f"with {dev_of(sp1).get('free')} free")
         mk = v.mark()
-        v.send(f"\n( for i in $(seq 1 3000); do pgrep -f 'filesystem resize' >/dev/null && {{ echo T262-SHRINKING; break; }}; "
+        v.send(f"\n( for i in $(seq 1 3000); do pgrep -f '^rouge-accounts resize ' >/dev/null && {{ echo T262-SHRINKING; break; }}; "
                f"sleep 0.02; done ) & rouge-update --to {REGISTRY}/rouge-test:{tag} > /run/r3.out 2>&1 &\n")
         p, _ = v.wait(r"T262-SHRINKING", 120, since=mk)
         if p is None:

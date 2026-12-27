@@ -47,6 +47,12 @@ grep -q '^THE END' "$W/sharing.log" && ! grep -qE 'NOT AS MEANT|sharing-1blur-25
   ! grep 'NOT MEASURED' "$W/sharing.log" | grep -qvE 'only [0-9]+ passes: not measured' &&
   grep -q 'steps shared .*(blurs in shared steps: 3)' "$W/sharing.log" &&
   grep -q 'each on its own (blurs in shared steps: 0)' "$W/sharing.log" || { tail -30 "$W/sharing.log"; bad=1; }
+echo "== a window that comes and goes"
+(unset XDG_RUNTIME_DIR; timeout 900 /var/tmp/try/speed/run.sh --motion --windows shm --seconds 2) >"$W/motion.log" 2>&1 || true
+cut -c1-220 "$W/motion.log"
+# The runner is too slow for the large screen, as above; the small one is to be measured, as meant.
+grep -q '^THE END' "$W/motion.log" && ! grep -qE "AS MEANT|motion-2560: NOT MEASURED|work on the card  not told" "$W/motion.log" &&
+  ! grep 'NOT MEASURED' "$W/motion.log" | grep -qvE 'only [0-9]+ passes: not measured' || bad=1
 echo "== the card's way with no card: it must say so and fail"
 if (unset XDG_RUNTIME_DIR; timeout 300 /var/tmp/try/speed/run.sh --seconds 3 --only 1w-0blur-2560) >"$W/nocard.log" 2>&1; then echo "it did not fail"; bad=1; fi
 grep "COULD NOT BE HAD" "$W/nocard.log" | cut -c1-220 || { tail -20 "$W/nocard.log"; bad=1; }

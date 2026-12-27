@@ -45,7 +45,7 @@ export type SignInStep = (typeof STEPS)[number];
 export type NotMade =
   /** Nothing was made, and no key was shown. */
   | { readonly kind: "refused"; readonly reason: FirstAccountRefusal }
-  /** A key was shown, and it opens nothing: the person is told so. */
+  /** A key was shown, also before a start again, and it opens nothing: the person is told so. */
   | { readonly kind: "undone" };
 
 /** Where the operation is, with the moves that are possible there. A move of a state that has passed
@@ -87,9 +87,18 @@ export type Connect = (onText: (text: string) => void, onClose: () => void) => {
   readonly close: () => void;
 };
 
+/** That a key was shown, kept over a start again, with nothing of the key. */
+export interface KeyMark {
+  readonly isThere: () => boolean;
+  /** Back once it is on the disk. Throws if it cannot be. */
+  readonly make: () => void;
+}
+
 export interface FirstAccountOptions {
   /** A line for the log. */
   readonly note: (line: string) => void;
+  /** Without it, a start again knows of no key. */
+  readonly keyMark?: KeyMark;
   /** Between a try to ask for the `state` that had no answer, and the next. */
   readonly pauseMs?: number;
   /** How long one such try waits for its answer. The service itself gives up after 5 s. */
@@ -129,6 +138,29 @@ export const connectTo = (path: string): Connect => (onText, onClose) => {
     close: () => void socket.destroy(),
   };
 };
+
+/** The mark as an empty file, `key-shown`, in the setup's folder. The system empties that folder once there
+ *  is an account, and nothing else takes the mark away: until then it stays true. */
+export function keyMarkIn(folder: string): KeyMark {
+  const { closeSync, existsSync, fsyncSync, openSync } = process.getBuiltinModule("node:fs");
+  const file = `${folder}/key-shown`;
+  const sync = (path: string, flags: string) => {
+    const opened = openSync(path, flags);
+    try {
+      fsyncSync(opened);
+    } finally {
+      closeSync(opened);
+    }
+  };
+  return {
+    isThere: () => existsSync(file),
+    make: () => {
+      sync(file, "a");
+      // Its name is the folder's to keep.
+      sync(folder, "r");
+    },
+  };
+}
 
 /** The request's line and the password's bytes, for one write. The service may refuse by the line alone
  *  and close: a second write would then fail, and its answer be lost with the connection. In memory of
@@ -216,7 +248,7 @@ function wordsOf(answer: Answer | undefined): string {
 }
 
 export function firstAccountOver(connect: Connect, options: FirstAccountOptions): FirstAccountOperation {
-  const { note, pauseMs = 1000, questionMs = 10_000, askForMs = 30_000, slowMs = 60_000 } = options;
+  const { note, keyMark, pauseMs = 1000, questionMs = 10_000, askForMs = 30_000, slowMs = 60_000 } = options;
   const watchers = new Set<() => void>();
   let state: FirstAccount = { kind: "asking" };
   let count = 0;
@@ -275,7 +307,7 @@ export function firstAccountOver(connect: Connect, options: FirstAccountOptions)
 
   const settleByState = (isKeyConfirmed: boolean) => askState(
     (isNew) => {
-      if (isNew) goReady(isKeyConfirmed ? { kind: "undone" } : undefined);
+      if (isNew) goReady(isKeyConfirmed || keyMark?.isThere() ? { kind: "undone" } : undefined);
       else go({ kind: "over" });
     },
     () => {
@@ -320,8 +352,18 @@ export function firstAccountOver(connect: Connect, options: FirstAccountOptions)
       go({ kind: "over" });
     };
 
+    /** Before anybody can read the key. One that cannot be marked is shown all the same. */
+    const markKey = () => {
+      try {
+        keyMark?.make();
+      } catch {
+        note("that a key is shown could not be kept");
+      }
+    };
+
     const onAnswerToCreate = (answer: Answer | undefined) => {
       if (answer?.answer === "key" && typeof answer.recovery_key === "string" && !creation.hasUnread()) {
+        markKey();
         return go({
           kind: "key", recoveryKey: answer.recovery_key,
           confirm: moveOfNext(() => {

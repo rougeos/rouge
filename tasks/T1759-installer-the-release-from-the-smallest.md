@@ -5,7 +5,8 @@ status: in-progress
 owner: t1876-into
 area: os
 created: 2026-12-26
-updated: 2026-12-27T09:35Z
+updated: 2026-12-27T10:41Z
+blocked: the eleventh joint branch's full run and landing
 parent: T1558
 ---
 
@@ -74,3 +75,10 @@ It waits for the stages before it (T1559, T1561, the start-up keys, the screens)
 - 2026-12-27T09:27Z The eight review points are repaired (00469a223), read and accepted. Pushed once as soon as the second attempt of part IG is green.
 - 2026-12-27T09:35Z The second run of the installation beside another system passes too (I15 and I16, run 52082680008, second attempt). The part takes 30 minutes, 22 of them the tests.
   - The repaired change is pushed once, with a new image and the update tests: run 52088969266.
+- 2026-12-27T10:29Z The pushed change is green as a whole: images and all 16 parts of the update tests (run 52088969266, 52 minutes).
+  - A stick with both fingerprints on its signed command line installs the second system with Secure Boot on and no network (I16). A disk of 62 GB is offered where 64 GB is asked for, one of 60 GB is not.
+  - The build holds the rule for the cards to the driver's own list: older drivers' up to 1DF6, this driver's from 1E02.
+  - Part IG took 38 minutes on a slower runner, so the parts' time limit goes from 100 to 115 minutes; that commit is local, and needs no run of its own.
+  - Not shown: a real Nvidia card, and the product's two images on one stick.
+- 2026-12-27T10:41Z Branch base/one-stick (74e967601) joined to base/joint-11; its run 52088969266 is green: I1 to I9, I15 and I16. Lands with the eleventh.
+- 2026-12-27T10:41Z blocked: the eleventh joint branch's full run and landing

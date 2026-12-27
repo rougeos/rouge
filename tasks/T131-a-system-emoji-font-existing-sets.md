@@ -5,7 +5,8 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-27T08:59Z
+updated: 2026-12-27T10:39Z
+blocked: The font is in the base system's eleventh joint branch (T1991); its full run and the landing on main are the OS coordinator's.
 preview: canvas kit/t131-emoji-render: Emoji: old, new and the Mac's size, in text fields
 ---
 
@@ -386,3 +387,10 @@ Lean: 1
   - By that task's log, its first run (52073866289) built the image with the font: the picture shows the emoji whole and as high as the text in Files.
   - Its second run (52081710318) repeats the check of a sandboxed app, whose test was at fault, and takes a GTK program's own picture.
   - This task waits for T1991; nothing is asked of its agent now.
+- 2026-12-27T10:39Z Seen by the base team on an image with the font and the thirty-ninth: emoji are whole in Files and in a GTK 3 app, and the line is no taller.
+- 2026-12-27T10:39Z blocked: the font on main's image: it comes with the base team's eleventh joint branch (T1991)
+- 2026-12-27T10:39Z The font is on an image and checked there, by T1991's log; it lands on main with the base system's eleventh joint branch
+  - Run 52081710318, green: the image's emoji font is ours (version 200147), a sandboxed app is given it, and the line with an emoji in Files is no taller.
+  - Run 52088767782, green: a GTK program's picture shows the emoji whole and its line no taller.
+  - Left: that branch's full run and its landing, which are the OS coordinator's.
+- 2026-12-27T10:39Z blocked: The font is in the base system's eleventh joint branch (T1991); its full run and the landing on main are the OS coordinator's.
