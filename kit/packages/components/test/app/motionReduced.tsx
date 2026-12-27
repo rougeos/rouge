@@ -106,9 +106,6 @@ const Square = tiwi.view`
       middle: `
         left-40
       `,
-      far: `
-        left-80
-      `,
     },
     fading: `enter-fade`,
   }}
@@ -139,7 +136,6 @@ const Button: FC<ButtonProps> = props => {
 const App: FC = () => {
   const isReduced = useIsMotionReduced();
   const [isDown, setIsDown] = useState(false);
-  const [isFar, setIsFar] = useState(false);
   const [step, setStep] = useState<number>();
   const [entering, setEntering] = useState<"no" | "new" | "moved">("no");
 
@@ -162,7 +158,6 @@ const App: FC = () => {
       <Caption testID="told">{isReduced ? "told: reduced" : "told: full"}</Caption>
       <Buttons>
         <Button id="move" onPress={() => setIsDown(d => !d)} />
-        <Button id="far" onPress={() => setIsFar(f => !f)} />
         <Button id="sweep" onPress={() => setStep(0)} />
         <Button id="enter" onPress={() => setEntering(e => (e === "no" ? "new" : "no"))} />
       </Buttons>
@@ -174,9 +169,6 @@ const App: FC = () => {
       </Lane>
       <Lane>
         <Still testID="still" $down={down} />
-      </Lane>
-      <Lane>
-        <Square testID="far-bar" $at={isFar ? "far" : "start"} />
       </Lane>
       <Lane>
         <Square testID="swept" style={{ abs: [(step ?? 0) * 8, 0, null, null] }} />

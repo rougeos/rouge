@@ -270,7 +270,7 @@ def main():
             before = top(a)
             replay(ctl, moves, lift, "paced")
             time.sleep(0.1)
-            then = top(a)
+            then = content_top_now(a)
             a.inspect.call("reduced_motion", on=True)
             time.sleep(0.3)
             after = top(a)

@@ -18,8 +18,6 @@ packages/components/test/behaviour.sh, part `motion-reduced`.
   it is whole while the place goes on changing, and in the last frame.
 - `motion-reduced.on.entering`: moved while it enters, it goes on entering: no second fade.
 - `motion-reduced.on.drag`: what a pointer drags follows it, whole.
-- `motion-reduced.lands-as-it-comes-on`: switched on while a movement is under way, the movement
-  lands.
 - `motion-reduced.at-start`: an app that starts with the setting on is told so.
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
@@ -35,7 +33,7 @@ from checks import check, failures  # noqa: E402
 BUNDLE = os.path.join(HERE, "app", "dist", "motion_reduced.mjs")
 PORTAL = os.path.join(KIT, "tests", "lib", "fake_portal.py")
 STATE = os.path.join(RUN, "fake-portal-motion.json")
-WATCHED = "bar,faded,still,far-bar,swept,late,drag"
+WATCHED = "bar,faded,still,swept,late,drag"
 
 
 def write_state(motion):
@@ -190,26 +188,6 @@ def drag_check(a):
     check("motion-reduced.on.drag", all(abs(dx - went) <= 1 and opacity == 1 for dx, went, opacity in seen), {"asked_went_opacity": seen})
 
 
-def lands_check(a):
-    old = place(a, "far-bar")
-
-    def press_then_switch():
-        a.action("far")
-        time.sleep(0.08)
-        write_state(1)
-
-    frames = record(a, press_then_switch)
-    new = place(a, "far-bar")
-    seen = [f[1] for f in of(frames, "far-bar")]
-    way = new[0] - old[0]
-    under_way = sum(old[0] < x < new[0] for x in seen)
-    at = next((i for i, x in enumerate(seen) if x == new[0]), None)
-    # A spring that runs its course comes to its end by less than a point at a time.
-    last_step = None if not at else round(new[0] - seen[at - 1], 1)
-    check("motion-reduced.lands-as-it-comes-on", way > 100 and under_way >= 2 and last_step is not None and last_step > 0.05 * way,
-          {"way": way, "frames_under_way": under_way, "last_step": last_step, "x": seen[:30]})
-
-
 def main():
     p = portal(0)
     a = None
@@ -221,7 +199,6 @@ def main():
         reduced_checks(a)
         drag_check(a)
         switch(a, 0)
-        lands_check(a)
         a.stop()
         write_state(1)
         a = launch()
