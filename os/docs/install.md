@@ -18,7 +18,7 @@ The TEST/dev image ([dev-image.md](dev-image.md)): root logged in on every conso
 - An x86_64 PC with UEFI, or a VM (section 8; on an Apple Silicon Mac, aarch64). Real aarch64 machines are not tested. A TPM 2.0 is used when the machine has one, and `rouge-install` asks for one: without it, or with it switched off, add `--without-chip`. The TEST/dev image still works then, its account included, but the machine's own area is opened with a key kept on the disk: whoever has the disk has it, and the system says so at every start ([dev-image.md](dev-image.md), "With no TPM at all"). The product image has no such mode.
 - A USB stick to hold the installer: at least 12 GiB once decompressed, so a stick sold as 16 GB, all of it erased.
 - Wired network, unless you install the stick's own image (section 6).
-- A whole disk to install onto, of at least 24 GiB (25,769,803,776 bytes; a disk sold as "24 GB" is smaller and is refused; take 32 GB or more). (`rouge-install` asks for that much.) The computer needs 1 GiB of memory or more (it refuses under 900 MiB; an install on a 1 GiB VM succeeded). Installing beside another system is not supported: the disk is erased whole.
+- A whole disk to install onto, of at least 24 GiB (25,769,803,776 bytes; a disk sold as "24 GB" is smaller and is refused; take 32 GB or more). (`rouge-install` asks for that much.) The computer needs 1 GiB of memory or more (it refuses under 900 MiB; an install on a 1 GiB VM succeeded). The disk is erased whole; beside another system it installs only into partitions made for it beforehand (section 6, "Into partitions made for it").
 
 A disk image written straight onto a disk (`dd`) is not a supported install: its root stays the size of the image, and a root that small has no room for an update. Install with `rouge-install`, which makes the root the size of the disk.
 
@@ -85,7 +85,7 @@ What `rouge-install` checks, before anything is written:
 - Nothing holds the disk or its partitions: it asks the kernel by opening each exclusively, and also refuses a mounted file system (in any mount namespace it can see), swap, device mapper, a loop device, a device of a mounted btrfs.
 - No partition is a member of a storage set (LVM, RAID, LUKS, any `*_member` type, a btrfs of several devices). Signatures that contradict each other, as a cut installation can leave them, do not refuse the disk: they are listed, checked for storage sets like the others, and erased. A disk that cannot be read at all is refused. If udev or the partition listing cannot describe the disk, it is refused: nobody is asked to confirm a disk that could not be described.
 - The disk is at least 24 GiB (plus the swap asked for).
-- The security chip does what the installed machine will ask of it: the machine area's own keeper gets a key from it, twice and the same, with a label of this check's own (the key is thrown away). On a hardware variant that brings a keeper of its own ([hardware-variant.md](hardware-variant.md)), that keeper is asked first, by the rule every start goes by, and the chip only where it says that it is not on this computer. Not asked where there is none and `--without-chip` was given. A chip that another system set up so that it cannot is refused: clear it in the firmware's settings.
+- The security chip does what the installed machine will ask of it: the machine area's own keeper gets a key from it, twice and the same, with a label of this check's own (the key is thrown away). On a hardware variant that brings a keeper of its own ([hardware-variant.md](hardware-variant.md)), that keeper is asked first, by the rule every start goes by, and the chip only where it says that it is not on this computer. Not asked where there is none and `--without-chip` was given. A chip that another system set up so that it cannot is refused: clear it in the firmware's settings, once you have the recovery key of every system you keep on this computer, since clearing it can lock them out of their files.
 - Every program the run needs is there (each is then called by its absolute path).
 - The image: as above.
 
@@ -113,11 +113,24 @@ Each `ID` is the partition's unique id (`lsblk -o NAME,SIZE,PARTTYPENAME,PARTUUI
 
 Nothing outside them is written: not the partition table, not a name, not a discard. `--swap` is refused with them.
 
-**Files on the start-up partition stay.** Each is read before and after, and the installation fails if one differs. What an earlier installation of ours left there (`EFI/Linux/bootc`, `loader`, `EFI/systemd`, `EFI/BOOT/BOOTX64.EFI` or `BOOTAA64.EFI`) is replaced: the question names it, nothing is removed before the answer, and the free room is counted as if it were gone. Another system made with the same tools leaves the same folders: so where the root partition does not hold an unfinished installation, the question says that a system that starts from them is replaced, and to stop if one is still in use. The same places used by another system's loader refuse the partition.
+**The partitions are the ones you mean.** The table is read from the disk (GPT only), and the kernel must know the same partitions, each with the same number, start and size; no two may overlap or have one id. After a change to the table that the kernel has not taken over, restart the computer first. The question shows where on the disk each given partition is, and that is checked again before the first write and before each later use.
 
-**What says that it did not finish.** The root has its real type from the start, so the table cannot say it, as it does on a whole disk. The file system says it: its label is `rouge-incomplete` and the system is in the subvolume `@os-unfinished`. The signed start asks for `@os`, so nothing starts. The last two writes are, in this order, the subvolume's name `@os`, then the label `root`. An installation is unfinished when the label says so and there is no `@os`: the same command then installs again. With an `@os` it is a whole system, whatever the label, and is refused, since people may have used it. The command offers no way to clear one: make the partition anew with the tool that made it.
+**Files on the start-up partition stay.** They are listed before anything is removed, and the installation fails if one differs at the end. What an earlier installation of ours left there (`loader`, `EFI/BOOT/BOOTX64.EFI` or `BOOTAA64.EFI`, `EFI/systemd`, `EFI/Linux/bootc`) is replaced, on one of two proofs:
 
-A root partition that the table marks "no automatic mount" (bit 63) is refused too: no start would find it.
+- The root partition holds an unfinished installation that names this start-up partition. The installer writes that name (the partition's id) into the root before it writes anything on the start-up partition.
+- The files say so themselves: every boot image in `EFI/Linux` lies in `EFI/Linux/bootc` and says in its `os-release` that it is this system, every entry of the loader names one of them, and the loader that the firmware falls back to is the same file as the one in `EFI/systemd`. The question then says that a system that starts from there is replaced, and to stop if one is still in use.
+
+Other systems use the same tools and the same folders, so without a proof those places refuse the partition. The question names what is replaced, nothing is removed before the answer, and the free room is counted as if it were gone.
+
+**Have a copy of what is on that start-up partition.** FAT has no journal: if the power goes in the seconds when it is written, files that were there can be damaged too, whoever writes. The installer keeps those moments short (each step is on the disk before the next) and looks at the file system before it writes, without changing it (`fsck.vfat -n`). Damage to a file that stays refuses the partition; the mark that it was not unmounted, and what a cut left of our own files, do not. If the power goes while an empty one is given its file system, the next run can refuse what is there: `mkfs.vfat -F 32 /dev/PARTITION` gives it a new one.
+
+**An empty partition** is one in which no file system or other signature is recognised. That does not prove that it holds nothing, so the question says when it is not all zeros where it was looked at.
+
+**What says that it did not finish.** The root has its real type from the start, so the table cannot say it, as it does on a whole disk. The file system says it: its label is `rouge-incomplete` and the system is in the subvolume `@os-unfinished`. The signed start asks for `@os`, so nothing starts. The last two writes are, in this order, the subvolume's name `@os`, then the label `root`. An installation is unfinished when the label says so and there is no `@os` in the file system's own top, whichever subvolume it mounts by itself: the same command then installs again. With an `@os` it is a whole system, whatever the label, and is refused, since people may have used it. So is one that cannot be read. The command offers no way to clear a whole one: make the partition anew with the tool that made it.
+
+When a root is erased, its mark goes first, so a cut leaves either an unfinished installation or a partition in which nothing is recognised, and the same command takes both. If the very last write cannot be confirmed, the command looks at what the disk says, and tells you that the system is installed, that it is not, or that it is not known; then start the computer from the disk, and only if this system does not start, run the command again.
+
+A root or start-up partition that the table marks "no automatic mount" (bit 63) or "read-only" (bit 60) is refused: the system could not start or update from it. So is a root on a disk that is itself part of a set (RAID, LVM), and one device of a btrfs of several.
 
 **What the disk may not hold besides.** Our system finds its partitions by their type, on the disk it started from, and so does systemd at each start. So these are refused, wherever on the disk they are (T1619 has to lift some for a PC with another Linux):
 
@@ -127,6 +140,7 @@ A root partition that the table marks "no automatic mount" (bit 63) is refused t
 | another root partition of this architecture | the start takes the one whose name sorts last as a version, which may be the other |
 | an extended boot partition (XBOOTLDR) | the updater would put our boot files there, and systemd would mount it at `/boot` |
 | a standard Linux swap partition | systemd would swap to it, over what a hibernated system keeps there |
+| another swap partition of our own type | our system would swap to it, over what another one like it keeps there |
 | a partition for `/srv` | systemd would mount it, and what we write in `/srv` would land in it |
 | a partition for `/var/tmp` | the same, for `/var/tmp` |
 
@@ -135,7 +149,7 @@ Two types are not on the list:
 - `/home`: our `/home` is in memory, mounted by a unit of our own (`rouge-data-mounts`), which goes before the one systemd would make. The other system's is never mounted. The test's disk holds one.
 - `/var`: systemd takes one only when its id was derived from this machine's own id, which another system's is not; and ours is in memory too.
 
-The keeper of a hardware variant may need a folder of its own on the stick (`/var/lib/rouge/machine/keeper/NAME`): the chip check makes it, in the stick's memory.
+The keeper of a hardware variant may need a folder of its own on the stick (`/var/lib/rouge/machine/keeper/NAME`): the chip check makes it, in the stick's memory. It is the folder that every start gives the keeper, and not one of the check's own, since a keeper may refuse another than its kernel driver was loaded with.
 
 Every refusal and failure is one sentence that says what happened and what to do; what another program said is in the journal (`journalctl -t rouge-install`).
 
@@ -144,7 +158,7 @@ If it stops before the end, or the power goes, the disk is either as it was (the
 What it does not check:
 
 - A signature only where the stick's own containers policy asks one: on the TEST/dev image, of what comes from `ghcr.io/rougeos/rouge-dev` (T1546, [ci.md](ci.md)). An image from a registry is asked of that policy before the question, without copying it (T1783), so one it refuses leaves the disk as it was; the copy, after the erase, applies it again. For any other name, and besides that signature, what protects you is the registry's TLS (the name's host), the digest you were shown, and, with Secure Boot on, the firmware's check of the signed kernel image when it starts; on the TEST/dev image that signature is by TEST keys.
-- Between the second description and the end of the erasing (a few seconds), another program running as root on the stick could act on the same disk. That is outside what this command defends against: nothing else should be using the disk, and on the stick nothing else is.
+- Between the second description and the end of the erasing (a few seconds), another program running as root on the stick could act on the same disk. That is outside what this command defends against: nothing else should be using the disk, and on the stick nothing else is. The same holds for the whole of an installation into given partitions, if another program changes the disk's table meanwhile. Two installations never run at once on one computer: the second says so and ends.
 
 The digest at the question is the one the name holds at that moment. `latest` moves with every build of `main` that passed its tests, several times on a working day, so it can be newer than the stick you wrote and than the Release's notes you read earlier: that is expected; the Release's notes are replaced with the new digests a few minutes after the name moves.
 
@@ -428,8 +442,8 @@ Updates tests I4 to I8 (`os/tests/updates.py --install-cuts`, workflow `updates`
 Updates test I15 (`os/tests/updates.py --install-beside`, workflow `updates`, part IG; task T1876) installs into given partitions of an NVMe disk with 4096-byte sectors. Another system's partitions stand around them (random bytes, and a file system of the type of `/home`), and the start-up partition holds files.
 
 - The disk's name typed instead of the root partition's changes nothing on the disk.
-- After a power cut 8 s into `bootc install`, and after the next run, which says that an installation did not finish and installs: every byte outside the two given partitions is as before, and so are the other files on the start-up partition.
-- The state between the two last writes, made by hand (the old label beside an `@os`), is refused as an installed system, with nothing written.
+- The power is cut 8 s into `bootc install`, and in the next run, which says that an installation did not finish, right after the root's mark is wiped; the run after that installs. Then the root is made anew by hand, and the power is cut while the first system's files are cleared from the start-up partition; the run after that installs too. Each time every byte outside the two given partitions is as before, and so are the other files on the start-up partition.
+- The state between the two last writes, made by hand (the old label beside an `@os`), with another subvolume mounted by itself, is refused as an installed system, with nothing written.
 - That same disk then starts alone, with Secure Boot on: none of the other partitions is mounted or swapped to. It updates and goes back, and the rest of the disk is still as before.
 - A whole blank disk with 4096-byte sectors gets its table and both file systems. It is not started.
 
