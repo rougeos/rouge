@@ -12,6 +12,11 @@ path = "src/lib.rs"
 # The first is what players load; the second is for the tests and the fuzz targets.
 crate-type = ["cdylib", "rlib"]
 
+[features]
+# For tests/virtual-decoder: slices go one by one wherever the decoder takes them so. Its trace shows
+# the first slice of a request only.
+by-slice = []
+
 [dependencies]
 libc = "0.2"
 

@@ -61,7 +61,8 @@ impl Format for Hevc {
         let by_slice = decoder.offers(HEVC_DECODE_MODE, DECODE_MODE_SLICE_BASED) && self.takes_slices;
         // Whole pictures, unless the decoder has room for one slice's parameters only and also
         // takes them one by one.
-        self.takes_pictures = by_picture && (self.slices_at_once > 1 || !by_slice);
+        let has_room = self.slices_at_once > 1 && !cfg!(feature = "by-slice");
+        self.takes_pictures = by_picture && (has_room || !by_slice);
         let mode = match (self.takes_pictures, by_slice) {
             (true, _) => DECODE_MODE_FRAME_BASED,
             (false, true) => DECODE_MODE_SLICE_BASED,

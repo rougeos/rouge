@@ -6,7 +6,9 @@ Both must mean the same; they need not write the same. What is only form is in
 each format's own function. A field that may differ is in MAY_DIFFER, with the
 reason.
 
-Usage: compare-traces FORMAT OURS THEIRS
+Usage: compare-traces FORMAT OURS THEIRS [first]
+With "first", only the first slice of each picture: the virtual decoder traces
+no more of a request that holds them all.
 Exit status: 0 the same but for MAY_DIFFER; 1 different, or nothing to compare.
 """
 import collections
@@ -23,16 +25,24 @@ FIELD = re.compile(r"^\s*(\w+)[ :=]+(.*?)\s*$")
 
 
 def events(path):
-    """Each event as its name and its fields, in order."""
-    found = []
+    """Each event as its name and its fields, in order. A field may go on over several lines,
+    between braces."""
+    found, open_field = [], None
     for line in open(path, errors="replace"):
         head = HEAD.match(line)
         if head:
             found.append((head[1], {}))
-            line = head[2]
-        field = FIELD.match(line)
-        if field and found:
-            found[-1][1][field[1]] = field[2]
+            line, open_field = head[2], None
+        if not found:
+            continue
+        fields = found[-1][1]
+        if open_field:
+            fields[open_field] += " " + line.strip()
+        elif field := FIELD.match(line):
+            fields[field[1]] = field[2]
+            open_field = field[1]
+        if open_field and fields[open_field].count("{") <= fields[open_field].count("}"):
+            open_field = None
     return found
 
 
@@ -111,8 +121,11 @@ def pictures(path, format):
     return [picture for picture, _ in found]
 
 
-def main(format, ours, theirs):
+def main(format, ours, theirs, *only):
     ours, theirs = pictures(ours, format), pictures(theirs, format)
+    if only:
+        first = lambda picture: {key: value for key, value in picture.items() if key[1] == 0}
+        ours, theirs = [first(it) for it in ours], [first(it) for it in theirs]
     print(f"pictures: {len(ours)} of ours, {len(theirs)} of theirs")
     if not ours or len(ours) != len(theirs):
         return 1
@@ -130,12 +143,12 @@ def main(format, ours, theirs):
         wrong += reason is None
         at, one, other = cases[0]
         print(f"{'may differ' if reason else 'DIFFERENT'}: {event} {field}, {len(cases)} times")
-        print(f"    {reason}" if reason else f"    picture {at}: ours {str(one)[:300]}\n    theirs {str(other)[:300]}")
+        print(f"    {reason}" if reason else f"    picture {at}: ours {str(one)[:900]}\n    theirs {str(other)[:900]}")
     print("the same" if not wrong else f"{wrong} fields differ")
     return 1 if wrong else 0
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4 or sys.argv[1] not in FORMATS:
+    if len(sys.argv) not in (4, 5) or sys.argv[1] not in FORMATS:
         sys.exit(__doc__)
     sys.exit(main(*sys.argv[1:]))

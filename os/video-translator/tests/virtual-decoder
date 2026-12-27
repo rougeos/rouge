@@ -26,6 +26,10 @@ mkdir -p "$drivers"
 cp "${CARGO_TARGET_DIR:-target}/release/libvideo_translator.so" "$drivers/translator_drv_video.so"
 export LIBVA_DRIVERS_PATH=$drivers LIBVA_DRIVER_NAME=translator VIDEO_TRANSLATOR_LOG=1
 tests/needs "$drivers/translator_drv_video.so" 2.34
+# The same, but for handing over slices one by one.
+mkdir -p "$drivers/by-slice"
+cargo build --release --locked --features by-slice
+cp "${CARGO_TARGET_DIR:-target}/release/libvideo_translator.so" "$drivers/by-slice/translator_drv_video.so"
 
 echo "== machine"
 sudo apt-get update -qq
@@ -108,8 +112,15 @@ for path in "$out"/*."$suffix"; do
     judge "GStreamer plays it" played "$name-theirs" \
         gst-launch-1.0 -q filesrc location="$path" ! "$parser" ! "$element" ! fakesink
     said "$name-theirs" 'error'
-    judge "the controls mean the same" \
-        tests/compare-traces "$format" "$out/$name-ours.trace" "$out/$name-theirs.trace"
+    judge "the controls mean the same, for each picture's first slice" \
+        tests/compare-traces "$format" "$out/$name-ours.trace" "$out/$name-theirs.trace" first
+    judge "FFmpeg plays it slice by slice" played "$name-slices" \
+        env LIBVA_DRIVERS_PATH="$drivers/by-slice" \
+        ffmpeg -v verbose "${hardware[@]}" "${kept[@]}" -i "$path" -f null -
+    judge "all of it, without an error" \
+        grep -q "$pictures frames decoded; 0 decode errors" "$out/$name-slices.log"
+    judge "the controls mean the same, for all slices" \
+        tests/compare-traces "$format" "$out/$name-slices.trace" "$out/$name-theirs.trace"
 done
 if [ -n "$beyond" ]; then
     echo "== $beyond: refused at the opening, so the processor plays it"
@@ -130,7 +141,7 @@ judge "all of it by the decoder" test "$(given mpv)" = $pictures
 sleep 1
 judge "VLC plays it" played vlc env DISPLAY=:7 TEST_CARD="$card" LD_PRELOAD="$out/display.so" cvlc -vv \
     --no-audio --play-and-exit --avcodec-hw=any --vout=gles2 --gles2=egl_x11 "$out/plain.$suffix"
-said vlc 'for hardware decoding\|glconv\|vout display\|eglC\|video-translator: ' 40
+sed -n '/video-translator: /,$p' "$out/vlc.log" | cut -c1-220 | head -60
 judge "all of it by the decoder" test "$(given vlc)" = $pictures
 
 if sudo dmesg | grep -q 'BUG:\|Oops\|Unable to handle\|general protection'; then
