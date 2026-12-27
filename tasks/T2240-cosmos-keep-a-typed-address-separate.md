@@ -1,7 +1,7 @@
 ---
 id: T2240
 title: Cosmos — Keep a typed address separate from a page update and a profile switch
-status: in-progress
+status: done
 owner: apps-cosmos-address
 area: apps
 created: 2026-12-27
@@ -36,3 +36,9 @@ Try the navigation controller with a recording host. Keep this independent of th
 - 2026-12-27T23:12Z checked: Compare a draft scoped to a page and profile with a shared draft. Check stale submissions and cancellation after a redirect. Leave a repeatable example and identify what needs a real engine or a design choice.
 - 2026-12-27T23:12Z I reviewed how the last comparison tracks the current edit, then reran the 160 scenarios, 48 next keystrokes and two pending address examples. The output matched. All four title changes kept the intended submission. All twelve next letters reached the field in this version.
   - The navigation calls came from the sample controller. The test deliberately invoked old callbacks. Actual keyboard delivery, composition and the identity of a palette result after reordering still need the live window.
+- 2026-12-27T23:12Z done
+
+## Result
+
+Keeping the edit with its tab and profile protected typing through redirects and a cancelled swipe. The final trial accepted all four submissions after a title change and rejected the simulated stale commands.
+The comparison landed in f7f2da092. Native input, reordered palette results and whether to restore a draft on return remain open. Both design previews are unchanged.
