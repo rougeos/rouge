@@ -16,3 +16,4 @@ g13: org.fcitx.Fcitx5 com.github.wwmm.easyeffects org.keepassxc.KeePassXC com.rt
 g14: net.retrodeck.retrodeck org.kde.dolphin org.deskflow.deskflow org.flameshot.Flameshot net.ankiweb.Anki org.kde.haruna org.azahar_emu.Azahar com.ktechpit.ultimate-media-downloader org.strawberrymusicplayer.strawberry io.github.giantpinkrobots.bootqt
 h1: org.virt_manager.virt-manager org.waywallen.waywallen org.gnome.Evolution io.github.fastrizwaan.WineZGUI app.twintaillauncher.ttl org.equicord.equibop app.xmcl.voxelum io.github.fastrizwaan.WineCharm
 h2: io.github.totoshko88.RustConn com.github.jkotra.eovpn io.github.mfat.sshpilot org.kde.kstars io.github.vikdevelop.SaveDesktop io.github.swordpuffin.rewaita org.develz.Crawl
+check: com.github.IsmaelMartinez.teams_for_linux io.freetubeapp.FreeTube dev.vencord.Vesktop com.vscodium.codium dev.zed.Zed org.ppsspp.PPSSPP io.github.jeffshee.Hidamari io.mpv.Mpv com.heroicgameslauncher.hgl org.mozilla.thunderbird_esr

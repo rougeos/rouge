@@ -17,7 +17,13 @@ sway = subprocess.Popen(["sway", "-c", str(out / "sway")], env={**os.environ, "W
 end = time.monotonic() + 20
 while time.monotonic() < end and not (list(runtime.glob("sway-ipc.*")) and list(runtime.glob("wayland-?")) and (out / "display").exists() and (out / "display").read_text().strip()):
     time.sleep(0.1)
-os.environ.update(SWAYSOCK=str(next(runtime.glob("sway-ipc.*"))), WAYLAND_DISPLAY=next(runtime.glob("wayland-?")).name, DISPLAY=(out / "display").read_text().strip())
+# A person's session has sound and says that it is a Wayland one: some apps end without either.
+sound = subprocess.Popen(["pulseaudio", "-n", "--daemonize=no", "--exit-idle-time=-1", "-L", "module-null-sink", "-L", "module-native-protocol-unix"], env={**os.environ, "HOME": str(runtime)},
+                         stdout=subprocess.DEVNULL, stderr=open(out / "sound.log", "w"), start_new_session=True)
+end = time.monotonic() + 10
+while time.monotonic() < end and not (runtime / "pulse/native").exists():
+    time.sleep(0.1)
+os.environ.update(XDG_SESSION_TYPE="wayland", SWAYSOCK=str(next(runtime.glob("sway-ipc.*"))), WAYLAND_DISPLAY=next(runtime.glob("wayland-?")).name, DISPLAY=(out / "display").read_text().strip())
 run = lambda *command: subprocess.run(command, capture_output=True, text=True, timeout=30).stdout
 
 
@@ -83,7 +89,7 @@ def mount_points():
 result = {"app": app, "mode": mode, "starts": []}
 for turn in (1, 2):
     log, start, seen, titles = open(out / f"output-{turn}", "wb"), time.monotonic(), None, []
-    child = subprocess.Popen(["flatpak", "run", "--env=GSK_RENDERER=cairo", "--env=LIBGL_ALWAYS_SOFTWARE=1", app], stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+    child = subprocess.Popen(["flatpak", "run", "--env=GSK_RENDERER=cairo", "--env=LIBGL_ALWAYS_SOFTWARE=1", "--env=ZED_ALLOW_EMULATED_GPU=1", *json.loads(os.environ["START"])], stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
     clock = lambda: time.monotonic() - start
     # An app may hand over to a process of its own and end the one that Flatpak started.
     is_alive = lambda: child.poll() is None or bool(at_work())
@@ -140,4 +146,5 @@ result["beside"] = sorted(p.name for p in data.iterdir() if p.name not in ("data
 result["beside_bytes"] = {n: sum(b for _, b in files(str(data / n))) if (data / n).is_dir() else (data / n).lstat().st_size for n in result["beside"]}
 result["whole_home_declared"] = "declares its whole Home" in ((out / "mounts").read_text() if (out / "mounts").exists() else "")
 (out / "result.json").write_text(json.dumps(result, indent=1))
+os.killpg(sound.pid, signal.SIGTERM)
 os.killpg(sway.pid, signal.SIGTERM)

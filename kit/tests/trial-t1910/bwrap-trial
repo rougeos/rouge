@@ -24,7 +24,7 @@ words = given.decode(errors="replace").split("\0")
 mounts = [words[i + 2] for i, w in enumerate(words[:-2]) if w in ("--bind", "--ro-bind", "--bind-fd", "--ro-bind-fd", "--bind-data", "--ro-bind-data", "--file", "--symlink", "--bind-try", "--ro-bind-try", "--dev-bind") and (words[i + 2] + "/").startswith(home + "/")]
 mounts += [words[i + 1] for i, w in enumerate(words[:-1]) if w in ("--dir", "--tmpfs") and (words[i + 1] + "/").startswith(home + "/")]
 has_data = f"{home}/.var/app/{app}" in mounts
-is_kept_whole = any(w in ("--bind", "--bind-try", "--bind-fd") and words[i + 2] == home for i, w in enumerate(words[:-2]))
+is_kept_whole = any(w in ("--bind", "--bind-try", "--bind-fd") and words[i + 2].startswith("/") and os.path.normpath(words[i + 2]) == home for i, w in enumerate(words[:-2]))
 with open(f"{OUT}/mounts", "a") as out:
     out.write(f"{mode} {'app' if has_data else 'sub-sandbox without data'}{' (declares its whole Home as persistent)' if is_kept_whole else ''}: {' '.join(sorted(set(mounts)))}\n")
 if mode != "today" and has_data and not is_kept_whole:

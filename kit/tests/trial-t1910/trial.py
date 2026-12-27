@@ -1,6 +1,7 @@
 """T1910's trial, never to land. trial.py APP...: installs each app and tries it with three kinds of Home, three apps at a time.
-A mode that has no window where today's has one is tried once more, with today's beside it."""
-import json, os, queue, shutil, subprocess, sys, threading, time
+A mode that differs from today's (no window, other titles, a word of a read-only file system) is tried once more, with today's
+beside it."""
+import json, os, queue, shlex, subprocess, sys, threading, time
 from pathlib import Path
 
 here, out = Path(__file__).resolve().parent, Path(os.environ["KIT_JOB_FILES"])
@@ -30,6 +31,15 @@ def install():
         ready.put(None)
 
 
+def start_of(app):
+    """What the app's launcher runs, without a file: some apps only print their usage when started bare."""
+    for line in (Path(os.environ["FLATPAK_USER_DIR"]) / f"exports/share/applications/{app}.desktop").read_text().splitlines():
+        if line.startswith("Exec="):
+            words = shlex.split(line[5:])
+            return [w for w in words[words.index("run") + 1:] if w not in ("@@", "@@u", "@@f") and not (len(w) == 2 and w[0] == "%")]
+    raise ValueError("no Exec line")
+
+
 def one(number, app, mode, again=""):
     home, runtime, files = Path(f"/home/a{number}{mode[0]}{again}"), Path(f"/tmp/t1910/r{number}{mode[0]}{again}"), out / app / (mode + again)
     for folder in (home, runtime):
@@ -40,6 +50,11 @@ def one(number, app, mode, again=""):
     (runtime / "bwrap").write_text(text)
     (runtime / "bwrap").chmod(0o755)
     env = {**os.environ, "XDG_RUNTIME_DIR": str(runtime), "HOME": str(home), "FLATPAK_BWRAP": str(runtime / "bwrap")}
+    try:
+        env["START"] = json.dumps(start_of(app))
+    except (OSError, ValueError) as e:
+        told("no launcher, started bare:", app, repr(e)[:120])
+        env["START"] = json.dumps([app])
     r = None
     try:
         r = subprocess.run(["dbus-run-session", "--", "python3", "-B", str(here / "one.py"), app, mode, str(home), str(files)], env=env, capture_output=True, text=True, timeout=400)
@@ -52,6 +67,9 @@ def one(number, app, mode, again=""):
 
 
 has_window = lambda result: len(result["starts"]) == 2 and all(s["windows"] for s in result["starts"])
+titles = lambda result: [sorted({w["title"] for w in s["windows"]}) for s in result["starts"]]
+says = lambda result: any(s["says_read_only"] for s in result["starts"])
+differs = lambda today, other: not has_window(other) or titles(today) != titles(other) or says(other) and not says(today)
 
 
 def work():
@@ -60,7 +78,7 @@ def work():
         record = {"app": app, "facts": facts, "modes": {}}
         if facts:
             record["modes"] = {mode: one(number, app, mode) for mode in ("today", "ro", "seventh")}
-            if has_window(record["modes"]["today"]) and (bad := [m for m in ("ro", "seventh") if not has_window(record["modes"][m])]):
+            if has_window(record["modes"]["today"]) and (bad := [m for m in ("ro", "seventh") if differs(record["modes"]["today"], record["modes"][m])]):
                 record["again"] = {mode: one(number, app, mode, "2") for mode in ("today", *bad)}
             subprocess.run(["flatpak", "--user", "uninstall", "-y", "--noninteractive", app], capture_output=True)
             sheet(app)

@@ -6,9 +6,10 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); W=/tmp/t1910
 if [ "$1" = prepare ]; then
-  dnf -q -y install --setopt=install_weak_deps=False flatpak dbus-daemon dbus-tools sway xorg-x11-server-Xwayland grim ImageMagick >/dev/null 2>&1 || echo "dnf: exit $?"
-  rpm -q flatpak bubblewrap sway xorg-x11-server-Xwayland grim
+  dnf -q -y install --setopt=install_weak_deps=False flatpak dbus-daemon dbus-tools sway xorg-x11-server-Xwayland grim ImageMagick pulseaudio >/dev/null 2>&1 || echo "dnf: exit $?"
+  rpm -q flatpak bubblewrap sway xorg-x11-server-Xwayland grim pulseaudio
   dbus-uuidgen --ensure; dbus-uuidgen --ensure=/etc/machine-id
+  install -d /run/dbus; dbus-daemon --system --fork; ls -l /run/dbus/system_bus_socket
   install -d -m 1777 /tmp/.X11-unix; install -d -o ci $W /var/lib/t1910; chown ci /home; df -h /var/lib/t1910 | tail -1
   exit
 fi
