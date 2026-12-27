@@ -104,9 +104,14 @@ The owner, 2026-12-26: "Also: we'll publish some apps standalone. One will be th
 
 The owner, 2026-12-26: "Let's also make sure we understand as part of the coms strategy WHO are potential users (advanced devs on one hand, but it's also the perfect OS for children, older folks, less technical users), and communicate to these people properly. Including landing pages. Like 'The free OS for Apple fans', 'The safe system for everyone in the family', 'Give old hardware a 2nd life', and so on." And clarifying the same day: "To be clear, these were examples of landing pages I gave. I count on you to do market research and properly identify where we should go."
 
-The same underlying architecture serves both advanced developers and non-technical everyday users — so `web/` includes dedicated, localized audience landing pages (`T1665`) tailored to each reader's language (zero systems jargon on family and everyday pages, deep engineering rigor and RFD links on developer pages). The exact Wave 1 vs. Wave 2 landing page lineup is proposed from late-2026 market research in `T1665` for owner sign-off (leading with `/for/developers`, `/for/apple-fans`, `/for/windows-switchers`, and `/for/families` alongside standalone `/cosmos` and Apple ecosystem sub-sites, with `/for/old-hardware`, `/for/sovereign`, and `/for/creators` staged as their backing OS features mature).
+The same underlying architecture serves both advanced developers and non-technical everyday users — so `web/` includes dedicated, localized audience landing pages (`T1665`) tailored to each reader's language (zero systems jargon on family, organization, and everyday pages, deep engineering rigor and RFD links on developer pages), always framing Rouge positively without calling any other company's product bad.
 
-Audience pages are surfaced cleanly in the footer and a quiet home-page section (never crowding the primary top navigation bar), and every page goes through a live preview design round before hardening.
+**Approved lineup (`T1665`, owner, 2026-12-27):**
+- **Wave 1 (Stage 1, unblocked now):** `/for/developers`, `/for/apple-fans`, `/for/windows-switchers` (alongside standalone `/cosmos` in `T1663`).
+- **Wave 1 (Stage 2, synchronized with OS `T1898` / `T1899`):** `/for/families` (aligned with `D434` parental controls once `T1899` settles) and `/for/organizations` (schools and less-technical organizations: immutable malware-resistant base, system-level passkey direction, native apps, and full offline capability — aligned with `D433` once `T1898` settles).
+- **Wave 2 (staged behind backing OS/Kit features):** `/for/old-hardware` (behind non-TPM variant `D188` and USB installer), `/for/creators` (behind Display P3 `T529` and SMB/NAS `D169`), and `/for/gaming` (strict hold until OS `T1668` and Game Mode settle).
+
+Audience pages are surfaced cleanly in the footer and a quiet home-page section (never crowding the primary top navigation bar), and every page goes through a live preview design round with full-viewport Electron visual audits before hardening.
 
 ## 8. Cross-area seams
 

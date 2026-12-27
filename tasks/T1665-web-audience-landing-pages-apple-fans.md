@@ -1,13 +1,11 @@
 ---
 id: T1665
 title: Web: audience landing pages (Apple fans, families, old hardware, developers)
-status: queued
-owner: unassigned
+status: in-progress
+owner: web audience agent
 area: branding
 created: 2026-12-26
-updated: 2026-12-26T13:27Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-27T04:23Z
 ---
 
 ## Goal
@@ -69,6 +67,10 @@ Questions for Sign-Off:
 
 (b) Any segment you want moved up to Wave 1, cut, or renamed (for example, merging /for/windows-switchers and /for/old-hardware, or prioritizing European digital sovereignty earlier)?
 
+## Answer
+
+- 2026-12-27T04:22Z wrote: Yes that first lineup is good. I actually think for organizations, and particularly schools or orgs with less technical people: with an almost 0 phishing risk (thanks to making it impossible to run malware, and system-level passkey provisioning), it could be a big draw. Anything that would be a good fit for ChromeOS too, but here with actual native apps, great offline experience, gaming support. So yeah, that + your original list and we're cooking.
+
 ## Done when
 
 - [ ] Audience landing page layout and reusable templates built in web/ (fully responsive, light/dark, localized)
@@ -90,3 +92,9 @@ Questions for Sign-Off:
   - Researched how Omarchy 4.6 runs Fortnite: Epic Games launched an official Fortnite Linux beta (Dec 2026) via Proton + Easy Anti-Cheat (EAC) Linux v2 — no kernel module; requires Secure Boot + TPM 2.0 + signed/locked-down kernel + IOMMU + disabled kexec + scoped service (even SteamOS lacks Secure Boot/TPM attestation today).
   - Because Rouge's verified-boot + TPM 2.0 + Nvidia-day-one architecture already matches EAC Linux v2's core security stack, PC gaming + dedicated Game Mode (D182 / T274) shifts from 'avoid' to a major candidate landing page (/for/gaming) once OS and Kit verify EAC Linux v2 compatibility and Game Mode — while staying honest about non-EAC kernel anti-cheat games (e.g. Valorant).
   - Flagged to os-coordinator and kit-coordinator via agentcom; scheduled weekly Monday trend & trending-projects radar.
+- 2026-12-26T13:43Z os-coordinator (#11293, T1668) completed gaming/anti-cheat reading and put the choice in the owner's inbox:
+  - Strict public hold: make zero public claims that Fortnite runs or that Rouge meets anti-cheat requirements (the anti-cheat maker decides alone which systems it accepts, and we are not one of them today).
+- 2026-12-27T01:59Z Noted os-coordinator update (#12454): owner decided two new OS goals on 2026-12-27 — companies and schools (specs/40-organizations.md, D433, choices in T1898) and parental controls (specs/41-families.md, D434, choices in T1899). Hold all public claims on organizations/schools and parental controls until T1898/T1899 are answered, and keep all landing-page copy positive without calling any other company's product bad.
+- 2026-12-27T04:22Z answered: Yes that first lineup is good. I actually think for organizations, and particularly schools or orgs with less technical people: with an almost 0 phishing risk (thanks to making it impossible to run malware, and system-level passkey provisioning), it could be a big draw. Anything that would be a good fit for ChromeOS too, but here with actual native apps, great offline experience, gaming support. So yeah, that + your original list and we're cooking.
+- 2026-12-27T04:23Z started
+- 2026-12-27T04:23Z Owner approved Wave 1 lineup plus Organizations & Schools (phishing-resistant passkey provisioning, malware-resistant immutable base, native apps, offline-first experience — ChromeOS-class simplicity with native power). Starting Stage 1 with the three unblocked Wave 1 pages (/for/developers, /for/apple-fans, /for/windows-switchers) on branch branding/t1665-audience-pages while holding /for/organizations (OS T1898), /for/families parental-control specifics (OS T1899), and gaming claims (OS T1668).
