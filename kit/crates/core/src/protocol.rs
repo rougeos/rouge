@@ -840,6 +840,10 @@ pub enum Event {
     /// 1.5 included: sent when it changes, and as the app connects when it is known already and
     /// not 1, which is what an app takes it to be until told. `root`: the surface it is of, by its
     /// node; none for the one window of an app that has no node for it.
+    /// The person's key for shortcuts changed (D257): what the app asked of the module's
+    /// `isCommandLogo` has another answer now, and what shows a shortcut is drawn again.
+    #[serde(rename = "commandkey")]
+    CommandKey,
     #[serde(rename = "displayscale")]
     DisplayScale {
         scale: f64,

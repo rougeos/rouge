@@ -7,17 +7,23 @@ our compositor, which alone says that the logo key was pressed. The same app twi
   Control-C copies nothing, and a letter with Command that is no command types nothing; Option with
   a letter types nothing either, and Option-Left and Option-Backspace go by a word;
 - on another desktop: Control does all of that, and the logo key types nothing;
-- on our desktop with a German layout: AltGr still types its letters.
+- on our desktop with a German layout: AltGr still types its letters;
+- on our desktop, with a settings portal of the check's own (tests/lib/fake_portal.py) on a bus of
+  its own: Control chosen holds for keys, the written shortcut and the published list; a change
+  while the app runs holds; a word it does not know changes nothing; and a portal that is late
+  holds up no first frame.
 
 Linux, in the shard's session:
 
     python3 packages/components/test/command_key.py
 """
+import json
 import os
 import signal
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -29,6 +35,9 @@ from kitapp import App  # noqa: E402
 from reading import node, out, walk  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "commandKey.mjs")
+PORTAL = os.path.join(KIT, "tests", "lib", "fake_portal.py")
+# Long enough that a first frame which waited for the portal could not be mistaken for one that did not.
+LATE_S = 20
 # The kernel's numbers of the keys.
 CTRL, LOGO, A, C, V, X, Z, N, Q, B, RIGHT = 29, 125, 30, 46, 47, 45, 44, 49, 16, 48, 106
 ALT, ALTGR, LEFT, SPACE, BACKSPACE = 56, 100, 105, 57, 14
@@ -76,9 +85,45 @@ class Person:
         return next(n for n in walk(list_) if n.get("role") in ("option", "row") and title in str(n.get("label")))
 
 
-def run(desktop, is_ours, layout=None):
+class Portal:
+    """A settings portal of the check's own on a bus of its own, saying `shortcut`."""
+
+    def __init__(self, place, shortcut, delay=0):
+        self.path = os.path.join(place, "portal.json")
+        self.state = {"scheme": 2, "shortcut": shortcut, "shortcutDelay": delay}
+        self.write()
+        self.bus = subprocess.Popen(["dbus-daemon", "--session", "--nofork", "--print-address"], stdout=subprocess.PIPE, text=True)
+        self.env = {"DBUS_SESSION_BUS_ADDRESS": self.bus.stdout.readline().strip()}
+        self.portal = subprocess.Popen([sys.executable, PORTAL, self.path], env=dict(os.environ, **self.env), stdout=subprocess.PIPE, text=True)
+        line = self.portal.stdout.readline().strip()
+        if line != "fake-portal: ready":
+            raise RuntimeError(f"the stand-in portal did not start: {line}")
+
+    def write(self):
+        with open(self.path + ".new", "w") as f:
+            json.dump(self.state, f)
+        os.replace(self.path + ".new", self.path)
+
+    def says(self, shortcut):
+        """Says another word, and returns once it was sent."""
+        self.state["shortcut"] = shortcut
+        self.write()
+        while True:
+            line = self.portal.stdout.readline()
+            if not line:
+                raise RuntimeError("the stand-in portal is gone")
+            if line.strip() == f"fake-portal: shortcut-key {shortcut}":
+                return
+
+    def stop(self):
+        for p in (self.portal, self.bus):
+            p.kill()
+            p.wait()
+
+
+def run(desktop, is_ours, layout=None, chosen=None, delay=0):
     """One start of the app under a compositor of its own, on the desktop named. With a layout, only
-    what AltGr types is looked at."""
+    what AltGr types is looked at; with a key `chosen`, what a settings portal saying it does."""
     name = "ours" if is_ours else "other"
     held = LOGO if is_ours else CTRL
     place = tempfile.mkdtemp(prefix="ck-")
@@ -93,22 +138,33 @@ def run(desktop, is_ours, layout=None):
             [COMPOSITOR, "--headless", "--size", "900x800", "--renderer", "pixman", "--socket", "command-key", "--control",
              "--no-shell-folders", "--wallpaper", "none"], env=env, stdout=log, stderr=subprocess.STDOUT)
         control = os.path.join(place, "command-key.control")
-        app = None
+        app = portal = None
         try:
             wait_for(lambda: os.path.exists(control))
+            if chosen:
+                portal = Portal(place, chosen, delay)
+            started = time.monotonic()
             app = App(bundle=BUNDLE, size="600x600", n=0, painter="cpu", cwd=KIT,
-                      env={"XDG_RUNTIME_DIR": place, "WAYLAND_DISPLAY": "command-key", "XDG_CURRENT_DESKTOP": desktop})
+                      env={"XDG_RUNTIME_DIR": place, "WAYLAND_DISPLAY": "command-key", "XDG_CURRENT_DESKTOP": desktop,
+                           **(portal.env if portal else {})})
             app.wait_first_frame(30)
+            first_frame = time.monotonic() - started
             app.wait_sockets()
             app.inspect.idle(5)
             person = Person(app, control)
-            if layout:
+            if delay:
+                judge_late(person, first_frame)
+            elif chosen:
+                judge_change(person, portal)
+            elif layout:
                 judge_altgr(person)
             else:
                 judge(person, name, is_ours, held)
         finally:
             if app:
                 app.stop()
+            if portal:
+                portal.stop()
             compositor.send_signal(signal.SIGTERM)
             compositor.wait(10)
 
@@ -202,6 +258,63 @@ def judge_altgr(person):
     check("command-key.ours.altgr-still-types", got == "@", got)
 
 
+def written(person):
+    return [str(n.get("label")) for n in walk(node(person.app, "hint"))]
+
+
+def holds(person, name, sign, platform):
+    """The written shortcut and the published list, once they say this."""
+    got = bool(wait_for(lambda: sign in written(person), 10))
+    check(f"command-key.change.{name}.the-shortcut-written", got, written(person))
+    got = person.says(lambda: person.app.inspect.call("commands")["platform"], platform)
+    check(f"command-key.change.{name}.the-published-list", got == platform, got)
+
+
+def runs(person, name, held, other):
+    """The app's command, with the key that holds and with the one that does not."""
+    new = lambda: int(out(person.app, "new"))
+    before = new()
+    person.key(N, held)
+    got = person.says(new, before + 1)
+    check(f"command-key.change.{name}.the-app's-command", got == before + 1, got)
+    person.key(N, other)
+    got = new()
+    check(f"command-key.change.{name}.the-other-key-runs-nothing", got == before + 1, got)
+
+
+def judge_change(person, portal):
+    holds(person, "control-at-start", "Ctrl+N", "other")
+    runs(person, "control-at-start", CTRL, LOGO)
+    person.click("first")
+    person.key(B)
+    person.key(A, CTRL)
+    person.key(C, CTRL)
+    person.click("second")
+    person.key(V, CTRL)
+    got = person.says(lambda: person.text("second"), "b")
+    check("command-key.change.control-at-start.copy-and-paste-in-a-field", got == "b", got)
+
+    portal.says("command")
+    holds(person, "to-command", "⌘N", "mac")
+    runs(person, "to-command", LOGO, CTRL)
+
+    portal.says("banana")
+    person.app.inspect.idle(5)
+    runs(person, "an-unknown-word", LOGO, CTRL)
+
+    portal.says("control")
+    holds(person, "back-to-control", "Ctrl+N", "other")
+    runs(person, "back-to-control", CTRL, LOGO)
+
+
+def judge_late(person, first_frame):
+    check("command-key.late.the-first-frame-does-not-wait", first_frame < LATE_S / 2, round(first_frame, 1))
+    got = written(person)
+    check("command-key.late.command-until-answered", "⌘N" in got, got)
+    got = bool(wait_for(lambda: "Ctrl+N" in written(person), LATE_S + 10))
+    check("command-key.late.the-answer-holds-when-it-comes", got, written(person))
+
+
 def main():
     if not os.path.exists(COMPOSITOR):
         print(f"UNJUDGED command-key: SKIPPED, no compositor at {os.path.relpath(COMPOSITOR, KIT)} (KIT_COMPOSITOR)", flush=True)
@@ -215,6 +328,8 @@ def main():
     run("sway", False)
     # "us" is the check's own fault: there the same key is Alt, which types nothing.
     run(ours, True, os.environ.get("COMMAND_KEY_LAYOUT", "de"))
+    run(ours, True, chosen="control")
+    run(ours, True, chosen="control", delay=LATE_S)
     print(f"{'PASS' if not failures else 'FAIL'}: {len(failures)} failed", flush=True)
     return len(failures)
 

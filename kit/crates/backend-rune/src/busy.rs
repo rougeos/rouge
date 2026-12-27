@@ -173,7 +173,7 @@ fn let_answer_in(_wait: &AtomicU64, _since: u64) {
 // limit draw the window busy until the app answers. An app that is idle gets no pings.
 
 /// Events sent to the app (not counting pings, `presented`, `error`, `closed`, `closing`,
-/// `displayscale`, `windowshown` and `windowfocus`, which nobody waits on).
+/// `commandkey`, `displayscale`, `windowshown` and `windowfocus`, which nobody waits on).
 static SENT: AtomicU64 = AtomicU64::new(0);
 /// The count of the last event an input made (`input_made`), and the app's answer to the last it has
 /// answered: what a held input waits for.
@@ -199,6 +199,7 @@ pub fn sent(e: &kit_core::protocol::Event) -> bool {
             | Event::Closed
             | Event::Closing { .. }
             | Event::DisplayScale { .. }
+            | Event::CommandKey
             | Event::WindowShown { .. }
             | Event::WindowFocus { .. }
     ) {

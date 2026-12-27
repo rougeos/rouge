@@ -63,7 +63,7 @@
 // menu's answer is its onPick or onClose. Not in a preview, nor for a menu bar's menus.
 import { formatShortcut } from "@rouge-kit/commands";
 import { check, chevronRight } from "@rouge-kit/icons";
-import { native, SurfaceContext, type KeyDownEvent, type OverlaySpec, type SystemMenuEntry } from "@rouge-kit/react";
+import { native, SurfaceContext, useIsCommandLogo, type KeyDownEvent, type OverlaySpec, type SystemMenuEntry } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useContext, useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { Icon, IconContext } from "./icon.tsx";
@@ -275,6 +275,8 @@ export const MenuList: FC<MenuListProps> = props => {
     label, entries, role, overlay, control, initial, selected, minWidth, size, openSubmenu, extra, surfaceRef, keysTo, hasKeys = false, drive, testID,
     onPick, onClose, onBack, onPointerInside, onSide,
   } = props;
+  // The rows' shortcuts are written in the person's key.
+  useIsCommandLogo();
   const m = useMetrics(size);
   const groupPad = (m.height - m.line) / 2;
   const text = { size: m.text, lh: m.line };
