@@ -177,6 +177,8 @@ ceil None ''
 # F26: an app for the standard folders, and one that is not given ~/user.
 ceil Dirs ''
 ceil NoDirs ''
+# F27: an app that may use the graphics card.
+ceil Video '[Context]\ndevices=dri;\n'
 # One of every kind of permission, for what an app would get before it is
 # installed (F13), with an environment variable and a persistent folder,
 # which are none.

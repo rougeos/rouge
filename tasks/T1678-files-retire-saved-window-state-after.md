@@ -5,8 +5,8 @@ status: in-progress
 owner: Files restore review
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T14:02Z
-blocked: Waiting for Kit T2075 to identify the previous run and Apps T2077 to check the recovery offer. Retain saved windows when either Files or the desktop might still use them.
+updated: 2026-12-27T15:20Z
+blocked: Waiting for Kit T2075 on main and an installed check of startup, Close and desktop restore. Keep uncertain rows. Suppress reopening if Files cannot establish which window still owns the placement.
 parent: T1490
 ---
 
@@ -101,3 +101,15 @@ Lean: 1
 - 2026-12-27T13:57Z Kit has proposed remembering the window IDs still shown at the time of the crash and removing a closed ID before the app handles Close. A background start would leave evidence for the next manual launch. Asked about keeping the remaining IDs on a partial restore and matching a delayed answer to the right run. This is a proposal.
 - 2026-12-27T13:57Z The Kit proposal now preserves evidence on a partial restore, clears only the named run and suppresses unknown or interrupted records. Check it against T2077 when it is available.
 - 2026-12-27T14:02Z T2077 passed 20 scenarios and 11 more using the proposed Kit calls in a simulation. Reassign the saved lifetime to the current run upon restore. Suppress a second restore of a window closed during the same run even if the database still names it. Keep all uncertain records.
+- 2026-12-27T14:58Z Kit T2075 has a candidate at 41d8e5242. An activation token indicates a requested launch but does not confirm desktop acceptance. Records contain at most 64 IDs of at most 128 bytes each. A missing record or a run outside an app unit gives Files no evidence.
+  - T2077 used a stand-in. Check Files with the candidate’s actual record reader and clear operation. A later crash with windows replaces an older record. A crash with no windows leaves it alone.
+- 2026-12-27T15:05Z T2100 matched the candidate Kit reader and release operation to saved folders. A closed window was absent from the offer even after a refused deletion. An older acknowledgement left a newer crash available.
+  - The trial exposed two exceptions. A simulated late desktop request could reopen a closed folder by placement. Continuing after both a restored ownership write and a later Close deletion failed could bring that folder back into the offer. Guard both paths. Real delivery remains unverified.
+- 2026-12-27T15:05Z blocked: Waiting for Kit T2075 on main and an installed check of startup, Close and desktop restore. Keep uncertain rows. Suppress reopening if Files cannot establish which window still owns the placement.
+- 2026-12-27T15:06Z Kit proposed retrying a refused write on the next render in c1df5d909. Checking both an unchanged list of windows and the return to the original list after a failure.
+- 2026-12-27T15:06Z The retry in c1df5d909 kept Reports after a temporary write failure. If a new window immediately reused the other placement, Kit still remembered the old pair as saved even though the failed write removed the record. The pair stayed unrecorded.
+  - Sent Kit the four steps to reproduce it. In this case Files should remain silent because it has no record.
+- 2026-12-27T15:07Z The immediate return to the previous pair of placements failed on c1df5d909 and passed twice on Kit 9471f90c9. Retrying the same list after a failure worked too. Both replays matched across 31 generated databases.
+  - The two simulated Files cases still need their own checks. Kit has the result. The installed session remains untested.
+- 2026-12-27T15:20Z T2105 tried blocking the closing window immediately, then saving its closed state separately before retiring the row. Both recovery paths left Plans closed and still opened Reports when the marker survived.
+  - A failed change of owner, failed Close marker and failed deletion left the same saved evidence as a genuine two-window crash. Missing ownership also affects legacy rows. Decide how to preserve proof across a restart before relying on this trial.

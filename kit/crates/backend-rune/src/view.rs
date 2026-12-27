@@ -411,6 +411,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(c) = p.window_controls {
         e = crate::window::holder(e, h.slot, id, c.start)
     }
+    if p.needs_window_controls {
+        e = crate::window::with_controls(e, h.slot)
+    }
     // Its part in the window's shape on our compositor (shape.rs): what moves the window, what
     // keeps its presses there, where the controls go.
     e = crate::shape::element(e, h, n, id);
@@ -657,7 +660,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             if (is_password || crate::password::has_keyboard(h)) && !crate::password::may_tell(k) {
                 return false;
             }
-            let Some(key) = key_name(&k.key) else { return false };
+            let Some(key) = key_name(k) else { return false };
             // `*` stands for any character typed (type-to-select in a menu or a list).
             let typed = matches!(&k.key, rune::Key::Text(t) if !t.trim().is_empty()) && !k.mods.cmd && !k.mods.ctrl && !k.mods.logo;
             // A chord the element does not name goes on to the window (`claims_key`).

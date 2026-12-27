@@ -29,6 +29,61 @@ Each entry says what changed, and one of:
 
 ## 2026-12-27
 
+- **Act, where your app has actions on a table's rows: a right-click on a row now opens a menu for that
+  row** (T1670). Put the `Table` in a `ContextMenu` whose `entries` are a function, or in a
+  `CommandContextMenu` whose `items` are one. It is called with the keys of the rows the menu is about, and
+  `onAction` gets the same keys as its second argument:
+
+  ```tsx
+  <ContextMenu label={t`File`} entries={(rows) => (rows.length === 0 ? [NEW_FOLDER] : fileEntries(rows))}
+    onAction={(value, rows) => act(value, rows)} shouldFill>
+    <Table rows={files} rowKey={(f) => f.path} … />
+  </ContextMenu>
+  ```
+
+  - A row that is not selected: that row alone, outlined while the menu is open, and the selection stays. A
+    selected row: every selected row. Beside the rows: none (`[]`). The header and a disabled row open no
+    menu. The menu key and Shift F10: the selection, with the menu's first item highlighted. The table does
+    all of it.
+  - The menu closes when one of its rows goes or is disabled. Even so, look the rows up by their keys
+    again before you act: things change on the disk while a menu is open.
+  - Take away code of your own that guessed the row, from the selection or from the pointer. With a list
+    for its `entries` a `ContextMenu` works as before, over the whole area, and cannot say which row was
+    pressed. All of it: [lists.md](lists.md#a-menu-for-the-rows).
+- **New: `onContextMenu` in a template list's row** (T1670), beside `onPress` and `onLongPress`: called for
+  the record pressed, with the point in the window.
+- **New: an app can offer the windows of a run that crashed** (T2075, D559; [app-structure.md](app-structure.md),
+  "After a crash"). `crashedRun()`, `forgetCrash(run)` and `currentRun()` from `@rouge-kit/react`.
+- **New: an `activate` launch has `isByPress`,** true when a person asked for it. A test that compares a
+  launch whole now sees the field.
+- **New: on a USB stick an item is known to be the same while the app holds it** (`@rouge-kit/fs`,
+  T2037; [README](../packages/fs/README.md#holdentriesdirectory-names--signal-)). `holdEntries` gives
+  held items that `item` of a move, a copy and the Trash takes, also on FAT and exFAT. When an eject
+  begins: stop copies, close watchers and handles, then
+
+  ```ts
+  await releaseHeld(stickDirectory);
+  await stickDirectory.close();
+  ```
+
+- **Act, if the app words `invalidName`** (T2037): on a FAT or exFAT disk a name with `:` and the like
+  now answers `invalidName` with `reason: "fileSystem"`. Say to the person something like "This disk
+  doesn't allow : in names" rather than that the name is empty or has a `/`. Before, it said
+  `unsupported` or `failed`. `createFolder` works on such a disk too, and `renameWithoutReplacing`
+  changes the case of a name there (README, for `leftAs`).
+- **Note: the shapes of Chinese, Japanese and Korean characters follow the list of languages the person
+  reads** (T2093; [README](../packages/intl/README.md)). An app has nothing to do. Its words follow the
+  person's language as before.
+- **New, not for use yet: `LiveDb.openState`, for an app's window state, saved on a full disk too**
+  (T2063, D554). Wait with it: when two of the app's programs or connections make the database at the
+  same moment on a full disk, one can remove what the other has just made. The repair comes next, and
+  its entry here says "Act". Which state belongs there: what may be lost with the machine (windows, open folders, panel
+  sizes). Settings and drafts do not: they stay in `data/`, with their history.
+  - It answers `{ db, path, isNew }`, or `{ reason }`: `noFolder`, `noRoom` or `inUse`. An app goes on
+    with its state in memory.
+  - `isDiskFull(error)` says that a write failed because the disk is full, of any of our databases.
+  - `appFolders()` has a fourth folder, `reserved`: a stand-in of `AppFolders` needs the field.
+  - The rules: [app-structure.md](app-structure.md), "The app's small state".
 - **New: what the computer plays, as four levels, and a source read only some of the time**
   (T1614). `useSystemValue(sound.levels)` gives four numbers from 0 to 1, low to high, some twenty
   times a second; the sound is recorded for as long as something watches. `useSystemValue` now takes
@@ -44,6 +99,11 @@ Each entry says what changed, and one of:
   default button or window shortcut; Escape, Tab and Command or Control keys work as usual. An app
   no longer has to move the focus somewhere harmless, or swallow keys, while it is busy
   ([protocol.md](protocol.md#switched-off)).
+- **Act: a chosen menu row blinks, and its choice runs a frame later (T1592).** Menus, context
+  menus, the menu bar's menus and selects. `onAction` and `onValueChange` now run a frame after the
+  press or the key (50 ms at most), not in the same turn: a test that reads the result waits for
+  it. The menu leaves the tree with the choice, as before. New utilities: `exit-delay-*`,
+  `loop-blink`.
 - **New: a sidebar's rows and actions can be told apart by ear** (T2038, T2046). `SidebarAction.label` also
   takes a function of the row's item, so that disks that share one Eject action are not all "Eject Disk".
   `SidebarItem.badgeLabel` says what the badge says, as on `ListItem`: the row is then named "label,
@@ -56,6 +116,10 @@ Each entry says what changed, and one of:
 
   The function is called for the rows that offer the action. Without these an app is as before, counts
   included, and nothing looks different.
+- **New: an app may carry one compiled program of its own** (T2067; [app-helper.md](app-helper.md)). It declares
+  `kit.helper`, finds the program with `appHelper()` of `@rouge-kit/system`, and starts it by the rule on that page.
+  `kit-react package` takes it with `--helper` and `--helper-licenses`, and refuses any other. The launcher
+  passes the path, so an installed app needs the framework of this change or a later one.
 - **Act, if the log says so: an inline `style` key that nobody knows** (`top`, `left`, `inset`) was
   and is ignored. In development the log now names it, once for each kind of element, with the
   element's `testID` when it has one. An element placed out of flow takes `abs`, not `top`.

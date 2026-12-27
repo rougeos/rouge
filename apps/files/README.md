@@ -63,11 +63,18 @@ The desktop entry, user unit and manual start all read those defaults.
   JPEG, PNG, AVIF and SVG use the 16 point icon slot in List. The rows
   appear before decoding. Two background slots serve all listings.
   If the helper cannot read an image, the file icon stays in place.
-  The browser keeps these thumbnails in memory.
+  With a private folder from `appFolders().cache`, Files can reuse
+  thumbnails in `thumbnails.sqlite`. One file per account grows on demand
+  up to 100,000,000 bytes including indexes. The least recently used
+  pictures go first. All requested pixel sizes share the limit.
+  Only Home reuses entries across openings. Each other root needs a fresh
+  folder cache on every opening. Before displaying a hit Files rechecks
+  the open file and the current directory entry. If the cache folder is
+  unavailable, Files keeps thumbnails in memory alone.
 - The launcher must provide a private data folder (0700) for this app ID.
   Files opens `windows.sqlite` through Kit’s `LiveDb` in `appFolders().data`.
-  Kit manages the write-ahead log and its index. Keep all database access
-  in the app process on that interface. Opening and closing the file
+  Kit manages the write-ahead log and its index. Keep all access to
+  `windows.sqlite` on that interface. Opening and closing the file
   separately, even for a checksum, can release SQLite’s process locks.
   The installed database stays in
   `$HOME/apps/com.rougeos.Files/data`. Trial and development IDs each

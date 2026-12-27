@@ -374,17 +374,23 @@ A clean close can remove the write-ahead log and prevent a later write. Check a 
 
 Files currently opens one database for windows and transfer records. Keep transfer requests, their claims and results in backed-up data alongside other durable work. Migrate window state separately. A failed write must never cause Files to repeat a transfer.
 
+Restored records describe what Files knew when the backup was made. In T2095 a copy still waiting at that point finished before the original session ended. Treat the saved status as history. Opening that backup must never start the copy again or imply it never ran. The Files queue started none of the five restored requests in the trial. A separate new request ran once with a simulated producer.
+
 **Migration trial (T2090).** Give the reserved store a different filename from the existing `windows.sqlite`. On macOS the proposed Kit interface uses the ordinary data directory and can recreate a damaged state file. The existing file still holds transfer records.
 
 In a generated example, copying the windows first, recording the change in the original database and only then making the copy available survived all six interruptions. Changing the database version also prevents a running older app from recording a transfer result. Wait for it to finish before changing versions.
 
-Before shipping a migration, verify the previous release can explain a newer database to someone who rolls back ([D259](../decisions/D259-an-apps-database-is-its-own.md)). It must leave the data untouched and tell them to update to a compatible version. In T2090 the previous window and transfer code both refused the newer database and left its bytes unchanged. Startup rethrows the error. A visible explanation is still missing.
+Before shipping a migration, verify the previous release can explain a newer database to someone who rolls back ([D259](../decisions/D259-an-apps-database-is-its-own.md)). It must leave the data untouched and tell them to update to a compatible version. Startup currently rethrows the error. A visible explanation is still missing.
+
+**Proposed response (T2099).** Stay quiet during background startup. On a visible launch, explain the incompatibility once in a window that will not be restored. Leave saved windows and transfers alone. A delivery receipt for Open only confirms that Files received the request. Answer Show in Files with `unconfirmed` and `noAnswer`. Restore currently gives Files no way to distinguish an automatic request from one the person accepted.
+
+In T2090 and T2099 the older Files code rejected the newer databases. The two files already in write-ahead log mode stayed byte-identical. Kit changed a third file from DELETE to WAL journal mode before the check, preserving its version, schema and rows. Kit T2102 covers detection before that change. Keep the check under the writer lock too. An invalid negative version raised the same error as a newer version, so the message alone cannot identify the problem.
 
 An older backup without the reserved file looks like a first upgrade. Importing missing rows from it brought a closed window back. The trial required separate evidence of an upgrade to import those windows. Today the system gives the app no indication that its data came from a backup. Whether to import those old windows remains open. Losing the reserved file after the move left the four transfer records intact and started with no saved windows.
 
 **Open in Q545 (T1207).** Even with a reserve, a first launch can lack the space to create it. Another process can hold the store. The proposed fallback for a fresh launch or a verified Open is a temporary window with a notice that Files will forget its folder and layout. It uses the same reactive database in memory. File changes are real. A later launch can try saving again. Leave existing windows alone and never substitute a new window for a failed Restore.
 
-In the Mac trial, a second process held the writer for the whole attempt. Kit took 5.27 seconds to report contention before Files could accept requests. In the same process, opening the database could succeed and the first write needed to initialize Files could still fail. Check both steps. The trial used a working transfer store and a page limit on the window database. It did not exercise a full filesystem.
+In the Mac trial, another process held the writer while Files tried to open its window database. Kit’s T2063 branch (fad6fc98f) reported contention in 58–85 ms across ten attempts, down from 5.27 seconds. With a second connection in the same process, opening succeeded but the first write to initialize Files failed after about 1.1 seconds. Check both steps. The trial used a working transfer store and a page limit on the window database. It did not exercise a full filesystem.
 
 Files uses the app ID `com.rougeos.Files` and stores its SQLite database in `~/apps/com.rougeos.Files/data/` (T495). Confirm the namespace before the first release as agreed in [D227](../decisions/D227-app-ids-under-com-rougeos.md).
 
@@ -398,7 +404,15 @@ An empty restore request does not establish that a window is obsolete. An offer 
 
 **Decided in [D559](../decisions/D559-files-crash-recovery.md) (T1678).** On the next manual launch after a confirmed Files crash, offer once to reopen the windows lost in that run. Never reopen an explicitly closed window. A background start must not use up the offer. If the desktop restores a window in the meantime, avoid opening it twice. [Interrupted transfers](../decisions/D524-files-transfer-lifetime.md) have their own recovery rules.
 
-Quit, sign-out, restart, forced close and an unknown exit do not trigger the offer. A saved row or a missing shutdown signal alone cannot establish a crash. Keep the rows when the reason is unknown. Kit T2075 investigates how to identify the affected run and the launch that should show the offer. T2077 checks the behavior with simulated evidence.
+Quit, sign-out, restart, forced close and an unknown exit do not trigger the offer. A saved row or a missing shutdown signal alone cannot establish a crash. Keep the rows when the reason is unknown. In the Kit T2075 candidate, a pressed activation means that a token accompanied the launch. Files cannot tell whether the desktop accepted it.
+
+**Recovery trial (T2077 and T2100).** Match the crash record to the saved window key, its placement and the run that showed it. In the simulation, closing Plans or restoring it from the desktop left only Reports to offer. Acknowledging an older crash left the newer report available.
+
+Recheck the window before opening it through either path. When a Close deletion failed, a simulated late desktop request reopened Plans by placement alone. The desktop normally removes an offer when the window appears. We have not seen it send that late request. If saving the restored window’s new owner and deleting its row on Close both failed, even the recovery offer could include Plans again. Keep uncertain rows and leave those folders closed.
+
+In T2105 the trial immediately excluded the closing window from both paths and recorded Close separately before attempting to delete the saved row. When deletion failed, the recorded Close still kept Plans closed after restart. Reports could reopen, as could a new window in the same position.
+
+**Still open.** If Files could save neither the new owner nor the Close and could not delete the row, the surviving data matched a crash with both folders still open. A restart could offer both again. The trial also skipped older windows without a recorded owner while preserving their rows. Check how to handle those windows and what evidence can survive a failed write before adopting this approach.
 
 ### Folder sort options
 

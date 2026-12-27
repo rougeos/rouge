@@ -101,6 +101,7 @@
 //!   popup-destroy                                destroy it
 //!   popup-exit HOW [submenu]                     rouge_popup_exit_v1 for it, or for its submenu: none,
 //!                                                standard or fade, or a number the protocol has not
+//!   popup-finish [submenu]                       rouge_popup_exit_v1's finish for it, or for its submenu
 //!   popup-flood N W H RRGGBB                     N popups side by side, each asking for the standard
 //!                                                exit, shown, then all destroyed in one batch
 //!   popup-parents HOW                            popups asked for with these parents, in one batch, none shown:
@@ -127,8 +128,16 @@
 //!                                                one batch (from one title of a bar to the next)
 //!   submenu-destroy                              destroy only its submenu (Escape in a submenu)
 //!   submenu W H RRGGBB grab SERIAL               a popup of the popup, with a grab: "ok done D"
+//!   submenu-make W H                             the same asked for, with no grab and no commit yet
+//!   submenu-made W H RRGGBB grab SERIAL          its grab and its first commit
+//!   subsub W H RRGGBB grab SERIAL                `submenu` of the submenu
+//!   popup-sub W H RRGGBB                         a subsurface of the popup, its picture committed, the
+//!                                                popup not
+//!   popup-ack                                    the last configure acknowledged and the popup
+//!                                                committed (`noack`)
 //!   popup-done                                   "done D configures C": popup_done and the popup's
 //!                                                configures seen since the start
+//!   popup-xy                                     where the last popup configure put it: "X Y"
 //!   popup-reposition N                           N xdg_popup.reposition requests: "configures C", the
 //!                                                popup's configures that came (none acknowledged while
 //!                                                noack is on)
@@ -1505,6 +1514,8 @@ fn main() {
     let mut popup: Option<Popup> = None;
     // A popup of `popup` (`submenu`).
     let mut submenu: Option<Popup> = None;
+    // A popup of `submenu` (`subsub`).
+    let mut subsub: Option<Popup> = None;
     // `popup-hide`: the hidden popup's surface, for `popup-over`.
     let mut kept: Option<WlSurface> = None;
     // Windows by name, and windows' handles (`d ...`).
@@ -2593,32 +2604,78 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
-            ["submenu", w, h, rgb, "grab", serial] => {
-                cx.roundtrip();
-                let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
-                let done_before = cx.state.popup_done;
+            // `submenu-make`: asked of the compositor, with no commit and so no grab asked yet.
+            ["submenu-make", w, h] => {
                 let parent = &popup.as_ref().expect("a popup first").xdg;
                 let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
-                pos.set_size(w, h);
+                pos.set_size(w.parse().unwrap(), h.parse().unwrap());
                 pos.set_anchor_rect(5, 5, 1, 1);
                 let surface = cx.compositor.create_surface(&cx.qh, ());
                 let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
                 let p = xdg.get_popup(Some(parent), &pos, &cx.qh, ());
-                let serial = if *serial == "last" { cx.state.input_serial } else { serial.parse().unwrap() };
-                p.grab(cx.state.seat.as_ref().unwrap(), serial);
-                surface.commit();
-                cx.state.popup_configured = false;
-                while !cx.state.popup_configured {
-                    cx.dispatch_for(Duration::from_millis(50));
-                }
-                let buf = cx.buffer(w, h, rgb);
-                surface.attach(Some(&buf), 0, 0);
-                surface.damage_buffer(0, 0, w, h);
-                surface.commit();
                 cx.roundtrip();
                 submenu = Some(Popup { surface, xdg, popup: p, fractional: None });
+                "ok".into()
+            }
+            // `submenu`; `submenu-made`: the grab and the first commit of the one `submenu-make`
+            // made; `subsub`: a popup of the submenu.
+            [which @ ("submenu" | "submenu-made" | "subsub"), w, h, rgb, "grab", serial] => {
+                cx.roundtrip();
+                let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
+                let done_before = cx.state.popup_done;
+                let serial = if *serial == "last" { cx.state.input_serial } else { serial.parse().unwrap() };
+                let made = if *which == "submenu-made" {
+                    submenu.take().expect("submenu-make first")
+                } else {
+                    let parent = if *which == "subsub" { &submenu } else { &popup };
+                    let parent = &parent.as_ref().expect("a popup first").xdg;
+                    let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
+                    pos.set_size(w, h);
+                    pos.set_anchor_rect(5, 5, 1, 1);
+                    let surface = cx.compositor.create_surface(&cx.qh, ());
+                    let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
+                    let p = xdg.get_popup(Some(parent), &pos, &cx.qh, ());
+                    Popup { surface, xdg, popup: p, fractional: None }
+                };
+                made.popup.grab(cx.state.seat.as_ref().unwrap(), serial);
+                made.surface.commit();
+                cx.state.popup_configured = false;
+                // One refused as it is made has popup_done and no configure. One whose menus
+                // were ended before this commit was told then, and has neither.
+                let end = Instant::now() + Duration::from_secs(1);
+                while !cx.state.popup_configured && cx.state.popup_done == done_before && Instant::now() < end {
+                    cx.dispatch_for(Duration::from_millis(50));
+                }
+                if cx.state.popup_configured {
+                    let buf = cx.buffer(w, h, rgb);
+                    made.surface.attach(Some(&buf), 0, 0);
+                    made.surface.damage_buffer(0, 0, w, h);
+                    made.surface.commit();
+                }
+                cx.roundtrip();
+                *(if *which == "subsub" { &mut subsub } else { &mut submenu }) = Some(made);
                 cx.dispatch_for(Duration::from_millis(300));
                 format!("ok done {}", cx.state.popup_done - done_before)
+            }
+            // A subsurface of the popup with a picture of its own, and no commit of the popup.
+            ["popup-sub", w, h, rgb] => {
+                let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
+                let sc: wayland_client::protocol::wl_subcompositor::WlSubcompositor = cx.globals.bind(&cx.qh, 1..=1, ()).expect("subcompositor");
+                let child = cx.compositor.create_surface(&cx.qh, ());
+                let buf = cx.buffer(w, h, rgb);
+                child.attach(Some(&buf), 0, 0);
+                child.commit();
+                sc.get_subsurface(&child, &popup.as_ref().expect("a popup first").surface, &cx.qh, ());
+                cx.roundtrip();
+                "ok".into()
+            }
+            // The last configure acknowledged now (`noack`), and committed.
+            ["popup-ack"] => {
+                let (xdg, serial) = cx.state.last_configure.clone().expect("a configure");
+                xdg.ack_configure(serial);
+                popup.as_ref().expect("a popup first").surface.commit();
+                cx.roundtrip();
+                "ok".into()
             }
             ["surface-parents", how, n] => {
                 let n: usize = n.parse().unwrap();
@@ -2654,6 +2711,15 @@ fn main() {
                         .send_request(exit_proto::rouge_popup_exit_manager_v1::Request::SetExit { surface: surface.clone(), exit: WEnum::Unknown(n.parse().unwrap()) })
                         .expect("sent"),
                 }
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead {e}"),
+                }
+            }
+            ["popup-finish", of @ ..] => {
+                let mgr: RougePopupExitManagerV1 = cx.globals.bind(&cx.qh, 2..=2, ()).expect("popup exit manager 2");
+                let of = if of.is_empty() { &popup } else { &submenu };
+                mgr.finish(&of.as_ref().expect("a popup first").surface);
                 match cx.queue.roundtrip(&mut cx.state) {
                     Ok(_) => "ok".into(),
                     Err(e) => format!("dead {e}"),
@@ -2743,6 +2809,7 @@ fn main() {
                 let _ = cx.queue.roundtrip(&mut cx.state);
                 answer
             }
+            ["popup-xy"] => format!("{} {}", cx.state.popup_xy.0, cx.state.popup_xy.1),
             ["popup-reposition", n] => {
                 let n: u32 = n.parse().unwrap();
                 let before = cx.state.popup_configures;
@@ -2810,6 +2877,11 @@ fn main() {
                 format!("done {} configures {}", cx.state.popup_done, cx.state.popup_configures)
             }
             ["submenu-destroy"] => {
+                if let Some(p) = subsub.take() {
+                    p.popup.destroy();
+                    p.xdg.destroy();
+                    p.surface.destroy();
+                }
                 if let Some(p) = submenu.take() {
                     p.popup.destroy();
                     p.xdg.destroy();
@@ -2856,7 +2928,12 @@ fn main() {
                 // Its material object outlives it, inert (material.rs); a new
                 // popup gets a new one.
                 cx.state.material_popup = None;
-                // Its submenu first, as the protocol asks.
+                // Its submenus first, the last first, as the protocol asks.
+                if let Some(p) = subsub.take() {
+                    p.popup.destroy();
+                    p.xdg.destroy();
+                    p.surface.destroy();
+                }
                 if let Some(p) = submenu.take() {
                     p.popup.destroy();
                     p.xdg.destroy();

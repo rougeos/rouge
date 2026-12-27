@@ -43,6 +43,8 @@ pub enum CreateFolderError {
     Unsupported,
     /// The name is not a single entry's: refused before any call.
     InvalidName,
+    /// The file system does not take such a name; nothing was made.
+    NameRefused,
     /// The volume is full, or the person's share of it.
     NoSpace,
     /// The system refused to make it for another reason (no permission, a directory that was removed,
@@ -67,6 +69,7 @@ impl fmt::Display for CreateFolderError {
             CreateFolderError::Exists => f.write_str("an item with that name exists"),
             CreateFolderError::Unsupported => f.write_str("no folder can be made and proven here"),
             CreateFolderError::InvalidName => f.write_str("the name is not a single entry's name"),
+            CreateFolderError::NameRefused => f.write_str("this file system does not take such a name"),
             CreateFolderError::NoSpace => f.write_str("there is no room for the folder"),
             CreateFolderError::Other(e) => write!(f, "the folder was not made: {e}"),
             CreateFolderError::Unproven(Unproven::OtherItem) => f.write_str("the folder was made, and another item has its name"),
@@ -93,23 +96,31 @@ pub fn create_folder(directory: BorrowedFd<'_>, name: &OsStr, mode: u32) -> Resu
 
 #[cfg(target_os = "linux")]
 mod sys {
-    use super::super::{IdentityError, identify_open, identify_pinned};
+    use super::super::{held, sys as platform};
     use super::{CreateFolderError, Unproven};
     use std::ffi::CStr;
     use std::fs::File;
     use std::io;
-    use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd};
+    use std::os::fd::{AsRawFd, BorrowedFd, FromRawFd};
     use std::os::unix::fs::MetadataExt;
     use std::time::{Duration, SystemTime};
 
     /// `meanwhile` runs between making the folder and opening it: where the checks put something else in
     /// its place.
     pub fn create(directory: BorrowedFd<'_>, name: &CStr, mode: u32, meanwhile: impl FnOnce()) -> Result<File, CreateFolderError> {
-        identify_open(directory).map_err(|e| match e {
-            IdentityError::Other(e) => CreateFolderError::Other(e),
-            _ => CreateFolderError::Unsupported,
-        })?;
-        let before = file_time().map_err(CreateFolderError::Other)?;
+        let file_system = platform::file_system(directory.as_raw_fd()).map_err(CreateFolderError::Other)?;
+        // Where an item can be held, the folder that is made can be told from another.
+        if !held::HOLDING.contains(&file_system) {
+            return Err(CreateFolderError::Unsupported);
+        }
+        if super::super::is_refused(directory.as_raw_fd(), name) {
+            return Err(CreateFolderError::NameRefused);
+        }
+        let mut before = file_time().map_err(CreateFolderError::Other)?;
+        // FAT and exFAT date a new item in steps of 10 ms, rounded down.
+        if matches!(file_system, held::MSDOS | held::EXFAT) {
+            before -= Duration::from_nanos(u64::from(before.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() % 10_000_000)));
+        }
         // SAFETY: the name is NUL-terminated and lives through the call, and `directory` is borrowed for it.
         if unsafe { libc::mkdirat(directory.as_raw_fd(), name.as_ptr(), mode) } != 0 {
             return Err(refused(io::Error::last_os_error()));
@@ -142,10 +153,10 @@ mod sys {
         }
         // SAFETY: `fd` was just returned by openat and nothing else holds it.
         let folder = unsafe { File::from_raw_fd(fd) };
-        identify_pinned(directory, folder.as_fd()).map_err(|e| match e {
-            IdentityError::Other(e) => Unproven::Other(e),
-            _ => Unproven::OtherItem,
-        })?;
+        let mount = |fd| held::mount_of(fd).map_err(Unproven::Other);
+        if mount(folder.as_raw_fd())? != mount(directory.as_raw_fd())? {
+            return Err(Unproven::OtherItem);
+        }
         let facts = folder.metadata().map_err(Unproven::Other)?;
         // SAFETY: the call reads nothing and cannot fail.
         let is_own = facts.uid() == unsafe { libc::geteuid() };
@@ -387,19 +398,31 @@ mod tests {
         }
     }
 
-    /// Sticks, and a container's own layers: refused before anything is made.
+    /// A container's own layers: refused before anything is made.
     #[test]
     fn where_nothing_proves_an_item_nothing_is_made() {
-        let sticks = std::env::var_os("KIT_FS_STICKS").unwrap_or_default();
-        let sticks = std::env::split_paths(&sticks).filter(|p| !p.as_os_str().is_empty());
-        for v in sticks.chain([std::env::temp_dir()]) {
-            let s = Scratch::within(&v, "unproven");
-            if identify_open(s.dir().as_fd()).is_ok() {
-                continue;
+        let s = Scratch::new("unproven");
+        let file_system = crate::fs::sys::file_system(s.dir().as_raw_fd()).unwrap();
+        if crate::fs::held::HOLDING.contains(&file_system) {
+            println!("skipped: the temporary folder can hold items");
+            return;
+        }
+        assert!(matches!(make(&s, b"new"), Err(CreateFolderError::Unsupported)));
+        assert!(s.names().is_empty());
+    }
+
+    /// A stick dates in coarser steps than the system's clock: a folder just made must not look older
+    /// than the call. Many, so that some are made right after a step.
+    #[test]
+    fn on_a_stick_the_folder_made_is_given_every_time() {
+        for v in crate::fs::tests::sticks() {
+            let s = Scratch::within(&v, "stick-folders");
+            for n in 0..500 {
+                let name = format!("f{n}");
+                make(&s, name.as_bytes()).unwrap_or_else(|e| panic!("{} {name}: {e}", v.display()));
+                std::thread::sleep(Duration::from_micros(700));
             }
-            println!("{}: no folder is made", v.display());
-            assert!(matches!(make(&s, b"new"), Err(CreateFolderError::Unsupported)));
-            assert!(s.names().is_empty());
+            println!("on a stick {}: 500 folders made", v.display());
         }
     }
 

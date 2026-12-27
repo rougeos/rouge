@@ -1,6 +1,6 @@
 # Apple Silicon Kernel Audit Log
 
-This folder holds the commit-by-commit audit trace for `rougeos/linux-apple` (the Apple Silicon variant's kernel fork, [D195](../../../../decisions/D195-apple-kernel-fork.md)).
+This folder holds the commit-by-commit audit trace for `rougeos/linux-apple` (the Apple Silicon variant's kernel fork, [D195](../../../../decisions/D195-the-mac-kernel-lives-in-a-fork-of-our-own.md)).
 
 Every time we rebase `rougeos/linux-apple` onto a newer `aurora-silicon/linux` base, we audit the upstream changes against official mainline Linux before pushing or pinning the new revision:
 
