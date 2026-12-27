@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-store-writer
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T19:55Z
-blocked: Waiting for Kit to run addb05b46 on both Linux targets and land the change. Recheck on main after the joint run.
+updated: 2026-12-27T20:08Z
+blocked: Waiting for Kit’s group 44 results on x86_64 and arm64 and the landing of the test from c6d78313d. Recheck the test on main.
 parent: T1133
 ---
 
@@ -35,3 +35,5 @@ Make the Files test control when that deadline expires. Keep the actual opening 
   - I verified the signature on addb05b46 and sent kit/t2180-list-clock to Kit for both Linux architectures. Only the Files test changed.
 - 2026-12-27T19:55Z checked: With a held read, show that the window waits until 16 ms and no longer. Confirm that dropping the deadline fails the test. Run the focused check repeatedly and give the change to Kit for both Linux architectures.
 - 2026-12-27T19:55Z blocked: Waiting for Kit to run addb05b46 on both Linux targets and land the change. Recheck on main after the joint run.
+- 2026-12-27T20:08Z Kit included the test in group 44. Its c6d78313d copy of firstRows.test.mjs is byte-for-byte identical to addb05b46. Both Linux targets were running when Kit replied. No result or landing inferred.
+- 2026-12-27T20:08Z blocked: Waiting for Kit’s group 44 results on x86_64 and arm64 and the landing of the test from c6d78313d. Recheck the test on main.
