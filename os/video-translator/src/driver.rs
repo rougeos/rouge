@@ -2,13 +2,13 @@
 //! buffers and images, each known by a number.
 #![forbid(unsafe_code)]
 
-use crate::border::kernel::{sync, Layout, Media};
+use crate::border::calls::{sync, Layout, Media};
 use crate::border::plain::Shared;
 use crate::decoder::{Decoder, Opened, Part, Picture};
 use crate::formats::{Film, Format, Refusal, Sent, Slice};
 use crate::queue::{Queue, State, Unsent, GRACE, PATIENCE};
 use crate::say::say;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -94,6 +94,15 @@ struct Surface {
     picture: Option<Arc<Picture>>,
     /// The film that last decoded into it.
     film: Option<u32>,
+    /// That film's decoder was closed, and this surface's picture was damaged or never came.
+    is_damaged: bool,
+}
+
+impl Surface {
+    /// How its last picture ended, when no decoder knows it any more.
+    fn fate(&self) -> Answer<()> {
+        (!self.is_damaged).then_some(()).ok_or(Status::DecodingError)
+    }
 }
 
 #[derive(Clone)]
@@ -132,16 +141,16 @@ struct Run {
     current: Option<(u32, Sent, Vec<Vec<u8>>)>,
     /// Those that the decoder took.
     pictures: u64,
-    /// The player closed it, and all its pictures are done.
-    is_over: bool,
     #[cfg(feature = "record")]
     recorder: Option<std::fs::File>,
 }
 
 impl Run {
-    /// Gives up the decoder. The next picture opens it again. Tells whether all pictures were done.
-    fn close(&mut self, patience: Duration) -> bool {
-        self.queue.take().is_some_and(|it| it.close(patience))
+    /// Gives up the decoder. The next picture opens it again. Tells the surfaces whose picture is
+    /// damaged or never came.
+    fn close(&mut self, patience: Duration) -> BTreeSet<u32> {
+        let queue = self.queue.take();
+        queue.map(|it| it.close(patience)).unwrap_or_default()
     }
 }
 
@@ -214,7 +223,6 @@ impl Run {
             layout,
             current: None,
             pictures: 0,
-            is_over: false,
             #[cfg(feature = "record")]
             recorder: crate::recording::recorder(&film),
         })
@@ -319,6 +327,7 @@ impl Driver {
                         profile: None,
                         picture: None,
                         film: None,
+                        is_damaged: false,
                     },
                 );
                 id
@@ -389,12 +398,21 @@ impl Driver {
     /// `surfaces`: those that the player means to decode into, if it says so.
     pub fn create_context(&self, config: u32, width: u32, height: u32, surfaces: &[u32]) -> Answer<u32> {
         let config = self.config(config)?;
+        let depths: BTreeSet<u8> = {
+            let things = hold(&self.things);
+            let known = surfaces.iter().filter_map(|it| things.surfaces.get(it));
+            known.map(|it| it.depth).collect()
+        };
+        // In another depth than the surfaces', the decoder would be opened again with the first
+        // picture. Where they do not agree, that still happens.
+        let named = depths
+            .first()
+            .filter(|it| depths.len() == 1 && config.depths.contains(it));
         let film = Film {
             profile: config.profile,
             width,
             height,
-            // The surfaces say it better, with the first picture.
-            depth: *config.depths.last().ok_or(Status::InvalidConfig)?,
+            depth: *named.or(config.depths.last()).ok_or(Status::InvalidConfig)?,
         };
         let run = Run::open(&self.decoder, &self.media, film)?;
         let mut things = hold(&self.things);
@@ -420,12 +438,24 @@ impl Driver {
         // Closed with the common lists free: it may take a while, and other films must not wait for
         // it. But still in the list, so that one that wants a surface of this film does wait.
         let run = self.run(context)?;
-        {
-            let mut run = hold(&run);
-            run.is_over = run.close(PATIENCE);
-        }
+        self.close(&mut hold(&run), PATIENCE);
         let removed = hold(&self.things).films.remove(&context);
         removed.map(drop).ok_or(Status::InvalidContext)
+    }
+
+    /// Gives up a film's decoder. What became of each surface's picture is written down there: the
+    /// player may ask when the film is gone, or goes on with another decoder.
+    fn close(&self, run: &mut Run, patience: Duration) {
+        self.write_off(run.close(patience));
+    }
+
+    fn write_off(&self, surfaces: BTreeSet<u32>) {
+        let mut things = hold(&self.things);
+        for id in surfaces {
+            if let Some(surface) = things.surfaces.get_mut(&id) {
+                surface.is_damaged = true;
+            }
+        }
     }
 
     /// `count` structures of `size` bytes. They are filled before the buffer has a number, so that
@@ -540,7 +570,7 @@ impl Driver {
 
     pub fn end(&self, context: u32) -> Answer<()> {
         let run = self.run(context)?;
-        let (id, sent, _) = hold(&run).current.take().ok_or(Status::OperationFailed)?;
+        let (id, sent, left) = hold(&run).current.take().ok_or(Status::OperationFailed)?;
         let surface = self.surface(id)?;
         // Before this film's lock is taken: two films that wait for each other's surfaces must not
         // each hold their own.
@@ -548,16 +578,46 @@ impl Driver {
             self.leave(id, other)?;
         }
         let mut run = hold(&run);
-        let run = &mut *run;
+        // What was there before is no more, whatever comes of this one.
+        if let Some(it) = hold(&self.things).surfaces.get_mut(&id) {
+            it.is_damaged = false;
+        }
+        let answer = if left.is_empty() {
+            self.hand_over(&mut run, id, &surface, &sent)
+        } else {
+            say(format_args!(
+                "a picture is refused: {} slices without their data",
+                left.len()
+            ));
+            Err(Status::DecodingError)
+        };
+        // Written down before the film is free for others. A surface that went meanwhile did not know
+        // this film, so nobody else gives it back.
+        let is_there = hold(&self.things).surfaces.get_mut(&id).is_some_and(|it| {
+            if answer.is_ok() {
+                it.film = Some(context);
+            }
+            true
+        });
+        // After a refusal the surface's older picture is not found either: the next one would take it
+        // for the one that is missing.
+        if let Some(queue) = run.queue.as_mut().filter(|_| answer.is_err() || !is_there) {
+            queue.give_back(id);
+        }
+        answer
+    }
+
+    /// Hands a picture to the film's decoder, which is opened anew if the picture needs that.
+    fn hand_over(&self, run: &mut Run, id: u32, surface: &Surface, sent: &Sent) -> Answer<()> {
         let size = (surface.width, surface.height, surface.depth);
-        let own = run.format.size(&sent);
+        let own = run.format.size(sent);
         let film = film_for(&run.film, size, own).ok_or_else(|| {
             say(format_args!("a picture of {own:?} for a surface of {size:?}"));
             Status::InvalidSurface
         })?;
         if run.queue.is_none() || film != run.film {
             // The old one goes first: a decoder may allow only so many.
-            run.close(PATIENCE);
+            self.close(run, PATIENCE);
             *run = Run::open(&self.decoder, &self.media, film)?;
         }
         let picture = self.picture(id, Some(&film))?;
@@ -570,57 +630,60 @@ impl Driver {
         #[cfg(feature = "record")]
         if let Some(file) = &mut run.recorder {
             use std::io::Write;
-            let _ = file.write_all(&crate::recording::write_picture(id, &sent));
+            let _ = file.write_all(&crate::recording::write_picture(id, sent));
         }
         let queue = run.queue.as_mut().ok_or(Status::OperationFailed)?;
         let references = queue.references();
-        let requests = run.format.picture(&sent, &references).map_err(|fault| {
+        let requests = run.format.picture(sent, &references).map_err(|fault| {
             say(format_args!("a picture is not translated: {fault:?}"));
             Status::DecodingError
         })?;
         match queue.send(id, &picture, &requests, &references.asked()) {
-            Ok(()) => run.pictures += 1,
-            Err(Unsent::Refused) => return Err(Status::DecodingError),
+            Ok(()) => {
+                run.pictures += 1;
+                Ok(())
+            }
+            Err(Unsent::Refused) => Err(Status::DecodingError),
             Err(Unsent::Lost) => {
-                run.close(GRACE);
-                return Err(Status::DecodingError);
+                let mut not_whole = run.close(GRACE);
+                not_whole.insert(id);
+                self.write_off(not_whole);
+                Err(Status::DecodingError)
             }
         }
-        if let Some(surface) = hold(&self.things).surfaces.get_mut(&id) {
-            surface.film = Some(context);
-        }
-        Ok(())
     }
 
     /// Waits until nothing is decoded into a surface any more. The film stays free for others
     /// meanwhile: players decode on one thread and show on another.
     pub fn wait(&self, surface: u32, patience: Duration) -> Answer<()> {
-        let Some(film) = self.surface(surface)?.film else {
-            return Ok(());
+        let film = self.surface(surface)?.film;
+        let Some(run) = film.and_then(|film| self.run(film).ok()) else {
+            // Read again: the film may have ended since the line above.
+            return self.surface(surface)?.fate();
         };
-        let Ok(run) = self.run(film) else { return Ok(()) };
         let until = Instant::now() + patience.min(PATIENCE);
         loop {
             let request = {
                 let mut run = hold(&run);
-                let is_over = run.is_over;
                 let Some(queue) = run.queue.as_mut() else {
-                    return is_over.then_some(()).ok_or(Status::DecodingError);
+                    return self.surface(surface)?.fate();
                 };
                 if queue.collect().is_err() {
-                    run.close(GRACE);
+                    self.close(&mut run, GRACE);
                     return Err(Status::DecodingError);
                 }
                 match queue.state(surface) {
                     Some(State::Decoding) => queue.awaited(surface),
                     Some(State::Damaged) => return Err(Status::DecodingError),
-                    Some(State::Decoded) | None => return Ok(()),
+                    Some(State::Decoded) => return Ok(()),
+                    // Decoded before this decoder was opened, or never.
+                    None => return self.surface(surface)?.fate(),
                 }
             };
             if Instant::now() >= until {
                 // Given up for good only when we chose how long, not the player.
                 if patience >= PATIENCE {
-                    hold(&run).close(GRACE);
+                    self.close(&mut hold(&run), GRACE);
                 }
                 return Err(Status::TimedOut);
             }
@@ -766,6 +829,255 @@ pub struct Surfaced {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::border::kernel_abi::*;
+    use crate::border::pretend::{Plan, Pretend};
+    use crate::border::va_abi::{PROFILE_HEVC_MAIN, PROFILE_HEVC_MAIN10};
+    use std::sync::Weak;
+
+    mod start {
+        include!(concat!(env!("CARGO_MANIFEST_DIR"), "/fuzz/start/hevc.rs"));
+    }
+
+    /// A player with the small film of the fuzz targets, whose three pictures go to the surfaces 5 to
+    /// 7. The second refers to the first, the third to both.
+    struct Player {
+        pretend: Pretend,
+        driver: Driver,
+        config: u32,
+        film: u32,
+        pictures: Vec<(u32, Sent)>,
+    }
+
+    /// Larger than the film: with a picture for it, the decoder is opened anew.
+    const WIDE: u32 = 8;
+
+    impl Player {
+        /// `slices`: how many the decoder takes at once. One is slice by slice, 600 whole pictures.
+        fn new(slices: u32, set: impl FnOnce(&mut Plan)) -> Player {
+            let controls = [
+                HEVC_SPS,
+                HEVC_PPS,
+                HEVC_SLICE_PARAMS,
+                HEVC_SCALING_MATRIX,
+                HEVC_DECODE_PARAMS,
+                HEVC_DECODE_MODE,
+                HEVC_START_CODE,
+                HEVC_ENTRY_POINT_OFFSETS,
+            ];
+            let pretend = Pretend::new(crate::recording::decoder(&controls, slices).controls);
+            set(&mut pretend.plan());
+            let profiles = [
+                (PROFILE_HEVC_MAIN, 8),
+                (PROFILE_HEVC_MAIN10, 8),
+                (PROFILE_HEVC_MAIN10, 10),
+            ];
+            let driver = Driver::of(Decoder::at(&pretend.path, &profiles)).unwrap();
+            let config = driver.create_config(PROFILE_HEVC_MAIN10, &[]).unwrap();
+            assert_eq!(driver.create_surfaces(128, 128, 8, 6).unwrap().last(), Some(&7));
+            assert_eq!(driver.create_surfaces(192, 128, 8, 1).unwrap(), [WIDE]);
+            let film = driver.create_context(config, 128, 128, &[5, 6, 7]).unwrap();
+            let pictures = start::recording().pictures;
+            Player {
+                pretend,
+                driver,
+                config,
+                film,
+                pictures,
+            }
+        }
+        /// As begin, render and end do it. `left`: slice parameters whose data never came.
+        fn send(&self, surface: u32, sent: &Sent, left: Vec<Vec<u8>>) -> Answer<()> {
+            self.driver.begin(self.film, surface)?;
+            hold(&*self.driver.run(self.film)?).current = Some((surface, sent.clone(), left));
+            self.driver.end(self.film)
+        }
+        fn decode(&self, at: usize) -> Answer<()> {
+            let (surface, sent) = &self.pictures[at];
+            self.send(*surface, sent, Vec::new())
+        }
+        fn wait(&self, surface: u32) -> Answer<()> {
+            self.driver.wait(surface, PATIENCE)
+        }
+        /// Whether a next picture could refer to this surface.
+        fn knows(&self, surface: u32) -> bool {
+            let run = self.driver.run(self.film).unwrap();
+            let run = hold(&run);
+            run.queue
+                .as_ref()
+                .is_some_and(|it| it.references().timestamp(surface).is_some())
+        }
+        fn memory(&self, surface: u32) -> Weak<Picture> {
+            Arc::downgrade(&self.driver.picture(surface, None).unwrap())
+        }
+    }
+
+    #[test]
+    fn a_film_is_closed_after_its_last_picture_came_back() {
+        for slices in [600, 1] {
+            let player = Player::new(slices, |it| it.late = 3);
+            player.decode(0).unwrap();
+            player.decode(1).unwrap();
+            player.driver.destroy_context(player.film).unwrap();
+            assert_eq!(player.pretend.plan().cut_off, 0);
+            assert_eq!((player.wait(5), player.wait(6)), (Ok(()), Ok(())));
+        }
+    }
+
+    #[test]
+    fn what_became_of_a_picture_outlives_its_film() {
+        let damaged = Err(Status::DecodingError);
+        let player = Player::new(600, |it| it.damaged = [2].into());
+        player.decode(0).unwrap();
+        player.decode(1).unwrap();
+        // The film goes on in another size.
+        player.send(WIDE, &player.pictures[0].1, Vec::new()).unwrap();
+        assert_eq!(player.pretend.plan().films, 2);
+        assert_eq!((player.wait(5), player.wait(6)), (Ok(()), damaged));
+        // Closed after a fault: what was done before it stays done.
+        hold(&player.driver.run(player.film).unwrap()).close(PATIENCE);
+        assert_eq!((player.wait(5), player.wait(6)), (Ok(()), damaged));
+        assert_eq!(player.wait(WIDE), Ok(()));
+        player.driver.destroy_context(player.film).unwrap();
+        assert_eq!((player.wait(5), player.wait(6)), (Ok(()), damaged));
+        // A new picture in the same surface has a fate of its own.
+        let film = player
+            .driver
+            .create_context(player.config, 128, 128, &[])
+            .unwrap();
+        let player = Player { film, ..player };
+        player.send(6, &player.pictures[0].1, Vec::new()).unwrap();
+        assert_eq!(player.wait(6), Ok(()));
+        player.driver.destroy_context(player.film).unwrap();
+        assert_eq!(player.wait(6), Ok(()));
+    }
+
+    #[test]
+    fn a_picture_that_never_came_is_not_called_done() {
+        let player = Player::new(600, |it| it.is_silent = true);
+        player.decode(0).unwrap();
+        player.driver.destroy_context(player.film).unwrap();
+        assert_eq!(player.wait(5), Err(Status::DecodingError));
+        assert_eq!(player.wait(6), Ok(()));
+    }
+
+    #[test]
+    fn a_picture_that_is_refused_takes_the_older_one_with_it() {
+        let refused = Err(Status::DecodingError);
+        let (_, broken) = (0, Sent::default());
+        let player = Player::new(600, |_| ());
+        let next = &player.pictures[1].1;
+        for case in 0..3 {
+            player.decode(0).unwrap();
+            player.decode(1).unwrap();
+            assert!(player.knows(5) && player.knows(6));
+            let answer = match case {
+                0 => {
+                    player.pretend.plan().refuses = 1;
+                    player.send(6, next, Vec::new())
+                }
+                1 => player.send(6, &broken, Vec::new()),
+                // Parameters of a slice whose data never came.
+                _ => player.send(6, next, vec![next.slices[0].parameters.clone()]),
+            };
+            assert_eq!(answer, refused, "{case}");
+            assert_eq!((player.knows(5), player.knows(6)), (true, false), "{case}");
+            assert_eq!(player.wait(6), Ok(()));
+        }
+        // The film is still open.
+        assert_eq!(player.pretend.plan().films, 1);
+    }
+
+    #[test]
+    fn a_surface_that_goes_while_its_picture_is_sent_leaves_no_memory() {
+        let player = Arc::new(Player::new(600, |_| ()));
+        let memory = player.memory(5);
+        let other = player.clone();
+        player.pretend.plan().meanwhile = Some(Box::new(move || {
+            other.driver.destroy_surfaces(&[5]).unwrap();
+        }));
+        player.decode(0).unwrap();
+        assert!(!player.knows(5));
+        // The next one takes back what is done.
+        player.send(6, &player.pictures[0].1, Vec::new()).unwrap();
+        assert!(memory.upgrade().is_none());
+    }
+
+    #[test]
+    fn a_request_that_is_still_busy_is_asked_once_more() {
+        let player = Player::new(600, |it| it.busy = 1);
+        player.decode(0).unwrap();
+        assert_eq!((player.wait(5), player.pretend.plan().waited), (Ok(()), 1));
+        player.decode(1).unwrap();
+        // The decoder is given up. What it had done stays done, but for the surface that it was to fill.
+        player.pretend.plan().busy = 2;
+        assert_eq!(player.decode(0), Err(Status::DecodingError));
+        assert_eq!(
+            (player.wait(5), player.wait(6)),
+            (Err(Status::DecodingError), Ok(()))
+        );
+    }
+
+    #[test]
+    fn a_fault_that_only_the_data_shows_is_its_pictures() {
+        for slices in [600, 1] {
+            let player = Player::new(slices, |it| it.unread = [1].into());
+            player.decode(0).unwrap();
+            player.decode(1).unwrap();
+            assert_eq!(player.wait(5), Err(Status::DecodingError));
+            assert_eq!(player.wait(6), Ok(()));
+        }
+    }
+
+    #[test]
+    fn a_film_opens_in_the_depth_of_its_surfaces() {
+        let player = Player::new(600, |_| ());
+        player.decode(0).unwrap();
+        assert_eq!(player.pretend.plan().films, 1);
+        let ten = player.driver.create_surfaces(128, 128, 10, 1).unwrap()[0];
+        let depth = |surfaces: &[u32]| {
+            let film = player.driver.create_context(player.config, 128, 128, surfaces);
+            let run = player.driver.run(film.unwrap()).unwrap();
+            let depth = hold(&run).film.depth;
+            depth
+        };
+        // Surfaces that do not agree, or none, say nothing.
+        assert_eq!(
+            [depth(&[5, 6]), depth(&[ten]), depth(&[5, ten]), depth(&[])],
+            [8, 10, 10, 10]
+        );
+    }
+
+    /// Surfaces and the film go on one thread, while others send and wait.
+    #[test]
+    fn whatever_goes_meanwhile_nobody_hangs_and_no_memory_stays() {
+        for round in 0..if cfg!(miri) { 3 } else { 200 } {
+            let player = Player::new(if round % 2 == 0 { 600 } else { 1 }, |it| it.late = 2);
+            let memory = [5, 6, 7].map(|it| player.memory(it));
+            std::thread::scope(|scope| {
+                scope.spawn(|| {
+                    for at in 0..3 {
+                        let _ = player.decode(at);
+                    }
+                });
+                for surface in 5..8 {
+                    let player = &player;
+                    scope.spawn(move || {
+                        let _ = player.wait(surface);
+                    });
+                }
+                scope.spawn(|| player.driver.destroy_surfaces(&[6, 5]).unwrap());
+                if round % 3 == 0 {
+                    scope.spawn(|| player.driver.destroy_context(player.film).unwrap());
+                }
+            });
+            player.driver.destroy_surfaces(&[7]).unwrap();
+            if round % 3 != 0 {
+                player.driver.destroy_context(player.film).unwrap();
+            }
+            assert!(memory.iter().all(|it| it.upgrade().is_none()), "round {round}");
+            assert_eq!(player.pretend.plan().cut_off, 0, "round {round}");
+        }
+    }
 
     #[test]
     fn a_number_that_comes_round_again_is_not_given_twice() {

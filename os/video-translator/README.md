@@ -119,7 +119,8 @@ What players were seen to do (VLC 3.0.24, mpv 0.40.0, both with FFmpeg 7.1.6):
 
 ## Tests
 
-- `cargo test`: the parts, from bytes made by hand. `cargo +nightly miri test --lib` runs the same under
+- `cargo test`: the parts, from bytes made by hand. The queue, the driver and the decoder run over
+  `src/border/pretend.rs` there: a decoder that damages, refuses or says nothing, as the test sets it. `cargo +nightly miri test --lib` runs the same under
   Miri, which sees a read of what was never written, or two threads in one buffer. It needs
   `MIRIFLAGS=-Zmiri-disable-isolation`.
 - `fuzz/run hevc 60` (or `h264`): one format's fuzz target for a minute. The stable compiler is enough.
@@ -178,6 +179,7 @@ These fields of the kernel's structures cannot be known through libva:
 | `pic_parameter_set_id` | The number in the slice's header | It is known after all |
 | `DEBLOCKING_FILTER_CONTROL_PRESENT` | Set when one of the values that it brings is set | If all of them are 0, its absence means the same |
 | `SEPARATE_COLOUR_PLANE` | Not set | It is for 4:4:4 only, which is refused |
+| The order of the long-term pictures that a slice takes from the film's sequence | As the slice's first list names them, of the entries in use | A list that the slice's header changed may name them in another order. That matters only to a decoder that builds its lists itself, and only in a film that does both |
 | `slice_act_y_qp_offset` and its two like | 0 | For a later part of the format, which no profile here has |
 
 The sizes of a slice header's reference sets, the entry points, a slice's temporal layer and its
@@ -194,6 +196,8 @@ At the opening, so the player goes on with the processor:
 - a profile other than Main and Main 10, or one that the decoder does not list;
 - a depth or a size that the decoder does not take, or a side above 16,888 samples;
 - a decoder without the controls that the format needs;
+- a decoder that takes whole pictures only, with neither a list of their slices nor start codes: nothing
+  would say where a slice begins;
 - a fifth decoder in one player when four before it have stopped answering.
 
 At a picture, because nothing before it says so. The player gets an error for that picture:
@@ -204,7 +208,11 @@ At a picture, because nothing before it says so. The player gets an error for th
 - more slices or entry points in a picture than the decoder has room for (a film may have up to 600
   slices);
 - scaling lists, where the decoder has no control for them;
+- slices without their data, or with more data in all than one of the decoder's buffers holds;
 - numbers outside the standard's ranges, and a header that says something other than the player.
+
+After such an error the picture's surface counts as never decoded, for both formats. A picture that
+refers to it then gets the nearest other one, and the log says so.
 
 A picture that is one field of an interlaced film is decoded like any other: HEVC has no other way of
 decoding for it. The decoder is told which field it is.
@@ -305,6 +313,9 @@ take. FFmpeg itself reads only a part of `VPSSPSPPS_A_MainConcept_1`, and does n
   (`EGL_EXT_image_dma_buf_import`), and the test machines have none. mpv is tested with pictures
   copied to the processor.
 - **Interlaced H.264:** refused at the first picture, as the decoder's driver does not take it.
+- **A second decoder in one computer.** The first that takes one of our formats is used for all of them.
+- **A decoder that lays out HEVC's pictures and H.264's differently.** A surface that a player asks
+  for before its film may then be refused with the first picture.
 - **VP9 and AV1.**
 
 When a film does not play, `VIDEO_TRANSLATOR_LOG=1` makes the driver say on the standard error what

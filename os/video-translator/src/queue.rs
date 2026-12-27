@@ -1,7 +1,7 @@
 //! One film on its way through the decoder: requests go in, pictures come back.
 #![forbid(unsafe_code)]
 
-use crate::border::kernel::{Done, Mapped, Media, Memory, Request, Side, Video};
+use crate::border::calls::{Done, Mapped, Media, Memory, Request, Side, Video};
 use crate::decoder::Picture;
 use crate::formats::{self, References};
 use crate::places::Places;
@@ -77,7 +77,7 @@ impl Drop for Queue {
 }
 
 /// A decoder that did not answer and is left to a thread of its own, with the memory of its film.
-struct Left;
+struct Left(&'static AtomicUsize);
 
 static LEFT: AtomicUsize = AtomicUsize::new(0);
 /// How many of them there may be before no other is opened. A guess: one may be bad luck, and each
@@ -85,25 +85,25 @@ static LEFT: AtomicUsize = AtomicUsize::new(0);
 const MOST_LEFT: usize = 4;
 
 impl Left {
-    fn new() -> Left {
-        LEFT.fetch_add(1, Ordering::Relaxed);
-        Left
+    fn new(count: &'static AtomicUsize) -> Left {
+        count.fetch_add(1, Ordering::Relaxed);
+        Left(count)
     }
 
-    fn are_too_many() -> bool {
-        LEFT.load(Ordering::Relaxed) >= MOST_LEFT
+    fn are_too_many(count: &AtomicUsize) -> bool {
+        count.load(Ordering::Relaxed) >= MOST_LEFT
     }
 }
 
 impl Drop for Left {
     fn drop(&mut self) {
-        LEFT.fetch_sub(1, Ordering::Relaxed);
+        self.0.fetch_sub(1, Ordering::Relaxed);
     }
 }
 
 impl Queue {
     pub fn new(video: Video, media: &Media) -> Result<Queue> {
-        if Left::are_too_many() {
+        if Left::are_too_many(&LEFT) {
             say(format_args!(
                 "no other is opened: {MOST_LEFT} decoders do not answer"
             ));
@@ -151,7 +151,8 @@ impl Queue {
         self.places.used(surface).is_some()
     }
 
-    /// A surface that the player gave back: its memory may go, when the decoder is done with it.
+    /// A surface that the player gave back, or whose next picture was refused: no other picture finds
+    /// what is in it, and its memory may go when the decoder is done with it.
     pub fn give_back(&mut self, surface: u32) {
         self.places.give_back(surface);
     }
@@ -172,13 +173,15 @@ impl Queue {
 
     /// Takes back whatever the decoder is done with.
     pub fn collect(&mut self) -> Result<()> {
-        while let Some(Done { index, .. }) = self.video.take(Side::Film, Memory::Own)? {
+        while let Some(Done { index, is_broken }) = self.video.take(Side::Film, Memory::Own)? {
             if let Some(input) = self.inputs.get_mut(index as usize) {
-                say_all(format_args!("request {index} is done"));
-                input.sent = None;
+                say_all(format_args!("request {index} is done, damaged: {is_broken}"));
+                if let Some(time) = input.sent.take().filter(|_| is_broken) {
+                    self.places.fault(time);
+                }
             }
         }
-        while let Some(Done { index, is_broken, .. }) = self.video.take(Side::Pictures, Memory::Lent)? {
+        while let Some(Done { index, is_broken }) = self.video.take(Side::Pictures, Memory::Lent)? {
             if let Some(time) = self.places.done(index as usize, is_broken) {
                 say_all(format_args!("picture {time} is done, damaged: {is_broken}"));
             }
@@ -218,7 +221,14 @@ impl Queue {
         for (count, request) in requests.iter().enumerate() {
             let at = self.free_input(until)?;
             let input = &mut self.inputs[at];
-            input.request.renew()?;
+            if let Err(error) = input.request.renew() {
+                // Its data came back, and it is not over itself yet.
+                if error.kind() != ErrorKind::ResourceBusy {
+                    return Err(error.into());
+                }
+                input.request.wait(until)?;
+                input.request.renew()?;
+            }
             // The decoder judges the controls here, before it has any of the picture.
             let has_room = input.map.copy_in(0, &request.data);
             let taken = self.video.set(&request.controls, Some(&input.request));
@@ -263,24 +273,34 @@ impl Queue {
     /// Gives the decoder back, once it is done with what it has. The kernel ends what is being
     /// decoded when the file is closed, and may wait for that. So a decoder that does not answer
     /// within `patience` is closed on a thread of its own: the player must not wait for ever. Tells
-    /// whether all pictures were done.
-    pub fn close(mut self, patience: Duration) -> bool {
-        let until = Instant::now() + patience;
-        while let Some(at) = self.inputs.iter().position(|it| it.sent.is_some()) {
-            let request = self.inputs[at].request.clone();
-            if self.wait(&request, until).is_err() {
-                say(format_args!("the decoder does not answer and is left to itself"));
-                // The library stays loaded for it (build.rs). Without a thread, it ends here.
-                let thread = std::thread::Builder::new().name("video-translator".into());
-                let left = Left::new();
-                let _ = thread.spawn(move || {
-                    drop(self);
-                    drop(left);
-                });
-                return false;
-            }
+    /// the surfaces whose picture is damaged or never came.
+    pub fn close(mut self, patience: Duration) -> BTreeSet<u32> {
+        let is_done = self.finish(Instant::now() + patience).is_ok();
+        let not_whole = self.places.not_whole();
+        if !is_done {
+            say(format_args!("the decoder does not answer and is left to itself"));
+            // The library stays loaded for it (build.rs). Without a thread, it ends here.
+            let thread = std::thread::Builder::new().name("video-translator".into());
+            let left = Left::new(&LEFT);
+            let _ = thread.spawn(move || {
+                drop(self);
+                drop(left);
+            });
         }
-        true
+        not_whole
+    }
+
+    /// Until nothing is under way: the pictures, which come back after their requests, and then the
+    /// requests of one that never got a place.
+    fn finish(&mut self, until: Instant) -> Result<()> {
+        while let Some(time) = self.places.oldest() {
+            self.wait_for(time, until)?;
+        }
+        while let Some(input) = self.inputs.iter().find(|it| it.sent.is_some()) {
+            let request = input.request.clone();
+            self.wait(&request, until)?;
+        }
+        Ok(())
     }
 
     fn free_input(&mut self, until: Instant) -> Result<usize> {
@@ -329,10 +349,12 @@ mod tests {
 
     #[test]
     fn decoders_that_do_not_answer_are_not_opened_without_end() {
-        let mut left: Vec<_> = (0..MOST_LEFT).map(|_| Left::new()).collect();
-        assert!(Left::are_too_many());
+        // Its own count: other tests open decoders meanwhile.
+        static COUNT: AtomicUsize = AtomicUsize::new(0);
+        let mut left: Vec<_> = (0..MOST_LEFT).map(|_| Left::new(&COUNT)).collect();
+        assert!(Left::are_too_many(&COUNT));
         // One of them ended after all.
         left.pop();
-        assert!(!Left::are_too_many());
+        assert!(!Left::are_too_many(&COUNT));
     }
 }
