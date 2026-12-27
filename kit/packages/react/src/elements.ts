@@ -434,6 +434,8 @@ export interface Zoomable {
   readonly inset: number;
   readonly starts: "center" | "top";
   readonly place?: { readonly zoom: Zoom; readonly center: readonly [x: number, y: number] };
+  /** A scale at which a pinch stops, and the share of it that the fingers go further to leave. */
+  readonly stop?: readonly [scale: number, share: number];
 }
 
 /** What a zoomable area shows, at rest. Places are the content's own points. */
