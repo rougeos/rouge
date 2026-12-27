@@ -1,0 +1,412 @@
+diff --git a/crates/rune-core/src/keys.rs b/crates/rune-core/src/keys.rs
+index 4b200a46..bd80d865 100644
+--- a/crates/rune-core/src/keys.rs
++++ b/crates/rune-core/src/keys.rs
+@@ -17,12 +17,17 @@ static COMMAND_IS_LOGO: std::sync::atomic::AtomicBool = std::sync::atomic::Atomi
+ 
+ /// Makes the logo key this program's Command key, as on macOS: `Mods::cmd` follows it, Control is
+ /// a key of its own, and [`KeyPlatform::current`] is `Mac`. For a desktop that is not macOS and
+-/// has Command. Call it before the first window or runtime is made; it cannot be taken back.
+-pub fn set_command_is_logo() {
+-    COMMAND_IS_LOGO.store(true, std::sync::atomic::Ordering::Relaxed);
++/// has Command. `false` puts Control back.
++///
++/// It may be called while the program runs: keys are read by the new rule from then on, and every
++/// runtime without a [`KeyPlatform`] of its own follows. Draw again after it, for the shortcuts
++/// already written on the screen. A `Mods` made before the call keeps its `cmd` until the next
++/// key event or change of the modifiers.
++pub fn set_command_is_logo(is: bool) {
++    COMMAND_IS_LOGO.store(is, std::sync::atomic::Ordering::Relaxed);
+ }
+ 
+-/// Whether [`set_command_is_logo`] was called.
++/// Whether the logo key is Command, as [`set_command_is_logo`] last said.
+ #[doc(hidden)]
+ pub fn command_is_logo() -> bool {
+     COMMAND_IS_LOGO.load(std::sync::atomic::Ordering::Relaxed)
+diff --git a/crates/rune-runtime/src/runtime/frame/drain.rs b/crates/rune-runtime/src/runtime/frame/drain.rs
+index 7a40bc81..04c59666 100644
+--- a/crates/rune-runtime/src/runtime/frame/drain.rs
++++ b/crates/rune-runtime/src/runtime/frame/drain.rs
+@@ -220,7 +220,7 @@ impl RuntimeCore {
+             let ext = queued
+                 .mods_snapshot
+                 .map_or(self.kbd.key_modifier_state, |s| s.key_modifier_state);
+-            if self.edit.paste_queue.should_buffer(&queued.action, self.kbd.key_platform, ext) {
++            if self.edit.paste_queue.should_buffer(&queued.action, self.kbd.key_platform(), ext) {
+                 self.buffer_paste_queued_cold(queued, &mut pending_actions);
+                 continue;
+             }
+diff --git a/crates/rune-runtime/src/runtime/frame/latch.rs b/crates/rune-runtime/src/runtime/frame/latch.rs
+index 54bff4b6..1731c8ed 100644
+--- a/crates/rune-runtime/src/runtime/frame/latch.rs
++++ b/crates/rune-runtime/src/runtime/frame/latch.rs
+@@ -651,7 +651,7 @@ impl RuntimeCore {
+ 
+     #[doc(hidden)] pub fn transaction(&self, app: &dyn ViewDriver) -> Tx {
+         let (selection, virtual_selection) = self.selection_state_snapshot(app);
+-        let mut tx = Tx { mods: self.kbd.held_mods, key_modifier_state: self.kbd.key_modifier_state, key_platform: Some(self.kbd.key_platform), selection,
++        let mut tx = Tx { mods: self.kbd.held_mods, key_modifier_state: self.kbd.key_modifier_state, key_platform: Some(self.kbd.key_platform()), selection,
+             input_time: crate::input::time::current(), frame_id: self.frame.active_frame_id(), clock: self.polled_at(), wall_time_ns: Some(self.frame.wall_now_ns(self.polled_at())), t: self.t, scale: self.env.scale, double_click_interval: self.double_click_interval, focus_visible: self.kbd.focus.keyboard(), keyboard_focus_only: self.commit.defaults.keyboard_focus_only, keyboard_cues_latched: self.kbd.access_keys.cues_latched(),
+             hover: self.hover_snapshot(),
+             assistive: self.host.a11y.is_some() || cfg!(target_arch = "wasm32"), system_screen_reader: self.host.system_screen_reader, window_hidden: !self.live_visible(), open_urls_natively: self.host.open_urls_natively, window_key: self.host.window_key.clone(), window_maximized: self.host.maximized, pointer_mode: self.pointer_mode(), raw_pointer: self.share_raw_pointer(), ..Tx::default() };
+diff --git a/crates/rune-runtime/src/runtime/input/action/burst.rs b/crates/rune-runtime/src/runtime/input/action/burst.rs
+index a8ef996d..f483c6dd 100644
+--- a/crates/rune-runtime/src/runtime/input/action/burst.rs
++++ b/crates/rune-runtime/src/runtime/input/action/burst.rs
+@@ -127,7 +127,7 @@ impl RuntimeCore {
+         tx: &mut Tx,
+         input_out: &mut bool,
+     ) -> Result<(ActionResult, TextActionKind), Action> {
+-        let key_platform = self.kbd.key_platform;
++        let key_platform = self.kbd.key_platform();
+         if pending.is_empty()
+             || app.playground().is_some()
+             || self.tracing()
+diff --git a/crates/rune-runtime/src/runtime/input/action/dispatch.rs b/crates/rune-runtime/src/runtime/input/action/dispatch.rs
+index 0aaca59b..6dd837d0 100644
+--- a/crates/rune-runtime/src/runtime/input/action/dispatch.rs
++++ b/crates/rune-runtime/src/runtime/input/action/dispatch.rs
+@@ -291,7 +291,7 @@ impl RuntimeCore {
+                 let Some(f) = self.tree.node(i)
+                     .handlers
+                     .get()
+-                    .and_then(|h| h.matching_modified_press(mods, self.kbd.key_platform))
++                    .and_then(|h| h.matching_modified_press(mods, self.kbd.key_platform()))
+                 else {
+                     return false;
+                 };
+diff --git a/crates/rune-runtime/src/runtime/input/field_menu.rs b/crates/rune-runtime/src/runtime/input/field_menu.rs
+index 32b9511a..43cb9b07 100644
+--- a/crates/rune-runtime/src/runtime/input/field_menu.rs
++++ b/crates/rune-runtime/src/runtime/input/field_menu.rs
+@@ -484,7 +484,7 @@ impl RuntimeCore {
+         if self.kbd.focus.path() != Some(&*menu_path) && self.live(&menu_path).is_some() {
+             self.set_focus(app, Some(menu_path.as_ref().to_owned()), false);
+         }
+-        let key_platform = self.kbd.key_platform;
++        let key_platform = self.kbd.key_platform();
+         match picked {
+             "cut" => {
+                 self.copy_or_cut_focused(app, true, one);
+diff --git a/crates/rune-runtime/src/runtime/input/field_menu/edit_action.rs b/crates/rune-runtime/src/runtime/input/field_menu/edit_action.rs
+index 599ef277..368259a2 100644
+--- a/crates/rune-runtime/src/runtime/input/field_menu/edit_action.rs
++++ b/crates/rune-runtime/src/runtime/input/field_menu/edit_action.rs
+@@ -151,7 +151,7 @@ impl RuntimeCore {
+                     let layout = self.focused_layout();
+                     let ro = self.focused_input_read_only();
+                     let mut tx = self.transaction(app);
+-                    let key_platform = self.kbd.key_platform;
++                    let key_platform = self.kbd.key_platform();
+                     let ok = self.with_focused(
+                         app,
+                         crate::InputCause::Other,
+diff --git a/crates/rune-runtime/src/runtime/input/focus/keys.rs b/crates/rune-runtime/src/runtime/input/focus/keys.rs
+index bd9f8de8..779a5e52 100644
+--- a/crates/rune-runtime/src/runtime/input/focus/keys.rs
++++ b/crates/rune-runtime/src/runtime/input/focus/keys.rs
+@@ -481,7 +481,7 @@ impl RuntimeCore {
+         // With `Cx::option_tab`, Option-Tab (Shift-Option-Tab back) on macOS moves focus as Tab
+         // does, through every control whatever the system's Keyboard navigation setting, as
+         // Safari's does. Elsewhere Alt+Tab is the system's window switcher.
+-        let option_tab = (self.kbd.key_platform == crate::KeyPlatform::Mac) && self.commit.defaults.option_tab && ev.key == Key::Tab && ev.mods.alt && !(ev.mods.cmd || ev.mods.ctrl || ev.mods.logo);
++        let option_tab = (self.kbd.key_platform() == crate::KeyPlatform::Mac) && self.commit.defaults.option_tab && ev.key == Key::Tab && ev.mods.alt && !(ev.mods.cmd || ev.mods.ctrl || ev.mods.logo);
+         if (ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.logo) && !option_tab { return Ignored; }
+         // Activations (dismiss, press, open) fire once per press. Their repeats are consumed so
+         // they reach nothing else; navigation below keeps repeating.
+diff --git a/crates/rune-runtime/src/runtime/input/focus_machine.rs b/crates/rune-runtime/src/runtime/input/focus_machine.rs
+index d9bb0747..e2a7c6f8 100644
+--- a/crates/rune-runtime/src/runtime/input/focus_machine.rs
++++ b/crates/rune-runtime/src/runtime/input/focus_machine.rs
+@@ -594,8 +594,9 @@ impl ArmedSpace {
+     /// `App::media_keys`: deliver hardware media transport keys (`Key::Media`). Off by default.
+     #[doc(hidden)] pub media_keys: bool,
+     /// Active [`KeyPlatform`](crate::KeyPlatform) for chords, keymaps, and built-in editing
+-    /// shortcuts (`Runtime::set_key_platform`, defaulting to `KeyPlatform::current()`).
+-    #[doc(hidden)] pub key_platform: crate::KeyPlatform,
++    /// shortcuts, where this runtime was given one (`Runtime::set_key_platform`); else
++    /// `KeyPlatform::current()`, which may change while it runs.
++    #[doc(hidden)] pub key_platform_set: Option<crate::KeyPlatform>,
+     /// This commit's focus is a `Tx::return_focus` hand-back, which a modal opening in it
+     /// doesn't take as where focus was.
+     focus_returned: bool,
+@@ -618,6 +619,12 @@ impl ArmedSpace {
+ }
+ 
+ impl KeyboardState {
++    /// The keys this runtime reads chords by now.
++    #[inline]
++    #[doc(hidden)] pub fn key_platform(&self) -> crate::KeyPlatform {
++        self.key_platform_set.unwrap_or_else(crate::KeyPlatform::current)
++    }
++
+     // Single-caller constructor for `RuntimeCore::new`; inlined so it stays in its caller's
+     // codegen unit instead of shifting partitioning and dropping inlining in the paint walk.
+     #[inline]
+@@ -646,7 +653,7 @@ impl KeyboardState {
+             full_keyboard_access: true,
+             tab_visits_controls: false,
+             media_keys: false,
+-            key_platform: crate::KeyPlatform::current(),
++            key_platform_set: None,
+             modal_focus: crate::runtime::modal_focus::ModalFocus::Closed,
+             focus_before_commit: None,
+             focus_request: None,
+diff --git a/crates/rune-runtime/src/runtime/input/hit/query.rs b/crates/rune-runtime/src/runtime/input/hit/query.rs
+index 50fcbcc3..9cd4ec1e 100644
+--- a/crates/rune-runtime/src/runtime/input/hit/query.rs
++++ b/crates/rune-runtime/src/runtime/input/hit/query.rs
+@@ -706,7 +706,7 @@ impl RuntimeCore {
+     /// modal boundary, exiting/disallowed node, or disabled control.
+     #[doc(hidden)] pub fn modified_press_target(&self, x: f32, y: f32) -> Option<usize> {
+         let held_mods = self.kbd.held_mods;
+-        let platform = self.kbd.key_platform;
++        let platform = self.kbd.key_platform();
+         if crate::edit::held(held_mods, platform) == 0 {
+             return None;
+         }
+diff --git a/crates/rune-runtime/src/runtime/input/keymap.rs b/crates/rune-runtime/src/runtime/input/keymap.rs
+index 7a6f1a99..adecbf74 100644
+--- a/crates/rune-runtime/src/runtime/input/keymap.rs
++++ b/crates/rune-runtime/src/runtime/input/keymap.rs
+@@ -674,7 +674,7 @@ impl RuntimeCore {
+             available_actions,
+             pending: self.kbd.keymap.machine.pending_sequence(),
+             keymap: self.kbd.keymap.keymap.clone(),
+-            key_platform: Some(self.kbd.key_platform),
++            key_platform: Some(self.kbd.key_platform()),
+         }))
+     }
+ 
+diff --git a/crates/rune-runtime/src/runtime/input/keymap/route.rs b/crates/rune-runtime/src/runtime/input/keymap/route.rs
+index 7eb78d06..1f311d87 100644
+--- a/crates/rune-runtime/src/runtime/input/keymap/route.rs
++++ b/crates/rune-runtime/src/runtime/input/keymap/route.rs
+@@ -291,7 +291,7 @@ impl RuntimeCore {
+         {
+             let layer_scope = self.active_layer_scope();
+             let chain = self.take_keymap_chain(layer_scope, scope);
+-            let key_platform = Some(self.kbd.key_platform);
++            let key_platform = Some(self.kbd.key_platform());
+             let strokes: Vec<StrokeRef<'_>> = keys[..n]
+                 .iter()
+                 .map(|k| StrokeRef {
+@@ -572,7 +572,7 @@ impl RuntimeCore {
+             };
+             let chain = self.take_keymap_chain(layer_scope, pending_scope);
+             let pending_snapshot: Vec<BufferedKey> = self.kbd.keymap.machine.pending_keys().to_vec();
+-            let key_platform = Some(self.kbd.key_platform);
++            let key_platform = Some(self.kbd.key_platform());
+             let mut strokes: Vec<StrokeRef<'_>> = Vec::with_capacity(pending_snapshot.len() + 1);
+             for k in &pending_snapshot {
+                 strokes.push(StrokeRef {
+diff --git a/crates/rune-runtime/src/runtime/input/keys.rs b/crates/rune-runtime/src/runtime/input/keys.rs
+index 07c08738..5d7c41cd 100644
+--- a/crates/rune-runtime/src/runtime/input/keys.rs
++++ b/crates/rune-runtime/src/runtime/input/keys.rs
+@@ -267,7 +267,7 @@ impl RuntimeCore {
+         }
+         one.physical_key = None;
+         let read_only = self.focused_input_read_only();
+-        let key_platform = self.kbd.key_platform;
++        let key_platform = self.kbd.key_platform();
+         let ext_mod = one.key_modifier_state.hyper() || one.key_modifier_state.xkb_meta();
+         // Inside a list item or code block, Tab (and Shift+Tab in nested lists) edits unless
+         // the field opts out via `El::indent_with_tab(false)`.
+@@ -347,7 +347,7 @@ impl RuntimeCore {
+         app_first: bool,
+     ) -> input::KeyOutcome {
+         use input::KeyOutcome::{Handled, Ignored, Local, Scrolled};
+-        let key_platform = self.kbd.key_platform;
++        let key_platform = self.kbd.key_platform();
+         let ext_mod = one.key_modifier_state.hyper() || one.key_modifier_state.xkb_meta();
+         if !app_first && !app.playground_typing() && app.has_on_key() && Tx::took(app.on_key(ev, one), one) {
+             if self.has_secure_focus() { log_event!(self, "key [redacted]"); } else { log_event!(self, "key {:?}", ev.key); }
+diff --git a/crates/rune-runtime/src/runtime/input/pointer/press.rs b/crates/rune-runtime/src/runtime/input/pointer/press.rs
+index 125967c9..8e56664e 100644
+--- a/crates/rune-runtime/src/runtime/input/pointer/press.rs
++++ b/crates/rune-runtime/src/runtime/input/pointer/press.rs
+@@ -174,7 +174,7 @@ impl RuntimeCore {
+         let modified_target = self.modified_press_target(x, y);
+         let target = self.primary_target(x, y).filter(|&ti| {
+             !(modified_target.is_none()
+-                && crate::edit::held(self.kbd.held_mods, self.kbd.key_platform) != 0
++                && crate::edit::held(self.kbd.held_mods, self.kbd.key_platform()) != 0
+                 && self.top_hit(x, y).is_some_and(|top| !self.node_holds(ti, top)))
+         });
+         if !touch {
+diff --git a/crates/rune-runtime/src/runtime/selection/additive.rs b/crates/rune-runtime/src/runtime/selection/additive.rs
+index 42e548f9..eb40ef31 100644
+--- a/crates/rune-runtime/src/runtime/selection/additive.rs
++++ b/crates/rune-runtime/src/runtime/selection/additive.rs
+@@ -250,7 +250,7 @@ impl RuntimeCore {
+         if inp.edit.is_secure() || inp.edit.preedit().is_some() {
+             return false;
+         }
+-        multi_caret_click_matches(inp.multi_caret_click, self.kbd.held_mods, self.kbd.key_platform)
++        multi_caret_click_matches(inp.multi_caret_click, self.kbd.held_mods, self.kbd.key_platform())
+     }
+ }
+ 
+diff --git a/crates/rune-runtime/src/runtime/selection/caret_browse/mod.rs b/crates/rune-runtime/src/runtime/selection/caret_browse/mod.rs
+index 9a249fe1..594709d5 100644
+--- a/crates/rune-runtime/src/runtime/selection/caret_browse/mod.rs
++++ b/crates/rune-runtime/src/runtime/selection/caret_browse/mod.rs
+@@ -450,7 +450,7 @@ impl RuntimeCore {
+             return false;
+         }
+         let Some(host) = self.caret_browsing_focused_host() else { return false };
+-        let key_platform = self.kbd.key_platform;
++        let key_platform = self.kbd.key_platform();
+         if !one.key_repeat && matches!(ev.edit_command_on(key_platform), Some('a' | 'c')) && self.selection_key(app, ev, one) {
+             one.live_only();
+             return true;
+@@ -474,7 +474,7 @@ impl RuntimeCore {
+         if self.focused_input().is_some() {
+             return false;
+         }
+-        let Some((mov, true)) = crate::edit::classify_caret_key_on(ev, self.kbd.key_platform, false) else {
++        let Some((mov, true)) = crate::edit::classify_caret_key_on(ev, self.kbd.key_platform(), false) else {
+             return false;
+         };
+         if !self.has_nonempty_selection() && !self.edit.selectable.phase.keyboard_extended() {
+diff --git a/crates/rune-runtime/src/runtime/selection/caret_browse/steps.rs b/crates/rune-runtime/src/runtime/selection/caret_browse/steps.rs
+index 0b750854..1bb07bee 100644
+--- a/crates/rune-runtime/src/runtime/selection/caret_browse/steps.rs
++++ b/crates/rune-runtime/src/runtime/selection/caret_browse/steps.rs
+@@ -123,7 +123,7 @@ impl RuntimeCore {
+             if let Some((landing, dir)) = crate::edit::visual_in(flow_ref, drawn, affinity, arrow, false) {
+                 match landing {
+                     CaretLanding::At(mut j, mut side) => {
+-                        if word && self.kbd.key_platform != crate::KeyPlatform::Mac {
++                        if word && self.kbd.key_platform() != crate::KeyPlatform::Mac {
+                             let step = if right { CaretArrow::Right } else { CaretArrow::Left };
+                             while crate::edit::space_ahead(flow_ref, j, side, right)
+                                 && let Some((CaretLanding::At(k, s), _)) = crate::edit::visual_in(flow_ref, j, side, step, false)
+@@ -164,7 +164,7 @@ impl RuntimeCore {
+         if forward {
+             if focus_byte < content.len() {
+                 let next = if word {
+-                    crate::edit::next_word_in_on(content, focus_byte, pills, self.kbd.key_platform)
++                    crate::edit::next_word_in_on(content, focus_byte, pills, self.kbd.key_platform())
+                 } else {
+                     crate::edit::next_char(content, focus_byte)
+                 };
+@@ -180,11 +180,11 @@ impl RuntimeCore {
+             }
+             if focus_pos + 1 < texts.len() {
+                 let next_node = texts[focus_pos + 1];
+-                let next_byte = if word && self.kbd.key_platform == crate::KeyPlatform::Mac
++                let next_byte = if word && self.kbd.key_platform() == crate::KeyPlatform::Mac
+                     && let Some(next_spec) = self.tree.node(next_node).text()
+                 {
+                     let next_pills = pill_ranges(next_spec);
+-                    crate::edit::next_word_in_on(next_spec.content_str(), 0, &next_pills, self.kbd.key_platform)
++                    crate::edit::next_word_in_on(next_spec.content_str(), 0, &next_pills, self.kbd.key_platform())
+                 } else {
+                     0
+                 };
+@@ -347,7 +347,7 @@ impl RuntimeCore {
+         let i = texts[focus_pos];
+         let n = self.tree.node(i);
+         let content = self.content_of(i);
+-        let macos = self.kbd.key_platform == crate::KeyPlatform::Mac;
++        let macos = self.kbd.key_platform() == crate::KeyPlatform::Mac;
+         let pills = n.text_spec().map(pill_ranges).unwrap_or_default();
+ 
+         if down {
+diff --git a/crates/rune-runtime/src/runtime/selection/caret_browse/virtual_nav.rs b/crates/rune-runtime/src/runtime/selection/caret_browse/virtual_nav.rs
+index 7f3c2adc..b3b57624 100644
+--- a/crates/rune-runtime/src/runtime/selection/caret_browse/virtual_nav.rs
++++ b/crates/rune-runtime/src/runtime/selection/caret_browse/virtual_nav.rs
+@@ -601,7 +601,7 @@ impl RuntimeCore {
+         let content = self.content_of(node);
+         let pills = self.tree.node(node).text_spec().map(pill_ranges).unwrap_or_default();
+         let byte = if forward {
+-            if self.kbd.key_platform == crate::KeyPlatform::Mac {
++            if self.kbd.key_platform() == crate::KeyPlatform::Mac {
+                 snap_out_of_pill(&pills, super::steps::para_end(content, 0), true)
+             } else {
+                 0
+@@ -722,11 +722,11 @@ impl RuntimeCore {
+             Landing::Start => (first, 0, crate::text::Affinity::Downstream),
+             Landing::End => (last, self.content_of(last).len(), crate::text::Affinity::Downstream),
+             Landing::WordForward => {
+-                let byte = if self.kbd.key_platform == crate::KeyPlatform::Mac
++                let byte = if self.kbd.key_platform() == crate::KeyPlatform::Mac
+                     && let Some(spec) = self.tree.node(first).text()
+                 {
+                     let pills = pill_ranges(spec);
+-                    crate::edit::next_word_in_on(spec.content_str(), 0, &pills, self.kbd.key_platform)
++                    crate::edit::next_word_in_on(spec.content_str(), 0, &pills, self.kbd.key_platform())
+                 } else {
+                     0
+                 };
+diff --git a/crates/rune-runtime/src/runtime/selection/click.rs b/crates/rune-runtime/src/runtime/selection/click.rs
+index 8ae550d6..b935199a 100644
+--- a/crates/rune-runtime/src/runtime/selection/click.rs
++++ b/crates/rune-runtime/src/runtime/selection/click.rs
+@@ -721,7 +721,7 @@ impl RuntimeCore {
+                     .input
+                     .as_deref()
+                     .map_or(crate::MultiCaretClick::Off, |inp| inp.multi_caret_click);
+-                let platform = self.kbd.key_platform;
++                let platform = self.kbd.key_platform();
+                 let trailing_space = self.trailing_space_on_double_click_for(i);
+                 self.set_focus(app, Some(path), false);
+                 if touch
+diff --git a/crates/rune-runtime/src/runtime/selection/drag.rs b/crates/rune-runtime/src/runtime/selection/drag.rs
+index 126eea2c..addd7b90 100644
+--- a/crates/rune-runtime/src/runtime/selection/drag.rs
++++ b/crates/rune-runtime/src/runtime/selection/drag.rs
+@@ -23,7 +23,7 @@ impl RuntimeCore {
+     /// Windows and Linux).
+     #[inline]
+     #[doc(hidden)] pub fn text_drag_copy_modifier(&self) -> bool {
+-        if self.kbd.key_platform == crate::KeyPlatform::Mac {
++        if self.kbd.key_platform() == crate::KeyPlatform::Mac {
+             self.kbd.held_mods.alt
+         } else {
+             self.kbd.held_mods.ctrl
+diff --git a/crates/rune-runtime/src/runtime/selection/selectable.rs b/crates/rune-runtime/src/runtime/selection/selectable.rs
+index 1a81bff6..3352b572 100644
+--- a/crates/rune-runtime/src/runtime/selection/selectable.rs
++++ b/crates/rune-runtime/src/runtime/selection/selectable.rs
+@@ -654,7 +654,7 @@ impl RuntimeCore {
+         if tx.key_modifier_state.hyper() || tx.key_modifier_state.xkb_meta() {
+             return false;
+         }
+-        let key_platform = self.kbd.key_platform;
++        let key_platform = self.kbd.key_platform();
+         let Some(c @ ('c' | 'a')) = ev.edit_command_on(key_platform) else { return false };
+         if crate::edit::held(ev.mods, key_platform) != crate::edit::PRIMARY || self.focused_input().is_some() || (c == 'c' && self.edit.selectable.phase.selection().is_none()) { return false; }
+         if c == 'c' && self.is_host_selection() {
+diff --git a/crates/rune-runtime/src/runtime/system_settings.rs b/crates/rune-runtime/src/runtime/system_settings.rs
+index 1ccb3f6b..b8a8b5c8 100644
+--- a/crates/rune-runtime/src/runtime/system_settings.rs
++++ b/crates/rune-runtime/src/runtime/system_settings.rs
+@@ -686,18 +686,17 @@ impl RuntimeCore {
+     /// [`Keymap::platform`](crate::Keymap::platform) override. Defaults to
+     /// [`KeyPlatform::current()`](crate::KeyPlatform::current).
+     pub fn set_key_platform(&mut self, platform: crate::KeyPlatform) {
+-        if self.kbd.key_platform != platform {
+-            self.kbd.key_platform = platform;
+-            if self.kbd.keymap.reads_context() {
+-                self.commit.dirty = true;
+-            }
++        let changes = self.kbd.key_platform() != platform;
++        self.kbd.key_platform_set = Some(platform);
++        if changes && self.kbd.keymap.reads_context() {
++            self.commit.dirty = true;
+         }
+     }
+ 
+     /// The [`KeyPlatform`](crate::KeyPlatform) currently active for this runtime (defaults to
+     /// [`KeyPlatform::current()`](crate::KeyPlatform::current)).
+     #[inline]
+-    pub fn key_platform(&self) -> crate::KeyPlatform { self.kbd.key_platform }
++    pub fn key_platform(&self) -> crate::KeyPlatform { self.kbd.key_platform() }
+ 
+     /// Platform caret blink timing (on/off seconds), or `None` when OS disables blinking.
+     #[inline]
