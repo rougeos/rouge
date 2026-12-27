@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T05:07Z
+updated: 2026-12-27T05:20Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T197
@@ -106,3 +106,9 @@ Lean: 1
   - After a failed join the computer is back on its old network about 4 seconds later.
   - A network that turns the computer away whatever the password ends as one that is not there; the service tells the two apart by its own list.
   - The service now joins, leaves, looks around and says how things are: 30 tests of its own, and a trial against the real NetworkManager with our bus and polkit rules. Pushed for its tests on the image: NW4 to NW10, NW13, NW14, and one that the apps' service reads the file.
+- 2026-12-27T05:18Z The image run 52060717996 is being built. Its check of the sources has failed already: the service was not on the list of licence notices. That is mended here and goes with the next push.
+  - Found meanwhile and mended, also for the next push:
+  - After Leave, the computer stayed off that network even once Wi-Fi was turned off and on, against what the interface says. The service now goes back to it itself.
+  - A network that has gone out of range was at risk of being called one that refuses.
+  - Main is merged; the 30 tests pass on the merged tree.
+- 2026-12-27T05:20Z The first image run (52060717996) built no image: my element for the service's folder and start needed the whole of NetworkManager to build, for two files. Mended, and pushed once with everything collected since (52061939078): the image, then NW4 to NW10, NW13, NW14 and NW16.

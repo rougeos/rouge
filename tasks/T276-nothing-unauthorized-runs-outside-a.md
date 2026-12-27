@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-27T04:42Z
+updated: 2026-12-27T05:17Z
 ---
 
 ## Goal
@@ -124,3 +124,4 @@ Lean: 1
   - Only writing down: nothing was written from the start of the computer through a sign-in and a desktop with our apps open.
   - Set to refuse, in the test: every way tried to run a program from outside the system was stopped, and a Flatpak app and a container worked as before.
   - It is in the ninth joint branch, whose full run also covers updates and the rest of the tests. After that it only writes down on the test PC too, over days of real use.
+- 2026-12-27T05:17Z In the ninth joint branch, pushed; full run 52061671260 is under way.
