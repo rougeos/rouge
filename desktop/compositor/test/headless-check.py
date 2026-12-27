@@ -5363,6 +5363,7 @@ def keyboard_layout(renderer, target, work):
 
     person(renderer, target, rt, own, session, say, has, writes, line, told)
     leftovers(renderer, target, rt, session, has, line, told)
+    shortcut_key(renderer, target, rt)
 
     # No answer at all, and no such service: the start does not wait, and the
     # environment's layout holds.
@@ -5387,6 +5388,55 @@ def keyboard_layout(renderer, target, work):
         finally:
             pr.close()
             stop(comp, log_file)
+
+
+def shortcut_key(renderer, target, rt):
+    """T1796, D257: the key for shortcuts is read from the person's file, on a
+    thread of its own: a disk that takes long to be read holds up neither the
+    start nor an answer. A file that cannot be taken changes nothing, and none
+    is Command."""
+    say = lambda ok, what: check(ok, f"{renderer}: {what} (T1796)")
+    # Not there at the start, so that its making is told.
+    folder = os.path.join(rt, "shortcut", "desktop")
+    file = os.path.join(folder, "keyboard.json")
+    os.makedirs(folder)
+
+    def put(text):
+        with open(file + ".new", "w") as f:
+            f.write(text)
+        os.rename(file + ".new", file)
+
+    put('{"shortcutKey": "control"}')
+    wait = 1.5
+    comp, ctl, _, log = start(renderer, target, rt, "wayland-shortcut-key", {
+        "ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_SHORTCUT_KEY_FOLDER": folder,
+        "ROUGE_COMPOSITOR_TEST_SHORTCUT_KEY_MS": str(int(wait * 1000))})
+    try:
+        def asked():
+            t0 = time.monotonic()
+            key = ask(ctl, {"cmd": "info"}).get("shortcut_key")
+            return key, round(time.monotonic() - t0, 2)
+
+        def becomes(key):
+            return bool(wait_for(lambda: asked()[0] == key, 10))
+
+        def said(words):
+            with open(log.name, errors="replace") as f:
+                return sum(words in l for l in f)
+
+        got = asked()
+        say(got[0] == "command" and got[1] < wait / 2, f"the start does not wait for the file: Command until it is read: {got}")
+        say(becomes("control"), f"control is taken: {asked()[0]}")
+        put("{")
+        # The thread is in its wait from here: an answer meanwhile.
+        got = asked()
+        say(got[1] < wait / 2, f"a disk that takes long holds up no answer: {got}")
+        got = bool(wait_for(lambda: said("keyboard.json cannot be taken"), 10)), asked()[0]
+        say(got == (True, "control"), f"a broken file changes nothing: {got}")
+        os.unlink(file)
+        say(becomes("command"), f"no file is Command: {asked()[0]}")
+    finally:
+        stop(comp, log)
 
 
 def keyboard_lock_key(renderer, target, work):
