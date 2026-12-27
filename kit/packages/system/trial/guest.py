@@ -75,17 +75,24 @@ def forms():
     return found
 
 
-def say(line):
-    """Without the secrets, and without anything of a key's or the password's
-    form: one that this process has not read yet is left out too."""
+def clean(text, most):
+    """Its first `most` characters without the secrets, and without anything of
+    a key's or the password's form: one that this process has not read yet is
+    left out too. Cut last, or half of one could stay."""
     for secret in forms():
-        line = line.replace(secret, "[a secret]")
-    print(re.sub(r"\b[a-z0-9]{8}(-[a-z0-9]{4,12}){4,7}\b", "[a secret's form]", line), flush=True)
+        text = text.replace(secret, "[a secret]")
+    return re.sub(r"\b[a-z0-9]{8}(-[a-z0-9]{4,12}){4,7}\b", "[a secret's form]", text)[:most]
 
 
 def check(name, ok, detail=""):
     results[name] = bool(ok)
-    say(f"{word} {name}: {bool(ok)} {str(detail)[:400]}")
+    print(f"{word} {name}: {bool(ok)} {clean(str(detail), 400)}", flush=True)
+
+
+def show_journal():
+    lines = {*journal("-t", "rouge-setup"), *journal("-u", UNIT, "-u", SERVICE)}
+    for at, text in sorted(lines)[-40:]:
+        print(f"log {at:.1f} {clean(text, 200)}", flush=True)
 
 
 def wait(cond, limit):
@@ -346,8 +353,7 @@ def main():
         check("ran to its end", False, f"{type(e).__name__} at line {traceback.extract_tb(e.__traceback__)[-1].lineno}: {e}")
     is_good = bool(results) and all(results.values())
     if not is_good:
-        for at, text in sorted({*journal("-t", "rouge-setup"), *journal("-u", UNIT, "-u", SERVICE)})[-40:]:
-            say(f"log {at:.1f} {text[:200]}")
+        show_journal()
     print(f"trial {sys.argv[1]}: {sum(results.values())} of {len(results)}", flush=True)
     sys.exit(0 if is_good else 1)
 
