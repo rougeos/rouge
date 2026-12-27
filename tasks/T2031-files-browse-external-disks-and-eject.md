@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T21:33Z
+updated: 2026-12-27T21:34Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -130,3 +130,5 @@ Start with a focused design round and the interface with the system. Check the i
   - I sent the case to Kit and OS. An unchanged earlier result cannot confirm the next eject. The event can describe the disk without identifying the caller.
 - 2026-12-27T21:33Z OS will clarify the previous eject number as a lower bound. Kit added the powered reader case in T2035.
   - I replayed the coalesced busy case. A new busy result retired four earlier callbacks in two windows, even with the same opening. Duplicate reports kept the new visit alive. I sent that example to Kit.
+- 2026-12-27T21:34Z OS reports that new ejects receive higher numbers after success, busy, failure and restart. Calls joining the same eject share its number.
+  - T2203 now covers a retained done alongside a reopened volume. All 43 comparisons passed, including a pending notice in each of two windows while a volume is opening, open or closing.
