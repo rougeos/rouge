@@ -242,6 +242,19 @@ test("a watch that ends while `refresh` waits was not read for", async (t) => {
   assert.deepEqual(await refreshed, { isCurrent: false });
 });
 
+test("a watch that ends while `refresh` waits for the next reading was not read for, and it ends at once", async (t) => {
+  const { fake, reads, state, stop, word, settled } = await watched(t);
+  await settled();
+  state.end = () => {};
+  word(50);
+  await until(() => reads() === 2, "a reading that the file began");
+  const from = performance.now();
+  const refreshed = fake.answers.refresh();
+  stop();
+  assert.deepEqual(await refreshed, { isCurrent: false });
+  assert.ok(performance.now() - from < 1000, "not after its two seconds");
+});
+
 test("a revision lower than the one held is held: a restore", async (t) => {
   const { told, state, word, settled } = await watched(t);
   await settled();

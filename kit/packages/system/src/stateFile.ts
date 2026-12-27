@@ -184,7 +184,8 @@ const REREAD_MS = 2000;
 
 /** Resolves once each of `followed` has told a reading that began after this call (`true`), or after
  *  two seconds (`false`): what is read later is told all the same. At once where nothing follows the
- *  file. */
+ *  file. A watch that ends stops being waited for, and that is `true` too: a caller that must know
+ *  looks at whether the watch is still there. */
 export async function reread(followed: Iterable<FollowedState>): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const isRead = await Promise.race([
