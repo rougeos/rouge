@@ -13,8 +13,8 @@ with the session's pointer and keyboard in test/app/rowMenu.tsx.
 - the menu key and Shift F10 are about the selection, under the keyboard's row, which comes into view;
   with nothing selected, about none, at the start of the rows;
 - a row that goes or is disabled closes the menu about it, and another one does not; rows in another
-  order leave it, with the rows it opened for; a row that goes in the frame a choice waits for (T1592)
-  is not acted on;
+  order leave it, with the rows it opened for, and the next menu has them in the order shown then; a row
+  that goes in the frame a choice waits for (T1592) is not acted on;
 - while a cell is edited, a press on another row ends the edit and opens nothing;
 - a ContextMenu with a plain list opens over a table's rows as before;
 - an assistive client on Linux finds the rows where it finds those of a table without such a menu.
@@ -295,7 +295,13 @@ def changes(a):
     time.sleep(SOON_S)
     did = choose(a)
     check("row-menu.reversed.the-same-rows", first == "r3+r4" and did == "act:r3+r4" and bool(find(a.tree(), "t-r59")), {"first": first, "done": did})
+    # Asked again, the same selection comes in the order shown now.
+    key("shift+F10")
+    seen = opened(a)
+    dismiss(a)
+    check("row-menu.reversed.the-order-shown", seen == "r4+r3", seen)
     a.inspect.act("do-all")
+    a.inspect.call("scroll", id="t-list", y=0)
     wait_for(lambda: find(a.tree(), "t-r5"))
 
 

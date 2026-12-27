@@ -290,27 +290,32 @@ test("an app that renders at once in its handler keeps the list's anchor and cur
   assert.deepEqual(app.selected, ["a", "b"]);
 });
 
-test("an open menu outlines the row it is about, puts the keyboard's ring away, and sends no other row", async () => {
-  // A row's records from here on, and the numbers of its two presses in the template.
-  const sent = () => batches.splice(0).flatMap((b) => b.ops).filter((o) => o[0] === "rd").flatMap((o) => o[4]).map((r) => [r.key, r.isCursor, !!r.isOutlined]);
-  const settled = () => new Promise((r) => setTimeout(r, 20));
-  batches.splice(0);
+test("an open menu outlines the row it is about and no selected one, puts the keyboard's ring away, and sends no other row", async () => {
+  // What an event sends, once it is all done: the rows' records from here on, and a menu that opened.
+  const after = async (e) => {
+    batches.splice(0);
+    if (e) event(e);
+    await new Promise((r) => setTimeout(r, 20));
+    return batches.splice(0).flatMap((b) => b.ops);
+  };
+  const marks = (ops) => ops.filter((o) => o[0] === "rd").flatMap((o) => o[4]).map((r) => [r.key, r.isCursor, !!r.isOutlined]);
+  const menuIn = (ops) => ops.find((o) => o[0] === "c" && o[3].overlay)?.[1];
   const entries = (rows) => [{ value: "act", label: `Act on ${rows.length}` }];
   render(h(ContextMenu, { label: "File", entries, onAction() {} }, h(Table, { label: "Files", rowKey, columns: COLUMNS, rows: ROWS, defaultSelected: ["b"] })));
-  await settled();
-  const made = JSON.stringify(batches);
-  const [press, context] = ["press", "context"].map((name) => Number(made.match(new RegExp(`"${name}":(\\d+)`))?.[1]));
-  const list = batches.flatMap((b) => b.ops).find((o) => o[0] === "rd")[1];
-  sent();
+  const made = await after();
+  const list = made.find((o) => o[0] === "rd")[1];
+  // The numbers of a row's two presses in the template.
+  const [press, context] = ["press", "context"].map((name) => Number(JSON.stringify(made).match(new RegExp(`"${name}":(\\d+)`))?.[1]));
+
+  // The selection says by itself that the menu is about it: the row is sent for its ink, now the accent.
+  const onSelected = await after({ t: "row", id: list, key: "b", action: context, at: [10, 20] });
+  assert.ok(menuIn(onSelected));
+  assert.deepEqual(marks(onSelected), [["b", false, false]]);
+  await after({ t: "dismiss", id: menuIn(onSelected) });
+
   // Taken out of the selection, a row keeps the keyboard, and its ring.
-  event({ t: "row", id: list, key: "b", action: press, cmd: true });
-  await settled();
-  assert.deepEqual(sent(), [["b", true, false]]);
-  event({ t: "row", id: list, key: "c", action: context, at: [10, 20] });
-  await settled();
-  const overlay = batches.flatMap((b) => b.ops).find((o) => o[0] === "c" && o[3].overlay)?.[1];
-  assert.deepEqual(sent(), [["b", false, false], ["c", false, true]]);
-  event({ t: "dismiss", id: overlay });
-  await settled();
-  assert.deepEqual(sent(), [["b", true, false], ["c", false, false]]);
+  assert.deepEqual(marks(await after({ t: "row", id: list, key: "b", action: press, cmd: true })), [["b", true, false]]);
+  const onOther = await after({ t: "row", id: list, key: "c", action: context, at: [10, 20] });
+  assert.deepEqual(marks(onOther), [["b", false, false], ["c", false, true]]);
+  assert.deepEqual(marks(await after({ t: "dismiss", id: menuIn(onOther) })), [["b", true, false], ["c", false, false]]);
 });
