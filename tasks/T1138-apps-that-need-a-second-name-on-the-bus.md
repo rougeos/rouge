@@ -5,7 +5,7 @@ status: in-progress
 owner: t1138-app-names
 area: os
 created: 2026-12-24
-updated: 2026-12-27T03:45Z
+updated: 2026-12-27T05:26Z
 parent: T277
 ---
 
@@ -98,3 +98,5 @@ Lean: 1
 - 2026-12-27T03:26Z Building D414 on base/app-names (from main): the two halves in the ceiling patch, the list, image tests.
 - 2026-12-27T03:34Z Built and pushed (007959921 on base/app-names): the rule and the list in patch 0003, lint, TEST list, docs, F9 checks. Tried on the Linux machine with the built Flatpak: every expected name given or refused. Run 52051210399 started. Left: the run, LibreOffice by hand.
 - 2026-12-27T03:45Z LibreOffice 26.8 from Flathub with the built Flatpak and a strict ceiling, headless on the Linux machine: first start stays up and holds its name, a second start with a document hands over and ends well; with the name taken away it ends at once (rc 1), as recorded before. A windowed start on our image is still to do.
+- 2026-12-27T04:12Z Run 52051210399: F25 passed, F9 red by the test's own fault (the test apps' names lay under the installed org.rouge.Test, so the rule refused them as it should). Reproduced, test apps renamed, committed. Review points repaired, committed. Waiting for main's images before one push.
+- 2026-12-27T05:26Z Merged main and pushed once (16b2cc8f0, run 52062606156, [image] [accounts]), with T1916 and T1958.

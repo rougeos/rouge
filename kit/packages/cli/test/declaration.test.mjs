@@ -69,6 +69,11 @@ test("the declaration is read and checked", () => {
   assert.throws(() => withApp({ ...launcher, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
   assert.throws(() => withApp({ ...launcher, id: undefined }, readDeclaration), /needs kit.id/);
   for (const name of ["", "the launcher", true]) assert.throws(() => withApp({ ...launcher, launcherSurface: name }, readDeclaration), /launcherSurface must/);
+  // Who shows what keeps the screen on, told on that feed (T868).
+  const awake = { hasWindow: false, readsShellFeed: true, showsAwakeApps: true };
+  assert.equal(withApp(awake, readDeclaration).showsAwakeApps, true);
+  assert.throws(() => withApp({ ...awake, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
+  assert.throws(() => withApp({ ...awake, showsAwakeApps: "yes" }, readDeclaration), /showsAwakeApps must/);
   // The column's surface, shown as the compositor moves the desktop's edge (T1732).
   const area = { ...launcher, launcherSurface: undefined, areaSurface: "column" };
   assert.equal(withApp(area, readDeclaration).areaSurface, "column");

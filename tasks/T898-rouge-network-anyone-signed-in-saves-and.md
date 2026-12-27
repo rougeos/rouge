@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T03:06Z
+updated: 2026-12-27T06:18Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T197
@@ -97,3 +97,33 @@ Lean: 1
   - 117 of its tests pass on the build machine, one of them new. Not pushed.
 - 2026-12-27T02:58Z The service's skeleton is read and accepted: the socket and who may call, the messages, the file, the locked unit. It waits in the branch for the part that joins networks, which comes after the trial with virtual radios.
 - 2026-12-27T03:06Z asked: Wi-Fi: four small rules. Shall we take all four as recommended? They are about saved networks and the Wi-Fi switch, which belong to the whole computer and not to one account. The Wi-Fi menu is being built now and none of these holds it up. a) Who may forget a saved network? It is then gone for everybody. Recommended: anyone who uses the computer, since anyone may also add one. The other way is administrators only: then a child cannot throw out the home network, but nobody else can tidy up. b) If somebody turns Wi-Fi off, is it still off after a restart? Recommended: yes, also for the next person who signs in. The other way is that each start turns it on again. c) Does each network see a different address of this computer? Every network card has a fixed number, by which shops and airports can recognize a computer from place to place. Recommended: yes, a made-up number for each network, as phones do. A router that only lets listed devices in then needs the new number once. d) Who may change networks at all? You said earlier that any signed-in user joins networks. Recommended: a little narrower, only the person whose session is on the screen, administrator or not. Somebody signed in in the background, or connected from another computer, cannot switch the network under the person who sits there. (1: All four as recommended (Recommended); 2: I answer point by point)
+- 2026-12-27T04:29Z The first radio run has ended (52044692863). A wrong password is told with certainty, with WPA2, WPA3 and both: the Wi-Fi program has a message of its own for it.
+  - Leave holds with the network in range and when its base station goes and comes back. A password that was changed at the router is noticed after 22 to 25 seconds.
+  - Three cases broke off by faults of the test, the way back to the old network among them. They are repaired, and only the radio test runs again on the same image (52056953676), with a base station that lets nobody in beside it.
+  - The part that joins networks is begun; the skeleton is accepted and pushed.
+- 2026-12-27T05:07Z The second radio run (52056953676) has answered what was open.
+  - Leave holds against everything tried: the network in range, its base station back again, Wi-Fi off and on, another saved network near by.
+  - After a failed join the computer is back on its old network about 4 seconds later.
+  - A network that turns the computer away whatever the password ends as one that is not there; the service tells the two apart by its own list.
+  - The service now joins, leaves, looks around and says how things are: 30 tests of its own, and a trial against the real NetworkManager with our bus and polkit rules. Pushed for its tests on the image: NW4 to NW10, NW13, NW14, and one that the apps' service reads the file.
+- 2026-12-27T05:18Z The image run 52060717996 is being built. Its check of the sources has failed already: the service was not on the list of licence notices. That is mended here and goes with the next push.
+  - Found meanwhile and mended, also for the next push:
+  - After Leave, the computer stayed off that network even once Wi-Fi was turned off and on, against what the interface says. The service now goes back to it itself.
+  - A network that has gone out of range was at risk of being called one that refuses.
+  - Main is merged; the 30 tests pass on the merged tree.
+- 2026-12-27T05:20Z The first image run (52060717996) built no image: my element for the service's folder and start needed the whole of NetworkManager to build, for two files. Mended, and pushed once with everything collected since (52061939078): the image, then NW4 to NW10, NW13, NW14 and NW16.
+- 2026-12-27T05:27Z The part that joins, leaves and looks around is read by the coordinator and accepted; its run on the image (52061939078) is under way.
+  - Known now with virtual radios: a wrong password is told for certain (3 s with WPA2, at once with WPA3), and is never mixed up with a network that is out of reach.
+  - After a failed join the computer is back on the network it had in about 4 s.
+  - Six small points went back, none of them changes the interface. Then the two outside readers, on the head whose tests are green.
+- 2026-12-27T05:28Z The coordinator accepted network.rs, manager.rs, the bus file and the polkit rule; six small points go in the commit after the image run's result: a full channel is a new read, tidying does not repeat itself, the room for 300 networks is measured, NW0 by name only, Leave after off and on in the interface, a private note.
+- 2026-12-27T05:39Z Four of the six points are written, tested and committed on the Mac, not pushed while run 52061939078 is under way.
+  - A message that is dropped leads to a new read; a profile that was asked to be saved or taken away is not asked again for ten minutes, by profile and by what was asked. Three new tests, each seen to fail without its change (33 in all).
+  - NW0 runs only by its name. The room for 300 networks is measured on the image (new test NW17).
+- 2026-12-27T06:00Z The first image run (52061939078) is read. On the image: NW4, NW10, NW13, NW14 and NW16 pass; the service has its 42 threads; the apps' service with its own locks reads the file and makes no round over a connection that costs.
+  - NW5 to NW8 are red through faults of the test: it counted NetworkManager's own files, expected one file name, asked while the screen was changing hands, and had its password in its own text. Repaired.
+  - NW9: a network that hides its name was not found. Not explained yet: a look around seems to end only at its limit of 10 s. Run 52066012207, by hand on the same image, shows what is said when a look ends, and measures the room for 300 networks.
+- 2026-12-27T06:18Z Run 52066012207 (by hand, same image) is read: NW4, NW5, NW7, NW8, NW13, NW14 and NW16 pass.
+  - The hidden network: a fault of the service, repaired. A look around takes 10 s on a computer that is joined (3 s on one that is not), and the service gave it exactly 10.
+  - The room, by the area's own count: 300 networks take 256 KiB, with the longest names and passwords 320 KiB, of the folder's 1 MiB. The size and the interface's 300 stay; the 301st is refused as full.
+  - The new service is in run 52067884234, with NW4 to NW10, NW13, NW14, NW16 and NW17.

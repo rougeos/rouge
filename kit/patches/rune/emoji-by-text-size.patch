@@ -1,0 +1,310 @@
+Subject: [PATCH] text: emoji can be larger than small text, as macOS draws them
+
+macOS draws an emoji larger than its text where the text is small: 1.25 em up to 16 points, half a
+point more for each point of text above that, and one em from 24 points. Here an emoji was always
+one em, so it looked small in fields and labels.
+
+set_emoji_by_text_size (off by default, for the whole process) applies that size to the emoji of a
+paragraph, by the size of the text around each. The shaper scales the glyphs of an emoji's run, its
+advance with them, and moves them down so that their middle stays where it was. The run's metrics
+and its span stay the text's own, so the line's height, its baseline, the caret, selections,
+underlines and highlights do not change. Monospace text and spans are left out, for their cells.
+
+It is a function of the size alone, so nothing is added to a cache's key: it is set before the first
+text lays out.
+---
+ changelog/unreleased/emoji-by-text-size.md              |  1 +
+ crates/rune-text/src/engine/shaper/cluster_map.rs       | 14 ++++++---
+ crates/rune-text/src/engine/spans.rs                    |  8 +++++-
+ crates/rune-text/src/exports.rs                         |  3 ++
+ crates/rune-text/src/layout.rs                          |  1 +
+ crates/rune-text/src/layout/emoji_size.rs               | 57 +++++++++++++++++++++++++++++++++++++
+ crates/rune-text/src/layout/shape/compose.rs            |  2 ++
+ crates/rune-text/src/layout/shape/incremental_budget.rs |  3 ++
+ crates/rune-text/src/layout/shape/rich.rs               |  7 +++++
+ 9 files changed, 91 insertions(+), 5 deletions(-)
+
+diff --git a/changelog/unreleased/emoji-by-text-size.md b/changelog/unreleased/emoji-by-text-size.md
+new file mode 100644
+index 000000000..180d467da
+--- /dev/null
++++ b/changelog/unreleased/emoji-by-text-size.md
+@@ -0,0 +1 @@
++- **Emoji can be larger than small text, as on macOS (`rune-text`).** `set_emoji_by_text_size(true)`, off by default and for the whole process, draws an emoji at 1.25 em up to 16 points, half a point larger for each point of text above that, and one em again from 24 points. Its advance grows with it; the line's height, baseline, caret, selections and decorations stay the text's. Emoji in monospace text keep one em.
+diff --git a/crates/rune-text/src/engine/shaper/cluster_map.rs b/crates/rune-text/src/engine/shaper/cluster_map.rs
+index 721544f32..a2d081f74 100644
+--- a/crates/rune-text/src/engine/shaper/cluster_map.rs
++++ b/crates/rune-text/src/engine/shaper/cluster_map.rs
+@@ -223,7 +223,10 @@ pub fn emit_shaped_run(
+ 
+     let run_idx = builder.runs.len() as u32;
+     let (coords_start, coords_len) = builder.push_coords(run_idx, normalized_coords);
+-    let scale = style.font_size / units_per_em;
++    // An emoji may be larger than its text; the run's metrics stay the text's (`metrics_index`).
++    let emoji_point = if is_emoji { style.emoji_point } else { 0.0 };
++    let (font_size, down) = crate::layout::emoji_size::emoji_in_text(style.font_size, emoji_point);
++    let scale = font_size / units_per_em;
+     let cluster_start = builder.clusters.len() as u32;
+     let glyph_start = builder.glyphs.len() as u32;
+ 
+@@ -239,6 +242,7 @@ pub fn emit_shaped_run(
+         style,
+         run_style_idx,
+         scale,
++        down,
+         bidi_level.is_rtl(),
+         glyph_infos,
+         glyph_positions,
+@@ -261,7 +265,7 @@ pub fn emit_shaped_run(
+         glyph_end: builder.glyphs.len() as u32,
+         face_id,
+         span_id: style.span_id,
+-        font_size: style.font_size,
++        font_size,
+         advance: run_advance,
+         mono_shift_px: style.mono_shift_px,
+         metrics_index,
+@@ -290,6 +294,7 @@ fn emit_shaped_slice(
+     style: &SpanInput<'_>,
+     run_style_idx: u32,
+     scale: f32,
++    down: f32,
+     is_rtl: bool,
+     glyph_infos: &[GlyphInfo],
+     glyph_positions: &[GlyphPosition],
+@@ -351,7 +356,7 @@ fn emit_shaped_slice(
+                 (lg_start, lg_end)
+             };
+             let g0_x = (glyph_positions[vis_start].x_offset as f32) * scale;
+-            let g0_y = -(glyph_positions[vis_start].y_offset as f32) * scale;
++            let g0_y = -(glyph_positions[vis_start].y_offset as f32) * scale + down;
+             if tg_len == 1 && g0_x == 0.0 && g0_y == 0.0 {
+                 builder.has_notdef |= glyph_infos[vis_start].glyph_id == 0;
+                 inline_glyph = Some(glyph_infos[vis_start].glyph_id);
+@@ -363,7 +368,7 @@ fn emit_shaped_slice(
+                     builder.glyphs.push(Glyph {
+                         id: gi.glyph_id,
+                         x: (gp.x_offset as f32) * scale,
+-                        y: -(gp.y_offset as f32) * scale,
++                        y: -(gp.y_offset as f32) * scale + down,
+                         advance: (gp.x_advance as f32) * scale,
+                     });
+                 }
+@@ -724,6 +729,7 @@ pub fn emit_segmented_ascii_run(
+             style,
+             run_style_idx,
+             scale,
++            0.0,
+             false,
+             &glyph_infos[glyph_cursor..g_end],
+             &glyph_positions[glyph_cursor..g_end],
+diff --git a/crates/rune-text/src/engine/spans.rs b/crates/rune-text/src/engine/spans.rs
+index 208a7f40f..93a769e2d 100644
+--- a/crates/rune-text/src/engine/spans.rs
++++ b/crates/rune-text/src/engine/spans.rs
+@@ -33,6 +33,8 @@ pub struct SpanInput<'a> {
+     pub letter_spacing: f32,
+     pub word_spacing: f32,
+     pub mono_shift_px: f32,
++    /// Device px in a point where emoji are sized by their text (`layout::emoji_size`), else 0.
++    pub emoji_point: f32,
+     pub synth_bold: bool,
+     pub locale: Option<Language>,
+     pub features: &'a [Feature],
+@@ -57,6 +59,7 @@ impl<'a> SpanInput<'a> {
+             letter_spacing: 0.0,
+             word_spacing: 0.0,
+             mono_shift_px: 0.0,
++            emoji_point: 0.0,
+             synth_bold: false,
+             locale: None,
+             features: &[],
+@@ -79,6 +82,7 @@ impl<'a> SpanInput<'a> {
+             && self.letter_spacing.to_bits() == other.letter_spacing.to_bits()
+             && self.word_spacing.to_bits() == other.word_spacing.to_bits()
+             && self.mono_shift_px.to_bits() == other.mono_shift_px.to_bits()
++            && self.emoji_point.to_bits() == other.emoji_point.to_bits()
+             && self.synth_bold == other.synth_bold
+             && self.features == other.features
+             && self.variations == other.variations
+@@ -728,10 +732,12 @@ fn first_available_font_metrics(
+     for (run_idx, run) in builder.runs.iter().enumerate() {
+         let face = &builder.faces[run.face_id as usize];
+         let run_si = builder.run_style_indices.get(run_idx).copied().unwrap_or(0);
++        // A run's metrics are at its style's size: its glyphs' own differs for a larger emoji.
++        let metrics_size = flattened.styles.get(run_si as usize).map_or(run.font_size, |s| s.font_size);
+         if face.blob.id() == matched_blob_id
+             && face.index == matched_index
+             && face.synthesis == matched.synthesis
+-            && run.font_size.to_bits() == target_size_bits
++            && metrics_size.to_bits() == target_size_bits
+             && (run_si == style_idx
+                 || flattened
+                     .styles
+diff --git a/crates/rune-text/src/exports.rs b/crates/rune-text/src/exports.rs
+index 70071924f..f11943308 100644
+--- a/crates/rune-text/src/exports.rs
++++ b/crates/rune-text/src/exports.rs
+@@ -202,6 +202,9 @@ pub use crate::layout::decorations::{
+     snap_range_to_clusters, wrapped_edge_pads,
+ };
+ #[doc(hidden)]
++pub use crate::layout::emoji_size::emoji_by_text_size;
++pub use crate::layout::emoji_size::set_emoji_by_text_size;
++#[doc(hidden)]
+ pub use crate::layout::hash::byte_ordered;
+ #[doc(hidden)]
+ pub use crate::layout::hash::directed;
+diff --git a/crates/rune-text/src/layout.rs b/crates/rune-text/src/layout.rs
+index 9e3b2f7ee..bca239135 100644
+--- a/crates/rune-text/src/layout.rs
++++ b/crates/rune-text/src/layout.rs
+@@ -8,6 +8,7 @@ pub(crate) use rune_text_types::case;
+ pub(crate) mod columns;
+ pub(crate) mod cursor;
+ pub(crate) mod decorations;
++pub(crate) mod emoji_size;
+ pub(crate) mod hash;
+ pub(crate) mod id;
+ pub(crate) mod indent;
+diff --git a/crates/rune-text/src/layout/emoji_size.rs b/crates/rune-text/src/layout/emoji_size.rs
+new file mode 100644
+index 000000000..85df0144b
+--- /dev/null
++++ b/crates/rune-text/src/layout/emoji_size.rs
+@@ -0,0 +1,57 @@
++//! How large an emoji is beside its text ([`set_emoji_by_text_size`]).
++
++use std::sync::atomic::{AtomicBool, Ordering};
++
++static BY_TEXT_SIZE: AtomicBool = AtomicBool::new(false);
++
++/// Where an emoji's middle is, in ems of its text above the baseline.
++const MIDDLE: f32 = 0.375;
++
++/// Draws emoji larger than their text where the text is small, for the whole process, as macOS
++/// does.
++///
++/// Off (the default), an emoji is drawn at its text's size: one em. On, it is 1.25 em up to 16
++/// points, grows by half a point for each point of text above that, and is one em again from 24
++/// points. Its advance grows with it, and its middle stays where it is at one em. The line's
++/// height, its baseline, the caret, selections and decorations are those of the text, unchanged.
++/// Emoji in monospace text keep one em, for their cells.
++///
++/// Paragraphs already shaped stay as they are, so call it before the first text lays out.
++pub fn set_emoji_by_text_size(on: bool) {
++    BY_TEXT_SIZE.store(on, Ordering::Relaxed);
++}
++
++/// Whether [`set_emoji_by_text_size`] is on.
++pub fn emoji_by_text_size() -> bool {
++    BY_TEXT_SIZE.load(Ordering::Relaxed)
++}
++
++/// An emoji's size in text of `size` points, in points.
++fn in_text(size: f32) -> f32 {
++    (1.25 * size).min(12.0 + 0.5 * size).max(size)
++}
++
++/// An emoji's size in text of `size` device px, of which `point` are a point, and how far down it
++/// moves for its middle to stay, to the whole px. `point` is 0 where the rule does not apply.
++#[inline]
++pub(crate) fn emoji_in_text(size: f32, point: f32) -> (f32, f32) {
++    if point <= 0.0 {
++        return (size, 0.0);
++    }
++    let emoji = in_text(size / point) * point;
++    (emoji, (MIDDLE * (emoji - size)).round())
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn an_emoji_is_larger_than_small_text_and_one_em_from_24_points() {
++        for (text, emoji) in [(12.0, 15.0), (14.0, 17.5), (16.0, 20.0), (17.0, 20.5), (20.0, 22.0), (24.0, 24.0), (28.0, 28.0)] {
++            assert_eq!(in_text(text), emoji, "{text}");
++        }
++        assert_eq!(emoji_in_text(28.0, 2.0), (35.0, 3.0));
++        assert_eq!(emoji_in_text(28.0, 0.0), (28.0, 0.0));
++    }
++}
+diff --git a/crates/rune-text/src/layout/shape/compose.rs b/crates/rune-text/src/layout/shape/compose.rs
+index 6a0237b38..4ab3d623c 100644
+--- a/crates/rune-text/src/layout/shape/compose.rs
++++ b/crates/rune-text/src/layout/shape/compose.rs
+@@ -92,6 +92,7 @@ pub(super) enum Prop {
+     LetterSpacing(f32),
+     WordSpacing(f32),
+     MonoShiftPx(f32),
++    EmojiPoint(f32),
+     SynthBold(bool),
+     Locale(Option<Language>),
+     Features(usize),
+@@ -349,6 +350,7 @@ impl SpanArena {
+             Prop::LetterSpacing(ls) => cur.letter_spacing = ls,
+             Prop::WordSpacing(ws) => cur.word_spacing = ws,
+             Prop::MonoShiftPx(px) => cur.mono_shift_px = px,
++            Prop::EmojiPoint(px) => cur.emoji_point = px,
+             Prop::SynthBold(v) => cur.synth_bold = v,
+             Prop::Locale(l) => cur.locale = l,
+             Prop::Features(i) => cur.features = self.features[i].as_slice(),
+diff --git a/crates/rune-text/src/layout/shape/incremental_budget.rs b/crates/rune-text/src/layout/shape/incremental_budget.rs
+index f100d7bae..583d24989 100644
+--- a/crates/rune-text/src/layout/shape/incremental_budget.rs
++++ b/crates/rune-text/src/layout/shape/incremental_budget.rs
+@@ -288,6 +288,7 @@ pub(crate) struct OwnedDefaultSpan {
+     pub(crate) line_height: LineHeight,
+     pub(crate) vertical_align: VerticalAlign,
+     pub(crate) letter_spacing: f32,
++    pub(crate) emoji_point: f32,
+     pub(crate) synth_bold: bool,
+     pub(crate) locale: Option<Language>,
+     pub(crate) features: Box<[Feature]>,
+@@ -311,6 +312,7 @@ impl OwnedDefaultSpan {
+             line_height: span.line_height,
+             vertical_align: span.vertical_align,
+             letter_spacing: span.letter_spacing,
++            emoji_point: span.emoji_point,
+             synth_bold: span.synth_bold,
+             locale: span.locale,
+             features: if span.features.is_empty() { Box::default() } else { Box::from(span.features) },
+@@ -328,6 +330,7 @@ impl OwnedDefaultSpan {
+         s.line_height = self.line_height;
+         s.vertical_align = self.vertical_align;
+         s.letter_spacing = self.letter_spacing;
++        s.emoji_point = self.emoji_point;
+         s.synth_bold = self.synth_bold;
+         s.locale = self.locale;
+         s.features = &self.features;
+diff --git a/crates/rune-text/src/layout/shape/rich.rs b/crates/rune-text/src/layout/shape/rich.rs
+index f7f84a284..bd3a7a396 100644
+--- a/crates/rune-text/src/layout/shape/rich.rs
++++ b/crates/rune-text/src/layout/shape/rich.rs
+@@ -370,11 +370,15 @@ fn populate_span_arena(
+         }
+     }
+     for range in pass.bold { arena.push(range.clone(), Prop::SynthBold(true)); }
++    let emoji_point = if crate::layout::emoji_size::emoji_by_text_size() { scale } else { 0.0 };
+     for (range, stack) in &ctx.scratch.routed {
+         let fi = arena.intern_families(resolve_family_stack_split(
+             fonts, aliases, &ctx.scratch.stacks[*stack], ctx.scratch.stack_primary_lens[*stack],
+         ));
+         arena.push(range.clone(), Prop::Families(fi));
++        if *stack == ROUTE_EMOJI_SANS_STACK && !ctx.mono_style {
++            arena.push(range.clone(), Prop::EmojiPoint(emoji_point));
++        }
+     }
+     for (range, stack) in ctx.extra_emoji_routed {
+         let extra = &ctx.extra_emoji_stacks[*stack];
+@@ -382,6 +386,9 @@ fn populate_span_arena(
+             fonts, aliases, &extra.families, extra.primary_len,
+         ));
+         arena.push(range.clone(), Prop::Families(fi));
++        if !extra.is_mono {
++            arena.push(range.clone(), Prop::EmojiPoint(emoji_point));
++        }
+     }
+     for (range, stack) in ctx.pua_routed {
+         let fi = arena.intern_families(resolve_family_stack(fonts, aliases, &ctx.pua_stacks[*stack]));

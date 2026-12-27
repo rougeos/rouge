@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The desktop's own notices (T1781) in the desktop's one program, under our compositor:
+"""The notices in the desktop's one program, under our compositor. The desktop's own (T1781):
 
 - with nothing to say there is no banner surface at all;
 - each notice comes when its cause happens: an app that ended by a fault (with Open Again, which
@@ -10,6 +10,14 @@
 - nothing is shown while the screen is locked, and what came meanwhile is in the column after;
 - Do Not Disturb holds back all but the critical, and is still on after the program ended.
 
+And the apps' (T1832), given by a stand-in for the portal's receiver on its socket (`Receiver`):
+
+- an app's is a banner with the app's name and its words, one banner an app, and a press on it opens the
+  app; one of an app that is not installed is not shown; none is while the screen is locked;
+- one that is to be kept nowhere is in no file; the others are there after the program ended, also of an app
+  that is not the image's, whose name comes later than the image's;
+- they come again after the receiver was away, and go as their app is removed.
+
 The desktop is the launcher's check's (apps/shell-launcher/test/launcher.py). The services are the
 system helper's own stand-ins, on buses of this check's: kit-system-fake-helper, -fake-units and
 -fake-power (kit/system; taken from target/addon, or from cargo's release folder). The compositor's binary as for the painter's;
@@ -18,7 +26,7 @@ without one all of it is UNJUDGED, except on arm64 in the workflow, where a miss
     python3 apps/shell-notices/test/notices.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, re, shutil, signal, subprocess, sys, tempfile, time
+import glob, json, os, re, select, shutil, signal, socket, sqlite3, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -34,7 +42,7 @@ FAKES = next((folder for folder in (os.path.join(KIT, "target", "addon"), os.pat
               if os.access(os.path.join(folder, "kit-system-fake-helper"), os.X_OK)), os.path.join(KIT, "system", "target", "release"))
 SCREEN_WIDTH, BAR_HEIGHT, COLUMN, SURFACE, CARD = 1200, 28, 392, 384, 360
 ESC, TAB, DOWN, DELETE, KEY_A, KEY_B = 1, 15, 108, 111, 30, 48
-FILES = "org.example.Files"
+FILES, CHAT, MAIL = "org.example.Files", "org.example.Chat", "org.example.Mail"
 START = "0123456789abcdef0123456789abcdef"
 
 
@@ -42,6 +50,82 @@ def walk(node):
     yield node
     for child in node.get("children") or []:
         yield from walk(child)
+
+
+class Receiver:
+    """In the place of rouge-portal-notices: gives what the check puts in, as that program does
+    (desktop/portal/docs/notifications.md, section 2), until it is said to be stored."""
+
+    def __init__(self, path):
+        self.path, self.runs, self.change = path, 0, threading.Condition()
+        os.makedirs(os.path.dirname(path), mode=0o700)
+        self.start()
+
+    def start(self):
+        self.runs, self.number, self.held, self.asked = self.runs + 1, 0, [], []
+        self.listener = socket.socket(socket.AF_UNIX)
+        self.listener.bind(self.path)
+        self.listener.listen(8)
+        threading.Thread(target=self.accept, args=(self.listener, f"run {self.runs}"), daemon=True).start()
+
+    def end(self):
+        """Nobody answers any more; the socket's file stays, as systemd's does."""
+        self.listener.shutdown(socket.SHUT_RDWR)
+        self.listener.close()
+        with self.change:
+            self.held = None
+            self.change.notify_all()
+
+    def begin_again(self):
+        os.unlink(self.path)
+        self.start()
+
+    def accept(self, listener, run):
+        while True:
+            try:
+                caller, _ = listener.accept()
+            except OSError:
+                return
+            threading.Thread(target=self.answer, args=(caller, run), daemon=True).start()
+
+    def answer(self, caller, run):
+        with caller:
+            said = b""
+            while not said.endswith(b"\0"):
+                piece = caller.recv(4096)
+                if not piece:
+                    return
+                said += piece
+            call = json.loads(said[:-1])
+            self.asked.append(call["parameters"])
+            stored = call["parameters"].get("stored", 0) if call["parameters"].get("run") == run else 0
+            with self.change:
+                if self.held:
+                    self.held = [entry for entry in self.held if entry["number"] > stored]
+                    self.change.notify_all()
+                while self.held == []:
+                    self.change.wait(0.05)
+                    # The caller has gone: what comes is for the next one.
+                    if select.select([caller], [], [], 0)[0]:
+                        return
+                if self.held is None:
+                    return
+                entries = self.held[:20]
+            caller.sendall(json.dumps({"parameters": {"run": run, "entries": entries}}).encode() + b"\0")
+
+    def put(self, app, id, **notice):
+        with self.change:
+            self.number += 1
+            self.held.append({"number": self.number, "app": app, "id": id, **notice})
+            self.change.notify_all()
+
+    def send(self, app, id, title, body="", is_transient=False, is_quiet=False):
+        self.put(app, id, notice={"title": title, "body": body, "posted": int(time.time() * 1000), "is_transient": is_transient, "is_quiet": is_quiet})
+
+    def is_stored(self, timeout=5):
+        """Whether all of it was said to be stored."""
+        with self.change:
+            return self.change.wait_for(lambda: self.held == [], timeout)
 
 
 class Notices:
@@ -71,6 +155,11 @@ class Notices:
             command, self.started_files = desktop.marks(FILES)
             # In the image's folder, where the desktop has it already and which comes before the person's.
             desktop.install(FILES, "Files", command=command, image=True)
+            # Two apps of the person's own, as Flatpak installs them: the list of apps has them later than the image's.
+            command, self.started_chat = desktop.marks(CHAT)
+            desktop.install_flatpak("persons", CHAT, "Chat", command)
+            self.mail = desktop.install_flatpak("persons", MAIL, "Mail", "/bin/true")
+            self.receiver = Receiver(desktop.at("rouge-portal", "notices"))
 
         self.put("notices", {"last_changes_lost": False})
         self.d = Desktop(BUNDLE, env, prepare=prepare)
@@ -131,6 +220,25 @@ class Notices:
 
     def comes(self, kind, timeout=8):
         return next(iter(wait_for(lambda: self.banners(kind), timeout, 0.05) or []), None)
+
+    def says(self, words, timeout=8):
+        """The banner of an app's that has these words, once it is there."""
+        return next(iter(wait_for(lambda: [b for b in self.banners("app") if words in json.dumps(b, ensure_ascii=False)], timeout, 0.05) or []), None)
+
+    def kept(self):
+        """The apps' notices in the file, as "app id" with the title: read from a copy."""
+        copy = tempfile.mkdtemp(prefix="copy-", dir=self.stand)
+        for path in glob.glob(self.d.at("home", "config", "cache", "desktop", "notices.db*")):
+            shutil.copy(path, copy)
+        file = sqlite3.connect(os.path.join(copy, "notices.db"))
+        try:
+            return {f"{app} {key}": title for app, key, title in file.execute("SELECT app, appKey, title FROM notices WHERE kind IS NULL")}
+        finally:
+            file.close()
+
+    def aside(self):
+        """The pointer away from the banners, whose time does not pass under it."""
+        ask_ok(self.d.ctl, {"cmd": "test_motion", "x": 100, "y": 700})
 
     def has_surface(self):
         return bool(self.nodes("banners"))
@@ -376,6 +484,131 @@ def checks(n):
     check("notices.no-words-of-a-notice-in-the-log", not any(word in log for word in ("quit unexpectedly", "is left", "may be missing")), {"log": len(log)})
 
 
+def checks_of_apps(n):
+    """The apps' notices, after the desktop's own checks: Do Not Disturb is on, and notices of the desktop's
+    are in the column."""
+    d, r = n.d, n.receiver
+    n.open_column()
+    for id in ("control-center-do-not-disturb", "control-center-notices-clear-all"):
+        node = d.node(id)
+        if node:
+            n.press(node, COLUMN)
+        time.sleep(0.5)
+    n.close_column()
+    n.aside()
+    had = d.focused()
+    is_empty = not n.banners()
+
+    r.send(CHAT, "1", "Mia", "Lunch?\nAt noon")
+    first = n.says("Lunch?")
+    text = json.dumps(first)
+    check("notices.an-apps-has-its-name-and-its-words", is_empty and bool(first) and "Chat" in text and "Mia" in text, {"was empty": is_empty, "banner": first})
+    check("notices.an-apps-leaves-the-keyboard-where-it-was", d.focused() == had, {"focused": d.focused(), "was": had})
+    r.send(CHAT, "2", "Ben", "Are you there?")
+    second = n.says("Are you there?")
+    alone = wait_for(lambda: len(n.banners()) == 1, 3)
+    check("notices.an-app-has-one-banner", bool(second and alone) and n.kept() == {f"{CHAT} 1": "Mia", f"{CHAT} 2": "Ben"}, {"banners": n.banners(), "kept": n.kept()})
+
+    # A press on it starts the app (the test's manager has left the bus), and its notice goes; the other stays.
+    time.sleep(0.6)
+    if second:
+        n.press(n.banners("app")[0], SURFACE)
+    started = wait_for(lambda: os.path.exists(n.started_chat), 8)
+    gone = wait_for(lambda: not n.banners() and list(n.kept()) == [f"{CHAT} 1"], 5)
+    n.aside()
+    check("notices.a-press-opens-the-app", bool(second and started and gone), {"started": bool(started), "banners": n.banners(), "kept": n.kept()})
+
+    r.send("org.example.Gone", "1", "Nobody")
+    r.send(MAIL, "1", "Three new messages")
+    mail = n.says("Three new messages")
+    check("notices.one-of-an-app-that-is-not-installed-is-not-shown",
+          bool(mail) and r.is_stored() and "Nobody" not in json.dumps(n.banners()) and set(n.kept()) == {f"{CHAT} 1", f"{MAIL} 1"}, {"kept": n.kept()})
+    # Its words turned around, no text at all, and no title: for the eye, in a picture.
+    r.send(CHAT, "3", "\u05e9\u05dc\u05d5\u05dd, Mia!", "\u05d0\u05e0\u05d9 \u05d1-10:30 (Room 4)")
+    r.send(FILES, "1", "", "A text with no title, long enough for a second line in the card and for a third that is not shown any more")
+    r.send(MAIL, "1", "Four new messages")
+    changed = n.says("Four new messages") and n.says("Room 4") and n.says("A text with no title")
+    time.sleep(0.8)
+    n.keep("banners-of-apps")
+    check("notices.one-with-the-same-id-changes-in-its-place", bool(changed) and len(n.banners()) == 3 and n.kept().get(f"{MAIL} 1") == "Four new messages", {"banners": n.banners()})
+    r.put(CHAT, "3")
+    check("notices.one-taken-back-goes", bool(wait_for(lambda: len(n.banners()) == 2 and f"{CHAT} 3" not in n.kept(), 5)), {"banners": n.banners()})
+    left = wait_for(lambda: not n.banners() and not n.has_surface(), 12, 0.2)
+    check("notices.an-apps-banner-leaves-after-its-time", bool(left) and len(n.kept()) == 3, {"banners": n.banners(), "kept": n.kept()})
+
+    # Kept nowhere: a banner, and its words in no file of the desktop's while it stands or after.
+    r.send(CHAT, "passing", "PASSES-BY", is_transient=True)
+    passing = n.says("PASSES-BY")
+    files = lambda: b"".join(open(path, "rb").read() for path in glob.glob(d.at("home", "config", "cache", "desktop", "*")))
+    while_it_stands = files()
+    over = wait_for(lambda: not n.banners(), 12, 0.2)
+    check("notices.one-to-be-kept-nowhere-is-in-no-file", bool(passing and over) and b"Four new messages" in while_it_stands and b"PASSES-BY" not in while_it_stands + files(),
+          {"banner": bool(passing), "over": bool(over)})
+
+    ask_ok(d.ctl, {"cmd": "lock"})
+    time.sleep(1)
+    r.send(CHAT, "4", "While locked")
+    stored = r.is_stored()
+    time.sleep(1.5)
+    while_locked = n.banners()
+    ask_ok(d.ctl, {"cmd": "unlock"})
+    time.sleep(2)
+    n.open_column()
+    listed = json.dumps(n.listed("app"))
+    n.keep("column-of-apps")
+    check("notices.an-apps-while-locked-is-in-the-column-alone", stored and not while_locked and not n.banners() and "While locked" in listed, {"locked": while_locked, "column": listed[:600]})
+    n.close_column()
+
+    # The receiver ends and is there again; then the desktop's program, with a notice that nobody took.
+    r.end()
+    time.sleep(1.5)
+    r.begin_again()
+    r.send(CHAT, "5", "Here again")
+    check("notices.they-come-again-after-the-receiver-was-away", bool(n.says("Here again", 10)), {"said": [line for line in d.text().splitlines() if "[notices]" in line][-3:]})
+    before, last = n.kept(), r.number
+    pid = d.pid()
+    os.kill(pid, signal.SIGKILL)
+    r.asked = []
+    r.send(MAIL, "2", "While the desktop was away")
+    restarted = wait_for(lambda: d.pid() != pid and d.node("menu-bar-clock"), 30, 0.2)
+    came = n.says("While the desktop was away", 10)
+    check("notices.the-apps-rows-hold-and-what-was-missed-comes", bool(restarted and came) and n.kept() == {**before, f"{MAIL} 2": "While the desktop was away"},
+          {"before": sorted(before), "after": sorted(n.kept()), "came": bool(came)})
+    check("notices.what-was-stored-is-said-after-a-start", bool(r.asked) and r.asked[0] == {"run": "run 2", "stored": last}, {"asked": r.asked[:1], "last": last})
+
+    # Accents stacked on a letter, up in the title and down in the body (a Thai vowel): they cover nothing
+    # beside the two.
+    wait_for(lambda: not n.banners(), 12, 0.2)
+    pictures = []
+    for name, title, body in (("plain", "Mia", "Lunch?"), ("stacked", "M" + "\u0301" * 60 + "ia", "Lunch \u0e01" + "\u0e38" * 60 + "?")):
+        r.send(CHAT, "accents", title, body)
+        card = n.says(title)
+        time.sleep(0.8)
+        n.keep(f"accents-{name}")
+        pictures.append((card, png_rows(ask(d.ctl, {"cmd": "picture"})["png"], 200)))
+    (first, plain), (second, stacked) = pictures
+    beside, within, lines = set(), set(), range(1)
+    if first and second:
+        x, y, w, h = n.card_on_screen(second)
+        _, top, _, height = next(node["bounds"] for node in walk(second) if node.get("role") == "text" and str(node.get("label")).startswith("Lunch"))
+        # The title is no node of its own: a line of 17 pt, 2 pt over the body.
+        body_y = round(y + top - second["bounds"][1])
+        lines = range(body_y - 19, body_y + round(height))
+        # But for the time, which may be another minute by then.
+        for row in range(BAR_HEIGHT, y + h + 40):
+            for column in range(x - 8, x + w - 80):
+                if pixel(plain, column, row) != pixel(stacked, column, row):
+                    (within if row in lines else beside).add((column, row))
+    check("notices.stacked-accents-cover-nothing-beside-them", bool(within) and not beside, {"within": len(within), "over": sum(row < lines[0] for _, row in beside), "under": sum(row > lines[-1] for _, row in beside)})
+
+    os.unlink(n.mail)
+    gone = wait_for(lambda: not n.banners() and not any(key.startswith(MAIL) for key in n.kept()), 12)
+    check("notices.an-apps-go-as-it-is-removed", bool(gone) and any(key.startswith(CHAT) for key in n.kept()), {"banners": n.banners(), "kept": n.kept()})
+
+    words = ("Lunch", "Ben", "Nobody", "messages", "Room 4", "no title", "PASSES-BY", "While locked", "Here again", "was away")
+    check("notices.no-words-of-an-apps-in-the-log", not any(word in d.text() for word in words), {"log": len(d.text())})
+
+
 def main():
     needed = [os.path.join(FAKES, f"kit-system-fake-{name}") for name in ("helper", "units", "power")]
     if not os.path.exists(BUNDLE):
@@ -391,6 +624,7 @@ def main():
         n = Notices()
         try:
             checks(n)
+            checks_of_apps(n)
         finally:
             if failures:
                 print(n.d.text()[-3000:], flush=True)

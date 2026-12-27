@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T02:32Z
+updated: 2026-12-27T04:32Z
 preview: canvas kit/t629-desktops: Several desktops: to try; Several desktops: held between two
 ---
 
@@ -164,3 +164,28 @@ What is the owner's to say when it starts: how the desktops are laid out and sho
 - 2026-12-27T02:32Z Piece 1 is ready on kit/t629-two-names (c5b8e4980): 52 functions ask for all windows or for those in sight, and nothing changes to be seen.
   - Hosted job gh-52043090781: clippy, 463 unit tests and 1122 lines of the headless check in 26 steps, none red. The whole desktop run is the coordinator's.
   - Next: piece 2, the scene divided into what belongs to a desktop and what stays.
+- 2026-12-27T02:59Z Piece 1 is accepted by the coordinator and goes into the thirty-sixth version.
+  - Piece 2 is ready on kit/t629-scene-halves: the scene is divided into what belongs to a desktop and what stays.
+  - Hosted job gh-52045206472: 24 still scenes drawn by the build before and after, not one pixel differs; a build with two parts in the wrong order differs in all 24. 1208 lines of the headless check, none red; held pictures could not be judged there.
+  - Next: piece 3, desktops by the control socket.
+- 2026-12-27T03:11Z Piece 3 has begun, on kit/t629-desktops-model from piece 2's head: a screen has a row of desktops, and shows one.
+  - Nobody can reach a second one but by the check's commands.
+  - The windows out of sight are kept by our own window list, with their places and order, so whoever moves or stacks a window need not know which desktop it is on.
+  - The coordinator's two points are in it: what is counted for a person (the apps in the dock, those that ask for attention) goes by every desktop and says so; the record for reopening keeps a window's desktop, by its position in the row.
+  - Two new checks are written: one step by step, one long and at random. A hosted job tries them now.
+- 2026-12-27T03:31Z Piece 2 (the scene in two halves) has main merged into it, without a conflict: a7b9bef46.
+  - Its checks run again on that tree, on both processor types: the pictures before and after, the unit tests, and the steps of the check that draw.
+  - Piece 3 is being tried; pieces 4 and 5 are written on branches of their own and wait for it.
+- 2026-12-27T03:58Z Pieces 3 to 6 on hosted arm64 runners.
+  - Clippy is clean both ways and 469 unit tests pass at the head of piece 6. 32 older steps of the compositor's check are green there.
+  - Found by the random run: a menu that closes because the desktop changes has to end in the same way as at the lock. Corrected.
+  - The same is done for a change of scale and for a screen that goes, with a check of its own.
+  - The menu bar has its dots, one for each desktop while there are several. A press on one goes there. The picture is as in the prototype.
+  - Still running: piece 2 after main's merge on both processors, and pieces 3 to 6 with the correction.
+- 2026-12-27T04:01Z Piece 2 is handed in for the next joint tree: `kit/t629-scene-halves`, a7b9bef46, with main merged in.
+  - On both processors: clippy clean, 463 unit tests, 1208 lines of the compositor's check passed and none failed.
+  - 24 scenes on both renderers against main's drawing: not one pixel differs. A planted fault shows in all 24.
+  - Not judged there: the pictures that a client holds (T1573). Not tried: a real screen.
+- 2026-12-27T04:32Z kit/t629-menu-ends (8f469c3f4) is handed in.
+  - Its check is green on arm64 and x86_64, on both renderers, and red with the change taken out.
+  - Pieces 3 and 5: three red lines were the checks' own. The test app showed a press of its own where it was to ask by itself. Corrected in both, to be run again.

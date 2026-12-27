@@ -235,7 +235,7 @@ theme rounds the highlight again. The renderer drew a 2 pt radius as a constant 
 field's selection, selectable text's, positioned text's, and the inspect recording's boxes); our
 fork reads one process-wide setting there instead (`SelectionStyle::set_corner_radius`,
 kit/patches/rune/README.md, "Text selection: one corner radius for every highlight"), which the
-backend sets from the constant before the first frame (`paint::selection_look`, where a window's app
+backend sets from the constant before the first frame (`paint::text_look`, where a window's app
 and where the picture runtime are made). It is the framework's one look, not a prop.
 
 ### Over several lines: one shape (T207, 2026-12-21)

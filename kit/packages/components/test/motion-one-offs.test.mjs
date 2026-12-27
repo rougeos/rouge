@@ -65,10 +65,23 @@ const KEPT = {
   // change of size, so it does not take the standard's names.
   "kit/packages/components/src/crossFade.tsx": ["duration-200", "duration-250", "duration-300", "duration-600", "ease-out", "enter-fade", "exit-fade", ...BLURS, "blur-trail-3"],
 
+  // Not a motion's time: the spinner's wait before it shows, so that something quick shows none
+  // (T1609, the owner's round).
+  "kit/packages/components/src/spinner.tsx": ["enter-delay-300"],
+
   // The bar's overlay, on the now-playing motion (T344). The owner, 2026-12-21: "0.3s is the right
   // duration, with bounce 0.15 and 50% overlap".
   "kit/apps/shell-menubar/src/overlay.ts": ["bounce: 0.15"],
   "kit/apps/shell-menubar/src/barCenter.tsx": ["duration-200", "ease-out", "spring={…}", "spring={…}", "transition"],
+
+  // The bar's now playing (T555): the prototype's motion (T313, below) as the owner settled it
+  // again on the real bar. The owner, 2026-12-27, of its last round: "Yes. Good."
+  "kit/apps/shell-menubar/src/barFillet.tsx": ["spring-smooth", "transition"],
+  "kit/apps/shell-menubar/src/nowPlaying.ts": ["bounce: 0.15"],
+  "kit/apps/shell-menubar/src/nowPlayingArtwork.tsx": ["duration-150", "ease-in-out", "transition"],
+  "kit/apps/shell-menubar/src/nowPlayingExpanded.tsx": ["duration-200", "ease-out", "spring={…}", "spring={…}", "transition"],
+  "kit/apps/shell-menubar/src/nowPlayingItem.tsx": ["blur-fade", "duration-200", "ease-out", "enter-fade", "exit-fade", "spring={…}", "transition"],
+  "kit/apps/shell-menubar/src/nowPlayingNewSong.tsx": ["blur-fade", "duration-200", "ease-out", "enter-fade", "exit-fade", "spring-smooth", "spring-smooth", "transition", "transition"],
 
   // The now-playing panel and its notch version, settled in T313, with the choices its entries offer.
   "kit/apps/prototypes/desktop/nowPlaying.ts": ["bounce: 0", "bounce: 0", "bounce: 0.15"],
