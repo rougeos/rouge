@@ -3,7 +3,8 @@
 learn about another's programs. Two people are signed in as in G27
 (two-people-guest.py). The other person, g27a, runs a program that is there to
 be found; g27b looks from an app's sandbox with the permissions of an ordinary
-app, and from a container without a network, as a dev environment is one.
+app, with and without the right to use the network, and from a container
+without a network, as a dev environment is one.
 
 Run as root: `app-view-guest.py view`. `sentinel MARK` is g27a's program.
 
@@ -26,12 +27,16 @@ MARK = "g28-sentinel"
 PORT = 42427
 APP = "org.rouge.Test.Ask.None"
 CEILING = "/usr/share/rouge/flatpak/ceiling"
-# What an ordinary app is given.
-ORDINARY = "'--filesystem=~/user' --share=network --socket=wayland --socket=pulseaudio --device=dri"
+# What an ordinary app is given, and the right to use the network.
+ORDINARY = "'--filesystem=~/user' --socket=wayland --socket=pulseaudio --device=dri"
+NETWORK = "--share=network"
 
 # What each view may show of the other person's programs and of the system's
 # services. Anything else is red.
-LISTED = {"app": set(), "dev environment": set()}
+LISTED = {"app without the network right": set(), "dev environment": set()}
+# What comes with the right to use the network is counted here and decided in
+# T2143: how many things, about the other person and about the system.
+COUNTED = {"other:": 2, "system:": 2}
 # What the same look must find where nothing hides it, or it proves nothing.
 FOUND_WHEN_OPEN = {f"other: {x}" for x in ("processes", "control groups", "login list", "system bus", "units",
                                            "unit processes", "sockets", "network")}
@@ -81,6 +86,14 @@ def view():
               f"not listed, about the other person: {sum(x.startswith('other:') for x in new)}, "
               f"about the system: {sum(x.startswith('system:') for x in new)}")
 
+    def count(name, seen):
+        check(f"{name}: the look ran", seen is not None)
+        if seen is None:
+            return
+        said = {kind: sum(x.startswith(kind) for x in seen) for kind in COUNTED}
+        check(f"{name}: sees no more than is counted", all(said[k] <= COUNTED[k] for k in COUNTED),
+              f"about the other person: {said['other:']}, about the system: {said['system:']}")
+
     rc, o = sh(f"systemd-run -M {A}@ --user --quiet --collect --unit=app-g28-{MARK.split('-')[1]}@1.service "
                f"--slice=app.slice -- /usr/bin/python3 -I {ME} sentinel {MARK} 2>&1")
     check("the other person's program to be found runs",
@@ -94,8 +107,11 @@ def view():
                        ("install", f"flatpak install --user -y --noninteractive rouge-test {APP}")):
         rc, o = managed(B, f"/usr/bin/{cmd}")
         check(f"the test app: {label}", rc == 0, o[-300:])
-    app = f"/usr/bin/flatpak run {ORDINARY} --command=bash {APP}"
-    judge("app", looked(app))
+    def app(rights):
+        return f"/usr/bin/flatpak run {ORDINARY} {rights} --command=bash {APP}"
+
+    judge("app without the network right", looked(app("--unshare=network")))
+    count("app with the network right", looked(app(NETWORK)))
 
     # A container of g27b's: the image's own programs, no network.
     root = f"{RUN}/root"
@@ -117,6 +133,10 @@ def view():
     check("the look finds the other person's program where nothing hides it",
           seen is not None and FOUND_WHEN_OPEN <= seen,
           "" if seen is None else f"{len(FOUND_WHEN_OPEN - seen)} not found")
+    # An administrator, as root, sees it all as before.
+    rc, o = sh(f"bash {LOOK} {a} {A}", timeout=120)
+    check("root still sees the other person's program",
+          "looked" in o.splitlines() and FOUND_WHEN_OPEN <= {x[5:] for x in o.splitlines() if x.startswith("seen ")})
     # And it is red for an app once the image's ceiling lets it have the whole
     # system bus. In this machine only.
     with open(CEILING) as f:
@@ -125,9 +145,9 @@ def view():
         f.write(wider)
     os.chmod(f"{RUN}/ceiling", 0o644)
     rc, o = sh(f"mount --bind {RUN}/ceiling {CEILING} 2>&1")
-    seen = looked(f"/usr/bin/flatpak run {ORDINARY} --socket=system-bus --command=bash {APP}") if rc == 0 else None
+    seen = looked(app("--unshare=network --socket=system-bus")) if rc == 0 else None
     check("the look is red for an app once the ceiling gives it the system bus",
-          bool(seen) and {"other: login list", "other: units"} <= seen - LISTED["app"])
+          bool(seen) and {"other: login list", "other: units"} <= seen - LISTED["app without the network right"])
     sh(f"umount {CEILING}")
 
 

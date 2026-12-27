@@ -9052,10 +9052,11 @@ def t_app_view():
     can learn about the other's programs, and a dev environment's container too
     (os/tests/app-view-guest.py)."""
     title = "Two people signed in at once: an app of one learns nothing about the other's programs"
-    crit = ("A sandboxed app with the permissions of an ordinary app, and a container without a network, of one of two "
-            "signed-in people: neither sees anything of the other person's programs or of the system's services that "
-            "is not in its list. The same look finds the other's program where nothing hides it, and is red for an app "
-            "once the image's permission ceiling gives it the system bus")
+    crit = ("A sandboxed app with the permissions of an ordinary app but the right to use the network, and a container "
+            "without a network, of one of two signed-in people: neither sees anything of the other person's programs or "
+            "of the system's services that is not in its list. What comes with the right to use the network is counted "
+            "here and decided in T2143. The same look finds the other's program where nothing hides it and for root, and "
+            "is red for an app once the image's permission ceiling gives it the system bus")
     here = os.path.dirname(os.path.abspath(__file__))
     args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", *smbios_cred("rouge.test.greeter", "1")]
     for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service",
