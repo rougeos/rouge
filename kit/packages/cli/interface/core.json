@@ -9,12 +9,12 @@
   "counts": {
     "events": 48,
     "examples": 111,
-    "fields": 300,
+    "fields": 301,
     "kinds": 13,
     "listen": 20,
     "operations": 22,
     "requests": 21,
-    "words": 121
+    "words": 122
   },
   "events": {
     "action": [
@@ -479,6 +479,7 @@
       "enter": "as style::values::Transition or null",
       "enter_delay": "number or null",
       "exit": "as style::values::Transition or null",
+      "exit_delay": "number or null",
       "fade": "bool or null",
       "fade_e": "number or null",
       "fade_inset_e": "number or null",
@@ -789,6 +790,7 @@
       "start": ""
     },
     "style::values::LoopKind": {
+      "blink": "",
       "bounce": "",
       "ping": "",
       "pulse": "",
