@@ -447,3 +447,4 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D249](D249-a-short-click-is-seen.md) | A short click on a button is seen, and a menu blinks the item that was chosen | decided | 2026-12-26 |
 | [D250](D250-text-has-two-grays.md) | Text has two strengths, what cannot be used has one color, and words are never in the accent | decided | 2026-12-26 |
 | [D251](D251-a-large-controls-text-is-13-points.md) | The text of a large control is 13 points, as a regular one's | decided | 2026-12-26 |
+| [D252](D252-a-second-person-signs-in-beside-the-first.md) | A second person signs in beside the first, from the first version | decided | 2026-12-26 |
