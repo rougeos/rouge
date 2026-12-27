@@ -152,13 +152,16 @@ impl Comp {
     }
 
     /// The row of `screen` is changed. The windows of a desktop that is seen no more are in no pass of
-    /// it from now on.
+    /// it from now on. While it moves, no window of the screen enters or leaves (entering.rs).
     fn row_is(&mut self, screen: ScreenId, change: impl FnOnce(&mut Row)) {
         let before = self.passing(screen);
         change(&mut self.screens[screen].row);
         let now = self.passing(screen);
         for w in before.iter().filter(|d| !now.contains(d)).flat_map(|d| self.space.of(Some(*d))) {
             self.forget_window(w);
+        }
+        if self.screens[screen].row.is_moving() {
+            self.windows_stand(screen);
         }
         self.pointer_recheck = true;
         self.drag_passed = self.drag.is_some();

@@ -131,6 +131,14 @@ Each entry says what changed, and one of:
     placeholder. `<Text $tone="tertiary">` and `<AnimatedNumber tone="tertiary">` become `"secondary"`.
   - `text-disabled` for words alone that cannot be used. A control, a row of a `List`, a `Table` or
     a `Sidebar` and a menu's item have `isDisabled`, and need no color from you.
+- **Note: the desktop draws a window's coming and going, for every app** (T1116, D229). A window fades in
+  as it grows from 96% of its size, in a quarter of a second, and fades out the other way when it closes.
+  With reduced motion it only fades.
+  - An app does nothing for it, and does not animate its own window as it opens or closes: the two would
+    be seen on top of each other.
+  - A window takes the pointer and the keyboard from its first frame. Have the content ready in that
+    frame: what comes later is seen to change on the way.
+  - A full-screen window comes and goes at once.
 - **Note: what cannot be used fades the same in light and dark** (T862): `opacity-disabled` is 40% in
   both; it was 65% in dark. A disabled row fades whole, its icon, count and date with its name.
   What each text color is for is in [design/tokens.md](../design/tokens.md), "Text".
