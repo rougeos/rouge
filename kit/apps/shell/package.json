@@ -13,6 +13,7 @@
     "takesSystemKeys": true,
     "locksScreen": true,
     "restoresApps": true,
+    "showsAwakeApps": true,
     "launcherSurface": "launcher",
     "areaSurface": "column"
   },
