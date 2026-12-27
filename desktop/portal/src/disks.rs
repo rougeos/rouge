@@ -12,6 +12,7 @@
 //! What is closing is in the file of `rouge-disks` (os/services/disks/com.rougeos.Disks.varlink).
 use std::collections::HashMap;
 use std::future::pending;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::thread::sleep;
 use std::time::Duration;
@@ -22,7 +23,7 @@ use zbus::Connection;
 use zbus::proxy::{Builder, CacheProperties, MethodFlags};
 
 use crate::say;
-use crate::store::{Watch, read};
+use crate::store::{Log, Watch, read};
 
 const FILE: &str = "state.json";
 /// More than its 32 disks with 32 volumes each.
@@ -39,26 +40,36 @@ pub fn folder() -> PathBuf {
     Path::new("/run/rouge/disks").join(rustix::process::getuid().as_raw().to_string())
 }
 
-/// Sends the folders of the volumes that are closing, once for each eject, for ever. It ends at once
-/// on a computer without that service.
-pub fn follow(folder: &Path, closing: &mpsc::Sender<Vec<String>>) {
-    if !folder.parent().is_some_and(Path::is_dir) {
-        return;
-    }
+/// The first watch, made before the program answers anybody, so that it misses nothing after that.
+/// None on a computer without that service: there is nothing to follow.
+pub fn watch(folder: &Path) -> Option<io::Result<Watch>> {
+    folder.parent().is_some_and(Path::is_dir).then(|| Watch::new(folder, FILE))
+}
+
+/// Sends the folders of the volumes that are closing, once for each eject, for ever.
+pub fn follow(folder: &Path, mut watched: io::Result<Watch>, closing: &mpsc::Sender<Vec<String>>) {
+    let (mut file_log, mut folder_log) = (Log::of("the file of the external disks"), Log::of("the file of the external disks"));
     let mut last = 0;
     loop {
         // Watched first and read second: a change between the two is an event already waiting.
-        let watched = Watch::new(folder, FILE);
-        // A file that is not there or not understood says of nothing that it is closing.
-        let text = read(&folder.join(FILE), MAX).ok().flatten().unwrap_or_default();
-        let folders = new_ones(&text, &mut last);
+        // No file, or one that is not understood, says of nothing that it is closing.
+        let text = read(&folder.join(FILE), MAX);
+        file_log.say(text.as_ref().err().cloned().unwrap_or_default());
+        let folders = new_ones(&text.ok().flatten().unwrap_or_default(), &mut last);
         if !folders.is_empty() && closing.blocking_send(folders).is_err() {
             return;
         }
         match watched.and_then(|watch| watch.wait()) {
-            Ok(()) => sleep(PAUSE),
-            Err(_) => sleep(RETRY),
+            Ok(()) => {
+                folder_log.say(String::new());
+                sleep(PAUSE);
+            }
+            Err(error) => {
+                folder_log.say(format!("its folder cannot be watched, so it is read every {} s: {error}", RETRY.as_secs()));
+                sleep(RETRY);
+            }
         }
+        watched = Watch::new(folder, FILE);
     }
 }
 

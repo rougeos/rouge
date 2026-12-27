@@ -30,7 +30,7 @@ const RETRY: Duration = Duration::from_secs(30);
 /// the defaults at the start, and afterwards what was last understood.
 pub fn follow(folder: &Path, values: &watch::Sender<Option<Appearance>>) {
     let mut last = Appearance::default();
-    let (mut file_log, mut folder_log) = (Log::default(), Log::default());
+    let (mut file_log, mut folder_log) = (Log::of(FILE), Log::of(FILE));
     loop {
         // Watched first and read second: a change between the two is an event already waiting.
         let watched = Watch::new(folder, FILE);
@@ -66,15 +66,22 @@ pub fn follow(folder: &Path, values: &watch::Sender<Option<Appearance>>) {
 }
 
 /// Says a trouble once, and not again until another one or none has come between.
-#[derive(Default)]
-struct Log(String);
+pub struct Log {
+    /// What the trouble is with.
+    of: &'static str,
+    last: String,
+}
 
 impl Log {
-    fn say(&mut self, trouble: String) {
-        if trouble != self.0 && !trouble.is_empty() {
-            say(format_args!("{FILE}: {trouble}"));
+    pub fn of(of: &'static str) -> Self {
+        Self { of, last: String::new() }
+    }
+
+    pub fn say(&mut self, trouble: String) {
+        if trouble != self.last && !trouble.is_empty() {
+            say(format_args!("{}: {trouble}", self.of));
         }
-        self.0 = trouble;
+        self.last = trouble;
     }
 }
 

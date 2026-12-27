@@ -81,7 +81,9 @@ fn start(folder: PathBuf, disks: PathBuf) -> Result<(), Failure> {
     let (send, values) = watch::channel(None);
     std::thread::Builder::new().name("store".into()).spawn(move || store::follow(&folder, &send))?;
     let (tell_closing, closing) = mpsc::channel(EVENTS);
-    std::thread::Builder::new().name("disks".into()).spawn(move || disks::follow(&disks, &tell_closing))?;
+    if let Some(watched) = disks::watch(&disks) {
+        std::thread::Builder::new().name("disks".into()).spawn(move || disks::follow(&disks, watched, &tell_closing))?;
+    }
     // One thread answers everything: no handler does blocking work.
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().thread_keep_alive(Duration::from_millis(1)).build()?;
     runtime.block_on(serve(values, closing))

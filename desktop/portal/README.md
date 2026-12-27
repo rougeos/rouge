@@ -90,7 +90,7 @@ The document portal keeps hold of a file that an app has looked at, after the ap
 - For each file of a volume that is `closing`, each app's grant is given again with an empty list of rights. The portal adds what it is given to what is there, so no app gains or loses a right, and one that was taken back meanwhile stays so.
 - The document portal is not started for this. All files of a disk have five seconds together. What fails is said in the log, with no name of a file or an app.
 - An app that has a file open keeps the disk busy all the same, and is meant to.
-- On a computer without `rouge-disks` the thread ends at the start.
+- The file is watched before the program answers anybody. On a computer without `rouge-disks` nothing is followed, and there is no thread for it.
 
 ## Threats
 
