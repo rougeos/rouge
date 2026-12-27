@@ -161,6 +161,15 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
     await writeFile(Buffer.concat([raw, Buffer.of(47, 255)]), "bytes");
     await writeFile(Buffer.concat([raw, Buffer.from("/\\xFF")]), "literal");
   }
+  // Keep the parent watch quiet for the whole visit. Otherwise delayed
+  // setup events can invalidate a selection or the mount read we hold below.
+  // New.txt and the replacement still go through real directory reads.
+  t.mock.method(fs, "watch", () => ({ close() {}, on() {} }));
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
   const attempt = t.mock.method(FolderCache.prototype, "readThumbnail", async () => undefined);
   // Keep the browser, Table's row template and Kit's event dispatch together.
   const ops = [];
@@ -237,8 +246,7 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
   const id = row("Readme.txt")[1];
   assert.equal(attempt.mock.callCount(), 0);
   send({ t: "range", id, first: 0, last: 3 });
-  // A delayed watch event from setting up this folder can replace Card.png
-  // after its first request. Each distinct entry gets exactly one attempt.
+  // Each distinct entry gets exactly one attempt.
   await until(() => {
     const last = attempt.mock.calls.at(-1);
     return last && last.this.get("")?.entries.includes(last.arguments[1]);
