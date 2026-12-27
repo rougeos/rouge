@@ -196,6 +196,24 @@ impl Probe {
         find(&self.log(i).0.lock().unwrap())
     }
 
+    /// Milliseconds from `t` until the window's drawing that shows the picture made since then was
+    /// submitted. Call it a while after the picture came. `None` when it was not one picture and one
+    /// drawing: whose is whose is not known then.
+    fn drawn_after(&self, i: usize, t: Instant) -> Option<f64> {
+        let mut submits = self.views[i].3.take_stats().to_submit_ms;
+        let end = Instant::now() + Duration::from_secs(1);
+        while submits.is_empty() && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(1));
+            submits = self.views[i].3.take_stats().to_submit_ms;
+        }
+        let log = self.log(i).0.lock().unwrap();
+        let mut came = log.presents.iter().filter(|(at, layer, ..)| *at > t && *layer == Layer::Main);
+        match (came.next(), came.next(), &submits[..]) {
+            (Some(picture), None, [submit]) => Some((picture.0 - t).as_secs_f64() * 1000.0 + submit),
+            _ => None,
+        }
+    }
+
     fn inject(&self, i: usize, input: Input) {
         self.views[i].3.inject(input)
     }
@@ -593,22 +611,25 @@ fn latency(p: &mut Probe) {
     std::thread::sleep(Duration::from_secs(4));
     let mods = ks::Mods::default();
     let pause = |i: u64| std::thread::sleep(Duration::from_micros(35_000 + i * 3_700 % 16_667));
-    let mut moves = Vec::new();
+    let (mut moves, mut moves_drawn) = (Vec::new(), Vec::new());
     for i in 0..TIMES {
         let x = if i % 2 == 0 { 80.0 } else { 500.0 };
+        p.views[v].3.take_stats();
         let t = Instant::now();
         p.inject(v, Input::PointerMove { x, y: 60.0, mods });
         moves.extend(p.present_after(v, t, Duration::from_secs(1)).map(|f| ms(f - t)));
         pause(i);
+        moves_drawn.extend(p.drawn_after(v, t));
     }
     p.inject(v, Input::Focus { on: true });
     for down in [true, false] {
         p.inject(v, Input::Button { x: 120.0, y: 190.0, button: ks::Button::Primary, down, clicks: 1, mods });
     }
     std::thread::sleep(Duration::from_millis(500));
-    let mut keys = Vec::new();
+    let (mut keys, mut keys_drawn) = (Vec::new(), Vec::new());
     for i in 0..TIMES {
         let c = char::from(b'a' + (i % 26) as u8).to_string();
+        p.views[v].3.take_stats();
         let t = Instant::now();
         p.inject(v, Input::Key { key: ks::Key::Text(c.clone()), down: true, repeat: false, mods, native: 0, text: Some(c.clone()) });
         p.inject(v, Input::Key { key: ks::Key::Text(c), down: false, repeat: false, mods, native: 0, text: None });
@@ -616,10 +637,13 @@ fn latency(p: &mut Probe) {
             keys.extend(p.present_after(v, seen, Duration::from_secs(1)).map(|f| ms(f - t)));
         }
         pause(i);
+        keys_drawn.extend(p.drawn_after(v, t));
     }
-    // Every one, for whoever puts several runs together.
-    println!("samples move {moves:.2?}");
-    println!("samples key {keys:.2?}");
+    // Every one, for whoever puts several runs together: until the picture came, and until the
+    // window's drawing with it was submitted.
+    for (what, samples) in [("move", moves), ("key", keys), ("move-drawn", moves_drawn), ("key-drawn", keys_drawn)] {
+        println!("samples {what} {samples:.2?}");
+    }
     let (w, h) = p.log(v).0.lock().unwrap().presents.iter().rev().find(|(_, l, ..)| *l == Layer::Main).map_or((1, 1), |p| (p.2, p.3));
     #[cfg(target_os = "linux")]
     summary(&format!("a picture of {w}x{h} into shared memory and out of it"), &mut apart::copies(w as usize * h as usize * 4));
