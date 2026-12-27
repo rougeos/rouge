@@ -1,0 +1,630 @@
+//! What a player does through libva, without libva's pointers: configurations, surfaces, films,
+//! buffers and images, each known by a number.
+#![forbid(unsafe_code)]
+
+use crate::border::kernel::{sync, Media};
+use crate::border::plain::Shared;
+use crate::decoder::{Decoder, Opened, Part, Picture};
+use crate::formats::{Film, Format, Refusal, Sent, Slice};
+use crate::queue::{Queue, State, Unsent, PATIENCE};
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+/// libva's status numbers (va.h), those that we answer with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(i32)]
+pub enum Status {
+    OperationFailed = 0x01,
+    AllocationFailed = 0x02,
+    InvalidConfig = 0x04,
+    InvalidContext = 0x05,
+    InvalidSurface = 0x06,
+    InvalidBuffer = 0x07,
+    InvalidImage = 0x08,
+    AttributeNotSupported = 0x0a,
+    MaxNumExceeded = 0x0b,
+    UnsupportedProfile = 0x0c,
+    UnsupportedEntrypoint = 0x0d,
+    UnsupportedFormat = 0x0e,
+    InvalidParameter = 0x12,
+    ResolutionNotSupported = 0x13,
+    Unimplemented = 0x14,
+    InvalidImageFormat = 0x16,
+    DecodingError = 0x17,
+    UnsupportedMemory = 0x24,
+    TimedOut = 0x26,
+}
+
+impl From<Refusal> for Status {
+    fn from(refusal: Refusal) -> Self {
+        match refusal {
+            Refusal::Profile => Status::UnsupportedProfile,
+            // The decoder's "no" at the opening is nearly always about the size.
+            Refusal::Size | Refusal::Decoder(_) => Status::ResolutionNotSupported,
+        }
+    }
+}
+
+type Answer<T> = Result<T, Status>;
+
+/// The buffers a player sends with a picture (va.h, VABufferType).
+const PICTURE_PARAMETERS: u32 = 0;
+const MATRIX: u32 = 1;
+const SLICE_PARAMETERS: u32 = 4;
+const SLICE_DATA: u32 = 5;
+/// The most bytes in one buffer: far above any picture's data, below what would hurt.
+const MOST_BYTES: usize = 1 << 28;
+
+pub struct Driver {
+    decoder: Decoder,
+    media: Media,
+    things: Mutex<Things>,
+}
+
+#[derive(Default)]
+struct Things {
+    last: u32,
+    configs: BTreeMap<u32, Config>,
+    surfaces: BTreeMap<u32, Surface>,
+    films: BTreeMap<u32, Arc<Mutex<Run>>>,
+    buffers: BTreeMap<u32, Buffer>,
+    images: BTreeMap<u32, Image>,
+}
+
+#[derive(Clone, Copy)]
+struct Config {
+    profile: i32,
+    depth: u8,
+}
+
+#[derive(Clone)]
+struct Surface {
+    width: u32,
+    height: u32,
+    depth: u8,
+    /// Made when it is first needed.
+    picture: Option<Arc<Picture>>,
+    /// The film that last decoded into it.
+    film: Option<u32>,
+}
+
+#[derive(Clone)]
+pub enum Buffer {
+    /// Bytes from the player: `count` structures of `size` bytes.
+    Bytes {
+        kind: u32,
+        size: usize,
+        count: usize,
+        bytes: Arc<Shared>,
+    },
+    /// A picture's own memory, under an image made from a surface.
+    Picture(Arc<Picture>),
+}
+
+/// An image as libva describes it. Its rows lie in `buffer`.
+#[derive(Clone, Copy, Debug)]
+pub struct Image {
+    pub id: u32,
+    pub buffer: u32,
+    pub width: u32,
+    pub height: u32,
+    pub depth: u8,
+    pub pitch: u32,
+    pub colour_at: u32,
+    pub size: u32,
+}
+
+/// A film that is being decoded.
+struct Run {
+    film: Film,
+    format: Box<dyn Format>,
+    /// `None` after a fault: opened again with the next picture.
+    queue: Option<Queue>,
+    layout_pitch: u32,
+    layout_height: u32,
+    layout_size: u32,
+    current: Option<(u32, Sent, Vec<Vec<u8>>)>,
+}
+
+fn hold<T>(it: &Mutex<T>) -> MutexGuard<'_, T> {
+    // A panic elsewhere has ended as an error there; the lists are still whole.
+    it.lock().unwrap_or_else(|it| it.into_inner())
+}
+
+impl Things {
+    fn id(&mut self) -> u32 {
+        // Never libva's number for "none"; a player that makes four thousand million things loses.
+        self.last = (self.last + 1) % 0xffff_0000;
+        self.last
+    }
+}
+
+impl Run {
+    fn open(decoder: &Decoder, media: &Media, film: Film) -> Answer<Run> {
+        let Opened {
+            video,
+            format,
+            layout,
+        } = decoder.open(&film)?;
+        let queue = Queue::new(video, media).map_err(|_| Status::ResolutionNotSupported)?;
+        Ok(Run {
+            film,
+            format,
+            queue: Some(queue),
+            layout_pitch: layout.pitch,
+            layout_height: layout.height,
+            layout_size: layout.size,
+            current: None,
+        })
+    }
+}
+
+impl Driver {
+    pub fn new() -> Option<Driver> {
+        let decoder = Decoder::find()?;
+        let media = decoder.media().ok()?;
+        Some(Driver {
+            decoder,
+            media,
+            things: Mutex::default(),
+        })
+    }
+
+    /// The profiles that the decoder opened with, each once.
+    pub fn profiles(&self) -> Vec<i32> {
+        let mut profiles: Vec<_> = self
+            .decoder
+            .profiles
+            .iter()
+            .map(|(profile, _)| *profile)
+            .collect();
+        profiles.sort();
+        profiles.dedup();
+        profiles
+    }
+
+    /// The depths that a profile's films may have, the smallest first.
+    pub fn depths(&self, profile: i32) -> Answer<Vec<u8>> {
+        let mut depths: Vec<_> = self
+            .decoder
+            .profiles
+            .iter()
+            .filter(|(it, _)| *it == profile)
+            .map(|(_, depth)| *depth)
+            .collect();
+        depths.sort();
+        if depths.is_empty() {
+            Err(Status::UnsupportedProfile)
+        } else {
+            Ok(depths)
+        }
+    }
+
+    /// `depths`: those that the player asked for; empty if it did not say.
+    pub fn create_config(&self, profile: i32, depths: &[u8]) -> Answer<u32> {
+        let offered = self.depths(profile)?;
+        let depth = offered
+            .iter()
+            .rev()
+            .find(|it| depths.is_empty() || depths.contains(it));
+        let depth = *depth.ok_or(Status::UnsupportedFormat)?;
+        let mut things = hold(&self.things);
+        let id = things.id();
+        things.configs.insert(id, Config { profile, depth });
+        Ok(id)
+    }
+
+    pub fn config_profile(&self, config: u32) -> Answer<i32> {
+        hold(&self.things)
+            .configs
+            .get(&config)
+            .map(|it| it.profile)
+            .ok_or(Status::InvalidConfig)
+    }
+
+    pub fn destroy_config(&self, config: u32) -> Answer<()> {
+        hold(&self.things)
+            .configs
+            .remove(&config)
+            .map(|_| ())
+            .ok_or(Status::InvalidConfig)
+    }
+
+    pub fn create_surfaces(&self, width: u32, height: u32, depth: u8, count: usize) -> Answer<Vec<u32>> {
+        if !self.decoder.profiles.iter().any(|(_, it)| *it == depth) {
+            return Err(Status::UnsupportedFormat);
+        }
+        Film {
+            profile: 0,
+            width,
+            height,
+            depth,
+        }
+        .check()?;
+        let mut things = hold(&self.things);
+        Ok((0..count)
+            .map(|_| {
+                let id = things.id();
+                things.surfaces.insert(
+                    id,
+                    Surface {
+                        width,
+                        height,
+                        depth,
+                        picture: None,
+                        film: None,
+                    },
+                );
+                id
+            })
+            .collect())
+    }
+
+    pub fn destroy_surfaces(&self, surfaces: &[u32]) -> Answer<()> {
+        for id in surfaces {
+            let surface = hold(&self.things)
+                .surfaces
+                .remove(id)
+                .ok_or(Status::InvalidSurface)?;
+            if let Some(run) = surface
+                .film
+                .and_then(|film| hold(&self.things).films.get(&film).cloned())
+            {
+                if let Some(queue) = &mut hold(&run).queue {
+                    // What is still being decoded stays until it is done.
+                    let _ = queue.collect();
+                    queue.forget(*id);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn surface(&self, surface: u32) -> Answer<Surface> {
+        hold(&self.things)
+            .surfaces
+            .get(&surface)
+            .cloned()
+            .ok_or(Status::InvalidSurface)
+    }
+
+    /// A surface's memory, made now if it has none.
+    fn picture(&self, id: u32) -> Answer<Arc<Picture>> {
+        let surface = self.surface(id)?;
+        if let Some(picture) = surface.picture {
+            return Ok(picture);
+        }
+        let made = self.decoder.picture(surface.width, surface.height, surface.depth);
+        let made = Arc::new(made.map_err(|_| Status::AllocationFailed)?);
+        let mut things = hold(&self.things);
+        let surface = things.surfaces.get_mut(&id).ok_or(Status::InvalidSurface)?;
+        // Another thread may have been faster; the first one stays.
+        Ok(surface.picture.get_or_insert(made).clone())
+    }
+
+    pub fn create_context(&self, config: u32, width: u32, height: u32) -> Answer<u32> {
+        let config = *hold(&self.things)
+            .configs
+            .get(&config)
+            .ok_or(Status::InvalidConfig)?;
+        let film = Film {
+            profile: config.profile,
+            width,
+            height,
+            depth: config.depth,
+        };
+        let run = Run::open(&self.decoder, &self.media, film)?;
+        let mut things = hold(&self.things);
+        let id = things.id();
+        things.films.insert(id, Arc::new(Mutex::new(run)));
+        Ok(id)
+    }
+
+    fn run(&self, context: u32) -> Answer<Arc<Mutex<Run>>> {
+        hold(&self.things)
+            .films
+            .get(&context)
+            .cloned()
+            .ok_or(Status::InvalidContext)
+    }
+
+    pub fn destroy_context(&self, context: u32) -> Answer<()> {
+        hold(&self.things)
+            .films
+            .remove(&context)
+            .map(|_| ())
+            .ok_or(Status::InvalidContext)
+    }
+
+    /// `count` structures of `size` bytes; the caller fills them.
+    pub fn create_buffer(&self, kind: u32, size: usize, count: usize) -> Answer<(u32, Arc<Shared>)> {
+        let all = size
+            .checked_mul(count)
+            .filter(|it| *it <= MOST_BYTES)
+            .ok_or(Status::AllocationFailed)?;
+        let bytes = Arc::new(Shared::new(all).ok_or(Status::AllocationFailed)?);
+        let mut things = hold(&self.things);
+        let id = things.id();
+        things.buffers.insert(
+            id,
+            Buffer::Bytes {
+                kind,
+                size,
+                count,
+                bytes: bytes.clone(),
+            },
+        );
+        Ok((id, bytes))
+    }
+
+    pub fn buffer(&self, buffer: u32) -> Answer<Buffer> {
+        hold(&self.things)
+            .buffers
+            .get(&buffer)
+            .cloned()
+            .ok_or(Status::InvalidBuffer)
+    }
+
+    pub fn destroy_buffer(&self, buffer: u32) -> Answer<()> {
+        hold(&self.things)
+            .buffers
+            .remove(&buffer)
+            .map(|_| ())
+            .ok_or(Status::InvalidBuffer)
+    }
+
+    /// Where the player finds a buffer's bytes, until it gives the buffer back.
+    pub fn map_buffer(&self, buffer: u32) -> Answer<*mut u8> {
+        match self.buffer(buffer)? {
+            Buffer::Bytes { bytes, .. } => Ok(bytes.pointer()),
+            Buffer::Picture(picture) => {
+                let map = picture.map().map_err(|_| Status::OperationFailed)?;
+                sync(picture.file(), true).map_err(|_| Status::OperationFailed)?;
+                Ok(map.pointer())
+            }
+        }
+    }
+
+    pub fn unmap_buffer(&self, buffer: u32) -> Answer<()> {
+        match self.buffer(buffer)? {
+            Buffer::Bytes { .. } => Ok(()),
+            Buffer::Picture(picture) => sync(picture.file(), false).map_err(|_| Status::OperationFailed),
+        }
+    }
+
+    pub fn begin(&self, context: u32, surface: u32) -> Answer<()> {
+        self.surface(surface)?;
+        hold(&*self.run(context)?).current = Some((surface, Sent::default(), Vec::new()));
+        Ok(())
+    }
+
+    pub fn render(&self, context: u32, buffers: &[u32]) -> Answer<()> {
+        let run = self.run(context)?;
+        for id in buffers {
+            let Buffer::Bytes {
+                kind,
+                size,
+                count,
+                bytes,
+            } = self.buffer(*id)?
+            else {
+                return Err(Status::InvalidBuffer);
+            };
+            let mut run = hold(&run);
+            let (_, sent, parameters) = run.current.as_mut().ok_or(Status::OperationFailed)?;
+            match kind {
+                PICTURE_PARAMETERS => sent.picture = bytes.copy_out(),
+                MATRIX => sent.matrix = Some(bytes.copy_out()),
+                // They wait for their data, which comes in the next buffer.
+                SLICE_PARAMETERS if size > 0 => {
+                    let all = bytes.copy_out();
+                    parameters.extend(all.chunks(size).take(count).map(<[u8]>::to_vec));
+                }
+                SLICE_DATA => {
+                    let mut waiting = std::mem::take(parameters);
+                    let last = waiting.pop();
+                    // Several slices in one buffer are rare; only then is it copied more than once.
+                    let data = bytes.copy_out();
+                    let each = waiting.into_iter().map(|it| Slice {
+                        parameters: it,
+                        data: data.clone(),
+                    });
+                    sent.slices.extend(each);
+                    sent.slices
+                        .extend(last.map(|parameters| Slice { parameters, data }));
+                }
+                // What the formats here do not use.
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    pub fn end(&self, context: u32) -> Answer<()> {
+        let run = self.run(context)?;
+        let (id, sent, _) = hold(&run).current.take().ok_or(Status::OperationFailed)?;
+        let picture = self.picture(id)?;
+        let mut run = hold(&run);
+        let run = &mut *run;
+        if run.queue.is_none() || picture.depth != run.film.depth {
+            let film = Film {
+                depth: picture.depth,
+                ..run.film
+            };
+            // The old one goes first: a decoder may allow only so many.
+            run.queue = None;
+            *run = Run::open(&self.decoder, &self.media, film)?;
+        }
+        // The memory was made for the most that any format wants; the rows must be this one's.
+        let layout = &picture.layout;
+        if layout.pitch != run.layout_pitch
+            || layout.height != run.layout_height
+            || layout.size < run.layout_size
+        {
+            return Err(Status::InvalidSurface);
+        }
+        let queue = run.queue.as_mut().ok_or(Status::OperationFailed)?;
+        let references = queue.references();
+        let requests = run
+            .format
+            .picture(&sent, &references)
+            .map_err(|_| Status::DecodingError)?;
+        match queue.send(id, &picture, &requests, &references.asked()) {
+            Ok(()) => {}
+            Err(Unsent::Refused) => return Err(Status::DecodingError),
+            Err(Unsent::Lost) => {
+                run.queue = None;
+                return Err(Status::DecodingError);
+            }
+        }
+        if let Some(surface) = hold(&self.things).surfaces.get_mut(&id) {
+            surface.film = Some(context);
+        }
+        Ok(())
+    }
+
+    /// Waits until nothing is decoded into a surface any more. The film stays free for others
+    /// meanwhile: players decode on one thread and show on another.
+    pub fn wait(&self, surface: u32, patience: Duration) -> Answer<()> {
+        let Some(film) = self.surface(surface)?.film else {
+            return Ok(());
+        };
+        let Ok(run) = self.run(film) else { return Ok(()) };
+        let until = Instant::now() + patience.min(PATIENCE);
+        loop {
+            let request = {
+                let mut run = hold(&run);
+                let Some(queue) = run.queue.as_mut() else {
+                    return Err(Status::DecodingError);
+                };
+                if queue.collect().is_err() {
+                    run.queue = None;
+                    return Err(Status::DecodingError);
+                }
+                match queue.state(surface) {
+                    Some(State::Decoding) => queue.awaited(surface),
+                    Some(State::Damaged) => return Err(Status::DecodingError),
+                    Some(State::Decoded) | None => return Ok(()),
+                }
+            };
+            if Instant::now() >= until {
+                // Given up for good only when we chose how long, not the player.
+                if patience >= PATIENCE {
+                    hold(&run).queue = None;
+                }
+                return Err(Status::TimedOut);
+            }
+            match request {
+                // It may have been taken back by another thread and sent again: looked at anew.
+                Some(request) => drop(request.wait(until)),
+                None => std::thread::sleep(Duration::from_millis(1)),
+            }
+        }
+    }
+
+    pub fn is_decoding(&self, surface: u32) -> Answer<bool> {
+        match self.wait(surface, Duration::ZERO) {
+            Err(Status::TimedOut) => Ok(true),
+            Err(Status::InvalidSurface) => Err(Status::InvalidSurface),
+            _ => Ok(false),
+        }
+    }
+
+    /// A surface's memory, to hand to others, when nothing is written to it any more. A damaged
+    /// picture is handed out too: the player was told by the decoding call.
+    pub fn export(&self, surface: u32) -> Answer<(Surfaced, Arc<Picture>)> {
+        match self.wait(surface, PATIENCE) {
+            Ok(()) | Err(Status::DecodingError) => {}
+            Err(status) => return Err(status),
+        }
+        let Surface {
+            width, height, depth, ..
+        } = self.surface(surface)?;
+        Ok((Surfaced { width, height, depth }, self.picture(surface)?))
+    }
+
+    /// An image that is the surface's own memory.
+    pub fn derive_image(&self, surface: u32) -> Answer<Image> {
+        let (Surfaced { width, height, depth }, picture) = self.export(surface)?;
+        let (pitch, colour_at, size) = (picture.layout.pitch, picture.colour_at(), picture.layout.size);
+        let mut things = hold(&self.things);
+        let buffer = things.id();
+        things.buffers.insert(buffer, Buffer::Picture(picture));
+        let image = Image {
+            id: things.id(),
+            buffer,
+            width,
+            height,
+            depth,
+            pitch,
+            colour_at,
+            size,
+        };
+        things.images.insert(image.id, image);
+        Ok(image)
+    }
+
+    pub fn create_image(&self, width: u32, height: u32, depth: u8) -> Answer<Image> {
+        Film {
+            profile: 0,
+            width,
+            height,
+            depth,
+        }
+        .check()?;
+        let pitch = (width * if depth > 8 { 2 } else { 1 }).next_multiple_of(64);
+        let colour_at = pitch * height.next_multiple_of(2);
+        let size = colour_at / 2 * 3;
+        // libva's number of the kind for an image's bytes (VAImageBufferType).
+        let (buffer, _) = self.create_buffer(9, size as usize, 1)?;
+        let mut things = hold(&self.things);
+        let image = Image {
+            id: things.id(),
+            buffer,
+            width,
+            height,
+            depth,
+            pitch,
+            colour_at,
+            size,
+        };
+        things.images.insert(image.id, image);
+        Ok(image)
+    }
+
+    pub fn destroy_image(&self, image: u32) -> Answer<()> {
+        let mut things = hold(&self.things);
+        let image = things.images.remove(&image).ok_or(Status::InvalidImage)?;
+        things.buffers.remove(&image.buffer);
+        Ok(())
+    }
+
+    /// Copies a part of a surface to the start of an image.
+    pub fn get_image(&self, surface: u32, part: Part, image: u32) -> Answer<()> {
+        let (_, picture) = self.export(surface)?;
+        let image = *hold(&self.things)
+            .images
+            .get(&image)
+            .ok_or(Status::InvalidImage)?;
+        let Buffer::Bytes { bytes, .. } = self.buffer(image.buffer)? else {
+            return Err(Status::InvalidImage);
+        };
+        if image.depth != picture.depth || part.width > image.width || part.height > image.height {
+            return Err(Status::InvalidParameter);
+        }
+        let copied = picture.copy_out(part, &bytes, image.pitch as usize, image.colour_at as usize);
+        copied
+            .map_err(|_| Status::OperationFailed)?
+            .then_some(())
+            .ok_or(Status::InvalidParameter)
+    }
+}
+
+/// What the player said a surface is; its memory may be larger.
+#[derive(Clone, Copy, Debug)]
+pub struct Surfaced {
+    pub width: u32,
+    pub height: u32,
+    pub depth: u8,
+}

@@ -1,0 +1,96 @@
+#!/bin/bash
+# Plays a generated film through the translator and the kernel's virtual decoder (visl), which
+# decodes nothing but traces every control it gets. Then the same film through GStreamer's own
+# elements for stateless decoders, to compare the two traces.
+#
+# For a machine that is thrown away afterwards: it installs packages, loads kernel modules and
+# opens the device files to everyone. Usage: tests/virtual-decoder FOLDER_FOR_RESULTS
+set -euo pipefail
+cd "$(dirname "$0")/.."
+out=$1
+mkdir -p "$out"
+tracing=/sys/kernel/tracing
+
+echo "== build"
+cargo build --release --locked
+drivers=$out/drivers
+mkdir -p "$drivers"
+cp "${CARGO_TARGET_DIR:-target}/release/libvideo_translator.so" "$drivers/translator_drv_video.so"
+export LIBVA_DRIVERS_PATH=$drivers LIBVA_DRIVER_NAME=translator
+
+echo "== machine"
+sudo apt-get update -qq
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+    ffmpeg vainfo gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+    gstreamer1.0-plugins-bad >"$out/apt.log" 2>&1
+sudo modprobe visl
+# libva wants a graphics card's file to open; it is asked for nothing.
+sudo modprobe vgem || sudo modprobe vkms
+sudo udevadm settle
+sudo chmod a+rw /dev/video* /dev/media* /dev/dri/*
+ls -l /dev/video* /dev/media* /dev/dri
+card=$(find /dev/dri -name 'renderD*' | head -1)
+card=${card:-$(find /dev/dri -name 'card*' | head -1)}
+
+echo "== film"
+ffmpeg -v error -y -f lavfi -i testsrc2=size=640x360:rate=25:duration=2 -c:v libx265 -preset fast \
+    -x265-params log-level=error -pix_fmt yuv420p "$out/film.h265"
+
+faults() { sudo dmesg | grep -c 'BUG:\|Oops\|Unable to handle\|general protection' || true; }
+
+# run NAME COMMAND...: with a hard limit; says how it ended.
+run() {
+    local name=$1 status=0
+    shift
+    timeout -k 5 40 "$@" >"$out/$name.log" 2>&1 || status=$?
+    echo "$name: exit $status, kernel faults so far: $(faults)"
+}
+
+hardware=(-hwaccel vaapi -hwaccel_device "$card")
+through_translator=(ffmpeg -v verbose "${hardware[@]}" -hwaccel_output_format vaapi -i "$out/film.h265" -f null -)
+through_gstreamer=(gst-launch-1.0 -q filesrc location="$out/film.h265" ! h265parse ! v4l2slh265dec ! fakesink)
+
+echo "== vainfo"
+timeout -k 5 20 vainfo --display drm --device "$card" 2>&1 | tail -4 || true
+
+echo "== without traces"
+run translator "${through_translator[@]}"
+grep -i 'frames decoded\|error\|fail' "$out/translator.log" | head || true
+run copied ffmpeg -v verbose "${hardware[@]}" -i "$out/film.h265" -f framemd5 "$out/copied.md5"
+grep -i 'frames decoded\|error\|fail\|hwaccel' "$out/copied.log" | head || true
+echo "pictures: $(grep -vc '^#' "$out/copied.md5" || true), different ones: $(grep -v '^#' "$out/copied.md5" | awk '{print $NF}' | sort -u | wc -l)"
+run gstreamer "${through_gstreamer[@]}"
+head -5 "$out/gstreamer.log"
+
+# traced NAME EVENT COMMAND...: the same, keeping one kind of what the decoder was given.
+traced() {
+    local name=$1 event=$2
+    shift 2
+    echo 0 | sudo tee $tracing/events/enable >/dev/null
+    echo | sudo tee $tracing/trace >/dev/null
+    echo 1 | sudo tee "$tracing/events/visl_hevc_controls/$event/enable" >/dev/null
+    run "$name-$event" "$@"
+    sudo cat $tracing/trace | grep -v '^#' >"$out/$name-$event.trace" || true
+    echo "   lines traced: $(wc -l <"$out/$name-$event.trace")"
+}
+
+echo "== one kind of trace after the other"
+echo 20000 | sudo tee $tracing/buffer_size_kb >/dev/null
+for event in $(sudo ls $tracing/events/visl_hevc_controls | grep -v 'enable\|filter'); do
+    traced translator "$event" "${through_translator[@]}"
+    if [ "$(faults)" != 0 ]; then
+        echo "the kernel faulted with $event"
+        break
+    fi
+    traced gstreamer "$event" "${through_gstreamer[@]}"
+    # The timestamps are each program's own.
+    clean() { sed 's/^ *[^ ]*-[0-9]* .*: \(v4l2[a-z_]*\):/\1/; s/timestamp [0-9]*/timestamp/' "$1"; }
+    if diff <(clean "$out/translator-$event.trace") <(clean "$out/gstreamer-$event.trace") >"$out/$event.diff"; then
+        echo "   the same as GStreamer's"
+    else
+        echo "   different from GStreamer's in $(grep -c '^<' "$out/$event.diff" || true) lines:"
+        grep '^[<>]' "$out/$event.diff" | sort | uniq -c | sort -rn | head -24 | cut -c1-240
+    fi
+done
+sudo dmesg | grep -A45 -m1 'BUG:\|Oops\|Unable to handle\|general protection' | cut -c1-160 || true
+sudo chown -R "$(id -u)" "$out"

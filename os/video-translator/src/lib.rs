@@ -8,5 +8,8 @@
 pub mod bits;
 #[allow(unsafe_code)]
 pub mod border;
+pub mod decoder;
+pub mod driver;
 pub mod formats;
+pub mod queue;
 pub mod recording;

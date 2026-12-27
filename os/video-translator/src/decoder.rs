@@ -1,0 +1,256 @@
+//! Finds the computer's decoder, opens it for a film, and has it make the pictures' memory.
+#![forbid(unsafe_code)]
+
+use crate::border::kernel::{sync, Layout, Mapped, Media, Memory, Side, Video};
+use crate::border::kernel_abi::{PIX_NV12, PIX_P010};
+use crate::border::plain::Shared;
+use crate::formats::{Abilities, Film, Format, Kind, Refusal, KINDS};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+/// Room for one picture's data. A film that packs a picture worse than this is not one we met.
+const LEAST_DATA: u32 = 1 << 20;
+
+/// The decoder's two files, and what of our formats it takes.
+pub struct Decoder {
+    video: PathBuf,
+    media: PathBuf,
+    /// The profiles that it opened with, each with its depth.
+    pub profiles: Vec<(i32, u8)>,
+}
+
+/// A decoder that is open for one film, with no buffers yet.
+pub struct Opened {
+    pub video: Video,
+    pub format: Box<dyn Format>,
+    /// How its pictures lie in memory.
+    pub layout: Layout,
+}
+
+fn failed(_: std::io::Error) -> Refusal {
+    Refusal::Decoder("this film")
+}
+
+fn kind_of(profile: i32) -> Option<&'static Kind> {
+    KINDS
+        .iter()
+        .find(|kind| kind.profiles.iter().any(|(it, _)| *it == profile))
+}
+
+fn open(video: &Path, media: Option<&Media>, film: &Film) -> Result<Opened, Refusal> {
+    film.check()?;
+    let kind = kind_of(film.profile).ok_or(Refusal::Profile)?;
+    let video = Video::open(video).map_err(failed)?;
+    if !video.formats(Side::Film).contains(&kind.pixel_format) {
+        return Err(Refusal::Profile);
+    }
+    let (width, height) = (film.width, film.height);
+    let size = (width * height / 2 * 3).max(LEAST_DATA);
+    let data = Layout {
+        width,
+        height,
+        pixel_format: kind.pixel_format,
+        pitch: 0,
+        size,
+    };
+    if video.set_layout(Side::Film, &data).map_err(failed)?.pixel_format != kind.pixel_format {
+        return Err(Refusal::Profile);
+    }
+
+    let mut format = (kind.new)();
+    let controls = format.start(
+        &Abilities {
+            controls: video.abilities(),
+        },
+        film,
+    )?;
+    video.set(&controls, None).map_err(failed)?;
+    if let Some(media) = media {
+        // A request of another device's media file is refused here ("Request API").
+        let request = media.request().map_err(failed)?;
+        video.set(&controls, Some(&request)).map_err(failed)?;
+    }
+
+    let pixel_format = if film.depth > 8 { PIX_P010 } else { PIX_NV12 };
+    let mut layout = video.layout(Side::Pictures).map_err(failed)?;
+    if layout.pixel_format != pixel_format {
+        let wanted = Layout {
+            pixel_format,
+            pitch: 0,
+            size: 0,
+            ..layout
+        };
+        layout = video.set_layout(Side::Pictures, &wanted).map_err(failed)?;
+    }
+    // What we tell the player of the memory rests on this answer, so it must hold together.
+    let row = width as u64 * if film.depth > 8 { 2 } else { 1 };
+    let rows = layout.height as u64 * 3 / 2;
+    let is_whole = layout.pixel_format == pixel_format
+        && layout.width >= width
+        && layout.height >= height
+        && layout.pitch as u64 >= row
+        && layout.size as u64 >= layout.pitch as u64 * rows;
+    is_whole
+        .then_some(Opened {
+            video,
+            format,
+            layout,
+        })
+        .ok_or(Refusal::Decoder("its pictures' layout"))
+}
+
+impl Decoder {
+    /// The first decoder that takes one of our formats, among the files this process may open.
+    pub fn find() -> Option<Decoder> {
+        let files = |name: &str| {
+            (0..64)
+                .map(|at| PathBuf::from(format!("/dev/{name}{at}")))
+                .collect::<Vec<_>>()
+        };
+        let medias: Vec<_> = files("media").into_iter().filter(|it| it.exists()).collect();
+        files("video").into_iter().find_map(|video| {
+            let offered = Video::open(&video).ok()?.formats(Side::Film);
+            let tried: Vec<Film> = KINDS
+                .iter()
+                .filter(|kind| offered.contains(&kind.pixel_format))
+                .flat_map(|kind| kind.profiles)
+                .flat_map(|(profile, depths)| depths.iter().map(|depth| (*profile, *depth)))
+                .map(|(profile, depth)| Film {
+                    profile,
+                    width: 1280,
+                    height: 720,
+                    depth,
+                })
+                .collect();
+            medias.iter().find_map(|path| {
+                let media = Media::open(path).ok()?;
+                let opens = |film: &&Film| open(&video, Some(&media), film).is_ok();
+                let profiles: Vec<_> = tried
+                    .iter()
+                    .filter(opens)
+                    .map(|it| (it.profile, it.depth))
+                    .collect();
+                let found = || Decoder {
+                    video: video.clone(),
+                    media: path.clone(),
+                    profiles: profiles.clone(),
+                };
+                (!profiles.is_empty()).then(found)
+            })
+        })
+    }
+
+    pub fn open(&self, film: &Film) -> Result<Opened, Refusal> {
+        open(&self.video, None, film)
+    }
+
+    pub fn media(&self) -> std::io::Result<Media> {
+        Media::open(&self.media)
+    }
+
+    /// Memory for one picture, before anyone knows which format will fill it: as large as the most
+    /// that the decoder wants for it, over the formats we offer. The decoder makes it and is
+    /// closed again; the memory stays for as long as somebody holds its file.
+    pub fn picture(&self, width: u32, height: u32, depth: u8) -> Result<Picture, Refusal> {
+        let films = self.profiles.iter().filter(|(_, it)| *it == depth);
+        let opened = films.map(|(profile, _)| {
+            self.open(&Film {
+                profile: *profile,
+                width,
+                height,
+                depth,
+            })
+        });
+        // The film itself is held against its own format's answer later, so one that fits is enough.
+        let largest = opened.filter_map(Result::ok).max_by_key(|it| it.layout.size);
+        let Opened { video, layout, .. } = largest.ok_or(Refusal::Size)?;
+        if video.reserve(Side::Pictures, Memory::Own, 1).map_err(failed)? == 0 {
+            return Err(Refusal::Decoder("memory for a picture"));
+        }
+        let file = video.export(0).map_err(failed)?;
+        Ok(Picture {
+            file,
+            layout,
+            depth,
+            seen: Mutex::new(None),
+        })
+    }
+}
+
+/// One picture's memory. The player, the graphics chip and the decoder share it by its file.
+pub struct Picture {
+    file: OwnedFd,
+    pub layout: Layout,
+    pub depth: u8,
+    seen: Mutex<Option<Arc<Mapped>>>,
+}
+
+impl Picture {
+    pub fn file(&self) -> BorrowedFd<'_> {
+        self.file.as_fd()
+    }
+
+    /// Where the colour starts: after all rows of brightness, the decoder's padding too.
+    pub fn colour_at(&self) -> u32 {
+        self.layout.pitch * self.layout.height
+    }
+
+    /// The memory for the processor to look at.
+    pub fn map(&self) -> std::io::Result<Arc<Mapped>> {
+        let mut seen = self.seen.lock().unwrap_or_else(|it| it.into_inner());
+        if let Some(map) = &*seen {
+            return Ok(map.clone());
+        }
+        let map = Arc::new(Mapped::picture(self.file(), self.layout.size as usize)?);
+        *seen = Some(map.clone());
+        Ok(map)
+    }
+
+    /// Copies the rows of a part of the picture, brightness first, then colour, without padding
+    /// but for what `pitch` asks. False if the part is not inside the picture or `to` is too small.
+    pub fn copy_out(&self, part: Part, to: &Shared, pitch: usize, colour_at: usize) -> std::io::Result<bool> {
+        let sample = if self.depth > 8 { 2 } else { 1 };
+        let Part { x, y, width, height } = part;
+        let is_inside = x.checked_add(width).is_some_and(|it| it <= self.layout.width)
+            && y.checked_add(height).is_some_and(|it| it <= self.layout.height);
+        // Colour is shared by pairs of columns and rows.
+        if !is_inside || x % 2 != 0 || y % 2 != 0 {
+            return Ok(false);
+        }
+        let row = width.next_multiple_of(2) as usize * sample;
+        let from = self.layout.pitch as usize;
+        let map = self.map()?;
+        sync(self.file(), true)?;
+        let planes = [
+            (0, y as usize, height as usize, 0),
+            (
+                self.colour_at() as usize,
+                y as usize / 2,
+                height.div_ceil(2) as usize,
+                colour_at,
+            ),
+        ];
+        let is_copied = planes.iter().all(|(plane, first, rows, out)| {
+            (0..*rows).all(|at| {
+                map.copy_to(
+                    plane + (first + at) * from + x as usize * sample,
+                    to,
+                    out + at * pitch,
+                    row,
+                )
+            })
+        });
+        sync(self.file(), false)?;
+        Ok(is_copied)
+    }
+}
+
+/// A part of a picture, in samples.
+#[derive(Clone, Copy, Debug)]
+pub struct Part {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+}

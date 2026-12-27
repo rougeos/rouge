@@ -1,0 +1,60 @@
+# Checks the video translator (os/video-translator): its tests, the linter, and each format's fuzz
+# target for a minute. The second job plays a film through it and the kernel's virtual decoder, which
+# the hosted machines' kernel has.
+name: video-translator
+
+on:
+  push:
+    branches: [main, 'base/**']
+    paths: [os/video-translator/**, '!os/video-translator/**/*.md', .github/workflows/video-translator.yml]
+  pull_request:
+    paths: [os/video-translator/**, '!os/video-translator/**/*.md', .github/workflows/video-translator.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: video-translator-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tests and linter
+        working-directory: os/video-translator
+        run: |
+          rustc --version
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+      - name: Each format's fuzz target, for a minute
+        working-directory: os/video-translator
+        run: |
+          for target in fuzz/targets/*.rs; do
+            name=$(basename "$target" .rs)
+            echo "== $name"
+            fuzz/run "$name" 60 2>&1 | tee "/tmp/fuzz-$name" | grep -v 'NEW \|REDUCE\|pulse' | tail -20
+          done
+
+  virtual-decoder:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Play a film through the translator and the kernel's virtual decoder
+        run: os/video-translator/tests/virtual-decoder "$RUNNER_TEMP/results"

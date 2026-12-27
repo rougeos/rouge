@@ -1,5 +1,8 @@
-//! H.264: Constrained Baseline, Main and High, and High 10 and High 4:2:2 where the decoder lists
-//! them. Section numbers are those of ITU-T H.264.
+//! H.264: Constrained Baseline, Main and High, and High 10 where the decoder lists it. Section
+//! numbers are those of ITU-T H.264.
+//!
+//! High 4:2:2 is not taken: the pictures' memory is 4:2:0, and nothing before the first picture
+//! says that a film is otherwise.
 //!
 //! libva leaves out much of what the kernel wants (the reference numbers, what the slice's header
 //! says about the order of pictures, the sizes of its parts), so each slice's header is read here
@@ -11,6 +14,13 @@ use crate::bits::Bits;
 use crate::border::kernel_abi::*;
 use crate::border::plain::{bytes, read, zeroed, Writable};
 use crate::border::va_abi::*;
+
+pub const PROFILES: &[(i32, &[u8])] = &[
+    (PROFILE_H264_CONSTRAINED_BASELINE, &[8]),
+    (PROFILE_H264_MAIN, &[8]),
+    (PROFILE_H264_HIGH, &[8]),
+    (PROFILE_H264_HIGH10, &[8, 10]),
+];
 
 /// Interlaced films: the decoder's driver does not take them. Turning this on is not enough:
 /// fields also need their own flags and references, and one request a field.
@@ -57,17 +67,19 @@ pub struct H264 {
     /// The decoder takes one slice at a time and wants it described.
     is_by_slice: bool,
     takes_matrix: bool,
-    takes_422: bool,
     has_start_codes: bool,
 }
 
 impl Format for H264 {
     fn start(&mut self, decoder: &Abilities, film: &Film) -> Result<Vec<Control>, Refusal> {
         film.check()?;
-        match (film.profile, film.depth) {
-            (PROFILE_H264_CONSTRAINED_BASELINE | PROFILE_H264_MAIN | PROFILE_H264_HIGH, 8) => {}
-            (PROFILE_H264_HIGH10, 8 | 10) if decoder.offers(H264_PROFILE, PROFILE_MENU_H264_HIGH_10) => {}
-            _ => return Err(Refusal::Profile),
+        let is_ours = PROFILES
+            .iter()
+            .any(|(profile, depths)| *profile == film.profile && depths.contains(&film.depth));
+        let is_listed =
+            film.profile != PROFILE_H264_HIGH10 || decoder.offers(H264_PROFILE, PROFILE_MENU_H264_HIGH_10);
+        if !is_ours || !is_listed {
+            return Err(Refusal::Profile);
         }
         if [H264_SPS, H264_PPS, H264_DECODE_PARAMS]
             .iter()
@@ -80,7 +92,6 @@ impl Format for H264 {
         if has_high_tools && !self.takes_matrix {
             return Err(Refusal::Decoder("H.264's scaling matrices"));
         }
-        self.takes_422 = has_high_tools && decoder.offers(H264_PROFILE, PROFILE_MENU_H264_HIGH_422);
 
         // Constrained Baseline has no weighted prediction.
         let has_weights = film.profile == PROFILE_H264_CONSTRAINED_BASELINE || decoder.has(H264_PRED_WEIGHTS);
@@ -119,7 +130,7 @@ impl Format for H264 {
         let film = self.film.ok_or(Fault::Broken("a picture before the start"))?;
         let picture: PictureParametersH264 =
             read(&sent.picture).ok_or(Fault::Broken("the picture's parameters"))?;
-        let sps = sequence(&picture, &film, self.takes_422)?;
+        let sps = sequence(&picture, &film)?;
         let slices = sent
             .slices
             .iter()
@@ -220,9 +231,8 @@ fn flags<T: Copy + Default + std::ops::BitOr<Output = T>>(pairs: &[(bool, T)]) -
         .fold(T::default(), |all, (_, flag)| all | *flag)
 }
 
-fn profile_idc(profile: i32, chroma: u8) -> u8 {
+fn profile_idc(profile: i32) -> u8 {
     match profile {
-        _ if chroma == 2 => 122,
         PROFILE_H264_CONSTRAINED_BASELINE => 66,
         PROFILE_H264_MAIN => 77,
         PROFILE_H264_HIGH => 100,
@@ -253,7 +263,7 @@ fn plain_sequence(film: &Film) -> H264Sps {
     // The film's limits (`Film::check`) keep this within 16 bits and the level's table.
     let (width, height) = (film.width.div_ceil(16), film.height.div_ceil(16));
     H264Sps {
-        profile_idc: profile_idc(film.profile, 1),
+        profile_idc: profile_idc(film.profile),
         constraint_set_flags: constraints(film.profile),
         level_idc: level(width, height, 4),
         chroma_format_idc: 1,
@@ -276,7 +286,7 @@ fn constraints(profile: i32) -> u8 {
     }
 }
 
-fn sequence(picture: &PictureParametersH264, film: &Film, takes_422: bool) -> Result<H264Sps, Fault> {
+fn sequence(picture: &PictureParametersH264, film: &Film) -> Result<H264Sps, Fault> {
     let field = |at: u32, count: u32| picture.seq_fields >> at & ((1u32 << count) - 1);
     let is_set = |at| bit(picture.seq_fields, at);
     let is_frames_only = is_set(4);
@@ -291,12 +301,8 @@ fn sequence(picture: &PictureParametersH264, film: &Film, takes_422: bool) -> Re
     }
     let has_high_tools = matches!(film.profile, PROFILE_H264_HIGH | PROFILE_H264_HIGH10);
     let chroma = field(0, 2) as u8;
-    let is_taken = match chroma {
-        0 => has_high_tools,
-        1 => true,
-        2 => takes_422,
-        _ => false,
-    };
+    // Monochrome is part of the High profiles, and needs no other memory than 4:2:0.
+    let is_taken = chroma == 1 || chroma == 0 && has_high_tools;
     // Bit 2: each colour as a picture of its own, which is 4:4:4 only.
     if !is_taken || is_set(2) {
         return Err(Fault::NotOffered("a colour format of this kind"));
@@ -312,7 +318,7 @@ fn sequence(picture: &PictureParametersH264, film: &Film, takes_422: bool) -> Re
         return Err(Fault::Broken("the sequence's numbers"));
     }
     Ok(H264Sps {
-        profile_idc: profile_idc(film.profile, chroma),
+        profile_idc: profile_idc(film.profile),
         constraint_set_flags: constraints(film.profile),
         level_idc: level(width, height, picture.num_ref_frames),
         chroma_format_idc: chroma,
@@ -933,7 +939,7 @@ mod tests {
         abilities.controls.insert(
             H264_PROFILE,
             Ability {
-                choices: vec![PROFILE_MENU_H264_HIGH_10, PROFILE_MENU_H264_HIGH_422],
+                choices: vec![PROFILE_MENU_H264_HIGH_10],
                 ..Default::default()
             },
         );
@@ -1255,7 +1261,7 @@ mod tests {
     }
 
     fn sequence_of(film: &Film) -> H264Sps {
-        sequence(&parameters(0), film, false).unwrap()
+        sequence(&parameters(0), film).unwrap()
     }
 
     #[test]
@@ -1360,13 +1366,14 @@ mod tests {
         let fault = |change: &dyn Fn(&mut PictureParametersH264)| {
             let mut picture = parameters(0);
             change(&mut picture);
-            sequence(&picture, &film, false).map(|_| ())
+            sequence(&picture, &film).map(|_| ())
         };
         assert_eq!(fault(&|_| {}), Ok(()));
         assert_eq!(
             fault(&|it| it.seq_fields &= !(1 << 4)),
             Err(Fault::NotOffered("interlaced pictures"))
         );
+        // 4:4:4, and 4:2:2. Monochrome is taken.
         assert!(matches!(
             fault(&|it| it.seq_fields |= 3),
             Err(Fault::NotOffered(_))
@@ -1375,6 +1382,7 @@ mod tests {
             fault(&|it| it.seq_fields ^= 3),
             Err(Fault::NotOffered(_))
         ));
+        assert_eq!(fault(&|it| it.seq_fields &= !3), Ok(()));
         assert!(matches!(
             fault(&|it| it.bit_depth_chroma_minus8 = 2),
             Err(Fault::NotOffered(_))

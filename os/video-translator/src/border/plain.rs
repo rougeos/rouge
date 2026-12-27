@@ -82,6 +82,10 @@ macro_rules! numbers { ($($kind:ty),*) => { $(
 numbers!(u8, i8, u16, i16, u32, i32, u64, i64);
 impl<T: Field, const N: usize> Field for [T; N] {}
 impl<T: Whole, const N: usize> Whole for [T; N] {}
+// SAFETY: an array has no gaps but those of its elements.
+unsafe impl<T: Readable, const N: usize> Readable for [T; N] {}
+// SAFETY: as above.
+unsafe impl<T: Writable, const N: usize> Writable for [T; N] {}
 
 /// Bytes that the player writes through a pointer we gave it, while we hold them.
 pub struct Shared(Box<[UnsafeCell<u8>]>);

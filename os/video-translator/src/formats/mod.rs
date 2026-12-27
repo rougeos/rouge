@@ -3,10 +3,35 @@
 //! code crosses it, so a format is tested with bytes alone.
 #![forbid(unsafe_code)]
 
-use std::collections::BTreeMap;
+use crate::border::kernel_abi::{PIX_H264_SLICE, PIX_HEVC_SLICE};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub mod h264;
 pub mod hevc;
+
+/// A format that we translate.
+pub struct Kind {
+    /// V4L2's name of the format's data.
+    pub pixel_format: u32,
+    /// libva's profiles of it, each with the depths its films may have.
+    pub profiles: &'static [(i32, &'static [u8])],
+    pub new: fn() -> Box<dyn Format>,
+}
+
+/// Every format, one line each.
+pub static KINDS: &[Kind] = &[
+    Kind {
+        pixel_format: PIX_HEVC_SLICE,
+        profiles: hevc::PROFILES,
+        new: || Box::new(hevc::Hevc::default()),
+    },
+    Kind {
+        pixel_format: PIX_H264_SLICE,
+        profiles: h264::PROFILES,
+        new: || Box::new(h264::H264::default()),
+    },
+];
 
 /// One film's translator for one format. It may remember what earlier pictures told it.
 pub trait Format: Send {
@@ -107,17 +132,27 @@ pub struct Slice {
 #[derive(Clone, Debug, Default)]
 pub struct References {
     decoded: BTreeMap<u32, u64>,
+    asked: RefCell<BTreeSet<u32>>,
 }
 
 impl References {
     pub fn new(decoded: impl IntoIterator<Item = (u32, u64)>) -> Self {
         References {
             decoded: decoded.into_iter().collect(),
+            asked: RefCell::default(),
         }
     }
     /// `None` for a surface that was never decoded: a broken film, or one entered in the middle.
+    ///
+    /// Ask for every picture that the player lists, also those that only a later one refers to:
+    /// what was not asked for may lose its place in the decoder.
     pub fn timestamp(&self, surface: u32) -> Option<u64> {
+        self.asked.borrow_mut().insert(surface);
         self.decoded.get(&surface).copied()
+    }
+    /// The surfaces that were asked for.
+    pub fn asked(self) -> BTreeSet<u32> {
+        self.asked.into_inner()
     }
 }
 

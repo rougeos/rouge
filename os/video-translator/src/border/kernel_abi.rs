@@ -455,7 +455,6 @@ pub const H264_DECODE_PARAMS: u32 = STATELESS + 7;
 /// The menu of profiles the decoder takes ("Codec Control Reference"), and its entries.
 pub const H264_PROFILE: u32 = 0x0099_0900 + 363;
 pub const PROFILE_MENU_H264_HIGH_10: i64 = 5;
-pub const PROFILE_MENU_H264_HIGH_422: i64 = 6;
 
 pub const H264_SPS_DELTA_PIC_ORDER_ALWAYS_ZERO: u32 = 0x04;
 pub const H264_SPS_GAPS_IN_FRAME_NUM_ALLOWED: u32 = 0x08;

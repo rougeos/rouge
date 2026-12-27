@@ -1,0 +1,251 @@
+//! One film on its way through the decoder: requests go in, pictures come back.
+#![forbid(unsafe_code)]
+
+use crate::border::kernel::{Done, Mapped, Media, Memory, Request, Side, Video};
+use crate::decoder::Picture;
+use crate::formats::{self, References};
+use std::collections::BTreeSet;
+use std::io::{Error, ErrorKind, Result};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+/// How many requests may be on their way at once.
+const REQUESTS: u32 = 8;
+/// How many pictures the decoder may know at once. It may allow fewer; no format refers to more
+/// than 16.
+const SLOTS: u32 = 64;
+/// The longest that the decoder may take for a picture before we give it up. A guess: many times
+/// what the slowest picture should need, and still short for a person who waits.
+pub const PATIENCE: Duration = Duration::from_secs(2);
+
+struct Input {
+    map: Mapped,
+    request: Arc<Request>,
+    /// The picture's time while the decoder has it.
+    sent: Option<u64>,
+}
+
+/// A place in the decoder's list of pictures. The decoder finds a reference by its place's time,
+/// so a picture keeps its place for as long as another may refer to it.
+#[derive(Default)]
+struct Slot {
+    held: Option<Held>,
+}
+
+struct Held {
+    surface: u32,
+    /// Kept so that the memory outlives the decoder's use of it.
+    _picture: Arc<Picture>,
+    time: u64,
+    state: State,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum State {
+    Decoding,
+    Decoded,
+    /// The decoder said that it is damaged.
+    Damaged,
+}
+
+/// Why a picture did not reach the decoder.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unsent {
+    /// The decoder does not take such a picture. The queue is as it was.
+    Refused,
+    Lost,
+}
+
+impl From<Error> for Unsent {
+    fn from(_: Error) -> Self {
+        Unsent::Lost
+    }
+}
+
+pub struct Queue {
+    video: Video,
+    inputs: Vec<Input>,
+    slots: Vec<Slot>,
+    time: u64,
+}
+
+impl Queue {
+    pub fn new(video: Video, media: &Media) -> Result<Queue> {
+        let count = video.reserve(Side::Film, Memory::Own, REQUESTS)?;
+        let inputs = (0..count)
+            .map(|at| {
+                Ok(Input {
+                    map: video.map(at)?,
+                    request: Arc::new(media.request()?),
+                    sent: None,
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let slots = video.reserve(Side::Pictures, Memory::Lent, SLOTS)?;
+        // 16 references and the picture itself.
+        if inputs.is_empty() || slots < 17 {
+            return Err(Error::new(ErrorKind::Unsupported, "too few buffers"));
+        }
+        video.stream(Side::Film, true)?;
+        video.stream(Side::Pictures, true)?;
+        Ok(Queue {
+            video,
+            inputs,
+            slots: (0..slots).map(|_| Slot::default()).collect(),
+            time: 0,
+        })
+    }
+
+    /// The pictures that a new one may refer to.
+    pub fn references(&self) -> References {
+        References::new(
+            self.slots
+                .iter()
+                .filter_map(|it| it.held.as_ref())
+                .map(|it| (it.surface, it.time)),
+        )
+    }
+
+    pub fn state(&self, surface: u32) -> Option<State> {
+        self.held(surface).map(|it| it.state)
+    }
+
+    fn held(&self, surface: u32) -> Option<&Held> {
+        self.slots
+            .iter()
+            .filter_map(|it| it.held.as_ref())
+            .find(|it| it.surface == surface)
+    }
+
+    /// A surface that the player gave back: its memory may go.
+    pub fn forget(&mut self, surface: u32) {
+        for slot in &mut self.slots {
+            if slot
+                .held
+                .as_ref()
+                .is_some_and(|it| it.surface == surface && it.state != State::Decoding)
+            {
+                slot.held = None;
+            }
+        }
+    }
+
+    /// The request to wait for until `surface` is done; `None` if it is not being decoded.
+    pub fn awaited(&self, surface: u32) -> Option<Arc<Request>> {
+        let held = self.held(surface).filter(|it| it.state == State::Decoding)?;
+        // The last one of the picture, if it has several.
+        self.inputs
+            .iter()
+            .rev()
+            .find(|it| it.sent == Some(held.time))
+            .map(|it| it.request.clone())
+    }
+
+    /// Takes back whatever the decoder is done with.
+    pub fn collect(&mut self) -> Result<()> {
+        while let Some(Done { index, .. }) = self.video.take(Side::Film, Memory::Own)? {
+            if let Some(input) = self.inputs.get_mut(index as usize) {
+                input.sent = None;
+            }
+        }
+        while let Some(Done { index, is_broken, .. }) = self.video.take(Side::Pictures, Memory::Lent)? {
+            if let Some(held) = self.slots.get_mut(index as usize).and_then(|it| it.held.as_mut()) {
+                held.state = if is_broken { State::Damaged } else { State::Decoded };
+            }
+        }
+        Ok(())
+    }
+
+    /// The place for a new picture: the one it had, a free one, or the one whose picture is the
+    /// oldest that is neither being decoded nor in `needed`.
+    fn place(&self, surface: u32, needed: &BTreeSet<u32>) -> Option<usize> {
+        let of = |wanted: u32| {
+            self.slots
+                .iter()
+                .position(|it| it.held.as_ref().is_some_and(|held| held.surface == wanted))
+        };
+        of(surface)
+            .or_else(|| self.slots.iter().position(|it| it.held.is_none()))
+            .or_else(|| {
+                let held = self
+                    .slots
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(at, it)| Some((at, it.held.as_ref()?)));
+                held.filter(|(_, it)| it.state != State::Decoding && !needed.contains(&it.surface))
+                    .min_by_key(|(_, it)| it.time)
+                    .map(|(at, _)| at)
+            })
+    }
+
+    /// Hands one picture to the decoder. After `Unsent::Lost` the queue is not to be used again:
+    /// part of the picture may be on its way.
+    pub fn send(
+        &mut self,
+        surface: u32,
+        picture: &Arc<Picture>,
+        requests: &[formats::Request],
+        needed: &BTreeSet<u32>,
+    ) -> std::result::Result<(), Unsent> {
+        let until = Instant::now() + PATIENCE;
+        self.collect()?;
+        // Decoded into again before it was done: the player may do that after a seek.
+        while let Some(request) = self.awaited(surface) {
+            self.wait(&request, until)?;
+        }
+        let slot = self
+            .place(surface, needed)
+            .ok_or(Error::other("no place for a picture"))?;
+        self.time += 1000;
+        let time = self.time;
+        for (count, request) in requests.iter().enumerate() {
+            let at = self.free_input(until)?;
+            let input = &mut self.inputs[at];
+            input.request.renew()?;
+            // The decoder judges the controls here, before it has any of the picture.
+            let is_taken = input.map.copy_in(0, &request.data)
+                && self.video.set(&request.controls, Some(&input.request)).is_ok();
+            if !is_taken {
+                return Err(if count == 0 { Unsent::Refused } else { Unsent::Lost });
+            }
+            let size = request.data.len() as u32;
+            self.video
+                .queue_film(at as u32, size, time, request.is_continued, &input.request)?;
+            input.request.queue()?;
+            input.sent = Some(time);
+        }
+        // Last, so that a request that was refused leaves no picture waiting for nothing.
+        self.video
+            .queue_picture(slot as u32, picture.file(), picture.layout.size)?;
+        self.slots[slot].held = Some(Held {
+            surface,
+            _picture: picture.clone(),
+            time,
+            state: State::Decoding,
+        });
+        Ok(())
+    }
+
+    fn free_input(&mut self, until: Instant) -> Result<usize> {
+        loop {
+            if let Some(at) = self.inputs.iter().position(|it| it.sent.is_none()) {
+                return Ok(at);
+            }
+            let oldest = self
+                .inputs
+                .iter()
+                .min_by_key(|it| it.sent)
+                .map(|it| it.request.clone());
+            let oldest = oldest.ok_or(Error::other("no requests"))?;
+            self.wait(&oldest, until)?;
+        }
+    }
+
+    fn wait(&mut self, request: &Request, until: Instant) -> Result<()> {
+        // The clock is asked too: a request may be done and its picture never come back.
+        if !request.wait(until)? || Instant::now() >= until {
+            return Err(Error::new(ErrorKind::TimedOut, "the decoder does not answer"));
+        }
+        self.collect()
+    }
+}

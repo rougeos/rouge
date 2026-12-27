@@ -7,6 +7,8 @@ use crate::border::kernel_abi::*;
 use crate::border::plain::{all_bytes, bytes, read, Writable};
 use crate::border::va_abi::*;
 
+pub const PROFILES: &[(i32, &[u8])] = &[(PROFILE_HEVC_MAIN, &[8]), (PROFILE_HEVC_MAIN10, &[8, 10])];
+
 const SLICE_B: u32 = 0;
 const SLICE_P: u32 = 1;
 const START_CODE: [u8; 3] = [0, 0, 1];
@@ -24,9 +26,11 @@ pub struct Hevc {
 
 impl Format for Hevc {
     fn start(&mut self, decoder: &Abilities, film: &Film) -> Result<Vec<Control>, Refusal> {
-        match (film.profile, film.depth) {
-            (PROFILE_HEVC_MAIN, 8) | (PROFILE_HEVC_MAIN10, 8 | 10) => {}
-            _ => return Err(Refusal::Profile),
+        if !PROFILES
+            .iter()
+            .any(|(profile, depths)| *profile == film.profile && depths.contains(&film.depth))
+        {
+            return Err(Refusal::Profile);
         }
         if [HEVC_SPS, HEVC_PPS, HEVC_DECODE_PARAMS]
             .iter()
