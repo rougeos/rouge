@@ -1,0 +1,93 @@
+/* Physical dimensions belong to the reader. The paper grows with enlarged text. */
+@utility guide-desk {
+  --paper: light-dark(#fcfbf9, #1a1a1d);
+  --stock: light-dark(#f3f1ec, #2d2d30);
+  --cut: light-dark(#c9c6be, #424246);
+  --foil: light-dark(#b2781d, #e8b660);
+  --page-width: min(560px, 100vw - 36px);
+  --page-height: clamp(590px, 100svh - 196px, 740px);
+  background: light-dark(#e9e7e2, #0a0a0b);
+  min-block-size: calc(100svh - 3.5rem - 1px);
+
+  @media (width >= 60rem) {
+    --page-width: min(560px, (100vw - 180px) / 2, max(410px, (100svh - 166px) * .765));
+    --page-height: max(612px, var(--page-width) * 1.307);
+  }
+}
+
+@utility guide-book {
+  background: var(--paper);
+  box-shadow:
+    0 1px 0 var(--cut), 0 2px 0 var(--stock), 0 3px 0 var(--cut),
+    0 4px 0 var(--stock), 0 5px 0 var(--cut),
+    0 7px 8px -4px rgb(24 19 11 / .32), 0 16px 26px -14px rgb(24 19 11 / .24),
+    0 28px 60px -21px light-dark(rgb(37 30 15 / .15), rgb(0 0 0 / .88));
+}
+
+/* Thin alternating layers at the fore edge. */
+@utility guide-edge {
+  position: absolute;
+  inset-block: 2px -3px;
+  inline-size: 5px;
+  background: repeating-linear-gradient(90deg, var(--cut) 0 1px, var(--stock) 1px 2px);
+}
+
+@utility guide-binding {
+  background: linear-gradient(90deg, rgb(36 24 6 / .04), transparent 40%,
+    rgb(36 24 6 / .07) 70%, rgb(255 255 255 / .09) 76%, transparent);
+}
+
+@utility guide-crease {
+  background: linear-gradient(90deg,
+    transparent, light-dark(rgb(37 24 9 / .025), #0002) 24%, light-dark(rgb(25 16 0 / .095), #0005) 43%,
+    rgb(12 7 0 / .19) 49.6%, light-dark(rgb(0 0 0 / .29), #000a) 50%, light-dark(rgb(28 19 1 / .14), #0006) 51%,
+    rgb(28 19 1 / .06) 63%, transparent);
+}
+
+@utility guide-tab {
+  border-start-end-radius: 5px;
+  border-end-end-radius: 5px;
+  background-color: var(--stock);
+  background-image: linear-gradient(90deg, rgb(0 0 0 / .18), transparent 30%);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .13), inset 0 0 0 1px var(--color-line-0);
+  @media (prefers-reduced-motion: no-preference) {
+    transition: background-color var(--motion-state) var(--ease-out);
+  }
+  &[aria-current] {
+    background-color: light-dark(#edb653, #e4ac51);
+    color: var(--color-accent-ink);
+  }
+  &:hover:not([aria-current]) {
+    background-color: var(--paper);
+  }
+}
+
+@utility guide-page {
+  --indent: 9cqi;
+  --small: clamp(.78rem, 2.47cqi, .875rem);
+  --body: clamp(.89rem, 2.92cqi, 1rem);
+  --gap: clamp(.85rem, 3.5cqi, 1.25rem);
+  padding-inline: var(--indent);
+  min-block-size: var(--page-height);
+  font-size: var(--body);
+  line-height: 1.44;
+  letter-spacing: -.013em;
+  text-wrap: pretty;
+  @media (width < 60rem) {
+    --body: .96875rem;
+    --small: .8125rem;
+    --indent: 7cqi;
+    --gap: 1rem;
+  }
+}
+
+@keyframes guide-turn {
+  from { opacity: .62; transform: perspective(1600px) rotateY(var(--angle, 0deg)); }
+  to { opacity: 1; transform: perspective(1600px) rotateY(0); }
+}
+
+@utility guide-turn {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: guide-turn var(--motion-appear) var(--ease-out);
+  }
+}

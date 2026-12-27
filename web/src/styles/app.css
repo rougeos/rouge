@@ -2,6 +2,7 @@
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/inter/wght-italic.css";
 @import "@fontsource-variable/fira-code";
+@import "./guide.css";
 
 /* Web design tokens sourced from kit/design/theme.css and kit/design/tokens.md.
    `kit/design/theme.css` is the source of truth; `npm run check:tokens` verifies
