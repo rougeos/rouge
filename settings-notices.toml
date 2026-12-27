@@ -408,7 +408,6 @@ keeper = "kit"
 args = ["-p", "kit-system", "-p", "kit-artwork"]
 
 [[packages]]
-lock = "desktop/compositor/Cargo.lock"
 ships = true
 keeper = "kit"
 
