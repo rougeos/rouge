@@ -5,8 +5,8 @@ status: in-progress
 owner: Files test agent
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T09:26Z
-blocked: Awaiting the combined Linux and macOS checks on kit/joint-40-3 at 395d6509d, then the landing on main. Kit is reading the unit results.
+updated: 2026-12-27T09:52Z
+blocked: Kit is checking 45eb8958b on both Linux targets and macOS. Verify the combined results and confirm the test reaches main.
 parent: T1978
 ---
 
@@ -41,3 +41,6 @@ The shared folder read test reported a missing name on the Mac after three secon
 - 2026-12-27T09:24Z blocked: Waiting for Kit run 52087657887 on both Linux targets and macOS, then for the tested file to reach main.
 - 2026-12-27T09:26Z Kit superseded the previous run. On kit/joint-40-3 at 395d6509d the two follow-up changes touch canvas focus and the style key list. I compared the Files test again with the reviewed file. It is unchanged.
 - 2026-12-27T09:26Z blocked: Awaiting the combined Linux and macOS checks on kit/joint-40-3 at 395d6509d, then the landing on main. Kit is reading the unit results.
+- 2026-12-27T09:52Z Kit reported that the Files test passed in the arm64 unit job of 52087879617. Separate menu checks failed. Kit removed the menu change and restarted on kit/joint-40-4.
+  - I checked the Files test at 45eb8958b against 5644c80eb. They match byte for byte. The menu callbacks keep their current timing.
+- 2026-12-27T09:52Z blocked: Kit is checking 45eb8958b on both Linux targets and macOS. Verify the combined results and confirm the test reaches main.

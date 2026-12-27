@@ -47,7 +47,7 @@ T1453 checked both image recipes and the current source. Files opens the read-on
 4. **Finish viewing and delivery.** Quick Look comes before the separate Preview window. Open an image and a PDF from Files and prove read-only access on the installed system. Check the same launch after closing every window.
    - T1413 traces the current Preview package after the last window closes. Open one picture at a time and check the second launch.
    - T1463 verified selection through decode on the installed arm64 helper. Measure time to visible pixels separately.
-   - T1417 prepares a read-only Preview package for an image trial without generating its entry point or choosing how concurrent documents open.
+   - T1417 packaged a read-only viewer for one picture at a time. In T2020 the private trial kept two different documents open in separate windows (D542).
    - In T1419 the package’s controller read both JPEG and PNG with the real system decoders on arm64. The window host was simulated.
    - T1422 targets the extension built with the image and compares the result with the earlier example package.
    - T1436 builds the image trial using the viewer and Kit together at the image revision. The new placement option stays with T1367.
@@ -117,9 +117,9 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
   - T1420 follows those warnings through the queue when the last browser closes or a transfer moves to its own window.
   - T1421 keeps a completed warning visible after the last browser closes. Closing the result leaves transfers in other windows alone.
 - **Quick Look (T1062).** Make every PDF page readable. In T1930 a late page appeared under the wrong number when only the file identified the request. Kit T102 checks the page too and limits active reads to one. Compare page width and a thumbnail strip in T1938. Keep the panel work with Kit T102 and the image motion review in T650.
-- **Preview (T103).** The first image window is on main. Check motion and gestures in the approved layout (T643, T1120) and try a square limit for fitting the first PDF page in a new window (T685). Verify the installed viewer grant (T844), runtime (T1017) and PDF delivery (T701).
+- **Preview (T103).** The first image window is on main. Check motion and gestures in the approved layout (T643, T1120) and try a square limit for fitting the first PDF page in a new window (T685). A test app decoded images on the stock runtime on both architectures (T1017). Verify the installed viewer grant (T844), opening a document through the portal and PDF delivery (T701).
   - In T2019 a resize occupied both read slots while one file was closing. The correction in c6734c28a let another document open immediately, even after closing the first window. Check both Linux targets with Kit.
-  - D542 settles the choice left open by the T1417 single-document trial. In T2020 give each document its own Kit window ID in that trial and check that closing either leaves the other readable.
+  - In T2020, moving one viewer to a simulated 2× display made both read a larger picture. With each viewer reading the scale inside its own Kit window, only the moved viewer read again. Closing either left the other readable. Compare Close Window with Files (T1770) next. Check focus, placement and exit after the last close on the installed desktop.
 
 ## Shared checks
 
