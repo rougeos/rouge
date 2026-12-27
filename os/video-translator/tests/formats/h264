@@ -1,0 +1,33 @@
+# H.264 for tests/virtual-decoder. What each word means: tests/formats/hevc.
+suffix=h264
+parser=h264parse
+element=v4l2slh264dec
+events=visl_h264_controls
+once=v4l2_ctrl_h264_decode_params
+skipped=none
+offered=VAProfileH264High
+# The virtual decoder has no layout for 10 bits.
+refused=VAProfileH264High10
+beyond=
+
+x264() { # NAME SIZE PROFILE PARAMETERS [FILTER]
+    film "$1" "$2" libx264 -pix_fmt yuv420p -preset medium -profile:v "$3" \
+        -x264-params "log-level=error:$4" -vf "${5:-null}"
+}
+films() {
+    x264 plain 640x360 high keyint=30
+    # Constrained Baseline: no B pictures, no CABAC, no weights. Main: all three.
+    x264 baseline 416x240 baseline keyint=30:ref=3
+    x264 main 640x360 main keyint=30:ref=3:bframes=3
+    # What High adds, and a size that is not of whole macroblocks.
+    x264 tools 1918x1078 high "8x8dct=1:cqm=jvt:constrained-intra=1:chroma-qp-offset=-3:deblock=2,-1:\
+bframes=5:b-pyramid=normal:direct=spatial:open-gop=1"
+    # Many reference pictures, lists that are reordered, and frame numbers that start again.
+    x264 many 416x240 high ref=16:bframes=8:b-adapt=2:b-pyramid=normal:direct=temporal:keyint=300
+    # A fade, so that the encoder weighs its references.
+    x264 weights 416x240 high weightp=2:weightb=1:ref=4:bframes=3 fade=in:0:40
+    # Lists for scaling that are not symmetrical: only so does their order show.
+    x264 lists 416x240 high "8x8dct=1:cqm4=16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31:\
+cqm8=16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79"
+    x264 slices 640x360 high slices=4:ref=4:bframes=3:weightp=2
+}

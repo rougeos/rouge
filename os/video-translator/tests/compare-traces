@@ -97,8 +97,18 @@ def hevc_meaning(picture):
     return out + [("the earlier pictures", {"all": sorted(entries, key=str)})]
 
 
+def h264_joins(request):
+    """Whether a request holds a later slice of the picture before it."""
+    slices = [fields for name, fields in request if name.endswith("_slice_params")]
+    return bool(slices) and slices[0].get("first_mb_in_slice", "0") != "0"
+
+
+def h264_meaning(picture):
+    return picture
+
+
 # For each format: whether a request joins the picture before it, and what a request means.
-FORMATS = {"hevc": (hevc_joins, hevc_meaning)}
+FORMATS = {"hevc": (hevc_joins, hevc_meaning), "h264": (h264_joins, h264_meaning)}
 
 
 def pictures(path, format):
