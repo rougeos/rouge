@@ -38,6 +38,8 @@ Each entry says what changed, and one of:
 - **Note: what cannot be used fades the same in light and dark** (T862): `opacity-disabled` is 40% in
   both; it was 65% in dark. A disabled row fades whole, its icon, count and date with its name.
   What each text color is for is in [design/tokens.md](../design/tokens.md), "Text".
+- **Note: in a window behind another, a sidebar's names and icons are in the second gray** (T862), as
+  the window's title is. `Sidebar` does it; nothing to change.
 
 - **Note: after a sign-in, apps that were open are started again with no press** (T1806, D242).
   An app may now be started by the desktop with nobody pressing anything: it gets `restore` for the

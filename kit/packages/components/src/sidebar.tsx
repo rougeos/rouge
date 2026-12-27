@@ -254,14 +254,19 @@ const Pill = tiwi.view`
   ${{
     tone: {
       // A resting row is the primary ink, as a selected one: the fill alone marks the selection
-      // (owner, T285: fewer shades of gray in the sidebar).
-      rest: "text-primary",
+      // (owner, T285: fewer shades of gray in the sidebar). In a window behind another every name
+      // and icon is in the second gray, as the window's title is (owner, 2026-12-26, T862).
+      rest: `
+        text-primary
+        inactive:text-secondary
+      `,
       // The selected row is the keyboard's: it draws the sidebar's ring (focus.ts, ROW_FOCUS_RING),
       // except in the accent, which shows the focus by itself (selection-look.ts,
       // selectionShowsFocus).
       selected: `
         text-primary
         bg-fill-3
+        inactive:text-secondary
         inactive:bg-fill-2
         group-focus-visible:ring-2
         ring-focus-ring
@@ -270,12 +275,13 @@ const Pill = tiwi.view`
       focused: `
         text-accent-ink
         bg-accent
-        inactive:text-primary
+        inactive:text-secondary
         inactive:bg-fill-2
       `,
       tint: `
         text-primary
         bg-accent-tint
+        inactive:text-secondary
         inactive:bg-fill-2
         group-focus-visible:ring-2
         ring-focus-ring
