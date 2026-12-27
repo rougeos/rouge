@@ -54,6 +54,17 @@ fn mute(surface: &WlSurface) {
     );
 }
 
+/// The mark of a popup asked for from a finished one, dismissed as it was made.
+struct Refused;
+
+pub fn refuse(surface: &WlSurface) {
+    with_states(surface, |states| states.data_map.insert_if_missing_threadsafe(|| Refused));
+}
+
+pub fn is_refused(surface: &WlSurface) -> bool {
+    with_states(surface, |states| states.data_map.get::<Refused>().is_some())
+}
+
 impl Comp {
     /// `client` says the popup of `surface` is finished. Counts only for a popup of the grab this
     /// client holds, or one that opened from it; else nothing happens.

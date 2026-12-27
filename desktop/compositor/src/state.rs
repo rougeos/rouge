@@ -3631,6 +3631,7 @@ impl XdgShellHandler for Comp {
         // Nothing that takes input opens from a finished popup (finished.rs).
         if surface.get_parent_surface().is_some_and(|p| self.is_finished(&p)) {
             surface.send_popup_done();
+            crate::finished::refuse(surface.wl_surface());
             return;
         }
         let stuck = surface.wl_surface().client().is_some_and(|c| self.client_stuck(&c.id()));
@@ -3672,6 +3673,11 @@ impl XdgShellHandler for Comp {
         // Every check before any focus or grab is set; a refused grab
         // dismisses the popup (xdg_popup.grab: popup_done).
         use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab};
+        // Refused as it was made, and told so: a grab it asked for before it read that is none
+        // (finished.rs). The popup manager would give one to it, which it does not track.
+        if crate::finished::is_refused(surface.wl_surface()) {
+            return;
+        }
         let allowed = self.popup_grab_allowed(&surface, &seat, serial);
         if tracing::enabled!(target: "rouge_compositor::popup_grab", tracing::Level::DEBUG) {
             let verdict = allowed.map_or_else(|why| format!("refused ({why})"), |()| "granted".to_string());
