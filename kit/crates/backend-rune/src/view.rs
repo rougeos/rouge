@@ -305,6 +305,21 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             if let Some((composed, _)) = edit.preedit() {
                 crate::script_fonts::prepare(composed);
             }
+            // A popup is drawn again from the element as it was built, and the renderer gives the
+            // focus to a field whose element says it has it: after a press or Tab on to another
+            // field, the old element would take it back. So one in a popup never says so: which of
+            // them has the focus is the popup's runtime's to know, and it marks it itself (T2043).
+            let unmarked;
+            let edit = if edit.focused && crate::popups::is_building() {
+                unmarked = {
+                    let mut copy = edit.view_snapshot();
+                    copy.focused = false;
+                    copy
+                };
+                &unmarked
+            } else {
+                edit
+            };
             let mut e = text_input(edit, paint::text_style(&ts));
             e = paint::apply_text(e, &st, &inh2, dark);
             if let Some(ph) = &p.placeholder {

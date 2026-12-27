@@ -335,6 +335,11 @@ fn building_in() -> Option<(NodeId, bool)> {
     BUILDING.with(|b| b.borrow().last().filter(|(_, popup, _)| *popup).map(|(o, _, is_material)| (*o, *is_material)))
 }
 
+/// Whether what is being built goes to a popup.
+pub(crate) fn is_building() -> bool {
+    building_in().is_some()
+}
+
 fn corner(h: &Host, id: NodeId, env: &Env) -> Option<i32> {
     crate::material::popup_corner(&h.overrides().effective_style(&h.tree(), id, env).0)
 }
