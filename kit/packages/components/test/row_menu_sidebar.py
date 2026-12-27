@@ -148,7 +148,8 @@ def away_keys(a):
     for name, keys in (("shift-f10", "shift+F10"), ("menu-key", "Menu")):
         forget(a)
         key(keys)
-        seen, menu, rings = opened(a), bounds(a, MENU), ringed(a, rows)
+        # The menu covers the rows under the one it is about.
+        seen, menu, rings = opened(a), bounds(a, MENU), ringed(a, {row: rows[row] for row in ROWS[:6]})
         check(f"row-menu-sidebar.{name}.about-the-ringed-row", seen == "vault" and is_under(menu, rows["vault"]), {"about": seen, "menu": menu, "row": rows["vault"]})
         check(f"row-menu-sidebar.{name}.its-ring", rings == ["vault"], rings)
         key("Return")

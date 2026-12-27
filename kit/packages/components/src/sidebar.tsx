@@ -524,18 +524,19 @@ export const Sidebar: FC<SidebarProps> = props => {
       return r ? [r[0] + BLANK_INSET, r[1] + topInset] : undefined;
     },
   });
-  const hasFocus = menu ? menu.isFocused : isFocusedOwn;
-  const isFocused = hasFocus || !!forced.forceState?.includes("focus") || isPreview;
+  const isFocused = (menu ? menu.isFocused : isFocusedOwn) || !!forced.forceState?.includes("focus") || isPreview;
   // The one row an open menu is about, when the selection does not show it.
   const outlined = menu?.only === sel ? null : menu?.only ?? null;
-  // The ring goes back to the selection when the app selects another row, when the sidebar loses the
-  // focus, and when its row goes or opens again.
+  // The ring goes back to the selection when the app selects another row, when its row goes or
+  // opens again, and when the sidebar gets back a focus it had lost. A menu takes the focus and
+  // gives it back: that is no loss.
+  const isLeft = useRef(false);
   useEffect(() => setAway(null), [sel]);
   useEffect(() => {
-    if (away !== null && (ringRow === null || !hasFocus)) {
+    if (away !== null && ringRow === null) {
       setAway(null);
     }
-  }, [away, ringRow, hasFocus]);
+  }, [away, ringRow]);
 
   // The accent is the mark of the keyboard: while the ring stands on another row, the selected one
   // is drawn as in a sidebar without the focus.
@@ -697,8 +698,17 @@ export const Sidebar: FC<SidebarProps> = props => {
       forceState={forced.forceState}
       keys={["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "*", ...(menu ? [MENU_KEY] : [])]}
       onKeyDown={onKey}
-      onFocus={() => setIsFocused(true)}
-      onBlur={() => setIsFocused(false)}
+      onFocus={() => {
+        setIsFocused(true);
+        if (isLeft.current) {
+          isLeft.current = false;
+          setAway(null);
+        }
+      }}
+      onBlur={() => {
+        setIsFocused(false);
+        isLeft.current = !menu?.isOpen;
+      }}
     >
       <Rows
         $bounce={shouldBounce}
