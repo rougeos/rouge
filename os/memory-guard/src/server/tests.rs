@@ -153,3 +153,17 @@ fn a_caller_behind_many_is_taken_in_the_same_go() {
     });
     assert_eq!((s.refused, s.connections.len()), (40, 1));
 }
+
+#[test]
+fn a_person_who_signs_out_has_no_connection_left() {
+    let (mut s, path) = server();
+    let _desktop = UnixStream::connect(&path).unwrap();
+    s.serve(Duration::ZERO, person);
+    let id = s.connections[0].id;
+    s.close(1001);
+    s.serve(Duration::ZERO, person);
+    assert_eq!(s.connections.iter().map(|c| c.id).collect::<Vec<_>>(), [id]);
+    s.close(1000);
+    s.serve(Duration::ZERO, person);
+    assert!(s.connections.is_empty());
+}

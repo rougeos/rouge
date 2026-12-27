@@ -17,6 +17,8 @@ sources:
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-rust.bst
+# The helper's tests load it, as the helper does.
+- freedesktop-sdk.bst:components/systemd-libs.bst
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst

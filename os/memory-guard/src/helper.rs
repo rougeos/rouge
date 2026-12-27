@@ -15,7 +15,7 @@ use std::time::Duration;
 
 /// The most this process may take for itself. A message of the bus that
 /// announces more ends it.
-pub const DATA: u64 = 24 * 1024 * 1024;
+pub const DATA: u64 = 8 * 1024 * 1024;
 /// How long one call may take.
 const CALL: Duration = Duration::from_secs(3);
 
@@ -89,7 +89,7 @@ impl Bus {
                 None
             } else {
                 match CStr::from_ptr(error.name).to_bytes() {
-                    b"org.freedesktop.systemd1.NoSuchUnit" | b"org.freedesktop.systemd1.UnitInactive" | b"org.freedesktop.DBus.Error.NotSupported" => Some("gone"),
+                    b"org.freedesktop.systemd1.NoSuchUnit" | b"org.freedesktop.systemd1.UnitInactive" => Some("gone"),
                     b"org.freedesktop.DBus.Error.NoReply" | b"org.freedesktop.DBus.Error.Timeout" | b"org.freedesktop.DBus.Error.Disconnected" | b"System.Error.ETIMEDOUT" | b"org.freedesktop.DBus.Error.LimitsExceeded" | b"org.freedesktop.DBus.Error.NoMemory" => None,
                     _ => Some("no"),
                 }
@@ -111,7 +111,9 @@ fn confine(uid: u32, folder: &str) -> io::Result<()> {
     // SAFETY: a struct and plain numbers.
     unsafe {
         check(libc::setrlimit(libc::RLIMIT_DATA, &limit))?;
-        if libc::getuid() == 0 {
+        // Become them, where we are root and are not them already: the
+        // build's sandbox runs the tests as a root that may not.
+        if libc::getuid() == 0 && uid != 0 {
             check(libc::setgroups(0, std::ptr::null()))?;
             check(libc::setresgid(gid, gid, gid))?;
             check(libc::setresuid(uid, uid, uid))?;

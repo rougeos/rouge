@@ -8,51 +8,71 @@
 //! thread of its own: one write can take seconds.
 
 use crate::cgroups::{Tree, Unit};
-use crate::read::Sources;
+use crate::read::{full_total, Sources};
 use crate::rule::{Reading, MIB, SWAP_KEPT};
+use std::cell::Cell;
+use std::os::fd::OwnedFd;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 pub const ENOUGH: u64 = 1024 * MIB;
-/// One write's most, so that "go on" is not waited with for long.
-const STEP: u64 = 64 * MIB;
+/// One write's most. A write under way when the person says "go on" is let
+/// finish: it can only take pages from a unit that was just thawed, and
+/// freezes nothing.
+const STEP: u64 = 16 * MIB;
 /// The longest spent on one unit, and on one walk over them all.
 const UNIT: Duration = Duration::from_secs(10);
 const WALK: Duration = Duration::from_secs(30);
-/// The share of the last 10 s, in percent, in which the desktop in front was
-/// stalled, above which nothing is pushed out.
-const STALLED: f64 = 10.0;
+/// The share of the time since the last step in which the desktop in front
+/// was stalled, above which nothing is pushed out.
+const STALLED: f64 = 0.10;
 const WAIT: Duration = Duration::from_millis(200);
 
-/// How much to ask for next; nothing once enough is available or the free
-/// swap is down to what is kept. With swap on a disk (T086) this is the
-/// function that changes.
-fn want(r: &Reading) -> u64 {
+#[derive(Debug, PartialEq, Eq)]
+enum Want {
+    Enough,
+    /// Still short, and no swap to spare.
+    NoRoom,
+    Push(u64),
+}
+
+/// How much to ask for next. With swap on a disk (T086) this is the function
+/// that changes.
+fn want(r: &Reading) -> Want {
+    let short = ENOUGH.saturating_sub(r.available);
     let spare = r.swap_free.saturating_sub((r.swap_total as f64 * SWAP_KEPT) as u64);
-    ENOUGH.saturating_sub(r.available).min(STEP).min(spare)
+    match short.min(STEP).min(spare) {
+        _ if short == 0 => Want::Enough,
+        0 => Want::NoRoom,
+        n => Want::Push(n),
+    }
 }
 
 /// What the walk sees and does.
 pub trait Machine {
     fn now(&self) -> Duration;
     fn sleep(&self, time: Duration);
+    /// The person in front, where that is known.
+    fn front(&self) -> Option<u32>;
     fn reading(&self) -> Option<Reading>;
     /// The unit's resident memory.
     fn current(&self, unit: &Unit) -> Option<u64>;
-    /// Ask the kernel to push out this much of it. False if the unit is
-    /// gone or cannot be written.
-    fn push(&self, unit: &Unit, bytes: u64) -> bool;
-    /// Whether the desktop of the person in front is stalled.
+    /// Ask the kernel to push out this much of it, unless cancelled right
+    /// before. False if the unit is gone or cannot be written.
+    fn push(&self, unit: &Unit, bytes: u64, cancelled: &dyn Fn() -> bool) -> bool;
+    /// Whether the desktop of the person in front has been stalled since
+    /// this was last asked.
     fn front_stalled(&self) -> bool;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum End {
-    /// Enough is available, or there is no swap to spare.
     Enough,
     Cancelled,
-    /// Every unit gave nothing back: only ending one helps.
+    /// Still short, and pushing out gives nothing more: every unit tried
+    /// gave nothing back, or there is no swap to spare. Only ending one
+    /// helps.
     Useless,
     /// The units or the time ran out.
     Done,
@@ -65,10 +85,11 @@ pub fn order(units: &mut [Unit], front: Option<u32>) {
 
 pub fn walk(units: &[Unit], m: &impl Machine, cancelled: &dyn Fn() -> bool) -> End {
     let began = m.now();
-    let mut useless = 0;
+    let (mut tried, mut useless) = (0, 0);
     for u in units {
-        let unit_began = m.now();
-        let mut gave = false;
+        let mut unit_began = m.now();
+        // Whether this unit was written to, and ever gave something.
+        let (mut asked, mut gave) = (false, false);
         loop {
             if cancelled() {
                 return End::Cancelled;
@@ -80,36 +101,44 @@ pub fn walk(units: &[Unit], m: &impl Machine, cancelled: &dyn Fn() -> bool) -> E
                 break;
             }
             let Some(r) = m.reading() else { return End::Done };
-            let want = want(&r);
-            if want == 0 {
-                return End::Enough;
-            }
+            let want = match want(&r) {
+                Want::Enough => return End::Enough,
+                Want::NoRoom => return End::Useless,
+                Want::Push(n) => n,
+            };
             if m.front_stalled() {
                 m.sleep(WAIT);
+                // The walk's time, not this unit's.
+                unit_began += WAIT;
                 continue;
             }
             let Some(before) = m.current(u) else { break };
-            // Again, right before the write.
-            if cancelled() {
-                return End::Cancelled;
+            // Nothing of it is resident: nothing to ask for.
+            if before == 0 {
+                break;
             }
-            if !m.push(u, want) {
+            if !m.push(u, want, cancelled) {
+                if cancelled() {
+                    return End::Cancelled;
+                }
                 break;
             }
             // Its own figures over this write, against what the compressed
             // copy took: what others did meanwhile says nothing about it.
-            let fell = before.saturating_sub(m.current(u).unwrap_or(before));
-            let used = |r: &Reading| r.zram.map_or(0, |z| z.1);
-            let grew = m.reading().map_or(0, |after| used(&after).saturating_sub(used(&r)));
-            if fell < grew.saturating_add(want / 4) {
-                // One that gave until it had no more is not one of these.
-                useless += usize::from(!gave);
+            // A figure that cannot be read says nothing either.
+            let used = |r: &Reading| r.zram.map(|z| z.1);
+            let (Some(now), Some(then), Some(after)) = (m.current(u), used(&r), m.reading().and_then(|a| used(&a))) else { break };
+            asked = true;
+            if before.saturating_sub(now) < after.saturating_sub(then).saturating_add(before.min(want) / 4) {
                 break;
             }
             gave = true;
         }
+        // One that gave until it had no more is not one that gives nothing.
+        tried += usize::from(asked);
+        useless += usize::from(asked && !gave);
     }
-    if !units.is_empty() && useless == units.len() {
+    if tried > 0 && useless == tried {
         End::Useless
     } else {
         End::Done
@@ -119,7 +148,8 @@ pub fn walk(units: &[Unit], m: &impl Machine, cancelled: &dyn Fn() -> bool) -> E
 struct Real {
     tree: Tree,
     sources: Sources,
-    front: Option<u32>,
+    /// The stall's total in front at the last look, and when.
+    stall: Cell<Option<(u32, Duration, [u64; 2])>>,
 }
 
 impl Machine for Real {
@@ -129,39 +159,41 @@ impl Machine for Real {
     fn sleep(&self, time: Duration) {
         std::thread::sleep(time);
     }
+    fn front(&self) -> Option<u32> {
+        rouge_peer::session::front("seat0")
+    }
     fn reading(&self) -> Option<Reading> {
         self.sources.reading().ok()
     }
     fn current(&self, u: &Unit) -> Option<u64> {
         self.tree.current(u.uid, &u.path, u.id).ok()
     }
-    fn push(&self, u: &Unit, bytes: u64) -> bool {
-        match self.tree.reclaim(u.uid, &u.path, u.id, bytes) {
+    fn push(&self, u: &Unit, bytes: u64, cancelled: &dyn Fn() -> bool) -> bool {
+        match self.tree.reclaim(u.uid, &u.path, u.id, bytes, cancelled) {
             Ok(()) => true,
             // It moved less than asked: the figures say how much.
             Err(e) => e.raw_os_error() == Some(libc::EAGAIN),
         }
     }
     fn front_stalled(&self) -> bool {
-        self.front.is_some_and(|uid| {
-            let session = self.tree.root.join(format!("user.slice/user-{uid}.slice/user@{uid}.service/session.slice"));
-            ["memory.pressure", "io.pressure"].iter().any(|f| std::fs::read_to_string(session.join(f)).ok().and_then(|p| full_avg10(&p)).is_some_and(|a| a > STALLED))
-        })
+        let Some(uid) = self.front() else { return false };
+        // The person's desktop services. The compositor itself runs in the
+        // login session's scope, which is not measured here (T1317).
+        let session = self.tree.root.join(format!("user.slice/user-{uid}.slice/user@{uid}.service/session.slice"));
+        let total = |f: &str| std::fs::read_to_string(session.join(f)).ok().and_then(|p| full_total(&p)).unwrap_or(0);
+        let now = (uid, self.now(), ["memory.pressure", "io.pressure"].map(total));
+        let Some(then) = self.stall.replace(Some(now)).filter(|t| t.0 == uid) else { return false };
+        let span = now.1.saturating_sub(then.1).as_micros() as f64;
+        (0..2).any(|i| now.2[i].saturating_sub(then.2[i]) as f64 > span * STALLED)
     }
-}
-
-/// The `avg10` of the `full` line of a pressure file.
-fn full_avg10(text: &str) -> Option<f64> {
-    let line = text.lines().find_map(|l| l.strip_prefix("full "))?;
-    line.split_whitespace().find_map(|w| w.strip_prefix("avg10="))?.parse().ok()
 }
 
 #[derive(Default)]
 struct Slot {
     next: Option<(u64, Vec<Unit>)>,
     busy: bool,
-    /// The IDs of the units of the last walk that found them all useless.
-    useless: Vec<u64>,
+    /// The units of the last walk, if it found pushing out useless.
+    useless: Option<Vec<u64>>,
 }
 
 #[derive(Default)]
@@ -189,14 +221,18 @@ fn ids(units: &[Unit]) -> Vec<u64> {
 }
 
 impl Reclaim {
-    pub fn start(round: Arc<AtomicU64>) -> std::io::Result<Reclaim> {
+    pub fn start(round: Arc<AtomicU64>, wake: Arc<OwnedFd>) -> std::io::Result<Reclaim> {
+        Reclaim::on(round, wake, || Real { tree: Tree::default(), sources: Sources::default(), stall: Cell::new(None) })
+    }
+
+    fn on<M: Machine>(round: Arc<AtomicU64>, wake: Arc<OwnedFd>, machine: impl FnOnce() -> M + Send + 'static) -> std::io::Result<Reclaim> {
         let shared = Arc::new(Shared::default());
         let (theirs, now) = (shared.clone(), round.clone());
         std::thread::Builder::new().name("reclaim".into()).stack_size(256 * 1024).spawn(move || {
             // Behind the desktop for the processor.
             // SAFETY: no pointers; on Linux it is this thread's alone.
             unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 10) };
-            let mut machine = Real { tree: Tree::default(), sources: Sources::default(), front: None };
+            let machine = machine();
             loop {
                 let (mine, mut units) = {
                     let mut slot = theirs.lock();
@@ -205,13 +241,19 @@ impl Reclaim {
                     slot.busy = true;
                     slot.next.take().unwrap_or_default()
                 };
-                machine.front = rouge_peer::session::front("seat0");
-                order(&mut units, machine.front);
-                let end = walk(&units, &machine, &|| now.load(Ordering::Acquire) != mine);
-                if end == End::Useless {
-                    eprintln!("pausing does not free enough: none of the {} paused units gives memory back", units.len());
-                    theirs.lock().useless = ids(&units);
+                order(&mut units, machine.front());
+                let cancelled = || now.load(Ordering::Acquire) != mine;
+                let end = walk(&units, &machine, &cancelled);
+                let mut slot = theirs.lock();
+                // What one walk found does not outlive the next, or the pause.
+                if !cancelled() {
+                    slot.useless = (end == End::Useless).then(|| ids(&units));
+                    if end == End::Useless {
+                        eprintln!("pausing does not free enough: the {} paused units give no more memory back", units.len());
+                    }
                 }
+                drop(slot);
+                crate::sys::wake(&wake);
             }
         })?;
         Ok(Reclaim { shared, round })
@@ -226,7 +268,9 @@ impl Reclaim {
 
     pub fn stop(&self) {
         self.round.fetch_add(1, Ordering::Release);
-        self.shared.lock().next = None;
+        let mut slot = self.shared.lock();
+        slot.next = None;
+        slot.useless = None;
     }
 
     pub fn busy(&self) -> bool {
@@ -236,7 +280,7 @@ impl Reclaim {
 
     /// Whether exactly these have been found to give nothing back.
     pub fn useless(&self, units: &[Unit]) -> bool {
-        !units.is_empty() && self.shared.lock().useless == ids(units)
+        !units.is_empty() && self.shared.lock().useless.as_ref() == Some(&ids(units))
     }
 }
 

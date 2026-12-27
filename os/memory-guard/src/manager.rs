@@ -10,7 +10,7 @@
 use crate::guard::{Answer, Heard, Manager, Verb};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Read, Write};
-use std::os::fd::AsRawFd;
+use std::os::fd::{AsRawFd, OwnedFd};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -21,12 +21,13 @@ const BATCH: Duration = Duration::from_secs(20);
 const ANSWER: Duration = Duration::from_secs(5);
 /// The most units held for one person: they can make names without end.
 const HELD: usize = 4096;
-/// The most answers kept until the loop takes them.
-const HEARD: usize = 4096;
+/// The most answers of one person's kept until the loop takes them.
+const HEARD: usize = 1024;
 
 /// A way to one person's manager, for one batch. An error ends the way.
 pub trait Line {
-    fn say(&mut self, unit: &str, verb: Verb) -> io::Result<Answer>;
+    /// The answer within `time`.
+    fn say(&mut self, unit: &str, verb: Verb, time: Duration) -> io::Result<Answer>;
 }
 
 type Open = dyn Fn(u32) -> io::Result<Box<dyn Line>> + Send + Sync;
@@ -37,8 +38,7 @@ struct Waiting {
     pending: BTreeMap<u32, BTreeMap<String, (u64, Verb)>>,
     /// Who has a thread.
     busy: BTreeSet<u32>,
-    said: u64,
-    heard: Vec<Heard>,
+    heard: BTreeMap<u32, Vec<Heard>>,
 }
 
 #[derive(Default)]
@@ -57,6 +57,8 @@ impl Shared {
 pub struct Teller {
     shared: Arc<Shared>,
     open: Arc<Open>,
+    /// Woken at each answer, and when a person has nothing under way.
+    pub wake: Arc<OwnedFd>,
 }
 
 /// The process that speaks to one person's bus.
@@ -67,7 +69,7 @@ struct Helper {
 
 impl Helper {
     fn start(uid: u32) -> io::Result<Helper> {
-        let child = Command::new("/proc/self/exe").arg("tell").arg(uid.to_string()).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
+        let child = Command::new("/proc/self/exe").arg("tell").arg(uid.to_string()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
         Ok(Helper { child, read: Vec::new() })
     }
 
@@ -101,11 +103,11 @@ impl Helper {
 }
 
 impl Line for Helper {
-    fn say(&mut self, unit: &str, verb: Verb) -> io::Result<Answer> {
+    fn say(&mut self, unit: &str, verb: Verb, time: Duration) -> io::Result<Answer> {
         let word = if verb == Verb::Freeze { 'F' } else { 'T' };
         let line = format!("{word} {unit}\n");
         self.child.stdin.as_mut().ok_or_else(|| io::Error::from(io::ErrorKind::BrokenPipe))?.write_all(line.as_bytes())?;
-        match self.line(ANSWER)?.as_str() {
+        match self.line(time)?.as_str() {
             "ok" => Ok(Answer::Done),
             "gone" => Ok(Answer::Gone),
             "no" => Ok(Answer::NotNow),
@@ -122,12 +124,12 @@ impl Drop for Helper {
 }
 
 impl Teller {
-    pub fn start() -> Teller {
+    pub fn start() -> io::Result<Teller> {
         Teller::with(|uid| Ok(Box::new(Helper::start(uid)?) as Box<dyn Line>))
     }
 
-    fn with(open: impl Fn(u32) -> io::Result<Box<dyn Line>> + Send + Sync + 'static) -> Teller {
-        Teller { shared: Arc::default(), open: Arc::new(open) }
+    fn with(open: impl Fn(u32) -> io::Result<Box<dyn Line>> + Send + Sync + 'static) -> io::Result<Teller> {
+        Ok(Teller { shared: Arc::default(), open: Arc::new(open), wake: Arc::new(crate::sys::event()?) })
     }
 
     /// One person's thread: batches until nothing waits for them.
@@ -138,6 +140,7 @@ impl Teller {
                 let Some(units) = w.pending.remove(&uid) else {
                     w.busy.remove(&uid);
                     self.shared.done.notify_all();
+                    crate::sys::wake(&self.wake);
                     return;
                 };
                 units.into_iter().map(|(unit, (said, verb))| (said, unit, verb)).collect()
@@ -151,13 +154,14 @@ impl Teller {
     fn batch(&self, uid: u32, batch: Vec<(u64, String, Verb)>) {
         let began = Instant::now();
         let mut line = (self.open)(uid);
-        for (_, unit, verb) in batch {
+        for (word, unit, verb) in batch {
             // A newer word for it is waiting: this one is not said.
             if self.shared.lock().pending.get(&uid).is_some_and(|p| p.contains_key(&unit)) {
                 continue;
             }
+            let left = BATCH.saturating_sub(began.elapsed()).min(ANSWER);
             let answer = match &mut line {
-                Ok(l) if began.elapsed() < BATCH => match l.say(&unit, verb) {
+                Ok(l) if !left.is_zero() => match l.say(&unit, verb, left) {
                     Ok(a) => a,
                     Err(e) => {
                         line = Err(e);
@@ -167,33 +171,36 @@ impl Teller {
                 _ => Answer::Lost,
             };
             let mut w = self.shared.lock();
-            if w.heard.len() < HEARD {
-                w.heard.push(Heard { uid, unit, verb, answer });
+            let heard = w.heard.entry(uid).or_default();
+            if heard.len() < HEARD {
+                heard.push(Heard { uid, word, answer });
             }
+            drop(w);
+            crate::sys::wake(&self.wake);
         }
         if let Err(e) = line {
             eprintln!("uid {uid}: the service manager was not told: {e}");
         }
     }
 
-    /// Wait, at most `time`, until nothing waits for this person, or for
-    /// anybody. False if something still does.
-    pub fn wait(&self, uid: Option<u32>, time: Duration) -> bool {
-        let busy = |w: &mut Waiting| match uid {
-            Some(uid) => w.busy.contains(&uid),
-            None => !w.busy.is_empty(),
-        };
+    /// Whether nothing is under way for this person.
+    pub fn idle(&self, uid: u32) -> bool {
+        !self.shared.lock().busy.contains(&uid)
+    }
+
+    /// Wait, at most `time`, until nothing waits for anybody. False if
+    /// something still does.
+    pub fn wait(&self, time: Duration) -> bool {
+        let busy = |w: &mut Waiting| !w.busy.is_empty();
         let waited = self.shared.done.wait_timeout_while(self.shared.lock(), time, busy).unwrap_or_else(|e| e.into_inner());
         !waited.1.timed_out()
     }
 }
 
 impl Manager for Teller {
-    fn tell(&mut self, uid: u32, verb: Verb, units: Vec<String>) {
+    fn tell(&mut self, uid: u32, verb: Verb, units: Vec<(u64, String)>) {
         let mut w = self.shared.lock();
-        for unit in units {
-            w.said += 1;
-            let said = w.said;
+        for (said, unit) in units {
             let pending = w.pending.entry(uid).or_default();
             if pending.len() < HELD || pending.contains_key(&unit) {
                 pending.insert(unit, (said, verb));
@@ -211,7 +218,7 @@ impl Manager for Teller {
     }
 
     fn heard(&mut self) -> Vec<Heard> {
-        std::mem::take(&mut self.shared.lock().heard)
+        std::mem::take(&mut self.shared.lock().heard).into_values().flatten().collect()
     }
 }
 
@@ -227,9 +234,17 @@ mod tests {
     struct Fake(Box<dyn FnMut(&str, Verb) -> io::Result<Answer>>);
 
     impl Line for Fake {
-        fn say(&mut self, unit: &str, verb: Verb) -> io::Result<Answer> {
+        fn say(&mut self, unit: &str, verb: Verb, _: Duration) -> io::Result<Answer> {
             (self.0)(unit, verb)
         }
+    }
+
+    fn heard_of(t: &Teller, uid: u32) -> bool {
+        let until = Instant::now() + s(2);
+        while !t.idle(uid) && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        t.idle(uid)
     }
 
     #[test]
@@ -246,8 +261,10 @@ mod tests {
                 }
                 Ok(Answer::Done)
             }))))
-        });
-        let names = |n: &[&str]| n.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        })
+        .unwrap();
+        let words = std::cell::Cell::new(0);
+        let names = |n: &[&str]| n.iter().map(|x| (words.replace(words.get() + 1), x.to_string())).collect::<Vec<_>>();
         t.tell(1000, Verb::Freeze, names(&["a"]));
         assert_eq!(heard.recv_timeout(s(2)).unwrap().1, "a");
         // While 1000 hangs: what is said of a unit of theirs replaces what
@@ -257,14 +274,14 @@ mod tests {
         t.tell(1000, Verb::Thaw, names(&["b"]));
         t.tell(1001, Verb::Thaw, names(&["x"]));
         assert_eq!(heard.recv_timeout(s(2)).unwrap(), (1001, "x".into(), Verb::Thaw));
-        assert!(t.wait(Some(1001), s(2)), "another person is not waited for");
-        assert!(!t.wait(Some(1000), Duration::from_millis(50)));
+        assert!(heard_of(&t, 1001), "another person is not waited for");
+        assert!(!t.idle(1000));
         for _ in 0..3 {
             answer.send(()).unwrap();
         }
         assert_eq!(heard.recv_timeout(s(2)).unwrap(), (1000, "c".into(), Verb::Freeze));
         assert_eq!(heard.recv_timeout(s(2)).unwrap(), (1000, "b".into(), Verb::Thaw));
-        assert!(t.wait(None, s(2)));
+        assert!(t.wait(s(2)));
     }
 
     #[test]
@@ -274,10 +291,11 @@ mod tests {
                 "a" => Ok(Answer::Done),
                 _ => Err(io::ErrorKind::TimedOut.into()),
             }))))
-        });
-        t.tell(1000, Verb::Thaw, vec!["a".into(), "b".into(), "c".into()]);
-        assert!(t.wait(None, s(2)));
-        let got: Vec<(String, Answer)> = t.heard().into_iter().map(|h| (h.unit, h.answer)).collect();
-        assert_eq!(got, [("a".into(), Answer::Done), ("b".into(), Answer::Lost), ("c".into(), Answer::Lost)]);
+        })
+        .unwrap();
+        t.tell(1000, Verb::Thaw, vec![(1, "a".into()), (2, "b".into()), (3, "c".into())]);
+        assert!(t.wait(s(2)));
+        let got: Vec<(u64, Answer)> = t.heard().into_iter().map(|h| (h.word, h.answer)).collect();
+        assert_eq!(got, [(1, Answer::Done), (2, Answer::Lost), (3, Answer::Lost)]);
     }
 }

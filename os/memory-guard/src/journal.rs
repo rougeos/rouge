@@ -3,7 +3,7 @@
 use crate::cgroups::Unit;
 use crate::names;
 use crate::read::mib;
-use crate::rule::{Event, Why};
+use crate::rule::{Event, Over, Why};
 use std::time::Duration;
 
 /// At most one "memory is short" line in this long.
@@ -20,8 +20,9 @@ pub struct Journal {
 impl Journal {
     /// The line for what the rule said, if one is to be written. `largest`
     /// is asked only then.
-    pub fn line(&mut self, at: Duration, event: Event, room: u64, stall: f64, pausing: bool, largest: impl FnOnce() -> String) -> Option<String> {
-        let figures = format!("room {} MiB, full stall {:.0} %", mib(room), stall * 100.0);
+    pub fn line(&mut self, at: Duration, event: Event, room: u64, stall: Option<f64>, pausing: bool, largest: impl FnOnce() -> String) -> Option<String> {
+        let stall = stall.map_or("not known".into(), |s| format!("{:.0} %", s * 100.0));
+        let figures = format!("room {} MiB, full stall {stall}", mib(room));
         match event {
             Event::Short(why) => {
                 if self.last.is_some_and(|l| at.saturating_sub(l) < BETWEEN) {
@@ -41,11 +42,17 @@ impl Journal {
                 };
                 Some(format!("memory is short ({why}), {what}: {figures}; largest: {}{skipped}", largest()))
             }
-            Event::Over => {
+            Event::Over(how) => {
                 if !std::mem::take(&mut self.told) {
                     return None;
                 }
-                let what = if pausing { "there is room again" } else { "would go on" };
+                let what = match how {
+                    _ if !pausing => "would go on",
+                    Over::Room => "there is room again",
+                    Over::WentOn => "go on was asked for",
+                    Over::Ended => "the last paused app was ended",
+                    Over::SignedOut => "nothing is paused after a sign-out",
+                };
                 Some(format!("{what}: {figures}"))
             }
         }
@@ -72,11 +79,11 @@ mod tests {
         let mut j = Journal::default();
         let s = Duration::from_secs;
         let short = Event::Short(Why::Room);
-        assert!(j.line(s(1), short, 0, 0.0, false, || "x".into()).unwrap().contains("would pause"));
-        assert!(j.line(s(2), Event::Over, 0, 0.0, false, String::new).unwrap().starts_with("would go on"));
-        assert_eq!(j.line(s(3), short, 0, 0.0, false, || unreachable!()), None);
-        assert_eq!(j.line(s(9), Event::Over, 0, 0.0, false, String::new), None);
-        assert!(j.line(s(61), short, 0, 0.0, false, || "x".into()).unwrap().contains("1 times"));
+        assert!(j.line(s(1), short, 0, Some(0.0), false, || "x".into()).unwrap().contains("would pause"));
+        assert!(j.line(s(2), Event::Over(Over::Room), 0, Some(0.0), false, String::new).unwrap().starts_with("would go on"));
+        assert_eq!(j.line(s(3), short, 0, Some(0.0), false, || unreachable!()), None);
+        assert_eq!(j.line(s(9), Event::Over(Over::Room), 0, Some(0.0), false, String::new), None);
+        assert!(j.line(s(61), short, 0, Some(0.0), false, || "x".into()).unwrap().contains("1 times"));
     }
 
     #[test]

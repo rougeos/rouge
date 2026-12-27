@@ -6,7 +6,7 @@ use crate::rule::MIB;
 struct Quiet;
 
 impl Manager for Quiet {
-    fn tell(&mut self, _: u32, _: Verb, _: Vec<String>) {}
+    fn tell(&mut self, _: u32, _: Verb, _: Vec<(u64, String)>) {}
     fn heard(&mut self) -> Vec<crate::guard::Heard> {
         Vec::new()
     }
@@ -48,7 +48,7 @@ fn ending_the_last_unit_does_not_freeze_it_again() {
     let t = c.turn(ms(2000), true, &me(Call::End(id)), || panic!("old figures, or new ones in the same turn"));
     assert!(!c.guard.paused());
     assert!(t.stop_reclaim && t.reclaim.is_none());
-    assert_eq!(t.wait, ms(50), "soon: the manager is asked to thaw it first");
+    assert!(t.wait <= ms(1000), "the manager has a second to thaw it in");
     // The dying unit still has its processes, and room is not back yet.
     assert!(c.turn(ms(2100), false, &[], || low(400)).reclaim.is_none());
     assert!(!c.guard.paused());
@@ -113,7 +113,7 @@ fn a_release_thaws_that_person_only_and_the_last_one_ends_the_pause() {
     let mut c = two_people("release");
     let release = |uid| [(Who::Accounts, Some(Call::Release(uid)))];
     let t = c.turn(ms(1100), false, &release(1000), || None);
-    assert_eq!(t.released, [1000]);
+    assert_eq!(t.released, [(0, 1000)]);
     assert_eq!((frozen(&c, A), frozen(&c, B), others(&c)), ("0".into(), "0".into(), "1".into()));
     assert!(c.guard.paused());
     // What is pushed out begins again, with the rest only.
@@ -153,4 +153,16 @@ fn what_is_pushed_out_stops_before_anything_is_thawed() {
     let before = now();
     c.turn(ms(1200), false, &[(Who::Accounts, Some(Call::Release(1000)))], || None);
     assert!(now() > before);
+}
+
+#[test]
+fn an_end_that_leaves_others_pushes_the_rest_out_again() {
+    let mut c = core("rest", &[A, B]);
+    c.turn(ms(1000), false, &[], || low(400));
+    let id = c.guard.units()[0].id;
+    let t = c.turn(ms(1100), false, &me(Call::End(id)), || None);
+    assert!(t.stop_reclaim);
+    assert_eq!(t.reclaim.unwrap().len(), 1);
+    // Soon enough for what is owed, without a reading or a caller.
+    assert!(t.wait <= ms(500));
 }

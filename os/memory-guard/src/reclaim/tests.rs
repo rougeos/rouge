@@ -4,16 +4,20 @@ use std::cell::{Cell, RefCell};
 #[test]
 fn it_stops_at_enough_and_at_the_swap_that_is_kept() {
     let r = |available, swap_free| Reading { available: available * MIB, swap_total: 1000 * MIB, swap_free: swap_free * MIB, ..Reading::default() };
-    assert_eq!(want(&r(100, 1000)), STEP);
-    assert_eq!(want(&r(1000, 1000)), 24 * MIB);
-    assert_eq!(want(&r(2000, 1000)), 0);
-    assert_eq!(want(&r(100, 110)), 10 * MIB);
-    assert_eq!(want(&r(100, 90)), 0);
+    assert_eq!(want(&r(100, 1000)), Want::Push(STEP));
+    assert_eq!(want(&r(1016, 1000)), Want::Push(8 * MIB));
+    assert_eq!(want(&r(2000, 1000)), Want::Enough);
+    assert_eq!(want(&r(2000, 90)), Want::Enough);
+    assert_eq!(want(&r(100, 110)), Want::Push(10 * MIB));
+    // Short, and nothing left to push into.
+    assert_eq!(want(&r(100, 90)), Want::NoRoom);
 }
 
 fn unit(uid: u32, id: u64, mib: u64) -> Unit {
     Unit { uid, id, path: format!("app.slice/{id}.scope"), bytes: mib * MIB }
 }
+
+const GONE: u64 = 7;
 
 /// Units of `id` below 100 compress to a quarter; from 100 on they do not
 /// compress. Available memory falls all the time, as others take it.
@@ -25,6 +29,8 @@ struct Fake {
     pushed: RefCell<Vec<u64>>,
     stalled: Cell<u32>,
     available: Cell<u64>,
+    /// No swap to spare.
+    full: Cell<bool>,
     step_takes: u64,
 }
 
@@ -36,12 +42,21 @@ impl Machine for Fake {
         self.time.set(self.time.get() + time.as_millis() as u64);
     }
     fn reading(&self) -> Option<Reading> {
-        Some(Reading { available: self.available.get() * MIB, swap_total: 1 << 40, swap_free: 1 << 40, zram: Some((0, self.zram.get())), ..Reading::default() })
+        Some(Reading { available: self.available.get() * MIB, swap_total: 1 << 40, swap_free: if self.full.get() { 0 } else { 1 << 40 }, zram: Some((0, self.zram.get())), ..Reading::default() })
+    }
+    fn front(&self) -> Option<u32> {
+        None
     }
     fn current(&self, u: &Unit) -> Option<u64> {
+        if u.id == GONE {
+            return None;
+        }
         Some(*self.resident.borrow_mut().entry(u.id).or_insert(u.bytes))
     }
-    fn push(&self, u: &Unit, bytes: u64) -> bool {
+    fn push(&self, u: &Unit, bytes: u64, cancelled: &dyn Fn() -> bool) -> bool {
+        if cancelled() {
+            return false;
+        }
         self.pushed.borrow_mut().push(u.id);
         self.time.set(self.time.get() + self.step_takes.max(1));
         let have = self.current(u).unwrap();
@@ -80,11 +95,26 @@ fn those_behind_go_first_and_the_largest_of_each() {
 fn a_unit_that_gives_nothing_back_is_left_at_once() {
     let m = machine();
     // Others take memory while it goes: available tells nothing.
-    assert_eq!(walk(&[unit(1000, 100, 512), unit(1000, 1, 256)], &m, &|| false), End::Done);
-    assert_eq!(*m.pushed.borrow(), [100, 1, 1, 1, 1, 1]);
+    assert_eq!(walk(&[unit(1000, 100, 512), unit(1000, 1, 32)], &m, &|| false), End::Done);
+    assert_eq!(*m.pushed.borrow(), [100, 1, 1]);
     let m = machine();
-    assert_eq!(walk(&[unit(1000, 100, 512), unit(1000, 101, 512)], &m, &|| false), End::Useless);
+    // One that is gone was not tried, and does not count.
+    assert_eq!(walk(&[unit(1000, 100, 512), unit(1000, GONE, 9), unit(1000, 101, 512)], &m, &|| false), End::Useless);
     assert_eq!(*m.pushed.borrow(), [100, 101]);
+}
+
+#[test]
+fn a_small_unit_that_gives_all_it_has_is_not_useless() {
+    let m = machine();
+    assert_eq!(walk(&[unit(1000, 1, 4)], &m, &|| false), End::Done);
+}
+
+#[test]
+fn with_no_swap_to_spare_only_ending_helps() {
+    let m = machine();
+    m.full.set(true);
+    assert_eq!(walk(&[unit(1000, 1, 512)], &m, &|| false), End::Useless);
+    assert!(m.pushed.borrow().is_empty());
 }
 
 #[test]
@@ -114,9 +144,10 @@ fn a_unit_and_a_walk_have_their_time() {
 #[test]
 fn it_waits_while_the_desktop_in_front_is_stalled() {
     let m = machine();
-    m.stalled.set(5);
+    // Longer than a unit's time: the walk's, not the unit's.
+    m.stalled.set(60);
     assert_eq!(walk(&[unit(1000, 1, 64)], &m, &|| false), End::Done);
-    assert!(m.time.get() >= 5 * WAIT.as_millis() as u64);
+    assert!(m.time.get() >= 60 * WAIT.as_millis() as u64);
     assert_eq!(m.pushed.borrow().first(), Some(&1));
 }
 
@@ -129,6 +160,53 @@ fn enough_ends_it() {
 }
 
 #[test]
-fn the_pressure_line_is_read() {
-    assert_eq!(full_avg10("some avg10=50.00 total=1\nfull avg10=12.50 avg60=0.00 total=3\n"), Some(12.5));
+fn what_a_walk_found_does_not_outlive_it() {
+    let round = Arc::new(AtomicU64::new(0));
+    let wake = Arc::new(crate::sys::event().unwrap());
+    let full = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let theirs = full.clone();
+    let r = Reclaim::on(round, wake, move || Shifting(machine(), theirs)).unwrap();
+    let units = vec![unit(1000, 1, 32)];
+    let walked = |r: &Reclaim| {
+        r.push(units.clone());
+        while r.busy() {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    };
+    walked(&r);
+    assert!(r.useless(&units));
+    r.stop();
+    assert!(!r.useless(&units), "not of the next pause");
+    walked(&r);
+    full.store(false, Ordering::Release);
+    walked(&r);
+    assert!(!r.useless(&units), "a walk that found otherwise");
+}
+
+/// A fake whose swap is full while told so.
+struct Shifting(Fake, Arc<std::sync::atomic::AtomicBool>);
+
+impl Machine for Shifting {
+    fn now(&self) -> Duration {
+        self.0.now()
+    }
+    fn sleep(&self, time: Duration) {
+        self.0.sleep(time);
+    }
+    fn front(&self) -> Option<u32> {
+        None
+    }
+    fn reading(&self) -> Option<Reading> {
+        self.0.full.set(self.1.load(Ordering::Acquire));
+        self.0.reading()
+    }
+    fn current(&self, unit: &Unit) -> Option<u64> {
+        self.0.current(unit)
+    }
+    fn push(&self, unit: &Unit, bytes: u64, cancelled: &dyn Fn() -> bool) -> bool {
+        self.0.push(unit, bytes, cancelled)
+    }
+    fn front_stalled(&self) -> bool {
+        false
+    }
 }

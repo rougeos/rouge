@@ -11,6 +11,7 @@ import json
 import os
 import select
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -126,6 +127,18 @@ def fakebus(path):
     while True:
         s, _ = listener.accept()
         threading.Thread(target=serve, args=(s,), daemon=True).start()
+
+
+def flood(path):
+    """Connects to PATH without end and at full speed, from two processes."""
+    os.fork()
+    while True:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.setblocking(False)
+            try:
+                s.connect(path)
+            except OSError:
+                pass
 
 
 def run(*cmd, timeout=60, **kw):
@@ -349,6 +362,35 @@ class Test:
                    f"the guard: {journal(since)[-300:] or 'nothing'}")
         self.stop(fine[1], fine[2])
 
+        # The desktop's call beside a program that connects at full speed,
+        # with the short queue and with the one that is shipped (T1622).
+        self.part("a flood of callers")
+        slowest = {}
+        short = "/run/systemd/system/rouge-memory.socket.d"
+        for backlog in (16, 0):
+            if backlog:
+                os.makedirs(short, exist_ok=True)
+                with open(f"{short}/90-mg1.conf", "w") as f:
+                    f.write(f"[Socket]\nBacklog={backlog}\n")
+            else:
+                os.unlink(f"{short}/90-mg1.conf")
+            run("systemctl", "daemon-reload")
+            run("systemctl", "stop", "rouge-memory", "rouge-memory.socket")
+            run("systemctl", "start", "rouge-memory.socket", "rouge-memory")
+            self.wait(lambda: self.state().get("paused") is False, 20)
+            noise = subprocess.Popen(["setpriv", "--reuid=nobody", "--regid=nobody", "--clear-groups", "python3", "-I",
+                                      f"{DIR}/guest.py", "flood", GUARD], start_new_session=True)
+            time.sleep(1)
+            times = []
+            for _ in range(10):
+                t = time.monotonic()
+                said = self.order("Watch")
+                times.append(time.monotonic() - t if "parameters" in said else 15.0)
+            os.killpg(noise.pid, signal.SIGKILL)
+            noise.wait()
+            slowest[backlog or 128] = round(max(times), 2)
+        self.check("flood-answered", slowest.get(128, 15) < 2, f"the slowest of ten calls, by Backlog=: {slowest}")
+
         self.part("memory runs out")
         since = int(time.time())
         self.user("reset-failed")
@@ -507,6 +549,8 @@ def main():
         leader(sys.argv[2])
     if sys.argv[1:2] == ["fakebus"]:
         fakebus(sys.argv[2])
+    if sys.argv[1:2] == ["flood"]:
+        flood(sys.argv[2])
     t = Test()
     try:
         t.test()

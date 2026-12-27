@@ -1,7 +1,7 @@
 //! The service's one loop.
 
 use crate::cgroups::Tree;
-use crate::guard::{self, Guard, Manager};
+use crate::guard::Guard;
 use crate::journal::{self, Journal};
 use crate::manager::Teller;
 use crate::read::Sources;
@@ -11,8 +11,10 @@ use crate::server::{self, Server};
 use crate::session;
 use crate::sys;
 use crate::turn::Core;
-use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::os::fd::OwnedFd;
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
 
 /// The list of what is paused (the unit's RuntimeDirectory=, kept across
 /// restarts).
@@ -27,32 +29,34 @@ struct Pausing {
     core: Core<Teller>,
     server: Server,
     reclaim: Reclaim,
+    /// Answers to sign-outs that wait until the person's manager has heard:
+    /// the connection, who, until when at the latest, and the answer.
+    held: Vec<(u64, u32, Duration, serde_json::Value)>,
+    wake: Arc<OwnedFd>,
 }
 
 fn pausing() -> std::io::Result<Pausing> {
     let mut sockets = rouge_peer::listen_activated_named(&["desktop", "accounts"])?.into_iter();
     let (Some(desktop), Some(accounts)) = (sockets.next(), sockets.next()) else { unreachable!("one for each name") };
     session::load();
-    let mut teller = Teller::start();
-    // What a run that crashed left frozen goes on first.
-    // A list that cannot be read ends the start: nothing is paused over it.
-    let left = guard::recover(&Tree::default(), &mut teller, &PathBuf::from(LIST))?;
+    let teller = Teller::start()?;
+    let wake = teller.wake.clone();
     let mut guard = Guard::new(Tree::default(), teller, LIST.into());
-    guard.owe(left, sys::now());
-    let reclaim = Reclaim::start(guard.round.clone())?;
-    Ok(Pausing { core: Core::new(guard), server: Server::new(desktop, accounts)?, reclaim })
+    // What a run that crashed left frozen goes on first. A list that cannot
+    // be read ends the start: nothing is paused over it.
+    guard.recover(sys::now())?;
+    let reclaim = Reclaim::start(guard.round.clone(), wake.clone())?;
+    Ok(Pausing { core: Core::new(guard), server: Server::new(desktop, accounts)?, reclaim, held: Vec::new(), wake })
 }
 
 /// Thaw what the list holds: what the unit runs after the service stops,
 /// however it stopped.
 pub fn thaw() -> std::io::Result<()> {
-    let list = PathBuf::from(LIST);
-    if list.exists() {
-        let mut teller = Teller::start();
-        let tree = Tree::default();
-        let units = guard::recover(&tree, &mut teller, &list)?;
-        teller.wait(None, STOP_WAIT);
-        guard::keep(&list, &guard::unanswered(&tree, units, &teller.heard()))?;
+    if Path::new(LIST).exists() {
+        let mut guard = Guard::new(Tree::default(), Teller::start()?, LIST.into());
+        guard.recover(sys::now())?;
+        guard.manager.wait(STOP_WAIT);
+        guard.settle(sys::now())?;
     }
     Ok(())
 }
@@ -98,7 +102,11 @@ pub fn run(pause: bool) -> std::io::Result<()> {
         let triggers = fds.len();
         if let Some(p) = &p {
             let at = sys::now();
+            fds.push(sys::pollfd(&*p.wake, libc::POLLIN));
             p.server.poll_fds(at, &mut fds);
+            for h in &p.held {
+                wait = wait.min(h.2.saturating_sub(at));
+            }
             wait = p.server.shut_for(at).map_or(wait, |d| wait.min(d));
         }
         sys::poll(&mut fds, wait);
@@ -110,7 +118,7 @@ pub fn run(pause: bool) -> std::io::Result<()> {
             }
             if judge.due(at, fired) {
                 let figures = judge.look(at, read(&sources, &mut unread).as_ref());
-                let (room, share) = figures.unwrap_or((u64::MAX, 0.0));
+                let (room, share) = figures.unwrap_or((u64::MAX, None));
                 if let Some(event) = watch.step(at, figures) {
                     let largest = || journal::largest(&tree.people().into_iter().flat_map(|u| tree.units(u)).collect::<Vec<_>>());
                     if let Some(line) = journal.line(at, event, room, share, false, largest) {
@@ -122,14 +130,14 @@ pub fn run(pause: bool) -> std::io::Result<()> {
             continue;
         };
 
-        let (from, calls): (Vec<usize>, Vec<_>) = p
+        sys::woken(&p.wake);
+        let (from, calls): (Vec<u64>, Vec<_>) = p
             .server
             .serve(at, server::who)
             .into_iter()
-            .map(|(i, call)| (i, (p.server.connections[i].who.clone(), call)))
+            .map(|(i, call)| (p.server.connections[i].id, (p.server.connections[i].who.clone(), call)))
             .unzip();
         p.core.pushing = p.reclaim.busy();
-        p.core.useless = p.reclaim.useless(&p.core.guard.units());
         let turn = p.core.turn(at, fired, &calls, || read(&sources, &mut unread));
         if turn.stop_reclaim {
             p.reclaim.stop();
@@ -137,17 +145,27 @@ pub fn run(pause: bool) -> std::io::Result<()> {
         if let Some(units) = turn.reclaim {
             p.reclaim.push(units);
         }
-        // The answer to a sign-out waits until their manager has heard: one
-        // wait for all of this turn's, since each caller's time runs.
-        let until = Instant::now() + RELEASE_WAIT;
-        for uid in turn.released {
-            p.core.guard.manager.wait(Some(uid), until.saturating_duration_since(Instant::now()));
-        }
-        for (i, reply) in from.into_iter().zip(turn.replies) {
-            if let Some(reply) = reply {
-                p.server.connections[i].send(&reply);
+        let mut released = turn.released.into_iter().peekable();
+        for (index, (id, reply)) in from.into_iter().zip(turn.replies).enumerate() {
+            let Some(reply) = reply else { continue };
+            match released.next_if(|r| r.0 == index) {
+                Some((_, uid)) => {
+                    p.server.close(uid);
+                    p.held.push((id, uid, at + RELEASE_WAIT, reply));
+                }
+                None => p.server.answer(id, &reply),
             }
         }
+        let (server, teller) = (&mut p.server, &p.core.guard.manager);
+        p.held.retain(|(id, uid, until, reply)| {
+            let now = *until <= sys::now() || teller.idle(*uid);
+            if now {
+                server.answer(*id, reply);
+            }
+            !now
+        });
+        // Of what is paused after the turn.
+        p.core.useless = p.reclaim.useless(&p.core.guard.frozen());
         p.server.publish(p.core.guard.paused(), &p.core.guard.units(), !p.core.useless);
         // Counted from the turn's look, not from after the wait above.
         wait = turn.wait.saturating_sub(sys::now().saturating_sub(at));

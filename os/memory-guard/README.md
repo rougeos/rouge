@@ -8,24 +8,33 @@ When memory runs out, apps are paused and the person chooses what to end (spec 3
 
 `src/rule.rs` holds the rule, as pure functions, and every number with its reason.
 
-- Room is MemAvailable, plus what zram can still take: `(SwapFree - 10 % of SwapTotal) x (1 - price)`, and no more of that free swap than there is anonymous memory to move into it. The price is the worse of 1/ratio and what a byte cost that went in lately (the last 10 s, once 64 MiB went in). Without swap, or with a swap that is not zram, MemAvailable alone.
+- Room is MemAvailable, plus what zram can still take: `(SwapFree - 10 % of SwapTotal) x (1 - price)`, and no more of that free swap than there is anonymous memory to move into it. The price is the worse of 1/ratio and the share of what was swapped out lately that did not compress at all (`pswpout` in `/proc/vmstat` against `huge_pages_since` in zram's `mm_stat`, both only ever counting up; the last 10 s, once 64 MiB went out). The 10 % is the guard's own margin. Without swap, or with a swap that is not zram, MemAvailable alone.
 - Memory is short when room is under 1 GiB, or when all work has waited for memory more than 25 % of the last 20 s and room is under 2 GiB.
 
-A pressure file that cannot be read gives no sample. An order from the person (go on, end) is never followed by a judgement on the figures from before it; one that ends the pause also starts the stall's window afresh.
+A pressure file that cannot be read makes the stall not known: room alone can then say memory is short, and nothing says it is calm. A gap longer than the stall's window starts the window anew. An order from the person (go on, end) is never followed by a judgement on the figures from before it. "Go on" halves the limits for a minute; after the end of the last paused unit the next look is 3 s off, at the whole limits.
 
 The traces in `src/rule/` are readings recorded in trials; the unit tests replay them.
 
 ## Pausing
 
-Every `.scope` and `.service` with processes under `app.slice`, `user.slice` and `background.slice` of every signed-in person is frozen, largest first: by its `cgroup.freeze`, then through the person's service manager (`FreezeUnit`). Never a slice. Units that appear while paused are frozen the same way. One that its manager will not freeze is starting: it is let get on for 5 s at a time, 30 s in all.
+Every `.scope` and `.service` with processes under `app.slice`, `user.slice` and `background.slice` of every signed-in person is frozen, largest first: by its `cgroup.freeze`, then through the person's service manager (`FreezeUnit`). Never a slice. Units that appear while paused are frozen the same way. 512 of a person's at most.
 
-The list of what is paused is written to `/run/rouge-memory/frozen` before anything is frozen. It is thawed on "go on", when the service stops (`ExecStopPost=`, after a crash too), at its next start, and for one person before their sign-out. A thawed unit stays in the list until its manager has said so, and is tried again every 5 s. A list that cannot be read is not written over. A unit that is ended is thawed by its manager first (1 s at most), so that a unit with a fixed name can be started again.
+`src/guard.rs` keeps one table of units, each in one state. A unit leaves it when its group is gone or has no process left, or when its thaw is finished.
 
-Each person's manager is told by a small process of its own (`rouge-memory tell UID`), which runs wholly as that person, with 24 MiB for its data, first in line for the out of memory killer, 5 s for a line and 20 s for a batch. The guard reads nothing from a person's bus and loads no libsystemd. It keeps 512 units of a person at most, and no path longer than 512 bytes.
+| State | What it is | What moves it on |
+| --- | --- | --- |
+| frozen | Paused | "Go on" or a sign-out: thawing. End: ending |
+| starting | Its manager would not freeze it: let get on, 5 s at a time, 30 s in all | frozen again |
+| thawing | Thawed by its file or still to be | gone once the file says so and the manager has answered; tried every 5 s until then |
+| ending | Its manager thaws it first (1 s at most), so that a unit with a fixed name can be started again; then `cgroup.kill` | stays, never frozen again, until the group is empty |
+
+The list in `/run/rouge-memory/frozen` is the table, written before anything is frozen. It is thawed on "go on", when the service stops (`ExecStopPost=`, after a crash too), at its next start, and for one person before their sign-out. A list that cannot be read is not written over.
+
+Each person's manager is told by a small process of its own (`rouge-memory tell UID`), which runs wholly as that person, with 8 MiB for its data, first in line for the out of memory killer, 5 s for a line and 20 s for a batch. The guard reads nothing from a person's bus. (It does load libsystemd, to ask logind about sessions.)
 
 ## Pushing memory out
 
-Pausing alone frees nothing. So the paused units' memory is pushed into zram (`memory.reclaim`) until 1 GiB is available, or free swap is down to the tenth the rule does not count: those of people who are not in front first, the largest first. 10 s for a unit, 30 s for them all, at nice 10, waiting while the desktop in front is stalled. It stops before anything is thawed. A unit that gives nothing back, by its own figures against what zram took, is left. When none gave anything, the state says `enough: false` and no more is tried until something is paused or thawed. While memory is short and units are paused, it is tried again.
+Pausing alone frees nothing. So the paused units' memory is pushed into zram (`memory.reclaim`) until 1 GiB is available: those of people who are not in front first, the largest first. 10 s for a unit, 30 s for them all, at nice 10, waiting while the services of the desktop in front are stalled. It stops before anything is thawed. A unit that gives nothing back, by its own figures against what zram took, is left. When none gave anything, or no swap is left to spare while memory is still short, the state says `enough: false`. While memory is short and units are paused, it is tried again.
 
 ## Switching it on
 

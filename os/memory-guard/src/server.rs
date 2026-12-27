@@ -81,6 +81,8 @@ pub fn error(name: &str) -> Value {
 }
 
 pub struct Connection {
+    /// Its own for as long as the service runs.
+    pub id: u64,
     stream: UnixStream,
     pub who: Who,
     watching: bool,
@@ -141,8 +143,8 @@ impl Connection {
 }
 
 /// Callers taken from a socket at one serve: the loop has other things to
-/// do. Enough to empty the queue (the socket unit's Backlog=), so that a
-/// caller behind others who are turned away is not left to wait for them.
+/// do. Half the queue (the socket unit's Backlog=): a caller behind others
+/// who are turned away is taken at the next serve.
 const AT_ONCE: usize = 64;
 /// How long the desktop's socket is not looked at after `TOO_MANY` were
 /// turned away in one go. The loop goes before other programs, so one that
@@ -158,6 +160,8 @@ pub struct Server {
     accounts: UnixListener,
     pub connections: Vec<Connection>,
     refused: u64,
+    /// Connections taken so far.
+    taken: u64,
     /// The desktop's socket is left alone until then.
     shut_until: Duration,
 }
@@ -166,7 +170,7 @@ impl Server {
     pub fn new(listener: UnixListener, accounts: UnixListener) -> io::Result<Server> {
         listener.set_nonblocking(true)?;
         accounts.set_nonblocking(true)?;
-        Ok(Server { listener, accounts, connections: Vec::new(), refused: 0, shut_until: Duration::ZERO })
+        Ok(Server { listener, accounts, connections: Vec::new(), refused: 0, taken: 0, shut_until: Duration::ZERO })
     }
 
     pub fn poll_fds(&self, at: Duration, fds: &mut Vec<libc::pollfd>) {
@@ -249,8 +253,22 @@ impl Server {
         if same >= PER_SESSION || open.count() >= MOST || stream.set_nonblocking(true).is_err() {
             return false;
         }
-        self.connections.push(Connection { stream, who, watching: false, sent: None, input: Vec::new(), since: Duration::ZERO, output: Vec::new(), dead: false });
+        self.connections.push(Connection { id: { self.taken += 1; self.taken }, stream, who, watching: false, sent: None, input: Vec::new(), since: Duration::ZERO, output: Vec::new(), dead: false });
         true
+    }
+
+    /// An answer that waited, to the connection it is for, if that is there.
+    pub fn answer(&mut self, id: u64, message: &Value) {
+        if let Some(c) = self.connections.iter_mut().find(|c| c.id == id) {
+            c.send(message);
+        }
+    }
+
+    /// A person is signing out: theirs are closed.
+    pub fn close(&mut self, uid: u32) {
+        for c in self.connections.iter_mut() {
+            c.dead |= matches!(c.who, Who::Person { uid: of, .. } if of == uid);
+        }
     }
 
     /// Tell each watcher what changed for them.
