@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T18:34Z
-blocked: Waiting for Kit’s shared preference in T2160 and the Settings design review in T372.
+updated: 2026-12-27T18:49Z
 parent: T498
 ---
 
@@ -44,3 +43,7 @@ Start with checks on for a person who has never chosen. When checks are off, kee
   - The helper needs to distinguish malformed and unreadable choices from absence. The shared reader already handles an explicit unknown. The real preference, account isolation, desktop checks and installed behavior still need verification.
 - 2026-12-27T18:34Z blocked: Waiting for Kit’s shared preference in T2160 and the Settings design review in T372.
 - 2026-12-27T18:34Z assigned: apps-coordinator
+- 2026-12-27T18:46Z Kit confirmed network.settings and the networkSettings writer for T2160. Read isSignInCheckOn from the value. Missing means on, while unknown suspends checks. The Mac and a sandbox have no service.
+  - A write ending does not set the displayed state. Wait for a fresh read. Recheck the real helper and two accounts when the candidate arrives.
+- 2026-12-27T18:49Z unblocked
+- 2026-12-27T18:49Z Kit offered 66f9e69d0 for the real network settings hook. Repeat the first criterion with that candidate while the installed and visual checks wait.
