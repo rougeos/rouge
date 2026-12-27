@@ -128,6 +128,7 @@ Audience pages are surfaced cleanly in the footer and a quiet home-page section 
   - Canvas screenshot tooling: dedicated marketing canvas entry location (`kit/apps/website-shots/`, `"isListedInCanvas": false` from `T1654`, wired in `T1653`) + `--locale` support in `kit-canvas snapshot` + approved desktop renders.
 - **Apps (`apps-coordinator`):**
   - Source app scope from [17-first-party-apps.md](17-first-party-apps.md); coordinate approved sample-data `<Fakes>` fixtures and screen exports for marketing canvas entries.
+  - Google OAuth verification (`T1951` under `T405`, `specs/19-adapters.md`, `D500`/`D503`): once `Q79` settles the permanent domain, `web/` publishes the verified domain, live public homepage, Privacy Policy (including Google API Services User Data Policy / Limited Use wording), and Terms of Service early so Apps can submit free Google OAuth verification ahead of launch.
 - **Mac (`mac-coordinator`):**
   - Source Apple Silicon hardware status from `hardware/apple/hil/SUPPORT.md` and `D300`–`D399`; keep all hardware wire-protocol notes out of public pages (`D195`).
 
