@@ -342,7 +342,12 @@ impl Shown {
             whole.render_output(r, &mut target, 0, &elems, BG).map_err(|e| format!("{e:?}"))?.sync
         };
         if self.memory != Memory::Here {
-            return Ok((sync.export(), None));
+            let fence = sync.export();
+            if fence.is_none() {
+                // Nothing to wait for beside everything else, which is not to say that it is done: here, then.
+                sync.wait().map_err(|e| format!("{e:?}"))?;
+            }
+            return Ok((fence, None));
         }
         let all = Rectangle::<i32, BufferCoords>::from_size((size.w, size.h).into());
         let written = r.copy_framebuffer(&target, all, FORMAT).map_err(|e| format!("writing out: {e}"))?;
@@ -1041,5 +1046,47 @@ impl Line {
         self.session = session.to_string();
         self.connection = Some(connection);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use smithay::reexports::drm::{self, buffer::Buffer as _, control::Device as _};
+
+    struct Card(File);
+    impl AsFd for Card {
+        fn as_fd(&self) -> BorrowedFd<'_> {
+            self.0.as_fd()
+        }
+    }
+    impl drm::Device for Card {}
+    impl drm::control::Device for Card {}
+
+    /// Asked 20 ms after the card was done, the fence still says when that was. With the kernel's vgem, whose fences a
+    /// program ends (test/shown/pack/job.sh).
+    #[test]
+    #[ignore = "needs vgem's node in ROUGE_SHOWN_CARD"]
+    fn a_fence_says_when_the_card_was_done() {
+        let path = std::env::var_os("ROUGE_SHOWN_CARD").expect("ROUGE_SHOWN_CARD");
+        let card = Card(File::options().read(true).write(true).open(path).unwrap());
+        let picture = card.create_dumb_buffer((64, 64), drm::buffer::DrmFourcc::Xrgb8888, 32).unwrap();
+        let fd = card.buffer_to_prime_fd(picture.handle(), drm::CLOEXEC | drm::RDWR).unwrap();
+        let mut attach = [u32::from(picture.handle()), 1, 0, 0];
+        let mut export = [1u32, u32::MAX];
+        // SAFETY: vgem's "attach a fence" and the kernel's "the buffer's fences as a file": 16 and 8 bytes, as given.
+        let fence = unsafe {
+            assert_eq!(libc::ioctl(card.0.as_raw_fd(), 0xc010_6441u64 as _, attach.as_mut_ptr()), 0, "{}", io::Error::last_os_error());
+            assert_eq!(libc::ioctl(fd.as_raw_fd(), 0xc008_6202u64 as _, export.as_mut_ptr()), 0, "{}", io::Error::last_os_error());
+            OwnedFd::from_raw_fd(export[1] as i32)
+        };
+        std::thread::sleep(Duration::from_millis(5));
+        let end = [attach[2], 0];
+        // SAFETY: vgem's "the fence has ended": 8 bytes, as given.
+        unsafe { assert_eq!(libc::ioctl(card.0.as_raw_fd(), 0x4008_6442u64 as _, end.as_ptr()), 0, "{}", io::Error::last_os_error()) };
+        let ended = Instant::now();
+        std::thread::sleep(Duration::from_millis(20));
+        let told = signaled_at(fence.as_fd());
+        assert!(after(ended, told).abs() < 1.0, "{} ms from the end", after(told, ended));
     }
 }

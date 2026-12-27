@@ -29,6 +29,9 @@ for p in picture read; do
   gcc -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -O1 -g -o "$B/$p" "test/shown/$p.c" $(PKG_CONFIG_PATH= pkg-config --cflags --libs libpipewire-0.3)
 done
 ls -l /dev/kit-card; pipewire --version | sed -n 2,3p
+echo "== a fence says when the card was done"
+ROUGE_SHOWN_CARD=/dev/kit-card cargo test --release --locked --features test-hooks --bin rouge-compositor -- --ignored shown:: >"$W/fence.log" 2>&1 || bad=1
+grep -E "^test |test result|panicked|ms from the end|^error" "$W/fence.log" || { tail -20 "$W/fence.log"; bad=1; }
 echo "== the card's buffers, read by another program"
 ROUGE_SHOWN_CARD=/dev/kit-card timeout 300 python3 -I test/shown/card-check.py target/release "$B" 2>&1 | cut -c1-260 || bad=1
 echo "== the card is there and makes none"
