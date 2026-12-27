@@ -29074,18 +29074,20 @@ def window_exit(renderer, target, work):
         ask(ctl, {"cmd": "test_button", "x": x + 800, "y": y, "state": "release"})
         ask(ctl, {"cmd": "test_motion", "x": 1, "y": 1})
         time.sleep(0.5)
-        at = on.windows()[0]["x"]
-        shown = pic(two)
-        # The first screen's pass is the last one.
+        # (It draws every screen again, so before the pass that is to be the last.)
+        on.hold(0)
+        time.sleep(0.3)
+        shown, framed = pic(two), on.windows()[0]["framed"]
+        # The first screen's pass is the last one before it goes: `framed` is of the last pass.
         ask(ctl, {"cmd": "test_motion", "x": 30, "y": 30})
         time.sleep(0.3)
-        bare = pic(one)
-        on.hold(0)
+        bare, last = pic(one), on.windows()[0]
         p("close")
         time.sleep(0.3)
         far, other = apart(shown, pic(two)), apart(bare, pic(one))
-        check(at >= 800 and len(on.told()["windows"]) == 1 and far[0] <= 2 and other[0] == 0,
-              f"{name}: a window at {at}, on the second screen, gone with its fade held at its start: that screen as with it, {far}, the first as it was, {other} (screens)")
+        check(last["x"] >= 800 and (framed, last["framed"]) == (True, False) and len(on.told()["windows"]) == 1 and far[0] <= 2 and other[0] == 0,
+              f"{name}: a window at {last['x']}, on the second screen, gone with its fade held at its start: that screen as with it, {far}, the first as it was, {other}; "
+              f"its frame in that screen's pass {framed}, in the last pass {last['framed']}, want True, False (screens)")
         ask(ctl, {"cmd": "test_screen_remove", "output": two})
         check(not on.told()["windows"], f"{name}: that screen gone: {on.told()['windows']} (screens)")
         on.hold(None)
