@@ -69,6 +69,12 @@ Each entry says what changed, and one of:
   `text-primary`, an icon or a mark may keep `text-accent`. The components' tests now read the
   apps' sources too (`packages/components/test/text-colors.test.mjs`): `text-white`, `text-[#828282]`
   and `text-primary/60` are refused. A color that must have none is listed there, with its reason.
+- **Note. A row of a menu is described by the heading over it** (T1912; [component-style.md](component-style.md),
+  "Names and descriptions"). Nothing to write: a screen reader now says "Force Quit, Photos is not
+  answering" where a `Menu`, a `ContextMenu` or a menu of a `MenuBar` has `{ group: "Photos is not answering" }` over
+  that row. Before, the heading was drawn and told to nobody, and two rows of one name sounded the same.
+  - A section ends at the next `group` or at a `separator`. A row that belongs to no heading but follows
+    a section needs a separator before it.
 
 - **Note: after a sign-in, apps that were open are started again with no press** (T1806, D242).
   An app may now be started by the desktop with nobody pressing anything: it gets `restore` for the
