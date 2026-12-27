@@ -5,7 +5,8 @@
 //
 // One `Read` at a time; what comes meanwhile is one more after it. So a later answer is never older,
 // and the numbers are never compared for order: after a restore the service's revision is lower, and
-// that is what is held.
+// that is what is held. An answer whose number the file has passed while it was on its way is not
+// told: the next one is.
 //
 // A `Read` that fails leaves the value `unknown`, never the answers from before. It is not tried
 // again by itself: the file's next word, or `refresh`, ends it.
@@ -59,12 +60,19 @@ export function answersListOf(file: string, read: () => Promise<AnswersRead>, fo
       const ask = async () => {
         if (isReading || isOver) return;
         isReading = true;
+        let isPassed = false;
         do {
           hasNews = false;
           const asked = waiting;
           waiting = [];
           const answer = await read();
           if (isOver) return;
+          // Passed while it was on its way: it is not told, and whoever waits, waits for the next.
+          isPassed = answer.kind === "read" && hasNews && said !== "none" && said !== answer.revision;
+          if (isPassed) {
+            waiting.push(...asked);
+            continue;
+          }
           if (answer.kind === "read") {
             const value: AnswersList = { apps: answer.apps, revision: answer.revision };
             const text = JSON.stringify(value);
@@ -84,7 +92,7 @@ export function answersListOf(file: string, read: () => Promise<AnswersRead>, fo
             }
           }
           for (const resolve of asked) resolve();
-        } while (waiting.length > 0 || (hasNews && said !== held));
+        } while (isPassed || waiting.length > 0 || (hasNews && said !== held));
         isReading = false;
       };
 

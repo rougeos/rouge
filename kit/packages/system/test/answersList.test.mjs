@@ -140,7 +140,25 @@ test("one reading at a time, and what changes meanwhile is one more after it", a
   go();
   await until(() => told.at(-1) === 44, "the last");
   await pause(QUIET_MS);
-  assert.deepEqual([told, reads()], [[41, 42, 44], 3]);
+  assert.deepEqual([told, reads()], [[41, 44], 3], "what was passed on its way is not told");
+});
+
+test("an answer that the file has passed is not told, whatever number the file says", async (t) => {
+  const { list, told, reads, state, word, settled } = await watched(t);
+  await settled();
+  let go;
+  const gate = new Promise((resolve) => (go = resolve));
+  state.end = (call) => void gate.then(() => call.answer({ apps: [], revision: 42 }));
+  word(50);
+  await until(() => reads() === 2, "a reading");
+  // Back at the number held, while that answer is on its way.
+  word(41);
+  await pause(QUIET_MS);
+  state.end = undefined;
+  go();
+  await until(() => reads() === 3, "one more");
+  await pause(QUIET_MS);
+  assert.deepEqual([told, current(list).value.revision], [[41], 41]);
 });
 
 test("a revision lower than the one held is held: a restore", async (t) => {

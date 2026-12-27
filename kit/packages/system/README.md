@@ -712,6 +712,10 @@ const allow = (isOn: boolean) => {
 A save that is not `kept` may be `changed` (something else was, so the list shows it: let the person
 press again) or `notKnown` (it may have been kept). Neither is saved again by itself.
 
+- **`save` and `refresh` end once the list is read again, or after two seconds.** After those the value
+  may still be the one from before. A save with its revision is then refused as `changed` and keeps
+  nothing; hold the switch until `revision` is another one, if you would rather not send it.
+- **An answer that a newer change has passed on its way is not shown:** the next reading is.
 - **A change made elsewhere** (another window, the desktop's question, an app removed) is read: the
   service writes a number for the person in `/run/rouge/answers`, and the list is read when it says
   another one. Nothing polls and nothing asks on a timer.
