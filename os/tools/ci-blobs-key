@@ -5,11 +5,50 @@
 # $GITHUB_ENV. Needs podman, as os/tools/bst does.
 #
 #   os/tools/ci-blobs-key ARCH KERNEL ACCOUNTS
+#   os/tools/ci-blobs-key self-test            (no BuildStream, no podman)
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
+
+self_test() {
+  local tmp bad=0
+  tmp="$(mktemp -d)"; trap 'rm -rf "${tmp}"' RETURN
+  mkdir -p "${tmp}/tools" "${tmp}/bin"
+  cp "${here}/ci-blobs-key" "${here}/bst-fetch-retry" "${tmp}/tools/"
+  printf '#!/bin/sh\ni=0; while [ $i -lt "${STUB_ELEMENTS}" ]; do i=$((i+1)); echo "e$i.bst"; done\n' > "${tmp}/tools/own-elements"
+  # A bst whose first call may fail while fetching, and that gives STUB_KEYS keys.
+  cat > "${tmp}/tools/bst" <<'STUB'
+#!/bin/sh
+if [ "${STUB_FETCH_FAILS}" = 1 ] && [ ! -e "${STUB_MARK}" ]; then
+  : > "${STUB_MARK}"; echo "  Fetch Queue: processed 0, skipped 0, failed 1"; exit 1
+fi
+i=0; while [ $i -lt "${STUB_KEYS}" ]; do i=$((i+1)); printf '%064d\n' "$i"; done
+STUB
+  printf '#!/bin/sh\n[ "$1" = -E ] && shift\nexec "$@"\n' > "${tmp}/bin/sudo"
+  chmod +x "${tmp}/tools/own-elements" "${tmp}/tools/bst" "${tmp}/bin/sudo"
+  one() { # one WHAT ELEMENTS KEYS FETCH_FAILS STATUS
+    local rc=0 out
+    rm -f "${tmp}/mark"
+    out="$(STUB_ELEMENTS="$2" STUB_KEYS="$3" STUB_FETCH_FAILS="$4" STUB_MARK="${tmp}/mark" BST_FETCH_RETRY_PAUSE=0 \
+      PATH="${tmp}/bin:${PATH}" "${tmp}/tools/ci-blobs-key" x86_64 rouge own 2>/dev/null)" || rc=$?
+    if [ "${rc}" = "$5" ] && { [ "$5" != 0 ] || grep -qE '^BLOBS_KEY=own-x86_64-blobs-[0-9a-f]{20}$' <<<"${out}"; }; then
+      echo "ok   $1"
+    else echo "FAIL $1: status ${rc}, ${out}"; bad=1; fi
+  }
+  one "a name from the elements' keys" 2 2 0 0
+  one "a failed fetch is tried again" 2 2 1 0
+  one "a key missing is an error" 2 1 0 1
+  one "no element is an error" 0 0 0 1
+  if [ "${bad}" = 0 ]; then echo "self-test: all passed"; else echo "self-test: FAILED"; return 1; fi
+}
+
+if [ "${1:-}" = self-test ]; then self_test; exit; fi
 arch="$1"; kernel="$2"; accounts="$3"
-mapfile -t elements < <("${here}/own-elements" "${arch}" "${kernel}" "${accounts}" blobs)
-keys="$(sudo -E "${here}/bst" --option arch "${arch}" --option kernel "${kernel}" --option accounts "${accounts}" \
+listed="$("${here}/own-elements" "${arch}" "${kernel}" "${accounts}" blobs)"
+[ -n "${listed}" ] || { echo "ci-blobs-key: no large element is listed" >&2; exit 1; }
+elements=()
+while IFS= read -r e; do elements+=("$e"); done <<<"${listed}"
+# The job's first bst: a failed fetch is tried again, as in every other.
+keys="$(sudo -E "${here}/bst-fetch-retry" "${here}/bst" --option arch "${arch}" --option kernel "${kernel}" --option accounts "${accounts}" \
   show --deps none --format '%{full-key}' "${elements[@]}" | { grep -E '^[0-9a-f]{64}$' || true; })"
 [ "$(grep -c . <<<"${keys}")" -eq "${#elements[@]}" ] \
   || { echo "ci-blobs-key: no key for each of ${elements[*]}: ${keys}" >&2; exit 1; }

@@ -9,8 +9,8 @@ has BuildStream's protocol buffer modules.
 Build trees, staged sources and build roots are left out: BuildStream does
 not need them to reuse an artifact, and they are large. An artifact that
 lacks one of the objects it names is left out whole, named in the log and in
-incomplete.json beside DST_CACHE. os/tools/build-again's self-test tests
-pick().
+incomplete.json beside DST_CACHE. Exits 3 when not every key asked for was
+copied whole. os/tools/build-again's self-test tests pick() and left_out().
 """
 import json
 import os
@@ -67,6 +67,11 @@ def pick(refs, keys, has, directory):
             wanted |= need
             whole.add(element)
     return taken, wanted, {f"{e} {k}": gone for (e, k), gone in broken.items() if (e, k) not in whole}
+
+
+def left_out(keys, found, broken):
+    """The exit status: 0 when every key asked for was copied whole, else 3."""
+    return 3 if broken or keys - found else 0
 
 
 def sizes(src, taken, refs, directory):
@@ -136,7 +141,8 @@ def main(src, dst, keys_file):
             json.dump(broken, f, indent=1)
     print(f"own-cache: {len(found)} artifacts, {len(taken)} refs, {len(wanted)} objects, "
           f"{total / 1e9:.2f} GB; not found: {len(keys - found)}")
+    return left_out(keys, found, broken)
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:4])
+    sys.exit(main(*sys.argv[1:4]))

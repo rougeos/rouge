@@ -300,6 +300,12 @@ jobs:
     - &src-gh-cache
       name: Self-test of os/tools/gh-cache
       run: python3 -I os/tools/gh-cache self-test
+    # What is saved under an exact name, and that name (T2107).
+    - &src-own-cache
+      name: Self-test of os/tools/own-cache and os/tools/ci-blobs-key
+      run: |
+        os/tools/own-cache self-test
+        os/tools/ci-blobs-key self-test
     # The dev image's publishing and start check (D189, task T214): where it
     # may write, the index, what is pruned; what a clean start is.
     - &src-dev-publish
@@ -767,17 +773,17 @@ jobs:
     # The large elements' entry: saved only whole (an entry cannot be changed,
     # so a part of it would stay).
     - name: Export our large elements for GitHub's cache
+      id: blobs-export
       if: steps.build.outcome != 'skipped' && !cancelled() && env.OWN_CACHE_SAVE == 'true' && steps.blobs-cache.outputs.cache-hit != 'true'
       run: |
         mapfile -t blobs < <(os/tools/own-elements ${{ matrix.arch }} ${KERNEL} ${ACCOUNTS_SERVICE} blobs)
         sudo -E os/tools/own-cache export own-cache-blobs ${{ matrix.arch }} "${blobs[@]}" -- --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tail -3
-        n=$(sudo cat "$BST_CACHE/own-cache-keys" | wc -l)
         sudo chown -R "$(id -u)" own-cache-blobs 2>/dev/null || true
-        if [ "$n" -eq ${#blobs[@]} ]; then os/tools/ci-has-artifacts SAVE_BLOBS own-cache-blobs; fi
+        if [ -e own-cache-blobs.whole ]; then os/tools/ci-has-artifacts SAVE_BLOBS own-cache-blobs; fi
         { du -sh own-cache-blobs 2>/dev/null || true; } | tee -a out/cache-${{ matrix.arch }}.txt
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: save-blobs
-      if: steps.build.outcome != 'skipped' && !cancelled() && env.OWN_CACHE_SAVE == 'true' && env.SAVE_BLOBS == 'true'
+      if: steps.blobs-export.outcome == 'success' && !cancelled() && env.OWN_CACHE_SAVE == 'true' && env.SAVE_BLOBS == 'true'
       with:
         path: own-cache-blobs
         key: ${{ env.BLOBS_KEY }}
@@ -786,18 +792,18 @@ jobs:
       if: steps.build.outcome != 'skipped' && !cancelled() && env.OWN_CACHE_SAVE == 'true'
       run: |
         part=-partial-${{ github.run_id }}-${{ github.run_attempt }}
-        # Whole: a build that succeeded, or every element listed cached
-        # (own-cache's list of the keys it exported, one a line).
-        whole() { [ "${{ steps.build.outcome }}" = success ] || [ "$(sudo cat "$BST_CACHE/own-cache-keys" | wc -l)" -eq "$1" ]; }
+        # Whole: every element listed was copied whole (own-cache says so),
+        # whatever the build's outcome.
+        whole() { [ -e "$1.whole" ]; }
         # The list lives in os/tools/own-elements, shared with repro.yml.
         mapfile -t own < <(os/tools/own-elements ${{ matrix.arch }} ${KERNEL} ${ACCOUNTS_SERVICE} cache)
         sudo -E os/tools/own-cache export own-cache ${{ matrix.arch }} "${own[@]}" -- --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tail -3
-        if whole ${#own[@]}; then k=$OWN_KEY; else k=$OWN_KEY$part; fi
+        if whole own-cache; then k=$OWN_KEY; else k=$OWN_KEY$part; fi
         echo "own_key=$k" | tee -a out/cache-${{ matrix.arch }}.txt >> "$GITHUB_OUTPUT"
         if [ "${KERNEL}" = rouge ]; then
           mapfile -t kern < <(os/tools/own-elements ${{ matrix.arch }} ${KERNEL} ${ACCOUNTS_SERVICE} kernel)
           sudo -E os/tools/own-cache export own-cache-kernel ${{ matrix.arch }} "${kern[@]}" -- --option kernel rouge | tail -3
-          if whole ${#kern[@]}; then k=$KERNEL_KEY; else k=$KERNEL_KEY$part; fi
+          if whole own-cache-kernel; then k=$KERNEL_KEY; else k=$KERNEL_KEY$part; fi
           echo "kernel_key=$k" | tee -a out/cache-${{ matrix.arch }}.txt >> "$GITHUB_OUTPUT"
         fi
         sudo chown -R "$(id -u)" own-cache own-cache-kernel 2>/dev/null || true
@@ -911,7 +917,7 @@ jobs:
     # its step, and then every later run builds again: so each save is
     # checked, and a refused one shows as a warning and in cache-ARCH.txt.
     # The older entries of each family on this ref are then deleted, so that
-    # the cache stays within its 10 GB (task T084). Never fails the job.
+    # the cache stays within its limit (task T084). Never fails the job.
     - name: Check the saves and prune older entries of GitHub's cache
       if: always() && env.OWN_CACHE_SAVE == 'true'
       continue-on-error: true
@@ -927,8 +933,11 @@ jobs:
         if [ "${{ steps.save-kitbuild.outcome }}" = success ]; then os/tools/gh-cache check "$KIT_TOOLS_KEY" kitbuild_cache | tee -a $f; fi
         if [ "${{ steps.save-fdsdk.outcome }}" = success ]; then os/tools/gh-cache check "$FDSDK_KEY-run-${{ github.run_id }}-${{ github.run_attempt }}" fdsdk_cache | tee -a $f; fi
         if [ "${{ steps.save-fdsdk-all.outcome }}" = success ]; then os/tools/gh-cache check "$FDSDK_ALL_KEY-run-${{ github.run_id }}-${{ github.run_attempt }}" fdsdk_all_cache | tee -a $f; fi
-        # A branch keeps one entry of our elements, main two (T2107).
-        os/tools/gh-cache one "own-$a-${KERNEL}-${ACCOUNTS_SERVICE}-" "$OWN_KEY"
+        # A branch keeps one entry of our elements, main two (T2107): not in
+        # a cancelled run, and nothing without the name this run used.
+        if [ "${{ job.status }}" != cancelled ]; then
+          os/tools/gh-cache one "own-$a-${KERNEL}-${ACCOUNTS_SERVICE}-" "${{ steps.own-export.outputs.own_key }}"
+        fi
         os/tools/gh-cache prune "own-$a-blobs-" 2
         os/tools/gh-cache prune "own-$a-kernel-" 2
         os/tools/gh-cache prune "own-$a-node-" 2
@@ -1552,7 +1561,7 @@ jobs:
         mapfile -t kern < <(os/tools/own-elements aarch64 ${KERNEL} ${ACCOUNTS_SERVICE} kernel "${VARIANT}")
         sudo -E os/tools/own-cache export own-cache-vkernel aarch64 "${kern[@]}" -- --option kernel ${KERNEL} --option variant "${VARIANT}" | tail -3
         k=$VARIANT_KERNEL_KEY
-        if [ "${{ steps.build.outcome }}" != success ] && [ "$(sudo cat "$BST_CACHE/own-cache-keys" | wc -l)" -ne "${#kern[@]}" ]; then
+        if [ ! -e own-cache-vkernel.whole ]; then
           k=$k-partial-${{ github.run_id }}-${{ github.run_attempt }}
         fi
         echo "vkernel_key=$k" | tee -a out/cache-variant.txt >> "$GITHUB_OUTPUT"
@@ -1763,6 +1772,7 @@ jobs:
     - *src-accounts-table
     - *src-kit-module
     - *src-gh-cache
+    - *src-own-cache
     - *src-dev-publish
     - *src-mac-firmware-check
     - *src-dev-start-py
