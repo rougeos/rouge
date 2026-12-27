@@ -93,6 +93,11 @@ generators = sorted(f for d in ("/run", "/etc", "/usr/local/lib", "/usr/lib")
                     for kind in ("user-generators", "user-environment-generators")
                     for f in glob.glob(f"{d}/systemd/{kind}/*"))
 image_bus_runs = person("systemctl --user is-active at-spi-dbus-bus.service")[0] == 0
+own = person(f"busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager "
+             f"SetUserLinger ubb {UID} true false")
+lingers = run("loginctl", "show-user", USER, "-P", "Linger")[1]
+by_root = run("loginctl", "enable-linger", USER)[0] == 0 and run("loginctl", "show-user", USER, "-P", "Linger")[1] == "yes"
+run("loginctl", "disable-linger", USER)
 read_exports = ran("bus-exports") and open(f"{RAN}/bus-exports").read().strip() == DATA
 
 checks = {
@@ -103,8 +108,11 @@ checks = {
                                                         and not ran("bus-data-image-name"),
     "the bus reads Flatpak's exports, and what it starts has the data folder": "org.rouge.Test.G33Exports" in names and read_exports,
     "the image's service file wins over an export's": not ran("bus-exports-image-name") and image_bus_runs,
+    "a person cannot turn lingering on": own[0] != 0 and lingers == "no",
+    "root can": by_root,
 }
 said = {"left": sorted(os.listdir(RAN))}
 said["units"] = units
 said["names"] = names[-900:]
+said["linger"] = own[1][-200:]
 print(json.dumps({"checks": checks, "uid": UID, "unit_path": unit_path, "generators": generators, "said": said}))
