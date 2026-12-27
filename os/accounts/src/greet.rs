@@ -11,8 +11,8 @@
 //!   folder is opened, the person's session started behind the sign-in screen,
 //!   brought forward, and only once it has shown a frame is the sign-in screen
 //!   stopped. A line for each step (`checking`, `starting`, `showing`), then
-//!   the answer. Closed before `starting`, the try is taken back; from then on
-//!   it goes on to its end.
+//!   the answer. Closed before the session is brought forward, the try is
+//!   taken back; from then on it goes on to its end.
 //!
 //! A try is noted under /run until it has ended one way or the other: a note
 //! that stands, at the service's start or at the next try, is undone. What ends
@@ -203,12 +203,18 @@ pub fn attempt(w: &mut dyn World, user: &str, password: Password, gone: &dyn Fn(
                 break 'try_it "start";
             }
         }
-        if !w.ready(user) {
+        if !w.ready(user) && !gone() {
             break 'try_it "ready";
         }
         // A unit this try started has shown nothing yet: its first frame
         // counts, whenever it said it.
-        let Some(before) = (if running { w.shown(user) } else { Some(0) }) else { break 'try_it "frame" };
+        let before = if running { w.shown(user) } else { Some(0) };
+        // Given up while the session got ready: nothing has come forward yet.
+        if gone() {
+            undo(w, &t);
+            return None;
+        }
+        let Some(before) = before else { break 'try_it "frame" };
         if !w.activate(user) {
             break 'try_it "front";
         }
@@ -436,6 +442,8 @@ impl World for System<'_> {
         until(READY, || match property(&unit, "ActiveState").as_str() {
             "active" => Some(true),
             "failed" => Some(false),
+            // Nobody waits any more, and the next try waits behind this one.
+            _ if self.caller.is_some_and(|c| hung_up(c.as_raw_fd())) => Some(false),
             _ => None,
         })
     }
@@ -919,11 +927,31 @@ mod tests {
         assert_eq!(steps, ["checking"]);
         let (_, w, _) = run(fake(done(true), false, ""), &|| true);
         assert!(w.did.is_empty());
-        // Once the session is being started, a caller that goes changes nothing.
+    }
+
+    #[test]
+    fn a_try_given_up_before_its_session_comes_forward_is_taken_back() {
+        // There at the first question, gone at every later one.
+        let leaves = || {
+            let asked = std::cell::Cell::new(0);
+            move || asked.replace(asked.get() + 1) > 0
+        };
+        // While the session got ready, or failed to.
+        for fails in ["", "ready"] {
+            let (answer, w, steps) = run(fake(done(false), false, fails), &leaves());
+            assert_eq!(answer, None, "{fails}");
+            assert_eq!(steps, ["checking", "starting"]);
+            assert_eq!(w.did, ["permit", "start", "ready", "withdraw", "stop", "signout"], "{fails}");
+        }
+        // A session that ran before the try stays as it is, behind.
+        let (answer, w, _) = run(fake(done(true), true, ""), &leaves());
+        assert_eq!(answer, None);
+        assert_eq!(w.did, ["ready"]);
+        // Once it has come forward, the try goes to its end.
         let asked = std::cell::Cell::new(0);
-        let (a, w, _) = run(fake(done(false), false, ""), &|| asked.replace(asked.get() + 1) > 0);
-        assert_eq!(a.unwrap()["answer"], "done");
-        assert!(!w.did.contains(&"signout"));
+        let (answer, w, _) = run(fake(done(false), false, ""), &move || asked.replace(asked.get() + 1) > 1);
+        assert_eq!(answer.unwrap()["answer"], "done");
+        assert_eq!(w.did, ["permit", "start", "ready", "front", "frame", "signed in"]);
     }
 
     #[test]
