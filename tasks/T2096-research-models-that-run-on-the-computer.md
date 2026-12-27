@@ -5,7 +5,7 @@ status: in-progress
 owner: t-local-models
 area: os
 created: 2026-12-27
-updated: 2026-12-27T15:08Z
+updated: 2026-12-27T15:11Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -78,3 +78,5 @@ Lean: 1
 - 2026-12-27T15:08Z checked: It says what only an operating system can do here (one model shared by all apps, memory and battery, permissions, storage), with what is missing in our base for each
 - 2026-12-27T15:08Z checked: The approach of the owner's thread is read and judged: what it does, on which cards it runs today, what is released, and whether it could serve us for models or for our own graphics work
 - 2026-12-27T15:08Z checked: It ends in a short draft for the vision and at most three questions for the owner, each with a recommendation
+- 2026-12-27T15:11Z Two sources more, from the daily reading (T2103): open models small enough for a laptop stay about 11 months behind the best ones, on one institute's index, measured on a Mac with 48 GB (https://epoch.ai/data-insights/laptop-open-models-eci-gap); and one person's report on two of them (https://devnull.land/qwen4-glimmer-dec).
+  - They fit the page: short jobs run on the computer itself, an agent that does real work is another matter.

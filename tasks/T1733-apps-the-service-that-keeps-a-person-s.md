@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T15:03Z
+updated: 2026-12-27T15:13Z
 parent: T277
 ---
 
@@ -180,3 +180,7 @@ Lean: 1
   - One was real, from today's change to the variable: a copy that a running app makes of itself after an update did not start. The portal now says so with an option of its own; the variable has only the value 1.
   - The fourth check (permissions of an app the person said no to, by rouge-apps) waits for the corrected build.
 - 2026-12-27T15:03Z Correction to the entry before: the part has 44 checks and 40 passed, not 44 of 48.
+- 2026-12-27T15:13Z The whole of it ran in the local machine: all 45 checks of part RP hold, with our Flatpak (patch 0014), rouge-permissions, rouge-answers and rouge-apps.
+  - A real fault found and put right: after an update, an app that was still open lost its person's answers for the copies it makes of itself, since Flatpak moves the open build to another folder.
+  - The call that an ordinary start pays is 0.7 ms in the middle of 40.
+  - Pushed base/first-dialog (switch off) for a full run, run 52128027634. A second pass in the machine then showed a race in the test itself (it counted the questions too early); put right, and it goes up as one more push, which starts the run anew.
