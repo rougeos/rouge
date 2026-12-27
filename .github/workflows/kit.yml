@@ -896,14 +896,15 @@ jobs:
         { echo "### macos (arm64)"; echo; echo "$line"; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
     - name: Build the window of the flick's check (scroll.mac-flick, T457)
-      # With the module's default features (above): the backend compiled once. The check itself says
-      # when it does not build, so that the other checks run all the same.
+      # The module's package is named beside the backend's, so that each of the renderer's crates gets
+      # the features it got above and none is compiled again (T2140; the line below counts them). The
+      # check itself says when it does not build, so that the other checks run all the same.
       run: |
         t=$(date +%s); code=0
-        (cd kit && CARGO_BUILD_JOBS=3 cargo build --release -p kit-backend-rune --example mac_flick) >"$KIT_CI_LOGS/mac-flick-build.log" 2>&1 || code=$?
+        (cd kit && CARGO_BUILD_JOBS=3 cargo build --release -p kit-node-host -p kit-backend-rune --example mac_flick) >"$KIT_CI_LOGS/mac-flick-build.log" 2>&1 || code=$?
         mkdir -p kit/target/mac-checks; cp kit/target/addon/kit_node_host.node kit/target/mac-checks/
         if [ "$code" = 0 ]; then cp kit/target/release/examples/mac_flick kit/target/mac-checks/; else tail -30 "$KIT_CI_LOGS/mac-flick-build.log"; fi
-        echo "the flick's window: exit $code, $(( $(date +%s) - t )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+        echo "the flick's window: exit $code, $(( $(date +%s) - t )) s; renderer crates compiled for it: $(grep -c '^ *Compiling rune' "$KIT_CI_LOGS/mac-flick-build.log")" | tee -a "$GITHUB_STEP_SUMMARY"
     - name: Hand the module and that window to the checks on macOS 27 (T1034)
       if: ${{ github.ref == 'refs/heads/main' || inputs.macos }}
       continue-on-error: true  # this job decides a landing; without them only the job macos-27 is red
