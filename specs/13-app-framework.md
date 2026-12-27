@@ -297,6 +297,14 @@ In the OS image the framework is a BuildStream element like everything else of o
 
 **Decided (D69, third refinement):** the browser is built on our own embedding of Chromium ("I'm fine with option 4"); the untested workaround in the Embedded Framework is not pursued. The web view for ordinary apps (a sign-in page, documentation) needs none of the browser's extras; whether it uses the same embedding or the Embedded Framework is open. Protected media is set aside for now by the owner.
 
+**Decided (D255, owner, 2026-12-27):** what a page inside an ordinary app may do.
+
+- Signing in with an outside provider happens in the person's browser, never in a page inside the app.
+- Every app may open a web link in the browser, only right after a press in that app.
+- Only the browser fills in saved passwords and passkeys.
+- Each app with a page open runs an engine of its own.
+- The camera, the microphone, the location, notifications and the screen: our browser has them from its first release. In any other app a page's request is refused at first; how it could be granted is open.
+
 **The first proof (started 2026-12-15):** the part every path shares, frames from Chromium drawn by our renderer as an element of our own scene: a new element in the renderer for a texture produced by another process, a `WebView` element in the framework over it, with clipping, rounded corners, our interface drawn above it, resizing and input passed across; measured for latency and the cost of the per-frame copy, and for what each further view costs in memory and start-up. The Embedded Framework's off-screen mode stands in as the source of frames, since it hands over the same kind of shared texture that our own embedding will.
 
 **What the first proof found (2026-12-15, macOS; `kit/docs/web-view.md`).** The path works: Chromium draws a page in its own processes, our renderer shows those frames as an ordinary element of our scene, and input goes back to the page. Checked from the renderer's own pictures with input injected through our code path, in the macOS test VM.

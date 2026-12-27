@@ -455,3 +455,4 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D252](D252-a-second-person-signs-in-beside-the-first.md) | A second person signs in beside the first, from the first version | decided | 2026-12-26 |
 | [D253](D253-emoji-are-noto-3d.md) | Emoji are Noto 3D, in two picture sizes, drawn as large as on a Mac | decided | 2026-12-27 |
 | [D254](D254-a-window-opens-and-closes-with-the-standard-motion.md) | A window opens and closes with the standard motion, every app's alike | decided | 2026-12-27 |
+| [D255](D255-web-pages-inside-apps.md) | A web page inside an app does less than one in the browser | decided | 2026-12-27 |
