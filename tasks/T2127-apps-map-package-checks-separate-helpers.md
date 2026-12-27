@@ -1,11 +1,11 @@
 ---
 id: T2127
 title: Apps — Map package checks, separate helpers and installed checks
-status: in-progress
+status: done
 owner: apps-check-map
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T16:29Z
+updated: 2026-12-27T16:30Z
 parent: T2112
 ---
 
@@ -35,3 +35,11 @@ Compare the actual scripts and Linux jobs with the proposed commands. Reuse exis
   - The guide follows the runner and leaves the reader path as plain text until the helper lands.
 - 2026-12-27T16:29Z I checked the commands against the five manifests, the TypeScript configuration and the separate Linux jobs. The static replay passed for the guide on fc0859799, with the conditional reader checked against 9bfb635d2.
   - The guide distinguishes a missing compositor from a successful restore. No suites changed or ran for this documentation update.
+- 2026-12-27T16:30Z The guide on main at beb683b54 matches the verified draft. I confirmed the current OS play group runs G7 and records G8, and sent the outdated group name in the OS guide to its coordinator.
+- 2026-12-27T16:30Z done
+
+## Result
+
+The Apps guide maps each workspace and the separate window, image, provider and native reader checks. Seven links and five test scripts were verified against source.
+
+This was a documentation check. No app behavior changed.
