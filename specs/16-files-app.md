@@ -374,6 +374,8 @@ A clean close can remove the write-ahead log and prevent a later write. Check a 
 
 Files currently opens one database for windows and transfer records. Keep transfer requests, their claims and results in backed-up data alongside other durable work. Migrate window state separately. A failed write must never cause Files to repeat a transfer.
 
+**Migration check (T1207).** Give the reserved store a different filename from the existing `windows.sqlite`. On macOS the proposed Kit interface uses the ordinary data directory and can recreate a damaged state file. The existing file still holds transfer records. Verify that a missing or rebuilt window store leaves those records intact and cannot start any of the work in them.
+
 Files uses the app ID `com.rougeos.Files` and stores its SQLite database in `~/apps/com.rougeos.Files/data/` (T495). Confirm the namespace before the first release as agreed in [D227](../decisions/D227-app-ids-under-com-rougeos.md).
 
 Keep a window's Home-relative folder, selected names and sort direction in its own SQLite row (T495). The listing comes from the directory. A missing item stays out of the visible selection. Keep the saved folder identity when a location is unavailable. A newly created window gets an opaque key. Only an explicit close retires it. Keep it on quit or a session restart, following [D501](10-reactive-data.md#what-belongs-to-the-app-and-the-desktop).

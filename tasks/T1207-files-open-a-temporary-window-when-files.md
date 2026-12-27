@@ -2,11 +2,10 @@
 id: T1207
 title: Files — Should apps reserve space for window state when an account fills up?
 status: in-progress
-owner: apps-coordinator
+owner: apps-window-state
 area: apps
 created: 2026-12-24
-updated: 2026-12-27T12:57Z
-blocked: Check first launch, a busy writer and a clean restart with the supported error and state interface (Kit T2063). Keep saved windows intact and never retry a file operation on recovery.
+updated: 2026-12-27T14:31Z
 parent: T856
 ---
 
@@ -85,3 +84,13 @@ Lean: 1
   - The first launch with an account already full has no reserve. That case is distinct from losing space after setup.
 - 2026-12-27T12:57Z D554 records the reserve and refines D513. A first start can still fail to create the database. In T1208 a temporary view left saved windows intact. T1863 reproduced a first-start failure before the launcher could accept requests.
 - 2026-12-27T12:57Z blocked: Check first launch, a busy writer and a clean restart with the supported error and state interface (Kit T2063). Keep saved windows intact and never retry a file operation on recovery.
+- 2026-12-27T14:27Z unblocked: Kit has published the first state interface on its T2063 branch. Compare the new and existing windows with this candidate before wiring it into Files.
+- 2026-12-27T14:27Z started: Replay first launch and restart with the candidate API using generated state. Confirm which requests Files can safely honor.
+- 2026-12-27T14:28Z Checking Files at 6a915091a against Kit f8399e9ba. The candidate’s SQLite log switch can run on its own in the generated folder. The trial will keep the transfer store on the existing data connection and send only the window controller to the candidate.
+  - The current FilesWindows constructor still asks for a writer even for schema v7. Also checking whether the database can open while this later step fails.
+- 2026-12-27T14:29Z The isolated native SQLite extension from f8399e9ba loaded into the existing Node runtime. A new generated state database retained a 543,872-byte write-ahead log after its last connection closed.
+  - Using a distinct database name for state avoids a collision with data/windows.sqlite on the Mac fallback. No application windows or real volumes are involved.
+- 2026-12-27T14:30Z The window and transfer tables share windows.sqlite today. I checked that Kit’s candidate can rebuild a damaged state file in the ordinary data folder on macOS. Use a separate filename before trying the new interface. Verify old transfer records on restart.
+- 2026-12-27T14:31Z The first seven cases passed. A two-page SQLite cap at initial allocation produced FULL (13), which openState returned as noRoom. A separate connection holding a writer left openState usable on an existing store, then the FilesWindows constructor failed with BUSY (5) before launch registration.
+  - Once running, Files refused a fresh Open under both failures and honored the overlapping Restore with its exact placement, folder, selection and layout. A clean second process recovered the new window with all four generated transfer records unchanged and zero starts.
+  - Checking the Mac fallback with separate basenames in data and a second process holding the state file.
