@@ -369,6 +369,12 @@ mod tests {
     }
 
     /// Each example of a call that takes a password, made from what was typed, is the example.
+    fn decoded(text: &str) -> String {
+        let mut bytes = vec![0; text.len()];
+        let length = BASE64_STANDARD.decode_slice(text, &mut bytes).unwrap();
+        String::from_utf8(bytes[..length].to_vec()).unwrap()
+    }
+
     #[test]
     fn a_call_is_the_services_own_example() {
         let mut made = vec![];
@@ -377,8 +383,7 @@ mod tests {
             let Some(request) = example.get("request") else { continue };
             let method = request["method"].as_str().unwrap();
             let (passwords, others): (Map<_, _>, Map<_, _>) = request["parameters"].as_object().unwrap().clone().into_iter().partition(|(name, _)| is_password(name));
-            let typed: Vec<(String, String)> =
-                passwords.into_iter().map(|(name, value)| (name, String::from_utf8(BASE64_STANDARD.decode(value.as_str().unwrap()).unwrap()).unwrap())).collect();
+            let typed: Vec<(String, String)> = passwords.into_iter().map(|(name, value)| (name, decoded(value.as_str().unwrap()))).collect();
             let keys = typed.iter().enumerate().map(|(key, (name, _))| (name.clone(), key as u64)).collect();
             let call = PasswordCall::new(method, &Value::Object(others).to_string(), &keys);
             if typed.is_empty() {
