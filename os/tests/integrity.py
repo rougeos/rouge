@@ -9053,7 +9053,7 @@ def t_two_people():
 # seen is only recorded.
 G28_PROC = [
     "arch_status", "attr/", "attr/current", "attr/prev", "autogroup", "cgroup", "cmdline", "comm", "coredump_filter",
-    "cpu_resctrl_groups", "cpuset", "gid_map", "latency", "limits", "loginuid", "mountinfo", "mounts", "net/",
+    "gid_map", "limits", "loginuid", "mountinfo", "mounts", "net/",
     "oom_adj", "oom_score", "oom_score_adj", "projid_map", "sched", "schedstat", "sessionid", "setgroups", "stat",
     "statm", "status", "task/", "timens_offsets", "uid_map", "wchan",
 ]
@@ -9081,7 +9081,7 @@ def t_proc_view():
     title = "Two people signed in at once: what a program of one can read about another's is as listed"
     crit = ("A program of one person reads nothing about the other person's programs or the system's services that "
             "is not in the list of the test. RECORDED, not judged: what each program that looks at other people's "
-            "does with /proc as it is, showing each their own, and showing that to all but one group")
+            "does with /proc as it is, showing each their own, showing that to all but one group, and as it is again")
     here = os.path.dirname(os.path.abspath(__file__))
     args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", *smbios_cred("rouge.test.greeter", "1")]
     for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service",
@@ -9126,10 +9126,10 @@ def t_proc_view():
         ev.append(f"--- not in the list: {new}\n--- in the list, not seen: {sorted(set(G28_LIST) - set(seen))}")
         print(ev[-1], flush=True)
         phase("proc-view-guest.py", "services")
-        for n in ("0", "1", "2"):
+        for n in ("0", "1", "2", "3"):
             try:
                 out = phase("proc-view-guest.py", "pass", n, timeout=900)
-                rounds[n] = re.findall(r"^got (.+?): (.*)$", out, re.M)
+                rounds[n] = re.findall(r"^got (.+?) = (.*)$", out, re.M)
             except (vmtest.Timeout, RuntimeError) as e:
                 ev.append(f"--- round {n} ended early: {type(e).__name__}: {e}\n{tail(v)}")
                 checks[f"round {n} ran"] = False
@@ -9142,10 +9142,9 @@ def t_proc_view():
         v.stop()
     values = {n: dict(r) for n, r in rounds.items()}
     names = list(dict.fromkeys(k for r in rounds.values() for k, _ in r))
-    table = ["--- the three rounds side by side: as it is | each their own | each their own but one group"]
+    table = ["--- the rounds side by side: as it is | each their own | each their own but one group | as it is again"]
     for k in names:
-        row = [values.get(n, {}).get(k, "-") for n in ("0", "1", "2")]
-        table.append(f"{k}\n  0: {row[0]}\n  1: {row[1]}\n  2: {row[2]}")
+        table.append(k + "".join(f"\n  {n}: {values.get(n, {}).get(k, '-')}" for n in ("0", "1", "2", "3")))
     print("\n".join(table), flush=True)
     head = [f"--- G28 took {time.time() - t0:.0f} s"]
     record("G28", title, crit, bool(checks) and all(checks.values()),

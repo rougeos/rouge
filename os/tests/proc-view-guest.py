@@ -41,10 +41,10 @@ NM = "org.freedesktop.NetworkManager"
 SLEPT = "/run/g28-slept"
 # The services that are restarted at the start of every round.
 RESTARTED = ["polkit", "systemd-logind", "rtkit-daemon", "rouge-memory"]
-# Those that the last round gives the group as a supplementary one.
-GIVEN = ["polkit", "systemd-logind", "rouge-memory"]
-# What /proc is remounted with in each round; GID stands for rtkit's group.
-ROUNDS = ["", "hidepid=invisible", "hidepid=invisible,gid=GID"]
+# What /proc is remounted with in each round; GID stands for rtkit's group. The
+# last is the first again, so that what a round changes can be told from what a
+# later sign-in does anyway.
+ROUNDS = ["", "hidepid=invisible", "hidepid=invisible,gid=GID", "hidepid=off"]
 SYS_PTRACE = 1 << 19
 
 
@@ -279,7 +279,7 @@ def services():
 
 
 def got(name, value):
-    print(f"got {name}: {' '.join(str(value).split())[:200]}", flush=True)
+    print(f"got {name} = {' '.join(str(value).split())[:200]}", flush=True)
 
 
 def realtime_threads(user):
@@ -306,22 +306,48 @@ def crashes():
     return len([x for x in out("coredumpctl list --no-legend --no-pager 2>/dev/null").splitlines() if x.strip()])
 
 
+def narrowed():
+    """The running services whose /proc, as their main process has it mounted,
+    hides other people's processes."""
+    found = []
+    for unit in out("systemctl list-units --type=service --state=running --no-legend --plain | awk '{print $1}'").split():
+        pid = out(f"systemctl show -P MainPID {unit}")
+        try:
+            with open(f"/proc/{pid}/mounts") as f:
+                options = [x.split()[3] for x in f if x.split()[2] == "proc"]
+        except (OSError, IndexError):
+            continue
+        if any("hidepid=invisible" in x for x in options):
+            found.append(unit.removesuffix(".service"))
+    return " ".join(found)
+
+
+def service_manager(user, when):
+    """What a person's service manager and bus are a while after a sign-in."""
+    u = uid(user)
+    time.sleep(8)
+    got(f"{when}, manager", out(f"systemctl is-active user@{u}.service user-runtime-dir@{u}.service"))
+    got(f"{when}, bus socket", os.path.exists(f"/run/user/{u}/bus"))
+    got(f"{when}, a program started by the manager", as_person(user, "/usr/bin/true"))
+    said = out(f"journalctl -b -o cat --no-pager _SYSTEMD_UNIT=user@{u}.service + UNIT=user@{u}.service "
+               f"+ UNIT=user-runtime-dir@{u}.service | grep -a -i -E 'fail|denied|not permitted|no such|error|stop' | tail -5")
+    for i, line in enumerate(said.splitlines()):
+        got(f"{when}, manager's journal {i}", line)
+
+
 def a_round(n):
     n = int(n)
     since = out("date +%s")
-    gid = pwd.getpwnam("rtkit").pw_gid
-    options = ROUNDS[n].replace("GID", str(gid))
+    options = ROUNDS[n].replace("GID", str(pwd.getpwnam("rtkit").pw_gid))
     if options:
         rc, o = sh(f"mount -o remount,{options} /proc 2>&1")
         got("remount", f"rc={rc} {o}")
     got("options of /proc", out("awk '$2 == \"/proc\" {print $4}' /proc/mounts"))
-    if "gid=" in options:
-        for unit in GIVEN:
-            g.drop_in(f"{unit}.service", "g28", f"[Service]\nSupplementaryGroups={gid}\n")
     for unit in RESTARTED:
         rc, o = sh(f"systemctl restart {unit}.service 2>&1")
         got(f"restart of {unit}", f"rc={rc} {out('systemctl is-active ' + unit)} {o[-100:]}")
     got("front: B comes forward", front_of(B))
+    got("services whose own view of /proc is narrowed", narrowed() or "none")
 
     # Sound asks for priority.
     sh(f"systemctl -M {B}@ --user restart pipewire.service pipewire-pulse.service wireplumber.service 2>&1")
@@ -360,7 +386,7 @@ def a_round(n):
         "python3 -I -c 'import json,sys; d=json.loads(sys.stdin.read() or \"{}\"); "
         "print([k for k in (\"COREDUMP_CMDLINE\",\"COREDUMP_EXE\",\"COREDUMP_CGROUP\",\"COREDUMP_OWNER_UID\","
         "\"COREDUMP_SESSION\",\"COREDUMP_FILENAME\") if d.get(k)])'"))
-    got("crash: its owner lists it", as_person(B, "/usr/bin/coredumpctl list --no-legend --no-pager"))
+    got("crash: its owner lists it", as_person(B, "/usr/bin/coredumpctl -q list --no-legend --no-pager"))
 
     # A sign-out, a sleep with one person signed in, a sign-in.
     rc, o = sh(f"rouge-accounts signout {A} 2>&1")
@@ -370,8 +396,8 @@ def a_round(n):
     said = as_person(B, f"/usr/bin/busctl call {LOGIN} Suspend b false")
     got("sleep call by B alone", f"{said} reached the sleep unit: {g.wait(lambda: os.path.exists(SLEPT), 20)}")
     got("sign-in of A", front_of(A))
-    got("sign-in of A: its session", p.session(A))
-    got("sign-in of A: its service manager", out(f"systemctl is-active user@{uid(A)}.service"))
+    got("session of A after its sign-in", p.session(A))
+    service_manager(A, "after the sign-in of A")
     waiter(A)
 
     for unit in [*RESTARTED, "rouge-answers", "rouge-network", "NetworkManager", "rouge-accounts"]:
