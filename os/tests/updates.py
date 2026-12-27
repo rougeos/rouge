@@ -386,6 +386,29 @@ def state_deploy(v, names):
     return "state/deploy: " + "; ".join(f"{d[:12]} ({names.get(d, '?')}, {role})" for d, role in rows), rows
 
 
+def diff_ids(tag):
+    """{layer digest: (its media type, its DiffID)} of the layout's TAG."""
+    _, man = layout_blobs(tag)
+    cfg = json.load(open(os.path.join(A.layout, "blobs", "sha256", man["config"]["digest"].split(":")[1])))
+    return {l["digest"]: (l["mediaType"], d) for l, d in zip(man["layers"], cfg["rootfs"]["diff_ids"], strict=True)}
+
+
+def only_changed(tag, held, offset):
+    """(passed, evidence) of a switch to TAG, whose layers are zstd, on a
+    machine that fetched HELD's gzip layers from the registry (task T1571):
+    of TAG's layers only some whose content HELD does not have were fetched
+    since OFFSET of the registry's log."""
+    new, old = diff_ids(tag), diff_ids(held)
+    have = {d for _, d in old.values()}
+    changed = {k for k, (_, d) in new.items() if d not in have}
+    fetched = {r["digest"] for r in registry_since(offset)
+               if r["kind"] == "blob" and r["method"] == "GET" and r["digest"] in new}
+    ok = all(t.endswith("+gzip") for t, _ in old.values()) and all(t.endswith("+zstd") for t, _ in new.values()) \
+        and 0 < len(changed) < len(new) and bool(fetched) and fetched <= changed
+    return ok, (f"{held} (gzip) -> {tag} (zstd): {len(new)} layers, {len(changed)} with other content, "
+                f"{len(fetched)} fetched, {len(fetched - changed)} of those held already: {'ok' if ok else 'FAIL'}")
+
+
 def t_sequence(spec):
     """From a fresh copy of A, `bootc switch` to each image in turn, restarting
     after each, and record what state/deploy holds at every step. A step
@@ -411,10 +434,16 @@ def t_sequence(spec):
             if free is not None:
                 low = extra.get("root_free_bytes_before")
                 extra["root_free_bytes_before"] = free if low is None else min(low, free)
+            offset = os.path.getsize(A.reglog) if os.path.exists(A.reglog) else 0
             rc, sw = v.run(f"bootc switch {REGISTRY}/rouge-test:{tag} 2>&1 | tail -15; echo rc=${{PIPESTATUS[0]}}", timeout=3600)
             took = "rc=0" in sw
             line, rows = state_deploy(v, names)
             ev.append(f"--- switch to {tag}: {'staged' if took else 'REFUSED'}; {free_line(free)}\n{sw}\n{line}")
+            if tag.endswith("-zstd"):
+                # The sequence's first image came from the registry as gzip.
+                passed, said = only_changed(tag, steps.split(",")[0], offset)
+                ok &= passed
+                ev.append(said)
             rec = {"tag": tag, "observe_only": observe, "switch_ok": took, "switch_output": sw,
                    "root_free_bytes_before": free, "state_after_switch": rows}
             if not took:
@@ -451,7 +480,8 @@ def t_sequence(spec):
         m.stop()
     record(tid, f"Updates in sequence from A: {steps.replace(',', ', ')}",
            "Each switch stages and the image it staged runs after a restart (steps marked ? are only observed); "
-           "state/deploy recorded after each switch and restart", "pass" if ok else "fail", "\n".join(ev), **extra)
+           "state/deploy recorded after each switch and restart; a switch to a tag ending in -zstd, after the gzip "
+           "image of the first step, fetches only layers whose content that image does not have (T1571)", "pass" if ok else "fail", "\n".join(ev), **extra)
 
 
 def control(machine, ctl, stop):
@@ -2126,7 +2156,19 @@ def t_install():
         # itself ran and refused with its own message.
         nsmount = "unshare -m --propagation private sh -c 'mount -o ro /dev/{p} /run/m && echo MOUNTED > /run/case-ns && sleep 45' & " \
                   "for i in $(seq 20); do [ -s /run/case-ns ] && break; sleep 0.5; done; [ -s /run/case-ns ]"
+        # A policy that asks a signature of this registry's repository: ours
+        # has none there, so the installer's own skopeo must refuse it (T1783).
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "files", "image-policy",
+                               "TEST-dev-1.pub"), "rb") as f:
+            asks = {"type": "sigstoreSigned", "keyData": base64.b64encode(f.read()).decode(),
+                    "signedIdentity": {"type": "matchRepository"}}
+        asked = base64.b64encode(json.dumps({"default": [{"type": "insecureAcceptAnything"}], "transports": {
+            "docker": {f"{REGISTRY}/rouge-test": [asks]}}}).encode()).decode()
+        P = "/etc/containers/policy.json"
         cases = [
+            ("an image the policy refuses", f"{{ cp {P} /run/policy.was 2>/dev/null; rm -f {P}; }}; "
+             f"echo {asked} | base64 -d > {P}", f"rouge-install {F} --from {REGISTRY}/rouge-test:ours /dev/{d2}",
+             f"rm -f {P}; [ ! -e /run/policy.was ] || mv /run/policy.was {P}", 1, "is not accepted by this system's image policy"),
             ("the disk it runs from", "true", f"rouge-install {F} --from-self /dev/vda", "true", 1, "the disk this system runs from"),
             ("a node made for the disk it runs from",
              "python3 -c \"import os; os.mknod('/run/alias', 0o60600, os.stat('/dev/vda').st_rdev)\"",

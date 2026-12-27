@@ -96,7 +96,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `keepers-check` | Which keepers of the machine's secret an image carries, checked on the image's files, for a product or a TEST image, with a `self-test` (task T260, [docs/sealing.md](docs/sealing.md) section 5). |
 | `kernel-check` | Checks a kernel's configuration (a `.config`, or a kernel image built with IKCONFIG) against `kernel-required-options`, and prints the page size. |
 | `kernel-required-options` | What our image's user space needs from a kernel, one option a line, `need` or `want` (task T211). Read by `kernel-check` and `swap-kernel`. |
-| `lab-tag` | Moves the lab's moving tag `rouge-lab:lab` (with `--profile dev`, `rouge-dev:latest`) to the image a run of `main` pushed and tested, or says why not. Run by `base.yml`'s jobs `lab tag` and `dev tag`; `check`, `rehearse` and `self-test` change nothing (task T214). |
+| `lab-tag` | With `--profile dev`, moves `rouge-dev:latest` to the image a run of `main` pushed and tested, or says why not. Run by `base.yml`'s job `dev tag`; `check`, `rehearse` and `self-test` change nothing (task T214). |
 | `load-image` | Loads a zstd-compressed OCI archive into podman's storage under a name, streaming; the archive is deleted when loaded (task T084). |
 | `mac-vm` | Our aarch64 TEST image in a VM on an Apple Silicon Mac, with a screen (`make`, `start`, `ssh`, `shot`, `stop`, `status`, `test`, and `test-delivery`, our packaged apps on arm64; [docs/mac-vm.md](docs/mac-vm.md), task T209). |
 | `make-disk-subvol` | Builds the two-partition layout of D101 (an EFI system partition, and btrfs with `@os`, `@homes` and `@machine`) and installs an image into it with `bootc install to-filesystem`. |

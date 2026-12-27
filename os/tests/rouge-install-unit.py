@@ -6,10 +6,16 @@ os/files/test-install/rouge-install. Run by the lint jobs.
 """
 import importlib.machinery
 import importlib.util
+import hashlib
+import json
 import os
+import re
 import shutil
+import signal
+import subprocess
 import sys
 import tempfile
+import types
 
 here = os.path.dirname(os.path.abspath(__file__))
 path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, "..", "files", "test-install", "rouge-install")
@@ -1162,6 +1168,81 @@ with tempfile.TemporaryDirectory() as d:
     finally:
         ri.journal = kept
     check("where it cannot be written it is said, and nothing else", "could not be written" in " ".join(said), said)
+
+# -- an image the policy refuses (task T1783) --------------------------------------
+# The whole command: what runs is recorded, and nothing of it may write.
+ran, executed, said = [], [], Heard()
+digest = "sha256:" + "a" * 64
+
+
+def reading(name, *args, **kw):
+    ran.append(name)
+    if "--raw" in args:
+        return ri.Ran(0, b'{"config": {}}', b"")
+    return ri.Ran(0, json.dumps({"Digest": "sha256:" + hashlib.sha256(b'{"config": {}}').hexdigest(),
+                                 "Architecture": "amd64", "Labels": {"containers.bootc": "1"}}), "")
+
+
+names = ("sh", "describe", "running_disks", "check_computer", "policy_refusal", "execute", "confirm", "memory_bytes",
+         "REPORT", "journal", "check_target", "TOOL")
+kept = {n: getattr(ri, n) for n in names}
+kept_os = os.geteuid, os.uname, {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+ri.sh, ri.REPORT, ri.journal = reading, said, lambda msg: None
+ri.describe, ri.running_disks = lambda path: {"name": "sdb", "size": 64 << 30}, lambda: {"sda"}
+ri.check_target, ri.TOOL = lambda *a: (True, ""), {"skopeo": "skopeo"}
+ri.check_computer, ri.memory_bytes = lambda o: [], lambda: 16 << 30
+ri.confirm = ri.execute = lambda *a: executed.append(a)
+ri.policy_refusal = lambda ref, proxy=None: "A signature was required, but no signature exists"
+os.geteuid, os.uname = lambda: 0, lambda: types.SimpleNamespace(machine="x86_64")
+try:
+    status = ri.main(["--follow", GOOD, "/dev/sdb"])
+finally:
+    os.geteuid, os.uname = kept_os[0], kept_os[1]
+    for s, h in kept_os[2].items():
+        signal.signal(s, h)
+    for n, f in kept.items():
+        setattr(ri, n, f)
+check("a refused image stops the command before the question and the disk is left untouched",
+      status == 1 and not executed and set(ran) == {"skopeo"} and len(said.lines) == 1
+      and "signature" in said.lines[0] and said.lines[0].endswith("nothing written"), (status, ran, executed, said.lines))
+
+# The question itself, with the real skopeo and a policy of the test's own.
+# Before 1.14 its image proxy asks the system's policy only, never --policy's
+# (skopeo's "Use globalOptions.getPolicyContext", 2023): Ubuntu 24.04's is
+# 1.13. An installed image's refusal is I1's (updates.py).
+version = (0, 0)
+if sys.platform == "linux" and shutil.which("skopeo"):
+    said_ = subprocess.run([shutil.which("skopeo"), "--version"], capture_output=True, text=True).stdout
+    found = re.search(r"version (\d+)\.(\d+)", said_)
+    version = (int(found[1]), int(found[2])) if found else (0, 0)
+if version >= (1, 14):
+    with tempfile.TemporaryDirectory() as d:
+        config = b'{"architecture": "amd64", "os": "linux", "rootfs": {"type": "layers", "diff_ids": []}}'
+        with open(os.path.join(d, hashlib.sha256(config).hexdigest()), "wb") as f:
+            f.write(config)
+        with open(os.path.join(d, "manifest.json"), "w") as f:
+            json.dump({"schemaVersion": 2, "mediaType": "application/vnd.oci.image.manifest.v1+json", "layers": [],
+                       "config": {"mediaType": "application/vnd.oci.image.config.v1+json", "size": len(config),
+                                  "digest": "sha256:" + hashlib.sha256(config).hexdigest()}}, f)
+        with open(os.path.join(d, "version"), "w") as f:
+            f.write("Directory Transport Version: 1.1\n")
+        kept_tool = dict(ri.TOOL)
+        answers = {}
+        for rule in ("reject", "insecureAcceptAnything"):
+            with open(os.path.join(d, f"{rule}.json"), "w") as f:
+                json.dump({"default": [{"type": rule}]}, f)
+            tool = os.path.join(d, f"skopeo-{rule}")
+            with open(tool, "w") as f:
+                f.write(f'#!/bin/sh\nexec {shutil.which("skopeo")} --policy {d}/{rule}.json "$@"\n')
+            os.chmod(tool, 0o755)
+            ri.TOOL["skopeo"] = tool
+            answers[rule] = ri.policy_refusal(f"dir:{d}")
+        ri.TOOL.clear()
+        ri.TOOL.update(kept_tool)
+    check("skopeo's image proxy refuses what the policy refuses", "rejected" in str(answers["reject"]), answers)
+    check("and takes what it accepts", answers["insecureAcceptAnything"] is None, answers)
+else:
+    print(f"skip  the policy asked of the real skopeo (Linux, 1.14 or later; here {version[0]}.{version[1]})")
 
 print(f"{fails} failed")
 sys.exit(1 if fails else 0)

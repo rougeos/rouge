@@ -6,7 +6,7 @@ What it gives: a machine or VM that an agent or a person reaches over SSH from i
 
 ## The TEST image is the development image
 
-There is no new image. The TEST image (`oci/test/image.bst`, artifact `rouge-test`, published as `ghcr.io/rougeos/rouge-dev` for both architectures and as the lab's `ghcr.io/rougeos/rouge-lab:lab`) carries the door, through one element, `test/dev.bst`. Why:
+There is no new image. The TEST image (`oci/test/image.bst`, artifact `rouge-test`, published as `ghcr.io/rougeos/rouge-dev` for both architectures and as the lab's `ghcr.io/rougeos/rouge-lab:<commit>`) carries the door, through one element, `test/dev.bst`. Why:
 
 - A variant would be one more image to compose, export, seal and test in every run, for a difference of five small files.
 - The TEST image already logs root in on every console; whoever can reach a dev machine's console is root already. The door adds no power that the TEST image does not already hand to anyone at the machine.
