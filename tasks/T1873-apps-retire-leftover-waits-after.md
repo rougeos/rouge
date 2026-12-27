@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T11:14Z
+updated: 2026-12-27T11:37Z
 parent: T118
 ---
 
@@ -113,6 +113,8 @@ Check which background jobs still serve current work when memory pressure delays
 - 2026-12-27T11:14Z From 11:02:14 to 11:13:19 UTC swap usage grew by 3,320 MiB and the Mac wrote 10.06 GiB to swap. OS restored one heavy slot at 11:13:39. I verified the setting. OS confirmed account tests involving disk images, a 1 GiB test machine and small builds. Kit, Mac and Apps had no local builds. The share due to the file cache was not measured.
   - One account test had lost its parent. Its executable and working directory were gone, with 100 sleeping threads and 169 MiB resident. Asked OS to retire that test separately.
 - 2026-12-27T11:14Z By 11:14:12 UTC the orphaned test had exited. I checked again at 11:14:36. There was no replacement orphan from the account tests or emulator. The swap-out count had stayed flat since 11:13:19 and memory pressure was normal at both ends.
+- 2026-12-27T11:37Z Even with one slot, from 11:33:10 to 11:35:43 UTC the host wrote 4.05 GiB to swap. OS identified local account tests using disk images and moved those tests to GitHub. I confirmed the shrink test and wrappers were absent at 11:36:28.
+  - The swap counter held steady from 11:36:03 to 11:37:21. The later account unit tests used the shared slot. At the latter check, 22 task and 23 message listeners used about 659 MiB combined including compressed memory. There were no repeated listener names within either group.
 
 ## Result
 

@@ -101,6 +101,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -220,11 +221,17 @@ def sha(b):
 
 
 def make_index(children):
-    """The index of CHILDREN, [(arch, media type, digest, size)], in a fixed
-    order and form: the same children give the same bytes."""
+    """The index of CHILDREN, [(arch, media type, digest, size, whether its
+    layers are zstd)], in a fixed order and form: the same children give the
+    same bytes.
+
+    An entry with zstd layers says so. skopeo adds that to an index it copies,
+    and refuses where it is told to keep the digests, as `sign` does (main's
+    run 52099913886)."""
     order = list(ARCHES)
-    entries = [{"mediaType": mt, "digest": d, "size": n, "platform": {"architecture": ARCHES[a], "os": "linux"}}
-               for a, mt, d, n in sorted(children, key=lambda c: order.index(c[0]))]
+    entries = [{"mediaType": mt, "digest": d, "size": n, "platform": {"architecture": ARCHES[a], "os": "linux"},
+                **({"annotations": {"io.github.containers.compression.zstd": "true"}} if zstd else {})}
+               for a, mt, d, n, zstd in sorted(children, key=lambda c: order.index(c[0]))]
     return json.dumps({"schemaVersion": 2, "mediaType": OCI_INDEX, "manifests": entries},
                       separators=(",", ":"), sort_keys=True).encode()
 
@@ -265,7 +272,7 @@ def index(ref, commit):
             raise Fault(f"{ref}:{commit}-{arch} is {cfg.get('os')}/{cfg.get('architecture')}, not linux/{goarch}")
         if (cfg.get("config", {}).get("Labels") or {}).get("containers.bootc") != "1":
             raise Fault(f"{ref}:{commit}-{arch} has no containers.bootc label")
-        children.append((arch, mt, sha(body), len(body)))
+        children.append((arch, mt, sha(body), len(body), not not_zstd(m)))
         print(f"{ref}:{commit}-{arch} @ {sha(body)} ({len(body)} bytes, linux/{goarch})")
     body = make_index(children)
     if not may_publish(ref, os.environ.get("GITHUB_REF", "")):
@@ -967,6 +974,41 @@ def prune(ref, apply):
 
 # -- self-test -------------------------------------------------------------------
 
+def copied_index(pack, ending):
+    """(digest after, digest before) of an index of ours over two small images,
+    their layers made by the command PACK, copied as `sign` copies one."""
+    with tempfile.TemporaryDirectory() as d:
+        blobs = os.path.join(d, "in", "blobs", "sha256")
+        os.makedirs(blobs)
+
+        def put(b):
+            with open(os.path.join(blobs, sha(b)[7:]), "wb") as f:
+                f.write(b)
+            return {"digest": sha(b), "size": len(b)}
+        children = []
+        for arch, goarch in ARCHES.items():
+            layer = arch.encode() + bytes(10240)
+            config = json.dumps({"architecture": goarch, "os": "linux", "rootfs": {"type": "layers", "diff_ids": [sha(layer)]}})
+            packed = subprocess.run([*pack, "-c"], input=layer, stdout=subprocess.PIPE, check=True).stdout
+            m = {"schemaVersion": 2,
+                 "config": {"mediaType": "application/vnd.oci.image.config.v1+json", **put(config.encode())},
+                 "layers": [{"mediaType": f"application/vnd.oci.image.layer.v1.tar+{ending}", **put(packed)}]}
+            body = json.dumps(m).encode()
+            children.append((arch, OCI_MANIFEST, put(body)["digest"], len(body), not not_zstd(m)))
+        index = put(make_index(children))
+        for name, doc in (("index.json", {"schemaVersion": 2, "manifests": [{"mediaType": OCI_INDEX, **index}]}),
+                          ("oci-layout", {"imageLayoutVersion": "1.0.0"})):
+            with open(os.path.join(d, "in", name), "w") as f:
+                json.dump(doc, f)
+        try:
+            done("skopeo", "--insecure-policy", "copy", "-q", "--all", "--preserve-digests", f"oci:{d}/in", f"dir:{d}/out",
+                 what="the copy")
+            with open(os.path.join(d, "out", "manifest.json"), "rb") as f:
+                return sha(f.read()), index["digest"]
+        except Fault as e:
+            return str(e), index["digest"]
+
+
 def self_test():
     fails = 0
 
@@ -1003,8 +1045,8 @@ def self_test():
     check("an upload that stands still, is refused, then ends", tries(None, 1, 0), 3)
     check("an upload that never ends", tries(None, None, None), "fault")
     D = lambda n: "sha256:" + f"{n:064x}"
-    a = make_index([("aarch64", OCI_MANIFEST, D(2), 20), ("x86_64", OCI_MANIFEST, D(1), 10)])
-    b = make_index([("x86_64", OCI_MANIFEST, D(1), 10), ("aarch64", OCI_MANIFEST, D(2), 20)])
+    a = make_index([("aarch64", OCI_MANIFEST, D(2), 20, True), ("x86_64", OCI_MANIFEST, D(1), 10, True)])
+    b = make_index([("x86_64", OCI_MANIFEST, D(1), 10, True), ("aarch64", OCI_MANIFEST, D(2), 20, True)])
     check("the index does not depend on the children's order", a, b)
     i = json.loads(a)
     check("the index's platforms", [(m["platform"]["os"], m["platform"]["architecture"]) for m in i["manifests"]],
@@ -1071,6 +1113,11 @@ def self_test():
     check("a published image's layers are all zstd", not_zstd({"layers": [z, z]}), [])
     check("... one gzip layer is told", not_zstd({"layers": [z, g]}), [g["mediaType"]])
     check("... and no layers", not_zstd({}), [None])
+    if shutil.which("skopeo"):
+        for name, pack, ending in (("gzip", ["gzip", "-n"], "gzip"), ("zstd", ["zstd", "-q"], "zstd")):
+            check(f"skopeo copies our index of {name} images as it is", *copied_index(pack, ending))
+    else:
+        print("skip skopeo copies our index as it is: no skopeo here")
     check("a read-back that is 404 twice, then right, passes", read_back(getter([nf, nf, b"I"]), b"I", "r:x", sleep=slept.append), sha(b"I"))
     check("it waited between the tries", slept, [3, 6])
     for name, answers, part, waits in (

@@ -1,11 +1,11 @@
 ---
 id: T1995
 title: Compositor: a build for people that knows nothing of the tests
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t1995-test-hooks
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T07:22Z
+updated: 2026-12-27T11:22Z
 ---
 
 ## Goal
@@ -24,3 +24,12 @@ To come after the pieces that change the same files now: the desktops (T629), wi
 - [ ] With it, every check of the desktop workflow runs as today.
 - [ ] The page of the compositor says which names stay in both builds, and what each is for.
 - [ ] The base system knows the feature's name and builds the image for people without it (its part).
+
+## Log
+
+- 2026-12-27T10:52Z assigned: t1995-test-hooks
+- 2026-12-27T10:52Z started
+- 2026-12-27T10:54Z Listed the compositor's test options and variables and what stays in both builds; sent the list and plan to the coordinator. Next: a measurement of what the build without the feature leaves unused.
+- 2026-12-27T11:03Z Measured: without the tests' socket about 120 items in 39 files are reached by nothing. The coordinator decides against a gate at each: the plain build alone does not report unreached code, which is not in the finished program anyway. The check looks at the finished program for the names of the options and variables and for the socket's own words.
+- 2026-12-27T11:04Z Change and check written: feature test-hooks, one module for the test variables and options, control socket not built without it, test/plain-check.py in the desktop workflow's virtual-card job. The plain build does not yet have a way to change the touchpad's settings or the scale at run time (only the control socket does today). Hosted job gh-52098984798 runs.
+- 2026-12-27T11:22Z The plain build does not yet have a way to change the touchpad's settings or the scale while the compositor runs: only the control socket does that. It is to be built with Settings. Branch for the hand-in: kit/t1995-hooks.

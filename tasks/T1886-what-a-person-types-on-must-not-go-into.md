@@ -5,7 +5,7 @@ status: in-progress
 owner: t1886-focus-stays
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T10:30Z
+updated: 2026-12-27T11:48Z
 ---
 
 ## Goal
@@ -42,3 +42,12 @@ The same is wanted for every element that can have the keyboard. For fields it w
   - others in a switched-off box not told: 1 FAIL
   - Two guards that no fault could turn red were removed.
   - Full kit run with x86_64 started on the branch.
+- 2026-12-27T10:51Z Read by the coordinator at a1fe895f9: the way is right. Asked before it is taken: paste, cut and undo by their keys on a field that is switched off; the window losing the keyboard and getting it back meanwhile; an open composition; and what the look at each batch costs.
+- 2026-12-27T11:48Z Coordinator's four points, on 78b51e525 (hosted, arm64).
+  - Paste, cut, undo by keys: the renderer already refuses them on the kept field.
+  - An edit asked by the app's menu in the same batch: now refused; fields in a switched-off box included.
+  - Another app's window takes the keyboard while the app is at work: kept holds.
+  - Input method's commit after the switch-off: nothing goes in.
+  - The focused node is looked up once per focus move, not per batch.
+  - 101 lines pass; the new ones were each seen red with a fault (gh-52101633586, gh-52100126244, gh-52102389871).
+  - The full run on a1fe895f9 passed on arm64, x86_64 and macOS (run 52095153256); the final head's run is in progress.

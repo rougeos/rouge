@@ -5,7 +5,7 @@ status: in-progress
 owner: t1633-launches
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T10:23Z
+updated: 2026-12-27T10:50Z
 ---
 
 ## Goal
@@ -51,3 +51,7 @@ So the app is not what stands still. The checks after this one are not run then,
 - 2026-12-27T10:20Z assigned: t1633-launches
 - 2026-12-27T10:23Z Start limit built (04b73cc34 on kit/t1633-start-limit), design B agreed with the coordinator: the stuck read of Python's status pipe is ended and the run's own result kept, no second run.
   - Four hosted jobs started on both processor types: a stand-in in five forms plus the old form, and the whole part three times.
+- 2026-12-27T10:48Z Start limit ready: head 6eac01b68 on kit/t1633-start-limit, only test/launches.py.
+  - Stand-in, seven forms, both types (runs 52095897213 arm64, 52095912408 x86_64): all as expected. Status pipe held, outputs held too, and a long-running app: one line each, copies 26 PASS 0 FAIL. Three stuck starts: two lines and one FAIL, the other checks run. A start that takes 25 s: not touched. Without the change: exit 124 in Python's own start.
+  - Whole part three times on each type (runs 52095904753, 52095920727): 193 PASS, 0 FAIL, 4 UNJUDGED (the usual user-namespace ones), 164 to 168 s.
+- 2026-12-27T10:50Z The start limit is read whole and accepted (kit/t1633-start-limit 6eac01b68), and joined into the forty-first version. Its seven stand-in forms behave as meant on both processor types, and the whole part is green three times on each (193 PASS, 0 FAIL).

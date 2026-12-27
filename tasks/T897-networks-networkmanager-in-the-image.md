@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T07:28Z
+updated: 2026-12-27T11:34Z
 parent: T197
 ---
 
@@ -136,3 +136,4 @@ The lab machine and every dev image are reached over the network, so a start wit
   - M1, the third of three on the red run's commit and image: 12 ms (run 52070857919). So 16, 15 and 12 after the 518, which stays open.
 - 2026-12-27T07:28Z The run of the repairs is read: 201 pass, 2 recorded, 1 red. The red one is F14, whose 74 checks all held while its verdict still counted 73; the number is corrected.
   - Committed as one change on the eleventh joint branch, with specs 04, 24 and the plan brought up to it.
+- 2026-12-27T11:34Z The eleventh joint branch's full run started at 11:34Z on 022977caf (run 52102315716).

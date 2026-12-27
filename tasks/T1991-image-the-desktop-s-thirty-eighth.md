@@ -5,7 +5,7 @@ status: in-progress
 owner: t1894-desktop-35
 area: os
 created: 2026-12-27
-updated: 2026-12-27T10:09Z
+updated: 2026-12-27T11:34Z
 blocked: Everything is in the eleventh joint branch; its full run and the landing on main are the coordinator's.
 parent: T1966
 ---
@@ -46,3 +46,4 @@ The two belong together: the new size rule without the new font draws emoji too 
 - 2026-12-27T10:09Z checked: A line with an emoji is looked at in a picture: one of our apps, a GTK program
 - 2026-12-27T10:09Z The GTK picture is looked at by the coordinator (run 52088767782, green): the emoji is whole and its line no taller. Told Kit that a narrow window's title is cut though there is room.
 - 2026-12-27T10:09Z blocked: Everything is in the eleventh joint branch; its full run and the landing on main are the coordinator's.
+- 2026-12-27T11:34Z The eleventh joint branch's full run started at 11:34Z on 022977caf (run 52102315716).

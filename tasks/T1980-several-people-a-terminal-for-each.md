@@ -5,7 +5,8 @@ status: in-progress
 owner: t1558-installer
 area: os
 created: 2026-12-27
-updated: 2026-12-27T10:41Z
+updated: 2026-12-27T11:21Z
+blocked: the eleventh joint branch's full run and landing
 parent: T1940
 ---
 
@@ -61,3 +62,6 @@ The trial with two people (T1940) says what is there today.
   - One push follows, with everything in it.
 - 2026-12-27T10:30Z Review points repaired and pushed. G27 and G20 pass with the branch's files over the older image; the run of the pushed head (G27, G3, G20, G26) is under way.
 - 2026-12-27T10:41Z a6bab9291 read: the repairs and both test changes are right. It joins the eleventh when runs 52095132043 and 52095132039 are green.
+- 2026-12-27T11:20Z The run of the pushed head (a6bab9291) is green: base 52095132043, G3, G20, G26 and G27 among its tests, and accounts-root 52095132039. Waiting for the coordinator.
+- 2026-12-27T11:21Z Run 52095132043 on a6bab9291 read to its end: 262 checks pass, G3, G20, G26 and G27 among them. Joined to base/joint-11.
+- 2026-12-27T11:21Z blocked: the eleventh joint branch's full run and landing
