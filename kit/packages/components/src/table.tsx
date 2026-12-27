@@ -1258,8 +1258,9 @@ export function Table<T>(props: TableProps<T>) {
               aria-selected={r.isSelected}
               aria-expanded={childRows ? r.isExpanded ?? undefined : undefined}
               aria-disabled={v.isDisabled}
-              // A row is named by the texts in it; the one with a field keeps the name it had.
-              aria-label={field ? cols.map((_, i) => r[CELLS[i]!]).filter(Boolean).join(" ") : undefined}
+              // A row is named by the texts in it; the one with a field keeps the name it had, and one
+              // of a table with rows that open leaves the chevron's name out.
+              aria-label={field || childRows ? cols.map((_, i) => r[CELLS[i]!]).filter(Boolean).join(" ") : undefined}
               focusable={false}
               style={text}
               pressSelects
