@@ -5,8 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T02:49Z
-blocked: The owner's answer to Q400: which network software we ship. The work is ready on base/network-manager and rests until then.
+updated: 2026-12-27T01:46Z
 parent: T197
 ---
 
@@ -81,3 +80,5 @@ The lab machine and every dev image are reached over the network, so a start wit
   - Before it lands: the owner's answer to Q400; main merged in; U3's memory readings and the branch's entry in base.yml taken out; a full run, which has not been made. A correction to os/docs/sealing.md is in local commit 900059780, not pushed.
 - 2026-12-24T02:49Z blocked: The owner's answer to Q400: which network software we ship. The work is ready on base/network-manager and rests until then.
 - 2026-12-24T02:49Z The second narrowed run is read by the coordinator: green, the two tests of the machine area among them. It rests until the owner's answer on the network software; then main is merged in and one full run goes, since there has been none on the final head.
+- 2026-12-27T01:46Z unblocked
+- 2026-12-27T01:46Z Taken up again: the owner has answered Q400 (D411). The branch lands after base/joint-8, which is merged in first. No push before the coordinator's word.

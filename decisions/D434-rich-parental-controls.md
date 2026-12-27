@@ -10,6 +10,7 @@ refined_by: []
 refines: []
 specs:
   - specs/00-vision.md
+  - specs/41-families.md
 ---
 
 # D434: Parental controls
@@ -40,3 +41,4 @@ The coordinator's observations: there are administrators and ordinary accounts, 
 ## Links
 
 - [00-vision.md](../specs/00-vision.md)
+- [41-families.md](../specs/41-families.md), the research and a proposal

@@ -10,6 +10,7 @@ refined_by: []
 refines: []
 specs:
   - specs/00-vision.md
+  - specs/40-organizations.md
 ---
 
 # D433: Computers of a company or a school
@@ -40,4 +41,5 @@ The coordinator's observations: the system is a signed image that nobody can cha
 ## Links
 
 - [00-vision.md](../specs/00-vision.md)
+- [40-organizations.md](../specs/40-organizations.md), the research and a proposal
 - [D411](D411-networkmanager-now-our-own-later.md), where the owner names networks set up by an organization
