@@ -44,6 +44,11 @@ Each entry says what changed, and one of:
   default button or window shortcut; Escape, Tab and Command or Control keys work as usual. An app
   no longer has to move the focus somewhere harmless, or swallow keys, while it is busy
   ([protocol.md](protocol.md#switched-off)).
+- **Act: a chosen menu row blinks, and its choice runs a frame later (T1592).** Menus, context
+  menus, the menu bar's menus and selects. `onAction` and `onValueChange` now run a frame after the
+  press or the key (50 ms at most), not in the same turn: a test that reads the result waits for
+  it. The menu leaves the tree with the choice, as before. New utilities: `exit-delay-*`,
+  `loop-blink`.
 - **Act, if the log says so: an inline `style` key that nobody knows** (`top`, `left`, `inset`) was
   and is ignored. In development the log now names it, once for each kind of element, with the
   element's `testID` when it has one. An element placed out of flow takes `abs`, not `top`.
