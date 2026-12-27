@@ -426,7 +426,7 @@ def errors(d):
 def internal():
     """A disk inside the computer that nothing uses yet."""
     d = os.path.basename(os.path.realpath("/dev/disk/by-id/virtio-IN01"))
-    rc, o = sh(f"mkfs.vfat -I -n INTERNAL /dev/{d} && udevadm settle")
+    rc, o = sh(f"mkfs.exfat -L INTERNAL /dev/{d} && udevadm settle")
     wait(lambda: FS in objects().get(f"{UD}/block_devices/{d}", {}), 10, 0.2)
     say("internal-listed", "a disk inside the computer", f"made {rc}, system={objects()[f'{UD}/block_devices/{d}'][BLOCK]['HintSystem']}")
     ask("internal-open", ANN, d, "Mount")
