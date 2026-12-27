@@ -388,12 +388,15 @@ def window_loses_the_keyboard(a):
     other = App(bundle=BUNDLE, size="300x300", n=2, painter="cpu")
     try:
         other.wait_first_frame(30)
-        away = wait_for(lambda: front_pid() == other.p.pid) and "later" not in heard(a)
-        had = away and wait_for(lambda: heard(a) == ["later"], 60) and front_pid() == other.p.pid
+        away = wait_for(lambda: front_pid() == other.p.pid, 60)
+        # Only what the app says from now on counts.
+        said = heard(a).count("later")
+        had = away and wait_for(lambda: heard(a).count("later") > said, 60) and front_pid() == other.p.pid
     finally:
         other.stop()
     check("kept.window.the-app-was-at-work-without-the-keyboard", had, (front_pid(), heard(a)))
-    ok = ok and wait_for(lambda: front_pid() == a.p.pid)
+    ok = ok and wait_for(lambda: front_pid() == a.p.pid, 60)
+    key("ctrl+t")
     settled(a)
     forget(a)
     typed("x")

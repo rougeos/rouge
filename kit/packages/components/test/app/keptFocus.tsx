@@ -13,8 +13,8 @@ import { Button, Column, Dialog, Row, SegmentedControl, Select, Slider, Switch, 
 
 const OPTIONS = [{ value: "a", label: "Alpha" }, { value: "b", label: "Beta" }];
 
-// How long after Control+T the app has something of its own to say: another app's window is up by then.
-const LATER_MS = 4000;
+// How often the app has something of its own to say, from Control+T to the next.
+const LATER_MS = 2000;
 
 // How long the app is busy after it switched everything off in answer to Return in the field.
 const BUSY_MS = 600;
@@ -88,6 +88,7 @@ const App: FC = () => {
   const [field, setField] = useState("");
   const [area, setArea] = useState("");
   const [heard, setHeard] = useState<readonly string[]>([]);
+  const [isTelling, setIsTelling] = useState(false);
   const other = useRef<HostNode>(null);
   // Does an edit in the field that has the keyboard, as an app's Edit menu does.
   const edit = useRef<(what: "paste" | "undo") => void>(undefined);
@@ -112,7 +113,7 @@ const App: FC = () => {
       edit.current?.(e.key === "j" ? "paste" : "undo");
       return instantly(() => setIsOff(true));
     }
-    if (e.cmd && e.key === "t") return void setTimeout(() => hear("later"), LATER_MS);
+    if (e.cmd && e.key === "t") return setIsTelling(before => !before);
     if (e.cmd && e.key === "i") {
       setField("");
       setArea("");
@@ -120,6 +121,12 @@ const App: FC = () => {
     }
     hear(`window:${e.cmd ? "cmd+" : ""}${e.key}`);
   }), []);
+
+  useEffect(() => {
+    if (!isTelling) return;
+    const timer = setInterval(() => hear("later"), LATER_MS);
+    return () => clearInterval(timer);
+  }, [isTelling]);
 
   useLayoutEffect(() => {
     if (isSentAway && other.current) native.focus(other.current);
