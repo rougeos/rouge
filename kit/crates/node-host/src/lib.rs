@@ -94,6 +94,13 @@ fn window(title: String, width: f64, height: f64, args: Vec<String>) -> WindowSp
     }
 }
 
+/// Main thread, first thing after the module is loaded: the Vulkan loader closes no driver from
+/// here on (kit_backend_rune::keep_graphics_drivers, T1887).
+#[napi]
+pub fn keep_graphics_drivers() {
+    kit_backend_rune::keep_graphics_drivers()
+}
+
 /// Main thread: open the window and run the drawing loop until it closes. Blocks.
 /// `args` are backend flags, passed through unchanged (diagnostics only).
 #[napi]
