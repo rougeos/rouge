@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T09:40Z
+updated: 2026-12-27T09:54Z
 parent: T118
 ---
 
@@ -98,6 +98,8 @@ Check which background jobs still serve current work when memory pressure delays
   - OS temporarily reduced the shared lock from two slots to one for subsequent work. I verified the slot file. The current jobs keep running. Mac will defer its disk rehearsal until pressure is normal and other disk work has finished. OS will restore capacity once its jobs are done and swap has settled.
 - 2026-12-27T09:40Z After the overlapping jobs exited, the virtual machine helper fell from 12.85 GiB resident at 09:32:24 UTC to 1.08 GiB at 09:40:35. Pressure was normal at both readings.
   - The swap write counter was unchanged from 09:38:54 to 09:40:35. The jobs were already running when OS reduced the limit. Compare later jobs before attributing the change to the limit.
+- 2026-12-27T09:54Z From 09:49:28 to 09:54:01 UTC the Mac reported normal pressure at each check and its swap-out count stayed flat. Both pairs of Apps watches were live after the two Preview workers retired theirs.
+  - OS confirmed the new T1980 guest is running a test and has an owner to stop it on completion. Its log was advancing. OS will check again in half an hour. I left it running.
 
 ## Result
 
