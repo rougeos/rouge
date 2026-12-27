@@ -713,7 +713,10 @@ import json
 import tempfile
 
 
-def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), given=None, esp=None):
+LAYER = "sha256:" + hashlib.sha256(b"a layer").hexdigest()
+
+
+def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), given=None, esp=None, image=None):
     """execute() over the real Install: the tools and the disk are stand-ins.
     tool(name, args) may raise for a call; flush(named) for a flush, named
     saying whether the last write has been tried. given: the partitions given,
@@ -722,7 +725,7 @@ def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), gi
     box = tempfile.mkdtemp(prefix="ri-run-")
     seen, named = [], [False]
 
-    def sh(name, *args, inp=None, **kw):
+    def sh(name, *args, inp=None, into=None, **kw):
         seen.append((name, args))
         if name == "sfdisk" and inp is not None and "finished" in inp:
             named[0] = True
@@ -743,8 +746,11 @@ def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), gi
                 shutil.rmtree(entry.path) if entry.is_dir() else os.unlink(entry.path)
         if name == "sfdisk" and "--json" in args:
             out = json.dumps({"partitiontable": {"partitions": [{"name": "EFI-SYSTEM"}, {"name": "root"}]}})
-        tool(name, args)
-        return ri.Ran(0, out, "")
+        if name == "bootc" and "inspect" in args:
+            out = json.dumps({"rootfs": {"diff_ids": [LAYER]}}).encode() + b"\n"
+        if into:
+            into.write(b"a layer")
+        return ri.Ran(0, tool(name, args) or out, "")
 
     def described(path):
         seen.append(("describe", ()))
@@ -796,7 +802,7 @@ def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), gi
             t.update(given=given, partitions={p["name"]: {"devnum": 0} for p in given.values()})
             o["into"] = {role: p["id"] for role, p in given.items()}
         try:
-            r = ri.execute(t, o, [], "x86_64", {"self": True, "verity": "v" * 64, "digest": None})
+            r = ri.execute(t, o, [], "x86_64", image or {"self": True, "verity": "v" * 64, "digest": None})
         except BaseException as e:  # noqa: BLE001
             r = e
     finally:
@@ -1922,6 +1928,60 @@ r, seen = drive(patches=[("table", lambda self, *a: None)],
                 tool=failing((lambda n, a: n == "rouge-metadata-room", ri.RoomShort("short"))))
 check("and is told in its own words", told(r, failed=True, code="room_short", nothing_written=False)
       and r["why"] == ri.RoomShort.sentence, r)
+
+# A stick's second system (task T1759): taken from the stick's store, by the
+# digest on the signed command line, and by nothing else.
+SECOND = {"self": False, "stored": "nvidia", "verity": "v" * 64, "digest": None}
+r, seen = drive(image=SECOND)
+check("the second system is installed from the folder made of the store's layers", told(r, failed=False)
+      and any(n == "unshare" and "--source-imgref=oci:/var/tmp/stored" in a for n, a in seen)
+      and not any(n == "bootc" and "copy-to-storage" in a for n, a in seen), r)
+r, _ = drive(image={**SECOND, "verity": "w" * 64})
+check("an installed system with another digest is a failure", told(r, failed=True, nothing_written=False, code=None), r)
+for what, tool in (("a layer that cannot be read", failing((lambda n, a: "layer" in a, ri.ToolFailed("x", detail="EIO")))),
+                   ("a layer that comes back changed", lambda n, a: json.dumps({"rootfs": {"diff_ids": ["sha256:" + "0" * 64]}}).encode()
+                    if n == "bootc" and "inspect" in a else None),
+                   ("a layer with a path for a name", lambda n, a: b'{"rootfs": {"diff_ids": ["sha256:../x"]}}'
+                    if n == "bootc" and "inspect" in a else None)):
+    r, seen = drive(tool=tool, image=SECOND)
+    check(f"{what}: the stick is damaged, said as before the erase", told(r, failed=True, nothing_written=False, code="source")
+          and r["why"].startswith(ri.STICK_DAMAGED) and not any(n == "unshare" for n, _ in seen), r)
+with tempfile.TemporaryDirectory() as d:
+    kept = ri.CMDLINE, ri.sh, ri.PCI, ri.journal
+    ri.CMDLINE, D1, D2, asked = os.path.join(d, "cmdline"), "1" * 128, "2" * 128, []
+
+    def second(line, ran):
+        with open(ri.CMDLINE, "w") as f:
+            f.write(line + "\n")
+        ri.sh = lambda *a, **kw: asked.append(a) or ran
+        try:
+            return ri.check_image({"stored": "nvidia", "self": False}, "x86_64")
+        except ri.Refuse as e:
+            return str(e)
+
+    LINE = f"composefs.digest=v1-sha512-12:{D2} rouge.installer=1 rouge.installer.nvidia="
+    got = second(LINE + D1, ri.Ran(0, D1 + "\n", ""))
+    check("the second system is known by the command line's digest", got["verity"] == D1 and got["stored"] == "nvidia", got)
+    for what, line, ran in (("another system in the store", LINE + D1, ri.Ran(0, D2 + "\n", "")),
+                            ("none in the store", LINE + D1, ri.Ran(1, "", "OCI reference not found: nvidia")),
+                            ("none on the command line", "rouge.installer=1", ri.Ran(0, D1 + "\n", "")),
+                            ("two on the command line", f"{LINE}{D1} rouge.installer.nvidia={D2}", ri.Ran(0, D1 + "\n", "")),
+                            ("no digest on the command line", LINE + "x", ri.Ran(0, "x\n", ""))):
+        got = second(line, ran)
+        check(f"refused: {what}", got == ri.STICK_DAMAGED, got)
+
+    said = []
+    ri.PCI, ri.journal = os.path.join(d, "pci"), said.append
+    check("no list of devices: no card, and it is said", ri.nvidia_card() is None and len(said) == 1, said)
+    for n, facts_ in enumerate((None, ("0x030000", "0x10de", "0x2684"))):
+        os.makedirs(f"{ri.PCI}/0000:0{n}:00.0")
+        for name, value in zip(("class", "vendor", "device"), facts_ or ()):
+            with open(f"{ri.PCI}/0000:0{n}:00.0/{name}", "w") as f:
+                f.write(value + "\n")
+    said.clear()
+    check("a device that cannot be read does not hide the card after it", ri.nvidia_card() == "2684" and len(said) == 1
+          and "0000:00:00.0" in said[0], said)
+    ri.CMDLINE, ri.sh, ri.PCI, ri.journal = kept
 
 with tempfile.TemporaryDirectory() as d:
     signed, esp = os.path.join(d, "signed"), os.path.join(d, "esp")

@@ -1826,15 +1826,23 @@ def show(t, image, follow, keys, swap=0):
 
 def nvidia_card():
     """The PCI number of a graphics card that Nvidia's driver supports, or
-    None: also where the cards cannot be read."""
+    None. A device that cannot be read is passed over, and said."""
+    card, unread = None, []
     try:
-        for d in sorted(os.listdir(PCI)):
+        devices = sorted(os.listdir(PCI))
+    except OSError:
+        devices, unread = [], [PCI]
+    for d in devices:
+        try:
             kind, vendor, number = (int(read(f"{PCI}/{d}/{f}"), 16) for f in ("class", "vendor", "device"))
-            if kind >> 16 == 0x03 and vendor == 0x10DE and number >= 0x1E00:
-                return f"{number:04X}"
-    except (OSError, ValueError) as e:
-        journal(f"the graphics cards cannot be read: {e}")
-    return None
+        except (OSError, ValueError):
+            unread.append(d)
+            continue
+        if card is None and kind >> 16 == 0x03 and vendor == 0x10DE and number >= 0x1E00:
+            card = f"{number:04X}"
+    if unread:
+        journal(f"not readable, looking for the graphics cards: {', '.join(unread)}")
+    return card
 
 
 def check_stored(name):
@@ -1856,7 +1864,9 @@ def check_stored(name):
 def unpack_stored(name, to):
     """The image NAME of this stick's store as an OCI folder: each layer is the
     tar that it was, given back by the store. (bootc's own export only knows
-    images that are installed.)"""
+    images that are installed.) A layer is compared with its digest here,
+    because bootc takes a wrong one from a folder; what the stick does not give
+    back whole is the stick's fault, and said as that."""
     kind, blobs = "application/vnd.oci.image", f"{to}/blobs/sha256"
     os.makedirs(blobs)
 
@@ -1866,15 +1876,27 @@ def unpack_stored(name, to):
             f.write(data)
         return {"mediaType": f"{kind}.{what}.v1+json", "digest": f"sha256:{digest}", "size": len(data)}
 
+    def stored(*args, **how):
+        try:
+            return sh("bootc", *STORE, *args, **how)
+        except ToolHung:
+            raise
+        except ToolFailed as e:
+            raise StickDamaged(e.detail)
+
     # The command prints a newline after the config that is not the config's.
-    config = sh("bootc", *STORE, "inspect", "--config", name, binary=True).stdout.removesuffix(b"\n")
+    config = stored("inspect", "--config", name, binary=True).stdout.removesuffix(b"\n")
     layers = []
     for d in json.loads(config)["rootfs"]["diff_ids"]:
         if not re.fullmatch(r"sha256:[0-9a-f]{64}", d):
-            raise Refuse(STICK_DAMAGED, detail=f"a layer of the system {name} is called {d!r}")
+            raise StickDamaged(f"a layer of the system {name} is called {d!r}")
         path = f"{blobs}/{d.removeprefix('sha256:')}"
-        with open(path, "wb") as f:
-            sh("bootc", *STORE, "layer", d, into=f)
+        with open(path, "w+b") as f:
+            stored("layer", d, into=f)
+            f.seek(0)
+            got = hashlib.file_digest(f, "sha256").hexdigest()
+        if d != f"sha256:{got}":
+            raise StickDamaged(f"the layer {d} of the system {name} came back as sha256:{got}")
         layers.append({"mediaType": f"{kind}.layer.v1.tar", "digest": d, "size": os.path.getsize(path)})
     manifest = blob("manifest", json.dumps({"schemaVersion": 2, "mediaType": f"{kind}.manifest.v1+json",
                                             "config": blob("config", config), "layers": layers}).encode())
@@ -1935,8 +1957,7 @@ def check_image(o, arch):
             "shown": f"{ref}\n             digest {digest}\n             ({checked})"}
 
 
-STICK_DAMAGED = ("the system for this computer cannot be read from this stick: the stick is damaged or was not "
-                 "finished; make it again")
+STICK_DAMAGED = "the system on this stick cannot be read; make the stick again"
 NO_CHIP = ("this computer has no security chip (TPM 2.0), or it is switched off: switch it on in the firmware's "
            "settings, then start again")
 BAD_CHIP = ("the security chip does not work for this system, perhaps because another system set it up: clear it in "
@@ -2123,6 +2144,13 @@ class RoomShort(Told):
                 "use a larger disk, or another one")
 
 
+class StickDamaged(Told):
+    """What the stick holds turned out damaged once the disk was erased. The
+    service says the same before that (its Plan)."""
+    code = "source"
+    sentence = f"{STICK_DAMAGED}. The disk is empty now"
+
+
 class NotKnown(Told):
     """Whether the last write into given partitions is on the disk cannot be
     read back."""
@@ -2131,7 +2159,7 @@ class NotKnown(Told):
 
 
 # The screens' words; NotKnown is this command's alone, as given partitions are.
-TOLD = {c.code: c.sentence for c in (DiscardStuck, RoomShort)}
+TOLD = {c.code: c.sentence for c in (DiscardStuck, RoomShort, StickDamaged)}
 
 
 class Install:

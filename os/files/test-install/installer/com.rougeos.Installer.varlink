@@ -31,7 +31,8 @@ type Note (code: string, names: [string]string, sentence: string)
 #   set_raid (kind): the same, for a RAID set, whose disks are not counted.
 # Why a call failed:
 #   cannot_check (): the computer or the disk could not be checked.
-#   source (): the system on the stick cannot be read (Plan).
+#   source (): the system on the stick cannot be read (Plan; and Watch, where
+#     the damage showed only once the disk was erased).
 #   disk_changed (): the disk is not as it was when chosen (Start).
 #   start (): the installation could not be started (Start).
 #   restart (): the computer could not be restarted (Restart).
