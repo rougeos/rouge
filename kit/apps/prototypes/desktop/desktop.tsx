@@ -73,6 +73,7 @@ interface MenuTitlesProps {
 }
 
 interface StatusProps {
+  readonly start?: ReactNode;
   readonly clock: DesktopClock | undefined;
   readonly end?: ReactNode;
   readonly testID: string;
@@ -144,6 +145,8 @@ export interface DesktopProps {
   readonly hasWindows?: boolean;
   /** Previews only: an item drawn after the clock, at the bar's end (the launcher's search item, T143). */
   readonly statusEnd?: ReactNode;
+  /** Previews only: an item drawn before the status items, at the bar's end (T1806's offer). */
+  readonly statusStart?: ReactNode;
   /** The clock opens a panel (T203); without it, the clock is text, as before. */
   readonly clock?: DesktopClock;
   /** With the black bar: the area cropped for a panel on the black (T225); without it, as before. */
@@ -572,10 +575,11 @@ const MenuTitles: FC<MenuTitlesProps> = props => {
 };
 
 const Status: FC<StatusProps> = props => {
-  const { clock, end, testID } = props;
+  const { start, clock, end, testID } = props;
   const isBlack = useContext(OnBlack);
   return (
     <StatusRow role="group" aria-label={strings.status} $ink={isBlack ? "black" : "plain"} $endsInClock={isBlack && !!clock && !end}>
+      {start}
       {isBlack ? (
         // The black bar's icons are the menu bar's (T430): Wi-Fi as its fan, sound filled, the
         // battery drawn to its level (82%, the bar's own canvas's).
@@ -644,7 +648,7 @@ const AppButton: FC<AppButtonProps> = props => {
 };
 
 export const Desktop: FC<DesktopProps> = props => {
-  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, hasWindows = true, statusEnd, clock, crop, wallpaper, isBarHidden, barMotion, windowsScale = 1, testID = "desktop" } = props;
+  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, hasWindows = true, statusEnd, statusStart, clock, crop, wallpaper, isBarHidden, barMotion, windowsScale = 1, testID = "desktop" } = props;
   const isFrosted = useContext(Frost);
   const [focused, setFocused] = useState<AppId | null>(initialFocus);
   // Back to front.
@@ -715,7 +719,7 @@ export const Desktop: FC<DesktopProps> = props => {
             </>
           ) : null}
           <Spacer role="none" />
-          <Status clock={clock} end={statusEnd} testID={testID} />
+          <Status start={statusStart} clock={clock} end={statusEnd} testID={testID} />
         </TopBar>
         </OnBlack.Provider>
       ) : null}
