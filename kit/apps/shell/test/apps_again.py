@@ -14,7 +14,7 @@ session opens the apps and is signed out of; the next one, on the same record, i
 - one that is gone and one that ends at once are given up at once, not after the compositor's 60 s,
   with one line in the log, which names no app;
 - one that runs with no window already is neither started nor given up;
-- the program killed between the first start and what it says of it: the next one starts nobody twice;
+- the program killed between an app's start and what it says of it: the next one starts nobody twice;
 - with the setting off, nobody is started;
 - one that the person opens by hand while the list names it asks for its windows itself, and the
   program's call that comes afterwards is nothing to it: no window, none raised, no launch;
@@ -49,8 +49,8 @@ RITA_BUNDLE = os.path.join(KIT, "packages", "components", "test", "app", "dist",
 BACKGROUND = "/user.slice/user-1000.slice/user@1000.service/background.slice"
 
 # An app's program. What it is to do is in the file of its name under "behave": "exit" (it ends at
-# once, by a fault), "hold S" (its window comes S seconds later), "kill" (it stops the desktop's
-# program, is seen to run, and kills it; once).
+# once, by a fault), "hold S" (its window comes S seconds later), "stop" (it stops the desktop's
+# program, which the check lets go on or kills; once).
 APP = """import fcntl, json, os, signal, socket, subprocess, sys, time
 work, id = os.path.dirname(os.path.abspath(__file__)), sys.argv[1]
 given = json.load(open(os.path.join(work, "given.json")))
@@ -74,16 +74,6 @@ if how[:1] == ["stop"]:
     wait_for(lambda: os.path.exists(pid_file), 15, 0.02)
     os.kill(int(open(pid_file).read()), signal.SIGSTOP)
     tell(what="runs")
-elif how[:1] == ["kill"]:
-    os.remove(os.path.join(work, "behave", id))
-    pid_file = os.path.join(work, "program.pid")
-    wait_for(lambda: os.path.exists(pid_file), 15, 0.02)
-    program = int(open(pid_file).read())
-    os.kill(program, signal.SIGSTOP)
-    tell(what="runs")
-    wait_for(lambda: os.path.exists(os.path.join(work, "seen-" + id)), 10, 0.02)
-    os.kill(program, signal.SIGKILL)
-    tell(what="killed")
 else:
     tell(what="runs")
 if how[:1] == ["exit"]:
@@ -388,20 +378,28 @@ def given_up(person):
 
 
 def killed(person):
-    apps = [A, B, C]
+    """The program ends between an app's start and what it says of it. A program says so within
+    milliseconds of the start, so here that start is the check's own, while the program stands still:
+    the app runs, shows nothing yet, and nobody has said that it started."""
+    apps = [B, A]
     person.sign_in(apps)
-    person.open_apps([C, B, A])
+    person.open_apps([B, A])
+    order = person.stacked()
     person.sign_out()
-    person.behaves(A, "kill")
-    # (The program's number is there before the first app asks for it: it is written as soon as the
-    # program is, and the app waits for the file.)
+    person.behaves(B, "stop")
+    person.behaves(A, "hold 12")
     d = person.sign_in(apps)
     first = person.program()
+    is_named = bool(wait_for(lambda: A in person.restore()["told"]["start"] and person.open_ids() == [B], 40, 0.05))
+    subprocess.Popen(["/usr/bin/env", "python3", person.at("app.py"), A], start_new_session=True)
+    is_running = bool(wait_for(lambda: os.path.exists(person.at("seen-" + A)), 20, 0.05))
+    os.kill(first, signal.SIGKILL)
     is_back = person.comes_back(apps)
     time.sleep(2)
     again = d.pid()
-    check("again.a-program-killed-between-starts-none-twice", is_back and sorted(person.began()) == apps and len(person.seen("killed")) == 1 and again != first,
-          {"started": person.began(), "program": [first, again], "restore": person.restore()})
+    check("again.a-program-killed-between-starts-none-twice",
+          order == [B, A] and is_named and is_running and is_back and sorted(person.began()) == sorted(apps) and again != first,
+          {"order": order, "named": is_named, "started": person.began(), "program": [first, again], "restore": person.restore()})
 
 
 def windowless(person):
