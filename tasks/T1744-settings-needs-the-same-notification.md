@@ -5,7 +5,7 @@ status: in-progress
 owner: t1744-answers
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T00:06Z
+updated: 2026-12-27T18:35Z
 blocked: the run on a TEST image (OS), and a change signal in the base's service
 parent: T1733
 ---
@@ -59,3 +59,10 @@ Example. Settings reads an app’s answer. The app is removed and reinstalled be
 - 2026-12-26T22:56Z main's kit run 52018387347 is red in the unit job on both types, with this one line: the copy of the service's interface file is out of date since the service's own came to main. Everything else in it is green. The copy goes with this task's change, in the next landing. A later copy of this kind is read only while the base's own is not in the tree, so that its arrival turns nothing red.
 - 2026-12-26T23:59Z main's kit unit is red on my copy of the interface file (run 52018387347, from os-coordinator). ba5d97864 on kit/t1744-real-service drops the copy and reads the base's file; its 14 answers tests pass on the Mac. Asked kit-coordinator to land it.
 - 2026-12-27T00:06Z OS ran the trial on the test machine: 5 of 6 pass; a save from outside a session reads as not known where it should be refused (nothing was kept). Cause is in serviceCall.ts: a failed write ends the call before the refusal already sent is read. Reproduced on the Mac; asked the coordinator before changing it.
+- 2026-12-27T18:35Z From OS (T1733): the change signal is built, on the branch base/first-dialog at ada3b3a59. It is pushed with that branch's last run, after the thirteenth joint branch.
+  - The file: /run/rouge/answers/<user number>.json, {"version":1,"revision":N}, for that person and root alone. The answers come from Read as before.
+  - The rule: watch the folder, which is always there, then Read, then compare. Any other number than the one you have means Read again, and so does a file that goes.
+  - Heed only your own file's name. A file that is still not there after a Read says nothing: wait for the watch.
+  - It has the new number before the reply of a Save or a Forget that changed something. A refused call leaves it as it is.
+  - It goes when the service starts again and at a sign-out; the next Read brings it back.
+  - The whole text is at the head of com.rougeos.Answers.varlink.

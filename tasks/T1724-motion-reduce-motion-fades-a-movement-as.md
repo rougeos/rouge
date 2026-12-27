@@ -5,7 +5,7 @@ status: in-progress
 owner: t1724-reduce-motion
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T16:34Z
+updated: 2026-12-27T18:03Z
 ---
 
 ## Goal
@@ -20,9 +20,9 @@ It is to be seen first whether the page or the program is wrong: a fade in place
 
 ## Done when
 
-- [ ] What a movement does with Reduce Motion is decided and is the same on the page and in the program
+- [x] What a movement does with Reduce Motion is decided and is the same on the page and in the program
 - [ ] An app can ask whether Reduce Motion is on, and is told when it changes, on Linux and on macOS
-- [ ] A check with the setting on, seen red without the change
+- [x] A check with the setting on, seen red without the change
 
 ## Log
 
@@ -37,3 +37,10 @@ It is to be seen first whether the page or the program is wrong: a fade in place
 - 2026-12-27T15:42Z Committed 52f2934608 and pushed. Hosted job gh-52131946575 running: build with test-hooks, interface lists, core and style tests, npm test, behaviour part motion-reduced, conformance motion and enter-delay.
 - 2026-12-27T16:16Z First clean run of motion-reduced: all but the two fade checks pass; a single change stayed unseen, as a view's wake for a time already come brings no frame. Now an update of the state lets it in. Running clean then seven faults.
 - 2026-12-27T16:34Z Cause of the element left unseen: the built subtree was kept from before (memo), fixed at c4a836ab0. Clean run, faults and regressions running: gh-52138371854, gh-52138394975.
+- 2026-12-27T17:16Z Verified on cda951db1: clean motion-reduced 13/13 and the regression run green (gh-52141955386); fade-again caught by the strengthened every-frame check (gh-52141941487), the other 7 faults on c4a836ab0 (gh-52138371854). In the forty-third tree; macOS not checked.
+- 2026-12-27T17:16Z checked: What a movement does with Reduce Motion is decided and is the same on the page and in the program
+- 2026-12-27T17:16Z checked: A check with the setting on, seen red without the change
+- 2026-12-27T18:03Z Taken out of the forty-third. The joint run 52143646931 is red in two behavior parts because of it, on both processor types.
+  - The prototypes' check reads the class `motion-move` with a pattern that does not know its new word (one optional group).
+  - The first flick after the setting is switched on goes 15% too far (part `flick`). The cause is being traced; then it lands with the forty-fourth.
+- 2026-12-27T18:03Z Out of the forty-third: red in flick (reduced-motion, first stroke) and in prototypes' behaviour (its pattern of --ui-spring). Pattern and the clippy clones repaired on the branch; tracing flick in gh-52149409307.

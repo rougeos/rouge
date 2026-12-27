@@ -1,11 +1,11 @@
 ---
 id: T2065
 title: Menu bar: an app's second window shows the app's name, not its program's
-status: in-progress
+status: done
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T16:34Z
+updated: 2026-12-27T18:41Z
 ---
 
 ## Goal
@@ -50,3 +50,13 @@ The desktop knows from the sandbox whose window it is. So the name can come from
   - The compositor's checks: without the change two fail, with it all 505 pass on both renderers. One of them has a window that claims another app's id from its sandbox, and it is not believed.
   - The desktop workflow on the branch failed in those two checks only, for the check's own fault that is fixed since. It runs again once the kit workflow has ended.
 - 2026-12-27T16:34Z The kit workflow is green on both architectures. The check's fix is pushed (8a582391a) and the desktop workflow runs on it.
+- 2026-12-27T17:00Z Handed in: kit/t2065-app-name, 8a582391a
+  - The desktop workflow is green in all four parts (52138400417, arm64), the two checks that were red among them. The kit workflow is green on both architectures (52131363421), on the commit before, which differs only in the compositor's check.
+  - Not checked: the desktop workflow on x86_64, a real screen, the image.
+  - The branch kit/t2065-trial is a trial and never lands.
+- 2026-12-27T17:00Z blocked: the coordinator's landing
+- 2026-12-27T18:41Z done
+
+## Result
+
+On main with 993d12960. The menu bar and the notices name an app by its installed entry, also for a window whose program has another name. The whole run 52149312574 was read job by job on both processor types and macOS.
