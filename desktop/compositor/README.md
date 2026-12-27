@@ -1713,8 +1713,15 @@ What a client can and cannot do today:
     unmapped or gone is no longer the focus. A reader ignores keys it does not know.
   - While windows ask for attention (T511), the state line names their apps:
     `"attention":[{"app_id":…}]`, each app once, 32 at most. With no such key none asks.
-  - The app id and the title are what a client claims, not an identity: any client can call
-    itself any app. Control characters (C0 and C1), U+2028 and U+2029 and the explicit
+  - **Of an app in a sandbox, the app id is its sandbox's** (T2065), here and in `focus`, whatever its
+    window says. So it can show no other app's name. If the sandbox gave no id, or none that is one, the
+    app id is empty and no name is shown.
+  - **One app, one name, on purpose.** LibreOffice has desktop entries of their own for its Writer and the
+    others, and its windows name them. The menu bar says "LibreOffice" for them all. To show such an entry's
+    name, the entry found by the window's word would have to belong to the same Flatpak, and the list of names
+    does not say whose an entry is.
+  - The title, and the app id of a program in no sandbox, are what a client claims, not an identity: such a
+    program can call itself any app. Control characters (C0 and C1), U+2028 and U+2029 and the explicit
     bidirectional controls (U+202A to U+202E, U+2066 to U+2069) are taken out, then a title is cut
     at 512 characters and an app id at 255. U+061C, U+200E and U+200F stay, on purpose: they are
     ordinary marks of right-to-left text and cannot reorder anything across an isolate, and the

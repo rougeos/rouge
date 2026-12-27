@@ -3033,6 +3033,8 @@ def app_states(renderer, target, work):
         copy("title Sunday")
         ok, r = comes(lambda: bool(program("Sunday")) and not program("Holiday"), True)
         expect(ok, f"its title is told as it changes: {now()['programs']}")
+        # A person's key first: before one, no window asks for attention (T1523).
+        ask(ctl, {"cmd": "test_key", "code": 30})
         lone = client(None)
         lone(f"toplevel 200 150 33aa55 app={SLIDES}")
         lone("title Alone")
@@ -3044,8 +3046,18 @@ def app_states(renderer, target, work):
         talk(f"toplevel 220 160 aa3355 app={TERM}")
         ok, r = comes(lambda: app(TALK), (1, True, None))
         expect(ok and app(TERM) == (1, True, None), f"an app in a sandbox is that app, whatever its window says: {r}, the terminal {app(TERM)}")
-        for w in (win(TERM, True), win(FILM)):  # (it opened by itself, so it asks for attention until it has had the focus)
-            ask(ctl, {"cmd": "test_focus", "id": w["id"]})
+        # (Both opened by themselves, so they ask for attention until they have had the focus.)
+        asking = lambda: [a["app_id"] for a in now().get("attention", [])]  # noqa: E731
+        ok, r = comes(asking, [SLIDES, TALK])
+        own = {"app_id": TALK, "title": "probe", "id": TALK}
+        ask(ctl, {"cmd": "test_focus", "id": win(TERM, True)["id"]})
+        ok2, r2 = comes(lambda: now()["focus"], own)
+        talk(f"app-id {FILM}")
+        ok3, r3 = stays(lambda: now()["focus"], own, 0.2)
+        expect(ok and ok2 and ok3, f"its window asks for attention, and has the focus, under the id its sandbox gave, one in no sandbox under its own word: {r}; {r2}; "
+                                   f"and still when it says another app's: {r3} (T2065)")
+        talk(f"app-id {TERM}")
+        ask(ctl, {"cmd": "test_focus", "id": win(FILM)["id"]})
         comes(lambda: (now()["focus"] or {}).get("title"), "Sunday")
         time.sleep(0.1)
         built = lambda: ask(ctl, {"cmd": "feed"})["feed"]["built"]  # noqa: E731
@@ -3061,10 +3073,12 @@ def app_states(renderer, target, work):
             p2 = client(None, dict(plain, WAYLAND_DISPLAY=b2.path))
             p2(f"toplevel 200 140 aa3355 app=org.example.{k}")
             p2(f"title {k}")
+            nameless = comes(asking, [SLIDES, ""])
             ask(ctl, {"cmd": "test_focus", "id": win(f"org.example.{k}", True)["id"]})
-            told[k] = comes(lambda: now()["focus"], {"app_id": f"org.example.{k}", "title": k})[0], program(k), [a["id"] for a in now()["apps"]] == [TALK, TERM] or now()["apps"]
+            told[k] = (nameless[0] or nameless, comes(lambda: now()["focus"], {"app_id": "", "title": k})[0] or now()["focus"], program(k),
+                       [a["id"] for a in now()["apps"]] == [TALK, TERM] or now()["apps"])
             gone(p2)
-        expect(set(map(str, told.values())) == {"(True, None, True)"}, f"one whose sandbox gave it no id, or one that is none, is told as nobody: {told}")
+        expect(set(map(str, told.values())) == {"(True, True, None, True)"}, f"one whose sandbox gave it no id, or one that is none, is told as nobody, and not as its window says: {told}")
 
         # Opening.
         t0 = time.monotonic() * 1000
