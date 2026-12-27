@@ -3,8 +3,13 @@
 # then the same with the renderer's runtimes pinned to the keys they were made with.
 set -uo pipefail
 section() { echo; echo "######## $*"; }
-export KIT_COMPOSITOR=$PWD/target/compositor/rouge-compositor
-chmod +x "$KIT_COMPOSITOR"
+if [ -f target/compositor/rouge-compositor ]; then
+  export KIT_COMPOSITOR=$PWD/target/compositor/rouge-compositor; chmod +x "$KIT_COMPOSITOR"
+else
+  (cd ../desktop/compositor && CARGO_BUILD_JOBS=4 cargo build --release > ../../build/compositor.log 2>&1) || { grep -E "^error" -A 16 ../build/compositor.log | head -60; exit 1; }
+  export KIT_COMPOSITOR=$(cd ../desktop/compositor && cargo metadata --format-version 1 --no-deps | python3 -c 'import json,sys;print(json.load(sys.stdin)["target_directory"])')/release/rouge-compositor
+fi
+ls -l "$KIT_COMPOSITOR" | wc -l
 R=$PWD/../build/rune-proposed
 git clone -q --depth 1 --branch popup-release-grab https://github.com/rougeos/rune "$R"
 git -C "$R" log -1 --format='renderer: %h %s'
