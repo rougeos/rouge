@@ -2869,6 +2869,52 @@ def t_idle_sleep():
            all(got.get(c, "").strip() == "ok" for c in checks), f"{result}\n{log}")
 
 
+def t_own_language():
+    """G25 (task T1776): a person's own language and keyboard reach their
+    session, in own-language-guest.py."""
+    visits = [f"{who}_{what}" for who in ("noa_image", "mia_image", "mia_computer", "noa_computer")
+              for what in ("signed_in", "manager", "program", "compositor", "login", "sshd", "every_process", "layout",
+                           "system_same", "signed_out")]
+    checks = ["first_account", "second_account", "one_file", "file_modes", "screen_image", *visits, "computer_chosen",
+              "screen_anew", "screen_computer", "screen_after_mia", "file_after_visits", "service_anew",
+              "file_after_service", "file_wiped", "finished"]
+    crit = ("The first account, made as the setup screen makes it, has Swiss French of its own, words and keys, the second has "
+            "none. Before any sign-in the first has its file in /run/rouge/keyboard, root's, for anyone to read, and the "
+            "second has none. Each signs in with nothing chosen for the computer and again once it is set to German, with no "
+            "restart of the account service. LANG is the person's own both times, and for the one who has none the image's "
+            "and then the computer's: in the person's service manager, in a program it starts, in the compositor, in a text "
+            "sign-in through login's and sshd's PAM stacks, and in no process another; LANGUAGE and LC_ are nowhere, and the "
+            "system's own LANG stays the image's. The keymap that the desktop gives a program has the Swiss French layout "
+            "both times, and for the other the American and then the German one. The sign-in screen has the image's language, then the "
+            "computer's once it is started again, also after the person with her own. The file is the same one after the "
+            "sign-outs and after the service's stop and start, and is gone once the account is wiped")
+    here = os.path.dirname(os.path.abspath(__file__))
+    got, ev = {}, []
+    # The TEST image has a sign-in screen where this credential asks for it.
+    v = vm(overlay("G25"), "G25", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-smbios",
+                                              "type=11,value=io.systemd.credential:rouge.test.greeter=1"])
+    try:
+        v.start()
+        v.login(300)
+        v.run("mkdir -p /run/g25 /run/ag", check=True)
+        push_file(v, os.path.join(here, "own-language-guest.py"), "/run/g25/own-language-guest.py")
+        push_file(v, os.path.join(here, "accounts-guest.py"), "/run/g25/ag.py")
+        rc, out = v.run("python3 /run/g25/own-language-guest.py 2>&1", timeout=900)
+        got = {n: ok == "True" for n, ok in re.findall(r"^check ([a-z_]+): (True|False)\b", out.replace("\r", ""), re.M)}
+        ev.append(out[-16000:])
+        if rc or not all(got.get(c) for c in checks):
+            ev.append(v.run("journalctl -b --no-pager -o short-monotonic -u rouge-accounts -u rouge-computer -u 'rouge-session@*' "
+                            "-t rouge-compositor | tail -80")[1])
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+    finally:
+        v.stop()
+    bad = [c for c in checks if not got.get(c)]
+    record("G25", "A person's own language and keyboard reach their session, and the computer's where they have none", crit,
+           not bad and set(got) == set(checks), f"not so, or not said: {bad}; not in the list: {sorted(set(got) - set(checks))}\n" + "\n".join(ev))
+
+
 def kv(out):
     """KEY=VALUE lines of a command's output, as a dict."""
     return dict(l.split("=", 1) for l in out.splitlines() if re.match(r"^[a-z_0-9]+=", l))
@@ -8865,6 +8911,7 @@ TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvi
          "SL1": t_sleep_normal, "SL2": t_sleep_stuck, "SL3": t_sleep_hang_power_cut,
          "SR1": t_sleep_record,
          "G23": t_idle_sleep,
+         "G25": t_own_language,
          "M1": t_memory, "MG1": t_memory_guard}
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
