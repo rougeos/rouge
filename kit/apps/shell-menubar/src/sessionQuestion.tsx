@@ -48,10 +48,8 @@ export const SessionQuestionDialog: FC = () => {
     const { apps, hasOthers } = question;
     const count = apps.length;
     const anyway = select(end, { restart: "Restart Anyway", shutDown: "Shut Down Anyway", other: "Sign Out Anyway" });
-    const appName = apps[0]?.name ?? "";
-    const own = count === 1
-      ? t`${appName} has work that is not finished.`
-      : plural(count, { one: "# app has work that is not finished.", other: "# apps have work that is not finished." });
+    // The rows name the apps, so the sentence does not.
+    const own = plural(count, { one: "An app has work that is not finished.", other: "# apps have work that is not finished." });
     return (
       <Dialog
         title={title}
