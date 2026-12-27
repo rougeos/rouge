@@ -12,8 +12,8 @@ export interface PasswordCallSent extends PasswordCallAnswer {
 }
 
 /** Sends the call `method`, its interface's name first. Each password among `parameters` is the text that its
- *  field holds once this turn's work is done. It rejects at a mistake in the app's code: a call that is not on the list, or one
- *  whose passwords are not all given so. */
+ *  field holds once this turn's work is done. It rejects at a mistake in the app's code: a call that is not on
+ *  the list, or one whose passwords are not all given so. */
 async function send(method: string, parameters: object): Promise<PasswordCallSent> {
   const host = loadHost();
   if (!host.callWithPasswords) {
