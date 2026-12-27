@@ -111,15 +111,18 @@ def ask(path, req, timeout=10):
         s.settimeout(timeout)
         s.connect(path)
         s.sendall((json.dumps(req) + "\n").encode())
-        buf = b""
-        while not buf.endswith(b"\n"):
-            chunk = s.recv(1)
+        # In pieces: a byte at a time, a long answer outlasts the compositor's deadline for
+        # reading it, and is cut.
+        buf = bytearray()
+        while b"\n" not in buf[-65536:]:
+            chunk = s.recv(65536)
             if not chunk:
                 break
             buf += chunk
-        answer = json.loads(buf)
+        line, _, rest = bytes(buf).partition(b"\n")
+        answer = json.loads(line)
         if answer.get("ok") and "bytes" in answer:
-            answer["png"] = recv_exact(s, answer["bytes"])
+            answer["png"] = rest + recv_exact(s, answer["bytes"] - len(rest))
     return answer
 
 

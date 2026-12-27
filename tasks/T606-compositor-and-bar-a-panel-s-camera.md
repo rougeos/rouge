@@ -5,9 +5,8 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T15:55Z
+updated: 2026-12-27T02:46Z
 blocked: T1068 is on main. Steps 1 and 2 follow step 1 of T985 (each fact kept with its screen), which touches the same files; the coordinator gives the word after the next batch. How the bar sits with a housing waits for the owner's answer.
-waiting: the owner
 preview: canvas kit/t606-bar-height: Menu bar: with a camera housing (try)
 ---
 
@@ -37,6 +36,10 @@ Not started: placed after the menu bar's first version on the laptop. How the ba
   - Before, the bar was 2 points taller than the housing. The menus, the text's size and everything else are as they were.
   - To look at: the lower edge of the bar at the housing, with Housing on Outlined, on the dark and the light wallpaper.
   - Your turn: does the menu bar sit beside the housing (my pick) or below it, and is there anything to change?
+- 2026-12-27T02:37Z owner: Yes. Matching the notch size is the right approach. We can tweak further when we test on reach hardware with notch like the M5 air.
+  - For the "many" menus. If we still don't have enough space enough when overflowing on the other side, let's have an overflow menu.
+  - We also need to design the "many" menus case when there's no notch, and its interaction with Now Playing.
+- 2026-12-27T02:37Z agent, state: seen
 
 ## Done when
 
@@ -88,3 +91,14 @@ Not started: placed after the menu bar's first version on the laptop. How the ba
   - Pictures looked at: beside it on the dark wallpaper, beside it with many menus on the light one, and below it. Types pass (gh-51940104007, arm64). Nothing was pressed, and the preview's window was not opened.
 - 2026-12-26T11:47Z The design page says it too: the bar is exactly as tall as the housing, and 28 points where a housing is shorter. 92297e8d8 on kit/t606-housing-height, Markdown only, for the coordinator to take.
 - 2026-12-26T15:55Z The housing's height, place and the panel's corner radii can be read from the base already, in whole panel pixels (T598, the Mac coordinator). The desktop's half is to read it at start and use it for the bar's height, by the same rule as T555.
+- 2026-12-27T02:38Z The owner on iteration 2, in the thread, 2026-12-27T02:37Z:
+  - "Yes. Matching the notch size is the right approach. We can tweak further when we test on [real] hardware [...]."
+  - "For the 'many' menus. If we still don't have enough space enough when overflowing on the other side, let's have an overflow menu."
+  - "We also need to design the 'many' menus case when there's no notch, and its interaction with Now Playing."
+  - Settled: the bar sits beside the housing and is exactly as tall as it.
+  - To draw in iteration 3: the overflow menu, and many menus on a bar with no housing while a song plays.
+  - It is drawn on kit/t606-bar, on top of iteration 2 (56c5f64c8).
+- 2026-12-27T02:46Z Iteration 3 is drawn and pushed to kit/t606-bar (68ba3a312), with main merged in
+  - Two entries: "Menu bar: many menus" shows each case at once; "Menu bar: many menus (try)" is one screen with a slider for its width.
+  - Type check passes; the pictures are looked at in light and dark, the open last menu and the song's panel among them.
+  - A press check of the live entry is started on a hosted machine; the iteration is posted after it.

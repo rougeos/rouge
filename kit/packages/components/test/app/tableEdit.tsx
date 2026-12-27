@@ -107,7 +107,7 @@ const App: FC = () => {
   const [isReversed, setReversed] = useState(false);
   const [selected, setSelected] = useState<readonly string[]>([]);
   const [editing, setEditing] = useState<string | undefined>(undefined);
-  const [isInvalid, setInvalid] = useState(false);
+  const [error, setError] = useState<string | undefined>(undefined);
   const [commits, setCommits] = useState<readonly string[]>([]);
   const [refusals, setRefusals] = useState(0);
   const [cancels, setCancels] = useState(0);
@@ -128,11 +128,11 @@ const App: FC = () => {
     label: "Name",
     text: item.name,
     initialSelection: { start: 0, end: item.name.lastIndexOf(".") },
-    isInvalid,
-    onChange: () => setInvalid(false),
+    error,
+    onChange: () => setError(undefined),
     onCommit: name => {
       if (name.startsWith("taken")) {
-        setInvalid(true);
+        setError("Name already in use.");
         setRefusals(n => n + 1);
         return;
       }
@@ -146,7 +146,7 @@ const App: FC = () => {
     },
     onCancel: () => {
       setCancels(n => n + 1);
-      setInvalid(false);
+      setError(undefined);
       setEditing(undefined);
     },
   };

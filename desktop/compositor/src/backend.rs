@@ -715,7 +715,7 @@ impl Comp {
         let before = self.usable_rect(screen);
         let was_main = screen == self.main_screen();
         let output = self.screens[screen].output.clone();
-        let windows_on: Vec<(Window, ScreenId)> = self.space.elements().map(|w| (w.clone(), self.window_screen(w))).collect();
+        let windows_on: Vec<(Window, ScreenId)> = self.windows().map(|w| (w.clone(), self.window_screen(w))).collect();
         let moving: Vec<(Window, bool)> = windows_on.iter().filter(|(_, on)| *on == screen).map(|(w, _)| (w.clone(), crate::state::untouched(w))).collect();
         // Where each was, for the day its screen comes back, and its place in the area.
         for (w, _) in &moving {

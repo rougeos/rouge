@@ -5,7 +5,7 @@ status: in-progress
 owner: t868-tile
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T01:44Z
+updated: 2026-12-27T02:47Z
 preview: canvas kit/t868-sign: Control Center: screen kept on (to try); Control Center: screen kept on
 ---
 
@@ -177,3 +177,8 @@ A closed lid, or choosing Sleep, always wins.
 - 2026-12-27T01:36Z The coordinator's order: the tile is built now on the Control Center that is on main, with the hour in the same landing. D241 has the owner's choice as a refinement.
 - 2026-12-27T01:36Z t868-tile starts the tile for the real desktop on kit/t868-tile (from origin/main d5cee99cd): the Keep Awake tile over the compositor's awake list, and "For 1 hour" kept by the compositor.
 - 2026-12-27T01:44Z Both halves written on kit/t868-tile (c00b81735): the compositor keeps the person's hour and no log line names an app; the tile over the feed. A first hosted job is running: gh-52039710680.
+- 2026-12-27T02:47Z The tile and the hour are on kit/t868-tile, head 74fed1e99, and wait for the thirty-seventh build.
+  - Compositor faults: 5 of 5 seen by the check meant for them (gh-52040438627).
+  - Column check: 0 failures, then 7 of 7 faults seen (gh-52043583553).
+  - Pictures taken (gh-52045538770). No right-to-left language exists yet, so the mirrored layout was not looked at.
+  - Apps of ours cannot ask to keep the screen on yet: the framework has no call for it.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T02:13Z
+updated: 2026-12-27T02:32Z
 preview: canvas kit/t629-desktops: Several desktops: to try; Several desktops: held between two
 ---
 
@@ -161,3 +161,6 @@ What is the owner's to say when it starts: how the desktops are laid out and sho
   - From reading only: nothing is built. The order is with the coordinator.
 - 2026-12-27T02:13Z The coordinator agreed with the ten pieces and their order. Piece 1 has begun on kit/t629-two-names, from main: each function that reads the window list asks for all windows or for those in sight.
   - My picks hold for the first build: a new empty desktop past the last one, empty ones at the end go; three and four fingers do the same. The first is a question for the owner after real use.
+- 2026-12-27T02:32Z Piece 1 is ready on kit/t629-two-names (c5b8e4980): 52 functions ask for all windows or for those in sight, and nothing changes to be seen.
+  - Hosted job gh-52043090781: clippy, 463 unit tests and 1122 lines of the headless check in 26 steps, none red. The whole desktop run is the coordinator's.
+  - Next: piece 2, the scene divided into what belongs to a desktop and what stays.

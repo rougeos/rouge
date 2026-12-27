@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T02:29Z
+updated: 2026-12-27T02:44Z
 parent: T197
 ---
 
@@ -98,3 +98,6 @@ The lab machine and every dev image are reached over the network, so a start wit
   - G16 is written anew for this, and asks the portal from a sandboxed app too. It has not run on an image yet: that comes with the full run.
 - 2026-12-27T02:29Z Read by the coordinator: only the system changes the networks until the service is there, by one rule and one bus file.
   - Pushed for its full run when the eighth joint branch is on main and its images are stored.
+- 2026-12-27T02:44Z A question from the network service's work, settled: while only the system may ask about networks, the apps service does not hear that data costs money.
+  - That is as today: no image knows it now, and without the service nobody can join a Wi-Fi network or a phone's hotspot either.
+  - The service tells it in its file, and the apps service reads it there (T898). The service goes into the images for people before any Wi-Fi does.

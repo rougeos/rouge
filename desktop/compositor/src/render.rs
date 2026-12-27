@@ -2731,7 +2731,7 @@ impl Comp {
     }
 
     pub fn has_window(&self) -> bool {
-        self.space.elements().next().is_some()
+        self.windows_in_sight().next().is_some()
     }
 
     /// Which output each surface is shown on, from this frame's states:
@@ -2822,7 +2822,7 @@ impl Comp {
             }
             update_surface_primary_scanout_output(surface, &output, states, None, &none, smithay::backend::renderer::element::default_primary_scanout_output_compare);
         };
-        for w in self.space.elements().chain(self.unmapped.iter()) {
+        for w in self.windows().chain(self.unmapped.iter()) {
             w.with_surfaces(forget);
         }
         for l in layer_map_for_output(&self.screens[screen].output).layers() {
@@ -2844,7 +2844,7 @@ impl Comp {
                 cb.done(time);
             }
         };
-        for w in self.space.elements() {
+        for w in self.windows() {
             w.with_surfaces(answer);
         }
         for l in layer_map_for_output(&self.screens[screen].output).layers() {

@@ -5,7 +5,9 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T02:34Z
+updated: 2026-12-27T03:06Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T197
 ---
 
@@ -16,6 +18,25 @@ A small system service through which any signed-in person saves, changes and for
 NetworkManager has one right for adding a shared network and for reading its password, so no account may hold that right.
 
 The setup user of a new computer uses the same service (T863).
+
+## Choice
+
+Wi-Fi: four small rules. Shall we take all four as recommended?
+
+They are about saved networks and the Wi-Fi switch, which belong to the whole computer and not to one account. The Wi-Fi menu is being built now and none of these holds it up.
+
+a) Who may forget a saved network? It is then gone for everybody. Recommended: anyone who uses the computer, since anyone may also add one. The other way is administrators only: then a child cannot throw out the home network, but nobody else can tidy up.
+
+b) If somebody turns Wi-Fi off, is it still off after a restart? Recommended: yes, also for the next person who signs in. The other way is that each start turns it on again.
+
+c) Does each network see a different address of this computer? Every network card has a fixed number, by which shops and airports can recognize a computer from place to place. Recommended: yes, a made-up number for each network, as phones do. A router that only lets listed devices in then needs the new number once.
+
+d) Who may change networks at all? You said earlier that any signed-in user joins networks. Recommended: a little narrower, only the person whose session is on the screen, administrator or not. Somebody signed in in the background, or connected from another computer, cannot switch the network under the person who sits there.
+
+1. All four as recommended (Recommended)
+2. I answer point by point
+
+Lean: 1
 
 ## Done when
 
@@ -68,3 +89,11 @@ The setup user of a new computer uses the same service (T863).
 - 2026-12-27T02:34Z The interface, one gap closed after a reading by Apps: Join says `password_saved` too.
   - It matters when the network was saved already, by somebody else a moment before or under a hidden name typed again, and the new password could not be kept.
   - Two examples more (70 in all), and the file passes systemd's own reader now.
+- 2026-12-27T02:39Z The interface as it is on main now (75b62577b: Join says whether the new password was kept) is taken over. systemd's own reader accepts the file; a test on the image will run that.
+  - The service is written without the part that joins networks: the socket, who may call, the calls and their ends, the open list, the file and its count, the unit with its locks, user 857.
+  - 15 tests pass, one of them over all 70 lines of the examples. Not pushed; the radio run is still going.
+- 2026-12-27T02:39Z The interface says that the file's folder is there from the computer's start and stays while the service is away, as promised to Kit (T1897). NW8 will check it: the service killed with ABRT, the folder keeps its owner and mode, the file is gone until the service is back.
+- 2026-12-27T02:43Z rouge-apps reads from our file whether data costs, and its errand to NetworkManager is gone. Since T897's rules that errand gets no answer, so updates would come over a phone's connection: the two have to land together, or this first.
+  - 117 of its tests pass on the build machine, one of them new. Not pushed.
+- 2026-12-27T02:58Z The service's skeleton is read and accepted: the socket and who may call, the messages, the file, the locked unit. It waits in the branch for the part that joins networks, which comes after the trial with virtual radios.
+- 2026-12-27T03:06Z asked: Wi-Fi: four small rules. Shall we take all four as recommended? They are about saved networks and the Wi-Fi switch, which belong to the whole computer and not to one account. The Wi-Fi menu is being built now and none of these holds it up. a) Who may forget a saved network? It is then gone for everybody. Recommended: anyone who uses the computer, since anyone may also add one. The other way is administrators only: then a child cannot throw out the home network, but nobody else can tidy up. b) If somebody turns Wi-Fi off, is it still off after a restart? Recommended: yes, also for the next person who signs in. The other way is that each start turns it on again. c) Does each network see a different address of this computer? Every network card has a fixed number, by which shops and airports can recognize a computer from place to place. Recommended: yes, a made-up number for each network, as phones do. A router that only lets listed devices in then needs the new number once. d) Who may change networks at all? You said earlier that any signed-in user joins networks. Recommended: a little narrower, only the person whose session is on the screen, administrator or not. Somebody signed in in the background, or connected from another computer, cannot switch the network under the person who sits there. (1: All four as recommended (Recommended); 2: I answer point by point)

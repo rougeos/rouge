@@ -57,7 +57,7 @@ const Label = tiwi.text`
 
 const Hint = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
 `;
 
 const TrackRow = tiwi.view`
@@ -146,7 +146,7 @@ const ExitBar = tiwi.view`
 
 const Footnote = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   mt-2
 `;
 

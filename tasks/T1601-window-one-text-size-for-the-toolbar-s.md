@@ -5,7 +5,7 @@ status: in-progress
 owner: t1601-text-size
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T01:54Z
+updated: 2026-12-27T02:35Z
 preview: canvas kit/t1601-text-size: Window: text sizes (compare); Window: text sizes (compare): buttons and a select; Window: text sizes (compare): Messages; Window: text sizes (compare): a dialog; Window: text sizes (compare): German
 ---
 
@@ -87,3 +87,6 @@ Lean: 1
 - 2026-12-27T01:53Z Built on kit/t1601-text-size (337faa1f50): large is 13/16 with lower 0.125, the dialog's description 13, compare out, tokens.md, components.md, changes.md, two checks' numbers changed on purpose.
   - Four hosted jobs started (not a check): 52040723661, 52040729066, 52040734414, 52040740479.
 - 2026-12-27T01:54Z Kit coordinator: Quick Look's 'no preview' sentence goes to 13 too (157d1715e); its heading stays; decision record D251 is the coordinator's. Waiting for the hosted jobs.
+- 2026-12-27T02:22Z First hosted round (337faa1f50): behaviour parts 1152 PASS 0 FAIL 5 UNJUDGED (arm64), 1153 PASS 0 FAIL 4 UNJUDGED (x86_64), the UNJUDGED all the onblack menubar timing; unit and picture lines 1295 PASS 0 FAIL, but cap centring did not run (my job script stopped the session first).
+  - Cap centring run alone: large at scale 1 read 0.4 pt, as regular does with the same 13 pt line; added to the check's known readings (9cfd0132e). Types, unit, pictures and cap centring running again on both architectures.
+- 2026-12-27T02:35Z Hosted, not a check, both architectures: types, unit tests, component pictures and cap centring 1322 PASS 0 FAIL (52043828794, 52043835541; cap centring 54 measured, 0 failures); behaviour parts 0 FAIL (at 337faa1f50). Head 9cfd0132e. Waiting for the coordinator's word to merge main (after T862) before the whole run.
