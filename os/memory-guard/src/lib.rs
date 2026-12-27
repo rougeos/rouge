@@ -5,6 +5,7 @@
 
 pub mod cgroups;
 pub mod guard;
+pub mod helper;
 pub mod journal;
 pub mod manager;
 pub mod names;

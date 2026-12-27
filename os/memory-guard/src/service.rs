@@ -1,7 +1,7 @@
 //! The service's one loop.
 
 use crate::cgroups::Tree;
-use crate::guard::{self, Guard};
+use crate::guard::{self, Guard, Manager};
 use crate::journal::{self, Journal};
 use crate::manager::Teller;
 use crate::read::Sources;
@@ -35,10 +35,12 @@ fn pausing() -> std::io::Result<Pausing> {
     session::load();
     let mut teller = Teller::start();
     // What a run that crashed left frozen goes on first.
-    let left = guard::recover(&Tree::default(), &mut teller, &PathBuf::from(LIST));
+    // A list that cannot be read ends the start: nothing is paused over it.
+    let left = guard::recover(&Tree::default(), &mut teller, &PathBuf::from(LIST))?;
     let mut guard = Guard::new(Tree::default(), teller, LIST.into());
-    guard.owe(left);
-    Ok(Pausing { core: Core::new(guard), server: Server::new(desktop, accounts)?, reclaim: Reclaim::start()? })
+    guard.owe(left, sys::now());
+    let reclaim = Reclaim::start(guard.round.clone())?;
+    Ok(Pausing { core: Core::new(guard), server: Server::new(desktop, accounts)?, reclaim })
 }
 
 /// Thaw what the list holds: what the unit runs after the service stops,
@@ -47,8 +49,10 @@ pub fn thaw() -> std::io::Result<()> {
     let list = PathBuf::from(LIST);
     if list.exists() {
         let mut teller = Teller::start();
-        guard::recover(&Tree::default(), &mut teller, &list);
+        let tree = Tree::default();
+        let units = guard::recover(&tree, &mut teller, &list)?;
         teller.wait(None, STOP_WAIT);
+        guard::keep(&list, &guard::unanswered(&tree, units, &teller.heard()))?;
     }
     Ok(())
 }
@@ -105,8 +109,9 @@ pub fn run(pause: bool) -> std::io::Result<()> {
                 judge.fired(at);
             }
             if judge.due(at, fired) {
-                let (room, share) = judge.look(at, read(&sources, &mut unread).as_ref());
-                if let Some(event) = watch.step(at, room, share) {
+                let figures = judge.look(at, read(&sources, &mut unread).as_ref());
+                let (room, share) = figures.unwrap_or((u64::MAX, 0.0));
+                if let Some(event) = watch.step(at, figures) {
                     let largest = || journal::largest(&tree.people().into_iter().flat_map(|u| tree.units(u)).collect::<Vec<_>>());
                     if let Some(line) = journal.line(at, event, room, share, false, largest) {
                         eprintln!("{line}");
@@ -123,6 +128,8 @@ pub fn run(pause: bool) -> std::io::Result<()> {
             .into_iter()
             .map(|(i, call)| (i, (p.server.connections[i].who.clone(), call)))
             .unzip();
+        p.core.pushing = p.reclaim.busy();
+        p.core.useless = p.reclaim.useless(&p.core.guard.units());
         let turn = p.core.turn(at, fired, &calls, || read(&sources, &mut unread));
         if turn.stop_reclaim {
             p.reclaim.stop();
@@ -141,7 +148,7 @@ pub fn run(pause: bool) -> std::io::Result<()> {
                 p.server.connections[i].send(&reply);
             }
         }
-        p.server.publish(p.core.guard.paused(), &p.core.guard.units());
+        p.server.publish(p.core.guard.paused(), &p.core.guard.units(), !p.core.useless);
         // Counted from the turn's look, not from after the wait above.
         wait = turn.wait.saturating_sub(sys::now().saturating_sub(at));
     }

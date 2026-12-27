@@ -3,24 +3,33 @@
 //! Each person with something to hear has a thread of their own, so that a
 //! bus that does not answer holds up its own person only; of each unit only
 //! the last state wanted is kept, so that nothing piles up and no freeze is
-//! told after the thaw that replaced it. libsystemd is loaded at run time.
+//! told after the thaw that replaced it. The thread does not read the bus:
+//! what is at its other end is the person's, so a process of theirs does
+//! that (helper.rs), and is ended when it takes too long.
 
-use crate::cgroups::open_at;
-use crate::guard::{Manager, Verb};
+use crate::guard::{Answer, Heard, Manager, Verb};
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::{c_char, c_int, c_void, CStr, CString};
+use std::io::{self, Read, Write};
 use std::os::fd::AsRawFd;
+use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 /// How long one person's batch may take, every call of it together.
 const BATCH: Duration = Duration::from_secs(20);
+/// How long one answer is waited for. The helper gives a call less.
+const ANSWER: Duration = Duration::from_secs(5);
 /// The most units held for one person: they can make names without end.
 const HELD: usize = 4096;
+/// The most answers kept until the loop takes them.
+const HEARD: usize = 4096;
 
-/// How a batch reaches a person's manager. `replaced` says that a newer
-/// word for a unit is waiting, and this one is not to be said.
-type Deliver = dyn Fn(u32, &[(String, Verb)], &dyn Fn(&str) -> bool) -> Result<(), String> + Send + Sync;
+/// A way to one person's manager, for one batch. An error ends the way.
+pub trait Line {
+    fn say(&mut self, unit: &str, verb: Verb) -> io::Result<Answer>;
+}
+
+type Open = dyn Fn(u32) -> io::Result<Box<dyn Line>> + Send + Sync;
 
 #[derive(Default)]
 struct Waiting {
@@ -29,6 +38,7 @@ struct Waiting {
     /// Who has a thread.
     busy: BTreeSet<u32>,
     said: u64,
+    heard: Vec<Heard>,
 }
 
 #[derive(Default)]
@@ -46,20 +56,78 @@ impl Shared {
 #[derive(Clone)]
 pub struct Teller {
     shared: Arc<Shared>,
-    deliver: Arc<Deliver>,
+    open: Arc<Open>,
+}
+
+/// The process that speaks to one person's bus.
+struct Helper {
+    child: Child,
+    read: Vec<u8>,
+}
+
+impl Helper {
+    fn start(uid: u32) -> io::Result<Helper> {
+        let child = Command::new("/proc/self/exe").arg("tell").arg(uid.to_string()).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
+        Ok(Helper { child, read: Vec::new() })
+    }
+
+    /// The next line it writes, within `time`.
+    fn line(&mut self, time: Duration) -> io::Result<String> {
+        let until = Instant::now() + time;
+        loop {
+            if let Some(end) = self.read.iter().position(|b| *b == b'\n') {
+                let line: Vec<u8> = self.read.drain(..=end).take(end).collect();
+                return Ok(String::from_utf8_lossy(&line).into_owned());
+            }
+            let out = self.child.stdout.as_mut().ok_or_else(|| io::Error::from(io::ErrorKind::BrokenPipe))?;
+            let mut fds = [crate::sys::pollfd(&out.as_raw_fd(), libc::POLLIN)];
+            crate::sys::poll(&mut fds, until.saturating_duration_since(Instant::now()));
+            if fds[0].revents == 0 {
+                if Instant::now() >= until {
+                    return Err(io::ErrorKind::TimedOut.into());
+                }
+                continue;
+            }
+            let mut buf = [0; 128];
+            match out.read(&mut buf)? {
+                0 => return Err(io::ErrorKind::UnexpectedEof.into()),
+                n => self.read.extend_from_slice(&buf[..n]),
+            }
+            if self.read.len() > 4096 {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+        }
+    }
+}
+
+impl Line for Helper {
+    fn say(&mut self, unit: &str, verb: Verb) -> io::Result<Answer> {
+        let word = if verb == Verb::Freeze { 'F' } else { 'T' };
+        let line = format!("{word} {unit}\n");
+        self.child.stdin.as_mut().ok_or_else(|| io::Error::from(io::ErrorKind::BrokenPipe))?.write_all(line.as_bytes())?;
+        match self.line(ANSWER)?.as_str() {
+            "ok" => Ok(Answer::Done),
+            "gone" => Ok(Answer::Gone),
+            "no" => Ok(Answer::NotNow),
+            _ => Err(io::ErrorKind::InvalidData.into()),
+        }
+    }
+}
+
+impl Drop for Helper {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
 }
 
 impl Teller {
     pub fn start() -> Teller {
-        let bus = Bus::load();
-        if bus.is_none() {
-            eprintln!("libsystemd cannot be loaded: people's service managers are not told");
-        }
-        Teller::with(move |uid, batch, replaced| bus.as_ref().map_or(Ok(()), |b| b.tell(uid, batch, replaced)))
+        Teller::with(|uid| Ok(Box::new(Helper::start(uid)?) as Box<dyn Line>))
     }
 
-    fn with(deliver: impl Fn(u32, &[(String, Verb)], &dyn Fn(&str) -> bool) -> Result<(), String> + Send + Sync + 'static) -> Teller {
-        Teller { shared: Arc::default(), deliver: Arc::new(deliver) }
+    fn with(open: impl Fn(u32) -> io::Result<Box<dyn Line>> + Send + Sync + 'static) -> Teller {
+        Teller { shared: Arc::default(), open: Arc::new(open) }
     }
 
     /// One person's thread: batches until nothing waits for them.
@@ -76,11 +144,35 @@ impl Teller {
             };
             // In the order they were said: the largest unit first.
             batch.sort_by_key(|b| b.0);
-            let batch: Vec<(String, Verb)> = batch.into_iter().map(|(_, unit, verb)| (unit, verb)).collect();
-            let replaced = |unit: &str| self.shared.lock().pending.get(&uid).is_some_and(|p| p.contains_key(unit));
-            if let Err(e) = (self.deliver)(uid, &batch, &replaced) {
-                eprintln!("uid {uid}: the service manager was not told: {e}");
+            self.batch(uid, batch);
+        }
+    }
+
+    fn batch(&self, uid: u32, batch: Vec<(u64, String, Verb)>) {
+        let began = Instant::now();
+        let mut line = (self.open)(uid);
+        for (_, unit, verb) in batch {
+            // A newer word for it is waiting: this one is not said.
+            if self.shared.lock().pending.get(&uid).is_some_and(|p| p.contains_key(&unit)) {
+                continue;
             }
+            let answer = match &mut line {
+                Ok(l) if began.elapsed() < BATCH => match l.say(&unit, verb) {
+                    Ok(a) => a,
+                    Err(e) => {
+                        line = Err(e);
+                        Answer::Lost
+                    }
+                },
+                _ => Answer::Lost,
+            };
+            let mut w = self.shared.lock();
+            if w.heard.len() < HEARD {
+                w.heard.push(Heard { uid, unit, verb, answer });
+            }
+        }
+        if let Err(e) = line {
+            eprintln!("uid {uid}: the service manager was not told: {e}");
         }
     }
 
@@ -117,137 +209,9 @@ impl Manager for Teller {
             w.busy.remove(&uid);
         }
     }
-}
 
-#[repr(C)]
-struct BusError {
-    name: *const c_char,
-    message: *const c_char,
-    need_free: c_int,
-}
-
-type P = *mut c_void;
-
-struct Bus {
-    new: unsafe extern "C" fn(*mut P) -> c_int,
-    set_address: unsafe extern "C" fn(P, *const c_char) -> c_int,
-    set_bus_client: unsafe extern "C" fn(P, c_int) -> c_int,
-    set_timeout: unsafe extern "C" fn(P, u64) -> c_int,
-    start: unsafe extern "C" fn(P) -> c_int,
-    call: unsafe extern "C" fn(P, *const c_char, *const c_char, *const c_char, *const c_char, *mut BusError, *mut P, *const c_char, ...) -> c_int,
-    error_free: unsafe extern "C" fn(*mut BusError),
-    message_unref: unsafe extern "C" fn(P) -> P,
-    close: unsafe extern "C" fn(P) -> P,
-}
-
-/// Set this thread's effective user ID and no other thread's: the libc
-/// function changes the whole process.
-fn set_effective_uid(uid: u32) -> std::io::Result<()> {
-    // SAFETY: plain numbers; -1 leaves an ID as it is.
-    let r = unsafe { libc::syscall(libc::SYS_setresuid, -1 as libc::c_long, uid as libc::c_long, -1 as libc::c_long) };
-    if r == 0 {
-        Ok(())
-    } else {
-        Err(std::io::Error::last_os_error())
-    }
-}
-
-impl Bus {
-    fn load() -> Option<Bus> {
-        // SAFETY: a library name; the symbols have the types of sd-bus.h.
-        unsafe {
-            let h = libc::dlopen(c"libsystemd.so.0".as_ptr(), libc::RTLD_NOW);
-            if h.is_null() {
-                return None;
-            }
-            let sym = |name: &CStr| Some(libc::dlsym(h, name.as_ptr())).filter(|p| !p.is_null());
-            Some(Bus {
-                new: std::mem::transmute::<P, _>(sym(c"sd_bus_new")?),
-                set_address: std::mem::transmute::<P, _>(sym(c"sd_bus_set_address")?),
-                set_bus_client: std::mem::transmute::<P, _>(sym(c"sd_bus_set_bus_client")?),
-                set_timeout: std::mem::transmute::<P, _>(sym(c"sd_bus_set_method_call_timeout")?),
-                start: std::mem::transmute::<P, _>(sym(c"sd_bus_start")?),
-                call: std::mem::transmute::<P, _>(sym(c"sd_bus_call_method")?),
-                error_free: std::mem::transmute::<P, _>(sym(c"sd_bus_error_free")?),
-                message_unref: std::mem::transmute::<P, _>(sym(c"sd_bus_message_unref")?),
-                // Not the flushing one: every call has had its answer or
-                // its time, and a flush to a bus that never answers has no
-                // end.
-                close: std::mem::transmute::<P, _>(sym(c"sd_bus_close_unref")?),
-            })
-        }
-    }
-
-    /// Freeze or thaw each unit through the person's manager. Their bus
-    /// takes the person alone, so this thread is the person while it
-    /// connects, which is when the bus learns who it is.
-    fn tell(&self, uid: u32, units: &[(String, Verb)], replaced: &dyn Fn(&str) -> bool) -> Result<(), String> {
-        // The bus is the person's to put where they like: opened without
-        // following anything, and connected to by what was opened.
-        let folder = std::fs::File::open(format!("/run/user/{uid}")).map_err(|e| format!("no runtime folder: {e}"))?;
-        let socket = open_at(&folder, "bus", libc::O_PATH).map_err(|e| format!("no bus: {e}"))?;
-        let address = CString::new(format!("unix:path=/proc/self/fd/{}", socket.as_raw_fd())).map_err(|e| e.to_string())?;
-        let began = Instant::now();
-        // SAFETY: each call gets the bus it made and valid strings; the bus
-        // and each reply and error are released.
-        unsafe {
-            let mut bus: P = std::ptr::null_mut();
-            if (self.new)(&mut bus) < 0 {
-                return Err("no bus".into());
-            }
-            (self.set_address)(bus, address.as_ptr());
-            (self.set_bus_client)(bus, 1);
-            (self.set_timeout)(bus, BATCH.as_micros() as u64);
-            let started = set_effective_uid(uid).map(|()| (self.start)(bus));
-            if set_effective_uid(0).is_err() {
-                // Never go on as somebody else.
-                std::process::abort();
-            }
-            let result = match started {
-                Err(e) => Err(format!("cannot act as the person: {e}")),
-                Ok(r) if r < 0 => Err(format!("cannot reach their bus: {}", std::io::Error::from_raw_os_error(-r))),
-                Ok(_) => {
-                    let mut result = Ok(());
-                    for (unit, verb) in units {
-                        let Ok(name) = CString::new(unit.as_str()) else { continue };
-                        if replaced(unit) {
-                            continue;
-                        }
-                        let left = BATCH.saturating_sub(began.elapsed());
-                        if left < Duration::from_millis(1) {
-                            result = Err("it takes too long; the rest of this batch is left".into());
-                            break;
-                        }
-                        (self.set_timeout)(bus, left.as_micros() as u64);
-                        let method = match verb {
-                            Verb::Freeze => c"FreezeUnit",
-                            Verb::Thaw => c"ThawUnit",
-                        };
-                        let mut error = BusError { name: std::ptr::null(), message: std::ptr::null(), need_free: 0 };
-                        let mut reply: P = std::ptr::null_mut();
-                        // The unit's name is an argument of the call. A unit
-                        // that has ended, or is none of the manager's, is
-                        // refused at once.
-                        (self.call)(
-                            bus,
-                            c"org.freedesktop.systemd1".as_ptr(),
-                            c"/org/freedesktop/systemd1".as_ptr(),
-                            c"org.freedesktop.systemd1.Manager".as_ptr(),
-                            method.as_ptr(),
-                            &mut error,
-                            &mut reply,
-                            c"s".as_ptr(),
-                            name.as_ptr(),
-                        );
-                        (self.message_unref)(reply);
-                        (self.error_free)(&mut error);
-                    }
-                    result
-                }
-            };
-            (self.close)(bus);
-            result
-        }
+    fn heard(&mut self) -> Vec<Heard> {
+        std::mem::take(&mut self.shared.lock().heard)
     }
 }
 
@@ -260,33 +224,60 @@ mod tests {
         Duration::from_secs(n)
     }
 
+    struct Fake(Box<dyn FnMut(&str, Verb) -> io::Result<Answer>>);
+
+    impl Line for Fake {
+        fn say(&mut self, unit: &str, verb: Verb) -> io::Result<Answer> {
+            (self.0)(unit, verb)
+        }
+    }
+
     #[test]
     fn a_bus_that_does_not_answer_holds_up_its_own_person_only() {
         let (told, heard) = mpsc::channel();
         let (answer, held) = mpsc::channel::<()>();
-        let (told, held) = (Mutex::new(told), Mutex::new(held));
-        let mut t = Teller::with(move |uid, batch, _| {
-            told.lock().unwrap().send((uid, batch.to_vec())).unwrap();
-            if uid == 1000 {
-                held.lock().unwrap().recv_timeout(s(5)).ok();
-            }
-            Ok(())
+        let (told, held) = (Mutex::new(told), Arc::new(Mutex::new(held)));
+        let mut t = Teller::with(move |uid| {
+            let (told, held) = (told.lock().unwrap().clone(), held.clone());
+            Ok(Box::new(Fake(Box::new(move |unit, verb| {
+                told.send((uid, unit.to_string(), verb)).unwrap();
+                if uid == 1000 {
+                    held.lock().unwrap().recv_timeout(s(5)).ok();
+                }
+                Ok(Answer::Done)
+            }))))
         });
         let names = |n: &[&str]| n.iter().map(|x| x.to_string()).collect::<Vec<_>>();
         t.tell(1000, Verb::Freeze, names(&["a"]));
-        assert_eq!(heard.recv_timeout(s(2)).unwrap().0, 1000);
+        assert_eq!(heard.recv_timeout(s(2)).unwrap().1, "a");
         // While 1000 hangs: what is said of a unit of theirs replaces what
         // was not yet told.
         t.tell(1000, Verb::Freeze, names(&["c", "b"]));
         t.tell(1000, Verb::Freeze, names(&["b"]));
         t.tell(1000, Verb::Thaw, names(&["b"]));
         t.tell(1001, Verb::Thaw, names(&["x"]));
-        assert_eq!(heard.recv_timeout(s(2)).unwrap(), (1001, vec![("x".into(), Verb::Thaw)]));
+        assert_eq!(heard.recv_timeout(s(2)).unwrap(), (1001, "x".into(), Verb::Thaw));
         assert!(t.wait(Some(1001), s(2)), "another person is not waited for");
         assert!(!t.wait(Some(1000), Duration::from_millis(50)));
-        answer.send(()).unwrap();
-        assert_eq!(heard.recv_timeout(s(2)).unwrap(), (1000, vec![("c".into(), Verb::Freeze), ("b".into(), Verb::Thaw)]));
-        answer.send(()).unwrap();
+        for _ in 0..3 {
+            answer.send(()).unwrap();
+        }
+        assert_eq!(heard.recv_timeout(s(2)).unwrap(), (1000, "c".into(), Verb::Freeze));
+        assert_eq!(heard.recv_timeout(s(2)).unwrap(), (1000, "b".into(), Verb::Thaw));
         assert!(t.wait(None, s(2)));
+    }
+
+    #[test]
+    fn what_did_not_arrive_is_said_to_be_lost() {
+        let mut t = Teller::with(|_| {
+            Ok(Box::new(Fake(Box::new(|unit, _| match unit {
+                "a" => Ok(Answer::Done),
+                _ => Err(io::ErrorKind::TimedOut.into()),
+            }))))
+        });
+        t.tell(1000, Verb::Thaw, vec!["a".into(), "b".into(), "c".into()]);
+        assert!(t.wait(None, s(2)));
+        let got: Vec<(String, Answer)> = t.heard().into_iter().map(|h| (h.unit, h.answer)).collect();
+        assert_eq!(got, [("a".into(), Answer::Done), ("b".into(), Answer::Lost), ("c".into(), Answer::Lost)]);
     }
 }

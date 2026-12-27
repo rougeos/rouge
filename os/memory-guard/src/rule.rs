@@ -200,15 +200,16 @@ impl Judge {
 
     /// The room and the stall's share of a reading; without one, or without
     /// pressure figures, nothing that could pause on what is missing.
-    pub fn look(&mut self, at: Duration, reading: Option<&Reading>) -> (u64, f64) {
+    pub fn look(&mut self, at: Duration, reading: Option<&Reading>) -> Option<(u64, f64)> {
         let Some(r) = reading else {
-            self.next = at + AFTER_FAILURE;
-            return (u64::MAX, 0.0);
+            // Not past the end of the time the trigger is not listened to.
+            self.next = at + if self.listens(at) { AFTER_FAILURE } else { self.deaf_until - at };
+            return None;
         };
         let room = room(r, self.price.take(at, r.zram));
         let next = interval(room);
         self.next = at + if self.listens(at) { next } else { next.min(DEAF_LOOK) };
-        (room, r.full_us.map_or(0.0, |total| self.stall.share(at, total)))
+        Some((room, r.full_us.map_or(0.0, |total| self.stall.share(at, total))))
     }
 
     pub fn why(&self, at: Duration, room: u64, stall: f64) -> Option<Why> {
@@ -240,7 +241,13 @@ pub struct Watch {
 }
 
 impl Watch {
-    pub fn step(&mut self, at: Duration, room: u64, stall: f64) -> Option<Event> {
+    /// `figures`: the look's room and stall; None when nothing was read,
+    /// which is neither short nor calm.
+    pub fn step(&mut self, at: Duration, figures: Option<(u64, f64)>) -> Option<Event> {
+        let Some((room, stall)) = figures else {
+            self.calm_since = None;
+            return None;
+        };
         if !self.short {
             let why = judge(room, stall, false)?;
             self.short = true;

@@ -17,6 +17,10 @@ pub const SLICES: [&str; 3] = ["app.slice", "user.slice", "background.slice"];
 /// Bounds on a person's tree, which they can grow as they like.
 const DEEPEST: usize = 8;
 const MOST_DIRS: usize = 4096;
+/// The most units of one person that are paused, and the longest path: what
+/// is kept of them is the guard's memory.
+const MOST_UNITS: usize = 512;
+const LONGEST: usize = 512;
 /// People's IDs (login.defs); root's manager and system users' are not looked at.
 const PEOPLE: std::ops::RangeInclusive<u32> = 1000..=60000;
 
@@ -117,6 +121,9 @@ impl Tree {
                     return out;
                 }
                 let below = format!("{path}/{name}");
+                if below.len() > LONGEST || out.len() >= MOST_UNITS {
+                    continue;
+                }
                 if names::is_slice(&name) {
                     if depth < DEEPEST {
                         todo.push((below, depth + 1));
@@ -142,6 +149,12 @@ impl Tree {
     /// The unit's memory now, resident and swapped out.
     pub fn bytes(&self, uid: u32, path: &str, id: u64) -> io::Result<u64> {
         Ok(memory(&self.folder(uid, path, id)?))
+    }
+
+    /// The unit's resident memory now.
+    pub fn current(&self, uid: u32, path: &str, id: u64) -> io::Result<u64> {
+        let dir = self.folder(uid, path, id)?;
+        read_in(&dir, "memory.current")?.trim().parse().map_err(|_| io::ErrorKind::InvalidData.into())
     }
 
     /// The unit's folder, only if it is still the group that was seen.
@@ -221,6 +234,10 @@ pub mod fake {
     }
 
     pub fn unit(t: &Tree, uid: u32, path: &str, mib: u64) -> PathBuf {
+        // A test of a limit, run with the limit gone, must end here and not
+        // fill the machine's /tmp.
+        static MADE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        assert!(MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 4096, "too many units made by the tests");
         let d = dir(t, uid, path);
         fs::create_dir_all(&d).unwrap();
         for (f, v) in [
@@ -274,6 +291,18 @@ mod tests {
             ("user.slice/libpod-1.scope", 30),
         ];
         assert_eq!(got, want.map(|(a, b)| (a.to_string(), b)));
+    }
+
+    #[test]
+    fn what_one_person_can_make_the_guard_keep_is_bounded() {
+        let t = tree("many");
+        for i in 0..MOST_UNITS + 10 {
+            unit(&t, 1000, &format!("app.slice/a{i}.scope"), 1);
+        }
+        let long = "x".repeat(200);
+        unit(&t, 1001, &format!("app.slice/{long}.slice/{long}.slice/{long}.scope"), 1);
+        assert_eq!(t.units(1000).len(), MOST_UNITS);
+        assert_eq!(t.units(1001), []);
     }
 
     #[test]

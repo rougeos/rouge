@@ -4,6 +4,7 @@
 use crate::cgroups::Unit;
 use crate::guard::{self, Guard, Manager};
 use crate::journal::{self, Journal};
+use crate::reclaim;
 use crate::rule::{Event, Judge, Reading};
 use crate::server::{self, Call};
 use crate::session::Who;
@@ -12,6 +13,11 @@ use std::time::Duration;
 
 /// While paused: how often new units are looked for.
 const SWEEP: Duration = Duration::from_millis(500);
+/// While a unit waits to be ended: how often its manager's answer is looked
+/// for.
+const ENDING: Duration = Duration::from_millis(50);
+/// Between two walks that push memory out.
+const AGAIN: Duration = Duration::from_secs(5);
 
 pub struct Core<M> {
     pub guard: Guard<M>,
@@ -20,6 +26,14 @@ pub struct Core<M> {
     swept: Duration,
     /// The last look's room and stall.
     figures: (u64, f64),
+    /// What was available at the last look.
+    available: u64,
+    /// When memory was last pushed out.
+    pushed: Duration,
+    /// Set by the caller before a turn: a walk is under way, and what is
+    /// paused now has been found to give nothing back.
+    pub pushing: bool,
+    pub useless: bool,
 }
 
 /// What a turn leaves for the caller to do, in this order.
@@ -37,7 +51,7 @@ pub struct Turn {
 
 impl<M: Manager> Core<M> {
     pub fn new(guard: Guard<M>) -> Self {
-        Core { guard, judge: Judge::default(), journal: Journal::default(), swept: Duration::ZERO, figures: (u64::MAX, 0.0) }
+        Core { guard, judge: Judge::default(), journal: Journal::default(), swept: Duration::ZERO, figures: (u64::MAX, 0.0), available: u64::MAX, pushed: Duration::ZERO, pushing: false, useless: false }
     }
 
     /// Whether the pressure trigger is listened to.
@@ -59,9 +73,9 @@ impl<M: Manager> Core<M> {
             let reply = match (who, call) {
                 (Who::Person { uid, .. }, Some(Call::Watch { more })) => {
                     // A watcher is told by publish().
-                    (!more).then(|| json!({"parameters": server::state(self.guard.paused(), &self.guard.units(), *uid)}))
+                    (!more).then(|| json!({"parameters": server::state(self.guard.paused(), &self.guard.units(), *uid, !self.useless)}))
                 }
-                (Who::Person { uid, .. }, Some(Call::End(id))) => Some(match self.guard.end(*uid, *id) {
+                (Who::Person { uid, .. }, Some(Call::End(id))) => Some(match self.guard.end(*uid, *id, at) {
                     Ok(()) => {
                         ordered = true;
                         if !self.guard.paused() {
@@ -76,7 +90,7 @@ impl<M: Manager> Core<M> {
                 }),
                 (Who::Person { .. }, Some(Call::Resume)) => {
                     if was {
-                        self.guard.resume();
+                        self.guard.resume(at);
                         self.judge.went_on(at);
                         (ordered, over) = (true, true);
                     }
@@ -114,7 +128,9 @@ impl<M: Manager> Core<M> {
         // before it.
         let looked = !ordered && self.judge.due(at, fired);
         if looked {
-            self.figures = self.judge.look(at, read().as_ref());
+            let reading = read();
+            self.available = reading.map_or(u64::MAX, |r| r.available);
+            self.figures = self.judge.look(at, reading.as_ref()).unwrap_or((u64::MAX, 0.0));
         }
         let (room, share) = self.figures;
         if self.guard.paused() {
@@ -134,6 +150,14 @@ impl<M: Manager> Core<M> {
                 turn.reclaim = Some(units);
             }
         }
+        // Still short, or short again, with units still paused: pushed out
+        // once more, unless they are known to give nothing back.
+        if self.guard.paused() && looked && self.available < reclaim::ENOUGH && !self.pushing && !self.useless && at.saturating_sub(self.pushed) >= AGAIN {
+            turn.reclaim.get_or_insert_with(|| self.guard.units());
+        }
+        if turn.reclaim.is_some() {
+            self.pushed = at;
+        }
         if over {
             turn.stop_reclaim = true;
             turn.reclaim = None;
@@ -142,6 +166,9 @@ impl<M: Manager> Core<M> {
             }
         }
         turn.wait = self.judge.wait(at);
+        if self.guard.ending() {
+            turn.wait = turn.wait.min(ENDING);
+        }
         if self.guard.paused() {
             turn.wait = turn.wait.min(SWEEP);
         }

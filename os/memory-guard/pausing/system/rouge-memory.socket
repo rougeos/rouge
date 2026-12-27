@@ -10,3 +10,5 @@ SocketMode=0666
 DirectoryMode=0755
 FileDescriptorName=desktop
 Accept=no
+# Short, so that the desktop's call is not behind a long queue of others.
+Backlog=16

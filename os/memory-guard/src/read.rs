@@ -64,19 +64,17 @@ impl Sources {
             // Without the kernel's pressure figures the rule goes by room.
             full_us: read(&self.proc.join("pressure/memory")).ok().and_then(|p| full_total(&p)),
         };
-        // Any doubt about the swap counts it as no room.
-        if let Some(names) = read(&self.proc.join("swaps")).ok().and_then(|s| zram_swaps(&s)) {
+        // Figures that cannot be read make no reading: without them the room
+        // would look small, and the rule would act on what it does not know.
+        if let Some(names) = zram_swaps(&read(&self.proc.join("swaps"))?) {
             let mut sum = (0, 0);
-            let mut all = true;
             for n in names {
-                let stat = read(&self.sys.join("block").join(n).join("mm_stat")).unwrap_or_default();
+                let stat = read(&self.sys.join("block").join(n).join("mm_stat"))?;
                 let f: Vec<u64> = stat.split_whitespace().take(3).filter_map(|w| w.parse().ok()).collect();
-                match f[..] {
-                    [orig, _, used] => sum = (sum.0 + orig, sum.1 + used),
-                    _ => all = false,
-                }
+                let [orig, _, used] = f[..] else { return Err(bad("mm_stat")) };
+                sum = (sum.0 + orig, sum.1 + used);
             }
-            r.zram = all.then_some(sum);
+            r.zram = Some(sum);
         }
         Ok(r)
     }
@@ -110,5 +108,8 @@ mod tests {
         assert_eq!(s.reading().unwrap().zram, None);
         fs::write(s.proc.join("swaps"), "Filename\n").unwrap();
         assert_eq!(s.reading().unwrap().zram, None);
+        fs::write(s.proc.join("swaps"), "Filename\n/dev/zram0 partition 1 0 100\n").unwrap();
+        fs::remove_file(s.sys.join("block/zram0/mm_stat")).unwrap();
+        assert!(s.reading().is_err(), "not a reading with no room");
     }
 }

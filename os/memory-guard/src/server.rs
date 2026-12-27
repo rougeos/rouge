@@ -58,7 +58,9 @@ fn whole_mib(bytes: u64) -> u64 {
 
 /// What `uid` is told: its own paused units, largest first, and everybody
 /// else's as one line with a size.
-pub fn state(paused: bool, units: &[Unit], uid: u32) -> Value {
+/// `enough` is false when pausing does not free enough: what is paused gives
+/// no memory back, and only ending helps.
+pub fn state(paused: bool, units: &[Unit], uid: u32, enough: bool) -> Value {
     let mut list: Vec<Value> = units
         .iter()
         .filter(|u| u.uid == uid)
@@ -71,7 +73,7 @@ pub fn state(paused: bool, units: &[Unit], uid: u32) -> Value {
     if units.iter().any(|u| u.uid != uid) {
         list.push(json!({"id": 0, "app": null, "name": null, "kind": "others", "bytes": whole_mib(others), "yours": false}));
     }
-    json!({"paused": paused, "units": list})
+    json!({"paused": paused, "units": list, "enough": enough})
 }
 
 pub fn error(name: &str) -> Value {
@@ -138,11 +140,14 @@ impl Connection {
     }
 }
 
-/// Callers taken from a socket at one serve: the loop has other things to do.
-const AT_ONCE: usize = 8;
-/// How long the desktop's socket is not looked at after that many in a row
-/// were turned away. The loop goes before other programs, so one that
+/// Callers taken from a socket at one serve: the loop has other things to
+/// do. Enough to empty the queue (the socket unit's Backlog=), so that a
+/// caller behind others who are turned away is not left to wait for them.
+const AT_ONCE: usize = 64;
+/// How long the desktop's socket is not looked at after `TOO_MANY` were
+/// turned away in one go. The loop goes before other programs, so one that
 /// connects without end must not keep it awake.
+const TOO_MANY: usize = 8;
 const SHUT: Duration = Duration::from_millis(50);
 
 pub struct Server {
@@ -200,7 +205,7 @@ impl Server {
                 let Ok((stream, _)) = listener.accept() else { break };
                 turned_away += usize::from(!self.add(stream, &|s| who(s, accounts)));
             }
-            if !accounts && turned_away == AT_ONCE {
+            if !accounts && turned_away >= TOO_MANY {
                 self.shut_until = at + SHUT;
             }
         }
@@ -249,10 +254,10 @@ impl Server {
     }
 
     /// Tell each watcher what changed for them.
-    pub fn publish(&mut self, paused: bool, units: &[Unit]) {
+    pub fn publish(&mut self, paused: bool, units: &[Unit], enough: bool) {
         for c in self.connections.iter_mut().filter(|c| c.watching) {
             let Who::Person { uid, .. } = c.who else { continue };
-            let now = state(paused, units, uid);
+            let now = state(paused, units, uid, enough);
             if c.sent.as_ref() != Some(&now) {
                 c.send(&json!({"parameters": now, "continues": true}));
                 c.sent = Some(now);

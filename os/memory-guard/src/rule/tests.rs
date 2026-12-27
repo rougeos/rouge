@@ -124,17 +124,17 @@ fn stall_is_the_share_of_the_last_20_seconds() {
 fn says_once_and_goes_on_only_when_calm() {
     let s = Duration::from_secs;
     let mut w = Watch::default();
-    assert_eq!(w.step(s(0), GO_ROOM, 0.0), None);
-    assert_eq!(w.step(s(1), PAUSE_ROOM - 1, 0.0), Some(Event::Short(Why::Room)));
-    assert_eq!(w.step(s(2), 0, 0.0), None);
+    assert_eq!(w.step(s(0), Some((GO_ROOM, 0.0))), None);
+    assert_eq!(w.step(s(1), Some((PAUSE_ROOM - 1, 0.0))), Some(Event::Short(Why::Room)));
+    assert_eq!(w.step(s(2), Some((0, 0.0))), None);
     // Just over the pause is not calm.
-    assert_eq!(w.step(s(3), PAUSE_ROOM, 0.0), None);
-    assert_eq!(w.step(s(4), GO_ROOM, 0.0), None);
-    assert_eq!(w.step(s(8), GO_ROOM, 0.2), None, "stalled again");
-    assert_eq!(w.step(s(9), GO_ROOM, 0.0), None);
-    assert_eq!(w.step(s(13), GO_ROOM, 0.0), None);
-    assert_eq!(w.step(s(14), GO_ROOM, 0.0), Some(Event::Over));
-    assert_eq!(w.step(s(15), GO_ROOM, 0.0), None);
+    assert_eq!(w.step(s(3), Some((PAUSE_ROOM, 0.0))), None);
+    assert_eq!(w.step(s(4), Some((GO_ROOM, 0.0))), None);
+    assert_eq!(w.step(s(8), Some((GO_ROOM, 0.2))), None, "stalled again");
+    assert_eq!(w.step(s(9), Some((GO_ROOM, 0.0))), None);
+    assert_eq!(w.step(s(13), Some((GO_ROOM, 0.0))), None);
+    assert_eq!(w.step(s(14), Some((GO_ROOM, 0.0))), Some(Event::Over));
+    assert_eq!(w.step(s(15), Some((GO_ROOM, 0.0))), None);
 }
 
 #[test]
@@ -155,13 +155,13 @@ fn after_an_order_that_ends_the_pause() {
         r.full_us = Some(t * 900_000);
         j.look(ms(t * 1000), Some(&r));
     }
-    let (_, stalled) = j.look(ms(25_000), Some(&r));
+    let (_, stalled) = j.look(ms(25_000), Some(&r)).unwrap();
     assert!(stalled > STALL_SHARE, "{stalled}");
     j.went_on(ms(25_000));
     assert!(!j.due(ms(25_000), false));
     assert!(j.due(ms(25_100), false));
     r.full_us = Some(25_000_000);
-    assert_eq!(j.look(ms(25_100), Some(&r)).1, 0.0, "the stall from before");
+    assert_eq!(j.look(ms(25_100), Some(&r)).unwrap().1, 0.0, "the stall from before");
     assert_eq!(j.why(ms(25_100), PAUSE_ROOM / 2, 0.0), None);
     assert_eq!(j.why(ms(25_100), PAUSE_ROOM / 2 - 1, 0.0), Some(Why::Room));
     assert_eq!(j.why(ms(25_000) + COOL, PAUSE_ROOM - 1, 0.0), Some(Why::Room));
@@ -216,8 +216,31 @@ fn the_price_from_before_go_on_is_forgotten() {
     };
     let mut j = Judge::default();
     j.look(s(1), Some(&r(1000)));
-    assert_eq!(j.look(s(2), Some(&r(1128))).0, 100 * MIB, "none of the last compresses");
+    assert_eq!(j.look(s(2), Some(&r(1128))).unwrap().0, 100 * MIB, "none of the last compresses");
     j.went_on(s(3));
-    assert!(j.look(s(4), Some(&r(1256))).0 > 1024 * MIB, "the average again");
-    assert_eq!(j.look(s(5), Some(&r(1384))).0, 100 * MIB);
+    assert!(j.look(s(4), Some(&r(1256))).unwrap().0 > 1024 * MIB, "the average again");
+    assert_eq!(j.look(s(5), Some(&r(1384))).unwrap().0, 100 * MIB);
+}
+
+#[test]
+fn a_reading_that_failed_is_not_calm() {
+    let s = Duration::from_secs;
+    let mut w = Watch::default();
+    assert_eq!(w.step(s(1), Some((0, 0.0))), Some(Event::Short(Why::Room)));
+    assert_eq!(w.step(s(2), Some((GO_ROOM, 0.0))), None);
+    for t in 3..20 {
+        assert_eq!(w.step(s(t), None), None, "nothing is known");
+    }
+    // The calm starts again with what is read.
+    assert_eq!(w.step(s(20), Some((GO_ROOM, 0.0))), None);
+    assert_eq!(w.step(s(25), Some((GO_ROOM, 0.0))), Some(Event::Over));
+}
+
+#[test]
+fn a_failed_reading_does_not_sleep_past_the_trigger() {
+    let ms = Duration::from_millis;
+    let mut j = Judge::default();
+    j.fired(ms(1000));
+    assert_eq!(j.look(ms(1000), None), None);
+    assert!(j.wait(ms(1000)) <= DEAF, "{:?}", j.wait(ms(1000)));
 }

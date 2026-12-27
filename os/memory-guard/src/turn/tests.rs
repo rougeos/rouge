@@ -7,6 +7,9 @@ struct Quiet;
 
 impl Manager for Quiet {
     fn tell(&mut self, _: u32, _: Verb, _: Vec<String>) {}
+    fn heard(&mut self) -> Vec<crate::guard::Heard> {
+        Vec::new()
+    }
 }
 
 const A: &str = "app.slice/a.scope";
@@ -45,11 +48,13 @@ fn ending_the_last_unit_does_not_freeze_it_again() {
     let t = c.turn(ms(2000), true, &me(Call::End(id)), || panic!("old figures, or new ones in the same turn"));
     assert!(!c.guard.paused());
     assert!(t.stop_reclaim && t.reclaim.is_none());
-    assert_eq!(t.wait, ms(100));
+    assert_eq!(t.wait, ms(50), "soon: the manager is asked to thaw it first");
     // The dying unit still has its processes, and room is not back yet.
     assert!(c.turn(ms(2100), false, &[], || low(400)).reclaim.is_none());
     assert!(!c.guard.paused());
-    assert_eq!(frozen(&c, A), "0");
+    // Ended when its manager had its time, and not paused again.
+    assert!(c.turn(ms(3100), false, &[], || low(400)).reclaim.is_none());
+    assert_eq!((file(&c.guard.tree, 1000, A, "cgroup.kill").as_str(), frozen(&c, A).as_str()), ("1", "0"));
 }
 
 #[test]
@@ -73,7 +78,7 @@ fn an_end_that_leaves_others_paused_does_not_refreeze_the_ended_one() {
     c.turn(ms(1000), false, &[], || low(400));
     let id = c.guard.units().iter().find(|u| u.path == A).unwrap().id;
     c.turn(ms(1100), false, &me(Call::End(id)), || None);
-    c.turn(ms(2000), false, &[], || low(400));
+    c.turn(ms(2200), false, &[], || low(400));
     assert_eq!((frozen(&c, A), frozen(&c, B)), ("0".into(), "1".into()));
 }
 
@@ -118,4 +123,34 @@ fn a_release_thaws_that_person_only_and_the_last_one_ends_the_pause() {
     assert_eq!(others(&c), "0");
     assert!(!c.guard.paused());
     assert!(t.stop_reclaim && t.reclaim.is_none());
+}
+
+#[test]
+fn memory_is_pushed_out_again_while_short_unless_that_frees_nothing() {
+    let mut c = core("again", &[A]);
+    assert!(c.turn(ms(1000), false, &[], || low(400)).reclaim.is_some());
+    assert!(c.turn(ms(2000), true, &[], || low(400)).reclaim.is_none(), "not at once");
+    c.pushing = true;
+    assert!(c.turn(ms(7000), true, &[], || low(400)).reclaim.is_none(), "a walk is under way");
+    c.pushing = false;
+    assert!(c.turn(ms(8000), true, &[], || low(400)).reclaim.is_some());
+    c.useless = true;
+    assert!(c.turn(ms(20_000), true, &[], || low(400)).reclaim.is_none());
+    let t = c.turn(ms(20_100), false, &me(Call::Watch { more: false }), || None);
+    assert_eq!(t.replies[0].as_ref().unwrap()["parameters"]["enough"], false);
+}
+
+#[test]
+fn what_is_pushed_out_stops_before_anything_is_thawed() {
+    let mut c = core("halt", &[A, B]);
+    c.turn(ms(1000), false, &[], || low(400));
+    let round = c.guard.round.clone();
+    let now = || round.load(std::sync::atomic::Ordering::Acquire);
+    let id = c.guard.units()[0].id;
+    let before = now();
+    c.turn(ms(1100), false, &me(Call::End(id)), || None);
+    assert!(now() > before);
+    let before = now();
+    c.turn(ms(1200), false, &[(Who::Accounts, Some(Call::Release(1000)))], || None);
+    assert!(now() > before);
 }

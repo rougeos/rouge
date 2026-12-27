@@ -3674,6 +3674,7 @@ MG1_CHECKS = """
 account signed-in shipped-pausing-files shipped-watches shipped-no-capability shipped-no-socket trigger shipped-says
 shipped-freezes-nothing pausing-starts leader-answered root-refused accounts-socket-roots-own healthy-load-not-paused
 paused-and-listed frozen-not-ended says-pausing loop-first-in-line manager-answers manager-refuses-a-stop
+pushed-out rename-refused others-stay-paused
 password-check still-paused end-gives-memory-back go-on-thaws paused-again killed-then-thawed
 stopped-leaves-nothing-frozen paused-before-sign-out sign-out sign-out-told-the-guard nothing-left
 """.split()
@@ -3684,7 +3685,8 @@ def t_memory_guard():
     spec 32 section 2.2), in a 4 GiB machine with no desktop."""
     crit = ("as shipped, rouge-memory watches with no capability and no socket, writes to the journal when it would "
             "pause apps and freezes nothing; switched on, a program that takes all memory is paused and not ended, "
-            "the person's manager answers and refuses to stop it, a password is checked in under 5 s, End gives its "
+            "the person's manager answers and refuses to stop it, its memory is pushed out and its group cannot be "
+            "renamed, another person's programs do not end the pause, a password is checked in under 5 s, End gives its "
             "memory back, Resume thaws the rest, a load of the machine's memory is not paused, nothing stays frozen "
             "when the service is killed or stopped, and a sign-out while paused ends in under 10 s")
     d = overlay("MG1")

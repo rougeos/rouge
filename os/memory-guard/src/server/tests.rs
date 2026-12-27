@@ -21,14 +21,14 @@ fn others_are_one_line_without_names() {
         unit(1000, 6, "app.slice/app-x-com.my.app-1.scope", 10 * MIB + 4095),
         unit(1001, 7, "app.slice/secret.service", 12 * MIB),
     ];
-    let s = state(true, &units, 1000);
+    let s = state(true, &units, 1000, true);
     assert_eq!(s["units"].as_array().unwrap().len(), 2);
     assert_eq!(s["units"][0]["app"], "com.my.app");
     assert_eq!(s["units"][1], json!({"id": 0, "app": null, "name": null, "kind": "others", "bytes": 42 * MIB, "yours": false}));
     assert_eq!(s["units"][0]["bytes"], 10 * MIB);
     let text = s.to_string();
     assert!(!text.contains("their") && !text.contains("secret"));
-    assert_eq!(state(false, &[], 1000), json!({"paused": false, "units": []}));
+    assert_eq!(state(false, &[], 1000, true), json!({"paused": false, "units": [], "enough": true}));
 }
 
 fn server() -> (Server, std::path::PathBuf) {
@@ -59,9 +59,9 @@ fn a_watcher_is_told_at_each_change_and_a_slow_call_is_dropped() {
     let mut c = UnixStream::connect(&path).unwrap();
     c.write_all(b"{\"method\":\"com.rougeos.MemoryGuard.Watch\",\"more\":true}\0").unwrap();
     assert_eq!(s.serve(Duration::ZERO, person), [(0, Some(Call::Watch { more: true }))]);
-    s.publish(false, &[]);
-    s.publish(false, &[]);
-    s.publish(true, &[]);
+    s.publish(false, &[], true);
+    s.publish(false, &[], true);
+    s.publish(true, &[], true);
     let mut got = [0; 4096];
     let n = c.read(&mut got).unwrap();
     assert_eq!(got[..n].iter().filter(|b| **b == 0).count(), 2);
@@ -124,18 +124,32 @@ fn a_caller_without_end_shuts_the_desktops_socket_for_a_moment() {
         fds.len() - s.connections.len()
     };
     let who = |_: &UnixStream, accounts: bool| accounts.then_some(Who::Accounts);
-    let _many: Vec<UnixStream> = (0..AT_ONCE + 1).map(|_| UnixStream::connect(&path).unwrap()).collect();
+    let _many: Vec<UnixStream> = (0..TOO_MANY + 1).map(|_| UnixStream::connect(&path).unwrap()).collect();
     assert_eq!((listened(&s, ms(0)), s.shut_for(ms(0))), (2, None));
     s.serve(ms(1000), who);
-    assert_eq!(s.refused, AT_ONCE as u64);
+    assert_eq!(s.refused, TOO_MANY as u64 + 1);
     assert_eq!((listened(&s, ms(1010)), s.shut_for(ms(1010))), (1, Some(ms(40))));
-    // The one that waits stays where it is; the account service is let in.
+    // One that comes now waits where it is; the account service is let in.
+    let _waits = UnixStream::connect(&path).unwrap();
     let _release = UnixStream::connect(path.with_extension("accounts")).unwrap();
     s.serve(ms(1010), who);
-    assert_eq!((s.refused, s.connections.len()), (AT_ONCE as u64, 1));
+    assert_eq!((s.refused, s.connections.len()), (TOO_MANY as u64 + 1, 1));
     assert_eq!((listened(&s, ms(1050)), s.shut_for(ms(1050))), (2, None));
     s.serve(ms(1050), who);
-    assert_eq!(s.refused, AT_ONCE as u64 + 1);
+    assert_eq!(s.refused, TOO_MANY as u64 + 2);
     // Fewer than that many shut nothing.
     assert_eq!(s.shut_for(ms(1050)), None);
+}
+
+#[test]
+fn a_caller_behind_many_is_taken_in_the_same_go() {
+    let (mut s, path) = server();
+    let _many: Vec<UnixStream> = (0..40).map(|_| UnixStream::connect(&path).unwrap()).collect();
+    let _desktop = UnixStream::connect(&path).unwrap();
+    let asked = std::cell::Cell::new(0);
+    s.serve(Duration::ZERO, |stream, accounts| {
+        asked.set(asked.get() + 1);
+        (asked.get() > 40).then(|| person(stream, accounts)).flatten()
+    });
+    assert_eq!((s.refused, s.connections.len()), (40, 1));
 }
