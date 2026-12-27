@@ -31,6 +31,9 @@ export interface PieceRequest {
   /** Cursors: its name and the frame of its animation. */
   readonly cursor?: string;
   readonly frame?: number;
+  /** The spinner: whether it is the one over a window whose app does not answer, which has no
+   *  disc; the pointer's has one. */
+  readonly isOverWindow?: boolean;
   /** The spinner: a square sheet of `columns` cells a row, the first `phases` of them one
    *  clockwise turn from twelve o'clock, left to right then top to bottom (the rest are not read). */
   readonly phases?: number;

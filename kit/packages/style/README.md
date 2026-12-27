@@ -187,7 +187,7 @@ Among the cases:
   every change (with `duration-*` and `ease-*`), `spring-*` and `motion-*` set a spring, `enter-*` and
   `exit-*` play an entrance and an exit, `exit-children-*` says how the children a change
   removes leave (a counter's roll), `blur-fade-*` blurs whatever of these fades, `loop-*`
-  repeats (all but the first two are ours, `utilities.css`). Property-scoped transitions are errors.
+  repeats (all but the first two are ours, `utilities.css`). `loop-turn` turns once every 0.96 s, and fades in place where motion is reduced (the spinner's). Property-scoped transitions are errors.
 - A spring wins over a `transition` beside it, whatever the order, at rest or under a variant
   (T614): nobody writes a spring to have it ignored. A `duration-*` or an `ease-*` beside a spring
   is an error, as it would do nothing; but on an element with `enter-*` or `exit-*`, a curve no

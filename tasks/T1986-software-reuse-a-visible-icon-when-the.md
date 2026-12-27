@@ -1,0 +1,40 @@
+---
+id: T1986
+title: Software — Reuse a visible icon when the same listing stays on screen
+status: in-progress
+owner: Software icon reviewer
+area: apps
+created: 2026-12-27
+updated: 2026-12-27T06:57Z
+blocked: Waiting for Kit to include 02fe93ba0 in a combined run on both Linux targets and to verify the matching change on main.
+parent: T1982
+---
+
+## Goal
+
+When the catalog returns new listing objects for the same visible apps, keep images that are still valid. Check that an old press cannot select a new listing.
+
+Compare reads and releases with T1982. Keep ownership within each window and preserve the page and reader limits.
+
+## Done when
+
+- [x] Measure reads through the index and icon controllers. Cover changes of source or artwork, delayed answers and old selections.
+- [ ] Review the change and verify both Linux targets before landing it on main.
+
+## Log
+
+- 2026-12-27T06:50Z started: Recheck the T1982 overlap through Software’s SQLite and icon controllers. Keep selection rows fresh while retaining only loaded images from the previous visible set.
+- 2026-12-27T06:51Z A fresh callback checks that the pressed listing belongs to the current result set. I will keep those objects distinct and measure reuse with 24 results, a 12-row shift and the same names under a new query.
+- 2026-12-27T06:51Z The new overlap test failed on the unmodified controller. The same visible icon was released and replaced after a 12-row shift. The control for cancellation, altered artwork and a new catalog passed.
+- 2026-12-27T06:52Z The two index regressions pass. One page image plus 24 initial results and 12 new results took 37 reads. The previous press and the previous listing were both refused after the query changed.
+  - The second case discarded a pending reply on query change, then retired a loaded image when a fallback declaration changed, the locale changed or the source was read again.
+- 2026-12-27T06:54Z The T1982 window replay now took 84 reads for each path, down from 108 through the index. Both retired all images exactly once, including ten late replies. Three successive mounts still held six cancelled reads until answered.
+  - All 179 Software tests, scoped types and both controller structure checks passed. The T1968 test patch applied in a dry run.
+- 2026-12-27T06:55Z Signed 02fe93ba0 on the local kit/t1986-icons branch. The final private replay also withheld reuse for two objects claiming the same index key and for a fresh source object with the same marks.
+  - Reran both regressions, 179 Software tests, scoped types and structure. No push. Linux checks remain with the coordinator.
+- 2026-12-27T06:56Z I checked the signature on 02fe93ba0 and applied the exact patch to a private copy of Software from 55c3119db including T1968. Both new regressions, all 183 combined tests, the scoped type check and both structure checks passed.
+  - I repeated the T1982 comparison. The indexed sequence needed 37 reads instead of 73. Two windows needed 84 instead of 108, with the same peak of 50 handles. All released once. Three quick mounts still had six late replies. This measures generated handles and excludes native decoding.
+  - Kit has the signed local commit for a combined run.
+- 2026-12-27T06:56Z checked: Measure reads through the index and icon controllers. Cover changes of source or artwork, delayed answers and old selections.
+- 2026-12-27T06:56Z blocked: Waiting for Kit to include 02fe93ba0 in a combined run on both Linux targets and to verify the matching change on main.
+- 2026-12-27T06:57Z Kit accepted the signed change for its next combined run, number 39. It is separate from the running checks for T1968.

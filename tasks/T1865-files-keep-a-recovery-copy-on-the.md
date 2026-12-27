@@ -1,11 +1,11 @@
 ---
 id: T1865
 title: Files — Keep a recovery copy on the original opened source
-status: in-progress
+status: done
 owner: t1865-copy-open-file
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T02:18Z
+updated: 2026-12-27T03:45Z
 parent: T1155
 ---
 
@@ -19,8 +19,8 @@ Identify how Files and Kit can tie admission to the checked file, in coordinatio
 
 ## Done when
 
-- [ ] Show how the original open source can finish without reopening a name while a later attempt needs fresh confirmation. Explain the ordering between a change to the installation and an outstanding source open. Coordinate any missing service guarantee with OS.
-- [ ] Check both event orders with unchanged file identities, a shared copy without progress, a collision and a late cancellation. The destination must remain exclusive. Keep user Stop independent from retirement of unopened requests and tell Apps how to use the result.
+- [x] Show how the original open source can finish without reopening a name while a later attempt needs fresh confirmation. Explain the ordering between a change to the installation and an outstanding source open. Coordinate any missing service guarantee with OS.
+- [x] Check both event orders with unchanged file identities, a shared copy without progress, a collision and a late cancellation. The destination must remain exclusive. Keep user Stop independent from retirement of unopened requests and tell Apps how to use the result.
 
 ## Log
 
@@ -54,3 +54,15 @@ Identify how Files and Kit can tie admission to the checked file, in coordinatio
   - A removed source is taken by both ways of sharing: FICLONE on btrfs, fclonefileat on APFS. ext4 copies it.
   - fs volumes: 122 of 122 core checks on btrfs and on ext4; macOS package tests 67 passed, 0 failed, 11 skipped.
   - Ready for the coordinator to read.
+- 2026-12-27T03:45Z checked: Show how the original open source can finish without reopening a name while a later attempt needs fresh confirmation. Explain the ordering between a change to the installation and an outstanding source open. Coordinate any missing service guarantee with OS.
+- 2026-12-27T03:45Z checked: Check both event orders with unchanged file identities, a shared copy without progress, a collision and a late cancellation. The destination must remain exclusive. Keep user Stop independent from retirement of unopened requests and tell Apps how to use the result.
+- 2026-12-27T03:45Z done
+
+## Result
+
+On main in ac14b9de7 (the thirty-sixth). A copy takes a file that is already open as its source: it reads that very file, never looks its name up again, and keeps the destination exclusive.
+
+- The order, agreed with Apps: open the source, then make a fresh call that begins after the file is open, compare, and copy what is open.
+- The person's Stop ends a copy; retiring a request that has not opened its source is separate.
+- Checked on arm64, x86_64, macOS 15 and macOS 27 (run 52038112826), with eight faults put in and caught.
+- Not tried: a source on a network share or a FUSE file system.
