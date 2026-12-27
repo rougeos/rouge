@@ -12,7 +12,9 @@ export type RecoveryScreen = 'cannot-start' | 'installation'
 
 export type RecoveryDetail =
   | 'all-tries-exhausted'
-  | 'general-start-failure'
+  | 'emergency-mode'
+  | 'no-signin-screen'
+  | 'early-start-failed'
   | 'incomplete-installation'
 
 export type ParsedRecoveryCode =
@@ -54,13 +56,18 @@ function getRecoveryScreen(letter: RecoveryLetter): RecoveryScreen {
 }
 
 function getRecoveryDetail(letter: RecoveryLetter): RecoveryDetail {
-  if (letter === 'A') {
-    return 'all-tries-exhausted'
+  switch (letter) {
+    case 'A':
+      return 'all-tries-exhausted'
+    case 'B':
+      return 'emergency-mode'
+    case 'C':
+      return 'no-signin-screen'
+    case 'D':
+      return 'early-start-failed'
+    case 'E':
+      return 'incomplete-installation'
   }
-  if (letter === 'E') {
-    return 'incomplete-installation'
-  }
-  return 'general-start-failure'
 }
 
 // Safely extract the `?code=` search parameter after TanStack Router's query parser,

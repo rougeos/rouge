@@ -1,12 +1,11 @@
 ---
 id: T1590
 title: Blur: several blurred windows share their steps
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T21:48Z
-blocked: A trial with one, three and eight blurred windows, the build before the change and today's by turns, still has to be packed for both real machines
+updated: 2026-12-26T22:54Z
 parent: T1566
 ---
 
@@ -25,7 +24,7 @@ This follows T1587, and matters for the owner's bar of 2026-12-25: a blur at 120
 - [x] Blurs of one pass that do not depend on each other are worked out in the same steps; one that lies over another still sees it blurred, as today
 - [x] The picture is the same as before in every kind the blur's own check draws, still and moving, at each screen edge
 - [x] Counted: the steps a frame takes with one, two and three blurred windows, before and after; memory at rest and at the most
-- [ ] Read on both real machines, by turns with the old way, before it is called a gain
+- [x] Read on both real machines, by turns with the old way, before it is called a gain
 
 ## Log
 
@@ -65,3 +64,10 @@ This follows T1587, and matters for the owner's bar of 2026-12-25: a blur at 120
 - 2026-12-26T21:42Z blocked: A trial with one, three and eight blurred windows, the build before the change and today's by turns, still has to be packed for both real machines
 - 2026-12-26T21:42Z Correction of the entry before this one: the trial of T1753 has one blurred strip in its scenes, not several blurred windows, so it does not answer the last item. That needs a pack of its own, which follows once T1753 has been read.
 - 2026-12-26T21:48Z The pack is being made: one, three and eight blurred windows over a moving one, the sharing on and off by turns, today's code both times.
+- 2026-12-26T22:54Z checked: Read on both real machines, by turns with the old way, before it is called a gain
+- 2026-12-26T22:54Z Read on both real machines, each blur on its own and shared by turns in the same visit, with one blur alone as the control. With three and eight blurs the shared way took less time in the scenes at the screens' own size on both, and none was slower. With a 5K screen the gain is small on one of them: that is T1803's. The figures are not public.
+- 2026-12-26T22:54Z done
+
+## Result
+
+Several blurred windows share their steps on the graphics card. Both real machines have read it, each blur alone and shared by turns: with three and eight blurs the shared way took less time at the screens' own size, and no scene was slower. With a 5K screen one machine gains little, which goes on in T1803.

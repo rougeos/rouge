@@ -1,12 +1,11 @@
 ---
 id: T1620
 title: Power modes: a small service of our own
-status: in-progress
+status: done
 owner: t1186-power-modes
 area: os
 created: 2026-12-26
-updated: 2026-12-26T21:42Z
-blocked: On main. Left: the test PC over a sleep and its lean to speed, with the image that main builds now; and one look on the laptop by the Mac's coordinator.
+updated: 2026-12-26T22:28Z
 parent: T1186
 ---
 
@@ -24,7 +23,7 @@ Clean room: whoever writes it reads the kernel's public documentation, the publi
 
 - [x] The menu and any other program that asks the old interface get the same answers as before, tried with the tests of today
 - [x] A computer with two modes offers two, and one with none has no such name on the bus
-- [ ] While plugged in and balanced, an Intel processor leans to speed by the value measured in T1575, and nothing changes on battery
+- [x] While plugged in and balanced, an Intel processor leans to speed by the value measured in T1575, and nothing changes on battery
 - [x] No GPL source is in the repository or was read by the author, and the old program is out of the image
 - [x] Read by both outside harnesses before it lands (it runs as root), and green in a full run
 
@@ -79,3 +78,10 @@ Clean room: whoever writes it reads the kernel's public documentation, the publi
 - 2026-12-26T20:38Z On main; the older program is out of the image. Left: one look on the test PC over a sleep, and the lean to speed there.
 - 2026-12-26T20:41Z blocked: On main. Left: the test PC over a sleep and its lean to speed, with the image that main builds now; and one look on the laptop by the Mac's coordinator.
 - 2026-12-26T21:42Z On the laptop, with main's own image: the service runs from the start, offers power saver and balanced, and each choice arrives in the firmware's file and goes back. Left: the test PC over a sleep, and the lean to speed there.
+- 2026-12-26T22:28Z checked: While plugged in and balanced, an Intel processor leans to speed by the value measured in T1575, and nothing changes on battery
+- 2026-12-26T22:28Z On the test PC with main's image: three modes offered, each arrives on all processors as the table on the page says, and balanced leans to speed by half of the kernel's number. A sleep and a wake leave the chosen mode in force.
+- 2026-12-26T22:28Z done
+
+## Result
+
+Our own power modes are in the image in place of the older program: seen on a laptop with two modes and on an Intel desktop with three, over a sleep too. AMD has only been tried on made-up files.

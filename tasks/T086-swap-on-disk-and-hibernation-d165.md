@@ -5,7 +5,7 @@ status: in-progress
 owner: t086-swap
 area: os
 created: 2026-12-17
-updated: 2026-12-26T11:30Z
+updated: 2026-12-26T22:48Z
 blocked: The computer must keep answering when its memory is full before swap is switched on (T1520). The room for it is decided and goes into the installer.
 ---
 
@@ -86,3 +86,4 @@ Lean: 1
   - The installer makes the partition from now on, and leaves it empty (T1559).
   - Swap itself stays off until the computer keeps answering when its memory is full (T1520).
   - Hibernation waits for Linux. It is looked at again with each new kernel.
+- 2026-12-26T22:48Z To hold when swap on the disk comes: the setup of a new computer has the person's password and recovery key in memory for some minutes. Its unit's memory must stay out of the swap on the disk, as the sign-in's does.

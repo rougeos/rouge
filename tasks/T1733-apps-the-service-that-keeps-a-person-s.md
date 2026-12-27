@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T19:34Z
+updated: 2026-12-26T22:29Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T277
@@ -110,3 +110,4 @@ Lean: 1
 - 2026-12-26T19:34Z The review points are repaired and the result is read and accepted: one branch now, both services together.
   - What a person's answers are kept for holds when an app is removed, comes anew or goes by the command line; the system's own apps keep theirs. Memory is a third of before. Tests AN1 to AN8, 47 checks, pass on arm64.
   - It is built in the image for the first time now, together with the sleep guard (T090), on base/joint-5.
+- 2026-12-26T22:29Z The first piece is on main: the service that keeps each person's answers. Its tests AN1 to AN8 pass in the full run. The next piece is the start of an app that waits for its answer; what the dialog asks is with the owner.

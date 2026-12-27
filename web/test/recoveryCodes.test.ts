@@ -17,9 +17,9 @@ test('parseRecoveryCode parses single-letter codes A through E case-insensitivel
   const cases = [
     { input: 'A', letter: 'A', screen: 'cannot-start', detail: 'all-tries-exhausted' },
     { input: 'a', letter: 'A', screen: 'cannot-start', detail: 'all-tries-exhausted' },
-    { input: 'B', letter: 'B', screen: 'cannot-start', detail: 'general-start-failure' },
-    { input: 'c', letter: 'C', screen: 'cannot-start', detail: 'general-start-failure' },
-    { input: ' D ', letter: 'D', screen: 'cannot-start', detail: 'general-start-failure' },
+    { input: 'B', letter: 'B', screen: 'cannot-start', detail: 'emergency-mode' },
+    { input: 'c', letter: 'C', screen: 'cannot-start', detail: 'no-signin-screen' },
+    { input: ' D ', letter: 'D', screen: 'cannot-start', detail: 'early-start-failed' },
     { input: 'E', letter: 'E', screen: 'installation', detail: 'incomplete-installation' },
     { input: 'e', letter: 'E', screen: 'installation', detail: 'incomplete-installation' },
   ] as const
@@ -52,7 +52,7 @@ test('parseRecoveryCode parses letter + hyphen or space + version string', () =>
     kind: 'known',
     letter: 'C',
     screen: 'cannot-start',
-    detail: 'general-start-failure',
+    detail: 'no-signin-screen',
     version: '1.20261224.2900',
     normalizedCode: 'C-1.20261224.2900',
     rawCode: 'c 1.20261224.2900',
@@ -61,7 +61,7 @@ test('parseRecoveryCode parses letter + hyphen or space + version string', () =>
   const withSuffix = parseRecoveryCode('b-1.20261224.2900-rc1')
   assert.equal(withSuffix.kind, 'known')
   assert.equal(withSuffix.letter, 'B')
-  assert.equal(withSuffix.detail, 'general-start-failure')
+  assert.equal(withSuffix.detail, 'emergency-mode')
   assert.equal(withSuffix.version, '1.20261224.2900-rc1')
   assert.equal(withSuffix.normalizedCode, 'B-1.20261224.2900-rc1')
 
