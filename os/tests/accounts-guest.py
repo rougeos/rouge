@@ -2487,24 +2487,20 @@ def fill_to(d, free_mib):
 def cmd_gb_waits(user, other, third):
     """Task T1557: the space manager's shrink of USER's folder does not end;
     OTHER signs in and out, and THIRD is created and signs in for the first
-    time, meanwhile. The service's btrfs is wrapped: the first resize after
-    `slow` is made sleeps. Before each request the partition is brought under
+    time, meanwhile. The first resize after `slow` is made does not end by
+    itself. Before each request the partition is brought under
     its reserve again, so that the pass has a shrink to do. The sign-out is
     last: it does not end the sleeping shrink, which runs into its budget and
     leaves its folder marked."""
     res = {"created": new_space_user(other), "signin_user": _in(user, "GB-waits")}
-    real, d = os.path.realpath(shutil.which("btrfs")), "/run/ag/slow-resize"
-    os.makedirs(d, exist_ok=True)
-    shutil.copy2(real, f"{d}/btrfs.real")
-    with open(f"{d}/btrfs", "w") as f:
-        f.write(f"#!/bin/sh\nif [ \"$1 $2\" = \"filesystem resize\" ] && rm {d}/slow 2>/dev/null; then "
-                f"touch {d}/slowing; exec sleep 60; fi\nexec {d}/btrfs.real \"$@\"\n")
-    os.chmod(f"{d}/btrfs", 0o755)
+    # The test image's resizer (its test hook): where `slow` is there, it
+    # removes it, says `slowing`, and does nothing until it is told to stop.
+    slow, slowing = "/run/rouge/accounts/test-slow-resize", "/run/rouge/accounts/test-slowing"
 
     def arm():
-        if os.path.exists(f"{d}/slowing"):
-            os.unlink(f"{d}/slowing")
-        open(f"{d}/slow", "w").close()
+        if os.path.exists(slowing):
+            os.unlink(slowing)
+        open(slow, "w").close()
 
     def free_mib():
         st = os.statvfs(f"/home/{third}/user")
@@ -2514,7 +2510,6 @@ def cmd_gb_waits(user, other, third):
         st = os.statvfs(f"/home/{third}/user")
         return (st.f_blocks * st.f_frsize) >> 20
 
-    subprocess.run(["mount", "--bind", f"{d}/btrfs", real], check=True)
     try:
         for what, request in (("signin", lambda: fe("signin", other, env={"PASSWORD": S["users"][other]["pw"]})),
                               ("create", lambda: fe("create", third, env={"NEWPASSWORD": S["users"][other]["pw"]})),
@@ -2525,9 +2520,9 @@ def cmd_gb_waits(user, other, third):
             filled = fill_to(f"{IMAGES}/.fill-waits/{what}", (svc_space()["reserve"] >> 20) * 7 // 8)
             arm()
             end = time.time() + 40
-            while not os.path.exists(f"{d}/slowing") and time.time() < end:
+            while not os.path.exists(slowing) and time.time() < end:
                 time.sleep(0.02)
-            under_way = os.path.exists(f"{d}/slowing")
+            under_way = os.path.exists(slowing)
             t0 = time.time()
             ok, reply, secs = request()
             res[what] = {"ok": ok, "resize_under_way": under_way, "client_seconds": round(secs, 2), "filled": filled,
@@ -2557,8 +2552,7 @@ def cmd_gb_waits(user, other, third):
             res["signout_third"] = _gb_signout(third)
     finally:
         with contextlib.suppress(FileNotFoundError):
-            os.unlink(f"{d}/slow")
-        subprocess.run(["umount", real], check=True)
+            os.unlink(slow)
         shutil.rmtree(f"{IMAGES}/.fill-waits", ignore_errors=True)
     res["signout_user"] = _gb_signout(user)
     return res
@@ -3251,15 +3245,55 @@ def part_c():
 # --- Part C under D155 (spec 31; spec 26 section 10) -------------------------
 
 META_ROUNDS = 3
-KLOG_BAD = re.compile(r"critical space allocation|I/O error|BTRFS (error|critical)|forced readonly|Transaction aborted|"
-                      r"loop[0-9]+.*(error|fail)|blk_update_request|Buffer I/O", re.I)
+KLOG_BAD = re.compile(r"critical space allocation|I/O error|BTRFS:? (error|critical)|forced readonly|"
+                      r"Transaction aborted|loop[0-9]+.*(error|fail)|blk_update_request|Buffer I/O", re.I)
+KLOG_MARK = "ag-klog-mark"
+
+
+def kernel_lines(t):
+    """The kernel's lines since `t` (a time of day, less a second), from
+    /dev/kmsg itself. The journal is no source for them here: it stores
+    nothing while the partition is full, which is when these checks look."""
+    floor = t - (time.time() - time.monotonic()) - 1
+    fd = os.open("/dev/kmsg", os.O_RDONLY | os.O_NONBLOCK)
+    out, first = [], True
+    try:
+        while True:
+            try:
+                rec = os.read(fd, 8192)
+            except BlockingIOError:
+                return out
+            except BrokenPipeError:
+                continue
+            head, _, rest = rec.decode("utf-8", "replace").partition(";")
+            at = int(head.split(",")[2]) / 1e6
+            # The oldest record the buffer holds is already past the floor:
+            # what was said before it is gone, and nothing can be told.
+            if first and at > floor:
+                out.append("BTRFS error: the kernel's log no longer reaches back to the start of this check")
+            first = False
+            if at >= floor:
+                out.append(rest.split("\n", 1)[0])
+    finally:
+        os.close(fd)
 
 
 def klog_since(t):
     """Kernel lines since `t` that mean a loop or btrfs error."""
-    r = subprocess.run(["journalctl", "-k", "-b", "-o", "cat", "--no-pager", f"--since=@{int(t)}"],
-                       capture_output=True, text=True)
-    return [l for l in r.stdout.splitlines() if KLOG_BAD.search(l)][:20]
+    return [l for l in kernel_lines(t) if KLOG_BAD.search(l) and KLOG_MARK not in l][:20]
+
+
+def klog_sees(ctx):
+    """A line of our own, written to the kernel's log now and read back the
+    way the checks read it: without this, "no kernel error" proves nothing."""
+    mark = f"{KLOG_MARK} {random.getrandbits(32):08x}"
+    t = time.time()
+    with open("/dev/kmsg", "w") as f:
+        f.write(mark + "\n")
+    seen = any(mark in l for l in kernel_lines(t))
+    if not seen:
+        event("fail-d155-kernel-log-unread", ctx=ctx)
+    return seen
 
 
 def syncfs(path):
@@ -3417,6 +3451,7 @@ def part_c_space(meta_rounds):
     rule_holds("C-full")
     res["fill"] = fill(fillp)
     res["meta"] = fill_meta(f"{fillp}/meta", 300)
+    res["kernel_log_read"] = klog_sees("C-full")
     w = write_until_full("/home/c1/user/c-big", 64 << 10)
     res["write"] = w
     if w.get("stopped_by") != "ENOSPC" or w.get("fsync") != 0 or w.get("syncfs") != 0 or w.get("read_only"):
@@ -3580,6 +3615,9 @@ def part_c_space(meta_rounds):
         bad = d["churn"].get("failed") or d["syncfs"] != 0 or d["read_only"] or d["kernel"]
         res["rounds"] += 1
         if bad:
+            # What the kernel said, all of it: the lines above are only the
+            # ones that count.
+            d["kernel_all"] = kernel_lines(t0)[-80:]
             res["failed_rounds"] += 1
             event("fail-d155-meta-round", ctx=f"C-meta-{i + 1}", detail=d)
         res["details"].append(d)
@@ -3594,6 +3632,77 @@ def part_c_space(meta_rounds):
     out["meta"] = res
     save()
     return out
+
+
+def cmd_shrink_died():
+    """Task T178: the service's main process is ended by ABRT while a shrink
+    of a signed-in folder moves data. The resizer is told by systemd and
+    cancels; the service is back, the folder writable, its files whole."""
+    name, fillp = "sd", f"{IMAGES}/.fill-died"
+    if not new_space_user(name):
+        return {"error": f"could not create {name}"}
+    signin(name, passwords_of(name))
+    home = f"/home/{name}/user"
+    run = lambda cmd: subprocess.run(["sh", "-c", cmd], capture_output=True, text=True, timeout=900).stdout
+    resizing = lambda: run("pgrep -f '^rouge-accounts resize '").strip()
+
+    def size_mib():
+        st = os.statvfs(home)
+        return (st.f_blocks * st.f_frsize) >> 20
+
+    res = {"tries": []}
+    for n in range(5):
+        # 1 GiB of data above a large piece that is then deleted: the shrink
+        # has to move it.
+        unfill(fillp)
+        time.sleep(8)
+        st = os.statvfs(home)
+        below = max((st.f_bavail * st.f_frsize) - (1500 << 20), 0)
+        run(f"cd {home} && rm -f below data && fallocate -l {below} below && head -c 1G /dev/urandom > data && "
+            f"sync -f . && rm below && sync -f .")
+        whole = run(f"sha256sum {home}/data").split()[0]
+        time.sleep(3)
+        t0, before = time.time(), size_mib()
+        fill_to(fillp, (svc_space()["reserve"] >> 20) * 7 // 8)
+        end = time.time() + 60
+        while not resizing() and time.time() < end:
+            time.sleep(0.02)
+        time.sleep(0.2)
+        pid = resizing().split("\n")[0]
+        main = run("systemctl show -p MainPID --value rouge-accounts.service").strip()
+        d = {"below_mib": below >> 20, "size_mib": before, "running_at_kill": bool(pid)}
+        t1 = time.time()
+        run("systemctl kill --kill-whom=main -s ABRT rouge-accounts.service")
+        while resizing() and time.time() - t1 < 400:
+            time.sleep(0.02)
+        d["resizer_ended_s"] = round(time.time() - t1, 3)
+        # How it ended, from its own line (none: ended by a signal), and any
+        # crash in the journal that is not the ABRT of this test's own.
+        ended = run(f"grep '^{pid} ' /run/rouge/accounts/test-resize-ended").split() if pid else []
+        d["resizer_status"] = int(ended[1]) if ended else None
+        d["other_crashes"] = [line for line in run(f"journalctl -b --no-pager -o short-iso --since=@{int(t1)}").splitlines()
+                              if re.search(r"dumped core|coredump|panicked", line, re.I)
+                              and "rouge-accounts" in line and not re.search(rf"\b{main}\b", line)][:10]
+        answers = False
+        while not answers and time.time() - t1 < 120:
+            answers = fe("space")[0]
+            if not answers:
+                time.sleep(0.2)
+        d["answers_s"] = round(time.time() - t1, 3) if answers else None
+        d["size_mib_after"] = size_mib()
+        unfill(fillp)
+        d["read_only"] = bool(os.statvfs(home).f_flag & os.ST_RDONLY)
+        d["writable"] = write_file(name, f"after-{n}", 4 << 20)["ok"]
+        run("sync; echo 3 > /proc/sys/vm/drop_caches")
+        d["whole"] = run(f"sha256sum {home}/data").split()[:1] == [whole]
+        d["kernel"] = klog_since(t0)
+        res["tries"].append(d)
+        # Again, if the shrink had ended before the service did.
+        if d["running_at_kill"] and d["size_mib_after"] >= d["size_mib"]:
+            res["cancelled_a_shrink"] = True
+            break
+    res["signout"] = signout(name)[1].get("outcome")
+    return res
 
 
 def churn(user, seed):
@@ -5802,6 +5911,8 @@ def main():
         res = cmd_calibrate()
     elif cmd == "partA":
         res = part_a(int(args[0]))
+    elif cmd == "shrinkDied":
+        res = cmd_shrink_died()
     elif cmd == "partC":
         if args:
             globals()["META_ROUNDS"] = int(args[0])
