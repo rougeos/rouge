@@ -158,12 +158,26 @@ export const EN_MESSAGES = {
   'help.code.a.whatHappenedBody':
     'The system tried starting several times and could not finish. No specific error was recorded before it stopped, which most often happens after a system update.',
 
-  'help.code.general.title': 'This computer could not finish starting',
-  'help.code.general.lead':
-    'The computer tried starting several times and stopped to wait for you.',
-  'help.code.general.whatHappenedTitle': 'What happened',
-  'help.code.general.whatHappenedBody':
-    'Start-up stopped before the desktop could open. You can return to the previous system version from the menu on screen without losing your files.',
+  'help.code.b.title': 'This computer could not start',
+  'help.code.b.lead':
+    'The system stopped in emergency mode, or a part needed to start failed.',
+  'help.code.b.whatHappenedTitle': 'What happened',
+  'help.code.b.whatHappenedBody':
+    'Start-up stopped because the system entered emergency mode or a required part failed. You can return to the previous working version from the menu on screen without losing your files.',
+
+  'help.code.c.title': 'This computer could not start',
+  'help.code.c.lead':
+    'No sign-in or setup screen could be shown, or the computer found part of an account it does not know.',
+  'help.code.c.whatHappenedTitle': 'What happened',
+  'help.code.c.whatHappenedBody':
+    'The system started, but could not show the sign-in or setup screen, or encountered an unfamiliar account record. Choose Try the earlier version from the menu on screen to return to a working system without losing your files.',
+
+  'help.code.d.title': 'This computer could not start',
+  'help.code.d.lead':
+    'The first stage of start-up failed and the system could not be opened.',
+  'help.code.d.whatHappenedTitle': 'What happened',
+  'help.code.d.whatHappenedBody':
+    'Early start-up could not open the operating system. Choose Try the earlier version from the menu on screen without losing your files, or note the code if the problem returns.',
 
   'help.code.e.title': 'The installation did not finish',
   'help.code.e.lead':

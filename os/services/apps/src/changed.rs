@@ -12,6 +12,9 @@ use crate::flatpak::{self, KeyFile};
 use crate::open::note;
 use crate::sources::Source;
 use crate::wire::Or;
+use rouge_peer::state;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::Path;
 
@@ -33,6 +36,9 @@ pub struct There {
     pub mark: String,
     /// The name of its folder, beside the link.
     pub folder: OsString,
+    /// The mark of the source that supplied it, as noted at the fetch. Missing
+    /// when this service did not fetch it.
+    pub from: Or<String>,
 }
 
 pub struct Look {
@@ -98,20 +104,68 @@ fn there(active: &Path) -> Or<There> {
     if !is_name || !std::fs::symlink_metadata(folder).is_ok_and(|m| m.is_dir()) {
         return Err("not-known");
     }
-    Ok(There { mark: digest(&[to.as_encoded_bytes()]), folder: to })
+    Ok(There { mark: digest(&[to.as_encoded_bytes()]), folder: to, from: Err("not-known") })
+}
+
+/// Which source supplied which catalogue: by the source's name, in the
+/// service's own state folder.
+const NOTES: &str = "catalogues";
+const NOTES_MAX: usize = 16 << 10;
+
+#[derive(Debug, Serialize, Deserialize)]
+struct Note {
+    source: String,
+    catalogue: String,
+}
+
+/// The notes of the fetches. One that cannot be read is no note at all.
+fn notes(state: &Path) -> BTreeMap<String, Note> {
+    // No folder: a process that fetches nothing and is asked nothing.
+    if state.as_os_str().is_empty() {
+        return BTreeMap::new();
+    }
+    let read = state::load(state, NOTES, NOTES_MAX).map_err(|e| e.to_string());
+    let notes = read.and_then(|bytes| bytes.map_or(Ok(BTreeMap::new()), |b| serde_json::from_slice(&b).map_err(|e| e.to_string())));
+    notes.unwrap_or_else(|e| {
+        eprintln!("rouge-apps: which source supplied each catalogue cannot be read: {e}");
+        BTreeMap::new()
+    })
+}
+
+/// Notes that a fetch of `known` worked, which began when the source had the
+/// mark `before`. Nothing is noted if it has another one now: who supplied
+/// the catalogue cannot be told then.
+pub fn fetched(account: &Path, state: &Path, known: &Source, before: Or<String>) {
+    let Some(seen) = look(account, state, std::slice::from_ref(known)).sources.pop() else { return };
+    let (Ok(before), Ok(source), Ok(there)) = (before, seen.mark, seen.catalogue) else { return };
+    if before != source || state.as_os_str().is_empty() {
+        return;
+    }
+    let mut all = notes(state);
+    all.insert(known.name.clone(), Note { source, catalogue: there.mark });
+    let saved = serde_json::to_vec(&all).map_err(|e| e.to_string()).and_then(|b| state::save(state, NOTES, &b, NOTES_MAX).map_err(|e| e.to_string()));
+    if let Err(e) = saved {
+        eprintln!("rouge-apps: which source supplied the catalogue of {} is not noted: {e}", known.name);
+    }
 }
 
 /// What is there of the sources that the image names, in the account.
-pub fn look(account: &Path, known: &[Source]) -> Look {
+pub fn look(account: &Path, state: &Path, known: &[Source]) -> Look {
     let repo = account.join("repo");
     let config = note(&repo.join("config"), CONFIG_MAX).and_then(|bytes| KeyFile::read(&bytes.unwrap_or_default()).map_err(|_| "not-known"));
+    let notes = notes(state);
     let mut parts = Vec::new();
     let (mut sources, mut is_known) = (Vec::new(), config.is_ok());
     for k in known {
         match config.as_ref().map_err(|why| *why).and_then(|config| source(&repo, config, k)) {
-            Ok((seen, is_on, branch)) => {
+            Ok((mut seen, is_on, branch)) => {
+                if let Ok(there) = &mut seen.catalogue {
+                    // A note of another catalogue says nothing of this one.
+                    there.from = notes.get(&k.name).filter(|n| n.catalogue == there.mark).map(|n| n.source.clone()).ok_or("not-known");
+                }
                 let or_none = |m: &Or<String>| m.clone().unwrap_or_default();
                 parts.extend([k.name.clone(), k.title.clone(), branch, is_on.to_string(), or_none(&seen.mark), seen.catalogue.as_ref().map(|c| c.mark.clone()).unwrap_or_default()]);
+                parts.push(seen.catalogue.as_ref().ok().and_then(|c| c.from.clone().ok()).unwrap_or_default());
                 sources.push(seen);
             }
             Err(why) => {

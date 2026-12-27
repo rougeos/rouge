@@ -1,0 +1,17 @@
+{
+  "default": [{"type": "insecureAcceptAnything"}],
+  "transports": {
+    "docker": {
+      "ghcr.io/rougeos/rouge-dev": [
+        {
+          "type": "sigstoreSigned",
+          "keyPaths": ["/usr/lib/rouge/keys/TEST-dev-1.pub", "/usr/lib/rouge/keys/TEST-dev-2.pub"],
+          "signedIdentity": {"type": "matchRepository"}
+        }
+      ]
+    },
+    "docker-daemon": {
+      "": [{"type": "insecureAcceptAnything"}]
+    }
+  }
+}

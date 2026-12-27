@@ -227,7 +227,7 @@ fn account(address: &str) -> Apps {
     std::fs::create_dir(&folders.others).unwrap();
     std::fs::write(folders.others.join(format!("{SOURCE}.flatpakrepo")), "[Flatpak Repo]\nTitle=The Shop\n").unwrap();
     let rules = rules(&dir);
-    Apps { reserved: dir.join("reserved-ids"), account: dir, image: root().join("none"), folders, rules, helper: built("rouge-apps-names") }
+    Apps { state: fresh("state"), reserved: dir.join("reserved-ids"), account: dir, image: root().join("none"), folders, rules, helper: built("rouge-apps-names") }
 }
 
 /// Gives an account another source, by the same key.
@@ -2239,7 +2239,7 @@ fn source_marks(apps: &Apps) -> (Vec<Marked>, Or<String>) {
     let list = apps.list().unwrap();
     let each = list.sources.into_iter().map(|s| (s.mark, s.catalogue.and_then(|c| c.mark))).collect();
     // The service's own look, for Watch, says the same.
-    assert_eq!(changed::look(&apps.account, &sources::of_image(&apps.folders)).all, list.sources_mark);
+    assert_eq!(changed::look(&apps.account, &apps.state, &sources::of_image(&apps.folders)).all, list.sources_mark);
     (each, list.sources_mark)
 }
 
@@ -2351,7 +2351,7 @@ fn what_cannot_be_told_of_the_sources_is_not_known() {
     let config = apps.account.join("repo/config");
     std::fs::remove_file(&config).unwrap();
     assert!(Command::new("mkfifo").arg(&config).status().unwrap().success());
-    let look = changed::look(&apps.account, &known);
+    let look = changed::look(&apps.account, &apps.state, &known);
     assert_eq!((look.all, look.sources[0].mark.clone()), (Err("not-known"), Err("not-known")));
 }
 
@@ -2434,7 +2434,7 @@ fn a_catalogues_path_is_of_that_catalogue_alone() {
     let known = sources::of_image(&apps.folders);
     for to in [".", "..", "sub/dir", "nothing", "file", "link", &a.path, "sub/"] {
         point(to.as_ref());
-        assert_eq!(changed::look(&apps.account, &known).sources[0].catalogue.as_ref().map(|c| &c.mark), Err(&"not-known"), "{to}");
+        assert_eq!(changed::look(&apps.account, &apps.state, &known).sources[0].catalogue.as_ref().map(|c| &c.mark), Err(&"not-known"), "{to}");
     }
     point("sub/dir".as_ref());
     let odd = catalogue();
@@ -2536,6 +2536,61 @@ fn with_nobody_ever_away_an_open_app_is_left_alone() {
     assert!(p.jobs.list().jobs.iter().all(|j| j.kind == JobKind::UpdateAll));
 }
 
+// The computer's sleep waits while an update that the service began itself
+// runs, and for no other.
+#[test]
+fn an_own_update_holds_off_sleep_while_it_runs() {
+    let mut p = played_with(fresh("state"), &["A"], crate::jobs::KEPT);
+    Arc::get_mut(&mut p.jobs).unwrap().supplies = fresh("power");
+    let listener = UnixListener::bind(p.jobs.see_somebody()).unwrap();
+    let (accepted, holds) = mpsc::channel();
+    std::thread::spawn(move || listener.incoming().flatten().for_each(|s| drop(accepted.send(s))));
+    p.jobs.begin().unwrap();
+    let person = p.jobs.ask(update_of("A"), By::Person).unwrap();
+    pulls_are(&p, &["A"]);
+    assert!(holds.recv_timeout(Duration::from_millis(500)).is_err(), "the person's own");
+    p.say.send(Word::Pulled(vec![])).unwrap();
+    until(&p.jobs, &person, is_end);
+
+    let round = begin_round(&p, 10 * DAY_S);
+    let mut held = holds.recv_timeout(Duration::from_secs(10)).expect("no hold");
+    held.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    pulls_are(&p, &["A", "A"]);
+    p.say.send(Word::Pulled(vec![])).unwrap();
+    assert_eq!(round.recv_timeout(Duration::from_secs(10)), Ok(true));
+    assert_eq!(held.read(&mut [0; 1]).unwrap(), 0, "let go with the last of them");
+    assert!(holds.try_recv().is_err(), "one for all of them");
+}
+
+// One that the network's absence cut waits, and runs again after a pause.
+#[test]
+fn an_own_update_that_is_cut_runs_again_after_a_pause() {
+    let mut p = played_with(fresh("state"), &["A"], crate::jobs::KEPT);
+    Arc::get_mut(&mut p.jobs).unwrap().pause = Duration::from_secs(2);
+    p.jobs.begin().unwrap();
+    *p.in_use.lock().unwrap() = in_use(&["A"]);
+    round_of(&p, 10 * DAY_S, 0);
+    *p.in_use.lock().unwrap() = in_use(&[]);
+    assert!(!p.jobs.release());
+    pulls_are(&p, &["A"]);
+    p.say.send(Word::Failed(Reason::Offline, None)).unwrap();
+    let end = Instant::now() + Duration::from_secs(10);
+    while p.jobs.list().jobs.iter().any(|j| j.kind == JobKind::Update && !is_end(&j.step)) && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // It waits, also for a round that is due.
+    assert!(p.jobs.release());
+    assert!(!p.jobs.make_round(20 * DAY_S));
+    pulls_are(&p, &["A"]);
+    std::thread::sleep(Duration::from_millis(2100));
+    assert!(!p.jobs.release());
+    pulls_are(&p, &["A", "A"]);
+    // Any other failure is the end of it, until the next round.
+    p.say.send(Word::Failed(Reason::SourceDown, None)).unwrap();
+    std::thread::sleep(Duration::from_millis(2100));
+    assert!(!p.jobs.release());
+}
+
 // What the person asks for is made at once, also while the service's own
 // round has left it out.
 #[test]
@@ -2584,5 +2639,104 @@ fn a_waiting_update_that_is_refused_is_asked_once() {
         assert!(!p.jobs.release());
     }
     assert_eq!(asked(), 1);
+}
+
+/// Of each source, its own mark and that of the source which supplied its
+/// catalogue.
+fn supplied(apps: &Apps) -> Vec<(Or<String>, Or<String>)> {
+    let list = apps.list().unwrap();
+    // The service's own look, for Watch, knows the same.
+    assert_eq!(changed::look(&apps.account, &apps.state, &sources::of_image(&apps.folders)).all, list.sources_mark);
+    list.sources.into_iter().map(|s| (s.mark, s.catalogue.and_then(|c| c.source_mark))).collect()
+}
+
+// A catalogue counts as a source's only when the service noted that this very
+// source supplied it.
+#[test]
+fn a_catalogue_says_which_source_supplied_it() {
+    let (one, two) = (copied(), copied());
+    let (server, other) = (serve(one.join("repo")), serve(two.join("repo")));
+    let apps = account(&format!("{server}/ok"));
+    add_source(&apps, "second", &format!("{other}/ok"));
+    // A new account: no catalogue, so nothing of it either.
+    assert!(apps.list().unwrap().sources.iter().all(|s| s.catalogue.is_err()));
+    for name in [SOURCE, "second"] {
+        apps.refresh(name, &|_| {}).unwrap();
+    }
+    let first = supplied(&apps);
+    assert!(first.iter().all(|(mark, from)| mark.is_ok() && mark == from), "{first:?}");
+    let [_, (shop, _)] = &first[..] else { panic!("{first:?}") };
+    // What Look reads of the catalogue is read from the source's own only.
+    let named = || apps.look(EDITOR, SOURCE).map(|l| l.name).unwrap();
+    assert!(named().is_ok(), "{:?}", named());
+    // It is read from the state folder, whoever reads.
+    assert_eq!(supplied(&apps.clone()), first);
+
+    // Another address: what is there was supplied by the one before.
+    set_source(&apps, SOURCE, "url", &format!("{other}/ok"));
+    let changed = supplied(&apps);
+    assert_eq!((&changed[0], &changed[1].1), (&first[0], shop));
+    assert_ne!(changed[1].0, *shop);
+    assert_eq!(named(), Err("no-catalogue"));
+    // A fetch that fails says nothing new.
+    set_source(&apps, SOURCE, "url", "http://127.0.0.1:1/");
+    assert!(apps.refresh(SOURCE, &|_| {}).is_err());
+    assert_eq!(supplied(&apps)[1].1, *shop);
+    // One that works does, though the content is the same.
+    set_source(&apps, SOURCE, "url", &format!("{other}/ok"));
+    apps.refresh(SOURCE, &|_| {}).unwrap();
+    assert!(named().is_ok(), "{:?}", named());
+    let after = supplied(&apps);
+    assert_eq!((&after[0], &after[1].1), (&first[0], &after[1].0));
+    assert_eq!(after[1].0, changed[1].0);
+
+    // What the flatpak command fetched, the service did not see come.
+    publish(&two.join("repo"), "app org.example.Newer org.example.Platform 1; flatpak build-export repo org.example.Newer stable");
+    sh(&apps.account, &format!("flatpak --user update --appstream {SOURCE}"));
+    let told = supplied(&apps);
+    assert_eq!((&told[0], &told[1].1), (&first[0], &Err("not-known")));
+    assert_eq!(named(), Err("no-catalogue"));
+    let all = || changed::look(&apps.account, &apps.state, &sources::of_image(&apps.folders)).all;
+    let before = all();
+    apps.refresh(SOURCE, &|_| {}).unwrap();
+    assert_eq!(supplied(&apps)[1].1, told[1].0);
+    assert_ne!(all(), before, "a Watch hears of it");
+
+    // Notes that cannot be read say nothing of any source, and List goes on.
+    let notes = apps.state.join("catalogues");
+    for spoil in ["garbage", "pipe"] {
+        std::fs::remove_file(&notes).unwrap();
+        match spoil {
+            "pipe" => assert!(Command::new("mkfifo").arg(&notes).status().unwrap().success()),
+            _ => std::fs::write(&notes, "{").unwrap(),
+        }
+        assert!(supplied(&apps).iter().all(|(_, from)| from.is_err()), "{spoil}");
+        // And the next fetch puts them right.
+        apps.refresh(SOURCE, &|_| {}).unwrap();
+        assert_eq!(supplied(&apps)[1].1, told[1].0, "{spoil}");
+    }
+}
+
+// Changed while the fetch ran, so who supplied what came cannot be told.
+#[test]
+fn a_source_changed_while_it_is_fetched_is_noted_nowhere() {
+    let (one, two) = (copied(), copied());
+    let (server, other) = (serve(one.join("repo")), serve(two.join("repo")));
+    let apps = account(&format!("{server}/ok"));
+    apps.refresh(SOURCE, &|_| {}).unwrap();
+    let notes = || std::fs::read(apps.state.join("catalogues")).unwrap();
+    let before = notes();
+    publish(&one.join("repo"), "app org.example.Newer org.example.Platform 1; flatpak build-export repo org.example.Newer stable");
+    let is_changed = std::cell::Cell::new(false);
+    apps.refresh(SOURCE, &|_| {
+        if !is_changed.replace(true) {
+            set_source(&apps, SOURCE, "url", &format!("{other}/ok"));
+        }
+    })
+    .unwrap();
+    assert!(is_changed.get(), "the fetch told of no step");
+    assert_eq!(notes(), before);
+    let (mark, from) = &supplied(&apps)[0];
+    assert_ne!(mark, from);
 }
 

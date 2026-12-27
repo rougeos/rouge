@@ -1,26 +1,68 @@
 ---
 id: T1813
 title: Accounts: what Settings may ask for a person and for an administrator
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T22:27Z
+updated: 2026-12-26T23:56Z
 parent: T863
 ---
 
 ## Goal
 
-In Settings a person changes what is their own: their password, the name others see, their language and their keyboard. An administrator adds and removes accounts there.
+In Settings a person changes what is their own: their password, the name others see, their language and their keyboard. They can also remove their own account, unless it is the last administrator's. An administrator adds accounts and removes other people's.
 
 Today only the system itself can ask the account service for any of this. A program that runs as a person has one door, the lock screen's, and that one only checks a password.
 
-The design has had this door since 2026-12-15 (spec 26, section 18.4), as a proposal: who may ask, for what, and with which password. It is brought up to date first, with what was decided since: the administrator's password for another person's app data (T1607) and for signing others out (T878), and no way in for an app in a sandbox.
+The design has had this door since 2026-12-15 (spec 26, section 18.4), as a proposal: who may ask, for what, and with which password. It is brought up to date first, with what was decided since: removing one's own account and removing someone else's are two flows (D112, D128, D131), the way an administrator's password is asked for (D422), and no way in for an app in a sandbox.
+
+The switch for a person's app data (D534, T1607) goes its own way: an administrator changes it directly for any account, and only a person who is not one needs an administrator's yes for their own.
 
 ## Done when
 
-- [ ] The calls are written down and agreed with Kit and Apps before they are built
+- [x] The calls are written down and agreed with Kit and Apps before they are built
 - [ ] A person changes their password, name, language and keyboard, and nobody else's
 - [ ] An administrator adds and removes an account with their own password in the same request
-- [ ] An app in a sandbox and a program in a container are refused, shown by a test for each
+- [ ] An app in a sandbox is refused, and a program in a container finds no way to the service, shown by a test for each
 - [ ] Read by both outside readers before it merges
+
+## Log
+
+- 2026-12-26T22:37Z reworded the goal; it was:
+  - In Settings a person changes what is their own: their password, the name others see, their language and their keyboard. An administrator adds and removes accounts there.
+  - Today only the system itself can ask the account service for any of this. A program that runs as a person has one door, the lock screen's, and that one only checks a password.
+  - The design has had this door since 2026-12-15 (spec 26, section 18.4), as a proposal: who may ask, for what, and with which password. It is brought up to date first, with what was decided since: the administrator's password for another person's app data (T1607) and for signing others out (T878), and no way in for an app in a sandbox.
+- 2026-12-26T22:38Z What the proposal has to answer, from Apps' review for Settings (T1815):
+  - Who and what: a list that says which account is oneself, what may be done with each, a reference that stays with an account for its life (a name and a number can come back), and the revision that was looked at. A list that could not read every record says so.
+  - Language and keyboard: taken over from the computer, chosen by the person (the plain layout included), or not known; and what is in force beside what is saved.
+  - A change: only the one that was looked at is sent; target, revision and right are checked again when it is done, after a prompt too. The answer is one of three: done, refused, not known.
+  - Still to say: who shows the recovery key for a further account, what a person sees when removing their own account ends the session, and how Files hears that the switch of T1607 was taken back.
+- 2026-12-26T22:44Z started
+- 2026-12-26T22:47Z Read so far: spec 26 (record, password change, creation, removal, first account, 18.4), the account decisions, the service's requests and locks, Apps' brief (T1815), T1607, T1776 and the restart's question for an administrator (T878).
+  - The record already holds what the list needs: an identity that is never given twice (the folder's own) and a number that goes up with each change. So no new field is needed for either.
+- 2026-12-26T22:51Z Settled for the page, after reading how Kit reads the service's files and what the lock and the restart's question do:
+  - A page reads a file that the service keeps current, as for the disk's space; only changes are calls.
+  - One proof everywhere: one's own password, in the call. The desktop's question for an administrator stays for somebody else's password (T1607), so nothing here waits for it.
+  - One question is left for the owner: who sees a new person's recovery key. No record answers it; D158 leans one way.
+- 2026-12-26T22:52Z The page is written and waits for the coordinator: a file to read, eight calls to change, one's own password as the only proof, four stages. Nothing is built or tried; it rests on reading the specs, the decisions and the service's code.
+  - One question for the owner is in it, with a recommendation: who sees a new person's recovery key.
+  - The item about a program in a container needs other words: it is kept out because it has no way to the socket, since a container that is given one cannot be told from the person.
+- 2026-12-26T22:54Z reworded item 4 of 'Done when'; it was: An app in a sandbox and a program in a container are refused, shown by a test for each
+- 2026-12-26T22:54Z The proposal is read and sent to Kit and Apps. The item about containers has new words: one that is given the way in cannot be told from the person (D183), so what keeps it out is that it is not given one.
+- 2026-12-26T22:59Z The text for spec 26 is written and waits for the coordinator, to go in after T1776 and T1757. Nothing is built.
+  - Section 18.4 has what is decided and, apart, the one open question: who sees a new person's recovery key.
+  - From Kit and Apps: a password is a plain parameter of the call, a missing file means not known, a caller waits as long as the connection stands, and a page warns before a removal.
+  - New for stage 1: a change of rights replaces the file of every reader it touches, also when a row's own revision stays as it is. That is one of its tests.
+  - Seven other places in the spec said otherwise or were out of date (sections 6.1, 6.3, 9, 11, 15, 18 and 19). Each has its new words beside it.
+  - Checked: every piece fits the spec on main and on the two branches that wait.
+- 2026-12-26T23:01Z Settled with Apps and Kit for stage 1, each to be a test:
+  - The old file goes when the reader's own rights cannot be read or the new file cannot be written.
+  - A file has exactly one row that is one's own.
+  - The revision is a whole number up to 2^53 - 1, exact in every reader; a greater one counts as a record that cannot be read.
+- 2026-12-26T23:01Z checked: The calls are written down and agreed with Kit and Apps before they are built
+- 2026-12-26T23:56Z Agreed with the framework for its password field (T1825):
+  - The service reads a message of 8,192 bytes at the most. The longest call in plain text is 3,935.
+  - A refusal names a parameter exactly as the interface does (new_password, first_password, name, display_name, language, keyboard).
+  - Each of the two becomes a test of stage 1 or 2.
+- 2026-12-26T23:56Z Correction: the longest call in plain text is 3,928 bytes, 5,976 with its characters escaped. The limits stay.

@@ -73,10 +73,27 @@ class CutOs:
 
 
 class Computer(unittest.TestCase):
+    def close_folders(self):
+        """The module opens its folder once a process and keeps it; a test
+        makes many machines in one process, which would run out of files."""
+        for folder in getattr(self, "folders", []):
+            for fd in (getattr(folder, "fd", None), getattr(folder, "kept_fd", None)):
+                if fd is not None:
+                    os.close(fd)
+        self.folders = []
+
     def setUp(self):
+        self.close_folders()
+        self.addCleanup(self.close_folders)
         self.root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.root)
         self.m = load()
+        opened, real = self.folders, self.m.Folder.__init__
+
+        def init(folder, path):
+            opened.append(folder)
+            real(folder, path)
+        self.m.Folder.__init__ = init
         r = self.root
         self.folder = f"{r}/area/shared/computer"
         for d in ("area/shared", "run", "etc", "zoneinfo/Europe", "symbols"):

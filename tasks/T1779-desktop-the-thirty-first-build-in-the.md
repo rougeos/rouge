@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T21:09Z
+updated: 2026-12-27T00:21Z
 parent: T1566
 ---
 
@@ -19,8 +19,8 @@ The branch also adds Kit's check of the list of license notices to the first min
 
 ## Done when
 
-- [ ] Pinned at the commit of main that Kit named, with the launcher's sixth line in the same commit
-- [ ] A full run on x86_64, read
+- [x] Pinned at the commit of main that Kit named, with the launcher's sixth line in the same commit
+- [x] A full run on x86_64, read
 - [ ] The Control Center seen on the test PC, opened from the clock
 
 ## Log
@@ -30,3 +30,6 @@ The branch also adds Kit's check of the list of license notices to the first min
 - 2026-12-26T21:08Z reworded the title; it was: Desktop: the thirty-first build in the image
 - 2026-12-26T21:09Z started
 - 2026-12-26T21:09Z In its full run with the installer and the signature rule: 52009046582.
+- 2026-12-27T00:21Z checked: Pinned at the commit of main that Kit named, with the launcher's sixth line in the same commit
+- 2026-12-27T00:21Z checked: A full run on x86_64, read
+- 2026-12-27T00:21Z The thirty-third build (eed399c41) is on `main` with the seventh joint branch; its full run, 52017867956, is read and green. Left: the look at the Control Center on the test PC.

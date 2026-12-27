@@ -427,3 +427,4 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D245](D245-a-window-opened-again-is-where-it-was.md) | A window that is opened again is where it was, always where it can be reached | decided | 2026-12-26 |
 | [D246](D246-every-app-may-say-a-window-is-a-dialog.md) | Every app may say that a window is a dialog, and lend its window to the system's dialogs | decided | 2026-12-26 |
 | [D247](D247-an-app-gets-what-was-copied-only-after-a-press.md) | An app gets what was copied only right after a press in it | decided | 2026-12-26 |
+| [D248](D248-an-app-of-ours-asks-for-a-password-and-never-has-it.md) | An app of ours asks for a password and never has it | decided | 2026-12-26 |

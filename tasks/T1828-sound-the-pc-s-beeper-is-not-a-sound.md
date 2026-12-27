@@ -1,0 +1,26 @@
+---
+id: T1828
+title: Sound: the PC's beeper is not a sound output
+status: in-progress
+owner: os-coordinator
+area: os
+created: 2026-12-26
+updated: 2026-12-26T23:00Z
+---
+
+## Goal
+
+Sound comes out where a person expects it, and never out of a PC's internal beeper.
+
+On the test PC nothing is plugged into the headphone jack, and the desktop took the beeper as the main output, although a screen and a digital output were there. Whoever starts a film hears nothing.
+
+The kernel offers the beeper as a sound card of its own. We do not load that driver.
+
+## Done when
+
+- [ ] The beeper is not among the sound outputs in the image, held by a test
+- [ ] On the test PC the main output is a real one after a start
+
+## Log
+
+- 2026-12-26T23:00Z Seen on the test PC with the driver taken away by hand: the main output is then a real one. The repair is one line that keeps the driver from loading by itself, committed on base/no-beeper (local); it goes in with the next joint branch. Test G24 has a new check for it.

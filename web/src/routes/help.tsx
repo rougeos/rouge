@@ -40,11 +40,23 @@ const DETAIL_COPY: Record<RecoveryDetail, DetailCopyKeys> = {
     whatHappenedTitle: 'help.code.a.whatHappenedTitle',
     whatHappenedBody: 'help.code.a.whatHappenedBody',
   },
-  'general-start-failure': {
-    title: 'help.code.general.title',
-    lead: 'help.code.general.lead',
-    whatHappenedTitle: 'help.code.general.whatHappenedTitle',
-    whatHappenedBody: 'help.code.general.whatHappenedBody',
+  'emergency-mode': {
+    title: 'help.code.b.title',
+    lead: 'help.code.b.lead',
+    whatHappenedTitle: 'help.code.b.whatHappenedTitle',
+    whatHappenedBody: 'help.code.b.whatHappenedBody',
+  },
+  'no-signin-screen': {
+    title: 'help.code.c.title',
+    lead: 'help.code.c.lead',
+    whatHappenedTitle: 'help.code.c.whatHappenedTitle',
+    whatHappenedBody: 'help.code.c.whatHappenedBody',
+  },
+  'early-start-failed': {
+    title: 'help.code.d.title',
+    lead: 'help.code.d.lead',
+    whatHappenedTitle: 'help.code.d.whatHappenedTitle',
+    whatHappenedBody: 'help.code.d.whatHappenedBody',
   },
   'incomplete-installation': {
     title: 'help.code.e.title',

@@ -179,6 +179,16 @@ Who uses it:
 
 A version names a build: a tag already written is never moved, so a second run of the same commit leaves the first one's version tag where it is.
 
+## The TEST/dev image's signature (task T1546)
+
+A computer with the TEST/dev image takes from `ghcr.io/rougeos/rouge-dev` only what is signed with one of its two TEST keys (`os/files/image-policy`; [spec 21](../../specs/21-boot-integrity.md) section 8).
+
+- On `main`, the job `dev sign` writes the index, signs it and both images (`os/tools/dev-publish sign`; only the two digests that the run's dev jobs pushed), and reads them back with the policy inside the images (`verify`). `dev tag` needs it, so `latest` and the version tag do not move without a signature. A run whose tests failed is still signed: a signature says who published an image, and the tags say which one passed.
+- The private key and its passphrase are the secrets `DEV_IMAGE_KEY` and `DEV_IMAGE_KEY_PASSPHRASE` of the environment `dev-image-signing`, which admits runs of `main` only. `dev sign` is the one job that names it.
+- On a branch, `dev tag`'s rehearsal signs against its own registry with a key it makes, after checking that the unsigned image is refused.
+- The read-back asks key by key: the runner's skopeo (1.13) does not know `keyPaths`, which the image's own does.
+- To change keys: publish an image that holds the new public key beside the old one, signed with the old; sign with the new one only once the computers have it.
+
 ## Versions that may not be skipped (D417)
 
 For whoever publishes a version. A computer that was off for months goes from an old version straight to the newest. Where that cannot work, the version in between is listed in `os/files/update/steps`, and every older computer installs it first, then the newest, by itself.
@@ -242,6 +252,12 @@ Each image job restores, then saves when needed, these entries (`ARCH` is `x86_6
 `<pin>` is a hash of the freedesktop-sdk junction, the plugin junctions and `project.conf`. Entries named after their run are restored by the `...-run-` prefix, and the plain key is never listed among the restore keys: GitHub prefers an exact match to any prefix, so it returned the first entry ever saved instead of the newest (spec 08 section 4.3; again in base run 50247625306, task T138).
 
 Every save is checked (`os/tools/gh-cache check`): a refused save shows as a "Cache not saved" warning and in the job's `cache-ARCH.txt`. After the saves, each image job prunes the older entries of each family on its own ref (`gh-cache prune`), and on `main` the `cache housekeeping` job deletes the entries of merged and deleted branches and closed pull requests, and superseded ones (`gh-cache sweep`; on a branch it only lists what it would delete). Nothing younger than two hours is deleted. Each image job records the cache's size (`gh-cache usage`). The first 10 GB of the repository's cache are free; the limit is 50 GB (AGENTS.md).
+
+**A changed slow element: main saves it first, then the branches take main over.** A branch reads main's entries and its own, never another branch's, and main cannot read a branch's. So an element whose recipe or source changed is built again in every branch that takes the change over before main's image jobs have saved it. For most elements that is seconds. For `rouge/bootc.bst`, the kernel, Node and the framework's native module it is the length of the job.
+
+- The case (2026-12-26): a change of licence lines in `bootc.bst` landed, and five branches carried it before main had saved the result. bootc took 27 of the 35 minutes of the build step in one job and 29 of 36 in another; an image job usually takes 13 to 14 minutes in all.
+- Before a merge that touches one of these, and before a branch takes main over: `os/tools/bst show --deps none --format '%{full-key}'` of the slow elements on both sides. Where a key differs from what main has saved, wait until main's image jobs have ended. Where all are the same, waiting gains nothing.
+- A change of such an element is landed early and by itself, not at the end of a branch with ten other things in it.
 
 **The cache's limit, and the day it fell to 10 GB (2026-12-22, task T538).** The limit reads 50 GB since 16:22 UTC that day, when the owner raised the enterprise's to 100 GB; `FDSDK_ALL_SAVE` is `'true'` again. What follows is what happened and what holds whenever the limit reads 10 GB: read it (`gh api repos/rougeos/rouge/actions/cache/storage-limit`) before blaming a cold build on anything else. That day the repository's cache limit read 10 GB (`gh api repos/rougeos/rouge/actions/cache/storage-limit`); it held 32.7 GB in 35 entries at 12:38 UTC that day (the housekeeping job of run 51059433370), and at 16:08 UTC, after the organization moved under an enterprise account at about 13:25, 10.8 GB in 9 entries: GitHub evicts in order of last read, oldest first, and every x86_64 entry of `main` went. GitHub's documentation: the default is 10 GB a repository; more needs a payment method and a limit set in the cache settings; an enterprise's setting is the most its organizations may set, and an organization's the most its repositories may. Whether joining an enterprise resets an organization's limit is not stated there; the timing says it did. A cold x86_64 image job then ran for more than two hours where a warm one takes 34 minutes (Node alone is about 85 minutes from source). So, whenever the limit is 10 GB:
 

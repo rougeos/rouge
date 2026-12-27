@@ -5,7 +5,7 @@ status: in-progress
 owner: t1729-handovers
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T22:06Z
+updated: 2026-12-26T22:32Z
 parent: T1729
 ---
 
@@ -37,3 +37,4 @@ Found with T1729's reading.
 - 2026-12-26T21:47Z Read on one of the two real machines: 15 of 15 scenes measured with windows drawn on the card, and the compositor went through all of them. The line for an app's own picture reads the same in every scene, so it measures something else than its name says; that is looked into before anybody uses it. The other machine follows.
 - 2026-12-26T21:52Z Read on the second real machine too: 15 of 15 scenes, the compositor went through all of them. At 2560x1600 the desktop's own part of a picture is within or close to its target; at 5120x2880 it is over it with one window and a blur, and with three windows or more. What to cut next is a task of its own.
 - 2026-12-26T22:06Z The trial is on main (eed399c41). Its second item was read on both real machines on 2026-12-26; the repair of one line of its report follows with the next build.
+- 2026-12-26T22:32Z the short run for T1590's last item (./run.sh --sharing) and the repaired card time are packed for both types from 5b216d862; hosted jobs green. Sent to kit-coordinator for the two machines.

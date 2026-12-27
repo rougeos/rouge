@@ -5,7 +5,7 @@ status: in-progress
 owner: t1774-keyboard-layout
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T22:06Z
+updated: 2026-12-26T23:46Z
 ---
 
 ## Goal
@@ -49,3 +49,4 @@ Found on 2026-12-26, while the base system's draft for the setup was read (T1757
 - 2026-12-26T21:21Z Accepted by the coordinator for the thirty-third with one repair: a locale service that goes (it ends itself when idle) is no line, and an empty layout is information, not a warning.
 - 2026-12-26T21:36Z Joined to the thirty-third build by the coordinator (da0aea083, with T1795 as c356a5520).
 - 2026-12-26T22:06Z On main since 2026-12-26 with the thirty-third build (eed399c41). Left: the first and the last item, on an image with a layout other than the American one.
+- 2026-12-26T23:46Z Nothing left for the agent: landed on main in the thirty-third build; waiting for the coordinator to close it.

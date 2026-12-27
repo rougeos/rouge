@@ -1,11 +1,11 @@
 ---
 id: T1815
 title: Settings — Check the account actions a person and an administrator need
-status: queued
+status: done
 owner: Settings accounts agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T22:32Z
+updated: 2026-12-26T22:38Z
 parent: T498
 ---
 
@@ -17,6 +17,26 @@ Review the workflow on paper before OS builds the interface. Use public project 
 
 ## Done when
 
-- [ ] Map who may change a name, language, keyboard or password, add or remove an account, or change the separate app data preference. Distinguish what the owner decided, what OS proposes and what is still open.
-- [ ] Follow a change made in another window, a removed account and an uncertain reply. Specify the minimum information Settings needs to avoid reporting an unconfirmed change or applying it to another person.
-- [ ] Give the coordinator a short set of concrete requests for OS and Kit with source references. Distinguish missing service capabilities from choices for the owner.
+- [x] Map who may change a name, language, keyboard or password, add or remove an account, or change the separate app data preference. Distinguish what the owner decided, what OS proposes and what is still open.
+- [x] Follow a change made in another window, a removed account and an uncertain reply. Specify the minimum information Settings needs to avoid reporting an unconfirmed change or applying it to another person.
+- [x] Give the coordinator a short set of concrete requests for OS and Kit with source references. Distinguish missing service capabilities from choices for the owner.
+
+## Log
+
+- 2026-12-26T22:32Z started
+- 2026-12-26T22:34Z Found two distinctions for the service brief. D112, D128 and D131 preserve self-removal with the last-administrator exception. D534 lets an administrator change the app data switch for any account. T1607 calls for a system administrator prompt when an ordinary person enables it for themselves.
+- 2026-12-26T22:34Z checked: Map who may change a name, language, keyboard or password, add or remove an account, or change the separate app data preference. Distinguish what the owner decided, what OS proposes and what is still open.
+- 2026-12-26T22:36Z A fresh listing alone cannot prove removal. The current record reader leaves unreadable accounts out, a new account starts at generation 1, and an ID can be reused after restart.
+  - Ask for a stable account reference plus the reviewed revision, checked on change. A password error can follow commit and a created account can predate delivery of its recovery key. Read current facts again without repeating a change or claiming an unconfirmed result.
+- 2026-12-26T22:36Z checked: Follow a change made in another window, a removed account and an uncertain reply. Specify the minimum information Settings needs to avoid reporting an unconfirmed change or applying it to another person.
+- 2026-12-26T22:36Z checked: Give the coordinator a short set of concrete requests for OS and Kit with source references. Distinguish missing service capabilities from choices for the owner.
+- 2026-12-26T22:36Z Sent Apps a paper brief for OS and Kit with the action map, three example changes and the unresolved questions about computer-wide defaults and recovery. No account access or implementation. Left open for coordinator review.
+- 2026-12-26T22:38Z I compared the brief with D112, D128, D131, D534, T1607 and the service code on d860acb4d. A login and numeric ID may return, and a new record starts at generation 1. The list leaves unreadable records out.
+  - Sent OS and Kit the scope corrections and requested a reference valid for one account lifetime, a reviewed revision, complete or incomplete coverage, current authority and distinct confirmed, refused and uncertain results. No calls ran.
+- 2026-12-26T22:38Z done
+
+## Result
+
+Sent the Settings requirements for OS T1813 and Kit. Account removal, ordinary edits and the app data switch have different rules. Keep self-removal except for the last administrator. A stale confirmation must never apply to a recreated account.
+
+This was a review of the proposal. OS and Kit still need to agree on the interface and verify it with Settings.

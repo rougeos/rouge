@@ -1,11 +1,11 @@
 ---
 id: T1679
 title: Checks: a part that judges times says how fast its machine was
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T22:29Z
+updated: 2026-12-26T23:12Z
 ---
 
 ## Goal
@@ -31,3 +31,8 @@ The limits stay as they are, and a part over its limit stays red. What is new is
 - 2026-12-26T22:29Z checked: Each part that judges times prints and stores the machine's speed before and after, and the time taken away from it
 - 2026-12-26T22:29Z checked: The verdict names the machine's speed beside a time over its limit
 - 2026-12-26T22:29Z On main. The verdicts of today's runs name the machine's speed; what is usual for these machines is set once more runs have given a value.
+- 2026-12-26T23:12Z done
+
+## Result
+
+A part that judges times says how fast its machine was, beside each time over its limit. The usual value is read from 70 readings of today's runs: 0.15 s, all between 0.09 and 0.19. It is committed and goes in with the next joint branch.
