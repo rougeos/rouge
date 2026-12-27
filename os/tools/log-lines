@@ -17,9 +17,6 @@ import sys
 import tempfile
 
 PRINT = re.compile(r"(?<![A-Za-z0-9_])(e?print(ln)?)!\s*[(\[{]")
-# Left while two branches change it (T2027, T1813): their lines and these move to log! when both
-# have landed, and this entry goes.
-LATER = {"accounts/src/own.rs"}
 
 
 def programs(root):
@@ -43,8 +40,6 @@ def problems(root):
                     continue
                 seen += 1
                 path = os.path.join(d, n)
-                if os.path.relpath(path, root) in LATER:
-                    continue
                 with open(path, encoding="utf-8") as f:
                     for number, line in enumerate(f, 1):
                         found = PRINT.search(line)

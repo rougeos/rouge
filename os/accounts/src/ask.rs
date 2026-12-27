@@ -380,7 +380,7 @@ pub fn has_another_administrator(area: &Area, name: &str) -> Res<bool> {
     let is_one = |other: &String| match area.record_to_be(other) {
         Ok(r) => r.is_some_and(|r| r.admin),
         Err(e) => {
-            eprintln!("whether {other:?} is an administrator: {e}");
+            rouge_peer::log!("whether {other:?} is an administrator: {e}");
             false
         }
     };
@@ -488,7 +488,7 @@ fn put(op: &str, ctx: &Ctx, before: &Record, put: impl Fn(&mut Record), begin: i
 /// (`steps::left`).
 pub fn removal_cut(area: &Area, before: &Record, was_closed: bool, left: &[String], e: &str) -> Said {
     let name = &before.user_name;
-    eprintln!("remove {name:?}: {e}; left now: {left:?}");
+    rouge_peer::log!("remove {name:?}: {e}; left now: {left:?}");
     match (area.read_intent(name), area.read_record(name)) {
         (Ok(None), Ok(None)) if left.is_empty() => Said::Removed,
         // Nothing was touched.

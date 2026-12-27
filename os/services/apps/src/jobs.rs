@@ -284,7 +284,7 @@ impl Jobs {
         std::thread::Builder::new().name("languages".into()).spawn(move || {
             std::thread::sleep(FIRST_LOOK);
             let e = languages::follow(languages::ACCOUNTS.as_ref(), &format!("{uid}.json"), &|chosen| jobs.fetch_languages(chosen, now()));
-            eprintln!("rouge-apps: a new language's files come with the daily updates only, the account is not watched: {e}");
+            rouge_peer::log!("rouge-apps: a new language's files come with the daily updates only, the account is not watched: {e}");
         })?;
         Ok(())
     }
@@ -970,7 +970,7 @@ impl Jobs {
         }
         let ours = match self.worker.answer(&Call::Speak { before: spoken.ours, now: chosen.clone() }, &|_| {}) {
             Said::Speaks(ours) => ours,
-            said => return eprintln!("rouge-apps: the languages {chosen:?} are not fetched: {said:?}"),
+            said => return rouge_peer::log!("rouge-apps: the languages {chosen:?} are not fetched: {said:?}"),
         };
         let is_new = !chosen.is_empty();
         {
@@ -983,7 +983,7 @@ impl Jobs {
             let noted = serde_json::to_vec(&Spoken { chosen, ours }).unwrap_or_default();
             let due = if is_new { save(ROUND, b"0".into()) } else { Ok(()) };
             if let Err(e) = due.and_then(|()| save(LANGUAGES, noted)) {
-                return eprintln!("rouge-apps: the languages are not written down: {e}");
+                return rouge_peer::log!("rouge-apps: the languages are not written down: {e}");
             }
             if is_new {
                 board.round = None;
