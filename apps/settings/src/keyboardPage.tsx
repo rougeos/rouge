@@ -133,7 +133,7 @@ export const KeyboardPage: FC<KeyboardPageProps> = props => {
         </Actions>
       </Keyboards>
       {methods.length > 0 && (
-        <Section title={t`Switching`} testID="settings-keyboard-switching"
+        <Section testID="settings-keyboard-switching"
           note={has("korean") ? t`The 한/영 key switches too, on keyboards that have it.` : undefined}>
           <SectionRow label={t`Switch Keyboards`} value={t`Control-Space`} testID="settings-keyboard-key"
             detail={methods.length > 1 ? t`Hold Control and press Space again to go through all of them.` : undefined} />
