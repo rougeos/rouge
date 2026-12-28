@@ -524,6 +524,15 @@ that declares `areaSurface` (below) is told of those of the bar's screen in its 
 says `{"desktop":3}` to go to one, at the person's press. The menu bar shows a dot for each while there are
 several (`useDesktops`, apps/shell-menubar).
 
+## The computer woke
+
+The same state line has `"wakes":2` (T1866): how often the computer woke, or a sleep was called off, since the
+compositor started. A program's timers stand still while the computer sleeps, so one that is set to the next
+minute comes late by the time that was left of it. Anything that shows the time of day may use the count: it
+looks at the clock again when the count is another than before. The first count that a program reads is where it
+starts from, and no wake. The menu bar's clock does this with `watchWakes(lookAtClock)` (apps/shell-feed and
+`@rouge-kit/system`), which also has every listener of `onMinute` called, and the next minute worked out anew.
+
 ## How the person types
 
 For a person with a typing method (T1922, desktop/compositor/docs/proposals/input-methods.md) the same state

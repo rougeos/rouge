@@ -45,7 +45,9 @@
 //   `"why"` says what gave the edge back. The program says `{"area":"in","end":392}`,
 //   `{"area":"back"}` and, for all that the compositor moves, `{"motion":"reduced"}` or `"full"`. A
 //   compositor that says no `area` cannot do any of it, and is told nothing. Its state line also
-//   says `"locked"`: whether the screen is locked (T1781). And
+//   says `"locked"`: whether the screen is locked (T1781). `"wakes":2` (T1866) is how often the
+//   computer woke: a timer here stands still while it sleeps, so what shows the time of day looks again
+//   at each (`watchWakes`). The first count read is where the program starts from. And
 //   `"desktops":{"all":[1,3],"inSight":3}` (T629): the desktops of the bar's screen, from left to
 //   right, by numbers that are never used again. The program says `{"desktop":3}` to go to one.
 //   For a person who types in several ways (T1922) there is
@@ -367,6 +369,8 @@ const typingListeners = new Set<(typing: TypingState | undefined) => void>();
 let typing: TypingState | undefined;
 const lockedListeners = new Set<(isLocked: boolean) => void>();
 let locked: boolean | undefined;
+const wakeListeners = new Set<() => void>();
+let wakes: number | undefined;
 const canLockListeners = new Set<(canLock: boolean) => void>();
 let canLock: boolean | undefined;
 let areLevelsWanted = false;
@@ -513,6 +517,15 @@ function publishLocked(isLocked: boolean): void {
   }
   locked = isLocked;
   lockedListeners.forEach((listener) => listener(isLocked));
+}
+
+/** The first count is where this program starts from, and no wake. */
+function publishWakes(count: number): void {
+  const isWake = wakes !== undefined && count !== wakes;
+  wakes = count;
+  if (isWake) {
+    wakeListeners.forEach((listener) => listener());
+  }
 }
 
 function publishArea(next: DesktopArea | undefined): void {
@@ -805,6 +818,9 @@ function openFeed(): void {
     }
     if ("area" in message) {
       publishArea(areaOf(message.area));
+    }
+    if (typeof message.wakes === "number") {
+      publishWakes(message.wakes);
     }
     if ("desktops" in message) {
       publishDesktops(desktopsOf(message.desktops));
@@ -1167,6 +1183,14 @@ export function watchLocked(listener: (isLocked: boolean) => void): { readonly n
   openFeed();
   lockedListeners.add(listener);
   return { now: shellFeed() === undefined ? false : locked, stop: () => lockedListeners.delete(listener) };
+}
+
+/** Calls `listener` each time the computer wakes, or its sleep was called off; returns the way to stop. For
+ *  what shows the time of day, as a timer stands still in a sleep: `lookAtClock` (@rouge-kit/system). */
+export function watchWakes(listener: () => void): () => void {
+  openFeed();
+  wakeListeners.add(listener);
+  return () => wakeListeners.delete(listener);
 }
 
 /** Whether an order to lock is taken now: a password can be checked, and this program is the one
