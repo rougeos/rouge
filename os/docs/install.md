@@ -305,7 +305,7 @@ A version that was good and then stops in emergency or rescue mode is counted th
 
 While the version that runs is on trial, nothing is installed: `rouge-update` typed by hand (and `--again`) says it is waiting until the start has been checked, which takes seconds, and goes on; after 60 s it gives up and says so. `--again` that only cancels a queued going back installs nothing: it neither waits nor is refused. `rouge-update --auto` leaves it for the next time. `rouge-update back` works at once. A version installed with the updater's own command (`bootc`) is not on trial. Nor is any version on a computer whose firmware does not let the system read the boot loader's counting: `rouge-update` says so in one line when it installs.
 
-`rouge-update` removes a default boot entry (`LoaderEntryDefault`) when it installs a version: a default chosen by name would override the trial.
+`rouge-update` removes a default boot entry when it installs a version: one chosen by name would override the trial. That is `LoaderEntryDefault`, and `LoaderEntryPreferred`, which the key `d` of the boot loader's list writes. Another system marked with `d` stays (`auto-windows`).
 
 ### After going back (task T265, D185)
 

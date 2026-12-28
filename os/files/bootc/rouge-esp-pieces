@@ -954,11 +954,11 @@ def parse_entry(text):
 SCREEN_ENTRY = "rouge-cannot-start.efi"
 
 
-def choose_next(entries, conf, oneshot, default):
+def choose_next(entries, conf, oneshot, default, preferred=None):
     """(verity, why) of the entry systemd-boot starts next, given ENTRIES
-    {file name: (verity, sort key)}, loader.conf's text and the two
+    {file name: (verity, sort key)}, loader.conf's text and the three
     variables; raises Refused when that cannot be told for certain."""
-    if re.search(r"^\s*default\s", conf, re.M):
+    if re.search(r"^\s*(default|preferred)\s", conf, re.M):
         raise Refused("loader.conf names a default entry: not read by this tool")
     # A one-shot for the screen: the next start runs no version. It runs on
     # whatever boot pieces are there, and what a person picks there starts
@@ -966,7 +966,14 @@ def choose_next(entries, conf, oneshot, default):
     # order and the default give it.
     if oneshot == SCREEN_ENTRY:
         oneshot = None
-    for var, want in (("LoaderEntryOneShot", oneshot), ("LoaderEntryDefault", default)):
+    # The key d of the loader's list marks the preferred entry, by its name
+    # without the counter. It goes before the default, but not with no tries left.
+    if preferred and not oneshot:
+        named = [n for n in entries if re.sub(r"\+[0-9]+(-[0-9]+)?(?=\.conf$)", "", n).lower() == preferred.lower()]
+        if len(named) != 1:
+            raise Refused(f"LoaderEntryPreferred is {preferred!r}, which is not one of bootc's entries")
+        preferred = None if re.search(r"\+0(-[0-9]+)?\.conf$", named[0]) else named[0]
+    for var, want in (("LoaderEntryOneShot", oneshot), ("LoaderEntryPreferred", preferred), ("LoaderEntryDefault", default)):
         if want:
             if want not in entries or entries[want][0] is None:
                 raise Refused(f"{var} is {want!r}, which is not one of bootc's entries")
@@ -1006,7 +1013,8 @@ def next_entry(mnt):
         if text.strip():  # an empty file is no entry to the loader either
             entries[os.path.basename(path)] = parse_entry(text)
     conf = regular_text(os.path.join(mnt, "loader/loader.conf")) or ""
-    return choose_next(entries, conf, efivar("LoaderEntryOneShot"), efivar("LoaderEntryDefault"))
+    return choose_next(entries, conf, efivar("LoaderEntryOneShot"), efivar("LoaderEntryDefault"),
+                       efivar("LoaderEntryPreferred"))
 
 
 def running_bundle():
