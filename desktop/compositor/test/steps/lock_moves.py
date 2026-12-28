@@ -6,6 +6,7 @@ seen, whatever is drawn over both.
 The moves are held (`test_lock_move`) where a picture is judged, and run where their time is."""
 import math
 import os
+import select
 import signal
 import time
 
@@ -81,7 +82,8 @@ def step(hc, renderer, target, work):
 
     def locks(c):
         """At rest, locked, by no move."""
-        told_to(c.ctl, {"cmd": "test_lock", "event": "sleep"})
+        for event in ("away", "front"):
+            told_to(c.ctl, {"cmd": "test_lock", "event": event})
         assert wait_for(lambda: state(c)["lock"]["shown"], 3)
 
     def begins(c, way, at, **of):
@@ -362,3 +364,38 @@ def step(hc, renderer, target, work):
             say(ok and took <= hc.OPENING_S + hc.LATE_S, f"and opens in {took:.2f} s")
         finally:
             os.kill(d.pid, signal.SIGCONT)
+
+    # Where a sleep locks the screen there is no move, and the picture that the program has ready is the first of one:
+    # not in its place. (With no card there is no such picture: the step lock_line.)
+    if not is_card:
+        return
+    bus, note, env = hc.as_session(rt)
+    BLUE = (32, 64, 160)
+    with hc.lock_draws(renderer, target, rt, "wayland-lock-moves-sleep", "right", env) as (c, born):
+        told_to(c.ctl, {"cmd": "test_motion", "x": 1, "y": H - 1})
+        assert wait_for(lambda: bus.sleep_lines, 5), "the line on a sleep"
+        d = born()
+        assert wait_for(lambda: d.answers().get("stage") == "open", 5)
+        d.up()
+
+        def let_go(within):
+            return bool(select.select([bus.sleep_lines[-1]], [], [], within)[0])
+
+        is_its = lambda: hc.close(hc.pixel(c.look(), W // 4, H // 4), BLUE)
+        is_cover = lambda: hc.close(hc.pixel(c.look(), W // 4, H // 4), hc.COVER)
+        bus.sleeps(True)
+        ok = bool(wait_for(lambda: d.told()["stage"] == "locked", 0.2, 0.01)) and d.told()["rests"]
+        early, before = let_go(0.02), is_its()
+        d.answers()
+        say(ok and not early and not before and let_go(0.2) and is_its() and c.stage() == "locked",
+            f"a sleep while open: its picture of before is not shown, and the line waits for the one in place: {ok}, {early}, {before}, {c.program()}")
+        n = len(bus.sleep_lines)
+        bus.sleeps(False)
+        assert wait_for(lambda: len(bus.sleep_lines) > n, 3), "the line on the next sleep"
+        told_to(c.ctl, {"cmd": "unlock"})
+        assert wait_for(lambda: d.answers().get("stage") == "open", 5)
+        t0 = time.monotonic()
+        bus.sleeps(True)
+        gone, took = let_go(2.5), time.monotonic() - t0
+        say(gone and 0.25 <= took <= 0.8 and is_cover(), f"which does not come: after {took:.2f} s the line goes, with the cover on the screen: {c.program()}")
+    note.close()

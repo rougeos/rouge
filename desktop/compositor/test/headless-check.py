@@ -26718,6 +26718,22 @@ def lock_draws(renderer, target, rt, name, right, env=None, permit=30):
                     d.p.close()
 
 
+def as_session(rt):
+    """What makes a compositor started with this environment a session's, which hears of the machine's sleeps: the
+    login service, the socket that hears that it is ready (to be closed at the end), the environment."""
+    tools = os.path.join(rt, "bin")
+    os.mkdir(tools, 0o700)
+    with open(os.path.join(tools, "systemctl"), "w") as f:
+        f.write("#!/bin/sh\nexit 0\n")
+    os.chmod(os.path.join(tools, "systemctl"), 0o755)
+    note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    note.bind(os.path.join(rt, "notify"))
+    threading.Thread(target=lambda: all(iter(lambda: note.recv(4096), b"")), daemon=True).start()
+    bus = LoginBus(os.path.join(rt, "bus"))
+    return bus, note, {"NOTIFY_SOCKET": note.getsockname(), "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/bus",
+                       "ROUGE_IDLE_AFTER_FILE": os.path.join(rt, "idle-after"), "PATH": tools + ":" + os.environ.get("PATH", "")}
+
+
 def lock_line(renderer, target, work):
     """T2218: the program that draws the locked screen, over the cover, and its
     line (lock_program.rs). The check is that program. It is told the state and
@@ -27234,20 +27250,11 @@ def lock_line(renderer, target, work):
         say(n == 1 and stage_is(c.ctl, "locked") and covered(c), f"no such piece: one line in the log, and the cover: {n}")
 
     # A sleep: what is left on the screen has no time on it, and the line does not wait for the program.
-    tools = os.path.join(rt, "bin")
-    os.mkdir(tools, 0o700)
-    with open(os.path.join(tools, "systemctl"), "w") as f:
-        f.write("#!/bin/sh\nexit 0\n")
-    os.chmod(os.path.join(tools, "systemctl"), 0o755)
-    note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
-    note.bind(os.path.join(rt, "notify"))
-    threading.Thread(target=lambda: all(iter(lambda: note.recv(4096), b"")), daemon=True).start()
-    bus = LoginBus(os.path.join(rt, "bus"))
+    bus, note, env = as_session(rt)
     # (A session alone follows the person's own keyboard layout.)
     keyboards = os.path.join(rt, "keyboards")
     os.mkdir(keyboards, 0o700)
-    env = {"NOTIFY_SOCKET": note.getsockname(), "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/bus", "ROUGE_KEYBOARD_FOLDER": keyboards,
-           "ROUGE_IDLE_AFTER_FILE": os.path.join(rt, "idle-after"), "PATH": tools + ":" + os.environ.get("PATH", "")}
+    env["ROUGE_KEYBOARD_FOLDER"] = keyboards
     with lock_draws(renderer, target, rt, "wayland-lock-line-sleep", right, env) as (c, born):
         must(wait_for(lambda: bus.sleep_lines, 5), "the line on a sleep")
         d = born()
@@ -27266,12 +27273,10 @@ def lock_line(renderer, target, work):
         button(c, "press", (SIZE[0] // 2, SIZE[1] // 2))
         aside(c)
         was = buttons(d)
+        t0 = time.monotonic()
         bus.sleeps(True)
-        ok = bool(wait_for(lambda: d.told()["stage"] == "locked", 0.2, 0.01)) and d.told()["rests"]
-        early, before = let_go(0.02), all_of(c.look(), BLUE)
-        d.answers()
-        say(ok and not early and not before and let_go(0.2) and blue(c, 0.1) and c.stage() == "locked",
-            f"a sleep while open: its picture of before, the first of a move, is not shown, and the line waits for the one in place: {ok}, {early}, {before} (T2220)")
+        gone, took = let_go(), time.monotonic() - t0
+        say(gone and took < 0.25 and blue(c, 0.1) and c.stage() == "locked", f"a sleep while open: its resting picture is there already, and the line goes after {took:.2f} s")
         told(d, lambda t: t["stage"] == "locked", "the lock")
         button(c, "release", (SIZE[0] - 1, SIZE[1] - 1))
         say(buttons(d) == was, f"and a button that was held on a window is not its: {was} to {buttons(d)}")

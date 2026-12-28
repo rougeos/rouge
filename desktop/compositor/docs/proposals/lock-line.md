@@ -111,7 +111,7 @@ picture drawn before the screen was open last is never shown: until the new one 
 the cover is.
 
 With `moves`, the picture at rest while the screen is open is the first one of the move that locks it: grown
-and blurred. Where the screen locks with no move (a sleep, another session in front, dark screens), that one
+and blurred. (Without, it is the locked screen's own.) Where the screen then locks with no move (a sleep, another session in front, dark screens), that one
 is not shown either: the cover is, until the program has said that it has drawn itself in its place. A sleep
 and the dark wait for it as for any picture at rest, 0.3 s at most.
 

@@ -496,17 +496,22 @@ def step(hc, renderer, target, work):
         time.sleep(0.2)
         say(w and is_covered(d) and d.rows() == before, f"locked, a picture is made and nothing of it is seen, not by a pixel: {is_covered(d)}, {d.rows() == before}, {d.wall()}")
         d.do("unlock")
+        at = 100, H - 100  # (Not at an edge: the picture comes from smaller, and blurred.)
         seen, end = [], time.monotonic() + 5
         while time.monotonic() < end and hc.lock_state(d.ctl)["stage"] != "open":
-            seen.append(hc.pixel(d.rows(rect=[5, H - 6, 1, 1])[2], 0, 0))
+            seen.append(hc.pixel(d.rows(rect=[*at, 1, 1])[2], 0, 0))
+        # (The last frame of the move can still be the one that is read.)
+        hc.wait_for(lambda: off(d, picture(40))[0] <= 1.6, 1)
         e = off(d, picture(40))
         say(e[0] <= 1.6 and d.logged("before its picture") == 0, f"it opens on the picture: {seen[::max(1, len(seen) // 5)]}, then {e}")
-        # The cover's share of a frame is the same by its red and by its green: none has the gradient.
-        full, odd = picture(40)(5, H - 6, W, H), []
-        for r, g, b in seen:
-            share = (g - cover[1]) / (full[1] - cover[1])
-            if abs(cover[0] + (full[0] - cover[0]) * share - r) > 6 or abs(cover[2] + (full[2] - cover[2]) * share - b) > 6:
-                odd.append((r, g, b))
+        # Each is the cover over the picture, by one share and with the picture as large as the move has it then (T2220):
+        # none has the gradient.
+        def mix(share):
+            size = 1 - 0.06 * share if renderer == "gles" else 1
+            x, y = ((v + 0.5 - whole / 2) / size + whole / 2 - 0.5 for v, whole in zip(at, (W, H)))
+            return [a * share + b * (1 - share) for a, b in zip(cover, picture(40)(x, y, W, H))]
+        mixes = [mix(i / 200) for i in range(201)]
+        odd = [p for p in seen if not any(hc.close(p, m, 4) for m in mixes)]
         say(len(seen) >= 3 and not odd, f"no frame of the opening has the gradient: {odd[:3]} of {len(seen)}")
 
     with locked("late") as d:

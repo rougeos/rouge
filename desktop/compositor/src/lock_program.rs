@@ -621,7 +621,8 @@ impl Comp {
         if is_stale || l.n == 1 {
             l.fresh = l.n;
         }
-        if now.rests && (is_stale || !l.told.as_ref().is_some_and(|t| t.rests)) {
+        // (Another picture at rest too: with a move, or with none.)
+        if now.rests && (is_stale || !l.told.as_ref().is_some_and(|t| t.rests && t.moves == now.moves)) {
             l.rest = l.n;
         }
         let whose = |t: &Told| t.who.as_ref().and_then(|who| who.chosen.clone());
@@ -716,6 +717,8 @@ impl Comp {
         if !self.lock.is_calm() {
             tracing::warn!("the program that draws the locked screen does not come to rest: the cover is shown");
             self.lock_program.is_put_away = true;
+            // Also where the cover was shown already, and only a frame says that it may stay.
+            self.schedule_redraw();
         }
     }
 
@@ -740,10 +743,13 @@ impl Comp {
         self.lock_program.is_stale = true;
     }
 
-    /// The screen is locked with no move. What the program has drawn is a picture of one: not in its
-    /// place, and blurred. (Said before the first pass, as above.)
+    /// The screen is locked with no move. What the program has drawn is a picture of one, not in its
+    /// place and blurred, but where there are none. (Said before the first pass, as above.)
     pub fn lock_program_in_place(&mut self) {
-        (self.lock_program.is_stale, self.lock_program.is_misplaced) = (true, true);
+        let p = &mut self.lock_program;
+        if p.line.as_ref().and_then(|l| l.told.as_ref()).is_some_and(|t| t.moves) {
+            (p.is_stale, p.is_misplaced) = (true, true);
+        }
     }
 
     /// Another session comes to the front, or a sleep: what was begun on it counts no more after that.
