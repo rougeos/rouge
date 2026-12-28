@@ -293,7 +293,7 @@ pub struct Reads {
 impl Reads {
     pub fn new(handle: &smithay::reexports::calloop::LoopHandle<'static, Comp>) -> Reads {
         let (tx, rx) = channel::channel();
-        let answers = match handle.insert_source(rx, |event, _, state: &mut Comp| {
+        let answers = match handle.insert_source(rx, |event: channel::Event<Answer>, _, state: &mut Comp| {
             let channel::Event::Msg((n, marks, took)) = event else { return };
             match state.toolkits.of.remove(&n) {
                 Some((Waits::Client(client), _)) => state.toolkit_is(&client, marks.toolkit(), Some(took)),
@@ -562,7 +562,7 @@ mod tests {
 
     #[test]
     fn our_own_process_is_unknown_and_one_that_is_not_there_too() {
-        assert_eq!(read(std::process::id() as libc::pid_t), Toolkit::Unknown);
-        assert_eq!(read(libc::pid_t::MAX), Toolkit::Unknown);
+        assert_eq!(read(std::process::id() as libc::pid_t).toolkit(), Toolkit::Unknown);
+        assert_eq!(read(libc::pid_t::MAX).toolkit(), Toolkit::Unknown);
     }
 }
