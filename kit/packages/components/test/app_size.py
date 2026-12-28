@@ -212,16 +212,17 @@ def dialog(folder, session):
 
     def step(name, button, want, form, stale=0):
         """One change of form, and all that is to hold of it. `stale`: the frames that may show the
-        new form in the window as it was, which is how a height that is the content's starts."""
+        new form in the window as it was, which is how a height that is the content's starts. Two on
+        Linux: the frame that lays the content out, and the one that hears what it laid out."""
         before, old, seen = frame(), proxy.frames[-1], len(proxy.frames)
         w.press(button)
         got = w.settled(want)
         now = frame()
         frames = proxy.frames[seen:]
         early = [f for f in frames if f == (old[0], form) and f != (want, form)]
-        wrong = [f for f in frames if f not in (old, (want, form)) and f not in early[:stale]]
+        wrong = [f for f in frames if f not in (old, (want, form)) and f not in early]
         check(f"app-size.{name}.size", got == want and now[2:] == want, {"window": got, "compositor": now, "wanted": want})
-        check(f"app-size.{name}.frames", not wrong and frames[-1:] == [(want, form)], {"before": old, "frames": frames[:8], "wrong": wrong[:4], "early": len(early)})
+        check(f"app-size.{name}.frames", not wrong and len(early) <= stale and frames[-1:] == [(want, form)], {"before": old, "frames": frames[:8], "wrong": wrong[:4], "early": len(early)})
         check(f"app-size.{name}.place", anchor(now) == anchor(before), {"before": before, "after": now})
         report = mine()["dialog"]
         check(f"app-size.{name}.same", report["parent"] == parent and report["modal"] and w.is_focused() and len(w.said("mounted")) == 1,
@@ -282,11 +283,11 @@ def dialog(folder, session):
         w.settled(COMPACT)
 
         # A height that is the content's: a line comes and goes, and the width is the app's.
-        step("content.fit", "fit", FIT, "fit", stale=1)
-        step("content.gains", "more", MORE, "more", stale=1)
-        step("content.loses", "fit", FIT, "fit", stale=1)
+        step("content.fit", "fit", FIT, "fit", stale=2)
+        step("content.gains", "more", MORE, "more", stale=2)
+        step("content.loses", "fit", FIT, "fit", stale=2)
         step("content.numbers", "compact", COMPACT, "compact")
-        step("content.back", "more", MORE, "more", stale=1)
+        step("content.back", "more", MORE, "more", stale=2)
         # The person's size is theirs until the content changes its height.
         resize((30, 20))
         theirs = w.settled()
@@ -483,8 +484,8 @@ def mac_pictures(folder):
             # Nothing but the old picture, the new one at its size, and at most one of the new form
             # in the window as it was.
             early = [f for f in frames if f == (before, form) and before != want]
-            wrong = [f for f in frames if f not in (old, (want, form)) and f not in early[:1]]
-            check(f"app-size.{name}.frames", not wrong and frames[-1:] == [(want, form)],
+            wrong = [f for f in frames if f not in (old, (want, form)) and f not in early]
+            check(f"app-size.{name}.frames", not wrong and len(early) <= 1 and frames[-1:] == [(want, form)],
                   {"before": old, "frames": frames[:10], "wrong": wrong[:5], "early": len(early), "painted": shots.painted[seen:][:10]})
     finally:
         if shots:

@@ -134,9 +134,9 @@ export interface WindowProps {
    *
    *  Give a number for a height the app knows. `height: "content"` is for one that a text decides,
    *  such as a translated line that wraps: the window has a `<WindowFit>`, and takes its height
-   *  again whenever that changes. The height is only known once the content is laid out, so one
-   *  frame shows the new content in the window as it was. With a number none does on Linux; on macOS
-   *  one does for any new size. */
+   *  again whenever that changes. The height is only known once the content is laid out, so for a
+   *  moment the new content shows in the window as it was (two frames on Linux, one on macOS). With
+   *  a number there is no such moment on Linux; macOS shows one frame of it for any new size. */
   readonly size?: WindowSize | ContentHeightSize;
   /** The smallest the window may be made, by the person or by the app. It may change while the
    *  window is open: a window smaller than its new minimum grows to it. For a window whose minimum

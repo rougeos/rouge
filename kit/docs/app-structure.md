@@ -800,9 +800,9 @@ translated line that wraps, and put a `<WindowFit>` (the components') around wha
   takes that again whenever it changes.
 - **Nothing in a `<WindowFit>` fills.** A part that grows into the room it is given has no height of its
   own; a list there has one the app gives.
-- **One frame shows the new content in the window as it was**, since the height is known only once the
-  content is laid out: a line that comes is cut off for that frame. With numbers there is no such frame on
-  Linux; macOS shows one for any new size, numbers included.
+- **For a moment the new content shows in the window as it was** (two frames on Linux, one on macOS),
+  since the height is known only once the content is laid out: a line that comes is cut off meanwhile. With
+  numbers there is no such moment on Linux; macOS shows one frame of it for any new size.
 - With no `<WindowFit>` in the window it keeps its size, and in development the log says so.
 
 ### A window that opens at the size it kept

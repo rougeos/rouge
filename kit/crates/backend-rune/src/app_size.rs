@@ -11,9 +11,9 @@
 //!
 //! The height may be that of the content (`height: "content"`): the window's `<WindowFit>`, laid
 //! out at its own height, and what the window draws around it (content_size.rs). It is asked again
-//! whenever that height changes. It is only known once the content is laid out, so one frame shows
-//! the new content in the window as it was. (macOS shows one such frame for a size in
-//! numbers too.)
+//! whenever that height changes. It is only known once the content is laid out, so two frames on
+//! Linux (one on macOS) show the new content in the window as it was: the one that lays it out, and
+//! the one the layout is reported to. (macOS shows one such frame for a size in numbers too.)
 
 use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
