@@ -5,9 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T03:51Z
-blocked: Waiting for the owner’s review of the name highlight and icon spacing in iteration 6.
-waiting: the owner
+updated: 2026-12-28T13:00Z
 parent: T117
 preview: canvas kit/t775-files-art: Folder Views
 ---
@@ -52,6 +50,8 @@ Use the same folder, selection and search across three views. Large icons follow
 - 2026-12-27T03:31Z agent, state: I’ll match the selected name’s height to the List row and keep Line as the folder for now. I’ll check the spacing in the grid at both window sizes.
 - 2026-12-27T03:38Z agent, iteration 6: In Folder Views, 1 Line and Icon and name are selected by default. Select a folder in Large Icons, then switch to List. Both highlights now measure 24 pt. A two-line name gets 40 pt, and the icons stay in place when you clear the selection.
   - How does the spacing between the icon and the name feel now?
+- 2026-12-28T11:00Z owner: Ok that's good. Ship it.
+- 2026-12-28T12:56Z agent, state: Approved. I’ll keep the selected name as tall as a List row and use the Line folder for now. I’ll check switching views with real folders, a search and a selection, then reopening two windows.
 
 ## Done when
 
@@ -131,3 +131,13 @@ Use the same folder, selection and search across three views. Large icons follow
   - A 106-byte renderer socket path caused a local timeout. The same entry with a 92-byte path drew both appearances in under a second. The comparison uses simulated focus. No live input or workflow.
 - 2026-12-27T03:38Z blocked: Waiting for the owner’s review of the name highlight and icon spacing in iteration 6.
 - 2026-12-28T03:51Z T1133 verified sorting by date and size with the real installed List, including keyboard selection and resizing. The current review of switching to icons and columns stays open.
+- 2026-12-28T12:56Z The owner, 28 December 2026, approved iteration 6 of Folder Views.
+  - “Ok that’s good. Ship it.”
+- 2026-12-28T12:56Z unblocked: The owner, 28 December 2026, on iteration 6 of Folder Views: “Ok that's good. Ship it.”
+- 2026-12-28T12:58Z Opened kit/t775-integration from main at 807a5e13d. Bring over the approved views onto the live selection, search, edit and window controllers. Keep the comparison canvas separate.
+  - Kit has the approval for the T777 grid. Check exact keys, keyboard behavior, resizing and both Linux targets before the installed trial.
+- 2026-12-28T12:58Z started: Connecting the toolbar to the saved view of each Files window and checking the interaction with the shared browser commands.
+- 2026-12-28T13:00Z The saved layout already has its own subscription. The same live listing can feed all three views without changing the current visit.
+  - Only the table has a name editor. Testing a temporary List while a rename is open, keeping the saved view unchanged.
+- 2026-12-28T13:00Z Kit has resumed T777 checks. The approved grid API at d5282ec21 is available for local integration only. Kit will share the landing commit and change note.
+  - T2382 requests the inline name editor from T634 for IconGrid and List. Verify Rename in place in all three views before release.
