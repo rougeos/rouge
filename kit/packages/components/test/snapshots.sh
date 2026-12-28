@@ -9,7 +9,8 @@
 # minutes, the job that most often ended a run last.
 #   packages/components/test/snapshots.sh [out folder] [resvg binary]
 # The pictures go to <out folder>/scale-1 and <out folder>/scale-2, the prototypes' to
-# <out folder>/prototypes/scale-2, the Tasks app's to <out folder>/tasks/scale-1 and scale-2.
+# <out folder>/prototypes/scale-2, the Tasks app's to <out folder>/tasks/scale-1 and scale-2, the
+# locked screen's to <out folder>/lock/scale-2.
 set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 out=${1:-$kit/tests/results/components}
@@ -62,6 +63,10 @@ for scale in 1 2; do
     limited 60 node packages/components/test/blur.mjs "$out/prototypes/scale-$scale" "$scale" dark
     # Buttons and the segmented control on a window's material, against their tokens (T185).
     limited 60 node packages/components/test/material-buttons.mjs "$out/prototypes/scale-$scale" "$scale"
+    # The locked screen as its program draws it, against the approved design in the prototypes (T2218).
+    limited 300 node packages/canvas/node/cli.mjs snapshot apps/lock --out "$out/lock/scale-$scale" --scale "$scale"
+    limited 120 node packages/components/test/checks.mjs "$out/lock/scale-$scale"
+    limited 120 node apps/lock/test/pictures.mjs "$out/lock/scale-$scale" "$out/prototypes/scale-$scale" "$scale"
   fi
   limited 900 node packages/canvas/node/cli.mjs snapshot apps/tasks --out "$out/tasks/scale-$scale" --scale "$scale"
   limited 120 node packages/components/test/checks.mjs "$out/tasks/scale-$scale"

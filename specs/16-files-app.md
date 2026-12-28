@@ -38,12 +38,34 @@ Downloads starts as a removable favorite for the account’s standard Downloads 
 
 ## External disks
 
-**Requested on 27 December 2026 (T2031).** The owner asked Files to manage external disks. Today the browser starts at Home. The base can detect a USB disk on demand (T322). The following interaction is under review in T2032.
+**Requested on 27 December 2026 (T2031).** The owner asked Files to manage external disks. Today the browser starts at Home. The base can detect a USB disk on demand (T322). The following interaction is under review in T2032. The [comparison of five systems and user reports](files-comparison.md#when-can-i-unplug-a-drive) informs the open choice in T2036.
 
 - **Connect.** Show the disk in the sidebar and let the person open its volumes. For example, Photos and Archive can share one drive. Distinguish another drive called Photos. Keep Home and Favorites usable while a volume opens or fails. Explain a locked, unsupported or read-only volume and offer only actions it supports.
 - **Use a file.** Use the same volume in Files and the Open and Save dialogs. A sandboxed editor receives the chosen document through the existing handoff ([D239](../decisions/D239-a-file-given-to-an-app.md), D521). A read-only volume can be a copy source. Never offer it as a writable destination.
 - **Eject.** Identify the whole disk and all volumes affected. Release idle previews and folder handles. If a transfer is running, keep its progress visible. When another app holds the disk, the system can name the app and offer a retry ([D88](../decisions/D088-in-use-messages-name-the-responsible-app.md), D173, T111). Show that it is safe to unplug only after the system confirms the entire device is ready. A timeout, partial unmount or disappearance cannot establish that.
 - **Disconnect.** Retire the old listings, previews and pending actions in every affected window and dialog. Keep the user’s work on other disks intact. If the disk vanished during a copy, explain what may be incomplete. An interrupted move keeps the original under [D548](../decisions/D548-files-verified-move.md). A replacement with the same label or mount location must never receive a pending write.
+
+**Removal status under review (T2036, T2032).** The owner wants to know what is using a drive and whether they can pull the cable. Give each physical drive a text status that stays visible in the sidebar while browsing Home. Read the status and the disk number aloud with the name. A quiet drive may still have changes to write.
+
+| What the system knows | What the person needs |
+| --- | --- |
+| The drive is open | Show that it needs ejecting. Being open alone tells us nothing about a particular app. |
+| A copy or write is in progress | Identify the work. Keep “Finishing writes” visible after the last byte until the write completes. Let the person ask to eject when it finishes. |
+| Something still holds the drive | Show which app in the desktop’s own dialog. Keep the disk connected while the person decides. |
+| The system confirms the whole drive can come out | Say “Safe to unplug”. Withdraw it before another use. |
+| The service is unavailable, an eject failed or the outcome is unknown | Explain what is uncertain and offer a check or a retry. Keep any warning about earlier writes separate from the current status. |
+
+**Today** only a confirmed eject qualifies. **Under study in T2305** the system could close idle volumes after writing everything out and confirm safety without an explicit eject. No timer, missing activity or empty list of apps can substitute for that confirmation.
+
+**Agreed interface, awaiting integration (T2305).** Kit will expose the service’s `taking_out` field as `takingOut` for the whole disk. Only `now: "safe"` for the current connection and its latest `since` number can authorize the label. The service advances the number on a change or restart and withdraws safety before any account opens a volume. An open for reading also counts as `notSafe`. A missing, unfamiliar or stale value and a lost service all count as `notKnown`.
+
+Clear the label when Files asks to open a volume. Discard stale replies and refresh the state on resuming a session. For an open from another app, measure the delay from the service changing its report to Files redrawing the sidebar. A disk that leaves the list still needs its own matching eject result.
+
+**When eject is blocked (T111, T2305).** Release idle previews, watchers and search work first. They must never reopen the disk behind a removal notice. Files passes the connection identity and the eject request to the desktop. Files learns only whether the disk was ejected, the person cancelled or the operation failed.
+
+Under D173 the desktop alone names the apps still using the drive. It offers to show an app, ask one or all to quit normally and eject, or cancel. An unknown holder, another account or a system task never gets an app quit action. Forced quit remains an open suggestion outside this flow.
+
+If an app has unsaved changes, its save question comes to the front. Cancel there ends the entire eject request without retry, even when Files itself is saving. Otherwise, once all holders release the drive, the desktop retries eject on the same connection and checks the result.
 
 **Integration plan (OS T2034, Kit T2035).** The system reports which disks this account can use. Each connection has a new identity. Each mount of a volume gets a fresh identity and folder, even when the disk has stayed connected. Files gets that folder from the current system state. Kit checks the mount before and after opening the root folder. Files starts at that open folder for browsing, the chooser and each end of a transfer. Kit T2045 opens a folder beneath it without crossing onto another volume. A retry starts from that same root. A fresh document at the chosen name in the same folder can qualify under D532. A different mount cannot. [D504](../decisions/D504-files-refused-folder-requests.md) still applies when another app asks Files to show an arbitrary path outside Home.
 
@@ -119,6 +141,10 @@ When `isDuringSleep` is true, skip the unexpected disconnect warning. Still expl
 
 Kit supplies the Quick Look caller interface (T102). Sandboxed apps use the [FileChooser portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.FileChooser.html). The [backend](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.impl.portal.FileChooser.html) supplies the caller identity and requests the chooser. The portal handles access to a confirmed selection. Browsing, using Quick Look or cancelling must grant no new access.
 
+**Open and Save layout (T659, iteration 7 approved).** Open always shows the folder browser. Simple Save shows Save As and Where. Give the two fields 16 pt of space above and below. Browse expands the same request and keeps the name. In full Save, put Save As and the actions under the file list, leaving the sidebar its full height. Omit the Where menu and the window subtitle. Use 13 pt for the fields, labels, hint and buttons.
+
+Changing the picture in Quick Look leaves the typed filename alone. Escape dismisses the preview first. When a name already exists, ask before replacing the file and make Cancel the default.
+
 T659 starts with attaching a picture. Check the dialog above the caller with Files running and after it has stopped. Try two callers, a closed caller and a preview that fails. Verify that cancelling leaves the selection private. With an app that starts without broad file access, confirm one picture and check that a sibling is still inaccessible.
 
 **Decided in [D521](../decisions/D521-file-dialog-portal.md) (T692).** The shared desktop portal service forwards Open and Save requests to Files. If Files stops responding, the service returns an error to the caller without killing Files or interrupting a transfer. Keep a responsive dialog open as long as the person needs.
@@ -153,9 +179,11 @@ Kit handles routing and the parent window (T340, T625, T664). OS wires the servi
 
 If Files crashes with two dialogs open, both callers must receive an error and the next request must be able to start Files. Verify that Save only grants access to the chosen destination.
 
-**Decided in [D239](../decisions/D239-a-file-given-to-an-app.md) (T625).** Opening a file through Files or an Open dialog gives the receiving app permission to read and save that file. An app that declares it only displays files gets read access alone. Preview is such a viewer. Check both routes with the same document.
+**Decided in [D239](../decisions/D239-a-file-given-to-an-app.md) (T625, T935).** The default for an editor is to read and save the selected file. A viewer such as Preview gets read access alone. Check both routes with the same document.
 
-**Desktop trial (T935, T948).** The first version accepts filters, opens one or more files from a single folder and saves one file. Folder access is still open. When another app suggests a Save location, show the full destination before confirmation.
+When the [portal](../desktop/portal/docs/file-dialogs.md) offers a choice, start Open with the access the app requested. Let the person choose Read Only or Read and Save. If any selected item is unwritable, show Read Only for the whole selection. Omit the control when the service offers no choice. A folder grant includes its contents. The whole Home folder cannot be granted.
+
+**Desktop trial (T935, T948).** The first version accepts filters, opens one or more files from a single folder and saves one file. The folder and access choices still need integration in Files. When another app suggests a Save location, show the full destination before confirmation.
 
 The desktop can ask which dialogs are waiting for a person. In T1069, list each request as soon as it arrives. Count it as waiting from its own first frame until its dialog closes. Keep Cancel available throughout matching, reloading and checking the choice. A slow check can take longer than the desktop allows for work without a visible dialog.
 

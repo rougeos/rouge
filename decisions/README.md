@@ -290,6 +290,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D449](D449-an-image-name-for-each-kind-of-computer.md) | Each kind of computer has an image name of its own | decided | 2026-12-27 |
 | [D450](D450-a-package-names-the-microphone-in-a-section-of-ours.md) | A package says that its app records in a section of ours, which other systems pass over | decided | 2026-12-27 |
 | [D451](D451-the-list-of-what-a-sandboxed-app-may-reach.md) | The full list of what an app in a sandbox may reach on the session bus is approved | decided | 2026-12-27 |
+| [D452](D452-the-microphone-does-not-give-what-the-computer-plays.md) | A yes to the microphone gives an app the microphone alone, never what the computer plays | decided | 2026-12-27 |
 
 ### App state and integrations
 
@@ -482,3 +483,4 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D263](D263-chinese-and-korean-are-typed-with-fcitx5-in-our-look.md) | Chinese and Korean are typed with fcitx5, in our look, and Control-Space switches | decided | 2026-12-28 |
 | [D264](D264-a-row-of-icons-switches-between-apps.md) | A row of icons switches between apps, and a second key between one app's windows | decided | 2026-12-28 |
 | [D265](D265-the-sound-of-a-desktop-behind-stops.md) | The sound of a desktop behind stops, and an administrator may sign its person out | decided | 2026-12-28 |
+| [D266](D266-one-menu-holds-restart-and-the-windows-close-first.md) | One menu at the bar's start holds Restart and Sign Out, and the windows close before a session ends | decided | 2026-12-28 |

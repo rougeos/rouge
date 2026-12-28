@@ -5,9 +5,10 @@ status: in-progress
 owner: t-network-service
 area: os
 created: 2026-12-23
-updated: 2026-12-28T01:45Z
+updated: 2026-12-28T07:04Z
 blocked: waiting for the owner's answer
 waiting: the owner
+priority: high
 ---
 
 ## Goal
@@ -91,3 +92,4 @@ Lean: 1
   - NW19 to NW23 pass, 63 checks; NW18, the other network tests and G22 pass too.
   - Stage 1 is ready for the coordinator to land.
 - 2026-12-28T01:45Z Stage 1 is on main with the fifteenth joint branch: `unknown`, `sign_in` and `offline` are told apart. `online` waits for the owner's answer.
+- 2026-12-28T07:04Z priority: high

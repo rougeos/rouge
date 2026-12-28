@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T06:12Z
+updated: 2026-12-28T06:53Z
 parent: T2034
 ---
 
@@ -43,3 +43,29 @@ First a design with a trial, at most one page: when a drive at rest can honestly
   - "Safe" is said of the whole drive, and withdrawn before a new use begins, other signed-in people included.
   - After an app has quit in the ordinary way the eject is tried again on the same drive only; a cancelled save stops it.
   - Names and the question to quit are in the desktop's own dialog, not in Files (D173).
+- 2026-12-28T06:18Z First answer, asked by Apps: a disk that nobody has opened may be pulled out
+  - A stick with eight partitions (FAT, exFAT, ext4, Btrfs, XFS, an encrypted one, swap, NTFS) stayed plugged in for a minute with nobody opening it: nothing was written, and every byte is the same afterwards
+  - Two programs asked for two volumes of one disk at the same moment, thirty times: the file had called the disk in use before each of the 60 openings
+  - The file has no word for it yet: closed volumes alone do not say it (an eject may have failed before)
+- 2026-12-28T06:20Z A drive that nobody opened can be pulled out: shown by reading it back, byte for byte the same after a minute in the port
+  - Decided by the coordinator: the word for the whole drive (safe, not safe now, not known) lands first and alone; the rest of this task then makes it true more often
+  - The form of that word is with the coordinator, to be agreed with Kit and Apps; nothing is built before
+  - Beside it, the measuring for the page goes on
+- 2026-12-28T06:30Z The first piece is a word for each disk, "can be taken out now": safe, not safe, not known. Its form is with Apps and Kit. It is built once they have agreed.
+  - Safe is said only while nothing on the disk is open and everything is written, and it is taken back before anything is opened.
+  - After an eject or an opening that failed it is not known, and never shown as safe.
+- 2026-12-28T06:32Z Apps has agreed to the form of the word. Kit's answer is awaited. Apps asks that the trial also measures an opening by another app, and the switch back to a desktop that was behind.
+- 2026-12-28T06:32Z Pulling a virtual stick without an eject, so far (200 small files and one of 40 MiB just written)
+  - exFAT, five seconds later: every file is missing, and the check of the stick finds nothing wrong
+  - NTFS, five seconds later: every file is missing, and the check calls the stick damaged
+  - FAT: every file is there, but the stick is marked as not closed properly
+  - Closed first, as at an eject: FAT and exFAT have everything and are clean
+  - Apps has agreed to the word for the whole drive; Kit's answer is awaited, and nothing is pushed before
+- 2026-12-28T06:35Z Kit and Apps have agreed to the word for the whole drive. It is built on base/disks-at-rest, with a standing check that the file withdraws it before anything is opened
+- 2026-12-28T06:53Z The word for a whole disk is built and pushed to base/disks-at-rest (2a40adc4a). Run 52243018643 tries G29 alone.
+  - Each disk in a person's file says `safe`, `not_safe` or `not_known`, as Kit and Apps agreed.
+  - Tried in a virtual machine on virtual sticks, with the right build and with two wrong ones.
+  - The right build gave every wanted answer.
+  - A build that calls a disk safe once all its volumes are closed was wrong in each case for it: after an eject that failed (for the same person, for somebody who signs in later, after a new start), after an opening that failed, and after a failed eject of a disk nobody had opened.
+  - A build that opens first and writes the file after was wrong where the opening is held for a moment.
+  - Unit tests: 64 of 64 on the right build; 24 and 46 of 64 on the wrong ones.

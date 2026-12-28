@@ -5,7 +5,7 @@ status: queued
 owner: t1940-two-people
 area: os
 created: 2026-12-28
-updated: 2026-12-28T06:13Z
+updated: 2026-12-28T06:57Z
 parent: T1940
 ---
 
@@ -27,3 +27,7 @@ Order: after the account service alone changes who is in front (T1940). Without 
 - [ ] It ends as any sign-out does: apps are asked to close first, the folder is closed, within the limits of the tests
 - [ ] It works with memory filled from the desktop behind and from the one in front, seen on an image
 - [ ] Its words are agreed with Kit before it is built; read by both outside readers before it merges
+
+## Log
+
+- 2026-12-28T06:57Z Kit's half of the change between people is T2315; this comes after piece 4 of T1940, which waits for it.
