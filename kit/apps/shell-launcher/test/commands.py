@@ -8,8 +8,10 @@ desktop's one program under our compositor, `rouge-menus` as it ships, a bus of 
   cannot run now is not there.
 - `.runs`: Return runs it once, in the window that has the keyboard again, and the panel is away. `.a-press`: so does the
   pointer.
+- `.apps-first`: an app that the same letters find is before the commands, and Return is for it.
 - `.of-the-window-in-front`: with two windows, the commands are of the one in front and run in it.
 - `.changed-in-front`: the window went while its commands were shown, and another is in front: nothing runs, in neither.
+  `.another-app-in-front`: nor where that is another app's, whose items have the same numbers.
 - `.as-it-opens`: what the app changed since is there at the next opening. `.held`: and not before.
 - `.the-field`: what is done in the field with the focus is found, and works, while the panel has the keyboard.
 - `.none`: a window with no menus has none, and nothing of the one before.
@@ -36,7 +38,8 @@ from painter import ask, wait_for  # noqa: E402
 
 APP = os.path.join(KIT, "packages", "components", "test", "app", "dist", "exportedMenus.mjs")
 READER = next((p for p in (os.path.join(KIT, "target", "addon", "rouge-menus"), os.path.join(KIT, "system", "target", "release", "rouge-menus")) if os.access(p, os.X_OK)), None)
-WRITER = "org.example.Writer"
+WRITER, ONCE = "org.example.Writer", "org.example.Once"
+APPS = ["org.example.Files", ONCE, "org.example.Settings", "org.example.TaskManager", WRITER]
 END = 107
 # How long something that must not come is waited for.
 QUIET_S = 0.5
@@ -72,7 +75,7 @@ class Commands(Desktop):
         self.bus = int(subprocess.run(["dbus-daemon", "--session", "--fork", "--print-pid=1", f"--address={self.address}"],
                                       capture_output=True, text=True, check=True).stdout.split()[0])
         super().__init__(BUNDLE, {"DBUS_SESSION_BUS_ADDRESS": self.address, "KIT_SYSTEM_HELPER": os.path.join(self.stand, "kit-system")},
-                         prepare=lambda d: d.install(WRITER, "Writer"), compositor_env={"XDG_CURRENT_DESKTOP": "Rouge"})
+                         prepare=lambda d: (d.install(WRITER, "Writer"), d.install(ONCE, "Once")), compositor_env={"XDG_CURRENT_DESKTOP": "Rouge"})
 
     def stop(self, name):
         super().stop(name)
@@ -151,12 +154,12 @@ def from_the_menus(d):
         d.key(ESC)
         d.type("erase")
         without = wait_for(lambda: d.node("launcher-none"), 3, 0.02)
+        check("commands.found", found and rows[0][2] == "Text, ⌘B" and {"selected", "checked"} <= set(rows[0][3]) and bool(without),
+              {"rows": rows, "cannot run": d.names() if not without else "not there"})
         d.key(ESC)
-        d.type("w")
-        d.lists(WRITER)
-        app_first = d.names()
-        check("commands.found", found and rows[0][2] == "Text, ⌘B" and {"selected", "checked"} <= set(rows[0][3]) and bool(without) and app_first == [WRITER],
-              {"rows": rows, "cannot run": d.names() if not without else "not there", "an app": app_first})
+        d.type("on")
+        both = d.lists(ONCE, "One")
+        check("commands.apps-first", both and [r[0] for r in d.rows() if "selected" in r[3]] == [ONCE], {"rows": d.rows()})
         d.key(ESC)
         d.type("bold")
         d.lists("Bold")
@@ -253,6 +256,36 @@ def from_the_menus(d):
         w.a.stop()
 
 
+def another_app(d):
+    """Two processes with the same menus, so that an item has the same number in both."""
+    other = Writer(d, d.address, {"key": "z"}, n=2)
+    w = None
+    try:
+        wait_for(lambda: d.in_front() == "Window z", 10, 0.05)
+        w = Writer(d, d.address, {"key": "a"}, n=3)
+        wait_for(lambda: d.in_front() == "Window a", 10, 0.05)
+        settled(d)
+        d.opens("bold")
+        first = d.lists("Bold") and d.rows()[0][1]
+        w.a.stop()
+        moved = wait_for(lambda: d.in_front() == "Window z", 5, 0.02)
+        d.key(ENTER)
+        d.is_closed()
+        time.sleep(1.5)
+        none = other.ran() == []
+        # Its own, by the same number.
+        d.closes()
+        d.opens("bold")
+        second = d.lists("Bold") and d.rows()[0][1]
+        d.key(ENTER)
+        ran = wait_for(other.ran, 5, 0.02)
+        check("commands.another-app-in-front", bool(first) and bool(moved) and none and first == second and ran == ["z bold"],
+              {"numbers": [first, second], "in front": d.in_front(), "nothing ran": none, "then": ran})
+        d.closes()
+    finally:
+        other.a.stop()
+
+
 def time_to(d, letters, *names):
     """From the first letter to these being listed, in ms: 5,000 if they never are."""
     start = time.monotonic()
@@ -307,7 +340,7 @@ def that_do_not_answer(d):
         for _ in range(5):
             many.append(time_to(d, "eras", *["Erase_All"] * 4))
             d.key(ESC)
-            d.lists("org.example.Files", "org.example.Settings", "org.example.TaskManager", WRITER)
+            d.lists(*APPS)
         check("commands.many", statistics.median(many) < medians["answers"] + 100, {"ms": many, "with few": took["answers"], "listed": d.names()})
         d.closes()
 
@@ -346,8 +379,9 @@ def main():
     d = Commands()
     try:
         d.is_ready()
-        d.shows(["org.example.Files", "org.example.Settings", "org.example.TaskManager", WRITER])
+        d.shows(APPS)
         from_the_menus(d)
+        another_app(d)
         that_do_not_answer(d)
         private = [word for word in ("Bold", "Erase", "Window a", "wordword") if word in d.text()]
         check("commands.nothing-private-in-the-log", not private, {"found": private, "log": [line for line in d.text().splitlines() if "menus" in line][-12:]})
