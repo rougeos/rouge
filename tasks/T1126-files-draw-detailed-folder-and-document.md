@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-28T15:48Z
+updated: 2026-12-28T16:11Z
+blocked: Waiting for the shared Kit 64 checks and main landing of 66c56df9c. Compare the drawings and the file type checks on both architectures.
 parent: T775
 ---
 
@@ -81,3 +82,20 @@ Draw original scalable artwork for the file types that Folder Views actually sho
   - Check the initial view and switching to icons separately from opening another folder when comparing the drawings.
 - 2026-12-28T15:48Z unblocked: Kit 63 includes the colored folder and file icons in rows and tiles. Check their use on that candidate while its workflow runs.
 - 2026-12-28T15:48Z started: Compare List, Columns and Large Icons with the new drawings at c096ddacb. Preserve real thumbnails, selection and the 64 pt preview. Leave both design branches alone.
+- 2026-12-28T15:50Z Kit 63 draws each icon at the control’s size and handles selected rows. Columns opens a folder as another pane, so only non-folders need a standalone glyph.
+  - Keeping thumbnail lookup and the picker’s existing glyphs. Checking the browser tests with Kit’s drawing hook.
+- 2026-12-28T15:52Z The three browser views now share the same file classification. PDF has its own drawing. The picker and the 64 pt Columns fallback keep their existing glyphs.
+  - Scoped Files types passed. Updating the test hosts to exercise Kit’s drawing and thumbnail paths together.
+- 2026-12-28T15:55Z Passed 59 focused Node tests across List, Large Icons, Columns, editing, the picker, first rows and visible pictures. Verified the focused selection gets a separate drawing and late thumbnails cannot replace current ones.
+  - Files type checking and git diff --check passed. Node uses stand-in drawing handles. The installed visual comparison and checks on both architectures remain with the coordinator.
+- 2026-12-28T15:58Z Signed Files change 9b9f10441 on kit/t875-t1126 follows T2419. Confirmed its parent has the same Files tree as 62c86af76.
+  - The whole local suite passed on repeat with 731 passes and 100 skips. Hosted Linux arm64 run 52331440914 checks the app, sidebar actions, restoration and both appearances at two scales.
+- 2026-12-28T16:03Z The arm64 check 52331440914 counted 44 visible rows for a 22-row folder. The trace matched both the row and its new drawing by prefix. Restricting this count to exact fixture row IDs, including every earlier revision so stale frames still fail.
+  - The canvas rendered all 11 screens in both appearances and at both scales. The Linux unit run 52331610770 passed 831 tests with the missing-helper fallback skipped.
+- 2026-12-28T16:04Z Reviewed Browse Home, Folder views, Nested columns, List by size at minimum width, New folder and rename, and Save in Downloads. The toolbar controls remain reachable at 680 pt. The narrow subtitle fades at its end. Folder and file drawings are distinct in light and dark, and the Save picker still uses glyphs.
+  - Signed the exact row count check as 9c5b6475b. Linux arm64 52332423512 is repeating Files Home and restoration.
+- 2026-12-28T16:07Z 52332423512 now counts 22 rows in each first frame. All three racing opens drew the new revision immediately. The 93 judged checks passed. A missing compositor left session restore unjudged.
+  - The final Files candidate 66c56df9c includes this fix. Checking identical Files code with the main compositor on arm64 and x86_64 in T875.
+- 2026-12-28T16:11Z Inspected the light and dark Home pictures from 52333161340 and compared them with 52333146511. Both pairs match byte for byte. The folders, plain file and text documents have distinct drawings. All three racing opens showed 22 rows immediately on each architecture.
+  - The file preview in Columns keeps the 64 pt glyph until a thumbnail is available. Picker icons are unchanged. Sent 66c56df9c to Kit for build 64 alongside T875.
+- 2026-12-28T16:11Z blocked: Waiting for the shared Kit 64 checks and main landing of 66c56df9c. Compare the drawings and the file type checks on both architectures.

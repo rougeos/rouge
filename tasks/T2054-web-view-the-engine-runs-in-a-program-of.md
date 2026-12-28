@@ -5,7 +5,8 @@ status: in-progress
 owner: t2054-engine-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T13:44Z
+updated: 2026-12-28T15:24Z
+blocked: The coordinator: the last piece is being weighed and nothing of it lands for now. The first three pieces are on main; no agent is at work on it.
 ---
 
 ## Goal
@@ -195,3 +196,4 @@ Nothing of Chromium is compiled here. If pictures or keys arrive clearly later t
   - Left: landing it, one question on the last piece that is with kit-coordinator, and the design round of the notice when it is called for. No job is running.
 - 2026-12-28T13:19Z In the 59th build (kit/joint-59a); both whole runs started.
 - 2026-12-28T13:44Z On main with the 59th build (dee5decaf).
+- 2026-12-28T15:24Z blocked: The coordinator: the last piece is being weighed and nothing of it lands for now. The first three pieces are on main; no agent is at work on it.

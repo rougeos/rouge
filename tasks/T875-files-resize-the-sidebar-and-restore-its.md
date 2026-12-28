@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T15:48Z
+updated: 2026-12-28T16:11Z
+blocked: Waiting for Kit 64 to land 66c56df9c with T2426. Verify sidebar widths and keyboard focus from an installed Files launch on main.
 parent: T822
 preview: canvas kit/t875-files-design: Apps/Files/Browse Home; Apps/Files/Browse Home: narrow sidebar layout; Apps/Files/Browse Home: hidden sidebar
 ---
@@ -25,7 +26,7 @@ Use the shared split view from Kit T822. A person can drag the sidebar divider, 
 
 ## Done when
 
-- [ ] Compare a normal window with 680 × 360 in both appearances. Check the boundary between the scroll bar and divider, keyboard changes, Escape, focus on collapse and reopening from the toolbar. Run the design through its task before verification.
+- [x] Compare a normal window with 680 × 360 in both appearances. Check the boundary between the scroll bar and divider, keyboard changes, Escape, focus on collapse and reopening from the toolbar. Run the design through its task before verification.
 - [x] Restore preferred width and hidden state separately from the window record. Save a completed resize once. A narrow window and a cancelled drag must leave the preferred width intact. Exercise two windows and a restart.
 - [ ] Verify the approved behavior on the shared build and on an installed Files launch from main.
 
@@ -106,3 +107,29 @@ Use the shared split view from Kit T822. A person can drag the sidebar divider, 
 - 2026-12-28T15:46Z started: Port the approved 5ce08fc4b change onto c096ddacb in kit/t875-live. The registered preview and T2419 are separate.
 - 2026-12-28T15:48Z Kit 63 draws the content card inside SplitView. The older extra WindowContent would add a second inset, so the sidebar alignment check will target the Kit panel.
   - The toolbar also serves file dialogs. Keep its sidebar control with the browser actions and preserve the current List, Icons, Columns and inline edit handlers.
+- 2026-12-28T15:50Z The port passes Files types and all 14 table checks with Kit 63. A generated 980 × 600 browser saved 280 pt once. At 680 × 360 the divider reported 200 pt and the next step and canceled drag made no writes.
+  - Return requested focus in the listing, then the toolbar restored the sidebar without taking focus. After widening, the divider reported 280 pt again and the next key saved 279.
+- 2026-12-28T15:51Z Files-only port ready for review on kit/t875-live. Eight scoped Node suites passed 215 checks with 22 platform skips. Strict Files types, German and Korean catalog checks, the Linux check’s syntax and git diff --check passed.
+  - The mounted checks preserved selection across all three views, restored two independent sidebar layouts after reopening and kept a rename draft through a toolbar toggle.
+  - A host request for focus in the listing is visible in the trace. Check the actual focus target in nested Columns, scroll bar hit testing, both appearances, the shared build and installed launch separately.
+- 2026-12-28T15:54Z Reviewed the sidebar and applied it over the T2419 name fields on the Kit 63 base. The two catalogs retain all 117 active messages each.
+  - The focused local run passed 215 checks with 22 skips. It covered a cancelled drag, narrow width, two reopened windows and a rename while hiding the sidebar. Linux input and pictures are next.
+- 2026-12-28T15:57Z The combined Files tree passes types, bundle, structure and localization. The first full Mac test run had a five-second quit timeout in launches.test.mjs and a window-count failure in the following test.
+  - That file replaces the Files view with its own host. It passed three full repeats alone, 96 passed and 10 skipped each time. Repeating the whole suite and checking real input on Linux.
+- 2026-12-28T15:58Z Signed Files change 9b9f10441 on kit/t875-t1126 follows T2419. Confirmed its parent has the same Files tree as 62c86af76.
+  - The whole local suite passed on repeat with 731 passes and 100 skips. Hosted Linux arm64 run 52331440914 checks the app, sidebar actions, restoration and both appearances at two scales.
+- 2026-12-28T16:01Z Linux arm64 52331610770 passed 831 Files tests with one platform skip. I inspected the running app before and after hiding the sidebar. In Projects with Map.pdf selected, Return on the divider moved focus from column 1 to Home in column 0. Down then left Plan.txt unselected.
+  - SplitView takes the first focusable child in the remaining pane. Asking Kit for a way to return to the current folder.
+- 2026-12-28T16:04Z Linux 52331440914 passed the divider key and scroll bar boundary checks. I compared 980 × 600 and 680 × 360 light and dark, hidden and restored. Escape returned 260 to 200. Releasing at 280, narrowing and widening gave 280, 200, 280. A selected PDF stayed selected.
+  - Kit accepted T2426 for build 64. Use the active column reference already used by Rename. The first run separately counted icons as rows in T1126. The repeat is 52332423512.
+- 2026-12-28T16:04Z Reproducing the T2426 focus case in the Linux Files check with Documents, .private and Guide.md. Use the active column reference already used after Rename and run the new check last so a wrong Down cannot disturb other visits.
+- 2026-12-28T16:05Z The content pane now supplies focusTarget: column for Kit T2426. The new Linux check selects .private in Documents, focuses the divider, hides it with Return and expects Down to select Guide.md.
+  - The check reopens the sidebar even if focus went to Home. Python syntax and git diff --check passed. Types and running the regression need the T2426 candidate.
+- 2026-12-28T16:07Z The Files caller and the nested Documents regression are in signed 66c56df9c after T2419 and Kit 808761b5b. Mac passed 731 tests, skipped 100, and passed types, structure, catalogs and bundle.
+  - 52333010304 replays the failing branch example. The previous trial lacked a compositor. Verified the Files tree and split view are identical at a60b9c4be on landed Kit 63. Runs 52333161340 on arm64 and 52333146511 on x86_64 require the compositor before checking restore.
+- 2026-12-28T16:10Z 52333010304 passed the Linux focus regression on 66c56df9c. In the pictures, Map.pdf stayed selected when the divider disappeared. Down selected Plan.txt in Projects. I also checked the Icons selection and reopening the sidebar.
+  - The Documents check likewise kept focus in column 1 and selected Guide.md. All 98 judged checks and 831 unit tests passed. One unit test skipped and restore was unjudged without a compositor.
+- 2026-12-28T16:10Z checked: Compare a normal window with 680 × 360 in both appearances. Check the boundary between the scroll bar and divider, keyboard changes, Escape, focus on collapse and reopening from the toolbar. Run the design through its task before verification.
+- 2026-12-28T16:11Z With the Kit 63 compositor required, arm64 52333161340 and x86_64 52333146511 each passed 831 Files unit tests and 108 desktop checks, including all ten sign-in restore checks. The missing-helper unit case is Mac-only. The two Linux Home screenshots in each appearance matched across architectures.
+  - Sent Kit the signed 66c56df9c alone for build 64, after T2419 and T2426. The tested a60b9c4be on main’s modules has identical Files and SplitView sources.
+- 2026-12-28T16:11Z blocked: Waiting for Kit 64 to land 66c56df9c with T2426. Verify sidebar widths and keyboard focus from an installed Files launch on main.

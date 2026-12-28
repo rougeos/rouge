@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T15:46Z
+updated: 2026-12-28T15:55Z
 blocked: Waiting for the installed launcher and live service checks on image 19 with T2387. Design review remains open in T372.
 parent: T118
 ---
@@ -198,3 +198,5 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - Read T2341 at f2fb6c43e for Settings and sent the account display cases to Kit T2424 and OS. Use each row’s current actions, including changes without a new revision. Password history and advanced protection are private to the signed-in person. T1825 supplies password fields. Key presentation remains separate.
 - 2026-12-28T15:46Z Kit T2424 will cover the new account actions. T1984 follows it for the system to show a new recovery key once and confirm it. No approved Settings flow needs clipboard, printing or file export.
   - Do not expose Add, New Recovery Key or turning protection on before T1984. Password changes can use the existing field without that dependency.
+- 2026-12-28T15:55Z T2352 reviewed the five proposed stage 7 examples and replied to OS and Kit. One method covers both actions in Settings.
+  - Show the switch only when allowed on the administrator’s own row. Turning it on needs the password. Turning it off omits the password and first names any environments that would end. An unavailable account list leaves state unknown.

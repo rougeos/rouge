@@ -2,10 +2,10 @@
 id: T454
 title: Spacing: one set of padding, margin and gap values and rules for the library and the apps
 status: in-progress
-owner: t454-build
+owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-28T14:13Z
+updated: 2026-12-28T15:53Z
 preview: canvas kit/t454-spacing: Spacing review: buttons and fields; Spacing review: menu; Spacing review: a select and its list; Spacing review: Files' list; Spacing review: toolbars; Spacing review: panels and dialogs; Spacing review: lists; Spacing review: choices; Spacing review: feedback; Spacing: the recipes
 ---
 
@@ -251,3 +251,6 @@ Lean: 1
   - Left: land in that order, then list, table and sidebar after T1593.
 - 2026-12-28T13:05Z On main with the 57th build (2c45c37ea): one set of steps, and fields, menus and dialogs follow it. The toolbar is the next piece, kit/t454-toolbar.
 - 2026-12-28T14:13Z Kit coordinator: landed on main in the 60th build (e8093fffa). Main's 59th run passed on both processors but for one line that is not of this task (os.surface.field.focus-first, x86_64).
+- 2026-12-28T15:53Z Kit coordinator: the scale, the rules (kit/docs/spacing.md) and the check that refuses other values are on main; buttons, fields, menus, dialogs and the toolbar follow them.
+  - Left, by the check's own list: lists, table and sidebar (5 places), and Kit's own apps (about 10). Nobody works on it tonight: the desktop on the test PC comes first. It goes to the next free agent after the 65th build.
+- 2026-12-28T15:53Z assigned: kit-coordinator
