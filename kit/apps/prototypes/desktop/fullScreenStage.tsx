@@ -106,6 +106,8 @@ export const FullScreenStage: FC = () => {
       <ScreenBox ref={box} measure role="none" testID="full-screen-box" style={{ w: SCREEN_W * scale, h: SCREEN_H * scale }}>
         <Scaled role="none" style={{ abs: [(SCREEN_W * (scale - 1)) / 2, (SCREEN_H * (scale - 1)) / 2], scale }}>
           <FullScreenScreen
+            // Another app has menus of its own.
+            key={k.app}
             app={k.app}
             isFullScreen={bar.isFullScreen}
             isBarShown={bar.isShown}
@@ -156,7 +158,7 @@ export const FullScreenStage: FC = () => {
           />
         </Choice>
       </Choices>
-      <Label><Tr>Control and the period open the first menu: a stand-in, the real key is not chosen yet.</Tr></Label>
+      <Label><Tr>Control and the period open the app's menu, under its name: a stand-in, the real key is not chosen yet.</Tr></Label>
     </Page>
   );
 };

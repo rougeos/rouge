@@ -67,12 +67,30 @@ const Picture = tiwi(Image)`
 
   ${{
     place: {
-      "bar-start": "left-0 top-[27px]",
-      "bar-end": "right-0 top-[27px]",
-      "top-start": "left-0 -top-px",
-      "top-end": "right-0 -top-px",
-      "bottom-start": "left-0 -bottom-px",
-      "bottom-end": "right-0 -bottom-px",
+      "bar-start": `
+        left-0
+        top-[27px]
+      `,
+      "bar-end": `
+        right-0
+        top-[27px]
+      `,
+      "top-start": `
+        left-0
+        -top-px
+      `,
+      "top-end": `
+        right-0
+        -top-px
+      `,
+      "bottom-start": `
+        left-0
+        -bottom-px
+      `,
+      "bottom-end": `
+        right-0
+        -bottom-px
+      `,
     },
   }}
 `;

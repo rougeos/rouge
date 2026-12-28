@@ -8,7 +8,7 @@ import { STANDARD_COMMANDS, useCommandRegistry } from "@rouge-kit/commands";
 import { t } from "@rouge-kit/intl";
 import { BarMenuContext } from "./bar-menu-context.ts";
 import { DesktopBar } from "./desktop.tsx";
-import { FULL_SCREEN_KEYMAP, FULL_SCREEN_MENUS } from "./full-screen-menus.ts";
+import { FULL_SCREEN_KEYMAP, fullScreenMenus } from "./full-screen-menus.ts";
 import { FullScreenApp } from "./fullScreenApp.tsx";
 import { FullScreenCrop } from "./fullScreenCrop.tsx";
 import type { FullScreenApp as AppKind } from "./useFullScreenBar.ts";
@@ -85,8 +85,8 @@ const AppArea = tiwi.view`
 
 export const FullScreenScreen: FC<FullScreenScreenProps> = props => {
   const { app, isFullScreen, isBarShown, isReduced, isStill, openMenu, openRequest, handBack, onHold, onMenu, onLeave, onEnter } = props;
-  const commands = useCommandRegistry(FULL_SCREEN_KEYMAP, FULL_SCREEN_MENUS);
   const name = app === "film" ? t.string`Film` : app === "library" ? t.string`Library` : t.string`Game`;
+  const commands = useCommandRegistry(FULL_SCREEN_KEYMAP, fullScreenMenus(name));
   // The menus' items are there to be seen as usable: each does nothing.
   useLayoutEffect(() => {
     const handlers = STANDARD_COMMANDS.map((c) => commands.register(commands.root, c, () => {}, { isEnabled: true }));
@@ -123,7 +123,7 @@ export const FullScreenScreen: FC<FullScreenScreenProps> = props => {
           <DesktopBar
             look="black"
             style={{ h: 28, pl: 8, pr: 8 }}
-            app={{ id: app, name, commands, defaultOpen: openMenu, openRequest }}
+            app={{ id: app, name, commands, defaultOpen: openMenu, openRequest, hasNameMenu: true }}
             clock={undefined}
             testID="full-screen-desktop"
             onLeaveFullScreen={isFullScreen ? onLeave : undefined}

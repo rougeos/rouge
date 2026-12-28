@@ -74,6 +74,8 @@ interface MenuTitlesProps {
   readonly defaultOpen?: string;
   /** As MenuBar's. */
   readonly openRequest?: number;
+  /** The title of the app's own menu, its name, drawn bold. */
+  readonly nameMenu?: string;
 }
 
 interface StatusProps {
@@ -133,7 +135,9 @@ export interface DesktopBarProps {
   /** The bar's frame on a screen with rounded corners (screen-corners.ts). */
   readonly style: { readonly h: number; readonly pl: number; readonly pr: number; readonly mt?: number; readonly ml?: number; readonly mr?: number; readonly radius?: number } | undefined;
   /** The focused app, whose name and menus the bar shows; `undefined`: none is focused. */
-  readonly app: { readonly id: string; readonly name: string; readonly commands: CommandRegistry; readonly defaultOpen: string | undefined; readonly openRequest?: number } | undefined;
+  readonly app: { readonly id: string; readonly name: string; readonly commands: CommandRegistry; readonly defaultOpen: string | undefined; readonly openRequest?: number;
+    /** The first of the menus is the app's own, under its name: the name is not written apart. */
+    readonly hasNameMenu?: boolean } | undefined;
   readonly clock: DesktopClock | undefined;
   readonly statusEnd?: ReactNode;
   readonly testID: string;
@@ -592,9 +596,9 @@ const MenuTitle: FC<MenuTitleProps> = props => {
 /** An app's menus as a row of titles, each opening its menu; while one is open, the pointer or
  *  Left and Right move to another (MenuBar). */
 const MenuTitles: FC<MenuTitlesProps> = props => {
-  const { app, commands, testID, defaultOpen, openRequest } = props;
+  const { app, commands, testID, defaultOpen, openRequest, nameMenu } = props;
   // A bar of the app's own: an open menu does not stay open under another app's titles.
-  return <CommandMenuBar key={app} registry={commands} testID={`${testID}-${app}`} defaultOpen={defaultOpen} openRequest={openRequest} title={(m) => <MenuTitle label={String(m.title)} />} />;
+  return <CommandMenuBar key={app} registry={commands} testID={`${testID}-${app}`} defaultOpen={defaultOpen} openRequest={openRequest} title={(m) => <MenuTitle label={String(m.title)} isBold={String(m.title) === nameMenu} />} />;
 };
 
 const Status: FC<StatusProps> = props => {
@@ -686,8 +690,8 @@ export const DesktopBar: FC<DesktopBarProps> = props => {
         ) : null}
         {app ? (
           <>
-            <AppName role="none"><Text $weight="semibold" $tone={isBlack ? "inherit" : undefined} testID={`${testID}-app-name`}>{app.name}</Text></AppName>
-            <MenuTitles app={app.id} commands={app.commands} testID={`${testID}-bar`} defaultOpen={app.defaultOpen} openRequest={app.openRequest} />
+            {app.hasNameMenu ? null : <AppName role="none"><Text $weight="semibold" $tone={isBlack ? "inherit" : undefined} testID={`${testID}-app-name`}>{app.name}</Text></AppName>}
+            <MenuTitles app={app.id} commands={app.commands} testID={`${testID}-bar`} defaultOpen={app.defaultOpen} openRequest={app.openRequest} nameMenu={app.hasNameMenu ? app.name : undefined} />
           </>
         ) : null}
         <Spacer role="none" />
