@@ -18,6 +18,7 @@ service manager (kit/system/fake-units).
   icon is gone; another's stays;
 - `app-icons.one-that-ignores-the-stop-is-killed`: it is told to stop, killed after that, and gone;
 - `app-icons.eight-at-most`: of eleven, with an item that says that there are three more;
+- `app-icons.a-row-has-the-icons-own-title-too`: in that item's menu, after its app's name, and cut short;
 - `app-icons.one-with-no-place-is-brought-in`: picked in that item's menu, it is in the bar, and there are
   three more still;
 - `app-icons.open-starts-the-app`: Open runs the app's own command, with a token to come in front.
@@ -191,10 +192,6 @@ class Bar:
             time.sleep(0.05)
         return [(word["called"], word["start"]) for word in self.words[first:self.done]]
 
-    def runs(self, id):
-        """Whether the desktop has heard that an app that is installed runs, with a window or without."""
-        return (self.d.node(f"dock-{id}") or {}).get("description") == "Running"
-
     def window(self, id):
         """A window of that app, and whether the desktop has heard of it: it is in front, so the bar has its name."""
         ask_ok(self.d.ctl, {"cmd": "test_units", "entries": os.path.join(self.d.flatpaks["persons"], "exports", "share", "applications"),
@@ -308,6 +305,9 @@ def icons():
         for app in (b.app(CHAT), b.app("org.example.Third")):
             for path in ("/a", "/b", "/c", "/d"):
                 b.icon(app, path=path)
+        # What an icon says of itself is after its app's name, and cut short.
+        b.icon(sync, path="/last", Title="Work")
+        b.icon(sync, path="/quiet", Title="x" * 41)
         more = lambda: (b.d.node("menu-bar-app-rest") or {}).get("label")
         many = wait_for(lambda: more() == "3 more apps", 8, 0.05)
         names = lambda: [i.get("label") for i in b.items()]
@@ -321,6 +321,8 @@ def icons():
         if rows:
             b.d.app.act(rows[-1]["id"], surface="menu-bar")
         came = wait_for(lambda: names()[:1] == ["Sync"], 5, 0.05)
+        said = sorted(r.get("description") or "" for r in rows)
+        check("app-icons.a-row-has-the-icons-own-title-too", said == ["Files", "Work", "x" * 39 + "…"], {"said": said})
         check("app-icons.one-with-no-place-is-brought-in", [r.get("label") for r in rows] == ["Sync"] * 3 and bool(came) and len(names()) == 8
               and more() == "3 more apps", {"rows": [r.get("label") for r in rows], "items": names(), "more": more()})
         b.keep("brought-in")

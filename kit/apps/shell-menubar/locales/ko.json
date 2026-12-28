@@ -13,7 +13,7 @@
       "source": "Wants attention",
       "where": [
         "src/appStatusItem.tsx:58",
-        "src/appStatusRest.tsx:63"
+        "src/appStatusRest.tsx:72"
       ],
       "state": "draft",
       "translation": "확인 필요"
@@ -67,7 +67,7 @@
         "other": "{$count} more apps"
       },
       "where": [
-        "src/appStatusRest.tsx:53"
+        "src/appStatusRest.tsx:62"
       ],
       "state": "draft",
       "translation": {
@@ -80,7 +80,7 @@
     "2SobbIWo": {
       "source": "+{$count}",
       "where": [
-        "src/appStatusRest.tsx:64"
+        "src/appStatusRest.tsx:73"
       ],
       "state": "draft",
       "translation": "+{$count}"
