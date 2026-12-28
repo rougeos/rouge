@@ -5,8 +5,7 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T11:44Z
-blocked: Waiting for the T1709 window launcher to land before reviewing the failure choice. Keep the production launcher and transfer checks together.
+updated: 2026-12-28T11:54Z
 parent: T1207
 ---
 
@@ -22,3 +21,4 @@ After the T1709 launcher change, cover an unavailable window database at first u
 ## Log
 
 - 2026-12-28T11:44Z blocked: Waiting for the T1709 window launcher to land before reviewing the failure choice. Keep the production launcher and transfer checks together.
+- 2026-12-28T11:54Z unblocked: The two-window launcher is on main at b34265fc0. The next design review covers Retry and a temporary window without an ongoing notice.

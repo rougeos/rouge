@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-28T11:43Z
+updated: 2026-12-28T11:57Z
+blocked: Waiting for the installed desktop check on joint image 18. OS will send observations and pictures for T1709, T1490 and T1706. T2369 covers the desktop menu separately.
 parent: T1490
 preview: canvas kit/t1709-new-window: Apps/Files/New Window
 ---
@@ -28,11 +29,13 @@ Keep ordinary activation and folder Open distinct from New Window. T1684 covers 
   - your turn: Does this match what you wanted for New Window?
 - 2026-12-28T10:02Z owner: Yes that's good. But just to be clear: that file menu won't be there.
 - 2026-12-28T11:27Z agent, state: Yes, the File menu beside Search was just for the preview. New Window will use the desktop’s File menu and shortcut. It will open the current folder with nothing selected, leaving the first window intact.
+- 2026-12-28T11:54Z agent, state: New Window is on main. Use Command+N or Ctrl+N, depending on your shortcut setting. It opens the folder you’re looking at with nothing selected. The first window keeps its selection, search and history. There is no File button beside Search.
+  - Both Linux test desktops restored the two windows after a restart. The installed desktop check and the desktop menu are still to come.
 
 ## Done when
 
 - [x] Review the New Window command with the owner. Check that a new browser has a new identity, follows the last used view per T786 once available and can navigate without changing its neighbor. Keep commands with the focused window.
-- [ ] Check both close orders, closing during a read, activation and an outside Open. Only the first new window reuses the last place. Confirm that a closed controller cannot touch a replacement, and closing one browser leaves transfers and the other browser alive.
+- [x] Check both close orders, closing during a read, activation and an outside Open. Only the first new window reuses the last place. Confirm that a closed controller cannot touch a replacement, and closing one browser leaves transfers and the other browser alive.
 - [ ] On restart, restore each known offered window once with its own folder, selection, size and position. Keep an unknown, missing or repeated ID from displacing another. Verify through the installed launcher on the desktop.
 
 ## Log
@@ -103,3 +106,16 @@ Keep ordinary activation and folder Open distinct from New Window. T1684 covers 
 - 2026-12-28T11:40Z The short run 52287293522 started on 3db51dd30. The last launcher cleanup widened a reserved UUID to a string. The focused test run passed, but the typecheck caught it after the push. Corrected the type locally and verified it with the Files typecheck. Waiting for both Linux desktop runs to report before pushing again.
 - 2026-12-28T11:43Z Checked the logs of both apps-screens jobs in 52287293522. The headless desktops on arm64 and x86_64 both passed all ten files-restore checks. After restarting, both window positions, the two folder selections and the focused window matched. Closing the front browser left the other selected file visible.
 - 2026-12-28T11:43Z checked: Review the New Window command with the owner. Check that a new browser has a new identity, follows the last used view per T786 once available and can navigate without changing its neighbor. Keep commands with the focused window.
+- 2026-12-28T11:47Z Both unit logs in 52287293522 show only one failed stage, typecheck, with TS2322 for the reserved window key. Each desktop job passed 95 Files checks. The run finished in 6m35s.
+  - Pushed the corrected reservation as fcd9d3078. The Files typecheck and a full local rerun passed, 715 passed and 100 skipped. Waiting for the complete branch result on each architecture.
+- 2026-12-28T11:51Z Both desktop jobs in 52288476355 on fcd9d3078 passed all 95 Files checks. I read both results. In each, the first window kept “first” selected in Work. The other opened in Work with no selection, then went up to Home with Work selected.
+  - The compositor recorded 980 × 600 windows at (10, 20) and (20, 82). The restart check compared the positions, sizes, stacking order, focus and selected rows on both surfaces. Closing the front window preserved the first selection. The two unit jobs were still running at the four-minute mark.
+- 2026-12-28T11:54Z Read the final short run 52288476355 for fcd9d3078. In 6m19s, the plan and all four Apps jobs passed. The Files suite reported 815 passes on each processor. The typecheck passed.
+  - Both close orders left transfers and the other visit intact. The launcher also passed closing during a read, reactivation, placement reuse, delayed Open and Show on a change of focus, and rejection of results belonging to a closed browser.
+- 2026-12-28T11:54Z checked: Check both close orders, closing during a read, activation and an outside Open. Only the first new window reuses the last place. Confirm that a closed controller cannot touch a replacement, and closing one browser leaves transfers and the other browser alive.
+- 2026-12-28T11:54Z Landed on main at b34265fc0. The twelve files are all under apps/files. The merged Files tree matches the tested branch. No File button beside Search. T2369 tracks the desktop menu. The production chooser is unchanged and off.
+- 2026-12-28T11:57Z Run 52289559139 started on the exact merge. Asked OS and Kit in #15613 for both close orders and the two-window sign-in check on an installed image.
+  - I checked the screenshots and accessibility trees from both branch jobs. The only buttons beside Search are New Folder and Rename. The one skip in each unit suite covers an absent thumbnail helper on a system where it was available. Updated the Files guide for the shortcut and restore order.
+- 2026-12-28T11:57Z blocked: Waiting for the first installed image with b34265fc0 to check both windows after sign-in from the desktop launcher. T1490 and T1706 cover both close orders. Kit T2369 covers desktop menu invocation separately.
+- 2026-12-28T11:57Z OS confirmed the eighteenth joint image will include this change. The seventeenth stays at 58f22078d. OS will send the image version, observations and pictures from the installed launcher, both close orders and the two-window sign-in.
+- 2026-12-28T11:57Z blocked: Waiting for the installed desktop check on joint image 18. OS will send observations and pictures for T1709, T1490 and T1706. T2369 covers the desktop menu separately.
