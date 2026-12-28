@@ -107,11 +107,19 @@ def run(place):
         rows = c.d.picture()
         return [pixel(rows, i, j) for j in range(round(dy + y + 3), round(dy + y + h - 3)) for i in range(round(dx + x + 3), round(dx + x + w - 3))]
 
+    def drawn():
+        """The field once it has drawn what was done to it. A picture is what a frame before it
+        showed here, and asking for one is what draws the next: the first is thrown away."""
+        box()
+        time.sleep(0.3)
+        return box()
+
     def types(text):
-        """The field as it looks with this typed over all it held."""
+        """The field as it looks with this typed over all it held, the caret in both its phases."""
         c.d.hold(held, A)
         c.d.type(text)
         time.sleep(0.5)
+        drawn()
         seen_as = []
         for _ in range(8):
             seen_as.append(box())
@@ -119,18 +127,23 @@ def run(place):
         return seen_as
 
     def looks(as_typed):
-        """Whether the field comes to look like one of those (the caret blinks)."""
+        """Whether the field comes to look like one of those."""
         return bool(wait_for(lambda: box() in as_typed, 4, 0.1))
 
     def pastes():
         # The press on the switch took the keyboard off the field.
         click(field())
+        if not wait_for(lambda: "focused" in (field().get("states") or []), 3):
+            raise RuntimeError("the field did not take the keyboard")
+        time.sleep(0.3)
+        types("y")
         with_from, with_fromx = types("from"), types("fromx")
-        differ = with_from[0] not in with_fromx
+        differ = not any(picture in with_from for picture in with_fromx)
         c.d.hold(held, A)
         c.d.key(BACKSPACE)
         time.sleep(0.3)
-        emptied = box() not in with_from
+        drawn()
+        emptied = drawn() not in with_from
         c.d.hold(held, V)
         got = looks(with_from)
         check(f"{at}.paste.what-an-app-copied", differ and emptied and got, {"emptied": emptied, "from_and_fromx_differ": differ, "pasted": got})
@@ -140,8 +153,9 @@ def run(place):
         types("y")
         c.d.hold(held, A)
         c.d.hold(held, V)
-        # Ours says nothing of a password field's own copy, so what it gives is said and not judged.
-        print(f"DIAG {at}: after a copy in the password field a paste gives", "the field's own" if looks(with_fromx) else ("the app's still" if looks(with_from) else "neither"), flush=True)
+        # A password field's own copy may give nothing on purpose, so what it gives is said and not judged.
+        own = looks(with_fromx)
+        print(f"DIAG {at}: after a copy in the password field a paste gives", "the field's own" if own else ("the app's still" if looks(with_from) else "neither"), flush=True)
 
     def seen():
         """What a failure is read from."""
