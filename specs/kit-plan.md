@@ -14,34 +14,33 @@ This page stays short enough to read whole: a line goes out in the commit that c
 
 **What a person still misses:**
 
-- signing in from our own sign-in screen (T2326: the base's half is there, nothing of ours asked it yet; being built before everything else)
-- restarting, shutting down and signing out from the desktop (T2200: approved, D266; the menu with Sleep and Lock Screen goes into the next build, its second half is being built)
-- the row of icons while switching between apps (T2208, D264: the keys are on `main`; the row is in its last checks)
+- signing in from our own sign-in screen (T2326: choosing a person and signing in are on `main`, not yet tried on an image with the real account service)
+- restarting, shutting down and signing out from the desktop (T2200: built, `kit/t2200-close` then `kit/t2200-ask`; to be read and joined)
 - the approved look of the locked screen (T2218): on `main`, not yet in an image, where a plain cover with a field stands
-- a dock (T780, with the owner, and with it the Settings icon, T2310, and the folder icons, T1907) and minimizing a window (T1941, with the owner)
-- joining a Wi-Fi network that needs a password (T1897: the menu is on `main`, the field comes next), the menus for sound, battery and Bluetooth (T2222, T2223; T2224 is with the owner)
-- typing Chinese and Korean (T1922: decided, D263; the design is written, text input in the compositor is being built)
+- a dock (T780: its look is approved, the prototype is ready to land, the real one is planned in nine pieces in its log) and minimizing a window (T1941, with the owner); the folder icons are with the owner (T1907)
+- joining a Wi-Fi network that needs a password (T1897) and Bluetooth's menu (T2224): both in the build being tested; then sound (T2222) and battery (T2223)
+- typing Chinese and Korean (T1922: text input in the compositor is built and checked, `kit/t1922-piece1d`; fcitx5 on its own line is the next piece)
 - a settings app (T372's design is with the owner; the apps' coordinator builds it)
 
 ## The builds
 
 What goes to `main` goes together in one tree that has had its whole run.
 
-- **The fifty-first, on `main` (2026-12-28, 31662a925):** a copy that was lost when the pointer left the menu at once (T2293, with the renderer's pin moved); web pages drawn at the screen's own scale on Linux (T1688); the Tasks app shows what the owner sends as soon as it is written (T2298).
-- **The fifty-second, on `main` (2026-12-28, 651375f88):** the program that draws the locked screen (T2218), which the base puts into an image next (T2296); Wi-Fi's menu, with a row that is a switch (T1897); the ring that fills (T1925); Quick Look without its Open button, for Files' dialogs (T102).
-- **The fifty-third, on `main` (2026-12-28, 4646f0429):** the keys that go between apps and between an app's windows (T2208); on macOS too the web engine is a program of its own (T2054); a Wi-Fi password's way from its field to the network service (T1897); an app's reason for the microphone in its package (T2304).
-- **The one after it, being put together:** the system menu with Sleep and Lock Screen (T2200); the notice of a network that could not be joined (T1897); the session says to the login service that it is locked (T2313); Quick Look in a small window (T2324); another size for a window that is open (T2309); a drive that can come to rest, the apps' side (T2325). Then the Wi-Fi password (T1897), the menu's key (T2200), the switcher's row (T2208), signing in from our own screen (T2326), the first press on a page in a window behind another (T2239), text input (T1922), and what the desktop's own program does at rest (T2289), once a second reading on a real computer is in.
+- **The fifty-fifth, on `main` (2026-12-28, 58f22078d):** Control-Escape opens the system menu (T2200, T1790); a drive stays open while an app has a file of it (T2325). The base's eighteenth image takes it.
+- **The fifty-sixth, on `main` (2026-12-28, 4c377e2b6):** choosing a person and signing in at the sign-in screen (T2326); the row of apps (T2208); a first press on a page behind another window (T2239); Quick Look between the bars (T2324); windows as high as their content (T2309); Settings' icon (T2310).
+- **The fifty-seventh, being tested (`kit/joint-57a`):** a wrong value says why (T1900), the Wi-Fi password's field (T1897), Bluetooth's menu (T2224), the segmented control's motion (T1893), one set of spaces for fields, menus and dialogs (T454, T1612), table rows that open (T1661). Only the framework: no compositor change.
+- **The one after it, mostly the compositor's:** the first dialog of an app (T1734, switched off until the base's half is on), text input (T1922), restarting and signing out (T2200), Command in others' apps (T1796), then T828, T2325's third piece, T2054 with T2303, T2336, T1806, the dock's prototype (T780).
 - **How trees are put together from now on (the lead coordinator, 2026-12-27):** three to five pieces, started when three are ready or the oldest has waited an hour; a red piece leaves at once. What unblocks the owner's or another part's work goes before polish, and no new design round starts while the owner's inbox is as full as it is.
 
 ## Next, in order
 
-1. **What a person misses first:** the sign-in from our own screen (T2326); the first dialog of an app (T1734, its words and look with the owner); the system menu (T2200, T1790, D266), first with Sleep and Lock Screen, then with Restart, Shut Down and Sign Out and the closing of windows before a session ends (T933); the switcher (T2208, D264), first the keys, then the row of icons; then the dock with minimizing (T780, T1941), once the owner has seen the next round. For Files' Open and Save dialogs, approved on 2026-12-28: the size of an open window (T2309).
+1. **What a person misses first:** the sign-in tried on an image (T2326); the first dialog of an app (T1734); restarting, shutting down and signing out, with the closing of windows before a session ends (T2200, T933); the dock with minimizing, in the nine pieces of T780's log (T780, T1941); the desktop's rounded corners on by default (T431, begun).
 2. **The lock, whole:** the program that draws it is on `main` (T2218); then what works while it is locked (T2219), its moves (T2220).
 3. **The bar's own menus:** the network's (T1897) sets the look; then sound (T2222), battery (T2223) and Bluetooth (T2224; the base's service is there, T2246), and the window for a network's sign-in page (T2161). Beside them the status icons of apps from the store (T2301), then their menus (T2300, after the owner's answer in T741).
-4. **External disks** (T2035): the calls and the state for Files are on `main`; Files' half is T2031; a drive that closes by itself when nobody uses it (T2325, with the base's T2305; begun); then the message that names who holds a disk (T111).
+4. **External disks** (T2035): a drive that closes by itself when nobody uses it (T2325: two pieces on `main`, the third accepted, the fourth being repaired after its readings), then the message that names who holds a disk (T111).
 5. **The web engine on macOS** (T2054), then what the browser needs of the component (T2184, T2186, T2228, T2239) and a page's scale on Linux (T1688, done).
 6. **Typing Chinese and Korean** (T1922; D263): the owner's condition holds in a trial. Next: text input in the compositor with a small engine of ours, fcitx5 on a line of its own, Korean with Control-Space and the menu bar's item, then the list of words and Chinese, then Settings. The base's packages can begin now. Text input for other makers' apps comes with it (T332), and text from a typing method in a page's field (T2303).
-7. **Several people signed in at once** (T1939, D252, D265), after the lock's own drawing. This area's pieces, in order: the desktop says that it is locked (T2313, in the next build); the compositor's half of the change (T2315, its page agreed with the base; its code after T2326), before the base's (T1940); a desktop behind costs nothing (T2314); the locked screen shows the others (T2316); memory, an administrator's sign-out and the real screens (T2317, with the base's T2307).
+7. **Several people signed in at once** (T1939, D252, D265). This area's pieces, in order: the compositor's half of the change (T2315, with the rest of T2326; its repairs are in, one whole run is left), before the base's (T1940); a desktop behind costs nothing (T2314); the locked screen shows the others (T2316); memory, an administrator's sign-out and the real screens (T2317, with the base's T2307).
 8. **Showing the screen to an app** (T2057 is the base's; ours are the sign, T110, and the picture of one window), and **an agent's own desktop** (T1927, T1952), both after the owner's answers.
 9. **Games:** holding the pointer (T1672, with the owner), then what the desktop does while a game is in front (T1961).
 
@@ -73,6 +72,7 @@ Each is in the owner's inbox with one question, and nothing that hangs on the an
 
 - The weekly reviews of performance (T1394) and of the repository's organization (T2268 is this week's).
 - The board watch, the answers to the base system, the apps and the Mac work, and the page that tells apps what changed (`kit/docs/changes.md`).
+- **Decisions that are made and not written down yet.** The owner's words are in each task. Bluetooth is D268 (T2224, with the page on `kit/t2224-bluetooth`). As refinements: D151 (T741: one common way for all apps' menus, ours too), D257 (T1796: Command in others' apps), D263 (T1922: the word list, the Korean keys), D251 (T454, T1612). Records of their own: the desktop's corners (T431), a wrong value's reason (T1900), the segmented control's motion (T1893), a table's rows that open (T1661), the first dialog of an app (T1734), the dock (T780), the offer to open the apps again (T1806).
 - The renderer's upstream is read for security repairs between two moves (D215).
 
 ## The bricks
