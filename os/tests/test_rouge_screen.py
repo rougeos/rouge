@@ -11,7 +11,9 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
+import time
 import unittest
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "files", "session", "rouge-screen")
@@ -173,6 +175,23 @@ class Rules(unittest.TestCase):
         self.assertNotIn("chvt", asked)
         # A line that comes after it starts below it.
         self.assertTrue(self.tty1().endswith(self.WORD + " It can take a few minutes.\n\n"), repr(self.tty1()))
+
+    def test_a_console_that_takes_nothing_holds_the_next_attempt_two_seconds(self):
+        self.without_the_text_login()
+        self.screen_never_runs()
+        os.mkfifo(os.path.join(self.t, "dev/tty1"))  # no reader: a write stands
+        self.put("run/rouge-screen.word", "")
+        # One that does end what it runs, as the real one.
+        self.put("bin/timeout", f"#!{sys.executable}\nimport subprocess, sys\n"
+                 "try:\n    sys.exit(subprocess.run(sys.argv[4:], timeout=float(sys.argv[3])).returncode)\n"
+                 "except subprocess.TimeoutExpired:\n    sys.exit(124)\n")
+        began = time.monotonic()
+        asked = self.word()
+        self.assertLess(time.monotonic() - began, 3.5)
+        self.assertNotIn("setfont", asked)
+        status, started, asked = self.run_rules("not-new")
+        self.assertGreater(started.count("rouge-greeter.service"), 1)
+        self.assertNotIn("setfont", asked)
 
     def test_the_word_comes_once_a_start(self):
         with open(os.path.join(os.path.dirname(SCRIPT), "rouge-screen-word.timer")) as f:

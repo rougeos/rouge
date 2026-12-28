@@ -61,7 +61,8 @@ to_tty1() { printf '%b' "$1" | console tee /dev/tty1 >/dev/null; }
 # the screen and nobody holds the terminal.
 word="This computer is still starting. It can take a few minutes."
 say_starting() {
-  put_word
+  # A terminal that did not take it shows nothing: the rest is left.
+  put_word || return 0
   for _ in 1 2 3 4 5; do
     ! console setfont -C /dev/tty1 latarcyrheb-sun32 2>/dev/null || break
     sleep 0.2
