@@ -210,6 +210,9 @@
 //! - **The system's questions** (T1734, questions.rs): the piece whose file gives `questions`
 //!   has `"question":{"mayShow":true}` in its state line, and says what became of the one it
 //!   shows; the words are in questions.rs.
+//! - **The key that goes to what waits** (T2431, waiting_key.rs): the piece whose file gives `banners`
+//!   is told where it went, a line of its own each time: `{"waiting":"question"}`, `"banner"` or
+//!   `"nothing"`.
 //! - **Its limit**: a piece runs as the person's user, so another process of
 //!   the same user that can inspect it (ptrace, its descriptors under /proc)
 //!   could read the feed through it, as it could the piece's display

@@ -243,6 +243,8 @@ pub struct ShellProc {
     /// The namespace of the layer surface of its that shows the system's
     /// questions (questions.rs).
     pub questions: Option<String>,
+    /// The namespace of the one that shows notifications as they come (waiting_key.rs).
+    pub banners: Option<String>,
     /// The namespace of the layer surface of its that has the system menu
     /// (`menu` in its piece file): menu_key.rs, T2200.
     pub menu: Option<String>,
@@ -264,7 +266,7 @@ impl ShellProc {
 
     /// A piece from a folder: a program and its arguments, run with no shell.
     pub fn piece(name: String, d: crate::pieces::Decl) -> Self {
-        Self { zones: d.zones, launcher: d.launcher, switcher: d.switcher, dock: d.dock, area: d.area, questions: d.questions, menu: d.menu, may_end: d.ends, apps: d.apps, restores: d.restores, app_menus: d.app_menus, may_lock: d.may_lock, lock: d.lock, shows: d.shows && !d.lock, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
+        Self { zones: d.zones, launcher: d.launcher, switcher: d.switcher, dock: d.dock, area: d.area, questions: d.questions, banners: d.banners, menu: d.menu, may_end: d.ends, apps: d.apps, restores: d.restores, app_menus: d.app_menus, may_lock: d.may_lock, lock: d.lock, shows: d.shows && !d.lock, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
     }
 
     /// Its process runs now (not between two starts, not stopped).
@@ -309,6 +311,7 @@ impl ShellProc {
             dock: None,
             area: None,
             questions: None,
+            banners: None,
             menu: None,
             may_end: false,
             lock: false,

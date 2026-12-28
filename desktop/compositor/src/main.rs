@@ -116,6 +116,7 @@ mod translate;
 mod unused;
 mod udev;
 mod waiting;
+mod waiting_key;
 mod wallpaper;
 
 use std::{path::PathBuf, time::Instant};

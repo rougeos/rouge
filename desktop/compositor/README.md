@@ -830,6 +830,11 @@ shares no build with the renderer.
     - `questions` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's that
       shows the system's questions, on its feed (`src/questions.rs`, T1734); written as `launcher`, and a
       name of its own. One piece has it, as with the launcher.
+    - `banners` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's that
+      shows notifications as they come; written as `launcher`, and a name of its own. Control-Command-N
+      gives the keyboard to the question while one stands, else to this surface, and the same key gives
+      it back. The piece is told where the key went, and opens its column when nothing waits
+      (`src/waiting_key.rs`, T2431). One piece has it, as with the launcher.
     - `ends` (optional, `yes` or `no`, default `no`; needs `feed = yes`): the piece may order on its
       feed, with a press on it, that the other windows be asked to close before a session ends
       (`{"end":"begins"}`, `{"end":"back"}`; `src/closing.rs`). `{"end":"later"}` takes the press
@@ -1986,6 +1991,8 @@ What a client can and cannot do today:
     one is up, with its app and the start's activation token, and says the person's answer, which
     counts only after their press on that surface and then makes that token good again. So what it
     can do to the person is to bring one waiting app forward after such a press (`src/questions.rs`).
+  - The piece with `banners` (one alone; T2431) has a line of its own each time the key that goes to what
+    waits is pressed: `{"waiting":"question"}`, `"banner"` or `"nothing"`.
   - Its limit: a piece runs as the person's user, so another process of the same user that can
     inspect it (ptrace, its descriptors under `/proc`) could read the feed through it, as it could
     the piece's display connection. What it tells, the app and title in front, is what a window's

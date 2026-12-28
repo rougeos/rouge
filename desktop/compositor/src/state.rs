@@ -1035,6 +1035,7 @@ impl Comp {
             && !self.layer_takes_keyboard(&f)
             && self.popups.find_popup(&f).is_none()
             && !self.menu_key_waits_on(&f)
+            && !self.is_banners(&f)
         {
             let had = self.focus_return.take();
             if !self.give_back(had.as_ref()) {
@@ -1941,6 +1942,7 @@ impl Comp {
         if pressed && self.is_menu_key(code) {
             self.menu_key_pressed();
         }
+        let waiting_goes = if pressed { self.waiting_key_goes(code) } else { None };
         let kb = self.seat.get_keyboard().unwrap();
         let focus = kb.current_focus();
         let keyed = focus.as_ref().and_then(|f| f.client()).map(|c| c.id());
@@ -1959,6 +1961,8 @@ impl Comp {
         let mut closes = None;
         // The one that Command-M minimizes (minimize.rs).
         let mut minimizes = None;
+        // Where the key that goes to what waits leads (waiting_key.rs).
+        let mut waiting = None;
         // An app opens, and nobody has the keyboard, or still the launcher it
         // was started from (opening.rs): this key is dropped, and whether it
         // was Escape.
@@ -2029,6 +2033,15 @@ impl Comp {
                 KeyFate::Dropped
             } else if data.drag.is_some() && sym == keysyms::KEY_Escape && !(held.ctrl || held.alt || held.logo) {
                 ends_drag = true;
+                KeyFate::Dropped
+            } else if let Some(goes) = waiting_goes {
+                waiting = Some(goes);
+                KeyFate::Dropped
+            } else if sym == keysyms::KEY_Escape
+                && !(held.ctrl || held.alt || held.logo || held.shift)
+                && focus.as_ref().is_some_and(|f| data.is_banners(f))
+            {
+                waiting = Some(crate::waiting_key::Goes::Back);
                 KeyFate::Dropped
             } else if is_dropping && modifier == Some(false) {
                 dropped = Some(sym == keysyms::KEY_Escape);
@@ -2151,6 +2164,9 @@ impl Comp {
         }
         if let Some(w) = minimizes {
             self.minimize(&w);
+        }
+        if let Some(goes) = waiting {
+            self.waiting_key(goes);
         }
         if let Some(way) = desktop {
             self.switcher_cancel();
