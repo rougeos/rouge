@@ -116,6 +116,10 @@ const AVATAR_ROW_HEIGHT = 52;
 // title or with two.
 const SIDEBAR_ROW_HEIGHT = 52;
 const SIDEBAR_DETAIL_ROW_HEIGHT = 67;
+/** The list's padding above its first row and below its last (the Scroller's `py-[3px]`, to be
+ *  changed with it), which is also the room a row brought into view keeps from the edge: the lean of
+ *  T1953, the owner's to change. */
+const ENDS = 3;
 
 function iconInk({ iconTone = "primary", isDisabled }: ListItem, ink: RowInk): IconInk {
   if (isDisabled || iconTone === "primary") {
@@ -668,7 +672,7 @@ export const List: FC<ListProps> = props => {
   const disabled = useMemo(() => new Set(items.filter((i) => i.isDisabled).map((i) => i.id)), [items]);
   const byKey = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const s = useSelectable({
-    order, disabled, rowHeight, mode: selectionMode, selected, defaultSelected, onSelectionChange,
+    order, disabled, rowHeight, inset: ENDS, mode: selectionMode, selected, defaultSelected, onSelectionChange,
     text: (k) => String(byKey.get(k)?.title ?? ""),
   });
   const isPreview = useFocusPreview();

@@ -37,7 +37,7 @@
       "source": "No Items",
       "where": [
         "src/iconGrid.tsx:372",
-        "src/list.tsx:602",
+        "src/list.tsx:606",
         "src/table.tsx:904"
       ],
       "state": "draft",
