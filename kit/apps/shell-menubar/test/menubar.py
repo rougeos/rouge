@@ -464,8 +464,8 @@ def main():
         # The system menu (T2200): a row is there only where it works, and Lock Screen is one
         # order on the feed.
         def rows():
-            x, y = centre(bar, "menu-bar-system")
-            pointer("move", int(x), int(y))
+            at = find(bar.tree(), "menu-bar-system")["bounds"]  # the bar is at the screen's corner
+            pointer("move", int(at[0] + at[2] / 2), int(at[1] + at[3] / 2))
             pointer("click")
             end = time.monotonic() + 5
             while time.monotonic() < end:
