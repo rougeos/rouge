@@ -231,9 +231,10 @@ export interface OfferedApp {
    *  computer's own rules cannot be read, and an app started now gets nothing; it was not refused
    *  anything. `too-many`: more than the service passes on, which is never a part of the list. */
   readonly permissions: Given<AppPermissions, "not-given" | "not-readable" | "rules-not-readable" | "too-many">;
-  /** The permissions this build declares it will ask for at its first start, in order, as
-   *  `InstalledAccess.asks`: one of them that is also in `refused` is a question to come, and not
-   *  only a refusal. An empty list means none. */
+  /** What the person will be asked at the first start here, in order. What belongs to such a word is
+   *  in `refused` too, as nobody has said yes yet, and is not refused for good. An empty list means
+   *  nothing will be asked and every refusal stands: also for an app that declares words, on a
+   *  system that asks no such question (unlike `InstalledAccess.asks`). */
   readonly asks: Given<readonly string[], "not-readable">;
 }
 
