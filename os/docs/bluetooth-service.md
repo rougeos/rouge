@@ -75,7 +75,7 @@ In the unit tests, against a BlueZ of their own, every line of `examples.jsonl` 
 | BS2 | `SetPower`, and on or off after a restart | the reply before the adapter is so |
 | BS3 | A pairing with a number to compare, yes; trusted; connected again after a restart | the agent says yes before `Answer` |
 | BS4 | No, `Cancel`, and no answer in 30 s | a pairing that stays |
-| BS5 | A number to type here and one to type on the device (the other side an agent with a keyboard only, or a display only; **not tried yet**) | the wrong question |
+| BS5 | A number to type here and one to type on the device (the other side an agent with a display only, or a keyboard only), an old device's code | the wrong question |
 | BS6 | A pairing nobody asked for, with no `Add` and during one for another device | the default answer is yes |
 | BS7 | The caller goes away, the screen locks, another person comes, sleep, in the middle of a question | the adapter left pairable |
 | BS8 | Who is refused: another account, a sandbox, the sign-in screen, the setup for a kind it may not add; the person at the screen served in the same run | the check left out |
@@ -83,4 +83,12 @@ In the unit tests, against a BlueZ of their own, every line of `examples.jsonl` 
 | BS10 | A device with a marked name: no name and no address in the journal or the file | a log line with the name |
 | BS11 | `Connect`, `Disconnect`, `Forget` for everybody | a forgotten device still listed |
 
-The virtual controllers cannot show: the last keyboard or pointer (unit tests), an old device's code, a battery, sound. Those take real devices.
+**What two virtual controllers can ask** (tried in run 52208772454, the pairing side with the service's capability, `KeyboardDisplay`; the test is `BS5` in `os/tests/`):
+
+| Over | Asked and paired |
+| --- | --- |
+| Low Energy | compare a number, type it on the device, type the device's here, only a yes. No pairs nothing; a question left alone ends by itself after 31 s (`AuthenticationCanceled`), shown or compared |
+| Classic without Secure Simple Pairing | an old device's code, typed on both sides |
+| Classic with it | only a comparison of 000000: the virtual controller has no other |
+
+**These take real devices:** a number typed on a classic keyboard (which is how many keyboards pair), the digits typed so far (`typed`), a code that the computer shows for an old keyboard, a battery, sound. The last keyboard or pointer is checked in the unit tests.
