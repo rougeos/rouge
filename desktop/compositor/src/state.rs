@@ -2629,7 +2629,7 @@ impl Comp {
                     if button == 0x110
                         && !others_held
                         && !self.in_popup(&s)
-                        && self.in_drag_region(&w, pos)
+                        && self.in_drag_region(&w, pos - self.space.rest_points(&w))
                     {
                         self.focus_window(&w);
                         self.frame_press(&w, crate::decorations::Part::Bar, button, time);
@@ -3865,7 +3865,7 @@ impl Comp {
         // Its surface's origin, as `win_hit` has it: its geometry is in its
         // app's points (app_scale.rs).
         let from = window.geometry().loc.to_f64().upscale(crate::app_scale::of_window(window));
-        let at = (self.space.element_location(window).unwrap_or_default() + self.mode_offset(window)).to_f64() - from;
+        let at = (self.space.element_location(window).unwrap_or_default() + self.mode_offset(window)).to_f64() + self.space.rest_points(window) - from;
         let pointer = self.seat.get_pointer().unwrap();
         let time = smithay::backend::input::InputTime::now();
         let down = self.buttons_down.iter().copied().filter(|b| !self.kept_presses.contains(b));

@@ -2369,7 +2369,10 @@ class ShellProbe:
             r, _, _ = select.select([self.s], [], [], max(left, 0))
             if not r:
                 return "(no answer)"
-            chunk = self.s.recv(4096)
+            try:
+                chunk = self.s.recv(4096)
+            except OSError:  # ended with our line unread
+                chunk = b""
             if not chunk:
                 return "(probe gone)"
             self.buf += chunk
@@ -13170,19 +13173,18 @@ def scale_ways(renderer, target, work):
             b = byid(ctl, b["id"]) or b
         at = (a["x"] + a["width"], a["y"]) if a else None
         check(a and b and (b["x"], b["y"]) == at, f"{name}: the second window is placed at the first's right edge, {at}: {b and (b['x'], b['y'])} (neighbours 1.5, placed)")
-        meet = round_half_up(at[0] * 1.5) if at else 0
+        # The first window's buffer is round(151.5) = 152 pixels from
+        # round(523.5) = 524: the second begins where that ends (T361).
+        bwa = round_half_up(101 * 1.5)
+        meet = round_half_up(a["x"] * 1.5) + bwa if at else 0
         top = round_half_up(a["y"] * 1.5) if a else 0
         rows = stable(ctl)
         if rows and a and b:
-            bwa = round_half_up(101 * 1.5)
             left = [pixel(rows, meet - 1, top + j) for j in range(0, 60, 7)]
             right = [pixel(rows, meet, top + j) for j in range(0, 60, 7)]
-            # The first window's buffer is round(151.5) = 152 pixels from
-            # round(523.5) = 524: its last column may sit under the
-            # second's first (an overlap of one pixel, never a gap).
-            want_l = [[((bwa - k) & 255, j & 255, 0x33) for j in range(0, 60, 7)] for k in (1, 2)]
+            want_l = [((bwa - 1) & 255, j & 255, 0x33) for j in range(0, 60, 7)]
             want_r = [(0, j & 255, 0x55) for j in range(0, 60, 7)]
-            ok = left in want_l and right == want_r
+            ok = left == want_l and right == want_r
         else:
             ok, left, right = False, None, None
         check(ok, f"{name}: at 1.5, two fractional windows side by side meet at pixel {meet}: the first's last column and the second's first, unblended, no gap: {left and left[:3]} | {right and right[:3]} (neighbours 1.5, no gap or blur)")
@@ -16204,7 +16206,7 @@ def cursors(renderer, target, work):
     """T312 (D83): the compositor draws our cursors, asked of the painter by
     name at the output's scale and placed by their hot spot: the arrow over
     nothing, a standard shape a client names (and the near names that share
-    one of ours, and a name with none, which shows the arrow), the edge of a
+    one of ours), the edge of a
     resize grab and the arrow of a move, the spinner cursors turning; and
     with no painter, still a pointer (the built-in arrow). Against the test
     painter's stand-ins: a box in the name's color, its hot spot a quarter of
@@ -16216,7 +16218,7 @@ def cursors(renderer, target, work):
     name = renderer
     WHITE = (255, 255, 255)
     # Our set's boxes, in points (kit/design/cursors/ours).
-    BOX = {"default": (24, 24), "text": (24, 24), "pointer": (28, 28), "ew-resize": (24, 24), "progress": (28, 40)}
+    BOX = {"default": (24, 24), "text": (24, 24), "pointer": (28, 28), "ew-resize": (24, 24), "progress": (28, 40), "move": (28, 28)}
 
     def near(a, b, tol=3):
         return all(abs(x - y) <= tol for x, y in zip(a[:3], b[:3]))
@@ -16269,7 +16271,8 @@ def cursors(renderer, target, work):
             w = window(ctl)
             mx, my = w["x"] + 150, w["y"] + 100
             move(mx, my)
-            for asked, ours in (("text", "text"), ("pointer", "pointer"), ("e-resize", "ew-resize"), ("col-resize", "ew-resize"), ("zoom-in", "default")):
+            for asked, ours in (("text", "text"), ("pointer", "pointer"), ("e-resize", "ew-resize"), ("col-resize", "ew-resize"), ("zoom-in", "zoom-in"),
+                                ("zoom-out", "zoom-out"), ("cell", "cell"), ("vertical-text", "vertical-text"), ("move", "move"), ("all-scroll", "move")):
                 r = pr(f"cursor-shape {asked}")
                 ok = r == "ok" and wait_for(lambda: shows(ours, mx, my)[0], 3)
                 check(ok, f"{at}: a client asks for {asked}: ours, {ours}: {shows(ours, mx, my, False)[1]}")
