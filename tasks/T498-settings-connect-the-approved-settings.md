@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T10:25Z
+updated: 2026-12-28T11:36Z
 blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 parent: T118
 ---
@@ -151,3 +151,11 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - For T1813 keep the pending account connection only until confirmation or leaving the screen. Asked for a system presentation of the one-time key. The person needs to see which details the administrator still knows.
   - T2351 proposes 1–60 seconds and a default only on a two-system machine. T2352 distinguishes an unknown developer setting from off. Switching it off need not mean every environment has closed.
 - 2026-12-28T10:25Z OS clarified the T2344 reply. On changed, call ListSaved again. A new saving of the same network has its own ID. Approval will belong to the system prompt. The D465 rule is in spec 17 at 858e7846b.
+- 2026-12-28T11:13Z D466 adds a VPN page. Let the person choose one provider and decide whether to stay offline if it fails. Access from other devices to this person’s apps is a separate switch. Both switches start off. T1114 follows T2143.
+  - D467 adds location services and a manual place when disabled. App permission is still required. OS is preparing the information to show during setup.
+  - T2252 proposes paired_by and changed on a stale removal, as for Wi-Fi. T1813 requires confirmation on the original connection. If the reply is lost, refresh the list before offering to add anyone again.
+- 2026-12-28T11:23Z The T826 draft distinguishes what ends immediately on unlink from what lasts until the app closes. Commands and the engine connection stop. Explain that linked folders, including already open files, remain accessible until close. Leave closing and restarting the app to the person.
+- 2026-12-28T11:23Z Checked the proposed Add response for T1813 at 4aec6efbb. A sign-in name can be taken by an existing account or by another administrator adding it now.
+  - Say that the name is unavailable without claiming an account already exists. Check competing additions and refresh after a lost reply. This change is still on the OS branch.
+- 2026-12-28T11:36Z OS described the stage four account changes in T1813. Tell someone reusing their password to choose a different one. An unknown value for what an administrator knows should remain unknown. It does not add a sign-in step.
+  - Check display names before Add or Change. Use typographic quotation marks instead of straight double quotes and reject backslashes. When confirmation is refused, even if the service is busy, explain that the displayed recovery key cannot be used and begin again with a fresh key.

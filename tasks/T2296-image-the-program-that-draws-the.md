@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T09:33Z
+updated: 2026-12-28T11:32Z
 parent: T2218
 ---
 
@@ -66,3 +66,6 @@ The element has not been built yet.
 - 2026-12-28T09:12Z checked: On the test image the locked screen is drawn by the program; with the program ended the cover is seen, and the program again once it is back
 - 2026-12-28T09:20Z G27 red proof (run 52262800873, image of 52248824955, the fifty-second): 'locked: the mark: False no' is the one failed check; every other one passed, the new phase's three others included.
 - 2026-12-28T09:33Z Pushed base/joint-18 at 1da1d5eb8 (pin 934a62375, main merged): run 52266899053, [image] [integrity:G7,G27]. Main's kit, desktop and mac module runs at that commit were green first. The words take both names. Waiting for the run.
+- 2026-12-28T10:49Z Run 52266899053 (fifty-fourth, 1da1d5eb8) is green: images x86_64, G7 54 of 54, G27 49 of 49 (the lock mark among them). Now: pin to the fifty-fifth (58f22078d), menu line in launcher.bst, a holds.json look in G29. Diff goes to the coordinator before any push.
+- 2026-12-28T11:32Z The fifty-fifth commits (to 97f3b83f1) are read by the coordinator and go into base/joint-17, whose run stands for them. joint-18 is not pushed. Waiting for that run's number to read G7, G27 and G29.
+- 2026-12-28T11:32Z The desktop's fifty-fifth version is in the seventeenth joint branch now, no longer in the eighteenth, so it reaches people one landing earlier. Its image run is 52286085375.

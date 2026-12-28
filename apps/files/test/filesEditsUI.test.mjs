@@ -71,7 +71,7 @@ async function preview(t, screen = Actions.render()) {
   const field = () => host("files-table-edit");
   const table = () => tree.root.findByType(Table).props;
   return {
-    table, field, host, focus,
+    table, field, host, focus, registry,
     focusedPanes: () => focusFirst.mock.calls.map(call => call.arguments[0].id),
     dialog: () => tree.root.findByType(Dialog).props,
     toolbar: () => tree.root.findByType(FilesToolbar).props,
@@ -83,6 +83,60 @@ async function preview(t, screen = Actions.render()) {
     escape: () => act(() => field().onKeyDown({ key: "Escape" })),
   };
 }
+
+test("File and Mod+N open one window per press and respect the browser’s edits", async t => {
+  const db = await LiveDb.open(":memory:");
+  const browser = new FilesWindows(db).open();
+  browser.update({ selected: ["Dawn.jpg"] });
+  const listing = { entries: [{ name: "Dawn.jpg", kind: "file" }] };
+  const cache = {
+    get: () => listing,
+    subscribe: () => () => {},
+    edits: { prepareCreateFolder: async () => assert.fail, prepareRename: async () => assert.fail },
+  };
+  const onNewWindow = t.mock.fn();
+  const ui = await preview(t, createElement(FolderCacheContext.Provider, { value: cache },
+    createElement(FilesWindowContext.Provider, { value: browser },
+      createElement(Files, { isAppWindow: true, testID: "files", onNewWindow }))));
+  t.after(() => {
+    browser.finish("ended");
+    db.raw.close();
+  });
+  const { registry } = ui;
+  const entry = () => registry.snapshot().menus.find(menu => menu.title === "File").items
+    .find(item => item.id === "file.newWindow");
+  const choose = () => registry.invokeMenuItem(registry.menus[0].items, entry().value);
+  const key = { key: "n", cmd: true, ctrl: registry.platform === "other", alt: false, shift: false };
+  assert.equal(entry().title, "New Window");
+  assert.equal(entry().shortcut, "Mod+N");
+  assert.equal(entry().isEnabled, true);
+  assert.equal(choose(), true);
+  await act(() => registry.setField({ can: ["selectAll"], edit: assert.fail }));
+  assert.equal(registry.key(key), true);
+  assert.equal(registry.key({ ...key, repeat: true }), false);
+  assert.equal(onNewWindow.mock.callCount(), 2);
+  await act(() => registry.setField(undefined));
+
+  assert.equal(await ui.createFolder(), true);
+  assert.equal(String(ui.dialog().title), "New Folder");
+  assert.equal(entry().isEnabled, false);
+  assert.equal(choose(), false);
+  assert.equal(registry.key(key), false);
+  await act(() => ui.dialog().onCancel());
+  assert.equal(entry().isEnabled, true);
+  await ui.rename();
+  await ui.type("Dawn.png");
+  assert.equal(registry.key(key), false);
+  await ui.submit();
+  assert.equal(choose(), false);
+  assert.equal(registry.key(key), false);
+  await act(() => ui.dialog().onCancel());
+  await ui.escape();
+  assert.equal(registry.key(key), true);
+  assert.equal(onNewWindow.mock.callCount(), 3);
+  assert.deepEqual(ui.table().selected, ["Dawn.jpg"]);
+  assert.deepEqual(registry.snapshot().errors, []);
+});
 
 test("Return edits the displayed name and Cancel restores the draft and selected ending", async t => {
   const ui = await preview(t);
