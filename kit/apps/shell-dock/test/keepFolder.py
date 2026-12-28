@@ -7,7 +7,8 @@ program under our compositor, asked over its socket by a program beside it (askD
 - who follows the list is told of each change, also of one made in the dock;
 - one that is moved away drops out and is back with its folder;
 - a link, a file, what is not there and what is outside Home are refused, and the dock is as it was;
-- the socket is the person's alone, and there is one again after the program ended by a fault;
+- the socket is the person's alone, and there is one again after the program ended by a fault, or once what
+  was in its way is gone;
 - all of it is there after a restart;
 - a flood of calls costs the dock no picture;
 - no folder's name is in the program's log.
@@ -28,12 +29,19 @@ ASK = os.path.join(KIT, "apps", "shell-dock", "test", "askDock.mjs")
 # No log may have them.
 SECRET, ODD = "Projects/Été surprise".encode(), b"Projects/bytes \xff\xfe"
 CROWD = 400
+SOCKET = "com.rougeos.Dock"
 
 
 class Keeping(Folders):
-    def __init__(self, **more):
-        super().__init__(lambda path: write(os.path.join(path, "one.txt")), **more)
+    def __init__(self, is_blocked=False, **more):
+        """`is_blocked`: a folder is where the socket is to be, as it starts."""
+        def fill(path):
+            write(os.path.join(path, "one.txt"))
+            if is_blocked:
+                os.mkdir(os.path.normpath(os.path.join(path, "..", "..", "..", SOCKET)))
+        super().__init__(fill, **more)
         self.lines = []
+        self.socket = os.path.join(self.work, SOCKET)
 
     def home(self, *names):
         return os.path.join(os.fsencode(os.path.dirname(self.downloads())), *names)
@@ -91,11 +99,10 @@ def keeps():
         write(d.home(SECRET, b"inside.txt"))
         write(d.home(b"file.txt"))
         os.symlink(d.home(b"Projects"), d.home(b"link"))
-        socket = os.path.join(d.work, "com.rougeos.Dock")
-        there = wait_for(lambda: os.path.exists(socket), 10, 0.05)
+        there = wait_for(lambda: os.path.exists(d.socket), 10, 0.05)
         follower = d.follow()
         first = wait_for(d.told, 10, 0.02)
-        check("keepfolder.the-socket-is-the-persons-alone", bool(there) and os.stat(socket).st_mode & 0o777 == 0o600 and first == ["downloads"], {"mode": oct(os.stat(socket).st_mode), "told": first})
+        check("keepfolder.the-socket-is-the-persons-alone", bool(there) and os.stat(d.socket).st_mode & 0o777 == 0o600 and first == ["downloads"], {"mode": oct(os.stat(d.socket).st_mode), "told": first})
 
         said = d.asked("keep", SECRET)
         item = wait_for(lambda: d.kept(SECRET), 5, 0.02)
@@ -124,7 +131,7 @@ def keeps():
         said = {path: d.asked("keep", path) for path in (b"Projects/none", b"file.txt", b"link", b"link/plain", b"../../etc", b"", b"Projects/../Projects")}
         want = dict(zip(said, ("notThere", "notThere", "notThere", "notThere", "notAllowed", "notAllowed", "notAllowed")))
         time.sleep(0.5)
-        check("keepfolder.what-is-no-folder-of-home-is-refused", said == want and (d.shown(), d.told(), len(d.lines)) == before, {"said": said, "shown": d.shown()})
+        check("keepfolder.what-is-no-folder-of-home-is-refused", said == want and (d.shown(), d.told(), len(d.lines)) == before, {"said": {os.fsdecode(path): how for path, how in said.items()}, "shown": d.shown()})
         again = d.asked("keep", SECRET)
         time.sleep(0.3)
         check("keepfolder.a-second-time-changes-nothing", again == "kept" and (d.shown(), d.told(), len(d.lines)) == before, {"said": again, "told": len(d.lines) - before[2]})
@@ -168,13 +175,18 @@ def keeps():
             follower.kill()
         d.stop("keepfolder")
 
-    second = Keeping(file=file)
+    second = Keeping(is_blocked=True, file=file)
     try:
         for path in (SECRET, b"Projects/plain"):
             os.makedirs(second.home(path))
         second.is_there()
         there = wait_for(lambda: second.shown() == ["Été surprise", "plain"], 10, 0.05)
         check("keepfolder.kept-over-a-restart", bool(there), {"shown": second.shown()})
+        refused = second.asked("keep", SECRET)
+        os.rmdir(second.socket)
+        made = wait_for(lambda: os.path.exists(second.socket), 10, 0.05)
+        said = second.asked("keep", SECRET)
+        check("keepfolder.tried-again-until-it-can-be-reached", refused == "noDock" and bool(made) and said == "kept", {"while_blocked": refused, "after": said})
         flooded(second)
     finally:
         second.stop("keepfolder-second")

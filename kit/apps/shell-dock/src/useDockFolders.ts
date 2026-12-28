@@ -63,7 +63,7 @@ export const useDockFolders = controller(function useDockFolders(): DockFoldersC
   // By where each is: the first of two at one place.
   const byPlace = useMemo(() => {
     const found = new Map<string, KeptFolder>();
-    for (const folder of kept) {
+    for (const folder of kept ?? []) {
       const at = placeOf(folder, places);
       if (at !== undefined && !found.has(at)) {
         found.set(at, folder);
@@ -76,11 +76,11 @@ export const useDockFolders = controller(function useDockFolders(): DockFoldersC
   useFoldersService({ folders: isKnown ? kept : undefined, onKeep: (path, isKept) => onFolderKeep(places, path, isKept) });
 
   const here = [...byPlace].map(([at, folder]) => ({ folder, its: followed.get(at) }));
-  const isRead = isKnown && here.every(({ its }) => its && its.contents.now().kind !== "pending");
+  const isRead = isKnown && kept && here.every(({ its }) => its && its.contents.now().kind !== "pending");
   const report = (error: Error) => log(`[dock] a file could not be opened: ${error.name}`);
 
   return {
-    folders: isRead || hasWaited
+    folders: isRead || (kept && hasWaited)
       ? here.flatMap(({ folder, its }) => (its && its.contents.now().kind !== "missing" ? [{ ...folder, place: its.place, contents: its.contents }] : []))
       : undefined,
     onOpenItem: ({ place }, name) => void openItem(place, name).catch(report),

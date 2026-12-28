@@ -20,7 +20,8 @@ export interface DockSettingsController {
   readonly size: DockSize | undefined;
   /** The ids of the kept apps, in their order; those that are not installed too. */
   readonly kept: readonly string[];
-  readonly folders: readonly KeptFolder[];
+  /** Undefined until the file is read. */
+  readonly folders: readonly KeptFolder[] | undefined;
   readonly onKeep: (id: string, isKept: boolean) => void;
   readonly onFolderView: (id: string, view: FolderView) => void;
   /** Of the folder at a path from Home, with where the standard ones are. */
@@ -70,5 +71,5 @@ export const useDockSettings = controller(function useDockSettings(): DockSettin
   const onFolderKeep = useCallback(
     (standard: StandardFolders | undefined, path: FolderPath, isKept: boolean) => dockStore().then(store => setFolderKept(store, standard, path, isKept)), [],
   );
-  return { size: isRead ? sizeOf(settings) : undefined, kept, folders, onKeep, onFolderView, onFolderKeep };
+  return { size: isRead ? sizeOf(settings) : undefined, kept, folders: isRead ? folders : undefined, onKeep, onFolderView, onFolderKeep };
 });
