@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-28T10:59Z
+updated: 2026-12-28T11:19Z
 parent: T863
 ---
 
@@ -231,3 +231,6 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
 - 2026-12-28T10:59Z Stage 4 is written on the branch base/account-add, and not compiled yet: NewRecoveryKey, Add and Confirm, known_to_administrator, their unit tests, and two image tests (AC14, AC15).
   - Nothing is on the disk while a new recovery key waits for its Confirm.
   - The compile waits for the shared light slot, which had seven jobs before it.
+- 2026-12-28T11:19Z Stage 4 compiles and is pushed as 4aec6efbb on base/account-add. The diff is with the coordinator for both outside readers.
+  - No test of it has finished yet: runs 52283984187 (base) and 52283984052 (accounts-root) have started, and the unit tests wait for the shared light slot.
+  - Waiting for that slot took about 7 to 10 minutes for each compile today, with up to eight jobs in the queue.

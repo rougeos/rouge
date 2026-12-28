@@ -5,7 +5,7 @@ status: in-progress
 owner: t1733-answers
 area: os
 created: 2026-12-28
-updated: 2026-12-28T10:54Z
+updated: 2026-12-28T11:19Z
 parent: T1733
 ---
 
@@ -110,3 +110,4 @@ First a trial, since two things are only read and not tried: what well-known app
   - This changes a file of the image, so the finished image could not show it and a new one is built.
   - The lab with the played answers: 19 of 19 with the sound server's next version; with today's, only the known row on 'refused'.
 - 2026-12-28T10:54Z Correction to the entry before: without the repair 60 of 142 listings showed the stand-in, not 58.
+- 2026-12-28T11:19Z All of it is written, and the image test passed 17 of its 19 rows on the finished image; both others are repaired, and a run tests them. The outside readings have begun.

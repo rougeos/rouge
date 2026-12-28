@@ -5,7 +5,7 @@ status: in-progress
 owner: t-network-service
 area: os
 created: 2026-12-28
-updated: 2026-12-28T10:58Z
+updated: 2026-12-28T11:14Z
 parent: T197
 ---
 
@@ -43,3 +43,5 @@ The fourth rule, that only the person at the screen changes networks, is built.
   - Wi-Fi that was left off stays off over a restart from NetworkManager's own start: its small file of switches moves to the machine area
 - 2026-12-28T10:58Z The base's files are written: the service's folder and its limit, NetworkManager's switch file in the machine area, and a check that stops the build when NetworkManager's own start line changes.
   - Next: the test NW26, the README, one image run.
+- 2026-12-28T11:14Z The code, the base's files, the README and the test NW26 are written. One unit test's stand-in had a clock that a busy test could hold up; that is repaired.
+  - The unit tests wait for the short-job slot of the build machine, about ten minutes a turn with seven others in the queue.

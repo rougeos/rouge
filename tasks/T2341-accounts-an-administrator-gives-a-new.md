@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T10:44Z
+updated: 2026-12-28T11:19Z
 parent: T1813
 ---
 
@@ -98,3 +98,6 @@ Lean: 1
 - 2026-12-28T10:44Z The design is written and read by the coordinator. Both outside readers have it now.
   - A new administrator makes a recovery key of their own before they can give others a new password.
   - Building waits for the readers. The change before it, showing the recovery key to whoever adds a person (T1813), begins now.
+- 2026-12-28T11:11Z Both outside readings and the coordinator's decisions on them are read whole. Six points go back to the coordinator before the page is written anew, among them who makes the computer's key pair where accounts exist already.
+  - The page is written after the answer; stage 4 of T1813 goes on meanwhile.
+- 2026-12-28T11:19Z The design is written anew after the coordinator's decisions, and is with the coordinator to read. Nothing is built.

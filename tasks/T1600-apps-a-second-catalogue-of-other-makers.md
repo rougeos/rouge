@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-28T11:00Z
+updated: 2026-12-28T11:19Z
 ---
 
 ## Goal
@@ -99,3 +99,4 @@ Lean: 1
 - 2026-12-28T10:47Z F14 now says itself which of its checks need a default route: on a machine without one they are not judged, and F14 stays red there, so that a runner without a route cannot pass unseen. Being tried in the local machine; it is pushed only after run 52275506802 has ended.
 - 2026-12-28T11:00Z Run 52275506802 ended red in the image build, so no image test ran. One of the service's own tests called find, which the build does not have; the other 145 passed there, and the element with FlatPort's file and the order was built.
   - Repaired on the branch, not pushed: all 146 pass on a local machine with only the build's tools. A second push is asked of the coordinator.
+- 2026-12-28T11:19Z Second push, 02d234b56, run 52283862030 with the same job words. In it: the repaired unit test, and F14 says which four of its checks need a default route. The whole Flatpak part ran again locally: F14 79 hold, 4 not judged, none failed; F30 passes.

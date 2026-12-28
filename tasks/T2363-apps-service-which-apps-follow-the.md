@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T10:47Z
+updated: 2026-12-28T11:19Z
 parent: T1796
 ---
 
@@ -28,3 +28,4 @@ The flag is in the app's package: section `[X-Rouge]`, key `follows-shortcut-key
   - Another open_mark in Watch already tells that another build is open, so no new mark is needed.
   - Found on Kit's branch for T1796: it reads the description itself today, treats not known apart from no, and also needs to know which apps are terminals, which List does not say.
 - 2026-12-28T10:47Z Nothing is built until Kit has said whether the compositor's own reading stays; the OS coordinator asks.
+- 2026-12-28T11:19Z Closed as not needed, by the coordinator: the compositor reads the package itself.

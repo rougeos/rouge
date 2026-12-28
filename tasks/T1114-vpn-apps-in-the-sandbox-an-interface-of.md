@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-28T11:04Z
+updated: 2026-12-28T11:11Z
 ---
 
 ## Goal
@@ -56,7 +56,7 @@ Lean: 1
 ## Done when
 
 - [x] A short design accepted by the coordinator: how an app declares and asks, who makes the tunnel, routes and name servers, how the app's own traffic stays out of its tunnel, several signed-in people, always on, and blocking what is outside
-- [ ] The owner's answers to Q401's choices are recorded
+- [x] The owner's answers to Q401's choices are recorded
 - [ ] Tailscale tried on the test image through the interface, with no right beyond it, and measured for speed
 - [ ] An app that did not get the person's yes gets no tunnel, and the person can end one from the menu bar
 
@@ -83,3 +83,5 @@ Lean: 1
 - 2026-12-28T10:04Z priority: high
 - 2026-12-28T10:45Z answered: Tailscale doesn't necessarily route the whole traffic through their network, but yeah everything goes through them. A. Yes, any app that says its one. B. One at a time for now. C. We can try restart it, but yeah after that: notice. We'll have a VPN page in settings that will give an option to never fallback. Also that same settings page will let the user pick a VPN app, like on iOS. D. Yes.
 - 2026-12-28T11:04Z priority: cleared
+- 2026-12-28T11:11Z The owner answered the four points on 2026-12-28 (D466): any app may offer a VPN, one at a time, after a crash a notice, or never without it by a choice in Settings, and a page in Settings to pick the app. The draft interface still needs: a call to pick the VPN app, the switch for "No internet without this VPN", devices in the VPN closed at first, and name lookups per person (D455).
+- 2026-12-28T11:11Z checked: The owner's answers to Q401's choices are recorded

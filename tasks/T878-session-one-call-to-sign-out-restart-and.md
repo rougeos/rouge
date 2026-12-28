@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-28T10:49Z
+updated: 2026-12-28T11:15Z
 ---
 
 ## Goal
@@ -244,3 +244,11 @@ A firmware update being written always holds a restart, whatever you choose here
   - The person can tell the real question from a copy by the key that no program can take, as at the lock. That is for Kit's look with the owner.
   - To change on the page then: Networks and Bluetooth say not_administrator, also where nobody could be asked; a question that stands when a change between two people begins ends as declined.
   - The example lines are written, 46 of them, and hold to the line's limits. Next: T1940's author reads them.
+- 2026-12-28T11:12Z Stage 2: both outside readings are in and judged; the design page and the example lines are corrected. Nothing is built.
+  - Wrong tries are now counted once for each account that asks, not for each pair, and kept on the disk.
+  - The service keeps the question's states and limits, and both sides hear every end from one closed list.
+  - A restart that was allowed is void after any lock, sleep or change of person.
+  - T1940's author agrees with the lines and takes the version and the longer line into their piece. Next: the lines go to Kit, then code.
+- 2026-12-28T11:15Z Second stage: the design is corrected by both outside readings, and the exact lines are with Kit for objections. The code begins after Kit's answer and T1940's next piece.
+- 2026-12-28T11:15Z The design is accepted. One change: after a yes the next question may come at once; after every other end it waits 5 seconds.
+  - The lines are with Kit. The code begins when Kit has answered and T1940's piece 4b is pushed.

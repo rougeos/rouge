@@ -5,7 +5,7 @@ status: in-progress
 owner: t1662-web-engine
 area: os
 created: 2026-12-26
-updated: 2026-12-28T11:02Z
+updated: 2026-12-28T11:19Z
 parent: T1656
 ---
 
@@ -66,3 +66,4 @@ Its branch is the number of the interface between the framework and the engine, 
 - 2026-12-28T09:12Z Run 52258544925: the page IS drawn by the engine out of the extension (first picture 477 ms); DL6 and all of DL8 pass. DL7 still red on three checks: a dev app lay over the window (seen in the screenshot), and no engine process was found by name. Fixed the first, gathering the second; run started.
 - 2026-12-28T10:25Z Runs 52263711951 and 52269601085: with a software graphics driver the window shows (480x560) and the screen has the page's colour; the page's process is found by its parent and killed, the app stays. Left: DL7 read the window too early and the screen after the app was closed; fixed, run 52275431729 started.
 - 2026-12-28T11:02Z DL6, DL7, DL8 green on 2cc933bdc (run 52275431729), reported for the seventeenth. Now: a run with both planted faults, to see DL7 and DL8 red.
+- 2026-12-28T11:19Z The page is drawn by the engine out of its own package, a page that crashes leaves the app, and a newer engine arrives under an open app: all three green on an image. It is in the seventeenth joint branch.
