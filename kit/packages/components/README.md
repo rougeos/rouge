@@ -32,6 +32,7 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 | (no export) | `material-context.ts` | Set by the window frame on its unified chrome: buttons, icon buttons, joined buttons and the segmented control there take the material look (T185); the content card, popovers and dialogs set it back |
 | Sidebar | `sidebar.tsx` | A source list on the template list: sections, disclosure, the keyboard of an outline view |
 | Table | `table.tsx` | Columns, sortable headers, selection as AppKit's table view keeps it, a cell edited in its row (`edit`), on the template list. With `selected` given, here and in List, an `onSelectionChange` that throws leaves the selection, its cursor and its anchor as they were |
+| IconGrid | `iconGrid.tsx` | Items as large icons or pictures over their names, in lines that hold as many as fit and reflow with the width; selection, `reveal` and `contentKey` as the table's; on the template list, so only the lines near the view are built |
 | List | `list.tsx` | The table's single-column sibling: icon, title, subtitle, accessory; a person's row with initials and a count |
 | WindowFit | `windowFit.tsx` | What a window takes its height from (`<Window size>` with `height: "content"`) |
 | WindowFrame, WindowContent | `windowFrame.tsx`, `windowContent.tsx` | Our window frame and the unified layout (window management is previewed in the canvas) |
