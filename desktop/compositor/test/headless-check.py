@@ -3191,9 +3191,14 @@ def app_states(renderer, target, work):
         two = ask(ctl, {"cmd": "test_desktop_add"})["desktop"]
         one = ask(ctl, {"cmd": "desktops"})["rows"][0]["in_sight"]
         ask(ctl, {"cmd": "test_desktop_go", "desktop": two})
-        ok3, r3 = stays(lambda: app(SLIDES), (1, True, None), 0.5)
+        # (All of it is told anew as a window opens there.)
+        there, n2 = client(None), len(now()["programs"])
+        there("toplevel 200 150 773311")
+        ok3 = comes(lambda: len(now()["programs"]), n2 + 1)[0]
+        r3 = app(SLIDES)
+        gone(there)
         ask(ctl, {"cmd": "test_desktop_go", "desktop": one})
-        expect(one != two and ok3, f"a window on another desktop than the one in sight is a window: {r3}")
+        expect(one != two and ok3 and r3 == (1, True, None), f"a window on another desktop than the one in sight is a window: {r3}")
         expect(ok and n == 0 and ok2, f"one whose window waits to be shown takes long: {r}, and is not asked meanwhile ({n}), until it shows: {r2}")
         gone(slides)
         comes(lambda: app(SLIDES), None)

@@ -21,7 +21,8 @@ OUTSIDE = "org.example.Outside"
 
 
 def left():
-    b = Bar()
+    # (Installed, so that its window counts as its own.)
+    b = Bar(OUTSIDE)
     try:
         # The program's lines, each without its time.
         said = lambda: re.findall(r"\[left\] (\S+) \(start (\w+)\) (.*)", b.d.text())
@@ -31,8 +32,7 @@ def left():
         b.icon(sync)
         is_shown = b.shows("Sync")
         opened = [b.window(id) for id in (CHAT, SYNC, OUTSIDE)]
-        # (The dock shows the two that are installed.)
-        heard = [is_heard for _, is_heard in opened[:2]]
+        heard = [is_heard for _, is_heard in opened]
         quiet = b.app(SYNC.replace("Sync", "Quiet"))
         for window, _ in opened:
             window.close()
