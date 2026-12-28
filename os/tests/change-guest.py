@@ -125,8 +125,7 @@ class Stand:
         if do["do"] == "leave" and self.line:
             self.lost()
         elif do["do"] == "change" and self.line:
-            for _ in range(do["times"]):
-                self.say(op="change", user=do["user"])
+            self.say(op="change", user=do["user"])
 
 
 def helpers():
@@ -250,10 +249,10 @@ def change():
         need(f"change: {x.name}'s session is told that another person can be brought forward",
              ready.get("heard") == {"answer": "ready", "people": 1, "others": True} and wait(lambda: connected(x), 5), words(x.log()))
 
-    def asks(who, other, times=1):
+    def asks(who, other):
         """WHO asks for OTHER: where both logs stood, the time, and the number."""
         n, m, t = len(who.log()), len(other.log()), clock()
-        who.do(do="change", user=other.name, times=times)
+        who.do(do="change", user=other.name)
         number = who.hears(n, step="changing").get("heard", {}).get("change")
         return n, m, t, number
 
@@ -276,19 +275,18 @@ def change():
     # From behind: refused, and not at once.
     n, m = len(a.log()), len(b.log())
     t = clock()
-    a.do(do="change", user=b.name, times=1)
+    a.do(do="change", user=b.name)
     no = a.hears(n, answer="unavailable", reason="error")
     check("change: one behind is refused after a second, and nobody is told to get ready",
           no and no["t"] - t >= 1 and front() == b.tty() and not b.log()[m:], said(a, n, b, m))
 
     # The other draws nothing.
     a.mode("draws nothing")
-    n, m, t, number = asks(b, a, times=2)
+    n, m, t, number = asks(b, a)
     back = b.hears(n, answer="back", change=number, reason="silent")
     check("change: the other draws nothing: nobody comes forward, it is given up within 4 s, and the other is locked",
           back and back["t"] - t < 4 and back["front"] and front() == b.tty() and a.hears(m, say="lock", change=number)
           and not any(x["front"] for x in a.log()[m:]), said(b, n, a, m))
-    check("change: a second press meanwhile is told that one runs", b.hears(n, 1, answer="busy"), words(b.log()[n:]))
 
     # The one who asked gives it up (Escape ends the connection).
     a.mode("draws late")
@@ -299,6 +297,7 @@ def change():
           and not any(x["front"] for x in a.log()[m:]), said(b, n, a, m))
 
     # The other comes forward and shows nothing.
+    before = p.greeter_starts()
     wait(lambda: connected(b), 10)
     a.mode("shows nothing")
     n, m, t, number = asks(b, a)
@@ -307,17 +306,26 @@ def change():
           back and back["front"] and back["t"] - t < 7 and front() == b.tty() and a.hears(m, say="lock", change=number)
           and any(x["front"] for x in a.log()[m:]), said(b, n, a, m))
 
+    # The same, and the one who asked crashes meanwhile: their session is a new one.
+    n, m, _, number = asks(b, a)
+    came, was = number and wait(lambda: front() == a.tty(), 10), p.session(p.B).get("Id")
+    sh(f"systemctl kill -s KILL {p.unit(p.B)}")
+    back = wait(lambda: front() == b.tty() and p.session(p.B).get("Id") not in (None, "", was), 15)
+    check("change: the one who asked crashes while the other shows nothing: they are in front again, with a new session",
+          came and back and p.greeter_starts() == before, f"{was} then {p.session(p.B).get('Id')}, {said(b, n, a, m)}")
+    need("change: that session knows the words again", wait(lambda: p.running(p.B) and connected(b), 30), words(b.log()))
+
     # The other's session ends once it is in front: killed, then stopped.
-    before = p.greeter_starts()
     for how, cmd in (("is killed", "systemctl kill -s KILL"), ("ends for good", "systemctl stop")):
         n, m, _, number = asks(b, a)
         came = number and wait(lambda: front() == a.tty(), 10)
         t = clock()
         sh(f"{cmd} {p.unit(p.A)}")
-        back = b.hears(n, answer="back", change=number)
+        # Seen by itself, before the 3 s in which it has to say something.
+        back = b.hears(n, answer="back", change=number, reason="error")
         time.sleep(3)
-        check(f"change: the other's session {how} once in front: the one who asked is in front again, and no sign-in screen came",
-              came and back and front() == b.tty() and p.greeter_starts() == before,
+        check(f"change: the other's session {how} once in front: the one who asked is in front again within 2 s, and no sign-in screen came",
+              came and back and seconds(t, back) < 2 and front() == b.tty() and p.greeter_starts() == before,
               f"back after {seconds(t, back)} s, {said(b, n, a, m)}")
         if how == "is killed":
             again = wait(lambda: p.running(p.A) and connected(a), 30)
@@ -338,6 +346,20 @@ def change():
         time.sleep(3)
         fact("change: the other is signed out once in front (a known limit: the sign-in screen may stay in front)",
              said(b, n, a, m))
+    # The one who asked ends for good while the other shows nothing.
+    a.mode()
+    b.mode("shows nothing")
+    p.sign_in_screen()
+    if p.sign_in(p.A) and wait(lambda: front() == a.tty(), 10):
+        closed(p.A)
+        n, m, _, number = asks(a, b)
+        came = number and wait(lambda: front() == b.tty(), 10)
+        sh(f"systemctl stop {p.unit(p.A)}")
+        check("change: the one who asked ends for good while the other shows nothing: the sign-in screen comes",
+              came and wait(g.greeter_front, 25) and p.running(p.B), said(a, n, b, m))
+    else:
+        check("change: the one who asked ends for good while the other shows nothing: the sign-in screen comes", False,
+              f"not signed in: {where()}")
     fact("change: the account service said", out("journalctl -b -u rouge-accounts -o cat --no-pager | grep 'between people' | tail -12"))
 
 

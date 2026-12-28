@@ -38,7 +38,7 @@ const SOCKET: &str = "/run/rouge/greet";
 /// Who is answered: this user's session of this PAM service
 /// (rouge-greeter.service).
 const GREETER: &str = "rouge-greeter";
-const GREETER_UNIT: &str = "rouge-greeter.service";
+pub(crate) const GREETER_UNIT: &str = "rouge-greeter.service";
 /// Its connections at once: the list and a sign-in, and as many again for
 /// those it has given up and we have not yet seen closed.
 const CONNECTIONS: usize = 4;
@@ -251,7 +251,7 @@ pub fn attempt(w: &mut dyn World, user: &str, password: Password, gone: &dyn Fn(
 
 // --- the system -------------------------------------------------------------------
 
-fn session_unit(user: &str) -> String {
+pub(crate) fn session_unit(user: &str) -> String {
     format!("rouge-session@{user}.service")
 }
 
@@ -302,7 +302,7 @@ fn may_cover(user: &str, ask: impl Fn(&[&str]) -> Option<String>) -> bool {
 }
 
 /// The session's number in a `/proc/PID/cgroup` of a process in its scope.
-fn session_of(cgroup: &str) -> Option<&str> {
+pub(crate) fn session_of(cgroup: &str) -> Option<&str> {
     let scope = cgroup.lines().find_map(|l| l.strip_prefix("0::/user.slice/user-"))?;
     scope.split_once("/session-")?.1.strip_suffix(".scope").filter(|s| s.bytes().all(|b| b.is_ascii_alphanumeric()))
 }
