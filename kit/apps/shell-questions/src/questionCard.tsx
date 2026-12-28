@@ -161,7 +161,7 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
   const title = isAlone ? (word === "microphone" ? t`Allow the Microphone?` : t`Allow This?`) : isUpdate ? t`This App Asks for More` : t`Open This App?`;
 
   return (
-    <Panel role="dialog" aria-label={title} testID="question" takesPointer keys={["Escape"]} onKeyDown={onClose}>
+    <Panel role="dialog" aria-label={title} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}>
       {isAsked ? <Stop role="none" focusable onFocus={() => void (last.current && native.focusFirst(last.current))} /> : undefined}
       <Inside ref={inside} role="none">
         <Title role="heading">{title}</Title>

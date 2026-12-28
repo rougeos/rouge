@@ -134,12 +134,12 @@ class Questions:
         self.click(round(x + w / 2), round(y + h / 2))
 
     def in_the_middle(self):
-        surface, card = self.surface(), self.d.node("question")
+        surface, card = self.surface(), self.d.node("question-card")
         if not surface or not card:
             return False, {"surface": surface, "card": card}
         x, y, w, h = card["bounds"]
         seen = {"surface": surface["bounds"], "card": card["bounds"]}
-        return surface["bounds"] == [0, 0, WIDTH, HEIGHT] and abs(x + w / 2 - WIDTH / 2) <= 1 and abs(y + h / 2 - HEIGHT / 2) <= 1, seen
+        return surface["bounds"] == [0, 0, WIDTH, HEIGHT] and w < WIDTH and abs(x + w / 2 - WIDTH / 2) <= 1 and abs(y + h / 2 - HEIGHT / 2) <= 1, seen
 
     def states(self, id):
         return (self.d.node(id) or {}).get("states") or []
