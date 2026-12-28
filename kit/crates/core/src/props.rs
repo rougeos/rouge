@@ -623,6 +623,12 @@ pub struct Rare {
     pub count: Option<usize>,
     /// Row height in points.
     pub estimate: Option<f32>,
+    /// A template list's items lie side by side, each this wide, as many to a line as fit
+    /// ([`crate::bindings::columns`]); `estimate` is then a line's height.
+    pub item_width: Option<f32>,
+    /// The item, by its record's key, that stays where it is when the lines come to hold another
+    /// number of items, while it is in view.
+    pub kept_key: Option<String>,
     /// A row's index, on a child of a virtual list.
     pub index: Option<usize>,
     /// A scroll area that zooms and pans what is in it ([`crate::zoom_view`]).

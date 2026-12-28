@@ -22,9 +22,9 @@ export interface SelectableOptions {
    *  keyboard's move to the first or the last row shows the list's start or end, the inset with
    *  it, and End scrolls past the last row by it. 0 by default. */
   inset?: number;
-  /** Rows that hold several items each, in a grid: how many, the list's row that holds an item,
-   *  and whether a line reads from the right. `rowHeight` is then a line's. */
-  grid?: { readonly columns: number; readonly rowOf: (key: string) => string; readonly isRtl: boolean };
+  /** Items side by side, in a grid: how many stand in a line now, which only a key asks, and whether
+   *  a line reads from the right. `rowHeight` is then a line's. */
+  grid?: { readonly columns: RefObject<number>; readonly isRtl: boolean };
   mode: SelectionMode;
   selected?: readonly string[];
   defaultSelected?: readonly string[];
@@ -84,11 +84,11 @@ export function useSelectable(o: SelectableOptions) {
   const wrapRef = useRef<HostNode>(null);
   const keepRow = useKeepInView(listRef);
   // With an inset, the first and last rows are kept in view with it: the list's start or end.
-  const columns = o.grid?.columns ?? 1;
-  const lines = Math.ceil(o.order.length / columns);
+  const columns = () => o.grid?.columns.current ?? 1;
+  const lines = () => Math.ceil(o.order.length / columns());
   const keep = (k: string | null) => {
-    const line = k == null ? -1 : Math.floor(o.order.indexOf(k) / columns);
-    keepRow(k, o.inset && line === 0 ? "start" : o.inset && line === lines - 1 ? "end" : k != null && o.grid ? { visible: o.grid.rowOf(k) } : undefined);
+    const line = k == null ? -1 : Math.floor(o.order.indexOf(k) / columns());
+    keepRow(k, o.inset && line === 0 ? "start" : o.inset && line === lines() - 1 ? "end" : undefined);
   };
 
   const commit = (next: SelectionState) => {
@@ -115,7 +115,7 @@ export function useSelectable(o: SelectableOptions) {
   const scroll = async (to: "top" | "end" | "up" | "down") => {
     const v = await viewport();
     if (!v) return;
-    const max = Math.max(0, lines * o.rowHeight + 2 * (o.inset ?? 0) - v.h);
+    const max = Math.max(0, lines() * o.rowHeight + 2 * (o.inset ?? 0) - v.h);
     const y = to === "top" ? 0 : to === "end" ? max : Math.min(max, Math.max(0, v.y + (to === "down" ? 1 : -1) * (v.h - o.rowHeight)));
     native.scrollTo(v.list, 0, y);
   };
@@ -134,7 +134,7 @@ export function useSelectable(o: SelectableOptions) {
       case "ArrowUp": {
         typed.current = NOTHING_TYPED;
         const name = !o.grid?.isRtl ? e.key : e.key === "ArrowLeft" ? "ArrowRight" : e.key === "ArrowRight" ? "ArrowLeft" : e.key;
-        const next = key(st, rows, name, mods, o.mode, columns);
+        const next = key(st, rows, name, mods, o.mode, columns());
         if (next) { commit(next); keep(next.cursor); }
         return;
       }
@@ -158,13 +158,12 @@ export function useSelectable(o: SelectableOptions) {
   };
 
   // A pressed row of which a part is out of view is brought in, with the room the keys keep (T1953).
-  // One wholly in view leaves the list where it is, also close to an edge. In a grid the row is the
-  // list's row that holds the item.
+  // One wholly in view leaves the list where it is, also close to an edge. In a grid it is the item.
   const showPressed = async (k: string) => {
     const v = await viewport();
     if (!v) return;
-    const top = (o.inset ?? 0) + Math.floor(o.order.indexOf(k) / columns) * o.rowHeight - v.y;
-    if (top < -0.5 || top + o.rowHeight > v.h + 0.5) native.show(v.list, { visible: o.grid ? o.grid.rowOf(k) : k });
+    const top = (o.inset ?? 0) + Math.floor(o.order.indexOf(k) / columns()) * o.rowHeight - v.y;
+    if (top < -0.5 || top + o.rowHeight > v.h + 0.5) native.show(v.list, { visible: k });
   };
 
   // A press on a row (pointer: with its modifiers); the list takes the focus, as AppKit's does.

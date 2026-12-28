@@ -158,6 +158,7 @@ pub const TEXTS: &[(&str, &[&str])] = &[
     ("props::Props.id", &[]),
     // Names of keys, as the `key` event gives them, and `*`.
     ("props::Props.keys", &["Mod+", "Ctrl+", "*"]),
+    ("props::Props.kept_key", &[]),
     ("props::Props.label", &[]),
     ("props::Props.matched", &[]),
     ("props::Props.placeholder", &[]),
@@ -348,7 +349,8 @@ pub fn events() -> Vec<Event> {
         zoom("end"),
         zoomed(Zoom::FIT),
         zoomed(Zoom::Scale(1.5)),
-        Event::Range { id: 7, first: 1, last: 20 },
+        Event::Range { id: 7, first: 1, last: 20, columns: None },
+        Event::Range { id: 7, first: 1, last: 20, columns: Some(4) },
         Event::Reorder { id: 7, key: "r1".into(), before: Some("r2".into()), input: 4 },
         Event::Reorder { id: 7, key: "r1".into(), before: None, input: 4 },
         Event::Rows { id: 7, first: 1, last: 20, req: 4 },
