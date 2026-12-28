@@ -9,7 +9,6 @@ service manager (kit/system/fake-units).
 - `app-icons.named-by-its-sandbox`: an app that says it is "Files" is called by its own name;
 - `app-icons.none-outside-a-sandbox` and `app-icons.passive-is-not-drawn`;
 - `app-icons.menu`: a press opens a menu that is the app's name, Open and Quit;
-- `app-icons.open-starts-the-app`: Open runs the app's own command, with a token to come in front;
 - `app-icons.says-that-it-could-not-quit`: with a manager that refuses, the menu's heading says so;
 - `app-icons.quit-ends-nothing-once-a-window-came`: a window opened between the menu and the press on
   Quit; the manager is told nothing;
@@ -18,7 +17,8 @@ service manager (kit/system/fake-units).
 - `app-icons.quit-ends-every-start-of-that-app-alone`: of two starts of an app both are over, and its
   icon is gone; another's stays;
 - `app-icons.one-that-ignores-the-stop-is-killed`: it is told to stop, killed after that, and gone;
-- `app-icons.eight-at-most`.
+- `app-icons.eight-at-most`;
+- `app-icons.open-starts-the-app`: Open runs the app's own command, with a token to come in front.
 
 The service manager's stand-in only says what it is told. What the real one does then (the process ends,
 the unit goes) the check does. Which app a window is of is said to the compositor (`test_units`).
@@ -246,9 +246,7 @@ def icons():
         rows, said = b.menu("Chat")
         b.keep("menu")
         check("app-icons.menu", list(rows) == ["open", "quit"] and '"Chat"' in said, {"rows": list(rows), "menu": said[:600]})
-        picked = b.pick("Chat", "open")
-        token = wait_for(lambda: os.path.exists(b.started) and open(b.started).read(), 8, 0.05)
-        check("app-icons.open-starts-the-app", picked and bool(token) and token.strip() != "token=", {"picked": picked, "told": token})
+        b.close_menu("Chat")
 
         b.manage({"refuses": "Stop"})
         b.menu("Chat")
@@ -298,12 +296,20 @@ def icons():
         check("app-icons.one-that-ignores-the-stop-is-killed", picked and words == [("Stop", stubborn.start), ("Kill", stubborn.start)]
               and b.shows("Sync", "Sync", "Sync"), {"told": words, "items": [i.get("label") for i in b.items()]})
 
-        for app in (b.app(CHAT), b.app(CHAT)):
+        # Three of one app are there still, and two more have as many as an app may, four.
+        for app in (b.app(CHAT), b.app("org.example.Third")):
             for path in ("/a", "/b", "/c", "/d"):
                 b.icon(app, path=path)
         many = wait_for(lambda: len(b.items()) >= 8, 8, 0.05) and not wait_for(lambda: len(b.items()) > 8, 1, 0.05)
         check("app-icons.eight-at-most", bool(many), {"items": len(b.items())})
         b.keep("eight")
+
+        # The manager's stand-in starts nothing: with none there the desktop starts the app itself.
+        b.manage({"leaves": True})
+        b.menu("Chat")
+        picked = b.pick("Chat", "open")
+        token = wait_for(lambda: os.path.exists(b.started) and open(b.started).read(), 8, 0.05)
+        check("app-icons.open-starts-the-app", picked and bool(token) and token.strip() != "token=", {"picked": picked, "told": token})
     finally:
         b.stop()
 
