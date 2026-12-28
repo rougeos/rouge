@@ -28,15 +28,15 @@ def after(name):
         app.until(lambda: engine()["is_ready"], 6)
         app.until(app.field)
         [win] = [w for w in app.ask(cmd="windows")["windows"]][:1]
-        at = dict(x=win["x"] + win["width"] / 2, y=win["y"] + win["height"] / 2)
-        app.ask(cmd="test_motion", **at)
-        def click():
+        def click():  # beside the caret, for the window's middle may be outside the field
+            x, y, w, h = app.field()["caret"]
+            at = dict(x=x + 3, y=y + h / 2)
             for state in ("press", "release"): app.ask(cmd="test_button", state=state, **at)
         def held(code):
             app.key(code, "press")
             app.until(lambda: engine()["waiting"] == 0, 2)
             app.key(code, "release")
-        for what, way in (("nothing", lambda: None), ("a click", click), ("Escape", lambda: app.key(1)), ("Control", lambda: held(CTRL)), ("Option", lambda: held(56)), ("Command", lambda: held(125))):
+        for what, way in (("nothing", lambda: None), ("Escape", lambda: app.key(1)), ("Control", lambda: held(CTRL)), ("Option", lambda: held(56)), ("Command", lambda: held(125)), ("a click", click)):
             ms, waited, texts = [], 0, []
             for _ in range(5):
                 app.clear()
@@ -58,6 +58,6 @@ def after(name):
                 app.key(KEYS[" "])
                 texts.append(app.settle(0.5)["text"])
                 if what != "nothing": app.key(1)
-            says(f"a Return and a letter in an app that stands still, ended by {what}", waited=waited, ms=[middle(ms), most(ms)], texts=sorted(set(texts)), letters=[t.count("\u314e") for t in texts])
+            says(f"a Return and a letter in an app that stands still, ended by {what}", waited=waited, has_field=bool(app.field()), ms=[middle(ms), most(ms)], texts=sorted(set(texts)), letters=[t.count("\u314e") for t in texts])
     finally: app.stop()
     return {}
