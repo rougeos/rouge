@@ -169,7 +169,7 @@ def app_of(folder, session, name, env):
 
 def dialog(folder, session):
     asker = Asker(session)
-    handle = asker.window("asks", (600, 400))
+    handle = asker.window("asks", (600, 400))["handle"]
     w, proxy = app_of(folder, session, "dialog", {"PARENT": handle})
     ctl = lambda **m: ask(session.ctl, m)
     windows = lambda: [x for x in ctl(cmd="windows")["windows"] if x["mapped"]]
