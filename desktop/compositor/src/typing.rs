@@ -51,7 +51,7 @@ use crate::{
     accents::{Accents, Made},
     engine::Engine,
     small_method::Small,
-    state::{Comp, KeyFate, client_id},
+    state::{ClientState, Comp, KeyFate, client_id},
     text_input::{Put, TEXT_MAX},
 };
 
@@ -229,6 +229,24 @@ pub struct Typing {
     read_at: Option<Instant>,
     /// Among what waits the person has gone on to something else than text: none of it waits for an app.
     pub is_leaving: bool,
+    /// What the menu bar was last told (`typing_told`).
+    pub told: Option<serde_json::Value>,
+}
+
+/// `{"method":{"typing":"korean"}}` from the menu bar: what the person chose in its menu.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Say {
+    method: Entry,
+}
+
+/// One of the person's list, as their file has it.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Entry {
+    /// The account's own, which is the only one until there can be several (T1797).
+    Layout(String),
+    Typing(Method),
 }
 
 impl Typing {
@@ -651,6 +669,58 @@ impl Comp {
             self.typing.is_going_on = false;
         }
         self.typing.is_leaving &= !self.typing.waiting.is_empty();
+        let told = self.typing_told();
+        if told != self.typing.told {
+            self.typing.told = told;
+            self.feed_update();
+        }
+    }
+
+    /// The person's list for the menu bar's item, which of it is on, and why the keys type plain letters all
+    /// the same. None: there is no choice, and no item.
+    fn typing_told(&self) -> Option<serde_json::Value> {
+        let typing = &self.typing;
+        if !typing.has_choice() {
+            return None;
+        }
+        let mut methods = vec![serde_json::json!({"layout": self.layouts.code(), "name": self.layouts.name})];
+        methods.extend(typing.methods.iter().map(|m| serde_json::json!({"typing": m})));
+        let on = typing.on.and_then(|on| typing.methods.iter().position(|m| *m == on)).map_or(0, |at| at + 1);
+        Some(serde_json::json!({"methods": methods, "on": on, "plain": self.typing_plain()}))
+    }
+
+    /// Why nobody is asked though a method is on: `app`, the one in front is of no kind that takes text, or
+    /// `field`, it may want a password. Where nothing is typed, there is no reason.
+    fn typing_plain(&self) -> Option<&'static str> {
+        if !self.typing.is_on() {
+            return None;
+        }
+        match self.text_field() {
+            _ if self.question_has_keyboard() => Some("field"),
+            Some(field) => field.kind.is_secret.then_some("field"),
+            // (The window in front, for the bar's own menu may have the keyboard.)
+            None => {
+                let client = self.feed_focused()?.client()?;
+                (!client.get_data::<ClientState>()?.takes_text).then_some("app")
+            }
+        }
+    }
+
+    /// The person chose one in the menu bar.
+    pub fn typing_said(&mut self, say: Say) {
+        let to = match say.method {
+            Entry::Layout(_) => None,
+            Entry::Typing(method) => Some(method),
+        };
+        let typing = &mut self.typing;
+        if to.is_some_and(|to| !typing.methods.contains(&to)) || !typing.has_choice() || self.lock.is_shut() {
+            return;
+        }
+        if to != typing.on {
+            typing.before = typing.on;
+        }
+        typing.is_given_up = false;
+        self.typing_is(to);
     }
 
     /// Nothing is unfinished and nothing waits: the screen is about to lock, or the session pauses and the
@@ -701,6 +771,16 @@ mod tests {
             (&all[..1], None, small, false, korean),
         ] {
             assert_eq!(switched(methods, on, before, on_and_on), to, "{methods:?} {on:?} {before:?} {on_and_on}");
+        }
+    }
+
+    #[test]
+    fn the_bar_chooses_an_entry_of_the_list() {
+        let said = |line: &str| serde_json::from_str::<Say>(line).ok().map(|say| say.method);
+        assert_eq!(said(r#"{"method":{"typing":"korean"}}"#), Some(Entry::Typing(Method::Korean)));
+        assert_eq!(said(r#"{"method":{"layout":"us"}}"#), Some(Entry::Layout("us".into())));
+        for other in [r#"{"method":"korean"}"#, r#"{"method":{"typing":"other"}}"#, r#"{"method":{}}"#, r#"{"method":{"layout":"us"},"more":1}"#] {
+            assert_eq!(said(other), None, "{other}");
         }
     }
 
