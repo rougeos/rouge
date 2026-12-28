@@ -888,8 +888,9 @@ impl Comp {
             Entry::Layout(_) => None,
             Entry::Typing(method) => Some(method),
         };
+        let is_taken = self.input_is_taken();
         let typing = &mut self.typing;
-        if to.is_some_and(|to| !typing.methods.contains(&to)) || !typing.has_choice() || self.input_is_taken() {
+        if to.is_some_and(|to| !typing.methods.contains(&to)) || !typing.has_choice() || is_taken {
             return;
         }
         if to != typing.on {
