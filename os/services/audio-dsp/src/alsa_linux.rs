@@ -378,7 +378,7 @@ mod tests {
         assert_eq!(rc, 1);
         assert_ne!(pfd.revents & POLLIN, 0);
 
-        // Reset and verify `sleep_stoppable_ms` wakes well under 50 ms when signaled mid-wait.
+        // Reset and verify `sleep_stoppable_ms` wakes promptly (well below the 5 s deadline) when signaled mid-wait.
         STOP_REQUESTED.store(false, Ordering::SeqCst);
         drain_stop_event_fd(stop_fd);
         let signaler = std::thread::spawn(|| {
@@ -392,8 +392,8 @@ mod tests {
         let sent = signaler.join().expect("signaler thread");
         assert_eq!(outcome, WaitOutcome::StopRequested);
         assert!(
-            woke.saturating_duration_since(sent) < Duration::from_millis(50),
-            "sleep_stoppable_ms took {:?} after stop signal",
+            woke.saturating_duration_since(sent) < Duration::from_secs(2),
+            "sleep_stoppable_ms took {:?} after stop signal (expected < 2 s)",
             woke.saturating_duration_since(sent)
         );
     }

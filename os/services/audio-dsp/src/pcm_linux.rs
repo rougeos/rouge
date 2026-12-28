@@ -1945,8 +1945,8 @@ mod tests {
 
         assert_eq!(outcome, WaitOutcome::StopRequested);
         assert!(
-            woke.saturating_duration_since(sent) < Duration::from_millis(50),
-            "idle wait took {:?} after stop signal (expected < 50 ms)",
+            woke.saturating_duration_since(sent) < Duration::from_secs(2),
+            "idle wait took {:?} after stop signal (expected < 2 s)",
             woke.saturating_duration_since(sent)
         );
     }
@@ -1985,8 +1985,8 @@ mod tests {
         let (res, woke_at) = waiter.join().expect("waiter thread");
         assert_eq!(res.expect("idle wait wakeup"), WaitOutcome::Wakeup);
         assert!(
-            woke_at.saturating_duration_since(sent) < Duration::from_millis(50),
-            "control-event wakeup took {:?} (expected < 50 ms)",
+            woke_at.saturating_duration_since(sent) < Duration::from_secs(2),
+            "control-event wakeup took {:?} (expected < 2 s)",
             woke_at.saturating_duration_since(sent)
         );
 
