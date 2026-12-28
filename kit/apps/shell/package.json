@@ -17,6 +17,7 @@
     "showsAwakeApps": true,
     "launcherSurface": "launcher",
     "areaSurface": "column",
+    "menuSurface": "menu-bar",
     "languages": ["en", "de", "es", "fr", "it", "ko", "pt-BR", "zh-Hans"]
   },
   "scripts": {

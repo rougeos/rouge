@@ -564,6 +564,8 @@ class Proxy:
                     fds.frombytes(d[:len(d) - len(d) % fds.itemsize])
             try:
                 with self.sending[from_client]:
+                    if from_client:
+                        self.sent_fds = fds  # for a check that reads what they hold
                     data = self.passing(data, n, from_client)
                     if not data:
                         continue  # its descriptors go with the next piece

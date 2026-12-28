@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T07:19Z
+updated: 2026-12-28T09:34Z
 blocked: T508 design review and checking the installed window from main remain. T1349 verified the controller on both architectures.
 parent: T508
 ---
@@ -105,3 +105,26 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-28T07:19Z Desktop 52 brought T1925 to main. Drew the iteration 7 Software sample offscreen with the native module from 52245876529. The first light and dark drawings of Updates and Automatic update matched all four earlier images byte for byte.
   - The first frame shows 42% before the 300 ms delay. At 74% the ring is filled to match. At installation the same accessibility node becomes a status without a percentage. Tally appears once in Recently Updated after completion.
   - Also tried a copy starting at 98%. The download reached 100% and became Installing by 830 ms. These are generated updates, separate from the installed check.
+- 2026-12-28T08:14Z Kit T2330 proposes a shared AppIcon. Confirmed the 36, 44, 52, 56 and 84 pt boxes, decoded catalog images and decorative use where the row already names the app. Requested a comparison for opaque art with details near the edge.
+  - Keep a bounded cache across page changes. A picture already cached should appear on the first frame. Never reuse the wrong picture after a catalog change. The T508 review still uses its own drawing.
+- 2026-12-28T08:37Z Read the T2330 control on the Kit branch at 49a48b8ad. Use decodeAppIcon on catalog pixels before caching them. A generic DecodedImage lacks the information that AppIcon uses to round opaque square artwork. Omit the accessibility label beside the name.
+  - Keep the collection card border. The shared control owns the icon shape and fallback. Leave iteration 7 unchanged during review.
+- 2026-12-28T09:06Z Checked the FlatPort handoff against Software’s catalog reader and the 37 source manifests. There are 32 dual-architecture apps and five for x86_64 only. Only 11 specify a tested version. Requested validation codes and test scope in the signed catalog for offline use, separate from publisher status and permissions.
+  - Software already keeps sources distinct and matches an exact bundle. T1600 asks whether the system includes this source by default and which offer to show first for a new install. Existing installs retain their origin. No change to the preview or configured sources.
+- 2026-12-28T09:07Z The proposed FlatPort fields cover tier, display system, sandbox, disclosure codes and the tested version, architecture and date. All ten disclosure codes in the 37 manifests are accounted for. Asked for the published metadata to match the curated records. Read it only for the system’s FlatPort source with matching source and catalog marks.
+  - A version and architecture do not identify an exact build. Rebuilds may retain the version. Keep the actual test scope and do not infer that a second architecture was tested. T1600 and the Software design review are still open.
+- 2026-12-28T09:12Z The owner chose option 1 on T1600, 28 December 2026 UTC.
+  - “New consumer machines will get three repos: rouge, flatport, flathub. In that order of priority in case of conflicts. On managed machines, where we want to provide more guarantees, it might be limited to just rouge, or just rouge and flatport.”
+  - The app page identifies the source and offers the other available copies. Keep each installed origin. The managed subset is open. Asked OS how the service reports preference order. The earlier note about an open consumer choice is superseded.
+- 2026-12-28T09:14Z Checked the current Apps service and Software index. The service lists our own sources first and the others alphabetically, which would put Flathub ahead of FlatPort. A name match can also rank ahead of a description match in search. Recorded the ordering issue in T1600.
+  - Use all eligible offers for the ID when choosing a default, independently of search order and page boundaries. Verify an explicit Flathub choice across a refresh and update. Wait for the OS contract and published catalog before checking the installed flow. Iteration 7 stays unchanged.
+- 2026-12-28T09:15Z Recorded the consumer source order, the alternative source choice, existing installations and the FlatPort metadata trial in the Software spec on main (834fdd46c). Verified the links and whitespace. Documentation only. No installed source, UI or runtime behavior changed.
+- 2026-12-28T09:18Z OS recorded the owner’s order in D459. The image will set it once and List.sources will report it. Skip sources marked off. Wait for the revised service before relying on this order. Carry an explicit source through Look and Install. Managed choices remain open in T2338.
+  - Compared the seven agreed fields in all 37 local FlatPort AppStream entries at f27f8ce with their curated records. All IDs and fields matched. There are 36 x86_64 hardware test records. Resolve Studio has only a build check and correctly omits hardware test fields. No arm64 hardware evidence. The signed, published catalogs and installed Software are still to be checked.
+- 2026-12-28T09:31Z Read OS’s T1600 proposal against the Software controller and Kit decoder. No new fields required. Kit preserves List order and accepts a confirmed maker without a publisher address. Never use the catalog author as that address.
+  - A change to sources_mark already prompts another List. The index leaves out a source with an unknown mark. A visible Flathub result alone therefore cannot tell us whether a higher priority offer is absent. Asked OS about first sign-in with missing keys and catalog reuse when all keys change. No service change on main yet.
+- 2026-12-28T09:32Z OS clarified T1600. Skip a disabled source. If an earlier enabled source has no usable catalog or source mark, leave the default undecided. A person can still choose an available source explicitly.
+  - During key replacement List may retain the source mark while reporting no catalog. Reviewed both catalog readers on main. Checking that transition against saved listings, the app page and an open second window.
+- 2026-12-28T09:34Z Six focused checks passed against the Software sources on main. Four temporary cases kept the source mark unchanged and removed the catalog. The saved listing, details and icon disappeared. Using an old Install action sent no request.
+  - The old listing stayed hidden across a late import, reopening the database, a failed refresh and conflicting replies in two windows. The alternative remained available. A new catalog mark required a matching import. Sent OS and Kit the results.
+  - These checks used simulated service replies. The source picker, published catalogs and installed image still need review. Updated the Software spec with the default choice and cache rules.

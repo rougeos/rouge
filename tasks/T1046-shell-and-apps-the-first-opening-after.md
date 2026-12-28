@@ -1,11 +1,11 @@
 ---
 id: T1046
 title: Shell and apps: the first opening after an update or in a new account does not wait for drawing programs
-status: in-progress
-owner: t389-perf
+status: queued
+owner: unassigned
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T05:33Z
+updated: 2026-12-28T08:11Z
 ---
 
 ## Goal
@@ -71,3 +71,4 @@ This waits for T808's step 5. A real graphics card compiles its own programs, an
   - The lock screen's first opening was not read.
 - 2026-12-28T03:50Z unblocked
 - 2026-12-28T05:33Z Waits for the measuring program of T2289, which reads the same openings on the test computer; then an agent takes items 3 to 5.
+- 2026-12-28T08:11Z Nobody works on it now. It goes on when the reading of what keeps the desktop awake (T2289) is back from the test computer.

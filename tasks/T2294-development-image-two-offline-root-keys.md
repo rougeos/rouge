@@ -5,7 +5,8 @@ status: in-progress
 owner: dev-keys
 area: os
 created: 2026-12-28
-updated: 2026-12-28T06:32Z
+updated: 2026-12-28T09:58Z
+blocked: The script and the move are written, read and accepted. They wait for two runs of the image names (T2074), whose ARM parts are still being built; then the script goes to main with the seventeenth, and the owner gets the one step that is theirs.
 parent: T1546
 ---
 
@@ -45,3 +46,8 @@ The owner runs one script once, in a terminal without an agent. Agents write it 
 - 2026-12-28T06:32Z The script for the owner is read whole, and its rehearsal ran through on the Mac with throwaway keys.
   - Images get roots of their own, which the computer's start-up never trusts: a key that signs images cannot start a computer.
   - It lands with the seventeenth joint branch. Until then the owner has nothing to do.
+- 2026-12-28T08:12Z blocked: The script and the move are written, read and accepted. They wait for two runs of the image names (T2074), whose ARM parts are still being built; then the script goes to main with the seventeenth, and the owner gets the one step that is theirs.
+- 2026-12-28T09:37Z The rehearsal of the move found a fault in reading the signed images back: it started the ARM image's own program on an x86_64 machine. It is repaired on the branch, not yet pushed.
+  - Asked for with it: the reading back runs in a job of its own, which never had the signing key.
+  - The image names (T2074) and the seventeenth are not affected.
+- 2026-12-28T09:58Z The read-back of a signed image has a job of its own, dev read-back, with no environment and no right to write; the tags wait for it. Committed on base/dev-keys, not pushed. The source checks pass (37 of 37); no run has had it yet.
