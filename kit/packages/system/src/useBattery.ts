@@ -1,13 +1,15 @@
-// The machine's battery, where it has one: the battery's controller (kit/docs/app-structure.md).
+// The machine's battery, where it has one, for a program that draws it all day (the menu bar, the locked
+// screen): the battery's controller (kit/docs/app-structure.md).
 //
 // Read from the kernel's generic power-supply files (/sys/class/power_supply/*/: `type`,
 // `scope`, `present`, `capacity`, `status`), which every laptop's driver fills the same way; no
 // service, nothing written. The first supply of type Battery that powers the system (not a
 // device's own, a mouse's say, whose scope is Device) and is present is the machine's; with none,
-// the machine has no battery and the bar shows none. A machine with two batteries shows the first.
+// the machine has no battery and none is shown. A machine with two batteries shows the first.
 //
 // When it is read: at the start and then once a minute, on the clock's tick (minute.ts), so the
-// bar still wakes once a minute and no more. There is no cheaper notice of a change: the kernel
+// program still wakes once a minute and no more; and not at all while `isFollowed` is false, and at
+// once when it is true again. There is no cheaper notice of a change: the kernel
 // tells of one by a device event (a netlink message for udev), not by a change a file watch
 // sees. So plugging the charger in shows within a minute, not at once.
 //
@@ -23,7 +25,7 @@ import { onMinute } from "./minute.ts";
 // Types.
 //
 
-export interface Battery {
+export interface BatteryCharge {
   /** Its charge, 0 to 100. */
   readonly level: number;
   /** `charging`; `discharging` (on battery); `full` or `notCharging` (on power, not charging: full,
@@ -33,7 +35,7 @@ export interface Battery {
 
 export interface BatteryController {
   /** The machine's battery; undefined on a machine with none. */
-  readonly battery: Battery | undefined;
+  readonly battery: BatteryCharge | undefined;
 }
 
 //
@@ -50,7 +52,7 @@ function argument(name: string, fallback: string): string {
 
 const FOLDER = argument("power-supply", "/sys/class/power_supply");
 
-const STATES: Readonly<Record<string, Battery["state"]>> = {
+const STATES: Readonly<Record<string, BatteryCharge["state"]>> = {
   Charging: "charging",
   Discharging: "discharging",
   Full: "full",
@@ -82,7 +84,7 @@ function levelOf(supply: string): number | undefined {
   return now === undefined || full === undefined ? undefined : Math.max(0, Math.min(100, Math.round((now / full) * 100)));
 }
 
-function readBattery(): Battery | undefined {
+function readBattery(): BatteryCharge | undefined {
   let supplies: string[];
   try {
     supplies = readdirSync(FOLDER).sort();
@@ -102,19 +104,26 @@ function readBattery(): Battery | undefined {
   return { level, state: STATES[status] ?? (level >= 100 ? "full" : "discharging") };
 }
 
-const isSame = (a: Battery | undefined, b: Battery | undefined) => a?.level === b?.level && a?.state === b?.state;
+const isSame = (a: BatteryCharge | undefined, b: BatteryCharge | undefined) => a?.level === b?.level && a?.state === b?.state;
 
 //
 // Controller.
 //
 
-export const useBattery = controller(function useBattery(): BatteryController {
+export const useBattery = controller(function useBattery(isFollowed = true): BatteryController {
   const [battery, setBattery] = useState(readBattery);
 
-  useEffect(() => onMinute(() => {
-    const read = readBattery();
-    setBattery((was) => (isSame(was, read) ? was : read));
-  }), []);
+  useEffect(() => {
+    if (!isFollowed) {
+      return undefined;
+    }
+    const look = () => {
+      const read = readBattery();
+      setBattery((was) => (isSame(was, read) ? was : read));
+    };
+    look();
+    return onMinute(look);
+  }, [isFollowed]);
 
   return { battery };
 });

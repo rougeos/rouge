@@ -72,7 +72,7 @@ export interface TextInputProps {
   readonly clearLabel?: Text;
   /** Escape clears the field (a search field), then `onCancel` runs; Escape stays in the field. */
   readonly shouldClearOnCancel?: boolean;
-  /** Previews only: show the field focused. */
+  /** Show the field focused: previews, and the locked screen's, which has no keyboard (T2218). */
   readonly forceState?: ("focus")[];
   /** Pending the owner's choice (canvas: "Text input: invalid and focused"): the ring's colour
    *  on an invalid field. Default: the accent, as on every control. */
