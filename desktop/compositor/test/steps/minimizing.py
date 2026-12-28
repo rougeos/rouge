@@ -236,6 +236,8 @@ def step(hc, renderer, target, work):
         b("extra 1 120 80 aaaa22")
         time.sleep(0.3)
         E = next(w["id"] for w in windows() if w["id"] not in before)
+        # (The minimized one is the one used last.)
+        bring(B)
         b("minimize")
         click(A, win(A)["x"] + 130, win(A)["y"] + 80)
         chord(META, TAB)
