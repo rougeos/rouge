@@ -2399,6 +2399,20 @@ fn an_opening_at_the_moment_of_a_rest() {
     });
 }
 
+/// The kernel takes it off the list before it has written the last of it.
+#[test]
+fn every_file_that_has_it_closed_says_that_it_rests() {
+    trial(|| async {
+        let t = Trial::resting(&["HOLIDAY"]).await;
+        t.fake.world.borrow_mut().writing.insert("sda1".into(), Duration::from_secs(3));
+        t.rest().await;
+        t.change(|w| w.disks[0].volumes[0].mount = None).await;
+        assert_eq!((t.states(ANN), t.rests(ANN), t.taking_out(ANN).0), (vec![VolumeState::Closed], vec![Some(Rest::Closed)], Safety::NotSafe));
+        sleep(Duration::from_secs(4)).await;
+        assert_eq!((t.rests(ANN), t.taking_out(ANN).0), (vec![Some(Rest::Closed)], Safety::Safe));
+    });
+}
+
 /// A second mount, such as an environment's own. The volume closes, and the disk is used.
 #[test]
 fn a_rest_of_a_disk_that_something_else_uses() {

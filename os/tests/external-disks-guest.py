@@ -853,6 +853,54 @@ def open_fails():
     with_files("udev")
 
 
+def rests(a):
+    """What ann's file says of the first volume, and its opening."""
+    v = (of(ANN, "disks", a) or {"volumes": [{}]})["volumes"][0]
+    return v.get("state"), v.get("rest"), v.get("opening")
+
+
+def word(name, a):
+    """Ann's desktop agrees to the next rest, and a rest has ended."""
+    say(f"{name}-word", "ann's desktop: it may rest", person(ANN, "word", f"{a}-p1")[1])
+    wait(lambda: rests(a)[1] != "soon", 10)
+    time.sleep(0.5)
+
+
+def rest():
+    """A volume that nobody uses is closed, but only at the word of its person's
+    desktop, and while nothing holds it. (The desktop's own program that says the
+    word is stopped for this: the test says it in its place.)"""
+    sh(f"{as_user(ANN)} systemctl --user stop rouge-portal.service")
+    d, a = plugged("AAA01")
+    p = call("rest-open", ANN, "Open", volume=f"{a}-p1", rests=True)[1].get("folder", "")
+    say("rest-file", "ann: writes 20 MB there", person(ANN, "big", f"{p}/rested.bin", 20)[1])
+    before = rests(a)
+    wait(lambda: rests(a)[1] == "soon", 30)
+    wait(lambda: rests(a)[1] != "soon", 10)
+    say("rest-silent", "a rest without a word of the desktop", f"{'as before' if rests(a) == before else rests(a)}, {whether(of(ANN, 'disks', a))}")
+    person(ANN, "holder", p, "stays", unit="rest-holder")
+    wait(lambda: "holds" in log_of(ANN, "rest-holder"), 10)
+    word("rest-held", a)
+    say("rest-held", "a rest while a program holds it", f"{'as before' if rests(a) == before else rests(a)}, {whether(of(ANN, 'disks', a))}")
+    stop(ANN, "rest-holder")
+    word("rest-free", a)
+    wait(lambda: whether(of(ANN, "disks", a)) == "safe", 20)
+    say("rest-closed", "a rest that nothing stands against", f"{' '.join(str(x) for x in rests(a)[:2])}, {'mounted' if mount_of(f'{d}1') else 'not mounted'}, {whether(of(ANN, 'disks', a))}, "
+        f"{ended(of(ANN, 'ejected', a))}")
+    notes(rested=a)
+
+
+def rested():
+    """The disk was pulled out while it rested, and is put in again."""
+    say("rested-file", "ann's file of the disk that was pulled out", vanished(of(ANN, "vanished", notes()["rested"])))
+    d, a = plugged("AAA01")
+    say("rested-check", "the file system", sh(f"fsck.fat -n /dev/{d}1")[0])
+    p = open_it("rested-open", ANN, a)
+    say("rested-whole", "the 20 MB", person(ANN, "check", f"{p}/rested.bin", 20)[1])
+    eject("rested-eject", ANN, d, a)
+    sh(f"{as_user(ANN)} systemctl --user start rouge-portal.service")
+
+
 def busy():
     """One of two volumes is held."""
     d, a = plugged("TWO01", 2)
@@ -1424,6 +1472,16 @@ def role_service(method, parameters):
         print(json.dumps(["no answer", {}]), flush=True)
         return
     print(json.dumps([reply.get("error", "ok").rsplit(".", 1)[-1], reply.get("parameters", {})]), flush=True)
+
+
+def role_word(volume):
+    """What the person's desktop does at the next `soon` of a volume: it says that it
+    may rest, with the number of the file that says so."""
+    def soon():
+        state = json.loads(read(f"/run/rouge/disks/{os.getuid()}/state.json", "{}"))
+        return next((state["written"] for d in state.get("disks", []) for v in d["volumes"] if (v["volume"], v.get("rest")) == (volume, "soon")), None)
+    wait(soon, 60, 0.02)
+    role_service("MayRest", json.dumps({"volume": volume, "written": soon() or 0}))
 
 
 def role_holder(path, mode):

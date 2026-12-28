@@ -962,7 +962,7 @@ impl<B: Base> Disks<B> {
     async fn put_to_rest(self: Rc<Self>, turn: Turn, place: u32, number: u64) {
         sleep(SOON).await;
         let _turn = turn.lock().await;
-        let (at, volume, person) = {
+        let (at, volume) = {
             let mut inner = self.inner_mut();
             let Some(i) = inner.of_turn(&turn) else { return };
             let Inner { disks, records, people, .. } = &mut *inner;
@@ -976,13 +976,16 @@ impl<B: Base> Disks<B> {
             match (volume, disk.owner.clone()) {
                 (Some(volume), Some(person)) if is_free && open.soon.as_ref().is_some_and(|s| s.is_told) => {
                     disk.is_resting = true;
+                    // The first file that has it closed says why, and it can come before the
+                    // answer to the closing does. (An eject that waits takes it away.)
+                    disk.rested.insert(place, person);
                     // Until it has ended well, for a process after this one too.
                     if Errors::is_written(records.get(disk.at.seq)) {
                         records.set(disk.at.seq, Some(Errors::NotSettled));
                     } else {
                         records.set_untold(disk.at.seq, true);
                     }
-                    (disk.at.clone(), volume, person)
+                    (disk.at.clone(), volume)
                 }
                 _ => {
                     open.give_up();
@@ -996,10 +999,6 @@ impl<B: Base> Disks<B> {
         let held = self.base.hold(&at).await;
         let end = if held.is_some() { self.base.close(&volume).await } else { Err(Fault::NotOpen) };
         let is_held = matches!(end, Err(Fault::Busy));
-        // The first file that has it closed says why. (An eject can wait by now.)
-        if let Some(disk) = self.inner_mut().disks.iter_mut().find(|d| Rc::ptr_eq(&d.turn, &turn) && d.under.is_none() && !is_held) {
-            disk.rested.insert(place, person);
-        }
         let is_known = is_held || self.look_until_known().await;
         let is_last = {
             let inner = self.inner();

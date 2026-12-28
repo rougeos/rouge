@@ -1937,7 +1937,8 @@ def t_external_disks():
             "their own, and none inside the computer; somebody behind finds and opens nothing, and learns nothing. With one volume of "
             "two held, an eject is `busy` and that volume stays as it was. Who lets go at `closing` is waited for; a slow disk is "
             "written out whole before `done`, and is whole with the disk pulled out at once; whether the whole disk can be taken out is said "
-            "for it in a word, which is taken back before anything on it is opened, and is not `safe` after an eject or an opening that failed, nor while an environment has a mount of its own; a disk that fails to write is never `done`, nor is one "
+            "for it in a word, which is taken back before anything on it is opened, and is not `safe` after an eject or an opening that failed, nor while an environment has a mount of its own; a volume that nobody uses is closed when the desktop agrees, "
+            "never while something holds it, and the disk is whole when it is pulled out then; a disk that fails to write is never `done`, nor is one "
             "that counts an error for another reason, and after a sleep the file says that this may be why; "
             "one that is pulled out meanwhile is `gone`. A call for a disk that has gone never reaches the next one, also after a sleep. "
             "After a sign-out the disk is closed and the next person can open it. Ended in the middle of an eject, the service starts "
@@ -2052,6 +2053,11 @@ def t_external_disks():
             plug("a")
             g(case)
             v.unplug("a")
+        # Pulled out while it rests, without an eject.
+        for case in ("rest", "rested"):
+            plug("a")
+            g(case)
+            v.unplug("a")
         for name, case, kw in (("a", "read-only", {"serial": "ROA01", "read_only": True}), ("odd", "odd", {}), ("plain", "plain", {}),
                                ("disc", "disc", {"read_only": True, "disc": True}), ("bad", "bad", {"bad_sector": (64 << 20) // 512})):
             plug(name, **kw)
@@ -2142,6 +2148,12 @@ def t_external_disks():
         "inside-writes": "goes on; not_known", "inside-over": "not_known", "inside-again": off, "inside-again-file": done,
         "fails-open": r"NotOpened .*", "fails-file": "safe; " + unsure + r"p1 SAME \d+ vfat failed", "fails-killed": unsure + r"p1 SAME \d+ vfat closed",
         "fails-since": "a higher one",
+        # A volume that nobody uses: closed only at the desktop's word and while nothing holds it.
+        "rest-open": r"ok /run/media/ann/\S+.*", "rest-silent": "as before, not_safe",
+        "rest-held-word": r'\["ok", \{"is_soon": true\}\]', "rest-held": "as before, not_safe",
+        "rest-free-word": r'\["ok", \{"is_soon": true\}\]', "rest-closed": "closed closed, not mounted, safe, no entry",
+        "rested-file": "was open False, was writing no, during a sleep False", "rested-check": "0",
+        "rested-open": r"ok .*", "rested-whole": r"(\d+) of \1 MB whole.*", "rested-eject": off,
         # Pulled out, put back, and taken for another one.
         "pull-file": "not listed; was open True, was writing not_known, during a sleep False", "pull-folders": "gone",
         "pull-writer": r"stopped at (write|writing out): .*", "pull-late": r"Refused gone .*",
