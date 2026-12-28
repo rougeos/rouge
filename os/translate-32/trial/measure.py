@@ -54,6 +54,6 @@ sh(f'cat {old}/opt/itch/itch | head -c 20000000 > {old}/tmp/data; chmod 644 {old
 print(os.uname().release, open('/proc/cpuinfo').read().split('model name\t: ')[1].split('\n')[0], os.cpu_count(), 'processors', flush=True)
 for turn in range(ROUNDS):
     for who in ('native', 'translated') if turn % 2 == 0 else ('translated', 'native'):
-        for part in (programs, pages, launcher): part(who, turn)
+        for part in (programs, pages, launcher): attempt(part, who, turn)
     print('round', turn + 1, 'done', flush=True)
 table()

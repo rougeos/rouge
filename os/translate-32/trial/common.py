@@ -22,7 +22,7 @@ class side:
     def start(self, command, **more):
         before = 'exec /bin/refuse32 /bin/bash -c' if self.who == 'translated' else 'exec /bin/bash -c'
         def enter(): open(self.group + '/cgroup.procs', 'w').write(str(os.getpid()))
-        return subprocess.Popen(['chroot', '--userspec=1000:1000', old, '/bin/bash', '-c', before + ' "$0"', command], preexec_fn=enter, env={'PATH': '/bin:/usr/bin', 'LANG': 'C', 'HOME': '/tmp/home', **more.pop('env', {})}, **more)
+        return subprocess.Popen(['/usr/sbin/chroot', '--userspec=1000:1000', old, '/bin/bash', '-c', before + ' "$0"', command], preexec_fn=enter, env={'PATH': '/bin:/usr/bin:/usr/sbin', 'LANG': 'C', 'HOME': '/tmp/home', **more.pop('env', {})}, **more)
     def cpu(self): return int(re.search(r'usage_usec (\d+)', open(self.group + '/cpu.stat').read())[1]) / 1e6
     def memory(self):
         total = 0
@@ -30,6 +30,13 @@ class side:
             try: total += int(re.search(r'Pss:\s+(\d+)', open(f'/proc/{pid}/smaps_rollup').read())[1])
             except OSError: pass
         return total / 1024
+def attempt(part, *a):
+    """A step that fails says so and has no result; the others go on."""
+    try: part(*a)
+    except Exception:
+        import traceback; print('NO RESULT:', part.__name__, *a[:2]); traceback.print_exc(file=sys.stdout); sys.stdout.flush(); subprocess.run(['pkill', 'Xvfb']); time.sleep(1)
+        try: open(binfmt + 'rouge-translate-32', 'w').write('-1')
+        except OSError: pass
 results = {}
 def note(what, who, value): results.setdefault(what, {}).setdefault(who, []).append(value)
 def home(): shutil.rmtree(old + '/tmp/home', ignore_errors=True); os.mkdir(old + '/tmp/home'); os.chown(old + '/tmp/home', 1000, 1000)
