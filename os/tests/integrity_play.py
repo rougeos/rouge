@@ -1123,7 +1123,7 @@ def t_play():
             "the window of Files has the keyboard and is drawn active again, and the new one has not (T455); 'zebra' typed there, the "
             "same app by the entry whose client presents its token (T1397): its new window has the keyboard within 1 s of being there; "
             "with no variable naming Flatpak's folders (XDG_DATA_DIRS, FLATPAK_*) in any of the shell's programs (T1284); stop "
-            "and sign-out exit 0. Before that sign-out the tests' Flatpak app is started beside Files and Files pressed; after it the person "
+            "and sign-out exit 0. Before that sign-out Files is closed, the tests' Flatpak app started and in sight, then Files opened and pressed; after it the person "
             "signs in again and the session is started (rouge-dev-apps.service masked): within 90 s, with nothing pressed, that app "
             "has one window again and Files one, in front of it and with the keyboard (T1806); then the logo key with W closes "
             "Files' window (T1796). A sandboxed app is given our emoji font for emoji, at its version; Files on a folder and a GTK window each stand with a line with an emoji and one without, pictured in G7-emoji.png (Files) and, once Files' window is closed, in G7-emoji-gtk.png (the tests' app ended too), to be looked at (T131). Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-launcher-quagga.png, G7-launcher-zebra.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
@@ -3142,19 +3142,27 @@ def t_play():
         def is_test_app(w):
             return (w.get("sandbox") or {}).get("app") == "com.rougeos.test.Wayland" and w.get("mapped")
         both = {"Files": is_files, "the tests' app": is_test_app}
-        if not any(is_files(w) for w in windows()):
-            rcrun(f"{mgr} busctl --user --timeout=30 call com.rougeos.Files /com/rougeos/Files "
-                  f"org.freedesktop.Application Activate 'a{{sv}}' 0", timeout=90, lines=3)
+        # The desktop brings back only what a person has seen (T2165), and a program that no press
+        # started opens behind the window with the keyboard: Files, larger, would hide it whole.
+        # So Files closes first, the app comes in front, and then Files opens again.
+        qmp_input([[{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": k}}}]
+                   for k, down in (("meta_l", True), ("w", True), ("w", False), ("meta_l", False))])
+        end = time.time() + 20
+        while time.time() < end and any(is_files(w) for w in windows()):
+            time.sleep(1)
+        alone = windows()
         rc_z, o_z = rcrun(f"{mgr} systemd-run --user --quiet --collect --slice=app.slice "
                           f"--unit=app-com.rougeos.test.Wayland@7e57.service "
-                          f"flatpak run com.rougeos.test.Wayland shm --size 480x300 --seconds 120", timeout=90, lines=3)
-        _, ws = wait_windows(both, seconds=60)
-        # The desktop brings back what a person has seen, no window that was covered as it came:
-        # it stands in front for a moment before Files covers it whole.
+                          f"flatpak run com.rougeos.test.Wayland shm --size 480x300 --seconds 180", timeout=90, lines=3)
+        wait_windows({"the tests' app": is_test_app}, seconds=60)
+        # It counts from a frame at rest, and the record is written a moment later.
         time.sleep(4)
         windows_file = f"/home/{u}/config/xdg/state/rouge-compositor/windows.json"
         _, kept = v.run(f"python3 -I -c 'import json; print([e.get(\"app\") or e for e in json.load(open(\"{windows_file}\"))[\"entries\"]])' 2>&1 | cut -c1-600")
-        ev.append(f"--- what the desktop would open again, before Files covers the tests' app: {kept}")
+        ev.append(f"--- windows before the tests' app: {json.dumps([w.get('app_id') for w in alone])}; what the desktop would open again once it was seen: {kept}")
+        rcrun(f"{mgr} busctl --user --timeout=30 call com.rougeos.Files /com/rougeos/Files "
+              f"org.freedesktop.Application Activate 'a{{sv}}' 0", timeout=90, lines=3)
+        _, ws = wait_windows(both, seconds=60)
         front = next((w for w in ws if is_files(w)), None)
         free = uncovered(front.get("frame") or front, [w.get("frame") or w for w in ws if w is not front and w.get("mapped")]) if front else []
         if free:
