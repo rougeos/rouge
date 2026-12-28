@@ -63,8 +63,10 @@ export const SidebarPane: FC<SidebarPaneProps> = props => {
   const [search, setSearch] = useState("");
   const [picked, setPicked] = useState(selected);
 
+  // Each sidebar is a group of its own: without one, the names and search fields of the three
+  // would be read as one row.
   return (
-    <Layout role="none">
+    <Layout role="group" aria-label={name}>
       <Name>{name}</Name>
       <Pane role="none" style={{ w: width }}>
         <Search role="none"><SearchField value={search} onChange={setSearch} size="large" testID={`${testID}-search`} /></Search>
