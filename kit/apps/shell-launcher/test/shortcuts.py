@@ -49,7 +49,7 @@ class Shortcuts(Commands):
         os.kill(process, signal.SIGSTOP)
         try:
             self.key(SLASH, "press")
-            time.sleep(0.007)
+            time.sleep(0.012)
         finally:
             os.kill(process, signal.SIGCONT)
         for code in (SLASH, SHIFT, LOGO):
