@@ -5,17 +5,17 @@ import sys
 TI, TY = "src/text_input.rs", "src/typing.rs"
 # Name: what is replaced in which file, and a part of the line it is to turn red.
 FAULTS = {
-    "any-field": ([(TY, "field.filter(|f| self.typing_field() == Some(*f))", "field.and(self.typing_field())")], "a password's field for a moment"),
-    "same-field": ([(TI, "if was.is_secret != field.kind.is_secret {", "if false && was.is_secret != field.kind.is_secret {")], "a word does not go on after it"),
-    "taken-key-lost": ([(TY, "is_put && (is_taken || letter.is_some())", "is_taken || (is_put && letter.is_some())")], "the app's after all"),
-    "repeat-under-control": ([(TY, " && !(held.ctrl || held.alt || held.logo)", "")], "is not repeated under Control"),
-    "asked-however-late": ([(TY, "since.elapsed() > ANSWERS_WITHIN", "since.elapsed() > ENDED_AFTER * 9")], "takes 240 ms for each key"),
-    "late-for-ever": ([(TY, "self.typing.lates == LATES", "self.typing.lates == 99 * LATES")], "third late answer in a row"),
-    "move-overtakes": ([(TY, "Waiting::Button(..) | Waiting::Pointer(..)", "Waiting::Button(..)")], "a move behind one that still waits"),
-    "lock-overtakes": ([("src/lock.rs", "            self.typing_settles();\n", "")], "as the screen locks, what was typed"),
-    "lock-lets-by": ([("src/lock.rs", " && !self.typing.is_going_on", "")], "before the key that locks and three behind it"),
-    "unsound-used": ([(TY, "if !answer.is_sound() {", "if false && !answer.is_sound() {")], "the key goes on (mark)"),
-    "no-room": ([(TY, "text.len() + char::MAX.len_utf8() <= TEXT_MAX", "text.len() <= TEXT_MAX")], "the key goes on (long)"),
+    "r1": ([(TY, "field.filter(|f| self.typing_field() == Some(*f))", "field.and(self.typing_field())")], "a password's field for a moment"),
+    "r2": ([(TI, "if was.is_secret != field.kind.is_secret {", "if false && was.is_secret != field.kind.is_secret {")], "a word does not go on after it"),
+    "r3": ([(TY, "is_put && (is_taken || letter.is_some())", "is_taken || (is_put && letter.is_some())")], "the app's after all"),
+    "r4": ([(TY, " && !(held.ctrl || held.alt || held.logo)", "")], "is not repeated under Control"),
+    "r5": ([(TY, "since.elapsed() > ANSWERS_WITHIN", "since.elapsed() > ENDED_AFTER * 9")], "takes 240 ms for each key"),
+    "r6": ([(TY, "self.typing.lates == LATES", "self.typing.lates == 99 * LATES")], "third late answer in a row"),
+    "r7": ([(TY, "Waiting::Button(..) | Waiting::Pointer(..)", "Waiting::Button(..)")], "a move behind one that still waits"),
+    "r8": ([("src/lock.rs", "            self.typing_settles();\n", "")], "as the screen locks, what was typed"),
+    "r9": ([("src/lock.rs", " && !self.typing.is_going_on", "")], "before the key that locks and three behind it"),
+    "r10": ([(TY, "if !answer.is_sound() {", "if false && !answer.is_sound() {")], "the key goes on (mark)"),
+    "r11": ([(TY, "text.len() + char::MAX.len_utf8() <= TEXT_MAX", "text.len() <= TEXT_MAX")], "the key goes on (long)"),
 }
 
 
@@ -26,7 +26,7 @@ def run(step):
     return r.returncode, [l for l in lines if l.startswith("PASS pixman")], [l for l in lines if l.startswith(("FAIL ", "Traceback"))], lines
 
 
-step, names = sys.argv[1], sys.argv[2:]
+step, names = sys.argv[1], sys.argv[2:] or list(FAULTS)
 code, passed, failed, lines = run(step)
 print(f"== clean: exit {code}, {len(passed)} passed, {len(failed)} failed", flush=True)
 if code or not passed:
