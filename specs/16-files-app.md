@@ -175,7 +175,9 @@ When `isDuringSleep` is true, skip the unexpected disconnect warning. Still expl
 
 **Open.** Try the first click on an installed system before revisiting it with the owner. [Q542](open-questions.md) asks whether a previously used volume should reopen automatically after USB power loss during sleep (T2036). [Q402](open-questions.md) covers how an app asks for a drive, what access survives reconnection and how an agent might use one without a click (T2332).
 
-Q541 covers dragging between disks. Trash on other volumes and the folder cache policy for removable media (Q206) remain open. The launcher initially skips removable drives ([D175](../decisions/D175-file-search-names-first.md)).
+Trash on other volumes and the folder cache policy for removable media (Q206) remain open. The launcher initially skips removable drives ([D175](../decisions/D175-file-search-names-first.md)).
+
+For dragging between disks, see [Copy and move progress](#copy-and-move-progress).
 
 ## Network shares
 
@@ -378,7 +380,9 @@ After an interruption, show each affected transfer with its source and destinati
 
 If the transfer is interrupted before removal, a check fails or the source changes, keep the original. Explain what arrived and what still needs attention. After an interruption, never infer permission to remove a source from the byte count or a saved transfer record.
 
-Files still refuses moves between volumes until the whole operation can meet those conditions. Copy remains available separately. Which drag gestures can request Move is open in Q541 (T1931).
+**Decided in [D563](../decisions/D563-files-drag-between-disks.md) (T1931).** Dragging a file to another disk requests Copy by default and leaves the original in place. Holding a modifier key at drop requests Move under the same verification rules as the Move command.
+
+Files still refuses moves between volumes until the whole operation can meet those conditions. A refused move never starts a copy. Copy remains available separately.
 
 In T1295 the byte count reached the file size before the destination name existed. Moving the destination folder during the copy left the new file in that folder at its new location. Editing the copy before Files received the result changed the contents while preserving the identity, size, permissions and modification time. None of those observations alone establishes that the original can be removed.
 
@@ -644,7 +648,6 @@ Apply the [folder sort](#folder-sort-options) within each group. Save only the s
   - **Earlier trials (T524, T758, T934, T938).** With a 30 MiB test database and a 4:3 image at 2×, Files could keep 9,392 list thumbnails or 268 large icons. In a separate test with a 2 MiB allowance for compressed images, protecting space for the list kept all 60 list thumbnails and 39 large icons. Keeping only the most recently used images left 41 large icons and no list thumbnails. Returning to the full list took 46 ms with protection and 233 ms without. These are medians of three trials in temporary storage with generated JPEGs. The earlier proposal reserved up to a quarter of 32 MiB for List, lending unused space to other views. Protection for particular views and reuse by Quick Look remain open.
   - T1433 tried the full 32 MiB with the index included. List and Large Icons together occupied about 26.4 MiB for 480 generated pictures. With List protected, returning to Large Icons after 0, 60 or 240 selections in Columns required 0, 97–98 or 480 new decodes. Reading all 480 grid pictures took 248, 556 or 1,633 ms respectively.
   - Evicting older Columns pictures first kept all 480 grid pictures and took 244 ms on the last return. The cost appeared on an immediate revisit in Columns. Only 31 of 240 pictures could be reused there, down from 170. After reading both listings again, either rule retained 31. These are three-run medians on arm64 in temporary memory-backed storage with simulated scrolling. Which view gets priority remains open.
-- **Dragging between disks (T1931, Q541).** Should a drop always copy, or should a modifier request a move? The [verification rules](#copy-and-move-progress) apply whenever Move is offered.
 
 - **Cloud storage (Q209).** Files will support cloud file adapters both from system accounts (such as Apple and Google) and exposed directly by installed apps, like macOS File Provider extensions (owner, 2026-12-28; [19-adapters.md](19-adapters.md)). The provider contract, how other apps open a cloud item, offline access and the scope of backups remain open.
 - **Q205:** what "nothing hidden" means for programs that write dot-files to a home, in and out of containers, and whether it covers the other places files are shown.
