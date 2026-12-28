@@ -77,30 +77,34 @@ const App: FC = () => {
   const shown = offer && <RecoveryKeyText of={offer.recoveryKey} testID="key" />;
 
   return (
-    <Page>
-      <PasswordInput testID="current" label="Current" password={current} />
-      <Row>
-        <Button testID="do-ask" onPress={ask}>Ask</Button>
-        <Button testID="do-page" onPress={() => show("page")}>Page</Button>
-        <Button testID="do-window" onPress={() => show("window")}>Window</Button>
-        <Button testID="do-confirm" onPress={() => offer?.confirm().then(said)}>Confirm</Button>
-        <Button testID="do-leave" onPress={() => offer?.leave()}>Leave</Button>
-        <Button testID="do-stop" onPress={() => stop?.abort()}>Stop</Button>
-        <Button testID="do-reload" onPress={reload}>Reload</Button>
-        <Button testID="do-look" onPress={look}>Look</Button>
-      </Row>
-      {place === "page" ? shown : undefined}
+    <>
+      <Window id="main" title="Main" onClose={() => undefined}>
+        <Page>
+          <PasswordInput testID="current" label="Current" password={current} />
+          <Row>
+            <Button testID="do-ask" onPress={ask}>Ask</Button>
+            <Button testID="do-page" onPress={() => show("page")}>Page</Button>
+            <Button testID="do-window" onPress={() => show("window")}>Window</Button>
+            <Button testID="do-confirm" onPress={() => offer?.confirm().then(said)}>Confirm</Button>
+            <Button testID="do-leave" onPress={() => offer?.leave()}>Leave</Button>
+            <Button testID="do-stop" onPress={() => stop?.abort()}>Stop</Button>
+            <Button testID="do-reload" onPress={reload}>Reload</Button>
+            <Button testID="do-look" onPress={look}>Look</Button>
+          </Row>
+          {place === "page" ? shown : undefined}
+          <Out id="ends" value={`${ends.length}`} />
+          <Out id="end" value={ends.at(-1) ?? "none"} />
+          <Out id="lapsed" value={isLapsed ? "yes" : "no"} />
+          <Out id="forgotten" value={offer?.recoveryKey.isForgotten ? "yes" : "no"} />
+          <Out id="drawn" value={isDrawn ? "yes" : "no"} />
+        </Page>
+      </Window>
       {place === "window" ? (
-        <Window title="Key" initialContentSize={{ width: 520, height: 160 }} onClose={() => setPlace("nowhere")}>
+        <Window id="key" title="Key" initialContentSize={{ width: 520, height: 160 }} onClose={() => setPlace("nowhere")}>
           {shown}
         </Window>
       ) : undefined}
-      <Out id="ends" value={`${ends.length}`} />
-      <Out id="end" value={ends.at(-1) ?? "none"} />
-      <Out id="lapsed" value={isLapsed ? "yes" : "no"} />
-      <Out id="forgotten" value={offer?.recoveryKey.isForgotten ? "yes" : "no"} />
-      <Out id="drawn" value={isDrawn ? "yes" : "no"} />
-    </Page>
+    </>
   );
 };
 
