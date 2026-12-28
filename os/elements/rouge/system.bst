@@ -67,7 +67,6 @@ depends:
 - freedesktop-sdk.bst:components/xwayland.bst
 - freedesktop-sdk.bst:platform.bst
 - freedesktop-sdk.bst:vm/base-filesystem.bst
-- freedesktop-sdk.bst:vm/config/flathub.bst
 - freedesktop-sdk.bst:vm/config/journald.bst
 - freedesktop-sdk.bst:vm/config/pipewire.bst
 - freedesktop-sdk.bst:vm/config/resolved.bst

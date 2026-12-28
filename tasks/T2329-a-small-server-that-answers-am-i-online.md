@@ -5,7 +5,9 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T08:08Z
+updated: 2026-12-28T11:17Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T751
 ---
 
@@ -17,9 +19,43 @@ The question has two halves: a plain web request, which a hotel's network can ca
 
 The program that asks comes first and is tried against a server that the test makes itself (T751). This task is the real server: where it runs, under which name, what it costs, and that it keeps nothing about a single request. Place, name and cost go to the owner with a recommendation before anything is set up.
 
+## Choice
+
+Two small services of ours need a computer on the internet to run on. Where, and under which name?
+
+You decided on both on 28 December:
+- "Am I online?" When a computer joins a network, it asks us one question. If no answer comes, the network menu in the menu bar says "No internet" instead of "Connected".
+- "Where am I?" When an app that you allowed asks for your place, our service works out roughly where you are.
+Both keep only how many questions came in each hour, and nothing about any single one.
+
+a) Where they run.
+- Recommended: two small rented computers, at two different companies, about 5 to 8 euros a month each. Two, because if a single one failed, every computer of ours would wrongly say "No internet". By our estimate they are enough for 100,000 computers and carry both services.
+- The other way: two computers for each service, so four. That costs 10 to 16 euros a month more. Somebody who breaks into one service is then not on the computer of the other.
+You would open the accounts at the two companies and pay for them. We set up the rest. If one of them closes or gets too expensive, we move, but we have to keep the old address for two years, because older versions of the system still ask there.
+If you say yes, I come back with the names of two companies.
+
+b) The name.
+Every question carries the name of the server, and whoever runs the Wi-Fi in a hotel can read it. They cannot read what was asked or answered about your place.
+- Recommended: a plain name, such as connection-check.example. It does not tell which system you use.
+- The other way: a name with the project's name in it. Somebody who looks at their network recognizes it, and the hotel can tell what you run.
+
+1. Two rented computers for both services, and a plain name
+2. Two rented computers for both services, and a name with the project's name in it
+3. Four computers, two for each service; I say which name
+4. Later
+
+Lean: 1
+
 ## Done when
 
-- [ ] A short page: two or three places it could run, with the cost of each, what happens when it is away, and what its operator can see
+- [x] A short page: two or three places it could run, with the cost of each, what happens when it is away, and what its operator can see
 - [ ] The owner has chosen the place and the name
 - [ ] It answers from a pinned, public source in this repository, and keeps no line about a single request; both shown by a test
 - [ ] A development image asks it, and the menu tells "No internet" from "Connected"
+
+## Log
+
+- 2026-12-28T10:58Z A page about the server is with the coordinator: what it has to do, the rule for its addresses, what happens when it is away, three kinds of place with their cost. The place and the name are the owner's to choose.
+- 2026-12-28T11:11Z checked: A short page: two or three places it could run, with the cost of each, what happens when it is away, and what its operator can see
+- 2026-12-28T11:11Z The page is written: two small rented machines at two companies are recommended, about 5 to 8 euros a month each. The question goes to the owner together with the one on where the location service runs (Q403, T2056).
+- 2026-12-28T11:17Z asked: Two small services of ours need a computer on the internet to run on. Where, and under which name? You decided on both on 28 December: - "Am I online?" When a computer joins a network, it asks us one question. If no answer comes, the network menu in the menu bar says "No internet" instead of "Connected". - "Where am I?" When an app that you allowed asks for your place, our service works out roughly where you are. Both keep only how many questions came in each hour, and nothing about any single one. a) Where they run. - Recommended: two small rented computers, at two different companies, about 5 to 8 euros a month each. Two, because if a single one failed, every computer of ours would wrongly say "No internet". By our estimate they are enough for 100,000 computers and carry both services. - The other way: two computers for each service, so four. That costs 10 to 16 euros a month more. Somebody who breaks into one service is then not on the computer of the other. You would open the accounts at the two companies and pay for them. We set up the rest. If one of them closes or gets too expensive, we move, but we have to keep the old address for two years, because older versions of the system still ask there. If you say yes, I come back with the names of two companies. b) The name. Every question carries the name of the server, and whoever runs the Wi-Fi in a hotel can read it. They cannot read what was asked or answered about your place. - Recommended: a plain name, such as connection-check.example. It does not tell which system you use. - The other way: a name with the project's name in it. Somebody who looks at their network recognizes it, and the hotel can tell what you run. (1: Two rented computers for both services, and a plain name; 2: Two rented computers for both services, and a name with the project's name in it; 3: Four computers, two for each service; I say which name; 4: Later)

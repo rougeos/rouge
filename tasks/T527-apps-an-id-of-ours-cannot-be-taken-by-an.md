@@ -5,7 +5,7 @@ status: in-progress
 owner: our-apps agent
 area: os
 created: 2026-12-22
-updated: 2026-12-28T09:36Z
+updated: 2026-12-28T11:19Z
 blocked: Built, and in the seventeenth joint branch. Its run is green on x86_64; the ARM image of that run is still being built. Then it lands with the seventeenth.
 ---
 
@@ -134,3 +134,6 @@ To design and build, with the delivery work (T245, T515) because 'our source' mu
   - Still running: one job of the updates group, and the aarch64 image, which is built from scratch.
 - 2026-12-28T07:56Z In the seventeenth joint branch. The full run has no red row: 434 rows on x86_64, 429 passed and 5 only recorded; the aarch64 image is still building.
 - 2026-12-28T09:36Z blocked: Built, and in the seventeenth joint branch. Its run is green on x86_64; the ARM image of that run is still being built. Then it lands with the seventeenth.
+- 2026-12-28T11:19Z Run 52240557752: everything on x86_64 is green; the aarch64 image ran out of its time (161 minutes left for the build, after 1 h 50 min for Node and the framework). Nothing it built failed.
+  - 218 elements were built, the kernel among them, and are in the branch's cache. Mesa and the network service were under way at the end, and our other services and the images were still to come.
+  - The sentence on how our apps are updated is on the branch. Whether the aarch64 job runs again is asked of the coordinator.

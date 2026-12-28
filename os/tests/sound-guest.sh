@@ -1,5 +1,5 @@
 # Integrity G24 (task T1740): run by bash inside the test app
-# com.rougeos.test.Sound, which has the sound permission and nothing else.
+# org.rouge.Test.Sound, which has the sound permission and nothing else.
 # It plays silence, records from the source g24-null, which the test makes,
 # and asks the sound server for one thing more.
 pactl info >/dev/null; echo "info=$?"

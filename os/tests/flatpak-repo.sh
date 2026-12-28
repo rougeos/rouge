@@ -12,9 +12,9 @@
 # holds the machine's python3 and its library.
 #
 # With "wayland" (the session test, integrity G3; spec 34), there is also
-# com.rougeos.test.Sound (G24), and the runtime also
+# org.rouge.Test.Sound (G24), and the runtime also
 # holds our Wayland test client (rouge-gfx-client, TEST image), the
-# libraries it links and libwayland-client, which it loads, and an app com.rougeos.test.Wayland runs it with the
+# libraries it links and libwayland-client, which it loads, and an app org.rouge.Test.Wayland runs it with the
 # Wayland socket and nothing else.
 #
 # Leaves DIR/repo (the repository, world-readable), DIR/key.gpg (the public
@@ -42,11 +42,11 @@ gpg --batch --export "$fpr" > "$dir/key.gpg"
 # /lib64/ld-linux-x86-64.so.2, goes to the same path below /usr: Flatpak
 # links /lib64 to /usr/lib64).
 rt="$dir/runtime"
-mkdir -p "$rt/usr/bin"
+mkdir -p "$rt/usr/bin" "$rt/usr/plug"
 for loader in /lib64/ld-linux-x86-64.so.2 /lib/ld-linux-aarch64.so.1; do
   [ -e "$loader" ] && break
 done
-# With "wayland" also the sound tools of com.rougeos.test.Sound (G24).
+# With "wayland" also the sound tools of org.rouge.Test.Sound (G24).
 for bin in /usr/bin/bash /usr/bin/gdbus /usr/bin/busctl /usr/bin/fc-match /usr/bin/genl /usr/bin/od \
     $([ "$with_wayland" = wayland ] && echo /usr/bin/pactl /usr/bin/pacat /usr/bin/head /usr/bin/wc) \
     $([ "$with_wayland" = net ] && echo /usr/bin/python3); do
@@ -101,6 +101,11 @@ cat > "$rt/metadata" <<EOF
 name=org.rouge.Test.Platform
 runtime=org.rouge.Test.Platform/$arch/1
 sdk=org.rouge.Test.Platform/$arch/1
+
+[Extension org.rouge.Test.Platform.Plug]
+directory=plug
+version=1
+no-autodownload=true
 EOF
 flatpak build-export --runtime --files=usr --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" \
   "$dir/repo" "$rt" 1 >/dev/null
@@ -108,6 +113,10 @@ flatpak build-export --runtime --files=usr --gpg-sign="$fpr" --gpg-homedir="$GNU
 # --runtime=` asks for in the ceiling's checks (F9; ostree stores the
 # files once).
 sed -i 's/org\.rouge\.Test\.Platform\b/org.rouge.Test.Platform2/g' "$rt/metadata"
+flatpak build-export --runtime --files=usr --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" \
+  "$dir/repo" "$rt" 1 >/dev/null
+# And under an id kept for the image's own apps (F17).
+sed -i 's/org\.rouge\.Test\.Platform2\b/com.rougeos.test.KeptPlatform/g' "$rt/metadata"
 flatpak build-export --runtime --files=usr --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" \
   "$dir/repo" "$rt" 1 >/dev/null
 
@@ -202,10 +211,11 @@ ceil Video '[Context]\ndevices=dri;\n'
 # One of every kind of permission, for what an app would get before it is
 # installed (F13), with an environment variable and a persistent folder,
 # which are none.
-ceil Every '[Context]\nshared=network;ipc;\nsockets=x11;wayland;pulseaudio;fallback-x11;cups;\ndevices=all;\nfeatures=devel;per-app-dev-shm;\nfilesystems=home:ro;~/user:create;xdg-run/pipewire-0;!~/none;\npersistent=.every;\n\n[Session Bus Policy]\norg.rouge.Test.CeilWild.*=own\norg.freedesktop.Notifications=talk\norg.freedesktop.portal.Nothing=none\n\n[System Bus Policy]\norg.freedesktop.UPower=talk\n\n[Environment]\nEVERY=1\n\n[Policy Test]\nkey=one;two;\n\n[USB Devices]\nenumerable-devices=vnd:1234+dev:5678;\n'
+ceil Every '[Context]\nshared=network;ipc;\nsockets=x11;wayland;pulseaudio;fallback-x11;cups;\ndevices=all;\nfeatures=devel;per-app-dev-shm;\nfilesystems=home:ro;~/user:create;xdg-run/pipewire-0;!~/none;\npersistent=.every;\n\n[Session Bus Policy]\norg.rouge.Test.CeilWild.*=own\norg.rouge.Test.Ceil.Every=own\norg.rouge.Test.Ceil.Every-other=own\norg.rouge.Test.Ceil.*=own\norg.freedesktop.Notifications=talk\norg.freedesktop.portal.Nothing=none\n\n[System Bus Policy]\norg.freedesktop.UPower=talk\n\n[Environment]\nEVERY=1\n\n[Policy Test]\nkey=one;two;\n\n[USB Devices]\nenumerable-devices=vnd:1234+dev:5678;\n'
 # The examples of os/tests/flatpak-would-get (F13, F14): all it asks for is
-# given, part of it, none of it, and it asks only for what every app has.
-ceil GetsAll '[Context]\nshared=network;\nsockets=wayland;pulseaudio;\ndevices=dri;\n'
+# given (and the app's own names, which it owns without asking), part of it,
+# none of it, and it asks only for what every app has.
+ceil GetsAll '[Context]\nshared=network;\nsockets=wayland;pulseaudio;\ndevices=dri;\n\n[Session Bus Policy]\norg.rouge.Test.Ceil.GetsAll.*=own\norg.mpris.MediaPlayer2.org.rouge.Test.Ceil.GetsAll=own\n'
 ceil GetsPart '[Context]\nshared=network;\nsockets=wayland;\ndevices=all;\n'
 ceil GetsNone '[Context]\nsockets=session-bus;\nfilesystems=host;\n\n[Session Bus Policy]\norg.freedesktop.Flatpak=talk\n'
 ceil GetsEvery '[Context]\nfilesystems=~/user;\n'
@@ -228,10 +238,11 @@ named $n.OfficeZ.App "$n.Elsewhere=own\n"
 # One whose id no app owns.
 named org.freedesktop.secrets "$n.Elsewhere=own\n"
 named org.bleachbit.BleachBit "org.gnome.Bleachbit=own\n"
-# An app whose id falls under the portals' names (it must not own it).
+# An app whose id falls under the portals' names (it must not own it,
+# though it says that it does).
 d="$dir/ceil-portalid"
 mkdir -p "$d/files" "$d/export"
-printf '[Application]\nname=org.freedesktop.portal.CeilOwn\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n' \
+printf '[Application]\nname=org.freedesktop.portal.CeilOwn\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n\n[Session Bus Policy]\norg.freedesktop.portal.CeilOwn.*=own\n' \
   "$arch" "$arch" > "$d/metadata"
 flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$d" stable >/dev/null
 rm -rf "$d"
@@ -239,26 +250,79 @@ rm -rf "$d"
 # unit's may be (255 bytes: each `-` is written as four there). F11.
 ceil "$(printf 'Long%060d' 0 | tr 0 -)" ''
 ceil Wild '[Context]\nshared=network;\n\n[Session Bus Policy]\norg.freedesktop.*=talk\norg.freedesktop.portal.CeilFake=own\norg.mpris.MediaPlayer2.CeilTest=own\norg.mpris.MediaPlayer2.ceilmany.*=own\norg.rouge.Test.CeilWild.Name=own\n'
+# The ids kept for the image's own apps (F17; os/docs/apps.md, task T527):
+# an app under one of them, with an extension of its own and one of the
+# platform's, which a test puts in an account or in the image's folder.
+d="$dir/kept"
+mkdir -p "$d/files/bin" "$d/files/plug" "$d/export"
+printf '#!/bin/sh\necho started >> "$HOME/user/fg-kept-started"\n' > "$d/files/bin/said"
+chmod 755 "$d/files/bin/said"
+printf '[Application]\nname=com.rougeos.test.Kept\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=said\n\n[Extension com.rougeos.test.Kept.Plug]\ndirectory=plug\nversion=1\nno-autodownload=true\n' \
+  "$arch" "$arch" > "$d/metadata"
+flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$d" stable >/dev/null
+rm -rf "$d"
+# One whose source says that it has a new name, outside the ids kept.
+for app in com.rougeos.test.KeptOld org.rouge.Test.Renamed; do
+  mkdir -p "$d/files" "$d/export"
+  printf '[Application]\nname=%s\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n' "$app" "$arch" "$arch" > "$d/metadata"
+  new=(); [ "$app" = org.rouge.Test.Renamed ] || new=(--end-of-life-rebase=org.rouge.Test.Renamed)
+  flatpak build-export "${new[@]}" --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$d" stable >/dev/null
+  rm -rf "$d"
+done
+for ext in com.rougeos.test.Kept.Plug org.rouge.Test.Platform.Plug; do
+  mkdir -p "$d/files"
+  echo "$ext" > "$d/files/name"
+  printf '[Runtime]\nname=%s\n' "$ext" > "$d/metadata"
+  flatpak build-export --runtime --files=files --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$d" 1 >/dev/null
+  rm -rf "$d"
+done
+# D-Bus service files (F18): an app with one under each kind of name, those
+# it may own here and those it may not, and an app whose id is the name of a
+# service of the image's. Each service says which name started it.
+service_app() {
+  local id=$1 policy=$2 name d="$dir/service-app"
+  shift 2
+  mkdir -p "$d/files/bin" "$d/export/share/dbus-1/services"
+  printf '#!/bin/sh\necho "$1" >> "$HOME/user/fg-service-started"\n' > "$d/files/bin/serve"
+  chmod 755 "$d/files/bin/serve"
+  for name in "$@"; do
+    printf '[D-BUS Service]\nName=%s\nExec=/app/bin/serve %s\n' "$name" "$name" > "$d/export/share/dbus-1/services/$name.service"
+  done
+  printf '[Application]\nname=%s\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=serve\n\n%b' \
+    "$id" "$arch" "$arch" "$policy" > "$d/metadata"
+  flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$d" stable >/dev/null
+  rm -rf "$d"
+}
+service_app org.rouge.Test.Names \
+  '[Session Bus Policy]\norg.gtk.GLib.PACRunner=own\norg.mpris.MediaPlayer2.FgNames=own\norg.rouge.FgGranted=own\n' \
+  org.rouge.Test.Names org.rouge.Test.Names.Under org.mpris.MediaPlayer2.FgNames org.rouge.FgGranted org.gtk.GLib.PACRunner
+service_app org.bluez.obex '' org.bluez.obex
+# Its id begins the name of a service of the image's; both are second names (D414).
+service_app org.gtk.GLib.PAC '[Session Bus Policy]\norg.gtk.GLib.PACRunner=own\norg.gtk.GLib.PACOther=own\n' \
+  org.gtk.GLib.PAC org.gtk.GLib.PACRunner org.gtk.GLib.PACOther
+# Its id is one of the image's own but for the capitals, which a second name may leave out.
+service_app Com.Rougeos.Test.Second '[Session Bus Policy]\ncom.rougeos.Test.Second=own\nCom.Rougeos.Test.SecondOther=own\n' \
+  Com.Rougeos.Test.Second com.rougeos.Test.Second Com.Rougeos.Test.SecondOther
 if [ "$with_wayland" = wayland ]; then
   wl="$dir/wayland"
   mkdir -p "$wl/files" "$wl/export"
-  printf '[Application]\nname=com.rougeos.test.Wayland\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=rouge-gfx-client\n\n[Context]\nsockets=wayland;\n' \
+  printf '[Application]\nname=org.rouge.Test.Wayland\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=rouge-gfx-client\n\n[Context]\nsockets=wayland;\n' \
     "$arch" "$arch" > "$wl/metadata"
   # Listed by the launcher, and opened from there (integrity G7, T1284).
   mkdir -p "$wl/export/share/applications"
   printf '[Desktop Entry]\nType=Application\nName=Zebra\nExec=rouge-gfx-client shm --size 480x300 --seconds 60\n' \
-    > "$wl/export/share/applications/com.rougeos.test.Wayland.desktop"
+    > "$wl/export/share/applications/org.rouge.Test.Wayland.desktop"
   # The same client as an app that does nothing with its activation token (T1397).
   # The entry's name is not the app's id, so the compositor gives its window
   # nothing by the name either (T1396).
   printf '[Desktop Entry]\nType=Application\nName=Quagga\nExec=rouge-gfx-client shm --size 480x300 --seconds 60 --activation no\n' \
-    > "$wl/export/share/applications/com.rougeos.test.Wayland.Deaf.desktop"
+    > "$wl/export/share/applications/org.rouge.Test.Wayland.Deaf.desktop"
   flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$wl" stable >/dev/null
   rm -rf "$wl"
   # An app with the sound permission and nothing else (integrity G24).
   snd="$dir/sound"
   mkdir -p "$snd/files" "$snd/export"
-  printf '[Application]\nname=com.rougeos.test.Sound\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n\n[Context]\nsockets=pulseaudio;\n' \
+  printf '[Application]\nname=org.rouge.Test.Sound\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n\n[Context]\nsockets=pulseaudio;\n' \
     "$arch" "$arch" > "$snd/metadata"
   flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$snd" stable >/dev/null
   rm -rf "$snd"

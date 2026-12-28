@@ -1,0 +1,144 @@
+#!/bin/bash
+# The full check of a rehearsal of os/tools/dev-keys (T2294), on Linux with
+# podman, skopeo and python3: the images are signed with the rehearsal's image
+# keys by `dev-publish sign`, as the signing job signs, and the skopeo inside
+# the published TEST/dev image judges them as a computer with a `pki` policy
+# would; a start file is signed with each key and checked against db's roots;
+# and the withdrawal notice is read by the check sealing uses.
+#
+#   os/tools/dev-keys-check DIR      DIR: what `dev-keys --rehearse DIR` made
+#
+# Needs sbsign and sbverify. Uses sudo podman and a registry on 127.0.0.1:5917. Nothing but DIR is
+# written; the keys are the rehearsal's, throwaway.
+set -euo pipefail
+[ $# = 1 ] || { echo "usage: os/tools/dev-keys-check DIR" >&2; exit 2; }
+d=$(realpath "$1")
+here=$(dirname "$(realpath "$0")")
+grep -q '^def certify' "$here/dev-publish" \
+  || { echo "dev-keys-check: this checkout's dev-publish does not sign with a certificate yet (T2294, the move)" >&2; exit 1; }
+judge=${SKOPEO_IMAGE:-ghcr.io/rougeos/rouge-dev:latest}
+registry=docker.io/library/registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
+w=$d/check
+rm -rf "$w/out-"*
+mkdir -p "$w/reg.d"
+# The boot half: the notice is one sealing would take.
+python3 -I "$here/../files/update/rouge_signer.py" notice "$d/public/lab/keys/KEK.crt" \
+  "$d/public/lab/keys/offline-1.crt" "$d/public/lab/keys/offline-2.crt" "$d/public/lab/keys/db.crt" \
+  -- "$d"/public/os/files/update/dbx/*.auth
+echo "the notice: signed by a KEK of ours, of the form firmware takes, and names neither a root nor the new key"
+
+failed=0
+# A start file signed with the boot key and with the image key, asked of db's
+# roots as firmware would, and of the image roots: each the other way round.
+efi=$(ls /usr/lib/systemd/boot/efi/systemd-boot*.efi | head -1)
+for k in "lab-signing/DEV_DB_KEY lab/keys/db.crt boot taken refused" \
+  "dev-image-signing/DEV_SIGN_KEY os/files/image-policy/TEST-dev-sign.crt image refused taken"; do
+  read -r key crt what by_db by_image <<< "$k"
+  sbsign --key "$d/github/$key" --cert "$d/public/$crt" --output "$w/start.efi" "$efi" >/dev/null 2>&1
+  for roots in "db offline $by_db" "image image $by_image"; do
+    read -r name file want <<< "$roots"
+    got=refused
+    for i in 1 2; do ! sbverify --cert "$d/public/lab/keys/$file-$i.crt" "$w/start.efi" >/dev/null 2>&1 || got=taken; done
+    echo "a start file signed with the $what key | against the $name roots: $got"
+    [ "$got" = "$want" ] || { echo "  WRONG: expected $want" >&2; failed=1; }
+  done
+done
+
+reg=t2294-reg
+R=localhost:5917/check
+trap 'sudo podman rm -f $reg >/dev/null 2>&1 || true' EXIT
+printf 'docker:\n  %s:\n    use-sigstore-attachments: true\n' "$R" > "$w/reg.d/check.yaml"
+# The judge: the skopeo inside the published image. The signer: this machine's.
+skopeo() { sudo podman run --rm --network=host -v "$d:$d" --entrypoint /usr/bin/skopeo "$judge" "$@"; }
+host_skopeo() { command skopeo "$@"; }
+skopeo --version
+[ -d "$w/img" ] || skopeo copy -q --all docker://quay.io/prometheus/busybox:latest "oci:$w/img"
+
+# A key that no root of ours issued, with the same names.
+openssl req -new -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=another root" \
+  -addext "basicConstraints=critical,CA:TRUE" -keyout "$w/other-root.key" -out "$w/other-root.crt" 2>/dev/null
+openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=another key" -keyout "$w/other.key" -out "$w/other.csr" 2>/dev/null
+printf 'basicConstraints=critical,CA:FALSE\nextendedKeyUsage=codeSigning\nsubjectAltName=email:gen-1@rouge-dev.invalid,email:gen-2@rouge-dev.invalid\n' > "$w/other.ext"
+openssl x509 -req -in "$w/other.csr" -CA "$w/other-root.crt" -CAkey "$w/other-root.key" -set_serial 7 -days 30 \
+  -extfile "$w/other.ext" -out "$w/other.crt" 2>/dev/null
+
+cat "$d/public/lab/keys/offline-1.crt" "$d/public/lab/keys/offline-2.crt" > "$w/db-roots.pem"
+for g in 1 2; do
+  # The other way round: the same policy trusting db's roots.
+  printf '{"default":[{"type":"reject"}],"transports":{"docker":{"%s":[{"type":"sigstoreSigned","pki":{"caRootsPath":"%s","subjectEmail":"gen-%s@rouge-dev.invalid"},"signedIdentity":{"type":"matchRepository"}}]}}}\n' \
+    "$R" "$w/db-roots.pem" "$g" > "$w/swapped-$g.json"
+  printf '{"default":[{"type":"reject"}],"transports":{"docker":{"%s":[{"type":"sigstoreSigned","pki":{"caRootsPath":"%s","subjectEmail":"gen-%s@rouge-dev.invalid"},"signedIdentity":{"type":"matchRepository"}}]}}}\n' \
+    "$R" "$d/public/os/files/image-policy/TEST-dev-roots.pem" "$g" > "$w/policy-$g.json"
+done
+
+n=0
+rules=policy
+# $1 private key (PEM), $2 certificate or "", $3 what, $4 $5 what a computer
+# asking gen-1 and one asking gen-2 are to say.
+one() {
+  local index child g got out want i t
+  n=$((n + 1))
+  sudo podman rm -f $reg >/dev/null 2>&1 || true
+  sudo podman run -d --name $reg --network=host -e REGISTRY_HTTP_ADDR=127.0.0.1:5917 "$registry" >/dev/null
+  sleep 2
+  skopeo copy -q --all --dest-tls-verify=false "oci:$w/img" "docker://$R:c$n"
+  skopeo inspect --raw --tls-verify=false "docker://$R:c$n" > "$w/index.json"
+  index=sha256:$(sha256sum < "$w/index.json" | cut -d' ' -f1)
+  child=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["manifests"][0]["digest"])' "$w/index.json")
+  # `dev-publish sign` as the signing job runs it, for one image of the index
+  # (a variant's form: the tag is one image), then pulled both as that image
+  # and, signed whole, as the index.
+  if [ -n "$2" ]; then
+    skopeo copy -q --preserve-digests --src-tls-verify=false --dest-tls-verify=false "docker://$R@$child" "docker://$R:one$n"
+    GITHUB_REF=refs/heads/check "$here/dev-publish" sign "$R" "one$n" "$1" "$2" "$child" >/dev/null
+    t=$child
+  else
+    ( umask 077; : > "$w/empty" )
+    rm -f "$w/bare.private" "$w/bare.pub"
+    host_skopeo generate-sigstore-key --output-prefix "$w/bare" --passphrase-file "$w/empty" >/dev/null
+    host_skopeo --registries.d "$w/reg.d" copy -q --all --preserve-digests --src-tls-verify=false --dest-tls-verify=false \
+      --sign-by-sigstore-private-key "$w/bare.private" --sign-passphrase-file "$w/empty" "docker://$R@$index" "docker://$R:c$n"
+    t=$index
+  fi
+  for i in image index; do
+    if [ $i = index ]; then
+      [ -z "$2" ] || { python3 -I - "$here/dev-publish" "$R" "c$n" "$1" "$2" "$w/index.json" <<'SIGN'
+import json, runpy, sys
+tool, ref, tag, key, cert, index = sys.argv[1:]
+with open(index) as f:
+    children = [m["digest"] for m in json.load(f)["manifests"]]
+import os
+os.environ["GITHUB_REF"] = "refs/heads/check"
+runpy.run_path(tool)["sign"](ref, tag, key, cert, children)
+SIGN
+      }
+      t=$index
+    fi
+    for g in 1 2; do
+      want=$4; [ $g = 1 ] || want=$5
+      if out=$(skopeo --policy "$w/$rules-$g.json" --registries.d "$w/reg.d" copy -q --all --src-tls-verify=false \
+          "docker://$R@$t" "dir:$w/out-$n-$i-$g" 2>&1); then got=taken
+      else
+        got=refused
+        case $out in *"Source image rejected"*) ;; *) echo "$out" >&2; got="failed for another reason" ;; esac
+      fi
+      echo "$3 | ${i} | a computer asking gen-$g: $got"
+      [ "$got" = "$want" ] || { echo "  WRONG: expected $want" >&2; failed=1; }
+    done
+  done
+}
+one "$d/github-generation-1/dev-image-signing/DEV_SIGN_KEY" "$d/public-generation-1/os/files/image-policy/TEST-dev-sign.crt" \
+  "generation 1" taken refused
+one "$d/github/dev-image-signing/DEV_SIGN_KEY" "$d/public/os/files/image-policy/TEST-dev-sign.crt" "generation 2" taken taken
+one "$w/other.key" "$w/other.crt" "a key no root of ours issued" refused refused
+one "" "" "a key with no certificate" refused refused
+# The boot key and its certificate, which no image root issued (and which names
+# no generation: two reasons).
+one "$d/github/lab-signing/DEV_DB_KEY" "$d/public/lab/keys/db.crt" "the boot key" refused refused
+rules=swapped
+one "$d/github/dev-image-signing/DEV_SIGN_KEY" "$d/public/os/files/image-policy/TEST-dev-sign.crt" \
+  "roots swapped: generation 2" refused refused
+one "$d/github/lab-signing/DEV_DB_KEY" "$d/public/lab/keys/db.crt" "roots swapped: the boot key" refused refused
+sudo rm -rf "$w"/out-*
+[ $failed = 0 ] && echo "all as expected"
+exit $failed

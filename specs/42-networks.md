@@ -15,7 +15,7 @@ A network manager joins the computer to Wi-Fi and cables, keeps the saved networ
 | The order | The cable, then Wi-Fi as it is today, then phones and hotels, then organizations, then synchronized networks | D461 |
 | Saved networks | They belong to the computer, and everybody who uses it is on them | [D35](../decisions/D035-share-wifi-bluetooth.md) |
 | Who changes networks | Only the person whose session is on the screen | D462 |
-| Forgetting a network | Only an administrator, and then it is gone for everybody | D462 |
+| Forgetting a network | Whoever saved it, and an administrator any; everybody else with an administrator's password. Then it is gone for everybody | [D465](../decisions/D465-who-saved-a-network-may-forget-it.md) |
 | Wi-Fi on or off | Remembered for each account; the choice of the person at the screen counts | D462 |
 | The computer's hardware address | On Wi-Fi another one for each network, always the same one for the same network. On a cable the card's own | D462 |
 | "Am I online?" | A small server of ours is asked when a person joins a network, wakes the computer or opens the menu, every few seconds while a sign-in page is open, and in the setup of a new computer. Otherwise never by the clock, and never from the sign-in screen. The server does not run yet | D453 |
@@ -245,7 +245,7 @@ IPv4 and IPv6 are the old and the new kind of internet address. Most networks ha
 | W13 | Two people with different choices of Wi-Fi on and off (D462) | Each finds it as they left it, after a sign-out, a change of person and a restart; nothing of a removed account is left | VM |
 | W14 | Cable and Wi-Fi: one is pulled, put back, has no internet | The traffic moves within 3 s. A download over the pulled one may end; one over a link that only changed its place goes on | VM |
 | W15 | A network announces that its data costs money; a person says otherwise | Shown within 5 s; the person's word counts, after a restart too | VM |
-| W16 | An ordinary program asks for passwords and changes, by every way in; a person who is no administrator forgets a network | Refused each time; no password in any answer, file or log | VM |
+| W16 | An ordinary program asks for passwords and changes, by every way in; a person who is no administrator forgets another person's network | Refused each time; no password in any answer, file or log | VM |
 | W17 | 50 saved networks are carried over, and back | All join with the same hardware address and the same IPv4 address. The IPv6 address may change once. Back: all as before | VM |
 | W18 | Damaged names and announcements from the air | As C12 | VM |
 | W19 | Which names the computer calls while it looks around | None that was not saved as hidden, in one hour, as a listening radio hears it | VM |
@@ -305,7 +305,7 @@ What it does not show: real cards and routers, a busy computer, aarch64, moves o
 | --- | --- | --- |
 | **Which networks follow a person to their other computers?** Recommended: all with a password, by themselves, but not those of an organization; one switch turns it off for a computer | Owner | Before stage 5 |
 | **On a shared computer, whose synchronized networks come for everybody?** Recommended: those of its administrators. Another person's stay in their account, and are added when they join them there | Owner | Before stage 5 |
-| **A network that was forgotten on one computer: does it go on the others too?** D462 leaves forgetting to administrators. Recommended: it goes where the person is an administrator, and stays elsewhere | Owner, with the two above | Before stage 5 |
+| **A network that was forgotten on one computer: does it go on the others too?** D465 lets a person forget what they saved, and an administrator any. Recommended: it goes where they may forget it, and stays elsewhere | Owner, with the two above | Before stage 5 |
 | **Does the computer use the phone's internet without asking?** Recommended: it asks once for each phone and then connects by itself; the menu always shows it, and large downloads wait | Owner | Before stage 3 |
 | **A cable with a login: the computer's or the person's?** Spec 04, section 3.3, has it for each person, and today's service offers none. This design has it for the computer, with the organization's networks. From stage 1 on cables are networkd's, so it must be settled before such a login is offered at all | OS coordinator, or the owner if D35 changes | Before stage 4 |
 | **May the online check also run when a link comes up or changes its place by itself?** Not for now: D453 names a join, a wake and an opened menu. Looked at again if rule 8 notices a dead line too late | OS coordinator, or the owner if it is more than D453 allows | Before stage 2 |

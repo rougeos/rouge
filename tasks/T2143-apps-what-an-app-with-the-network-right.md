@@ -5,7 +5,7 @@ status: in-progress
 owner: t1983-proc-list
 area: os
 created: 2026-12-27
-updated: 2026-12-28T09:48Z
+updated: 2026-12-28T11:00Z
 parent: T1940
 ---
 
@@ -93,3 +93,5 @@ Lean: 1
 - 2026-12-28T09:48Z Tried with a real app: its window, a document, a notification and the apps' own inner sandboxes work inside the person's network.
   - The network gets two layers in place of one, so that an app keeps its person's number and has no right over the network.
   - Next: the first piece in an image, and Podman in the same network.
+- 2026-12-28T10:19Z Pieces 1 and 2 are on base/app-network (3b839d09e), pushed with G35. The second trial with a real app, the file chooser included, passed on the build machine.
+- 2026-12-28T11:00Z The first run of G35 was red: the holder was not enabled at sign-in. Fixed (c4bc7d52e); a second run is under way with G35, G28 and S1.

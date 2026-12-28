@@ -425,7 +425,7 @@ keeper = "kit"
 lock = "kit/Cargo.lock"
 ships = true
 keeper = "kit"
-args = ["-p", "kit-node-host", "--no-default-features", "--features", "hunspell,overlay-surfaces"]
+args = ["-p", "kit-node-host", "--no-default-features", "--features", "hunspell,overlay-surfaces,web"]
 
 [[packages]]
 lock = "kit/system/Cargo.lock"

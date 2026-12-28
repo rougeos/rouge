@@ -156,7 +156,7 @@ The first five are decided by the owner on 2026-12-28, each as recommended here 
 1. **May a parent see only how long each app was used, never what was done in it?** Recommended: yes, and the child sees the same.
 2. **Does the first version work with no online account, answered at the computer?** Recommended: yes, with rules that a later online account can carry.
 3. **Do we start now on the age question that new laws ask of operating systems?** Recommended: yes, an age bracket kept on the computer, and a lawyer's view of California and Brazil.
-4. **If a child forgets their password, may a parent hold the key that opens the child's folder?** An administrator cannot reset it today; only the recovery key helps. Recommended: yes under 13, said on the child's screen. It bends the rule that no account reads another's.
+4. **If a child forgets their password, may a parent hold the key that opens the child's folder?** **Answered (D464):** yes. An administrator can set a new password for a child, and a child cannot turn that off. It is not built yet.
 5. **Do we refuse hidden monitoring even when a parent asks?** Recommended: yes, and say so.
 
 Also open, not solved here:
