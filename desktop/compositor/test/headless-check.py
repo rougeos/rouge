@@ -26138,8 +26138,9 @@ def lock_line(renderer, target, work):
         c.win("shape radius 10"), c.win("shape commit")
         w = window(c.ctl)
         mid = (w["x"] + w["width"] // 2, w["y"] + w["height"] // 2)
-        # (The pointer may be at the middle.)
-        red = lambda rows: close(pixel(rows, w["x"] + 40, w["y"] + w["height"] - 40), (255, 0, 0))
+        # (The pointer may be at the middle, or was a moment ago.)
+        beside = (w["x"] + 40, w["y"] + w["height"] - 40)
+        red = lambda rows: close(pixel(rows, *beside), (255, 0, 0))
         rows = c.look()
         say(got == "configured %d %d" % SIZE and red(rows) and not close(pixel(rows, *spot), BLUE) and c.program()["shown"] == 0,
             f"its surface is of the output's size and not seen while it is open: {got}, {red(rows)}, {c.program()}")
@@ -26162,7 +26163,7 @@ def lock_line(renderer, target, work):
         mids, t0 = [], time.monotonic()
         while time.monotonic() - t0 < 5:
             stage = c.stage()
-            mids.append(pixel(c.look(), *mid))
+            mids.append(pixel(c.look(), *beside))
             d.answers()
             if stage == "locked":
                 break
@@ -26338,7 +26339,7 @@ def lock_line(renderer, target, work):
         press(c.ctl, ENTER)
         mids, t0 = [], time.monotonic()
         while time.monotonic() - t0 < 5 and c.stage() != "open":
-            mids.append(pixel(c.look(), *mid))
+            mids.append(pixel(c.look(), *beside))
             d.answers()
         blues = [p[2] for p in mids]
         say(any(20 < b < 140 for b in blues) and all(b <= a + 2 for a, b in zip(blues, blues[1:])) and all(map(is_mix, mids)), f"the right one: it goes as it came: {mids[::max(1, len(mids) // 8)]}")
