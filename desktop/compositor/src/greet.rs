@@ -535,7 +535,7 @@ mod tests {
         g.choose(Way::After);
         assert!(g.can_go_back() && g.choose(Way::Back));
         assert_eq!(chosen(&g), Some("mei"));
-        // Gone, and there again: not in the place of nobody.
+        // Gone, and there again.
         g.list_is(list(&["ann", "tom"], Some("tom")));
         assert!(!g.can_go_back() && chosen(&g).is_none());
         g.choose(Way::After);
@@ -543,6 +543,10 @@ mod tests {
         g.list_is(list(&["ann", "mei", "tom"], Some("tom")));
         assert!(g.can_go_back() && g.choose(Way::Back));
         assert_eq!(chosen(&g), Some("mei"));
+        // Not in the place of another who has gone.
+        g.choose(Way::After);
+        g.list_is(list(&["ann", "mei"], None));
+        assert!(!g.can_go_back() && chosen(&g).is_none());
     }
 
     #[test]

@@ -34,7 +34,7 @@ import re
 import socket
 import time
 
-SECONDS = (31, 0)
+SECONDS = (35, 0)
 LEFT, RIGHT = 105, 106
 LIMIT_S = 1.5  # for the 45 s of check.rs
 
