@@ -23978,6 +23978,18 @@ def menu_key(renderer, target, work):
         key(42, "release")
         key(CTRL, "release")
         check(count(desk) == bar_keys, f"{renderer}: Control-Shift-Escape is not the menu's (T2200)")
+
+        # An app is being chosen (Command held since a Tab: nobody has the keyboard). The switcher's
+        # keys are looked at first, so the key ends the choice, and is not the bar's.
+        bar_keys, LOGO, TAB = count(desk), 125, 15
+        key(LOGO, "press")
+        key(TAB)
+        choosing = focused()
+        chord()
+        ended = focused()
+        key(LOGO, "release")
+        check(choosing == [] and ended == window_had and count(desk) == bar_keys,
+              f"{renderer}: Control-Escape while an app is chosen ends the choice and opens nothing: {choosing} -> {ended}, the bar got {count(desk) - bar_keys} (T2200)")
     finally:
         for p in probes + ([desk] if desk else []):
             p.close()

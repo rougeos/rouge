@@ -12,6 +12,8 @@
 //!   another grab is open (the key goes into it); a button is held; the front
 //!   window there is fullscreen, so the bar is not seen (T1639 changes that);
 //!   the bar's process is not answering. The key then goes where keys go.
+//!   While an app is being chosen (switcher.rs) its modifier is held, so this
+//!   is another key: the switcher takes its Escape and ends the choice.
 //! - **A menu that does not come** (`PATIENCE`): the keyboard goes back to the
 //!   window that had it, and the key's serial is forgotten, so that a menu asked
 //!   for later is refused. It never opens late over another app.

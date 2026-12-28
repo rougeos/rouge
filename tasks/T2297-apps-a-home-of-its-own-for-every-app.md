@@ -5,7 +5,7 @@ status: in-progress
 owner: t807-apps-service
 area: os
 created: 2026-12-28
-updated: 2026-12-28T07:58Z
+updated: 2026-12-28T08:18Z
 parent: T1910
 ---
 
@@ -68,3 +68,5 @@ Apps does the other half: the question before an app is removed with its data sa
   - Still to come: the run, and the new checks seen red on an image of the earlier patch.
 - 2026-12-28T07:58Z Correction: the merge took base/joint-17 at 91626d29a, not a7491d434, which is in it.
   - Part FP also runs by hand with the new checks on the image of run 52243716687, which has the patch as it was. That is the red run for the three new checks.
+- 2026-12-28T08:18Z Red run 52252308999: part FP with the new checks, on the image that has the patch without the repair (run 52243716687). F29 fails there in its three new checks and passes its other twelve.
+  - Seven other tests are red in it as well: F1, F2, F9, F13, F14, F17, F18. They look like the joint branch's newer tests on an older image; run 52252209322, on an image of its own, has to show that they pass.
