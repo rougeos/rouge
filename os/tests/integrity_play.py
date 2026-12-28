@@ -3251,7 +3251,7 @@ def t_play():
         print(f"launcher: ms from the key to its first frame (no graphics card): {ms}", flush=True)
 
         # G8, the session's compositor killed four times (T1032, kit T574). Its
-        # unit's own limit, three starts in 60 s, would end the session at the
+        # unit's own limit, three starts in 180 s, would end the session at the
         # fourth (G5), and each return would open the play set's windows
         # again: both are kept out for this step. It stands by itself: it waits
         # for the session to be in front with its compositor up, and leaves it
