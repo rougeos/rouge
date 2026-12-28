@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T07:31Z
+updated: 2026-12-28T05:32Z
 blocked: Waiting for the owner’s review of the single storage gauge in iteration 4.
 waiting: the owner
 parent: T498
@@ -185,5 +185,3 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
 - 2026-12-28T05:32Z reworded item 2 of 'Done when'; it was: Coordinate the T372 Settings design and OS accounting. Keep this review read-only. Review cleanup actions separately. Connect authorized real sources and verify the installed screen and both architectures.
 - 2026-12-28T05:32Z The Settings calculation uses one private data reading per app ID. It checks the breakdown against that account’s app data total. A complete list of installed programs is needed to label kept data after removal.
   - The installed T1129 check covered account totals. It did not measure an app’s Home. Include that folder inside the existing data reading when the live per-app source is connected. The single gauge stays in review.
-- 2026-12-28T07:31Z For T2297, compare an App Home with only empty mount points to one with a saved document. The three mount points alone do not count as documents. Include any files moved aside in app data.
-  - Check the same reading after Remove App Only. A link must not count its target again. The live per-app measurement is still pending.

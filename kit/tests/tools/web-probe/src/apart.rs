@@ -1,11 +1,8 @@
 //! The engine in a program of its own, behind the interface of the one in this process: the same
 //! measurements drive both.
 
-use std::os::fd::FromRawFd;
-use std::os::unix::fs::FileExt;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Instant;
 
 use kit_core::surface::SurfaceHost;
 use kit_web::engine::{Engine, Event, Standing, View};
@@ -101,13 +98,16 @@ impl WebView for ApartView {
 
 /// What a picture of so many bytes costs the line when there is no graphics card: written into shared
 /// memory by the engine, and read out of it by the app. Milliseconds, 200 times.
+#[cfg(target_os = "linux")]
 pub fn copies(bytes: usize) -> Vec<f64> {
+    use std::os::fd::FromRawFd;
+    use std::os::unix::fs::FileExt;
     // SAFETY: a new block of memory, taken over at once.
     let block = unsafe { std::fs::File::from_raw_fd(libc::memfd_create(c"picture".as_ptr(), libc::MFD_CLOEXEC)) };
     let (from, mut to) = (vec![7u8; bytes], vec![0u8; bytes]);
     (0..200)
         .map(|_| {
-            let t = Instant::now();
+            let t = std::time::Instant::now();
             block.write_all_at(&from, 0).expect("memory");
             block.read_exact_at(&mut to, 0).expect("memory");
             t.elapsed().as_secs_f64() * 1000.0
