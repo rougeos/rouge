@@ -70,16 +70,16 @@ It is written with `ostree remote add --force` and not with `flatpak remote-add`
 - a `.flatpakrepo` file with no `GPGKey` is added with the checks **off**;
 - from an address, Flatpak writes the address first and the checks after. A crash between the two leaves a source that is not checked.
 
-Flathub is handled as before: its file holds its key, and a source that exists is not touched. A `.flatpakrepo` file with no key is now refused. FlatPort is one that the image keeps: [below](#someone-elses-source-that-the-image-keeps).
+Flathub is handled as before: its file holds its key, and a source that exists is not touched. A `.flatpakrepo` file with no key is now refused. Flatport is one that the image keeps: [below](#someone-elses-source-that-the-image-keeps).
 
 **What this does not do.** The configuration is the account's own file. A program that runs as the person, outside a sandbox, can turn the checks off until the next sign-in.
 
 ## The order of the sources
 
-A new computer knows three sources: ours, FlatPort, Flathub, preferred in that order where several have the same app (D459). The order is written once, in `/usr/share/rouge/flatpak/order` ([os/files/flatpak/order](../files/flatpak/order)): one name a line, the first is the one to prefer. `rouge-apps` gives them so in `List`, and no program keeps an order of its own.
+A new computer knows three sources: ours, Flatport, Flathub, preferred in that order where several have the same app (D459). The order is written once, in `/usr/share/rouge/flatpak/order` ([os/files/flatpak/order](../files/flatpak/order)): one name a line, the first is the one to prefer. `rouge-apps` gives them so in `List`, and no program keeps an order of its own.
 
 - A line may say `confirmed`: every app of that source counts as confirmed (D443). It holds for the source and is never read from an app.
-- A line may say `apps-only`: such a source gives its own apps and what belongs to them. It gives no app the runtime that it runs on, and nothing that another source's apps would use. FlatPort is one; the runtimes of its apps come from Flathub. `rouge-apps` holds to it at every install and update ([apps-service.md](apps-service.md#a-source-that-gives-apps-only)). The sign-in switches the source off for runtimes in Flatpak itself (`xa.nodeps`), so the `flatpak` command does not look for an app's runtime there either.
+- A line may say `apps-only`: such a source gives its own apps and what belongs to them. It gives no app the runtime that it runs on, and nothing that another source's apps would use. Flatport is one; the runtimes of its apps come from Flathub. `rouge-apps` holds to it at every install and update ([apps-service.md](apps-service.md#a-source-that-gives-apps-only)). The sign-in switches the source off for runtimes in Flatpak itself (`xa.nodeps`), so the `flatpak` command does not look for an app's runtime there either.
 - A source without a line comes after the others. Ours is in the list already, though it has no address yet.
 - **With a fault in the file no source of someone else's is used**: when it is not there or cannot be read, has another first line, a word that is neither of the two, or a name twice. What it says of the others is then not known. `rouge-apps` names none of them, and the sign-in adds and changes none. The build refuses such a file.
 - An installed app stays with its source, at every update. The order is for an install.
@@ -87,7 +87,7 @@ A new computer knows three sources: ours, FlatPort, Flathub, preferred in that o
 
 ## Someone else's source that the image keeps
 
-A source of someone else's whose keys the image also has as a file, `/usr/share/rouge/flatpak/keys/<name>.gpg`, is the image's in every account, as ours is: its address and its keys (T1600). FlatPort is one. The build makes that file from the `GPGKey` line of the source's own `.flatpakrepo`, so its keys are written in one place.
+A source of someone else's whose keys the image also has as a file, `/usr/share/rouge/flatpak/keys/<name>.gpg`, is the image's in every account, as ours is: its address and its keys (T1600). Flatport is one. The build makes that file from the `GPGKey` line of the source's own `.flatpakrepo`, so its keys are written in one place.
 
 At each sign-in `rouge-flatpak-remotes` compares the account's entry and key file with the image's. When something differs:
 

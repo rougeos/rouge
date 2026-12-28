@@ -26,7 +26,7 @@
       "sources": [
         {
           "name": "flatport",
-          "title": "FlatPort",
+          "title": "Flatport",
           "ours": false,
           "state": "on",
           "branch_missing": "not-given",

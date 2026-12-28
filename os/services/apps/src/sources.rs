@@ -249,10 +249,10 @@ mod tests {
         write(&folders.ours, "-x.source", "url=x\ntitle=y\n");
         write(&folders.others, "flathub.flatpakrepo", "[Flatpak Repo]\nTitle=Flathub\nTitle[fr]=Autre\nUrl=https://f.example/\n");
         write(&folders.others, "b.flatpakrepo", "[Flatpak Repo]\nTitle=Not ours\n");
-        write(&folders.others, "flatport.flatpakrepo", "[Flatpak Repo]\nTitle=FlatPort\nUrl=https://p.example/\n");
+        write(&folders.others, "flatport.flatpakrepo", "[Flatpak Repo]\nTitle=Flatport\nUrl=https://p.example/\n");
         let source = |name: &str, title: &str| Source { name: name.into(), title: title.into(), is_ours: false, is_confirmed: false, is_apps_only: false, kept: None };
         let b = Source { is_ours: true, kept: Some(Kept { url: "https://b.example/".into(), keys: None }), ..source("b", "B") };
-        let (flathub, flatport) = (source("flathub", "Flathub"), source("flatport", "FlatPort"));
+        let (flathub, flatport) = (source("flathub", "Flathub"), source("flatport", "Flatport"));
         assert_eq!(of_image(&folders), [b.clone(), flathub.clone(), flatport.clone()], "none in the order: ours first, then by name");
         // With a fault in it nothing is known of the others: no word is passed
         // over, and nothing is taken for the same source with less said of it.
@@ -291,7 +291,7 @@ mod tests {
         write(&folders.keys, "flatport.gpg", "keys");
         std::fs::create_dir(folders.others.join("folder.flatpakrepo")).unwrap();
         assert_eq!(of_image(&folders), [b, flatport, flathub.clone()], "one that cannot be read keeps no other away");
-        write(&folders.others, "flatport.flatpakrepo", "[Flatpak Repo]\nTitle=FlatPort\n");
+        write(&folders.others, "flatport.flatpakrepo", "[Flatpak Repo]\nTitle=Flatport\n");
         assert_eq!(of_image(&folders).last(), Some(&flathub));
         assert_eq!(of_image(&folders).len(), 2, "keys and no address");
         let _ = std::fs::remove_dir_all(&d);

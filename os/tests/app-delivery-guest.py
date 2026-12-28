@@ -701,7 +701,7 @@ def repair(user):
     checks["a .flatpakrepo with no key is not added"] = "rc=1" in out and "holds no key" in out and "\nnokey" not in out
     _, files = u('find "$FLATPAK_USER_DIR/repo" -maxdepth 1 -name "*.gpg"')
     note("key files in the account", files)
-    checks["the only key files in the account are Flathub's and FlatPort's"] = sorted(os.path.basename(f) for f in files.splitlines()) == ["flathub.trustedkeys.gpg", "flatport.trustedkeys.gpg"]
+    checks["the only key files in the account are Flathub's and Flatport's"] = sorted(os.path.basename(f) for f in files.splitlines()) == ["flathub.trustedkeys.gpg", "flatport.trustedkeys.gpg"]
 
 
 # An installed app's seven folders in ~/apps/<id> (T756, os/docs/apps.md).

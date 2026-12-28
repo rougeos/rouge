@@ -7,7 +7,7 @@ jobs.py, beside this file) with the signed repository of the same part
 
     flatpak-kept-guest.py USER PASSWORD
 
-First the image's own such source, FlatPort, as the sign-in gave it to USER's
+First the image's own such source, Flatport, as the sign-in gave it to USER's
 account. Its server is not asked for anything: the machine has no network, and
 its name leads to the machine itself. Then a made-up one, `made`, with throwaway
 keys, in the image's place: a bind mount over the files that name the sources.
@@ -146,13 +146,13 @@ def flatport(a):
     config, keys = a.has("flatport")
     with open(f"{SHARE}/order") as f:
         order = [line.split() for line in f.read().splitlines()[1:] if line and not line.startswith("#")]
-    note("the image prefers its own source, then FlatPort, then Flathub", order == [["rouge"], ["flatport", "confirmed", "apps-only"], ["flathub"]], order)
-    want = {"url": "https://dl.flatport.org/repo/", "gpg-verify": "true", "gpg-verify-summary": "true", "url-is-set": "true", "xa.nodeps": "true", "xa.title": "FlatPort"}
+    note("the image prefers its own source, then Flatport, then Flathub", order == [["rouge"], ["flatport", "confirmed", "apps-only"], ["flathub"]], order)
+    want = {"url": "https://dl.flatport.org/repo/", "gpg-verify": "true", "gpg-verify-summary": "true", "url-is-set": "true", "xa.nodeps": "true", "xa.title": "Flatport"}
     same = fg.sh(f"cmp {SHARE}/keys/flatport.gpg {a.repo}/flatport.trustedkeys.gpg && stat -c '%U %F' {a.repo}/flatport.trustedkeys.gpg")
-    note("an account has FlatPort at its address, checked by its two keys alone", want.items() <= config.items() and "gpgkeypath" not in config
+    note("an account has Flatport at its address, checked by its two keys alone", want.items() <= config.items() and "gpgkeypath" not in config
          and keys == sorted(FLATPORT) and same == (0, f"{a.user} regular file"), (config, keys, same))
     listed = a.s.one("List")[0].get("sources", [])
-    note("List has FlatPort before Flathub", [(x["name"], x["state"], x.get("catalogue_missing")) for x in listed]
+    note("List has Flatport before Flathub", [(x["name"], x["state"], x.get("catalogue_missing")) for x in listed]
          == [("flatport", "on", "never-fetched"), ("flathub", "on", "never-fetched")] and all(x.get("mark") for x in listed), listed)
 
 

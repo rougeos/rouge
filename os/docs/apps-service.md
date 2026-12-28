@@ -369,7 +369,7 @@ Who an installed app is from. `rouge-permissions` asks it for the question at a 
 
 - **`name_from`** is `source` for the name in the source's signed catalogue, `app` for the one that the app gives itself. An app can call itself anything.
 - **`maker`** is `ours` for an app of our own source, `confirmed` when the source's signed catalogue says that it checked who publishes the app, else `not_confirmed`. No catalogue here, or one that cannot be read, is `not_confirmed` too.
-  - **The image can confirm all the apps of a source**, by the source's name in its [order](app-delivery.md#the-order-of-the-sources): FlatPort's (D443). It does so only while the account has that source as the image does.
+  - **The image can confirm all the apps of a source**, by the source's name in its [order](app-delivery.md#the-order-of-the-sources): Flatport's (D443). It does so only while the account has that source as the image does.
 - **`publisher`** is what the source confirmed them by, a website or an account, as an address. It is left out when the source does not say it, or says it in a form that is not one. An app that is confirmed by the image has none.
 - **What an app says of itself never counts.** Flathub's words are read where only Flathub writes them: it takes every `flathub::` key out of an app's own `<custom>` when it publishes the app. In `<metadata>` it leaves them, so nothing is read there.
 - **`title_missing`** is `unknown-source` for a source that the image does not have.
@@ -522,7 +522,7 @@ A job's `restart` is what was true when the job ended, and stays. What is true n
 
 ### A source that gives apps only
 
-Such a source gives its own apps and what belongs to them (D459). It gives no app the runtime that it runs on, its own apps included, and nothing that another source's apps would use. The image says which one is so, in its [order](app-delivery.md#the-order-of-the-sources): FlatPort.
+Such a source gives its own apps and what belongs to them (D459). It gives no app the runtime that it runs on, its own apps included, and nothing that another source's apps would use. The image says which one is so, in its [order](app-delivery.md#the-order-of-the-sources): Flatport.
 
 - An app of such a source gets its runtime from another source, as any app does whose own source lacks it. When no other has it, the answer is `NoRuntime`.
 - An install or an update that would break the rule ends with `Failed`, before anything is downloaded. The journal names the runtime or the part that is in the way.

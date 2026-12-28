@@ -608,7 +608,7 @@ def run(user):
     note("a call starts it when it is not there", before == "inactive" and s.show("ActiveState") == "active" and first[1] is None and os.listdir(MACHINE) == ["overrides"],
          (before, first, os.listdir(MACHINE)))
     sources = {x["name"]: x for x in first[0].get("sources", [])}
-    note("List names the image's sources, FlatPort before Flathub", list(sources) == ["flatport", "flathub"]
+    note("List names the image's sources, Flatport before Flathub", list(sources) == ["flatport", "flathub"]
          and all(x.get("state") == "on" and x.get("catalogue_missing") == "never-fetched" for x in sources.values()) and first[0].get("shared_disk") == 0, first)
 
     # What it sees of the person's: Flatpak's folder, which it may write, and

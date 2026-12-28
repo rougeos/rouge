@@ -2247,7 +2247,7 @@ def renamed(user):
     ref = f"app/{old}/{arch}/stable"
     res["end"] = sh(f"flatpak build-commit-from {gpg} --end-of-life-rebase={old}={new} --src-ref={ref} --force --update-appstream "
                     f"{repo} {ref} && flatpak build-update-repo {gpg} {repo} && chmod -R a+rX {repo}", timeout=300)
-    # Flathub and FlatPort are off for this step: the update asks every source
+    # Flathub and Flatport are off for this step: the update asks every source
     # that is on, and here nothing answers for them. The update took 0.4 s and
     # the wait for Flathub 273 s in one run, and more than the 300 s there are
     # in another.

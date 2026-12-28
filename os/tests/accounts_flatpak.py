@@ -531,9 +531,9 @@ def f30_kept(b):
     except ValueError:
         s = {"checks": {}, "evidence": out[-3000:] + "\n" + b.run("tail -c 6000 /run/ag/kept.err", timeout=60)[1]}
     bad = [k for k, v in s["checks"].items() if not v]
-    record("F30", "FlatPort is in every account as the image has it, and a system update replaces its keys in the accounts that exist",
-           f"each of {KEPT_CHECKS} checks held: the image prefers our own source, then FlatPort, then Flathub, and the apps' service lists them so; the account has "
-           "FlatPort at its address, checked by its two keys and no other, before anything was asked of its server; with a source made in the machine in the same place "
+    record("F30", "Flatport is in every account as the image has it, and a system update replaces its keys in the accounts that exist",
+           f"each of {KEPT_CHECKS} checks held: the image prefers our own source, then Flatport, then Flathub, and the apps' service lists them so; the account has "
+           "Flatport at its address, checked by its two keys and no other, before anything was asked of its server; with a source made in the machine in the same place "
            "in the image: the sign-in adds it; its app comes from it, counts as confirmed, and gets its runtime from another source though the first has it "
            "too; org.freedesktop.Platform in its list is not used, by the service or the flatpak command; with both keys replaced at once while the person "
            "is signed out, the next sign-in leaves the account with the new two alone, the same source, no old catalogue, and an app that updates from it "

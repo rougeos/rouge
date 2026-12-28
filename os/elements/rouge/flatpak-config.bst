@@ -23,7 +23,7 @@
 #   Flatpak applies a system's overrides for one app after those for all
 #   (D108's patch keeps that order), so it takes ~/user away from that app
 #   alone. Linked at boot beside the global one.
-# - The remotes the image names, with their keys: FlatPort's file, which is
+# - The remotes the image names, with their keys: Flatport's file, which is
 #   here, and Flathub's, as
 #   freedesktop-sdk pins it (vm/config/flathub.bst), copied under /usr so
 #   that its key is verified with the rest of /usr (/etc is writable by
@@ -44,7 +44,7 @@
 #   install (D446), which rouge-apps reads (os/services/apps/src/settings.rs).
 # - The ids only the image's own apps may use (T527, os/docs/apps.md), read
 #   by our Flatpak's patch 0007.
-# License texts: none. Our own files (MIT) and Flathub's and FlatPort's repository files, which are configuration and carry no license.
+# License texts: none. Our own files (MIT) and Flathub's and Flatport's repository files, which are configuration and carry no license.
 kind: manual
 
 sources:
@@ -129,7 +129,7 @@ config:
     done
   # The order, in the form that rouge-apps reads: with a fault in it no source of
   # others' would be used. No source twice, one line for each that is here, and
-  # FlatPort's as it is decided (D459).
+  # Flatport's as it is decided (D459).
   - |
     set -eu
     test "$(head -n1 order)" = 'rouge-sources 1'

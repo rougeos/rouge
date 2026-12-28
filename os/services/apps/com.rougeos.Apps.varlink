@@ -376,7 +376,7 @@ method About(id: string) -> (
   # unknown-source: not one of the image's
   title_missing: ?string,
   # ours: from our own source. confirmed: its source checked who publishes it, or
-  # the image itself says so: of all of a source's apps (FlatPort's), or of one
+  # the image itself says so: of all of a source's apps (Flatport's), or of one
   # (a TEST image, of the tests' apps).
   # not_confirmed: nobody has, or it is not known
   maker: (ours, confirmed, not_confirmed),
