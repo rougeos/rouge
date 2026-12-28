@@ -5,7 +5,7 @@ status: in-progress
 owner: t2165-seen-windows
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T01:02Z
+updated: 2026-12-28T01:45Z
 parent: T486
 ---
 
@@ -51,3 +51,4 @@ The cause is in how they are started. The end of the session first stops what be
   - The test now takes them away in both places; green on the same images (run 52195306806), and without them Files stays down as it should. X2 waits for the closed socket instead of one try.
 - 2026-12-28T01:02Z The framework's half is on main with 1df86d3c0: a database write under way is finished before the process ends, 4 s at most, and an app at rest ends as quickly as before. The whole run 52196525433 was read job by job on both processor types and macOS, with none red; the desktop's own run 52194160182 too.
   - Left are the image's looks: a restart, a shutdown and a sign-out with ours, a program of the image and an app from the store.
+- 2026-12-28T01:45Z The base's half is on main with the fifteenth joint branch: apps are told to end while they still have a screen. The desktop's half was there before.

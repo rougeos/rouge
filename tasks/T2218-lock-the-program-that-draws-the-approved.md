@@ -5,7 +5,7 @@ status: in-progress
 owner: t2218-lock-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T01:34Z
+updated: 2026-12-28T03:15Z
 parent: T1276
 ---
 
@@ -90,3 +90,16 @@ The shared pieces of the lock screen's look come from the setup's draft (T1945).
   - The second, the line between the compositor and the program, is with readers who did not write it.
 - 2026-12-28T01:34Z The line: main is merged (its dark screens and this program agree now: the dark waits for the picture without the time, in a step with both), and what the three readings asked for is written, each with its case in the step. Its checks run on both processor types (gh-52203033522, gh-52203046819). The drag's and the swipe's faults over the locked screen are seen (gh-52200156701).
   - The program's branch: three small repairs after the kit's whole run 52197657368 (the interface's count, an entry with a spread, a third variable in the feed's check).
+- 2026-12-28T02:03Z The line's second check on both processor types: 500 unit tests, clippy and every step but one point green; that point was the check's own picture, repaired. Third check, the program's job and the faults not yet seen are running.
+- 2026-12-28T02:19Z The line's check is green on both processor types with both renderers (gh-52206526258, gh-52206538967: 500 unit tests, clippy, 13 steps). In the program's own check one point was red: the answer to a key took more than a second just as the time went on to the next minute, drawn without a graphics card. Being measured.
+- 2026-12-28T02:36Z All of the line's faults have been seen red now, each in its own check (build machine). The compositor's whole workflow is green on both processor types (52206958261, 8 of 8 each).
+  - The late answer in the program's check was the first motion of its life, whose drawing programs are made then (0.65 s measured without a graphics card, T1046); the check looked one frame too early and now waits for the frame. Being run three times with its faults.
+  - In the kit's whole run one check was red, shell-menus.slide: that part is running twelve times on this branch.
+- 2026-12-28T02:51Z Hand-in 2, the line, is with the coordinator again: 8124e8141, in kit/t2218-lock-program at 00164398e.
+  - Green at that head on both processor types with both renderers: 500 unit tests, clippy, thirteen steps (gh-52210996612, gh-52211037020).
+  - Hand-in 3: the program's own check green three times, three faults seen (gh-52210696621). Open: whether shell-menus.slide, red once in the kit's whole run, is red on main too (gh-52210978438, gh-52210986479).
+- 2026-12-28T02:56Z shell-menus.slide is red because of this branch, not of main: 12 of 12 runs against 0 of 12 (gh-52210978438, gh-52210986479). The coordinator is told to hold the landing.
+  - Likely cause: that check reads lines from the log, and this branch changed how they get there. Being measured.
+- 2026-12-28T02:56Z The second hand-in of the line is read and accepted by the coordinator. A fresh reader takes a short second look at the repairs; then it lands by itself.
+- 2026-12-28T03:15Z The line: the points of the last reading are in, each with its case; the menus' check finds every line that it reads again.
+  - At work: the clean run on both types, the menus' check twelve times, and each point's fault put back.

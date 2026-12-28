@@ -74,6 +74,7 @@ Dated accounts, kept for their numbers and their reasoning; not updated when the
 | --- | --- |
 | [records/app-memory.md](records/app-memory.md) | Where an app's memory goes, for two apps and a piece of the desktop: by kind, by who holds it, the cuts with what each saves and costs (T421), and why no app is collected at rest (T1086) |
 | [records/accessibility-cost.md](records/accessibility-cost.md) | What keeping the accessibility tree costs a first visit (T088, T089) |
+| [records/shards.md](records/shards.md) | The behaviour shards: each part's measured time, and how the number of shards grew |
 | [records/component-structure-audit.md](records/component-structure-audit.md) | Every component against the one structure, and the plan that converted them (T161) |
 | [icons-at-1x.md](icons-at-1x.md) | Icons at scale 1: fitted to whole pixels, how it is built and what it was chosen from (T034, T041; D68) |
 | [macos-scrolling-values.md](macos-scrolling-values.md) | macOS scrolling's constants and formulas, as the target for ours |

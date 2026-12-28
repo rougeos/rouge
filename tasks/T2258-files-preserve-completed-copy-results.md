@@ -1,12 +1,11 @@
 ---
 id: T2258
 title: Files — Preserve completed copy results when quitting with Finish
-status: in-progress
-owner: apps-transfer-finish
+status: done
+owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T01:33Z
-blocked: Sent 48aeb8007 to Kit for the next combined run after T2249. Read the Linux unit jobs on both architectures and compare the Files sources on main when it lands.
+updated: 2026-12-28T03:10Z
 parent: T856
 ---
 
@@ -19,7 +18,7 @@ Stay within the current retry limit. Do not retry the transfer, wait on a new ti
 ## Done when
 
 - [x] Cover the early Quit on the original queue and the corrected case with two outstanding answers, a second refusal and a change of mind. Keep the host informed until the last scheduled write returns.
-- [ ] Check the Files types and targeted queue and store suites, then review the branch with Kit for both Linux architectures. Confirm the files on main after landing.
+- [x] Check the Files types and targeted queue and store suites, then review the branch with Kit for both Linux architectures. Confirm the files on main after landing.
 
 ## Log
 
@@ -43,3 +42,18 @@ Stay within the current retry limit. Do not retry the transfer, wait on a new ti
 - 2026-12-28T00:43Z Linux x86_64 run 52196801677 passed the same 87 checks without skips and passed the Files type check. Preparation took 30 seconds and the command two seconds. Both architectures covered the native copy process exit. The proposed change still awaits the full joint run and landing.
 - 2026-12-28T00:53Z Kit confirmed 48aeb8007 for the next combined run after T2249. A separate menus failure caused the previous combined run to restart.
 - 2026-12-28T01:33Z Compared 59421990e in Kit’s next integration with the reviewed 48aeb8007. The Files tree and patch match. The combined checks and main landing remain open.
+- 2026-12-28T02:14Z The Files source and test tree in Kit’s combined run 48 at ef933b95a matches 66271a527, including all three transfer changes. Waiting for the workflow results and landing.
+- 2026-12-28T02:25Z Kit run 52206645922 at ef933b95a passed the Linux unit jobs on arm64 and x86_64. The combined run and landing remain pending.
+- 2026-12-28T02:32Z I read the final verdict for Kit run 52206645922 at ef933b95a. The reference arm64 jobs, Mac and both Linux unit jobs passed. The x86_64 comparison had failures in row menus, first click and launcher timing. The Files tree matches the reviewed changes. Awaiting landing.
+- 2026-12-28T02:51Z assigned: apps-coordinator
+- 2026-12-28T03:10Z unblocked
+- 2026-12-28T03:10Z I checked the change on main at 32df31c7e against 48aeb8007. The apps/files tree matches at that step.
+  - The final tree on main at 3631de379 matches Kit run 52210602832 at 75d4dbf77. I read the successful unit and behavior results on both Linux architectures and the macOS arm64 result.
+- 2026-12-28T03:10Z checked: Check the Files types and targeted queue and store suites, then review the branch with Kit for both Linux architectures. Confirm the files on main after landing.
+- 2026-12-28T03:10Z done
+
+## Result
+
+Files now waits for scheduled transfer results before quitting with Finish. A second refusal ends the wait. The transfer never runs again to save an answer.
+
+Both Linux architectures passed all 87 focused checks and the Files type check. T856 keeps the installed quit and external session checks.

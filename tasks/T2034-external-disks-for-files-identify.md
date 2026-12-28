@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-28T01:47Z
+updated: 2026-12-28T03:15Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2031
@@ -271,3 +271,25 @@ Lean: 1
   - The owner's four answers are still open.
 - 2026-12-28T01:45Z The disc that is called not readable for a moment is repaired in the same change (coordinator): a disk or a disc is shown once what is on it is known. First: what tells that it is not known yet.
 - 2026-12-28T01:47Z The disc's test watches from the first moment on now: the disc put in five times, its drive plugged in three times. It runs twice on the image before the repair, to see the order of the events.
+- 2026-12-28T02:09Z Seen in the events: a drive plugged in with a disc has a new number at once, and what is on the disc comes one event later. On the image before the repair the file called it not readable in 2 of 6 tries.
+  - Repaired: a disk is shown once what udisks says is about its present number, five seconds at the latest. 55 unit tests are green.
+  - Pushed (base/disks-gone); it builds an image, and G29 runs on it five times.
+- 2026-12-28T02:21Z Two outside readings of the change are judged. Nothing is wrong in what was repaired; eight neighbours of it are taken in one round, each with a unit test.
+  - The image that is being built runs to its end first.
+- 2026-12-28T02:21Z Both outside readers have read the repair for a disk that is pulled out and for a disc that comes with its drive. Eight neighbouring points are taken, in one round:
+  - what a person is told after an opening that failed half way, or a disk pulled while it is being opened
+  - an error of the last writing is kept before anything else is done
+  - a card or disc that was changed is shown only when what is known is really its own
+  - a disk that looked not ready just before the five seconds were over is looked at once more
+  - The sixteenth joint branch waits for it.
+- 2026-12-28T02:28Z The eight neighbours are written, each with a unit test; 60 are green.
+  - The number of the disk is read from the links that systemd's rules give each disk, in place of a line of our own. A run on the older image shows whether udisks hands them on for a stick, a card and a disc.
+- 2026-12-28T02:40Z The image hands on the links: a stick, a card and a disc each come with their own number, partitions too. So our own line in the rules is dropped.
+  - The disc's test opened the tray in a way that this virtual drive does not hold to. It is opened by udisks now, and a run on the older image tries that.
+- 2026-12-28T02:54Z The disc's test works: opened by udisks, the tray gives a new disc each time, and all eight readings were right on the older image.
+  - The round is committed locally, 61 unit tests and the source checks are green. It is pushed when the image run in progress has ended.
+- 2026-12-28T03:04Z The first image with the new service: 176 of 178 rows of G29 are right, the card, the disc and the disk that is cut off among them.
+  - The two others are the disc's test itself, which opened the tray in the wrong way. That is corrected.
+  - The round is pushed as ea4c0bec2 and its image builds. G29 follows five times on it.
+- 2026-12-28T03:04Z Correction: 177 of the 178 rows were right. The other red line was a message of the test about the tray, not a row.
+- 2026-12-28T03:15Z Each of the service's 91 rules was taken away once: each time a unit test is red. Two rules had none and have one now; 62 tests are green.

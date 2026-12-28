@@ -236,7 +236,11 @@ If the system cannot read its bundled apps, keep showing the apps it found in th
 
 Settings shows the service’s automatic app updates switch. Updates are on by default and include Software itself. If an update has been staged while the app is running, show that it will be used the next time the app starts. The later [seamless restart](../decisions/D170-seamless-app-updates.md) is separate.
 
-**Shared updates (T1662, T2275).** A repair to the proposed shared web engine can affect two apps without changing either app’s version. Count the apps affected. The count alone says nothing about the number or size of downloads. If only the browser still uses the old engine, only the browser needs to reopen. A repair may finish in a job of its own or arrive with another app’s installation. Check the installed list again in either case (T2277).
+**Shared updates under trial (T1662, T2275).** Software can offer Update even when the app’s version stays the same. The proposed service sets `update` for a different app build, a newer component the app uses or a missing language. A single web engine download can serve two apps. Count the apps affected. The count alone says nothing about the number or size of downloads.
+
+Use `restart` to tell someone when to reopen an app. If only Cosmos still uses the old engine, only Cosmos needs to reopen. Once its last copy using the old engine closes, clear the notice on confirmation from the service. A framework update can affect every open app using it.
+
+A repair may finish on its own or arrive with another app’s installation. Read the installed list again after either change (T2277). The repair alone leaves `open_mark` unchanged because the running copies keep their original components. Compare the values in `Watch` and `List` again when an app starts or exits. A relaunch with a new engine changes the mark even at the same app version.
 
 [Update Now](../decisions/D540-store-update-now.md) (T1338) lets someone update while using the computer. Start automatically only when the machine is idle or the affected apps are unused. Ask before proceeding if any apps must close, identifying them first. Staging a version for the next launch does not itself require closing the app. Show the progress of an existing job without starting another installation. The precise idle timing remains open (Q165).
 

@@ -27137,6 +27137,102 @@ def lock_table(renderer, target, work):
         stop(comp, log)
 
 
+def screen_held(renderer, target, work):
+    """T2261: a screen that leaves while dark is not taken for an unplugged one
+    (held_screens.rs). A second of the times is 200 ms here and the choice 30 s: dark at
+    6 s, and 2 s to come back once lit. Nothing of it depends on the renderer."""
+    if renderer != "pixman":
+        return
+    rt = os.path.join(work, renderer + "-screen-held")
+    home = os.path.join(rt, "home")
+    for d in (rt, home):
+        os.mkdir(d, 0o700)
+    say = lambda ok, what: check(ok, f"{renderer}: {what} (T2261)")
+    with open(os.path.join(home, "screen.json"), "w") as f:
+        f.write('{"lockAfter":30}')
+    env = {"ROUGE_SHORTCUT_KEY_FOLDER": home, "ROUGE_COMPOSITOR_TEST_SCREEN_SECOND_MS": "200"}
+    with lock_with(renderer, target, rt, "wayland-held", "right", env) as c:
+        screens = lambda: [r["output"] for r in ask(c.ctl, {"cmd": "desktops"})["rows"]]
+        places = lambda: {w["id"]: (w["x"], w["y"], w["desktop"]) for w in ask(c.ctl, {"cmd": "windows"})["windows"] if w["mapped"]}
+        is_off = lambda: ask(c.ctl, {"cmd": "test_idle"})["screen"]["is_off"]
+        move = lambda x=400: told_to(c.ctl, {"cmd": "test_motion", "x": x, "y": 300})
+
+        def add():
+            return told_to(c.ctl, {"cmd": "test_screen_add", "width": SIZE[0], "height": SIZE[1]})["output"]
+
+        second = both = there = None
+        button = lambda x, y, state: told_to(c.ctl, {"cmd": "test_button", "x": x, "y": y, "state": state})
+
+        def two_screens():
+            """A second screen, with the window dragged to it. (A screen added again
+            has a name of its own, and the window is not put back.)"""
+            nonlocal second, both, there
+            if c.stage() != "open":
+                told_to(c.ctl, {"cmd": "unlock"})
+                assert stage_is(c.ctl, "open")
+            second = add()
+            both = screens()
+            move()
+            at = next(w for w in ask(c.ctl, {"cmd": "windows"})["windows"] if w["mapped"])
+            button(at["x"] + 40, at["y"] + 30, "press")
+            c.win("serial")
+            c.win("move")
+            move(SIZE[0] + 300)
+            button(SIZE[0] + 300, 300, "release")
+            assert wait_for(lambda: any(x >= SIZE[0] for x, _, _ in places().values()), 5), f"no window on the second screen: {places()}"
+            there = places()
+
+        two_screens()
+        leaves = lambda: told_to(c.ctl, {"cmd": "test_screen_leaves", "output": second})["held"]
+        back = lambda: told_to(c.ctl, {"cmd": "test_screen_back", "output": second})["held"]
+        as_before = lambda: (screens(), places()) == (both, there)
+        gone = lambda: screens() == both[:1] and all(x < SIZE[0] for x, _, _ in places().values())
+
+        def dark():
+            move()
+            assert wait_for(is_off, 15), "the screens are not dark"
+
+        dark()
+        held = leaves()
+        time.sleep(0.3)
+        say(held and as_before() and is_off(), f"dark, a screen that leaves is kept with its windows: {held}, {screens()}, {places()}")
+        say(back() and as_before() and is_off(), "and is back with nothing lit")
+
+        leaves()
+        move()
+        ok = not is_off() and as_before()
+        say(ok and back(), f"lit, it is still there while it is away: {screens()}")
+        held = leaves()
+        say(held and back(), "and one that leaves just after the lighting is kept too")
+        time.sleep(3)
+        say(as_before(), f"back in time, every window is where it was: {places()}")
+
+        dark()
+        leaves()
+        move()
+        t0 = time.monotonic()
+        kept = as_before()
+        went = wait_for(gone, 6, 0.03)
+        took = time.monotonic() - t0
+        say(kept and went and 1.6 <= took <= 4.5, f"not back in time, it goes as an unplugged one: {took}, {screens()}, {places()}")
+
+        two_screens()
+        dark()
+        leaves()
+        move()
+        t0 = time.monotonic()
+        told_to(c.ctl, {"cmd": "unlock"})
+        went = wait_for(gone, 6, 0.03)
+        took = time.monotonic() - t0
+        say(went and took < 1.2, f"the lock that opens ends the wait: {took}")
+
+        two_screens()
+        move()
+        time.sleep(3)
+        held = leaves()
+        say(not held and gone(), f"lit for a while, a screen that leaves goes at once: {held}, {screens()}")
+
+
 def screen_unused(renderer, target, work):
     """T2205: nobody at the screen (unused.rs). A second of the times is 100 ms
     here, and the person's choice is 30 s: the dim at 1.5 s, the lock and the dark
@@ -32571,7 +32667,7 @@ STEP_SECONDS = {
     "pasted": (10, 10), "row_carries": (10, 10), "screens": (10, 10), "stage1": (10, 10), "window_align": (20, 0),
     "desktops_row": (9, 9), "launcher_edges": (9, 9), "named_app": (8, 9), "run": (8, 9), "focus_after_menu": (8, 8),
     "focus_feed": (8, 8), "screens_own": (8, 8), "touchpad_replay": (8, 8), "buffers_held": (7, 7),
-    "lock_table": (14, 0), "lock_sleep": (50, 0), "screen_unused": (85, 0), "lock_line": (85, 18), "scales": (7, 7), "pointer_lookup": (12, 0), "popup_grabs": (6, 6), "pinches": (5, 6),
+    "lock_table": (14, 0), "lock_sleep": (50, 0), "screen_unused": (85, 0), "screen_held": (45, 0), "lock_line": (85, 18), "scales": (7, 7), "pointer_lookup": (12, 0), "popup_grabs": (6, 6), "pinches": (5, 6),
     "asked_unread": (5, 5), "connections": (5, 5), "desktops_long": (10, 0), "fill_wallpaper": (5, 5),
     "first_place": (5, 5), "holds": (5, 5), "key_release": (8, 0), "material_shared": (0, 8), "outermost": (4, 4),
     "pieces": (4, 4), "keyboard_lock_key": (6, 0), "sandboxed": (3, 3), "scrolling": (3, 3), "lock_starts": (5, 0),
@@ -35155,7 +35251,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, keyboard_layout, keyboard_lock_key, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, window_exit, window_enter, typed_log, lock_password, lock_check, lock_table, lock_sleep, screen_unused, lock_line, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace, desktops, desktops_elsewhere, desktops_row, row_pictures, row_moves, row_swipes, row_carries, row_windows, desktops_long]
+    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, keyboard_layout, keyboard_lock_key, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, window_exit, window_enter, typed_log, lock_password, lock_check, lock_table, lock_sleep, screen_unused, screen_held, lock_line, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace, desktops, desktops_elsewhere, desktops_row, row_pictures, row_moves, row_swipes, row_carries, row_windows, desktops_long]
     files = file_steps({f.__name__ for f in (*steps, *ASKED, bad_options, frame_rule)})
     steps += files
     if a.touchpad_target:

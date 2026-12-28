@@ -594,8 +594,10 @@ for 4, and 10,000 about 100 ms, still for 7 (a hosted arm64 runner).
 
 ## `releaseHeld(directory)`
 
-**What is held keeps the volume busy**: it cannot be ejected. When the system says that a volume is
-closing:
+**What is held keeps the volume busy**: it cannot be ejected. For a volume that
+`@rouge-kit/system/disks` opened, do not use this: give `holdEntries` the signal of
+`opened.untilClosing()`, so that a late call cannot let go of what was chosen since. Otherwise, when
+the system says that a volume is closing:
 
 1. Make no new holds and begin no new call there.
 2. Let go at once of what no running call uses: `release()` those holds, close watchers and the files and

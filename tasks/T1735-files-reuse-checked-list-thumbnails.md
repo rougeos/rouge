@@ -5,8 +5,8 @@ status: in-progress
 owner: Files thumbnail agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T22:26Z
-blocked: Waiting for OS to review and run the isolated reader with installed dependencies. The installed Files launch and account restore still need separate evidence.
+updated: 2026-12-28T03:51Z
+blocked: Check the cache budget and eviction order with installed dependencies. Verify thumbnail reuse after sign-out with the installed Files window and the restored account alongside T1490 and T1678.
 parent: T524
 ---
 
@@ -19,7 +19,7 @@ Keep the first implementation private. Use an adjustable trial budget from T1433
 ## Done when
 
 - [x] Reopen over generated images and show that a cache hit avoids decoding only after the current original is checked. Cover a replacement, an edit, loss of access, different scales, cancellation and an unreadable cache. No cache directory means memory only.
-- [x] Evict the least recently used entries by space. Measure file and journal bytes, time to the first listing and first correct image on a cold and warm start. A failed or delayed write must not block browsing or expose a stale image.
+- [ ] Confirm the measured cache budget, eviction order and cold and warm reads with the installed dependencies. Check the Files launch and account restore after sign-out. Keep failed or delayed writes out of the browsing path.
 
 ## Log
 
@@ -51,3 +51,14 @@ Keep the first implementation private. Use an adjustable trial budget from T1433
 - 2026-12-27T22:18Z Sent OS the reviewed pack for the next available desktop 45 check. Keep the separate List window outside the reader measurements.
 - 2026-12-27T22:18Z blocked: Waiting for OS to review and run the isolated reader with installed dependencies. The installed Files launch and account restore still need separate evidence.
 - 2026-12-27T22:26Z OS scheduled the isolated check for the first visit after desktop 45 is installed. OS will review both folders before running the checks. The installed results are still pending.
+- 2026-12-28T02:12Z OS confirmed the actual desktop 45 source revision before running the reader. T2280 will keep the strict revision check and replace the archive. Only the Kit CI documentation changed in the app and Kit trees.
+- 2026-12-28T02:14Z I checked the new desktop 45 reader against the Files and Kit recipes and compared all eight archive members. Only the two revision strings changed. Both supported revisions passed with generated files and substitute platform calls. Nine invalid or interrupted cases cleaned up. OS has the checked replacement for the visit.
+- 2026-12-28T02:44Z unchecked: Evict the least recently used entries by space. Measure file and journal bytes, time to the first listing and first correct image on a cold and warm start. A failed or delayed write must not block browsing or expose a stale image.
+- 2026-12-28T02:44Z reworded item 2 of 'Done when'; it was: Evict the least recently used entries by space. Measure file and journal bytes, time to the first listing and first correct image on a cold and warm start. A failed or delayed write must not block browsing or expose a stale image.
+- 2026-12-28T03:32Z I rechecked the T2280 archive against the published desktop 45 revision. Its checksum matches the handoff, and both reader scripts require the complete 95865a3af revision. OS is running the reader separately from the Files window. Results and sign-out coverage remain pending.
+- 2026-12-28T03:51Z unblocked
+- 2026-12-28T03:51Z The isolated reader passed all nine phases on desktop 45 using installed dependencies. I checked the assertions for reuse, replacement during a hit, changed content, late failure, journal refusal, denied access and cleanup. Asked OS for retained byte counts and per-read timings if available.
+  - The reader uses separate processes in one sign-in. It does not force eviction at the full budget or check a restored Files window after sign-out.
+- 2026-12-28T03:51Z blocked: Check the cache budget and eviction order with installed dependencies. Verify thumbnail reuse after sign-out with the installed Files window and the restored account alongside T1490 and T1678.
+- 2026-12-28T03:51Z Reviewed the per-read timings and retained sizes from OS. Both repeated reads delivered the correct picture sooner than decoding the original. Replacement during a hit and denied access published no picture. The journal refusal preserved the database and the following read hit the cache.
+  - The installed session also restored one Files window after sign-out. That separate check did not measure thumbnail reuse across the sign-out. The cache limit and eviction order still need an installed check.

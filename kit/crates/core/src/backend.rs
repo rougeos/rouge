@@ -71,6 +71,10 @@ pub struct WindowSpec {
     /// With `runs_without_window`, the process starts with no window (`kit-react start
     /// --windowless`): the app opens one when it wants it.
     pub starts_windowless: bool,
+    /// A piece of the desktop that asked to be ended when it hangs (`kit.endsWhenHung`), in a
+    /// process that the compositor handed its connection, and so starts again (backend-rune's
+    /// hung.rs).
+    pub ends_when_hung: bool,
     /// For our checks only (`KIT_TEST_SHOW_BEFORE_CONTENT`, docs/environment.md): no window's
     /// first present is held until its content (docs/proposals/first-content.md), so that the
     /// checks of a window shown before its content (T569's early close) still run, as on a

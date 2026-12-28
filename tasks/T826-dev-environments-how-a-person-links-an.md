@@ -5,7 +5,7 @@ status: in-progress
 owner: t826-dev-env
 area: os
 created: 2026-12-23
-updated: 2026-12-27T02:20Z
+updated: 2026-12-28T02:01Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -114,3 +114,6 @@ Lean: 1
   - What starts an app in an environment are options put right before the app's id, one string an argument, never through a shell; a folder with a space in its name is the test.
   - An environment that is gone and an app that is no longer linked are two different answers.
   - The dialogs are one design round with the permission dialog (T1734). Nothing starts before the switch for dev mode.
+- 2026-12-28T02:01Z From T172, for whoever builds the environments and their terminal: a container gets none of the person's language variables by itself (LANG, LANGUAGE, PANGO_LANGUAGE, LC_*).
+  - Podman does not pass them on, and the plain Debian and Fedora images have only the locales C and C.UTF-8.
+  - Handing them in is not enough: an LC_ variable that names a locale the container lacks turns whole programs to plain English. The locale has to be in the container too.
