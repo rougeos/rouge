@@ -663,8 +663,8 @@ def cmd_setup(specs):
     for spec in specs:
         user, _, flag = spec.partition(":")
         pw = f"{user}-first-{random.getrandbits(32):08x}"
-        # No --recovery-key: the service makes one for every account (spec 26
-        # section 4), and a reply without one is a fail.
+        # The service makes a recovery key for every account (spec 26 section 4),
+        # and a reply without one is a fail.
         args = ["create", user, "--size", S.get("size", "1G")]
         if flag == "admin":
             args.append("--admin")

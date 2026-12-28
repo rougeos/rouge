@@ -17,7 +17,7 @@ const USAGE: &str = "usage: rouge-accounts COMMAND [ARGS]
 
   list                         every account, its state and whether it is an administrator
   status USER                  one account: its record, state, mounts, lock
-  create USER [--real-name NAME] [--admin] [--size SIZE] [--recovery-key]
+  create USER [--real-name NAME] [--admin] [--size SIZE]
                                new account; password from $NEWPASSWORD; prints its recovery
                                key (always made)
   signin USER                  open the folder; password from $PASSWORD
@@ -63,18 +63,12 @@ fn build(args: &[String]) -> Result<Value, String> {
             json!({"op": "room", "bytes": b.parse::<u64>().map_err(|_| format!("room: not a number of bytes: {b:?}"))?})
         }
         "signin" => json!({"op": "signin", "user": user()?, "password": pw()?}),
-        "passwd" => {
-            let mut v = json!({"op": "passwd", "user": user()?, "password": pw()?, "new_password": newpw()?});
-            if let Some(rk) = env("RECOVERYKEY") {
-                v["recovery_key"] = json!(rk);
-            }
-            v
-        }
+        "passwd" => json!({"op": "passwd", "user": user()?, "password": pw()?, "new_password": newpw()?}),
         "repair" => json!({"op": "repair", "user": user()?, "new_password": newpw()?,
                            "recovery_key": env("RECOVERYKEY").ok_or("RECOVERYKEY is not set")?}),
         "create" => {
             let mut v = json!({"op": "create", "user": user()?, "password": newpw()?,
-                               "admin": has("--admin"), "recovery_key": has("--recovery-key")});
+                               "admin": has("--admin")});
             if let Some(n) = opt("--real-name") {
                 v["real_name"] = json!(n);
             }
@@ -83,25 +77,15 @@ fn build(args: &[String]) -> Result<Value, String> {
             }
             v
         }
-        "update" => {
-            let mut v = json!({"op": "update", "user": user()?,
-                               "real_name": opt("--real-name").ok_or("update: --real-name missing")?});
-            if let Some(p) = env("PASSWORD") {
-                v["password"] = json!(p);
-            }
-            v
-        }
+        "update" => json!({"op": "update", "user": user()?,
+                           "real_name": opt("--real-name").ok_or("update: --real-name missing")?}),
         "admin" => {
             let on = match args.get(2).map(String::as_str) {
                 Some("on") => true,
                 Some("off") => false,
                 _ => return Err(format!("admin USER on|off\n\n{USAGE}")),
             };
-            let mut v = json!({"op": "admin", "user": user()?, "admin": on});
-            if let Some(p) = env("PASSWORD") {
-                v["password"] = json!(p);
-            }
-            v
+            json!({"op": "admin", "user": user()?, "admin": on})
         }
         "help" | "--help" | "-h" => return Err(USAGE.to_string()),
         _ => return Err(format!("unknown command {cmd:?}\n\n{USAGE}")),

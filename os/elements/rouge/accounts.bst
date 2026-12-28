@@ -62,9 +62,6 @@ config:
     done < own/rouge-session-env.conf > manager-env.conf
     [ "${names}" = " XDG_STATE_HOME XDG_CACHE_HOME" ]
     install -Dm644 manager-env.conf "%{install-root}%{indep-libdir}/rouge/manager-env.conf"
-  # Tells the mount generator (os/files/bootc/rouge-data-mounts) to keep the
-  # images off /home and mount /home in memory (spec 26 section 2).
-  - install -Dm644 /dev/null "%{install-root}%{indep-libdir}/rouge/accounts-own"
   - |
     for u in systemd-homed systemd-homed-activate systemd-homed-firstboot; do
       install -Dm644 own/50-rouge-no-homed.conf "%{install-root}%{unitdir}/${u}.service.d/50-rouge-no-homed.conf"
