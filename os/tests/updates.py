@@ -2360,7 +2360,7 @@ sys.exit(E.main(sys.argv[1:], firmware=Cut()))
 
 
 def t_enroll_install():
-    """I19 (task T2361): rouge-install --protect from the TEST image A, onto a
+    """I20 (task T2361): rouge-install --protect from the TEST image A, onto a
     blank disk; then the installed disk alone, with the firmware variables the
     installation left. A carries the job's own public certificates in
     /usr/lib/rouge/firmware-keys (the workflow adds them)."""
@@ -2369,7 +2369,7 @@ def t_enroll_install():
     def note(good, what):
         ok.append(bool(good))
         ev.append(f"[{'ok' if good else 'FAIL'}] {what}")
-        print(f"[I19] {ev[-1]}", flush=True)
+        print(f"[I20] {ev[-1]}", flush=True)
 
     follow = f"{REGISTRY}/rouge-test:follow"
     empty = vmtest.firmware_x86(True)[1]
@@ -2417,7 +2417,7 @@ def t_enroll_install():
     m = None
     try:
         # Setup mode: protected.
-        m, disk, v, name = installer("I19-setup", empty)
+        m, disk, v, name = installer("I20-setup", empty)
         rc, out, said = install(v, name)
         note(rc == 0 and said.get("why") is None and "PK" in said.get("wrote", []) and said.get("setup_mode") is False,
              f"onto a blank disk, firmware in setup mode: status {rc}, {out.strip()[-700:]}")
@@ -2426,7 +2426,7 @@ def t_enroll_install():
         v.poweroff()
         m.stop()
         after = m.vars
-        m = alone("I19-own", disk, after)
+        m = alone("I20-own", disk, after)
         v = m.start()
         v.login(300)
         sb = secure_boot(v)
@@ -2459,7 +2459,7 @@ def t_enroll_install():
         m.stop()
 
         # Somebody else's keys: nothing written.
-        m, disk, v, name = installer("I19-theirs", theirs)
+        m, disk, v, name = installer("I20-theirs", theirs)
         _, before = v.run("rouge-enroll look")
         rc, out, said = install(v, name)
         _, now = v.run("rouge-enroll look")
@@ -2470,7 +2470,7 @@ def t_enroll_install():
         m.stop()
 
         # The power goes between two of the writes.
-        m, disk, v, name = installer("I19-cut", empty)
+        m, disk, v, name = installer("I20-cut", empty)
         data = base64.b64encode(CUT_AT_PK.encode()).decode()
         v.run("cp /usr/bin/rouge-enroll /run/rouge-enroll.kept", check=True)
         v.run(f"echo {data} | base64 -d > /var/tmp/cut && chmod 755 /var/tmp/cut && "
@@ -2481,10 +2481,10 @@ def t_enroll_install():
         v.send(name + "\n")
         p, _ = v.wait([r"CUT-BEFORE-PK"], 1800, since=mark)
         note(p is not None, "the installation reached the platform key's write")
-        person_times.cut(v, "I19: the power goes between the writes of the keys")
+        person_times.cut(v, "I20: the power goes between the writes of the keys")
         v.power_cut()
         after = m.vars
-        m = alone("I19-after-cut", disk, after)
+        m = alone("I20-after-cut", disk, after)
         v = m.start()
         v.login(300)
         rc, out = v.run("rouge-enroll look")
@@ -2506,7 +2506,7 @@ def t_enroll_install():
     finally:
         if m:
             m.stop()
-    record("I19", "rouge-install --protect writes our start-up keys, and the installed system starts under them",
+    record("I20", "rouge-install --protect writes our start-up keys, and the installed system starts under them",
            "On virtual firmware in setup mode the installation writes the keys, the installed system starts with "
            "Secure Boot on and a loader somebody else signed does not; with somebody else's keys nothing is written; "
            "after a power cut between two writes the installed system starts and the next run ends well",
