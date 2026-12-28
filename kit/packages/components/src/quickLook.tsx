@@ -9,6 +9,7 @@ import { t } from "@rouge-kit/intl";
 import type { DecodedImage } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useRef, useState, type FC } from "react";
+import { Column } from "./column.tsx";
 import { OnMaterial } from "./material-context.ts";
 import { useInPreview } from "./preview.tsx";
 import { QuickLookContent } from "./quickLookContent.tsx";
@@ -58,14 +59,44 @@ export interface QuickLookProps {
 // Style.
 //
 
-// surface-1 (dark: surface-2), a hairline, the window's radius, the dialog shadow.
-const Panel = tiwi.view`
+// The room the panel has: the window's, or in a preview its container's. It takes no press and no
+// focus, so what is beside the panel still takes its own. In a window it leaves free, above and below,
+// the height of a title bar or a row of buttons (48) and a gap; a container lies between those already.
+const Place = tiwi(Column)`
   absolute
-  end-8
-  top-[132px]
-  flex
-  flex-col
+  inset-0
+  items-end
+  ps-2
+  pe-8
+
+  ${{
+    room: {
+      window: "py-14",
+      container: "py-2",
+    },
+  }}
+`;
+
+// The space above the panel, which gives way before the panel does: it grows into what the panel
+// leaves, until the panel stands 132 points down (`Place`'s padding included).
+const Above = tiwi.view`
+  flex-1
+  min-h-0
+
+  ${{
+    room: {
+      window: "max-h-[76px]",
+      container: "max-h-[124px]",
+    },
+  }}
+`;
+
+// surface-1 (dark: surface-2), a hairline, the window's radius, the dialog shadow.
+const Panel = tiwi(Column)`
+  shrink
+  min-h-0
   w-[520px]
+  max-w-full
   rounded-window
   corner-continuous
   overflow-hidden
@@ -102,13 +133,16 @@ export const QuickLook: FC<QuickLookProps> = props => {
     return undefined;
   }
   return (
-    <Panel overlay={isPreview ? undefined : { modal: false }} isFloatingPanel role="group" aria-label={t`Quick Look`} testID={testID} onDismiss={isPreview ? undefined : close}>
-      {/* Opaque: a panel shown from a control on the material is not on it (material-context.ts). */}
-      <OnMaterial.Provider value={false}>
-        {/* Another item is another part: what was asked for the one before, a picture or a press,
-            has nowhere to arrive. */}
-        <QuickLookContent key={item.id} item={item} testID={testID} onStep={onStep} onOpen={onOpen} onClose={close} />
-      </OnMaterial.Provider>
-    </Panel>
+    <Place $room={isPreview ? "container" : "window"} role="none" overlay={isPreview ? undefined : { modal: false }} onDismiss={isPreview ? undefined : close}>
+      <Above $room={isPreview ? "container" : "window"} role="none" />
+      <Panel isFloatingPanel role="group" aria-label={t`Quick Look`} testID={testID}>
+        {/* Opaque: a panel shown from a control on the material is not on it (material-context.ts). */}
+        <OnMaterial.Provider value={false}>
+          {/* Another item is another part: what was asked for the one before, a picture or a press,
+              has nowhere to arrive. */}
+          <QuickLookContent key={item.id} item={item} testID={testID} onStep={onStep} onOpen={onOpen} onClose={close} />
+        </OnMaterial.Provider>
+      </Panel>
+    </Place>
   );
 };

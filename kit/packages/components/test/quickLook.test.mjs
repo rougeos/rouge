@@ -132,9 +132,9 @@ function shown(item, read = reader().read, { hasOpen = true } = {}) {
     escape: () => act(() => { registry.key({ key: "Escape", shift: false, cmd: false, alt: false, ctrl: false }); }),
     /** Escape pressed twice before the panel is drawn again, heard as an overlay's and as the command's. */
     escapeInAHurry: () => act(() => {
-      const panel = r.root.findAll((n) => typeof n.type === "string" && n.props.testID === "ql")[0];
-      panel.props.onDismiss();
-      panel.props.onDismiss();
+      const overlay = r.root.findAll((n) => typeof n.type === "string" && n.props.onDismiss)[0];
+      overlay.props.onDismiss();
+      overlay.props.onDismiss();
       registry.key({ key: "Escape", shift: false, cmd: false, alt: false, ctrl: false });
     }),
     /** The text that the picture drawn stands for, or undefined while none is. */
