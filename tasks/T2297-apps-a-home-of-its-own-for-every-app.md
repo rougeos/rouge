@@ -5,7 +5,7 @@ status: in-progress
 owner: t807-apps-service
 area: os
 created: 2026-12-28
-updated: 2026-12-28T05:45Z
+updated: 2026-12-28T05:55Z
 parent: T1910
 ---
 
@@ -47,3 +47,5 @@ Apps does the other half: the question before an app is removed with its data sa
 - 2026-12-28T05:45Z The patch is written (os/patches/flatpak/0016) and Flatpak builds with it. Pushed to base/app-home; the image builds.
   - The test is F29 of the account tests. It first runs on the seventeenth joint branch's image, which has no such patch, and has to fail there.
   - Found on the way: Flatpak never mounted a folder that an app declares two levels down (.local/share/x), because the person's Home has no .local. What an app kept there was lost. With a Home of its own it is kept, in home/.
+- 2026-12-28T05:55Z Tried by hand in the build machine, the same test function on two builds of our Flatpak: with the patch all 12 verdicts hold, without it 9 fail.
+  - What an app sees was compared for seven kinds of permission, every mount and every name in its Home. The names are the same. The mounts differ by the app's own Home and by apps/, config/ and an ungiven user/ in it, which stay in memory. With the whole real Home given, with --persist=. and with our layout off, nothing differs.

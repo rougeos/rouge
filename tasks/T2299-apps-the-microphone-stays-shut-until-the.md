@@ -1,11 +1,11 @@
 ---
 id: T2299
 title: Apps: the microphone stays shut until the person says yes to that app
-status: queued
+status: in-progress
 owner: t1733-answers
 area: os
 created: 2026-12-28
-updated: 2026-12-28T05:53Z
+updated: 2026-12-28T05:54Z
 parent: T1733
 ---
 
@@ -29,3 +29,7 @@ First a trial, since two things are only read and not tried: what well-known app
 - [ ] A package with our section installs, starts and records with an unchanged Flatpak on another Linux.
 - [ ] The menu bar's sign can read from the same place which app records now (T110, Kit). Its form is agreed with Kit.
 - [ ] Read by both outside readers before it merges.
+
+## Log
+
+- 2026-12-28T05:54Z started

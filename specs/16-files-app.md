@@ -310,7 +310,7 @@ OS will first support both layouts. A later migration of an old account starts w
 
 T721 proposes starting in Home. Undo and Put Back would refer to one specific move, so two discarded files with the same name could be restored independently. Keep the original in place if a move cannot be completed safely. If the original folder has disappeared or a new file occupies the name, offer another destination. Cancelling would leave the item in Trash.
 
-Permanent deletion, automatic cleanup and other volumes remain open. A sandboxed app’s own request to send a file to Trash remains unsupported pending Q179.
+Permanent deletion, automatic cleanup and other volumes remain open. A sandboxed app may send a file to Trash that it could already change or delete ([D451](../decisions/D451-the-list-of-what-a-sandboxed-app-may-reach.md)); nothing carries such a request out yet (T783).
 
 ## Apps location under review
 
