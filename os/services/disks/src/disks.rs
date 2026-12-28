@@ -104,9 +104,12 @@ pub struct Disk {
     pub taking_out: Option<TakingOut>,
     /// It has gone already, and `close` has still to say how its eject ended.
     is_gone: bool,
-    /// One thing at a time.
-    turn: Rc<Mutex<()>>,
+    /// One thing at a time. And what was under way tells by it whether a disk is the
+    /// one that it was: a look can miss one that is still there.
+    turn: Turn,
 }
+
+type Turn = Rc<Mutex<()>>;
 
 impl Disk {
     pub fn volume(&self, place: u32) -> String {
@@ -159,6 +162,10 @@ impl Disk {
         }
     }
 
+    fn is_under(&self, eject: u64) -> bool {
+        self.under.as_ref().is_some_and(|u| u.eject == eject)
+    }
+
     /// Nobody has it open, and nothing is under way.
     fn settle(&mut self) {
         if self.open.is_empty() && self.opening.is_none() && self.under.is_none() {
@@ -204,8 +211,14 @@ impl Inner {
         self.disks.iter().find(|d| d.attachment == attachment)
     }
 
-    fn disk_mut(&mut self, attachment: &str) -> Option<&mut Disk> {
-        self.disks.iter_mut().find(|d| d.attachment == attachment)
+    /// The disk whose turn this is, if it was there at every look since.
+    fn of_turn(&self, turn: &Turn) -> Option<usize> {
+        self.disks.iter().position(|d| Rc::ptr_eq(&d.turn, turn))
+    }
+
+    /// The disk of which this eject is under way. The same holds.
+    fn of_eject(&self, eject: u64) -> Option<&Disk> {
+        self.disks.iter().find(|d| d.is_under(eject))
     }
 
     /// Of all volumes.
@@ -226,19 +239,19 @@ impl Inner {
         !disk.open.is_empty() && disk.owner.as_ref().is_some_and(|o| !is_here(o))
     }
 
-    /// After an opening. `account`: what was known of the disk's errors before it,
-    /// and what the disk had counted then.
-    fn settle_account(&mut self, i: usize, place: u32, end: &Result<(), NotOpen>, account: Option<(Option<Errors>, Errors)>) {
+    /// After an opening. `volume`: as it was then; a later look may not have it.
+    /// `account`: what was known of the disk's errors before it, and what the disk had
+    /// counted then.
+    fn settle_account(&mut self, i: usize, volume: &base::Volume, end: &Result<bool, NotOpen>, account: Option<(Option<Errors>, Errors)>) {
         let disk = &self.disks[i];
         let is_opened = end.is_ok();
         // Open though it failed, or closed though it did not: that stays not known.
-        let Some((before, counted)) = account.filter(|_| disk.open.contains_key(&place) == is_opened) else { return };
-        let can_be_written = disk.at.volumes.iter().any(|v| v.place == place && !matches!(v.read_only(), Some(ReadOnly::Switch | ReadOnly::FileSystem)));
+        let Some((before, counted)) = account.filter(|_| disk.open.contains_key(&volume.place) == is_opened) else { return };
         let errors = match before {
             _ if disk.can_be_written() => Some(counted),
             _ if disk.was_writable() => Some(Errors::NotKnown),
             // It was closed again, and nobody has seen how it was open.
-            before if Errors::is_written(before) && can_be_written && end.as_ref().is_err_and(|e| e.was_open) => Some(counted),
+            before if Errors::is_written(before) && end.as_ref().is_err_and(|e| e.was_open) => Some(if volume.can_be_written() { counted } else { Errors::NotSettled }),
             // Nothing was open that can be written to, and nothing is.
             None => is_opened.then_some(Errors::NotWritten),
             before => before,
@@ -671,10 +684,12 @@ impl<B: Base> Disks<B> {
             Ok(Way::Go(attachment, place, person)) => (attachment, place, person),
             Err(reply) => return reply,
         };
-        let (at, account) = {
+        let (at, of, account) = {
             let mut inner = self.inner_mut();
+            let Some(i) = inner.of_turn(&turn) else { return Reply::Refused(Refused::Gone) };
             let Inner { disks, records, .. } = &mut *inner;
-            let Some(disk) = disks.iter_mut().find(|d| d.attachment == attachment) else { return Reply::Refused(Refused::Gone) };
+            let disk = &mut disks[i];
+            let Some(of) = disk.at.volumes.iter().find(|v| v.place == place).cloned() else { return Reply::Refused(Refused::Gone) };
             disk.owner = Some(person.clone());
             disk.opening = Some(place);
             disk.is_done = false;
@@ -689,20 +704,17 @@ impl<B: Base> Disks<B> {
                 records.set(disk.at.seq, Some(Errors::NotKnown));
                 disk.since = Instant::now();
             }
-            (disk.at.clone(), account)
+            (disk.at.clone(), of, account)
         };
         // That is kept before anything is asked of udisks.
         self.say();
 
-        let end = match at.volumes.iter().find(|v| v.place == place) {
-            Some(of) => self.open_it(&attachment, &at, of, &format!("/run/media/{person}/{volume}-"), &person).await,
-            None => Err(NotOpen { is_gone: true, was_open: false }),
-        };
+        let end = self.open_it(&attachment, &at, &of, &turn, &format!("/run/media/{person}/{volume}-"), &person).await;
 
         let is_known = self.look_until_known().await;
         let reply = {
             let mut inner = self.inner_mut();
-            match inner.disks.iter().position(|d| d.attachment == attachment) {
+            match inner.of_turn(&turn) {
                 None => Reply::Refused(Refused::Gone),
                 Some(i) => {
                     let disk = &mut inner.disks[i];
@@ -712,11 +724,15 @@ impl<B: Base> Disks<B> {
                     }
                     if is_known {
                         self.notice(&mut inner, i);
-                        inner.settle_account(i, place, &end, account);
+                        // The system may have stopped the writing already.
+                        if let (Ok(true), Some(open)) = (&end, inner.disks[i].open.get_mut(&place)) {
+                            open.was_writable = true;
+                        }
+                        inner.settle_account(i, &of, &end, account);
                     }
                     match (end, inner.disks[i].opened(place)) {
                         _ if !is_known => Reply::NotKnown,
-                        (Ok(()), Some(reply)) => reply,
+                        (Ok(_), Some(reply)) => reply,
                         (Err(NotOpen { is_gone: true, .. }), _) => Reply::Refused(Refused::Gone),
                         _ => Reply::NotOpened,
                     }
@@ -728,9 +744,9 @@ impl<B: Base> Disks<B> {
         reply
     }
 
-    /// `start`: how its folder's name has to begin; the number that is new each
-    /// time comes after it.
-    async fn open_it(self: &Rc<Self>, attachment: &str, disk: &base::Disk, volume: &base::Volume, start: &str, person: &str) -> Result<(), NotOpen> {
+    /// Whether it was opened for writing. `start`: how its folder's name has to begin;
+    /// the number that is new each time comes after it.
+    async fn open_it(self: &Rc<Self>, attachment: &str, disk: &base::Disk, volume: &base::Volume, turn: &Turn, start: &str, person: &str) -> Result<bool, NotOpen> {
         let failed = |why: String| {
             log!("rouge-disks: {attachment}: {why}");
             NotOpen { is_gone: false, was_open: false }
@@ -740,28 +756,34 @@ impl<B: Base> Disks<B> {
         let before = self.base.last_event().ok_or_else(|| failed("the kernel's last event cannot be read".into()))?;
         self.base.look_again(volume).await.map_err(|e| failed(format!("not looked at: {e}")))?;
         // A card can be changed while its reader is held.
-        if !self.base.is_there(disk, &held) {
+        let is_there = || self.base.is_there(disk, &held) && self.inner().of_turn(turn).is_some();
+        if !is_there() {
             return Err(gone());
         }
-        let mut folder = self.base.open(volume, person, false).await;
+        let (mut folder, mut is_for_writing) = (self.base.open(volume, person, false).await, volume.can_be_written());
         // One that another computer did not close properly.
-        if matches!(folder, Err(Fault::Refused(_))) && volume.file_system.as_deref() == Some("ntfs") {
-            folder = self.base.open(volume, person, true).await;
+        if matches!(folder, Err(Fault::Refused(_))) && volume.file_system.as_deref() == Some("ntfs") && is_there() {
+            (folder, is_for_writing) = (self.base.open(volume, person, true).await, false);
         }
-        let is_there = self.base.is_there(disk, &held);
         let end = match &folder {
-            _ if !is_there => Err(gone()),
+            _ if !is_there() => Err(gone()),
             Err(e) => Err(failed(format!("not opened: {e}"))),
             Ok(folder) => {
                 // Every folder before this one has a lower number.
                 let number = folder.strip_prefix(start).and_then(|n| n.parse::<u64>().ok());
                 let is_new = number.is_some_and(|n| n > before && self.base.last_event().is_some_and(|last| n <= last));
-                if is_new { Ok(()) } else { Err(failed("its folder is not a new one".into())) }
+                if is_new { Ok(is_for_writing) } else { Err(failed("its folder is not a new one".into())) }
             }
         };
         // Without an answer, it may be open too.
         let was_open = matches!(folder, Ok(_) | Err(Fault::Lost(_)));
         if end.is_err() && was_open {
+            // Another card can be in the reader since the last look at it, and udisks opens
+            // what has the name. So it was that one which was open.
+            if let Some(seq) = self.base.seq(&disk.device).filter(|seq| *seq != disk.seq) {
+                self.inner_mut().records.set(seq, Some(Errors::NotKnown));
+                self.say();
+            }
             self.clone().close_one(attachment.to_owned(), volume.clone(), Instant::now()).await;
         }
         end.map_err(|e| NotOpen { was_open, ..e })
@@ -806,7 +828,12 @@ impl<B: Base> Disks<B> {
         let eject = {
             let mut inner = self.inner_mut();
             let eject = inner.next();
-            let disk = inner.disk_mut(attachment)?;
+            let Inner { disks, records, .. } = &mut *inner;
+            let disk = disks.iter_mut().find(|d| d.attachment == attachment)?;
+            // Until it has ended `done`, for a process after this one too.
+            if Errors::is_written(records.get(disk.at.seq)) {
+                records.set(disk.at.seq, Some(Errors::NotSettled));
+            }
             let began = self.base.written(&disk.at);
             disk.under = Some(Under { eject, asked_by, began, written: 0, had_open: false, had_writable: false, end });
             eject
@@ -817,11 +844,11 @@ impl<B: Base> Disks<B> {
 
     /// Closes every volume of a disk, and says how that ended.
     async fn close(self: Rc<Self>, attachment: String, eject: u64, asked_by: AskedBy, tell: watch::Sender<Option<Reply>>) -> Reply {
-        let turn = self.inner().disk(&attachment).map(|d| d.turn.clone()).unwrap_or_default();
+        let turn = self.inner().of_eject(eject).map(|d| d.turn.clone()).unwrap_or_default();
         let _turn = turn.lock().await;
         let mut end = self.close_all(&attachment, eject, asked_by).await;
         // Nobody is disturbed by another try, and nobody else could close it.
-        let is_left = || asked_by == AskedBy::SignOut && self.inner().disk(&attachment).is_some_and(|d| self.inner().is_left(d));
+        let is_left = || asked_by == AskedBy::SignOut && self.inner().of_eject(eject).is_some_and(|d| self.inner().is_left(d));
         while is_left() {
             sleep(LEFT_AGAIN).await;
             if is_left() {
@@ -836,7 +863,7 @@ impl<B: Base> Disks<B> {
             // Switched off or taken out: it goes from the list a moment later, if it has
             // not yet.
             let is_over = end.power == Some(Power::Off) || end.how == Ended::Gone;
-            if let Some(i) = inner.disks.iter().position(|d| d.attachment == attachment && (is_over || d.is_gone)) {
+            if let Some(i) = inner.of_turn(&turn).filter(|i| is_over || inner.disks[*i].is_gone) {
                 let disk = inner.disks.remove(i);
                 inner.over.insert(disk.at.seq);
                 if end.how == Ended::Gone {
@@ -844,13 +871,9 @@ impl<B: Base> Disks<B> {
                 }
             }
             inner.files.values_mut().for_each(|f| f.ejected(&attachment, &end));
-            let Inner { disks, records, .. } = &mut *inner;
-            if let Some(disk) = disks.iter_mut().find(|d| d.attachment == attachment) {
+            if let Some(disk) = inner.disks.iter_mut().find(|d| d.is_under(eject)) {
                 disk.under = None;
                 disk.settle();
-                if end.how == Ended::Failed && Errors::is_written(records.get(disk.at.seq)) {
-                    records.set(disk.at.seq, Some(Errors::NotSettled));
-                }
             }
             match end.power {
                 Some(power) => Reply::Ejected { eject, power },
@@ -868,7 +891,7 @@ impl<B: Base> Disks<B> {
         let not = |how| End { eject, asked_by, how, busy: Vec::new(), after_sleep: false, power: None };
         let (at, open) = {
             let mut inner = self.inner_mut();
-            let Some(disk) = inner.disk_mut(attachment) else { return not(Ended::Gone) };
+            let Some(disk) = inner.disks.iter_mut().find(|d| d.is_under(eject)) else { return not(Ended::Gone) };
             let was_writable = disk.was_writable();
             if let Some(under) = &mut disk.under {
                 under.had_open |= !disk.open.is_empty();
@@ -890,7 +913,7 @@ impl<B: Base> Disks<B> {
         if !self.look_until_known().await {
             return not(Ended::Failed);
         }
-        match self.inner().disk(attachment) {
+        match self.inner().of_eject(eject) {
             None => return not(Ended::Gone),
             Some(disk) if !disk.open.is_empty() => {
                 let busy: Vec<String> = held_places.iter().filter(|p| disk.open.contains_key(p)).map(|p| disk.volume(*p)).collect();
@@ -928,7 +951,7 @@ impl<B: Base> Disks<B> {
         {
             let mut inner = self.inner_mut();
             let Inner { disks, records, woke, .. } = &mut *inner;
-            let disk = disks.iter_mut().find(|d| d.attachment == attachment).filter(|_| is_there);
+            let disk = disks.iter_mut().find(|d| d.is_under(eject)).filter(|_| is_there);
             // Something else can have opened it for writing meanwhile.
             let before = if is_written { records.get(at.seq) } else { before };
             let is_done = disk.is_some() && alone.is_ok() && before.is_none_or(|before| before.are_all(errors));

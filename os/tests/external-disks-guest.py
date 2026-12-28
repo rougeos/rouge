@@ -780,15 +780,16 @@ def two():
 
 
 def said_first():
-    """The file takes back that the disk can be taken out before anything on it is
+    """Every file takes back that the disk can be taken out before anything on it is
     opened. The opening is held for a moment: whoever says whether it may be does
     not answer."""
     d, a = plugged("AAA01")
-    look = lambda: f"{whether(of(ANN, 'disks', a))}, {'mounted' if mount_of(f'{d}1') else 'not mounted'}"
+    files = lambda: {whether(x) for x in (of(who, "disks", a) for who in (ANN, BOB)) if x}
+    look = lambda: f"{' and '.join(sorted(files()))}, {'mounted' if mount_of(f'{d}1') else 'not mounted'}"
     before = look()
     sh("systemctl kill --signal=STOP polkit.service")
     person(ANN, "service", "Open", json.dumps({"volume": f"{a}-p1"}), unit="first")
-    wait(lambda: whether(of(ANN, "disks", a)) != "safe", 5)
+    wait(lambda: files() == {"not_safe"}, 5)
     time.sleep(1)
     held = look()
     sh("systemctl kill --signal=CONT polkit.service")

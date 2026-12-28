@@ -90,12 +90,18 @@ impl Volume {
             _ => None,
         }
     }
+
+    /// Whether it can be opened for writing at all.
+    pub fn can_be_written(&self) -> bool {
+        !matches!(self.read_only(), Some(ReadOnly::Switch | ReadOnly::FileSystem))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Content {
     Files,
     Encrypted,
+    /// Or not here: see `bus::disks`.
     Unreadable,
 }
 
@@ -222,6 +228,8 @@ pub trait Base: 'static {
     async fn hold(&self, disk: &Disk) -> Option<Self::Held>;
     /// Whether it is that disk still, and not only its name.
     fn is_there(&self, disk: &Disk, held: &Self::Held) -> bool;
+    /// The number of the disk that has this name now.
+    fn seq(&self, device: &str) -> Option<u64>;
 
     /// Has a volume looked at again, which gives its next folder a new name.
     async fn look_again(&self, volume: &Volume) -> Result<(), Fault>;
