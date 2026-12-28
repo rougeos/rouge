@@ -31,8 +31,8 @@ First `{"lock":1}`, the version. Then the whole state each time it changes, with
 | `typed` | How many characters, 13 at most: as many as the field shows |
 | `caps` | Caps Lock |
 | `layout` | What the keyboard types with now, by its name in the keyboard's data |
-| `check` | `ready`, `checking`, `wrong`, `wait`, `cannot` |
-| `until` | When the next password can be tried, in seconds since the machine started, sleeps included. It needs no line for each second |
+| `check` | `ready`, `checking`, `wrong`, `wait`, `cannot`. `wait` with no `until`: the service is still busy with another check |
+| `until` | When the next password can be tried, in seconds since the machine started, sleeps included. It needs no line for each second, nor for its end: a time that is past is a wait that is over |
 
 While the screen is open, nothing that is typed is in it, so typing in an app sends no line.
 

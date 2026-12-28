@@ -26049,13 +26049,15 @@ def lock_line(renderer, target, work):
         t = d.told()
         say(ok and checks[-2:] == ["checking", "wrong"] and t["until"] and now + 3 <= t["until"] <= now + 6, f"the check, its answer, and until when it waits: {checks[-3:]}, {t}, {now:.1f}")
         c.accounts.says, c.accounts.takes = "its answer", 0
-        # The time comes: it is told so with the next state, and not by a line of its own.
+        # The time comes: no line is sent for it, and the next state has the same time, now past.
         time.sleep(max(0, (t["until"] or 0) - time.clock_gettime(time.CLOCK_BOOTTIME)) + 0.1)
 
         # Return, asked for with the pointer.
         n = len(c.accounts.asked)
+        over = d.told()
         c.type(right[:3])
-        until(d, lambda t: t["typed"] == 3)
+        ok = until(d, lambda t: t["typed"] == 3)
+        say(ok and over == t and d.told()["until"] == t["until"], f"a wait that is over is told by no line of its own, and is in the next: {t}, {over}, {d.told()}")
         d.says(*[{"submit": "now"}] * 1000)
         time.sleep(0.4)
         say(len(c.accounts.asked) == n and c.stage() == "locked", f"a thousand times Return with no press: nothing is asked: {len(c.accounts.asked) - n}")
