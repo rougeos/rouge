@@ -251,7 +251,8 @@ def step(hc, renderer, target, work):
 
         # What breaks the rules ends the piece that does.
         ends = {}
-        for what, does in (("an array that is not whole places", [f"pictures {BAR} places 1 2 3"]), ("more than there may be", [f"pictures {BAR} places " + " ".join(["0", "1", "0", "0", "9", "9", "0", "0", "0", "0", "0"] * (MOST + 1))]),
+        set_places = lambda v: [" ".join(["pictures", BAR, "places", *map(str, v)])]  # noqa: E731
+        for what, does in (("an array that is not whole places", set_places(place(1, 0, 0, 9, 9)[:-1])), ("more than there may be", set_places(place(1, 0, 0, 9, 9) * (MOST + 1))),
                            ("a second object", [f"pictures {BAR} places", f"pictures {BAR} second"]), ("a surface that is gone", [f"pictures {BAR} places", f"pictures {BAR} gone"])):
             ends[what] = [pieces["bar"](line) for line in does][-1]
             pieces["bar"].close()
