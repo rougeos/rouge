@@ -881,7 +881,7 @@ def the_readers_name(desk, b):
 try:
     bus = Bus("bus")
     desk = Program()
-    report(desk.first == '{"protocol":1}', "the-protocol-first", desk.first)
+    report(desk.first == '{"family":"menus","protocol":1}', "the-protocol-first", desk.first)
     a, b = App(MENU), App([item(1, "Other", [item(5, "Delete everything")])])
     boxed, twin, bare = App(MENU), App([item(1, "Twin")]), App([item(1, "Bare")])
     put_in(77, boxed), put_in(78, twin), put_in(79, bare, facts=False)

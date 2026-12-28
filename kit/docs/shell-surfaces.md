@@ -354,6 +354,13 @@ T1516) has `"canLock"` in its state line: `true` while a person's order to lock 
 each press, so it is sent as the menu's line is chosen, not later. A screen reader's action is no such
 press yet. What is typed at the lock is never on the feed, and Caps Lock is told once the screen opens.
 
+The one piece that declares `showsAppMenus` (the launcher; `app_menus = yes` in its piece file, T741) has more in `focus`:
+the window's number, whether it is the app's only one, whose it is, and where its menus are. An item that the person chose
+is handed over first: `{"app_menu":"press","window":12,"n":5}`, with a press as the lock's order. The compositor
+answers `"now"` once that window has the keyboard and its app answers, and `"refused"` if another window is in front by
+then. In `@rouge-kit/shell-feed`: `watchFrontWindow`, `handOverTo`. A part takes the menus themselves from
+`@rouge-kit/shell-app-menus` (`readFrontMenus`, `chooseInAppMenu`), and what an app calls its items goes into no log.
+
 The one piece that declares `ordersSessionEnd` (the menu bar; `ends = yes`, T933) has `"canEnd":true`
 in its state line. Before a sign-out, a restart or a shutdown it says `{"end":"begins"}`, with a press
 as the lock's order: the compositor asks the other apps' windows to close and, while the order stands,
@@ -678,6 +685,8 @@ Declared once, in the `kit` section of the app's `package.json`:
 - **`ordersSessionEnd`**: with `readsShellFeed`, `true` for the one piece that asks the other windows
   to close before a session ends (the menu bar; above). `kit-react shell-piece` writes `ends = yes`. The
   first piece in start order that asks has it. The default is `false`.
+- **`showsAppMenus`**: with `readsShellFeed`, `true` for the one piece told where the menus of the
+  window in front are (the launcher; above). `kit-react shell-piece` writes `app_menus = yes`. The default is `false`.
 - **`restoresApps`**: with `readsShellFeed`, `true` for the one piece that starts the apps of the
   last session again ([restoring-apps.md](proposals/restoring-apps.md)). `kit-react shell-piece`
   writes `restores = yes`. The default is `false`.

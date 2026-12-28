@@ -6,11 +6,14 @@
 //
 // One with `hasMenus: false` has none, and one with `hasCommands: false` says nothing of commands at all. Of two with
 // the same `id` the later is shown in the first one's window. One with `isShown: false` is closed for now, and one with
-// `isLoose` is in no `<Window>`. `count`: a menu with that many items more.
+// `isLoose` is in no `<Window>`. `count`: a menu with that many items more. `hasField`: a field with the focus, which
+// says "word", and a menu with what is done in it; what it says after a change is among what has run.
 import { rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { Fragment, useEffect, useState, type FC } from "react";
-import { command, CommandWindow, defineShortcuts, item, separator, submenu, useCommandHandler, useCommandRegistry, type MenuBarMenu } from "@rouge-kit/commands";
+import {
+  command, CommandWindow, defineShortcuts, item, role, separator, STANDARD_COMMANDS, STANDARD_SHORTCUTS, submenu, useCommandHandler, useCommandRegistry, type MenuBarMenu,
+} from "@rouge-kit/commands";
 import { WindowFrame } from "@rouge-kit/components";
 import { instantly, render, Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -29,6 +32,7 @@ interface Said {
   readonly isShown?: boolean;
   readonly isLoose?: boolean;
   readonly count?: number;
+  readonly hasField?: boolean;
 }
 
 const SOCK = process.env.MENUS_SOCK ?? "";
@@ -39,11 +43,12 @@ const SIZE = { width: 420, height: 300 };
 const Bold = command("text.bold", { title: "Bold" });
 const Erase = command("text.eraseAll", { title: "Erase_All" });
 const One = command("recent.one", { title: "One" });
-const KEYMAP = defineShortcuts([Bold, Erase, One], { "text.bold": "Mod+B", "text.eraseAll": "Mod+Shift+Backspace", "recent.one": "none" });
+const KEYMAP = defineShortcuts([...STANDARD_COMMANDS, Bold, Erase, One], { ...STANDARD_SHORTCUTS, "text.bold": "Mod+B", "text.eraseAll": "Mod+Shift+Backspace", "recent.one": "none" });
 const MENUS: MenuBarMenu[] = [
   { title: "Text", items: [item(Bold), separator, submenu("Recent", [item(One)])] },
   { title: "Edit", items: [item(Erase)] },
 ];
+const FIELD_MENU: MenuBarMenu = { title: "Field", items: [role("cut"), role("copy"), role("paste"), role("selectAll")] };
 
 const ran: string[] = [];
 const fromSocket: { set: (windows: readonly Said[]) => void } = { set: () => {} };
@@ -56,6 +61,11 @@ const Page = tiwi.view`
   w-full
   h-full
   bg-surface-1
+`;
+
+const Field = tiwi.input`
+  h-8
+  text-sm
 `;
 
 //
@@ -72,18 +82,25 @@ const Handlers: FC<{ readonly said: Said }> = props => {
 
 const Shown: FC<{ readonly said: Said }> = props => {
   const { said } = props;
+  const [text, setText] = useState("word");
+  const type = (next: string) => {
+    ran.push(`${said.key} says ${next}`);
+    setText(next);
+  };
   return (
     <WindowFrame title={`Window ${said.key}`} isAppWindow>
-      <Page testID={`page-${said.key}`} />
+      <Page testID={`page-${said.key}`}>
+        {said.hasField ? <Field value={text} onChangeText={type} autoFocus testID={`field-${said.key}`} /> : null}
+      </Page>
     </WindowFrame>
   );
 };
 
 const Content: FC<{ readonly said: Said }> = props => {
   const { said } = props;
-  const { hasMenus = true, count = 0 } = said;
+  const { hasMenus = true, count = 0, hasField = false } = said;
   const many = { title: "Many", items: Array.from({ length: count }, () => item(Erase)) };
-  const registry = useCommandRegistry(KEYMAP, [...(hasMenus ? MENUS : []), ...(count ? [many] : [])]);
+  const registry = useCommandRegistry(KEYMAP, [...(hasMenus ? MENUS : []), ...(count ? [many] : []), ...(hasField ? [FIELD_MENU] : [])]);
   return (
     <CommandWindow registry={registry}>
       <Handlers said={said} />

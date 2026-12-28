@@ -15,6 +15,7 @@ import type { DockApp } from "../../shell-dock/src/dockRow.ts";
 import { useDockApps } from "../../shell-dock/src/useDockApps.ts";
 import { useDockFolders } from "../../shell-dock/src/useDockFolders.ts";
 import { LauncherPanel } from "../../shell-launcher/src/launcherPanel.tsx";
+import { useAppCommands } from "../../shell-launcher/src/useAppCommands.ts";
 import { useIconsAhead } from "../../shell-launcher/src/useIconsAhead.ts";
 import { useLauncherApps } from "../../shell-launcher/src/useLauncherApps.ts";
 import { NoticeBanner } from "../../shell-notices/src/noticeBanner.tsx";
@@ -61,6 +62,7 @@ const nothing = () => {};
 const FAKES = [
   ...approvedIconFakes(),
   fake(useLauncherApps, () => ({ apps: APPS.map(name => ({ id: idOf(name), name, icon: approvedIconFile(name) })), failed: undefined, start: nothing })),
+  fake(useAppCommands, () => ({ front: undefined, desktopCommands: [], run: nothing })),
   fake(useIconsAhead, nothing),
   fake(useDockApps, () => ({ apps: DOCK_APPS, minimized: [], onLauncher: nothing, onPress: nothing, onAsk: nothing, onBring: nothing, onKeep: nothing, onDismiss: nothing, onForceQuit: nothing })),
   fake(useDockFolders, () => ({ folders: [], onOpenItem: nothing, onOpenFolder: nothing, onView: nothing, onRemove: nothing })),

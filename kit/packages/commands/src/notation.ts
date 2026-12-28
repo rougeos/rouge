@@ -71,6 +71,9 @@ const KEYS: Record<string, string> = {
   Enter: "Enter", Return: "Enter", Escape: "Escape", Tab: "Tab", Backspace: "Backspace", Delete: "Delete",
   Home: "Home", End: "End", PageUp: "PageUp", PageDown: "PageDown", Insert: "Insert", Space: " ",
 };
+// What menus of other programs call them (`com.canonical.dbusmenu`), where it is not the same.
+const MENU_MODIFIERS = new Map([["Control", "Ctrl"], ["Alt", "Alt"], ["Shift", "Shift"], ["Super", "Meta"]]);
+const MENU_KEYS = new Map([["plus", "+"], ["minus", "-"], ["Esc", "Escape"], ["Del", "Delete"], ["Ins", "Insert"], ["PgUp", "PageUp"], ["PgDown", "PageDown"]]);
 const NAMES: Record<string, string> = Object.fromEntries(Object.entries(KEYS).filter(([n]) => n !== "Return").map(([n, k]) => [k, n]));
 
 // Symbols are the same in every language; key names written as words come from KEY_WORDS.
@@ -119,6 +122,21 @@ function keyOf(name: string, text: string): string {
 export function strokeText(s: Stroke): string {
   const key = NAMES[s.key] ?? ([...s.key].length === 1 ? s.key.toUpperCase() : s.key);
   return [...ORDER.filter((m) => s.modifiers.includes(m)).map((m) => MODIFIER_NAMES[m]), key].join("+");
+}
+
+/** A shortcut in a menu of another program, in the notation: from the names of its keys, the modifiers first
+ *  (`["Control", "Shift", "S"]`). Undefined for one that the notation has no name for, and for none. */
+export function shortcutOfKeys(keys: readonly string[]): string | undefined {
+  const modifiers = keys.slice(0, -1).map((key) => MENU_MODIFIERS.get(key));
+  const key = keys.at(-1) ?? "";
+  if (modifiers.includes(undefined)) {
+    return undefined;
+  }
+  try {
+    return strokeText(parseStroke([...modifiers, MENU_KEYS.get(key) ?? key].join("+")));
+  } catch {
+    return undefined;
+  }
 }
 
 /** The keys of each stroke, in the platform's order and notation. */

@@ -17,6 +17,7 @@
     "ordersSessionEnd": true,
     "restoresApps": true,
     "showsAwakeApps": true,
+    "showsAppMenus": true,
     "launcherSurface": "launcher",
     "areaSurface": "column",
     "questionSurface": "question",

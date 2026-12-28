@@ -1,0 +1,19 @@
+{
+  "name": "@rouge-kit/shell-app-menus",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "The menus of the app in front, for the parts of the desktop's one program: read by a program of their own, and an item that is chosen runs in its app (kit/docs/proposals/app-commands-on-the-desktop.md)",
+  "exports": {
+    ".": "./src/appMenus.ts"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/react": "*",
+    "@rouge-kit/shell-feed": "*",
+    "@rouge-kit/system": "*"
+  }
+}

@@ -68,6 +68,7 @@ export function shellPiece(decl, { name, installed, bundle = "dist/app.mjs", lau
     ...(decl.readsShellFeed && decl.ordersSessionEnd ? ["ends = yes"] : []),
     ...(decl.readsShellFeed && decl.restoresApps ? ["restores = yes"] : []),
     ...(decl.readsShellFeed && decl.showsAwakeApps ? ["awake = yes"] : []),
+    ...(decl.readsShellFeed && decl.showsAppMenus ? ["app_menus = yes"] : []),
     ...(decl.readsShellFeed && decl.launcherSurface ? [`launcher = ${decl.id}.${decl.launcherSurface}`] : []),
     ...(decl.readsShellFeed && decl.switcherSurface ? [`switcher = ${decl.id}.${decl.switcherSurface}`] : []),
     ...(decl.readsShellFeed && decl.dockSurface ? [`dock = ${decl.id}.${decl.dockSurface}`] : []),

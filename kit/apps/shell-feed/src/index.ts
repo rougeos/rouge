@@ -73,6 +73,12 @@
 //   says `{"bring":12}` for a press of the person's: that window comes forward. What a window is
 //   called is private: no line of a log here has it.
 //
+// - For the piece that shows the apps' menus (`showsAppMenus`, `app_menus = yes`; T741), the focus also says
+//   which window it is, whose, and where its menus are: `"window":12,"isOnly":true,"client":{…},"menus":{…}`.
+//   That goes to the program that reads them (@rouge-kit/shell-app-menus), as it is. The program says
+//   `{"app_menu":"press","window":12,"n":5}` for an item that the person chose, and is answered on a line of its
+//   own, `{"app_menu":"now","n":5}` or `"refused"`: only after `now` may the item go to the app.
+//
 // - For the piece that may order an end (`ordersSessionEnd`, `ends = yes`; T933), the state line
 //   also says `"canEnd":true`, and while an order stands `"ending":{"left":[{"id":"…","answers":true}]}`
 //   (`program` for what is no app's): what is still open of what was asked to close. The program
@@ -195,6 +201,19 @@ export interface FocusedApp {
   readonly title: string;
 }
 
+/** The window in front, for the program that reads its menus (kit/system/menus). */
+export interface FrontWindow {
+  /** As `FocusedApp.appId`, and a claim as much. Empty for no app. */
+  readonly appId: string;
+  /** The compositor's number for it, never given to another. */
+  readonly window: number;
+  /** Its program has no other main window. */
+  readonly isOnly: boolean;
+  /** Whose window it is, and where it says that its menus are, in the compositor's words. Undefined: it has none. */
+  readonly client: unknown;
+  readonly menus: unknown;
+}
+
 /** Who a program is to the compositor: an app by the id of the unit it runs in, or a program by itself
  *  by a number of the compositor's, never given again. */
 export type AppKey = { readonly id: string } | { readonly program: number };
@@ -292,6 +311,11 @@ let launcherOpenings: number | undefined;
 let opensLauncherOnPress = false;
 let toldApps: ToldApps | undefined;
 let toldAppsLine = "";
+const frontListeners = new Set<(front: FrontWindow | undefined) => void>();
+let front: FrontWindow | undefined;
+/** The presses for a window that the compositor has not answered, by their numbers. */
+const handOvers = new Map<number, (mayRun: boolean) => void>();
+let lastHandOver = 0;
 const windowsListeners = new Set<(windows: readonly ToldWindow[] | undefined) => void>();
 let toldWindows: readonly ToldWindow[] | undefined;
 let toldWindowsLine = "";
@@ -303,6 +327,25 @@ function publishFocus(app: FocusedApp | undefined): void {
   }
   focus = app;
   focusListeners.forEach((listener) => listener(app));
+}
+
+function publishFront(next: FrontWindow | undefined): void {
+  if (JSON.stringify(next) === JSON.stringify(front)) {
+    return;
+  }
+  front = next;
+  frontListeners.forEach((listener) => listener(next));
+}
+
+/** The window in front that a line names, for a piece that is told whose it is. */
+function frontOf(value: unknown): FrontWindow | undefined {
+  const { app_id: appId, window, isOnly, client, menus } = (value ?? {}) as Record<string, unknown>;
+  return typeof window === "number" && client !== undefined ? { appId: typeof appId === "string" ? appId : "", window, isOnly: isOnly === true, client, menus } : undefined;
+}
+
+function endHandOver(n: number, mayRun: boolean): void {
+  handOvers.get(n)?.(mayRun);
+  handOvers.delete(n);
 }
 
 function publishCapsLock(isOn: boolean | undefined): void {
@@ -590,6 +633,7 @@ function openFeed(): void {
       areLevelsWanted = message.levels === true;
       publishEnding(endingOf(message.canEnd, message.ending));
       publishFocus(focusOf(message.focus));
+      publishFront(frontOf(message.focus));
       publishAwake(awakeOf(message.awake, message.awakeUntil));
       publishWindows(message.windows);
     }
@@ -605,6 +649,9 @@ function openFeed(): void {
       const key = message.key as SystemKey;
       const isRepeat = message.repeat === true;
       keyListeners.forEach((listener) => listener(key, isRepeat));
+    }
+    if (typeof message.app_menu === "string" && typeof message.n === "number") {
+      endHandOver(message.n, message.app_menu === "now");
     }
     if (message.end === "refused") {
       endRefusedListeners.forEach((listener) => listener());
@@ -646,6 +693,8 @@ function openFeed(): void {
   socket.on("close", () => {
     log("[shell-feed] the compositor's feed ended: nothing of it is shown");
     publishFocus(undefined);
+    publishFront(undefined);
+    [...handOvers.keys()].forEach((n) => endHandOver(n, false));
     publishCapsLock(undefined);
     publishArea(undefined);
     publishDesktops(undefined);
@@ -670,6 +719,31 @@ export function watchFocus(listener: (app: FocusedApp | undefined) => void): { r
   openFeed();
   focusListeners.add(listener);
   return { now: focus, stop: () => focusListeners.delete(listener) };
+}
+
+/** The window in front and where its menus are (undefined: none is, or the compositor does not say), and each
+ *  change of it; returns the way to stop. For @rouge-kit/shell-app-menus. */
+export function watchFrontWindow(listener: (front: FrontWindow | undefined) => void): { readonly now: FrontWindow | undefined; readonly stop: () => void } {
+  openFeed();
+  frontListeners.add(listener);
+  return { now: front, stop: () => frontListeners.delete(listener) };
+}
+
+/** Hands over to a window (`FrontWindow.window`), for an item of its menus that the person chose with a press on
+ *  this program: what is open of this program goes, and the window has the keyboard. Whether the item may run in
+ *  it now: only in the window that is in front, once a press, and only if it is so within a second. */
+export function handOverTo(window: number): Promise<boolean> {
+  // (To a compositor that told of no such window it is no word, and it would hear nothing more.)
+  if (front === undefined || !Number.isSafeInteger(window) || window < 0) {
+    return Promise.resolve(false);
+  }
+  const n = ++lastHandOver;
+  return new Promise((resolve) => {
+    handOvers.set(n, resolve);
+    if (!sayBack("an item of an app's menus could not be told", { app_menu: "press", window, n })) {
+      endHandOver(n, false);
+    }
+  });
 }
 
 /** Caps Lock now (undefined: not known), and each change of it; returns the way to stop. */
@@ -769,16 +843,18 @@ export function bringWindow(window: number): void {
 }
 
 /** One line to the compositor. Beside the socket that reads: a compositor that hears nothing refuses it
- *  here, and the feed goes on. `failed`: what is logged then. */
-function sayBack(failed: string, line: object): void {
+ *  here, and the feed goes on. `failed`: what is logged then. Whether it was sent. */
+function sayBack(failed: string, line: object): boolean {
   const fd = shellFeed();
   if (fd === undefined) {
-    return;
+    return false;
   }
   try {
     writeSync(fd, `${JSON.stringify(line)}\n`);
+    return true;
   } catch (e) {
     log(`[shell-feed] ${failed}: ${(e as Error).message}`);
+    return false;
   }
 }
 

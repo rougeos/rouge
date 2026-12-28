@@ -18,7 +18,7 @@
 //!   another binding than its present one: nothing is done.
 //!
 //! Out:
-//! - `{"protocol":1}` first.
+//! - `{"family":"menus","protocol":1}` first, as the desktop's helper says it.
 //! - `{"registrar":"owned"}`, or `"taken"`: another program has the name.
 //! - `{"registered":{…}}`, as above: the menus of that connection now, for the shell to keep; none when
 //!   it has gone.
@@ -116,7 +116,7 @@ async fn serve(group_of: GroupOf) -> ExitCode {
             }
         });
     }
-    lines::send(&json!({ "protocol": PROTOCOL }));
+    lines::send(&json!({ "family": "menus", "protocol": PROTOCOL }));
     let lines_to = tx.clone();
     input::spawn(
         move |line| serde_json::from_slice(&line).map_or(true, |line| lines_to.blocking_send(Heard::Line(line)).is_ok()),
