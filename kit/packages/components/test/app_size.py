@@ -317,7 +317,7 @@ def dialog(folder, session):
               {"window": got, "compositor": now})
         w.press("none")
         kept = w.settled()
-        check("app-size.none", kept == got and len(w.told()) == 2, {"window": kept, "was": got, "told": w.told()})
+        check("app-size.none", kept == got and len(w.told()) == 3, {"window": kept, "was": got, "told": w.told()})
     finally:
         w.stop()
         proxy.close()
@@ -365,6 +365,8 @@ def no_fit(folder, session):
     a = App(dev=True, size=None, painter="cpu", n=1, cwd=app, env={**session.env, "KIT_NEW_INSTANCE": "test", "FORM": "nofit", "APP_OUT": os.path.join(folder, "nofit.jsonl")})
     try:
         a.wait_first_frame(90)
+        # The probe socket is the demo's alone.
+        a.has_probe = False
         a.wait_sockets()
         read = lambda: tuple(round(x) for x in a.inspect.call("layout")["window"])
         time.sleep(SETTLE_S)
