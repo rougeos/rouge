@@ -1108,6 +1108,23 @@ pub struct Rounded<E> {
     at: Point<i32, Physical>,
 }
 
+/// The dark layer over what is cut by `clip`, as strong as its `dim`: `black` over `geo`, but for the
+/// squares at the corners, where what is cut is drawn as dark itself.
+pub fn dark_layer<R>(r: &mut R, black: &MemoryRenderBuffer, size: Size<i32, Logical>, geo: Rectangle<i32, Physical>, clip: RoundClip, was: Option<RoundClip>) -> Option<OutElem<R>>
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let src = Rectangle::from_size((1.0, 1.0).into());
+    match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), black, Some(clip.dim), Some(src), Some(size), Kind::Unspecified) {
+        Ok(inner) => Some(OutElems::RoundedLayer(Rounded { inner: Snapped { inner, geo, id: None }, clip, was, hidden: Vec::new(), outside_only: true, at: geo.loc })),
+        Err(e) => {
+            tracing::warn!("a dark layer: {e:?}");
+            None
+        }
+    }
+}
+
 /// The most rectangles of a window's own opaque surfaces kept to hide what
 /// is under them in its corners (`window_framed`).
 const HIDDEN_MAX: usize = 32;
@@ -2740,12 +2757,7 @@ pub fn window_framed<R>(
             None => clip.rect,
         };
         if let Some((at, buf)) = &f.dim_round {
-            let geo = placed(*at);
-            let src = Rectangle::from_size((1.0, 1.0).into());
-            match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), buf, Some(crate::frames::STUCK_DIM), Some(src), Some(at.size), Kind::Unspecified) {
-                Ok(e) => out.push(OutElems::RoundedLayer(Rounded { inner: Snapped { inner: e, geo, id: None }, clip, was, hidden: Vec::new(), outside_only: true, at: geo.loc })),
-                Err(e) => tracing::warn!("frame: {e:?}"),
-            }
+            out.extend(dark_layer(r, buf, at.size, placed(*at), clip, was));
         }
         if !cut.is_empty() {
             // Front to back: each surface is hidden, in the squares, where

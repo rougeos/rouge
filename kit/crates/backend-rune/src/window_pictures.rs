@@ -52,7 +52,7 @@ const PLACES_MAX: usize = 64;
 const UNITS: f32 = 256.0;
 
 /// A place as it is told.
-type Told = [i32; 12];
+type Told = [i32; 13];
 
 struct Place {
     part: Part,
@@ -66,7 +66,7 @@ impl Place {
         let [x, y, w, h] = at.map(units);
         let [fx, fy, fw, fh, fr] = self.picture.front.unwrap_or_default().map(units);
         let window = self.picture.window;
-        has_area(&at).then_some([(window >> 32) as i32, window as i32, x, y, w, h, units(self.part.corner.unwrap_or(0) as f32), fx, fy, fw, fh, fr])
+        has_area(&at).then_some([(window >> 32) as i32, window as i32, x, y, w, h, units(self.part.corner.unwrap_or(0) as f32), fx, fy, fw, fh, fr, units(self.picture.shade)])
     }
 }
 

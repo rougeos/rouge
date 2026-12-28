@@ -406,7 +406,7 @@ def as_it_ships():
         icon = [pixel(rows, x + off, y + 12)[:3] for off in range(10, 21)]
         beside = [pixel(rows, x + 5, y + 3)[:3], pixel(rows, x + 4, y + 8)[:3]]
         check("dock.a-minimized-window-has-its-picture", bool(seen) and all(near(c, (0x33, 0x55, 0xAA)) for c in line + beside) and not any(near(c, (0x33, 0x55, 0xAA), 20) for c in icon),
-              {"middle": at(x, y), "along": sorted(set(line))[:4], "beside": beside, "icon": icon[::3], "told": told(), "row": d.row()})
+              {"middle": at(x, y), "along": sorted(set(line))[:4], "beside": beside, "icon": icon[::3], "bar": (d.app.call("window") or {}).get("material"), "told": told(), "row": d.row()})
         if files := os.environ.get("KIT_JOB_FILES"):
             with open(os.path.join(files, "dock.png"), "wb") as f:
                 f.write(ask(d.ctl, {"cmd": "picture"})["png"])

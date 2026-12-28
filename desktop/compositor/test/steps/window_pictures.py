@@ -71,8 +71,8 @@ def step(hc, renderer, target, work):
         """What the compositor has of them."""
         return ask(cmd="window_pictures")["window_pictures"]
 
-    def place(i, x, y, w, h, radius=0, front=(0, 0, 0, 0, 0)):
-        return [i >> 32, i & 0xFFFFFFFF, *(round(v * 256) for v in (x, y, w, h, radius, *front))]
+    def place(i, x, y, w, h, radius=0, front=(0, 0, 0, 0, 0), shade=0):
+        return [i >> 32, i & 0xFFFFFFFF, *(round(v * 256) for v in (x, y, w, h, radius, *front, shade))]
 
     def name(*places, piece="dock", layer=DOCK, commit=True):
         r = pieces[piece](" ".join(["pictures", layer, "places", *(str(v) for p in places for v in p)]))
@@ -131,6 +131,13 @@ def step(hc, renderer, target, work):
                  (56, 20): WIDE, (57, 20): WIDE, (56, 21): WIDE}
         bad = hc.wait_for(lambda: not off(see(), shown), 2) or off(see(), shown)
         say(not early and bad is True, f"each is where the dock says from its commit on, whole and with round corners, and what the dock has in front is too, and cut to its place: {early}, {bad}")
+
+        # A dark one, as while it is pressed: at its corners too, but for what is in front, and it alone.
+        name(place(A, 20, 6, 48, 24, 8, (36, 14, 200, 200, 8), 0.5), at_b)
+        dark = {p: tuple(v // 2 for v in c) if c in (WIDE, PART) else c for p, c in shown.items()}
+        bad = off(see(), dark)
+        name(at_a, at_b)
+        say(not bad and not off(see(), shown), f"one that the dock says is dark is, whole, and then no more: {bad}, {off(see(), shown)}")
 
         # A menu of the dock's.
         pieces["dock"](f"popup-of {DOCK} 74 40 30 22aa22")

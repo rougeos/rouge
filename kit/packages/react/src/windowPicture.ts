@@ -14,6 +14,8 @@ export interface WindowPicturePlaceProps {
   /** Where what the dock draws stays in front of the picture: x, y, width, height and the radius of its
    *  corners, in points from this place's left top corner. */
   readonly front?: readonly [number, number, number, number, number];
+  /** How strong the black over the picture is, 0 to 1: what the dock lays over it is under the picture. */
+  readonly shade?: number;
   readonly className?: string;
   readonly style?: CompiledStyle;
   readonly testID?: string;
@@ -26,7 +28,7 @@ export interface WindowPicturePlaceProps {
 /** The picture fills it, over what the dock draws there and under its menus, cut to its corners (one radius,
  *  `corner-continuous`). */
 export const WindowPicturePlace: FC<WindowPicturePlaceProps> = props => {
-  const { window, front, className, ...place } = props;
+  const { window, front, shade = 0, className, ...place } = props;
   // (No JSX, whose types have no such property: so the compiled style goes where JSX puts it, in `tw`.)
-  return createElement("view", { role: "none", windowPicture: front ? { window, front } : { window }, tw: className, ...place });
+  return createElement("view", { role: "none", windowPicture: { window, shade, ...(front && { front }) }, tw: className, ...place });
 };

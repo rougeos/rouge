@@ -20,7 +20,7 @@ interface WindowPictureProps {
   /** The app's. */
   readonly icon: AppIconFile | undefined;
   readonly tile: number;
-  /** The pointer is pressed on it: what darkens the tile is in front of the picture too. */
+  /** The pointer is pressed on it. */
   readonly isHeld: boolean;
   readonly testID: string;
 }
@@ -50,6 +50,9 @@ const Badge = tiwi.view`
   absolute
 `;
 
+/** As the dock's tiles darken (dockItem.tsx, `Press`). */
+const PRESSED = 0.3;
+
 //
 // Component.
 //
@@ -74,7 +77,7 @@ export const WindowPicture: FC<WindowPictureProps> = props => {
   return (
     <>
       <Frame role="none" style={{ abs: [start, top], w: width, h: height }}>
-        <Place window={window} front={isHeld ? [0, 0, width, height, 0] : front} testID={testID} />
+        <Place window={window} front={front} shade={isHeld ? PRESSED : 0} testID={testID} />
       </Frame>
       <Badge role="none" style={{ abs: [badgeStart, badgeTop], w: side, h: side }}><AppIcon icon={icon} size={side} /></Badge>
     </>
