@@ -32,10 +32,10 @@ def files(root, desk, *args):
     return app
 
 
-def shows(app, desk, want):
-    """One window, with these rows in it."""
+def shows(app, desk, title, want):
+    """One window, with this title and these rows in it."""
     def now():
-        return len(desk.mapped()) == 1 and rows(app) == want
+        return [w["title"] for w in desk.mapped()] == [title] and rows(app) == want
     try:
         return bool(wait_for(now, 10, .05))
     except Exception:  # noqa: BLE001  (no table yet)
@@ -43,8 +43,8 @@ def shows(app, desk, want):
 
 
 def places(desk):
-    """Front to back. Both windows have the same title."""
-    return [(w["x"], w["y"], w["width"], w["height"], w["focused"]) for w in desk.mapped()]
+    """Front to back, including the title at each saved place."""
+    return [(w["x"], w["y"], w["width"], w["height"], w["focused"], w["title"]) for w in desk.mapped()]
 
 
 def contents(app, window, name, selected=None):
@@ -72,6 +72,9 @@ def two_windows(root, desk, app):
         windows = desk.mapped()
         if len(windows) != 2 or not windows[0]["focused"] or windows[1]["id"] != window["id"]:
             return False
+        # Same folder, same title even though the windows have different identities.
+        if [w["title"] for w in windows] != ["Work", "Work"]:
+            return False
         saved = opened(root)
         if len(saved) != 2 or saved[0] != (first, "Work", '["first"]') or saved[1][1:] != ("Work", "[]"):
             return False
@@ -84,14 +87,17 @@ def two_windows(root, desk, app):
     if not created:
         return False
     second = opened(root)[1][0]
+    ids = [w["id"] for w in desk.mapped()]
     person.key(UP, LOGO)
 
     def apart():
-        return (opened(root, with_proof=True) == [(first, "Work", '["first"]'), (second, "", '["Work"]')]
+        windows = desk.mapped()
+        return ([w["id"] for w in windows] == ids and [w["title"] for w in windows] == ["Home", "Work"]
+                and opened(root, with_proof=True) == [(first, "Work", '["first"]'), (second, "", '["Work"]')]
                 and contents(app, first, "first", True) and contents(app, second, "Work", True))
 
     navigated = wait_for(apart, 5, .05)
-    check("files-restore.navigate-second", navigated, opened(root))
+    check("files-restore.navigate-second", navigated, {"rows": opened(root), "places": places(desk)})
     return navigated
 
 
@@ -111,7 +117,7 @@ def run(root, multiple):
         app = files(root, desk, "--open", str(work))
         app.wait_first_frame()
         app.inspect.idle(5)
-        shown = shows(app, desk, ["first"])
+        shown = shows(app, desk, "Work", ["first"])
         check(f"{tag}.opened", shown, places(desk))
         if not shown or (multiple and not two_windows(root, desk, app)):
             return
@@ -144,7 +150,7 @@ def run(root, multiple):
 
             is_shown = wait_for(both, 10, .05)
         else:
-            is_shown = shows(app, desk, ["first"])
+            is_shown = shows(app, desk, "Work", ["first"])
         check(f"{tag}.back", is_shown and opened(root) == was and wait_for(lambda: desk.coming() == [], 5, .02),
               {"was": was, "rows": opened(root), "coming": desk.coming(), "before": before, "now": places(desk)})
         if multiple and is_shown:

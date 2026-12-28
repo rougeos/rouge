@@ -1,0 +1,104 @@
+diff --git a/changelog/unreleased/2026-12-28-virtual-grid-kept-item.md b/changelog/unreleased/2026-12-28-virtual-grid-kept-item.md
+new file mode 100644
+index 000000000..dfc4c85b6
+--- /dev/null
++++ b/changelog/unreleased/2026-12-28-virtual-grid-kept-item.md
+@@ -0,0 +1 @@
++- **A virtual grid holds the item you name when its columns change.** `El::virtual_grid_kept_item` names the item that keeps its place on screen while it is in the viewport (the one the keyboard is at, say). Without it, or with the item out of view, the first visible item is held, as before.
+diff --git a/crates/rune-el/src/el/rare/mod.rs b/crates/rune-el/src/el/rare/mod.rs
+index cde01430f..0674702ec 100644
+--- a/crates/rune-el/src/el/rare/mod.rs
++++ b/crates/rune-el/src/el/rare/mod.rs
+@@ -148,6 +148,8 @@ impl std::ops::DerefMut for ElCold {
+     /// Sorted, deduplicated full-width row entries (`El::virtual_grid_full_rows` /
+     /// `El::virtual_grid_sections`).
+     #[doc(hidden)] pub virtual_grid_full_rows: Option<Rc<[crate::el::virtual_list::GridFullRow]>>,
++    /// [`El::virtual_grid_kept_item`](crate::El::virtual_grid_kept_item).
++    #[doc(hidden)] pub virtual_grid_kept_item: Option<Rc<str>>,
+     /// Rows `El::virtual_rows` builds at layout time, in place of `children`.
+     #[doc(hidden)] pub virtual_rows: Option<Rc<crate::el::virtual_rows::RowSource>>,
+     /// [`El::virtual_rows_version`](crate::El::virtual_rows_version), hashed.
+@@ -619,7 +621,7 @@ impl Empty for ElRare {
+             free_pan: false,
+         },
+         growth: None, virtual_estimate: None, virtual_axis: None, virtual_grid: None,
+-        virtual_grid_full_rows: None,
++        virtual_grid_full_rows: None, virtual_grid_kept_item: None,
+         virtual_rows: None, virtual_rows_version: None, virtual_rows_prefix_version: None, virtual_rows_append_only: false,
+         virtual_selection_skip_eager: false, virtual_overscan: None, virtual_keep_mounted_up_to: 0, virtual_fill: crate::el::VirtualFill::Budgeted, virtual_row_heights: None,
+         virtual_row_heights_version: None, virtual_row_estimates: None,
+diff --git a/crates/rune-el/src/el/virtual_rows/builders.rs b/crates/rune-el/src/el/virtual_rows/builders.rs
+index 754806695..896d194b4 100644
+--- a/crates/rune-el/src/el/virtual_rows/builders.rs
++++ b/crates/rune-el/src/el/virtual_rows/builders.rs
+@@ -214,6 +214,14 @@ impl El {
+         self
+     }
+ 
++    /// The key of the [`El::virtual_grid`] item to hold in place when the number of columns changes,
++    /// while it is in the viewport: the one the keyboard is at. Without it, or with the item out of
++    /// view, the first visible item is held, which can push the keyboard's out of view.
++    pub fn virtual_grid_kept_item(mut self, key: impl Into<std::rc::Rc<str>>) -> Self {
++        self.cold_mut().virtual_grid_kept_item = Some(key.into());
++        self
++    }
++
+     /// Tells [`El::virtual_rows`] its keys are those of the last commit that gave the same
+     /// `version`, so layout skips calling `key` for every row to find out. A list of tens of
+     /// thousands of rows then commits in time independent of its length. Change `version`
+diff --git a/crates/rune-el/src/memo/verify/diff/props.rs b/crates/rune-el/src/memo/verify/diff/props.rs
+index 50ddd8693..032bfa8dc 100644
+--- a/crates/rune-el/src/memo/verify/diff/props.rs
++++ b/crates/rune-el/src/memo/verify/diff/props.rs
+@@ -91,6 +91,7 @@ fn diff_el_rare_other(a: &ElRare, b: &ElRare, is_secure: bool) -> Option<String>
+         virtual_axis,
+         virtual_grid,
+         virtual_grid_full_rows,
++        virtual_grid_kept_item,
+         virtual_rows,
+         virtual_rows_version,
+         virtual_rows_prefix_version,
+@@ -177,6 +178,7 @@ fn diff_el_rare_other(a: &ElRare, b: &ElRare, is_secure: bool) -> Option<String>
+     cmp_opt_eq!(a.virtual_axis, virtual_axis, "virtual_axis");
+     cmp_opt_eq!(a.virtual_grid, virtual_grid, "virtual_grid");
+     cmp_opt_eq!(a.virtual_grid_full_rows, virtual_grid_full_rows, "virtual_grid_full_rows");
++    cmp_opt_eq!(a.virtual_grid_kept_item, virtual_grid_kept_item, "virtual_grid_kept_item");
+     cmp_opt_eq!(a.virtual_rows_version, virtual_rows_version, "virtual_rows_version");
+     cmp_opt_eq!(
+         a.virtual_rows_prefix_version,
+diff --git a/crates/rune-runtime/src/runtime/commit/measure/virtuals/window.rs b/crates/rune-runtime/src/runtime/commit/measure/virtuals/window.rs
+index ad70a3148..9c095fa57 100644
+--- a/crates/rune-runtime/src/runtime/commit/measure/virtuals/window.rs
++++ b/crates/rune-runtime/src/runtime/commit/measure/virtuals/window.rs
+@@ -436,7 +436,10 @@ impl Measurement<'_> {
+             if held || pinned || v.passed() || !v.anchors_at(offset) || !can_anchor || (restored && !has_old_scroll) {
+                 None
+             } else {
+-                v.first_visible(offset, |_| true)
++                el.cold.virtual_grid_kept_item.as_deref()
++                    .filter(|_| v.grid_cols != target_grid_cols)
++                    .and_then(|kept| v.first_visible_in_viewport(offset, |key| key == kept))
++                    .or_else(|| v.first_visible(offset, |_| true))
+             }
+         } else if let Some(anchor) = prefix_extended.or(appended).or(evicted_appended).or(spliced) {
+             anchor
+diff --git a/crates/rune-runtime/src/runtime/commit/memo_reuse/same.rs b/crates/rune-runtime/src/runtime/commit/memo_reuse/same.rs
+index bb0352305..65f1dbf98 100644
+--- a/crates/rune-runtime/src/runtime/commit/memo_reuse/same.rs
++++ b/crates/rune-runtime/src/runtime/commit/memo_reuse/same.rs
+@@ -390,6 +390,7 @@ fn same_el_rare(a: &crate::el::ElRare, b: &crate::el::ElRare, expanded_virtual_r
+         virtual_axis,
+         virtual_grid,
+         virtual_grid_full_rows,
++        virtual_grid_kept_item,
+         virtual_rows,
+         virtual_rows_version,
+         virtual_rows_prefix_version,
+@@ -475,6 +476,7 @@ fn same_el_rare(a: &crate::el::ElRare, b: &crate::el::ElRare, expanded_virtual_r
+         && a.virtual_axis == *virtual_axis
+         && a.virtual_grid == *virtual_grid
+         && a.virtual_grid_full_rows == *virtual_grid_full_rows
++        && a.virtual_grid_kept_item == *virtual_grid_kept_item
+         && (opt_rc_eq(&a.virtual_rows, virtual_rows)
+             || (expanded_virtual_root && a.virtual_rows.is_none() && virtual_rows.is_some()))
+         && a.virtual_rows_version == *virtual_rows_version

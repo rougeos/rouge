@@ -120,6 +120,80 @@ test("another process has the file: it is not moved, whatever is in it", needsAd
   await holder.end();
 });
 
+test("the rows at the start are the file's, before the store has it and not after", async () => {
+  const { home, path } = folder();
+  const { said } = await run(home, `
+    say(m.rowsAtStart("notices", "told"));
+    const { readdirSync } = await import("node:fs");
+    say(readdirSync(${JSON.stringify(dirname(path))}));
+    const store = await m.giveTables([table("told")]);
+    store.put("told", { id: "a", value: "1" });`).end();
+  assert.deepEqual(said, [[], []], "no file: no rows, and none is made");
+
+  const second = await run(home, `
+    say(m.rowsAtStart("notices", "told"));
+    const giving = m.giveTables([table("told")]);
+    say(m.rowsAtStart("notices", "told") ?? "ask the store");
+    say((await giving).all("told"));`).end();
+  assert.deepEqual(second.said, [[{ id: "a", value: "1" }], "ask the store", [{ id: "a", value: "1" }]]);
+  assert.deepEqual(second.logged, []);
+});
+
+test("a file that is not as this program knows it gives no rows at the start, and is left byte for byte", async () => {
+  for (const make of [
+    file => file.exec("CREATE TABLE told (id TEXT PRIMARY KEY, value TEXT); INSERT INTO told VALUES ('a', '1'); PRAGMA user_version = 2"),
+    file => file.exec("CREATE TABLE other (id TEXT PRIMARY KEY); PRAGMA user_version = 1"),
+    undefined,
+  ]) {
+    const { home, path } = folder();
+    if (make) {
+      const file = new DatabaseSync(path);
+      make(file);
+      file.close();
+    } else {
+      writeFileSync(path, "this is no database, and long enough to be read as one".repeat(100));
+    }
+    const before = snapshot(path);
+    const { said, logged } = await run(home, 'say(m.rowsAtStart("notices", "told") ?? "ask the store");').end();
+    assert.deepEqual(said, ["ask the store"]);
+    assert.deepEqual(logged, []);
+    assert.deepEqual(snapshot(path), before);
+  }
+});
+
+test("the rows at the start are read from the log of a program that was killed, and another's file is not waited for", needsAddon, async t => {
+  const { home, path } = folder();
+  const hold = `
+    const store = await m.giveTables([table("told")]);
+    store.put("told", { id: "a", value: "1" });
+    say("held");
+    for await (const chunk of process.stdin) {}`;
+  const holder = run(home, hold);
+  t.after(() => holder.child.kill("SIGKILL"));
+  assert.equal(await holder.first(), "held");
+
+  const ask = `
+    const began = performance.now();
+    say(m.rowsAtStart("notices", "told") ?? "ask the store");
+    say(performance.now() - began < 2000);`;
+  assert.deepEqual((await run(home, ask).end()).said, ["ask the store", true]);
+
+  const gone = new Promise(resolve => holder.child.on("close", resolve));
+  holder.child.kill("SIGKILL");
+  await gone;
+  const before = snapshot(path);
+  assert.ok(before.some(([name]) => name.endsWith("-wal")));
+  assert.deepEqual((await run(home, ask).end()).said, [[{ id: "a", value: "1" }], true]);
+  assert.deepEqual(snapshot(path), before);
+
+  // The store after it keeps others out all the same.
+  const next = run(home, `m.rowsAtStart("notices", "told"); ${hold}`);
+  t.after(() => next.child.kill("SIGKILL"));
+  assert.equal(await next.first(), "held");
+  assert.deepEqual((await run(home, ask).end()).said, ["ask the store", true]);
+  await next.end();
+});
+
 test("a part that gives its tables later makes no query of another run again", async () => {
   const { home } = folder();
   await run(home, `

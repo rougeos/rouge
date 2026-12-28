@@ -20,4 +20,5 @@ as-file org.rouge.Test.*
 an-test org.rouge.Test
 an-test org.rouge.Test.*
 sp org.rouge.Test
+g35 org.rouge.Test
 sv org.rouge.Test.*

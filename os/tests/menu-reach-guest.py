@@ -186,7 +186,10 @@ def registrar():
 def whole_bus():
     """The same start and calls under a ceiling of this test's own that opens the boundary."""
     shutil.rmtree(f"{WORK}/ceiling", ignore_errors=True)
-    shutil.copytree(CEILING, f"{WORK}/ceiling")
+    # Without the image's own apps, 1.5 GB of them (T515), whose folder stays, empty.
+    shutil.copytree(CEILING, f"{WORK}/ceiling", ignore=lambda folder, names: ["core"] if folder == CEILING else [])
+    os.mkdir(f"{WORK}/ceiling/core")
+    os.chmod(f"{WORK}/ceiling/core", 0o755)
     with open(f"{WORK}/ceiling/ceiling", "a") as f:
         f.write("socket session-bus\n")
     os.chmod(f"{WORK}/ceiling/ceiling", 0o644)

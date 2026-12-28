@@ -66,6 +66,7 @@ pub mod tree;
 #[cfg(target_os = "linux")]
 pub mod turns;
 pub mod unread;
+pub mod zoom_view;
 
 /// A node's id, chosen by the client that creates it and never reused. `0` is the root.
 pub type NodeId = u32;

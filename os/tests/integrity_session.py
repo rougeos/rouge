@@ -2380,7 +2380,7 @@ def t_external_disks():
         "cut-eject": "NotEjected (gone|failed)",
         "cut-file": r"NotEjected gone: gone, asked by person, power -; was open True, was writing yes, during a sleep False"
                     r"|NotEjected failed: failed, asked by person, power -; was open False, was writing not_known, during a sleep False",
-        "killed-file": "gone, then there", "killed-eject": "no answer.*", "killed-again": off, "killed-whole": r"60 of 60 MB whole.*",
+        "killed-file": "gone, then there", "killed-eject": "no answer.*", "killed-again": r"NotEjected failed .*", "killed-anew-eject": off, "killed-whole": r"60 of 60 MB whole.*",
         # Files handed to an app.
         "handed-read": r"reads: .*", "handed-without": r"NotEjected busy p2 .*", "handed-portal": "active", "handed-read-again": r"reads: .*",
         "holds-file": "ann:600 the volume, for the app", "holds-ended": "nothing held",
@@ -2421,11 +2421,14 @@ def t_external_disks():
         # And the file of whoever asked says it each time.
         **{f"{x}-eject{y}-file": done for x, y in (("back", ""), ("same", "-a"), ("same", "-b"), ("stale", "-b"), ("readonly", ""), ("odd", ""),
                                                    ("plain", ""), ("behind", ""), ("signout-bob", ""), ("sleep", ""), ("swap", ""))},
-        "killed-again-file": done, "handed-with-file": done, "disc-eject-file": r"done, asked by person, power on; .*",
+        "killed-again-file": r"failed, asked by person, power -; " + unsure + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat closed", "killed-anew-eject-file": done, "handed-with-file": done, "disc-eject-file": r"done, asked by person, power on; .*",
         "end-unit": "active, started again 4 times", "end-memory": r"\d+ [1-3]?\d", "end-names": "0",
     }
     wrong = [f"{k}: {said.get(k)!r}, not {w}" for k, w in want.items() if not re.fullmatch(w, said.get(k) or "", re.S)]
     wrong += [f"{k}: {x}" for k, x in said.items() if k.startswith("broken ")]
+    # Then the lines of that disk say nothing about the service.
+    wrong += [f"THE TEST'S OWN DISK is another one than it should be: the machine reads {said.get(k)!r} from it, not {want[k]!r}. So the lines {k[:-5]}-* say nothing about the service"
+              for k in ("asked-disk", "asked-memory-disk") if said.get(k) != want[k]]
     record("G29", title, crit, not wrong and not ended,
            "\n".join(["not as wanted: " + w for w in wrong] or ["every answer as wanted"])
            + f"\n--- G29 took {time.time() - t0:.0f} s\n{ended}\n" + "\n".join(order))

@@ -18,6 +18,18 @@ pub type Res<T> = Result<T, String>;
 pub const TOKEN_TYPE: &str = "rouge-account";
 pub const KIND_PASSWORD: &str = "password";
 pub const KIND_RECOVERY: &str = "recovery";
+/// The key by which an administrator gives the person a new password (T2341). It
+/// is random, and nobody has it: it is in the record, locked for the
+/// administrators' pair (pair.rs). No sign-in tries it.
+pub const KIND_ADMINISTRATOR: &str = "administrator";
+
+/// Something in a record that is locked (seal.rs) for somebody.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Locked {
+    /// The administrators' pair that it belongs to, by its public half.
+    pub pair: String,
+    pub text: Vec<u8>,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Key {
@@ -31,7 +43,7 @@ pub struct Key {
     pub fp: String,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Record {
     pub user_name: String,
     pub uid: u32,
@@ -46,6 +58,19 @@ pub struct Record {
     /// (D464), each until it is replaced, and `KIND?` where that is not known. Not
     /// in the header's copy, which anyone with the disk can read.
     pub known: Vec<String>,
+    /// The public half of the pair that the folder's key makes (seal.rs), hex.
+    /// None before the first sign-in since it is kept. In the area's copy alone, as
+    /// the three below.
+    pub public: Option<String>,
+    /// An administrator's: what the administrators' pair is made from, locked for
+    /// this person's.
+    pub copy: Option<Locked>,
+    /// Anyone else's: their key of the kind `KIND_ADMINISTRATOR`, locked for the
+    /// administrators' pair. None: nobody can give them a new password.
+    pub way_in: Option<Locked>,
+    /// How many of the two there were. Each is bound to its number, so that an
+    /// earlier one does not open in the place of the last.
+    pub grant: u64,
     /// The person's own language (`fr_CH.UTF-8`), keyboard layout (`ch`) and
     /// its variant (`fr`, or empty), as the first setup asked them. None: the
     /// computer's.
@@ -270,6 +295,18 @@ fn known(v: &Value) -> Vec<String> {
     }).collect()
 }
 
+/// Never an error either. What cannot be read opens nothing, as one that is not
+/// there.
+fn locked(v: &Value, k: &str) -> Option<Locked> {
+    let v = v.get(k)?;
+    let pair = v.get("pair")?.as_str().filter(|p| is_digest(p))?;
+    Some(Locked { pair: pair.into(), text: v.get("locked")?.as_str().and_then(|t| unhex(t).ok())? })
+}
+
+fn locked_json(l: &Option<Locked>) -> Value {
+    l.as_ref().map_or(Value::Null, |l| json!({"pair": l.pair, "locked": hex(&l.text)}))
+}
+
 fn real_name(v: &Value) -> Res<String> {
     let n = text(v, "realName")?;
     if !valid_real_name(&n) {
@@ -286,6 +323,7 @@ impl Record {
     pub fn to_json(&self) -> Value {
         json!({"version": 1, "userName": self.user_name, "uid": self.uid, "gid": self.gid,
                "realName": self.real_name, "admin": self.admin, "appDataChanges": self.app_data_changes, "known": self.known, "luksUuid": self.luks_uuid,
+               "public": self.public, "copy": locked_json(&self.copy), "wayIn": locked_json(&self.way_in), "grant": self.grant,
                "language": self.language, "moreLanguages": self.more_languages, "formats": self.formats, "layout": self.layout, "variant": self.variant,
                "vkCheck": self.vk_check, "keys": keys_json(&self.keys), "generation": self.generation, "provisional": self.provisional})
     }
@@ -294,7 +332,9 @@ impl Record {
     pub fn folder_json(&self) -> Value {
         let mut v = self.to_json();
         if let Some(fields) = v.as_object_mut() {
-            fields.remove("appDataChanges");
+            for k in ["appDataChanges", "public", "copy", "wayIn", "grant"] {
+                fields.remove(k);
+            }
         }
         v
     }
@@ -304,14 +344,20 @@ impl Record {
             return Err("record: unknown version".into());
         }
         check_identity(&user_name(v)?, id32(v, "uid")?, id32(v, "gid")?)?;
+        let admin = v.get("admin").and_then(Value::as_bool).ok_or("record: no admin")?;
         Ok(Record {
             user_name: user_name(v)?,
             uid: id32(v, "uid")?,
             gid: id32(v, "gid")?,
             real_name: real_name(v)?,
-            admin: v.get("admin").and_then(Value::as_bool).ok_or("record: no admin")?,
+            admin,
             app_data_changes: v.get("appDataChanges").and_then(Value::as_bool).unwrap_or(false),
             known: known(v),
+            public: v.get("public").and_then(Value::as_str).filter(|p| is_digest(p)).map(String::from),
+            // An earlier image changes the right and leaves these as they are.
+            copy: locked(v, "copy").filter(|_| admin),
+            way_in: locked(v, "wayIn").filter(|_| !admin),
+            grant: v.get("grant").and_then(Value::as_u64).unwrap_or(0),
             language: locale_name(v, "language", valid_language)?,
             more_languages: more_languages(v)?,
             formats: locale_name(v, "formats", valid_language)?,
@@ -365,7 +411,7 @@ impl Record {
     /// The LUKS2 token: the identity and its HMAC.
     pub fn token_json(&self, key: &[u8]) -> Res<String> {
         let id = self.identity();
-        let tag = mac(key, &self.luks_uuid, &id)?;
+        let tag = mac(key, &mac_input(&self.luks_uuid, &id))?;
         Ok(json!({"type": TOKEN_TYPE, "keyslots": [], "record": id, "mac": hex(&tag)}).to_string())
     }
 
@@ -382,7 +428,7 @@ impl Record {
         }
         let id = v.get("record").ok_or("token: no record")?;
         let tag = unhex(v.get("mac").and_then(Value::as_str).ok_or("token: no mac")?)?;
-        verify(key, luks_uuid, id, &tag)?;
+        verify(key, &mac_input(luks_uuid, id), &tag).map_err(|e| format!("token: {e}"))?;
         // A missing flag is an error, not "no administrator": the service
         // always writes it (final review, L6).
         let admin = id.get("admin").and_then(Value::as_bool).ok_or("token: no admin")?;
@@ -399,7 +445,7 @@ impl Record {
         }
         let id = v.get("record").ok_or("token: no record")?;
         let tag = unhex(v.get("mac").and_then(Value::as_str).ok_or("token: no mac")?)?;
-        verify(key, luks_uuid, id, &tag)?;
+        verify(key, &mac_input(luks_uuid, id), &tag).map_err(|e| format!("token: {e}"))?;
         if num(id, "version")? != 1 {
             return Err("token: unknown version".into());
         }
@@ -416,6 +462,10 @@ impl Record {
             admin: id.get("admin").and_then(Value::as_bool).ok_or("token: no admin")?,
             app_data_changes: false,
             known: known(&Value::Null),
+            public: None,
+            copy: None,
+            way_in: None,
+            grant: 0,
             language: None,
             more_languages: Vec::new(),
             formats: None,
@@ -455,16 +505,17 @@ fn mac_input(luks_uuid: &str, id: &Value) -> Vec<u8> {
     m
 }
 
-fn mac(key: &[u8], luks_uuid: &str, id: &Value) -> Res<Vec<u8>> {
+/// `text` signed with the area's key.
+pub fn mac(key: &[u8], text: &[u8]) -> Res<Vec<u8>> {
     let mut m = <HmacSha256 as KeyInit>::new_from_slice(key).map_err(|e| format!("hmac: {e}"))?;
-    m.update(&mac_input(luks_uuid, id));
+    m.update(text);
     Ok(m.finalize().into_bytes().to_vec())
 }
 
-fn verify(key: &[u8], luks_uuid: &str, id: &Value, tag: &[u8]) -> Res<()> {
+pub fn verify(key: &[u8], text: &[u8], tag: &[u8]) -> Res<()> {
     let mut m = <HmacSha256 as KeyInit>::new_from_slice(key).map_err(|e| format!("hmac: {e}"))?;
-    m.update(&mac_input(luks_uuid, id));
-    m.verify_slice(tag).map_err(|_| "token: the signature does not verify with this machine's key".to_string())
+    m.update(text);
+    m.verify_slice(tag).map_err(|_| "the signature does not verify with this machine's key".to_string())
 }
 
 pub fn hex(b: &[u8]) -> String {
@@ -473,10 +524,10 @@ pub fn hex(b: &[u8]) -> String {
 
 /// Hex to bytes, on bytes (never slicing the string, which panics at a
 /// character boundary).
-fn unhex(s: &str) -> Res<Vec<u8>> {
+pub fn unhex(s: &str) -> Res<Vec<u8>> {
     let d = |c: u8| (c as char).to_digit(16).map(|x| x as u8);
     let b = s.as_bytes();
-    if b.len() % 2 != 0 || b.len() > 128 {
+    if b.len() % 2 != 0 || b.len() > 256 {
         return Err("bad hex".into());
     }
     b.chunks(2).map(|p| Ok(d(p[0]).ok_or("bad hex")? << 4 | d(p[1]).ok_or("bad hex")?)).collect()
@@ -492,6 +543,10 @@ pub fn sample(name: &str) -> Record {
         admin: true,
         app_data_changes: false,
         known: Vec::new(),
+        public: None,
+        copy: None,
+        way_in: None,
+        grant: 0,
         language: Some("fr_CH.UTF-8".into()),
         more_languages: Vec::new(),
         formats: None,

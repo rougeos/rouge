@@ -65,6 +65,9 @@ OTHERS = {
     "/etc/apparmor.d/abstractions/fcitx": "apparmor-profiles",
     "/etc/apparmor.d/abstractions/fcitx-strict": "apparmor-profiles",
 }
+# The image's own apps (T515) run on a Platform, which has fcitx5-gtk too: in their sandboxes
+# and nowhere else.
+RUNTIMES = "/usr/share/rouge/flatpak/core/runtime/"
 LICENSES = "/usr/share/licenses/rouge-typing"
 TEXTS = ["fcitx5/LGPL-2.1-or-later.txt", "fcitx5-hangul/LGPL-2.1-or-later.txt",
          "fcitx5-hangul/symbol-BSD-3-Clause.txt", "libhangul/COPYING", "libhangul/hanja-BSD-3-Clause.txt",
@@ -467,7 +470,7 @@ def held(lib):
                 path = os.path.join(folder, name)
                 if path.startswith(LICENSES + "/"):
                     texts.append(path[len(LICENSES) + 1:])
-                elif named.search(path) and path not in others:
+                elif named.search(path) and path not in others and not path.startswith(RUNTIMES):
                     found.append(path)
     checks = {
         "the files are the list's and no other": sorted(found) == want,

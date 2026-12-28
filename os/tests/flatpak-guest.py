@@ -1226,6 +1226,26 @@ portal-service org.freedesktop.portal.Flatpak
 portal org.freedesktop.portal.NetworkMonitor
 """
 CEIL_SHARE = "/usr/share/rouge/flatpak"
+
+
+def without_the_images_apps():
+    """The image has an installation of its own (T515), 1.5 GB with the
+    Platform, below the folder that these tests copy into memory and mount over.
+    They are about an account's apps, with stand-ins for the image's: until the
+    next start an empty folder is in its place, and Flatpak is not told of it."""
+    folder, file = f"{WORK}/no-image-apps", f"{WORK}/no-image-apps.conf"
+    os.makedirs(folder, exist_ok=True)
+    # A file, not /dev/null: Flatpak ends every command at an entry that is no plain file.
+    open(file, "w").close()
+    os.chmod(folder, 0o755)
+    os.chmod(file, 0o644)
+    for there, instead in ((f"{CEIL_SHARE}/core", folder), ("/etc/flatpak/installations.d/rouge.conf", file)):
+        if os.path.exists(there) and not os.path.ismount(there):
+            rc, out = sh(f"mount --bind {instead} {there}")
+            if rc != 0:
+                raise RuntimeError(f"{there} is not covered: {out}")
+
+
 CEIL_GRANTS = "/var/lib/rouge/flatpak/grants"
 
 
@@ -3352,6 +3372,7 @@ def main():
         return
     cmd, user, pw, other, third, third_pw = sys.argv[1:7]
     assert cmd == "all"
+    without_the_images_apps()
     step("manager", lambda: manager(user))
     step("manager_other", lambda: manager(other))
     step("system_override", system_override)

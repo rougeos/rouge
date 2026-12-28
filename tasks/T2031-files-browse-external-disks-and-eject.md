@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T16:52Z
+updated: 2026-12-28T20:56Z
 blocked: Waiting for the sidebar review in T2032 and the shared disk interface and removal status in T2305. Files and the chooser still need an installed test with disposable drives under T2035.
 parent: T117
 ---
@@ -265,3 +265,13 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-28T16:52Z Checked Kit 58’s handoff on main. Kit returns one result per file. Only closedBeforeDelivery proves the drive closed before the file went out.
   - After reopening, verify that file on the same disk and volume. Never send the entire selection again. Direct drags and Preview documents read by path need their own holds.
   - Updated the Files spec. The installed trial still needs all 50 handoffs to succeed. Automatic closing stays off.
+- 2026-12-28T20:06Z OS expects shared drives on image 23 at the earliest. Reviewed the proposed interface at 073473e124. When shared_open is present, a second person can open the disk. Keep the older in_use refusal for systems without it.
+  - Use also_open_for for the other people with a drive open, held_by for a volume that could not close, and asked_by_other for an eject requested by somebody else. Keep automatic closing off.
+- 2026-12-28T20:13Z OS found two NTFS failures with real mounts (T2459). Names containing accented or Chinese characters may be garbled or fail to open, and the next person may be unable to edit a file. OS is correcting the mount options. Check cross-system names and both accounts on a disposable drive with the repair. Names already written incorrectly will stay that way.
+- 2026-12-28T20:21Z Checked the compatibility field on the proposed shared service at 073473e124. When shared_open is present, used_by names the first other account and must not disable Open. Without shared_open, keep the older behavior.
+  - The person at the screen can request eject for everyone. A background account can do so only if it is the sole user. If another account holds a volume open, keep the drive connected and leave their apps alone.
+- 2026-12-28T20:35Z The lead coordinator chose Windows-compatible names on NTFS in T2459. Check new names with a question mark, trailing space or dot, and reserved words when OS reports the errors. Verify that existing files still open and can be renamed.
+  - T2419 covers local spelling checks. Test disk refusals separately in New Folder, Rename and Save As. Keep valid names on other filesystems working.
+  - T2467 will open a Windows volume read-only during hibernation or Fast Startup. Kit currently maps unfamiliar read-only reasons to other. Check the specific reason with Kit when OS publishes it and distinguish it from an unclean shutdown.
+- 2026-12-28T20:56Z Reviewed T2467 at 18c45b201d and the Kit 66 reader and test at fb8824ebfc. The open folder and disk list share the same read-only reason. The Files spec now proposes separate messages for hibernated and notClean. Older readers still show a generic read-only volume.
+  - On image 23 check copying out, refused writes on both NTFS volumes of one drive, and reopening with a cleared hibernation file. Keep the current sidebar preview unchanged during review. No installed test has run yet.

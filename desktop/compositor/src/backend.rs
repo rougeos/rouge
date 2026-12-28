@@ -15,8 +15,8 @@ use smithay::{
             Bind, ImportDma, Offscreen, Renderer,
             damage::OutputDamageTracker,
             element::Id,
-            gles::{Capability, GlesError, GlesRenderbuffer, GlesRenderer},
-            pixman::PixmanRenderer,
+            gles::{Capability, GlesError, GlesRenderbuffer, GlesRenderer, GlesTexture},
+            pixman::{PixmanRenderer, PixmanTexture},
         },
     },
     desktop::{LayerSurface, Window, layer_map_for_output, utils::OutputPresentationFeedback},
@@ -436,13 +436,27 @@ impl Backend {
         }
     }
 
-    /// The wallpaper's kept picture (wallpaper.rs): what the control socket reports.
+    /// The first screen's gradient (wallpaper.rs): what the control socket reports.
     pub fn wallpaper_stats(&self) -> crate::wallpaper::Stats {
         let pixman = match self {
             Backend::Headless(h) => matches!(h.gfx, HeadlessGfx::Pixman { .. }),
             Backend::Udev(u) => matches!(u.renderer, ScreenRenderer::Pixman(_)),
         };
         if pixman { self.shrink().wall_pixman.stats } else { self.shrink().wall_gles.stats }
+    }
+
+    /// The next part of a chosen picture, to the renderer (wallpaper.rs, `Wallpaper::part`).
+    pub fn wallpaper_part(&mut self, wallpaper: &mut crate::wallpaper::Wallpaper) -> Result<Option<crate::chosen::Loaded>, String> {
+        match self {
+            Backend::Headless(h) => match &mut h.gfx {
+                HeadlessGfx::Gles { renderer, .. } => wallpaper.part::<GlesTexture>(renderer),
+                HeadlessGfx::Pixman { renderer } => wallpaper.part::<PixmanTexture>(renderer),
+            },
+            Backend::Udev(u) => match &mut u.renderer {
+                ScreenRenderer::Gles(r) => wallpaper.part::<GlesTexture>(r),
+                ScreenRenderer::Pixman(r) => wallpaper.part::<PixmanTexture>(r),
+            },
+        }
     }
 
     /// The screen's buffers and planes (cost.rs); none without a screen.

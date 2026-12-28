@@ -214,7 +214,9 @@ NOT_IN_UNITS = ("Alias", "Also", "RequiredBy")
 # these three by name.
 URING = frozenset(("io_uring_setup", "io_uring_enter", "io_uring_register"))
 # The desktop's own units: a filter there reaches every program that the desktop starts.
-NOT_HELD = ("rouge-session@.service", "rouge-dev-apps.service")
+# rouge-person-net.service: a filter in a unit of a person's manager takes new rights from what it
+# starts, and newuidmap needs its own to give the person's containers their numbers (T2143).
+NOT_HELD = ("rouge-session@.service", "rouge-dev-apps.service", "rouge-person-net.service")
 
 
 def pattern(p, name):

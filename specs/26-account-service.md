@@ -39,6 +39,8 @@ homed's units stay in the image (they come with freedesktop-sdk's systemd and we
     ├── users/alice.json    the record (authoritative)
     ├── intents/alice.json  present only while a change to Alice is in progress
     ├── notes/alice.json    the last sign-in, and whether a sign-out could not save (T1306)
+    ├── events/alice.json   what happened to Alice's password and keys (section 18.5)
+    ├── administrators      the public half of the administrators' pair (section 18.5)
     └── revoked             the volume-key checks of wiped accounts (section 18.1)
 ```
 
@@ -70,6 +72,7 @@ homed's units stay in the image (they come with freedesktop-sdk's systemd and we
 - **No secret, no password hash.** Passwords are checked by LUKS2 alone: a password is right if it opens a key slot. So the record and the key slots can never disagree about a password, which is the defect that locked users out with homed (spec 23 sections 6.6 and 6.12).
 - **Copies, and which wins.** The machine area's copy is authoritative. Every change increments `generation` and writes the header copy before the area copy, under an intent (section 5), so after any interruption the two are made equal again from the intent. The header copy (a LUKS2 token of type `rouge-account`, bound to no key slot) holds the identity only: `userName`, `uid`, `gid`, `admin`, `vkCheck`, `keys` (with their fingerprints), `generation`, and an HMAC-SHA256 under the area's `key` over those fields and the volume's LUKS UUID. It has no display name, which D111 keeps unreadable offline. The in-folder copy is the whole record but for the app data switch (D534), written at sign-in when it is older than the area's (best effort: a failure is logged, the sign-in goes on). The switch is in the area's copy alone, since a person could write the one in their folder.
 - **`known`** (stage 4 of section 18.4) names the kinds of key that an administrator typed or was shown when they added the account, `password` and `recovery`. Each goes when that key is replaced. It is in the area's copy and the in-folder one, not in the header's: it says something about the person, and nothing is decided by it. Where it is not known of a kind, the word is `password?` or `recovery?`, and never nothing: a record without the field, as an earlier image writes it, one with a word that is not ours, and an account taken back in, whatever its in-folder copy says. A field that cannot be read keeps nobody from signing in.
+- **`public`, `copy`, `wayIn` and `grant`** belong to section 18.5: a person's own public half, an administrator's copy of the pair, the box with the third key, and the number that binds the last two. They are in the area's copy alone. An earlier image passes over them and drops them when it writes the record: the way in is lost then, and nothing else.
 - **Taking a folder back in** (the area has no record for an image in `/home`): the service reads the header copy, checks the HMAC, the UUID and that the name matches the file name, and writes a record marked `provisional`, with the display name equal to the user name. The app data switch is off. At that user's next sign-in the display name is read back from the in-folder copy and `provisional` is cleared. A header copy without `vkCheck` or with a key without a fingerprint, or whose `vkCheck` is in `revoked`, is not taken in either. A header copy whose HMAC does not verify is never taken in: an image planted on the disk by someone who cannot compute the key does not become an account, and its administrator flag cannot be forged.
 - **Users and groups for the rest of the OS** come from the record through the userdb interface (section 9): a user record with `homeDirectory` `/home/<name>`, shell `/bin/bash`, disposition `regular`, `memberOf: ["wheel"]` for an administrator, and a group of the same name and ID.
 - **IDs.** The lowest free ID from 1000 to 2022 that no record and no line of the image's `/etc/passwd` or `/etc/group` uses, and that no account was given since the machine started. The user's group has the same number. The upper end is the number of accounts that have a range of subordinate IDs ([D198](../decisions/D198-subordinate-ids-from-a-fixed-rule.md)): 1,023.
@@ -78,7 +81,7 @@ homed's units stay in the image (they come with freedesktop-sdk's systemd and we
 
 ## 4. Key slots
 
-- **Kinds.** `password` (exactly one), `recovery` (one at creation), and any kind added later. A slot's kind is recorded in the record's `keys` (both copies), not in the LUKS2 format, so a new kind (the planned cloud-held recovery key, a TPM-bound slot for D120) is a new value in that list and needs no format change. Operations change only the slots of their own kind and leave every other slot alone; an unknown kind is kept as it is.
+- **Kinds.** `password` (exactly one), `recovery` (one at creation), `administrator` (at most one, never tried by a sign-in; section 18.5), and any kind added later. A slot's kind is recorded in the record's `keys` (both copies), not in the LUKS2 format, so a new kind (the planned cloud-held recovery key, a TPM-bound slot for D120) is a new value in that list and needs no format change. Operations change only the slots of their own kind and leave every other slot alone; an unknown kind is kept as it is.
 - **Key derivation.** The password slot: argon2id with 12 passes over 512 MiB in 4 threads, one set of numbers for every computer, fixed in the code (task T1135; `PASSWORD` in `os/accounts/src/luks.rs`). Until T1135 cryptsetup measured the machine at every new password to find the passes for about 1 s, and that measuring took 2.7 of the 5.1 s of a creation on a hosted runner. One derivation takes 1.03 s on the lab PC and 1.65 s on a hosted x86_64 runner. A slot made before keeps its own numbers until its password is next changed. The recovery slot: PBKDF2-SHA256 at cryptsetup's minimum (1,000 iterations); the recovery key is 256 random bits, so a slow derivation adds nothing, and a wrong password then costs one argon2id run rather than two. The header's digest of the volume key has the same minimum for the same reason: the volume key is 512 random bits. The digest is made with the folder and never again, so a folder made before T1135 keeps its slower one, after a password change too.
 - **The recovery key** is 64 "modhex" characters in eight groups (the format homed used), shown once, when it is made: at creation, or as a new one that takes the place of the old (section 6.1). It opens the folder at sign-in like a password.
 - **A password change needs the current password only.** It replaces the password slot and leaves the recovery slot untouched (spec 23 question 1 goes away). It also leaves alone every slot the record does not name: its recovery destroys only the slot it added (before the commit) or the old password slot (after it). Only `repair` (section 6.1) removes slots no record names, and it lists them in its intent before it starts (final review, L4; unit `a_password_change_leaves_a_slot_the_record_does_not_name`).
@@ -105,7 +108,7 @@ After each step: what a power cut there leaves behind, and what the next start d
 
 ### 6.1 Password change (`passwd USER`, current and new password)
 
-Precondition: the current password opens the password slot `M` (`crypt_volume_key_get` on `M` gives the volume key). `N` is the lowest free slot.
+Precondition: the current password opens the password slot `M` (`crypt_volume_key_get` on `M` gives the volume key). `N` is the lowest free slot. In a person's own `SetPassword` their recovery key does in its place (section 18.5); in root's `passwd` it does not.
 
 | # | Step (each durable) | A cut after it: LUKS accepts | passes the full check now | after recovery |
 | --- | --- | --- | --- | --- |
@@ -128,7 +131,7 @@ At every instant at least one of the two opens the folder: `M` is untouched unti
 
 **A cut inside step 7.** libcryptsetup destroys a slot by wiping its key material (and syncing), then writing the header without it (`LUKS2_keyslot_wipe`). A cut in between leaves `M` listed in the header with its material wiped, so it opens nothing; the reverse order (header written, material still there) does not occur, and would leave unreachable material that also opens nothing. Either way the old password no longer opens the folder and the new one does. Recovery is at the commit point's side, so it finishes: it sees `M` still listed and destroys it again, which is the same call. A unit test leaves the destruction half-done in the model; Part P aims real interruptions inside step 7 (section 12).
 
-**Recovery never touches a slot this change did not add or replace.** The intent records the active slots when it was written (`before`) and the image's LUKS UUID. Before the commit, undo destroys `N` only if `N` is active now, was not active in `before`, and no record names it. After the commit, finish destroys `M` only if the record no longer names it. A committed intent for which `N` is not active, `N` was already active in `before`, `M` was not, or the record's password slot is neither `M` nor `N`, is stale: it is dropped and nothing is touched. An intent whose UUID is not the image's (the account was wiped and made again) is dropped. Requests for a user are served one at a time and recovery runs before each, so a stale intent should never exist; these checks make sure it cannot do harm if it does. Unit tests cover each case.
+**Recovery never touches a slot this change did not add or replace.** The intent records the active slots when it was written (`before`) and the image's LUKS UUID. Before the commit, undo destroys `N` only if `N` is active now, was not active in `before`, and no record names it. After the commit, finish destroys `M` only if the record no longer names it. A committed intent for which `N` is not active, `N` was already active in `before`, `M` was not, or the record's password slot is neither `M` nor `N`, is stale: it is dropped and nothing is touched. An intent whose UUID is not the image's waits for its own image, with nothing touched (section 18.5). Requests for a user are served one at a time and recovery runs before each, so a stale intent should never exist; these checks make sure it cannot do harm if it does. Unit tests cover each case.
 
 **Undo never destroys `N` without `M`.** Before the commit, undo destroys `N` only while `M` is active and its fingerprint is still the one the record holds (wiped key material changes the fingerprint). Otherwise recovery keeps the intent and both slots, and reports `NeedsRepair` (crash re-review, section B; unit `undo_never_destroys_the_new_slot_without_the_old_one`). No sequence of kills and power cuts reaches this state (the search above); only a change made to the image from outside, or a storage fault, does. What the user sees then:
 - the new password is refused as `BadPassword` (sign-in tries only the slots the record names, and the record does not name `N`; an earlier version of this section said `ImageMismatch`, which was wrong);
@@ -166,6 +169,10 @@ Recovery: if the area record exists, delete the intent (it was complete). If the
 ### 6.4 Wiping an account (D128)
 
 After the last-administrator check (D131) and sign-out: 1. Intent `{wipe, luksUuid, vkCheck}`, both read from the record, or, when the record cannot be read, from the image's header copy if it verifies with the area's key (crash re-check, finding 1). 2. That UUID and `vkCheck` added to `revoked` (atomic write; if already there, the area's root is `fsync`ed). 3. Destroy every key slot, only if the image at the name has that UUID; `fsync`. 4. Close any device left, remove the image; `fsync` the directory; remove the mount point from `/home`. 5. Remove the area record, only if its `luksUuid` is the intent's. 6. Delete the intent. Recovery always finishes, from the intent: every replay revokes the image the intent names, even if the record was lost meanwhile (crash re-review, finding 3; unit `a_pending_wipe_revokes_its_image_without_the_record`), and touches no other image. An entry at the image's name that is not this image (a link, a pipe, a file with a second name, an image with another UUID or a data segment that is not ours) is not destroyed: only its name is removed (security re-review, finding 7; unit `a_wipe_touches_no_other_image`, `a_hard_linked_image_is_not_an_image`; O15). An intent written before it held the identity is replayed from the record, as before.
+
+**After a cut, recovery asks once more whose image it is.** The refusal below for another account's image holds then too: the intent stays, with nothing destroyed, until that image is back at its own name. What is no image of an account here (no header, no copy that verifies, or that of an account that was wiped) only loses its name, so that no intent fails for good (units `a_wipe_that_is_finished_later_looks_again_at_whose_image_it_is`, `a_wipe_that_is_finished_later_takes_the_name_of_what_is_nobodys`).
+
+**An unfinished record change does not stand in the way.** A record change is written to the account's own image alone, by its UUID, when it begins, when recovery finishes it and when a start brings a header up to date. Where that image is missing or another one is at the name, the change waits for it, and so do further changes. A wipe goes on (unit `a_record_change_writes_to_the_accounts_own_image_alone`).
 
 **A record that cannot be read.** The identity comes from the header copy (its UUID, `vkCheck`, user ID and administrator flag), which is signed by the area's key and checked against the image's UUID; the record's other checks (section 3) are not needed for this. The last-administrator check uses the header copy's flag. If the header copy does not verify either (it is missing, damaged, or signed by another area), the wipe revokes nothing: there is no identity it can trust, so it removes the image (only if it is a single-named regular file, as always), the record and the intent, and logs that the image could not be revoked. That is safe for take-back: an image is taken back in only on the strength of a header copy that verifies with the area's key (section 3), and this image's did not. It is not safe against an older copy of the same image whose header copy still verified, kept elsewhere and put back: that copy would be taken back in. Revoking by a value nobody can read is not possible. Unit `a_wipe_with_an_unreadable_record_revokes_from_the_header` (the record made unreadable, the account wiped, a copy of the image put back: not taken back in).
 
@@ -225,7 +232,7 @@ Nothing here is durable, so a power cut at any point leaves a closed folder. A s
 
 ### 6.7 Start-up
 
-In order, before the socket accepts anything: make the images directory root-owned 0700; create the area's `accounts/` folders and its `key` if missing (each made durable); `fsync` `intents/`, `users/` and the area's root (section 5); then, for every name that has an intent, an image, an unfinished `.home.new` or a record, under that user's lock: close and remove an unfinished image without an intent; take the image back in if it has no record (section 3; also when its intent is a password or record change, so that recovery then has a record to work from); recover the intent; rewrite the header copy if its generation differs from the record read under the same lock. Then, for each user, close an open device with nothing mounted, and a folder whose close was begun (section 6.6), and lock every open folder whose lock is missing, and watch it for space again (`adopt`, section 10), each of these steps for a user only if the one before it succeeded (review 5, F6); finish the retirement of every mapping named `home-*.retired-*` (section 6.6); then start the userdb socket and the service's socket. A step that fails for one user (a bad image, an unreadable header) is logged and costs only that user. So does a record that cannot be read: records are listed by name and each is read on its own (crash re-review, finding 8; unit `one_unreadable_record_does_not_stop_the_others`). Its ID is taken from its header copy if that verifies; if not, no image is taken back in during that start, since the unknown ID could be the one it would get. Such a record is left out of userdb and of every listing (the other users stay known to the system); its ID is taken from its header copy so a new account does not get it, and while a record's header copy does not verify either, no account is created, since its ID is unknown; an administrator's wipe removes it (unit `one_unreadable_record_does_not_hide_the_others`, `an_unreadable_record_is_wiped`).
+In order, before the socket accepts anything: make the images directory root-owned 0700; create the area's `accounts/` folders and its `key` if missing (each made durable); `fsync` `intents/`, `users/`, `events/` and the area's root (section 5); then, for every name that has an intent, an image, an unfinished `.home.new` or a record, under that user's lock: close and remove an unfinished image without an intent; take the image back in if it has no record (section 3; also when its intent is a password or record change, so that recovery then has a record to work from); recover the intent; rewrite the header copy if its generation differs from the record read under the same lock. Then, for each user, close an open device with nothing mounted, and a folder whose close was begun (section 6.6), and lock every open folder whose lock is missing, and watch it for space again (`adopt`, section 10), each of these steps for a user only if the one before it succeeded (review 5, F6); finish the retirement of every mapping named `home-*.retired-*` (section 6.6); then start the userdb socket and the service's socket. A step that fails for one user (a bad image, an unreadable header) is logged and costs only that user. So does a record that cannot be read: records are listed by name and each is read on its own (crash re-review, finding 8; unit `one_unreadable_record_does_not_stop_the_others`). Its ID is taken from its header copy if that verifies; if not, no image is taken back in during that start, since the unknown ID could be the one it would get. Such a record is left out of userdb and of every listing (the other users stay known to the system); its ID is taken from its header copy so a new account does not get it, and while a record's header copy does not verify either, no account is created, since its ID is unknown; an administrator's wipe removes it (unit `one_unreadable_record_does_not_hide_the_others`, `an_unreadable_record_is_wiped`).
 
 ### 6.8 Test hook
 
@@ -419,7 +426,7 @@ A service that is to write much outside the folders asks for its room as an upda
 
 **Sign-out** (section 6.6, after step 1's end of programs; `space::sign_out`), in this order, on the request's own thread: (1) the folder is forgotten (leaving mark set); (2) its lock is waited for up to the ceiling, as in rule 2; (3) the close begins with its flush (rule 2); (4) only if the flush completed, the ceiling has not passed and no sync of the image has failed (A4): what the folder holds is given back (below, "What a sign-out gives back"), all through the folder's own descriptor; what is skipped is said in the reply (`skipped`); (5) the service's descriptor is dropped; (6) the rest of the close, the folder's lock held to its end. **A sign-out that fails** before anything is unmounted leaves the folder open; it is registered again as it was, with no walk of the image, no allocation and no sync, so the failure stays bounded (review 6, item 4); if that cannot be done at once (its lock busy), the space manager's loop retries it at each tick, under the user's lock, tried. Not if a close of it was begun (its closing mark), which the next sign-in or the start-up finishes. The space manager's own image descriptor is a second open file description of the image (reopened through the loop's, and checked to be the same file), so its `fsync` never takes a writeback error that the folder's flush must see (review 6, item 6). **A folder whose shrink was skipped** is closed at its size and keeps its allocation until its next sign-in, whose plan counts it as the folder's own. **What remains unbounded before the key leaves**: the plain last unmount's commit (by design, section 6.6), and what goes with each resize of the giving back (its commit, the punch and the image's `fsync`): the 10 s bound how many of them there are, not how long one takes on storage that has stopped answering.
 
-A request that takes longer than the limit of its kind is named in the journal, with its three longest steps; `ops.log` has the steps of every request (T1117).
+A request that takes longer than the limit of its kind is named in the journal, with each of its steps that took 0.05 s or more, and as "other" what has no name (T1117, T2409). `ops.log` has the steps of every request.
 
 **What a sign-out gives back** (T617, D404; `space::give_back`). Two parts, within one budget of 10 s and of what is left of the ceiling:
 
@@ -531,7 +538,7 @@ It says nothing of anyone's files or apps, or of who is signed in. With two acco
 ## 11. Deliberately not built
 
 - Locking folders at sleep, the TPM-bound slot of D120, restart-and-resume, a cloud-held recovery key: the key-slot kinds leave room for each.
-- Resetting a forgotten password with the recovery key (signing in with it works; replacing the password with it is a user-facing flow for the owner to decide). Only the way out of `NeedsRepair` is built (section 6.1); it is refused while the password slot is intact.
+- Resetting a forgotten password with the recovery key at the sign-in screen (signing in with it works, and then `SetPassword` takes it, section 18.5; a step on the screen itself is a user-facing flow for the owner to decide). Only the way out of `NeedsRepair` is built (section 6.1); it is refused while the password slot is intact.
 - Changing an account's sign-in name, resizing a folder, pictures (homed's blob directories).
 - Taking in a folder made on another machine, or after the machine area was lost (section 7).
 - A rate limit on root's own requests. The sign-in screen and the lock screen wait after wrong passwords (section 18.4). Requests on the root socket do not: each wrong password costs one argon2id run (about 1 s, up to 512 MiB and 4 threads) plus one minimal PBKDF2 run, and only root can ask (the socket is 0600). Offline, against a stolen disk, each guess costs the same argon2id run.
@@ -750,7 +757,7 @@ The recovery key opened the folder after every one (175/175 ×2, 100/100 ×3). I
 
 1. **Shared free space, no reserve.** All accounts share the disk's free space; no account has a fixed share. The cost: one user, or one runaway app, can fill the disk. Then saving fails in every other signed-in user's folder too, until space is freed. Nobody is locked out and nothing already saved is lost, but unsaved work can be. Do we want a reserve? Each user could keep some space nobody else can take, or the system could keep a reserve that only sign-in and the account service may use.
 2. **An account whose recovery key was never shown.** If the power is cut, or the service stops, after an account is created but before the screen shows its recovery key, the account exists and nobody has seen its key. Should the service notice this, from a mark it keeps until the key has been shown, and offer a new recovery key at the user's first sign-in? Answered for the first account in section 6.9. For every other one the administrator who adds them confirms that they have seen it, before the account can be used (section 18.4, D464).
-3. **Forgotten password.** Signing in with the recovery key works today, but a user who forgot their password cannot set a new one with it: a password change asks for the current password. Should "I forgot my password", with the recovery key, set a new password? The steps exist: `repair` (section 6.1) does exactly this, but only for an account whose password slot is damaged, and is refused otherwise. Allowing it always is a one-line change to that refusal; who may ask for it (the user at the sign-in screen, an administrator) is the question.
+3. **Forgotten password.** Signing in with the recovery key works today, and whoever is signed in can set a new password with it (`SetPassword`, T2341, section 18.5). The sign-in screen itself offers no such step. Should "I forgot my password", with the recovery key, set a new password? The steps exist: `repair` (section 6.1) does exactly this, but only for an account whose password slot is damaged, and is refused otherwise. Allowing it always is a one-line change to that refusal; who may ask for it (the user at the sign-in screen, an administrator) is the question.
 4. **Wrong passwords.** Decided by the owner on 2026-12-26 (T1276): the two screens wait after wrong passwords, three tries free, then 1, 5 and 15 minutes, 1, 3 and 8 hours, and 8 hours for each one after that, never for good. Built in T1307; how is in section 18.4.
 5. **What someone with the disk in hand can still do** (section 18.3, to be read as written there): deny service, roll back a folder's contents under its current header, read metadata, read and write a folder with a secret they once held, roll the whole machine area back to an older copy, and, from another system booted on the machine, write accounts into the area. Are these accepted as limits? The area rollback and the writes from another system are the larger two; each needs a change outside this service (a counter off the disk; binding the area's secret to the signed boot policy of spec 04 section 3.6.2).
 6. **Re-keying a folder.** Someone who once knew a password or the recovery key, and gets the disk, can read and write that folder offline for good: a password change does not change the volume key. Should a password change, or a new recovery key, or an explicit "my password leaked" action, re-encrypt the folder with a new key (it rewrites the whole folder and takes minutes per 10 GB)?
@@ -808,7 +815,7 @@ Done on 2026-12-27 (T1503); the last commit that holds all of it is `8aeb1c7123e
 
 ## 18. Binding an image to its account, replay, and who is asking
 
-Written in answer to the security review of 2026-12-15 (findings 2 and 6, and "who may call what"). Sections 18.1 to 18.3 were agreed by the coordinator and are built. Of section 18.4 the lock's check, the waits and stage 1 of what a person's program may ask are built; its stages 2 to 4 are decided and not built.
+Written in answer to the security review of 2026-12-15 (findings 2 and 6, and "who may call what"). Sections 18.1 to 18.3 were agreed by the coordinator and are built. Of section 18.4 the lock's check, the waits and stages 1 to 4 of what a person's program may ask are built. Section 18.5 is built too.
 
 **The problem.** The partition that holds the images is neither encrypted nor verified. Today a password is right if it opens *any* key slot of *whatever file* is at the image's name. Someone with the disk in hand can put there an image they made, with their own passphrase, under an administrator's name, and sign in as that account (finding 2). They can also copy a signed header copy today and plant it after the account is wiped, to have it taken back in as an administrator (finding 6). Comparing the LUKS UUID does not help: the UUID and the header copy are plaintext and can be copied into a forged image.
 
@@ -908,14 +915,16 @@ The service has a socket for each kind of caller, and none does another's work.
   - `NotKnown` for a file that is not written goes by every account's file, not by the caller's alone.
 - **The waits of one call** for somebody else's turn are 10 s together. A revision that is behind is `changed` only after the account's lock was held, so whoever changed the account has written the files by then.
 - **The operations log** (`ops.log`, section 12) has each change that touched a record, with its end, and nothing of a call that changed nothing, but for the password check of a removal or a change of the right, which stands there as the lock's do. The log is in memory and a person's programs can make the service write to it, so it begins anew at 16 MiB and keeps one older file.
-- **Not here:** a picture (the record has none), somebody else's name or password.
+- **Not here:** a picture (the record has none), somebody else's name.
 
 | Call | Proof | Why |
 | --- | --- | --- |
 | `Change` | none | Only their own, seen at once, put back with one press |
 | `SetAppDataChanges`, an administrator's for anybody (D534) | none | It only lets Files offer changes, and gives nobody a view of another person's files |
 | `SetAppDataChanges`, anybody's own | off: none; on: an administrator's password, in the desktop's question | Until that question is built (stage 5), on is `not_allowed` |
-| `SetPassword`, `NewRecoveryKey` | own password | It opens the folder; the change cannot be made without it |
+| `SetPassword` | own password, or own recovery key | It opens the folder; the change cannot be made without it |
+| `NewRecoveryKey`, `Protect`, `Unprotect` | own password | The same. Whoever has only the old key could else have the new one too |
+| `ResetPassword`, an administrator's (D464) | own password | It opens the administrator's own folder, and with it the way in |
 | `RemoveOwn`, not for the last administrator (D131) | own password | Cannot be undone (D128) |
 | `Add`, `Remove`, `SetAdministrator`, an administrator's (D112, D131) | own password | It reaches other people |
 
@@ -950,15 +959,16 @@ The service has a socket for each kind of caller, and none does another's work.
 | 1, **built** | The file, the socket, `Change` | AC1 to AC6 (section 12) |
 | 2, **built** | `SetPassword`, `RemoveOwn` | AC7 and AC8; the way to the sign-in screen with a session in front in G20 |
 | 3, **built** | `Remove`, `SetAdministrator` | AC9 and AC10: someone who signed in since, a name that was made again, a caller who has gone, two administrators at once |
-| 4, **built** | `Add`, `NewRecoveryKey`, `Confirm` | AC14 and AC15: a full disk, a key without `Confirm` opens nothing. Every cut, for the key's slot too |
+| 4, **built** | `Add`, `NewRecoveryKey`, `Confirm`, after D464 | AC14 and AC15: a full disk, a key without `Confirm`, a kill on each side of the step that decides. Every cut is a unit test's |
 | The app data switch, **built** | `SetAppDataChanges`, but for a person's own "on" | AC11 to AC13 |
 | 5, not built; after T878's second stage | A person's own "on": the call waits for the desktop's question, then it is done or `declined` | The right password, a wrong one, a cancelled question |
+| 6, **built** | `ResetPassword`, `Protect`, `Unprotect`, the events; the recovery key in `SetPassword` (section 18.5) | AC16 to AC18 |
 
-**Who sees a new person's recovery key: the administrator who adds them** (D464, 2026-12-28). `Add` answers with the key and waits for `Confirm`, as section 6.9 does for the first account. The new person is not shown it at their first sign-in, and `recovery_key_seen` is not needed.
+**Who sees a new person's recovery key: the administrator who adds them** ([D464](../decisions/D464-an-administrator-can-give-a-new-password.md), 2026-12-28). `Add` answers with the key and waits for `Confirm`, as section 6.9 does for the first account. The new person is not shown it at their first sign-in, and `recovery_key_seen` is not needed. They can replace it, and `known_to_administrator` tells them until then.
 
-**An administrator gives a new password** to somebody who is not an administrator, with their own password in the call, and the files stay (D464). An adult turns that off for their own account with advanced protection: they are shown a new recovery key, the old one opens nothing any more, and the administrator's way in is taken out. A child cannot turn it off. A new password from an administrator, and a sign-in with the recovery key, are told to the person at their next sign-in. Where the second key lies, and what somebody with the computer in hand gains by it, is designed in T2341 and read by both outside readers before it is built.
+**An administrator gives a new password** to somebody who is not an administrator, with their own password in the call, and the files stay (D464). An adult turns that off for their own account with advanced protection. A child cannot turn it off. How it is built, and what the person is told, is in section 18.5.
 
-`NewRecoveryKey` is wanted as well: a key cannot be shown a second time, so Settings has "New Recovery Key…".
+A key cannot be shown a second time, so Settings has "New Recovery Key…".
 
 #### The lock's check
 
@@ -989,7 +999,109 @@ The service has a socket for each kind of caller, and none does another's work.
 - **A recovery key is told apart by its form** (eight groups of eight of the letters `cbdefghijklnrtuv`), before any check. As a person types it, in capitals, or with spaces or nothing for the dashes, it is the same key: it is brought to its one written form, joined by `-`, where the password's form is made. Text of that form is tried against the key's slot only and all other text against the password's slot only, and no password may be set to have that form. A key is looked at during a wait too, and a wrong one is not counted: it is 256 random bits.
 - **One check at a time for an account,** a key's as a password's; one account's check never holds up another's. A second one waits, and after 10 s is answered `busy`.
 - **A count that cannot be written** stands in memory until the service ends, with one line in the journal. **One that cannot be read,** or that tells of a moment of this boot still to come, counts as the last step, from then, and is written anew. A read that fails for want of something that passes (open files, memory) answers `busy` and changes nothing.
-- **No administrator request clears a count.** The recovery key does, at either screen.
+- **Of an administrator's requests only `ResetPassword` clears a count** (section 18.5): what was guessed at is gone. The recovery key clears it too, at either screen.
+
+### 18.5 An administrator gives a new password (T2341)
+
+**Decided by the owner** ([D464](../decisions/D464-an-administrator-can-give-a-new-password.md)): an administrator can give a new password to somebody who forgot theirs, and a person can end that for themselves (advanced protection).
+
+In the examples Ann is an administrator, Ben is not, and Cat becomes one later.
+
+**In short.** Ben's folder has a third key beside his password and his recovery key. The computer keeps it locked, and only what opens an administrator's folder unlocks it. No third key, no way in: that is the whole state. An administrator never has one.
+
+**Where the way in lies** (`os/accounts/src/pair.rs`, `seal.rs`).
+
+| Piece | What it is | Where |
+| --- | --- | --- |
+| Ben's third key | 32 random bytes, in a slot of kind `administrator` with the recovery slot's fast derivation. No sign-in ever tries it | The folder's header |
+| The box | That key, locked for the administrators' pair | Ben's record, in the machine area |
+| The administrators' pair | One for the computer | Its public half in `administrators`, signed with the area's key under a word of its own |
+| Ann's copy | The 32 bytes that the pair is made from, locked for Ann's own public half | Her record, in the machine area |
+| Everybody's own public half | Made from the folder's key | Their record, in the machine area |
+
+- **How it opens:** Ann's password opens her folder's key. From that comes her private half, for that moment only, in locked memory. It opens her copy, and her copy opens Ben's box.
+- **Nothing secret is kept between two calls.** Locking needs public halves alone, so nobody has to be there for it.
+- **Box and copy are never in a folder,** neither in its header nor in the copy of the record inside it.
+- **A copy that opens another pair than the signed file names** opens and locks nothing: the call is `failed`.
+- **The locking, exactly.** HPKE (RFC 9180) from the system's OpenSSL. Base mode, DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, AES-256-GCM, a pair of its own for each lock.
+  - A copy has the info `rouge-accounts administrator-copy 1` and is bound to the folder's UUID, `vkCheck` and the grant.
+  - A box has the info `rouge-accounts box 1` and is bound to the same, and to the slot's kind, number and fingerprint.
+  - The bound fields are joined in this order, each with its length in two bytes before it: the folder's UUID, `vkCheck`, for a box the slot's kind, number and fingerprint, and the grant last.
+  - A person's own pair is made from HKDF-SHA256 of the folder's key, with the folder's UUID as salt and `rouge-accounts person 1` as info.
+- **The grant** goes up with each box or copy made for an account. `generation` would not do: a new display name would make the box useless.
+- **A condition of all this:** the machine area opens only for a system that we signed (T2362).
+
+**The pair, and who has a copy.**
+
+- **It is made with the very first account,** before that account's record is written, or at the service's start where accounts exist and an administrator has a public half. Never at another moment, so a person's call finds one or none.
+- **Accounts from before** get their public half at their next sign-in. They have no third key, so they are protected until the person switches it off. So is an account that root's own `create` makes.
+- **Whoever becomes an administrator** gets a copy in the same write, if the one who does it has a copy, and loses their third key in the same change. Else they get one the next time that a copy is open. Somebody who has not signed in since has no public half yet: `needs_sign_in`.
+- **Whenever a copy is open,** the service also gives one to each administrator who lacks it and has a public half. A copy is open only in the calls that take an administrator's password: `Add`, `Remove`, `RemoveOwn`, `SetAdministrator` and `ResetPassword`. A sign-in opens none and gives none on. That could come later: the first computers have no accounts from before.
+- **A copy that does not open is none.** It goes from the record when its administrator's password is next used in one of those calls, the journal says so, and the call goes on as without a copy. By its name alone it would count for ever, and the last good one could leave. That the lock is at fault is known first: another one is made and opened with the same pair, and then this one is tried again. Where that fails, or there is no memory, the copy stays, and only what needs it is `failed`.
+- **Whether another administrator's copy opens** is not known before they use it. Until then it counts.
+- **The last administrator** (D131) for a person's call is the last one with a copy, once there is a pair. An administrator without one can neither remove that person nor take their right: the call is refused `another_administrator`, since it has no copy to give. Root's own `create`, `admin` and `wipe` keep the rule as it was: any other administrator counts. The list that Settings reads goes by the same rules as the calls, so it offers nobody to step down whom the call would refuse, and `needs_sign_in` marks the administrators who have to sign in first.
+- **If the only one with a copy never comes back,** the others can neither give a new password nor remove that person or take their right. No start makes a new pair, since there is a copy. Root's own commands are the way out: `rouge-accounts admin NAME off`, or `wipe`, and then a restart.
+- **If no copy is left at all,** the next start makes a new pair. Each box names its pair, so the old ones are known, and those ways in end. It waits while a record cannot be read or a change that was cut has not ended: either may have the last copy. The journal says that the pair was lost, and for which accounts a new one waits. Whoever loses their third key by it has an entry in their list.
+- **A folder that is taken back in** has lost its box with the record. Its third slot is destroyed under an intent at the next start, with a pair or without, and the account is protected.
+- **A first account whose pair was replaced while it waited** for its recovery key to be kept is not confirmed: its copy would open nothing. Only root's own `create` can do that, since the setup's requests take turns.
+
+**Each change, and a cut.** An intent as in section 6. It holds the finished box and the entry of the list below, and no key that is not locked. After the commit the order is always: the entry, the header's record, the area's record, the old slots, the end of the intent.
+
+P is the password, R the recovery key, T the third key; 2 is the new one.
+
+| Cut after | The disk's slots open with | The record accepts | After recovery |
+| --- | --- | --- | --- |
+| **`Protect`:** R2's slot is added | P, R, T, R2 | P, R, T | P, R, T |
+| the commit | P, R, T, R2 | P, R, T | P, R2 |
+| the area's record | P, R, T, R2 | P, R2 | P, R2 |
+| R's slot is destroyed, then T's | P, T, R2, then P, R2 | P, R2 | P, R2 |
+| **`Unprotect`:** T's slot is added | P, R, T | P, R | P, R |
+| the commit | P, R, T | P, R | P, R, T |
+| the area's record | P, R, T | P, R, T | P, R, T |
+| **`ResetPassword`:** P2's slot is added | P, P2, R, T | P, R, T | P, R, T, and an entry that it was begun |
+| the commit | P, P2, R, T | P, R, T | P2, R, T |
+| the area's record | P, P2, R, T | P2, R, T | P2, R, T |
+| P's slot is destroyed | P2, R, T | P2, R, T | P2, R, T |
+| **Cat an administrator:** the intent, with her whole new record | P, R, T | P, R, T | P, R, and her copy |
+| the area's record | P, R, T | P, R | P, R, and her copy |
+| T's slot is destroyed | P, R | P, R | P, R, and her copy |
+
+- **Each is searched over every cut,** as the password change of section 6.1 is, for these three columns and for exactly one entry.
+- **A change of a key waits for its image,** committed or not, as a record's change does: where another image or none is at the name, the intent stays, and the account can only be wiped. Root's `wipe` also takes an intent away that has neither a record nor an image, and the name is free again.
+- **Before a slot is destroyed** where no commit of its own names it (a folder taken back in, a box of a pair that is no more), its fingerprint has to be the expected one, since the header's record can be old. After a commit the rule of section 6.1 stays: a slot that was wiped by half has no expected fingerprint any more.
+
+**The calls.**
+
+- **`ResetPassword`** checks Ann's password under her lock and opens her copy. Then it takes the administrators' lock and Ben's, and looks at everything again: Ann is an administrator with that same grant, Ben is as she saw him and has a way in.
+  - Her recovery key does not do as `password`: the answer is `wrong`, and no try is counted. The page says at that field that a recovery key does not work here and that she can set a new password of her own with it first. That has an entry in her own list.
+  - It is not said when the new password is the one that Ben had: that would let an administrator find it out by trying. She reads that Ben has a new password, and Ben is told of it, as after any reset.
+  - Ben may be signed in. The lock then takes the new password and no longer the old one, so Ann can open his session and see his open work.
+  - Both counts of wrong tries are set back, as at any new password.
+- **Who cannot reset yet.** While another administrator knows Ann's own password or recovery key, or may, she is refused `own_keys`: whoever has them could give others a new password as her. Without a copy she is refused `another_administrator`. Both come before `protected`, so that whoever can reset nobody does not learn who is protected.
+- **Nor who gives the right.** With `own_keys` she can make nobody an administrator, by `SetAdministrator` or by `Add`: that person could then do what she may not. To take a right, to remove and to add somebody who is none wait for nothing. `may` and `reset_waits_for` go by the same rule, with a pair or without.
+- **What `advanced_protection` says, and `Protect` asks,** goes by whether the record names a third key, not by whether somebody can use it now. A pair may only be out of sight, and to end a key takes no pair.
+- **`Protect`** works as `NewRecoveryKey` does and ends the third key in the same change. While an administrator knows Ben's password, or may, it is refused `own_password`: it would say that nobody else has a way in, and that would not be so.
+- **`Unprotect`** takes Ben's lock alone, since the pair changes only at the moments above. An administrator is refused `not_allowed` before a try is counted.
+- **`SetPassword` with the recovery key** has an entry. The same password again is `value`, `new_password`, as with the old password.
+
+**What tells the person** (`os/accounts/src/events.rs`). A list in a file of its own, read in their own row alone: a new password from an administrator, and who; one that an administrator began to give and that was not finished; one set with the recovery key, or by a repair; one of their own in the place of one that an administrator had or may have had; a sign-in or an unlock with the recovery key; a new recovery key; protection on or off, or on because the third key was of no use any more.
+
+- **An entry of a change is part of its intent,** with an identity, so it is there exactly once.
+- **A reset has its entry before anything else is written:** that it was begun, and by whom. When the reset is finished, the entry of the new password takes its place in one write. When it is undone, or ends with an error, the first one stays.
+- **A password of one's own** has its entry where the change takes `password` out of `known`. The service cannot tell whether the person set it or somebody who knew the one before, so the entry speaks to both.
+- **A sign-in or an unlock with the recovery key** writes its entry before the answer. If it cannot, the answer is `unavailable`. It stays also where the sign-in fails after that.
+- **What stays:** the last five of each kind, and for the life of the account a count and the latest time of each kind. No call removes or marks anything.
+- **An entry is new through the fifth sign-in** with a password that no administrator knows. The service counts them, never a file of the person's.
+- **An entry that this version cannot read** costs only itself. A damaged file counts as empty, so that it keeps nobody from their account, and the journal says so. While the disk gives an error for it, the person has no list file at all: the row would look as if nothing had happened. A change of that account, or of one whose record cannot be read afterwards, ends with `NotKnown`; a change of any other does not.
+- **The sign-in screen** says after a wrong password how the present one was set, if that was by an administrator, with the recovery key or by a repair ([34](34-session.md) section 2.1).
+
+**What stays as it was.** Neither the folder's own key nor the administrators' pair changes in any of this (section 18.3).
+
+- **Whoever once had the right** and can read the machine area can open the boxes that are made later too: taking the right makes no new pair.
+- **An administrator's old password or recovery key,** with an older header of their folder and the machine area, opens the pair, also after they have new ones.
+- **Whoever kept a copy of the disk** and has an old key of a folder can open that copy, and today's folder too.
+
+**Before the first release that has the way in:** the machine area opens only for a system that we signed (T2362); the age groups are there (T2340); and every version that goes to people writes the entries.
 
 #### A change between two people
 

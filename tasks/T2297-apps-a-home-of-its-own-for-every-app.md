@@ -5,7 +5,7 @@ status: in-progress
 owner: t807-apps-service
 area: os
 created: 2026-12-28
-updated: 2026-12-28T19:13Z
+updated: 2026-12-28T20:58Z
 blocked: On main with the eighteenth joint branch (c679471ad, run 52346729081): every app has a Home of its own that is kept. Left: GIMP and one browser, looked at on the test PC.
 parent: T1910
 ---
@@ -82,3 +82,4 @@ Apps does the other half: the question before an app is removed with its data sa
 - 2026-12-28T11:19Z blocked: Finished and read. Waits for the eighteenth joint branch; then a look at an image app and a browser on the test PC.
 - 2026-12-28T18:50Z In tonight's landing. Its full run is in its tests since 18:37Z; it goes to main once the red rows, all of them faults of tests, are green with their repairs on the same image.
 - 2026-12-28T19:13Z blocked: On main with the eighteenth joint branch (c679471ad, run 52346729081): every app has a Home of its own that is kept. Left: GIMP and one browser, looked at on the test PC.
+- 2026-12-28T20:58Z On the test PC: Firefox, started from the launcher, has a Home of its own, and its files stay in the app's own folder. GIMP is not installed there; left for the next look.

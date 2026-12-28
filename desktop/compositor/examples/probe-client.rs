@@ -1606,6 +1606,11 @@ fn main() {
         }
         let Some(line) = read_line(input_fd.as_raw_fd()) else { break };
         let a: Vec<&str> = line.split_whitespace().collect();
+        // What answers from the events heard reads first what was sent before the command (T2437): the
+        // control socket answers a check before the events of that turn are on their way here.
+        if !frozen && matches!(a.first(), Some(&"token" | &"pings")) {
+            let _ = cx.queue.roundtrip(&mut cx.state);
+        }
         let answer = match a.as_slice() {
             ["toplevel", w, h, rgb, flags @ ..] => {
                 let (w, h, rgb) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());

@@ -75,7 +75,7 @@ test("Browse Home offers Open on directory rows and only for one selected folder
     await act(() => tree.update(createElement(CommandWindow, { registry, isActive: false },
       createElement(FilesTable, {
         rows: entries, byName: new Map(entries.map(entry => [entry.name, entry])), selected: selection,
-        path: "", title: "Home", emptyText: "Empty", testID: "files",
+        path: "", title: "Home", emptyContent: undefined, testID: "files",
         sort: { column: "name", direction: "ascending" },
         onOpen: name => opened.push(name), onSelect: names => selected.push(names), onSort: () => {},
       }))));
@@ -133,7 +133,7 @@ test("the Name column requests a middle cut and keeps the full text and selectio
     tree = create(createElement(CommandWindow, { registry, isActive: false },
       createElement(FilesTable, {
         rows, byName: new Map(rows.map(row => [row.name, row])), selected: [names[2]],
-        path: "", title: "Maps", emptyText: "Empty", testID: "files",
+        path: "", title: "Maps", emptyContent: undefined, testID: "files",
         sort: { column: "name", direction: "ascending" },
         onOpen: () => {}, onSelect: keys => selected.push(keys), onSort: () => {},
       })));
@@ -172,7 +172,7 @@ test("the Name icon follows the stored suffix when two labels need disambiguatio
     tree = create(createElement(CommandWindow, { registry, isActive: false },
       createElement(FilesTable, {
         rows, byName: new Map(rows.map(row => [row.name, row])), selected: [rows[0].name],
-        path: "", title: "Home", emptyText: "Empty", testID: "files",
+        path: "", title: "Home", emptyContent: undefined, testID: "files",
         sort: { column: "name", direction: "ascending" },
         onOpen: () => {}, onSelect: () => {}, onSort: () => {},
       })));
@@ -285,7 +285,12 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
   await until(() => row("Readme.txt"));
   // Kit resolves the Open answer to a root by its first frame's ID.
   const browser = ops.find(op => op[0] === "c" && op[2] === "window");
+  const title = root => {
+    const op = ops.findLast(([kind, id, props]) => id === root && (kind === "c" || (kind === "u" && props.window)));
+    return (op[0] === "c" ? op[3] : op[2]).window.title;
+  };
   assert.equal(browser[3].window.id, last);
+  assert.equal(title(browser[1]), "Home");
   assert.notEqual(key, last);
   await until(() => replies.length);
   assert.deepEqual(replies, [{ op: "launched", ask: 1, root: browser[1] }]);
@@ -321,6 +326,7 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
   send({ t: "row", id, key: "Study", action: 1 });
   assert.equal(windows.get(key).path, "Study");
   await until(() => row("Marker.txt"));
+  assert.equal(title(browser[1]), "Study");
   const back = ops.find(op => op[0] === "c" && op[3].id === "files-toolbar-back");
   send({ t: "press", id: back[1] });
   assert.equal(windows.get(key).path, "");
@@ -495,6 +501,7 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
       (await frameFor(16, Buffer.of(255), Buffer.of(254), "\0ff"))();
       await answer(16, "shown");
       assert.equal(windows.get(key).path, "\0fe");
+      assert.equal(title(browser[1]), "\\xFE");
       assert.deepEqual(windows.get(key).selected, ["\0ff"]);
       assert.deepEqual(identify.mock.calls.at(-1).arguments[1], [Buffer.of(255)]);
     }
@@ -598,6 +605,21 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
     assert.ok(replies[2].root && replies[2].root !== root);
   });
 
+  await t.test("Columns names the window after the selected folder and List after its parent", async () => {
+    const root = replies[2].root;
+    const view = name => {
+      const button = ops.findLast(op => op[0] === "c" && op[3].id === "files-toolbar-view-" + name);
+      send({ t: "press", id: button[1] });
+    };
+    assert.equal(title(root), "Home");
+    send({ t: "row", id: row("Study")[1], key: "Study", action: 0 });
+    await until(() => row("Study")[4].some(item => item.key === "Study" && item.isSelected));
+    view("columns");
+    await until(() => title(root) === "Study");
+    view("list");
+    await until(() => title(root) === "Home");
+  });
+
   await t.test("a late restore and Command-N give each browser its own selection and close target", async () => {
     const homeRoot = replies[2].root;
     const created = () => ops.filter(op => op[0] === "c" && op[2] === "window");
@@ -629,6 +651,8 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
     assert.deepEqual(windows.get(other).selected, ["Marker.txt"]);
     send({ t: "windowfocus", root: homeRoot, on: true, ms: 6 });
     assert.equal(windows.get(active()).path, "");
+    assert.equal(title(homeRoot), "Home");
+    assert.equal(title(study[1]), "Study");
   });
   send({ t: "closing", reason: "quit" });
   assert.ok(stopped);
