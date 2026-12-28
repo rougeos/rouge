@@ -162,7 +162,8 @@ def reply_of(who, test, seconds=30):
     got = {}
     while time.monotonic() < end:
         got = ask(who, next=max(1, end - time.monotonic()))
-        if "parameters" not in got or test(got["parameters"]):
+        # An error has parameters too, and is the last reply.
+        if "error" in got or "parameters" not in got or test(got["parameters"]):
             break
     return got
 
@@ -406,6 +407,10 @@ def run():
     check("BS9", "and is switched on again", "error" not in on and until(lambda: '"on":true' in state()), [on, state()])
 
     for unit, what in ((UNIT, "the service"), ("bluetooth.service", "BlueZ")):
+        # No link may be up: a BlueZ that is killed leaves it, and a connected
+        # device does not advertise.
+        pair.forget()
+        time.sleep(2)
         sh("systemctl", "kill", "--signal=SIGKILL", unit)
         time.sleep(1)
         sh("systemctl", "start", "bluetooth.service")
