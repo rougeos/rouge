@@ -203,13 +203,19 @@ T889 follows the source and app ID from the catalog to the app page. The same ID
 
 For example, when FlatPort and Flathub both offer LibreOffice, the app page defaults to FlatPort. Someone who already installed LibreOffice from Flathub keeps getting updates from Flathub.
 
-The image sets the order once. When T1600 delivers that order in `List.sources`, take the first enabled source offering the ID for this architecture. Today the service lists third-party sources alphabetically. Neither that order nor search rank determines the default.
+The image sets the order once. When T1600 delivers that order in `List.sources`, check the sources in that order for the app ID and architecture. Skip disabled sources. Choose the first offer only once every earlier enabled source is known to lack the app. The current alphabetical list of third-party sources and the order of search results cannot decide this.
+
+If FlatPort is off, Flathub can be the default for LibreOffice. If FlatPort is on but its source mark or catalog is missing, leave the default unset. Explain that FlatPort is temporarily unavailable and let the person choose Flathub explicitly. This also covers a first sign-in before the catalog arrives.
 
 Keep an explicit choice through a catalog refresh. Pass the chosen source to both `Look` and `Install`. If that offer disappears, require a new choice before installing from another source.
+
+**Cached catalogs (T851).** Display a saved listing, its details and its icon only while `List` reports an enabled source and the matching catalog. Match both the catalog’s own mark and its supplier’s mark. Replacing the signing keys can leave the source mark unchanged while removing the catalog. When `List` reports `never-fetched`, hide the saved entries until a matching catalog is available again.
 
 **Open for managed machines (T2338).** An organization might allow only `rouge`, or both `rouge` and `flatport`.
 
 **FlatPort catalog trial (T851).** Read validation details from the system’s FlatPort catalog only. Match the source, catalog and Flatpak bundle before displaying them. Keep the rating separate from [publisher confirmation](../decisions/D443-what-the-first-dialog-asks.md) and the app’s permission requests.
+
+Under T1600, the system confirms FlatPort apps without supplying a publisher address. Leave the address out. An author listed in the catalog cannot supply that confirmation.
 
 The trial uses seven `FlatPort::` keys in the signed AppStream catalog’s `<custom>` section. Software localizes the explanations offline.
 
