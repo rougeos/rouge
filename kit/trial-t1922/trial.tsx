@@ -7,7 +7,7 @@ const say = (what: string) => (text: string) => console.log(`${what} ${Buffer.fr
 render(
   <Window initialSize={{ width: 500, height: 300 }} onClose={() => process.exit(0)}>
     <Column>
-      <TextArea label="field" spelling="off" shouldAutoFocus onChange={say("text")} />
+      <TextArea label="field" spelling="off" shouldAutoFocus onChange={say("text")} onCancel={() => say("key")("Escape")} />
       <TextInput label="secret" isSecure onChange={say("password")} />
     </Column>
   </Window>,

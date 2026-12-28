@@ -10,6 +10,9 @@ ap = argparse.ArgumentParser()
 for a in ("--root", "--compositor", "--electron"): ap.add_argument(a, required=True)
 ap.add_argument("--only", default="gtk3,gtk4,qt6,firefox,chromium,electron,ours,sdl")
 ap.add_argument("--none-only", action="store_true")
+ap.add_argument("--sequences", action="store_true")
+ap.add_argument("--maps", action="store_true")
+ap.add_argument("--newer")
 A = ap.parse_args()
 ROOT = os.path.abspath(A.root); LIB = os.path.join(ROOT, "usr/lib64")
 WORK = tempfile.mkdtemp(prefix="t1922-"); FILES = os.environ.get("KIT_JOB_FILES", WORK)
@@ -20,7 +23,7 @@ BROWSERS = ("firefox", "chromium", "electron")
 GTK = '''import sys, gi
 V = sys.argv[1]
 gi.require_version("Gtk", V)
-from gi.repository import Gtk
+from gi.repository import Gdk, Gtk
 say = lambda what, t: print(what, (t or "").encode().hex(), flush=True)
 def on(app):
     w = Gtk.ApplicationWindow(application=app, title="trial"); w.set_default_size(500, 300)
@@ -33,6 +36,9 @@ def on(app):
     for x in (f, p): box.append(x) if V == "4.0" else box.add(x)
     w.set_child(box) if V == "4.0" else w.add(box)
     w.present() if V == "4.0" else w.show_all()
+    if V == "4.0":
+        c = Gtk.EventControllerKey(); c.connect("key-pressed", lambda c, v, k, m: (say("key", Gdk.keyval_name(v)), False)[1]); w.add_controller(c)
+    else: w.connect_after("key-press-event", lambda w, e: (say("key", Gdk.keyval_name(e.keyval)), False)[1])
     f.grab_focus()
 a = Gtk.Application(application_id="org.rouge.Trial" + V[0]); a.connect("activate", on); a.run([])
 '''
@@ -42,6 +48,8 @@ say = lambda what, t: print(what, t.encode().hex(), flush=True)
 class Field(QPlainTextEdit):
     def inputMethodEvent(self, e):
         say("shown", e.preeditString()); super().inputMethodEvent(e)
+    def keyPressEvent(self, e):
+        say("key", e.text() if e.text().isprintable() and e.text() else hex(e.key())); super().keyPressEvent(e)
 a = QApplication(sys.argv); w = QWidget(); w.setWindowTitle("trial"); w.resize(500, 300); l = QVBoxLayout(w)
 f = Field(); f.setTabChangesFocus(True); p = QLineEdit(); p.setEchoMode(QLineEdit.EchoMode.Password)
 f.textChanged.connect(lambda: say("text", f.toPlainText())); p.textChanged.connect(lambda t: say("password", t))
@@ -62,6 +70,7 @@ let q = Promise.resolve();
 const say = (what, v) => { q = q.then(() => fetch("/" + what, {method: "POST", body: JSON.stringify(v)})); };
 const f = document.getElementById("f"), p = document.getElementById("p");
 f.addEventListener("input", () => say("text", f.value));
+f.addEventListener("keydown", e => say("key", e.key));
 for (const k of ["compositionstart", "compositionupdate"]) f.addEventListener(k, e => say("shown", e.data));
 f.addEventListener("compositionend", e => say("shown", ""));
 p.addEventListener("input", () => say("password", p.value));
@@ -76,13 +85,14 @@ class Web(toolkits.PageHandler):
 
 
 class App:
-    def __init__(self, name, added=True):
-        self.name, self.now, self.log_of = name, {"text": "", "shown": "", "password": ""}, []
+    def __init__(self, name, added=True, electron=None, desktop=None, args=()):
+        self.name, self.now, self.log_of, self.keys = name, {"text": "", "shown": "", "password": ""}, [], []
         self.dir = os.path.join(WORK, name + ("" if added else "-none")); os.makedirs(self.dir)
         self.comp, self.rt, self.ctl = toolkits.start_compositor(os.path.abspath(A.compositor), self.dir, 1)
         self.ask(cmd="test_typing", added=added); self.text(ask=added)
         env = toolkits.client_env(ROOT, self.rt, ["WAYLAND_DEBUG=client"])
         for k in ("GTK_IM_MODULE", "QT_IM_MODULE", "XMODIFIERS"): env.pop(k, None)
+        if desktop: env["XDG_CURRENT_DESKTOP"] = desktop
         self.log = os.path.join(FILES, name + "-client.log"); err = open(self.log, "w")
         cwd, pipe, self.server = self.dir, name not in BROWSERS, None
         src = os.path.join(self.dir, "app.py")
@@ -108,8 +118,8 @@ class App:
                 d = os.path.join(self.dir, "app"); os.mkdir(d)
                 open(os.path.join(d, "package.json"), "w").write('{"name":"trial","main":"main.js"}')
                 open(os.path.join(d, "main.js"), "w").write('const {app,BrowserWindow}=require("electron");app.setPath("userData",%s);app.whenReady().then(()=>{new BrowserWindow({width:500,height:400}).loadURL(%s)});' % (json.dumps(prof), json.dumps(url)))
-                argv = [os.path.abspath(A.electron), "--ozone-platform=wayland", "--no-sandbox", "--password-store=basic", d]
-        self.p = subprocess.Popen(argv, env=env, cwd=cwd, stdout=subprocess.PIPE if pipe else err, stderr=subprocess.STDOUT if name == "ours" else err, start_new_session=True)
+                argv = [os.path.abspath(electron or A.electron), "--ozone-platform=wayland", "--no-sandbox", "--password-store=basic", d]
+        self.p = subprocess.Popen([*argv, *args], env=env, cwd=cwd, stdout=subprocess.PIPE if pipe else err, stderr=subprocess.STDOUT if name == "ours" else err, start_new_session=True)
         if pipe: threading.Thread(target=self.read, daemon=True).start()
         wins = self.until(lambda: [w for w in self.ask(cmd="windows")["windows"] if w.get("mapped")], 60)
         if not wins: raise RuntimeError("no window: " + open(self.log, errors="replace").read()[-600:] + " ".join(self.log_of[-5:]))
@@ -120,10 +130,12 @@ class App:
     def read(self):
         for raw in self.p.stdout:
             what, _, rest = raw.decode(errors="replace").strip().partition(" ")
-            if what in self.now and re.fullmatch("[0-9a-f]*", rest): self.hears(what, bytes.fromhex(rest).decode(errors="replace"))
+            if (what in self.now or what == "key") and re.fullmatch("[0-9a-f]*", rest): self.hears(what, bytes.fromhex(rest).decode(errors="replace"))
             else: self.log_of.append(raw.decode(errors="replace").strip()[:200])
 
-    def hears(self, what, v): self.now[what] = v or ""
+    def hears(self, what, v):
+        if what == "key": self.keys.append(v)
+        else: self.now[what] = v or ""
     def ask(self, **q):
         r = self.ctl.ask(q)
         if not r.get("ok"): raise RuntimeError(f"{q}: {r}")
@@ -291,6 +303,67 @@ def trial(name):
     return rows
 
 
+T_, E_, B_, ONE, SPACE, GRAVE, ESCAPE, RIGHT = 20, 18, 48, 2, 57, 41, 1, 106
+SEQUENCES = (
+    ("dead acute, e, b", (ACUTE, E_, B_)), ("dead acute, t, b", (ACUTE, T_, B_)), ("dead acute, 1, b", (ACUTE, ONE, B_)),
+    ("dead acute, space, b", (ACUTE, SPACE, B_)), ("dead acute, dead acute, b", (ACUTE, ACUTE, B_)), ("dead acute, dead grave, e, b", (ACUTE, GRAVE, E_, B_)),
+    ("dead acute, Escape, e", (ACUTE, ESCAPE, E_)), ("dead acute, Return, e", (ACUTE, RETURN, E_)), ("dead acute, Backspace, e", (ACUTE, BACK, E_)),
+    ("dead acute, Right, e", (ACUTE, RIGHT, E_)), ("Compose, o, t, b", (COMPOSE, 24, T_, B_)), ("Compose, Escape, e", (COMPOSE, ESCAPE, E_)),
+    ("Compose, o, Backspace, b", (COMPOSE, 24, BACK, B_)), ("Escape alone, e", (ESCAPE, E_)))
+
+
+def sequences(name):
+    """What each writes for a dead key or Compose that comes to nothing, and which keys its app hears of."""
+    def all_of(app, when):
+        for what, keys in SEQUENCES:
+            app.clear(); app.keys.clear()
+            for k in keys: app.key(k); time.sleep(0.04)
+            got = app.settle()
+            print(f"SEQ {name} | {when} | {what} | {json.dumps(got['text'], ensure_ascii=False)} | shown {json.dumps(got['shown'], ensure_ascii=False)} | keys {json.dumps(app.keys, ensure_ascii=False)}", flush=True)
+    app = App(name, added=False)
+    try: all_of(app, "today")
+    finally: app.stop()
+    app = App(name)
+    try:
+        app.text(ask=False); time.sleep(0.3); all_of(app, "added, off")
+        app.ask(cmd="test_typing", on=True); time.sleep(0.3); all_of(app, "added, on")
+    finally: app.stop()
+
+
+def maps():
+    """Which toolkits' files a browser has as it connects (the compositor's line), and later."""
+    n = 0
+    for name, electron in (("electron", A.electron), ("electron", A.newer), ("chromium", None), ("firefox", None), ("qt6", None), ("gtk4", None)):
+        for desktop in ("Rouge", "GNOME"):
+            for args in ((), ("--gtk-version=4",)) if name in ("electron", "chromium") else ((),):
+                n += 1
+                where = f"{name} {'newer ' if electron and electron == A.newer else ''}| {desktop} | {' '.join(args) or '-'}"
+                try:
+                    app = App(name, electron=electron, desktop=desktop, args=args)
+                    inputs = app.text()["inputs"]; its = os.getpgid(app.p.pid); found = {}
+                    for pid in (p for p in os.listdir("/proc") if p.isdigit()):
+                        try:
+                            if os.getpgid(int(pid)) != its: continue
+                            files = {l.rsplit("/", 1)[-1].strip() for l in open(f"/proc/{pid}/maps") if "/" in l}
+                        except OSError: continue
+                        marks = sorted(f for f in files if re.match(r"libgtk-|libgdk-|libQt6WaylandClient|chrome_100|libxul|libSDL|libdecor|libffmpeg", f))
+                        if marks: found[pid] = marks
+                    app.stop()
+                    log = open(os.path.join(app.dir, "compositor.log"), errors="replace").read()
+                    print(f"MAPS {where} | inputs {inputs} | later {list(found.values())[:3]}", flush=True)
+                    for l in log.splitlines():
+                        if "CONNECTS" in l: print("     as it connects:", ", ".join(re.findall(r"(\w+): true", l)) or "no mark", "|", l[l.index("CONNECTS"):][-60:], flush=True)
+                except Exception as e: print(f"MAPS {where} | broke: {type(e).__name__}: {str(e)[:300]}", flush=True)
+                finally: os.rename(os.path.join(WORK, name), os.path.join(WORK, f"{name}-{n}"))
+
+
+if A.sequences or A.maps:
+    broke = 0
+    if A.maps: maps()
+    for name in A.only.split(",") if A.sequences else ():
+        try: sequences(name)
+        except Exception as e: broke += 1; print(f"SEQ {name} | broke: {type(e).__name__}: {e}", flush=True)
+    print(f"== measured, {broke} broke"); sys.exit(bool(broke))
 ends = {}
 for name in A.only.split(","):
     try:
