@@ -13,7 +13,8 @@ import os, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import column  # noqa: E402 (it sets the paths to the rest)
-from column import BAR_HEIGHT, SCREEN_WIDTH, WIDTH, Column, ask, ask_ok, check, failures, find_words, wait_for  # noqa: E402
+from column import BAR_HEIGHT, SCREEN_WIDTH, WIDTH, Column, ask, ask_ok, check, failures, find_words, pixel, wait_for  # noqa: E402
+from launcher import A, BACKSPACE, C, CTRL, LOGO, RIGHT, TAB, V  # noqa: E402
 
 
 class Traced(column.Desktop):
@@ -31,8 +32,11 @@ LETTER = 30
 
 
 def run(place):
-    """`place`: "bar" or "column"."""
-    c = Column(services=False)
+    """`place`: "bar" or "column". The bar's runs with Control, the column's on our desktop with the
+    logo key."""
+    desktop, held = ("GNOME", CTRL) if place == "bar" else ("Rouge", LOGO)
+    c = Column(services=False, compositor_env={"XDG_CURRENT_DESKTOP": desktop})
+    c.d.ours["XDG_CURRENT_DESKTOP"] = desktop
     anchor = "menu-bar-wifi" if place == "bar" else "control-center-wifi"
     at = f"wifi-question.{place}"
     # The bar's surface is at the screen's corner; the column's at its end, under the bar.
@@ -77,6 +81,84 @@ def run(place):
         click(switch())
         return "shown" if wait_for(is_on, 3) else "the press did not turn it on"
 
+    def copied_in_the_window():
+        """"from", typed in the window and copied there."""
+        c.d.key(TAB)
+        time.sleep(0.3)
+        c.d.type("from")
+        time.sleep(0.3)
+        c.d.hold(held, A)
+        c.d.hold(held, C)
+        # The app pastes it itself: it has copied, which it must before the keyboard leaves it.
+        c.d.key(RIGHT)
+        c.d.hold(held, V)
+        time.sleep(0.5)
+
+    def field():
+        def walk(node):
+            if node.get("role") == "textbox":
+                return node
+            return next((found for child in node.get("children") or [] if (found := walk(child))), None)
+        return walk(c.d.node(f"{anchor}-password"))
+
+    def box():
+        """The pixels of the question's field, which shows its letters."""
+        x, y, w, h = field()["bounds"]
+        rows = c.d.picture()
+        return [pixel(rows, i, j) for j in range(round(dy + y + 3), round(dy + y + h - 3)) for i in range(round(dx + x + 3), round(dx + x + w - 3))]
+
+    def drawn():
+        """The field once it has drawn what was done to it. A picture is what a frame before it
+        showed here, and asking for one is what draws the next: the first few are thrown away."""
+        for _ in range(5):
+            box()
+            time.sleep(0.2)
+        return box()
+
+    def types(text):
+        """The field as it looks with this typed over all it held, the caret in both its phases."""
+        c.d.hold(held, A)
+        c.d.type(text)
+        time.sleep(0.5)
+        drawn()
+        seen_as = []
+        for _ in range(8):
+            seen_as.append(box())
+            time.sleep(0.13)
+        return seen_as
+
+    def looks(as_typed):
+        """Whether the field comes to look like one of those."""
+        return bool(wait_for(lambda: box() in as_typed, 4, 0.1))
+
+    def pastes():
+        # The press on the switch took the keyboard off the field.
+        click(field())
+        if not wait_for(lambda: "focused" in (field().get("states") or []), 3):
+            raise RuntimeError("the field did not take the keyboard")
+        time.sleep(0.3)
+        types("y")
+        with_from, with_fromx = types("from"), types("fromx")
+        differ = not any(picture in with_from for picture in with_fromx)
+        c.d.hold(held, A)
+        c.d.key(BACKSPACE)
+        time.sleep(0.3)
+        drawn()
+        emptied = drawn() not in with_from
+        c.d.hold(held, V)
+        got = looks(with_from)
+        check(f"{at}.paste.what-an-app-copied", differ and emptied and got, {"emptied": emptied, "from_and_fromx_differ": differ, "pasted": got,
+                                                                             "shared": [sum(picture in with_from for picture in with_fromx), len(set(map(tuple, with_from))), len(set(map(tuple, with_fromx)))]})
+        types("fromx")
+        c.d.hold(held, A)
+        c.d.hold(held, C)
+        types("y")
+        c.d.hold(held, A)
+        c.d.hold(held, V)
+        # A password field's own copy may give nothing on purpose, so what it gives is said and not judged.
+        own = looks(with_fromx)
+        print(f"DIAG {at}: after a copy in the password field a paste gives", "the field's own" if own else ("the app's still" if looks(with_from) else "neither"), flush=True)
+
     def seen():
         """What a failure is read from."""
         def walk(node, out):
@@ -97,6 +179,8 @@ def run(place):
     try:
         ready = bool(wait_for(lambda: c.d.node("menu-bar-clock"), 30)) and c.maximized()
         window = c.windows()[0]["id"] if ready else None
+        if ready:
+            copied_in_the_window()
         if ready and place == "column":
             c.press_clock()
             ready = c.is_in()
@@ -104,6 +188,7 @@ def run(place):
         check(f"{at}.control-shown", opened == "shown", opened if opened == "shown" else (opened, seen() if ready else {}))
         if opened != "shown":
             return
+        pastes()
         # A press on the window, well away from the question: what takes the keyboard from a popover.
         ask_ok(c.d.ctl, {"cmd": "test_click", "x": 200, "y": 500})
         closed = bool(wait_for(lambda: c.d.node(f"{anchor}-password") is None, 3))
