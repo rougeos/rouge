@@ -70,6 +70,28 @@ fn patches_merge_and_remove_props() {
 }
 
 #[test]
+fn a_dialog_stands_on_a_modal_overlay_that_says_nothing_of_itself() {
+    let ground = |ground: Value, inside: &str| {
+        let mut t = Tree::default();
+        t.apply(Op::Create { id: 1, kind: Kind::View, props: props(ground), classes: None }).unwrap();
+        t.apply(Op::Create { id: 2, kind: Kind::View, props: props(json!({"role": inside, "label": "Erase?"})), classes: None }).unwrap();
+        apply(&mut t, r#"[["a",0,1,0],["a",1,2,0]]"#);
+        assert!(!t.is_dialog_ground(2));
+        t.is_dialog_ground(1)
+    };
+    let modal = json!({"modal": true, "outside": false});
+    assert!(ground(json!({"overlay": modal}), "dialog"));
+    assert!(ground(json!({"overlay": modal, "role": "none"}), "dialog"));
+    // One that is a dialog itself (a popover), one with a name, one that holds no input, no overlay,
+    // and one with something else in it.
+    assert!(!ground(json!({"overlay": modal, "role": "dialog"}), "dialog"));
+    assert!(!ground(json!({"overlay": modal, "label": "Erase"}), "dialog"));
+    assert!(!ground(json!({"overlay": {"modal": false}}), "dialog"));
+    assert!(!ground(json!({}), "dialog"));
+    assert!(!ground(json!({"overlay": modal}), "group"));
+}
+
+#[test]
 fn what_takes_the_focus_inside_a_hidden_part_is_named_once() {
     let mut t = Tree::default();
     apply(&mut t, r#"[["c",1,"view",{"id":"row","assistive_hidden":true}],["c",2,"view",{}],["a",0,1,0],["a",1,2,0]]"#);

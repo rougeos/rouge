@@ -1086,6 +1086,18 @@ impl Tree {
         }
     }
 
+    /// Whether node `id` is what a dialog stands on: a modal overlay that says nothing of itself, with
+    /// the dialog directly in it. It holds the input; the dialog is the one of the two that assistive
+    /// technology is told of, as modal (T2476).
+    pub fn is_dialog_ground(&self, id: NodeId) -> bool {
+        self.nodes.get(&id).is_some_and(|n| {
+            n.props.overlay.as_ref().is_some_and(|o| o.modal)
+                && matches!(n.props.role, None | Some(Role::None))
+                && n.props.label.is_none()
+                && n.children.iter().any(|c| self.nodes.get(c).is_some_and(|c| c.props.role == Some(Role::Dialog)))
+        })
+    }
+
     /// Whether node `id` is inside one that refuses what assistive technology asks (`assistive_refusal`).
     pub fn refuses_assistive(&self, id: NodeId) -> bool {
         let above = |id: NodeId| self.nodes.get(&id).map(|n| n.parent);

@@ -4,12 +4,12 @@
 // of their own. And a password field, which a button fills, with a status that says how many letters it
 // has (T984). And a menu with two headings over rows of the same name, with a status that says which was
 // chosen (T1912). And two buttons alike, one of them where assistive technology is refused, with a status
-// that says what was asked of them (T2414). With WINDOW_TITLE its window is a `<Window>` of that title, which two buttons change and take
-// away (T820).
+// that says what was asked of them (T2414). And a button that opens a dialog (T2476). With WINDOW_TITLE
+// its window is a `<Window>` of that title, which two buttons change and take away (T820).
 import { useState, type FC } from "react";
 import { render, Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, Column, Menu, Text, TextInput, type MenuEntry } from "../../src/index.ts";
+import { Button, Column, Dialog, Menu, Text, TextInput, type MenuEntry } from "../../src/index.ts";
 
 //
 // Constants.
@@ -68,6 +68,7 @@ const App: FC = () => {
   const [title, setTitle] = useState(TITLE);
   const [chosen, setChosen] = useState("none");
   const [asked, setAsked] = useState("nothing");
+  const [isErasing, setIsErasing] = useState(false);
 
   const letter = (name: string) => (
     <Item role="button" aria-label={name} accessibleActions={[{ name: "Archive", onInvoke: () => setAsked(`${name} archived`) }]} onPress={() => setAsked(`${name} pressed`)}>
@@ -105,11 +106,22 @@ const App: FC = () => {
       {letter("Letter")}
       <Item assistiveRefusal={{ withKeyboard: "Press Return.", without: "Click it." }}>{letter("Sealed Letter")}</Item>
       <Corner>
+        <Button onPress={() => setIsErasing(true)} testID="erase">Erase</Button>
         <Menu label="Apps" entries={APPS} align="end" testID="apps" trigger={<Button>Apps</Button>} onAction={setChosen} />
         <Item role="status" aria-label={`Chosen: ${chosen}`} testID="chosen">
           <Text>{chosen}</Text>
         </Item>
       </Corner>
+      {isErasing && (
+        <Dialog
+          title="Erase Disk?"
+          description="Everything on it will be deleted."
+          confirmLabel="Erase"
+          onConfirm={() => setIsErasing(false)}
+          onCancel={() => setIsErasing(false)}
+          testID="erase-dialog"
+        />
+      )}
       {TITLE !== undefined && (
         <>
           <Item role="button" aria-label="Rename" onPress={() => setTitle("Pictures")} testID="rename">

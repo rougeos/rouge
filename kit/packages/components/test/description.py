@@ -22,6 +22,8 @@ system's accessibility interface on macOS (macax.swift). The app is app/descript
   chosen.
 - `description.menu-system`: macOS, the system's own menu with the same entries: each heading is told
   in its place above its rows, as an item that cannot be chosen.
+- `description.dialog`: a dialog is told as one, by its title, and as modal; what it stands on, which
+  holds the input, is not told as another around it (T2476).
 - `description.refused`: Linux. Of two buttons alike, the one inside an element that refuses assistive
   technology (`assistiveRefusal`, T2414) offers no named action, and a press asked for from outside does
   nothing; the other's press and named action work.
@@ -62,6 +64,8 @@ PASSWORD = "AXSecureTextField" if IS_MAC else "40"
 # What a field that can be typed in says: AT-SPI's editable, enabled and focusable.
 TYPED_IN = ["enabled"] if IS_MAC else [7, 8, 11]
 ROW = "AXMenuItem" if IS_MAC else "35"
+DIALOG = "AXDialog" if IS_MAC else "16"
+MODAL = "modal" if IS_MAC else 16
 # app/description.tsx's menu: each row, and the heading it is under.
 ROWS = [("Force Quit", "Messages is not answering"), ("Force Quit", "Photos is not answering"), ("Settings", None)]
 SECRET = "Kumquat7"  # what app/description.tsx's Fill puts in the password field
@@ -74,7 +78,7 @@ class Refused(Exception):
 
 class Element(NamedTuple):
     """An element as it is read: `text` is a field's content, `states` AT-SPI's numbers, or on macOS
-    whether it is enabled."""
+    whether it is enabled and whether it is modal."""
     role: str
     name: str
     description: Optional[str]
@@ -114,9 +118,9 @@ def mac_reader(pid):
         r = subprocess.run([os.path.join(work.name, "macax"), str(pid)], capture_output=True, text=True, timeout=30, cwd=work.name)
         if r.returncode == 3:
             raise Refused()
-        # A password field is a text field by its role, and told by its subrole.
-        return [Element(PASSWORD if n.get("subrole") == PASSWORD else n.get("role", ""), n.get("title") or n.get("description") or "",
-                        n.get("help"), n.get("value"), ["enabled"] if n.get("enabled") else []) for n in map(json.loads, r.stdout.splitlines())]
+        # A password field is a text field by its role, and a dialog a window: each is told by its subrole.
+        return [Element(n["subrole"] if n.get("subrole") in (PASSWORD, DIALOG) else n.get("role", ""), n.get("title") or n.get("description") or "",
+                        n.get("help"), n.get("value"), [s for s in ("enabled", "modal") if n.get(s)]) for n in map(json.loads, r.stdout.splitlines())]
 
     return read
 
@@ -236,6 +240,20 @@ def menu(a, read):
     check("description.menu-press", all(label == f"Chosen: {name}" for name, _, label in chosen), {"row, answer, the app": chosen})
 
 
+def dialog(a, read):
+    """A dialog of the library, open: every dialog that is told, by its name and whether it is modal."""
+    walk = lambda n: [n, *(m for c in n.get("children") or [] for m in walk(c))]
+    told = lambda seen: [(e.name, MODAL in e.states) for e in seen if e.role == DIALOG]
+    a.action("erase")
+    a.inspect.idle(5)
+    got = told(until(read, lambda s: any(name == "Erase Disk?" for name, _ in told(s))))
+    inside = [n.get("label") for n in walk(a.tree()) if n.get("role") == "dialog"]
+    check("description.dialog", got == [("Erase Disk?", True)] and inside == ["Erase Disk?"], {"read (name, modal)": got, "inspect": inside})
+    a.action("erase-dialog-cancel")
+    a.inspect.idle(5)
+    until(read, lambda s: not told(s))
+
+
 def refused(a):
     """Two buttons alike, each asked from outside for all that it offers."""
     from atspi import Client
@@ -292,6 +310,7 @@ def run(a):
     check("description.changes", after.get("Save") == "Saved", {"read": after.get("Save")})
     password(a, read)
     menu(a, read)
+    dialog(a, read)
     if not IS_MAC:
         refused(a)
 
