@@ -5,7 +5,8 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T11:41Z
+updated: 2026-12-28T11:44Z
+blocked: Waiting for the T1709 window launcher to land before reviewing the failure choice. Keep the production launcher and transfer checks together.
 parent: T1207
 ---
 
@@ -17,3 +18,7 @@ After the T1709 launcher change, cover an unavailable window database at first u
 
 - [ ] Review the choice between Retry and a temporary window with the owner. No standing notice in the temporary window. Keep the requested folder and let another launch try normal saving.
 - [ ] Check the installed app through a busy database, a full disk and recovery. File changes persist, transfers need their durable record and no failed operation replays. Verify rollback against a newer database separately on both architectures.
+
+## Log
+
+- 2026-12-28T11:44Z blocked: Waiting for the T1709 window launcher to land before reviewing the failure choice. Keep the production launcher and transfer checks together.

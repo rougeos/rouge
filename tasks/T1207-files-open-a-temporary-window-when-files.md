@@ -1,7 +1,7 @@
 ---
 id: T1207
 title: Files — Open a folder when the reserved window database is unavailable
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
@@ -131,3 +131,8 @@ Lean: 1
   - “Temporary window doesn't need a notice. This is an edge case.”
 - 2026-12-28T11:43Z checked: Record how Files should handle a new window when the window database is full or busy, including what to do after storage recovers.
 - 2026-12-28T11:43Z Recorded the choice and recovery behavior in D561 and the Files spec. T2370 covers the interaction and installed checks after the launcher changes in T1709.
+- 2026-12-28T11:43Z done
+
+## Result
+
+D561 records the choice of a temporary window or Retry. The temporary visit leaves no ongoing notice. A fresh launch tries saving again. T2370 covers the interaction and the installed storage failure and recovery tests.
