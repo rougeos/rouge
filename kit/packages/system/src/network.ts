@@ -71,7 +71,11 @@ export interface JoinTarget {
   readonly hasWrongPassword: boolean;
 }
 
-export type RefusedReason = "notAllowed" | "changed" | "value" | "unsupported" | "full" | "other";
+export type RefusedReason =
+  | "notAllowed"
+  /** Another person saved the network, and this one is no administrator (D465). */
+  | "notAdministrator"
+  | "changed" | "value" | "unsupported" | "full" | "other";
 export type UnavailableReason =
   | "noDevice" | "off" | "heldOff" | "notRunning" | "busy" | "failed" | "noService"
   /** The call did not go out. */
@@ -135,7 +139,8 @@ const FIRST_LOOK_MS = 10_000;
 const MAX_LOOK_BYTES = 256 * 1024;
 
 const REFUSED: Readonly<Record<string, RefusedReason>> = {
-  not_allowed: "notAllowed", changed: "changed", value: "value", unsupported: "unsupported", full: "full",
+  not_allowed: "notAllowed", not_administrator: "notAdministrator", changed: "changed", value: "value",
+  unsupported: "unsupported", full: "full",
 };
 const UNAVAILABLE: Readonly<Record<string, UnavailableReason>> = {
   no_device: "noDevice", off: "off", held_off: "heldOff", not_running: "notRunning", busy: "busy", failed: "failed",
