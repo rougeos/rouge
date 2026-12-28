@@ -5,8 +5,7 @@ status: in-progress
 owner: t1593-sidebar-rows
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T01:19Z
-waiting: the owner
+updated: 2026-12-28T08:46Z
 preview: canvas kit/t1593-sidebar-rows: Sidebar items (compare); Sidebar items, narrow (compare)
 ---
 
@@ -32,6 +31,7 @@ The look to start from is the one of Messages, which the owner has approved. A d
 - 2026-12-27T01:19Z agent, iteration 2: The first line of each row is a little bolder (medium), in all three. Without a picture, the text starts 6 pt further in; the right edge is as before.
   - Also fixed: the switches at the top did not rebuild the rows in the window, so Today and the line counts looked wrong there. Close the preview and open it again.
   - your turn: better? Are the weight and the left space right?
+- 2026-12-28T08:46Z owner: For the text only option, let's keep the padding symmetrical.
 
 ## Done when
 

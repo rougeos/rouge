@@ -1,0 +1,45 @@
+---
+id: T2344
+title: Networks: only an administrator forgets one, the Wi-Fi switch is each account's, and each network sees another address
+status: in-progress
+owner: t-network-service
+area: os
+created: 2026-12-28
+updated: 2026-12-28T10:58Z
+parent: T197
+---
+
+## Goal
+
+The network service keeps the owner's rules for a computer's networks (D462).
+
+The owner on 2026-12-28, answering T898: "A. Only administrators. B. We could remember per account. C. Yes. D. Yes."
+
+- Only an administrator makes the computer forget a saved network. Everybody else gets an answer of its own, so that the menu and Settings can say why.
+- Whether Wi-Fi is on is remembered for each account. The choice of the person at the screen counts. An account that never touched the switch has it on. With nobody signed in it is as the last person left it.
+- Each network sees a different hardware address of the computer, always the same one for the same network.
+
+The fourth rule, that only the person at the screen changes networks, is built.
+
+## Done when
+
+- [ ] A person who is no administrator cannot forget a network by any call, and an administrator can; who is one is asked anew at each call
+- [ ] Two people with different choices each find Wi-Fi as they left it, after a sign-out, a switch and a restart, and a removed account leaves nothing behind
+- [ ] Two networks see two addresses, neither of them the card's own, and one network sees the same one again after a restart
+- [ ] Kit and Apps have the changed words of the interface before they are on main, with an example of each
+
+## Log
+
+- 2026-12-28T09:55Z started
+- 2026-12-28T09:55Z Design first: the interface's new words, where each account's switch is kept, and the addresses go to the coordinator before anything is built
+  - Who is an administrator is asked of the account service at each call; the base's crate has that already
+  - NetworkManager's manual: a saved network can carry an address of its own
+- 2026-12-28T09:56Z The design is with the coordinator: the words with their examples, the place of each account's switch, a change of the person in front, the addresses. Nothing is built before the answer
+- 2026-12-28T10:19Z The owner changed the rule for forgetting on 2026-12-28 (D465, in the answer to T2224): whoever saved a network may forget it, an administrator any, everybody else with an administrator's password.
+  - The service keeps who saved a network first. Settings is told "mine", "another person's" or "not known".
+  - The administrator's question comes with T878's second stage.
+- 2026-12-28T10:21Z The words of the interface stand, D465's among them (who saved a network: me, another, unknown), and are with the coordinator for Kit and Apps
+  - Built so far, tests pass: the list, a change, forgetting, who is an administrator, each account's own switch, an address for each network. D465's rule comes next
+  - Wi-Fi that was left off stays off over a restart from NetworkManager's own start: its small file of switches moves to the machine area
+- 2026-12-28T10:58Z The base's files are written: the service's folder and its limit, NetworkManager's switch file in the machine area, and a check that stops the build when NetworkManager's own start line changes.
+  - Next: the test NW26, the README, one image run.

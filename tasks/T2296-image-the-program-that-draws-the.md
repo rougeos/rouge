@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T07:34Z
+updated: 2026-12-28T10:49Z
 parent: T2218
 ---
 
@@ -44,8 +44,8 @@ The element has not been built yet.
 ## Done when
 
 - [ ] `os/elements/kit/lock.bst` builds at a pin that has `kit/apps/lock`, and is in the test image's stack and in the lists that name the painter
-- [ ] On the test image the locked screen is drawn by the program; with the program ended the cover is seen, and the program again once it is back
-- [ ] Seen red once with `lock.shell` taken away
+- [x] On the test image the locked screen is drawn by the program; with the program ended the cover is seen, and the program again once it is back
+- [x] Seen red once with `lock.shell` taken away
 
 ## Log
 
@@ -55,3 +55,15 @@ The element has not been built yet.
 - 2026-12-28T07:15Z Worktree joint-18 from joint-17, main merged (signed). Pin moved in 16 elements to 651375f88. The renderer's pin moved in that range, so vendored trees are fetched next.
 - 2026-12-28T07:27Z Committed on base/joint-18 (not pushed): the pin, then kit/lock.bst with its lists. Only the framework's vendored tree changed (node-host and web-engine refs). Local checks green: check-sources 34 passed, 0 failed; the separate checks; ci-plan self-test. Next: the image tests.
 - 2026-12-28T07:34Z Pushed base/joint-18 at 270d5004c: run 52248824955, words [image] [integrity:G7]. Those words skip aarch64 and lint, so this run does not check them. New G7 checks for the locked screen; the guest script was tried against a fake control socket (green with a program, red without). Next: wait for x86_64.
+- 2026-12-28T08:52Z x86_64 is green: run 52248824955 (image, products, G7). G7's five new checks passed; its picture shows the program's screen (password field, time, name). Next: see the check red with lock.shell hidden, by hand on the same image.
+- 2026-12-28T08:57Z Coordinator accepted the diff at 270d5004c. Added step: after the red proof, move the pin to 4646f0429 once run 52253806882 is green. Red trial 52260489731 is running (lock.shell hidden in the guest; the trial commit is reverted on the branch).
+- 2026-12-28T09:01Z The image with the new lock program is green (run 52248824955, all 23 jobs). The check that would notice a missing lock program is being seen red now.
+  - Next on this branch: the desktop's fifty-fourth version (934a62375), once its own runs on main have ended. With it comes a test that a locked session is marked as locked for the login service.
+  - The version after that adds one line to the desktop's own list, for the system menu's key. The element that checks the list has to know it then.
+- 2026-12-28T09:07Z Moved on to Kit's fifty-fourth (934a62375), main merged; only the node-host feature list changed, no vendored digest. Added G27 phase locked-mark. The TEST image's sessions start open after a crash too, so the last check expects no mark. Red run of G27 on the fifty-second's image started by hand. The push with job words waits for main's kit, desktop and kit-mac-module runs.
+- 2026-12-28T09:12Z Red proof: G7 by hand with lock.shell hidden in the guest (run 52260489731, image of 52248824955) failed on exactly the four checks that need the program; the other 50 passed. With the piece there all 54 passed.
+- 2026-12-28T09:12Z checked: Seen red once with `lock.shell` taken away
+- 2026-12-28T09:12Z checked: On the test image the locked screen is drawn by the program; with the program ended the cover is seen, and the program again once it is back
+- 2026-12-28T09:20Z G27 red proof (run 52262800873, image of 52248824955, the fifty-second): 'locked: the mark: False no' is the one failed check; every other one passed, the new phase's three others included.
+- 2026-12-28T09:33Z Pushed base/joint-18 at 1da1d5eb8 (pin 934a62375, main merged): run 52266899053, [image] [integrity:G7,G27]. Main's kit, desktop and mac module runs at that commit were green first. The words take both names. Waiting for the run.
+- 2026-12-28T10:49Z Run 52266899053 (fifty-fourth, 1da1d5eb8) is green: images x86_64, G7 54 of 54, G27 49 of 49 (the lock mark among them). Now: pin to the fifty-fifth (58f22078d), menu line in launcher.bst, a holds.json look in G29. Diff goes to the coordinator before any push.

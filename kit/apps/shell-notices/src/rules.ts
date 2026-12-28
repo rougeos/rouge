@@ -21,7 +21,7 @@ import type { Row, Store, Table } from "@rouge-kit/shell-db";
 // Types.
 //
 
-export type NoticeKind = "appQuit" | "changesLost" | "spaceLow" | "spaceOut" | "battery";
+export type NoticeKind = "appQuit" | "changesLost" | "spaceLow" | "spaceOut" | "battery" | "joinFailed";
 
 /** What the notices keep, in a file that no backup has (the desktop's database, @rouge-kit/shell-db).
  *  A row of an app's notice has the app, the app's id for it, its title and its body; buttons and a
@@ -62,6 +62,8 @@ export interface NoticeData {
   readonly bytes?: number;
   /** Of the battery: its charge, 0 to 100. */
   readonly percent?: number;
+  /** Of a join that failed: the network's name, as it is shown. A notice with one is never written to the file. */
+  readonly network?: string;
   /** Of an app's notice that is to be kept nowhere: it is a banner, gone with it, and in memory alone. */
   readonly isPassing?: boolean;
 }
@@ -73,6 +75,9 @@ export interface Notices {
   readonly session: (said: SessionNotices) => void;
   readonly storage: (report: StorageReport) => void;
   readonly battery: (battery: Battery) => void;
+  /** A join that was asked for failed. A banner alone, kept nowhere, since a network's name says where the
+   *  computer is. While the column is open it waits until the column closes. */
+  readonly joinFailed: (network: string) => void;
   /** What the apps sent, the oldest first, or took back. `last`, where there is one, is kept in the same write. */
   readonly fromApps: (entries: readonly AppNoticeEntry[], last: StoredNotices | undefined, isInstalled: (id: string) => boolean) => void;
   /** The `last` that was kept, also by a run of the program before this one. */
@@ -152,6 +157,8 @@ export function createNotices(store: Store, now: () => number): Notices {
   let banners: readonly number[] = [];
   // The critical notices whose banner the lock took or held back: it comes once the screen is open.
   let waiting: readonly number[] = [];
+  // The network of the last join that failed while the column was open.
+  let missed: string | undefined;
   let isLocked = false;
   let isColumnOpen = false;
 
@@ -287,6 +294,19 @@ export function createNotices(store: Store, now: () => number): Notices {
     }
   };
 
+  const tellJoinFailed = (network: string) => {
+    remove("joinFailed");
+    const row: NoticeRow = {
+      id: newId(), kind: "joinFailed", app: "", appKey: "", title: null, body: null,
+      data: JSON.stringify({ isPassing: true, network }), posted: now(), isSeen: 1,
+    };
+    store.putInMemory("notices", row);
+    banner(row);
+    if (!banners.includes(row.id)) {
+      clear([row.id]);
+    }
+  };
+
   const remove = (kind: NoticeKind) => clear(rows().filter(row => row.kind === kind).map(row => row.id));
 
   /** A thing that lasts. `mark` says that it is so (and how: a mark that is `worse` than the one
@@ -366,6 +386,13 @@ export function createNotices(store: Store, now: () => number): Notices {
         lasting("battery", isShort && "on", percentage === undefined ? {} : { percent: Math.round(percentage) });
       }
     }),
+    joinFailed: whole(network => {
+      if (isColumnOpen && !isLocked) {
+        missed = network;
+      } else {
+        tellJoinFailed(network);
+      }
+    }),
     fromApps: whole((entries, last, isInstalled) => {
       entries.filter(entry => isInstalled(entry.app)).forEach(fromApp);
       prune();
@@ -384,6 +411,7 @@ export function createNotices(store: Store, now: () => number): Notices {
       }
       isLocked = locked;
       if (locked) {
+        missed = undefined;
         waiting = banners.filter(id => CRITICAL.has(rows().find(row => row.id === id)?.kind ?? null));
         show([]);
       } else {
@@ -404,6 +432,10 @@ export function createNotices(store: Store, now: () => number): Notices {
       } else {
         // What the column showed has been seen. Nothing is shown, or seen, behind a lock.
         rows().filter(row => row.isSeen === 0 && !isLocked).forEach(row => store.put("notices", { ...row, isSeen: 1 }));
+        if (missed !== undefined) {
+          tellJoinFailed(missed);
+          missed = undefined;
+        }
       }
     }),
     setDoNotDisturb: whole(isOn => {

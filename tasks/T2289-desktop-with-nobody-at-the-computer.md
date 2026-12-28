@@ -5,7 +5,7 @@ status: in-progress
 owner: t2289-idle-program
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T05:47Z
+updated: 2026-12-28T07:27Z
 parent: T2274
 ---
 
@@ -53,3 +53,4 @@ One thing is left and is ours: in the program that draws the desktop, a thread o
   - The second measuring program was not run: four calls it makes were missing in it. The base's coordinator saw it before starting it. A third is being made, and it is rehearsed out of its own archive.
 - 2026-12-28T05:47Z Pack 3 (the earlier one lacked four methods of its own, found by the base's coordinator by reading it) is rehearsed from the unpacked archive, its own code on the steps, and handed to kit-coordinator.
 - 2026-12-28T05:47Z The third measuring program is with the base's coordinator. It was rehearsed out of its own archive: every step, a stop and a kill in the middle, and the way back after each (gh-52232624930).
+- 2026-12-28T07:27Z Waiting: pack 3 is with kit-coordinator for the test computer's readings; kit/t2289-column is checked and held until they say the thread goes quiet. Nothing of mine is running.

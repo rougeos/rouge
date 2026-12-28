@@ -9,7 +9,8 @@
 // once (the layer's rule, docs/overlays.md). Items highlight under the pointer and with
 // the keyboard (the one list-like place where the pointer changes anything); keys as on the Mac:
 // Up and Down move, Home and End jump, typing a label's first letters moves to it, Return and
-// Space choose, Escape, Tab and a press outside close. Focus goes into the popup when it opens
+// Space choose, Escape (Control-Escape too, the key that opens the desktop's menu), Tab and a press
+// outside close. Focus goes into the popup when it opens
 // and back to the trigger when it closes. A chosen row blinks while its menu leaves (T1592, the
 // owner: "One blink, 100ms, when the menu leaves."): from then the menu takes nothing, the choice
 // runs as soon as that is drawn, and the row is unlit for 50 ms and lit for 50 while the menu's
@@ -599,7 +600,7 @@ export const MenuList: FC<MenuListProps> = props => {
       testID={testID}
       focusable={!keysTo}
       aria-activedescendant={hi !== null && !itemOf(hi)?.isDisabled ? `${lk}-${hi}` : undefined}
-      keys={keysTo ? undefined : ["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "Enter", " ", "Escape", "Tab", "*"]}
+      keys={keysTo ? undefined : ["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "Enter", " ", "Escape", "Ctrl+Escape", "Mod+Escape", "Tab", "*"]}
       onKeyDown={keysTo ? undefined : onKey}
       style={minWidth ? { min_w: minWidth } : undefined}
     >

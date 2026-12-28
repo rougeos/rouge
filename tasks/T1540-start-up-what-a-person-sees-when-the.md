@@ -5,10 +5,11 @@ status: in-progress
 owner: t054-fallback
 area: os
 created: 2026-12-25
-updated: 2026-12-28T02:10Z
+updated: 2026-12-28T11:04Z
 blocked: The owner's answer on the picture and on the address for help.
 waiting: the owner
 parent: T054
+priority: high
 ---
 
 ## Goal
@@ -141,3 +142,4 @@ Lean: 1
   - "This computer could not finish starting. Trying again."
   - "This computer could not start. It turns itself off in 5 minutes."
   - All of these texts in the first release's eight languages would make the program that draws the screens about 350 KB, from 60 KB today (T172).
+- 2026-12-28T11:04Z priority: high

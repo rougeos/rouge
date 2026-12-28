@@ -1,11 +1,11 @@
 ---
 id: T2321
 title: External disks: an eject is not called failed for a question that the stick refused
-status: queued
+status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T07:13Z
+updated: 2026-12-28T10:59Z
 parent: T2034
 ---
 
@@ -27,3 +27,15 @@ It never errs the other way: a drive is not called ejected when something is mis
 - [ ] With each of them running while a stick is open for writing, its eject ends `done`; shown by a test that is red before the repair
 - [ ] An eject that did lose a write still ends `failed`: the tests with a disk that refuses a write stay as they are and stay green
 - [ ] Firmware updates of drives inside the computer still work
+
+## Log
+
+- 2026-12-28T10:18Z started
+- 2026-12-28T10:18Z Which programs of the image are refused something while a stick is open, counted in a virtual machine: only the firmware updater, when it starts and when all devices are gone through again as at a start
+  - Nothing was refused at a restart of udisks or of our service, at a change event for every disk, or for lsblk and blkid
+  - What the kernel tells whoever holds the volume and the partition open: together every write that failed, on all five file systems, but not a flush that failed for another program. And the service may not hold a person's volume
+  - Next: the service sets a higher count aside only when it is certain that nothing was being written while it rose. Tried first against a disk that fails at random
+- 2026-12-28T10:59Z Two causes seen in a virtual machine, and repaired on a branch:
+  - A program asks the disk something that it does not know, as the firmware updater does when it starts. What a disk counts while nothing is being written to it is now left out. Each line of that rule has a test that is red without it
+  - A hard disk in a USB case, without partitions: the system asks it for its name again in the middle of each eject, so that eject always ended as failed. A rule now gives it the names that it had when it was plugged in. No disk is called anything else for it
+  - Next: rounds on five file systems with a disk that fails at random, where a wrong word must not come up once, then the image test
