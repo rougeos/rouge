@@ -1,6 +1,7 @@
 // Which apps the dock shows, in what order, and how each is (T780): the ones a person keeps, then
 // the others that run. Worked out from what the desktop is told and from nothing else, so that with
 // the compositor's feed gone the kept apps stay and no app is said to run.
+import { t } from "@rouge-kit/intl";
 import type { AppCondition, AppState } from "@rouge-kit/shell-app-states";
 import type { ToldWindow } from "@rouge-kit/shell-feed";
 import type { AppIconFile, AppNames } from "@rouge-kit/system";
@@ -10,8 +11,9 @@ import type { AppIconFile, AppNames } from "@rouge-kit/system";
 //
 
 /** How an app is, as far as the dock shows it. `late`: it has been opening for 10 s. `stuck`: it does
- *  not answer. `ended`: it quit by a fault. `unopened`: it ended before it showed a window. */
-export type DockCondition = "closed" | "starting" | "late" | "running" | "stuck" | "ended" | "unopened";
+ *  not answer. `ended`: it quit by a fault. `unopened`: it ended before it showed a window; `unasked`,
+ *  as nobody could be asked what it may do; `changed`, as it was changed while that was asked. */
+export type DockCondition = "closed" | "starting" | "late" | "running" | "stuck" | "ended" | "unopened" | "unasked" | "changed";
 
 export interface DockApp {
   readonly id: string;
@@ -27,6 +29,15 @@ export interface DockApp {
   readonly windows: readonly ToldWindow[];
 }
 
+/** A minimized window. */
+export interface DockWindow {
+  readonly window: number;
+  /** Its title: private, so never logged. Its app's name when it has none. */
+  readonly name: string;
+  /** Its app's. */
+  readonly icon: AppIconFile | undefined;
+}
+
 //
 // Constants.
 //
@@ -38,14 +49,18 @@ const CONDITIONS: Readonly<Record<AppCondition, DockCondition>> = {
   notAnswering: "stuck",
   quitUnexpectedly: "ended",
   couldNotOpen: "unopened",
+  couldNotAsk: "unasked",
+  changedMeanwhile: "changed",
 };
+
+const ENDED: ReadonlySet<DockCondition> = new Set(["ended", "unopened", "unasked", "changed"]);
 
 //
 // The row.
 //
 
 /** It does not run, and how it ended is told until its next start or until the person dismisses it. */
-export const hasEnded = (condition: DockCondition): boolean => condition === "ended" || condition === "unopened";
+export const hasEnded = (condition: DockCondition): boolean => ENDED.has(condition);
 
 export function dockRow(kept: readonly string[], installed: AppNames, states: readonly AppState[], focused: AppState | undefined, windows: readonly ToldWindow[]): DockApp[] {
   const byId = new Map(states.flatMap(state => (state.appId === undefined ? [] : [[state.appId, state] as const])));
@@ -69,4 +84,13 @@ export function dockRow(kept: readonly string[], installed: AppNames, states: re
   const comes = (state: AppState) => state.windows > 0 || hasEnded(CONDITIONS[state.condition]) || installed.apps.get(state.appId!)?.isUnlisted === false;
   const others = [...byId].filter(([id, state]) => !kept.includes(id) && comes(state)).map(([id]) => show(id));
   return [...stays, ...others];
+}
+
+/** The minimized windows, for the row's end: the one that came last is last, and none changes its place
+ *  while it is there. (None is used meanwhile, so their order by use stands.) */
+export function minimizedWindows(installed: AppNames, windows: readonly ToldWindow[]): DockWindow[] {
+  return windows.filter(({ isMinimized }) => isMinimized).reverse().map(({ window, title, app }) => {
+    const id = "id" in app ? app.id : undefined;
+    return { window, name: title.trim() || (id && installed.names.get(id)) || id || t.string`Window`, icon: id === undefined ? undefined : installed.icons.get(id) };
+  });
 }

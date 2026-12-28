@@ -23,7 +23,7 @@ failed = []
 
 with open(os.path.join(root, "Cargo.lock"), "rb") as f:
     lock = tomllib.load(f)
-own = {"kit-system", "kit-artwork", "kit-system-fake-computer", "kit-system-fake-power", "kit-system-fake-units", "kit-system-fake-player", "kit-system-fake-artwork", "kit-system-fake-helper"}
+own = {"kit-system", "kit-artwork", "kit-system-fake-computer", "kit-system-fake-power", "kit-system-fake-units", "kit-system-fake-player", "kit-system-fake-artwork", "kit-system-fake-helper", "kit-system-fake-status-app"}
 locked = {(p["name"], p["version"]) for p in lock["package"] if p["name"] not in own}
 
 HEADER = "| Crate | Version | Licence |"

@@ -71,6 +71,7 @@ interface PaneWithWidth extends PaneContent, PaneHiding {
   readonly width: number;
   readonly maxWidth?: number;
   readonly share?: undefined;
+  readonly focusTarget?: undefined;
 }
 
 /** Keeps its share, from 0 to 1, of the room that the widths leave to it and to the pane beside it that takes the rest. */
@@ -78,10 +79,13 @@ interface PaneWithShare extends PaneContent, PaneHiding {
   readonly share: number;
   readonly width?: undefined;
   readonly maxWidth?: undefined;
+  readonly focusTarget?: undefined;
 }
 
 /** Takes the room that is left, so it is always there. Exactly one pane does. */
 interface PaneWithRest extends PaneContent {
+  /** An element in this pane's content, such as the list that is active: when a pane that has the focus is hidden, the focus goes to it or to the first thing in it. Without one, it goes to the first thing in the pane. */
+  readonly focusTarget?: RefObject<HostNode | null>;
   readonly width?: undefined;
   readonly maxWidth?: undefined;
   readonly share?: undefined;
@@ -124,6 +128,8 @@ const HIDE_KEYS = ["Enter"];
 /** After this a slide is at rest: 1.5 times the 0.3 s of Resize (docs/motion.md), and a little. Only
  *  then does a pane that left stop being drawn; later than needed is not seen. */
 const SLIDE_MS = 500;
+
+const isInside = (node: HostNode, area: HostNode | null): boolean => node === area || (node.parent !== null && isInside(node.parent, area));
 
 const hiddenOf = (panes: readonly SplitViewPane[]): Hidden => Object.fromEntries(panes.map((p) => [p.id, !!p.isCollapsed]));
 
@@ -244,7 +250,8 @@ export const SplitView: FC<SplitViewProps> = props => {
   };
 
   // The pane that has the keyboard's focus in it, and the one whose divider has it. When that pane is
-  // hidden, the focus goes to the first thing that takes it in the pane that takes the rest.
+  // hidden, the focus goes to the pane that takes the rest: to the element that the app names there,
+  // or else to the first thing that takes it.
   const focusedPane = useRef<string | undefined>(undefined);
   const focusedDivider = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
@@ -252,7 +259,9 @@ export const SplitView: FC<SplitViewProps> = props => {
     if (!held && panes.some((p) => p.id === had && p.isCollapsed)) {
       focusedPane.current = undefined;
       focusedDivider.current = undefined;
-      void native.focusFirst(nodesOf(panes[rest]).content);
+      const { content } = nodesOf(panes[rest]), target = panes[rest].focusTarget?.current;
+      const isNamed = !!target && isInside(target, content.current);
+      void native.focusFirst(isNamed ? target : content).then((isFound) => isFound || !isNamed || native.focusFirst(content));
     }
   }, [panes, held]);
 

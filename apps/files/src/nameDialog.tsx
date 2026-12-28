@@ -1,8 +1,8 @@
-import { useState, type FC } from "react";
+import { useLayoutEffect, useRef, useState, type FC } from "react";
 import { CommandScope } from "@rouge-kit/commands";
-import { Dialog, TextInput } from "@rouge-kit/components";
+import { Column, Dialog, TextInput } from "@rouge-kit/components";
 import { t, type Text } from "@rouge-kit/intl";
-import { tiwi } from "@rouge-kit/style";
+import { native, type HostNode } from "@rouge-kit/react";
 import { nameProblem } from "./rename.ts";
 
 //
@@ -21,29 +21,34 @@ interface NameDialogProps {
 }
 
 //
-// Style.
-//
-
-const Problem = tiwi.text`
-  text-xs
-  text-danger
-  whitespace-normal
-`;
-
-//
 // Component.
 //
 
 export const NameDialog: FC<NameDialogProps> = props => {
   const { folder, names, error, isSaving, testID, onChange, onSave, onCancel } = props;
   const [name, setName] = useState("");
-  const problem = error ?? (name ? nameProblem(names, name) : undefined);
-  const canSave = !isSaving && name.length > 0 && !problem;
-  const save = (next: string) => {
-    // Return can follow a last keystroke before the dialog renders it.
-    if (next === name ? canSave : !isSaving && !nameProblem(names, next)) {
-      onSave(next);
+  const [reason, setReason] = useState<Text>();
+  const field = useRef<HostNode>(null);
+  // A collision can also arrive from the disk after the field was disabled.
+  const hasError = !!error;
+  useLayoutEffect(() => {
+    if (hasError) {
+      void native.focusFirst(field);
     }
+  }, [hasError]);
+
+  const save = (next: string) => {
+    if (isSaving) {
+      return;
+    }
+    // Return can follow a last keystroke before the dialog renders it.
+    const problem = next === name && error ? error : nameProblem(names, next);
+    if (problem) {
+      setReason(problem);
+      void native.focusFirst(field);
+      return;
+    }
+    onSave(next);
   };
 
   return (
@@ -52,28 +57,30 @@ export const NameDialog: FC<NameDialogProps> = props => {
         title={t`New Folder`}
         description={t`Create a folder in “${folder}”.`}
         confirmLabel={t`Create`}
-        isConfirmDisabled={!canSave}
+        isConfirmDisabled={isSaving}
         testID={testID}
         onConfirm={() => save(name)}
         onCancel={isSaving ? undefined : onCancel}
       >
-        <TextInput
-          key={isSaving ? "saving" : "editing"}
-          label={t`Folder name`}
-          value={name}
-          placeholder={t`Name`}
-          isInvalid={!!problem}
-          isDisabled={isSaving}
-          spelling="off"
-          shouldAutoFocus
-          testID={`${testID}-field`}
-          onChange={value => {
-            setName(value);
-            onChange();
-          }}
-          onSubmit={save}
-        />
-        {problem ? <Problem role="status" testID={`${testID}-error`}>{problem}</Problem> : undefined}
+        <Column ref={field} role="none" testID={`${testID}-control`}>
+          <TextInput
+            key={isSaving ? "saving" : "editing"}
+            label={t`Folder name`}
+            value={name}
+            placeholder={t`Name`}
+            error={error ?? reason}
+            isDisabled={isSaving}
+            spelling="off"
+            shouldAutoFocus
+            testID={`${testID}-field`}
+            onChange={value => {
+              setName(value);
+              setReason(undefined);
+              onChange();
+            }}
+            onSubmit={save}
+          />
+        </Column>
       </Dialog>
     </CommandScope>
   );

@@ -5,6 +5,8 @@
                                                 each job's result, and the FAIL lines of failed jobs;
                                                 then the same in short for the compositor's own run
                                                 (desktop.yml), on arm64 and on x86_64
+    kit/tests/tools/ci status --unjudged [BRANCH]   and the UNJUDGED lines of the compositor's run,
+                                                which are no passes: a call for each of its parts
     kit/tests/tools/ci wait [BRANCH]            waits until the jobs that count (arm64 and macOS) have
                                                 ended, x86_64 or not, or until the first of them is
                                                 red: it says then what still runs; exits 1 if a job
@@ -61,6 +63,7 @@ RED_FROM = 3 * 60
 UNKNOWN = 3  # exit status when GitHub could not be asked: the run's state is not known
 ROOT = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
 LINE = re.compile(r"^(?:\S+Z )?(FAIL\b.*)$")
+UNJUDGED = re.compile(r"^(?:\S+Z )?(UNJUDGED\b.*)$")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
 
@@ -114,14 +117,14 @@ def state(run):
     return {"success": "passed", "failure": "failed", "cancelled": "cancelled"}.get(run["conclusion"], run["conclusion"])
 
 
-def fail_lines(job_id):
-    """The FAIL lines of a job's log (the suites print one line per check)."""
+def fail_lines(job_id, line_of=LINE):
+    """The FAIL lines of a job's log (the suites print one line per check), or those of LINE_OF."""
     # Without --allow-escape-sequences gh refuses a log with colour codes in it (cargo's, for
     # one) and prints nothing, so no FAIL line was shown; the codes are taken out here.
     log = gh("api", "--allow-escape-sequences", f"repos/{{owner}}/{{repo}}/actions/jobs/{job_id}/logs", check=False)
     out = []
     for line in ANSI.sub("", log).splitlines():
-        m = LINE.match(line)
+        m = line_of.match(line)
         if m and not m.group(1).startswith("FAIL lines"):
             out.append(m.group(1))
     seen = set()
@@ -222,8 +225,9 @@ def report_mac27(run):
             print(f"      {l}")
 
 
-def report_desktop(branch):
-    """The compositor's newest run on the branch, in a line, and what is red in it."""
+def report_desktop(branch, unjudged):
+    """The compositor's newest run on the branch, in a line, and what is red in it; `unjudged`: and
+    what no part could judge."""
     try:
         run, _, why = RUNS.newest(DESKTOP, branch)
     except github_runs.NoRun:
@@ -242,6 +246,9 @@ def report_desktop(branch):
             print(f"  {j['conclusion']:12} {j['name']}")
             for l in fail_lines(j["id"])[:60]:
                 print(f"      {l}")
+        if unjudged and j["name"].startswith("compositor (") and j["conclusion"] in ("success", "failure"):
+            for l in fail_lines(j["id"], UNJUDGED):
+                print(f"  not a pass   {j['name']}\n      {l}")
 
 
 def short_path(jobs):
@@ -351,11 +358,12 @@ def main():
         print(__doc__); return 0
     cmd, rest = a[0], a[1:]
     if cmd == "status":
-        br = branch_of(rest)
+        unjudged = "--unjudged" in rest
+        br = branch_of([x for x in rest if x != "--unjudged"])
         try:
             st, jobs = report(*newest(br))
         finally:  # a branch of the compositor's has no kit run
-            report_desktop(br)
+            report_desktop(br, unjudged)
         return 1 if st in ("failed",) and failed(jobs) else 0
     if cmd == "wait":
         whole, red_ends = "--all" in rest, "--rest" not in rest
