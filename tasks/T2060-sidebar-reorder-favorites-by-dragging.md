@@ -5,7 +5,7 @@ status: in-progress
 owner: t2060-sidebar-rows
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T23:55Z
+updated: 2026-12-28T00:33Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T1690
@@ -43,6 +43,7 @@ Lean: 1
 ## Thread
 
 - 2026-12-27T23:16Z agent, iteration 1: Iteration 1: a row of the sidebar in another order, by dragging or from its menu. Built on kit/t2060-reorder, light and dark. Dragging by touch has not been tried yet.
+- 2026-12-28T00:33Z agent: A drag that starts sideways now picks the row up too.
 
 ## Done when
 
@@ -85,3 +86,9 @@ Lean: 1
 - 2026-12-27T23:16Z asked: **Is this how a favorite is moved in the sidebar?** You asked for it in Files: "a context menu. Both to add and remove", and "We will need re-ordering support." Open Preview shows a window like that of Files. Take a row under Favorites and pull it up or down. The row lifts under the pointer, and the others make room for it as it passes. Letting go puts it where the room is. Escape puts it back where it was. A folder with folders under it takes them along, closed while it moves. A right-click on a row has Remove from Favorites, Move Up and Move Down. The last two are there for whoever does not drag, or cannot. "Backup" stands for a disk that is not plugged in: it stays in its place, dimmed. I also had the other usual way built: the rows stand still, and a line shows where the row will go. In our narrow sidebar the line runs through the name of the lifted row, so I took it out. (1: Yes, as drawn; 2: Yes, but the rows stand still and a line shows the place; 3: Not yet, see my note)
 - 2026-12-27T23:55Z Step 1 is on main with f92f43261: a sidebar's rows have a menu, and a row can open nothing for now. The whole run 52187839185 was read job by job on both processor types and macOS, with none red.
   - Step 2, dragging the rows into another order, waits for the owner's answer to the round.
+- 2026-12-28T00:15Z Checks and faults, gh-52187150193 (at 4214388b3 plus the aim fix): clean 23 PASS 0 red; 8 of 11 faults caught.
+  - The 3 missed: two checks had passed with no row held (the pointer set off sideways), one released outside the list. Test repaired (4b5a4cb05), rerunning as gh-52193595713.
+  - Behaviour found: a drag that first travels sideways takes no row. Told to kit-coordinator (#14520), not changed.
+- 2026-12-28T00:33Z A drag that sets off sideways takes the row (kit-coordinator: fix, #14521). The drag's two boxes had been nested the wrong way round since the first version (wrap_scroll_area's last two values swapped): repaired in 1117495a9.
+  - Behaviour part on a hosted runner (gh-52195107078): 26 PASS, 0 FAIL, with a new check that the list fills its pane (seen red at 165 of 330).
+  - Module of 1117495a9 in the worktree, entry renders whole off screen. Line added to the thread. Faults rerunning (gh-52195740755), pictures (gh-52195751212).
