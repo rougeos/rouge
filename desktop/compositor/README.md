@@ -773,6 +773,9 @@ shares no build with the renderer.
       lies beside the desktop's area when the piece has its end edge moved in, on its feed (above, "The
       desktop's end edge"); written as `launcher`, and not the same name. The piece also says there
       whether motion is reduced. One piece has it, as with the launcher.
+    - `questions` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's that
+      shows the system's questions, on its feed (`src/questions.rs`, T1734); written as `launcher`, and a
+      name of its own. One piece has it, as with the launcher.
     - `menu` (optional): the namespace of the layer surface of the piece's that is the menu bar,
       written as `launcher` and not the same name. Control-Escape gives that surface the keyboard,
       then the key, so that the bar opens its menu with a popup of its own (`src/menu_key.rs`). If no
@@ -1855,6 +1858,10 @@ What a client can and cannot do today:
   - The piece with `may_lock = yes` (one alone; T1516) has `"canLock"` in its state line: whether an order to lock
     is taken now. It can say `{"lock":"now"}`, which counts once for each press of the person's on that piece. So what
     it can do to the person is to have the password asked for after such a press.
+  - The piece with `questions` (one alone; T1734) is told whether it may show a question, says which
+    one is up, with its app and the start's activation token, and says the person's answer, which
+    counts only after their press on that surface and then makes that token good again. So what it
+    can do to the person is to bring one waiting app forward after such a press (`src/questions.rs`).
   - Its limit: a piece runs as the person's user, so another process of the same user that can
     inspect it (ptrace, its descriptors under `/proc`) could read the feed through it, as it could
     the piece's display connection. What it tells, the app and title in front, is what a window's

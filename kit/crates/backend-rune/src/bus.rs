@@ -2074,8 +2074,8 @@ impl Deliver for Apps {
         }
         static SAID: std::sync::Once = std::sync::Once::new();
         SAID.call_once(|| eprintln!("kit: no user manager on the session bus: an app started from here is started by this process"));
+        let given = launch::start_environment(command, handing.press_token().as_deref(), handing.is_without_press());
         let mut command = command.clone();
-        let given = launch::token_environment(handing.press_token().as_deref());
         command.env.extend(given.into_iter().map(|(name, token)| (name.into(), token.into())));
         let Some(program) = Program::new(&command) else { return not_started("its command line holds a zero byte") };
         if handing.is_given_up() {
@@ -2104,7 +2104,8 @@ impl Deliver for Apps {
 /// - `no-env-expand`: without it the manager would put its variables in the arguments, in a file
 ///   named `$HOME` too.
 /// - Its environment and its two outputs are the manager's: nothing of this process goes with it, but
-///   for the token of the person's press, good for one window and a few seconds.
+///   for the token of the person's press, good for one window and a few seconds, and for `flatpak run`
+///   of a start nobody pressed for, that it must not ask ([`launch::start_environment`]).
 fn start_as_service(conn: &Connection, manager: &str, id: &str, command: &Command, handing: &Handing) -> Result<Option<Handed>, String> {
     // The bus carries text alone.
     if !command.is_name_text {
@@ -2128,7 +2129,7 @@ fn start_as_service(conn: &Connection, manager: &str, id: &str, command: &Comman
         // Gone with its last process, however that one ended.
         ("CollectMode".into(), text("inactive-or-failed")),
     ];
-    let given = launch::token_environment(handing.press_token().as_deref());
+    let given = launch::start_environment(command, handing.press_token().as_deref(), handing.is_without_press());
     if !given.is_empty() {
         // Beside the manager's own variables.
         properties.push(("Environment".into(), array("s", given.iter().map(|(name, token)| text(&format!("{name}={token}"))).collect())?));
