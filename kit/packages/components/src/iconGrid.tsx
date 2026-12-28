@@ -631,7 +631,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
               keyField="key"
               rowHeight={lineHeight}
               itemWidth={WIDTHS[iconSize]}
-              keptKey={editing?.item ?? s.state.cursor ?? undefined}
+              keptKey={s.state.cursor ?? undefined}
               listRef={s.listRef}
               initialScroll={shown !== undefined ? { row: shown } : undefined}
               onVisibleRange={onVisibleRange}

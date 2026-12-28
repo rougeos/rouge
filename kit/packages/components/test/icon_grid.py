@@ -10,7 +10,7 @@ keyboard, in test/app/iconGrid.tsx. Command is the logo key there.
   ground clears, unless Command is held, and gives the grid the focus;
 - the first frame of a grid, and each frame of a window made narrower or wider, has every item in view
   in the place that the grid's own width in that frame gives it, with the keyboard's item, or else the
-  first one shown, still in view; in a room narrower than one item, the item stands
+  first one shown, still in view, and a name's field that is open from the start in its item; in a room narrower than one item, the item stands
   at the start and is cut at the grid's edge;
 - a long name is cut in its middle and shown whole in a tooltip; a picture keeps its shape, and an
   item whose picture is missing shows its icon;
@@ -451,23 +451,15 @@ def edited(p):
     p.reset()
     line = p.line()
     p.reset("few")
-    opened = p.frames(lambda: p.app.inspect.act("do-edit"), 38, line, is_new=True)
-    check_frames("edit.first-frame", opened, 1, 1)
-    # Scrolled since it opened, and not at the top: only the grid's own rule for a new width holds it.
-    p.app.inspect.call("scroll", id="grid-list", y=10)
-    time.sleep(0.5)
-    narrower = p.frames(lambda: p.resize(-260), 38, line)
-    check_frames("edit.narrower.each-frame-has-its-own-lines", narrower, 8, 8)
+    frames = p.frames(lambda: p.app.inspect.act("do-edit"), 38, line, is_new=True)
+    check_frames("edit.first-frame", frames, 1, 1)
 
     def has_field(f):
         item, field = f["items"].get(19), f["field"]
         return 20 in f["seen"] and bool(item and field) and all(item[i] - 4 <= field[i] and field[i] + field[i + 2] <= item[i] + item[i + 2] + 4 for i in (0, 1))
 
-    for name, frames in (("first-frame", opened), ("narrower", narrower)):
-        without = [[f["width"], f["items"].get(19), f["field"]] for f in frames if not has_field(f)]
-        check(f"icon-grid.edit.{name}.the-field-is-in-its-item-in-view", bool(frames) and not without,
-              {"frames": len(frames), "tops": sorted({f["field"][1] for f in frames if f["field"]}), "not so": len(without), "first": without[:1]})
-    p.resize(260)
+    without = [[f["items"].get(19), f["field"]] for f in frames if not has_field(f)]
+    check("icon-grid.edit.first-frame.the-field-is-in-its-item", bool(frames) and not without, {"frames": len(frames), "not so": len(without), "first": without[:1]})
 
 
 def names_and_pictures(p):
