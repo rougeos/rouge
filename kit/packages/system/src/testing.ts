@@ -13,6 +13,8 @@ import { accountsServiceOver, type AccountsService } from "./accountsService.ts"
 import { networkAt, type Network } from "./network.ts";
 import { disksAt, type Disks, type DisksPlaces } from "./disks.ts";
 import { answersAt, type Answers, type AnswerState, type AnswersRead, type AnswersSave, type AnswersService } from "./answersService.ts";
+import { bluetoothAt, type Bluetooth } from "./bluetooth.ts";
+import { fakeBluetoothService, type FakeBluetoothControls, type FakeBluetoothStart } from "./bluetoothTesting.ts";
 import { powerService } from "./powerService.ts";
 import { observeRunningApps as observe, type RunningApp } from "./runningApps.ts";
 import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
@@ -798,6 +800,58 @@ export async function startFakeDisks({ isMountRoot = async () => true }: Pick<Di
     },
     stop: async () => {
       await service.stop();
+      await rm(folder, { recursive: true, force: true });
+    },
+  };
+}
+
+export interface FakeBluetoothSockets extends FakeBluetoothControls {
+  /** `bluetooth`, asked of this stand-in. */
+  readonly bluetooth: Bluetooth;
+  /** Its state file and its socket. */
+  readonly file: string;
+  readonly socket: string;
+  /** The file is put in its place whole, as a text. `undefined` removes it. */
+  readonly setFile: (text: string | undefined) => Promise<void>;
+  /** The service ends, with its socket; its folder and file stay. */
+  readonly end: () => Promise<void>;
+  /** It is there again. */
+  readonly start: () => Promise<void>;
+  /** Ends it for good, and removes its folder. */
+  readonly stop: () => Promise<void>;
+}
+
+/** The stand-in of `fakeBluetooth` behind a real state file and socket. It writes the file before it
+ *  answers a call that changes it. */
+export async function startFakeBluetooth(options: FakeBluetoothStart = {}): Promise<FakeBluetoothSockets> {
+  const folder = await mkdtemp(join(tmpdir(), "kit-"));
+  const file = join(folder, "bluetooth", "state.json");
+  const socket = join(folder, "service");
+  mkdirSync(dirname(file));
+  const put = (text: string) => {
+    writeFileSync(`${file}.new`, text);
+    renameSync(`${file}.new`, file);
+  };
+  const { serve, stateText, ...controls } = fakeBluetoothService(options, () => put(stateText()));
+  let service: FakeService | undefined;
+  const start = async () => {
+    service = await startFakeService({ interface: "com.rougeos.Bluetooth", socket: { path: "" } }, serve, folder);
+  };
+  const end = async () => {
+    await service?.stop();
+    service = undefined;
+  };
+  put(stateText());
+  await start();
+  return {
+    ...controls,
+    bluetooth: bluetoothAt({ file, socket }), file, socket, end, start,
+    setFile: async (text) => {
+      if (text === undefined) return rm(file, { force: true });
+      put(text);
+    },
+    stop: async () => {
+      await end();
       await rm(folder, { recursive: true, force: true });
     },
   };

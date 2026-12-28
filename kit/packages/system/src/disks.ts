@@ -9,6 +9,7 @@
 // No path and no name of a disk is in a log line or an error.
 import { openFolder, type Folder } from "@rouge-kit/fs";
 import { callService, type ServiceMethod, type ServiceResult } from "./serviceCall.ts";
+import { callFailureOf } from "./serviceEnd.ts";
 import { fieldsOf, countOf } from "./serviceRead.ts";
 import { followStateFile, readStateOnce, reread, type FollowedState, type StateFile } from "./stateFile.ts";
 import { DISKS_MAX_FILE, readDisksFile, type DisksFile, type DisksState, type ReadOnly } from "./disksState.ts";
@@ -101,21 +102,13 @@ const REFUSED: Readonly<Record<string, DisksRefusal>> = {
 };
 const UNAVAILABLE: Readonly<Record<string, DisksUnavailable>> = { not_running: "notRunning", busy: "busy" };
 
-const wordOf = <T extends string>(words: Readonly<Record<string, T>>, word: unknown): T | "other" =>
-  typeof word === "string" && Object.hasOwn(words, word) ? words[word]! : "other";
-
 /** How a call ended when its answer says that nothing was done. Undefined: the file has to say. */
 function notDone(result: ServiceResult<unknown>): DisksNotDone | undefined {
-  if (result.kind === "notSent") {
-    if (result.reason === "notAllowed") return { kind: "refused", reason: "notAllowed" };
-    return { kind: "unavailable", reason: result.reason === "noService" || result.reason === "busy" ? result.reason : "other" };
-  }
-  if (result.kind !== "failed") return undefined;
-  const { error, parameters } = result;
-  if (error === `${NAME}.Refused`) return { kind: "refused", reason: wordOf(REFUSED, parameters.reason) };
-  if (error === `${NAME}.Unavailable`) return { kind: "unavailable", reason: wordOf(UNAVAILABLE, parameters.reason) };
-  if (error === `${NAME}.BadRequest` || error.startsWith("org.varlink.service.")) return { kind: "refused", reason: "other" };
-  return undefined;
+  if (result.kind === "done") return undefined;
+  const failure = callFailureOf(result, NAME, REFUSED, UNAVAILABLE);
+  if (failure.kind === "notKnown") return undefined;
+  if (failure.kind === "refused") return failure;
+  return { kind: "unavailable", reason: failure.reason === "notSent" ? "other" : failure.reason };
 }
 
 /** The interface's step 2. Its mount's number differs from the one of what holds it: that tells a

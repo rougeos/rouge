@@ -642,6 +642,9 @@ impl Host {
         // the focus that the batch asks for comes after, and takes it away as any move does.
         self.keeps_keyboard(tx.focused());
         for fx in effects {
+            // What is for a node in a popup of its own is done there (popups.rs).
+            #[cfg(feature = "overlay-surfaces")]
+            let Some(fx) = crate::popups::route(self, fx) else { continue };
             match &fx {
                 Effect::InputCreated(id) | Effect::AutoFocusCreated(id)
                     if asks_focus.is_none() && self.tree().nodes.get(id).is_some_and(|n| n.props.autofocus) && !self.ignores_autofocus(*id) =>

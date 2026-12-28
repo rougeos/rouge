@@ -585,6 +585,36 @@ const ended = await disks.eject(disk.attachment);
   `unplug`, `setBusy`, `failNextEject`, `holdEject`, `holdCall`, `loseReply`, `restart`.
 - On a built system: `test/disksTrial.mjs`.
 
+## Bluetooth (`@rouge-kit/system/bluetooth`)
+
+The client of the base's Bluetooth service (T2252, `os/services/bluetooth`). The service answers the
+person at the screen outside a sandbox, and the setup of a new computer (keyboards and pointers only).
+The service is not on any image yet.
+
+- `bluetooth.state` (`useSystemValue`): `hasAdapter` and `isOn`, from a file, for an icon.
+- `bluetooth.details`: the power, `offLeavesNoKeyboard` and `offLeavesNoPointer`, and the devices in
+  the service's order. It is followed only while something reads it, so read it where the menu or the
+  window is drawn. `unknown` and `noService` are never "no devices". After a break it comes back by
+  itself.
+- `bluetooth.setPower`, `connect`, `disconnect`, `forget`: each ends once, as `done`, `refused` (not
+  accepted), `unavailable` (cannot be done now) or `notKnown`. Nothing is sent again by itself. Show
+  what `details` says, never what a call said. A `done` waits until `details` shows it, a second at
+  most.
+- `useAddDevice(onPairingEnd)`: pairing, for as long as the component is on screen; leaving cancels
+  everything. `state` is `asking`, `open` (searching, `found`, `pairing` with its question, `ended`) or
+  `ended` with a reason. `pair`, `answer` (`gone`: say nothing), `cancel`, `searchAgain` (after an end it
+  asks anew: call it on a press only) and `close`. `onPairingEnd` hears each end of a pairing once.
+  Count no time: the service says when a question has ended.
+- Read `may`, `isLastKeyboard` and `isLastPointer`; do not work them out.
+- `deviceName` makes the words for a row: the name set apart, or the word for its kind where it gives
+  none, and its number when that is not 1. `quotedDeviceName` is for inside a sentence, with the name in
+  the language's quotation marks. Put either into a message as a value.
+- A name is a stranger's text: log none. Printing a state does not show them.
+- A canvas entry or a test plays the service with `fakeBluetooth()`
+  (`@rouge-kit/system/bluetooth/testing`, no Node module); `startFakeBluetooth()` in
+  `@rouge-kit/system/testing` puts the same behind a real file and socket.
+- On a built system: `test/bluetoothTrial.mjs`.
+
 ## What the computer remembers
 
 For setup and Settings (T1780): the computer's own keyboard, language and time zone, `computer.keyboard`,

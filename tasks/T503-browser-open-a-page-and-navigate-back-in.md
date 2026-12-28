@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T03:11Z
+updated: 2026-12-28T05:57Z
 blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
@@ -103,3 +103,12 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-28T02:19Z T2281 reviewed the two Cosmos samples. Close Tab drops its history but leaves the saved destination. When connecting real pages, check for lost drafts from the close icon, a persistent Favorite’s close action and the palette. Verify whether a palette stays open when another window comes forward.
 - 2026-12-28T02:54Z Kit reports that hosted Mac run 52210496364 opened a local page in the React demo, followed a link and returned with Back. The run uses the theme fix on kit/t2054-mac-engine (058e50b0a). The Mac engine is in review. The installed Cosmos window, real profiles and isolation remain unverified.
 - 2026-12-28T03:11Z Kit packaging on main at b5fc4ed3d now adds the separate engine extension when an app depends on @rouge-kit/web. T1662 still needs to verify the installed version and restart behavior. Packaging alone does not establish working navigation.
+- 2026-12-28T04:57Z Reviewed Kit’s build 50 proposal against T2183 and T2226. A page can keep its question while hidden. Key the prompt by the request number and read the current question on return. A stopped link leaves the current document in place. Asked Kit to align its browser example with the keyed prompt.
+  - A saved visit would reopen once in its own profile. Today’s engine cannot restore its history. The proposal covers a late save after Close. Asked Kit to clarify how a later Back to A wins over a late save of B, including a second save after scrolling or restarting.
+  - These are interface proposals. The running web view still refuses site questions and discards a page when its view goes away.
+- 2026-12-28T04:58Z Updated the Cosmos section of spec 17 with the proposed behavior and the current engine limits. Checked both links to Kit’s proposal. Neither preview nor the browser’s runtime changed.
+- 2026-12-28T04:59Z Verified Kit’s revision 1cf5b1332. Both examples now key the prompt by its request number. Back reuses a history entry, so the proposal orders saves with a separate counter on each tab. It advances before requesting the record and resumes from the stored count after restart.
+  - This resolves the design questions in T2184 and T2228. Keeping a page live and restoring its history remain engine work.
+- 2026-12-28T05:56Z D450 (T2079) applies when Cosmos can capture audio or video. Checked the five packages under apps on main and the T2058 browser preview. None captures audio or video, and the preview has no package declaration. No app needs new permissions today.
+  - When capture is available, give each supported input its own localized reason. Check site permission separately for the requesting tab and profile. Keep the same package usable on other Linux systems. Asked Kit and OS to flag the packer and first image with support.
+- 2026-12-28T05:57Z D255 calls for both inputs in the first release. Spec 17 now gives the two proposed package reasons. Use them when the first recording-capable Cosmos Flatpak is built. The site request remains a separate choice.

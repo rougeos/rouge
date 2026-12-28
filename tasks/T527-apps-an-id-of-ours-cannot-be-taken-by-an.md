@@ -5,8 +5,7 @@ status: in-progress
 owner: our-apps agent
 area: os
 created: 2026-12-22
-updated: 2026-12-24T05:14Z
-blocked: It waits for the coordinator: the last point of its review is not settled. The branch is green and rests until then.
+updated: 2026-12-28T04:46Z
 ---
 
 ## Goal
@@ -115,3 +114,8 @@ To design and build, with the delivery work (T245, T515) because 'our source' mu
 - 2026-12-24T03:34Z OS coordinator: run 51489536684 is green on its second attempt, every group. It does not land yet: one point of its review is open and stays with the coordinator.
   - Once it is settled: main merged in, one push, one full run, since the test changes of T1142 and this branch have not run together.
 - 2026-12-24T05:14Z blocked: It waits for the coordinator: the last point of its review is not settled. The branch is green and rests until then.
+- 2026-12-28T04:09Z The lead coordinator reviews the last open point itself. Once the sixteenth joint branch is on main, the branch is brought up to date and tested again.
+- 2026-12-28T04:12Z unblocked
+- 2026-12-28T04:12Z The lead coordinator has reviewed the last open point and decided it: the patch holds with one change, a stricter check of the files that an app brings along, with tests. In work; then the branch is brought up to date once the sixteenth joint branch is on main.
+- 2026-12-28T04:12Z Work goes on: the files that an app brings along are checked strictly, and a service file is written anew. In Flatpak's patch 0007, with its tests; not pushed until the split of the test files is on main.
+- 2026-12-28T04:46Z One change is being finished; the coordinator says when the branch goes on.

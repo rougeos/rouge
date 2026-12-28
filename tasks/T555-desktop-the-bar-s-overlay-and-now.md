@@ -1,11 +1,11 @@
 ---
 id: T555
 title: Desktop: the bar's overlay and now playing as a real shell piece
-status: queued
+status: done
 owner: t555-bar-housing
 area: kit
 created: 2026-12-22
-updated: 2026-12-28T02:39Z
+updated: 2026-12-28T03:25Z
 preview: canvas kit/t555-now-playing: Menu bar: try now playing
 ---
 
@@ -80,7 +80,7 @@ What is not known yet and comes first, as a short written design: where each val
 ## Done when
 
 - [x] A short design: each value's source, what is asked of the OS coordinator as tasks, who takes the keys, how the center's surface grows; read by the coordinator before anything is built
-- [ ] The overlay shows on a running session when the volume or the brightness changes, with the motion and the rules of the prototype (exclusive with the expanded now playing)
+- [x] The overlay shows on a running session when the volume or the brightness changes, with the motion and the rules of the prototype (exclusive with the expanded now playing)
 - [x] Now playing shows a real player's title and artist; the visualizer follows when its feed exists
 
 ## Log
@@ -364,3 +364,11 @@ What is not known yet and comes first, as a short written design: where each val
   - The whole run is green on both processor types, with the new part of the check (18 lines).
   - The live level bars are T1614, which can start now.
 - 2026-12-28T02:39Z Back in the queue: nobody works on it. Left is the overlay for volume and brightness on a running session.
+- 2026-12-28T03:25Z checked: The overlay shows on a running session when the volume or the brightness changes, with the motion and the rules of the prototype (exclusive with the expanded now playing)
+- 2026-12-28T03:25Z done
+
+## Result
+
+All three parts are on main. The overlay for the volume, the two brightnesses and Caps Lock came with 057e8c85b (T1262) and takes the now playing panel's place while it shows; the menu bar's checks hold it on both processor types, held keys and a missing service included (kit run 52210602832). What plays came with c4cf5b951.
+
+This task had been put back in the queue on 2026-12-28 for an overlay that was there already.

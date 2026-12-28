@@ -52,6 +52,7 @@ class Asker:
         self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.sock.connect(os.path.join(session.rt, session.name))
         self.lock = threading.Lock()
+        self.turn = threading.Lock()  # one message is heard, or one window closed, at a time
         self.last_id, self.globals, self.kinds, self.handles, self.error = 1, {}, {}, {}, None
         self.registry = self.new("registry")
         self.send(1, 1, struct.pack("=I", self.registry))
@@ -99,7 +100,8 @@ class Asker:
                 size = word >> 16
                 if len(data) < size:
                     break
-                self.heard(id, word & 0xFFFF, data[8:size])
+                with self.turn:
+                    self.heard(id, word & 0xFFFF, data[8:size])
                 data = data[size:]
 
     def heard(self, id, op, args):
@@ -151,8 +153,12 @@ class Asker:
         return {"title": title, "handle": handle, "objects": (toplevel, xdg, surface)}
 
     def close_window(self, window):
-        for id in window["objects"]:
-            self.send(id, 0)
+        """A size that was on its way to it is not answered: a client that answers for a window that is gone
+        is ended, and all its windows go."""
+        with self.turn:
+            for id in window["objects"]:
+                self.kinds[id] = "gone"
+                self.send(id, 0)
 
     def close(self):
         # The thread that reads holds the socket open until it is told.
@@ -496,6 +502,8 @@ def beside_its_own(work, session, asker):
         left = becomes_pairs([("two", True)])
         left = (left[0] and bool(wait_for(lambda: len(dialogs(session)) == 2, 5)), left[1])
         first, stays = by_title(session, "one"), ordinary()
+        if not first:
+            raise RuntimeError(f"the app that asked has no window any more: {asker.error}")
         check("window-parent.beside-its-own.one-lets-go", left[0] and first["dialog"]["held_by"] is None and stays == alone,
               {"dialogs": left[1], "the_first": first["dialog"], "the_ordinary_one": stays})
         # A window of the app's own stays for the one that a commit brings in its place; a dialog of another
