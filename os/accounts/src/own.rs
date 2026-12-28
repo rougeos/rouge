@@ -352,7 +352,7 @@ fn with_user_locked<T>(name: &str, despite_repair: bool, f: impl FnOnce() -> Res
     // Recovery, then, for a password or record change, a refusal while the
     // account is in need of repair, read from its slots (final review, L3).
     match steps::begin_request(&ctx(), name, despite_repair) {
-        Ok(Some(e)) if e.starts_with(steps::NEEDS_REPAIR) => rouge_peer::log!("{name:?}: {e}"),
+        Ok(Some(e)) if e.starts_with(steps::NEEDS_REPAIR) || steps::is_no_image(&e) => rouge_peer::log!("{name:?}: {e}"),
         Ok(Some(done)) => recovered(&done),
         Ok(None) => {}
         Err(e) => {
@@ -2723,7 +2723,7 @@ mod tests {
             }
         }
         let inside = format!("/proc/{}/root", service.id());
-        let mut service = End(&mut service);
+        let service = End(&mut service);
         let mut log = BufReader::new(log);
         let mut said = String::new();
         while !said.contains("listening on") {

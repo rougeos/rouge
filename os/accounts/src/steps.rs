@@ -323,7 +323,25 @@ fn record_of(ctx: &Ctx, user: &str) -> Res<Record> {
     ctx.area.read_record(user)?.ok_or_else(|| format!("{user}{NO_ACCOUNT}"))
 }
 
-/// Both copies of a record: the header's, then the area's.
+/// Whether `e` says that what is at an account's name is no image of that account, and
+/// not that it could not be read.
+pub fn is_no_image(e: &str) -> bool {
+    e.starts_with(NOT_AN_IMAGE) || e.starts_with(NOT_LUKS) || e.starts_with("ImageMismatch")
+}
+
+/// The image of the account `rec`, to write to its header. Another one at its name,
+/// moved there or put in its place, is refused, and so is none.
+fn own_image(ctx: &Ctx, rec: &Record) -> Res<Box<dyn Keys>> {
+    if ctx.images.exists(&rec.user_name)? {
+        let keys = ctx.images.open(&rec.user_name)?;
+        if keys.uuid() == rec.luks_uuid {
+            return Ok(keys);
+        }
+    }
+    Err(IMAGE_MISMATCH.into())
+}
+
+/// Both copies of a record: the header's, then the area's. `keys`: `own_image`.
 fn write_copies(ctx: &Ctx, keys: &dyn Keys, r: &Record, op: &str, first_step: u32) -> Res<()> {
     keys.write_token(&r.token_json(&ctx.key)?)?;
     keys.sync()?;
@@ -611,11 +629,12 @@ pub fn needs_repair(ctx: &Ctx, user: &str) -> Res<bool> {
 /// the caller holding the user's lock: finish or undo the user's intent;
 /// then, unless the request is one that works on an account in need of
 /// repair (`despite_repair`: sign-in, sign-out, wipe, repair), refuse it
-/// with NeedsRepair while the account is in that state. Returns what
-/// recovery did.
+/// with NeedsRepair while the account is in that state. The same go on where
+/// the image of an unfinished change is not there: that change waits for it, and
+/// the account can still be wiped. Returns what recovery did, or why it waits.
 pub fn begin_request(ctx: &Ctx, user: &str, despite_repair: bool) -> Res<Option<String>> {
     let done = match recover(ctx, user) {
-        Err(e) if despite_repair && e.starts_with(NEEDS_REPAIR) => Some(e),
+        Err(e) if despite_repair && (e.starts_with(NEEDS_REPAIR) || is_no_image(&e)) => Some(e),
         r => r?.map(|r| r.text),
     };
     if !despite_repair && needs_repair(ctx, user)? {
@@ -725,7 +744,7 @@ pub fn update(ctx: &Ctx, user: &str, change: impl FnOnce(&mut Record)) -> Res<Re
     let before = rec.clone();
     change(&mut rec);
     rec.generation += 1;
-    let keys = ctx.images.open(user)?;
+    let keys = own_image(ctx, &before)?;
     let sweep = dropped(&before, &rec, &*keys)?;
     ctx.area.write_intent(user, &Intent::Update { record: rec.clone(), sweep: sweep.clone(), entry: None })?;
     ctx.hook.at("update", user, 1)?;
@@ -734,14 +753,14 @@ pub fn update(ctx: &Ctx, user: &str, change: impl FnOnce(&mut Record)) -> Res<Re
 }
 
 /// The rest of a record change once its intent is written, the same each time.
+/// `keys`: `own_image`.
 fn finish_update(ctx: &Ctx, keys: &dyn Keys, rec: &Record, slots: &[u32], entry: Option<&Event>, op: &str, step: u32) -> Res<()> {
     let user = &rec.user_name;
     if let Some(entry) = entry {
         ctx.area.add_event(user, entry)?;
     }
     write_copies(ctx, keys, rec, op, step)?;
-    // The slots are of this account's image.
-    if !slots.is_empty() && keys.uuid() == rec.luks_uuid {
+    if !slots.is_empty() {
         sweep(keys, rec, slots)?;
         keys.sync()?;
         ctx.hook.at(op, user, step + 2)?;
@@ -1007,9 +1026,7 @@ pub fn header_copy(ctx: &Ctx, user: &str) -> Res<HeaderCopy> {
     }
     let k = match ctx.images.open(user) {
         Ok(k) => k,
-        Err(e) if e.starts_with(NOT_AN_IMAGE) || e.starts_with(NOT_LUKS) || e.starts_with("ImageMismatch") => {
-            return Ok(HeaderCopy::Unsigned)
-        }
+        Err(e) if is_no_image(&e) => return Ok(HeaderCopy::Unsigned),
         Err(e) => return Err(e),
     };
     let Some(t) = k.read_token()? else { return Ok(HeaderCopy::Unsigned) };
@@ -1037,27 +1054,35 @@ pub fn wipe(ctx: &Ctx, user: &str) -> Res<usize> {
     finish_wipe(ctx, user, "wipe", &uuid, &vk)
 }
 
-/// The identity of what a wipe of `user` destroys (LUKS UUID, volume-key
-/// check; empty where there is none), or why it is refused. Only reads.
-pub fn to_wipe(ctx: &Ctx, user: &str) -> Res<(String, String)> {
-    // An image at this name whose header copy this machine signed for
-    // another account is that account's image, moved here: nothing is
-    // destroyed or removed, the wipe is refused (final review, L2; spec 26
-    // section 6.4). An image that cannot be read refuses it too, before
-    // anything is written, so that it can be retried (L1).
+/// The header copy of the image at `user`'s name, or why no wipe of `user` may touch
+/// that image: this machine signed the copy for another account, whose image was
+/// moved here. Nothing is destroyed or removed then (final review, L2; spec 26
+/// section 6.4). An image that cannot be read refuses it too, so that the wipe can be
+/// retried (L1).
+///
+/// Refused unless that account's identity is revoked (it was wiped: its image can
+/// never be taken back in). An account whose record is lost and whose image was
+/// moved is not "dead": its image is never destroyed by another account's wipe
+/// (review N4, which narrows L-g back to the revoked case). A revoked image at this
+/// name only loses its name, unless it is the one the intent names (an unreadable
+/// record).
+fn not_anothers(ctx: &Ctx, user: &str) -> Res<HeaderCopy> {
     let copy = header_copy(ctx, user)?;
-    // Refused unless that account's identity is revoked (it was wiped: its
-    // image can never be taken back in). An account whose record is lost
-    // and whose image was moved is not "dead": its image is never destroyed
-    // by another account's wipe (review N4, which narrows L-g back to the
-    // revoked case). A revoked image at this name only loses its name,
-    // unless it is the one the intent names (an unreadable record).
     if let HeaderCopy::Another(other, h) = &copy {
         if !ctx.area.is_revoked(&h.vk_check)? {
             return Err(format!("{user}: the image at this name is {other:?}'s (its header copy is signed by this machine \
                                 and names that account, which is not revoked); nothing was wiped: put it back at \
                                 {other}.home, or remove it by hand"));
         }
+    }
+    Ok(copy)
+}
+
+/// The identity of what a wipe of `user` destroys (LUKS UUID, volume-key
+/// check; empty where there is none), or why it is refused. Only reads.
+pub fn to_wipe(ctx: &Ctx, user: &str) -> Res<(String, String)> {
+    let copy = not_anothers(ctx, user)?;
+    if let HeaderCopy::Another(other, _) = &copy {
         rouge_peer::log!("{user:?}: the image at this name is {other:?}'s, whose identity is revoked: removed with this account");
     }
     // The identity of the image being wiped goes into the intent: every
@@ -1080,6 +1105,10 @@ pub fn to_wipe(ctx: &Ctx, user: &str) -> Res<(String, String)> {
 }
 
 fn finish_wipe(ctx: &Ctx, user: &str, op: &str, uuid: &str, vk: &str) -> Res<usize> {
+    // Asked again: after a cut the image at the name can be another one than the
+    // wipe looked at. The intent waits until that is put back; whatever is no
+    // account's image loses its name, below.
+    not_anothers(ctx, user)?;
     // Revoked before anything is destroyed (spec 26 section 18.1): this
     // image, put back later, is never taken back in. From the intent; for an
     // intent written before it held the identity, from the record.
@@ -1109,7 +1138,7 @@ fn finish_wipe(ctx: &Ctx, user: &str, op: &str, uuid: &str, vk: &str) -> Res<usi
             // zeroed): the same as for the identity read before the intent
             // (`header_copy`), only its name is removed; refusing here would
             // leave the intent failing at every request for good (review M2).
-            Err(e) if e.starts_with("ImageMismatch") || e.starts_with(NOT_LUKS) => None,
+            Err(e) if is_no_image(&e) => None,
             r => Some(r?),
         },
         false => None,
@@ -1253,7 +1282,8 @@ pub fn recover(ctx: &Ctx, user: &str) -> Res<Option<Recovered>> {
                                     if listed { "still listed" } else { "already gone" }))
         }
         Intent::Update { record, sweep, entry } => {
-            let keys = ctx.images.open(user)?;
+            // Without its image it waits: a slot may still have to go there.
+            let keys = own_image(ctx, &record)?;
             finish_update(ctx, &*keys, &record, &sweep, entry.as_ref(), "recover", 1)?;
             (Did::Finished, format!("record change finished (generation {})", record.generation))
         }
@@ -1303,7 +1333,7 @@ pub fn take_back(ctx: &Ctx, user: &str, uids_in_use: &[u32]) -> Res<Record> {
 
 /// Rewrite a header copy whose generation is not the area's.
 pub fn sync_header(ctx: &Ctx, rec: &Record) -> Res<bool> {
-    let keys = ctx.images.open(&rec.user_name)?;
+    let keys = own_image(ctx, rec)?;
     let token = keys.read_token()?;
     if token.as_deref().and_then(Record::token_generation) == Some(rec.generation) {
         return Ok(false);
@@ -4487,5 +4517,126 @@ pub mod tests {
         assert!(!b.disk.imgs.borrow().contains_key("u1"));
         assert!(b.area.is_revoked(&vk2).unwrap());
         assert_eq!(b.area.read_intent("u1").unwrap(), None);
+    }
+
+    /// `from`'s image at the name of `to`, whose own is given back, if there was one.
+    fn moved(b: &Bed, from: &str, to: &str) -> Option<Img> {
+        let mut imgs = b.disk.imgs.borrow_mut();
+        let image = imgs.remove(from).unwrap();
+        imgs.insert(to.into(), image)
+    }
+
+    /// Nor is a record change begun or finished, or a header brought up to date: Cat's
+    /// image is at Ben's name, or a stranger's, or none.
+    #[test]
+    fn a_record_change_writes_to_the_accounts_own_image_alone() {
+        for (what, is_cats) in [("cat", true), ("stranger", false), ("none", false)] {
+            let b = Bed::new(&format!("own-image-{what}"));
+            let imgs = Imgs(b.disk.clone());
+            let c = b.ctx(&imgs, &NoHook);
+            ann_and_ben(&b);
+            account_as(&b, "cat", 1002, "pw");
+            let ben = b.area.read_record("ben").unwrap().unwrap();
+            // Ben an administrator, cut after the commit: his third slot is still there.
+            let promote = |c: &Ctx| update(c, "ben", |r| pair::set_right(r, true, None).unwrap());
+            assert!(promote(&b.ctx(&imgs, &At { op: "update", step: 1, check: None })).is_err());
+            let intent = b.area.read_intent("ben").unwrap();
+            let his = match what {
+                "none" => b.disk.imgs.borrow_mut().remove("ben").unwrap(),
+                _ => moved(&b, "cat", "ben").unwrap(),
+            };
+            if what == "stranger" {
+                b.disk.imgs.borrow_mut().get_mut("ben").unwrap().token = None;
+            }
+            let there = || b.disk.imgs.borrow().get("ben").map(|i| (i.token.clone(), i.slots.clone()));
+            let before = there();
+            let refused = |e: &str| e.starts_with("ImageMismatch");
+            assert!(recover(&c, "ben").is_err_and(|e| refused(&e)), "{what}");
+            assert!(begin_request(&c, "ben", false).is_err_and(|e| refused(&e)), "{what}");
+            assert!(sync_header(&c, &ben).is_err_and(|e| refused(&e)), "{what}");
+            assert_eq!((b.area.read_intent("ben").unwrap(), b.area.read_record("ben").unwrap(), there()), (intent.clone(), Some(ben.clone()), before.clone()), "{what}");
+            // Nor is one begun.
+            b.area.remove_intent("ben").unwrap();
+            assert!(promote(&c).is_err_and(|e| refused(&e)), "{what}");
+            assert_eq!((b.area.read_intent("ben").unwrap(), b.area.read_record("ben").unwrap(), there()), (None, Some(ben.clone()), before), "{what}");
+            b.area.write_intent("ben", &intent.unwrap()).unwrap();
+            // The account can be wiped all the same, where that is no other account's.
+            assert!(begin_request(&c, "ben", true).unwrap().is_some_and(|e| refused(&e)), "{what}");
+            assert_eq!(wipe(&c, "ben").is_ok(), !is_cats, "{what}");
+            if !is_cats {
+                assert_eq!((b.area.read_intent("ben").unwrap(), b.area.read_record("ben").unwrap(), there()), (None, None, None), "{what}");
+                assert!(b.area.is_revoked(&ben.vk_check).unwrap(), "{what}");
+                continue;
+            }
+            // His own back in its place, the change is finished, slot and all.
+            let cats = b.disk.imgs.borrow_mut().insert("ben".into(), his).unwrap();
+            b.disk.imgs.borrow_mut().insert("cat".into(), cats);
+            assert_eq!(recover(&c, "ben").unwrap().map(|r| r.did), Some(Did::Finished));
+            let ben = b.area.read_record("ben").unwrap().unwrap();
+            assert_eq!((ben.admin, b.disk.imgs.borrow()["ben"].slots.len()), (true, 2));
+            assert!(full(&b, "ben", "old-pw").is_ok() && full(&b, "cat", "pw").is_ok());
+            assert!(!sync_header(&c, &ben).unwrap(), "both copies are the same");
+        }
+    }
+
+    /// A wipe of Ben is cut, and then Cat's image is moved to his name: with an identity
+    /// in the intent, and with none.
+    #[test]
+    fn a_wipe_that_is_finished_later_looks_again_at_whose_image_it_is() {
+        for has_identity in [true, false] {
+            let b = Bed::new(&format!("wipe-later-{has_identity}"));
+            let imgs = Imgs(b.disk.clone());
+            let c = b.ctx(&imgs, &NoHook);
+            ann_and_ben(&b);
+            account_as(&b, "cat", 1002, "pw");
+            if !has_identity {
+                std::fs::write(b.dir.join("accounts/users/ben.json"), "{").unwrap();
+                b.disk.imgs.borrow_mut().get_mut("ben").unwrap().token = None;
+            }
+            assert!(wipe(&b.ctx(&imgs, &At { op: "wipe", step: 1, check: None }), "ben").is_err());
+            let intent = b.area.read_intent("ben").unwrap();
+            assert!(matches!(&intent, Some(Intent::Wipe { uuid, .. }) if uuid.is_empty() != has_identity), "{intent:?}");
+            let his = moved(&b, "cat", "ben").unwrap();
+            let slots = b.disk.imgs.borrow()["ben"].slots.clone();
+            for _ in 0..2 {
+                let r = recover(&c, "ben");
+                assert!(r.as_ref().is_err_and(|e| e.contains("\"cat\"'s")), "{has_identity}: {r:?}");
+                assert_eq!((&b.disk.imgs.borrow()["ben"].slots, &b.area.read_intent("ben").unwrap()), (&slots, &intent), "{has_identity}");
+            }
+            // Cat's back at its own name, the wipe goes on: with Ben's image there or
+            // without.
+            moved(&b, "ben", "cat");
+            if has_identity {
+                b.disk.imgs.borrow_mut().insert("ben".into(), his);
+            }
+            assert_eq!(recover(&c, "ben").unwrap().map(|r| r.did), Some(Did::Finished), "{has_identity}");
+            assert_eq!((b.area.read_intent("ben").unwrap(), b.area.read_record("ben").unwrap()), (None, None), "{has_identity}");
+            assert!(!b.disk.imgs.borrow().contains_key("ben") && full(&b, "cat", "pw").is_ok(), "{has_identity}");
+        }
+    }
+
+    /// What is no account's image, or that of an account that was wiped, keeps no wipe
+    /// from its end (review M2).
+    #[test]
+    fn a_wipe_that_is_finished_later_takes_the_name_of_what_is_nobodys() {
+        for what in ["no header", "not signed", "revoked"] {
+            let b = Bed::new(&format!("wipe-later-nobodys-{}", what.replace(' ', "-")));
+            let imgs = Imgs(b.disk.clone());
+            let c = b.ctx(&imgs, &NoHook);
+            ann_and_ben(&b);
+            account_as(&b, "cat", 1002, "pw");
+            assert!(wipe(&b.ctx(&imgs, &At { op: "wipe", step: 1, check: None }), "ben").is_err());
+            let cats = b.disk.imgs.borrow()["cat"].clone();
+            match what {
+                "no header" => b.disk.not_luks.set(true),
+                "not signed" => drop(b.disk.imgs.borrow_mut().insert("ben".into(), Img { token: None, ..cats })),
+                _ => {
+                    wipe(&c, "cat").unwrap();
+                    b.disk.imgs.borrow_mut().insert("ben".into(), cats);
+                }
+            }
+            assert_eq!(recover(&c, "ben").unwrap().map(|r| r.did), Some(Did::Finished), "{what}");
+            assert_eq!((b.area.read_intent("ben").unwrap(), b.disk.imgs.borrow().contains_key("ben")), (None, false), "{what}");
+        }
     }
 }
