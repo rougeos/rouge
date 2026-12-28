@@ -2,10 +2,11 @@
 id: T2224
 title: Menu bar: Bluetooth, with pairing
 status: in-progress
-owner: t2224-client
+owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T13:10Z
+updated: 2026-12-28T14:50Z
+blocked: The menu is on main and nobody works on it now. What is left needs the test computer: the image with the base's Bluetooth service (T2246), then a real headset. The owner judges the look there too.
 parent: T193
 preview: canvas kit/t2224-menu: Desktop/Bluetooth/Devices connected; Desktop/Bluetooth/Nothing connected; Desktop/Bluetooth/Connecting; Desktop/Bluetooth/Couldn't connect; Desktop/Bluetooth/A press that was refused; Desktop/Bluetooth/A long name; Desktop/Bluetooth/No paired devices; Desktop/Bluetooth/Off; Desktop/Bluetooth/Off by a switch; Desktop/Bluetooth/On for the keyboard; Desktop/Bluetooth/Switching off the only keyboard; Desktop/Bluetooth/Disconnecting the only keyboard; Desktop/Bluetooth/Switching off two keyboards; Desktop/Bluetooth/Switching off, another keyboard stays; Desktop/Bluetooth/Status not known, no item; Desktop/Bluetooth/No adapter, nothing
 ---
@@ -125,3 +126,5 @@ Lean: 1
   - Left: landing, after or with T1897's piece 2.
 - 2026-12-28T13:05Z On main with the 57th build (8b5283351): Bluetooth in the menu bar and in the column.
 - 2026-12-28T13:10Z The page on Bluetooth is on main in its newer form (9ce153407), with the owner's answers on adding and forgetting, and the decision's record is D268.
+- 2026-12-28T14:50Z assigned: kit-coordinator
+- 2026-12-28T14:50Z blocked: The menu is on main and nobody works on it now. What is left needs the test computer: the image with the base's Bluetooth service (T2246), then a real headset. The owner judges the look there too.

@@ -9,7 +9,7 @@ import { useAppStates } from "@rouge-kit/shell-app-states";
 import { openLauncher } from "@rouge-kit/shell-feed";
 import { noteStart } from "@rouge-kit/shell-launcher/starts";
 import { apps as installedApps, useSystemValue } from "@rouge-kit/system";
-import { dockRow, type DockApp } from "./dockRow.ts";
+import { dockRow, minimizedWindows, type DockApp, type DockWindow } from "./dockRow.ts";
 import { useDockSettings } from "./useDockSettings.ts";
 import { useDockWindows } from "./useDockWindows.ts";
 
@@ -20,6 +20,7 @@ import { useDockWindows } from "./useDockWindows.ts";
 export interface DockAppsController {
   /** In their order. Undefined until the installed apps are known. */
   readonly apps: readonly DockApp[] | undefined;
+  readonly minimized: readonly DockWindow[];
   readonly onLauncher: () => void;
   readonly onPress: (app: DockApp) => void;
   /** Its menu opens: it is asked whether it answers. */
@@ -60,6 +61,8 @@ export const useDockApps = controller(function useDockApps(): DockAppsController
   const names = installed.kind === "value" && (installed.value.isWhole || hasWaited) ? installed.value : undefined;
   const apps = useMemo(() => names && dockRow(kept, names, states, focused, windows), [kept, names, states, focused, windows]);
 
+  const minimized = useMemo(() => (names ? minimizedWindows(names, windows) : []), [names, windows]);
+
   const onAsk = ({ state }: DockApp) => {
     if (state !== undefined) {
       ask(state);
@@ -80,8 +83,10 @@ export const useDockApps = controller(function useDockApps(): DockAppsController
     );
   };
 
-  /** Its window used last, whoever made the app. False: none is told of. */
-  const bring = ({ windows: [last] }: DockApp) => {
+  /** Its window used last, whoever made the app; a minimized one if it has no other. False: none is
+   *  told of. */
+  const bring = ({ windows }: DockApp) => {
+    const last = windows.find(({ isMinimized }) => !isMinimized) ?? windows[0];
     if (last !== undefined) {
       onBring(last.window);
     }
@@ -90,12 +95,15 @@ export const useDockApps = controller(function useDockApps(): DockAppsController
 
   return {
     apps,
+    minimized,
     onLauncher: openLauncher,
     onPress: app => {
       switch (app.condition) {
         case "closed":
         case "ended":
         case "unopened":
+        case "unasked":
+        case "changed":
           return start(app);
         case "running":
           onAsk(app);

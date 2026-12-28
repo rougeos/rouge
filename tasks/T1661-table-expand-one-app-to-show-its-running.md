@@ -1,12 +1,11 @@
 ---
 id: T1661
 title: Table — Expand one app to show its running copies
-status: in-progress
+status: done
 owner: t1661-expand
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T13:22Z
-waiting: the owner
+updated: 2026-12-28T14:14Z
 parent: T506
 preview: canvas kit/t1661-expand: Table: rows that open
 ---
@@ -68,3 +67,14 @@ For example, a row with two copies expands into two indented rows with their own
   - Left before this closes: a check that focus stays in the table when the chevron closes over a selected child.
 - 2026-12-28T13:20Z started
 - 2026-12-28T13:22Z Focus-on-close check written on kit/t1661-focus (74c1badc0), hosted job gh-52303846285. The waiting state can't be cleared by tools/task here: only the owner's thread message, an answered Choice, or done removes it, and none of the first two is mine to make. Marking it done clears it.
+- 2026-12-28T13:33Z Focus on close, checked in part table-rows (kit/t1661-focus 74c1badc0, test only; table.tsx unchanged).
+  - It works today: the chevron closing over a selected child leaves the keyboard in the table, the closed row takes the selection, and the arrows go on from it.
+  - Hosted gh-52304777210: clean round 0 failed before and after. A chevron that takes the focus: 2 failed (the two keeps-the-keyboard checks). No heir for the selection: 4 failed, both arrow checks among them.
+  - A third fault, the table remounted on close, was not caught: the check stayed green.
+  - Mac: developer forum reports say NSOutlineView drops the hidden child from the selection and do not say the parent takes it; not tried on a Mac. Ours keeps the approved, documented behavior.
+  - Left: kit-coordinator lands it.
+- 2026-12-28T14:14Z done
+
+## Result
+
+On main in the 60th build (af7bce033): with the check that a row closed by its chevron leaves the keyboard in the table.

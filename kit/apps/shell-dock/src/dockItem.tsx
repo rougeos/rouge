@@ -87,7 +87,7 @@ export const DockItem: FC<DockItemProps> = props => {
   return (
     <Place role="none" style={{ abs: [start, 0], w: tile, h: inset + tile }}>
       <ContextMenu label={label} entries={() => menu} side="top" testID={`${testID}-place`} onAction={onMenu} onOpenChange={openMenu}>
-        <Tooltip label={label} isImmediate isSilent={isMenuOpen} testID={`${testID}-name`}>
+        <Tooltip label={label} isImmediate testID={`${testID}-name`}>
           <Body role="none" style={{ w: tile, h: inset + tile }}>
             <Face role="none" style={{ abs: [0, inset], w: tile, h: tile }}>{children}</Face>
             <Press label={label} description={description} isOpen={isMenuOpen} testID={testID} style={{ abs: [0, inset], w: tile, h: tile, radius: radius - inset }} onPress={onPress} />
