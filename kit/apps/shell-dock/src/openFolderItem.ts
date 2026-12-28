@@ -2,7 +2,7 @@
 // its kind. One that no app opens by itself is shown in Files, which asks.
 //
 // Nothing here writes a name or a path to the log: they are the person's.
-import { openFile, showInFiles, type OpenResult } from "@rouge-kit/apps";
+import { appsForFile, openFile, openFileWith, showInFiles, type OpenResult } from "@rouge-kit/apps";
 import { identifyEntries } from "@rouge-kit/fs";
 import { log } from "@rouge-kit/react";
 import type { FolderPath } from "@rouge-kit/system";
@@ -32,7 +32,7 @@ export const folderPlace = (fromHome: FolderPath): FolderPlace => ({ fromHome, p
 export const itemPath = ({ path }: FolderPlace, name: string | Uint8Array): Buffer => Buffer.concat([path, Buffer.from("/"), Buffer.from(name)]);
 
 export async function openItem(place: FolderPlace, name: string | Uint8Array): Promise<void> {
-  const result = await openFile(itemPath(place, name));
+  const result = await openNamed(itemPath(place, name));
   if (needsFiles(result)) {
     if (!(await isShownInFiles(place, name))) {
       await openPlace(place);
@@ -44,10 +44,19 @@ export async function openItem(place: FolderPlace, name: string | Uint8Array): P
 
 /** The folder itself, in Files. */
 export async function openPlace({ path }: FolderPlace): Promise<void> {
-  const { kind } = await openFile(path);
+  const { kind } = await openNamed(path);
   if (kind !== "delivered") {
     log(`[dock] a folder did not open: ${kind}`);
   }
+}
+
+/** In the default app for its kind, by that app's name. A press on a piece of the desktop goes with what
+ *  is opened at once, before it is known which app that is: the dock then had no sign that the app opens,
+ *  nor that it could not. */
+async function openNamed(path: Buffer): Promise<OpenResult> {
+  const found = await appsForFile(path);
+  const app = found.kind === "apps" ? found.defaultId : undefined;
+  return app === undefined ? openFile(path) : openFileWith(path, app);
 }
 
 /** Whether the person is to choose an app, or to see that there is none. */

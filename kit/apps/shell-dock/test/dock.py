@@ -516,9 +516,31 @@ def small():
         stays = d.node(f"dock-{FILES}-place-menu") is not None
         check("dock.a-menu-while-an-app-opens", bool(given) and len(rows) == 2 and stays, {"token_given": bool(given), "rows": [r.get("label") for r in rows], "stays": stays})
         d.away(FILES)
+
+        # Started from its menu, by the pointer: its token is that press's, and brings a window that opens behind.
+        d.comes(NOTES, "Running")
+        d.menu(FILES)
+        d.press(f"{FILES}-place-menu-open")
+        token = d.token(FILES)
+        files = Unasked(d, FILES)
+        d.windows.append(files)
+        time.sleep(0.3)
+        behind = d.front()
+        answer = files.say(f"activate {token}") if token else None
+        came = wait_for(lambda: d.front() == FILES, 3)
+        check("dock.one-started-from-its-menu-comes-in-front", bool(token and came), {"token_given": bool(token), "answer": answer, "front_before": behind, "front": d.front()})
         front.close()
     finally:
         d.stop("small")
+
+
+class Unasked(Window):
+    """A window that opens as one the person did not ask for, until its token is used."""
+
+    def say(self, line):
+        if line.startswith("toplevel"):
+            super().say("asked off")
+        return super().say(line)
 
 
 FAKE_UNITS = next((f for f in (os.path.join(KIT, "target", "addon", "kit-system-fake-units"), os.path.join(KIT, "system", "target", "release", "kit-system-fake-units")) if os.access(f, os.X_OK)), None)

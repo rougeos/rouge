@@ -52,8 +52,9 @@ export const MOST_ITEMS = 60;
 
 /** After a change, before the folder is read: the rest of a burst is read with it. */
 const PAUSE_MS = 50;
-/** Between two readings, however much changes. */
-const APART_MS = 500;
+/** Between two readings, however much changes: this long, and as many times what the last one took. A
+ *  folder of 100,000 files, into which a long download goes, then costs a fifth of a processor at most. */
+const APART_MS = 500, APART_TIMES = 5;
 /** After the thread broke, before it is asked again. */
 const BROKEN_MS = 2000;
 /** The thread ends when nothing was asked of it for this long. */
@@ -230,13 +231,13 @@ export function followFolder(path: string | Uint8Array, onReading: (reading: Fol
     isOld = true;
     changed();
   };
-  let isOver = false, isReading = false, hasChanged = false, lastAt = -Infinity;
+  let isOver = false, isReading = false, hasChanged = false, nextAt = -Infinity;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const changed = (pause = PAUSE_MS) => {
     hasChanged = true;
     if (!isReading && timer === undefined && !isOver) {
-      timer = setTimeout(() => void read(), Math.max(pause, lastAt + APART_MS - performance.now()));
+      timer = setTimeout(() => void read(), Math.max(pause, nextAt - performance.now()));
     }
   };
 
@@ -269,8 +270,9 @@ export function followFolder(path: string | Uint8Array, onReading: (reading: Fol
     isReading = true;
     hasChanged = false;
     isOld = false;
-    lastAt = performance.now();
+    const startedAt = performance.now();
     const answer = await ask(folders);
+    nextAt = startedAt + Math.max(APART_MS, APART_TIMES * (performance.now() - startedAt));
     isReading = false;
     if (isOver) {
       return;
