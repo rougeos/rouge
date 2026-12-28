@@ -173,11 +173,15 @@ type Source (
   # never-fetched
   catalogue_missing: ?string,
   # Which source this is, under this name: another one for another address,
-  # collection, key of the account's or check of it. It stays while the source
-  # is off, and the same after a restart or a new image. Compare it, never
-  # read it.
+  # collection, key of the account's or check of it. Not for another key of the
+  # image's. It stays while the source is off, and the same after a restart or
+  # a new image. Compare it, never read it.
+  # When the image changes its keys, the catalogue is gone until the next
+  # Refresh. So show a copy of your own only while `catalogue` is there with the
+  # mark that your copy is of: that its source_mark was this one is not enough.
   mark: ?string,
-  # not-known: it cannot be told, or the account does not have the source
+  # not-known: it cannot be told, or the account does not have the source, or
+  # not yet with the image's keys: signing in puts that right
   mark_missing: ?string
 )
 
@@ -266,6 +270,12 @@ method List() -> (
   shared_disk: ?int,
   # not-measured
   shared_disk_missing: ?string,
+  # The sources that the image names, the one to prefer first. Where several
+  # have an app that is not installed, offer the first one's that is on. The
+  # image alone says this order: go by it, and keep none of your own. It says
+  # nothing of an app that is installed: that one stays with its own source.
+  # Pass over one that is off, and no other: one that is on with no mark or no
+  # catalogue may have the app too, so say that it is not known.
   sources: []Source,
   # As Watch's: a mark of all the builds that are open, also of an app that was
   # removed meanwhile and is not in `apps`.
@@ -274,9 +284,9 @@ method List() -> (
   # not-known: what is open cannot be told. Then each app's `running: false`
   # and empty `open` mean only that none was seen, and its `restart` is missing.
   open_mark_missing: ?string,
-  # One mark of all the sources: of each, whether it is on, its mark, its
-  # catalogue's and who supplied that, its default branch and its title. As
-  # Watch's, to compare with it. Not of when a source last answered.
+  # One mark of all the sources: of their order, and of each, whether it is on,
+  # its mark, its catalogue's and who supplied that, its default branch and its
+  # title. As Watch's, to compare with it. Not of when a source last answered.
   sources_mark: ?string,
   # not-known
   sources_mark_missing: ?string
@@ -366,11 +376,13 @@ method About(id: string) -> (
   # unknown-source: not one of the image's
   title_missing: ?string,
   # ours: from our own source. confirmed: its source checked who publishes it, or
-  # the image itself says so (a TEST image, of the tests' apps).
+  # the image itself says so: of all of a source's apps (Flatport's), or of one
+  # (a TEST image, of the tests' apps).
   # not_confirmed: nobody has, or it is not known
   maker: (ours, confirmed, not_confirmed),
   # What they were confirmed by, a website or an account, as an address:
-  # jan.ai, github.com/name. Only with confirmed, and only if the source says it.
+  # jan.ai, github.com/name. Only with confirmed, and only if the source says it;
+  # never where the image itself confirms the app.
   publisher: ?string,
   # false also when it is not known.
   running: bool

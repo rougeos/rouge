@@ -20,7 +20,7 @@ use std::path::Path;
 
 /// The bytes of the account's configuration and of a source's keys.
 const CONFIG_MAX: u64 = 256 << 10;
-const KEYS_MAX: u64 = 1 << 20;
+pub const KEYS_MAX: u64 = 1 << 20;
 
 /// What tells one source of the account from another, and its catalogue.
 pub struct Seen {
@@ -77,8 +77,12 @@ fn source(repo: &Path, config: &KeyFile, known: &Source) -> Or<(Seen, bool, Stri
         return Ok((Seen { mark: Err("not-known"), catalogue: Err("not-known") }, false, String::new()));
     }
     // The keys of the account's own. Those of the image are no part of it: a
-    // new image may bring other ones for the same source.
-    let keys = note(&repo.join(format!("{name}.trustedkeys.gpg")), KEYS_MAX)?.unwrap_or_default();
+    // new image may bring other ones for the same source. Until the account
+    // has these, at the next sign-in, it cannot be told which source it is.
+    let keys = note(&repo.join(format!("{name}.trustedkeys.gpg")), KEYS_MAX)?;
+    let of_image = known.kept.as_ref().filter(|k| k.keys.is_some());
+    let is_told = of_image.is_none_or(|k| k.has(keys.as_deref()));
+    let keys = if of_image.is_some() { Vec::new() } else { keys.unwrap_or_default() };
     let mark = digest(&[
         name.as_bytes(),
         public(&url).as_bytes(),
@@ -90,7 +94,7 @@ fn source(repo: &Path, config: &KeyFile, known: &Source) -> Or<(Seen, bool, Stri
     ]);
     let catalogue = there(&repo.with_file_name("appstream").join(name).join(flatpak::arch()).join("active"));
     let is_on = !matches!(get("xa.disable").trim(), "true" | "1");
-    Ok((Seen { mark: Ok(mark), catalogue }, is_on, get("xa.default-branch")))
+    Ok((Seen { mark: if is_told { Ok(mark) } else { Err("not-known") }, catalogue }, is_on, get("xa.default-branch")))
 }
 
 /// Flatpak's own word for the catalogue that is there: where `active` leads,

@@ -13,13 +13,19 @@ machine has no network to the outside. The image is not written to: the folder
 of the sources it names, its apps and its ceiling are stood in for with a bind
 mount.
 
+The machine needs a default route, though it leads nowhere: the service tells
+"no network" from "a source is down" by it. A runner's test machine has one, a
+machine on the Mac may have none (seen with QEMU 11.2 and restrict=on). Without
+one the checks that need it say "not judged: no default route", and F14 does not
+pass; the other checks count.
+
 Beside this file, would-get.json holds the examples of os/tests/flatpak-would-get
 as the service answers them: {"all.at-install": {"gets": …, "refused": …}, …},
 and answers.json the whole answers of os/tests/apps-service-answers, by name.
 appsService.ts and serviceCall.ts, with what they import, are the desktop's
 reader of the service (kit/packages/system/src).
 
-Its last line is JSON: {"checks": {name: bool}, "evidence": text}.
+Its last line is JSON: {"checks": {name: bool, or null: not judged}, "evidence": text}.
 """
 import json
 import os
@@ -225,6 +231,12 @@ print(s.recv(65536).rstrip(b"\0").decode())
 # Before the name of a check that is F28's, not F14's.
 F28 = "F28: "
 checks, evidence, times = {}, [], [("", time.time())]
+# The machine's default routes as run() found them, before any check changes them.
+found = {"routes": ""}
+
+
+def default_routes():
+    return fg.sh("ip -4 route show default; ip -6 route show default")
 
 
 def beside(name):
@@ -248,13 +260,15 @@ def alike(messages, example):
     return bool(seen) and seen[-1] == want[-1] and all(m in want for m in seen)
 
 
-def note(name, ok, seen):
-    checks[name] = bool(ok)
+def note(name, ok, seen, needs_route=False):
+    is_judged = not needs_route or found["routes"] != ""
+    ok = bool(ok) if is_judged else None
+    checks[name] = ok
     # Written as it is known, for accounts.py when this is ended from outside.
     took = time.time() - times[-1][1]
     times.append((name, time.time()))
-    print(json.dumps({"check": name, "ok": bool(ok), "seconds": round(took, 1)}), file=sys.stderr, flush=True)
-    evidence.append(f"--- {name}: {'ok' if ok else 'NOT AS IT MUST BE'}\n{str(seen)[-1500:]}")
+    print(json.dumps({"check": name, "ok": ok, "seconds": round(took, 1)}), file=sys.stderr, flush=True)
+    evidence.append(f"--- {name}: {'ok' if ok else 'NOT AS IT MUST BE' if is_judged else 'not judged: no default route'}\n{str(seen)[-1500:]}")
 
 
 class Service:
@@ -579,6 +593,7 @@ def run(user):
     with open(f"{WORK}/client.py", "w") as f:
         f.write(CLIENT)
     home = f"/home/{user}"
+    found["routes"] = default_routes()[1]
 
     at_the_seat(user)
 
@@ -593,8 +608,8 @@ def run(user):
     note("a call starts it when it is not there", before == "inactive" and s.show("ActiveState") == "active" and first[1] is None and os.listdir(MACHINE) == ["overrides"],
          (before, first, os.listdir(MACHINE)))
     sources = {x["name"]: x for x in first[0].get("sources", [])}
-    note("List names the image's sources", sources.get("flathub", {}).get("state") == "on"
-         and sources["flathub"].get("catalogue_missing") == "never-fetched" and first[0].get("shared_disk") == 0, first)
+    note("List names the image's sources, Flatport before Flathub", list(sources) == ["flatport", "flathub"]
+         and all(x.get("state") == "on" and x.get("catalogue_missing") == "never-fetched" for x in sources.values()) and first[0].get("shared_disk") == 0, first)
 
     # What it sees of the person's: Flatpak's folder, which it may write, and
     # the one that names the open apps.
@@ -639,7 +654,7 @@ def run(user):
     # Flatpak asks every source of the account for what an app needs, and in the
     # test's machine nothing answers for Flathub's name: each install would wait
     # four minutes. Until the checks that are about it, nobody is there at once.
-    fg.sh(f"touch /etc/hosts; cp -a /etc/hosts {WORK}/hosts; echo 127.0.0.1 dl.flathub.org >> /etc/hosts; sleep 3")
+    fg.sh(f"touch /etc/hosts; cp -a /etc/hosts {WORK}/hosts; echo 127.0.0.1 dl.flathub.org dl.flatport.org >> /etc/hosts; sleep 3")
     web = fg.sh(f"systemd-run --unit=as-web python3 -m http.server {PORT} --bind 127.0.0.1 -d {REPO}/repo && mount --bind {WORK}/remotes {REMOTES}")
     s.restart()
     added = fg.as_user(user, f"flatpak remote-add --user --gpg-import={REPO}/key.gpg {SOURCE} http://127.0.0.1:{PORT}/")
@@ -843,20 +858,23 @@ def run(user):
     out = {"id": "org.gnome.Maps", "source": "flathub"}
     fg.sh(f"cat {WORK}/hosts > /etc/hosts; sleep 3")
     r = s.ask("Look", out, keep="look-source-down")
-    note("a source that does not answer is SourceDown, in time", [a.get("error") for a in r["answers"]] == ["com.rougeos.Apps.SourceDown"] and r["seconds"] < 31, r)
-    routes = fg.sh("ip -4 route show default; ip -6 route show default")
+    note("a source that does not answer is SourceDown, in time", [a.get("error") for a in r["answers"]] == ["com.rougeos.Apps.SourceDown"] and r["seconds"] < 31, r, needs_route=True)
+    routes = default_routes()
     gone = fg.sh("while ip -4 route del default 2>/dev/null; do :; done; while ip -6 route del default 2>/dev/null; do :; done; ip -4 route show default; ip -6 route show default")
     r = s.ask("Look", out, keep="look-offline")
-    note("no network is Offline", routes[1] != "" and gone[1] == "" and [a.get("error") for a in r["answers"]] == ["com.rougeos.Apps.Offline"] and r["seconds"] < 31, (routes, gone, r))
+    note("no network is Offline", routes[1] != "" and gone[1] == "" and [a.get("error") for a in r["answers"]] == ["com.rougeos.Apps.Offline"] and r["seconds"] < 31, (routes, gone, r), needs_route=True)
     # As they were printed, but for two words that "ip" prints and does not take
     # back: the time a route has left, and the number of its next hop.
     lines = [re.sub(r" (expires|nhid) \S+", "", line).strip() for line in routes[1].splitlines()]
     for line in lines:
         fg.sh(f"ip {'-6' if ':' in line else '-4'} route replace {line}")
-    now = fg.sh("ip -4 route show default; ip -6 route show default")
-    note("the network is there again", lines and {*lines} <= {re.sub(r" (expires|nhid) \S+", "", line).strip() for line in now[1].splitlines()}, (routes, now))
+    now = default_routes()
+    note("the network is there again", lines and {*lines} <= {re.sub(r" (expires|nhid) \S+", "", line).strip() for line in now[1].splitlines()}, (routes, now), needs_route=True)
 
     told = beside("answers.json")
+    if not found["routes"]:
+        # It was Offline, as said above.
+        s.kept["look-source-down"] = told["look-source-down"]
     unlike = {name: (s.kept.get(name), told.get(name)) for name in {*s.kept, *told} if not alike(s.kept.get(name), told.get(name) or [{}])}
     note("its answers have the names and types of the examples", told and not unlike, (unlike, "not alike:", sorted(unlike)))
 
