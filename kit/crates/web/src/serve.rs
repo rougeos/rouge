@@ -64,7 +64,7 @@ struct Unheard {
 pub fn serve(wake: impl Fn() + Send + 'static) -> io::Result<(Arc<Served>, Folder)> {
     let served = Arc::new(Served::new(Line::new(Way::greet()?)));
     // The app says its own hello before anything else, and before this program was started.
-    let Ok((ToEngine::Hello { number: NUMBER, folder, is_new, software, again }, _)) = served.line.next(&mut Vec::new()) else {
+    let Ok((ToEngine::Hello { number: NUMBER, folder, is_new, software, again, .. }, _)) = served.line.next(&mut Vec::new()) else {
         // An app of another number is told which one this is.
         served.hello(vec![]);
         return Err(io::Error::other("no app of this number at the other end"));
