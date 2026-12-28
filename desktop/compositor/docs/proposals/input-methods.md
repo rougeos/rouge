@@ -329,7 +329,7 @@ Each person has a compositor of their own, and so an fcitx5 of their own.
 - no system call that no typing method needs: to look into another process, to load a program into the kernel, to keep a key there, to have memory that is not counted, and the like (`src/engine_limits.rs` has the list). Each is refused, not punished, so that a library that only asks goes on;
 - 256 MiB of address space, where pinyin has 110 at the most and Korean 17 [M]; 64 MiB for a file, 4 MiB for what it writes in memory, and no core dump.
 
-**Each was tried from inside** (`test/engine-limits-check.py`): a program in fcitx5's place tries every one once, and sees through each wall that is taken out. fcitx5 itself gets ready in the same limits and types Korean. The workflow does that on the machine of its job with the virtual card, where one setting lets a program make such walls. Where they can't be made, fcitx5 is not started at all.
+**Each was tried from inside** (`test/engine-limits-check.py`): a program in fcitx5's place tries every one once, and sees through each wall that is taken out. fcitx5 itself gets ready in the same limits and types Korean. The workflow does that on the machine of its job with the virtual card, where one setting lets a program make such walls. It was tried on x86_64 once too. Where they can't be made, fcitx5 is not started at all.
 
 **Memory** [M]: it runs only for a person who has added a method, 10 MB. Korean adds 1 MB and zhuyin 11 MB. Pinyin adds 64 MB, and only from the first switch to it.
 
@@ -453,6 +453,8 @@ Hosted arm64 machines, Fedora 44's packages, unpacked and not installed. Throwaw
 | [52306309927](https://github.com/rougeos/rouge/actions/runs/52306309927) | Korean from fcitx5 by our compositor's own line, without its limits: GTK 3, GTK 4, Qt 6 | 48 of 54: in each the Returns while the app is busy (section 6); the other three only all at once. Ours **did not run** |
 | [52306341431](https://github.com/rougeos/rouge/actions/runs/52306341431) | The same: Firefox, Chromium, Electron | 51 of 54; the three are Firefox's, one of them while it is busy, two only all at once |
 | [52308882142](https://github.com/rougeos/rouge/actions/runs/52308882142) | The same: ours | 18 of 18 |
+| [52309871650](https://github.com/rougeos/rouge/actions/runs/52309871650) | Its limits, on a hosted machine that is no container, with Ubuntu's older fcitx5; the same with a limit taken out, five times | 19 points, all as expected; each of the five seen. A core limit of 0 still starts a program that takes core dumps, and 1 does not |
+| [52311111180](https://github.com/rougeos/rouge/actions/runs/52311111180) | The same on x86_64, with a limit taken out twice | 19, all as expected; both seen |
 
 **Not tried:** apps of wxWidgets, and GIMP: they have SDL open without drawing with it, so they are taken for SDL's and get no Korean or Chinese; fcitx5 with our compositor as the base will build it (tried with Fedora's and, in its limits, Ubuntu's older one); pinyin and zhuyin from our compositor, and in its limits; any of this on a real computer; how long the desktop's program takes to draw a new list; Cangjie and other table methods; a build of fcitx5 without Wayland and X11; the figures on a slow or full computer.
 
