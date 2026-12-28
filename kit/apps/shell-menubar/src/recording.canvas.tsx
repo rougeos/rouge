@@ -1,6 +1,5 @@
-// The sign that the microphone is in use (D87): in the bar's status with its menu, and the dot that
-// stands for it over a full-screen window. In the dark and in the light appearance of what is around it;
-// the bar is black in both.
+// The menu of the sign that the microphone is in use (D87), open. The sign in the whole bar is
+// topBar.canvas.tsx's.
 import type { FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { Preview } from "@rouge-kit/components";
@@ -68,7 +67,7 @@ const Case: FC<CaseProps> = props => {
 // Entries.
 //
 
-const OPTIONS = { group: "Desktop/Microphone", size: [408, 228] as [number, number], padding: 24, background: "sunken" as const };
+const OPTIONS = { group: "Desktop/Microphone menu", size: [408, 228] as [number, number], padding: 24, background: "sunken" as const };
 
 export const Recording = entry("In use", () => <Case recording={TWO} />, OPTIONS);
 
