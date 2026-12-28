@@ -173,14 +173,15 @@ def step(hc, renderer, target, work):
 
             # An app with a window left that was sent behind comes before one never used.
             many = open_app("many")
-            many("extra 1 200 150 55aa33")
+            many("extra 1 200 150 55aa33 app=many")
             time.sleep(0.2)
             open_app("never", {k: v for k, v in c.cenv.items() if k != "PROBE_CONTROL"})
             key(META, "press")
             key(GRAVE)
             key(META, "release")
             time.sleep(0.1)
-            many("extra-gone")
+            # The window that stays is the one sent behind.
+            many("unmap")
             time.sleep(0.2)
             key(META, "press")
             key(TAB)
