@@ -291,21 +291,24 @@ def item(name):
         told = open(os.path.join(rt, "compositor.log"), errors="replace").read()
         check("typing-item.private", "AAA" not in told and "WWW" not in told, {"bytes": len(told)})
 
-        def letters():
-            """What the bar shows, which is not in the item's name."""
-            return "".join(text.get("label") or "" for text in (in_bar(ITEM) or {}).get("children", []))
+        def shows(want):
+            """The item's name once it is that, and the letters in it, which are not in its name."""
+            letters = lambda: "".join(text.get("label") or "" for text in (in_bar(ITEM) or {}).get("children", []))
+            name = becomes(want)
+            wait_for(letters, 5, 0.02)
+            return name, letters()
 
         file_says([{"layout": "us", "variant": "dvorak"}, {"layout": "fr"}])
-        seen = [(becomes("Keyboard, English (US)"), letters())]
+        seen = [shows("Keyboard, English (US)")]
         control_space()
-        seen.append((becomes("Keyboard, English (Dvorak)"), letters()))
+        seen.append(shows("Keyboard, English (Dvorak)"))
         click(in_bar(ITEM))
         wait_for(lambda: len(rows_of_menu()) == 3, 5)
         listed, row = rows_of_menu(), in_bar(ITEM + "-menu-2")
         saved_picture("layouts")
         if row:
             click(row)
-        seen.append((becomes("Keyboard, French"), letters()))
+        seen.append(shows("Keyboard, French"))
         check("typing-item.layouts", seen == [("Keyboard, English (US)", "US₁"), ("Keyboard, English (Dvorak)", "US₂"), ("Keyboard, French", "FR")]
               and listed == [("English (US)", False), ("English (Dvorak)", True), ("French", False)], {"seen": seen, "rows": listed})
 
