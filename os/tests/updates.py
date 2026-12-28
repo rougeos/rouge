@@ -2406,8 +2406,10 @@ def t_enroll_install():
         return rc, out, json.loads(said.group(1)) if said else {}
 
     def alone(tid, disk, variables):
-        """The installed disk as the only one, with those variables."""
-        m = Machine(tid, disk)
+        """The installed disk as the only one, with those variables. The disk
+        is asked first: the variables come from a machine that had it at
+        another place, so the network would be, for four minutes."""
+        m = Machine(tid, disk, extra_args=["-global", "virtio-blk-pci.bootindex=0"])
         shutil.copyfile(variables, m.vars)
         return m
 
