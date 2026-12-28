@@ -14,7 +14,8 @@
   their menus offer Force Quit in place of Open, and Force Quit ends the start that runs;
 - one that quit by a fault, kept or not, or could not open, is marked and says so, until it is started again
   or Dismiss is picked in its menu;
-- the name is over an icon at once, and away while the menu is there, which opens over the icon;
+- the name is over an icon at once, and away while the menu is there, which opens over the icon, also while
+  an app opens;
 - Keep in Dock is there after a restart;
 - the button opens the launcher, and a press on it while the launcher is there closes it;
 - with the compositor's feed cut, the kept apps stay and no dot does; at rest nothing is drawn.
@@ -29,7 +30,7 @@ there: without one all of it is UNJUDGED, except where the workflow requires one
     python3 apps/shell-dock/test/dock.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import glob, json, os, shutil, signal, sqlite3, subprocess, sys, time
+import glob, json, os, re, shutil, signal, sqlite3, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -155,8 +156,17 @@ class Dock(Desktop):
         surface = self.usable() + OVER
         return x + w / 2, SCREEN[1] - surface + y + h / 2
 
-    def press(self, id, button=None):
+    def on_mark(self, id):
+        """A point of the red mark at a tile's corner, which is drawn and not in the tree, beside its sign."""
         x, y = self.place(id)
+        return round(x + 16), round(y - 20)
+
+    def is_marked(self, id):
+        r, g, b = pixel(self.picture(), *self.on_mark(id))[:3]
+        return r > 150 and g < 90 and b < 90
+
+    def press(self, id, button=None, at=None):
+        x, y = at or self.place(id)
         for state in ("press", "release"):
             ask(self.ctl, {"cmd": "test_button", "x": x, "y": y, "state": state, **({"button": button} if button else {})})
 
@@ -290,6 +300,13 @@ def as_it_ships():
             d.press(SETTINGS)
             came = wait_for(lambda: d.front() == SETTINGS, 5)
             check("dock.a-press-on-one-behind-brings-it", runs and bool(behind and came), {"runs": runs, "behind_first": bool(behind), "front": d.front()})
+            # In front, and reached as the one behind was: asked again, it would lose the keyboard for a moment.
+            time.sleep(0.5)
+            d.press(SETTINGS)
+            fronts, end = set(), time.monotonic() + 0.7
+            while time.monotonic() < end:
+                fronts.add(d.front())
+            check("dock.a-press-on-the-app-in-front-does-not-ask-it", fronts == {SETTINGS}, {"front_meanwhile": sorted(map(str, fronts))})
         finally:
             reached.stop()
         d.comes(SETTINGS, None)
@@ -333,6 +350,11 @@ def as_it_ships():
         wait_for(lambda: d.node(f"dock-{FILES}-name-tip"), 1, 0.01)
         top, rows = d.menu(FILES)
         labels = [r.get("label") for r in rows]
+        # Nor does the name come back as the pointer does, from the next icon.
+        d.over(*d.place(MAIL))
+        time.sleep(0.2)
+        d.over(x, y)
+        time.sleep(0.5)
         named = d.node(f"dock-{FILES}-name-tip") is not None
         check("dock.the-menu", labels == ["Open", "Keep in Dock"] and not named, {"rows": labels, "name_shown": named, "bounds": top.get("bounds")})
         kept = d.pick(rows, "Keep in Dock")
@@ -408,7 +430,21 @@ def small():
         seen.add(d.usable())
         bar, tile = d.bar()["bounds"], d.node(f"dock-{FILES}")["bounds"]
         check("dock.small", d.usable() == 76 and bar[3] == 60 and tile[2:4] == [40, 40], {"kept": d.usable(), "bar": bar, "tile": tile})
-        check("dock.the-room-is-right-from-the-first", seen <= {0, 76}, {"kept_meanwhile": sorted(seen)})
+        # Each area the windows had, from the log: a wrong one is over before it can be asked for.
+        areas = re.findall(r"the usable area is now \S+ \d+x(\d+)", d.text())
+        check("dock.the-room-is-right-from-the-first", seen <= {0, 76} and set(areas) <= {"772", "696"}, {"kept_meanwhile": sorted(seen), "areas": areas})
+
+        # A menu while an app opens: the press on it ends that, and gives the keyboard back to a window.
+        front = d.open(NOTES)
+        d.comes(NOTES, "Running")
+        d.press(MAIL)
+        given = d.token(MAIL)
+        _, rows = d.menu(FILES)
+        time.sleep(0.5)
+        stays = d.node(f"dock-{FILES}-place-menu") is not None
+        check("dock.a-menu-while-an-app-opens", bool(given) and len(rows) == 2 and stays, {"token_given": bool(given), "rows": [r.get("label") for r in rows], "stays": stays})
+        d.away(FILES)
+        front.close()
     finally:
         d.stop("small")
 
@@ -452,7 +488,7 @@ def with_a_manager():
         check("dock.force-quit", False, "no stand-in for the service manager (kit-system-fake-units) beside the system helper")
         return
     manager, d = Manager(fake), None
-    fault = lambda id: d.node(f"dock-{id}-fault") is not None  # noqa: E731
+    fault = lambda id: bool(wait_for(lambda: d.is_marked(id), 1, 0.05))  # noqa: E731
     try:
         manager.tells(NOTES, STARTED)
         d = Dock(compositor_env={"DBUS_SESSION_BUS_ADDRESS": manager.address})
@@ -475,7 +511,7 @@ def with_a_manager():
         manager.tells(OTHER, "6" * 32)
         other = d.open(OTHER)
         d.comes(OTHER, "Running")
-        unmarked = not fault(OTHER)
+        unmarked = not d.is_marked(OTHER)
         other.close()
         manager.tells(OTHER, "6" * 32, "failed", "core-dump", 3, 11)
         told = d.comes(OTHER, "Settings quit unexpectedly")
@@ -495,9 +531,10 @@ def with_a_manager():
         manager.tells(MAIL, "7" * 32, "failed", "exit-code", 1, 1)
         told = d.comes(MAIL, "Mail could not open")
         check("dock.one-that-could-not-open", opening and told and fault(MAIL), {"opening": opening, "said": d.said(MAIL), "marked": fault(MAIL)})
-        d.press(f"{MAIL}-fault")
+        d.press(MAIL, at=d.on_mark(MAIL))
         again = d.comes(MAIL, "Mail is opening", 2)
-        check("dock.a-press-opens-it-again", again and not fault(MAIL), {"said": d.said(MAIL), "marked": fault(MAIL)})
+        unmarked = bool(wait_for(lambda: not d.is_marked(MAIL), 1, 0.05))
+        check("dock.a-press-opens-it-again", again and unmarked, {"said": d.said(MAIL), "marked": not unmarked})
     finally:
         if d is not None:
             d.stop("with-a-manager")

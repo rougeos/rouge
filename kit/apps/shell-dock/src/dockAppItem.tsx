@@ -130,7 +130,7 @@ export const DockAppItem: FC<DockAppItemProps> = props => {
       menu={appMenu(app, shown)}
       testID={testID}
       mark={condition === "closed" || hasEnded(condition) ? undefined : <DotPlace role="none"><Dot role="none" $pulsing={shown === "starting"} /></DotPlace>}
-      badge={hasEnded(condition) ? <Fault role="none" testID={`${testID}-fault`}><FaultText role="none">!</FaultText></Fault> : undefined}
+      badge={hasEnded(condition) ? <Fault role="none"><FaultText role="none">!</FaultText></Fault> : undefined}
       onPress={onPress}
       onMenu={pick}
       onMenuOpen={onAsk}
