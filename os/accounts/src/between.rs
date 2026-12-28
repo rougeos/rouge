@@ -26,6 +26,11 @@
 //! Changes are made only where the image switches them on; else `change` is
 //! answered `unavailable`. Not yet: a change to the greeter or to one who is
 //! not signed in, a sleep, and a sign-out that comes in between.
+//!
+//! A known limit, until the screen rules ask this service: where the other is
+//! signed out in the seconds after the switch, the sign-in screen comes and is
+//! left in front, though `back` is said. The one who asked finds their desktop
+//! as it was, locked, once they pick themselves there and give their password.
 
 use crate::check::ended;
 use crate::greet;
@@ -43,6 +48,8 @@ use std::time::{Duration, Instant};
 
 /// The longest a line waits for its connection to take it.
 const WRITE: Duration = Duration::from_secs(1);
+/// How often a change looks at what nobody tells it.
+const LOOK: Duration = Duration::from_millis(100);
 
 /// What a compositor says of a change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -522,7 +529,7 @@ impl Sessions {
             if Instant::now() >= until {
                 return;
             }
-            std::thread::sleep(Duration::from_millis(100));
+            std::thread::sleep(LOOK);
         }
     }
 
@@ -563,7 +570,8 @@ impl Sessions {
         let all = Instant::now() + limits.after;
         let mut next = Instant::now() + limits.brought;
         loop {
-            match heard.next(next.min(all)) {
+            let until = next.min(all);
+            match heard.next(until.min(Instant::now() + LOOK)) {
                 // Not with somebody else in front. A question with no answer names
                 // nobody, and sends no one back who is on the screen.
                 Some(Word::Shown) => {
@@ -573,6 +581,10 @@ impl Sessions {
                 Some(Word::SettingUp) => next = Instant::now() + limits.step,
                 Some(Word::No) => return Err("error"),
                 Some(_) => {}
+                // It says nothing more, and the one who asked is to be back
+                // before the screen rules bring the sign-in screen.
+                None if ended(to.out.leader.as_raw_fd()) => return Err("error"),
+                None if Instant::now() < until => {}
                 None => return Err("silent"),
             }
         }
@@ -880,17 +892,17 @@ mod tests {
 
     #[test]
     fn one_who_asked_comes_back_where_the_other_has_ended_and_nobody_is_in_front() {
-        let limits = Limits { brought: Duration::from_secs(2), ..AMPLE };
-        let (sessions, seat, mut mei, _) = two_on(Fake::default(), limits);
+        let (sessions, seat, mut mei, _) = two();
         let mut child = std::process::Command::new("sleep").arg("60").spawn().unwrap();
         let mut tom = Screen::led(&sessions, "2", "tom", child.id());
         let n = asks(&sessions, &mut mei, &mut tom);
         sessions.heard("2", n, Word::Drawn);
         seat.waits_for("2");
+        seat.set("");
         child.kill().unwrap();
         child.wait().unwrap();
-        seat.set("");
-        assert_eq!(mei.hears(), json!({"answer": "back", "change": n, "reason": "silent"}));
+        // At once: no limit is waited for.
+        assert_eq!(mei.hears(), json!({"answer": "back", "change": n, "reason": "error"}));
         assert_eq!(seat.now(), "1");
     }
 
