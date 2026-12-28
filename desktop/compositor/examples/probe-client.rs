@@ -225,8 +225,10 @@
 //!   mods                                         "mods M": the modifiers held, as the keyboard last told (1: Shift)
 //!   keylog                                       "keylog K+M K-M ...": each key press and release since the last
 //!                                                `keylog`, as evdev code and the modifiers told before it
+//!   groups                                       "groups NAME|NAME on G": the layouts in its keymap, and which
+//!                                                of them it was told to type with, from 0
 //!   typed                                        "keymaps N locked L typed TEXT name NAME": the keymaps it was
-//!                                                given and the last one's layout, the locked modifiers as last
+//!                                                given and the layout it types with, the locked modifiers as last
 //!                                                told (2: Caps Lock), and what its key presses wrote by that
 //!                                                keymap since the last `typed` ("-": nothing)
 //!   pings                                        "pings N closes C": pings and close requests seen
@@ -4366,9 +4368,16 @@ fn main() {
             ["typed"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 let st = &mut cx.state;
-                let name = st.xkb.as_ref().map_or_else(String::new, |x| x.get_keymap().layout_get_name(0).to_string());
+                let name = st.xkb.as_ref().map_or_else(String::new, |x| x.get_keymap().layout_get_name(x.serialize_layout(xkb::STATE_LAYOUT_EFFECTIVE)).to_string());
                 let typed = std::mem::take(&mut st.typed);
                 format!("keymaps {} locked {} typed {} name {name}", st.keymaps, st.locked, if typed.is_empty() { "-" } else { &typed })
+            }
+            ["groups"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                cx.state.xkb.as_ref().map_or_else(|| "groups".into(), |x| {
+                    let names: Vec<_> = x.get_keymap().layouts().map(str::to_owned).collect();
+                    format!("groups {} on {}", names.join("|"), x.serialize_layout(xkb::STATE_LAYOUT_EFFECTIVE))
+                })
             }
             ["mods"] => {
                 cx.dispatch_for(Duration::from_millis(100));
