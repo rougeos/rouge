@@ -1107,8 +1107,9 @@ pub fn reply(s: &mut UnixStream, said: &Said) -> bool {
     write_message(s, said.message().as_bytes(), TIME).is_ok()
 }
 
-/// What the caller is told: a change is done once the files say so, and where
-/// one cannot be written it is not known to be.
+/// What the caller is told: a change is done once the files say so, the caller's own
+/// too, and where one cannot be written it is not known to be. So also where there was
+/// nothing to change.
 pub fn once_written(said: Said, are_written: impl Fn() -> bool) -> Said {
     match said {
         Said::Done(_) | Said::Removed | Said::Confirmed(..) if !are_written() => Said::NotKnown,
@@ -1141,7 +1142,7 @@ impl Waits {
     /// The key sent, and its `Confirm` waited for: `hold` at most, and no longer
     /// than the connection stands. No lock is held meanwhile, and a stop of the
     /// service does not wait for the person.
-    fn serve(self, s: &mut UnixStream, hold: Duration) {
+    fn serve(self, s: &mut UnixStream, hold: Duration, has_file: impl Fn() -> bool) {
         let Waits { key, confirm, undo, one } = self;
         let end = Instant::now() + hold;
         let _ = s.set_write_timeout(Some(TIME));
@@ -1172,44 +1173,42 @@ impl Waits {
         }
         drop(one);
         if let Some(said) = said {
-            reply(s, &once_written(said, own::are_told));
+            reply(s, &once_written(said, has_file));
         }
     }
 }
 
 /// One call of `account`, the caller's; None for one that may ask nothing,
 /// which is told so before a byte of it is read. Any call can be one with a
-/// password: which it is, only its text says.
-fn serve_one(s: &mut UnixStream, account: Option<&str>, is_administrator: impl FnOnce(&str) -> Res<bool>,
+/// password: which it is, only its text says. `has_file`: whether the caller has their
+/// file, asked whatever `make` changed, and also where it changed nothing.
+fn serve_one(s: &mut UnixStream, account: Option<&str>, is_administrator: impl FnOnce(&str) -> Res<bool>, has_file: impl Fn(&str) -> bool,
              make: impl FnOnce(&mut UnixStream, &str, Asked) -> Next) {
-    let mut answering = None;
-    let next = match account {
-        None => Next::Said(Said::Refused("not_allowed")),
-        Some(name) => {
-            // The message is wiped here, before anything is done.
-            let asked = match read_secret(s, MESSAGE_MAX, TIME) {
-                Ok(message) => read(&message, || is_administrator(name)),
-                Err(ReadError::TooLong) => Err(Said::BadRequest),
-                Err(ReadError::NoMemory(e)) => {
-                    rouge_peer::log!("accounts-ask: no locked memory for a call: {e}");
-                    Err(Said::Refused("memory"))
-                }
-                // Gone, or not a whole call in all that time.
-                Err(_) => return,
-            };
-            // A stop of the service waits for this answer (own.rs, `Requests`).
-            answering = Some(own::under_way());
-            asked.map_or_else(Next::Said, |asked| make(s, name, asked))
-        }
+    let Some(name) = account else {
+        reply(s, &Said::Refused("not_allowed"));
+        return;
     };
-    match next {
+    // The message is wiped here, before anything is done.
+    let asked = match read_secret(s, MESSAGE_MAX, TIME) {
+        Ok(message) => read(&message, || is_administrator(name)),
+        Err(ReadError::TooLong) => Err(Said::BadRequest),
+        Err(ReadError::NoMemory(e)) => {
+            rouge_peer::log!("accounts-ask: no locked memory for a call: {e}");
+            Err(Said::Refused("memory"))
+        }
+        // Gone, or not a whole call in all that time.
+        Err(_) => return,
+    };
+    // A stop of the service waits for this answer (own.rs, `Requests`).
+    let answering = own::under_way();
+    match asked.map_or_else(Next::Said, |asked| make(s, name, asked)) {
         Next::Said(said) => {
-            reply(s, &once_written(said, own::are_told));
+            reply(s, &once_written(said, || has_file(name)));
         }
         Next::Nothing => {}
         Next::Waits(waits) => {
             drop(answering);
-            waits.serve(s, first::HOLD);
+            waits.serve(s, first::HOLD, || has_file(name));
         }
     }
 }
@@ -1223,7 +1222,7 @@ pub fn start() -> io::Result<()> {
             let uid = caller.uid();
             let account = caller.is_user_unsandboxed().then(|| own::account(uid)).flatten();
             own::serving(&s);
-            serve_one(&mut s, account.as_deref(), |name| own::is_administrator(uid, name), |s, name, asked| Next::Said(match asked {
+            serve_one(&mut s, account.as_deref(), |name| own::is_administrator(uid, name), own::has_file, |s, name, asked| Next::Said(match asked {
                 Asked::Change(want) => own::change(s, uid, name, &want),
                 Asked::SetPassword(want) => own::set_password(s, uid, name, want),
                 Asked::NewRecoveryKey { own, protects } => return own::new_recovery_key(s, uid, name, own, protects).map_or_else(Next::Said, Next::Waits),
@@ -1629,7 +1628,7 @@ mod tests {
             far.write_all(ends.as_bytes()).unwrap();
             far.shutdown(std::net::Shutdown::Write).unwrap();
             let mut made = false;
-            serve_one(&mut near, Some("ann"), |_| Ok(true), |_, _, asked| Next::Said({
+            serve_one(&mut near, Some("ann"), |_| Ok(true), |_| true, |_, _, asked| Next::Said({
                 made = true;
                 // Of the message nothing is left already.
                 assert!(is_in_memory(&turned[0]), "{method}: the password was not found while it is held");
@@ -1796,6 +1795,10 @@ mod tests {
     /// How a key that waits ends: what the program read after it, and what was
     /// done, in order.
     fn waited(then: Option<&[u8]>, closes: bool, hold: Duration, confirms: Said) -> (String, Vec<&'static str>) {
+        waited_told(then, closes, hold, confirms, true)
+    }
+
+    fn waited_told(then: Option<&[u8]>, closes: bool, hold: Duration, confirms: Said, is_told: bool) -> (String, Vec<&'static str>) {
         use std::sync::{Arc, Mutex};
         let (mut program, mut s) = UnixStream::pair().unwrap();
         let did = Arc::new(Mutex::new(Vec::new()));
@@ -1833,7 +1836,7 @@ mod tests {
                 let _ = program.read_to_string(&mut after);
                 after
             });
-            waits.serve(&mut s, hold);
+            waits.serve(&mut s, hold, || is_told);
             s.shutdown(std::net::Shutdown::Both).unwrap();
             after.join().unwrap()
         });
@@ -1856,6 +1859,7 @@ mod tests {
         }
         // Nobody can tell what is so: nothing more is done to it.
         assert_eq!(waited(Some(yes), false, long, Said::NotKnown), (told(&Said::NotKnown), vec!["confirm"]));
+        assert_eq!(waited_told(Some(yes), false, long, done.clone(), false), (told(&Said::NotKnown), vec!["confirm"]));
         for no in [Said::Refused("changed"), Said::Refused("not_allowed"), Said::Refused("busy")] {
             assert_eq!(waited(Some(yes), false, long, no.clone()), (told(&no), vec!["confirm", "undo"]));
         }
@@ -2846,9 +2850,13 @@ mod tests {
 
     /// What the service sends to a caller that has sent `bytes`.
     fn told(account: Option<&str>, bytes: &[u8]) -> Vec<u8> {
+        told_once(account, bytes, |name| name == "ann")
+    }
+
+    fn told_once(account: Option<&str>, bytes: &[u8], has_file: impl Fn(&str) -> bool) -> Vec<u8> {
         let (mut near, mut far) = UnixStream::pair().unwrap();
         far.write_all(bytes).unwrap();
-        serve_one(&mut near, account, |_| Ok(false), |_, name, asked| {
+        serve_one(&mut near, account, |_| Ok(false), has_file, |_, name, asked| {
             assert!(name == "ann" && matches!(asked, Asked::Change(Change { revision: 7, .. })));
             Next::Said(Said::Done(8))
         });
@@ -2870,6 +2878,8 @@ mod tests {
         assert_eq!(told(Some("ann"), &call(80)), framed(Said::Done(8)));
         assert_eq!(told(Some("ann"), &call(8192)), framed(Said::Done(8)));
         assert_eq!(told(Some("ann"), &call(8193)), framed(Said::BadRequest));
+        // The caller has no file, whatever was changed or not.
+        assert_eq!(told_once(Some("ann"), &call(80), |name| name != "ann"), framed(Said::NotKnown));
         // Refused with nothing read: nothing was sent, and it is not waited for.
         let t = Instant::now();
         assert_eq!(told(None, b""), framed(Said::Refused("not_allowed")));

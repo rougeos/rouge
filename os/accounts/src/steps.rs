@@ -653,6 +653,15 @@ pub fn begin_request(ctx: &Ctx, user: &str, despite_repair: bool) -> Res<Option<
     Ok(done)
 }
 
+/// The same before a switch of the account goes off, which an account in need of repair
+/// does not wait with. The record that is written then names the keys that it named, no
+/// slot is touched, and the need of repair is read from the slots, so it stands and is
+/// said as before. Where recovery itself needs the repair, its intent stays, and there
+/// is room for one.
+pub fn begin_off(ctx: &Ctx, user: &str) -> Res<Option<String>> {
+    Ok(recover(ctx, user)?.map(|r| r.text))
+}
+
 /// The way out of NeedsRepair (spec 26 section 6.1, crash re-check finding
 /// 4): the record's password slot is gone or changed, so no password opens
 /// the folder; the owner gives the recovery key and a new password. The
@@ -4388,6 +4397,67 @@ pub mod tests {
             assert!(repaired.get() > 0, "no path ends repaired");
             report(&format!("repair (old slot {})", if wiped { "wiped" } else { "gone" }), n, &bad);
         }
+    }
+
+    /// A switch goes off in need of repair, cut anywhere: no key is another than before,
+    /// the need of repair is said as before, and the repair is there as before. Every
+    /// other change waits for it.
+    #[test]
+    fn every_reachable_state_of_a_switch_that_goes_off_leaves_the_repair_as_it_was() {
+        for wiped in [true, false] {
+            let b = Bed::new(&format!("x-off-{wiped}"));
+            let imgs = Imgs(b.disk.clone());
+            let c = b.ctx(&imgs, &NoHook);
+            let rk = b.account("u1", "old-pw");
+            let first = update(&c, "u1", |r| *r = Record { admin: true, dev_mode: true, app_data_changes: true, ..r.clone() }).unwrap();
+            let m = first.password_slot().unwrap();
+            b.disk.with("u1", |i| {
+                if wiped {
+                    i.slots.insert(m, Vec::new());
+                } else {
+                    i.slots.remove(&m);
+                    i.fps.remove(&m);
+                }
+            });
+            assert!(begin_request(&c, "u1", false).is_err_and(|e| e.starts_with(NEEDS_REPAIR)));
+            assert_eq!(begin_off(&c, "u1"), Ok(None));
+            let slots = || b.disk.with("u1", |i| i.slots.keys().copied().collect::<Vec<_>>());
+            let before = slots();
+            let ends = RefCell::new(std::collections::BTreeSet::new());
+            let op = |c: &Ctx| {
+                let _ = begin_off(c, "u1").and_then(|_| update(c, "u1", |r| (r.dev_mode, r.app_data_changes) = (false, false)));
+            };
+            let instant = |b: &Bed| -> Res<()> {
+                let rec = b.area.read_record("u1")?.ok_or("no record")?;
+                if rec.keys != first.keys || slots() != before || pass(b, "u1", &rk)? != Some(true) {
+                    return Err(format!("{:?}, slots {:?}", rec.keys, slots()));
+                }
+                Ok(())
+            };
+            let after = |b: &Bed| -> Res<()> {
+                instant(b)?;
+                let imgs = Imgs(b.disk.clone());
+                let c = Ctx { area: &b.area, images: &imgs, hook: &NoHook, key: b.key.clone(), ended: &note_ended };
+                let rec = b.area.read_record("u1")?.ok_or("no record")?;
+                if b.area.read_intent("u1")?.is_some() || !needs_repair(&c, "u1")? {
+                    return Err("an intent is left, or the need of repair is not said".into());
+                }
+                ends.borrow_mut().insert((rec.dev_mode, rec.app_data_changes));
+                let s = snap(b);
+                let done = repair(&c, "u1", rk.as_bytes(), b"rep-pw").and_then(|()| settled(b, "u1", "rep-pw"));
+                let kept = b.area.read_record("u1")?.is_some_and(|r| (r.dev_mode, r.app_data_changes) == (rec.dev_mode, rec.app_data_changes));
+                restore(b, &s);
+                done.and_then(|()| kept.then_some(()).ok_or("the repair changed the switches".into()))
+            };
+            let (n, bad) = explore_as(&b, "u1", true, &op, &instant, &after);
+            report(&format!("a switch off (password's slot {})", if wiped { "wiped" } else { "gone" }), n, &bad);
+            assert_eq!(ends.into_inner().into_iter().collect::<Vec<_>>(), [(false, false), (true, true)]);
+        }
+        // A password change that was cut waits for the repair, and off with it.
+        let b = Bed::new("off-cut");
+        needing_repair(&b, true);
+        let imgs = Imgs(b.disk.clone());
+        assert!(begin_off(&b.ctx(&imgs, &NoHook), "u1").is_err_and(|e| e.starts_with(NEEDS_REPAIR)));
     }
 
     // Final review, L1: a passing failure to open the image is not "no

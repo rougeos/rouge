@@ -265,24 +265,25 @@ fn tell_people() {
     }
 }
 
-/// Whether everybody was told of all that was changed. What could not be written
-/// the last time is tried once more.
-pub(crate) fn are_told() -> bool {
-    let is_whole = || PEOPLE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_none_or(people::Files::is_whole);
-    is_whole() || {
+/// Whether the files are as `are_so` asks. What could not be read or written the last
+/// time is tried once more.
+fn files_are(are_so: impl Fn(&people::Files) -> bool) -> bool {
+    let are = || PEOPLE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_none_or(&are_so);
+    are() || {
         tell_people();
-        is_whole()
+        are()
     }
 }
 
-/// Whether the account `name`, just changed, could be read for that. Else nobody was
-/// told of the change. What could not be read the last time is tried once more.
-fn is_told_of(name: &str) -> bool {
-    let has_read = || PEOPLE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_none_or(|files| files.has_read(name));
-    has_read() || {
-        tell_people();
-        has_read()
-    }
+/// Whether everybody was told of what was changed, of the account `name`.
+fn are_told(name: &str) -> bool {
+    files_are(|files| files.tell(name))
+}
+
+/// Whether the caller, of the account `name`, has a file, and everybody was told of
+/// all that was changed.
+pub(crate) fn has_file(name: &str) -> bool {
+    files_are(|files| files.has_file(name))
 }
 
 /// The persons' keyboards again, where the last writing left something undone.
@@ -946,12 +947,19 @@ pub(crate) fn is_administrator(uid: u32, name: &str) -> Res<bool> {
 /// that touches no record is not in ops.log, and nothing is written for it. The
 /// account's lock is waited for until `end`.
 fn asked_change(op: &str, caller: &UnixStream, end: Instant, name: &str, make: impl FnOnce(&mut dyn FnMut()) -> ask::Said) -> ask::Said {
+    asked_switch(op, caller, end, name, true, make)
+}
+
+/// The same for a switch of the account, set to `on`. Off, it goes on in need of
+/// repair too.
+fn asked_switch(op: &str, caller: &UnixStream, end: Instant, name: &str, on: bool, make: impl FnOnce(&mut dyn FnMut()) -> ask::Said) -> ask::Said {
     let (t0, started, mut begun) = (Instant::now(), util::now_ns(), false);
     let ul = user_lock(name);
     let said = lock_behind(&ul, name, Some((caller, end))).map(|_u| {
         // What an earlier change left is finished or undone first.
         let left = !matches!(svc().area.read_intent(name), Ok(None));
-        let said = steps::begin_request(&ctx(), name, false).map(|done| {
+        let ready = if on { steps::begin_request(&ctx(), name, false) } else { steps::begin_off(&ctx(), name) };
+        let said = ready.map(|done| {
             done.iter().for_each(|d| recovered(d));
             make(&mut || {
                 begun = true;
@@ -961,7 +969,7 @@ fn asked_change(op: &str, caller: &UnixStream, end: Instant, name: &str, make: i
         if left || begun {
             refresh();
         }
-        said.map(|said| if begun { ask::once_written(said, || is_told_of(name)) } else { said })
+        said.map(|said| if begun { ask::once_written(said, || are_told(name)) } else { said })
     });
     let said = said.flatten().unwrap_or_else(|e| ask::not_begun(op, name, &e));
     if begun {
@@ -1126,7 +1134,7 @@ pub(crate) fn add(caller: &UnixStream, by: (u32, &str), password: signin::Passwo
     let (by, waits) = ((by.0, by.1.to_string()), record.clone());
     let confirm = move |caller: &UnixStream, end| {
         match confirm_made(&record, Some(caller), end, || still_administrator((by.0, &by.1))) {
-            Ok(()) => ask::once_written(ask::Said::Confirmed(record.luks_uuid.clone(), record.generation), || is_told_of(&record.user_name)),
+            Ok(()) => ask::once_written(ask::Said::Confirmed(record.luks_uuid.clone(), record.generation), || are_told(&record.user_name)),
             Err(NotDone::Undone(e)) => ask::not_begun(op, &record.user_name, &e),
             Err(NotDone::Unknown(_)) => ask::Said::NotKnown,
         }
@@ -1386,7 +1394,7 @@ pub(crate) fn set_app_data_changes(caller: &UnixStream, by: (u32, &str), target:
     // Of all its waits together.
     let end = Instant::now() + CHECK_WAIT;
     match whose_lock(caller, end, || ask::name_of(&svc().area, target), || ask::may_be_switched_by(&svc().area, by, target, on)) {
-        Ok(name) => asked_change(op, caller, end, &name, |begin| ask::set_app_data_changes(&ctx(), by, &name, target, on, begin)),
+        Ok(name) => asked_switch(op, caller, end, &name, on, |begin| ask::set_app_data_changes(&ctx(), by, &name, target, on, begin)),
         Err(e) => ask::not_begun(op, by.1, &e),
     }
 }
@@ -1416,7 +1424,7 @@ pub(crate) fn set_dev_mode(caller: &UnixStream, uid: u32, name: &str, revision: 
         }
         give_copies(caller, end, pair.as_ref());
     }
-    let said = asked_change(op, caller, end, name, |begin| ask::set_dev_mode(&ctx(), uid, name, revision, is_on, begin));
+    let said = asked_switch(op, caller, end, name, is_on, |begin| ask::set_dev_mode(&ctx(), uid, name, revision, is_on, begin));
     drop(admins);
     said
 }

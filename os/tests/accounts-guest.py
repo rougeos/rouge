@@ -7359,6 +7359,24 @@ def ac19(say):
     say("off without a password and with an old revision, and the old press does not switch it on again", [off, old["reply"]],
         off["reply"] == {"parameters": {"revision": revision + 2}} and [r.get("dev_mode") for r in off["file"]["accounts"]] == [False, None, None]
         and old["reply"] == refusal("changed") and dev_said(lists())[ACA] == {ACA: False})
+    # The disk gives an error for what happened to their keys: they have no file.
+    entries, aside = f"{AREA}/events/{ACA}.json", f"{AREA}/aside"
+    if os.path.exists(entries):
+        os.rename(entries, aside)
+    os.mkdir(entries)
+    try:
+        theirs = asks(ACB, account_call("Change", revision=own_row(ACB)["revision"], display_name="Ben Told"))
+        got = [asks(ACA, account_call("SetDevMode", revision=0, dev_mode=False)),
+               asks(ACA, account_call("SetAppDataChanges", account=before[ACA]["rows"][ACB]["account"], revision=0, app_data_changes=False))]
+    finally:
+        os.rmdir(entries)
+        if os.path.exists(aside):
+            os.rename(aside, entries)
+    say("off already, by who has no file: not known, and another person's own change is done", [theirs["reply"], got], changed(theirs["reply"])
+        and all(g["reply"] == {"error": CALLS + "NotKnown", "parameters": {}} and g["file"] == {"no file": 2} for g in got))
+    again = asks(ACA, dev_call(ACA, False, revision=0))
+    say("done once it can be read, and the file is there before the reply", again,
+        again["reply"] == {"parameters": {"revision": revision + 2}} and [r.get("dev_mode") for r in again["file"].get("accounts", [])] == [False, None, None])
     key = asks(ACA, dev_call(ACA, True, S["users"][ACA]["rk"]))
     say("their recovery key does as the password", key["reply"], key["reply"] == {"parameters": {"revision": revision + 3}} and dev_said(lists())[ACA] == {ACA: True})
     asks(ACA, dev_call(ACA, False))
@@ -7376,11 +7394,35 @@ def ac19(say):
             still == {ACA: False} and got.get("reply") == {"closed": ""} and row.get("dev_mode") is done and row.get("revision") == seen + done)
         list_until(ACC, lambda r: ACC in r["rows"])
 
+    # The password's slot is gone: every change waits for the repair, but not what goes off.
+    me, new, row = S["users"][ACA], "aca-repaired-1", own_row(ACA)
+    shared = asks(ACA, account_call("SetAppDataChanges", account=row["account"], revision=row["revision"], app_data_changes=True))["reply"]
+    slot = next(k["slot"] for k in fe("status", ACA)[1]["keys"] if k["kind"] == "password")
+    with open("/run/ag-k1", "w") as f:
+        f.write(me["rk"])
+    gone = sh(["cryptsetup", "luksKillSlot", "--batch-mode", "--key-file", "/run/ag-k1", f"{IMAGES}/{ACA}.home", str(slot)])
+    os.unlink("/run/ag-k1")
+    first = own_row(ACA)
+    waits = asks(ACA, account_call("Change", revision=first["revision"], display_name="Ann Waits"))["reply"]
+    offs = [asks(ACA, account_call("SetDevMode", revision=0, dev_mode=False))["reply"],
+            asks(ACA, account_call("SetAppDataChanges", account=row["account"], revision=0, app_data_changes=False))["reply"]]
+    then = own_row(ACA)
+    say("the password's slot is gone: a change is refused, and both switches go off", [shared, gone, first, waits, offs, then],
+        gone[0] == 0 and [first["dev_mode"], first["app_data_changes"]] == [True, True] and waits == refusal("repair")
+        and offs == [{"parameters": {"revision": first["revision"] + n}} for n in (1, 2)] and [then["dev_mode"], then["app_data_changes"]] == [False, False])
+    ok, reply, _ = fe("repair", ACA, env={"RECOVERYKEY": me["rk"], "NEWPASSWORD": new})
+    if ok:
+        me["pw"] = new
+    say("and the repair is done after it", reply, ok and asks(ACA, dev_call(ACA, True))["reply"] == {"parameters": {"revision": own_row(ACA)["revision"]}}
+        and own_row(ACA)["dev_mode"] is True)
+    asks(ACA, dev_call(ACA, False))
+
 
 def ac20(say):
     """Dev mode goes with the right."""
     third_person()
     account_in(ACA)
+    account_in(ACB)
 
     def right(who, on):
         return asks(who, of_row("SetAdministrator", who, ACC, administrator=on))["reply"]
@@ -7406,6 +7448,11 @@ def ac20(say):
     t0 = time.time_ns()
     finish = held_call(say, ACC, "update", 1, of_row("SetAdministrator", ACA, ACC, administrator=False), by=ACA)
     late = asks(ACC, dev_call(ACC, True))
+    # Another's change, so that every file is written anew meanwhile.
+    asks(ACB, account_call("Change", revision=own_row(ACB)["revision"], display_name="Ben Between"))
+    row = own_row(ACC)
+    say("while the right is on its way out: their file has dev mode off, and no word for it", row,
+        [row["administrator"], row["dev_mode"], "dev_mode" in row["may"]] == [True, False, False])
     service_killed()
     got = finish()
     note(t0, op="set-administrator", user=ACC, what="held at step 1 of the update, then killed")
