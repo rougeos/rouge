@@ -305,7 +305,8 @@ def as_a_card():
         cost = d.seconds() - spent
         print(f"MEASURE folders: 1,000 files in {lasted:.1f} s cost the closed dock {cost * 1000:.0f} ms of the processor and {d.app.frames() - frames} frames; "
               f"the program has {size:.0f} MB before and {d.megabytes():.0f} MB after", flush=True)
-        check("folders.a-burst-costs-little", cost < 0.6 and d.app.frames() - frames <= 2, {"processor_ms": round(cost * 1000), "frames": d.app.frames() - frames, "files_before": before, "files_now": d.said(FILES)})
+        # (40 to 80 ms; a folder that is read without a pause costs 500.)
+        check("folders.a-burst-costs-little", cost < 0.2 and d.app.frames() - frames <= 2, {"processor_ms": round(cost * 1000), "frames": d.app.frames() - frames, "files_before": before, "files_now": d.said(FILES)})
 
         # The folder itself goes, and comes.
         os.rename(path, path + "-old")
