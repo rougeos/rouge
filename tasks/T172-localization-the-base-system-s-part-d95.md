@@ -5,8 +5,8 @@ status: in-progress
 owner: t172-languages
 area: os
 created: 2026-12-18
-updated: 2026-12-28T05:26Z
-blocked: Its part is done and lands with the sixteenth joint branch; what is left after that (the texts of the can't-start screen) waits for the owner's answer on T1540.
+updated: 2026-12-28T06:04Z
+blocked: Its part is on main with the sixteenth joint branch. Left: the texts of the can't-start screen, which wait for T1540.
 ---
 
 ## Goal
@@ -23,10 +23,10 @@ The OS owes:
 
 ## Done when
 
-- [ ] The session's environment carries the user's languages and region, with a test
+- [x] The session's environment carries the user's languages and region, with a test
 - [x] A machine language setting that the screens before sign-in read
 - [ ] Early-boot text in the machine's language, with the way it is drawn chosen and measured (initrd size)
-- [ ] Our services' messages to a person are codes with values; the OS lint job checks every interface file for prose without a code
+- [x] Our services' messages to a person are codes with values; the OS lint job checks every interface file for prose without a code
 - [x] Locale data in the image settled with the kit coordinator and the language list (Q153)
 
 ## Log
@@ -141,3 +141,6 @@ The OS owes:
   - The branch is ready to be read. It has had no full run, and the lint of the aarch64 images did not run.
   - Open in T172 after it lands: item 3, which waits for the owner's words (T1540).
 - 2026-12-28T05:26Z blocked: Its part is done and lands with the sixteenth joint branch; what is left after that (the texts of the can't-start screen) waits for the owner's answer on T1540.
+- 2026-12-28T06:04Z checked: The session's environment carries the user's languages and region, with a test
+- 2026-12-28T06:04Z checked: Our services' messages to a person are codes with values; the OS lint job checks every interface file for prose without a code
+- 2026-12-28T06:04Z blocked: Its part is on main with the sixteenth joint branch. Left: the texts of the can't-start screen, which wait for T1540.

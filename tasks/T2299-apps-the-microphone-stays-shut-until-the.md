@@ -5,7 +5,7 @@ status: in-progress
 owner: t1733-answers
 area: os
 created: 2026-12-28
-updated: 2026-12-28T05:54Z
+updated: 2026-12-28T05:58Z
 parent: T1733
 ---
 
@@ -33,3 +33,9 @@ First a trial, since two things are only read and not tried: what well-known app
 ## Log
 
 - 2026-12-28T05:54Z started
+- 2026-12-28T05:57Z Apps wants to know the first image whose Access gives microphone and camera in `asks`, to try an app that records beside one that only plays.
+- 2026-12-28T05:58Z The trial has begun, on the build machine (Fedora 44, PipeWire 1.6.12, WirePlumber 0.5.19, an unchanged Flatpak 1.18.6), in a runtime folder of its own, with made-up microphones that give a tone.
+  - Read so far in PipeWire 1.6.11 and WirePlumber 0.5.19:
+  - The sound server writes the app's id from its sandbox on each connection, and WirePlumber can hide a device from one connection; PipeWire then refuses the link.
+  - Hiding the microphones alone is not enough: an app that asks for the usual source is then given what the speakers play. So the rule has to refuse that too.
+  - An app that lists the microphones first and finds none may never try to record, so nothing would ask the person. That is what the trial with real apps has to show.

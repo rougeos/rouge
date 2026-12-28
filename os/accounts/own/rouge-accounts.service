@@ -6,7 +6,7 @@ RequiresMountsFor=/home /var/lib/rouge/homes
 # Stopped before the machine area: at shutdown it signs every signed-in user
 # out (ExecStop) while the records are still readable.
 After=rouge-machine-area.service
-# Users can sign in only once it answers, as with homed.
+# Users can sign in only once it answers.
 Before=systemd-user-sessions.service
 # It must come back however often it stops: no start limit.
 StartLimitIntervalSec=0

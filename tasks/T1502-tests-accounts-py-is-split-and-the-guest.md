@@ -1,12 +1,11 @@
 ---
 id: T1502
 title: Tests: accounts.py is split, and the guest scripts share their verdicts
-status: in-progress
+status: done
 owner: t1500-split
 area: os
 created: 2026-12-24
-updated: 2026-12-28T04:07Z
-blocked: The script that splits the files is read and accepted. It runs last on the sixteenth joint branch, once everything else is in it, so that no branch in work is broken by it.
+updated: 2026-12-28T06:04Z
 parent: T1389
 ---
 
@@ -18,10 +17,10 @@ When: after S4.
 
 ## Done when
 
-- [ ] PARTS holds the same names, and each part records the same IDs.
-- [ ] A hand run of accounts.yml against an earlier base run is green.
-- [ ] Verdicts is defined in one file, and every place that pushes a guest script pushes guest_lib.py with it.
-- [ ] os/README.md says a new guest script uses it.
+- [x] PARTS holds the same names, and each part records the same IDs.
+- [x] A hand run of accounts.yml against an earlier base run is green.
+- [x] Verdicts is defined in one file, and every place that pushes a guest script pushes guest_lib.py with it.
+- [x] os/README.md says a new guest script uses it.
 
 ## Log
 
@@ -41,3 +40,12 @@ When: after S4.
   - The accounts test at full counts did not end in 75 minutes a job; that is a task of its own.
 - 2026-12-28T03:08Z blocked: The script that splits the files is read and accepted. It runs last on the sixteenth joint branch, once everything else is in it, so that no branch in work is broken by it.
 - 2026-12-28T04:07Z Merged into the sixteenth joint branch (6dd1f0161). Every definition compared after the split: the same. Full run 52221675647.
+- 2026-12-28T06:04Z checked: PARTS holds the same names, and each part records the same IDs.
+- 2026-12-28T06:04Z checked: A hand run of accounts.yml against an earlier base run is green.
+- 2026-12-28T06:04Z checked: Verdicts is defined in one file, and every place that pushes a guest script pushes guest_lib.py with it.
+- 2026-12-28T06:04Z checked: os/README.md says a new guest script uses it.
+- 2026-12-28T06:04Z done
+
+## Result
+
+On main with the sixteenth joint branch. The account tests are split by subject, and guest scripts share one file for their verdicts.
