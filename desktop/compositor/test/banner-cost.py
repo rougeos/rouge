@@ -9,6 +9,7 @@ import importlib.util
 import os
 import socket
 import tempfile
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -45,10 +46,10 @@ def one(target, work, renderer, size, scale, film, what, nth):
         answer = shell(f"layer banners overlay {W} {H} d6ffffff anchor=tr margin=28,0,0,0 keyboard=none")
         if not answer.startswith("configured"):
             raise RuntimeError(answer)
-        rects = {"none": [], "cards": CARDS, "area": [(0, 0, W, H, 0)], "follows": [(0, 0, 65536, 65536, 0)]}[what]
+        rects = {"none": [], "cards": CARDS, "area": [(0, 0, W, H, 0)], "follows": [(0, 0, 65536, 65536, 0)], "fades": [(0, 0, 65536, 65536, 0)]}[what]
         if rects:
             shell("material layer:banners rects " + " ".join(str(n) for r in rects for n in r))
-            if what == "follows":
+            if what in ("follows", "fades"):
                 shell("material layer:banners tint 214")
             shell("material layer:banners commit")
         p, _ = scene.window(pw, ph, "01503070", "fullscreen")
@@ -57,6 +58,11 @@ def one(target, work, renderer, size, scale, film, what, nth):
         elif film == "window":
             fc.animate(p, "960x540", (pw - 960 if pw > 960 else 0, 40))
         time.sleep(1.0)
+        fading = None
+        if what == "fades":  # (Painted anew in every other of its frames.)
+            fading = threading.Thread(target=lambda: shell(f"layer-frames banners {int(SECONDS * 1000) + 800} {W} {H} 6bffffff"))
+            fading.start()
+            time.sleep(0.3)
         steps = {}
         r = hc.ask(ctl, {"cmd": "frame_cost", "mode": "times", "age": 1})
         before, t = hc.ask(ctl, {"cmd": "material"}), time.monotonic()
@@ -68,6 +74,8 @@ def one(target, work, renderer, size, scale, film, what, nth):
         cost = hc.ask(ctl, {"cmd": "frame_cost"}, timeout=30)["cost"]
         hc.ask(ctl, {"cmd": "frame_cost", "mode": "off"})
         steps = cost["steps"]
+        if fading:
+            fading.join()
         n = steps.get("compose", {}).get("n", 0)
         say = lambda k: f"{steps[k]['p50_us'] / 1000:.1f} (most {steps[k]['max_us'] / 1000:.1f})" if k in steps else "-"
         st = after["stats"]
@@ -91,7 +99,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="rouge-banner-cost-") as work:
         for size, scale in (((1920, 1080), 1), ((2560, 1600), 2), ((3840, 2160), 2)):
             for film in ("window", "whole"):
-                for what in ("none", "area", "follows", "none"):
+                for what in ("none", "area", "follows", "fades"):
                     one(a.target, work, a.renderer, size, scale, film, what, n)
                     n += 1
     print(f"DONE: {n} scenes read", flush=True)
