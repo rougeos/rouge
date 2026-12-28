@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T21:06Z
-blocked: Waiting for Kit 66 to land inline Rename and for installed keyboard and live folder checks with T776. T650 covers Quick Look.
+updated: 2026-12-28T22:57Z
+blocked: Waiting for a test PC image with Kit 66 to check inline Rename, focus and live folder changes with T776. T650 covers Quick Look.
 parent: T117
 preview: canvas kit/t775-files-art: Folder Views
 ---
@@ -219,3 +219,7 @@ Use the same folder, selection and search across three views. Large icons follow
 - 2026-12-28T21:00Z T786 passed on test PC image 1.20261228.8253 (Kit 64). The launcher and Ctrl+N showed Home in List. Two windows set to Columns and Large Icons kept those views independently after sign-in. This image predates inline Rename.
 - 2026-12-28T21:00Z blocked: Waiting for Kit 66 to land inline Rename and for installed keyboard and live folder checks with T776. T650 covers Quick Look.
 - 2026-12-28T21:06Z On image 8253 the Columns keyboard and sidebar checks in T776 kept the selected file and the detail pane together. Both window close orders and independent sidebar widths passed in T1490 and T875. The installed inline Rename trial still needs Kit 66.
+- 2026-12-28T22:49Z On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28.
+- 2026-12-28T22:52Z Kit 66 on main at a936014a4d has exactly the Files tree I reviewed at 4d5e48939. Inline Rename is now in all three views. On the next installed image check that Escape and Return keep the view, selection and keyboard focus, then move Down after hiding the sidebar. T776 also covers interrupted reads.
+- 2026-12-28T22:52Z blocked: Waiting for a test PC image with Kit 66 to check inline Rename, focus and live folder changes with T776. T650 covers Quick Look.
+- 2026-12-28T22:57Z OS confirmed the test PC will get desktop 66 with image 23 after image 22’s second run. T776 will share that window for the keyboard and live folder checks.

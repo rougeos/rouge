@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T22:19Z
+updated: 2026-12-28T22:57Z
 blocked: Waiting for Kit build 67 with the Save refusals and the installed chooser trial on disposable NTFS media. The sidebar needs the T2032 review. Device removal and handoff still need T2035 and T2305.
 parent: T117
 ---
@@ -300,3 +300,5 @@ Start with a focused design round and the interface with the system. Check the i
   - Sent 1e7616ad3b to Kit for combined build 67. These are branch trials. They do not cover the installed caller, a disposable NTFS volume or a write after another process consumes the free space.
 - 2026-12-28T22:16Z blocked: Waiting for Kit build 67 with the Save refusals and the installed chooser trial on disposable NTFS media. The sidebar needs the T2032 review. Device removal and handoff still need T2035 and T2305.
 - 2026-12-28T22:19Z Kit accepted the Files change into build 67. Compared the Files tree of kit/joint-67 at 69585ac61c with 1e7616ad3b and found it identical. Wait for the combined checks and then an installed image containing build 67 before testing the actual NTFS write.
+- 2026-12-28T22:57Z Kit 66 on main at a936014a4d reads hibernated as a distinct reason for read-only access. Checked the reader and test against T2467. OS demonstrated read and copy with a refused save on the test volume in a VM. The service is due on image 23.
+  - The Files trial still needs the installed service, desktop 67’s Save changes and disposable NTFS media. T659 access iteration 8 stays separate and production stays disabled.

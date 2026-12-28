@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T22:19Z
+updated: 2026-12-28T22:57Z
 blocked: Waiting for T372 design approval, a live change and the clean installation check. The updated test PC passed the launcher and readings check.
 parent: T118
 ---
@@ -260,3 +260,9 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - The current Flatpak patch reports files and notifications at launch. Microphone input stays off until a recording prompts separately. Asked OS how Settings identifies an existing microphone choice when Access omits that word. Keep the first-launch goal in D450 separate.
 - 2026-12-28T22:19Z OS confirmed that Settings reads microphone from Answers.Read(app) regardless of Access.asks in the image 23 trial. Show yes or no as the saved switch. Hide it for unanswered and check that a new installation starts unanswered.
   - A Settings change requires the revision from Read and origin settings. It prevents another prompt for that permission. Verify that the first recording asks once, playback continues after withdrawal and input can resume after a Settings change.
+- 2026-12-28T22:52Z T2477 at 6cab05f4ce proposes short sound names. Reviewed the ten labels, the stable node.name and WirePlumber notice. The branch’s notice check covered 44 entries, 49 license or notice files and 42 lock files. Package contents and the installed license location were not checked.
+  - Settings and the menu both use Kit’s name. Asked Kit to share translation of rouge.sound.kind and any number. Use the complete device name unchanged without a kind. On image 23 compare two similar devices across Settings, the menu and an app. Check a chosen output survives and a connected display beats an unconfirmed digital socket.
+- 2026-12-28T22:57Z Kit T2492 will provide the same sound names to Settings and the menu for desktop 68. Asked for the branch and call site handoff. The current page still reads device.name.
+  - Check all ten kinds, number duplicates once, keep a real device called “Speakers” unchanged and preserve the full name for missing or unknown kinds. Keep the order and selection independent of translation.
+- 2026-12-28T22:57Z Desktop 66 includes Kit’s protected key display (T1984) and Dev Mode reader (T2458). An installed recovery trial remains. Show the key in the window or a dialog, wait for full display before confirmation and end the offer on dismissal.
+  - For the signed-in account only, check the capability and distinguish unavailable from Off. The service is planned for image 23. Keyboard layouts and typing methods follow in desktop 67 (T2481, T1922).

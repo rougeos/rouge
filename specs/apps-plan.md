@@ -15,11 +15,15 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 ## Integration and review
 
-Bring Settings to the test PC (T498, T2387). Open Power and Sound from the launcher, check the readings against the desktop controls and confirm that missing hardware and an unavailable service look different. Ship working pages while the visual review in T372 continues.
+Settings opens on the test PC from the launcher, dock and system menu (T2387). On a clean install, change a live setting and compare Power and Sound with the desktop controls (T498). Check that missing hardware and an unavailable service look different. Ship working pages while the visual review in T372 continues.
 
-Review the Keyboard page with Kit (T1922), including how people add, order and switch typing methods and forget learned words. Once Storage is available (T802), open it from both low-space warnings (T1781, T2479). Try with Settings closed and already open.
+Use Kit’s shared sound names in Settings with desktop 68 (T2492, T2477). Translate the device kind and optional number together. Preserve the full device name if the kind is missing or unknown. Keep the selection by `node.name`. On an image with both changes, compare the menu and Settings with two outputs of the same kind and a device actually named “Speakers”.
 
-For Settings accounts, let the signed-in person change their own password (T2446, T498). Kit keeps the text of all three fields private (T1825). Check the available actions on each account with Kit (T2406, T2424). Adding a person, getting a new recovery key and turning on advanced protection wait for the system to show and confirm a key in T1984.
+Review Keyboard with Kit (T1922, T2481). Use Kit’s translated layout names and check how people add, order and switch typing methods and forget learned words. Once Storage is available (T802), open it from both low-space warnings (T1781, T2479). Try with Settings closed and already open.
+
+Desktop 66 lets the signed-in person change their password (T2446). On image 23, try a disposable account, sign out and check that only the new password works (T2447). Check which actions each account allows (T2406, T2424). Show Dev Mode only for the signed-in person when the service offers it (T2458). Distinguish an unknown state from Off.
+
+Try Kit’s protected recovery key display against the installed service (T1984) for adding a person, replacing a key and turning on advanced protection. Confirm only after the whole key has appeared. Dismissing the page must end the offer.
 
 For Files New Window (T1709), select a different file in each of two overlapping windows. Compare the selections and which window is in front before sign-out and after sign-in. Keep the preview’s File button out of the toolbar. Check desktop menu invocation with Kit in T2369.
 
