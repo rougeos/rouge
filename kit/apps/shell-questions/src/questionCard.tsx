@@ -9,6 +9,7 @@ import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { apps, useSystemValue } from "@rouge-kit/system";
 import { AskedList } from "./askedList.tsx";
+import { plain } from "./plainText.ts";
 import type { QuestionView } from "./questionFlow.ts";
 import { RiskWarning } from "./riskWarning.tsx";
 
@@ -30,6 +31,7 @@ interface QuestionCardProps {
 
 const Panel = tiwi(Column)`
   w-96
+  max-w-full
   max-h-full
   py-5
   gap-3
@@ -45,6 +47,7 @@ const Panel = tiwi(Column)`
 
 const Inside = tiwi(Column)`
   gap-3
+  shrink
   min-h-0
 `;
 
@@ -74,15 +77,24 @@ const Picture = tiwi.view`
 
 const Names = tiwi(Column)`
   flex-1
+  min-w-0
 `;
 
 const Name = tiwi.text`
   text-xs
   font-semibold
-  whitespace-normal
+  truncate-fade
 `;
 
+// One line each: the texts in them are strangers'.
 const Fact = tiwi.text`
+  text-[12px]
+  leading-[16px]
+  text-secondary
+  truncate-fade
+`;
+
+const Note = tiwi.text`
   text-[12px]
   leading-[16px]
   text-secondary
@@ -156,7 +168,7 @@ const Stop = tiwi.view`
 export const QuestionCard: FC<QuestionCardProps> = props => {
   const { view, onChange, onAnswer, onRefuse, onClose } = props;
   const { question, isAsked, isDefault, allowed, isFailed } = view;
-  const { id, name, nameFrom, source, maker, publisher, risks, kind, isRunning, permissions } = question;
+  const { id, name: givenName, nameFrom, source: givenSource, maker, publisher: givenPublisher, risks, kind, isRunning, permissions } = question;
   const installed = useSystemValue(apps.names);
   const inside = useRef<HostNode>(null);
   const last = useRef<HostNode>(null);
@@ -166,6 +178,8 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
     }
   }, [isAsked]);
   const isUpdate = kind === "update";
+  const [name, source] = [plain(givenName), plain(givenSource)];
+  const publisher = givenPublisher === undefined ? undefined : plain(givenPublisher);
   const title = isUpdate ? t`This App Asks for More` : t`Open This App?`;
 
   return (
@@ -178,27 +192,21 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
             standIn={<Picture role="none"><Icon icon={appWindow} size={32} stroke={1.5} /></Picture>} />
           <Names role="group">
             <Name>{name}</Name>
-            {source !== "" ? <Fact><Tr>From {source}</Tr></Fact> : undefined}
+            {givenSource !== "" ? <Fact><Tr>From {source}</Tr></Fact> : undefined}
             {publisher !== undefined ? <Fact><Tr>Published by {publisher}, confirmed</Tr></Fact> : undefined}
             {publisher === undefined && maker === "confirmed" ? <Fact><Tr>Publisher confirmed</Tr></Fact> : undefined}
-            {nameFrom === "app" && name !== id ? <Fact>{id}</Fact> : undefined}
+            {nameFrom === "app" && givenName !== id ? <Fact>{plain(id)}</Fact> : undefined}
           </Names>
         </Identity>
-        {risks.length ? (
-          <RiskWarning isInset>
-            {risks.includes("maker-not-confirmed") ? <Tr>The publisher of this app isn’t confirmed.</Tr>
-              : risks.includes("unknown-source") ? <Tr>Where this app comes from isn’t known.</Tr>
-              : <Tr>Open this app only if you trust it.</Tr>}
-          </RiskWarning>
-        ) : undefined}
+        <RiskWarning risks={risks} isAlone={false} isInset />
         {permissions.length ? (
           <Middle testID="question-middle">
             <AskedList permissions={permissions} allowed={allowed} onChange={onChange} />
-            {isRunning && allowed.has("files") ? <Fact><Tr>{name} can use your files the next time you open it.</Tr></Fact> : undefined}
+            {isRunning && allowed.has("files") ? <Note><Tr>{name} can use your files the next time you open it.</Tr></Note> : undefined}
           </Middle>
         ) : <Nothing><Tr>Asks for no permissions</Tr></Nothing>}
         <Actions role="none" $failed={isFailed}>
-          {isFailed ? <Failed role="alert"><Tr>Not saved. Try again.</Tr></Failed> : undefined}
+          {isFailed ? <Failed role="alert" testID="question-failed"><Tr>Not saved. Try again.</Tr></Failed> : undefined}
           <Pair role="none">
             <Button size="large" testID="question-close" onPress={onRefuse}>{isUpdate ? t`Not Now` : t`Don’t Open`}</Button>
             {/* With something to warn of neither button is the default, and neither is louder. */}

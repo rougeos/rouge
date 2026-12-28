@@ -5,6 +5,7 @@ import { activity, bell, camera, folder, mapPin, mic, type Icon as IconData } fr
 import { t, type Msg } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import type { AskedPermission } from "@rouge-kit/system";
+import { quoted } from "./plainText.ts";
 import { DRAWN_WORDS } from "./questionFlow.ts";
 
 //
@@ -49,13 +50,16 @@ export const AskedList: FC<AskedListProps> = props => {
 
   return (
     <Section testID="question-list">
-      {permissions.filter(p => DRAWN_WORDS.includes(p.word)).map(({ word, reason }) => (
-        <SectionRow key={word} label={words[word]!} isLabelOfControl
-          detail={reason === undefined ? undefined : t.string`“${reason}”`}
-          picture={<Glyph role="none"><Icon icon={GLYPH[word]!} size={16} stroke={1.75} /></Glyph>} testID={`question-${word}`}>
-          <Switch label={words[word]!} isChecked={allowed.has(word)} testID={`question-${word}-switch`} onChange={isAllowed => onChange(word, isAllowed)} />
-        </SectionRow>
-      ))}
+      {permissions.filter(p => DRAWN_WORDS.includes(p.word)).map(({ word, reason: given }) => {
+        const reason = given === undefined ? undefined : quoted(given);
+        return (
+          <SectionRow key={word} label={words[word]!} isLabelOfControl
+            detail={reason === undefined ? undefined : t.string`“${reason}”`} isDetailClamped
+            picture={<Glyph role="none"><Icon icon={GLYPH[word]!} size={16} stroke={1.75} /></Glyph>} testID={`question-${word}`}>
+            <Switch label={words[word]!} isChecked={allowed.has(word)} testID={`question-${word}-switch`} onChange={isAllowed => onChange(word, isAllowed)} />
+          </SectionRow>
+        );
+      })}
     </Section>
   );
 };

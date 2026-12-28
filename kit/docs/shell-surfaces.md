@@ -398,6 +398,8 @@ to the person what an app may do, at the app's first start (T1734): `apps/shell-
 - "See and change files in your folders" is the person's own folder. It leaves out what other apps keep,
   the system's settings and external drives; the dialog does not say so, to keep the row one line.
 - In an image whose Flatpak ceiling has no `ask` line nothing is connected and there is no surface.
+- The compositor takes no touch input yet. When it does, a touch on the question's surface has to be told
+  where a press is (`question_pressed`, desktop/compositor/src/questions.rs), or a yes by touch is refused.
 
 ## The locked screen
 

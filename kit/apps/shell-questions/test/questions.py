@@ -5,12 +5,16 @@ for com.rougeos.Permissions:
 - in an image whose ceiling asks nothing, nothing connects and there is no surface;
 - a question is one card in the middle of the screen; the service is told Shown once; a press that
   comes at once does nothing, and one half a second on is the answer, with the switches as set;
-- after the person's yes the window that the waiting start opens takes the keyboard;
+- after the person's yes the compositor is told: the app opens again, and nobody has the keyboard (that
+  the start's token then opens that app's window is the compositor's check, test/steps/questions.py);
 - a start the person did not press for leaves the keyboard where it was;
 - Return answers only where nothing is warned of; Escape closes and keeps nothing;
 - nothing is shown, and the service is told nothing, while the screen is locked;
 - one thing asked alone takes no keyboard, and Don't Allow is a no that is sent;
-- the card goes when the service takes the question back.
+- the card goes when the service takes the question back, also while an answer is under way;
+- a Shown that is refused leaves the card to the next word of the watch; an answer with no reply says
+  that nothing was saved;
+- with long texts on a screen of 360 x 480, the card, its warnings and both buttons are in sight.
 
 The desktop is the launcher's check's (apps/shell-launcher/test/launcher.py).
 
@@ -26,10 +30,11 @@ for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "s
 from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, ask, wait_for  # noqa: E402
 from shell import window  # noqa: E402
+import launcher  # noqa: E402
 from launcher import BUNDLE, Desktop, ask_ok  # noqa: E402
 
 WIDTH, HEIGHT = 1200, 800
-ENTER, ESC = 28, 1
+ENTER, ESC, SPACE = 28, 1, 57
 MAIL = "org.example.Mail"
 NAME = "com.rougeos.Permissions"
 
@@ -40,6 +45,9 @@ class Service:
     def __init__(self, path):
         os.makedirs(os.path.dirname(path), mode=0o700)
         self.question, self.calls, self.connections, self.watcher, self.lock = None, [], 0, None, threading.Lock()
+        # Per method, what the next call of it gets instead of done: an error's reply, the end of the
+        # call with none, or no answer until the check gives one (`held`).
+        self.next, self.held = {}, []
         self.listener = socket.socket(socket.AF_UNIX)
         self.listener.bind(path)
         self.listener.listen(8)
@@ -69,6 +77,17 @@ class Service:
                 self.tell()
             return
         self.calls.append((method, parameters, time.monotonic()))
+        how = self.next.pop(method, None)
+        if how == "hold":
+            self.held.append(caller)
+            return
+        if how == "no-reply":
+            caller.close()
+            return
+        if how == "refuse":
+            reply(caller, {"error": NAME + ".Failed", "parameters": {}})
+            caller.close()
+            return
         reply(caller, {"parameters": {}})
         caller.close()
         if method in ("Answer", "Close"):
@@ -198,7 +217,12 @@ def switched_on():
         check("questions.a-press-at-once-does-nothing", came and shown and early - at_shown < 0.4 and not q.service.of("Answer", "1") and q.surface() is not None,
               {"came": came, "shown": shown, "ms_after_shown": round((early - at_shown) * 1000), "calls": [c[:2] for c in q.service.calls]})
         check("questions.in-the-middle-of-the-screen", *middle)
-        check("questions.asked-takes-the-keyboard", q.focused() == [], {"focused": q.focused(), "was": mine})
+        # The first switch has the keyboard: a Space turns it, and another turns it back.
+        q.d.key(SPACE)
+        off = bool(wait_for(lambda: "checked" not in q.states("question-files-switch"), 3))
+        q.d.key(SPACE)
+        back = bool(wait_for(lambda: "checked" in q.states("question-files-switch"), 3))
+        check("questions.asked-takes-the-keyboard", off and back, {"off": off, "back": back, "focused": q.focused()})
         q.press("question-notifications-switch")
         on = bool(wait_for(lambda: "checked" in q.states("question-notifications-switch"), 3))
         q.press("question-answer")
@@ -208,11 +232,9 @@ def switched_on():
               on and gone and answers == [[{"word": "files", "yes": True}, {"word": "notifications", "yes": True}]] and len(q.service.of("Shown", "1")) == 1,
               {"switch": on, "gone": gone, "answers": answers, "states": q.states("question-notifications-switch")})
 
-        # What the waiting start then opens, with its own token.
-        before = {w["id"] for w in q.windows()}
-        q.opened.append(window({**q.d.ours, "XDG_ACTIVATION_TOKEN": token}))
-        new = wait_for(lambda: [w for w in q.windows() if w["id"] not in before and (w["focused"] or w["attention"])], 10)
-        check("questions.the-starts-window-takes-the-keyboard", bool(new) and new[0]["focused"] and not new[0]["attention"], {"new": new and [(w["focused"], w["attention"]) for w in new]})
+        # The compositor was told: the app opens again, and the keyboard goes to nobody until it has.
+        time.sleep(0.5)
+        check("questions.the-yes-is-told-to-the-compositor", q.focused() == [], {"focused": q.focused(), "was": mine})
 
         # A start nobody pressed for: the person is elsewhere by now.
         stale = q.token()
@@ -223,7 +245,11 @@ def switched_on():
         q.service.ask(question("2", stale))
         came, shown = q.comes(), q.shown("2")
         time.sleep(0.8)
-        check("questions.unasked-leaves-the-keyboard", came and shown and bool(had) and q.focused() == had, {"came": came, "shown": shown, "had": had, "focused": q.focused()})
+        # A card with the keyboard would close at this.
+        q.d.key(ESC)
+        time.sleep(0.5)
+        check("questions.unasked-leaves-the-keyboard", came and shown and bool(had) and not q.service.of("Close", "2") and q.surface() is not None,
+              {"came": came, "shown": shown, "had": had, "focused": q.focused(), "calls": [c[:2] for c in q.service.calls[-3:]]})
         # A press beside the card goes to what is under it: the bar's clock opens the column.
         x, y, w, h = q.d.node("menu-bar-clock")["bounds"]
         q.click(round(x + w / 2), round(y + h / 2))
@@ -266,21 +292,71 @@ def switched_on():
         q.service.ask(None)
         q.goes()
         had = q.focused()
-        q.service.ask(question("6", kind="alone", permissions=[{"word": "microphone", "on": False}]))
+        q.service.ask(question("6", q.token(), kind="alone", permissions=[{"word": "microphone", "on": False}]))
         came, shown = q.comes(), q.shown("6")
         time.sleep(0.8)
-        kept = q.focused() == had
+        # Escape would be a no if the notice had the keyboard.
+        q.d.key(ESC)
+        time.sleep(0.5)
+        kept = not q.service.of("Close", "6")
         x, y, w, h = (q.d.node("question-card") or {"bounds": [0, 0, 0, 0]})["bounds"]
         check("questions.one-thing-alone-is-in-the-corner", w > 0 and x + w == WIDTH - 12 and y == 40, {"card": [x, y, w, h]})
         q.press("question-close")
         answers = bool(wait_for(lambda: q.service.of("Answer", "6"), 5))
         check("questions.one-thing-alone", came and shown and bool(had) and kept and answers and q.service.of("Answer", "6")[0][0]["answers"] == [{"word": "microphone", "yes": False}],
               {"came": came, "had": had, "kept": kept, "calls": [c[:2] for c in q.service.calls[-3:]]})
+
+        # Shown refused: no card until the watch speaks again.
+        q.service.ask(None)
+        q.goes()
+        q.service.next["Shown"] = "refuse"
+        q.service.ask(question("7", q.token()))
+        told, gone = q.shown("7"), q.goes()
+        q.service.tell()
+        back = q.comes() and bool(wait_for(lambda: len(q.service.of("Shown", "7")) == 2, 5))
+        check("questions.a-refused-shown-is-told-again-by-the-watch", told and gone and back, {"told": told, "gone": gone, "back": back})
+
+        # No reply to the answer: it says that nothing was saved, and stands.
+        time.sleep(0.8)
+        q.service.next["Answer"] = "no-reply"
+        q.press("question-answer")
+        said = bool(wait_for(lambda: q.d.node("question-failed"), 5))
+        check("questions.no-reply-says-not-saved", said and q.surface() is not None, {"said": said, "calls": [c[:2] for c in q.service.calls[-3:]]})
+
+        # Taken back while the answer is under way: the card goes at once.
+        q.service.next["Answer"] = "hold"
+        q.press("question-answer")
+        under_way = bool(wait_for(lambda: len(q.service.of("Answer", "7")) == 2, 5))
+        q.service.ask(None)
+        gone = q.goes()
+        check("questions.goes-while-an-answer-is-under-way", under_way and gone, {"under_way": under_way, "gone": gone})
     finally:
         if failures:
             print(q.d.text()[-3000:], flush=True)
             print(json.dumps(q.d.tree())[:4000], flush=True)
         q.stop("questions")
+
+
+def long_texts():
+    """A screen of 360 x 480, and texts far longer than any that would be written."""
+    screen, launcher.SCREEN = launcher.SCREEN, (360, 480)
+    q = Questions("rouge-flatpak-ceiling 1\nask files\n")
+    try:
+        up = bool(wait_for(lambda: q.d.node("menu-bar-clock"), 30)) and bool(wait_for(lambda: q.service.watcher, 10))
+        long = "Exceedingly long words\nand more " * 20
+        risks = ["maker-not-confirmed", "unknown-source", "something-to-come"]
+        permissions = [{"word": w, "on": False, "reason": long[:120]} for w in ("files", "camera", "microphone", "location", "notifications")]
+        for number, extra, parts in (("1", {"permissions": permissions}, ()), ("2", {"kind": "alone", "permissions": [{"word": "microphone", "on": False, "reason": long[:120]}]}, ())):
+            q.service.ask(question(number, name=long, source=long, maker="not_confirmed", publisher=None, risks=risks, name_from="app", **extra))
+            came, shown = q.comes(), q.shown(number)
+            seen = {id: (q.d.node(id) or {}).get("bounds") for id in ("question-card", "question-warning", "question-close", "question-answer")}
+            inside = all(b and b[0] >= 0 and b[1] >= 0 and b[0] + b[2] <= 360 and b[1] + b[3] <= 480 for b in seen.values())
+            check("questions.long-texts-leave-the-warnings-and-buttons-in-sight-" + number, up and came and shown and inside, seen)
+            q.service.ask(None)
+            q.goes()
+    finally:
+        q.stop("questions-long")
+        launcher.SCREEN = screen
 
 
 def main():
@@ -294,6 +370,7 @@ def main():
     else:
         switched_off()
         switched_on()
+        long_texts()
     print(f"{len(failures)} failures", flush=True)
     return len(failures)
 

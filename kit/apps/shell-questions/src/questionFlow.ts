@@ -2,14 +2,16 @@
 // and what is said to the two that have to know, the service that keeps the answer
 // (com.rougeos.Permissions) and the compositor, which alone knows whether the person asked for it.
 //
-// - Only a question of a known kind (`alone`, one thing the app wants now, never takes the keyboard by
-//   itself, as nobody asked for it by opening the app), and only once the compositor says it may be seen
-//   and has it as the one that is up.
+// - Only a question of a known kind (`alone`, one thing the app wants now that has a title here,
+//   never takes the keyboard by itself, as nobody asked for it by opening the app), and only once the
+//   compositor says it may be seen and has it as the one that is up.
 // - The service is told Shown once the card is drawn, and nothing is answered before it says done.
+//   Any other end leaves the question to the watch: a line that still has it draws it again.
 // - A press counts half a second after the card is drawn. The half second starts again when what the
 //   card asks changes and after it could not be seen. An early press is dropped, never kept.
-// - The compositor is told `answered` only after the service has the person's yes, and `down` for
-//   every other end. It keeps the start's token meanwhile.
+// - What the watch says counts at once for what is seen. The compositor is told `answered` only after
+//   the service has the person's yes: that line alone waits for the reply, two seconds at most once
+//   the watch has moved on, and the next question is said no sooner. `down` is for every end.
 import type { PermissionEnd, PermissionQuestion, PermissionQuestions } from "@rouge-kit/system";
 import type { QuestionFeed, QuestionLine } from "@rouge-kit/shell-feed";
 
@@ -48,7 +50,8 @@ export interface QuestionFlow {
 export interface QuestionSurroundings {
   readonly service: PermissionQuestions;
   readonly watchFeed: (listener: (feed: QuestionFeed | undefined) => void) => { readonly now: QuestionFeed | undefined };
-  readonly say: (line: QuestionLine) => void;
+  /** False: it was not written. */
+  readonly say: (line: QuestionLine) => boolean;
   readonly after: (ms: number, then: () => void) => () => void;
   readonly log: (text: string) => void;
 }
@@ -59,6 +62,12 @@ export interface QuestionSurroundings {
 
 /** How long the card is in sight before a press counts, in ms. */
 export const IN_SIGHT = 500;
+
+/** How long `answered` waits for the service's reply once the watch has moved on, in ms. */
+export const REPLY_WAIT = 2000;
+
+/** What can be asked alone: the card's title is about it. */
+const ALONE_WORDS: readonly string[] = ["microphone"];
 
 /** The words that have a row here; any other is left out of the answer, which is a no. */
 export const DRAWN_WORDS: readonly string[] = ["files", "camera", "microphone", "location", "notifications", "background"];
@@ -80,24 +89,29 @@ export function isAsking(ceiling: string | undefined): boolean {
 export function questionFlow(around: QuestionSurroundings): QuestionFlow {
   const { service, watchFeed, say, after, log } = around;
   const listeners = new Set<() => void>();
-  /** The numbers that are over: none of them is drawn again. */
+  /** The numbers that this program ended: none of them is drawn again. */
   const over = new Set<string>();
   let question: PermissionQuestion | undefined;
   let allowed = new Set<string>();
   let shown: "no" | "asking" | "done" = "no";
+  /** Another with each Shown, so that the end of an older call changes nothing. */
+  let showing = 0;
+  /** Shown did not go through: no card until the watch speaks again. */
+  let isHidden = false;
   let isUpSaid = false;
-  let isBusy = false;
   let isFailed = false;
   let drawing = 0;
   let isDrawn = false;
   let isWaited = false;
   let stopWaiting = () => {};
-  /** What the watch said while a yes or a close was under way. */
-  let held: { readonly question: PermissionQuestion | undefined } | undefined;
+  /** The yes or the close that is under way. `isUpSaid`: of its question, for when the watch moved on. */
+  let sending: { readonly number: string; readonly isYes: boolean; isUpSaid: boolean; stop?: () => void } | undefined;
+  /** Lines of an end that could not be written yet. */
+  let owed: QuestionLine[] = [];
   let view: QuestionView | undefined;
   let feed: QuestionFeed | undefined;
 
-  const isSeen = () => question !== undefined && feed?.mayShow === true && feed.up === question.number;
+  const isSeen = () => question !== undefined && !isHidden && feed?.mayShow === true && feed.up === question.number;
 
   const startAgain = () => {
     stopWaiting();
@@ -121,39 +135,73 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
     listeners.forEach((listener) => listener());
   };
 
-  const sayUp = () => {
-    if (question && feed && !isUpSaid) {
-      isUpSaid = true;
-      say({ question: "up", number: question.number, app: question.id, token: question.token });
+  const tell = (line: QuestionLine) => {
+    if (!say(line)) {
+      owed.push(line);
     }
   };
 
-  const sayDown = () => {
-    if (question && isUpSaid) {
-      say({ question: "down", number: question.number });
+  const sayUp = () => {
+    // The next question waits for the end of the one that was answered.
+    if (question && feed && !isUpSaid && (!sending || sending.number === question.number)) {
+      // (Set first: what the compositor says back may come before `say` returns.)
+      isUpSaid = true;
+      isUpSaid = say({ question: "up", number: question.number, app: question.id, token: question.token });
     }
   };
 
   const clear = () => {
     startAgain();
+    showing += 1;
     question = undefined;
     shown = "no";
+    isHidden = false;
     isUpSaid = false;
     isFailed = false;
   };
 
-  /** This question is over for this program, whatever the service still has of it. */
-  const drop = () => {
-    sayDown();
-    over.add(question!.number);
+  /** The answer under way is over for this program: `answered` if it was a yes that is kept, then
+   *  `down`. */
+  const settle = (isKept: boolean) => {
+    const { number, isYes, isUpSaid: wasUpSaid, stop } = sending!;
+    stop?.();
+    over.add(number);
+    if (isKept && isYes) {
+      tell({ question: "answered", number });
+    }
+    // After `answered` this takes nothing back. It is for a compositor that did not take it, as
+    // with a press elsewhere meanwhile: the question must not stay as the one that is up.
+    if (wasUpSaid) {
+      tell({ question: "down", number });
+    }
+    // Last: the next question is said after these lines.
+    sending = undefined;
+    if (question?.number === number) {
+      clear();
+    }
+  };
+
+  /** A question of another number, or none, takes the place of this one. */
+  const leave = () => {
+    if (sending && sending.number === question!.number) {
+      sending.isUpSaid = isUpSaid;
+      sending.stop = after(REPLY_WAIT, () => {
+        settle(false);
+        sayUp();
+        publish();
+      });
+    } else if (isUpSaid) {
+      tell({ question: "down", number: question!.number });
+    }
     clear();
   };
 
   const take = (next: PermissionQuestion | undefined) => {
-    const kept = next && next.kind !== "not-known" && !over.has(next.number) ? next : undefined;
+    const isDrawable = next !== undefined && next.kind !== "not-known"
+      && (next.kind !== "alone" || (next.permissions.length === 1 && ALONE_WORDS.includes(next.permissions[0]!.word)));
+    const kept = isDrawable && !over.has(next.number) ? next : undefined;
     if (question && kept?.number !== question.number) {
-      sayDown();
-      clear();
+      leave();
     }
     if (!kept) {
       return publish();
@@ -165,7 +213,10 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
       const before = new Set(question.permissions.map((p) => p.word));
       allowed = new Set(kept.permissions.filter((p) => (before.has(p.word) ? allowed.has(p.word) : p.isOn && DRAWN_WORDS.includes(p.word))).map((p) => p.word));
       startAgain();
+    } else if (isHidden) {
+      startAgain();
     }
+    isHidden = false;
     question = kept;
     sayUp();
     publish();
@@ -173,44 +224,46 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
 
   const see = (next: QuestionFeed | undefined) => {
     const was = isSeen();
+    const wasHidden = feed?.hidden;
     if (!next) {
       // Nothing is heard of what was said: it is said again to a feed that comes back.
       isUpSaid = false;
+      owed = [];
     }
     feed = next;
-    if (was !== isSeen()) {
+    if (was !== isSeen() || (next !== undefined && wasHidden !== undefined && next.hidden !== wasHidden)) {
       startAgain();
     }
+    const late = owed;
+    owed = [];
+    late.forEach(tell);
     sayUp();
     publish();
   };
 
-  const isArmed = () => isSeen() && isDrawn && isWaited && shown === "done" && !isBusy;
+  const isArmed = () => isSeen() && isDrawn && isWaited && shown === "done" && !sending;
 
-  const ended = (number: string, isYes: boolean, end: PermissionEnd) => {
-    isBusy = false;
-    if (question?.number === number) {
-      if (end.kind === "done") {
-        if (isYes) {
-          say({ question: "answered", number });
-        }
-        // After `answered` this takes nothing back. It is for a compositor that did not take it, as
-        // with a press elsewhere meanwhile: the question must not stay as the one that is up.
-        drop();
-      } else if (end.kind === "gone") {
-        drop();
-      } else {
-        log(`[questions] the ${isYes ? "answer" : "close"} did not go through: ${end.kind === "notDone" ? end.reason : "not known"}`);
+  const ended = (of: object, end: PermissionEnd) => {
+    if (sending !== of) {
+      return;
+    }
+    const { number, isYes } = sending;
+    if (end.kind === "done" || end.kind === "gone") {
+      if (question?.number === number) {
+        sending.isUpSaid = isUpSaid;
+      }
+      settle(end.kind === "done");
+    } else {
+      log(`[questions] the ${isYes ? "answer" : "close"} did not go through: ${end.kind === "notDone" ? end.reason : "not known"}`);
+      if (question?.number === number) {
+        sending = undefined;
         isFailed = true;
+      } else {
+        settle(false);
       }
     }
-    const next = held;
-    held = undefined;
-    if (next) {
-      take(next.question);
-    } else {
-      publish();
-    }
+    sayUp();
+    publish();
   };
 
   const send = (isYes: boolean, isKept: boolean) => {
@@ -218,24 +271,19 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
       return;
     }
     const { number, permissions } = question!;
-    isBusy = true;
+    const mine = { number, isYes, isUpSaid: false };
+    sending = mine;
     isFailed = false;
     const words = permissions.filter((p) => DRAWN_WORDS.includes(p.word));
     const sent = !isKept
       ? service.close(number)
       : service.answer(number, words.map((p) => ({ word: p.word, isYes: isYes && (question!.kind === "alone" || allowed.has(p.word)) })));
     publish();
-    void sent.then((end) => ended(number, isYes, end));
+    void sent.then((end) => ended(mine, end));
   };
 
   feed = watchFeed(see).now;
-  service.watch((next) => {
-    if (isBusy) {
-      held = { question: next };
-    } else {
-      take(next);
-    }
-  });
+  service.watch(take);
 
   return {
     view: () => view,
@@ -255,9 +303,9 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
         return;
       }
       shown = "asking";
-      const { number } = question!;
-      void service.shown(number).then((end) => {
-        if (question?.number !== number) {
+      const mine = ++showing;
+      void service.shown(question!.number).then((end) => {
+        if (mine !== showing) {
           return;
         }
         if (end.kind === "done") {
@@ -266,7 +314,8 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
           if (end.kind !== "gone") {
             log(`[questions] the service was not told that the question is shown: ${end.kind === "notDone" ? end.reason : "not known"}`);
           }
-          drop();
+          shown = "no";
+          isHidden = true;
           publish();
         }
       });

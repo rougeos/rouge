@@ -39,8 +39,9 @@
 //   `"desktops":{"all":[1,3],"inSight":3}` (T629): the desktops of the bar's screen, from left to
 //   right, by numbers that are never used again. The program says `{"desktop":3}` to go to one.
 // - For the piece that draws the system's questions (`questions`, T1734), the state line also says
-//   `"question":{"mayShow":true}`: false while no question may be seen (the lock). With one up it
-//   also has `"up":"7"` and `"asked"`: whether the person's own press started the app. The program
+//   `"question":{"mayShow":true,"hidden":0}`: false while no question may be seen (the lock), and
+//   `hidden` counts how often that began, so that one that was over before the line came is heard
+//   of too. With one up it also has `"up":"7"` and `"asked"`: whether the person's own press started the app. The program
 //   says `{"question":"up","number":"7","app":"…","token":"…"}`, then `"answered"` or `"down"`.
 //
 // - For the piece with `awake = yes` (`showsAwakeApps`; T868), the state line also says
@@ -80,6 +81,8 @@ export type SystemKey = "volumeUp" | "volumeDown" | "mute" | "brightnessUp" | "b
  *  that is up, and whether the person's own press asked for it. */
 export interface QuestionFeed {
   readonly mayShow: boolean;
+  /** How often it has happened that none could be shown. */
+  readonly hidden: number;
   readonly up: string | undefined;
   readonly isAsked: boolean;
 }
@@ -204,7 +207,7 @@ function publishAppsToStart(start: readonly string[]): void {
 }
 
 function publishQuestion(next: QuestionFeed | undefined): void {
-  if (next?.mayShow === question?.mayShow && next?.up === question?.up && next?.isAsked === question?.isAsked) {
+  if (next?.mayShow === question?.mayShow && next?.hidden === question?.hidden && next?.up === question?.up && next?.isAsked === question?.isAsked) {
     return;
   }
   question = next;
@@ -216,8 +219,8 @@ function questionOf(value: unknown): QuestionFeed | undefined {
   if (value === null || typeof value !== "object") {
     return undefined;
   }
-  const { mayShow, up, asked } = value as { mayShow?: unknown; up?: unknown; asked?: unknown };
-  return { mayShow: mayShow === true, up: typeof up === "string" ? up : undefined, isAsked: asked === true };
+  const { mayShow, hidden, up, asked } = value as { mayShow?: unknown; hidden?: unknown; up?: unknown; asked?: unknown };
+  return { mayShow: mayShow === true, hidden: typeof hidden === "number" ? hidden : 0, up: typeof up === "string" ? up : undefined, isAsked: asked === true };
 }
 
 function publishCanLock(value: boolean): void {
@@ -602,15 +605,18 @@ export function watchQuestionFeed(listener: (feed: QuestionFeed | undefined) => 
 }
 
 /** Says a line about the question to a compositor that has said `question`; to any other, nothing: a
- *  line it does not know ends what it hears from the program. */
-export function sayOfQuestion(line: QuestionLine): void {
+ *  line it does not know ends what it hears from the program. Returns whether the line was
+ *  written. */
+export function sayOfQuestion(line: QuestionLine): boolean {
   const fd = shellFeed();
   if (fd === undefined || question === undefined) {
-    return;
+    return false;
   }
   try {
     writeSync(fd, `${JSON.stringify(line)}\n`);
+    return true;
   } catch (e) {
     log(`[shell-feed] the compositor could not be told of the question: ${(e as Error).message}`);
+    return false;
   }
 }

@@ -143,6 +143,11 @@ impl Comp {
         self.opening_take();
     }
 
+    /// Whether the app that opens was started with that press of the person's.
+    pub fn opening_is_of(&self, press: u64) -> bool {
+        self.is_opening() && self.opening.press == press
+    }
+
     /// Whether an app opens.
     pub fn is_opening(&self) -> bool {
         self.opening.wait.is_some()

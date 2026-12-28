@@ -3,7 +3,7 @@
 //     node --test apps/shell-questions/test/questionFlow.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
-import { IN_SIGHT, isAsking, questionFlow } from "../src/questionFlow.ts";
+import { IN_SIGHT, REPLY_WAIT, isAsking, questionFlow } from "../src/questionFlow.ts";
 
 const question = (partial = {}) => ({
   number: "1", kind: "first", id: "org.example.Mail", name: "Mail", nameFrom: "source", source: "Flathub",
@@ -14,7 +14,8 @@ const question = (partial = {}) => ({
 
 /** The program's surroundings: what it asked of the service and said on the feed, and a clock. */
 function desktop() {
-  const d = { calls: [], said: [], logged: [], timers: new Set(), feed: { mayShow: true, up: undefined, isAsked: true } };
+  // As the compositor starts: none is up.
+  const d = { calls: [], said: [], logged: [], timers: new Set(), feed: { mayShow: true, hidden: 0, up: undefined, isAsked: true }, isDeaf: false };
   let watched, heard;
   const ends = [];
   const call = (...what) => {
@@ -30,10 +31,13 @@ function desktop() {
     },
     watchFeed: (on) => ((heard = on), { now: d.feed }),
     say: (line) => {
+      if (d.isDeaf) return false;
       d.said.push(line.question === "up" ? `up ${line.number} ${line.app} ${line.token}` : `${line.question} ${line.number}`);
-      // The compositor's own reading of it.
+      // The compositor's own reading of it: a new `up` takes the place of the one that stands, and
+      // the end of another number changes nothing.
       if (line.question === "up") d.hears({ up: line.number });
       else if (d.feed?.up === line.number) d.hears({ up: undefined });
+      return true;
     },
     after: (ms, then) => {
       const timer = { ms, then };
@@ -52,7 +56,7 @@ function desktop() {
     await new Promise(setImmediate);
   };
   d.draw = () => d.flow.drawn(d.flow.view().drawing);
-  d.later = () => [...d.timers].forEach((timer) => {
+  d.later = (ms = IN_SIGHT) => [...d.timers].filter((timer) => timer.ms === ms).forEach((timer) => {
     d.timers.delete(timer);
     timer.then();
   });
@@ -83,7 +87,7 @@ test("the service is told Shown once the card is drawn, and a press counts half 
   assert.deepEqual(d.calls, []);
   d.draw();
   assert.deepEqual(d.calls, [["shown", "1"]]);
-  assert.deepEqual([...d.timers].map((timer) => timer.ms), [IN_SIGHT]);
+  assert.deepEqual([...d.timers].map((timer) => timer.ms), [500]);
   await d.end();
   d.flow.answer();
   d.flow.close();
@@ -128,14 +132,38 @@ test("a close keeps nothing and is never an answer to the compositor", async () 
   assert.deepEqual(d.said.slice(1), ["down 1"]);
 });
 
-test("a watch that moves on while a yes is under way waits for its end", async () => {
+test("a watch that moves on while a yes is under way takes the card away at once, and `answered` follows the reply", async () => {
   const d = desktop();
   await d.ready();
   d.flow.answer();
   d.asks(undefined);
+  assert.equal(d.flow.view(), undefined);
   assert.equal(d.said.length, 1);
   await d.end();
   assert.deepEqual(d.said.slice(1), ["answered 1", "down 1"]);
+});
+
+test("the next question waits for the reply, two seconds at most", async () => {
+  for (const isReplied of [true, false]) {
+    const d = desktop();
+    await d.ready();
+    d.flow.answer();
+    d.asks(question({ number: "2" }));
+    assert.equal(d.flow.view(), undefined);
+    assert.equal(d.said.length, 1);
+    if (isReplied) {
+      await d.end();
+      assert.deepEqual(d.said.slice(1), ["answered 1", "down 1", "up 2 org.example.Mail secret-token"]);
+    } else {
+      assert.deepEqual([...d.timers].map((timer) => timer.ms).filter((ms) => ms !== IN_SIGHT), [2000]);
+      d.later(REPLY_WAIT);
+      assert.deepEqual(d.said.slice(1), ["down 1", "up 2 org.example.Mail secret-token"]);
+      // The reply that comes after all says nothing.
+      await d.end();
+      assert.equal(d.said.length, 3);
+    }
+    assert.equal(d.flow.view().question.number, "2");
+  }
 });
 
 test("a yes that was not saved leaves the question, which says so; one that is gone takes it away", async () => {
@@ -188,8 +216,9 @@ test("the half second starts again when what the card asks changes", async () =>
 test("behind the lock there is no card, and after it the half second runs again", async () => {
   const d = desktop();
   await d.ready();
-  d.hears({ mayShow: false, isAsked: false });
+  d.hears({ mayShow: false, hidden: 1, isAsked: false });
   assert.equal(d.flow.view(), undefined);
+  d.draw = () => d.flow.drawn(d.flow.view().drawing);
   d.hears({ mayShow: true });
   assert.equal(d.flow.view().isAsked, false);
   d.flow.answer();
@@ -202,12 +231,86 @@ test("behind the lock there is no card, and after it the half second runs again"
   assert.equal(of(d, "answer").length, 1);
 });
 
-test("a question that may not be seen is not told Shown", () => {
+test("a question that may not be seen is not told Shown, also when a card of before is said to be drawn", () => {
   const d = desktop();
   d.hears({ mayShow: false });
   d.asks(question());
   assert.equal(d.flow.view(), undefined);
+  for (let drawing = 0; drawing < 4; drawing += 1) d.flow.drawn(drawing);
   assert.deepEqual(d.calls, []);
+});
+
+test("a time out of sight that was over before the line came starts the half second again", async () => {
+  const d = desktop();
+  await d.ready();
+  d.hears({ hidden: 1 });
+  d.flow.answer();
+  assert.equal(of(d, "answer").length, 0);
+  d.draw();
+  d.later();
+  d.flow.answer();
+  assert.equal(of(d, "answer").length, 1);
+});
+
+test("a Shown that does not go through leaves the question to the watch, which draws and tells it again", async () => {
+  for (const kind of ["gone", "notDone", "notKnown"]) {
+    const d = desktop();
+    d.asks(question());
+    d.draw();
+    await d.end(kind, "Failed");
+    assert.equal(d.flow.view(), undefined, kind);
+    d.asks(question());
+    assert.equal(d.flow.view().question.number, "1", kind);
+    d.draw();
+    assert.equal(of(d, "shown").length, 2, kind);
+    await d.end();
+    d.later();
+    d.flow.answer();
+    assert.equal(of(d, "answer").length, 1, kind);
+  }
+});
+
+test("the end of an older Shown changes nothing", async () => {
+  const d = desktop();
+  d.asks(question());
+  d.draw();
+  d.asks(question({ number: "2" }));
+  d.draw();
+  // The first call ends well: the second card is not known to the service yet.
+  await d.end();
+  d.later();
+  d.flow.answer();
+  assert.equal(of(d, "answer").length, 0);
+  await d.end();
+  d.flow.answer();
+  assert.equal(of(d, "answer").length, 1);
+});
+
+test("a line that could not be written is said with the next state", async () => {
+  const d = desktop();
+  d.isDeaf = true;
+  d.asks(question());
+  assert.deepEqual(d.said, []);
+  d.isDeaf = false;
+  d.hears({});
+  assert.deepEqual(d.said, ["up 1 org.example.Mail secret-token"]);
+  await d.ready();
+  d.isDeaf = true;
+  d.flow.answer();
+  await d.end();
+  d.isDeaf = false;
+  assert.equal(d.said.length, 1);
+  d.hears({});
+  assert.deepEqual(d.said.slice(1), ["answered 1", "down 1"]);
+});
+
+test("one thing asked alone is drawn only for one word that the card has a title for", () => {
+  for (const permissions of [[], [{ word: "camera", isOn: false }], [{ word: "microphone", isOn: false }, { word: "camera", isOn: false }]]) {
+    const d = desktop();
+    d.asks(question({ kind: "alone", token: undefined, permissions }));
+    assert.equal(d.flow.view(), undefined);
+    assert.deepEqual([d.said, d.calls], [[], []]);
+  }
 });
 
 test("Return answers only a confirmed maker with nothing to warn of, at the person's own start", () => {

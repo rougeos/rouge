@@ -833,7 +833,9 @@ impl Comp {
                 layer_map_for_output(&self.screens[screen].output)
                     .layers_on(layer)
                     .rev()
-                    .find(|l| l.cached_state().keyboard_interactivity == KeyboardInteractivity::Exclusive && !self.edge.is_it(l.wl_surface()))
+                    .find(|l| {
+                        l.cached_state().keyboard_interactivity == KeyboardInteractivity::Exclusive && !self.edge.is_it(l.wl_surface()) && !self.is_unasked_question(l)
+                    })
                     .map(|l| l.wl_surface().clone())
             })
         })
@@ -1921,6 +1923,7 @@ impl Comp {
                     self.question_pressed(&focus);
                 }
             }
+            self.question_press_look();
             if !is_launcher {
                 self.opening_over("another press");
                 self.launcher_forget();
@@ -2141,6 +2144,7 @@ impl Comp {
             // it is (below): wherever this function returns before that, no
             // client has it and the tokens made before it are over.
             self.activation.presses.pressed(std::time::Instant::now(), crate::launched::step_now(), Stroke::Command);
+            self.question_press_look();
             self.launcher_forget();
         } else {
             self.buttons_down.retain(|b| *b != button);

@@ -37,13 +37,24 @@ export const Questions: FC = () => {
   const { view, drawn, change, answer, refuse, close } = useQuestion();
   const drawing = view?.drawing;
   useEffect(() => {
+    let isStanding = true;
+    // False is also said of another surface of the program that went meanwhile: ask again.
+    const ask = () => void surfacesHanded().then(({ isHanded }) => {
+      if (!isStanding) {
+        return;
+      }
+      if (isHanded) {
+        drawn(drawing!);
+      } else {
+        ask();
+      }
+    });
     if (drawing !== undefined) {
-      void surfacesHanded().then(({ isHanded }) => {
-        if (isHanded) {
-          drawn(drawing);
-        }
-      });
+      ask();
     }
+    return () => {
+      isStanding = false;
+    };
   }, [drawing]);
 
   return view ? (

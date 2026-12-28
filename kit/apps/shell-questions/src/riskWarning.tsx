@@ -1,7 +1,9 @@
-// What there is to warn of: a triangle in the warning color and the sentence in the text's own (D250).
-import type { FC, ReactNode } from "react";
-import { Icon, Row } from "@rouge-kit/components";
+// What there is to warn of: for each, a triangle in the warning color and the sentence in the text's
+// own (D250). A word that is not known is warned of in general.
+import type { FC } from "react";
+import { Column, Icon, Row } from "@rouge-kit/components";
 import { triangleAlert } from "@rouge-kit/icons";
+import { Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -9,23 +11,29 @@ import { tiwi } from "@rouge-kit/style";
 //
 
 interface RiskWarningProps {
+  readonly risks: readonly string[];
+  /** One thing asked alone, and not the start of an app. */
+  readonly isAlone: boolean;
   /** Inset from the edges of the card it stands in. */
   readonly isInset: boolean;
-  readonly children: ReactNode;
 }
 
 //
 // Style.
 //
 
-const Layout = tiwi(Row)`
-  items-start
-  gap-1.5
+const Layout = tiwi(Column)`
+  gap-1
   shrink-0
 
   ${{
     inset: "mx-5",
   }}
+`;
+
+const Line = tiwi(Row)`
+  items-start
+  gap-1.5
 `;
 
 // As tall as the sentence's first line, so that the triangle is centred on it.
@@ -50,12 +58,31 @@ const Words = tiwi.text`
 //
 
 export const RiskWarning: FC<RiskWarningProps> = props => {
-  const { isInset, children } = props;
+  const { risks, isAlone, isInset } = props;
+  const isMakerUnsure = risks.includes("maker-not-confirmed");
+  const isSourceUnsure = risks.includes("unknown-source");
+  const hasOther = risks.some((risk) => risk !== "maker-not-confirmed" && risk !== "unknown-source");
 
-  return (
+  return risks.length ? (
     <Layout role="none" $inset={isInset} testID="question-warning">
-      <Mark role="none"><Icon icon={triangleAlert} size={14} /></Mark>
-      <Words>{children}</Words>
+      {isMakerUnsure ? (
+        <Line role="none">
+          <Mark role="none"><Icon icon={triangleAlert} size={14} /></Mark>
+          <Words><Tr>The publisher of this app isn’t confirmed.</Tr></Words>
+        </Line>
+      ) : undefined}
+      {isSourceUnsure ? (
+        <Line role="none">
+          <Mark role="none"><Icon icon={triangleAlert} size={14} /></Mark>
+          <Words><Tr>Where this app comes from isn’t known.</Tr></Words>
+        </Line>
+      ) : undefined}
+      {hasOther ? (
+        <Line role="none">
+          <Mark role="none"><Icon icon={triangleAlert} size={14} /></Mark>
+          <Words>{isAlone ? <Tr>Allow this only if you trust the app.</Tr> : <Tr>Open this app only if you trust it.</Tr>}</Words>
+        </Line>
+      ) : undefined}
     </Layout>
-  );
+  ) : null;
 };

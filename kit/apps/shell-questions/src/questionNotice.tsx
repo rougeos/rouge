@@ -6,6 +6,7 @@ import { appWindow } from "@rouge-kit/icons";
 import { Tr, t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { apps, useSystemValue } from "@rouge-kit/system";
+import { plain, quoted } from "./plainText.ts";
 import type { QuestionView } from "./questionFlow.ts";
 import { RiskWarning } from "./riskWarning.tsx";
 
@@ -28,6 +29,7 @@ const Card = tiwi(Row)`
   items-start
   gap-2.5
   w-[360px]
+  max-w-full
   p-3
   rounded-2xl
   corner-continuous
@@ -50,6 +52,7 @@ const Picture = tiwi.view`
 
 const Words = tiwi(Column)`
   flex-1
+  min-w-0
   gap-1
 `;
 
@@ -57,6 +60,7 @@ const Title = tiwi.text`
   text-xs
   font-semibold
   whitespace-normal
+  line-clamp-3
 `;
 
 const Reason = tiwi.text`
@@ -64,6 +68,7 @@ const Reason = tiwi.text`
   leading-[16px]
   text-secondary
   whitespace-normal
+  line-clamp-3
 `;
 
 const Failed = tiwi.text`
@@ -85,11 +90,13 @@ const Actions = tiwi(Row)`
 export const QuestionNotice: FC<QuestionNoticeProps> = props => {
   const { view, onAnswer, onRefuse, onClose } = props;
   const { question, isFailed } = view;
-  const { id, name, risks, permissions } = question;
+  const { id, name: givenName, risks, permissions } = question;
   const installed = useSystemValue(apps.names);
-  const word = permissions[0]?.word;
-  const reason = permissions[0]?.reason;
-  const title = word === "microphone" ? t.string`${name} wants to record sound with the microphone` : t.string`${name} asks for more`;
+  const name = plain(givenName);
+  const given = permissions[0]?.reason;
+  const reason = given === undefined ? undefined : quoted(given);
+  // (The flow asks alone about the microphone only.)
+  const title = t.string`${name} wants to record sound with the microphone`;
 
   return (
     <Card role="dialog" aria-label={title} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}>
@@ -98,14 +105,8 @@ export const QuestionNotice: FC<QuestionNoticeProps> = props => {
       <Words role="none">
         <Title>{title}</Title>
         {reason !== undefined ? <Reason><Tr>“{reason}”</Tr></Reason> : undefined}
-        {risks.length ? (
-          <RiskWarning isInset={false}>
-            {risks.includes("maker-not-confirmed") ? <Tr>The publisher of this app isn’t confirmed.</Tr>
-              : risks.includes("unknown-source") ? <Tr>Where this app comes from isn’t known.</Tr>
-              : <Tr>Allow this only if you trust the app.</Tr>}
-          </RiskWarning>
-        ) : undefined}
-        {isFailed ? <Failed role="alert"><Tr>Not saved. Try again.</Tr></Failed> : undefined}
+        <RiskWarning risks={risks} isAlone isInset={false} />
+        {isFailed ? <Failed role="alert" testID="question-failed"><Tr>Not saved. Try again.</Tr></Failed> : undefined}
         <Actions role="none">
           <Button size="small" testID="question-close" onPress={onRefuse}>{t`Don’t Allow`}</Button>
           <Button size="small" testID="question-answer" onPress={onAnswer}>{t`Allow`}</Button>
