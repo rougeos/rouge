@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-28
-updated: 2026-12-28T01:45Z
+updated: 2026-12-28T01:49Z
 ---
 
 ## Goal
@@ -57,3 +57,9 @@ Covers three layers: audited upstream kernel power fixes and hardware WKDM memor
   - Browsers (kit/os): Wayland native video layers in Firefox and Wayland NV12/P010 video overlay promotion in Chromium once hardware decode and compositor YUV underlay are active.
   - Input (kit): review Apple Silicon built-in trackpad pointer acceleration curve (upstream noted libinput's adaptive curve feels ~2.5x too fast on slow precise movements compared to macOS).
   - OS/base (os): 0 Hz idle wakeup budget check across Rouge background daemons, E-core steering for routine background tasks without pinning idle wakes to big cores, and hardware WKDM zram/zswap integration.
+- 2026-12-28T01:49Z Owner direction (2026-12-27): 'Make sure we’re also building the tooling so that we can measure all this and prove the gains we’re making. It’s not enough to use other people’s numbers and code, we will want to actually prove what rouge is capable of.'
+  - Tooling plan (hardware/apple/hil/power-bench.py + unit tests):
+  - Pure Python 3 stdlib (python3 -I) repeatable Apple Silicon power and battery benchmark harness covering DPMS-off floor, static idle, light desktop, windowed video, browser video, nonstop scroll, and WKDM-vs-zstd zram/zswap comparison.
+  - Samples macsmc-battery (power_now, energy_full, status) + all discovered macsmc_hwmon power rails, GPU/DCP/mailbox IRQ rates, per-process context-switch wakeup rates and CPU time (0 Hz idle daemon audit), cpufreq/cpuidle E- vs P-cluster residency, and display/backlight state.
+  - Emits structured JSON into untracked build/ paths and includes a built-in 'compare before.json after.json' diff table (median/min W, % delta, projected battery hours, GPU IRQ/s, top waking daemons) to prove every gain and catch regressions.
+- 2026-12-28T01:49Z Coordinated with kit-coordinator (#14616) and os-coordinator (#14617). os-coordinator (#14620) agreed to WKDM as a variant=apple-only option once audited and measured against zstd (pages/s, ratio, light-load power, incompressible-page behavior), asked for any base daemons waking at idle by name and wakes/min, and reserved a clean rev7 kernel slot after the sixteenth joint branch.
