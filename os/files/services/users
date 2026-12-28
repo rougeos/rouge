@@ -45,7 +45,7 @@ rouge-secrets            person   services/secrets/secrets.bst
 # The users of programs that are not ours (OTHERS in service-check): the
 # element is the one of the base that gives the program's unit that user.
 rouge-wifi               860     rouge/network.bst
-rouge-cable-write        861     services/cable-write/cable-write.bst
+rouge-cable-write        862     services/cable-write/cable-write.bst
 
 # Names the base already uses (its own units, programs and folders): no
 # service may take one, or the start of one (rouge-machine would cover

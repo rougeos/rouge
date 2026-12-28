@@ -10,4 +10,7 @@ It runs as a user of its own. What that user may do is the base's (`rouge/networ
 the eight folders, read the links, have networkd read its files again, start a card over. Its socket
 is there only while the computer's cables are networkd's, and nothing enables it yet.
 
+Who may not reach the socket: an app never sees it, and any user but `rouge-network` is refused, by
+the socket's mode and again by the program.
+
 The check of what it writes and refuses: `python3 -I os/tests/test_cable_write.py`.
