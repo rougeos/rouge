@@ -473,7 +473,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
     reported.current = keys;
     report.current(keys);
   }, []);
-  const { isAway: isEditAway, onRange: onEditRange, show: showEdit } = useEditedRow(s.listRef, editing && keyOfLine(editLine), editLine, editing?.item);
+  const { isAway: isEditAway, onRange: onEditRange, show: showEdit, leave: leaveEdit, onFocus: onEditFocus } = useEditedRow(s.listRef, editing && keyOfLine(editLine), editLine, editing?.item);
   const onVisibleRange = useCallback((first: number, last: number) => {
     range.current = [first, last];
     reportInView();
@@ -573,59 +573,59 @@ export function IconGrid<T>(props: IconGridProps<T>) {
   // A line, written once for the template and for the one line React draws (`editing`).
   const drawLine = (r: Line, v: LineValues, field?: { readonly place: number; readonly content: ReactNode }) => (
     <Items role="row" style={{ h: lineHeight }}>
-          {PLACES.map((i) => when(r[`p${i}`], (
-            <PlaceBox key={v.placeKey(i)} role="none" style={{ h: itemHeight }}>
-              {when(r[`k${i}`], (
-                <Item
-                  role="gridcell"
-                  aria-label={r[`t${i}`]}
-                  aria-selected={r[`o${i}`]}
-                  aria-disabled={r[`f${i}`]}
-                  testID={`${testID}-${r[`k${i}`]}`}
-                  focusable={false}
-                  pressSelects
-                  $faded={r[`f${i}`]}
-                  style={{ w: WIDTHS[iconSize] }}
-                  onPress={(e: PressEvent) => {
-                    // The press that left the field, where the app kept the edit.
-                    if (isEditing.current) {
-                      return;
-                    }
-                    const key = String(r[`k${i}`]);
-                    s.live.current(key, { shift: e.shift, cmd: e.cmd, alt: e.alt });
-                    // The second press of a double press opens what the first selected.
-                    if (e.count >= 2 && !e.shift && !e.cmd) {
-                      open.current(key);
-                    }
-                  }}
-                  accessibleActions={onOpen ? [{ name: t`Open`, isDisabled: r[`x${i}`], onInvoke: () => {
-                    // Asked while a name is edited: the draft, the field and the selection stay.
-                    if (isEditing.current) {
-                      return;
-                    }
-                    const key = String(r[`k${i}`]);
-                    s.live.current(key, { shift: false, cmd: false, alt: false });
-                    open.current(key);
-                  } }] : undefined}
-                >
-                  {field?.place === i ? undefined : <Cursor role="none" $cur={r[`c${i}`]} />}
-                  <IconBox role="none" $ink={v.ink(i)} style={box}>
-                    <IconBack role="none" $sel={v.sel(i)} />
-                    {when(v.hasNoPicture(i), when(r[`g${i}`], <Glyph glyph={r[`g${i}`]!} filled={isIconFilled} stroke={1.25} style={box} />))}
-                    {when(v.hasNoPicture(i), when(r[`d${i}`], <DrawnIconPicture picture={r[`d${i}`]!} size={iconSize} windows="all" testID={`${testID}-${r[`k${i}`]}-drawing`} />))}
-                    {when(r[`m${i}`], <Picture source={{ pixels: r[`m${i}`]! }} $size={`${iconSize}`} testID={`${testID}-${r[`k${i}`]}-picture`} isDecorative />)}
-                  </IconBox>
-                  {field?.place === i ? (
-                    <NameEdit role="none" style={{ h: m.height }}>{field.content}</NameEdit>
-                  ) : (
-                    <NameBox role="none" $sel={v.sel(i)} style={namePadding}>
-                      <Name style={text}>{r[`t${i}`]}</Name>
-                    </NameBox>
-                  )}
-                </Item>
-              ))}
-            </PlaceBox>
-          )))}
+      {PLACES.map((i) => when(r[`p${i}`], (
+        <PlaceBox key={v.placeKey(i)} role="none" style={{ h: itemHeight }}>
+          {when(r[`k${i}`], (
+            <Item
+              role="gridcell"
+              aria-label={r[`t${i}`]}
+              aria-selected={r[`o${i}`]}
+              aria-disabled={r[`f${i}`]}
+              testID={`${testID}-${r[`k${i}`]}`}
+              focusable={false}
+              pressSelects
+              $faded={r[`f${i}`]}
+              style={{ w: WIDTHS[iconSize] }}
+              onPress={(e: PressEvent) => {
+                // The press that left the field, where the app kept the edit.
+                if (isEditing.current) {
+                  return;
+                }
+                const key = String(r[`k${i}`]);
+                s.live.current(key, { shift: e.shift, cmd: e.cmd, alt: e.alt });
+                // The second press of a double press opens what the first selected.
+                if (e.count >= 2 && !e.shift && !e.cmd) {
+                  open.current(key);
+                }
+              }}
+              accessibleActions={onOpen ? [{ name: t`Open`, isDisabled: r[`x${i}`], onInvoke: () => {
+                // Asked while a name is edited: the draft, the field and the selection stay.
+                if (isEditing.current) {
+                  return;
+                }
+                const key = String(r[`k${i}`]);
+                s.live.current(key, { shift: false, cmd: false, alt: false });
+                open.current(key);
+              } }] : undefined}
+            >
+              {field?.place === i ? undefined : <Cursor role="none" $cur={r[`c${i}`]} />}
+              <IconBox role="none" $ink={v.ink(i)} style={box}>
+                <IconBack role="none" $sel={v.sel(i)} />
+                {when(v.hasNoPicture(i), when(r[`g${i}`], <Glyph glyph={r[`g${i}`]!} filled={isIconFilled} stroke={1.25} style={box} />))}
+                {when(v.hasNoPicture(i), when(r[`d${i}`], <DrawnIconPicture picture={r[`d${i}`]!} size={iconSize} windows="all" testID={`${testID}-${r[`k${i}`]}-drawing`} />))}
+                {when(r[`m${i}`], <Picture source={{ pixels: r[`m${i}`]! }} $size={`${iconSize}`} testID={`${testID}-${r[`k${i}`]}-picture`} isDecorative />)}
+              </IconBox>
+              {field?.place === i ? (
+                <NameEdit role="none" style={{ h: m.height }}>{field.content}</NameEdit>
+              ) : (
+                <NameBox role="none" $sel={v.sel(i)} style={namePadding}>
+                  <Name style={text}>{r[`t${i}`]}</Name>
+                </NameBox>
+              )}
+            </Item>
+          ))}
+        </PlaceBox>
+      )))}
     </Items>
   );
   // The places of the edited line are known by their items: the field stays the same element when
@@ -655,6 +655,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
           onCommit={editing.onCommit}
           onCancel={editing.onCancel}
           onShow={showEdit}
+          leaveRef={leaveEdit}
           onFocusLost={() => {
             if (s.wrapRef.current) {
               native.focus(s.wrapRef.current);
@@ -683,6 +684,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
       // Its own focus or that of what is in it: the field of an edit gives it back without the
       // selection ever changing its color.
       onFocusWithin={s.setFocused}
+      onFocus={onEditFocus}
     >
       <Across role="none"><FitCount width={WIDTHS[iconSize]} onChange={setFitting} /></Across>
       <Body ref={s.bodyRef} measure role="none" focusable={false} onPress={(e: PressEvent) => {

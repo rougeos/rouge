@@ -13,6 +13,8 @@ and do what the table does (table_edit.py):
     made narrower: the field stays with its item, with its draft and the focus, and nothing is
     committed; the reason hides while the item is out of view;
   - an item out of view is brought into view as its edit starts;
+  - a press on another item or on the empty ground with the edited item far out of view ends the
+    edit as it does in view: the name is kept, or refused and brought back with its reason;
   - the item removed: the field goes, nothing is committed, and the control has the focus;
   - items named by their names, as files are: after a new name the item is selected in its new
     place and the arrows go on from there.
@@ -329,15 +331,40 @@ def moved(e, view):
     time.sleep(0.4)
     s = e.state()
     e.check("refused-press-while-away.keeps-all", s["refusals"] == "2" and s["commits"] == "" and s["selected"] == f"n{n:02d}" and e.keeps("taken.txt") and e.in_view(e.item(n))[0], e.seen())
-    e.scroll(100000)
 
+    # A name that is kept, and the same press far away: on another item, or in the grid on the ground
+    # between two items, which also clears the selection.
+    for _ in range(5):
+        e.p.key(BACKSPACE)
+    e.typed("other")
+    e.scroll(0)
+    if view == "grid":
+        a, b = e.p.rect(e.item(40)), e.p.rect(e.item(39))
+        e.p.click_at((a[0] + a[2] + b[0]) / 2, a[1] + 30)
+    else:
+        e.click(e.item(38))
+    wait_for(lambda: out(e.a, "commits") != "", 3)
+    time.sleep(0.4)
+    s = e.state()
+    want = {"commits": f"n{n:02d}:other.txt", "selected": "" if view == "grid" else "n38", "refusals": "2"}
+    e.check("press-while-away.commits-once-and-acts", {k: s[k] for k in want} == want and e.has_focus() and e.value() is None, e.seen())
+    e.scroll(100000)
+    e.start(e.item(n))
+    e.typed("taken")
+    e.p.key(RETURN)
+    wait_for(lambda: out(e.a, "refusals") == "3", 3)
+
+    commits = e.state()["commits"]
     e.a.inspect.act("do-remove")
     e.p.settle()
     wait_for(lambda: e.value() is None, 3)
     time.sleep(0.4)
     s = e.state()
-    e.check("removed.commits-nothing", e.value() is None and s["commits"] == "" and s["cancels"] == "0", e.seen())
+    e.check("removed.commits-nothing", e.value() is None and s["commits"] == commits and s["cancels"] == "0", e.seen())
     e.check("removed.focus-is-the-controls", e.has_focus() and not e.red("removed"), e.seen())
+    was = out(e.a, "selected")
+    e.p.key(DOWN)
+    e.check("removed.the-arrows-move-the-selection", bool(wait_for(lambda: out(e.a, "selected") != was, 3)), [was, out(e.a, "selected")])
 
 
 def from_away(e, view):
@@ -358,6 +385,9 @@ def from_away(e, view):
     wait_for(e.has_focus, 3)
     time.sleep(0.3)
     e.check("removed-while-away.focus-is-the-controls", e.has_focus() and e.value() is None and e.state()["commits"] == "", e.seen())
+    was = out(e.a, "selected")
+    e.p.key(DOWN)
+    e.check("removed-while-away.the-arrows-move-the-selection", bool(wait_for(lambda: out(e.a, "selected") != was, 3)), [was, out(e.a, "selected")])
 
 
 def long_name(e, view):

@@ -744,7 +744,7 @@ export const List: FC<ListProps> = props => {
   const editing = editIndex >= 0 ? edit : undefined;
   const isEditing = useRef(false);
   isEditing.current = !!editing;
-  const { isAway: isEditAway, onRange: onEditRange, show: showEdit } = useEditedRow(s.listRef, editing?.item, editIndex, editing?.item);
+  const { isAway: isEditAway, onRange: onEditRange, show: showEdit, leave: leaveEdit, onFocus: onEditFocus } = useEditedRow(s.listRef, editing?.item, editIndex, editing?.item);
   const isFocused = s.focused || !!editing || !!forced.forceState?.includes("focus") || isPreview;
   const look = useSelectionLook(ownLook, "list");
   const isOnMaterial = useOnMaterial();
@@ -814,65 +814,65 @@ export const List: FC<ListProps> = props => {
   // A row, written once for the template and for the one row React draws (`editing`).
   const drawRow = (r: Rec, v: RowValues, field?: ReactNode) => (
     <RowFrame role="none" style={{ h: rowHeight }}>
-          <Outer role="none" $end={hasPaneMargin ? "pane" : "own"}>
-            <Band role="none" $band={v.band}>
-              <Line
-                $plain={isPlain}
-                $sel={v.sel}
-                role="option"
-                testID={`${testID}-${r.key}`}
-                aria-label={r.name}
-                aria-selected={r.isSelected}
-                aria-disabled={v.isDisabled}
-                pressSelects
-                focusable={false}
-                onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean }) => {
-                  // The press that left the field, where the app kept the edit.
-                  if (!isEditing.current) {
-                    s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt });
-                  }
-                }}
-              >
-                {field ? undefined : <Cursor role="none" $cur={r.isCursor} />}
-                {when(r.hasIcon, (
-                  <IconCell role="none" $ink={v.iconInk}>
-                    {when(r.glyph, <Glyph glyph={r.glyph!} filled={r.isIconFilled} stroke={1.75} />)}
-                    {when(r.drawing, <DrawnIconPicture picture={r.drawing!} size={ICON_SIZE} windows={v.drawingWindows} testID={`${testID}-${r.key}-drawing`} />)}
-                    {when(r.drawingOnAccent, <DrawnIconPicture picture={r.drawingOnAccent!} size={ICON_SIZE} windows="active" testID={`${testID}-${r.key}-drawing-on-accent`} />)}
-                  </IconCell>
-                ))}
-                {when(r.hasAvatar, (
-                  <AvatarCell role="none">
-                    <Disc role="none" $ink={v.ink}><Initials $material={isOnMaterial} $ink={v.ink}>{r.avatar}</Initials></Disc>
-                  </AvatarCell>
-                ))}
-                {isOnTitle ? (
-                  <Texts role="none">
-                    <TextLine role="none">
-                      {field ? <LineTitleEdit role="none" style={{ h: m.line }}>{field}</LineTitleEdit> : <LineTitleText $strong={isSidebarRow} style={titleText}>{r.title}</LineTitleText>}
-                      {when(r.hasAccessory, <Accessory $material={isOnMaterial} $ink={v.ink} $onTitle>{r.accessory}</Accessory>)}
-                    </TextLine>
-                    <TextLine role="none" $fixed={isSidebarRow}>
-                      <SubtitleText $material={isOnMaterial} $ink={v.ink}>{r.subtitle}</SubtitleText>
-                      {when(r.hasBadge, <Badge role="none" $ink={v.ink}><BadgeText $ink={v.ink}>{r.badge}</BadgeText></Badge>)}
-                    </TextLine>
-                    {hasDetails ? (
-                      <TextLine role="none" $fixed>
-                        <LineSubtitle $material={isOnMaterial} $ink={v.ink}>{r.detail}</LineSubtitle>
-                      </TextLine>
-                    ) : undefined}
-                  </Texts>
-                ) : (
-                  <Texts role="none">
-                    {field ? <TitleEdit role="none" style={{ h: m.line }}>{field}</TitleEdit> : <TitleText style={{ ...titleText, ...lower }}>{r.title}</TitleText>}
-                    {when(r.hasSubtitle, <Subtitle $material={isOnMaterial} $ink={v.ink}>{r.subtitle}</Subtitle>)}
-                  </Texts>
-                )}
-                {isOnTitle ? undefined : when(r.hasBadge, <Badge role="none" $ink={v.ink}><BadgeText $ink={v.ink}>{r.badge}</BadgeText></Badge>)}
-                {isOnTitle ? undefined : when(r.hasAccessory, <Accessory $material={isOnMaterial} $ink={v.ink} style={{ ...titleText, ...lower }}>{r.accessory}</Accessory>)}
-              </Line>
-            </Band>
-          </Outer>
+      <Outer role="none" $end={hasPaneMargin ? "pane" : "own"}>
+        <Band role="none" $band={v.band}>
+          <Line
+            $plain={isPlain}
+            $sel={v.sel}
+            role="option"
+            testID={`${testID}-${r.key}`}
+            aria-label={r.name}
+            aria-selected={r.isSelected}
+            aria-disabled={v.isDisabled}
+            pressSelects
+            focusable={false}
+            onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean }) => {
+              // The press that left the field, where the app kept the edit.
+              if (!isEditing.current) {
+                s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt });
+              }
+            }}
+          >
+            {field ? undefined : <Cursor role="none" $cur={r.isCursor} />}
+            {when(r.hasIcon, (
+              <IconCell role="none" $ink={v.iconInk}>
+                {when(r.glyph, <Glyph glyph={r.glyph!} filled={r.isIconFilled} stroke={1.75} />)}
+                {when(r.drawing, <DrawnIconPicture picture={r.drawing!} size={ICON_SIZE} windows={v.drawingWindows} testID={`${testID}-${r.key}-drawing`} />)}
+                {when(r.drawingOnAccent, <DrawnIconPicture picture={r.drawingOnAccent!} size={ICON_SIZE} windows="active" testID={`${testID}-${r.key}-drawing-on-accent`} />)}
+              </IconCell>
+            ))}
+            {when(r.hasAvatar, (
+              <AvatarCell role="none">
+                <Disc role="none" $ink={v.ink}><Initials $material={isOnMaterial} $ink={v.ink}>{r.avatar}</Initials></Disc>
+              </AvatarCell>
+            ))}
+            {isOnTitle ? (
+              <Texts role="none">
+                <TextLine role="none">
+                  {field ? <LineTitleEdit role="none" style={{ h: m.line }}>{field}</LineTitleEdit> : <LineTitleText $strong={isSidebarRow} style={titleText}>{r.title}</LineTitleText>}
+                  {when(r.hasAccessory, <Accessory $material={isOnMaterial} $ink={v.ink} $onTitle>{r.accessory}</Accessory>)}
+                </TextLine>
+                <TextLine role="none" $fixed={isSidebarRow}>
+                  <SubtitleText $material={isOnMaterial} $ink={v.ink}>{r.subtitle}</SubtitleText>
+                  {when(r.hasBadge, <Badge role="none" $ink={v.ink}><BadgeText $ink={v.ink}>{r.badge}</BadgeText></Badge>)}
+                </TextLine>
+                {hasDetails ? (
+                  <TextLine role="none" $fixed>
+                    <LineSubtitle $material={isOnMaterial} $ink={v.ink}>{r.detail}</LineSubtitle>
+                  </TextLine>
+                ) : undefined}
+              </Texts>
+            ) : (
+              <Texts role="none">
+                {field ? <TitleEdit role="none" style={{ h: m.line }}>{field}</TitleEdit> : <TitleText style={{ ...titleText, ...lower }}>{r.title}</TitleText>}
+                {when(r.hasSubtitle, <Subtitle $material={isOnMaterial} $ink={v.ink}>{r.subtitle}</Subtitle>)}
+              </Texts>
+            )}
+            {isOnTitle ? undefined : when(r.hasBadge, <Badge role="none" $ink={v.ink}><BadgeText $ink={v.ink}>{r.badge}</BadgeText></Badge>)}
+            {isOnTitle ? undefined : when(r.hasAccessory, <Accessory $material={isOnMaterial} $ink={v.ink} style={{ ...titleText, ...lower }}>{r.accessory}</Accessory>)}
+          </Line>
+        </Band>
+      </Outer>
     </RowFrame>
   );
   const edited = editing ? records[editIndex] : undefined;
@@ -895,6 +895,7 @@ export const List: FC<ListProps> = props => {
         onCommit={editing.onCommit}
         onCancel={editing.onCancel}
         onShow={showEdit}
+        leaveRef={leaveEdit}
         onFocusLost={() => {
           if (s.wrapRef.current) {
             native.focus(s.wrapRef.current);
@@ -924,6 +925,7 @@ export const List: FC<ListProps> = props => {
       // Its own focus or that of what is in it: the field of an edit gives it back without the
       // selection ever changing its color.
       onFocusWithin={s.setFocused}
+      onFocus={onEditFocus}
     >
       <Body ref={s.bodyRef} $width={hasPaneMargin ? "pane" : "box"} measure role="none">
         {items.length === 0 ? (

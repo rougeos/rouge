@@ -12,7 +12,7 @@
 // of view.
 //
 // A draft that cannot be used has its reason under the field (`error`, fieldReason.tsx).
-import { useLayoutEffect, useRef, useState, type FC } from "react";
+import { useLayoutEffect, useRef, useState, type FC, type RefObject } from "react";
 import type { Text } from "@rouge-kit/intl";
 import { native, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -84,6 +84,8 @@ export interface CellFieldProps extends FieldEdit {
   /** Brings the field's row back into view: far out of it the field is not drawn, and could not
    *  take the focus back. */
   readonly onShow: () => void;
+  /** The field sets here what leaves it, for a leave that it cannot hear (useEditedRow.ts). */
+  readonly leaveRef: RefObject<(() => void) | undefined>;
   /** The field is gone, and it had the focus. */
   readonly onFocusLost: () => void;
 }
@@ -120,7 +122,7 @@ const Field = tiwi.input`
 //
 
 export const CellField: FC<CellFieldProps> = props => {
-  const { label, text, initialSelection, error, reasonAlign, isAway, isPreview, metrics, height, testID, onChange, onCommit, onCancel, onShow, onFocusLost } = props;
+  const { label, text, initialSelection, error, reasonAlign, isAway, isPreview, metrics, height, testID, onChange, onCommit, onCancel, onShow, leaveRef, onFocusLost } = props;
   const field = useRef<HostNode>(null);
   const draft = useRef(text);
   const hasFocus = useRef(false);
@@ -130,6 +132,17 @@ export const CellField: FC<CellFieldProps> = props => {
   const lost = useRef(onFocusLost);
   lost.current = onFocusLost;
 
+  // Left by a press elsewhere, or by Tab: said once, whether the field hears it or is told.
+  const leave = () => {
+    if (hasFocus.current) {
+      hasFocus.current = false;
+      isLeft.current = true;
+      onCommit(draft.current);
+      setTries(n => n + 1);
+    }
+  };
+  leaveRef.current = leave;
+
   // The table has the focus when an edit starts, so the field takes it by code: `focusFirst`, which
   // waits for a row that is still to be brought into view. When the field goes,
   // it is given back, unless a press elsewhere has taken it.
@@ -138,6 +151,7 @@ export const CellField: FC<CellFieldProps> = props => {
       void native.focusFirst(field.current);
     }
     return () => {
+      leaveRef.current = undefined;
       if (hasFocus.current) {
         lost.current();
       }
@@ -186,12 +200,7 @@ export const CellField: FC<CellFieldProps> = props => {
         onFocus={() => {
           hasFocus.current = true;
         }}
-        onBlur={() => {
-          hasFocus.current = false;
-          isLeft.current = true;
-          onCommit(draft.current);
-          setTries(n => n + 1);
-        }}
+        onBlur={leave}
       />
       {error !== undefined ? <FieldReason anchor={testID} text={error} metrics={metrics} said={tries + 1} isShown={!isAway} align={reasonAlign} /> : undefined}
     </>

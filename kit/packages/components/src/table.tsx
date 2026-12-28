@@ -1140,7 +1140,7 @@ export function Table<T>(props: TableProps<T>) {
     reported.current = keys;
     inView.current(keys);
   }, []);
-  const { isAway: isEditAway, onRange: onEditRange, show: showEdit } = useEditedRow(s.listRef, editing?.row, editIndex, editing && `${editing.row} ${editing.column}`);
+  const { isAway: isEditAway, onRange: onEditRange, show: showEdit, leave: leaveEdit, onFocus: onEditFocus } = useEditedRow(s.listRef, editing?.row, editIndex, editing && `${editing.row} ${editing.column}`);
   const onVisibleRange = useCallback((first: number, last: number) => {
     range.current = [first, last];
     reportInView();
@@ -1426,6 +1426,7 @@ export function Table<T>(props: TableProps<T>) {
           onCommit={editing.onCommit}
           onCancel={editing.onCancel}
           onShow={showEdit}
+          leaveRef={leaveEdit}
           onFocusLost={() => {
             if (s.wrapRef.current) {
               native.focus(s.wrapRef.current);
@@ -1460,6 +1461,7 @@ export function Table<T>(props: TableProps<T>) {
       // press takes it to another row, the table never was without it, and the selection keeps its
       // color in every frame.
       onFocusWithin={s.setFocused}
+      onFocus={onEditFocus}
     >
       <Header role="row" testID={`${testID}-header`} onContextMenu={menu ? noMenu : undefined}>
         {cols.map((c, i) => {
