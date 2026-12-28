@@ -12,7 +12,7 @@ DOCK = "org.rouge.Shell.dock"
 # leaving.rs, MOVING_MAX.
 MOST = 4_000_000
 SCREEN, SCALE = (1440, 900), 2
-LARGE, SMALL = (1200, 780), (420, 300)
+LARGE, SMALL = (1240, 840), (420, 300)
 OWN = (0xDF, 0xE6, 0xEE)
 
 
@@ -107,6 +107,14 @@ def step(hc, renderer, target, work):
         for state in ("press", "release"):
             ask(cmd="test_button", x=SCREEN[0] // 2 + 150, y=SCREEN[1] - 25, state=state)
         assert dock("feed-write " + (json.dumps({"bring": i}) + "\n").encode().hex()) == "wrote"
+        assert hc.wait_for(lambda: not is_minimized(i), 5), "it did not come back"
+
+    def is_minimized(i):
+        return next(v for v in windows() if v["id"] == i)["minimized"]
+
+    def minimize(p, w):
+        p("minimize")
+        assert hc.wait_for(lambda: is_minimized(w["id"]), 5), "it was not minimized"
 
     def cost_of(does):
         """The pixels that each pass changed as `does` runs its course."""
@@ -127,19 +135,19 @@ def step(hc, renderer, target, work):
             is_large = width == LARGE[0]
             p, w = app(what.split()[1], width, height)
             still()
-            p("minimize")
+            minimize(p, w)
             still()
             was = seen(w)
             bring(w["id"])
             still()
             shown = seen(w)
-            assert not wrong(w, shown, was, (1, 1)), "the window is not where it is looked for"
+            assert not wrong(w, shown, was, (1, 1)), f"{w} is not where it is looked for: {wrong(w, shown, was, (1, 1))}"
 
             for ms in (53, 100):
                 look = away(ms)
                 made = leaving()["window_stats"]
                 ask(cmd="hold_leaving", ms=ms)
-                p("minimize")
+                minimize(p, w)
                 got, told = seen(w), leaving()
                 stats, it = told["window_stats"], (told["windows"] or [{}])[0]
                 off = wrong(w, got, was, look)
@@ -172,10 +180,10 @@ def step(hc, renderer, target, work):
 
             # Only where the window is, is the screen drawn again. (Its picture is asked for once more than it moves.)
             room = (width + 4) * (height + 4) * SCALE**2
-            for way, does in (("away", lambda: p("minimize")), ("back", lambda: bring(w["id"]))):
+            for way, does in (("away", lambda: minimize(p, w)), ("back", lambda: bring(w["id"]))):
                 n, changed = cost_of(does)
                 say(n >= 5 and changed <= room, f"{what}, {way}: {n} passes, each drew {changed / 1e6:.2f} million pixels again; the window has {width * height * SCALE**2 / 1e6:.2f}")
-            p("minimize")
+            minimize(p, w)
             still()
 
         # Two at a time: the second large one goes at once, since a frame has no time for both; a small one does not.
@@ -185,8 +193,8 @@ def step(hc, renderer, target, work):
         still()
         was = leaving()["window_stats"]
         ask(cmd="hold_leaving", ms=53)
-        for p in (a, b, c):
-            p("minimize")
+        for p, w in ((a, one), (b, two), (c, three)):
+            minimize(p, w)
         told = leaving()
         now = told["window_stats"]
         got = sorted(v["halved"] for v in told["windows"]), now["made"] - was["made"], now["at_once"] - was["at_once"]
