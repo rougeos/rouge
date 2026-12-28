@@ -58,10 +58,19 @@ pub fn style(dark: bool, horizontal: bool) -> ScrollBarStyle {
     if horizontal { s.horizontal() } else { s }
 }
 
+/// What a scrolling element's surroundings ask of the two ends of one bar (corners.rs).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Around {
+    /// The room that the rounded corners of the boxes around it ask.
+    pub frame: [f32; 2],
+    /// Something lies over its content inset there.
+    pub covered: [bool; 2],
+}
+
 /// `viewport`, a scrolling element already built with its key, sizing and children and styled
 /// `st`, wrapped with the bar, its track inset as [`insets`] gives.
-pub fn attach(viewport: El, dark: bool, horizontal: bool, st: &kit_core::style::Style) -> El {
-    let (ends, edge) = insets(st, horizontal);
+pub fn attach(viewport: El, key: &str, dark: bool, horizontal: bool, st: &kit_core::style::Style) -> El {
+    let (ends, edge) = insets(st, horizontal, crate::corners::around(key, st, horizontal));
     let mut s = style(dark, horizontal);
     if ends != [0.0; 2] {
         s = s.track_ends(ends[0], ends[1]);
@@ -74,9 +83,9 @@ pub fn attach(viewport: El, dark: bool, horizontal: bool, st: &kit_core::style::
 
 /// [`attach`] for an element that scrolls both ways: a bar down its right side and one along
 /// its bottom, each inset as [`insets`] gives, the corner between them left clear.
-pub fn attach_xy(viewport: El, dark: bool, st: &kit_core::style::Style) -> El {
+pub fn attach_xy(viewport: El, key: &str, dark: bool, st: &kit_core::style::Style) -> El {
     let bar = |horizontal: bool| {
-        let (ends, edge) = insets(st, horizontal);
+        let (ends, edge) = insets(st, horizontal, crate::corners::around(key, st, horizontal));
         let mut s = style(dark, horizontal);
         if ends != [0.0; 2] {
             s = s.track_ends(ends[0], ends[1]);
@@ -96,22 +105,25 @@ pub fn attach_xy(viewport: El, dark: bool, st: &kit_core::style::Style) -> El {
 /// half a point from 10 to 28 points (circular corners need a little less).
 const CORNER_CLEAR: f32 = 5.5;
 
+/// The room an end of the track leaves at a corner of radius `r` there: the track's gap (the token
+/// `--scroll-bar-inset`) or `r` less [`CORNER_CLEAR`], the larger; 0 with no corner.
+pub fn clearance(r: f32) -> f32 {
+    if r <= 0.0 { 0.0 } else { kit_core::theme::scroll_bar().inset.max(r - CORNER_CLEAR) }
+}
+
 /// The room the bar's track leaves at its start and its end, from the scrolling element's own
-/// edge, and how much further in from its edge it runs, for an element styled `st` (T176; the
-/// owner, 2026-12-18: "When there are no rounded corners, the scrollbar insets should be 0."):
+/// edge, and how much further in from its edge it runs, for an element styled `st` with `around`
+/// it (T176, T2336; the owner, 2026-12-18: "When there are no rounded corners, the scrollbar
+/// insets should be 0."):
 /// - an end the element says (`scroll-bar-inset-*`): that, exactly, from the end (at least the
-///   corner's clearance below, unless `scroll-bar-corners-none`);
-/// - otherwise, at an end with a rounded corner of the element's own on the bar's side: the
-///   track's gap (the token `--scroll-bar-inset`) or the corner's clearance ([`CORNER_CLEAR`]),
-///   the larger, and at least its content inset;
-/// - otherwise its content inset at that end (its padding, which the content scrolls through),
-///   so that at rest at that end the thumb's tip is level with the content's first or last row,
-///   as an AppKit scroller follows its view's content insets (T128); and with none, 0: the thumb
-///   reaches the end.
+///   corners' clearance below; its own not, with `scroll-bar-corners-none`);
+/// - otherwise the largest of: the clearance of a rounded corner of the element's own there on the
+///   bar's side ([`clearance`]); what a frame's corner asks; and its content inset (its padding,
+///   which the content scrolls through) where something lies over that, so that the thumb's tip is
+///   level with the first or last row seen. With none of these, 0: the thumb reaches the end.
 ///
 /// A vertical bar runs down the right side, a horizontal one along the bottom.
-pub fn insets(st: &kit_core::style::Style, horizontal: bool) -> ([f32; 2], f32) {
-    let t = kit_core::theme::scroll_bar();
+pub fn insets(st: &kit_core::style::Style, horizontal: bool, around: Around) -> ([f32; 2], f32) {
     // Top left, top right, bottom right, bottom left.
     let corners = st.corners.unwrap_or([st.radius.unwrap_or(0.0); 4]);
     let (given, near, pad) = if horizontal {
@@ -119,18 +131,35 @@ pub fn insets(st: &kit_core::style::Style, horizontal: bool) -> ([f32; 2], f32) 
     } else {
         ([st.bar_top, st.bar_bottom], [corners[1], corners[2]], [st.pt, st.pb])
     };
-    let corner = |r: f32| if st.bar_corners == Some(false) || r <= 0.0 { 0.0 } else { t.inset.max(r - CORNER_CLEAR) };
+    let corner = |i: usize| if st.bar_corners == Some(false) { 0.0 } else { clearance(near[i]).max(around.frame[i]) };
+    let under = |i: usize| if around.covered[i] { pad[i].unwrap_or(0.0).max(0.0) } else { 0.0 };
     let end = |i: usize| match given[i] {
-        Some(v) => v.max(0.0).max(corner(near[i])),
-        None => corner(near[i]).max(pad[i].unwrap_or(0.0).max(0.0)),
+        Some(v) => v.max(0.0).max(corner(i)),
+        None => corner(i).max(under(i)),
     };
     ([end(0), end(1)], st.bar_edge.unwrap_or(0.0).max(0.0))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::insets;
+    use super::Around;
     use kit_core::style::Style;
+
+    /// With something over every content inset, and no frame around.
+    fn insets(st: &Style, horizontal: bool) -> ([f32; 2], f32) {
+        super::insets(st, horizontal, Around { covered: [true; 2], ..Default::default() })
+    }
+
+    #[test]
+    fn a_content_inset_with_nothing_over_it_moves_no_end_and_a_frame_does() {
+        let st = Style { pt: Some(8.0), pb: Some(8.0), ..Default::default() };
+        assert_eq!(super::insets(&st, false, Around::default()), ([0.0, 0.0], 0.0));
+        let around = Around { frame: [0.0, 10.5], ..Default::default() };
+        assert_eq!(super::insets(&st, false, around), ([0.0, 10.5], 0.0));
+        // A written end is never less than the frame's corner asks.
+        let st = Style { bar_bottom: Some(4.0), ..Default::default() };
+        assert_eq!(super::insets(&st, false, around), ([0.0, 10.5], 0.0));
+    }
 
     #[test]
     fn a_rounded_list_clears_its_corners_and_a_given_inset_wins_when_larger() {

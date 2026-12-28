@@ -623,25 +623,22 @@ the hover pill are inset with it; a click on the track still pages by the list's
 content still scrolls under a bar laid over it). The renderer's opt-in `track_ends` carries it.
 
 **No rounded corners, no inset (T176).** The owner, 2026-12-18: "When there are no rounded
-corners, the scrollbar insets should be 0." So the track has no gap of its own at an end: at an
-end where the element has no rounded corner of its own on the bar's side and no content inset,
-and that says nothing, the knob reaches the edge. AppKit keeps 3 points there (the table
-above); ours departs from it by the owner's rule. Each end's room, from the element's edge:
-what is written there (`scroll-bar-inset-*`, exactly, but never less than the corner's
-clearance below); otherwise, with a rounded corner of its own at that end, the token
-`--scroll-bar-inset` (3) or the corner's clearance, the larger, and at least the content inset;
-otherwise the content inset; otherwise 0. An end that a frame's rounded corner clips counts as
-rounded too (a thumb cut by a frame's corner is a fault):
-that end is written where the frame is known, at the corner's clearance (below, "Corners of a
-frame"). The written insets that cleared corners not the element's own kept their places (the
-sidebar's, 4.5, since T539 at its bottom only and outside the unified layout,
-`packages/components/src/sidebar-ends.ts`; the canvas stage's bottom, 10.5); the table's, under its header, is now at its
-bottom only; the one under a bar laid over a list now starts on the bar's edge (44). Held by
-`scroll_bar::tests` in the backend, the `scroll-bar.*` conformance checks (`scroll-bar.corner.*`
-among them) and `fade.edges.*`. One written inset is a look, not a clearance: a sidebar in
-the unified layout ends its bar 2 points inside the content card's top and bottom lines (T298;
-the owner chose it from pictures of the bar at both ends, since a thumb on the lines read as
-running past the card's rounded corner; design/components.md, "Scroll edge treatments").
+corners, the scrollbar insets should be 0." So the track has no gap of its own at an end. **Nothing
+is written by who draws a list** (T2336; the owner, 2026-12-28: "The scrollbar in the popped out
+folder needs to be rounded corner aware. And we need a standard way to deal with this so that we
+don't keep on re-implementing the same thing."). Each end's room, from the element's edge:
+
+1. what is written there (`scroll-bar-inset-*`), exactly, but never less than a corner's clearance;
+2. otherwise the largest of: the clearance of a rounded corner of the list's own; what the rounded
+   corners of the boxes around it ask ("Corners of a frame", below); and its content inset, where
+   something lies over that ("The content inset");
+3. otherwise 0: the knob reaches the edge.
+
+AppKit keeps 3 points at a plain end (the table above); ours departs from it by the owner's rule.
+One written inset is a look, not a clearance: a sidebar in the unified layout ends its bar 2 points
+inside the content card's top and bottom lines (T298; the owner chose it from pictures of the bar at
+both ends, since a thumb on the lines read as running past the card's rounded corner;
+design/components.md, "Scroll edge treatments"; `packages/components/src/sidebar-ends.ts`).
 
 AppKit, measured on a 400 by 600 point list (macOS 27 test VM, every window style it has: titled,
 with a toolbar, full-size content, an expanded toolbar, a utility and a HUD panel; the window's
@@ -659,19 +656,21 @@ Ours: an end's room is the larger of its inset, the corner's clearance and the c
 AppKit's bar over the bottom shows.
 
 **The content inset (T128).** A scrolling element's padding is a content inset: its content
-starts that far in and scrolls through it (content under a translucent header, a list's room
-above its first row). The bar's track follows it, so at rest at an end the knob's tip is level
-with the first row (or the last), which is what the owner asked for ("the scroll bar at the top
-is not aligned with the first item in the list"): the track starts at the inset, the bar's own
-3 points taken into it. So `pt-[44px]` under a 44 point header starts the knob 44 points down,
-with the first row; the List puts its rows 3 points in from both ends (`py-[3px]` on its rows),
-so its knob is 3 points in, level with them. AppKit puts its knob 3 points beyond a content inset; we put it level
-with the content, by the owner's request. Held by `messages.thread-bar-starts-with-first-row`
-and `-ends-with-last-row` (a 44 point inset under the header, 12 at the bottom), in the prototypes'
-behaviour checks, and `fade.edges.plain-list` (the List); the rule's arithmetic by `scroll_bar::tests` in the backend.
+starts that far in and scrolls through it. **The bar follows it only where something lies over it**
+(T2336): an element out of flow (`absolute`), drawn after the list and beside it or beside a box
+around it, that covers the padding where the bar runs, as a header over a thread does. Then the
+knob's tip at rest is level with the first row seen (AppKit puts its knob 3 points beyond a content
+inset; we put it level with the content, by the owner's request: "the scroll bar at the top is not
+aligned with the first item in the list"). A list's own room, with nothing over it (a card's 8
+points above its grid, a List's 3 above its rows, the room above a composer that stands below the
+thread), moves nothing: the owner, 2026-12-28: "Scrollbar doesn't end at the right place at the top
+(there's no rounded corner at the top, it should end higher)." An element laid over a list by other
+means (a negative margin, a popup) is not seen: write the inset. Held by
+`messages.thread-bar-starts-with-first-row` (a header) and `messages.thread-bar-ends-at-the-list`
+(a plain padding), `scroll-bar.corner.frame-room` and `-over`, and the backend's unit tests.
 
 **The corner's clearance.** A scrolling element whose own corners are rounded keeps its knob
-clear of them without being told, at the ends on the bar's side (top right and bottom right for
+clear of them, at the ends on the bar's side (top right and bottom right for
 the vertical bar, bottom left and bottom right for the horizontal one): the knob's tip is
 `max(3, r − 5.5)` from the end for a corner of radius `r`.
 The derivation: AppKit's knob (6 points wide, 3 from the side) stops 10.5 points from the end at
@@ -682,18 +681,39 @@ continuous corner, a superellipse 1.25 r long of exponent 2√2, and a circular 
 5.3, 6.9, 10.3, 13.8 and 17.4 for circular ones: `r − 5.5` is within half a point of both from
 10 to 24 points, a little generous for circular ones, and 0 under 8.5. Only the one radius of
 AppKit's could be measured (every window has 16), so the gap is a choice fitted to that sample.
-**Corners of a frame.** Corners drawn by a frame that clips the element are not its own, and the
-bar does not find them: set the inset for those, at the same clearance, at the ends the frame's
-corners meet (the canvas's stage sets `scroll-bar-inset-b-[10.5px]` for the window's 16 point
-corner, a sidebar 4.5 at its bottom for its 10 point list, outside the unified layout, the table
-`scroll-bar-inset-b-[4.5px]` when framed or in the window's card, the materials entry
-`scroll-bar-inset-y-[6.5px]` for its 12 point window). The backend cannot find them for itself:
-it sets the bar's track when it builds the element, before layout, and whether a clipping
-ancestor's corner meets the element's own corner (and not a header above it, or padding) is
-known only once the renderer has laid the tree out; doing it there would mean carrying a change
-to the renderer that walks the clipping ancestors on every layout. To turn the automatic clearance off, an app
-writes `scroll-bar-corners-none` on the scrolling element: then only the insets it writes count
-(`scroll-bar-corners-none scroll-bar-inset-y-0` puts the knob on both ends of a rounded list).
+**Corners of a frame.** A box around a list that has rounded corners and shows them (it clips, or
+paints a fill, a gradient, a border, a ring or a shadow) is kept clear of where the bar meets its
+corner, and so are the window's own corners: the `window_radius` of its frame and, on macOS, the
+system's 16 points at the bottom where none is declared (the canvas's window). A maximized window
+on Linux and a full-screen one have none; a tiled window is not told apart and keeps the clearance.
+On Linux a window with the compositor's own title bar is taken as square. From a frame of
+radius `R`, for a list whose bar's side is `dx` in from the frame's and whose end is `dy` in from
+the frame's end:
+
+- the corner there is `r = R - dx` (nothing when `dx >= R`: the bar does not reach it);
+- the end needs `max(3, r - 5.5)`, less what of `dy` is more than `dx`: equal room at both, as a
+  border's or an even padding's, is the same corner within the other, measured from the list's own
+  end;
+- a list longer than the frame, which crops it, ends its bar inside what is seen.
+
+Of several frames the largest need counts. The search stops at an overlay, which is drawn apart
+from what opened it. It is the backend's (`crates/backend-rune/src/corners.rs`): the build keeps the
+frames and what is laid over on its way down, and a list reads where layout put them. The view runs
+once more, before the frame is drawn, when an end changes, so a list's first frame is right.
+Layout places are used, not the frames of an animation: a bar stands where its list is going.
+
+**It does not hold in a popup with a surface of its own**: every anchored menu, popover or panel
+of a shell surface (the menu bar, the dock), and any overlay with `KIT_OVERLAY_SURFACES=1`. Its
+element is laid out by the popup's own runtime, and the search reads the window's layout, where
+those boxes are not. There a list keeps clear of its own rounded corners only: give it the
+frame's, as the dock's folder card does, or write the inset. A long menu draws no bar. (Read in
+the code, not run.)
+
+Also not seen: a frame around a list made inside a virtual list's row; right-to-left, which the
+kit does not lay out yet. `scroll-bar-corners-none` on the scrolling element turns the search and the own
+corners off: then only the insets written count (`scroll-bar-corners-none scroll-bar-inset-y-0`
+puts the knob on both ends of a rounded list). Held by `scroll-bar.corner.*` and the backend's unit
+tests.
 
 The check `scroll-bar.inset.*` (entry "Lab / Scrolling / Scroll bar: insets"): on a list with 20 point
 continuous corners and one under a 44 point bar, the knob stays between the insets near the top,
