@@ -1,7 +1,7 @@
 {
   "about": "Written by desktop/cursor-theme/theme.mjs; its --check holds the committed theme to it.",
   "tool": {
-    "desktop/cursor-theme/theme.mjs": "caecdffc489e08c417b163725a7052f1d407c2de7ba16768a9b1f7f6182ff328"
+    "desktop/cursor-theme/theme.mjs": "e01fb1ddb1a8f6d2012bd4da17e5cedc920b6b8b6990d5d40cf6800ec4ffbac2"
   },
   "resvg": "2.6.2",
   "sizes": [
@@ -70,6 +70,63 @@
         "link"
       ],
       "file": "0a87f8349101b3d9e5e77576812a20d593c7868176dc18caa6a22f193a52ece5"
+    },
+    "cell": {
+      "sources": {
+        "kit/design/cursors/ours/drawn/cell.svg": "bcedd460f30897fc9be7681497c84722916700985ab32a5aad634ec4a4602e7d"
+      },
+      "box": [
+        24,
+        24
+      ],
+      "hot": [
+        12,
+        12
+      ],
+      "frames": 1,
+      "delay": 0,
+      "images": [
+        {
+          "nominal": 24,
+          "w": 24,
+          "h": 24,
+          "hot": [
+            12,
+            12
+          ]
+        },
+        {
+          "nominal": 36,
+          "w": 36,
+          "h": 36,
+          "hot": [
+            18,
+            18
+          ]
+        },
+        {
+          "nominal": 48,
+          "w": 48,
+          "h": 48,
+          "hot": [
+            24,
+            24
+          ]
+        },
+        {
+          "nominal": 72,
+          "w": 72,
+          "h": 72,
+          "hot": [
+            36,
+            36
+          ]
+        }
+      ],
+      "names": [
+        "plus"
+      ],
+      "file": "8ffce96507a6229026e8d46e1a6411e5e79d878407ace1a975fea6f044666ff7"
     },
     "context-menu": {
       "sources": {
@@ -239,22 +296,64 @@
         "left_ptr",
         "arrow",
         "top_left_arrow",
-        "cell",
-        "plus",
-        "vertical-text",
-        "move",
-        "dnd-move",
-        "all-scroll",
-        "fleur",
-        "size_all",
-        "zoom-in",
-        "zoom_in",
-        "zoom-out",
-        "zoom_out",
-        "dnd-ask",
-        "all-resize"
+        "dnd-move"
       ],
       "file": "f3144dec9451e17c2e2267d2d6b7348524bcdd304a904f5d59c2765257960f6c"
+    },
+    "dnd-ask": {
+      "sources": {
+        "kit/design/cursors/ours/drawn/dnd-ask.svg": "24d22dc3f80381f1c75fc6f23df74707f34e55e6d7ec9bc8a293bea4d1980d9e"
+      },
+      "box": [
+        28,
+        40
+      ],
+      "hot": [
+        6,
+        3
+      ],
+      "frames": 1,
+      "delay": 0,
+      "images": [
+        {
+          "nominal": 24,
+          "w": 28,
+          "h": 40,
+          "hot": [
+            6,
+            3
+          ]
+        },
+        {
+          "nominal": 36,
+          "w": 42,
+          "h": 60,
+          "hot": [
+            9,
+            5
+          ]
+        },
+        {
+          "nominal": 48,
+          "w": 56,
+          "h": 80,
+          "hot": [
+            12,
+            6
+          ]
+        },
+        {
+          "nominal": 72,
+          "w": 84,
+          "h": 120,
+          "hot": [
+            18,
+            9
+          ]
+        }
+      ],
+      "names": [],
+      "file": "39937e69acdba3a8364d7062326866d73cf4cbc3847f4eb074bafa2ecedf75c0"
     },
     "ew-resize": {
       "sources": {
@@ -494,6 +593,66 @@
         "left_ptr_help"
       ],
       "file": "6b7e5b39f9e2171bf20f53f8483c96f3c45fa8816438396b5124ef719eb326df"
+    },
+    "move": {
+      "sources": {
+        "kit/design/cursors/ours/drawn/move.svg": "cd1dced75a9d3d78d8f8e4858de43ba6e6c2b914e9fadf5f2d78c109727fa72b"
+      },
+      "box": [
+        28,
+        28
+      ],
+      "hot": [
+        14,
+        14
+      ],
+      "frames": 1,
+      "delay": 0,
+      "images": [
+        {
+          "nominal": 24,
+          "w": 28,
+          "h": 28,
+          "hot": [
+            14,
+            14
+          ]
+        },
+        {
+          "nominal": 36,
+          "w": 42,
+          "h": 42,
+          "hot": [
+            21,
+            21
+          ]
+        },
+        {
+          "nominal": 48,
+          "w": 56,
+          "h": 56,
+          "hot": [
+            28,
+            28
+          ]
+        },
+        {
+          "nominal": 72,
+          "w": 84,
+          "h": 84,
+          "hot": [
+            42,
+            42
+          ]
+        }
+      ],
+      "names": [
+        "fleur",
+        "size_all",
+        "all-scroll",
+        "all-resize"
+      ],
+      "file": "5764c15371087ab8d6fd0d4511f624df4a213355d5e20e36d07bced5319f80cb"
     },
     "nesw-resize": {
       "sources": {
@@ -863,6 +1022,120 @@
       ],
       "file": "569c287ed7bfbd3940dae0e69b9a54581243434abd93e1271bf1d5e870b249ab"
     },
+    "zoom-in": {
+      "sources": {
+        "kit/design/cursors/ours/drawn/zoom-in.svg": "f372931211e7aec15ec583469e7b0523bf0e6e5d0d9cb3782a16dbd3ed3cb8be"
+      },
+      "box": [
+        24,
+        24
+      ],
+      "hot": [
+        10,
+        10
+      ],
+      "frames": 1,
+      "delay": 0,
+      "images": [
+        {
+          "nominal": 24,
+          "w": 24,
+          "h": 24,
+          "hot": [
+            10,
+            10
+          ]
+        },
+        {
+          "nominal": 36,
+          "w": 36,
+          "h": 36,
+          "hot": [
+            15,
+            15
+          ]
+        },
+        {
+          "nominal": 48,
+          "w": 48,
+          "h": 48,
+          "hot": [
+            20,
+            20
+          ]
+        },
+        {
+          "nominal": 72,
+          "w": 72,
+          "h": 72,
+          "hot": [
+            30,
+            30
+          ]
+        }
+      ],
+      "names": [
+        "zoom_in"
+      ],
+      "file": "b088610691ebc585f31748eaaa0f3e6c094b32af61715950238daaface814fdb"
+    },
+    "zoom-out": {
+      "sources": {
+        "kit/design/cursors/ours/drawn/zoom-out.svg": "dbd117fde703c5ad5b59e46e38dfdbd6dbe307c9aa1ba7b3ddaaaefab4e78c01"
+      },
+      "box": [
+        24,
+        24
+      ],
+      "hot": [
+        10,
+        10
+      ],
+      "frames": 1,
+      "delay": 0,
+      "images": [
+        {
+          "nominal": 24,
+          "w": 24,
+          "h": 24,
+          "hot": [
+            10,
+            10
+          ]
+        },
+        {
+          "nominal": 36,
+          "w": 36,
+          "h": 36,
+          "hot": [
+            15,
+            15
+          ]
+        },
+        {
+          "nominal": 48,
+          "w": 48,
+          "h": 48,
+          "hot": [
+            20,
+            20
+          ]
+        },
+        {
+          "nominal": 72,
+          "w": 72,
+          "h": 72,
+          "hot": [
+            30,
+            30
+          ]
+        }
+      ],
+      "names": [
+        "zoom_out"
+      ],
+      "file": "c013b5b6924317c7e5da159268d06e59387043a1adf87648aed2ee102715d221"
+    },
     "crosshair": {
       "sources": {
         "kit/design/cursors/ours/generated/crosshair/metadata.json": "3980e61142c67612b2e5129313224e85b62c0e1b85707fd12ac6322f90834ed4",
@@ -980,6 +1253,62 @@
         "ibeam"
       ],
       "file": "1acddaf152355f51f737fb283e3e727336737690b62fbb8c6a7424138f4da74e"
+    },
+    "vertical-text": {
+      "sources": {
+        "kit/design/cursors/ours/generated/vertical-text/metadata.json": "c637ec1150aa707ff18caf82ff4fcb61dbbac93dc18b7524cf1dc6ecc40ced77",
+        "kit/design/cursors/ours/generated/vertical-text/vertical-text.svg": "2988c7bc9c81fb5dab39057f345de14865490de8179443ce3eb51db26a96d3a2"
+      },
+      "box": [
+        24,
+        24
+      ],
+      "hot": [
+        11,
+        11
+      ],
+      "frames": 1,
+      "delay": 0,
+      "images": [
+        {
+          "nominal": 24,
+          "w": 24,
+          "h": 24,
+          "hot": [
+            11,
+            11
+          ]
+        },
+        {
+          "nominal": 36,
+          "w": 36,
+          "h": 36,
+          "hot": [
+            17,
+            17
+          ]
+        },
+        {
+          "nominal": 48,
+          "w": 48,
+          "h": 48,
+          "hot": [
+            22,
+            22
+          ]
+        },
+        {
+          "nominal": 72,
+          "w": 72,
+          "h": 72,
+          "hot": [
+            33,
+            33
+          ]
+        }
+      ],
+      "names": [],
+      "file": "6905d7c802a85e2503cade55036d34aae9df5d307c6d1ceae41f3aea36d64bbc"
     },
     "wait": {
       "sources": {
