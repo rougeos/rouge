@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-cancel-save
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T01:33Z
+updated: 2026-12-28T02:14Z
 blocked: Waiting for the combined Kit run and landing after T2259. The native disk handoff remains separate in T2031.
 parent: T2031
 ---
@@ -43,3 +43,4 @@ Remove the copy from the queue straight away. Never reclaim it, delay Stop or ch
 - 2026-12-28T01:03Z blocked: Waiting for the combined Kit run and landing after T2259. The native disk handoff remains separate in T2031.
 - 2026-12-28T01:14Z Kit confirmed the order for the next combined run. T2258, T2259 and T2262 follow the landed T2249.
 - 2026-12-28T01:33Z I checked the three integrations in sequence. The last one, 66271a527, matches 463dbf36c across Files including the tests. It remains outside main pending the combined run.
+- 2026-12-28T02:14Z The Files source and test tree in Kit’s combined run 48 at ef933b95a matches 66271a527, including all three transfer changes. Waiting for the workflow results and landing.
