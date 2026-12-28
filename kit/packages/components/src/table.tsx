@@ -135,7 +135,7 @@ import type { AppIconFile } from "@rouge-kit/system";
 import { createRef, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
 import { iconShape } from "./app-icons.ts";
 import { AppIconPicture } from "./appIconPicture.tsx";
-import { CellField } from "./cellField.tsx";
+import { CellField, EDITING_KEYS, type FieldEdit } from "./cellField.tsx";
 import { CutTextTooltip } from "./cutTextTooltip.tsx";
 import { EmptyContent } from "./emptyContent.tsx";
 import { Draggable } from "./draggable.tsx";
@@ -152,6 +152,7 @@ import { useControlled } from "./useControlled.ts";
 import { useDrawnIcons } from "./useDrawnIcons.ts";
 import { useRowAppIcons } from "./useRowAppIcons.ts";
 import { t, useLocale, type Text } from "@rouge-kit/intl";
+import { useEditedRow } from "./useEditedRow.ts";
 
 //
 // Types.
@@ -215,29 +216,11 @@ export interface TableSort {
 }
 
 /** One cell being edited in its row, for as long as the app gives it (`TableProps.edit`). */
-export interface TableEdit {
+export interface TableEdit extends FieldEdit {
   /** The row's key and the column's id. The edit belongs to that row: it moves with it when the rows
    *  are sorted, and no other row ever takes it. A row that is not among `rows` has no field. */
   readonly row: string;
   readonly column: string;
-  /** The field's accessible name. */
-  readonly label: Text;
-  /** What the field opens with, whatever the cell shows (a file's full name). Read as the edit
-   *  starts, with `initialSelection`; the field keeps the draft from there. */
-  readonly text: string;
-  /** The part of the text selected as the field opens, as a text field's `initialSelection`. */
-  readonly initialSelection?: { readonly start: number; readonly end: number };
-  /** Why the draft cannot be used: "Name already in use." The field is marked and the reason is
-   *  drawn under it, over the rows below, and said by assistive technology; nothing moves. It stays
-   *  as long as the app gives it: take it away in `onChange`, since only the app knows a name that
-   *  can be used. */
-  readonly error?: Text;
-  readonly onChange?: (text: string) => void;
-  /** Return, or the focus left the field (a press elsewhere, Tab). The app ends the edit by giving
-   *  none; while it gives it, the field keeps its draft, its caret and the focus. */
-  readonly onCommit: (text: string) => void;
-  /** Escape. */
-  readonly onCancel: () => void;
 }
 
 const CELLS = ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7"] as const;
@@ -357,10 +340,6 @@ const TITLE_CHROME = { text: 32, numeric: 36 } as const;
 // The rows' inset above the first and below the last, in points: the Scroller's `py-2`, which
 // must say the same.
 const ROW_INSET = 8;
-// The table's key while a cell is edited, one its field takes first. A press focuses what takes keys:
-// with none, the press that ends the edit would leave nothing focused for a frame, and the selection
-// gray in it.
-const EDITING_KEYS = ["Escape"];
 // The table's keys while a row can open.
 const TREE_KEYS = [...SELECTABLE_KEYS, "ArrowLeft", "ArrowRight"];
 // The same inside a menu for its rows.
@@ -1178,20 +1157,12 @@ export function Table<T>(props: TableProps<T>) {
     reported.current = keys;
     inView.current(keys);
   }, []);
-  // Whether the row being edited is scrolled out of view, all of it but the 8 pt of the inset.
-  const [isEditAway, setEditAway] = useState(false);
-  const editAt = useRef(editIndex);
-  editAt.current = editIndex;
-  const lookForEdit = useCallback(() => {
-    const at = editAt.current, r = range.current;
-    setEditAway(at >= 0 && !!r && (at < r[0] || at >= r[1]));
-  }, []);
+  const { isAway: isEditAway, onRange: onEditRange, show: showEdit, leave: leaveEdit, onFocus: onEditFocus } = useEditedRow(s.listRef, editing?.row, editIndex, editing && `${editing.row} ${editing.column}`);
   const onVisibleRange = useCallback((first: number, last: number) => {
     range.current = [first, last];
     reportInView();
-    lookForEdit();
+    onEditRange(first, last);
   }, [reportInView]);
-  useLayoutEffect(lookForEdit, [editIndex]);
   useLayoutEffect(() => {
     const list = s.listRef.current;
     const was = sent.current;
@@ -1214,12 +1185,6 @@ export function Table<T>(props: TableProps<T>) {
       native.show(list, { row: shown });
     }
   }, [shown, contentKey, rows.length === 0]);
-  // The row being edited is in view as its field opens.
-  useLayoutEffect(() => {
-    if (editing && s.listRef.current) {
-      native.show(s.listRef.current, { visible: editing.row });
-    }
-  }, [editing?.row, editing?.column]);
   // A table with no rows has no list: the next one's range is its own.
   useLayoutEffect(() => {
     if (order.length === 0) {
@@ -1476,6 +1441,7 @@ export function Table<T>(props: TableProps<T>) {
           text={editing.text}
           initialSelection={editing.initialSelection}
           error={editing.error}
+          reasonAlign="start"
           isAway={isEditAway}
           isPreview={!!forced.forceState?.includes("focus")}
           metrics={m}
@@ -1484,11 +1450,8 @@ export function Table<T>(props: TableProps<T>) {
           onChange={editing.onChange}
           onCommit={editing.onCommit}
           onCancel={editing.onCancel}
-          onFocusLost={() => {
-            if (s.wrapRef.current) {
-              native.focus(s.wrapRef.current);
-            }
-          }}
+          onShow={showEdit}
+          leaveRef={leaveEdit}
         />
       ),
     }),
@@ -1518,6 +1481,7 @@ export function Table<T>(props: TableProps<T>) {
       // press takes it to another row, the table never was without it, and the selection keeps its
       // color in every frame.
       onFocusWithin={s.setFocused}
+      onFocus={onEditFocus}
     >
       <Header role="row" testID={`${testID}-header`} onContextMenu={menu ? noMenu : undefined}>
         {cols.map((c, i) => {
