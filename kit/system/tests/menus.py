@@ -6,7 +6,7 @@ TARGET_DIR holds kit-system-fake-menus and kit-system-fake-menu-app (cargo's rel
 control groups of the apps' processes are a file (KIT_FAKE_GROUPS). Prints one PASS or FAIL line a
 case, and exits non-zero on any FAIL.
 """
-import json, os, select, signal, subprocess, sys, tempfile, time
+import json, os, queue, signal, subprocess, sys, tempfile, threading, time
 
 target = sys.argv[1]
 failed = 0
@@ -24,20 +24,24 @@ class Lines:
 
     def __init__(self, args, env, stderr=None):
         self.proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr, env=env)
-        self.fd, self.buf = self.proc.stdout.fileno(), b""
+        # Read all along, as the shell does: a full pipe would hold the process up.
+        self.lines = queue.SimpleQueue()
+        threading.Thread(target=self.read, daemon=True).start()
+
+    def read(self):
+        for line in self.proc.stdout:
+            self.lines.put(line.decode().rstrip("\n"))
+        self.lines.put(None)
 
     def next(self, timeout=10.0):
-        end = time.monotonic() + timeout
-        while b"\n" not in self.buf:
-            left = end - time.monotonic()
-            if left <= 0 or not select.select([self.fd], [], [], left)[0]:
-                return None
-            chunk = os.read(self.fd, 1 << 20)
-            if not chunk:
-                return None
-            self.buf += chunk
-        line, self.buf = self.buf.split(b"\n", 1)
-        return line.decode()
+        """The next line, or None when none comes in time, or it has ended."""
+        try:
+            line = self.lines.get(timeout=max(timeout, 0))
+        except queue.Empty:
+            return None
+        if line is None:
+            self.lines.put(None)
+        return line
 
     def say(self, message):
         self.proc.stdin.write((json.dumps(message) + "\n").encode())
