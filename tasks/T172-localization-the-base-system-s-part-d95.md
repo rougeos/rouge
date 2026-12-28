@@ -5,7 +5,8 @@ status: in-progress
 owner: t172-languages
 area: os
 created: 2026-12-18
-updated: 2026-12-28T03:46Z
+updated: 2026-12-28T05:26Z
+blocked: Its part is done and lands with the sixteenth joint branch; what is left after that (the texts of the can't-start screen) waits for the owner's answer on T1540.
 ---
 
 ## Goal
@@ -139,3 +140,4 @@ The OS owes:
 - 2026-12-28T03:46Z The lint run 52215894890 is green at 13a165bd2, the head of base/languages-session: the source checks with the new one, and the lint of the x86_64 images.
   - The branch is ready to be read. It has had no full run, and the lint of the aarch64 images did not run.
   - Open in T172 after it lands: item 3, which waits for the owner's words (T1540).
+- 2026-12-28T05:26Z blocked: Its part is done and lands with the sixteenth joint branch; what is left after that (the texts of the can't-start screen) waits for the owner's answer on T1540.

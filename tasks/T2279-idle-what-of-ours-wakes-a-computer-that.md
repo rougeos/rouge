@@ -5,7 +5,7 @@ status: in-progress
 owner: t2279-idle-wakes
 area: os
 created: 2026-12-28
-updated: 2026-12-28T04:20Z
+updated: 2026-12-28T04:55Z
 parent: T2274
 ---
 
@@ -55,3 +55,4 @@ Nothing may get slower or less safe by it: what the memory guard and the account
 - 2026-12-28T04:20Z Red run 52212471387 (91903460e): IW1 fails as it should; polkit, NetworkManager, udisks2 and fwupd each wake on the 4 s timer, and the folders are named missing.
   - Green run started: 52223336737 (111a52e48).
   - Wi-Fi scans with nothing connected: NetworkManager's own interval, from 3 s, half again each time, at most 120 s; no setting of NetworkManager's lengthens it; not changed.
+- 2026-12-28T04:55Z Green run 52223336737 (111a52e48): IW1 passes; all folders there and root's, none of the four wakes on the 4 s timer. Ready for the coordinator's review; for the seventeenth.

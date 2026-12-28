@@ -6,7 +6,7 @@ date: 2026-12-27
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D263]
 refines: [D154, D95]
 specs:
   - specs/13-app-framework.md
@@ -38,7 +38,7 @@ Chinese and Korean are the owner's wish. For the choice among the three the owne
 
 ## What it costs
 
-- **Typing.** Chinese and Korean cannot be typed without a program that turns keys into syllables or offers words. Which one ships is a question of its own (task T1922), and so is whether Traditional Chinese can be typed.
+- **Typing.** Chinese and Korean cannot be typed without a program that turns keys into syllables or offers words. Which one ships is a question of its own (task T1922), and so is whether Traditional Chinese can be typed. Both were decided a day later ([D263](D263-chinese-and-korean-are-typed-with-fcitx5-in-our-look.md)).
 - **Characters.** The fonts for Chinese and Korean are large, and have to be in the image.
 - **Room.** German and French words are longer than English ones, so every screen is tried with them.
 - **Readers.** Translations are drafted by agents. For each of the seven, somebody who speaks the language has to be found before the release.
