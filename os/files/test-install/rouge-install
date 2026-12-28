@@ -104,6 +104,7 @@ import shutil
 import signal
 import socket
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -180,8 +181,6 @@ ESP_OURS = "EFI/Linux/bootc"
 FALLBACK = {"x86_64": "EFI/BOOT/BOOTX64.EFI", "aarch64": "EFI/BOOT/BOOTAA64.EFI"}
 LOADER = {"x86_64": "EFI/systemd/systemd-bootx64.efi", "aarch64": "EFI/systemd/systemd-bootaa64.efi"}
 LOADER_CONF = "loader/loader.conf"
-# What systemd's tools look for in a boot loader to know it for systemd-boot.
-LOADER_MARK = b"#### LoaderInfo: systemd-boot "
 # The screen of a computer that cannot start (os/docs/cannot-start.md): the
 # program, under its first name until it is whole (write_screen, and
 # keep-screen at every start), the words for it, and the ID it says.
@@ -189,18 +188,23 @@ SCREEN_AT = "EFI/Linux/rouge-cannot-start.efi"
 SCREEN_WORDS = "EFI/rouge/cannot-start.words"
 SCREEN_ID = "rouge-cannot-start"
 ESP_PLACES = ("loader", *FALLBACK.values(), "EFI/systemd", "EFI/rouge", f"{SCREEN_AT}.new", SCREEN_AT, ESP_OURS)
-# On a start-up partition that stays another system's (--into-boot): what is
-# ours there. Its fallback file is not: `bootctl install` puts our loader in its
-# place, and the installation puts it back.
+# On a start-up partition that stays another system's (--into-boot): where a
+# boot loader like ours reads. All that comes there is our loader (LOADER), under
+# that name with .new until it is whole; no other file is written, replaced or
+# deleted. So bootc finds a bootctl of ours in INTO_BOOT: systemd's would also
+# replace the file that the firmware falls back to.
 SHARED_PLACES = ("loader", "EFI/systemd", "EFI/Linux")
+INTO_BOOT = "/usr/libexec/rouge/into-boot"
 # What it must have free: our loader, and a new one beside it at an update,
 # are well under 1 MiB.
 SHARED_ROOM = 5 << 20
-# In a given root's top until the installation is whole: the ids of the start-up
-# and the boot partition that go with it, and every file of a start-up partition
-# that stays another system's.
+# In a given root's top until the installation is whole: the id of the partition
+# with its boot images, and once bootc is about to start, the id of a start-up
+# partition that stays another system's, with the folders that are made there
+# and the names of SAVED that it holds already.
 ESP_NOTE = ".start-up-partition"
-ESP_COPY = ".start-up-copy"
+# What fsck.vfat calls the clusters that belong to no file.
+SAVED = re.compile(r"FSCK\d{4}\.REC")
 OS_RELEASE = "/usr/lib/os-release"
 # Partitions that bootc's install, or systemd at every start, finds on the
 # system's disk by their type alone (os/docs/install.md says what each would
@@ -640,19 +644,22 @@ def left_unfinished(root):
 
 
 def left_there(given):
-    """Whether what stands at our places on the given start-up partition was
+    """Whether what stands at our places on the partition of the boot images was
     left by the unfinished installation in the given root: that root names it."""
-    return left_unfinished(given["root"]) and given["root"]["note"] == note_of(given)
+    return left_unfinished(given["root"]) and (given["root"]["note"] or "").partition("\n")[0] == images_on(given)["id"]
+
+
+def left_shared(given):
+    """The same of a start-up partition that stays another system's: the
+    folders made there for our loader and the names of SAVED that were there
+    before it, or None where the root does not name these two partitions."""
+    ident, *noted = (given["root"]["note"] or "").partition("\n")[2].split() or [None]
+    return noted if left_there(given) and ident == given["esp"]["id"] else None
 
 
 def start_parts(given):
     """The given partitions that a start goes through before the root."""
     return [given[role] for role in ("esp", "boot") if role in given]
-
-
-def note_of(given):
-    """What a root names of them (ESP_NOTE)."""
-    return " ".join(p["id"] for p in start_parts(given))
 
 
 def images_on(given):
@@ -773,7 +780,9 @@ def check_inside(given):
     for p in (root, images):
         if not p["holds"] and p["blank"] is None:
             return False, Why("unreadable", f"{p['name']} cannot be read: check the disk's connection")
-    for p, kind, needed in ((shared, "start-up", SHARED_ROOM), (images, "boot" if shared else "start-up", ESP_ROOM)):
+    # What a cut left there takes room that the first run found.
+    room = SHARED_ROOM if shared and left_shared(given) is None else 0
+    for p, kind, needed in ((shared, "start-up", room), (images, "boot" if shared else "start-up", ESP_ROOM)):
         if not p:
             continue
         if p["damage"]:
@@ -788,6 +797,9 @@ def check_inside(given):
             return False, Why("esp_room", f"{p['name']} has too little room ({p['room'] >> 20} MiB): the {kind} "
                                           f"partition needs {needed >> 20} MiB free", needed_bytes=needed,
                               room_bytes=p["room"])
+        if p is shared and p["there"]:
+            return False, Why("other_loader", f"{p['name']} has files where our boot loader goes ({', '.join(p['there'][:3])}): "
+                                              "installing beside what uses them is not supported yet", name=p["name"])
         if p["there"] and not p["ours"] and not left_there(given):
             return False, Why("other_loader", f"{p['name']} already starts another system ({', '.join(p['there'])}), "
                                               "which this installation would replace", name=p["name"])
@@ -1862,16 +1874,26 @@ def digests(folder, files):
     return found
 
 
-def see_esp(folder, places=ESP_PLACES):
-    """What stands at our places on a start-up or boot partition, whether it
-    says that it is ours, and the room there is once it is gone. On a start-up
-    partition that stays another system's there is only a loader, which says
-    nothing: it is ours where an unfinished root names the partition."""
+def see_esp(folder):
+    """What stands at our places on the partition of the boot images, whether
+    it says that it is ours, and the room there is once it is gone."""
     s = os.statvfs(folder)
-    gone = sum(-(-os.path.getsize(f) // s.f_frsize) * s.f_frsize for f in under(folder, places)[0])
-    there = [p for p in places if under(folder, (p,))[0]]
-    return {"there": there, "ours": bool(there) and places is ESP_PLACES and made_by_us(folder),
-            "room": s.f_bavail * s.f_frsize + gone}
+    gone = sum(-(-os.path.getsize(f) // s.f_frsize) * s.f_frsize for f in under(folder, ESP_PLACES)[0])
+    there = [p for p in ESP_PLACES if under(folder, (p,))[0]]
+    return {"there": there, "ours": bool(there) and made_by_us(folder), "room": s.f_bavail * s.f_frsize + gone}
+
+
+def see_shared(folder, left):
+    """On a start-up partition that stays another system's: the files where a
+    boot loader like ours reads, but for left, the names that may be ours."""
+    s = os.statvfs(folder)
+    there = sorted(os.path.relpath(f, folder) for f in under(folder, SHARED_PLACES)[0])
+    return {"there": [printable(f) for f in there if f.lower() not in left], "room": s.f_bavail * s.f_frsize}
+
+
+def loader_names(arch):
+    """Our loader on such a partition, and its name until it is whole."""
+    return LOADER[arch], f"{LOADER[arch]}.new"
 
 
 def see_root(top):
@@ -1884,7 +1906,8 @@ def see_root(top):
         seen["has_os"] = False
     try:
         with open(os.open(f"{top}/{ESP_NOTE}", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC), "rb") as f:
-            seen["note"] = f.read(128).decode("ascii", "replace").strip()
+            # Room for every name that SAVED allows.
+            seen["note"] = f.read(1 << 18).decode("ascii", "replace").strip()
     except FileNotFoundError:
         pass
     return seen
@@ -1945,7 +1968,7 @@ def describe_given(t, into):
     return given
 
 
-def look_into(t):
+def look_into(t, arch):
     """What is in the given partitions that check_given allows, for
     check_inside and the question. A file system is only read, seen by nothing
     else, within the time of every reading; what cannot be read is None."""
@@ -1970,18 +1993,19 @@ def look_into(t):
         p.update(there=[], ours=False, room=None if p["holds"] else p["size"] - FAT_ITSELF, damage=None)
         if not p["holds"]:
             continue
-        places = SHARED_PLACES if p is shared else ESP_PLACES
-        # What a cut left of the fallback file too, where the root that names
-        # this partition has a copy of it.
-        forgiven = (*places, os.path.dirname(FALLBACK["x86_64"])) if p is shared and left_there(given) else places
+        # Where a cut does not count, because what it left goes.
+        places = ESP_PLACES if p is not shared else () if left_shared(given) is None else (os.path.dirname(LOADER[arch]),)
+        left = [f.lower() for f in loader_names(arch)] if places else ()
 
         def check(node):
             r = sh("fsck.vfat", "-n", node, check=False, limit=READ_SECONDS)
-            return {"damage": fat_damage(r.returncode, r.stdout, forgiven)}
+            return {"damage": fat_damage(r.returncode, r.stdout, places)}
+
+        def see(folder):
+            return see_shared(folder, left) if p is shared else see_esp(folder)
         p.update(look(p, check) or {"damage": "its check did not end"})
         if not p["damage"]:
-            p.update(look(p, lambda node: mounted_at(node, "vfat", "ro",
-                                                     lambda f: limited(node, lambda: see_esp(f, places)))))
+            p.update(look(p, lambda node: mounted_at(node, "vfat", "ro", lambda f: limited(node, lambda: see(f)))))
 
 
 def take_given(t, into, arch):
@@ -1990,7 +2014,7 @@ def take_given(t, into, arch):
     t["given"] = describe_given(t, into)
     ok, why = check_given(t, arch)
     if ok:
-        look_into(t)
+        look_into(t, arch)
         ok, why = check_inside(t["given"])
     return ok, why
 
@@ -2518,31 +2542,33 @@ def boot_files(esp):
     return digests(esp, under(esp, ())[1])
 
 
-def can_start(esp, loader):
-    """Whether the ESP, or a boot partition, holds what a start goes through: a
-    loader at the place given, if one is, an entry, and the boot image of each
-    entry."""
-    files = {os.path.relpath(f, esp).lower() for f in under(esp, ())[1]}
-    entries = entry_images(esp)
-    return (not loader or loader.lower() in files) and bool(entries) and all(i in files for i in entries)
+def verity(path):
+    """The fs-verity digest of a file (SHA-512, blocks of 4 KiB, no salt)."""
+    def block(data):
+        return hashlib.sha512(data.ljust(4096, b"\0")).digest()
 
-
-def is_theirs(path):
-    """Whether the file at path is a whole program and not systemd-boot: a cut
-    can leave a file short, or with nothing in it."""
     with open(path, "rb") as f:
-        data = f.read()
+        size = os.fstat(f.fileno()).st_size
+        level = [block(data) for data in iter(lambda: f.read(4096), b"")]
+    while len(level) > 1:
+        level = [block(b"".join(level[i:i + 64])) for i in range(0, len(level), 64)]
+    return hashlib.sha512(struct.pack("<BBBBIQ64s176x", 1, 2, 12, 0, 0, size, b"".join(level))).hexdigest()
 
-    def number(at, size):
-        return int.from_bytes(data[at:at + size], "little")
 
-    pe = number(0x3c, 4)
-    if data[:2] != b"MZ" or data[pe:pe + 4] != b"PE\0\0" or LOADER_MARK in data:
-        return False
-    # Where its parts end: each section, and the signature behind them.
-    table, signature = pe + 24 + number(pe + 20, 2), pe + 24 + 112 + 32
-    ends = [number(at + 16, 4) + number(at + 20, 4) for at in range(table, table + 40 * number(pe + 6, 2), 40)]
-    return max([number(signature, 4) + number(signature + 4, 4), *ends]) <= len(data)
+def of_image(path, store):
+    """Whether the file is, to its last byte, one of the installed image's:
+    bootc's store has each of those under its fs-verity digest."""
+    digest = verity(path)
+    return os.path.isfile(f"{store}/objects/{digest[:2]}/{digest[2:]}")
+
+
+def can_start(esp, loader, store):
+    """Whether the ESP, or a boot partition, holds what a start goes through,
+    each file as the installed image has it: a loader at the place given, if
+    one is, an entry, and the boot image of each entry."""
+    files, entries = {os.path.relpath(f, esp).lower(): f for f in under(esp, ())[1]}, entry_images(esp)
+    needed = [*entries, *([loader.lower()] if loader else [])]
+    return bool(entries) and all(i in files and of_image(files[i], store) for i in needed)
 
 
 class Told(Refuse):
@@ -2746,9 +2772,7 @@ class Install:
         if self.given:
             # In this order: what is on the start-up partition when the power
             # goes is known for ours by the root that names it.
-            if self.shared:
-                self.copy_theirs(top)
-            self.note_esp(top)
+            self.note(top, images_on(self.given)["id"])
             self.put_screen(p1, esp)
         for s in (os_subvol, "@homes", "@machine", "@install-tmp"):
             sh("btrfs", "-q", "subvolume", "create", f"{top}/{s}")
@@ -2802,22 +2826,19 @@ class Install:
         # --skip-finalize: bootc's last step remounts the target read-only,
         # which the kernel refuses while this file system also holds the
         # image's storage.
+        way = ()
         if self.shared:
             self.is_boot_partition(p1)
+            self.note_shared(top)
+            way = ("/usr/bin/env", f"PATH={INTO_BOOT}:{SAFE_PATH}")
         # bootc runs as process 1 of a PID namespace of its own. It takes
         # /var/tmp from process 1 wherever its own differs, which would put
         # its copy of the layers back in this system's memory (874 MiB at most
         # on a TEST image, and as large as the largest layer on another)
         # instead of on the disk, where the mounts above put it.
-        try:
-            r = sh("unshare", "--pid", "--fork", "--kill-child", "--mount-proc", "--",
-                   TOOL["bootc"], "install", "to-filesystem", f"--source-imgref={source}",
-                   f"--target-imgref={self.o['follow']}", "--generic-image", "--skip-finalize", target, check=False, tmp=tmp)
-        finally:
-            # At once, however it ended: until then a computer that starts
-            # the fallback file starts our loader.
-            if self.shared:
-                self.give_back(top)
+        r = sh("unshare", "--pid", "--fork", "--kill-child", "--mount-proc", "--", *way,
+               TOOL["bootc"], "install", "to-filesystem", f"--source-imgref={source}",
+               f"--target-imgref={self.o['follow']}", "--generic-image", "--skip-finalize", target, check=False, tmp=tmp)
         if r.returncode:
             raise ToolFailed("bootc install failed",
                              detail=f"bootc install failed ({r.returncode}): {(r.stderr or r.stdout).strip()[-1500:]}")
@@ -2956,11 +2977,10 @@ class Install:
         SIGNALS["writing"] = True
         # The start-up partition first: while the root still names it, or the
         # boot images are there, a run after a cut knows what stands at our
-        # places for ours. And only that root has the other system's files.
-        if self.shared and left_there(self.given):
-            mounted_at(p2, "btrfs", FROM_TOP, lambda top: mounted_at(
-                self.shared, "vfat", "rw", lambda folder: self.clear_shared(folder, f"{top}/{ESP_COPY}")))
-            self.flush()
+        # places for ours.
+        noted = left_shared(self.given) if self.shared else None
+        if noted is not None:
+            self.clear_shared(noted)
         if esp["holds"]:
             mounted_at(p1, "vfat", "rw", self.clear_esp)
         else:
@@ -2982,10 +3002,7 @@ class Install:
         of ours left on the start-up partition is removed, its boot images
         last, each place on the disk before the next."""
         self.kept = digests(folder, under(folder, ESP_PLACES)[1])
-        self.remove(folder, ESP_PLACES)
-
-    def remove(self, folder, places):
-        for place in places:
+        for place in ESP_PLACES:
             path = f"{folder}/{place}"
             if os.path.isdir(path):
                 shutil.rmtree(path)
@@ -2994,72 +3011,39 @@ class Install:
             sh("sync", "--file-system", folder)
             self.flush()
 
-    def clear_shared(self, folder, copy):
+    def clear_shared(self, noted):
         """What an unfinished installation of ours left on the start-up
-        partition that stays another system's: its fallback file is there
-        again before our loader goes."""
-        self.put_fallback_back(folder, copy)
-        self.remove(folder, SHARED_PLACES)
-
-    def copy_theirs(self, top):
-        """Every file of the start-up partition that stays another system's is
-        on our root before anything is written there, and noted."""
-        def copy(folder):
-            self.theirs = digests(folder, under(folder, ())[1])
-            shutil.copytree(folder, f"{top}/{ESP_COPY}", copy_function=shutil.copyfile)
-        mounted_at(self.shared, "vfat", "ro", copy)
-        sh("btrfs", "filesystem", "sync", top)
-        if digests(f"{top}/{ESP_COPY}", under(f"{top}/{ESP_COPY}", ())[1]) != self.theirs:
-            raise Refuse("the other system's start-up files could not be copied, so nothing is changed there: check the "
-                         "disk's connection")
-
-    def put_fallback_back(self, folder, copy):
-        """The file that the firmware starts when it has lost its list is the
-        other system's own again. It is left where it is a whole program that
-        is not our loader: that system may have a newer one there by now."""
-        place = FALLBACK[self.arch]
-        for f in under(folder, (os.path.dirname(place),))[0]:
-            # What a cut leaves of a file that bootctl, or this, had not
-            # given its name yet.
-            name = os.path.basename(place).lower()
-            if os.path.basename(f).lower().startswith((f".#{name}", f"{name}.new")):
-                os.unlink(f)
-        here, kept = (next(iter(under(d, (place,))[0]), None) for d in (folder, copy))
-        if here and is_theirs(here):
-            return
-        if kept:
-            here = here or os.path.join(folder, os.path.relpath(kept, copy))
-            os.makedirs(os.path.dirname(here), exist_ok=True)
-            with open(kept, "rb") as s, open(f"{here}.new", "wb") as f:
-                shutil.copyfileobj(s, f)
-                f.flush()
-                os.fsync(f.fileno())
-            os.replace(f"{here}.new", here)
-        elif here:
-            os.unlink(here)
-            with contextlib.suppress(OSError):
-                os.rmdir(os.path.dirname(here))
-        sh("sync", "--file-system", folder)
-        self.flush()
-
-    def give_back(self, top):
-        """After bootc's install: the other system's fallback file is back, and
-        of what is ours only the loader and its settings stay. Says nothing
-        when it fails: written_back looks, and the next run does it again."""
-        def give(folder):
-            self.put_fallback_back(folder, f"{top}/{ESP_COPY}")
-            for f in under(folder, ("loader", "EFI/Linux"))[0]:
-                if os.path.relpath(f, folder).lower() != LOADER_CONF:
-                    os.unlink(f)
-            for d in ("loader/entries", "loader/keys", "EFI/Linux"):
+        partition that stays another system's: our loader goes, whole or not,
+        what a repair saved of it, and the folders made for it. Nothing else
+        does."""
+        def clear(folder):
+            for name in (*loader_names(self.arch), *(set(filter(SAVED.fullmatch, os.listdir(folder))) - set(noted))):
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(f"{folder}/{name}")
+            for d in (n for n in reversed(noted) if not SAVED.fullmatch(n)):
                 with contextlib.suppress(OSError):
                     os.rmdir(f"{folder}/{d}")
             sh("sync", "--file-system", folder)
-        try:
-            mounted_at(self.shared, "vfat", "rw", give)
-            self.flush()
-        except (Refuse, OSError) as e:
-            journal(f"the other system's start-up files are not as they were yet: {getattr(e, 'detail', None) or e!r}")
+        # The kernel shuts a file system for writing at the first file of a
+        # broken chain that is removed, so a cut one is repaired first.
+        r = sh("fsck.vfat", "-a", self.shared, check=False)
+        if r.returncode not in (0, 1):
+            raise ToolFailed("fsck.vfat failed", detail=f"fsck.vfat -a ({r.returncode}): {(r.stderr or r.stdout).strip()[-800:]}")
+        mounted_at(self.shared, "vfat", "rw,noatime", clear)
+        self.flush()
+
+    def note_shared(self, top):
+        """Right before our loader comes onto the start-up partition that stays
+        another system's: what is there, to be compared in the end, and in the
+        root what a cut from here on may leave (left_shared)."""
+        def look(folder):
+            there, self.theirs = see_shared(folder, ())["there"], digests(folder, under(folder, ())[1])
+            if there:
+                raise Refuse("the other system's start-up partition is not as it was looked at", detail=", ".join(there)[:800])
+            own = os.path.dirname(LOADER[self.arch])
+            return [*(d for d in (os.path.dirname(own), own) if not os.path.isdir(f"{folder}/{d}")),
+                    *sorted(filter(SAVED.fullmatch, os.listdir(folder)))]
+        self.note(top, self.given["esp"]["id"], *mounted_at(self.shared, "vfat", "ro", look))
 
     def is_boot_partition(self, p):
         """bootc puts the boot images on the boot partition only where lsblk
@@ -3069,12 +3053,12 @@ class Install:
         if [x.upper() for x in told] != ["VFAT", BOOT_TYPE]:
             raise ToolFailed("the boot partition is not known for one", detail=f"lsblk of {p}: {told}")
 
-    def note_esp(self, top):
-        """The root names the start-up partition that goes with it, and the
-        boot one, before anything is written there: what a cut then leaves
-        there is known for its own (left_there)."""
-        with open(f"{top}/{ESP_NOTE}", "w") as f:
-            f.write(note_of(self.given) + "\n")
+    def note(self, top, *words):
+        """One line more of what the root names (ESP_NOTE), before anything is
+        written there: what a cut then leaves is known for its own (left_there,
+        left_shared)."""
+        with open(f"{top}/{ESP_NOTE}", "a") as f:
+            f.write(" ".join(words) + "\n")
         sh("btrfs", "filesystem", "sync", top)
         self.flush()
 
@@ -3117,7 +3101,6 @@ class Install:
         try:
             sh("btrfs", "filesystem", "label", top, "root")
             os.unlink(f"{top}/{ESP_NOTE}")
-            shutil.rmtree(f"{top}/{ESP_COPY}", ignore_errors=True)
             sh("btrfs", "filesystem", "sync", top)
             self.flush()
         except (Refuse, OSError) as e:
@@ -3168,8 +3151,9 @@ class Install:
             # there is read back and compared: a system that has its name
             # never says that its installation did not finish.
             drop_words(esp)
+        store = f"{top}/{UNFINISHED_SUBVOL if self.given else OS_SUBVOL}/composefs"
         written = self.read_again(esp, p1)
-        if not can_start(esp, None if self.shared else FALLBACK[self.arch]):
+        if not can_start(esp, None if self.shared else FALLBACK[self.arch], store):
             raise Refuse("the start-up partition does not hold everything that a start needs",
                          detail=", ".join(sorted(written))[:800])
         self.as_it_was(self.kept, written)
@@ -3178,9 +3162,9 @@ class Install:
             self.mounts.remove(esp)
             self.mount_esp(self.shared, esp, f"ro,{STRANGE}")
             written = self.read_again(esp, self.shared)
-            ours = {LOADER[self.arch].lower(), LOADER_CONF}
             self.as_it_was(self.theirs, written)
-            if {p.lower() for p in written} != ours | {p.lower() for p in self.theirs}:
+            came = [p for p in written if p not in self.theirs]
+            if [p.lower() for p in came] != [LOADER[self.arch].lower()] or not of_image(f"{esp}/{came[0]}", store):
                 raise Refuse("the other system's start-up partition does not hold its own files and our boot loader alone",
                              detail=", ".join(sorted(written))[:800])
 
@@ -3201,10 +3185,8 @@ class Install:
         return written
 
     def as_it_was(self, before, now):
-        """The files that stay on a start-up partition. FAT tells no upper case
-        from lower, and a file that was put back can have its name in another."""
-        now = {p.lower(): digest for p, digest in now.items()}
-        changed = sorted(p for p, digest in before.items() if now.get(p.lower()) != digest)
+        """The files that stay on a start-up partition."""
+        changed = sorted(p for p, digest in before.items() if now.get(p) != digest)
         if changed:
             raise Refuse("files that were on the start-up partition and stay there are not as they were",
                          detail=", ".join(changed)[:800])
