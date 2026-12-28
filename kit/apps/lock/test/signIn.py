@@ -264,8 +264,9 @@ def run(work):
             for code in codes:
                 keys(code)
                 wait_for(is_seen, 5, 0.002)
-            goes, large = leaving(), texts(inspect.call("nodes"), "lock-chosen")
+            goes = leaving()
             took.append(round(time.monotonic() - t0, 3))
+            large = texts(inspect.call("nodes"), "lock-chosen")
             # (0.3 s, and the renderer lets go of what leaves a little before: too faint to see.)
             if took[-1] < 0.25:
                 time.sleep(0.4)

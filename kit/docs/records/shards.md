@@ -385,6 +385,6 @@ for a runner after their build.
 is room) took 4 s on a hosted arm64 runner (job gh-52250309521). It needs no compositor and is in shard
 4, beside `quick-look`.
 
-`sign-in` (T2398: the sign-in screen as the locked screen's program draws it, under our compositor) took 48 to
-49 s on hosted arm64 runners in eight rounds on two machines (jobs gh-52326042807 and gh-52326057335). It needs
-the compositor's binary and is in shard 10.
+`sign-in` (T2398: the sign-in screen as the locked screen's program draws it, under our compositor) took 65 s
+on a hosted arm64 runner in each of four rounds (job gh-52336767296; 48 to 49 s before its checks of the pointer,
+of names and of a wait). It needs the compositor's binary and is in shard 10.
