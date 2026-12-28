@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "license": "MIT",
   "description": "The React renderer: a reconciler over the core's protocol, the intrinsic elements, the lists, the web view, and the runtime seam (the native module's path included); the command that starts apps is @rouge-kit/cli",
   "exports": {
@@ -13,6 +14,7 @@
     "./own-svg": "./src/ownSvg.ts",
     "./password-call": "./src/passwordCall.ts",
     "./recovery-key": "./src/recoveryKey.ts",
+    "./window-picture": "./src/windowPicture.ts",
     "./addon": "./node/addon.mjs",
     "./runs-record": "./node/runs.mjs"
   },

@@ -422,6 +422,10 @@ export async function startFakeNetwork(options: FakeNetworkStart = {}): Promise<
   const serve = async (call: FakeCall) => {
     const { on, name, network: savedId } = call.parameters;
     if (call.method === "Look") return call.progress({ networks: seen, is_looking: false, is_complete: true });
+    if (call.method === "ListSaved") {
+      const networks = seen.filter((one) => one.network !== undefined);
+      return call.answer({ networks: networks.map(({ network, security }) => ({ network, security, join_by_itself: true })), revision: 1 });
+    }
     const wifi = now.wifi as Readonly<Record<string, unknown>> | undefined;
     const change = (changed: object) => setState({ ...now, wifi: { ...wifi, ...changed } });
     if (call.method === "SetWifi") {

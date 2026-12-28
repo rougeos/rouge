@@ -2,6 +2,7 @@
 // section 4.2): the volume, then the outputs and the inputs with a check on the one in use.
 import { t } from "@rouge-kit/intl";
 import type { MenuEntry } from "@rouge-kit/components";
+import { soundDeviceName } from "@rouge-kit/system";
 import { menuNote } from "./menuNote.ts";
 import type { SoundRow } from "./soundModel.ts";
 import type { SoundController } from "./useSound.ts";
@@ -10,7 +11,7 @@ import type { SoundController } from "./useSound.ts";
 // Functions.
 //
 
-const nameOf = (row: SoundRow) => row.name ?? t.string`Unnamed Device`;
+const nameOf = (row: SoundRow) => soundDeviceName(row) ?? t`Unnamed Device`;
 
 /** A heading and its devices. A row's value is its device's number: nothing of a name is in an id. */
 function listOf(heading: string, kind: "output" | "input", rows: readonly SoundRow[], none: string): MenuEntry[] {

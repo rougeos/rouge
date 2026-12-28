@@ -2,7 +2,7 @@
 // its parts, where they stand, and the way from it into the desktop. It draws and tells; it holds no
 // words, reads nothing of the computer and never takes a password.
 export { Avatar, type AvatarMeasure } from "./avatar.tsx";
-export { DesktopTransition, SIGN_IN } from "./desktopTransition.tsx";
+export { DesktopTransition, LOCKING, SIGN_IN } from "./desktopTransition.tsx";
 export { Frost } from "./frost.ts";
 export { GoldBackground, TIME_LOOK, type BackgroundDensity, type GoldLight, type TimeLook } from "./goldBackground.tsx";
 export { LeavingScreen, type LockLeaving, type SceneMotion } from "./leavingScreen.tsx";

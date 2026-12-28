@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "license": "MIT",
   "description": "The apps installed beside this one: opening a file in the default app for its kind or in a chosen one, which apps open it, and starting one",
   "exports": {

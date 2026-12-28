@@ -7,7 +7,8 @@
 //!   "front":true}]`, whole at each change: the windows on every desktop, `WINDOWS_MAX` at most, the one
 //!   used last first, as the switcher has them (switcher.rs). `program` in place of `id` for what is no
 //!   app (apps.rs). `front` is there for the one with the keyboard alone, and `"minimized":true` for one
-//!   that is in the dock (minimize.rs). Dialogs are their window's and not listed. A window's number is
+//!   that is in the dock (minimize.rs), with `"picture":[96,64]`, the size in pixels of the small picture
+//!   there is of it (pictures.rs). Dialogs are their window's and not listed. A window's number is
 //!   never used again.
 //! - **A title is private**, and a claim: cleaned as every string of the feed, cut at `TITLE_MAX`, and in
 //!   no log, no error and no answer of the control socket.
@@ -131,6 +132,9 @@ impl Comp {
             }
             if self.is_minimized(&w) {
                 one["minimized"] = true.into();
+                if let Some((w, h)) = self.window_pictures.size_of(win_id(&w)) {
+                    one["picture"] = json!([w, h]);
+                }
             }
             told.push(one);
         }

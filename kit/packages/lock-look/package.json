@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "license": "MIT",
   "description": "The look of the lock screen and of the way from it into the desktop, shared by the lock program, the first-start setup and the prototypes",
   "exports": {

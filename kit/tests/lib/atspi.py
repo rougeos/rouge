@@ -6,6 +6,7 @@ group `assistive` (the demo's tree) and the behaviour part `assistive` (a richer
 action, a value and a focus move made from outside).
 
     c = Client(pid)          # the app of that process on the bus (waits for it to appear)
+    c = Client(pid, session=address)   # an app on another session bus than the session's
     c.tree()                 # one line an object, depth-first: role, name, states, interfaces
     c.tree(details=True)     # and, where the object has them, its value and its text with caret
     o = c.find("Volume")     # the first object of that name (and role, if given), as a dict
@@ -24,9 +25,9 @@ def _gdbus(address, dest, path, method, *args):
     return r.stdout.strip()
 
 
-def bus_address():
-    """The accessibility bus of the session (DBUS_SESSION_BUS_ADDRESS names the session bus)."""
-    r = subprocess.run(["gdbus", "call", "--session", "--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus",
+def bus_address(session=None):
+    """The accessibility bus of the session bus at `session`, or of the session's (DBUS_SESSION_BUS_ADDRESS names it)."""
+    r = subprocess.run(["gdbus", "call", *(["--address", session] if session else ["--session"]), "--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus",
                         "--method", "org.a11y.Bus.GetAddress"], capture_output=True, text=True, timeout=10)
     m = re.search(r"'([^']+)'", r.stdout)
     if not m:
@@ -44,8 +45,8 @@ def _number(reply):
 
 
 class Client:
-    def __init__(self, pid, wait=10):
-        self.address = bus_address()
+    def __init__(self, pid, wait=10, session=None):
+        self.address = bus_address(session)
         end, error = time.time() + wait, None
         while True:
             try:
