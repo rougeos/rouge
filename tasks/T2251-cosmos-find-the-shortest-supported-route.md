@@ -1,11 +1,11 @@
 ---
 id: T2251
 title: Cosmos — Find the shortest supported route to the first live page
-status: in-progress
+status: done
 owner: apps-cosmos-page
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T00:01Z
+updated: 2026-12-28T00:02Z
 parent: T503
 ---
 
@@ -34,3 +34,8 @@ Start from the landed public interface, its packaging and its own host example. 
 - 2026-12-28T00:01Z checked: Prepare the smallest two linked local pages and a repeatable procedure for the supported host. Try only an existing isolated offscreen Linux route if it can run as shipped. Otherwise name the blocker and the next supported check. Leave the visible prototype and the review unchanged.
 - 2026-12-28T00:01Z Confirmed the two articles link to each other locally and the current WebViewHandle exposes Back. The shipped image and local prebuilt outputs do not provide the required host. T2253 will try a separate hosted experiment with the pinned distribution and generated pages.
   - This is a component check. It does not require a design selection or exercise the review windows.
+- 2026-12-28T00:02Z done
+
+## Result
+
+The public WebView supports a single page and Back. No compatible prebuilt host was available locally. Prepared linked fixtures and recorded the platform limits. T2253 takes the hosted route separately.

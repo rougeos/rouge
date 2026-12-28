@@ -1,11 +1,11 @@
 ---
 id: T2250
 title: Files — Check a queued copy that misses its turn during a lock
-status: in-progress
+status: done
 owner: apps-transfer-claim
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T00:01Z
+updated: 2026-12-28T00:02Z
 parent: T856
 ---
 
@@ -43,3 +43,8 @@ Use only a disposable database and recording producers. Keep this separate from 
 - 2026-12-28T00:00Z Finish can still beat the last save. With real timers, a 17 ms separation and an immediate third completion, successful Quit canceled the second pending result write. Both readers and both reopens showed copied, uncertain, copied. Waiting for both answer callbacks before completing the third kept all three. Only the recording host and generated producers were used.
 - 2026-12-28T00:01Z I replayed the private claim wait over signed 77ccc47ff. Six callback orders saved all three outcomes with a live owner. With Finish already selected, an instant third completion could cause Quit before the second delayed save. It stayed uncertain. This also happened with real timers.
   - All 18 comparisons reopened twice without replay. Do not extend the work shown during Quit or approve automatic resumption in this trial.
+- 2026-12-28T00:02Z done
+
+## Result
+
+A busy first claim could strand every waiting copy. A private 100 ms wait kept order and required a fresh matching claim. No operation repeated on reopening. Combined with T2249, Finish could still beat a delayed result save. Keep the trial private for T856.
