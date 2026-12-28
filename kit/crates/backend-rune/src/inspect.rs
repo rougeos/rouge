@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use kit_core::NodeId;
 use kit_core::inspect::{Action, Drawn, InspectNode, Inspector};
+use kit_core::protocol::Event;
 use kit_core::review::{CoreEdit, CoreView, DrawnFont, EditFn, Layout, Placed, ReadFn};
 use kit_core::role::Role;
 use kit_core::style::Env;
@@ -168,6 +169,14 @@ fn target(surface: Option<&str>) -> Result<Target, String> {
         let names: Vec<&str> = open.iter().filter_map(|(_, name)| name.as_deref()).collect();
         format!("no window with the id {id:?} is open (open: {}, with these ids: {})", open.len(), names.join(", "))
     })
+}
+
+/// The slot of the window or the shell surface that a request for `surface` takes.
+fn slot_for(surface: Option<&str>) -> Result<Slot, String> {
+    match target(surface)? {
+        Target::Window(slot) => Ok(slot),
+        Target::Surface(overlay) => crate::shell::slot_of(overlay).ok_or_else(|| "no shell surface is shown".to_string()),
+    }
 }
 
 /// What `f` answers in the state that draws the window `slot`.
@@ -736,11 +745,11 @@ impl Inspector for RuneInspector {
     }
 
     fn root(&self, surface: Option<&str>) -> Result<NodeId, String> {
-        let slot = match target(surface)? {
-            Target::Window(slot) => slot,
-            Target::Surface(overlay) => crate::shell::slot_of(overlay).ok_or("no shell surface is shown")?,
-        };
-        in_window(slot, |h| h.root)
+        in_window(slot_for(surface)?, |h| h.root)
+    }
+
+    fn menu_item(&self, number: u32, surface: Option<&str>) -> Result<(), String> {
+        in_window(slot_for(surface)?, move |h| crate::emit(Event::MenuItem { number, root: h.node() }))
     }
 
     fn read_core(&self, f: ReadFn) -> Result<Value, String> {

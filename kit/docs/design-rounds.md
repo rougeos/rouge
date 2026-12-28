@@ -77,10 +77,11 @@ default browser, where the owner is signed in; any other opens in the window a w
 has, with the thread at its right. For a published page, an iteration is "the page
 is updated: look again"; the coordinator republishes the page, agents do not.
 
-A page can also be a project on this machine, outside this repository: its entry in that file has
-`"devServer": {"cwd": "<its absolute folder>", "route": "/"}`, written by hand (`--page` writes only
-an address, and replaces the entry). The preview runs the project's Vite, which has to be installed
-already, and ends it when the window closes.
+A page can also be a project on this machine, outside this repository:
+`tools/task preview T240 --page "The new site" --dev-server <its folder> --route /docs` (`/` when
+`--route` is left out). The folder and the route go into the same untracked file, never into the task
+file. The preview runs the project's Vite and ends it when the window closes; the command refuses a
+folder with no `package.json` or without Vite already installed.
 
 A branch made before T295 landed has no focused canvas: merge `main` into it first.
 

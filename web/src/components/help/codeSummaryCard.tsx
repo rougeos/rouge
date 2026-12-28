@@ -1,6 +1,6 @@
 import type { FC } from 'react'
 import tiwi from 'tiwi'
-import { useTranslations } from '../../i18n'
+import { useHelpTranslations } from '../../i18n/messages/help'
 import type { RecoveryScreen } from '../../lib/recoveryCodes'
 
 //
@@ -111,7 +111,7 @@ const ReassuranceDetail = tiwi.p`
 
 export const CodeSummaryCard: FC<CodeSummaryCardProps> = props => {
   const { normalizedCode, version, screen } = props
-  const t = useTranslations()
+  const t = useHelpTranslations()
 
   const screenLabel =
     screen === 'installation'

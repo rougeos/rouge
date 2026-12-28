@@ -53,6 +53,14 @@
       "state": "draft",
       "translation": "打开"
     },
+    "UxKoFfFM": {
+      "source": "Navigation",
+      "where": [
+        "src/navigationButtons.tsx:30"
+      ],
+      "state": "draft",
+      "translation": "导航"
+    },
     "fVQqads3": {
       "source": "Quick Look",
       "where": [
@@ -190,7 +198,7 @@
     "yz7wBucq": {
       "source": "Close",
       "where": [
-        "src/windowFrame.tsx:265"
+        "src/windowFrame.tsx:287"
       ],
       "state": "draft",
       "translation": "关闭"
@@ -198,7 +206,7 @@
     "3TSz9SDS": {
       "source": "Minimize",
       "where": [
-        "src/windowFrame.tsx:265"
+        "src/windowFrame.tsx:287"
       ],
       "state": "draft",
       "translation": "最小化"
@@ -206,7 +214,7 @@
     "ACjxWW89": {
       "source": "Zoom",
       "where": [
-        "src/windowFrame.tsx:266"
+        "src/windowFrame.tsx:288"
       ],
       "state": "draft",
       "translation": "缩放"
@@ -214,7 +222,7 @@
     "KDlKdHhz": {
       "source": "Window Controls",
       "where": [
-        "src/windowFrame.tsx:266"
+        "src/windowFrame.tsx:288"
       ],
       "state": "draft",
       "translation": "窗口控制按钮"
