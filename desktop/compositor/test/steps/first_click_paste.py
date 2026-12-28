@@ -4,7 +4,7 @@ import json
 import os
 import time
 
-SECONDS = (30, 30)
+SECONDS = (27, 27)  # pixman and gles on a hosted runner, as the check prints them
 
 GTK3 = ("libgtk-3.so.0",)
 WAIT, LONG = 30, 1500  # ms: the compositor's own, and one long enough to do something in
@@ -197,11 +197,11 @@ def step(hc, renderer, target, work):
             was = s.window("behind")
             s.click()
             s.behind(ask)
-            words = s.words()
+            words = [w for w in s.words() if w != "copy"]  # (`drag` makes a data device more, which is offered it too)
             s.ask(cmd="test_motion", x=s.on[0] + 40, y=s.on[1] + 30)
             leaves(s)
             is_, over = s.window("behind"), s.front("dragged")
-            say(words[:4] == told and (is_["x"], is_["y"]) == (was["x"], was["y"]) and over == "over 0 dropped 0",
+            say(words == ["press", "here", "release"] and (is_["x"], is_["y"]) == (was["x"], was["y"]) and over == "over 0 dropped 0",
                 f"a {ask} asked for meanwhile is none, as with no button down: {words}, {over}")
             s.close()
 
@@ -217,19 +217,18 @@ def step(hc, renderer, target, work):
         s.close()
 
         # What takes the keyboard or the window.
-        for what, off, on in (("the lock", {"cmd": "lock"}, {"cmd": "unlock"}),
-                              ("another person's session in front", {"cmd": "test_lock", "event": "away"}, {"cmd": "test_lock", "event": "front"})):
+        # (With no card nothing takes the keyboard of a session that goes behind and does not lock.)
+        for what, off, on, then in (("the lock", {"cmd": "lock"}, {"cmd": "unlock"}, ["gone", "leave"]),
+                                    ("another session in front", {"cmd": "test_lock", "event": "away"}, {"cmd": "test_lock", "event": "front"}, [])):
             s = scene()
             s.click()
             s.ask(**off)
-            words = s.words()
+            words, ms = s.words(), s.waited()
             time.sleep(LONG / 1000)
             s.ask(**on)
-            if on["cmd"] != "unlock":
-                s.ask(cmd="unlock")
             time.sleep(0.2)
             later = s.words()
-            say(words[:4] == told and "gone" in words[4:] and later.count("release") == 1, f"{what}: the app has the release before the keyboard goes, and once: {words}, later {later[len(words):]}")
+            say(words == told + then and ms < LONG / 2 and later.count("release") == 1, f"{what}: the app has the release first, {ms} ms after the copy, and once: {words}, later {later[len(words):]}")
             s.close()
         for what, goes in (("closed", lambda s: s.behind("close")), ("whose app ends", lambda s: s.behind.p.kill())):
             s = scene()
