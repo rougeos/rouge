@@ -10,7 +10,10 @@ Firmware (x86_64): OVMF from Ubuntu's ovmf package. With secure_boot=True
 the Secure Boot build (needs SMM) and a variable store with our test keys
 enrolled are used.
 """
+import base64
 import glob
+import gzip
+import hashlib
 import json
 import os
 import re
@@ -397,6 +400,32 @@ class VM:
         self.stop()
 
 
+# What unpacks a file that was sent over the console, in the guest: FILE.b64
+# holds the gzipped file; FILE is written only if what comes out has the
+# sha256 the host names.
+UNPACK = """import base64, gzip, hashlib, sys
+src, dst, want = sys.argv[1:]
+try:
+    raw = gzip.decompress(base64.b64decode(open(src, "rb").read()))
+except Exception as e:
+    sys.exit("push: " + dst + " cannot be unpacked: " + repr(e))
+got = hashlib.sha256(raw).hexdigest()
+if got != want:
+    sys.exit("push: " + dst + " is not what the host sent: sha256 " + got + ", not " + want)
+open(dst, "wb").write(raw)
+"""
+
+
+def packed(raw, dst):
+    """A file's bytes to send over the console: the text to append to
+    DST.b64, in pieces, and the command that then makes DST of it. Gzipped,
+    because every character costs the console time, and a test types its
+    scripts in after every boot (task T2270)."""
+    text = base64.b64encode(gzip.compress(raw, 9, mtime=0)).decode()
+    want = hashlib.sha256(raw).hexdigest()
+    return text, f"python3 -I -c '{UNPACK}' {dst}.b64 {dst} {want} && rm {dst}.b64"
+
+
 def answer(text, tag):
     """What a command printed: the console's text between its two marks."""
     out = OSC.sub("", text).replace("\r", "")
@@ -430,3 +459,30 @@ def enrolled_vars(keys, out):
 def fresh_vars(template, out):
     shutil.copyfile(template, out)
     return out
+
+
+def tidy_vars(path):
+    """Rewrites an OVMF variable store with its live entries alone, each byte
+    for byte: the machine must be off. The test firmware appends 21 entries at
+    every start and rewrites the store by itself on the 40th, which then takes
+    a minute (T2270)."""
+    with open(path, "rb") as f:
+        data = bytearray(f.read())
+    start = int.from_bytes(data[0x30:0x32], "little")  # the volume's header
+    # The store of authenticated variables: any other is not read here.
+    if data[0x28:0x2C] != b"_FVH" or data[start:start + 16].hex() != "782cf3aa7b949a43a1802e144ec37792":
+        raise ValueError(f"{path}: not an OVMF variable store")
+    end = start + int.from_bytes(data[start + 16:start + 20], "little")
+    at, kept = start + 28, bytearray()
+    while True:
+        at = (at + 3) & ~3
+        if at + 60 > end or data[at:at + 2] != b"\xaa\x55":
+            break
+        total = 60 + int.from_bytes(data[at + 36:at + 40], "little") + int.from_bytes(data[at + 40:at + 44], "little")
+        # Added, or being replaced with no successor yet.
+        if data[at + 2] in (0x3F, 0x3E):
+            kept += b"\xff" * (-len(kept) % 4) + data[at:at + total]
+        at += total
+    data[start + 28:end] = kept + b"\xff" * (end - start - 28 - len(kept))
+    with open(path, "wb") as f:
+        f.write(data)

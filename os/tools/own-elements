@@ -4,7 +4,7 @@
 # the two cannot drift apart (task T084: layerkeep was missing from
 # base.yml's list and rebuilt in every run).
 #
-#   os/tools/own-elements ARCH KERNEL ACCOUNTS [cache|kernel|vtools|node|kit|kitbuild|again-GROUP] [VARIANT]
+#   os/tools/own-elements ARCH KERNEL [cache|kernel|vtools|node|kit|kitbuild|again-GROUP] [VARIANT]
 #   os/tools/own-elements check
 #   os/tools/own-elements license-texts [DIR]
 #   os/tools/own-elements self-test
@@ -29,8 +29,8 @@
 #           and Nvidia's modules; Node; bootc and the framework's module and
 #           tools; every other element of the cache list, and the images
 #
-# KERNEL and ACCOUNTS are the build options of the same names (rouge or
-# fdsdk; own or homed). VARIANT, the option `variant` (default generic): for
+# KERNEL is the build option of the same name (rouge or fdsdk). VARIANT, the
+# option `variant` (default generic): for
 # a hardware variant that brings its own kernel, `kernel` lists that kernel
 # and its relink kit (variants/VARIANT/), which base.yml's variant job keeps
 # in an entry of their own (os/docs/hardware-variant.md). Prints one element
@@ -181,8 +181,8 @@ if [ "${1:-}" = check ]; then
   # Not cached: what composes an image.
   uncached=(-e '^oci/')
   # Not compared: what an image is made from (its files are compared in the
-  # image), and the other account service, which main does not ship.
-  uncompared=(-e '^oci/\(.*/\)\?\(filesystem\|init-scripts\|owners\|stack\)\.bst$' -e '^rouge/accounts-homed\.bst$')
+  # image).
+  uncompared=(-e '^oci/\(.*/\)\?\(filesystem\|init-scripts\|owners\|stack\)\.bst$')
   bad=0
   left() { # left LISTED PATTERN...: the elements neither listed nor of a kind left out
     local listed="$1"; shift
@@ -191,9 +191,9 @@ if [ "${1:-}" = check ]; then
   refuse() { # refuse WHAT NAMES
     [ -z "$2" ] || { echo "own-elements: in no $1 (add each to one, or to the kinds left out on purpose, with the reason):" >&2; sed 's/^/  /' <<<"$2" >&2; bad=1; }
   }
-  cached="$(for a in x86_64 aarch64; do for acc in own homed; do for w in cache blobs kernel node kit kitbuild; do
-    "$0" "$a" rouge "$acc" "$w"; done; done; done | sort -u)"
-  grouped="$(for a in x86_64 aarch64; do for w in kernel node rust image; do "$0" "$a" rouge own "again-$w"; done; done | sort -u)"
+  cached="$(for a in x86_64 aarch64; do for w in cache blobs kernel node kit kitbuild; do
+    "$0" "$a" rouge "$w"; done; done | sort -u)"
+  grouped="$(for a in x86_64 aarch64; do for w in kernel node rust image; do "$0" "$a" rouge "again-$w"; done; done | sort -u)"
   refuse "cache list" "$(left "${cached}" "${uncached[@]}")"
   refuse "group of the reproducibility check" "$(left "${grouped}" "${uncompared[@]}")"
   pins="$(cd "${here}/../elements" && grep -r -A3 --exclude-dir=variants 'url: github:rougeos/rouge\.git' . | sed -n 's#^\./\(.*\.bst\)-  ref: #\1 #p' | sort -k2)"
@@ -204,7 +204,7 @@ if [ "${1:-}" = check ]; then
   echo "own-elements: every element is in a cache list ($(count "${cached}") listed) and in a group of the reproducibility check ($(count "${grouped}")); $(count "${pins}") are built from our repository, all at ${pins##* }"
   exit 0
 fi
-arch="$1"; kernel="$2"; accounts="$3"; what="${4:-cache}"; variant="${5:-generic}"
+arch="$1"; kernel="$2"; what="${3:-cache}"; variant="${4:-generic}"
 
 kernel_elements() {
   if [ "${variant}" != generic ]; then
@@ -229,8 +229,7 @@ cache_elements() {
   # Our kernel's license texts (T1730): small, but it stages the kernel's
   # whole source.
   if [ "${kernel}" = rouge ]; then echo rouge/kernel-licenses.bst; fi
-  if [ "${accounts}" = homed ]; then echo rouge/accounts-homed.bst
-  else printf '%s\n' rouge/accounts.bst rouge/session.bst test/accounts-test-hook.bst test/session.bst; fi
+  printf '%s\n' rouge/accounts.bst rouge/session.bst test/accounts-test-hook.bst test/session.bst
   printf '%s\n' rouge/machine-area.bst rouge/computer.bst rouge/bluetooth.bst rouge/network.bst rouge/upower-config.bst rouge/sleep.bst rouge/idle-guard.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst rouge/update.bst \
     rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst rouge/game-controllers.bst rouge/firmware.bst rouge/memory.bst rouge/memory-guard.bst rouge/metadata-room.bst rouge/hardening.bst rouge/cannot-start.bst rouge/sound.bst rouge/game-mode.bst rouge/gpu-cdi.bst rouge/fonts.bst rouge/locales-left-out.bst rouge/desktop-fonts.bst rouge/emoji-font.bst rouge/not-opened.bst rouge/esp-pieces.bst rouge/system-programs.bst \
     rouge/flatpak.bst rouge/flatpak-config.bst rouge/xdg-desktop-portal.bst rouge/xdg-desktop-portal-files.bst \
@@ -320,8 +319,8 @@ again_kernel() {
 }
 again_rust() {
   echo rouge/bootc.bst
-  "$0" "${arch}" "${kernel}" "${accounts}" kit
-  "$0" "${arch}" "${kernel}" "${accounts}" kitbuild
+  "$0" "${arch}" "${kernel}" kit
+  "$0" "${arch}" "${kernel}" kitbuild
 }
 
 # Large and cheap to copy from their sources, and the same on nearly every
@@ -341,7 +340,7 @@ case "${what}" in
   kit) echo kit/node-host.bst ;;
   kitbuild) printf '%s\n' kit/tools/oxc-parser.bst kit/tools/esbuild.bst kit/tools/npm-packages.bst ;;
   again-kernel) again_kernel ;;
-  again-node) "$0" "${arch}" "${kernel}" "${accounts}" node ;;
+  again-node) "$0" "${arch}" "${kernel}" node ;;
   again-rust) again_rust ;;
   again-image)
     cache_elements | grep -vxF -f <(again_kernel; again_rust)

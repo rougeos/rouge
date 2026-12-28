@@ -32,6 +32,27 @@ OF_MORE = {"LANGUAGE": "fr_CH.UTF-8:en_US.UTF-8", "PANGO_LANGUAGE": "fr_CH.UTF-8
 # None of it again.
 BACK = {"more_languages": [], "formats": ""}
 
+# The shapes of Chinese characters follow the list too (T2093). English comes
+# first, and Japanese or Simplified Chinese only further down; a file in Files
+# has a name of characters that the two write differently.
+FILES, HAN = "com.rougeos.Files", "\u76f4\u9aa8\u4eca\u4ee4.txt"
+JAPANESE, CHINESE = ({"language": "en_US.UTF-8", "more_languages": [x], "formats": ""} for x in ("ja_JP.UTF-8", "zh_CN.UTF-8"))
+
+# What the compositor's control socket answers, with the sha256 of the picture
+# that follows, if one does.
+ASK = r'''
+import hashlib, json, os, socket, sys
+rt = os.environ["XDG_RUNTIME_DIR"]
+n = sorted(x for x in os.listdir(rt) if x.startswith("wayland-") and x.endswith(".control"))[0]
+s = socket.socket(socket.AF_UNIX); s.settimeout(20); s.connect(os.path.join(rt, n))
+s.sendall(sys.argv[1].encode() + b"\n")
+f = s.makefile("rb")
+r = json.loads(f.readline())
+if r.get("bytes"):
+    r["sha256"] = hashlib.sha256(f.read(r["bytes"])).hexdigest()
+print(json.dumps(r))
+'''
+
 # The caller's own change of their account, and the answer.
 CHANGE = r'''
 import json, os, socket, sys
@@ -152,12 +173,29 @@ def started_by_the_bus(uid):
         return str((e, said))
 
 
-def visit(name, user, uid, own, more=None, change=None):
+# An app in Flatpak's sandbox, from the repository of flatpak-repo.sh. Its
+# runtime has a shell and no env.
+APP = "org.rouge.Test.Ask.None"
+IN_APP = 'while IFS= read -r -d "" x; do printf "%s\\n" "$x"; done < /proc/self/environ'
+
+
+def installs_the_app(program):
+    """By a person in their session, for themselves."""
+    made = sh("bash /run/g25/flatpak-repo.sh /run/g25/apps 2>&1", timeout=600)
+    did = [made] + [sh(f"{program} flatpak {x} 2>&1", timeout=300) for x in (
+        "remote-add --user --gpg-import=/run/g25/apps/key.gpg rouge-test file:///run/g25/apps/repo",
+        f"install --user -y --noninteractive rouge-test {APP}")]
+    check("app_installed", all(rc == 0 for rc, _ in did), [(rc, said[-200:]) for rc, said in did])
+
+
+def visit(name, user, uid, own, more=None, change=None, app=False):
     """One sign-in of `user`, with a session, and the sign-out. In each way into
     the session, and in each process it has, the language is `own`'s, with
     neither LANGUAGE nor an LC_ of any kind but `more`; and so is the keyboard.
     `change`: what they ask of their account before they sign out, in a program
-    of the session: the service takes it from no other place."""
+    of the session: the service takes it from no other place. What is started
+    after it in the same session still has the languages of the sign-in (spec
+    26, section 6). `app`: whether an app in a sandbox is asked too."""
     lang, layout = own
     want = {"LANG": lang, **(more or {})}
     # Started by the person's service manager, as their programs are.
@@ -176,16 +214,16 @@ def visit(name, user, uid, own, more=None, change=None):
         has(stack, languages(out(f"systemd-run -q --pipe --wait -p User={user} -p PAMName={stack} env").splitlines()))
     if more:
         has("bus", started_by_the_bus(uid))
-    # The compositor gives the desktop's own pieces a fixed list of variables
-    # (desktop/compositor/src/shell.rs) that has no PANGO_LANGUAGE: they do not
-    # draw with Pango. They are the processes of the session itself; apps are the
-    # service manager's.
-    pieces = {k: v for k, v in want.items() if k != "PANGO_LANGUAGE"}
+    if app:
+        if sh(f"{program} flatpak info --user {APP}")[0] != 0:
+            installs_the_app(program)
+        rc, said = sh(f"{program} flatpak run --command=bash {APP} -c \"$IN_APP\"", env={"IN_APP": IN_APP})
+        has("app", languages(said.splitlines()) if rc == 0 else (rc, said))
+    # The desktop's own pieces too: the compositor hands them all of these
+    # (desktop/compositor/src/shell.rs).
     seen = {}
     for pid in out(f"pgrep -u {uid}").split():
         got = of_process(pid)
-        if got == pieces and "/session-" in out(f"cat /proc/{pid}/cgroup"):
-            got = want
         if got is not None:
             seen.setdefault(json.dumps(got, sort_keys=True), []).append(out(f"cat /proc/{pid}/comm"))
     # One that was started with an environment of its own has none.
@@ -213,8 +251,109 @@ def visit(name, user, uid, own, more=None, change=None):
         except (ValueError, KeyError):
             ok = False
         check(f"{name}_changes", ok, (rc, said))
+        has("after_change", languages(out(f"{program} env").splitlines()))
     rc, said = sh(f"rouge-accounts signout {user}")
     check(f"{name}_signed_out", rc == 0 and wait(lambda: sh("systemctl -q is-active rouge-greeter")[0] == 0, 30), said)
+
+
+# The whole screen, to a file.
+KEEP = r'''
+import json, os, socket, sys
+rt = os.environ["XDG_RUNTIME_DIR"]
+s = socket.socket(socket.AF_UNIX); s.settimeout(20)
+s.connect(os.path.join(rt, sorted(x for x in os.listdir(rt) if x.startswith("wayland-") and x.endswith(".control"))[0]))
+s.sendall(b'{"cmd":"picture"}\n')
+f = s.makefile("rb")
+r = json.loads(f.readline())
+with open(sys.argv[1], "wb") as out:
+    out.write(f.read(r["bytes"]))
+'''
+
+
+def shapes(user, uid, name, alone):
+    """Two pictures of the list of files in a window of Files, on a folder that
+    holds the one file: as the session has it, and then with `alone` as the one
+    language that Files' text has (T2093). Each is a digest of the picture, or
+    None. The words of the window stay English in both."""
+    program = f"{as_person(uid)} systemd-run --user -q --pipe --wait --expand-environment=no"
+    home = out(f"getent passwd {user} | cut -d: -f6")
+    folder, unit = f"{home}/user/han", f"app-{FILES}.service"
+    drop = f"/run/user/{uid}/systemd/user/{unit}.d"
+
+    def control(ask):
+        said = sh(f"{program} python3 -I -c \"$ASK\" '{json.dumps(ask)}' 2>&1", env={"ASK": ASK})[1]
+        try:
+            return json.loads(said.splitlines()[-1])
+        except (ValueError, IndexError):
+            return {}
+
+    def windows():
+        return [w for w in control({"cmd": "windows"}).get("windows", []) if w.get("app_id") == FILES]
+
+    def picture():
+        """The window's list, once it has come to rest."""
+        wait(lambda: len(windows()) == 1 and windows()[0].get("width"), 40)
+        if len(windows()) != 1:
+            return None, windows()
+        w = windows()[0]
+        # The whole window: the pictures that must be alike are of one session,
+        # and nothing but the letters of the name tells them apart.
+        rect = [w["x"], w["y"], w["width"], w["height"]]
+        last = None
+        for _ in range(30):
+            time.sleep(1)
+            now = control({"cmd": "picture", "rect": rect}).get("sha256")
+            if now and now == last:
+                return now, rect
+            last = now
+        return None, rect
+
+    def shot(label):
+        sh(f"{program} systemctl --user stop {unit} 'app-com.rougeos.Demo@*.service' 'app-com.rougeos.Tasks@*.service' 2>&1")
+        # With nothing kept from the last window, this one is like it.
+        sh(f"{program} rm -rf {home}/apps/{FILES}/data 2>&1")
+        sh(f"{program} systemctl --user start {unit} 2>&1")
+        rc, said = sh(f"{program} gdbus call --session --timeout 30 --dest {FILES} --object-path /{FILES.replace('.', '/')} "
+                      f"--method org.freedesktop.Application.Open \"['file://{folder}']\" '@a{{sv}} {{}}' 2>&1")
+        got, rect = picture()
+        # The screen as it was, for whoever reads the result.
+        kept = f"{os.path.dirname(os.path.abspath(__file__))}/{name}-{'alone' if 'alone' in label else 'session'}.png"
+        at = f"/run/user/{uid}/t2093.png"
+        sh(f"{program} python3 -I -c \"$KEEP\" {at} 2>&1 && mv {at} {kept}", env={"KEEP": KEEP})
+        print(f"{name}, {label}: open rc {rc} {said[-200:]}; picture {got} of {rect}", flush=True)
+        return got
+
+    sh(f"{program} mkdir -p {folder} 2>&1")
+    # A time of its own would be another word in the list each day.
+    sh(f"{program} touch -d 2020-01-02T03:04:05Z {folder}/{HAN} 2>&1")
+    listed = shot("as the session has it")
+    os.makedirs(drop, exist_ok=True)
+    with open(f"{drop}/t2093.conf", "w") as f:
+        f.write(f"[Service]\nEnvironment=PANGO_LANGUAGE={alone}\n")
+    sh(f"{program} systemctl --user daemon-reload")
+    one = shot(f"with {alone} alone")
+    os.unlink(f"{drop}/t2093.conf")
+    sh(f"{program} systemctl --user daemon-reload; {program} systemctl --user stop {unit}")
+    return listed, one
+
+
+def shapes_visit(name, user, uid, language, change=None):
+    """A session of `user`, in which Files shows the Han name (see `shapes`);
+    `change` is what they ask of their account before they sign out."""
+    program = f"{as_person(uid)} systemd-run --user -q --pipe --wait --expand-environment=no"
+    ok = sh(f"rouge-accounts signin {user}", env={"PASSWORD": PASSWORD})[0] == 0
+    rc, said = sh(f"rouge-session start {user} 2>&1")
+    check(f"{name}_signed_in", ok and rc == 0, said)
+    got = languages(out(f"{program} env").splitlines())
+    check(f"{name}_listed", got.get("PANGO_LANGUAGE") == f"en_US.UTF-8:{language}", got)
+    pictures = shapes(user, uid, name, language)
+    check(f"{name}_shapes", pictures[0] and pictures[0] == pictures[1], pictures)
+    if change:
+        rc, said = sh(f"{program} python3 -I -c \"$CHANGE\" '{json.dumps(change)}' 2>&1", env={"CHANGE": CHANGE})
+        check(f"{name}_changes", rc == 0 and '"parameters"' in said, (rc, said))
+    rc, said = sh(f"rouge-accounts signout {user}")
+    check(f"{name}_signed_out", rc == 0 and wait(lambda: sh("systemctl -q is-active rouge-greeter")[0] == 0, 30), said)
+    return pictures[0]
 
 
 def screen(name, own):
@@ -269,8 +408,11 @@ def main():
     # The other languages and the formats that she took in her last session hold
     # from this one, and nothing of them is left in the one after she has given
     # them back.
-    visit("mia_more", MIA, mia, OWN, OF_MORE, change=BACK)
-    visit("mia_back", MIA, mia, OWN)
+    visit("mia_more", MIA, mia, OWN, OF_MORE, change=BACK, app=True)
+    visit("mia_back", MIA, mia, OWN, change=JAPANESE, app=True)
+    japanese = shapes_visit("mia_japanese", MIA, mia, "ja_JP.UTF-8", CHINESE)
+    chinese = shapes_visit("mia_chinese", MIA, mia, "zh_CN.UTF-8")
+    check("shapes_differ", japanese and chinese and japanese != chinese, (japanese, chinese))
 
     check("file_after_visits", files() == before, files())
     started_anew("service_anew", "rouge-accounts", ("stop", "start"))

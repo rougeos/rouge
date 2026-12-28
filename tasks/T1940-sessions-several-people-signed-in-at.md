@@ -5,7 +5,7 @@ status: in-progress
 owner: t1940-trial
 area: os
 created: 2026-12-27
-updated: 2026-12-28T01:57Z
+updated: 2026-12-28T06:57Z
 blocked: The trial is done and its results are in the page. Left here: the change of who is in front by the account service alone. It waits for the desktop's word that a session is opened (the fifth piece of T1939).
 parent: T1939
 ---
@@ -65,3 +65,5 @@ What is missing:
   - The trial's test (G27) stays on its branch and grows into the tests of the pieces.
 - 2026-12-27T08:14Z blocked: The trial is done and its results are in the page. The next step here, the change of who is in front by the account service alone, waits for T1980 (a terminal for each session, in review) and for the desktop's own word that a session is opened (Kit, T1939).
 - 2026-12-28T01:57Z blocked: The trial is done and its results are in the page. Left here: the change of who is in front by the account service alone. It waits for the desktop's word that a session is opened (the fifth piece of T1939).
+- 2026-12-28T06:13Z The owner answered T1939: the sound of a desktop behind stops, and an administrator may sign somebody out (T2307). The base's order does not change.
+- 2026-12-28T06:57Z Kit's pieces are tasks now: T2313 (the desktop says that it is locked), T2314, T2315 (the compositor's half of the change, piece 5), T2316 and T2317. Piece 4 here waits for T2315.

@@ -1,11 +1,11 @@
 ---
 id: T2296
 title: Image: the program that draws the approved locked screen gets its element
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T05:16Z
+updated: 2026-12-28T07:27Z
 parent: T2218
 ---
 
@@ -46,3 +46,11 @@ The element has not been built yet.
 - [ ] `os/elements/kit/lock.bst` builds at a pin that has `kit/apps/lock`, and is in the test image's stack and in the lists that name the painter
 - [ ] On the test image the locked screen is drawn by the program; with the program ended the cover is seen, and the program again once it is back
 - [ ] Seen red once with `lock.shell` taken away
+
+## Log
+
+- 2026-12-28T06:57Z Kit's fifty-second is on its way with the program that draws the locked screen, switched off until this element is there. It is meant for the eighteenth joint branch. Kit sends the commit when it lands, and what the element needs beyond the text we have.
+- 2026-12-28T07:14Z Kit's fifty-second, 651375f88, is on main and has the lock screen's program. The element comes with a pin at that commit, in the eighteenth.
+- 2026-12-28T07:15Z started
+- 2026-12-28T07:15Z Worktree joint-18 from joint-17, main merged (signed). Pin moved in 16 elements to 651375f88. The renderer's pin moved in that range, so vendored trees are fetched next.
+- 2026-12-28T07:27Z Committed on base/joint-18 (not pushed): the pin, then kit/lock.bst with its lists. Only the framework's vendored tree changed (node-host and web-engine refs). Local checks green: check-sources 34 passed, 0 failed; the separate checks; ci-plan self-test. Next: the image tests.

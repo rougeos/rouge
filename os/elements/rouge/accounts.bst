@@ -3,9 +3,6 @@
 # made known to the system through systemd's user database interface, and
 # its command-line client and PAM helper, in one Rust binary (os/accounts).
 # systemd-homed is in the image (freedesktop-sdk's systemd) but never starts.
-#
-# The earlier front end over systemd-homed (spec 23, D114) is
-# rouge/accounts-homed.bst, chosen with the project option accounts=homed.
 # License texts for: test/accounts-test-hook.bst
 kind: manual
 
@@ -65,9 +62,6 @@ config:
     done < own/rouge-session-env.conf > manager-env.conf
     [ "${names}" = " XDG_STATE_HOME XDG_CACHE_HOME" ]
     install -Dm644 manager-env.conf "%{install-root}%{indep-libdir}/rouge/manager-env.conf"
-  # Tells the mount generator (os/files/bootc/rouge-data-mounts) to keep the
-  # images off /home and mount /home in memory (spec 26 section 2).
-  - install -Dm644 /dev/null "%{install-root}%{indep-libdir}/rouge/accounts-own"
   - |
     for u in systemd-homed systemd-homed-activate systemd-homed-firstboot; do
       install -Dm644 own/50-rouge-no-homed.conf "%{install-root}%{unitdir}/${u}.service.d/50-rouge-no-homed.conf"
@@ -96,8 +90,7 @@ config:
 # section 9). freedesktop-sdk's system-auth and password-auth (its
 # components/linux-pam.bst, left unchanged) call pam_systemd_home first for
 # every PAM login, which would reach homed directly. Run on the composed root
-# when an image is made (fdsdk's prepare-image.sh runs the initial scripts),
-# so only images with this service get it; accounts=homed keeps the module.
+# when an image is made (fdsdk's prepare-image.sh runs the initial scripts).
 # homed's units are not enabled either: rouge/presets.bst names none of them.
 public:
   initial-script:

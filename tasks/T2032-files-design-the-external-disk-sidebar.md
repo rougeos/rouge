@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T02:51Z
-blocked: Waiting for owner feedback on the external disk sidebar and the two matching drives in Open Preview.
+updated: 2026-12-28T06:17Z
+blocked: Waiting for the owner to review the drive status and the Photos dialog in iteration 4.
 waiting: the owner
 parent: T2031
 preview: canvas kit/t2032-external-disks: Apps/Files/External disks/Browse and eject; Apps/Files/External disks/Matching disks; Apps/Files/External disks/Disk in use; Apps/Files/External disks/No eject confirmation; Apps/Files/External disks/Unexpected disconnect
@@ -30,6 +30,11 @@ Use generated data in a focused canvas. Include a disk with two volumes and anot
   - Is it clear which drive is safe to unplug and which is still open?
 - 2026-12-27T14:22Z agent, iteration 3: In Matching disks, the sidebar now names the two Eject buttons for screen readers as Eject “Atlas 7” (Disk 1) and Eject “Atlas 7” (Disk 2). The read-only volume also has a spoken label. The five examples look the same.
   - With Archive open on Disk 2, eject Disk 1 from the sidebar. Is it clear which disk is safe to unplug?
+- 2026-12-28T06:11Z agent, state: Trying drive status and a named app with a way to save and retry, following the T2036 reply.
+- 2026-12-28T06:17Z agent, iteration 4: Each drive now tells you whether to keep it connected. In Browse and eject, choose Eject After Copying. You can cancel the eject while the copy continues.
+  - Open USB Drive and watch its Safe to unplug label change. The unused drive shows a proposed feature that OS is still testing in T2305.
+  - In Disk in use, Photos has Harbor.jpg open. Try Show Photos or Quit and Eject. Cancelling the save stops the eject. These are simulated drives and apps.
+  - Can you tell which cable you could pull, and what to do about the other one?
 
 ## Done when
 
@@ -73,3 +78,12 @@ Use generated data in a focused canvas. Include a disk with two volumes and anot
 - 2026-12-27T21:27Z For the next review, distinguish a failed eject after sleep from a disk that disappeared during sleep. The first means the system could not confirm all writes. If the same disk remains available, suggest opening a volume and ejecting again.
   - A busy service and a disk held by an app need separate explanations. Existing design drawings are unchanged.
 - 2026-12-28T02:51Z assigned: apps-coordinator
+- 2026-12-28T06:06Z T2034 on main now waits for partitions before reporting an unreadable disk. For the next review, show the current reading without a one-second delay and update it if more volumes appear.
+  - After removal, yes and notKnown can both mean unwritten changes. A volume may already be closed after a failed eject. Keep that warning even if nothing was open. Suppress the unexpected unplug message for a disappearance during sleep and explain interrupted work separately. The current preview is unchanged.
+- 2026-12-28T06:09Z started: The owner’s T2036 reply asks to see whether the drive is in use and whether it can come out. Try that status alongside a system message that names the app and offers a safe way to release the drive. This remains a preview with generated disks.
+- 2026-12-28T06:11Z unblocked: The owner’s T2036 reply gives the next change to try. T2305 will assess whether the system can make an idle disk safe on its own.
+- 2026-12-28T06:15Z Reviewed the first drawings for this round. Browse and eject shows a copying drive and a second drive the system has marked safe. Matching disks keeps both numbers. Disk in use offers to show Photos, cancel or quit and eject.
+  - Hold the example copy until the person tries the action. Identify the open photo in the simulated system dialog. Kit owns the actual dialog in T111.
+- 2026-12-28T06:17Z Reviewed iteration 4 in light and dark offscreen drawings, including the two matching drives, an unconfirmed eject and an unexpected removal. Additional pictures cover Home, cancelling an eject, the Photos save question and a confirmed eject while Disk 2 stays selected.
+  - The focused type check passed. No physical drives, running apps, save operations or process controls were used. The sidebar’s unused state assumes a future system guarantee.
+- 2026-12-28T06:17Z blocked: Waiting for the owner to review the drive status and the Photos dialog in iteration 4.
