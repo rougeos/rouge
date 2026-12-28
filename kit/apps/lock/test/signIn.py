@@ -226,17 +226,18 @@ def run(work):
 
     def while_it_crosses(code, back):
         """An arrow, and once that is drawn the key `code`: how many crossings there were before and in the end, and whether
-        somebody was leaving after each of the two. Only a try that was shorter than the fade says anything; `back` undoes one."""
+        somebody was still leaving after the key. Only a try that was shorter than the fade says anything; `back` undoes one."""
         took = []
         for _ in range(10):
             time.sleep(0.4)
-            was, seen, t0 = crossings(), [], time.monotonic()
+            was, t0 = crossings(), time.monotonic()
             for key in (RIGHT, code):
                 keys(key)
                 wait_for(is_seen, 5, 0.002)
-                seen.append(leaving())
+            seen = leaving()
             took.append(round(time.monotonic() - t0, 3))
-            if took[-1] < 0.3:
+            # (0.3 s, and the renderer lets go of what leaves a little before: too faint to see.)
+            if took[-1] < 0.25:
                 time.sleep(0.4)
                 return {"crossings": [was, crossings()], "leaving": seen, "took": took}
             keys(*back)
@@ -301,13 +302,15 @@ def run(work):
         check("sign-in.a-dot-for-each-letter", empty < 6 and three > 18 and abs(six - 2 * three) <= 8, {"dark in the field": [empty, three, six]})
         keys(ESCAPE)
 
-        # The longest name (greeter.py), and of characters that are two units of a JavaScript text each.
+        # The longest name (greeter.py), of characters that are two units of a JavaScript text each; and of words, as
+        # only between those does a line break.
+        longest = " ".join(["\U0001F600" * 3] * 64)
         tall = lambda: inspect.drawn("lock-chosen")["bounds"]
         usual = tall()
-        accounts.people = [dict(someone(ANN), name="\U0001F600" * 256)]
-        ok, saw = says(person=["\U0001F600", "\U0001F600" * 256], field="Password for " + "\U0001F600" * 256)
+        accounts.people = [dict(someone(ANN), name=longest)]
+        ok, saw = says(person=["\U0001F600" * 2, longest], field="Password for " + longest)
         picture("the-longest-name")
-        long = tall()
+        long = tall() if ok else [0, 0, W, H]
         # (The pictures' font makes its line a point taller. A second line would be 26.)
         check("sign-in.the-longest-name-stays-on-its-line", ok and long[3] - usual[3] < 6 and long[2] < W / 2, {"it says it": ok, "initials": saw.get("person", [None])[0], "usual": usual, "long": long})
 
@@ -346,7 +349,7 @@ def run(work):
         keys(LEFT, LEFT)
         letter = while_it_crosses(KEYS["a"], (ESCAPE, LEFT))
         if "crossings" in two and "crossings" in letter:
-            check("sign-in.a-choice-and-a-letter-while-the-name-crosses", ok and two["crossings"][1] == two["crossings"][0] + 1 and letter["crossings"][1] == 0 and letter["leaving"] == [True, False],
+            check("sign-in.a-choice-and-a-letter-while-the-name-crosses", ok and two["crossings"][1] == two["crossings"][0] + 1 and two["leaving"] and letter["crossings"][1] == 0 and not letter["leaving"],
                   {"two choices": two, "a letter": letter, "says": saw})
         else:
             print(f"UNJUDGED sign-in.a-choice-and-a-letter-while-the-name-crosses: no try was shorter than the fade: {two, letter}", flush=True)
@@ -358,7 +361,9 @@ def run(work):
         press(f"lock-other-{TOM}")
         ok, saw = says(chosen=[TOM], field=f"Password for {TOM}")
         asked = tries("q", {"answer": "wrong", "seconds": 0})
-        check("sign-in.a-press-on-a-person-chooses", ok and asked == [(TOM, "q")], {"says": saw, "asked for": [(u, len(p)) for u, p in asked]})
+        # (While it is checked a letter is not taken.)
+        answered = says(line="Incorrect password. Try again.")[0]
+        check("sign-in.a-press-on-a-person-chooses", ok and answered and asked == [(TOM, "q")], {"says": saw, "asked for": [(u, len(p)) for u, p in asked]})
         # (Escape on an empty field would choose whom the screen began with.)
         typed("c")
         keys(ESCAPE)

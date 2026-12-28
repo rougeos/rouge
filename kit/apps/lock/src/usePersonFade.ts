@@ -9,9 +9,9 @@ import { controller } from "@rouge-kit/react";
 //
 
 export interface PersonFadeController {
-  /** The `CrossFade`'s own key: with another one the person is drawn at rest. */
+  /** The key of the box around the `CrossFade`: with another one the person is drawn at rest. */
   readonly restKey: number;
-  /** Its `contentKey`: with another one it crosses to the person. */
+  /** The `CrossFade`'s `contentKey`: with another one it crosses to the person. */
   readonly fadeKey: number;
 }
 

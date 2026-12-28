@@ -111,11 +111,12 @@ export const LockPassword: FC<LockPasswordProps> = props => {
     : isHintShown ? t`Click or press Escape to enter your password.`
     : undefined;
 
-  // `abs`: start, top, end, bottom.
+  // `abs`: start, top, end, bottom. The key is on the box around the fade: with its test id the fade itself
+  // stays the same element to the renderer, and who was leaving in it goes on leaving.
   return (
     <>
-      <Across role="none" style={{ abs: [0, top, 0, null] }}>
-        <CrossFade key={restKey} contentKey={fadeKey} duration={PERSON_FADE_MS} testID="lock-person">
+      <Across key={restKey} role="none" style={{ abs: [0, top, 0, null] }}>
+        <CrossFade contentKey={fadeKey} duration={PERSON_FADE_MS} testID="lock-person">
           <LockPerson name={name} color={color} size={AVATAR} />
         </CrossFade>
       </Across>
