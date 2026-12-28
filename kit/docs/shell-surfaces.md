@@ -180,7 +180,9 @@ A `Menu`, a `MenuBar` or a `ContextMenu` in a `<ShellSurface>` is written as in 
   is refused by the compositor and is told to close at once (desktop/compositor/README.md, "What follows
   it").
 - **A `MenuBar` moves from title to title** while a menu is open, by the pointer over another title and
-  by Left and Right, as in a window.
+  by Left and Right, as in a window. After Left or Right with the pointer off the bar, the pointer opens
+  another title's menu only once something was pressed again: the compositor takes such a menu for what
+  was chosen (T2389).
 - **It goes with its surface**: when the surface is removed, made again or closed by the display
   server with a menu open, the menu closes first and the keyboard goes back to the window.
 - **A screen reader reads it** (T535): its items, the row the arrows are on, and it can press one. In the

@@ -1558,6 +1558,13 @@ impl Comp {
     /// is given, a menu gives way to the next title's: that is one menu left open by another name, and
     /// as it closes in its turn it leaves the same again. This ends with any press or key that goes
     /// elsewhere, and with the pointer's leaving the bar: the one after that is the last.
+    ///
+    /// Accepted, as only the shell has bars:
+    /// - A subsurface of the bar's counts as the bar, wherever it reaches.
+    /// - The next title's menu opened by an arrow key with the pointer off the bar spends that key: the
+    ///   pointer opens another title's only after a press or a key more. It looks as a question does.
+    /// - A dialog that came while the menu was open does not end this: what follows opens over it, as the
+    ///   menu was.
     fn menu_left_asked(&mut self, popup: &PopupSurface, is_given: bool) {
         let Ok(root) = find_popup_root_surface(&PopupKind::Xdg(popup.clone())) else { return };
         let Some(left) = self.menu_left.take_if(|m| m.bar == root) else { return };
@@ -2308,6 +2315,7 @@ impl Comp {
         // Up, or down again: it no longer keeps the pointer for a menu. Taken
         // out here, whatever way `button_does` returns.
         let was_held = self.held_press_lets_go(button);
+        let before = self.last_press.as_ref().map(|p| p.serial);
         self.button_does(button, state, time);
         if was_held {
             self.refresh_pointer_focus();
@@ -2316,7 +2324,9 @@ impl Comp {
             self.opening_clicked(button);
         }
         // After it, by what the person saw under the pointer.
-        self.opening_button(is_down, self.activating.as_ref().is_some_and(|a| a.button == button));
+        // (`last_press` is still an older one if this one went to nobody.)
+        let press = self.last_press.as_ref().filter(|p| is_down && Some(p.serial) != before).map(|p| (p.serial, tree_root(&p.surface)));
+        self.opening_button(is_down, self.activating.as_ref().is_some_and(|a| a.button == button), press);
         if state == smithay::backend::input::ButtonState::Released && self.buttons_down.is_empty() {
             self.launcher_released();
         }
@@ -4458,9 +4468,9 @@ impl SeatHandler for Comp {
         // give a popup grab.
         let id = client.as_ref().map(|c| c.id());
         self.recent_input.retain(|(_, c)| Some(c) == id.as_ref());
-        // Nor does a bar's menu that closed, once another client has it.
+        // Nor does a bar's menu that closed, once anything else has it.
         if id.is_some() {
-            self.menu_left.take_if(|m| m.bar.client().map(|c| c.id()) != id);
+            self.menu_left = None;
         }
         self.translate_focus(client.as_ref());
         self.copy_follows(client);

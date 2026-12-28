@@ -4,6 +4,7 @@ all the same (a network's password): one popup out of the same bar is given its 
 key that chose, right after the menu. And the menus of a bar's titles give way to each other while the
 pointer stays on the bar, for one press, however long each is open. Every refusal is read in the
 compositor's log too, so that a line holds only for the reason it names."""
+import json
 import os
 import re
 import socket
@@ -61,6 +62,9 @@ def step(hc, renderer, target, work):
 
     def move(at):
         hc.told_to(ctl, {"cmd": "test_motion", "x": at[0], "y": at[1]})
+
+    def orders_refused():
+        return sum(json.loads(line).get("end") == "refused" for line in json.loads(bar("feed"))["lines"])
 
     def verdicts():
         """What the compositor wrote of each grab it was asked for: "granted", or why not."""
@@ -192,7 +196,15 @@ def step(hc, renderer, target, work):
         close()
         button(on_bar)
         move(desk)
-        refused("one after another press on the bar, for the one before", asked(serial), PRESSED)
+        r = asked(serial)
+        took = time.monotonic() - closed_at
+        # That press is not spent with it: a menu opened for it is followed.
+        move(on_bar)
+        bar(f"popup-of bar {menu_x} {W} {H} 22aa22 grab last")
+        close()
+        second = asked()
+        bar("popup-destroy")
+        say(r == ("ok done 1", PRESSED) and took < 1 and second == ("ok done 0", "granted"), f"refused: one after another press on the bar, for the one before: {r}, {took:.2f} s after the menu; what follows a menu for that other press: {second}")
         chosen()
         bar("feed-write " + b'{"end":"later"}\n'.hex())
         bar("pointer")
@@ -205,6 +217,16 @@ def step(hc, renderer, target, work):
         chosen()
         first = asked("0")
         refused(f"a second popup where the first named no press (it: {first[1]})", asked() if first == ("ok done 1", NO_SERIAL) else first, NOT_ITS)
+
+        # Also with the pointer on the bar, where a menu that is given does not spend it.
+        serial, before = opened(), orders_refused()
+        close()
+        r = asked("0")
+        took = time.monotonic() - closed_at
+        bar("feed-write " + b'{"end":"later"}\n'.hex())
+        spent = hc.wait_for(lambda: orders_refused() > before, 1)
+        bar("popup-destroy")
+        say(serial and r == ("ok done 1", NO_SERIAL) and took < 1 and bool(spent), f"refused: one that names no press, the pointer on the bar: {r}, {took:.2f} s after the menu; that press gives no order after it: {bool(spent)}")
 
         # Another surface of the bar's app is not the bar.
         chosen()
@@ -244,6 +266,17 @@ def step(hc, renderer, target, work):
         say(r == ("ok done 1", OPENS) and took < 1 and kf == "kfocus none" and token != "token (none)", f"refused: one while an app opens: {r}, {took:.2f} s after the menu, the bar {kf}")
         button(on_window)
 
+        # The press that opened the menu, once a later one that no app gets has ended the wait for an app.
+        serial = opened()
+        key(RETURN)
+        token = bar("token last")
+        button(desk)
+        bar("popup-destroy")
+        back = window("kfocus")
+        move(on_bar)
+        closed_at = time.monotonic()
+        refused(f"the bar's press, after an app was waited for and a press outside the menu ended that ({back})", asked(serial) if token != "token (none)" and back == "kfocus main" else (token, back), NOT_ITS)
+
         # Another window gets the keyboard, with no press.
         other = hc.Probe(target, cenv)
         probes.append(other)
@@ -256,6 +289,26 @@ def step(hc, renderer, target, work):
         r, on = asked(), focused()
         button(on_window)
         refused(f"one after another window got the keyboard ({on == [o['id']]})", r, NOT_ITS)
+        # And while the menu is open: only this order takes the keyboard's grab alone from a menu.
+        serial = opened()
+        for on in (True, False):
+            hc.told_to(ctl, {"cmd": "test_keys_held", "on": on})
+        hc.told_to(ctl, {"cmd": "test_focus", "id": o["id"]})
+        close("finished")
+        r, on = asked(serial), focused()
+        button(on_window)
+        refused(f"one after a menu that had lost the keyboard to another window ({on == [o['id']]})", r if serial else serial, NOT_ITS)
+        # A window of the bar's own app is anything else too.
+        bar("toplevel 60 60 55aa33")
+        bar("frame 300")
+        own = next(v for v in stack() if v["id"] not in (w["id"], o["id"]))
+        button(on_window)
+        chosen()
+        hc.told_to(ctl, {"cmd": "test_focus", "id": own["id"]})
+        r, on = asked(), focused()
+        bar("unmap")
+        button(on_window)
+        refused(f"one after a window of the bar's own app got the keyboard ({on == [own['id']]})", r, NOT_ITS)
 
         # Another piece's surface holds the keyboard, as the system's question does. The bar's menu opens
         # over it, for the press on the bar, and the keyboard is that surface's again after it.
@@ -288,17 +341,16 @@ def step(hc, renderer, target, work):
         leaves_nothing(f"a bar that takes the keyboard itself ({r.split()[0]})", bar, f"popup-of asks 10 {W} {H} 22aa22 grab", (30, 28 + 28 + 20))
         bar("layer-destroy asks")
 
-        # An app's window that is left without the keyboard and the pointer.
+        # A menu that the compositor ends, with no press.
         button(on_window)
-        r1 = window(out + " last")
-        button(at)
-        window("serial")
-        window("popup-destroy")
-        hc.told_to(ctl, {"cmd": "test_focus", "id": o["id"]})
-        r2, on = ask_grab(window, "popup 40 40 ff0000 grab last"), focused()
-        apart = not any(v["x"] <= at[0] < v["x"] + v["width"] and v["y"] <= at[1] < v["y"] + v["height"] for v in (w, o))
-        window("popup-destroy")
-        say(r1 == "ok done 0" and r2 == ("ok done 1", NOT_ITS) and on == [o["id"]] and apart, f"refused: one of an app's window without the keyboard, after its own menu: {r1}, then {r2}, focused {on}, the press clear of both windows: {apart}")
+        serial = opened()
+        closed_at = time.monotonic()
+        hc.told_to(ctl, {"cmd": "set_scale", "scale": 1.25})
+        gone = bar("kfocus")
+        refused(f"one after a menu that a change of the screen's scale closed ({gone})", asked(serial) if serial and gone == "kfocus none" else (serial, gone), NOT_ITS)
+        hc.told_to(ctl, {"cmd": "set_scale", "scale": 1})
+        w = next(v for v in stack() if v["id"] == w["id"])
+        on_window = (w["x"] + 10, w["y"] + 10)
 
         # The last: nothing is unlocked here.
         button(on_window)

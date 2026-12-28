@@ -2328,8 +2328,8 @@ What a client can and cannot do today:
       after another open for it, however long each is open: that is one menu left open by another name.
       It ends with any press or key that goes elsewhere. With the pointer off the bar there is one popup
       more, and that is the last.
-    - Refused: under the lock, while an app opens, past a surface that holds the keyboard, once another
-      client has got the keyboard, after a menu that a press outside closed. A window's menu leaves
+    - Refused: under the lock, while an app opens, past a surface that holds the keyboard, once anything
+      else has got the keyboard, after a menu that a press outside closed. A window's menu leaves
       nothing, nor does that of a bar that takes the keyboard itself.
     - Why no app can take the keyboard this way: only the shell has layer surfaces, the surface itself
       is what is compared, and the last press is the compositor's own record, not what a client names.

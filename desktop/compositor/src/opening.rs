@@ -66,12 +66,12 @@ use smithay::{
         },
         wayland_server::protocol::wl_surface::WlSurface,
     },
-    utils::{Logical, Point},
+    utils::{Logical, Point, Serial},
 };
 
 use crate::{
     decorations::{DOUBLE_PRESS, DOUBLE_PRESS_MOVE},
-    state::{Comp, tree_root},
+    state::Comp,
 };
 
 /// How long after its press an app's window is waited for. To be tuned: the
@@ -194,14 +194,14 @@ impl Comp {
     }
 
     /// A button did all that it does. `waits`: it went down on a window that
-    /// comes forward as it is up (the first click).
-    pub fn opening_button(&mut self, is_down: bool, waits: bool) {
+    /// comes forward as it is up (the first click). `press`: this one, if it went to a surface, and that
+    /// surface's root.
+    pub fn opening_button(&mut self, is_down: bool, waits: bool, press: Option<(Serial, WlSurface)>) {
         let Some(w) = &mut self.opening.wait else { return };
         if is_down && waits {
             (w.is_pressed, w.is_typed) = (true, true);
         } else if is_down || (w.is_pressed && self.buttons_down.is_empty()) {
             // The bar's menu is asked for with this press, after the keyboard went back.
-            let press = self.last_press.as_ref().filter(|_| is_down).map(|p| (p.serial, tree_root(&p.surface)));
             self.bar_keeps_press(press, |state| state.opening_over("a button"));
         }
     }
