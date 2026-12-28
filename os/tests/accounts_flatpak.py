@@ -30,7 +30,7 @@ APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
 KEPT = os.path.join(HERE, "flatpak-kept-guest.py")
 KEPT_CHECKS = 13  # as the next
 APPS_SOFTWARE = os.path.join(HERE, "apps-software-guest.py")
-APPS_CHECKS = 83  # so that one that is not reached fails
+APPS_CHECKS = 84  # so that one that is not reached fails
 SOFTWARE_CHECKS = 12
 
 
