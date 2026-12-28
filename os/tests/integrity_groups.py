@@ -247,7 +247,7 @@ GROUPS = {
     ],
     "network-rules": [
         # Whose the saved networks and the switch are, over a restart (T2344):
-        # two starts.
+        # two starts, 208 s in run 52288867122.
         "NW26",
     ],
     "network-life": [

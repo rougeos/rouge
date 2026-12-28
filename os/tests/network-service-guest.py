@@ -1430,6 +1430,8 @@ def choices(check):
     home = at_home()
     front("bob")
     check("who never chose finds it on, and the network stays", not until(lambda: on() != HOME, 3), state())
+    up = watch(card()[0], 1)
+    check("while it is on, each look at the radio finds it up", up[0] == up[1] > 50, up)
     off = ask("bob", "SetWifi", on=False)
     front("ann")
     came = until(lambda: wifi().get("on") is True, 15)
