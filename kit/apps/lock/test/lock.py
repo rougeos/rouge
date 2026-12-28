@@ -347,15 +347,27 @@ def run(work):
         went = wait_for(lambda: pill("volume-gone") == no_pill, 5, 0.05)
         check("lock.the-volumes-key-shows-its-pill", bool(came) and not near(no_pill["black"], (0, 0, 0), 3) and time_beside > 300 and bool(went) and program()["told"] == n,
               {"before": no_pill, "after the key": came or pill(), "white where the time is": time_beside, "gone": bool(went), "states meanwhile": program()["told"] - n})
-        told(cmd="test_key", code=VOLUME_UP)
-        came = wait_for(lambda: is_pill(pill()), 5, 0.01)
-        told(cmd="test_lock", event="away")
-        rested = wait_for(lambda: program()["told"] > n and is_composed(), 5, 0.01)
-        unseen = pill("volume-unseen")
-        told(cmd="test_lock", event="front")
-        back = wait_for(lambda: is_seen() and is_composed(), 5, 0.01) and pill("volume-seen-again")
-        check("lock.no-pill-while-nobody-sees-it", bool(came) and bool(rested) and bool(back) and not any(near(p["black"], (0, 0, 0), 3) for p in (unseen, back)),
-              {"before": bool(came), "at rest": bool(rested), "then": unseen, "seen again": back})
+        # At rest, and seen again while the pill would still be there. It is on its way out within a tenth of a
+        # second, so that the pictures are taken first and read afterwards, and any black counts.
+        def black(png):
+            rows = png_rows(png, top + 44)
+            return sum(near(pixel(rows, x, y), (0, 0, 0), 3) for x in range(W // 2 - 120, W // 2 + 120, 4) for y in range(0, top + 44, 2))
+        for _ in range(5):
+            n, since = program()["told"], time.monotonic()
+            told(cmd="test_key", code=VOLUME_UP)
+            came = wait_for(lambda: black(picture()) > 500, 5, 0.01)
+            told(cmd="test_lock", event="away")
+            rested = wait_for(lambda: program()["told"] > n and is_composed(), 5, 0.001)
+            unseen = [picture("volume-unseen"), picture(), picture()]
+            told(cmd="test_lock", event="front")
+            back = wait_for(lambda: is_seen() and is_composed(), 5, 0.001)
+            seen_again, took = picture("volume-seen-again"), time.monotonic() - since
+            if took < 1.4:
+                break
+            wait_for(lambda: black(picture()) == 0, 5, 0.05)
+        blacks = [black(png) for png in (*unseen, seen_again)]
+        check("lock.no-pill-while-nobody-sees-it", bool(came) and bool(rested) and bool(back) and blacks == [0] * 4 and took < 1.4,
+              {"before": bool(came), "at rest": bool(rested), "black at rest, and seen again": blacks, "seconds": round(took, 2)})
 
         # A display more, and gone.
         check("lock.another-display-has-the-background-alone", *another_display("second"))
