@@ -33,6 +33,11 @@ of the holder, in the network that was kept.
 No process of Podman's holds any of this: `podman system migrate` and the end
 of Podman's pause process leave the network as it is.
 
+The holder's unit has no call filter (`SystemCallFilter=`), and
+`os/tools/service-check` excepts it by name: in a unit of a person's manager a filter takes new rights from all that
+the unit starts, and `newuidmap` needs its own to give the person's containers
+their numbers.
+
 ## The helper
 
 Its unit keeps every socket of it off the loopback interface, which is the way
