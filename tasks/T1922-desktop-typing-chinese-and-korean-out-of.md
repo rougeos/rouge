@@ -5,7 +5,7 @@ status: in-progress
 owner: t1922-typing-build
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T13:30Z
+updated: 2026-12-28T15:56Z
 parent: T193
 ---
 
@@ -207,3 +207,44 @@ Lean: 1
   - What it may do is tried from inside, in the job with the virtual card: 18 points passed, with Ubuntu's older fcitx5 (run 52304159516). The step takes about a second, and its packages ten.
   - Found by the step and repaired: the end of a word was told to fcitx5 with the first key of a password. No letter was in it, but the moment was. It goes with the next key that fcitx5 is asked about now.
   - Next: each guard taken out once, the eight real apps, two outside readings, one whole desktop run.
+- 2026-12-28T14:13Z Piece 2: fcitx5's start and end hold nobody up, and its limits are tighter (branch kit/t1922-piece2).
+  - Unit tests 548, clippy both ways, plain build, picture reader 27: hosted 52308702167.
+  - Steps engine, typing, text_offer, text_input, menu_key on both renderers: 311 PASS, 0 FAIL, hosted 52308740154.
+  - The limits: 19 points on arm64 (52309871650) and 19 on x86_64 (52311111180), fcitx5 typing Korean behind them. 7 limits taken out, 7 seen.
+  - Faults of the step engine: 16 of 16 so far (52309938099, 52309978271); 8 more are running.
+  - Our own app with the real fcitx5: 18 of 18 (52308882142).
+  - Next: the whole desktop run, once the 60th build is on main. Beside it a trial for piece 2b, on a scratch branch: text after a Return waits for the app.
+- 2026-12-28T14:28Z Piece 2b's trial, on a scratch branch: after a Return the next key waits until the app has answered a ping.
+  - Seven real apps, three waits (none, 250 ms, 1 s): hosted 52311906852, 52311941216, 52311972220.
+  - With 1 s nothing is wrong in any app, also when it stands still for 0.9 s. With 250 ms, a longer pause mixes up the lines as with no wait.
+  - In an app that answers, a key's text is there as soon as without it.
+  - How long it may wait at the most is with the coordinator. Nothing of it is in piece 2.
+- 2026-12-28T14:36Z Piece 2: every fault of the step engine has been seen, 24 of 24.
+  - One was not seen at first (52309960644). Making the step ask for it found a real fault: an answer was lost when fcitx5 ended right after sending it. Repaired; now it is seen (52314480479).
+  - On main with piece 1: 557 unit tests, clippy both ways, plain build (52314546496); steps engine three times, typing, text_offer, text_input, menu_key, command_for_others (52314511923), all green.
+  - main has moved again and is merged in; the same two jobs run on it, then the whole desktop run.
+- 2026-12-28T14:54Z Piece 2 can land: branch kit/t1922-piece2, code d5671dbc6, then the page alone up to b5d41174a.
+  - Whole desktop run 52317131167: 24 of 24 jobs green. Compositor 9,758 passed on arm64 and 9,760 on x86_64, 0 failed. Of these, engine 76 and typing 121 on each.
+  - The limits: 20 points on the machine with the virtual card.
+  - Unit tests 577 on each type.
+  - UNJUDGED 3: the portal's two that need the framework's program, as before, and one on arm64 about a dragged window (the machine stood still for 305 ms). That step runs again by itself.
+- 2026-12-28T14:56Z Rulings of the coordinator (#16067).
+  - Piece 2 is accepted and goes in the 64th build. main is merged in again once the 63rd is on it.
+  - Piece 2b: what comes after a key waits for the app 1 s at the longest. A click, Escape, or a key with Command, Control or Option ends the wait at once.
+  - With a method off nobody waits, but in an app that leaves its accents to us (GTK 4), and there only while a method is in the person's list. That person does get the wait: its letters go as text among keys, and 8 of 8 tries were mixed up without it.
+- 2026-12-28T15:11Z Piece 2, two questions of the coordinator before the 64th build, on kit/t1922-piece2.
+  - A question that can't be sent while what waited is gone through: no key stays behind. The step engine has a point for it now (52320535895), seen red with both guards out (52321732742).
+  - The line's socket is made without changing the mask for new files, which other threads have too. That was so already in the head that was handed in.
+  - The page says now that an answer that is there when we look counts, if it was we who stood still.
+- 2026-12-28T15:25Z Piece 2b (kit/t1922-piece2b): what comes after a Return waits until the app has read it, 1 s at the most. A click, Escape, or a key with Command, Control or Option ends that at once.
+  - Unit tests (577), clippy both ways and the build for people: 52321910971. The steps typing, engine, text_input, closing and menu_key: 52321924119; typing twice more, text_offer and command_for_others: 52323424201. All green.
+  - Its nine new points in the step typing are each seen red by a fault: 13 faults, 52323266076, 52323276793 and 52323289763. One of them stops the compositor instead of failing its point, so that point gets a fault of its own (running).
+  - With no method on nothing waits, but in a GTK 4 app while the person has a method added: its letters go as text then too.
+  - Running: the same in real apps, with real fcitx5.
+- 2026-12-28T15:56Z Piece 2 is handed in for the 64th build: kit/t1922-piece2, cb8d2dc15, on the 63rd's content (52328678341, 52328692794).
+  - Piece 2b (kit/t1922-piece2b) in real apps, with real fcitx5:
+  - No line mixed up in 48 tries in each of the seven apps, also while they stand still for up to 0.9 s (52323487853, 52323499612).
+  - A click, Escape, Control, Option and Command each end the wait at once, 5 of 5 in each app (52326085763 for GTK 3, GTK 4 and Qt 6; 52328890857 for Firefox, Chromium, Electron and ours).
+  - What it costs then, in an app that stands still: the letter can land before the Return, and in Firefox the Return can be lost, as without the wait. No letter was lost.
+  - All its faults are seen, 14 of 14 (the last: 52325494900).
+  - On the 63rd's content: 52328806308 and 52328818619, green. The whole desktop run is going: 52330040015.

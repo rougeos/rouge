@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-27T23:20Z
+updated: 2026-12-28T15:52Z
 ---
 
 ## Goal
@@ -127,3 +127,6 @@ Smaller points you can answer in a note: whether the empty field shows nothing (
 - 2026-12-27T21:40Z Can go on: the launcher is on the image. Left: arithmetic and units among the results.
 - 2026-12-27T23:20Z assigned: kit-coordinator
 - 2026-12-27T23:20Z Back in the queue: it can go on since today, and nobody is at work on it yet.
+- 2026-12-28T15:44Z The item "arithmetic and unit conversion" has an agent of its own (t143-launcher-sums): the look and the keys are those of the launcher the owner chose (T219).
+- 2026-12-28T15:44Z Arithmetic and units (t143-launcher-sums): started on kit/t143-sums. Found: nothing JavaScript can call writes the clipboard (only a text field's own Copy/Cut, through the renderer). Asked kit-coordinator before building a way. The reader is being written meanwhile.
+- 2026-12-28T15:52Z Arithmetic and units: built on kit/t143-sums (9897c90f6): the reader (src/sums.ts) with Node tests, the row, native.copy, a behaviour check in the launcher's part, four canvas entries. On the Mac: types pass, 24 launcher tests, 18 faults put into the reader all caught; about 20 µs a letter typed. Hosted job gh-52330439675 running (native build, behaviour, faults, pictures).
