@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T07:34Z
-blocked: Waiting for desktop 52 builds in 52245872965 to run the Apps checks on fac25cde4. A bounded watch will wake Apps. Kit has the small window case (T102) and live sizing (T2309). Iteration 8 still needs review. The installed check needs a caller and a matching image, with T1701 and T935 for sandbox access.
+updated: 2026-12-28T07:52Z
+blocked: Waiting for review of access iteration 8, Kit sizing fixes (T2309, T2324) and an installed caller trial. The sandboxed route also needs T1701 and T935.
 waiting: the owner
 parent: T651
 preview: canvas kit/t659-save-layout: Open with Access; Open with Read Only; Open a Read-Only Selection; Save in Downloads; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
@@ -352,3 +352,15 @@ A person should be able to attach a picture in another app, try several pictures
   - The helper uses the number of samples. The test measures elapsed time from the reader. Asked Kit to check the timing and coordinate a retry without displacing desktop 52.
 - 2026-12-28T07:34Z Final verdict for 52241466661 at f20008fe4 was success at 07:31:37 UTC. Of 48 jobs, 37 passed, ten skipped and one failed. Both macOS jobs passed. The only change from 52239163671 was the x86_64 audio timing failure.
   - The full workflow allows that job to fail. T2322 tracks the discrepancy with Kit. Both Linux architectures passed the checks that read Apps. No failure points to the Open and Save host.
+- 2026-12-28T07:39Z Desktop 52 run 52245872965 finished both builds and both compositor jobs. Thirty-one jobs in progress when read. Sending fac25cde4 for both Apps checks. Iteration 8 stays on its separate preview branch.
+- 2026-12-28T07:40Z Short run 52249657768 started on fac25cde4. Both Apps jobs on both architectures were running together. Kit accepted the clipping defect as T2324. It covers the inline and live panels at 680 × 360 and 980 × 600. No Files workaround.
+  - Kit traced the timing failure in T2322 to the recording tool catching up after a stall. A change to the test is in the next build. Kit advises against retrying the earlier run.
+- 2026-12-28T07:40Z blocked: Waiting for the Apps run 52249657768, review of iteration 8 and the installed trial. Kit tracks short windows in T2324 and live sizing in T2309.
+- 2026-12-28T07:46Z unblocked: Run 52249657768 passed on fac25cde4. The plan and all four Apps checks passed on Kit 52. Reviewing the merge with access iteration 8 kept separate.
+- 2026-12-28T07:46Z Merged fac25cde4 to main in bad9cdfec. The eight Files paths match the reviewed tree. Access iteration 8 stays on kit/t659-save-layout at 474a3ccb8.
+  - The Apps screen checks took 2m31s on x86_64 and 2m10s on arm64. The unit checks took 5m17s and 5m38s respectively. Run 52249657768 used the short path. The installed trial remains open.
+- 2026-12-28T07:47Z Run 52250656173 queued behind desktop 52 for the full check of bad9cdfec. The watch covers the queue and the run. Checked the Kit reply on T2322. I will compare the x86_64 unit-rust result in 52245872965.
+  - The two offscreen captures remain available to Kit for T2324. The worktree tool retained the integration folder while T659 is active.
+- 2026-12-28T07:52Z Both unit-rust jobs in Kit 52 run 52245872965 passed. The T1614 audio fall took 0.41 s in x86_64 job 161576704778 and arm64 job 161575896313. Both produced the same ten readings as the earlier failure at 0.24 s.
+  - Neither the meter nor its timing check changed between those runs. This agrees with Kit’s finding about the recording simulator. Their change to the test will be checked separately in T2322. No retry of 52241466661.
+- 2026-12-28T07:52Z blocked: Waiting for review of access iteration 8, Kit sizing fixes (T2309, T2324) and an installed caller trial. The sandboxed route also needs T1701 and T935.

@@ -6,7 +6,7 @@ date: 2026-12-11
 decided_by: owner on the orchestrator's proposal
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D453]
 specs:
   - specs/04-state-model.md
 ---
@@ -15,7 +15,7 @@ specs:
 
 When the machine is on and nobody has signed in, the only things allowed to run over the network are time sync and OS updates. Nothing belonging to a user runs, agents included.
 
-**Status:** decided on 2026-12-11 by the owner, on the orchestrator's recommendation. It closed open question Q50.
+**Status:** decided on 2026-12-11 by the owner, on the orchestrator's recommendation. It closed open question Q50. [D453](D453-a-small-server-says-whether-a-computer-is-online.md) adds one thing: the setup of a new computer may have the network asked whether it wants a sign-in page.
 
 ## Context
 
@@ -41,7 +41,7 @@ The owner: "Yes." No reason was recorded beyond accepting the recommendation.
 
 - After a restart, a user's agents wait until that user signs in. A one-time "restart and resume" for updates is a separate open question (Q49).
 - Apps update only while their user is signed in ([D34](D034-no-shared-cache.md)).
-- The proposal also listed connectivity checks, by which the network manager detects a captive portal, as allowed. The decision names only time sync and OS updates; whether such checks are allowed is not settled.
+- The proposal also listed connectivity checks, by which the network manager detects a captive portal, as allowed. The decision names only time sync and OS updates; whether such checks are allowed was not settled. [D453](D453-a-small-server-says-whether-a-computer-is-online.md) settles it: for the setup of a new computer yes, at the sign-in screen no.
 - Not tested: the proof step that checks only time sync and update services run before sign-in ([04-state-model.md](../specs/04-state-model.md) section 14) has not been run.
 
 ## Supersedes and superseded by
