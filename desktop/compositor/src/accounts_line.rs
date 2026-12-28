@@ -5,13 +5,13 @@
 //! - **Connecting** is the one step that can wait, so it has a thread of its own,
 //!   which ends with it and never sees a password. All else is in the event loop,
 //!   and waits for nothing.
-//! - **It has a number.** What is still in the loop's hands of one that has gone is
-//!   told by it.
+//! - **It has a number,** from the moment that it is begun. What is still in the
+//!   loop's hands, or its thread's, of one that has gone is told by it.
 //! - **One that is lost** can be opened again after a pause, which grows until the
 //!   service has said that it answers.
 //! - **One request with a password at a time.** It is sent by password.rs, from the
 //!   block that was typed into, once the service has said that it answers. It has a
-//!   limit, which begins anew where the service says that it goes on.
+//!   limit, and gets another where the service says that it goes on.
 
 use std::{
     fmt::Display,
@@ -99,9 +99,9 @@ impl Asked {
 pub struct AccountsLine {
     /// Where to connect, and the way in for the connections that were opened.
     /// None: there is nobody to ask here.
-    service: Option<(PathBuf, Sender<io::Result<UnixStream>>)>,
+    service: Option<(PathBuf, Sender<(u64, io::Result<UnixStream>)>)>,
     at: At,
-    /// The last connection's.
+    /// The last connection's, made or not.
     number: u64,
     pause: Duration,
     /// The last connection was lost, or could not be made.
@@ -175,6 +175,20 @@ impl AccountsLine {
         }
     }
 
+    /// As `close`; and one that is still being made is let go, so that what comes of
+    /// it is nobody's.
+    pub fn leave(&mut self) {
+        match self.at {
+            At::Opening => self.at = At::Closed,
+            _ => self.close(),
+        }
+    }
+
+    /// Whether the connection of that number is still being made.
+    fn awaits(&self, number: u64) -> bool {
+        matches!(self.at, At::Opening) && self.number == number
+    }
+
     /// The connection of that number, if it is still the one.
     fn open(&mut self, number: u64) -> Option<&mut Open> {
         match &mut self.at {
@@ -215,8 +229,8 @@ impl Comp {
         let (sender, opened) = channel::channel();
         self.handle
             .insert_source(opened, move |event, _, state| {
-                if let channel::Event::Msg(opened) = event {
-                    state.accounts_opened(holder, opened);
+                if let channel::Event::Msg((number, opened)) = event {
+                    state.accounts_opened(holder, number, opened);
                 }
             })
             .map_err(|e| e.to_string())?;
@@ -236,8 +250,11 @@ impl Comp {
                 return;
             }
         }
+        let line = (holder.line)(self);
+        line.number += 1;
+        let number = line.number;
         let thread = std::thread::Builder::new().name("accounts".into()).spawn(move || {
-            let _ = sender.send(UnixStream::connect(socket));
+            let _ = sender.send((number, UnixStream::connect(socket)));
         });
         if let Err(e) = thread {
             (holder.line)(self).at = At::Closed;
@@ -246,10 +263,12 @@ impl Comp {
     }
 
     /// What came of it.
-    fn accounts_opened(&mut self, holder: Holder, opened: io::Result<UnixStream>) {
+    fn accounts_opened(&mut self, holder: Holder, number: u64, opened: io::Result<UnixStream>) {
         let line = (holder.line)(self);
-        (line.number, line.at) = (line.number + 1, At::Closed);
-        let number = line.number;
+        if !line.awaits(number) {
+            return; // nobody's: it ends here
+        }
+        line.at = At::Closed;
         let open = opened.and_then(|stream| {
             stream.set_nonblocking(true)?;
             let ear = Generic::new(stream.try_clone()?, Interest::READ, Mode::Level);
@@ -303,7 +322,7 @@ impl Comp {
         });
         (holder.line)(self).at = match timer {
             Ok(t) => At::Lost(t),
-            // The next request opens it.
+            // (The next check opens it. The sign-in screen's list has nothing that would.)
             Err(e) => {
                 tracing::warn!("the account service is not asked again by itself: {e}");
                 At::Closed
@@ -347,19 +366,25 @@ impl Comp {
         }
     }
 
-    /// The service goes on with the request that runs: its limit begins anew. Err:
-    /// it was asked nothing.
-    pub fn accounts_go_on(&mut self, holder: Holder) -> Result<(), &'static str> {
-        let Some(mut asked) = (holder.line)(self).asked.take_if(|a| a.asks.is_none()) else { return Err(TURN) };
+    /// The service goes on with the request that runs, which has `limit` from now.
+    /// Whether it does run on: false where the limit before was over by then. Err: it
+    /// was asked nothing.
+    pub fn accounts_go_on(&mut self, holder: Holder, limit: Duration) -> Result<bool, &'static str> {
+        let Some(asked) = (holder.line)(self).asked.as_ref().filter(|a| a.asks.is_none()) else { return Err(TURN) };
+        if asked.is_late() {
+            let late = asked.late;
+            late(self);
+            return Ok(false);
+        }
+        let clock = self.accounts_clock(holder, limit);
         // (With no other clock the one that runs is the limit still.)
-        if let Some(clock) = self.accounts_clock(holder, asked.limit) {
+        if let (Some(clock), Some(asked)) = (clock, (holder.line)(self).asked.as_mut()) {
+            (asked.at, asked.limit) = (since_boot(), limit);
             if let Some(was) = asked.clock.replace(clock) {
                 self.handle.remove(was);
             }
-            asked.at = since_boot();
         }
-        (holder.line)(self).asked = Some(asked);
-        Ok(())
+        Ok(true)
     }
 
     /// The service has answered. How long that took, and whether it was in time.
@@ -414,6 +439,23 @@ mod tests {
         let mut line = AccountsLine { at: At::Open(open), ..Default::default() };
         assert!(line.open(2).is_some() && line.open(1).is_none());
         line.close();
+        assert!(line.open(2).is_none());
+    }
+
+    /// Nor is what comes of one that was left while it was being made.
+    #[test]
+    fn one_that_was_left_is_not_awaited() {
+        let mut line = AccountsLine { at: At::Opening, number: 3, ..Default::default() };
+        assert!(line.awaits(3) && !line.awaits(2));
+        // (A check's goes on being made: the next one has it.)
+        line.close();
+        assert!(line.awaits(3));
+        line.leave();
+        assert!(!line.awaits(3));
+        let (open, _theirs) = open();
+        line.at = At::Open(open);
+        assert!(!line.awaits(3));
+        line.leave();
         assert!(line.open(2).is_none());
     }
 

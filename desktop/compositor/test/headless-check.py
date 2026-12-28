@@ -25753,7 +25753,7 @@ class Accounts:
     the list, and a change of them is said. `tries` has each sign-in: whose, with
     what, and how it ended (`GONE`: given up, so taken back). `starts` and `brings`
     are the seconds of its two later steps; once the session is brought forward the
-    try goes on, whoever has gone."""
+    try goes on, whoever has gone. `repeats`: a step that it says again and again."""
 
     ARRIVE, TURN = 10, 10  # check.rs, turns.rs
     READY = b'{"answer":"ready"}\n'
@@ -25761,7 +25761,7 @@ class Accounts:
 
     def __init__(self, path, right, people=None):
         self.path, self.right, self.people = path, right, people
-        self.last, self.tries, self.starts, self.brings = None, [], 0.0, 0.0
+        self.last, self.tries, self.starts, self.brings, self.repeats = None, [], 0.0, 0.0, None
         self.most, self.longest = (1, 64) if people is None else (4, 256)
         self.admits, self.takes, self.says, self.first = True, 0.0, "its answer", self.READY
         self.ready, self.turn = threading.Event(), threading.Lock()
@@ -25873,7 +25873,7 @@ class Accounts:
     def lists(self, s):
         said = None
         while not self.has_gone(s):
-            now = json.dumps({"accounts": self.people, "last": self.last})
+            now = json.dumps({"accounts": self.people, "last": self.last}, ensure_ascii=False)
             if now != said:
                 s.sendall(now.encode() + b"\n")
                 said = now
@@ -25899,6 +25899,8 @@ class Accounts:
             goes("checking", self.takes)
             if says and (b'"done"' in says or b'"failed"' in says):
                 goes("starting", self.starts)
+            while self.repeats:
+                goes(self.repeats, 0.2)
             if says and b'"done"' in says:
                 goes("showing", self.brings, can_be_taken_back=False)
             if says is None:
