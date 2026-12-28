@@ -382,7 +382,7 @@ method About(id: string) -> (
   maker: (ours, confirmed, not_confirmed),
   # What they were confirmed by, a website or an account, as an address:
   # jan.ai, github.com/name. Only with confirmed, and only if the source says it;
-  # never where the image confirms all of a source's apps.
+  # never where the image itself confirms the app.
   publisher: ?string,
   # false also when it is not known.
   running: bool

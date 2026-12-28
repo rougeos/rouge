@@ -243,7 +243,7 @@ fn runtime_to_fetch(apps: &Apps, installation: &Installation, app: &Offered, sou
     // One that cannot be read is Flatpak's to refuse.
     let Some(runtime) = runtime.filter(|r| !is_here(r)) else { return Ok(None) };
     let has_it = |all: &[Offered]| all.iter().any(|o| o.piece == runtime);
-    if source.may_give(&runtime, [app.piece.id.as_str()]) && has_it(offered) {
+    if !source.is_apps_only && has_it(offered) {
         return Ok(Some((source.name.clone(), runtime.to_string())));
     }
     let found = apps.in_another(installation, &source.name, &runtime, &|other| say(&Word::Asks(Some(other.into()))), &mut |_, all| Ok(has_it(all)));
@@ -373,10 +373,10 @@ impl Watcher for Placing<'_> {
         let is_known = |o: &Operation| match o.act {
             // Flatpak takes some of what nothing needs any more by itself.
             Act::Remove => o.piece.kind == Kind::Runtime,
-            _ => self.parts.get(o.piece.to_string().as_str()).is_some_and(|p| p.commit == o.commit),
+            _ => self.parts.get(o.piece.to_string().as_str()).is_some_and(|p| p.commit == o.commit && p.source == o.source),
         };
         if let Some(other) = plan.iter().find(|o| !is_known(o)) {
-            rouge_peer::log!("rouge-apps: {} at {} is not what the first half got", other.piece, other.commit);
+            rouge_peer::log!("rouge-apps: {} at {} from {} is not what the first half got", other.piece, other.commit, other.source.escape_debug());
             self.failure = Some(only(Reason::Changed));
             self.is_stopped = true;
         } else if let Err(reason) = self.apps.may_come_together(plan, self.account) {

@@ -9,10 +9,14 @@ rouge-sources 1
 # One a line: its name, then what is so of all that it gives:
 #
 #   confirmed   its apps count as confirmed (D443)
-#   apps-only   it gives its own apps and what belongs to them, and nothing
-#               that another source's apps would use. rouge-apps holds to it at
-#               every install and update, and the sign-in has Flatpak look for
-#               no runtime there (rouge-flatpak-remotes)
+#   apps-only   it gives its own apps and what belongs to them: no app its
+#               runtime, and nothing that another source's apps would use.
+#               rouge-apps holds to it at every install and update, and the
+#               sign-in has Flatpak look for no runtime there
+#               (rouge-flatpak-remotes)
+#
+# With any other word, a name twice or another first line none of the sources of
+# others' is used.
 
 # Ours. It has no address yet, and so no file in sources/.
 rouge

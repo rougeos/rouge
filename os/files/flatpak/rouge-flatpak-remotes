@@ -22,8 +22,13 @@
 # removed is added again at the next sign-in.
 #
 # One file that fails does not stop the others; the script then exits
-# non-zero. The three folders, and the file with the order of the sources, may
-# be given as arguments (for tests).
+# non-zero. With a fault in the order of the sources none of someone else's is
+# added or changed: what it says of them is not known. rouge-apps then uses none
+# of them. The name of one that is kept is the image's: whatever the account has
+# under it becomes that source.
+#
+# The three folders, and the file with the order, may be given as arguments (for
+# tests).
 set -u
 dir=${1:-/usr/share/rouge/flatpak/remotes}
 sources=${2:-/usr/share/rouge/flatpak/sources}
@@ -33,62 +38,88 @@ repo=${FLATPAK_USER_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/flatpak}/repo
 
 say() { echo "rouge-flatpak-remotes: $*" >&2; }
 
-# What the installation's configuration says of one of our sources.
+# What the installation's configuration says of a source. Fails when it says
+# nothing, not even an empty word.
 option() { ostree --repo="$repo" config get --group="remote \"$1\"" "$2" 2>/dev/null; }
 
-# Whether a source gives apps only, by the image's order.
-apps_only() { grep -qE "^$1 (.* )?apps-only( |\$)" "$order" 2>/dev/null; }
+# Whether the order can be read as rouge-apps reads it: its first line, then of
+# each source its name, once, and none but the two words.
+in_order() {
+  [ "$(sed -n 1p "$order")" = 'rouge-sources 1' ] || return 1
+  lines=$(sed '1d; /^#/d; /^$/d' "$order") || return 1
+  [ -n "$lines" ] || return 0
+  ! printf '%s\n' "$lines" | LC_ALL=C grep -qvE '^[A-Za-z0-9_][A-Za-z0-9_.-]*( (confirmed|apps-only))*$' &&
+  [ -z "$(printf '%s\n' "$lines" | sed 's/ .*//' | sort | uniq -d)" ]
+}
 
-# checked NAME URL [KEYS]: the source is as it must be: both signature checks
-# on, at the image's address, which its own list of contents cannot change
-# (url-is-set), and trusting the image's keys for it and no others. With no
-# KEYS those are the image's folder: a key file in the account would be used
-# INSTEAD of it, and gpgkeypath beside it. One that gives apps only is not asked
-# for a runtime (nodeps), by the flatpak command neither.
+# Whether a source gives apps only, by the order.
+apps_only() { sed '/^#/d' "$order" | grep -qE "^$1 (.* )?apps-only( |\$)"; }
+
+# Whether the image keeps one of someone else's: it has a file of its keys.
+is_kept() { [ -e "$keys/$1.gpg" ] || [ -L "$keys/$1.gpg" ]; }
+
+# checked NAME URL TITLE NODEPS [KEYS]: the source is as it must be: both
+# signature checks on, at the image's address, which its own list of contents
+# cannot change (url-is-set), nor its title, and trusting the image's keys for it
+# and no others. With no KEYS those are the image's folder: a key file in the
+# account would be used INSTEAD of it, and gpgkeypath beside it. NODEPS is `true`
+# for one that gives apps only, which is not asked for a runtime (nodeps), by the
+# flatpak command neither; else it is empty.
 checked() {
   [ "$(option "$1" gpg-verify)" = true ] &&
   [ "$(option "$1" gpg-verify-summary)" = true ] &&
   [ "$(option "$1" url)" = "$2" ] &&
   [ "$(option "$1" url-is-set)" = true ] &&
-  [ -z "$(option "$1" gpgkeypath)" ] || return 1
-  ! apps_only "$1" || [ "$(option "$1" xa.nodeps)" = true ] || return 1
+  [ "$(option "$1" xa.title)" = "$3" ] &&
+  [ "$(option "$1" xa.title-is-set)" = true ] &&
+  [ "$(option "$1" xa.nodeps)" = "$4" ] &&
+  ! option "$1" gpgkeypath > /dev/null || return 1
   own=$repo/$1.trustedkeys.gpg
-  if [ -n "${3:-}" ]; then
-    [ -f "$own" ] && [ ! -L "$own" ] && [ "$(sha256sum < "$own")" = "$(sha256sum < "$3")" ]
+  if [ -n "${5:-}" ]; then
+    [ -f "$own" ] && [ ! -L "$own" ] && has=$(sha256sum < "$own") && must=$(sha256sum < "$5") && [ "$has" = "$must" ]
   else
-    [ ! -e "$own" ]
+    [ ! -e "$own" ] && [ ! -L "$own" ]
   fi
 }
 
-# keep NAME URL TITLE [KEYS]. The entry is written with ostree's own command,
-# because it writes the whole of it in one replacement of the file: the source
-# is there with its checks or it is not there. `flatpak remote-add` would not
-# do: from a .flatpakrepo with no key it leaves the checks off, and from an
-# address it writes the address first and the checks after
-# (flatpak_dir_modify_remote), so that a crash between the two leaves an
-# unchecked source.
+# keep NAME URL TITLE [KEYS]. Three steps, and a sign-in that is cut between two
+# of them leaves the source unchecked or unused, so that the next begins again:
 #
-# The keys are replaced whole and last: until they are there, the next sign-in
-# begins again. What the source gave under the entry as it was, its list and
-# its catalogue, is asked for anew.
+#   1. What the source gave under the entry as it was, its list and its
+#      catalogue, goes, and is asked for anew.
+#   2. The key file, whole. Before the entry: there is no moment at which an
+#      entry of someone else's is there without keys of its own. If this fails
+#      the entry stays as it is, with what the person set.
+#   3. The entry, by ostree's own command, because it writes the whole of it in
+#      one replacement of the file: the source is there with its checks or it is
+#      not there. `flatpak remote-add` would not do: from a .flatpakrepo with no
+#      key it leaves the checks off, and from an address it writes the address
+#      first and the checks after (flatpak_dir_modify_remote), so that a crash
+#      between the two leaves an unchecked source.
 keep() {
-  checked "$1" "$2" "${4:-}" && return 0
-  disabled=$(option "$1" xa.disable)
   nodeps=
-  ! apps_only "$1" || nodeps=true
+  if [ -n "${4:-}" ] && apps_only "$1"; then nodeps=true; fi
+  checked "$1" "$2" "$3" "$nodeps" "${4:-}" && return 0
+  disabled=$(option "$1" xa.disable)
   [ -z "$(option "$1" url)" ] || say "$1 was not as the image has it: put right"
   lists=$repo/tmp/cache/summaries
-  rm -f -- "$lists/$1" "$lists/$1.sig" "$lists/$1.idx" "$lists/$1.idx.sig" "$lists/$1"-*.sub
-  rm -rf -- "${repo%/repo}/appstream/$1"
-  [ -n "${4:-}" ] || rm -f -- "$repo/$1.trustedkeys.gpg"
+  rm -f -- "$lists/$1" "$lists/$1.sig" "$lists/$1.idx" "$lists/$1.idx.sig" "$lists/$1"-*.sub &&
+  rm -rf -- "${repo%/repo}/appstream/$1" || {
+    say "$1: what it gave before cannot be put away"
+    return 1
+  }
+  if [ -z "${4:-}" ]; then
+    rm -f -- "$repo/$1.trustedkeys.gpg"
+  elif ! cp -- "$4" "$repo/$1.keys-new" || ! mv -fT -- "$repo/$1.keys-new" "$repo/$1.trustedkeys.gpg"; then
+    rm -f -- "$repo/$1.keys-new"
+    say "$1: its keys cannot be written"
+    return 1
+  fi
   ostree --repo="$repo" remote add --force \
     --set=gpg-verify=true --set=gpg-verify-summary=true --set=url-is-set=true \
     --set=xa.title="$3" --set=xa.title-is-set=true \
     ${disabled:+"--set=xa.disable=$disabled"} ${nodeps:+--set=xa.nodeps=true} "$1" "$2"
-  if [ -n "${4:-}" ]; then
-    cp -- "$4" "$repo/$1.keys-new" && mv -fT -- "$repo/$1.keys-new" "$repo/$1.trustedkeys.gpg"
-  fi
-  checked "$1" "$2" "${4:-}" && return 0
+  checked "$1" "$2" "$3" "$nodeps" "${4:-}" && return 0
   # Better no source than one that is not checked.
   if ostree --repo="$repo" remote delete --if-exists "$1"; then
     say "$1 cannot be made a checked source: removed"
@@ -117,9 +148,14 @@ for f in "$sources"/*.source; do
   fi
   keep "$name" "$url" "$title" || rc=1
 done
+
+if ! in_order || ! ls -- "$keys" > /dev/null; then
+  say "what the image says of others' sources cannot be read: none is added or changed"
+  exit 1
+fi
 for f in "$dir"/*.flatpakrepo; do
   name=$(basename -- "$f" .flatpakrepo)
-  [ -f "$keys/$name.gpg" ] || continue
+  is_kept "$name" || continue
   url=$(sed -n 's/^Url=//p' "$f")
   title=$(sed -n 's/^Title=//p' "$f")
   if [ -z "$url" ] || [ -z "$title" ]; then
@@ -133,7 +169,7 @@ done
 for f in "$dir"/*.flatpakrepo; do
   [ -e "$f" ] || continue
   name=$(basename -- "$f" .flatpakrepo)
-  if [ -f "$keys/$name.gpg" ] || printf '%s\n' "$have" | grep -qxF -- "$name"; then
+  if is_kept "$name" || printf '%s\n' "$have" | grep -qxF -- "$name"; then
     continue
   fi
   # Without its key, remote-add would add it with the checks off.

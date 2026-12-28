@@ -522,15 +522,21 @@ A job's `restart` is what was true when the job ended, and stays. What is true n
 
 ### A source that gives apps only
 
-Such a source gives its own apps and what belongs to them, and nothing that another source's apps would use (D459). The image says which one is so, in its [order](app-delivery.md#the-order-of-the-sources): FlatPort.
+Such a source gives its own apps and what belongs to them (D459). It gives no app the runtime that it runs on, its own apps included, and nothing that another source's apps would use. The image says which one is so, in its [order](app-delivery.md#the-order-of-the-sources): FlatPort.
 
 - An app of such a source gets its runtime from another source, as any app does whose own source lacks it. When no other has it, the answer is `NoRuntime`.
 - An install or an update that would break the rule ends with `Failed`, before anything is downloaded. The journal names the runtime or the part that is in the way.
 
-**Someone can still take a runtime or a part from such a source by hand**, with `flatpak install`. This service then does not update it. As soon as the source has a newer build of it, updates of the apps that use it end with `Failed`. What the person does then:
+**Someone can still take a runtime or a part from such a source by hand**, with `flatpak install`. This service then does not update it, and:
+
+- an app that would use it and is not installed yet is not installed: `Failed`;
+- an app that uses it already is updated until the source has a newer build of it. From then on its updates end with `Failed`;
+- a shared runtime that would bring that newer build along is not updated. The others are.
+
+What the person does then:
 
 1. remove what the journal names: `flatpak uninstall --user --force-remove NAME`;
-2. update the app again, and do the same with each further one that the journal names.
+2. try again, and do the same with each further one that the journal names.
 
 The update then brings it from another source.
 

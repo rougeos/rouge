@@ -105,7 +105,8 @@ class Account:
         return fg.fe("signout", self.user)
 
     def sign_in(self):
-        """In a new session, once its step for the sources is done."""
+        """In a new session, once its step for the sources is done, and whether
+        that ended well."""
         rc, said = fg.fe("signin", self.user, pw=self.password)
         started = fg.sh(f"systemctl start user@{self.s.uid}.service")
         for _ in range(180):
@@ -114,7 +115,7 @@ class Account:
                 break
             time.sleep(1)
         self.s.restart()
-        return rc, said.get("ok"), started[0], state
+        return {"well": rc == 0 and said.get("ok") is True and state[:2] == ["inactive", "success"], "seen": (rc, said, started, state)}
 
     def source(self, name):
         return next((x for x in self.s.one("List")[0].get("sources", []) if x["name"] == name), {})
@@ -147,9 +148,9 @@ def flatport(a):
         order = [line.split() for line in f.read().splitlines()[1:] if line and not line.startswith("#")]
     note("the image prefers its own source, then FlatPort, then Flathub", order == [["rouge"], ["flatport", "confirmed", "apps-only"], ["flathub"]], order)
     want = {"url": "https://dl.flatport.org/repo/", "gpg-verify": "true", "gpg-verify-summary": "true", "url-is-set": "true", "xa.nodeps": "true", "xa.title": "FlatPort"}
-    same = fg.sh(f"cmp {SHARE}/keys/flatport.gpg {a.repo}/flatport.trustedkeys.gpg; stat -c '%U %F' {a.repo}/flatport.trustedkeys.gpg")
+    same = fg.sh(f"cmp {SHARE}/keys/flatport.gpg {a.repo}/flatport.trustedkeys.gpg && stat -c '%U %F' {a.repo}/flatport.trustedkeys.gpg")
     note("an account has FlatPort at its address, checked by its two keys alone", want.items() <= config.items() and "gpgkeypath" not in config
-         and keys == sorted(FLATPORT) and same[1] == f"{a.user} regular file", (config, keys, same))
+         and keys == sorted(FLATPORT) and same == (0, f"{a.user} regular file"), (config, keys, same))
     listed = a.s.one("List")[0].get("sources", [])
     note("List has FlatPort before Flathub", [(x["name"], x["state"], x.get("catalogue_missing")) for x in listed]
          == [("flatport", "on", "never-fetched"), ("flathub", "on", "never-fetched")] and all(x.get("mark") for x in listed), listed)
@@ -193,7 +194,7 @@ def run(user, password):
     signed_in = a.sign_in()
     off = a.s.one("SetUpdates", {"on": False})
     config, keys = a.has(MADE)
-    note("a source that is new in the image is there after the sign-in", keys == sorted(KEYS[n] for n in OLD) and config.get("xa.nodeps") == "true"
+    note("a source that is new in the image is there after the sign-in", signed_in["well"] and keys == sorted(KEYS[n] for n in OLD) and config.get("xa.nodeps") == "true"
          and [x["name"] for x in a.s.one("List")[0].get("sources", [])] == [MADE, OTHER, "flatport", "flathub"], (signed_in, off, config, keys))
 
     ended, here = a.install(APP), a.from_where()
@@ -201,11 +202,16 @@ def run(user, password):
          and here.get(APP) == MADE and here.get(PLATFORM) == OTHER and a.app(APP).get("commit") == first, (ended, here, first))
     about = a.s.one("About", {"id": APP})[0]
     note("the image confirms its app, and names no address for that", about.get("maker") == "confirmed" and "publisher" not in about, about)
-    # Flathub may have it, but cannot be asked here: that is the answer.
-    look, command = a.s.one("Look", {"id": WANTS, "source": MADE}), fg.as_user(user, f"flatpak install --user -y --noninteractive {MADE} {WANTS}", timeout=300)
+    # Flathub may have it, but cannot be asked here, which would be the answer:
+    # off for this one, so that everyone who is asked has answered.
+    off = fg.as_user(user, "flatpak remote-modify --user --disable flathub")
+    look, command = a.s.one("Look", {"id": WANTS, "source": MADE}), fg.as_user(user, f"flatpak install --user -y --noninteractive {MADE} {WANTS} 2>&1", timeout=300)
+    ended = a.install(WANTS)
     by_hand = fg.as_user(user, f"flatpak remote-ls --user --runtime --columns=application {MADE}")
-    note("a runtime that apps share is not taken from it, though its list has one", look[1] in ("com.rougeos.Apps.SourceDown", "com.rougeos.Apps.Offline") and command[0] != 0
-         and SHARED in by_hand[1].split() and not {SHARED, WANTS} & set(a.from_where()), (look, command, by_hand))
+    on = fg.as_user(user, "flatpak remote-modify --user --enable flathub")
+    note("a runtime that apps share is not taken from it, though its list has one", off[0] == on[0] == 0 and look[0].get("can") == "NoRuntime" and ended == "NoRuntime"
+         and command[0] != 0 and f"requires the runtime {SHARED}/" in command[1] and "not found" in command[1]
+         and SHARED in by_hand[1].split() and not {SHARED, WANTS} & set(a.from_where()), (off, look, ended, command, by_hand, on))
 
     fetched, before = a.s.one("Refresh", {"source": MADE}), a.source(MADE)
     # A system update replaces both keys while nobody is signed in, and the
@@ -215,7 +221,7 @@ def run(user, password):
     second = publish(NEW)
     signed_in = a.sign_in()
     (config, keys), after = a.has(MADE), a.source(MADE)
-    note("both keys replaced while the person was signed out: the account has the new two alone", keys == sorted(KEYS[n] for n in NEW), (signed_in, config, keys))
+    note("both keys replaced while the person was signed out: the account has the new two alone", signed_in["well"] and keys == sorted(KEYS[n] for n in NEW), (signed_in, config, keys))
     note("it is the same source, and its catalogue is gone until the next refresh", before.get("mark") and before["mark"] == after.get("mark")
          and "catalogue" in before and after.get("catalogue_missing") == "never-fetched", (fetched, before, after))
     ended, app, again = a.job("Update", {"id": APP}), a.app(APP), a.s.one("Refresh", {"source": MADE})
@@ -231,7 +237,7 @@ def run(user, password):
     image_has(OLD)
     signed_in = a.sign_in()
     (config, keys), listed = a.has(MADE), a.source(MADE)
-    note("both keys replaced while it is off: it has them, and stays off", switched[0] == 0 and keys == sorted(KEYS[n] for n in OLD)
+    note("both keys replaced while it is off: it has them, and stays off", switched[0] == 0 and signed_in["well"] and keys == sorted(KEYS[n] for n in OLD)
          and config.get("xa.disable") == "true" and listed.get("state") == "off", (switched, signed_in, config, keys, listed))
     third = publish(OLD)
     fg.as_user(user, f"flatpak remote-modify --user --enable {MADE}")

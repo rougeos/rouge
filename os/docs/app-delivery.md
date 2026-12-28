@@ -79,8 +79,9 @@ Flathub is handled as before: its file holds its key, and a source that exists i
 A new computer knows three sources: ours, FlatPort, Flathub, preferred in that order where several have the same app (D459). The order is written once, in `/usr/share/rouge/flatpak/order` ([os/files/flatpak/order](../files/flatpak/order)): one name a line, the first is the one to prefer. `rouge-apps` gives them so in `List`, and no program keeps an order of its own.
 
 - A line may say `confirmed`: every app of that source counts as confirmed (D443). It holds for the source and is never read from an app.
-- A line may say `apps-only`: such a source gives its own apps and what belongs to them, and nothing that another source's apps would use. FlatPort is one; the runtimes of its apps come from Flathub. `rouge-apps` holds to it at every install and update ([apps-service.md](apps-service.md#a-source-that-gives-apps-only)). The sign-in switches the source off for runtimes in Flatpak itself (`xa.nodeps`), so the `flatpak` command does not look for an app's runtime there either.
+- A line may say `apps-only`: such a source gives its own apps and what belongs to them. It gives no app the runtime that it runs on, and nothing that another source's apps would use. FlatPort is one; the runtimes of its apps come from Flathub. `rouge-apps` holds to it at every install and update ([apps-service.md](apps-service.md#a-source-that-gives-apps-only)). The sign-in switches the source off for runtimes in Flatpak itself (`xa.nodeps`), so the `flatpak` command does not look for an app's runtime there either.
 - A source without a line comes after the others. Ours is in the list already, though it has no address yet.
+- **With a fault in the file no source of someone else's is used**: when it is not there or cannot be read, has another first line, a word that is neither of the two, or a name twice. What it says of the others is then not known. `rouge-apps` names none of them, and the sign-in adds and changes none. The build refuses such a file.
 - An installed app stays with its source, at every update. The order is for an install.
 - None of them can offer an app under our own ids ([apps.md](apps.md)).
 
@@ -91,8 +92,12 @@ A source of someone else's whose keys the image also has as a file, `/usr/share/
 At each sign-in `rouge-flatpak-remotes` compares the account's entry and key file with the image's. When something differs:
 
 1. the list and the catalogue that came under the old entry are put away, and are asked for anew;
-2. the entry is written anew, whole; a source that the person switched off stays off;
-3. the account's key file is replaced by the image's, whole, never added to.
+2. the account's key file is replaced by the image's, whole, never added to;
+3. the entry is written anew, whole; a source that the person switched off stays off.
+
+A sign-in that is cut in between is made good by the next one. If the keys cannot be written, the entry stays as it was, and `rouge-apps` makes no use of the source.
+
+**A name that the image gives to such a source is the image's.** If an account has a source of the person's own under it, that entry becomes the image's at the next sign-in. Think of it when you choose the name of the next one.
 
 So **a system update replaces or withdraws any of its keys, also all of them at once**, in accounts that exist already: also one that nobody was signed in to during the update, and one that has the source switched off. `rouge-apps` compares the key file too, before each use. Between the start of the new image and the sign-in's step it makes no use of the source.
 
@@ -101,7 +106,7 @@ So **a system update replaces or withdraws any of its keys, also all of them at 
 - Ours are the image's folder `/usr/share/ostree/trusted.gpg.d`. Its keys are not put there, so they sign nothing of ours.
 - ostree leaves that folder out for a source that has a key file of its own in the account. That is why the keys are a file there, and not a path in the entry (`gpgkeypath`): beside a path, the folder counts as well, and our keys would be good for its list.
 
-**Changing its keys.** The maker signs the list and the newest commit of everything it publishes with the new keys, and with the old ones for as long as computers may still have the image from before. A computer with the old image refuses what only a new key has signed, and one with the new image what only an old one has. An empty `GPGKey` withdraws them all: nothing of the source is taken any more, and what is installed stays.
+**Changing its keys.** The maker signs the list and the newest commit of everything it publishes with the new keys, and with the old ones for as long as computers may still have the image from before. A computer with the old image refuses what only a new key has signed, and one with the new image what only an old one has. An empty `GPGKey` withdraws them all: the image then no longer has this source. `rouge-apps` does not name it in `List`, nothing of it is taken any more, and what is installed stays.
 
 ## What our apps see of the person's folder
 

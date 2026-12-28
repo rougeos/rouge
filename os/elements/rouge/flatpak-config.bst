@@ -127,9 +127,9 @@ config:
       sed -n 's/^GPGKey=//p' "$name.flatpakrepo" | base64 -d > "keys/$name.gpg"
       sha256sum "keys/$name.gpg"
     done
-  # The order, in the form that rouge-apps reads: with a fault in it a source
-  # would lose what is said of it there. No source twice, one line for each that
-  # is here, and FlatPort's as it is decided (D459).
+  # The order, in the form that rouge-apps reads: with a fault in it no source of
+  # others' would be used. No source twice, one line for each that is here, and
+  # FlatPort's as it is decided (D459).
   - |
     set -eu
     test "$(head -n1 order)" = 'rouge-sources 1'
