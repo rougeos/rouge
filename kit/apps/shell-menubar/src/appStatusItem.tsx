@@ -1,12 +1,14 @@
 // The icon of an app that asked for one in the bar, on a tile that the bar draws: the system's own items
 // have none, so an app is seen to be one whatever its picture shows, and is there even with a picture
-// that cannot be seen. It is a menu's trigger.
+// that cannot be seen. A press opens its menu.
 import type { FC } from "react";
-import { AppIcon, Pressable } from "@rouge-kit/components";
+import { AppIcon, Menu, Pressable } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { Image } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+import { appStatusMenu } from "./appStatusMenu.ts";
 import type { AppStatusIcon } from "./useAppStatusIcons.ts";
+import { useAppStatusMenu } from "./useAppStatusMenu.ts";
 
 //
 // Props.
@@ -14,6 +16,8 @@ import type { AppStatusIcon } from "./useAppStatusIcons.ts";
 
 interface AppStatusItemProps {
   readonly icon: AppStatusIcon;
+  /** Previews only: the menu open. */
+  readonly isMenuInitiallyOpen?: boolean;
   readonly testID: string;
 }
 
@@ -56,14 +60,34 @@ const Dot = tiwi.view`
 //
 
 export const AppStatusItem: FC<AppStatusItemProps> = props => {
-  const { icon, testID } = props;
-  const { name, appIcon, picture, title, wantsAttention } = icon;
+  const { icon, isMenuInitiallyOpen, testID } = props;
+  const { appId, name, appIcon, picture, title, wantsAttention } = icon;
+  const { app, hasQuitFailed, open, quit } = useAppStatusMenu(appId);
   const description = !wantsAttention ? title : title ? t`${title}, wants attention` : t`Wants attention`;
 
+  const onAction = (value: string) => {
+    switch (value) {
+      case "open":
+        return open();
+      case "quit":
+        return quit();
+    }
+  };
+
   return (
-    <ItemBox label={name} description={description} testID={testID}>
-      {picture ? <Picture source={{ pixels: picture }} isDecorative /> : <AppIcon icon={appIcon} size={16} />}
-      {wantsAttention ? <Dot role="none" /> : undefined}
-    </ItemBox>
+    <Menu
+      label={name}
+      entries={appStatusMenu(name, app, hasQuitFailed)}
+      align="end"
+      isInitiallyOpen={isMenuInitiallyOpen}
+      testID={testID}
+      trigger={
+        <ItemBox label={name} description={description} testID={`${testID}-item`}>
+          {picture ? <Picture source={{ pixels: picture }} isDecorative /> : <AppIcon icon={appIcon} size={16} />}
+          {wantsAttention ? <Dot role="none" /> : undefined}
+        </ItemBox>
+      }
+      onAction={onAction}
+    />
   );
 };

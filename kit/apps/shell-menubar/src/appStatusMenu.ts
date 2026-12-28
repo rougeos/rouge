@@ -34,12 +34,13 @@ const MOST = 60;
 //
 
 /** Its values are `open`, `quit`, and `row:` and its number for a row of the app's. */
-export function appStatusMenu(name: string, app: AppMenuRows): MenuEntry[] {
+export function appStatusMenu(name: string, app: AppMenuRows, hasQuitFailed: boolean): MenuEntry[] {
   const rows = app.kind === "rows" ? entriesOf(app.rows) : app.kind === "silent" ? [{ value: "silent", label: t`${name} is not answering`, isDisabled: true }] : [];
   return [
     ...rows,
     // (No row of an app's is a heading, so none can be taken for this one.)
     { group: name },
+    ...(hasQuitFailed ? [{ value: "failed", label: t`Couldn't quit`, isDisabled: true, isWarning: true }] : []),
     { value: "open", label: t`Open` },
     { value: "quit", label: t`Quit` },
   ];

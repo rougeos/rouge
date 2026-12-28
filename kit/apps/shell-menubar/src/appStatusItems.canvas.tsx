@@ -10,7 +10,10 @@ import { tiwi } from "@rouge-kit/style";
 import { AppStatusItems } from "./appStatusItems.tsx";
 import { BluetoothStatus } from "./bluetoothStatus.tsx";
 import { pictureOnBlack } from "./pictureOnBlack.ts";
+import { AppStatusItem } from "./appStatusItem.tsx";
+import type { AppMenuRows } from "./appStatusMenu.ts";
 import { useAppStatusIcons, type AppStatusIcon } from "./useAppStatusIcons.ts";
+import { useAppStatusMenu } from "./useAppStatusMenu.ts";
 
 //
 // Constants.
@@ -46,7 +49,7 @@ function drawn(shape: "disc" | "bars", [red, green, blue]: Color): DecodedImage 
 }
 
 const icon = (id: number, name: string, picture: DecodedImage | undefined, more: Partial<AppStatusIcon> = {}): AppStatusIcon =>
-  ({ id, name, appIcon: undefined, picture, title: undefined, wantsAttention: false, ...more });
+  ({ id, appId: `org.example.App${id}`, name, appIcon: undefined, picture, title: undefined, wantsAttention: false, ...more });
 
 const every = () => [
   icon(5, "Harbor Chat", drawn("disc", BLUE), { title: "2 new messages", wantsAttention: true }),
@@ -56,6 +59,18 @@ const every = () => [
   icon(1, "No Picture", undefined),
 ];
 
+const ROWS: AppMenuRows = {
+  kind: "rows",
+  rows: [
+    { id: 1, title: "2 New Messages" },
+    { id: 2, isSeparator: true },
+    { id: 3, title: "Status", isMenu: true, items: [{ id: 4, title: "Available", isMarked: true }, { id: 5, title: "Away" }] },
+    { id: 6, title: "Mute Notifications", isMarked: true },
+    { id: 7, title: "Check for Updates", isDisabled: true },
+    { id: 8, title: "Quit Harbor Chat" },
+  ],
+};
+
 const many = () => Array.from({ length: 11 }, (_, i) => icon(20 - i, `App ${20 - i}`, drawn("disc", i % 2 ? GREEN : BLUE)));
 
 //
@@ -64,6 +79,11 @@ const many = () => Array.from({ length: 11 }, (_, i) => icon(20 - i, `App ${20 -
 
 interface CaseProps {
   readonly make: () => readonly AppStatusIcon[];
+}
+
+interface MenuCaseProps {
+  readonly app: AppMenuRows;
+  readonly hasQuitFailed?: boolean;
 }
 
 //
@@ -91,10 +111,24 @@ const Case: FC<CaseProps> = props => {
   const [icons] = useState(make);
   return (
     <Preview>
-      <Fakes fakes={[fake(useAppStatusIcons, () => ({ icons })), fake(useBluetooth, () => bluetoothFixture([fixtureHeadphones]))]}>
+      <Fakes fakes={[fake(useAppStatusIcons, () => ({ icons })), fake(useAppStatusMenu, () => ({ app: ROWS, hasQuitFailed: false, open: () => undefined, quit: () => undefined })), fake(useBluetooth, () => bluetoothFixture([fixtureHeadphones]))]}>
         <Bar role="none" appearance="dark">
           <AppStatusItems />
           <BluetoothStatus />
+        </Bar>
+      </Fakes>
+    </Preview>
+  );
+};
+
+const MenuCase: FC<MenuCaseProps> = props => {
+  const { app, hasQuitFailed } = props;
+  const [chat] = useState(() => every()[0]!);
+  return (
+    <Preview>
+      <Fakes fakes={[fake(useAppStatusMenu, () => ({ app, hasQuitFailed: !!hasQuitFailed, open: () => undefined, quit: () => undefined }))]}>
+        <Bar role="none" appearance="dark">
+          <AppStatusItem icon={chat} isMenuInitiallyOpen testID="menu-bar-app" />
         </Bar>
       </Fakes>
     </Preview>
@@ -114,3 +148,13 @@ export const One = entry("One app", () => <Case make={() => every().slice(1, 2)}
 export const Many = entry("More than are drawn", () => <Case make={many} />, OPTIONS);
 
 export const None = entry("No app has one", () => <Case make={() => []} />, OPTIONS);
+
+const MENU = { ...OPTIONS, size: [468, 360] as [number, number] };
+
+export const OwnRows = entry("Menu: the app's rows and ours", () => <MenuCase app={ROWS} />, MENU);
+
+export const NoRows = entry("Menu: an app with none", () => <MenuCase app={{ kind: "none" }} />, MENU);
+
+export const Silent = entry("Menu: an app that is not answering", () => <MenuCase app={{ kind: "silent" }} />, MENU);
+
+export const QuitFailed = entry("Menu: an app that goes on", () => <MenuCase app={{ kind: "none" }} hasQuitFailed />, MENU);

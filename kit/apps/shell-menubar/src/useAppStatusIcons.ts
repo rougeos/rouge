@@ -12,6 +12,8 @@ import { pictureOnBlack } from "./pictureOnBlack.ts";
 
 export interface AppStatusIcon {
   readonly id: number;
+  /** Known by its sandbox, never by what it says. */
+  readonly appId: string;
   /** The app's name, or its whole id where it has none. */
   readonly name: string;
   /** The app's own icon, for one that sends no picture that can be drawn. */
@@ -46,6 +48,7 @@ export const useAppStatusIcons = controller(function useAppStatusIcons(): AppSta
     const name = (installed.kind === "value" ? installed.value.names.get(appId) : undefined) ?? appId;
     return {
       id,
+      appId,
       name,
       appIcon: installed.kind === "value" ? installed.value.icons.get(appId) : undefined,
       picture: pictures[i],

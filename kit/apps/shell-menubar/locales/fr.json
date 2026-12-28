@@ -1,6 +1,54 @@
 {
   "language": "fr",
   "messages": {
+    "BkLXeJvV": {
+      "source": "{$title}, wants attention",
+      "where": [
+        "src/appStatusItem.tsx:66"
+      ],
+      "state": "draft",
+      "translation": "{$title}, demande votre attention"
+    },
+    "iFPxU4ve": {
+      "source": "Wants attention",
+      "where": [
+        "src/appStatusItem.tsx:66"
+      ],
+      "state": "draft",
+      "translation": "Demande votre attention"
+    },
+    "wX_R2MIS": {
+      "source": "{$name} is not answering",
+      "where": [
+        "src/appStatusMenu.ts:38"
+      ],
+      "state": "draft",
+      "translation": "{$name} ne répond pas"
+    },
+    "7ZdLTzju": {
+      "source": "Couldn't quit",
+      "where": [
+        "src/appStatusMenu.ts:43"
+      ],
+      "state": "draft",
+      "translation": "Impossible de quitter"
+    },
+    "1TNIigcr": {
+      "source": "Open",
+      "where": [
+        "src/appStatusMenu.ts:44"
+      ],
+      "state": "draft",
+      "translation": "Ouvrir"
+    },
+    "sQoLn0Hf": {
+      "source": "Quit",
+      "where": [
+        "src/appStatusMenu.ts:45"
+      ],
+      "state": "draft",
+      "translation": "Quitter"
+    },
     "7rM91dac": {
       "source": "Battery {$level}%, charging",
       "where": [

@@ -1,6 +1,54 @@
 {
   "language": "ko",
   "messages": {
+    "BkLXeJvV": {
+      "source": "{$title}, wants attention",
+      "where": [
+        "src/appStatusItem.tsx:66"
+      ],
+      "state": "draft",
+      "translation": "{$title}, 확인 필요"
+    },
+    "iFPxU4ve": {
+      "source": "Wants attention",
+      "where": [
+        "src/appStatusItem.tsx:66"
+      ],
+      "state": "draft",
+      "translation": "확인 필요"
+    },
+    "wX_R2MIS": {
+      "source": "{$name} is not answering",
+      "where": [
+        "src/appStatusMenu.ts:38"
+      ],
+      "state": "draft",
+      "translation": "{$name} 응답 없음"
+    },
+    "7ZdLTzju": {
+      "source": "Couldn't quit",
+      "where": [
+        "src/appStatusMenu.ts:43"
+      ],
+      "state": "draft",
+      "translation": "종료할 수 없음"
+    },
+    "1TNIigcr": {
+      "source": "Open",
+      "where": [
+        "src/appStatusMenu.ts:44"
+      ],
+      "state": "draft",
+      "translation": "열기"
+    },
+    "sQoLn0Hf": {
+      "source": "Quit",
+      "where": [
+        "src/appStatusMenu.ts:45"
+      ],
+      "state": "draft",
+      "translation": "종료"
+    },
     "7rM91dac": {
       "source": "Battery {$level}%, charging",
       "where": [
