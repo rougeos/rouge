@@ -33,7 +33,7 @@ changes in one line. All values are in points. What differs by a control's size 
 | A box of text: at its sides, above and below | 12, 8 | `px-3 py-2` |
 | A popup to what opened it | 2 | the popup does it |
 | A count, a tag, a key cap, at its sides | 4 | `px-1` |
-| A menu: round its rows; at a row's sides; icon to label | 4; 8; 8 | the menu does it |
+| A menu: round its rows; at a row's sides; icon to label | 4; the size's (8 in a menu); 8 | the menu does it |
 | A select's open list | the select's own sides and corner | the select does it |
 
 A row is as tall as a control of its size: 20, 24 or 28; 40 with two lines, 52 with two lines and

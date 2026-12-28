@@ -34,8 +34,6 @@ function offSet(source) {
 
 // File, then what it writes off the set and how often. Each group says when it moves, or why it stays.
 const NOT_MOVED = {
-  // Menu and select (T454, family 3).
-  "packages/components/src/menuList.tsx": { "me-[9px]": 1, "mx-3.5": 1, "ps-3.5": 1, "pe-3.5": 1 },
   // List, table and sidebar (T454, family 4). The cell editor's -5 follows a cell's padding.
   "packages/components/src/list.tsx": { "py-[3px]": 1 },
   "packages/components/src/sidebar.tsx": { "px-0.75": 1, "ms-0.75": 1 },
