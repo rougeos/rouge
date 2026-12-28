@@ -5,7 +5,7 @@ status: in-progress
 owner: t-network-service
 area: os
 created: 2026-12-23
-updated: 2026-12-28T09:56Z
+updated: 2026-12-28T10:17Z
 ---
 
 ## Goal
@@ -126,3 +126,4 @@ Lean: 1
 - 2026-12-28T09:56Z The points of both outside readings are repaired in one commit, which goes up when the current run has ended
   - A page that was caught at the second server counts at the end of the round
   - The build tries the servers' file as the program does
+- 2026-12-28T10:17Z Run 52268430291 on b94798ac4 is green: NW19 to NW23 and NW25 pass. Pushed 5e97c8dd2, the repairs from both readings, with the same tests named

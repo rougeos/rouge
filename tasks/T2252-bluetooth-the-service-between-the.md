@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-28T09:48Z
+updated: 2026-12-28T10:19Z
 parent: T193
 ---
 
@@ -58,3 +58,5 @@ The interface file and its examples come first. Kit reads them before anything i
 - 2026-12-28T09:43Z Run 52256778738 green on 2d6f9a5ba (base/joint-17 merged): BT1 to BT4, BS1, BS3 to BS5, BS7 to BS12 pass.
   - Left for the coordinator: landing it (the eighteenth), and the items of the task that need real devices.
 - 2026-12-28T09:48Z The service's last changes are read and accepted. Before it goes into the eighteenth: two more checks on an image (a pairing that nobody asked for; off stays off), and three faults shown red.
+- 2026-12-28T10:19Z The owner's rule for forgetting a device (2026-12-28, in T2224; D465): the service remembers who paired it. That person may forget it, an administrator any, everybody else with an administrator's password.
+  - It comes as a second step on this branch, after the run that is being prepared.
