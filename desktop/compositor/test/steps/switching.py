@@ -5,6 +5,7 @@ front, so that nothing of a person who is away runs beside the next one's."""
 import json
 import os
 import shutil
+import socket
 import time
 
 SECONDS = (9, 9)  # pixman and gles on a hosted runner, as the check prints them
@@ -15,18 +16,24 @@ NORMAL = 0
 
 def step(hc, renderer, target, work):
     rt = os.path.join(work, f"{renderer}-switching")
-    beside, config = os.path.join(rt, "stand-in"), os.path.join(rt, "config")
-    for folder in (beside, config):
+    beside, config, pieces = (os.path.join(rt, name) for name in ("stand-in", "config", "shell.d"))
+    for folder in (beside, config, pieces):
         os.makedirs(folder, 0o700)
     os.chmod(rt, 0o700)
     program = os.path.join(beside, "bwrap")
     shutil.copy(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "engine-stand-in.py"), program)
     os.chmod(program, 0o700)
     say = lambda ok, what: hc.check(ok, f"{renderer}: switching: {what}")
+    path = os.path.join(rt, "desk.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(4)
+    with open(os.path.join(pieces, "desk.shell"), "w") as f:
+        f.write(f"command = {os.path.abspath(os.path.join(target, 'examples', 'probe-client'))} --connect {path}\nfeed = yes\nquestions = question\n")
     comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-switching", {
         "ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_ENGINE": program, "ROUGE_SHORTCUT_KEY_FOLDER": config,
-        "XDG_DATA_HOME": os.path.join(rt, "data")})
-    a = None
+        "XDG_DATA_HOME": os.path.join(rt, "data")}, ("--shell-folders", pieces))
+    a = g = None
 
     def ask(cmd, **q):
         r = hc.ask(ctl, {"cmd": cmd, **q})
@@ -63,10 +70,10 @@ def step(hc, renderer, target, work):
     korean = [{"typing": "korean"}]
     is_ready = lambda: method()["runs"] and method()["is_ready"]
 
-    def heard():
+    def heard(app=None):
         """What the app was told, in one row (as in typing.py)."""
         row, finished, unfinished = [], "", ""
-        for what in json.loads(a("t heard")):
+        for what in json.loads((app or a)("t heard")):
             part = what.split(":")
             if part[0] != "0":
                 row.append(what)
@@ -79,11 +86,32 @@ def step(hc, renderer, target, work):
                 finished = unfinished = ""
         return row
 
-    def types(*codes):
+    def types(*codes, app=None):
         for code in codes:
             key(code)
         hc.wait_for(lambda: not method()["is_busy"], 5, 0.005)
-        return heard()
+        return heard(app)
+
+    def app_with(file):
+        """An app of the toolkit that this file is of, as far as anyone can see."""
+        path = os.path.join(rt, file)
+        with open(path, "wb") as f:
+            f.write(b"x" * 4096)
+        return hc.Probe(target, dict(cenv, PROBE_MAPS=path))
+
+    def in_piece(name):
+        """A letter and a space typed in a field of a surface of the desktop's own, and how often the method was asked."""
+        desk(f"layer {name} overlay 200 100 993366 keyboard=ondemand")
+        heard(desk)
+        ask("test_click", x=hc.SIZE[0] // 2, y=hc.SIZE[1] // 2)
+        there = []
+        hc.wait_for(lambda: there.extend(heard(desk)) or "here" in there, 5, 0.01)
+        desk("t 0 enable commit")
+        heard(desk)
+        before = method()["asked"]
+        r = types(A, SPACE, app=desk)
+        desk(f"layer-destroy {name}")
+        return r, method()["asked"] - before
 
     def control_space(times=1):
         key(CTRL, "press")
@@ -99,11 +127,10 @@ def step(hc, renderer, target, work):
 
     try:
         does()
-        ask("test_typing", added=True)  # (the app is there before the list, and is offered text input)
-        path = os.path.join(rt, "libgdk-3.so.0")
-        with open(path, "wb") as f:
-            f.write(b"x" * 4096)
-        a = hc.Probe(target, dict(cenv, PROBE_MAPS=path))
+        desk = hc.ShellProbe(listener)
+        its_input = desk("t new 1")
+        ask("test_typing", added=True)  # (the apps are there before the list, and are offered text input)
+        a = app_with("libgdk-3.so.0")
         a("toplevel 300 200 3355aa")
         a("t new 1")
         field()
@@ -150,12 +177,12 @@ def step(hc, renderer, target, work):
 
         # With keys that wait.
         field()
-        does({"answers_after": 100})
+        does("after 100")
         key(A)
         key(HANGUL)
         key(B)
         r = types()
-        say(r == ["[A]", "A", "leave", "+48", "-48"] or r == ["[A]", "A", "+48", "-48"], f"a switch behind a key that waits for its answer comes after it, and before the next one: {r}")
+        say(r == ["[A]", "A", "+48", "-48"], f"a switch behind a key that waits for its answer comes after it, and before the next one: {r}")
         does()
 
         # With Control as the key for shortcuts, and with others held.
@@ -168,6 +195,12 @@ def step(hc, renderer, target, work):
         key(SHIFT, "release")
         say(on and method()["on"] and "+57" in r, f"it switches with Control as the key for shortcuts too, and with Shift held it is the app's: {r}")
         heard()
+
+        # The desktop's own surfaces, whose program started before the list was read.
+        own, question = in_piece("own"), in_piece("question")
+        say(its_input == "inputs 1" and own == (["[A]", "A "], 2) and question == (["+30", "-30", "+57", "-57"], 0),
+            f"it types in a field of the desktop's own too, but is asked nothing in the system's question, which may want a password: {its_input}, {own}, {question}")
+        hc.wait_for(lambda: a("kfocus") == "kfocus main", 5)
 
         # The person goes away.
         [pid] = started()
@@ -204,6 +237,22 @@ def step(hc, renderer, target, work):
         say(not now["on"] and r == ["+48", "-48"] and ready and len(started()) == many + 1 and word == ["[A]", "A "],
             f"after three ends in a minute the keys are the app's, and a switch tries again: {r}, {word}")
 
+        # An app that leaves its accents to us gets text with the method off too.
+        control_space()
+        g = app_with("libgtk-4.so.1")
+        g("toplevel 300 200 aa5533")
+        g("t new 1")
+        g("t 0 enable commit")
+        heard(g)
+        before = method()
+        r = types(A, B, app=g)
+        say(before["runs"] and not before["on"] and r == ["a", "b"] and method()["asked"] == before["asked"], f"and in a GTK 4 app nothing is asked with the method off: {r}")
+        g.close()
+        g = None
+        hc.wait_for(lambda: a("kfocus") == "kfocus main", 5)
+        control_space()
+        field()
+
         # No list any more.
         types(A)
         file_says(methods=[])
@@ -213,6 +262,7 @@ def step(hc, renderer, target, work):
         say(off and not method()["on"] and "A" in r and plain == ["+29", "+57", "-57", "-29"], f"with the method taken out of the list the word is finished, it is ended, and Control-Space is the app's again: {r}, {plain}")
         say(comp.poll() is None, "the compositor has run through all of it")
     finally:
-        if a:
-            a.close()
+        for app in (a, g):
+            if app:
+                app.close()
         hc.stop(comp, log)

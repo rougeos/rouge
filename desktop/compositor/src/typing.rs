@@ -233,7 +233,13 @@ impl Typing {
     /// Whether apps are offered text input: not where this system has no sequences, for then an accent
     /// among letters that are sent as text would be lost.
     pub fn is_offered(&self) -> bool {
-        self.is_added && self.accents.is_there()
+        self.is_added && self.is_offered_to_pieces()
+    }
+
+    /// Whether the desktop's own pieces are. They start before the person's list is read, and hear nothing of it
+    /// until a method is on.
+    pub fn is_offered_to_pieces(&self) -> bool {
+        self.accents.is_there()
     }
 
     pub fn is_on(&self) -> bool {
@@ -329,7 +335,7 @@ impl Comp {
         self.typing_is(on);
     }
 
-    /// A key that switches (`switch_of`). The word is finished as it is shown.
+    /// A key that switches (`switch_of`). The word is finished as it is shown; a sequence of dead keys goes on.
     pub fn typing_switches(&mut self, is_held: bool) {
         let typing = &mut self.typing;
         let to = switched(&typing.methods, typing.on, typing.before, typing.is_choosing);
@@ -338,7 +344,6 @@ impl Comp {
         }
         typing.is_choosing = is_held;
         typing.is_given_up = false;
-        self.typing_breaks_off();
         self.typing_is(to);
     }
 
