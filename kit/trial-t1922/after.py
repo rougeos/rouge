@@ -56,7 +56,7 @@ def after(name):
         app.settle(0.8)
         says("an app that does not answer: four Returns, each with a letter after it", ms_until_done=took)
         [win] = [w for w in app.ask(cmd="windows")["windows"]][:1]
-        at = dict(x=win["x"] + win["w"] / 2, y=win["y"] + win["h"] / 2)
+        at = dict(x=win["x"] + win["width"] / 2, y=win["y"] + win["height"] / 2)
         app.ask(cmd="test_motion", **at)
         def click():
             for state in ("press", "release"): app.ask(cmd="test_button", state=state, **at)
