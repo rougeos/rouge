@@ -5,9 +5,10 @@
 // windows first. About This Computer has no window yet.
 import { startApp } from "@rouge-kit/apps";
 import { controller, log } from "@rouge-kit/react";
+import { useHasSettings } from "@rouge-kit/shell-controls/useHasSettings";
 import { askForLock, watchCanLock, watchEnding } from "@rouge-kit/shell-feed";
 import { noteStart } from "@rouge-kit/shell-launcher/starts";
-import { accounts, apps, loginSession, useSystemValue } from "@rouge-kit/system";
+import { accounts, loginSession, useSystemValue } from "@rouge-kit/system";
 import { useEffect, useState } from "react";
 import type { SessionEnd } from "./sessionEnd.ts";
 import { sessionEnd } from "./useSessionEnd.ts";
@@ -76,9 +77,7 @@ export const useSystemMenu = controller(function useSystemMenu(): SystemMenuCont
   const own = accountList.kind === "value" ? accountList.value.own : undefined;
   const work = useSystemValue(loginSession.unfinishedWork);
   const isBusy = work.kind === "value" && (work.value.apps.length > 0 || work.value.hasOthers);
-  const installed = useSystemValue(apps.names);
-  // The system's own: an app that a person installed under its id is never taken for it.
-  const hasSettings = installed.kind === "value" && installed.value.apps.get(SETTINGS)?.isSystem === true;
+  const hasSettings = useHasSettings();
   const ends: readonly SessionEnd[] = ["restart", "shutDown", "signOut"];
 
   return {
