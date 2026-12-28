@@ -47,6 +47,9 @@ const ITEMS: readonly Item[] = [
 const LINE = ITEMS.slice(0, 4);
 const COLUMNS: readonly TableColumn<Item>[] = [{ id: "name", title: "Name", value: item => item.name, icon: item => drawnIcons[item.id] }];
 const PLACES = ITEMS.map(({ id, name }) => ({ id, title: name, icon: drawnIcons[id] }));
+/** Rows that stand back: two whose item is not there now, one of them selected, and a disabled one. */
+const AWAY = new Set<IconName>(["downloads", "folder"]);
+const SHUT: IconName = "pdf";
 const FOCUSED = { focus: true };
 const UNFOCUSED = {};
 
@@ -171,6 +174,27 @@ const ControlsSheet: FC<AppearanceSheetProps> = props => {
   );
 };
 
+const StandingBackSheet: FC<AppearanceSheetProps> = props => {
+  const { appearance } = props;
+
+  return (
+    <Sheet appearance={appearance}>
+      <Label>Downloads and Harbor are not there now, the PDF is disabled: with the focus, and without it</Label>
+      <Line>
+        {[FOCUSED, UNFOCUSED].map((look, at) => (
+          <SelectionLookContext.Provider key={at} value={look}>
+            <Pane>
+              <Table label="Files" rows={ITEMS} rowKey={item => item.id} columns={COLUMNS} isAbsent={item => AWAY.has(item.id)}
+                isDisabled={item => item.id === SHUT} defaultSelected={["documents", "downloads"]} className="grow"
+                testID={`${appearance}-back-${at}`} />
+            </Pane>
+          </SelectionLookContext.Provider>
+        ))}
+      </Line>
+    </Sheet>
+  );
+};
+
 //
 // Entries.
 //
@@ -189,6 +213,15 @@ export const Controls = entry("Rows and tiles", () => (
     <Appearances>
       <ControlsSheet appearance="light" />
       <ControlsSheet appearance="dark" />
+    </Appearances>
+  </Preview>
+), { group: "Components/Drawn Icons", size: "content" });
+
+export const StandingBack = entry("Rows that stand back", () => (
+  <Preview>
+    <Appearances>
+      <StandingBackSheet appearance="light" />
+      <StandingBackSheet appearance="dark" />
     </Appearances>
   </Preview>
 ), { group: "Components/Drawn Icons", size: "content" });

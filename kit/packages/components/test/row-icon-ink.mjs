@@ -15,6 +15,12 @@
 //     in an inactive window) it keeps its own tone: the same as the icon of a row at rest of that
 //     tone (Projects, Untitled);
 //   - a disabled row's icon (Locked Archive, a folder) is as dim as its text, with a tone and without.
+// In the table's entry of rows whose item is not there now (`isAbsent`, T772):
+//   - at rest such a row's text is paler than another row's and stronger than a disabled one's, its
+//     icon is as pale as its text, and its picture is at half strength, as a disabled row's is;
+//   - selected, its text and its icon are those of any selected row, and its picture is whole;
+//   - the pictures there are apps' icons (`isPictureIcon`), so the row's ground shows around them, with
+//     no line at the edge of their place.
 // And in the list, where a row says for itself what its icon is, an icon that asks for no tone has the
 // text's ink, at rest and on every selection, also beside rows that have one.
 // An icon's ink is its strongest pixel against the row's own fill: in a table in the 17 pt from its
@@ -167,5 +173,76 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith(".tree.json"))) {
   })(JSON.parse(readFileSync(join(dir, file), "utf8")));
 }
 check("table-heading.found", tables > 0, `${tables} tables read`);
+const apps = open("table-absent", "table-rows-whose-item-is-not-there-now");
+for (const mode of apps ? ["light", "dark"] : []) {
+  const name = "table-absent";
+  const pic = apps.picture(mode);
+  // The last cell ends past the selection's round end, where the ground shows.
+  const read = reader(name, apps, mode, (...given) => {
+    const boxes = tableRow(...given);
+    return typeof boxes === "string" ? boxes : { ...boxes, text: boxes.text.map((v, i) => (i === 2 ? v - 16 : v)) };
+  });
+  const [there, absent, installing] = ["terminal", "radio", "player"].map((id) => read(`tab-rest-${id}`));
+  if (there && absent && installing) {
+    const [a, b, c] = [there, absent, installing].map((r) => dist(r.text, r.fill));
+    check(`${name}.rest.text.${mode}`, a - b > APART && Math.abs(b - c) <= SAME, `the text's contrast ${a} there, ${b} removed, ${c} being installed: wanted two looks, the last two paler`);
+    check(`${name}.rest.icon.${mode}`, dist(absent.icon, absent.text) <= SAME, `the icon ${rgb(absent.icon)}, the row's text ${rgb(absent.text)}: wanted the text's ink`);
+  }
+  // Selected, with the focus and without it, a row that is not there stays paler than one that is.
+  for (const look of ["focused", "unfocused"]) {
+    const [there, one] = ["notes", "radio"].map((id) => read(`tab-${look}-${id}`));
+    if (there && one) check(`${name}.${look}.${mode}`, dist(there.text, there.fill) - dist(one.text, one.fill) > APART && dist(one.icon, one.text) <= SAME,
+      `selected, the text's contrast ${dist(there.text, there.fill)} there and ${dist(one.text, one.fill)} absent, whose icon is ${rgb(one.icon)} beside text ${rgb(one.text)}`);
+  }
+  // A point of the picture's flat part, 5 pt above its middle and clear of its symbol, against the same
+  // point of it whole. The picture is 16 pt, 8 pt inside the row.
+  const point = (id, dx = 0, dy = -5) => {
+    const row = apps.byId.get(id);
+    if (!row) return void check(`${name}.${id}.${mode}`, false, `no row #${id}`);
+    const [x, y, , h] = apps.local(row.bounds);
+    return at(pic, Math.floor((x + 19 + dx) * scale), Math.floor((y + h / 2 + dy) * scale));
+  };
+  // Its picture is at half strength in all three: the same color of its own, halfway to each row's
+  // ground.
+  const [rest, focused, unfocused] = ["rest", "focused", "unfocused"].map((look) => ({ color: point(`tab-${look}-browser`), row: read(`tab-${look}-browser`) }));
+  if (rest.color && rest.row) {
+    const whole = rest.color.slice(0, 3).map((v, i) => 2 * v - rest.row.fill[i]);
+    for (const [look, one] of [["focused", focused], ["unfocused", unfocused]]) {
+      if (!one.color || !one.row) continue;
+      const half = whole.map((v, i) => Math.round((v + one.row.fill[i]) / 2));
+      check(`${name}.picture.${look}.${mode}`, dist(one.color, half) <= 8, `${rgb(one.color)}: wanted ${rgb(half)}, half of the picture's ${rgb(whole)} over ${rgb(one.row.fill)}`);
+    }
+  }
+  for (const id of ["tab-rest-mail", "tab-focused-mail"]) {
+    const row = read(id);
+    const edges = [[-10.9, 0], [4.9, 0], [-3, -7.9], [-3, 7.9]].map(([dx, dy]) => point(id, dx, dy));
+    if (row && edges.every(Boolean)) check(`${name}.no-line.${id}.${mode}`, edges.every((c) => dist(c, row.fill) <= 2), `at the edges of the icon's place ${edges.map(rgb).join(" ")}: wanted the row's ground ${rgb(row.fill)}`);
+  }
+  // The icon's own violet there is known: blue leads red by 66, and by half of it faded.
+  const videos = point("tab-rest-videos");
+  if (videos) check(`${name}.picture.rest.${mode}`, Math.abs(videos[2] - videos[0] - 33) <= 6, `the picture of an app being installed ${rgb(videos)}: wanted at half strength`);
+}
+// A drawn icon keeps its colors, so a row that stands back dims it instead (T772, T2386): in the
+// same look and on the same ground, a folder that is not there now is halfway between a folder that
+// is and the row's ground. With the focus (`0`) and without it.
+const drawn = open("table-drawn-back", "rows-that-stand-back");
+for (const mode of drawn ? ["light", "dark"] : []) {
+  const name = "table-drawn-back";
+  const pic = drawn.picture(mode);
+  const read = reader(name, drawn, mode, () => ({ icon: [0, 0, 1, 1], text: [0, 0, 1, 1] }));
+  for (const [look, at_] of [["focused", 0], ["unfocused", 1]]) {
+    const [there, absent] = ["documents", "downloads"].map((id) => {
+      const row = drawn.byId.get(`${mode}-back-${at_}-${id}`);
+      if (!row) return void check(`${name}.${id}.${look}.${mode}`, false, "no row");
+      const [x, y, w, h] = drawn.local(row.bounds);
+      // Low and to the start in the folder's body, clear of its emblem.
+      return { color: at(pic, Math.floor((x + 12) * scale), Math.floor((y + h / 2 + 4) * scale)), fill: read(`${mode}-back-${at_}-${id}`)?.fill };
+    });
+    if (!there?.fill || !absent?.fill) continue;
+    const half = there.color.slice(0, 3).map((v, i) => Math.round((v + there.fill[i]) / 2));
+    check(`${name}.${look}.${mode}`, dist(there.color, there.fill) > APART && dist(absent.color, half) <= 10,
+      `the folder ${rgb(there.color)} there and ${rgb(absent.color)} not there, over ${rgb(there.fill)}: wanted ${rgb(half)}`);
+  }
+}
 // Not process.exit() (toolbar-size.mjs says why).
 process.exitCode = failed;
