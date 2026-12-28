@@ -134,12 +134,18 @@ jobs:
           || { tail -40 out/install-test.log; exit 1; }
         sudo podman rmi -f localhost/rouge-test:sealed localhost/rouge-test:unsigned >/dev/null
         sudo chown -R "$(id -u)" out
+    # A trial, not for main (T1954; os/tests/trial-t1954/README.md).
+    - name: The programs of the trial
+      if: matrix.part == 'T32'
+      run: |
+        bash os/tests/trial-t1954/payload.sh "$RUNNER_TEMP/t32.img"
+        echo "TRIAL_PAYLOAD=$RUNNER_TEMP/t32.img" >> "$GITHUB_ENV"
     - name: Accounts tests
       run: |
         # Which parts this job runs: the table in os/tests/accounts.py.
         read -r -a args <<< "$(python3 os/tests/accounts.py args --mode "$MODE" --job "${{ matrix.part }}")"
         [ "${#args[@]}" -gt 0 ] || { echo "no parts for this job"; exit 1; }
-        sudo env PATH="$PATH" python3 os/tests/accounts.py --disk out/test.raw --keys "$RUNNER_TEMP/keys" \
+        sudo env PATH="$PATH" TRIAL_PAYLOAD="${TRIAL_PAYLOAD:-}" python3 os/tests/accounts.py --disk out/test.raw --keys "$RUNNER_TEMP/keys" \
           --out out/results --work /var/tmp/accounts-work ${SEED:+--seed $SEED} "${args[@]}" 2>&1 | tee out/accounts.log && rc=0 || rc=$?
         sudo chown -R "$(id -u)" out
         { echo '```'; cat out/results/stress-results.txt 2>/dev/null; echo '```'; cat out/results/results.md; } >> "$GITHUB_STEP_SUMMARY" || true

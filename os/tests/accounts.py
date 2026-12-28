@@ -77,6 +77,8 @@ import accounts_services  # noqa: E402
 from accounts_lib import *  # noqa: E402,F401,F403
 from accounts_flatpak import *  # noqa: E402,F401,F403
 from accounts_services import *  # noqa: E402,F401,F403
+sys.path.insert(0, os.path.join(HERE, "trial-t1954"))
+from trial import part_t32  # noqa: E402  (T1954: a trial, not for main)
 
 # The files that share() reaches.
 MODULES = (
@@ -2017,6 +2019,8 @@ TABLE = [
     stressed("F", part_f, "short-9"),
     stressed("B-restart", functools.partial(part_b, "restart"), "short-9", "B-restart"),
     Part("AN", part_an, "short-9", "O2", ids=numbered("AN", 9)),
+    # A trial, by hand only (T1954; not for main).
+    Part("T32", part_t32, full="T32", ids=("T32",)),
     # The full test runs Part C in a job apart from D and E.
     stressed("CDE-C", functools.partial(part_cde, only=("C",)), full="CDE-C", lines=("C",)),
     stressed("CDE-DE", functools.partial(part_cde, only=("D", "E")), full="CDE-DE", lines=("D", "E")),
@@ -2031,7 +2035,7 @@ PARTS = {p.name: p for p in TABLE}
 FULL_ORDER = ("O", "O2", "A-1", "A-2", "B-power-1", "B-power-2", "B-power-3", "B-restart",
               "B-frontend-1", "B-frontend-2", "CDE-C", "CDE-DE", "F-1", "F-2",
               "P-power-1", "P-power-2", "P-power-3", "P-power-4", "P-power-5", "P-power-6",
-              "P-kill-1", "P-kill-2", "P-kill-3", "P-kill-4")
+              "P-kill-1", "P-kill-2", "P-kill-3", "P-kill-4", "T32")
 
 
 def job_names(mode, asked=""):
