@@ -331,15 +331,19 @@ mod grid_tests {
 
     /// A window of one list, `list`, of `count` items; no frame drawn yet.
     fn window(list: NodeId, count: usize, width: f32) -> Runtime<Host> {
+        window_of(list, count, (width, HEIGHT))
+    }
+
+    fn window_of(list: NodeId, count: usize, (width, height): (f32, f32)) -> Runtime<Host> {
         let records: Vec<String> = (0..count).map(|i| format!(r#"{{"k":"{i}"}}"#)).collect();
         let host = Host::default();
         apply(&host, &format!(
-            r#"[["c",{list},"tlist",{{"id":"grid","estimate":{LINE},"item_width":{ITEM},"key":"k","tw":{{"grow":1,"h":{HEIGHT},"pt":{PAD},"pr":{PAD},"pb":{PAD},"pl":{PAD}}},
+            r#"[["c",{list},"tlist",{{"id":"grid","estimate":{LINE},"item_width":{ITEM},"key":"k","tw":{{"grow":1,"h":{height},"pt":{PAD},"pr":{PAD},"pb":{PAD},"pl":{PAD}}},
                 "template":{{"kind":"view","props":{{"tw":{{"h":{LINE}}}}}}}}}],["rd",{list},0,0,[{}]],["a",0,{list},0]]"#,
             records.join(",")
         ));
-        let spec = AppSpec::<Host>::new("grid", (width, HEIGHT), Host::default, crate::view::view);
-        let mut rt = App::new(spec).presence_opt_in(true).headless_runtime((width, HEIGHT), Env::new(false, 2.0));
+        let spec = AppSpec::<Host>::new("grid", (width, height), Host::default, crate::view::view);
+        let mut rt = App::new(spec).presence_opt_in(true).headless_runtime((width, height), Env::new(false, 2.0));
         rt.update(move |h, _| *h = host);
         rt
     }
@@ -440,6 +444,25 @@ mod grid_tests {
                     judge(&rt, 7004, 10_000, width);
                 }
             }
+        });
+    }
+
+    #[test]
+    fn a_view_of_many_items_builds_none_of_them_again() {
+        rune::credentials::scoped_headless(|| {
+            let mut rt = window_of(7006, 10_000, (3840.0, 2900.0));
+            let built = || super::SCRATCH.with(|s| s.borrow()[&7006].rows.iter().map(|(k, row)| (k.clone(), row.0)).collect::<std::collections::HashMap<_, _>>());
+            rt.frame(0.0);
+            rt.frame(1.0 / 60.0);
+            let first = built();
+            assert!(first.len() > super::KEEP_ROWS, "{} built: a smaller view than this is about", first.len());
+            for _ in 0..3 {
+                // The view runs again, as with any change in the window.
+                rt.update(|_, _| {});
+                rt.frame(1.0 / 60.0);
+            }
+            let now = built();
+            assert_eq!(first.iter().filter(|(k, node)| now.get(*k) != Some(node)).count(), 0, "of {} built, these were built again or let go", first.len());
         });
     }
 

@@ -90,7 +90,6 @@ interface FileGridProps {
   readonly testID: string;
   readonly onSelectionChange?: (keys: string[]) => void;
   readonly onOpen?: (keys: string[]) => void;
-  readonly onItemsInView?: (keys: readonly string[]) => void;
 }
 
 //
@@ -177,7 +176,7 @@ const toneOf = (f: FileItem) => f.tone;
 const isArriving = (f: FileItem) => !!f.isArriving;
 
 const FileGrid: FC<FileGridProps> = props => {
-  const { items = FILES, iconSize, defaultSelected, forceState, testID, onSelectionChange, onOpen, onItemsInView } = props;
+  const { items = FILES, iconSize, defaultSelected, forceState, testID, onSelectionChange, onOpen } = props;
   const pictures = usePictures();
   const picture = useCallback((f: FileItem) => (f.scene ? pictures.get(f.scene) : undefined), [pictures]);
 
@@ -198,7 +197,6 @@ const FileGrid: FC<FileGridProps> = props => {
       testID={testID}
       onSelectionChange={onSelectionChange}
       onOpen={onOpen}
-      onItemsInView={onItemsInView}
     />
   );
 };

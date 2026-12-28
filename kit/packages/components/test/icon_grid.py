@@ -8,12 +8,14 @@ keyboard, in test/app/iconGrid.tsx. Command is the logo key there.
   Home, End and the page keys scroll and leave the selection;
 - a press selects, a second opens what `isOpenable` allows, a press on a disabled item does nothing; a press on the empty
   ground clears, unless Command is held, and gives the grid the focus;
-- a window made narrower or wider shows the same items in other lines, with the keyboard's item,
-  or else the first one shown, still in view;
+- the first frame of a grid, and each frame of a window made narrower or wider, has every item in view
+  in the place that the grid's own width in that frame gives it, with the keyboard's item, or else the
+  first one shown, still in view; right to left too;
 - a long name is cut in its middle and shown whole in a tooltip; a picture keeps its shape, and an
   item whose picture is missing shows its icon;
-- of ten thousand items only the lines near the view are built;
-- a screen reader hears a grid of named cells, which are selected, shut and opened, over AT-SPI.
+- of ten thousand items only those near the view are built, and a resize changes no record;
+- a screen reader hears a grid of named cells, each with its line and its place there, which are
+  selected, shut and opened, over AT-SPI.
 
 Linux, in the shard's session:
 
@@ -48,6 +50,8 @@ HOME, UP, PAGEUP, LEFT, RIGHT, END, DOWN, PAGEDOWN = 102, 103, 104, 105, 106, 10
 LETTERS = dict(zip("qwertyuiop", range(16, 26))) | dict(zip("asdfghjkl", range(30, 39))) | dict(zip("zxcvbnm", range(44, 51)))
 LETTERS |= dict(zip("1234567890", range(2, 12))) | {" ": SPACE}
 ENABLED, SELECTED = 8, 23
+# An item of 64 points, and the grid's inset around the items (src/iconGrid.tsx).
+WIDTH, INSET = 128, 8
 
 
 def key_of(n):
@@ -55,8 +59,8 @@ def key_of(n):
 
 
 class Person:
-    def __init__(self, app, control):
-        self.app, self.control = app, control
+    def __init__(self, app, control, is_rtl=False):
+        self.app, self.control, self.is_rtl = app, control, is_rtl
 
     def ask(self, **request):
         reply = ask(self.control, request)
@@ -118,6 +122,9 @@ class Person:
         w = self.window()
         self.ask(cmd="test_motion", x=int(w["x"] + x), y=int(w["y"] + y))
 
+    def app_name(self, n):
+        return node(self.app, f"grid-{key_of(n)}").get("label")
+
     def selected(self):
         return [int(k[1:]) for k in (out(self.app, "selected") or "").split(",") if k]
 
@@ -147,6 +154,51 @@ class Person:
         top = min(b[1] for b in items.values())
         return sum(abs(b[1] - top) < 1 for b in items.values())
 
+    def frames(self, act, of, line, is_new=False):
+        """What each frame drawn from `act` on shows of a grid of `of` items in lines `line` points
+        high: the grid's width, how many items a line has by that width, which items lie in view,
+        and what is not where that width puts it. A grid that is new (`is_new`) is judged from the first
+        frame that does not show the one before."""
+        before = {n - 1 for n in self.items()} if is_new else None
+        self.app.inspect.call("lists", record=True)
+        act()
+        self.settle()
+        out = []
+        for frame in self.app.inspect.call("lists", record=False)["drawn"]:
+            nodes = frame["nodes"]
+            items = {int(k[6:]) - 1: n["rect"] for k, n in nodes.items() if re.fullmatch(r"grid-n\d{5}", k) and not n["exiting"]}
+            if set(items) == before:
+                continue
+            before = None
+            if "grid-list" not in nodes:
+                out.append({"width": 0, "columns": 0, "seen": [], "wrong": ["no grid"]})
+                continue
+            left, top, w, h = nodes["grid-list"]["rect"]
+            columns = max(1, int((w - 2 * INSET) / WIDTH))
+            share = (w - 2 * INSET) / columns
+            wrong = [] if items else ["no items"]
+            seen = []
+            if items:
+                # Where the list is scrolled to, from any one item: all the others follow.
+                at = min(items)
+                start = items[at][1] - at // columns * line
+                for i in range(of):
+                    y = start + i // columns * line
+                    if y >= top + h or y + line - 8 <= top:
+                        continue
+                    column = columns - 1 - i % columns if self.is_rtl else i % columns
+                    x = left + INSET + column * share + (share - WIDTH) / 2
+                    seen.append(i + 1)
+                    is_there = i in items and abs(items[i][0] - x) <= 1 and abs(items[i][1] - y) <= 1
+                    if not is_there:
+                        wrong.append({"item": i + 1, "at": items.get(i, [None] * 2)[:2], "and not": [round(x, 1), round(y, 1)]})
+            out.append({"width": w, "columns": columns, "seen": seen, "wrong": wrong})
+        return out
+
+    def line(self):
+        """How far one line is from the next."""
+        return self.rect(f"grid-{key_of(1 + self.columns())}")[1] - self.rect(f"grid-{key_of(1)}")[1]
+
     def reset(self, set_name="base"):
         time.sleep(0.3)
         self.app.inspect.act("do-few")
@@ -164,15 +216,12 @@ class Person:
             self.ask(cmd="test_key", code=code, state="press")
         x, y = w["x"] + w["width"] - 3, w["y"] + w["height"] - 3
         self.ask(cmd="test_button", x=x, y=y, state="press")
-        self.ask(cmd="test_motion", x=x + by // 2, y=y)
-        wait_for(lambda: self.window()["width"] != w["width"], 5)
-        self.ask(cmd="test_motion", x=x + by, y=y)
-        wait_for(lambda: self.window()["width"] == w["width"] + by, 5)
+        for part in range(1, 9):
+            self.ask(cmd="test_motion", x=x + by * part // 8, y=y)
+            wait_for(lambda: self.window()["width"] == w["width"] + by * part // 8, 5)
         self.ask(cmd="test_button", x=x + by, y=y, state="release")
         for code in (CTRL, LOGO):
             self.ask(cmd="test_key", code=code, state="release")
-        time.sleep(0.6)  # the lines follow the width a frame or two late (fitCount.tsx)
-        self.settle()
 
 
 def arrows(p):
@@ -312,31 +361,62 @@ def presses(p):
     p.is_selected("empty.below-the-lines-clears")
 
 
+def check_frames(name, frames, least, of_widths):
+    """Every frame has its items in place; `of_widths` different widths at least were drawn."""
+    wrong = [f for f in frames if f["wrong"]]
+    check(f"icon-grid.{name}", len(frames) >= least and len({f["width"] for f in frames}) >= of_widths and not wrong,
+          {"frames": len(frames), "widths": sorted({f["width"] for f in frames}), "columns": sorted({f["columns"] for f in frames}),
+           "wrong frames": len(wrong), "first": wrong and {**wrong[0], "wrong": wrong[0]["wrong"][:3]}})
+
+
+def first_frame(p):
+    p.reset()
+    line = p.line()
+    for by in (0, -260):
+        if by:
+            p.resize(by)
+        for name, of in (("few", 6), ("base", 38), ("many", 10000)):
+            p.reset("many" if name == "few" else "few")
+            frames = p.frames(lambda: p.app.inspect.act(f"do-{name}"), of, line, is_new=True)
+            check_frames(f"first-frame.{name}-at-{int(p.rect('grid')[2])}", frames, 1, 1)
+    p.resize(260)
+
+
 def width(p):
     p.reset()
-    cols = p.columns()
+    cols, line = p.columns(), p.line()
     p.typed("meadow")
     wait_for(lambda: 21 in p.shown(), 3)
     for name, by in (("narrower", -260), ("wider", 260)):
         was = p.columns()
-        p.resize(by)
+        frames = p.frames(lambda: p.resize(by), 38, line)
+        # Asked as soon as the resize is drawn: a grid that learned its columns late would go by the old line.
+        p.key(DOWN)
         now = p.columns()
         check(f"icon-grid.width.{name}.other-lines", now != was, [was, now])
-        wait_for(lambda: 21 in p.shown(), 3)
-        check(f"icon-grid.width.{name}.the-cursor-stays-in-view", 21 in p.shown() and p.selected() == [21], {"shown": p.shown(), "selected": p.selected()})
-        p.key(DOWN)
         p.is_selected(f"width.{name}.the-arrows-go-by-the-new-line", 21 + now)
+        check_frames(f"width.{name}.each-frame-has-its-own-lines", frames, 8, 8)
+        without = [f["width"] for f in frames if 21 not in f["seen"]]
+        check(f"icon-grid.width.{name}.the-cursor-is-in-view-in-each-frame", bool(frames) and not without, {"frames": len(frames), "without it at": without})
         p.key(UP)
+        p.is_selected(f"width.{name}.and-back", 21)
     check("icon-grid.width.back-to-the-first-lines", p.columns() == cols, [cols, p.columns()])
+    # All six are in view at both widths: only the number in a line changes.
+    p.reset("few")
+    p.click(1)
+    p.resize(-260)
+    p.key(DOWN)
+    p.is_selected("width.all-in-view.the-arrows-go-by-the-new-line", 1 + p.columns())
+    p.resize(260)
     # Without a keyboard's item in view, what was first in view stays.
     p.reset()
     p.app.inspect.call("scroll", id="grid-list", y=430)
     time.sleep(0.5)
     v = p.rect("grid")
     first = min(n for n, (x, y, w, h) in p.items().items() if y + h > v[1] + 1)
-    p.resize(-260)
-    wait_for(lambda: first in p.shown(), 3)
-    check("icon-grid.width.the-first-shown-stays-in-view", first > 12 and first in p.shown(), {"first": first, "now": p.shown()})
+    frames = p.frames(lambda: p.resize(-260), 38, line)
+    without = [f["width"] for f in frames if first not in f["seen"]]
+    check("icon-grid.width.the-first-shown-is-in-view-in-each-frame", first > 12 and len(frames) >= 8 and not without, {"first": first, "frames": len(frames), "without it at": without})
     p.resize(260)
 
 
@@ -392,7 +472,42 @@ def large(p):
     wait_for(lambda: 10000 in p.shown(), 5)
     built = len(p.items())
     check("icon-grid.many.end-reaches-the-last", 10000 in p.shown() and built < 100, {"built": built, "shown": p.shown(), "columns": cols})
-    check("icon-grid.many.the-app-hears-the-view-only", int(out(p.app, "view").split(":")[0]) < 100, out(p.app, "view"))
+    # The lines in view, and at most two more.
+    p.app.inspect.call("scroll", id="grid-list", y=60000)
+    p.settle()
+
+    def told():
+        n, first = out(p.app, "view").split(":")
+        return list(range(int(first[1:]), int(first[1:]) + int(n))) if first else []
+
+    wait_for(lambda: set(p.shown()) <= set(told()), 3)
+    shown = p.shown()
+    check("icon-grid.many.the-app-hears-what-is-in-view", bool(shown) and shown[0] > 1000 and set(shown) <= set(told()) and len(told()) <= len(shown) + 4 * cols,
+          {"shown": [shown[0], shown[-1]], "told": out(p.app, "view")})
+
+    def keys_read():
+        return next(n["keys"] for n in p.app.inspect.call("lists")["lists"] if n["id"] == "grid-list")
+
+    # The core reads every item's key again when a record changes.
+    before = keys_read()
+    line = p.rect(f"grid-{key_of(shown[0] + cols)}")[1] - p.rect(f"grid-{key_of(shown[0])}")[1]
+    frames = p.frames(lambda: p.resize(-260), 10000, line)
+    check_frames("many.each-frame-has-its-own-lines", frames, 8, 8)
+    after, built = keys_read(), len(p.items())
+    check("icon-grid.many.a-resize-changes-no-record", before > 0 and after - before < 10000 and 0 < built < 100, {"keys read": [before, after], "built": built})
+    p.resize(260)
+
+
+def right_to_left(p):
+    p.reset()
+    line = p.line()
+    check("icon-grid.rtl.the-first-item-is-at-the-right", p.rect(f"grid-{key_of(1)}")[0] > p.rect(f"grid-{key_of(2)}")[0], [p.rect(f"grid-{key_of(n)}") for n in (1, 2)])
+    p.reset("few")
+    check_frames("rtl.first-frame", p.frames(lambda: p.app.inspect.act("do-base"), 38, line, is_new=True), 1, 1)
+    check_frames("rtl.each-frame-has-its-own-lines", p.frames(lambda: p.resize(-260), 38, line), 8, 8)
+    p.click(1)
+    p.key(LEFT)
+    p.is_selected("rtl.left-goes-on", 2)
 
 
 def reader(p):
@@ -413,6 +528,11 @@ def reader(p):
     said = [n and {k: n[k] for k in ("role", "name", "states")} for n in (grid, one, two, locked)]
     # AT-SPI's numbers for a table and a table's cell.
     check("icon-grid.reader.a-grid-of-named-cells", bool(grid and one and two) and [grid["role"], one["role"]] == ["55", "56"], said)
+    # The line and the place in it, from nothing: the thirteenth of lines of five is the third of the third.
+    n, cols = 13, p.columns()
+    thirteenth = cell(p.app_name(n))
+    place = thirteenth and [int(v) for v in re.findall(r"-?\d+", c.prop(thirteenth["path"], "TableCell", "Position"))]
+    check("icon-grid.reader.a-cell-says-its-line-and-its-place", place == [(n - 1) // cols, (n - 1) % cols], {"said": place, "columns": cols})
     check("icon-grid.reader.selected-is-said", bool(one and two) and SELECTED in two["states"] and SELECTED not in one["states"], said)
     check("icon-grid.reader.a-disabled-one-is-said", bool(locked and one) and ENABLED not in locked["states"] and ENABLED in one["states"], said)
     plain = cell("Read me.txt")
@@ -448,17 +568,21 @@ def main():
     try:
         control = os.path.join(place, "icon-grid.control")
         wait_for(lambda: os.path.exists(control))
-        app = App(bundle=BUNDLE, size="700x560", n=0, painter="cpu", cwd=KIT,
-                  env={"XDG_RUNTIME_DIR": place, "WAYLAND_DISPLAY": "icon-grid", "XDG_CURRENT_DESKTOP": "Rouge"})
-        app.wait_first_frame(30)
-        app.wait_sockets()
-        app.inspect.idle(5)
-        person = Person(app, control)
-        for part in (arrows, modifiers, typing, scrolling, presses, width, names_and_pictures, large, reader):
-            try:
-                part(person)
-            except Exception as e:  # noqa: BLE001
-                check(f"icon-grid.{part.__name__}", False, {"error": repr(e)[:800]})
+        for language, parts in (("en", (arrows, modifiers, typing, scrolling, presses, first_frame, width, names_and_pictures, large, reader)), ("ar", (right_to_left,))):
+            app = App(bundle=BUNDLE, size="700x560", n=0, painter="cpu", cwd=KIT,
+                      env={"XDG_RUNTIME_DIR": place, "WAYLAND_DISPLAY": "icon-grid", "XDG_CURRENT_DESKTOP": "Rouge", "KIT_LANG": language,
+                           "KIT_WATCH_DRAWN": "grid-list,grid-n*"})
+            app.wait_first_frame(30)
+            app.wait_sockets()
+            app.inspect.idle(5)
+            person = Person(app, control, is_rtl=language == "ar")
+            for part in parts:
+                try:
+                    part(person)
+                except Exception as e:  # noqa: BLE001
+                    check(f"icon-grid.{part.__name__}", False, {"error": repr(e)[:800]})
+            app.stop()
+            app = None
     finally:
         if app:
             app.stop()

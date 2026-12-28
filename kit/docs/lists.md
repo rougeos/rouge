@@ -437,6 +437,30 @@ each row's root element, whatever its classes ask; the elements inside a row kee
 motion. Checked by `motion.virtual-rows-land`, `motion.template-rows-land` and
 `motion.template-insert-lands`.
 
+## Items side by side
+
+With `itemWidth`, a `<TemplateList>` puts its records side by side, as many to a line as fit between
+its paddings (T2395). `rowHeight` is then a line's height, with the space to the next. The room left
+over is shared evenly between the items. `IconGrid` is built on it.
+
+```tsx
+<TemplateList items={photos} keyField="id" itemWidth={128} rowHeight={136} keptKey={current} row={(p) => <Photo … />} />
+```
+
+- **The core finds how many fit**, while it lays the frame out. So the first frame, and each frame of a
+  window being resized, has every item in its place. The app does nothing for it, and no record is sent.
+- **`keptKey`** names the record that keeps its height in the view when a line comes to hold another
+  number of them: the one the keyboard is at. While that one is out of view, and without the prop, the
+  first record in view keeps its height. A list at its top stays there.
+- **`onVisibleRange(first, last, columns)`** counts records, as always, and says how many stand in a
+  line. It is told before the frame is drawn, and is there for what a key does next (Down goes `columns`
+  further). **Nothing the list draws may depend on it**: that would follow a frame late.
+- A record is still one row for everything else: a press names it, and `native.show` takes its key.
+- A list narrower than one item shows it from its start, cut at its end.
+
+The core keeps the rows it built: 1,200 of a list, or six views of one that shows more than a sixth of that
+at once.
+
 ## Inserting at the top
 
 Scrolled away from its top, a list keeps the rows in view where they are when rows are inserted
