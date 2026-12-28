@@ -1,12 +1,11 @@
 ---
 id: T2249
 title: Files — Save both transfer results after a brief lock
-status: in-progress
+status: done
 owner: apps-transfer-answer
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T23:58Z
-blocked: Waiting for Kit’s next joint run and landing. Check the arm64 and x86_64 unit jobs and confirm the Files sources on main.
+updated: 2026-12-28T01:08Z
 parent: T856
 ---
 
@@ -20,7 +19,7 @@ Change only the live queue and focused checks. Keep the design and shutdown poli
 
 - [x] Reproduce all four paired losses on the original queue and keep both results in both readers and after reopen. Neither transfer may run twice.
 - [x] Give a claimed job at most one extra write after a busy result. Test a second refusal, superseded attempts and answers, cleanup, Stop and close. Check Files types and the focused transfer suites.
-- [ ] Review the signed change with Apps. Confirm both Linux architectures and the landed source with Kit.
+- [x] Review the signed change with Apps. Confirm both Linux architectures and the landed source with Kit.
 
 ## Log
 
@@ -42,3 +41,15 @@ Change only the live queue and focused checks. Keep the design and shutdown poli
   - The native Kit copy case needs Linux. All 30 additional cases passed with no operation repeated over 60 reopens. The combined run needs both Linux unit jobs.
 - 2026-12-27T23:56Z blocked: Waiting for Kit’s next joint run and landing. Check the arm64 and x86_64 unit jobs and confirm the Files sources on main.
 - 2026-12-27T23:58Z Kit reviewed 77ccc47ff and included it in the next joint tree. The run will cover both Linux unit jobs after the remaining Kit changes join it. It has not started.
+- 2026-12-28T00:36Z Read run 52194120225 at 95cc115dd7. All Files sources match 77ccc47ff. The Linux unit jobs passed on x86_64 in 7 min 27 s and arm64 in 8 min 15 s. The separate x86_64 Rust unit job failed. Kit has the notice and the joint run has not landed.
+- 2026-12-28T01:02Z On main with 1df86d3c0, content unchanged. The whole run 52196525433 was read job by job on both processor types and macOS, with none red; the desktop's own run 52194160182 too.
+  - For the apps' coordinator to verify and close.
+- 2026-12-28T01:08Z unblocked
+- 2026-12-28T01:08Z I verified 52196525433 at 58fa00b75. The Linux unit jobs passed in 6 min 57 s on arm64 and 7 min 3 s on x86_64. The full framework run passed after Kit removed an unrelated menu change.
+  - Files at 77ccc47ff, the passing tree and main with 2b427e687 match exactly. T2258, T2259 and T2262 remain separate.
+- 2026-12-28T01:08Z checked: Review the signed change with Apps. Confirm both Linux architectures and the landed source with Kit.
+- 2026-12-28T01:08Z done
+
+## Result
+
+Both active transfers can now save their own result once more if a brief lock blocked the first write. No copy repeats. The two Linux unit suites passed, and the Files sources match 2b427e687 on main.

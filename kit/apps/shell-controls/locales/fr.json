@@ -1,0 +1,258 @@
+{
+  "language": "fr",
+  "messages": {
+    "2jlS4NJe": {
+      "source": "Contrast, Motion",
+      "where": [
+        "src/accessibilityTile.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "Contraste, animations"
+    },
+    "ycZGRctJ": {
+      "source": "Increase Contrast",
+      "where": [
+        "src/accessibilityTile.tsx:34",
+        "src/accessibilityTile.tsx:45"
+      ],
+      "state": "draft",
+      "translation": "Augmenter le contraste"
+    },
+    "BBfzQsaY": {
+      "source": "Reduce Motion",
+      "where": [
+        "src/accessibilityTile.tsx:35",
+        "src/accessibilityTile.tsx:46"
+      ],
+      "state": "draft",
+      "translation": "Réduire les animations"
+    },
+    "az8lvo1W": {
+      "source": "Off",
+      "where": [
+        "src/accessibilityTile.tsx:36",
+        "src/darkModeTile.tsx:32",
+        "src/doNotDisturbTile.tsx:30",
+        "src/keepAwakeTile.tsx:56"
+      ],
+      "state": "draft",
+      "translation": "Désactivé"
+    },
+    "AnNF5epA": {
+      "source": "Accessibility",
+      "where": [
+        "src/accessibilityTile.tsx:39"
+      ],
+      "state": "draft",
+      "translation": "Accessibilité"
+    },
+    "fqY21qID": {
+      "source": "Accessibility Options",
+      "where": [
+        "src/accessibilityTile.tsx:43"
+      ],
+      "state": "draft",
+      "translation": "Options d’accessibilité"
+    },
+    "03audP_X": {
+      "source": "{$minutes} min",
+      "where": [
+        "src/batteryTile.tsx:32"
+      ],
+      "state": "draft",
+      "translation": "{$minutes} min"
+    },
+    "UDF4x6zn": {
+      "source": "{$hours} h",
+      "where": [
+        "src/batteryTile.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "{$hours} h"
+    },
+    "Iyoo_gYE": {
+      "source": "{$hours} h {$minutes} min",
+      "where": [
+        "src/batteryTile.tsx:34"
+      ],
+      "state": "draft",
+      "translation": "{$hours} h {$minutes} min"
+    },
+    "WJQMYPKd": {
+      "source": "Charged",
+      "where": [
+        "src/batteryTile.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "Chargée"
+    },
+    "FOCsRiZj": {
+      "source": "{$percent}%, charging",
+      "where": [
+        "src/batteryTile.tsx:36"
+      ],
+      "state": "draft",
+      "translation": "{$percent} %, en charge"
+    },
+    "cfHEVar-": {
+      "source": "{$percent}%, {$time} to full",
+      "where": [
+        "src/batteryTile.tsx:36"
+      ],
+      "state": "draft",
+      "translation": "{$percent} %, pleine dans {$time}"
+    },
+    "kGn3hYVU": {
+      "source": "{$percent}%, on power",
+      "where": [
+        "src/batteryTile.tsx:37"
+      ],
+      "state": "draft",
+      "translation": "{$percent} %, sur secteur"
+    },
+    "ryZum8eM": {
+      "source": "{$percent}%",
+      "where": [
+        "src/batteryTile.tsx:38"
+      ],
+      "state": "draft",
+      "translation": "{$percent} %"
+    },
+    "IyF6vWD4": {
+      "source": "{$percent}%, {$time} left",
+      "where": [
+        "src/batteryTile.tsx:39"
+      ],
+      "state": "draft",
+      "translation": "{$percent} %, {$time} restantes"
+    },
+    "r5XYtYC8": {
+      "source": "Battery",
+      "where": [
+        "src/batteryTile.tsx:43"
+      ],
+      "state": "draft",
+      "translation": "Batterie"
+    },
+    "w0C2AZ1P": {
+      "source": "Brightness",
+      "where": [
+        "src/brightnessBar.tsx:24"
+      ],
+      "state": "draft",
+      "translation": "Luminosité"
+    },
+    "1dPuqti2": {
+      "source": "Controls and Notifications",
+      "where": [
+        "src/controlColumn.tsx:92"
+      ],
+      "state": "draft",
+      "translation": "Commandes et notifications"
+    },
+    "JmlKErRc": {
+      "source": "Quick Controls",
+      "where": [
+        "src/controlColumn.tsx:93"
+      ],
+      "state": "draft",
+      "translation": "Réglages rapides"
+    },
+    "oRVm8Mey": {
+      "source": "Dark Mode",
+      "where": [
+        "src/darkModeTile.tsx:31"
+      ],
+      "state": "draft",
+      "translation": "Mode sombre"
+    },
+    "Z5HWHdEf": {
+      "source": "On",
+      "where": [
+        "src/darkModeTile.tsx:32",
+        "src/doNotDisturbTile.tsx:30"
+      ],
+      "state": "draft",
+      "translation": "Activé"
+    },
+    "rxaY-5se": {
+      "source": "Do Not Disturb",
+      "where": [
+        "src/doNotDisturbTile.tsx:29"
+      ],
+      "state": "draft",
+      "translation": "Ne pas déranger"
+    },
+    "rPRpPWul": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} app",
+        "other": "{$count} apps"
+      },
+      "where": [
+        "src/keepAwakeTile.tsx:36"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} application",
+        "many": "{$count} applications",
+        "other": "{$count} applications"
+      }
+    },
+    "2FWC_fW6": {
+      "source": "Until {$time}",
+      "where": [
+        "src/keepAwakeTile.tsx:41"
+      ],
+      "state": "draft",
+      "translation": "Jusqu’à {$time}"
+    },
+    "qCicaqcX": {
+      "source": "Keep Awake",
+      "where": [
+        "src/keepAwakeTile.tsx:59"
+      ],
+      "state": "draft",
+      "unsure": "“Keep Awake” has no settled name on desktops.",
+      "translation": "Garder allumé"
+    },
+    "Qm7I9Azl": {
+      "source": "Keep Awake Options for {$asking}",
+      "where": [
+        "src/keepAwakeTile.tsx:63"
+      ],
+      "state": "draft",
+      "unsure": "“Keep Awake” has no settled name on desktops.",
+      "translation": "Options de Garder allumé pour {$asking}"
+    },
+    "k2oY8L4B": {
+      "source": "For 1 hour",
+      "where": [
+        "src/keepAwakeTile.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "Pendant 1 heure"
+    },
+    "r9_VLNpQ": {
+      "source": "{$label}, {$status}",
+      "where": [
+        "src/quickTile.tsx:229"
+      ],
+      "state": "draft",
+      "translation": "{$label}, {$status}"
+    },
+    "_cF7Rs7l": {
+      "source": "Volume",
+      "where": [
+        "src/volumeBar.tsx:34"
+      ],
+      "state": "draft",
+      "translation": "Volume"
+    }
+  }
+}

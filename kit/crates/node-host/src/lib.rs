@@ -437,6 +437,14 @@ pub fn closing_done() {
     backend().closing_done()
 }
 
+/// JavaScript thread: a write of a database begins (`true`) or is over; a process that is ending
+/// waits for it (kit_core::apps::writing). Here rather than a request: it must be known while the
+/// write holds this thread.
+#[napi]
+pub fn writing(begins: bool) {
+    kit_core::apps::writing(begins)
+}
+
 /// Marks an inherited descriptor close-on-exec (`FD_CLOEXEC`), so that no program the process
 /// starts holds it: a shell piece's display connection and the compositor's feed
 /// (docs/shell-surfaces.md, "What a piece hands its children"). The launcher calls it in the main

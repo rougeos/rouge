@@ -36,24 +36,29 @@ pub enum ShortcutKey {
     Control,
 }
 
-/// What `file` says. None: it cannot be taken, and what was understood before stays.
-fn chosen(file: &Path) -> Option<ShortcutKey> {
+/// The object in `file`. None: there is no file. Err: it cannot be taken.
+pub fn object(file: &Path) -> Result<Option<serde_json::Map<String, serde_json::Value>>, ()> {
     // No link is followed, and a pipe is opened without waiting for a writer.
     let open = match File::options().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(file) {
         Ok(open) => open,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Some(ShortcutKey::Command),
-        Err(_) => return None,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(()),
     };
-    if !open.metadata().ok()?.is_file() {
-        return None;
+    if !open.metadata().map_err(drop)?.is_file() {
+        return Err(());
     }
     let mut text = Vec::new();
-    open.take(FILE_MOST + 1).read_to_end(&mut text).ok()?;
+    open.take(FILE_MOST + 1).read_to_end(&mut text).map_err(drop)?;
     if text.len() as u64 > FILE_MOST {
-        return None;
+        return Err(());
     }
-    let file: serde_json::Map<String, serde_json::Value> = serde_json::from_slice(&text).ok()?;
-    Some(match file.get("shortcutKey").and_then(serde_json::Value::as_str) {
+    serde_json::from_slice(&text).map(Some).map_err(drop)
+}
+
+/// What `file` says. None: it cannot be taken, and what was understood before stays.
+fn chosen(file: &Path) -> Option<ShortcutKey> {
+    let said = object(file).ok()?.and_then(|file| file.get("shortcutKey").cloned());
+    Some(match said.as_ref().and_then(serde_json::Value::as_str) {
         Some("control") => ShortcutKey::Control,
         _ => ShortcutKey::Command,
     })
@@ -79,19 +84,19 @@ pub fn start(state: &mut Comp, folder: Option<OsString>, wait: Duration) -> io::
             }
         })
         .map_err(|e| io::Error::other(e.to_string()))?;
-    thread::Builder::new().name("shortcut-key".into()).spawn(move || follow(&folder, wait, &tell))?;
+    thread::Builder::new().name("shortcut-key".into()).spawn(move || follow(&folder, NAME, wait, &tell, chosen))?;
     Ok(())
 }
 
-/// Reads the file, and again after each change in its folder, until nobody is left to tell.
-fn follow(folder: &Path, wait: Duration, tell: &Sender<ShortcutKey>) {
+/// Reads the file `name`, and again after each change in its folder, until nobody is left to tell.
+pub fn follow<T>(folder: &Path, name: &str, wait: Duration, tell: &Sender<T>, read: fn(&Path) -> Option<T>) {
     // SAFETY: a plain libc call, and a new descriptor of our own.
     let inotify = match unsafe { libc::inotify_init1(libc::IN_CLOEXEC) } {
         ..0 => Err(io::Error::last_os_error()),
         // SAFETY: it is open, and nobody else's.
         fd => Ok(unsafe { OwnedFd::from_raw_fd(fd) }),
     };
-    let file = folder.join(NAME);
+    let file = folder.join(name);
     let (mut above, mut was_broken, mut was_unwatched) = (Vec::new(), false, false);
     loop {
         // Watched first and read second: a change between the two is an event already waiting.
@@ -99,17 +104,18 @@ fn follow(folder: &Path, wait: Duration, tell: &Sender<ShortcutKey>) {
             crate::layout::watch(inotify, folder, &mut above).map(|()| inotify).map_err(|e| e.to_string())
         });
         thread::sleep(wait);
-        let found = chosen(&file);
-        if let Some(key) = found
-            && tell.send(key).is_err()
+        let found = read(&file);
+        let is_broken = found.is_none();
+        if let Some(said) = found
+            && tell.send(said).is_err()
         {
             return;
         }
         // (Once, until it can be taken again.)
-        if found.is_none() && !was_broken {
-            tracing::warn!("the key for shortcuts: {NAME} cannot be taken: what was understood stays");
+        if is_broken && !was_broken {
+            tracing::warn!("{name} cannot be taken: what was understood stays");
         }
-        was_broken = found.is_none();
+        was_broken = is_broken;
         match watched {
             Ok(inotify) => {
                 was_unwatched = false;
@@ -120,7 +126,7 @@ fn follow(folder: &Path, wait: Duration, tell: &Sender<ShortcutKey>) {
             }
             Err(e) => {
                 if !was_unwatched {
-                    tracing::warn!("the folder of the key for shortcuts is not watched: {e}");
+                    tracing::warn!("the folder of {name} is not watched: {e}");
                 }
                 was_unwatched = true;
                 thread::sleep(RETRY);

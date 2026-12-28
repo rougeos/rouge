@@ -1,0 +1,72 @@
+{
+  "language": "pt-BR",
+  "messages": {
+    "VDvaN2bU": {
+      "source": "Apps",
+      "where": [
+        "src/appGrid.tsx:53",
+        "src/appResults.tsx:75"
+      ],
+      "state": "draft",
+      "translation": "Aplicativos"
+    },
+    "kx0s-nyQ": {
+      "source": "Results",
+      "where": [
+        "src/appResults.tsx:74"
+      ],
+      "state": "draft",
+      "translation": "Resultados"
+    },
+    "A1taO8QU": {
+      "source": "Search",
+      "where": [
+        "src/launcherField.tsx:64",
+        "src/launcherField.tsx:66"
+      ],
+      "state": "draft",
+      "translation": "Pesquisar"
+    },
+    "UHqhrpbK": {
+      "source": "Launcher",
+      "where": [
+        "src/launcherPanel.tsx:205"
+      ],
+      "state": "draft",
+      "unsure": "The panel of apps and search: no settled name.",
+      "translation": "Lançador de aplicativos"
+    },
+    "Lfkmi8xb": {
+      "source": "{$name} could not be opened.",
+      "where": [
+        "src/launcherPanel.tsx:217"
+      ],
+      "state": "draft",
+      "translation": "Não foi possível abrir {$name}."
+    },
+    "MA3x23Yz": {
+      "source": "No Results",
+      "where": [
+        "src/launcherPanel.tsx:235"
+      ],
+      "state": "draft",
+      "translation": "Nenhum resultado"
+    },
+    "wRR604zR": {
+      "source": "Pages",
+      "where": [
+        "src/pageDots.tsx:57"
+      ],
+      "state": "draft",
+      "translation": "Páginas"
+    },
+    "zV77ygWB": {
+      "source": "Page {$number} of {$count}",
+      "where": [
+        "src/pageDots.tsx:61"
+      ],
+      "state": "draft",
+      "translation": "Página {$number} de {$count}"
+    }
+  }
+}

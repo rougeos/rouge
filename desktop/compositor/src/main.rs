@@ -94,6 +94,7 @@ mod swipe;
 mod test_hooks;
 mod toolkit;
 mod touchpad;
+mod unused;
 mod udev;
 mod waiting;
 mod wallpaper;
@@ -618,6 +619,11 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     let wait = std::time::Duration::from_millis(test_hooks::parsed(Hook::ShortcutKeyMs).unwrap_or(0));
     if let Err(e) = shortcut_key::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait) {
         tracing::warn!("the key for shortcuts is not followed: {e}");
+    }
+    // What the screen does when nobody uses it, by the person's choice (unused.rs).
+    let second = test_hooks::parsed(Hook::ScreenSecondMs).filter(|_| state.test_input).map(std::time::Duration::from_millis);
+    if let Err(e) = unused::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait, second) {
+        tracing::warn!("the screen's choice is not followed: {e}");
     }
     let center = state.output_rect(state.main_screen()).size.to_f64().downscale(2.0).to_point();
     let pointer = state.seat.get_pointer().unwrap();

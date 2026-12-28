@@ -118,12 +118,14 @@ const KEPT = {
   // The liquid pill of T226, set aside for the now-playing motion (T344) and kept as a prototype.
   "kit/apps/prototypes/desktop/liquidOverlay.tsx": ["duration-100", "ease-out", "transition"],
   // The lock screen's leaving at sign-in and its coming back at a lock, as long as its page's knob
-  // says (T232, T310): one spring, given to the screen, its clock and its interface, which move as
-  // one. It plays only where no curve is chosen; the curves the owner settled are the entry's.
-  "kit/apps/prototypes/lock-screen/lockScreen.tsx": ["spring={…}", "spring={…}", "spring={…}"],
+  // says (T232, T310): one spring, given to the screen, its clock, its interface and the desktop
+  // behind, which move as one. It plays only where no curve is chosen; the curve the owner settled is
+  // the package's (SIGN_IN).
+  "kit/packages/lock-look/src/leavingScreen.tsx": ["spring={…}", "spring={…}", "spring={…}"],
+  "kit/packages/lock-look/src/desktopTransition.tsx": ["spring={…}"],
   // "Signed in" under the field comes and goes with the person above it, whose CrossFade takes 300 ms;
   // the owner judged the two together (T310). As it does, the note fades with a blur, at its size.
-  "kit/apps/prototypes/lock-screen/secretField.tsx": ["duration-300", "ease-out", "enter-fade", "exit-fade", "blur-fade"],
+  "kit/packages/lock-look/src/lockPrompt.tsx": ["duration-300", "ease-out", "enter-fade", "exit-fade", "blur-fade"],
   // The window animations, a page of kinds and curves to choose from (T146, T183).
   "kit/apps/prototypes/windows/motion.ts": ["bounce: 0", "bounce: 0.1", "bounce: 0.15", "bounce: 0.3"],
 };
