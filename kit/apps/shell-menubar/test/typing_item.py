@@ -37,7 +37,7 @@ PROGRAM = os.path.join(KIT, "apps", "shell")
 WINDOW = os.path.join(COMPONENTS_TEST, "app", "dist", "shell.mjs")
 STAND_IN = os.path.join(KIT, "..", "desktop", "compositor", "test", "engine-stand-in.py")
 SCREEN = (1000, 700)
-CTRL, SPACE, KEY_A, BACKSPACE, ENTER, DOWN = 29, 57, 30, 14, 28, 108
+CTRL, SPACE, KEY_A, BACKSPACE, ENTER, DOWN, ESCAPE = 29, 57, 30, 14, 28, 108, 1
 ITEM = "menu-bar-typing"
 ROUNDS = 12
 # How much later a letter may be there with the method on: less than two frames of 60 a second.
@@ -224,16 +224,23 @@ def run(work):
             r = listed()
             return r["shown"] and r["drawn"] == r["number"]
 
-        old, took = typed(), []
-        for _ in range(3):
-            since = time.monotonic()
+        def letter():
+            """Milliseconds from a letter to the list that is of it."""
+            number, since = listed()["number"], time.monotonic()
             key(KEY_A)
-            wait_for(is_drawn, 5, 0.002)
-            took.append(round((time.monotonic() - since) * 1000))
+            wait_for(lambda: listed()["number"] > number and is_drawn(), 5, 0.002)
+            took = round((time.monotonic() - since) * 1000)
             time.sleep(0.1)
+            return took
+
+        old = typed()
+        took = [letter()]  # (The program makes its surface with the first list.)
+        key(ESCAPE)
+        wait_for(lambda: not listed()["shown"], 5)
+        took += [letter() for _ in range(3)]
         first, at = words(), listed()
-        check("typing-item.words", first == [(f"AAA{n}", n == 1) for n in range(1, 10)] and at["shows"] == 1 and is_drawn(),
-              {"ms from a letter to its list": took, "list": at, "words": first})
+        check("typing-item.words", first == [(f"AAA{n}", n == 1) for n in range(1, 10)] and at["shows"] == 2 and is_drawn(),
+              {"ms from a letter to its list, first the program's first": took, "list": at, "words": first})
         key(DOWN)
         wait_for(lambda: is_drawn() and (words() + [(None, False)] * 2)[1][1], 5)
         marked = [word for word, is_marked in words() if is_marked]
