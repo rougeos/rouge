@@ -227,6 +227,14 @@ def sandboxed(s, note, evidence, grant, source, repo, work):
          and sorted(filter(None, override[1].split()[1].removeprefix("filesystems=").split(";")))
          == sorted(["!host", "!host:reset", SOCKET]), (named, override))
 
+    # As an older image's grant, or a changed one, would be found at a start;
+    # then what the start of the computer does with this image's tmpfiles.
+    step = fg.sh(f"echo 'filesystem xdg-run/rouge-apps:ro' >> {fg.CEIL_GRANTS}/{STORE} && ! cmp -s {fg.CEIL_SHARE}/grants/{STORE} {fg.CEIL_GRANTS}/{STORE} && "
+                 f"systemd-tmpfiles --create --remove --boot /usr/lib/tmpfiles.d/rouge-flatpak.conf && cmp {fg.CEIL_SHARE}/grants/{STORE} {fg.CEIL_GRANTS}/{STORE} && "
+                 f"stat -c '%U %a %F' {fg.CEIL_GRANTS}/{STORE}")
+    note("F31: a grant changed on the computer is the image's again after its next start",
+         step[0] == 0 and step[1].strip().splitlines()[-1:] == ["root 644 regular file"], step)
+
     icons = {64: png(64), 128: png(128)}
     made = export(work, repo, icons, "Beside", OTHER), export(work, repo, icons, "Store stand-in")
     hashes = {side: hashlib.sha256(picture).hexdigest() for side, picture in icons.items()}

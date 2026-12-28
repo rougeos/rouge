@@ -114,9 +114,13 @@ config:
     test "$(names software | grep -c .)" = 1
     names reserved-ids | while read -r name; do case "$id" in "$name" | "$name".*) echo kept ;; esac; done | grep -q kept
     install -Dm644 software-grant "grants/$id"
+    # The image's file wins at each start of the computer: the grants' folder
+    # stays over updates, and C alone would keep an older grant for good. The
+    # old one is removed first (--boot --remove), before anyone's session.
     printf '%s\n' "# Software's grant (T516)." \
+      "r! /var/lib/rouge/flatpak/grants/$id" \
       "C /var/lib/rouge/flatpak/grants/$id 0644 root root - %{datadir}/rouge/flatpak/grants/$id" >> tmpfiles.conf
-    tail -n 2 tmpfiles.conf
+    tail -n 3 tmpfiles.conf
     # The grant only raises what the app may have at most, and the override for
     # every app resets what an app asks for itself. So the image gives the
     # socket too, in an override of the app's own, from the grant's one line.

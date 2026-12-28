@@ -29,7 +29,7 @@ FLATHUB_KEY = "6E5C05D979C76DAF93C081354184DD4D907A7CAE"
 APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
 APPS_SOFTWARE = os.path.join(HERE, "apps-software-guest.py")
 APPS_CHECKS = 83  # so that one that is not reached fails
-SOFTWARE_CHECKS = 11
+SOFTWARE_CHECKS = 12
 
 
 def judge_would_get(lo):
