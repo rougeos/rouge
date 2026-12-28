@@ -189,16 +189,15 @@ def step(hc, renderer, target, work):
         becomes({"mayShow": True}, question)
 
         # Another app that opens meanwhile keeps its wait: nobody has the keyboard until it has.
-        click(400, 390)
-        old = start_token()
-        click(400, 390)
+        window = opens_with(start_token())
         had = focused()
+        old = start_token()
         start_token(OTHER)
         hc.wait_for(lambda: focused() == [], 5)
         waits = focused()
         say(question="up", number="6", app=APP, token=old)
         becomes({"mayShow": True, "up": "6", "asked": False}, question)
-        hc.check(had and waits == [] and focused() == [],
+        hc.check(window and had == [window["id"]] and waits == [] and focused() == [],
                  f"{renderer}: a question for an older start ends no other app's wait: {had} {waits} {focused()} (T1734)")
         say(question="down", number="6")
         becomes({"mayShow": True}, question)
