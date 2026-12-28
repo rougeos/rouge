@@ -65,6 +65,7 @@ export { QuickLook, type QuickLookProps, type QuickLookItem } from "./quickLook.
 export { useQuickLookPicture, type PictureSize, type QuickLookPicture, type QuickLookPictureController } from "./useQuickLookPicture.ts";
 export { Slider, type SliderProps } from "./slider.tsx";
 export { ProgressBar, type ProgressBarProps } from "./progressBar.tsx";
+export { SplitView, type SplitViewPane, type SplitViewProps } from "./splitView.tsx";
 export { AnimatedNumber, type AnimatedNumberProps } from "./animatedNumber.tsx";
 export { formatNumber, type AnimatedNumberFormat, type RollDirection } from "./number-cells.ts";
 export { CrossFade, type CrossFadeProps } from "./crossFade.tsx";

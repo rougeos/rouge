@@ -38,7 +38,7 @@ Each check prints PASS or FAIL with what it saw; the exit status is the number o
 import glob, json, os, shutil, signal, statistics, subprocess, sys, tempfile, time
 
 # In the picture helper's place (os/docs/picture-helper.md, protocol 1): the file says of which color its
-# picture is. Its first pixel is clear, so that it is not taken for a full square and drawn in a tile. Each reading is noted: the file's name, the side, when it began and when it ended.
+# picture is. Its first pixel is clear, so that it is not taken for a full square: it is cut to our tile. Each reading is noted: the file's name, the side, when it began and when it ended.
 STAND_IN = """#!{python}
 import json, os, sys, time
 began = time.time()

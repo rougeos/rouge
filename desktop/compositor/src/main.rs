@@ -10,6 +10,7 @@
 mod accents;
 mod accounts_line;
 mod activation;
+mod app_menus;
 mod app_scale;
 mod apps;
 mod awake;
@@ -32,6 +33,7 @@ mod desktops;
 mod devices;
 mod dialogs;
 mod disk;
+mod dock;
 mod display_props;
 mod drag;
 mod edge;
