@@ -24,6 +24,7 @@ import { BAR_SURFACE_HEIGHT, VOLUME_STEPS, overlayBoxes, type SystemChange } fro
 import { TopBar } from "./topBar.tsx";
 import { useDoNotDisturb, useHasNewNotices } from "@rouge-kit/shell-notices";
 import { useAppName } from "./useAppName.ts";
+import { useAppStatusIcons } from "./useAppStatusIcons.ts";
 import { useBarCenter } from "./useBarCenter.ts";
 import { useBattery, type BatteryCharge } from "@rouge-kit/system/battery";
 import { useCenterRules } from "./useCenterRules.ts";
@@ -212,6 +213,7 @@ const fakesOf = (state: State, center: Center, player: NowPlayingController, des
     shown: { kind: "joined", name: "Home", bars: 3, internet: "usual" }, isOn: true, rows: [], isBusy: false,
     failure: undefined, question: undefined, setOn: () => undefined, join: () => undefined,
   })),
+  fake(useAppStatusIcons, () => ({ icons: [] })),
   fake(useBluetooth, () => bluetoothFixture([fixtureHeadphones])),
   fake(useDoNotDisturb, () => ({ isOn: false, set: () => undefined })),
   fake(useHasNewNotices, () => false),
