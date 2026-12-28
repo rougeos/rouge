@@ -556,6 +556,24 @@ to the person what an app may do, at the app's first start (T1734): `apps/shell-
 - The compositor takes no touch input yet. When it does, a touch on the question's surface has to be told
   where a press is (`question_pressed`, desktop/compositor/src/questions.rs), or a yes by touch is refused.
 
+## The question when memory runs out
+
+The piece that declares `memorySurface` (its piece file: `memory = <the app's id>.<name>`) asks the person
+what to end when memory runs out and everything of theirs is paused (T2487): `apps/shell-questions`,
+`memoryQuestion.tsx`. The compositor tells it what is paused and takes its two orders
+(`watchPausedMemory`, `orderOfMemory`; desktop/compositor/docs/memory-line.md), and alone judges which press
+counts.
+
+- The surface is there from the program's start with nothing in it, and its size never changes: what is
+  needed at that moment is not made then. It is as large as the question and not the screen, whose clear
+  buffer would be 33 MB on a 4K screen. The compositor leaves it out of the picture until there is a
+  question, and dims the screen under it then.
+- The dialog dims nothing itself and leaves room for its shadow (`hasOwnSurface`). Its focus starts at Resume
+  (`shouldFocusButtons`), which loses nothing: somebody who types on as it comes up would otherwise press the
+  first Force Quit with Space.
+- An app that is being ended is told by the feed, never guessed from the press.
+- What assistive technology itself asks of a button is no press of the person's, as in the system's question.
+
 ## The locked screen
 
 One piece draws what is seen while the screen is locked (`drawsLock` in its declaration, `lock = yes` in

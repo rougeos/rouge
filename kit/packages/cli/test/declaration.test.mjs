@@ -100,6 +100,12 @@ test("the declaration is read and checked", () => {
   assert.throws(() => withApp({ ...dock, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
   assert.throws(() => withApp({ ...dock, id: undefined }, readDeclaration), /needs kit.id/);
   for (const name of ["", "the dock", true]) assert.throws(() => withApp({ ...dock, dockSurface: name }, readDeclaration), /dockSurface must/);
+  // The surface of the question when memory runs out (T2487).
+  const memory = { ...launcher, launcherSurface: undefined, memorySurface: "memory" };
+  assert.equal(withApp(memory, readDeclaration).memorySurface, "memory");
+  assert.throws(() => withApp({ ...memory, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
+  assert.throws(() => withApp({ ...memory, id: undefined }, readDeclaration), /needs kit.id/);
+  for (const name of ["", "the memory", true]) assert.throws(() => withApp({ ...memory, memorySurface: name }, readDeclaration), /memorySurface must/);
   // The surfaces that keep space from windows, which the session's start waits for (T780).
   const reserving = { id: "com.rougeos.Shell", hasWindow: false, reservingSurfaces: ["menu-bar", "dock"] };
   assert.deepEqual(withApp(reserving, readDeclaration).reservingSurfaces, ["menu-bar", "dock"]);

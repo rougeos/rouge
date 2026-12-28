@@ -4,6 +4,7 @@
 // of the picture until there is a question, and dims the screen under it then
 // (desktop/compositor/docs/memory-line.md).
 import type { FC } from "react";
+import { t } from "@rouge-kit/intl";
 import { ShellSurface } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { MemoryQuestionDialog } from "./memoryQuestionDialog.tsx";
@@ -25,10 +26,12 @@ const Ground = tiwi.view`
 
 export const MemoryQuestion: FC = () => {
   const { question, isFailed, end, resume } = useMemoryQuestion();
+  // Only what the compositor saw a person press is an order. The question has the keyboard as it stands.
+  const key = t`Go to it with Tab, then press Space.`;
 
   return (
     <ShellSurface name="memory" level="aboveAll" edge="top" align="center" offset={56} keyboard={question ? "whileShown" : "never"} pointer={question ? "all" : "none"} testID="memory-surface">
-      <Ground role="none">
+      <Ground role="none" assistiveRefusal={{ withKeyboard: key, without: key }}>
         {question ? <MemoryQuestionDialog question={question} isFailed={isFailed} onEnd={end} onResume={resume} /> : undefined}
       </Ground>
     </ShellSurface>
