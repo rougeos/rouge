@@ -313,9 +313,14 @@ How a key reaches the registry:
 
 **Matching.** A stroke matches when its modifiers match exactly (Shift on a letter must match;
 on a character typed with Shift, such as `?` or `{`, Shift is not counted), and its key matches
-the key as typed or, with Command held, the key on the US layout (so `Mod+[` works whatever the
-layout makes of it). `Mod` is Command on macOS and Control elsewhere; on macOS, `Ctrl` is the
+the key as typed. `Mod` is Command on macOS and Control elsewhere; on macOS, `Ctrl` is the
 Control key and is distinct.
+
+**Other layouts.** With `Mod` held, a key that types a character outside ASCII is the US layout's key
+in its place, so `Mod+[` works on a German keyboard. On a layout without Latin letters (Russian, Greek,
+Hebrew, Arabic; 230 of the system's 594 layouts and variants) every key is, whatever it types, and with Control held too (T1797): `Mod+Q`
+is the key in Q's place, which types a semicolon in Greek. What is typed without `Mod` or Control
+is never changed, nor what AltGr types. Behaviour `place-keys`. On macOS the system does the same.
 
 **What still reaches commands while a field has focus:** every Command or Control chord the
 field does not keep (step 1). So in the search field, `Mod+[` goes Back and `Mod+Shift+N` makes a
@@ -503,9 +508,8 @@ runtime exists, with the TSX package calling it, rather than to write them twice
 
 - **Key-up bindings.** The window's `key` event is sent on key down only; a key-up binding never
   matches. It needs a key-up event from the backend (the renderer has it) and a flag in the event.
-- **Physical keys.** `isPhysical` is accepted and not used: with Command held the key already
-  arrives as the US physical character; without it, it arrives as typed. It needs the physical key
-  code in the event.
+- **Physical keys.** `isPhysical` is accepted and not used: the key arrives as typed, but for what
+  "Other layouts" says above. It needs the physical key code in the event.
 - **Sequences** (`Mod+K Mod+S`): shown, not bound. It needs a pending-stroke state in the registry.
 - **Copy of text selected outside a field** (`select-text`) from a menu: its key copies it,
   the menu's Copy does not know of it. The core would tell of that selection as it does of a field.

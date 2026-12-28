@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and two for emoji, meant for one pin: their size by their text's (`emoji-by-text-size.patch`) and a sharper filter (`emoji-sharper-downscale.patch`), both against `918b033e`, their notes at the end.
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and two for emoji, meant for one pin: their size by their text's (`emoji-by-text-size.patch`) and a sharper filter (`emoji-sharper-downscale.patch`), both against `918b033e`, their notes at the end, and one for shortcuts on a layout without Latin letters (`commands-without-latin-letters.patch`; T1797), against `6dc0e9b9`, its note at the end too.
 
 ## Building with a proposed patch
 
@@ -25,8 +25,7 @@ git -C $R clean -fdq
 git -C $R apply $PWD/patches/rune/proposed/NAME.patch
 C=$PWD/../build/rune-proposed.toml
 { echo '[patch."https://github.com/rougeos/rune"]'
-  for c in rune rune-core rune-dbus rune-edit rune-gpu rune-image rune-kit-core rune-media-av rune-media-surface \
-           rune-present rune-render-core rune-render-fx rune-text rune-transfer rune-window; do
+  for c in $(grep -oE '^rune[a-z-]* = \{ git' Cargo.toml | cut -d' ' -f1); do   # every one, or two copies meet
     echo "$c = { path = \"$R/crates/$c\" }"; done; } > $C
 CARGO_BUILD_JOBS=6 cargo build -q --release -p kit-node-host --config $C > ../build/rune-proposed.log 2>&1 \
   || { grep -E "^error" -A 14 ../build/rune-proposed.log | head -120; exit 1; }
@@ -3552,3 +3551,22 @@ size.
   (`launcher.paste.*`), red without it.
 - **Upstream**: a candidate, not reported.
 - **In the pin** since 2026-12-28: `6dc0e9b9` (in `6dc0e9b9`, tag `pin-2026-12-28e`), on `11461fd3`.
+
+### With Control or the logo key, a layout without Latin letters is read as the American one (T1797)
+
+- **What**: `proposed/commands-without-latin-letters.patch`, in `rune-window`'s keymap state, which windows,
+  layer surfaces and popups all ask. While Control or the logo key is held and AltGr is not, a key of the
+  letters, digits and marks is the American layout's in its place, if the layout in force types no more than
+  one Latin letter with no modifier.
+- **Why**: only a key that types a character outside ASCII was read so, and only with the primary key held. The
+  Q key types ";" in Greek, "/" in Hebrew and "," in Bulgarian, so it was not Ctrl+Q; and where the logo key is
+  Command, Control with a letter came as the Cyrillic or Greek one. macOS does it for Command, and GNOME's
+  compositor for its own shortcuts.
+- **Why at most one letter**: of the 594 layouts and variants of the system's list (2026-12-28), 227 type none, the
+  Bengali, Gujarati and Punjabi ones a stray "z", and every other at least 18.
+- **Unchanged**: a layout with Latin letters; what is typed without the two keys, or with AltGr; the text of a
+  window's physical key event and the key's unmodified character, which nothing of ours reads. The renderer's own
+  shortcut tables do: there Greek Q is Ctrl+Q and still Ctrl+; as well.
+- **To take it out**: nothing in the framework names it.
+- **Tests**: none in the renderer. In the framework: behaviour `place-keys`, red without it.
+- **Upstream**: a candidate, not reported.

@@ -178,8 +178,10 @@ set by our probe. American layout; "all three" is copy, cut and paste.
 - **A page with its own handler** listens for Control, since the platform it reads says Linux. So
   Control is what reaches it.
 - **A Russian layout alone:** Control-C and Control-A do nothing in GTK, Qt and Firefox, and type a
-  letter in Konsole, also when Control itself is pressed. Chromium copies. It is a task of its own (a
-  Latin second layout in the keymap that apps get).
+  letter in Konsole, also when Control itself is pressed. Chromium copies. Our own apps go by the
+  key's place (T1797), and this is a task of its own: those programs read the keyboard's layout
+  themselves, so the repair is a second, Latin layout in the keymap that they get, and it belongs with
+  having several layouts.
 - **Not tried:** X11 apps were left out of the trial; VS Code; a real keyboard.
 
 ### What the app sees of the keys held
