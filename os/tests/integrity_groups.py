@@ -207,7 +207,7 @@ GROUPS = {
         "G30",
         # The sign-in screen's look over its plain cover, and that all works without
         # the program that draws it (T2398): one start, three sign-ins.
-        "G43",
+        "G44",
     ],
     # External disks, plugged in and pulled out (T2034): a trial, one boot.
     "disks": [

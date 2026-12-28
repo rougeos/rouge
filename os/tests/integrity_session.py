@@ -1875,7 +1875,7 @@ def t_desktop_watch():
 
 
 def t_sign_in_look():
-    """G43 (task T2398; spec 34 section 2.1): the look of the sign-in screen, drawn
+    """G44 (task T2398; spec 34 section 2.1): the look of the sign-in screen, drawn
     by a program over the compositor's plain cover, in a VM with a virtio display
     (os/tests/sign-in-look-guest.py), on the image's own units.
     Typed on the machine's keyboard. The plain cover alone is G20's."""
@@ -1886,18 +1886,18 @@ def t_sign_in_look():
             "cover, before a program that comes 12 s late, counts with the second half typed on the look. After a sign-in nothing "
             "of the screen runs or is kept. With the program killed, stopped by SIGSTOP, or ending at each start the plain cover "
             "is on the screen, and in the last two the password typed there signs in. Written down: the seconds to the "
-            "cover, to the look and to READY=1, a sign-out's, memory and processor time. Pictures: G43-*.png")
+            "cover, to the look and to READY=1, a sign-out's, memory and processor time. Pictures: G44-*.png")
     here = os.path.dirname(os.path.abspath(__file__))
-    folder = tempfile.mkdtemp(prefix="g43-")
+    folder = tempfile.mkdtemp(prefix="g44-")
     qsock = os.path.join(folder, "qmp.sock")
     args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-qmp", f"unix:{qsock},server=on,wait=off",
             *smbios_cred("rouge.test.greeter", "1")]
     # No account and no developer's key: it would show the first start's setup.
     for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service", "rouge-screen-ended.service"):
-        args += smbios_cred(f"systemd.unit-dropin.{unit}~90-g43", "[Service]\nEnvironment=ROUGE_SETUP_UNLESS=/usr\n")
+        args += smbios_cred(f"systemd.unit-dropin.{unit}~90-g44", "[Service]\nEnvironment=ROUGE_SETUP_UNLESS=/usr\n")
     ev, checks = [], {}
     t0 = time.time()
-    v = vm(overlay("G43"), "G43", extra_args=args)
+    v = vm(overlay("G44"), "G44", extra_args=args)
 
     def on_screen(picture):
         w, h, px = picture
@@ -1915,7 +1915,7 @@ def t_sign_in_look():
             picture = person_times.screen(qsock, folder)
             now, parts = on_screen(picture)
             if now == what or time.time() > end:
-                person_times.keep(picture, A.out, f"G43-{name}")
+                person_times.keep(picture, A.out, f"G44-{name}")
                 checks[f"{name}: the screen shows the {what}"] = now == what
                 ev.append(f"--- {name}: the {what} wanted, {now} seen, lit pixels {parts}")
                 return picture
@@ -1932,12 +1932,12 @@ def t_sign_in_look():
             what, _ = on_screen(picture)
             if what != "neither" and what not in [x for _, x in order]:
                 order.append((round(time.time() - t0, 1), what))
-                person_times.keep(picture, A.out, f"G43-start-{what}")
+                person_times.keep(picture, A.out, f"G44-start-{what}")
         ev.append(f"--- from the start of the machine, seconds and what came on the screen: {order}")
         checks["from the start: the plain cover first, then the look"] = [what for _, what in order] == ["cover", "look"]
 
     def phase(name, *more):
-        _, out = v.run(f"python3 -I /run/g43/sign-in-look-guest.py {name} {' '.join(more)} 2>&1", timeout=300)
+        _, out = v.run(f"python3 -I /run/g44/sign-in-look-guest.py {name} {' '.join(more)} 2>&1", timeout=300)
         out = out.replace("\r", "")
         got = {n: ok == "True" for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M)}
         checks.update({f"{name}: {n}": ok for n, ok in got.items()})
@@ -1949,7 +1949,7 @@ def t_sign_in_look():
         for key in keys:
             press_key(qsock, key)
 
-    password = [*"g43trial12345", "ret"]
+    password = [*"g44trial12345", "ret"]
     over = threading.Event()
     looks = threading.Thread(target=from_the_start, args=(over,), daemon=True)
     try:
@@ -1959,9 +1959,9 @@ def t_sign_in_look():
         looks.join(30)
         over.set()
         looks.join(30)
-        v.run("mkdir -p /run/g43 && chmod 755 /run/g43", check=True)
+        v.run("mkdir -p /run/g44 && chmod 755 /run/g44", check=True)
         for name in ("sign-in-look-guest.py", "greeter-guest.py"):
-            push_file(v, os.path.join(here, name), f"/run/g43/{name}")
+            push_file(v, os.path.join(here, name), f"/run/g44/{name}")
         phase("boot")
         phase("setup")
         seen("one-person", "look")
@@ -1981,8 +1981,8 @@ def t_sign_in_look():
         phase("begun")
         seen("begun-on-the-cover", "look")
         typed(password[6:])
-        phase("came", "g43a")
-        phase("back", "g43a")
+        phase("came", "g44a")
+        phase("back", "g44a")
         # A program that dies, one that hangs, and one that ends at each start.
         phase("looks")
         phase("killed")
@@ -1991,12 +1991,12 @@ def t_sign_in_look():
         phase("covered")
         seen("stopped", "cover")
         typed(password[1:])
-        phase("came", "g43a")
-        phase("back", "g43a")
+        phase("came", "g44a")
+        phase("back", "g44a")
         phase("dead")
         seen("dead", "cover")
         typed(password)
-        phase("came", "g43a")
+        phase("came", "g44a")
         v.poweroff()
     except (vmtest.Timeout, RuntimeError, OSError) as e:
         ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
@@ -2004,8 +2004,8 @@ def t_sign_in_look():
     finally:
         over.set()
         v.stop()
-    ev.insert(0, f"--- G43 took {time.time() - t0:.0f} s")
-    record("G43", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
+    ev.insert(0, f"--- G44 took {time.time() - t0:.0f} s")
+    record("G44", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
 
 
 def t_session_anvil():

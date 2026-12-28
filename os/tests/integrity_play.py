@@ -81,7 +81,7 @@ def t_greeter():
                  "rouge-screen-ended.service"):
         qmp += smbios_cred(f"systemd.unit-dropin.{unit}~90-g20", "[Service]\nEnvironment=ROUGE_SETUP_UNLESS=/usr\n")
     # The plain cover alone, as an image without the program that draws the look (os/files/product-absent) has it: an
-    # empty file in the machine's folder takes that piece out. The look over it is G43's.
+    # empty file in the machine's folder takes that piece out. The look over it is G44's.
     plain = smbios_cred("tmpfiles.extra", "d /etc/rouge 0755 root root -\nd /etc/rouge/shell.d 0755 root root -\n"
                                           "f /etc/rouge/shell.d/lock.shell 0644 root root -\n")
     ev, checks = [], {}

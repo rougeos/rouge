@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""G43 in the guest (task T2398; spec 34, section 2.1): the look of the sign-in
+"""G44 in the guest (task T2398; spec 34, section 2.1): the look of the sign-in
 screen, which a program draws over the compositor's plain cover. The test
 types on the machine's keyboard and reads the screen.
 
@@ -16,8 +16,8 @@ import subprocess
 import sys
 import time
 
-RUN, PASSWORD = "/run/g43", "g43trial12345"
-FIRST, SECOND = "g43a", "g43b"
+RUN, PASSWORD = "/run/g44", "g44trial12345"
+FIRST, SECOND = "g44a", "g44b"
 UNIT = "rouge-greeter.service"
 # The image's own piece, and the machine's in its place.
 PIECE, OWN = "/usr/share/rouge/shell.d/lock.shell", "/etc/rouge/shell.d/lock.shell"
@@ -114,7 +114,7 @@ def setup():
         with open(f"/usr/lib/systemd/system/{unit}") as f:
             real = [x.strip() for x in f if x.startswith("ExecStart=")]
         ok = ok and len(real) == 1
-        g.drop_in(unit, "90-g43", f"[Service]\nExecStart=\n{real[0]}{more}\n")
+        g.drop_in(unit, "90-g44", f"[Service]\nExecStart=\n{real[0]}{more}\n")
     check("one person, and the units as shipped but for the control socket", ok)
     start("one person")
 
