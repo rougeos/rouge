@@ -5,8 +5,8 @@ status: in-progress
 owner: t878-leave
 area: os
 created: 2026-12-27
-updated: 2026-12-27T23:54Z
-blocked: Accepted and green in every job; lands with the sixteenth joint branch.
+updated: 2026-12-28T03:08Z
+blocked: Accepted; lands with the sixteenth joint branch.
 parent: T878
 ---
 
@@ -61,3 +61,4 @@ The administrator's password (D422, stage 2 of T878) comes into the same call la
 - 2026-12-27T23:54Z The full run 52185690781 on 41c576f8b is green: 58 jobs passed, 8 skipped as on every branch. LV2 passes with all 50 lines as wanted. Ready to land.
   - The end by time is shown with 8 seconds in place of the ten minutes. Not shown: that the time the computer sleeps counts.
 - 2026-12-27T23:54Z blocked: Accepted and green in every job; lands with the sixteenth joint branch.
+- 2026-12-28T03:08Z blocked: Accepted; lands with the sixteenth joint branch.

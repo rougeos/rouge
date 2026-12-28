@@ -6,7 +6,7 @@
 // shows of the folder comes from its controller, useTaskDetails (kit/docs/app-structure.md).
 import { tiwi } from "@rouge-kit/style";
 import { Column, Icon, Link, Row } from "@rouge-kit/components";
-import { circle, circleCheck, circleDot, circlePause, circleQuestionMark, triangleExclamationPoint, userRound } from "@rouge-kit/icons";
+import { circle, circleCheck, circleDot, circlePause, circleQuestionMark, flag, triangleExclamationPoint, userRound } from "@rouge-kit/icons";
 import { useCallback, useMemo, type FC } from "react";
 import { Choice } from "./choice.tsx";
 import { splitChoice, type Answerer } from "./choice.ts";
@@ -86,6 +86,14 @@ const StatusLine = tiwi(Row)`
 
 const StatusText = tiwi.text`
   text-xs
+  text-secondary
+`;
+
+// After the status: a priority task's flag and the word, quiet whatever the status's color.
+const Priority = tiwi(Row)`
+  items-center
+  gap-1
+  ms-1.5
   text-secondary
 `;
 
@@ -214,6 +222,7 @@ export const Details: FC<DetailsProps> = props => {
   // Besides the status: waiting on the owner, or blocked for another reason.
   const extra = task.waiting ? [t`Waiting on You`] : task.blocked ? [t`Blocked`] : [];
   const status = statusName(task.status);
+  const rank = task.priority ? [t`Priority`] : [];
   const created = task.created ? dateSeconds(task.created) : null;
   const areaName = area?.name ?? task.area ?? "";
   const isUnassigned = task.status !== "done" && (task.owner ?? "").trim().toLowerCase() === UNASSIGNED;
@@ -221,9 +230,12 @@ export const Details: FC<DetailsProps> = props => {
     <Pane role="none" testID={testID}>
       <Head role="none">
         <Title role="heading" testID={`${testID}-title`}>{task.title ?? ""}</Title>
-        <StatusLine role="none" $mark={mark} testID={`${testID}-status`} aria-label={[status, ...extra].join(", ")}>
+        <StatusLine role="none" $mark={mark} testID={`${testID}-status`} aria-label={[status, ...extra, ...rank].join(", ")}>
           <Icon icon={MARKS[mark]} size={14} />
           <StatusText>{[task.tid, status, ...extra].join(" · ")}</StatusText>
+          {task.priority ? (
+            <Priority role="none" testID={`${testID}-priority`}><Icon icon={flag} size={12} /><StatusText><Tr>Priority</Tr></StatusText></Priority>
+          ) : null}
         </StatusLine>
       </Head>
       {task.blocked ? (

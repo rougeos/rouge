@@ -5,7 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-21
-updated: 2026-12-28T02:03Z
+updated: 2026-12-28T03:03Z
 ---
 
 ## Goal
@@ -28,3 +28,6 @@ Three faults in the account service's space manager that are older than the upda
 - 2026-12-28T02:03Z started
 - 2026-12-28T02:03Z Taken up: first the check of the fifteenth's storage on the test PC (T178), then what is left of the three faults, with T178's last repairs, on base/storage-small.
 - 2026-12-28T02:03Z assigned: t178-room
+- 2026-12-28T03:03Z Two findings from main's own run of the fifteenth, both about the tests:
+  - SPC9 was red: it writes 300 MiB for a person who has just signed in beside another, a moment before that person's share of the disk arrives. The test gets the wait that its neighbour has. Whether the share can come sooner is looked at with it.
+  - S-C-died was not judged: in five tries the shrink had ended before the service was stopped. In almost every earlier run it did hit the moment, and passed. It has to hit it each time; a slower disk for the length of the try would do it.

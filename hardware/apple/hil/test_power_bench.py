@@ -428,14 +428,21 @@ class TestWkdmZram(unittest.TestCase):
             self.assertEqual(wz["status"], "ok")
             self.assertTrue(wz["wkdm_available"])
             self.assertEqual(set(wz["benchmarks"].keys()), {"wkdm", "zstd", "lz4"})
+            wkdm_heap = wz["benchmarks"]["wkdm"]["heap_structs"]
+            self.assertEqual(wkdm_heap["pages"], 4)
+            self.assertGreater(wkdm_heap["pages_per_sec"], 0.0)
+            self.assertGreater(wkdm_heap["read_pages_per_sec"], 0.0)
+            self.assertTrue(wkdm_heap["readback_sha256_ok"])
             wkdm_text = wz["benchmarks"]["wkdm"]["text_code"]
             self.assertEqual(wkdm_text["pages"], 4)
             self.assertGreater(wkdm_text["pages_per_sec"], 0.0)
+            self.assertTrue(wkdm_text["readback_sha256_ok"])
             self.assertAlmostEqual(wkdm_text["compression_ratio"], 4.0, places=3)
             self.assertEqual(wkdm_text["same_pages"], 2)
             self.assertIsNotNone(wkdm_text["smc_power_w"])
 
             incomp = wz["benchmarks"]["wkdm"]["incompressible"]
+            self.assertTrue(incomp["readback_sha256_ok"])
             self.assertIn("incompressible_store_ratio", incomp)
             self.assertIn("huge_page_fraction", incomp)
 
@@ -467,6 +474,11 @@ class TestWkdmZram(unittest.TestCase):
         z1 = pb.generate_zram_corpus("zero", 2)
         self.assertEqual(len(z1), 2 * 16384)
         self.assertEqual(z1, b"\x00" * (2 * 16384))
+        h1 = pb.generate_zram_corpus("heap_structs", 2)
+        h2 = pb.generate_zram_corpus("heap_structs", 2)
+        self.assertEqual(len(h1), 2 * 16384)
+        self.assertEqual(h1, h2)
+        self.assertNotEqual(h1[:16384], h1[16384:])
 
         t1 = pb.generate_zram_corpus("text_code", 2)
         t2 = pb.generate_zram_corpus("text_code", 2)

@@ -511,6 +511,80 @@ if (report.kind === "value" && report.value.used.kind === "whole") {
 }
 ```
 
+## External disks (`@rouge-kit/system/disks`)
+
+**"It can be taken out" comes from `canBeTakenOut`, read when the sentence is drawn, never from how an
+eject ended:**
+
+```tsx
+// Right: nothing of the disk is opening, open or closing at this moment.
+{canBeTakenOut(state, attachment) !== undefined && <Text><Tr>You can take it out.</Tr></Text>}
+// Wrong: somebody may have opened it again since.
+{result.kind === "done" && <Text><Tr>You can take it out.</Tr></Text>}
+```
+
+`disks.state` (`useSystemValue`) is what the base's disk service (`os/services/disks`, T2034) tells
+this person: `disks` (what is plugged in), `ejected` and `vanished` (the last 20 of each). `noService`
+and `unknown` are not "no disks": say that disks are not available.
+
+- A volume has no path here. No call takes one.
+- `canBeTakenOut` gives the number of the eject that says so, or `undefined`. A notice that waits to
+  be shown is shown only while the answer is still its number.
+- `diskName` and `volumeName` make the words, the same in every app: the name in an isolate, its
+  number when it is not 1, else its size and kind. Names are a stranger's text: log none, and put
+  them into a message as a value. Printing a state does not show them.
+- `wasWriting` is `yes`, `no` or `notKnown`. **As of 2026-12-28, until the base's next image,** a
+  `no` beside a failed eject does not mean that nothing was lost.
+- **As of 2026-12-28, until the base's next image,** a volume that is `notReadable` right after its
+  disk was plugged in may only be early, by about a second.
+
+### Opening a volume, ejecting a disk
+
+```ts
+const opened = await disks.open(volume.volume);
+if (opened.kind !== "opened") return opened;
+// A folder of @rouge-kit/fs, proven to be of this opening: work from it, and close it.
+const signal = opened.untilClosing();
+const letGo = () => void opened.folder.close();
+// Listened for before anything is awaited: an eject can begin during any await.
+signal.addEventListener("abort", letGo, { once: true });
+try {
+  if (!signal.aborted) {
+    // It lets go of itself on the same signal, and rejects where that aborted while it was made.
+    const hold = await holdEntries(opened.folder, names, { signal });
+    try {
+      await act(hold);
+    } finally {
+      await hold.release();
+    }
+  }
+} finally {
+  signal.removeEventListener("abort", letGo);
+  // Done with the folder, however it ended. A second close does nothing.
+  await opened.folder.close();
+}
+
+const ended = await disks.eject(disk.attachment);
+```
+
+- `disks.open` ends as `opened`, `refused` (with its reason), `notOpened`, `unavailable` (nothing was
+  done) or `notKnown`. The interface's three steps are inside it.
+- `opened.untilClosing()` is asked for at each use, never kept: it gives the signal for what is held
+  from then on. It aborts when an eject begins (or ended without that being seen), when the volume
+  goes and at `folder.close()`; after a `busy` end it gives a new one. **At the abort, let go of what
+  no running call uses**: a folder or a file that stays open makes the eject `busy`. A running copy
+  takes no such signal. Do not use `releaseHeld` for a disk: it lets go in every window, of what was
+  chosen since too. After `busy`, `disks.open` gives the same opening again.
+- `disks.eject` takes a whole disk and has no limit in time. It ends as `done`, `busy` (with the
+  volumes still held; who holds them is not said), `gone`, `failed` (`isAfterSleep`), `refused`,
+  `unavailable` or `notKnown`. An eject that was in the list before the call is never its end.
+  Aborting `signal` ends the wait, not the eject. There is no "force".
+  The end is the newest one for that disk, which may be a later eject's than the one the call
+  began: it does not say whose request succeeded.
+- A test plays the service with `startFakeDisks()` (`@rouge-kit/system/testing`): `plugIn`,
+  `unplug`, `setBusy`, `failNextEject`, `holdEject`, `holdCall`, `loseReply`, `restart`.
+- On a built system: `test/disksTrial.mjs`.
+
 ## Bluetooth (`@rouge-kit/system/bluetooth`)
 
 The client of the base's Bluetooth service (T2252, `os/services/bluetooth`). The service answers the

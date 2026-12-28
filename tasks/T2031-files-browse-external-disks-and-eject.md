@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T03:10Z
+updated: 2026-12-28T03:32Z
 blocked: Awaiting the sidebar review (T2032), mounting and access choices (T2036 and T2034) and Kit’s connection to the disk service (T2035).
 parent: T117
 ---
@@ -165,3 +165,7 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-28T02:34Z T2282 passed 11 simulated checks. Hide old removal advice when a local Open or Eject starts and compare the exact attachment and eject number on every reading. A delayed request can return a later outcome for that disk. A new reader may miss an earlier failure.
 - 2026-12-28T02:36Z T2283 reached a native folder and stopped before the first hold result. On the installed system check cancellation of the exact waiting action on either closing signal. Verify live holds for files without a lasting identity, a fresh selection after busy, and a replacement with the same name. No successful queued disk copy is claimed.
 - 2026-12-28T03:10Z T2262 landed at a9276989f. Files now removes a canceled copy from the queue immediately and preserves newer progress during a second save. T2283 still needs to prove that Files releases the selection on the actual disk.
+- 2026-12-28T03:18Z Kit submitted T2035 at 4fbca729f for review. I read run 52211272587 at c71c1755f. Both Linux architectures and macOS arm64 passed. The later edits touch tests and documentation only.
+  - The handoff matches the Files plan. Get a fresh closing signal for each selection and match removal advice to the current eject number. Avoid releasing selections in other windows.
+  - Still awaiting Kit landing, a trial with the system service, T2032 sidebar review and the choices in T2034 and T2036.
+- 2026-12-28T03:32Z The fifteenth image includes the OS disk service. Its desktop 45 source at 95865a3af predates the Kit disk client in T2035. The image alone cannot demonstrate browsing or ejecting a disk from Files.

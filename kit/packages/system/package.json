@@ -11,8 +11,13 @@
     "./app-folders": "./src/appFolders.ts",
     "./bluetooth": "./src/bluetooth.ts",
     "./bluetooth/testing": "./src/bluetoothTesting.ts",
+    "./disks": "./src/disks.ts",
     "./first-account": "./src/firstAccount.ts",
     "./first-account/testing": "./src/firstAccountTesting.ts"
+  },
+  "dependencies": {
+    "@rouge-kit/fs": "*",
+    "@rouge-kit/intl": "*"
   },
   "scripts": {
     "test": "tsc -p tsconfig.json && node --test test/*.test.mjs"
