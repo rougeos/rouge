@@ -27744,14 +27744,12 @@ def lock_table(renderer, target, work):
                 ok = (was, now, on) == (stage, want, f"kfocus {keyboard}")
                 check(ok, f"{renderer}: {event}, {stage}: {want} at once, the window's keyboard: {keyboard}: {was} to {now}, {on} (T1360 table)")
                 if want == "locked" and stage in ("open", "opening"):
+                    # (Behind, nothing is drawn: the first picture is the one of the return.)
+                    if event == "another session in front":
+                        ask(ctl, {"cmd": "test_lock", "event": "front"})
                     wait_for(lambda: lock_state(ctl)["shown"], 3)
                     _, _, rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])
                     b = beside_cover(rows)
-                    # (Away, the check's screen goes on, which a real one does not.)
-                    late = event == "another session in front" and b is not None
-                    if late:
-                        time.sleep(0.2)
-                        b = beside_cover(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2])
                     check(b is None, f"{renderer}: {event}, {stage}: with no move, the cover and nothing else: {b} (T1360 table)")
         # The moves' ends, by the clock alone: nobody asks for anything meanwhile.
         for stage, want, least in (("locking", "locked", LOCKING_S), ("opening", "open", OPENING_S)):

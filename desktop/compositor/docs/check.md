@@ -346,6 +346,12 @@ And the lock's password (T1516), in two steps, with a stand-in for the account s
   system key in the compositor's hand, locks after that key. With no place for a password in memory the cover says that
   none can be checked. With its memory shut, another process of the same user is refused it, and its map.
 
+A session that is behind another one has a step of its own, `session_behind` (T2314): ten apps, the bar and the
+stand-in that draws the locked screen, with `test_lock` in the place of a second session. No picture is made and none begun;
+every app that draws all the time goes on at one word a second, all in one wake-up of ours; once nobody asks there is none; each
+app is told that nobody sees it, one that opens behind too; the login service is told at once; and back in front the first
+picture is timed. On a virtual card, with two real sessions, `test/shown-check.py` counts how often the kernel wakes it.
+
 The sign-in screen has a step of its own, `greeter` (T2326; `test/steps/greeter.py`, whose head lists the faults that
 were seen), with the same stand-in as the service's other socket: the list and its changes, who is chosen, each end of
 a sign-in, one that is given up, also while its connection is still being made, and the limit that begins anew at each

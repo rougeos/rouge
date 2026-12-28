@@ -3001,6 +3001,10 @@ impl Comp {
     /// Whether a pass was queued now.
     fn queue_render(&mut self, screen: ScreenId) -> bool {
         self.screens[screen].dirty = true;
+        if self.is_behind() {
+            self.unseen_asked();
+            return false;
+        }
         if self.screens[screen].render_queued {
             return false;
         }
@@ -3081,6 +3085,10 @@ impl Comp {
         if self.screens[screen].is_dark {
             return;
         }
+        // (Asked for in front.)
+        if self.is_behind() {
+            return self.unseen_asked();
+        }
         if self.lock.is_quiet() || self.unused.is_off() {
             return self.answer_asleep(screen);
         }
@@ -3120,10 +3128,9 @@ impl Comp {
             self.material_global.set_drawn(true);
         }
         // On a timer of its own: `render_after`'s would hold back every frame asked for until then.
-        // (None while the session is away or locked, which draws no material: the desktop's return
-        // draws, and comes here again.)
+        // (None while it is locked, which draws no material: the desktop's return draws, and comes
+        // here again.)
         if !self.screens[screen].material_timer
-            && self.is_in_front()
             && !self.lock.is_shut()
             && let Some(wait) = self.backend.material_wakes_in(screen)
         {
@@ -3309,7 +3316,8 @@ impl Comp {
         }
     }
 
-    /// With no screen: every frame a surface asked for is answered, so that none waits for ever.
+    /// With no screen, or another session in front: every frame a surface asked for is answered, so that
+    /// none waits for ever.
     pub fn answer_frames(&mut self, screen: ScreenId) {
         let time = self.start.elapsed().as_millis() as u32;
         let answer = |_: &WlSurface, states: &SurfaceData| {
@@ -3548,6 +3556,9 @@ impl Comp {
     /// seen (lock_program.rs): once a second, asked with each commit of its and by the wake-up. No
     /// pass is asked for.
     pub fn answer_lock_hidden(&mut self, screen: ScreenId) {
+        if self.is_behind() {
+            return self.unseen_asked();
+        }
         let time = self.start.elapsed();
         let mut next = None;
         for l in self.lock_program.on(&self.screens[screen].output) {
@@ -3573,6 +3584,9 @@ impl Comp {
     /// out here, once a second as a covered window's do. `only`: one that has just asked for some.
     /// Asked with each commit there, as a window goes there, and by the wake-up this sets.
     pub fn answer_away(&mut self, only: Option<&Window>) {
+        if self.is_behind() {
+            return self.unseen_asked();
+        }
         let time = self.start.elapsed();
         let mut next = None;
         for w in self.windows().filter(|w| only.is_none_or(|o| o == *w) && self.space.away(w).is_some()) {

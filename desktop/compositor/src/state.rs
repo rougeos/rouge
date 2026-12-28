@@ -399,6 +399,7 @@ pub struct Comp {
     pub questions: crate::questions::Questions,
     /// The core's speed asked for the thread that draws (speed.rs).
     pub speed: crate::speed::Speed,
+    pub unseen: crate::unseen::Unseen,
     /// The held system key that repeats, and its timer.
     pub key_repeat: Option<KeyRepeat>,
     /// The key that switches apps and windows (switcher.rs).
@@ -697,6 +698,7 @@ impl Comp {
             opening: Default::default(),
             questions: Default::default(),
             speed: Default::default(),
+            unseen: Default::default(),
             key_repeat: None,
             switcher: Default::default(),
             switcher_row: Default::default(),
@@ -3440,6 +3442,10 @@ impl Comp {
             self.pointer_recheck = true;
         } else {
             self.refresh_pointer_focus();
+        }
+        // (Not before its first picture is here: it may make none once it knows.)
+        if self.is_behind() {
+            self.tell_seen(std::iter::once(window));
         }
         self.window_enters(window);
         self.schedule_redraw();
