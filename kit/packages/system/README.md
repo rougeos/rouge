@@ -538,6 +538,34 @@ and `unknown` are not "no disks": say that disks are not available.
 - **As of 2026-12-28, until the base's next image,** a volume that is `notReadable` right after its
   disk was plugged in may only be early, by about a second.
 
+### Opening a volume, ejecting a disk
+
+```ts
+const opened = await disks.open(volume.volume);
+if (opened.kind !== "opened") return opened;
+// A folder of @rouge-kit/fs, proven to be of this opening: work from it, and close it.
+const hold = await holdEntries(opened.folder, names, { signal: opened.untilClosing() });
+opened.untilClosing().addEventListener("abort", () => void opened.folder.close());
+
+const ended = await disks.eject(disk.attachment);
+```
+
+- `disks.open` ends as `opened`, `refused` (with its reason), `notOpened`, `unavailable` (nothing was
+  done) or `notKnown`. The interface's three steps are inside it.
+- `opened.untilClosing()` is asked for at each use, never kept: it gives the signal for what is held
+  from then on. It aborts when an eject begins (or ended without that being seen), when the volume
+  goes and at `folder.close()`; after a `busy` end it gives a new one. **At the abort, let go of what
+  no running call uses**: a folder or a file that stays open makes the eject `busy`. A running copy
+  takes no such signal. Do not use `releaseHeld` for a disk: it lets go in every window, of what was
+  chosen since too. After `busy`, `disks.open` gives the same opening again.
+- `disks.eject` takes a whole disk and has no limit in time. It ends as `done`, `busy` (with the
+  volumes still held; who holds them is not said), `gone`, `failed` (`isAfterSleep`), `refused`,
+  `unavailable` or `notKnown`. An eject that was in the list before the call is never its end.
+  Aborting `signal` ends the wait, not the eject. There is no "force".
+- A test plays the service with `startFakeDisks()` (`@rouge-kit/system/testing`): `plugIn`,
+  `unplug`, `setBusy`, `failNextEject`, `holdEject`, `holdCall`, `loseReply`, `restart`.
+- On a built system: `test/disksTrial.mjs`.
+
 ## What the computer remembers
 
 For setup and Settings (T1780): the computer's own keyboard, language and time zone, `computer.keyboard`,
