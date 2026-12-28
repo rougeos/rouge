@@ -26,6 +26,7 @@ text = [
     "os/picture-helper/LICENSE",
     "os/memory-guard/LICENSE",
     "os/metadata-room/LICENSE",
+    "os/person-net/LICENSE",
     "os/services/answers/LICENSE",
     "os/services/apps/LICENSE",
     "os/services/audio-dsp/LICENSE",
@@ -465,6 +466,11 @@ keeper = "os"
 
 [[packages]]
 lock = "os/metadata-room/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/person-net/Cargo.lock"
 ships = true
 keeper = "os"
 

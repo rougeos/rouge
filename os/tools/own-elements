@@ -231,7 +231,7 @@ cache_elements() {
   if [ "${kernel}" = rouge ]; then echo rouge/kernel-licenses.bst; fi
   printf '%s\n' rouge/accounts.bst rouge/session.bst test/accounts-test-hook.bst test/session.bst
   printf '%s\n' rouge/machine-area.bst rouge/computer.bst rouge/bluetooth.bst rouge/network.bst rouge/upower-config.bst rouge/sleep.bst rouge/idle-guard.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst rouge/update.bst \
-    rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst rouge/game-controllers.bst rouge/firmware.bst rouge/memory.bst rouge/memory-guard.bst rouge/metadata-room.bst rouge/hardening.bst rouge/cannot-start.bst rouge/sound.bst rouge/game-mode.bst rouge/gpu-cdi.bst rouge/fonts.bst rouge/locales-left-out.bst rouge/desktop-fonts.bst rouge/emoji-font.bst rouge/not-opened.bst rouge/esp-pieces.bst rouge/system-programs.bst \
+    rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst rouge/game-controllers.bst rouge/firmware.bst rouge/memory.bst rouge/memory-guard.bst rouge/person-net.bst rouge/metadata-room.bst rouge/hardening.bst rouge/cannot-start.bst rouge/sound.bst rouge/game-mode.bst rouge/gpu-cdi.bst rouge/fonts.bst rouge/locales-left-out.bst rouge/desktop-fonts.bst rouge/emoji-font.bst rouge/not-opened.bst rouge/esp-pieces.bst rouge/system-programs.bst \
     rouge/flatpak.bst rouge/flatpak-config.bst rouge/xdg-desktop-portal.bst rouge/xdg-desktop-portal-files.bst \
     test/autologin.bst test/dev.bst test/install.bst test/sleep-evidence.bst test/memory-tests.bst test/node-addon.bst test/btvirt.bst
   # test/btvirt.bst, the last of these, is in the TEST image only and never in

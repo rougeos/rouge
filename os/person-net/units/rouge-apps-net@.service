@@ -1,0 +1,24 @@
+# Joins the network of one person's apps (rouge-person-net.service) to the
+# computer's: pasta, as that person, started with their service manager.
+[Unit]
+Description=Network of the apps of user %i
+PartOf=user@%i.service
+After=user@%i.service
+StartLimitIntervalSec=0
+
+[Service]
+User=%i
+ExecCondition=/usr/libexec/rouge-person-net/rouge-person-net is-person
+ExecStart=/usr/libexec/rouge-person-net/rouge-person-net helper
+Restart=always
+RestartSec=1
+# No socket of this unit goes through the loopback interface, which is the way
+# to every address of this computer: an app reaches nothing of it through us.
+# The program looks that this holds at each start, and else gives no network.
+RestrictNetworkInterfaces=~lo
+# Beside everything of every person's: it weighs as much as all of one's.
+Slice=rougenet.slice
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadOnlyPaths=/run
+PrivateTmp=yes

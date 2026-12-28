@@ -1,0 +1,15 @@
+# The network of one signed-in person's apps and containers (task T2143):
+# makes it, keeps it and answers names inside it. A unit of the person's
+# manager; nothing waits for it to have started.
+[Unit]
+Description=The network of this person's apps and containers
+ConditionUser=!@system
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/libexec/rouge-person-net/rouge-person-net hold
+Restart=always
+RestartSec=1
+# With the session's own services: an app's memory limits and the memory
+# guard's pauses are not for what every app's network hangs on.
+Slice=session.slice

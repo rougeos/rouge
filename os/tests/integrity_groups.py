@@ -206,6 +206,8 @@ GROUPS = {
         "G27",
         # What an app of one of them can learn about the other's programs (T1983): one boot.
         "G28",
+        # The network of a person's apps and containers (T2143): one boot.
+        "G35",
     ],
     "memory": [
         # The memory guarantees: one boot of a 4 GiB machine, a few minutes.

@@ -195,6 +195,7 @@ The image job of a base run builds the element by name, since no image depends o
 ## Known
 
 - **A second start of an open app reaches the one that is open** (T661): it ends with 0, no second window opens, and DL1 checks both. Whether the open window then comes to the front has not been seen with a person's press.
+- **`flatpak enter` does not work on an app that has the network**: such an app is in the person's network (T2143), which the command joins too late. On a development image, run a shell in the app's own sandbox instead: `flatpak run --command=sh APP`.
 
 ## Not built
 
