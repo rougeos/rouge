@@ -26823,7 +26823,7 @@ def lock_line(renderer, target, work):
         d = born()
         told(d, lambda t: t.get("stage") == "open", "its first state")
         main = [o["name"] for o in ask(c.ctl, {"cmd": "scale"})["outputs"]]
-        rest = {"stage": "open", "rests": True, "screens": main, "typed": 0, "caps": False, "layout": "English (US)", "check": "ready", "until": None}
+        rest = {"stage": "open", "rests": True, "screens": main, "typed": 0, "caps": False, "layout": "English (US)", "check": "ready", "until": None, "keys": 0}
         say(d.lines()[0] == {"lock": 1} and {k: v for k, v in d.told().items() if k != "n"} == rest, f"open, it is told the version and to rest: {d.lines()}")
         has = set(d.p("globals").split())
         say({"zwlr_layer_shell_v1", "wl_seat"} <= has <= MAY_HAVE, f"it is offered what it draws with and nothing else: {sorted(has - MAY_HAVE)}")

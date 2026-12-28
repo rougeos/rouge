@@ -17,7 +17,7 @@ NAMES = {115: "volumeUp", 114: "volumeDown", 113: "mute", 248: "micMute", 225: "
          230: "keyboardLightUp", 229: "keyboardLightDown", 164: "play", 163: "next", 165: "previous"}
 UP, MUTE, DIM, BACKLIGHT, PLAY = 115, 113, 224, 230, 164
 # All that a line to the program that draws the locked screen may have in it.
-STATE = {"n", "stage", "rests", "screens", "typed", "caps", "layout", "check", "until"}
+STATE = {"n", "stage", "rests", "screens", "typed", "caps", "layout", "check", "until", "keys"}
 LEVEL = {"level", "at", "muted"}
 
 

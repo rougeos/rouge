@@ -128,7 +128,8 @@ name and no number of anything is told.
 
 A press is one of the first button. It counts once. Only one that opened a menu
 counts once more as it is let go: the menu opens under a held button, and the item that it is let go over is chosen.
-That is so too where it is let go before the menu has said that it is open. Return has no such second time.
+That is so too where it is let go before the menu has said that it is open. It opens no other menu then, and is no
+`submit`. Return has no such second time.
 It is good for 1 s, counted again from its release, and until the next key, and for
 `submit` only while Return does what it did as it was pressed: the same person is chosen, and there is a field as there
 was. It is over at a sleep and as another
