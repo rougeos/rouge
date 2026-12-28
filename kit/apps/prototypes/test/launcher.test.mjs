@@ -50,8 +50,8 @@ test("numbers are written the same everywhere", () => {
 test("ranking: the whole name, its start, a word's start, initials, anywhere, another word", () => {
   assert.equal(score("Calendar", "calendar"), 0);
   assert.equal(score("Calendar", "cal"), 1);
-  assert.equal(score("App Store", "sto"), 2);
-  assert.equal(score("App Store", "as"), 3);
+  assert.equal(score("System Settings", "sett"), 2);
+  assert.equal(score("System Settings", "ss"), 3);
   assert.equal(score("Spreadsheets", "read"), 4);
   assert.equal(score("Web", "brow", ["browser"]), 5);
   assert.equal(score("Web", "zz"), undefined);

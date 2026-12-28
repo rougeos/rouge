@@ -18,12 +18,14 @@ export interface RemovalTarget {
 }
 
 type Choice = "keep" | "delete";
+type RemovalChoices = "keepOnly" | "keepOrDelete";
 export type RemovalReply = "completed" | "alreadyAbsent" | "changed" | "refused" | "unknown";
 type Send = (target: RemovalTarget, choice: Choice) => Promise<RemovalReply>;
 
 // Inject one owner into all Files windows. The sender must follow a receipt
 // through reconciliation, even when the initiating window has gone away.
 export function removalSession(
+  choices: RemovalChoices,
   read: (signal: AbortSignal) => Promise<ServiceResult<InstalledApps>>,
   sendAndReconcile: Send,
 ) {
@@ -44,7 +46,7 @@ export function removalSession(
   }
 
   function select(id: string) {
-    const model = appRemoval(send);
+    const model = appRemoval(choices, send);
     let reading: AbortController | undefined;
 
     // Keep a later reading even if the window that supplied it has closed.
@@ -109,7 +111,8 @@ export function removalSession(
 
 // A recipient must compare this target with all current installations at
 // delivery. A reinstall can happen entirely between two readings in Files.
-export function appRemoval(send: Send) {
+export function appRemoval(choices: RemovalChoices, send: Send) {
+  const supportsDeletion = choices === "keepOrDelete";
   let selected: ReturnType<typeof candidate>;
   let close: (() => void) | undefined;
   let waiting: "reply" | "list" | undefined;
@@ -144,7 +147,7 @@ export function appRemoval(send: Send) {
     }
     const { id, source, place, installations, hasData } = selected;
     const target = { id, source, place, installations };
-    const canDeleteData = hasData !== false;
+    const canDeleteData = supportsDeletion && hasData !== false;
 
     function cancel() {
       if (close === cancel) {
@@ -155,6 +158,10 @@ export function appRemoval(send: Send) {
     async function confirm(choice: Choice): Promise<RemovalReply | "closed" | "choose"> {
       if (close !== cancel) {
         return "closed";
+      }
+      if (choice === "delete" && !supportsDeletion) {
+        cancel();
+        return "refused";
       }
       if (choice !== "keep" && !(choice === "delete" && canDeleteData)) {
         return "choose";

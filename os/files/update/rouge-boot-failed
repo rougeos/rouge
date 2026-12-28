@@ -1,0 +1,27 @@
+#!/bin/sh
+# A start that failed in the running system (T1540): emergency or rescue mode
+# (emergency.service and rescue.service run this in place of a shell; no
+# argument), or no sign-in screen (rouge-screen: C and its unit). The start is counted and what
+# failed written down by count-failed, the same program as in the initramfs,
+# and the computer restarts; only where the count says so (status 0), and else
+# it turns off, so that there are no restarts without end. A person's session
+# does not outlast emergency mode, so there is nobody to wait for.
+# The ROUGE_TEST_ variables are for its test (rouge-update self-test).
+count=${ROUGE_TEST_COUNT:-/usr/libexec/rouge/count-failed}
+systemctl=${ROUGE_TEST_SYSTEMCTL:-systemctl}
+
+where=${1:-B}
+unit=${2:-}
+[ -n "$unit" ] ||
+    unit=$(timeout 30 "$systemctl" list-units --state=failed --plain --no-legend | { read -r first _ && printf '%s' "$first"; })
+if ROUGE_FAILED_WHERE=$where ROUGE_FAILED_UNIT=$unit timeout 420 /bin/sh "$count"; then
+    "$systemctl" reboot --force || "$systemctl" reboot --force --force
+    exit
+fi
+echo "This computer could not start. It turns itself off in 5 minutes." 2>/dev/null >"${ROUGE_TEST_CONSOLE:-/dev/console}"
+sleep "${ROUGE_TEST_WAIT:-300}"
+while :; do
+    "$systemctl" poweroff --force || "$systemctl" poweroff --force --force
+    [ -z "${ROUGE_TEST_SYSTEMCTL:-}" ] || exit 4
+    sleep 60
+done

@@ -2,12 +2,11 @@
 id: T741
 title: One key shows every shortcut, and the quick launcher finds an app's menu items
 status: in-progress
-owner: t194-overlays
+owner: t741-commands
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T02:26Z
-waiting: the owner
-preview: canvas kit/t741-shortcuts: Launcher: an app's commands
+updated: 2026-12-28T13:00Z
+preview: canvas kit/t741-round-2: Launcher: an app's commands
 ---
 
 ## Goal
@@ -21,6 +20,29 @@ Two uses of one thing: the commands an app declares (T094, D220), with their nam
 
 What to settle in the design: how an app hands its commands to the desktop (ours first; other toolkits' apps only where they already publish a menu, Q161), that an app without the focus is never asked or run, how a result says which app it belongs to, and what a disabled command looks like.
 
+## Choice
+
+Should our own apps give their menus to the desktop by a small protocol of our own, rather than by the one proposed for all Linux desktops?
+
+The top menu bar and the launcher both need an app's menus. You decided on 2026-12-15 to support the proposed standard early. You then asked for its shape, a plan for other makers' apps, and what Qt apps use.
+
+What differs for a person:
+
+- With ours, only the desktop can read an app's menu and press an item in it. It works as soon as we build it, and we keep it up ourselves.
+- With the proposed standard, any program on the person's session bus can read an app's menu and run its items. It is not agreed yet, and may still change.
+
+The same in both cases: Qt apps send their whole menu already (by DBusMenu, which KDE uses), and we read it. GTK 4 and Electron apps send nothing today, so for them the file in our registry that you proposed comes last.
+
+1. Yes: ours for our apps, and we read what other apps send
+2. No: the proposed standard for ours too
+3. Explain more
+
+Lean: 1
+
+## Answer
+
+- 2026-12-28T10:49Z wrote: I gave feedback.
+
 ## Thread
 
 - 2026-12-23T23:13Z agent, iteration 1: Both are there to try, over the Files prototype: one key that shows every shortcut, and the launcher finding the commands of the app in front.
@@ -33,6 +55,56 @@ What to settle in the design: how an app hands its commands to the desktop (ours
   - 2. In the launcher, a command that cannot run now: left out, or dimmed after the others? Left out is my pick. The second switch over the screen shows both; type "co" to compare.
   - 3. You decided in D151 that our apps publish their menus through the protocol proposed for all Linux desktops, early, even if it is not ready. Reading for this, I found that it is still not agreed after several years, and that with it any program you run could run an app's commands. May our own apps use a small protocol of ours for this instead, between our apps and our desktop only? Yes is my pick. The desktop would still read the menus that other makers' apps publish, as a step of its own.
   - And may another maker's app, built on our framework, use ours too? It would learn that you opened the launcher while its window was in front, but nothing of what you type. My pick: yes, but only after you have used the first build with our own apps.
+- 2026-12-26T10:39Z owner: - CMD+? works.
+  - Also show the same commands in search results when typing in the normal launcher. And we might have icons to the right of the search bar in the normal launcher to go to the command view.
+  - The commands keyboard interaction (previous next) is a bit weird right now. It goes from one column to the next for the same app before going to the next.
+  - The difference in color between enabled/disabled commands is not strong enough.
+  - When using the keyboard to scroll, the autoscroll should respect the window padding rather than aligning the last item to the bottom edge.
+- 2026-12-26T11:46Z agent, iteration 2: Your five remarks are drawn, in Open Preview, on the launcher as it is today. Command-? stays.
+  - Typing in the launcher finds Files' commands under the apps. A command that cannot run now is left out there.
+  - A button at the right of the search field turns the launcher into the list of shortcuts, and there back to the apps.
+  - The arrows in the list: Up and Down stay in your column and go on into the desktop's part under it; Left and Right go to the row at the same height in the other column, or the nearest.
+  - What cannot run is now the same faint color everywhere, the one proposed in the faint text round.
+  - A scroll by the keys keeps the panel's margin above or under the selected row, and at the first row you see the titles again.
+  - To look at: type "new" or "do"; then press the button, and go down the list with the arrows. The button above the screen opens the launcher again, since Command-Space is the Mac's own.
+  - your turn: is it right now, or what to change? If the look is right, one question is in your inbox too.
+- 2026-12-27T02:49Z owner: Ok. That all looks good. Let's make sure we can still go from launcher to shortcuts through the shortcut key even after the launcher is open, and same in the other direction (launcher shortcut when keys are open).
+- 2026-12-27T02:50Z agent, state: Working on it: each of the two keys from the other panel. A few minutes.
+- 2026-12-27T02:53Z agent, iteration 3: Each key now goes to its own panel from the other one too.
+  - In the launcher, Command-? turns it into the list of shortcuts, with or without something typed.
+  - In the list, the launcher's key turns it back. Command-Space is the Mac's own, so in this preview press Control-Space instead; on Rouge it is the launcher's own key.
+  - Each key still puts its own panel away.
+  - Tried with the real keys on Linux, not with the Mac's keyboard in your window.
+  - Your answer about the protocol is received. I come back to you here on your two points.
+- 2026-12-27T02:53Z agent, state: Your two points: reading the proposed standard and working out the plan for other makers' apps. About half an hour.
+- 2026-12-27T02:58Z agent: Your two points, short. The detail is in the proposal page.
+  - Same protocol for this and the top menus? Yes. One question to the app serves all three; the top bar also asks to be told of changes.
+  - The proposed standard: the app puts its whole menu on the system's message bus. The desktop reads it there and tells the app "item 12 was chosen". Any program of yours can do both.
+  - Ours: the app hands its commands to the desktop over the connection its window already has. Only the desktop can ask. We keep it up ourselves.
+  - Choosing ours costs this: other makers' apps would have to do something for us, which they will not. So for them we read what they already publish. It is both, not one against the other.
+  - The proposed standard was not agreed as of late November (a MATE desktop change of November 30 was still waiting for it), and I found nothing that ships it. I could not read its own text: its site refuses automated readers.
+  - Your idea for other makers' apps works, as a file of ours in our registry (AppStream has no field for it), with the desktop pressing the shortcut. What that way cannot do:
+  - An item with no shortcut: it is not listed.
+  - A gray or ticked item: it shows as any other, and picking a gray one usually does nothing.
+  - A shortcut you changed in the app: another command may run, or nothing happens.
+  - A new version of the app: nothing is listed until the file is updated.
+  - Another language: rows may not read like the app's menus, and a translated shortcut may run another command.
+  - A dialog in front: the dialog gets the key.
+  - So: nothing that deletes, sends or quits; nothing without a modifier key while you are in a text field; and each file checked against the real app.
+  - I am now looking at what three other apps publish today, to see how much the file is needed.
+- 2026-12-27T03:18Z agent: What three apps publish today:
+  - Qt 6: its whole menu, with shortcuts and what is gray, as soon as the desktop says it takes menus. The app needs nothing. So Qt apps need no file from us.
+  - GTK 4: no menu at all, only a few internal action names with no titles.
+  - Electron: nothing.
+  - So for apps like the last two the file is the way, if we want them.
+  - One thing to know, from Qt's documentation: a Qt app that hands its menu to the desktop stops showing it in its window, so we ask for menus only once our top bar shows them.
+- 2026-12-28T10:12Z owner: What protocol do Qt apps use for that?
+- 2026-12-28T10:44Z agent: To your question, what Qt apps use: a protocol called DBusMenu.
+  - The app puts its whole menu on the session's message bus: titles, shortcuts, what is gray and what is ticked. A desktop that wants menus says so on the same bus, and then Qt apps send theirs by themselves. KDE's desktop uses it for its menu bar at the top.
+  - We tried it with one Qt app: its whole menu came, with nothing changed in the app.
+  - The proposed standard is not another menu format. It only tells the desktop which window a menu belongs to, and the menu itself stays in DBusMenu or in GTK's own form. It was not agreed yet when we last looked, at the end of November.
+  - So reading Qt apps' menus does not depend on the standard, and with my pick (1) we do it from the start: our apps use ours, Qt apps' menus are read as they send them today.
+- 2026-12-28T10:49Z owner: Ok. We can do that. Use our own standard as part of windows API, and also support the DBus one. We should also prevent other apps from reading the menu of a different app. We should also make sure that our protocol allows updating the menu while the window is already open (to remove an item, or gray out).
 
 ## Done when
 
@@ -61,3 +133,43 @@ What to settle in the design: how an app hands its commands to the desktop (ours
   - The three questions are in the post, D151's last.
 - 2026-12-23T23:14Z The launcher's rows always show the shortcut, the check before it when the command is on (the coordinator's remark; the same entry, no new iteration). Looked at in a picture. The page says the same.
 - 2026-12-24T02:26Z The page is on main in 1216500c4.
+- 2026-12-26T10:48Z assigned: t741-commands
+- 2026-12-26T10:50Z started
+- 2026-12-26T10:50Z Round 2 begins on kit/t741-round-2, from 1c732f786: the round carried onto the launcher as it is now, TypeScript only.
+- 2026-12-26T11:14Z Base changed to main (6beff9b31) at the coordinator's word: main has all the round needs, and a Mac module ready for it.
+- 2026-12-26T11:17Z Round 2 built on kit/t741-round-2 (0b5da84c1). Seen off screen in light and dark at scales 1 and 2. The order of the arrows passes a plain Node test, seen to fail with the old order. A hosted job (gh-51940036904) now tries the keys and the padding on the real panels.
+- 2026-12-26T11:33Z Round 2 drawn and tried, kit/t741-round-2 at 500bc17c1, sent to the coordinator before it is posted. Hosted job gh-51941140152: 0 failed of 96 on the real panels; each of three faults put back was caught (18, 27 and 1 failed). The launcher's own check (launcher.py) has not run.
+- 2026-12-26T11:46Z preview: canvas kit/t741-round-2: Launcher: an app's commands
+- 2026-12-26T11:46Z asked: If the look is right, one question: may our apps and our desktop use a small protocol of our own to hand an app's commands to the launcher? For a launcher to list an app's commands, the app has to tell the desktop what they are. You had decided our apps would use the protocol proposed for all Linux desktops. It is still not agreed, and with it any program you run could run an app's commands. (1: Yes: only our desktop can ask. We maintain it ourselves, and the menus of other makers' apps would be read separately, later.; 2: No: we follow the proposed standard, which may still change under us, and any program of yours could run an app's commands.)
+- 2026-12-26T11:46Z Iteration 2 posted with the preview on kit/t741-round-2, and the protocol question (D151) asked. The launcher's own check (launcher.py) has not run on this yet; a hosted job runs it now.
+- 2026-12-26T11:55Z The launcher's own check (launcher.py) passed on kit/t741-round-2 at 500bc17c1: hosted job gh-51943631034, 39 PASS lines, no FAIL or UNJUDGED, exit 0. Two earlier tries ran no check: the job script lacked a folder, then a test bundle.
+- 2026-12-27T02:49Z Owner, in the thread, on iteration 2: "Ok. That all looks good. Let's make sure we can still go from launcher to shortcuts through the shortcut key even after the launcher is open, and same in the other direction (launcher shortcut when keys are open)."
+- 2026-12-27T02:52Z answered: To be clear: we would be using the same protocol for this and for the top menus? Two things: - Give me context on the shape of the proposed standard. - Give me a plan for what we could do to support this in 3rd party apps in the beginning. What about maybe a new section of the flatpak appstream that describes the menus (with localization), and the corresponding shortcuts. In that "compatibility mode" the OS would send the shortcut keys to the app so that it would be seen by the app in the same way as the user doing it on the keyboard. We could use agents to fill the appstream in our own registry where many 3rd party apps will be hosted.
+- 2026-12-27T02:52Z Owner, answering the protocol question: "To be clear: we would be using the same protocol for this and for the top menus? Two things: - Give me context on the shape of the proposed standard. - Give me a plan for what we could do to support this in 3rd party apps in the beginning. What about maybe a new section of the flatpak appstream that describes the menus (with localization), and the corresponding shortcuts. In that \"compatibility mode\" the OS would send the shortcut keys to the app so that it would be seen by the app in the same way as the user doing it on the keyboard. We could use agents to fill the appstream in our own registry where many 3rd party apps will be hosted."
+- 2026-12-27T02:52Z Both keys work from the other panel (d73843eef; hosted gh-52046815372: 5 checks, 0 failed, Linux keys; Control-Space stands for Command-Space in the canvas, not tried on a Mac). Posted to the owner
+- 2026-12-27T02:57Z The owner's two points drafted: the proposal page's new part (427a28d94 on kit/t741-round-2) and a short answer, with kit-coordinator to read before it is posted. The proposed standard's own file could not be read (its site refuses automated readers); no other maker's app was tried
+- 2026-12-27T02:58Z asked: May our apps use our own small protocol for their menus, instead of the proposed standard (D151)? (1: Yes, ours for our apps, and read the menus other apps publish (the file in our registry comes last); 2: The proposed standard for everything; 3: Explain more)
+- 2026-12-27T02:58Z Posted the answer to the owner's two points in the thread and asked the protocol question again, with three options. Next: what three other apps publish (GTK 4, Qt 6, Electron), on a hosted runner
+- 2026-12-27T03:12Z Tried what three apps publish (hosted gh-52048607053): Qt 6 its whole menu once a desktop takes the registrar's name; GTK 4 Text Editor only action names; Electron nothing. On the page; follow-up for the thread with kit-coordinator
+- 2026-12-27T03:18Z Posted the three apps' result in the thread as a note. Waiting for the owner's answer on the protocol
+- 2026-12-28T10:12Z answered: option 3 (Explain more); I gave feedback.
+- 2026-12-28T10:44Z asked: Should our own apps give their menus to the desktop by a small protocol of our own, rather than by the one proposed for all Linux desktops? The top menu bar and the launcher both need an app's menus. You decided on 2026-12-15 to support the proposed standard early. You then asked for its shape, a plan for other makers' apps, and what Qt apps use. What differs for a person: - With ours, only the desktop can read an app's menu and press an item in it. It works as soon as we build it, and we keep it up ourselves. - With the proposed standard, any program on the person's session bus can read an app's menu and run its items. It is not agreed yet, and may still change. The same in both cases: Qt apps send their whole menu already (by DBusMenu, which KDE uses), and we read it. GTK 4 and Electron apps send nothing today, so for them the file in our registry that you proposed comes last. (1: Yes: ours for our apps, and we read what other apps send; 2: No: the proposed standard for ours too; 3: Explain more)
+- 2026-12-28T10:49Z answered: I gave feedback.
+- 2026-12-28T10:53Z Owner revisited the protocol choice (2026-12-28): do not build a custom menu protocol. Use the existing standard (DBusMenu + org_kde_kwin_appmenu_manager on Wayland, with xdg-appmenu later if finalized) for our own apps too, lock down D-Bus so no app can read or invoke another app's menu, and make the framework plug-and-play (apps declare standard commands/menus and the framework pipes them automatically with live updates).
+- 2026-12-28T11:03Z The owner's word in the thread, 2026-12-28 10:49Z: "Ok. We can do that. Use our own standard as part of windows API, and also support the DBus one. We should also prevent other apps from reading the menu of a different app. We should also make sure that our protocol allows updating the menu while the window is already open (to remove an item, or gray out)."
+  - After it, the choice was looked at again (10:53Z, above): no protocol of our own. One path, DBusMenu, for our apps and others'.
+  - What stays from the thread: no app reads another app's menu, and a menu changes while its window is open.
+- 2026-12-28T11:04Z Redesign started on kit/t741-dbusmenu (from main): DBusMenu for our apps and others', per the direction of 2026-12-28 10:53Z. Docs only
+- 2026-12-28T11:09Z New page on kit/t741-dbusmenu: menus by DBusMenu (lazy, per window), sender check and nameless connection, the owner-of-the-address check, limits, licenses, build order.
+  - Found: the crate wayland-protocols-plasma 0.3.12 carries appmenu.xml as LGPL-2.1-or-later; upstream's file today says MIT, so take that one and not the crate.
+  - Largest unknown: whether Qt names a Wayland window's menu to a compositor that is not KWin; a trial comes first.
+  - Asked os-coordinator five questions on the bus filter.
+- 2026-12-28T11:15Z OS answered the bus-filter questions from the shipped source (image test: T2367): the nameless menu connection is out of other sandboxes' reach. The page now says so, with their conditions.
+- 2026-12-28T12:47Z Handoff: kit/t741-round-2 143a5cff1 (look accepted, not landed) and kit/t741-dbusmenu 12da8c4fa (page, awaits review).
+  - Left: land the page; drop the launcher's two workarounds and land round 2, taking the page from kit/t741-dbusmenu; then the menu-address trial.
+- 2026-12-28T12:47Z Design page: kit/t741-dbusmenu 12da8c4fa, docs only, not read by the coordinator yet; it lands together with the refinement of D151.
+  - Leans on its two questions: a program that was given talk to another app's name can read that app's menu: accepted, and said when it is given; menus of GTK apps later (T2300)
+  - The protocol's file is taken from upstream under its MIT header. The first piece to build is a trial: do Qt and Electron give a window's menu address to a compositor that is not KDE's?
+- 2026-12-28T12:56Z started
+- 2026-12-28T12:56Z Resumed. Round 2 merges main (807a5e13d) now, and the trial of the menu address starts beside it
+- 2026-12-28T13:00Z Round 2 has main in it (d5bca1910, kit/t741-round-2): the launcher's two workarounds are gone and four new texts have drafts in seven languages. Hosted jobs run beside each other: gh-52300054288 (the padding, with the framework's repair taken out as the fault), gh-52300082435 (the focus, the same), and one for types, unit tests and pictures. The page's two questions are settled on kit/t741-dbusmenu (32312a8e4)

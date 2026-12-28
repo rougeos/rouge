@@ -219,7 +219,7 @@ fn heading(by: [f64; 2]) -> [f64; 2] {
 /// stop and the hold come together. GTK 3 does not know the event; Firefox
 /// does, and glided on all the same in 2 tries of 9.
 fn rests(toolkit: Toolkit) -> bool {
-    !matches!(toolkit, Toolkit::Gtk3 | Toolkit::Firefox)
+    !matches!(toolkit, Toolkit::Gtk3 | Toolkit::Wx | Toolkit::Firefox)
 }
 
 impl Comp {
@@ -326,7 +326,7 @@ impl Comp {
     /// callbacks, so that the app draws it in its next frame.
     pub fn glide_frame(&mut self, screen: ScreenId) {
         if self.glides.is_gliding() && self.glide_screen() == Some(screen) {
-            let t = self.refresh_us();
+            let t = self.refresh_us(screen);
             let say = self.glides.frame(t, rests(self.glide_toolkit()));
             self.glide_says(say, t);
         }
@@ -354,12 +354,11 @@ impl Comp {
         self.glide_of.surface.as_ref().map(|s| self.surface_screen(s))
     }
 
-    /// The refresh this pass is drawn in, in microseconds: the screen's own
-    /// time for it, so that a glide's steps are as even as its refreshes,
-    /// whenever in one the pass began; now, where the screen gave none
-    /// lately.
-    fn refresh_us(&self) -> u64 {
-        let screen = self.glide_screen().unwrap_or_else(|| self.pointer_screen());
+    /// The refresh a pass of `screen` is drawn in, in microseconds: the screen's
+    /// own time for it, so that the steps of a glide, and of the desktop's edge
+    /// (edge.rs), are as even as its refreshes, whenever in one the pass began;
+    /// now, where the screen gave none lately.
+    pub(crate) fn refresh_us(&self, screen: ScreenId) -> u64 {
         let (now, frame) = (self.now_us(), self.frame_duration(screen).as_micros() as u64);
         match self.screens[screen].last_refresh_us {
             Some(last) if last <= now && now - last < 4 * frame => last + (now - last) / frame * frame,

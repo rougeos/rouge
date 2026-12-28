@@ -1,6 +1,6 @@
 # 22. Sleep and power: a laptop that sleeps like a Mac
 
-Status: **Partly decided.** Decided on 2026-12-14 (D135): the promises P1 to P10 are accepted as targets; the folder key stays in memory during ordinary sleep; a closed lid always sleeps, with no exception on mains power (a setting to exclude specific agents may come later), which replaces option B of section 5.3; small power fixes may be carried in our kernel; the certified list becomes part of a certification programme (D136, spec 27); measurement equipment is deferred. Hibernation (section 5.1): decided on 2026-12-17 that swap on disk and hibernation are both needed, behind compressed memory (D165); how and when are open (task T086). Three sleep rules were decided the same day (D166, section 12.3). The text below is the proposal as written before those decisions. Decided: sleep and power management on laptops are paramount and not traded away for anything else (D119, 2026-12-11). Everything else here is a proposal: the promises and their numbers, the policies, the measurement plan and the recommendations. When this was written, nothing was built and nothing had been measured by us on any machine; since then, section 11 records what was built (the suspend watchdog, crash logs kept across restarts, sleep tests SL1 to SL3 in every build) and section 12 what was measured on the lab desktop. This spec answers Q115. It relies on D13 (Nvidia on day one), D18 (built from source, our own kernel), D102 (the integrity guarantee), D106 (Secure Boot optional), D114 (systemd-homed behind our front end), D115 and D126 (snapshots), D116 (backups), D117 (first hardware), D120 (folders bound to the TPM) and D123 (systemd stays); see [open-questions.md](open-questions.md). Research date: 2026-12-11. Claims about outside projects carry links. Sources were read on that date unless marked **(recalled, unverified)**. Many hardware reports come from user forums; they are dated and labelled as such.
+Status: **Partly decided.** Decided on 2026-12-14 (D135): the promises P1 to P10 are accepted as targets; the folder key stays in memory during ordinary sleep; a closed lid always sleeps, with no exception on mains power (a setting to exclude specific agents may come later; since 2026-12-26, D427: but it stays on while a monitor and the charger are both connected, and sleeps within 5 seconds when either one goes), which replaces option B of section 5.3; small power fixes may be carried in our kernel; the certified list becomes part of a certification programme (D136, spec 27); measurement equipment is deferred. Hibernation (section 5.1): decided on 2026-12-17 that swap on disk and hibernation are both needed, behind compressed memory (D165); how and when are open (task T086). Three sleep rules were decided the same day (D166, section 12.3); the times on 2026-12-26 (D430): a computer that nobody uses sleeps after 10 minutes on battery and 30 plugged in, and 2 minutes after a wake that nobody follows, and Settings can change that. The text below is the proposal as written before those decisions. Decided: sleep and power management on laptops are paramount and not traded away for anything else (D119, 2026-12-11). Everything else here is a proposal: the promises and their numbers, the policies, the measurement plan and the recommendations. When this was written, nothing was built and nothing had been measured by us on any machine; since then, section 11 records what was built (the suspend watchdog, crash logs kept across restarts, sleep tests SL1 to SL3 in every build) and section 12 what was measured on the lab desktop. This spec answers Q115. It relies on D13 (Nvidia on day one), D18 (built from source, our own kernel), D102 (the integrity guarantee), D106 (Secure Boot optional), D114 (systemd-homed behind our front end), D115 and D126 (snapshots), D116 (backups), D117 (first hardware), D120 (folders bound to the TPM) and D123 (systemd stays); see [open-questions.md](open-questions.md). Research date: 2026-12-11. Claims about outside projects carry links. Sources were read on that date unless marked **(recalled, unverified)**. Many hardware reports come from user forums; they are dated and labelled as such.
 
 ## Summary (one page)
 
@@ -205,6 +205,8 @@ This is the largest finding of this research.
 
 ### 5.2 Does a user's key stay in memory during sleep? (D120)
 
+Written before D134: our own service ([26](26-account-service.md)) replaced homed, so what is said here of homed's lock is what homed offers, not what the image runs.
+
 **Mechanics.** systemd-homed can lock a user's folder when the machine sleeps: it suspends the encrypted volume, wipes its key from memory and freezes the user's programs; anything touching the folder stalls until the user authenticates again ([homectl](https://www.freedesktop.org/software/systemd/man/latest/homectl.html)). It is off by default and chosen per session, through the `suspend=` option of homed's PAM module ([pam_systemd_home](https://www.freedesktop.org/software/systemd/man/latest/pam_systemd_home.html)); the desktop must then show a lock screen that re-authenticates through homed. Proposed integration work in systemd and GNOME for this was closed without merging in April 2026 (systemd PR #31796, per its API record; GNOME's state not confirmed).
 
 **What locking at sleep would cost us under D120.** Unlocking a folder needs the password passed through the TPM ([21](21-boot-integrity.md) section 3.4) and then the deliberately slow key derivation that protects LUKS keyslots, which takes on the order of a second or two by design **(cryptsetup's default, recalled, unverified for homed)**. So on every wake:
@@ -222,7 +224,7 @@ That contradicts P5 (instant wake, fingerprint ready).
 - **Windows:** BitLocker does not ask for re-authentication on resume from sleep; Microsoft suggests hibernation instead of sleep where stronger protection is wanted ([Microsoft, BitLocker countermeasures](https://learn.microsoft.com/en-us/windows/security/operating-system-security/data-protection/bitlocker/countermeasures)).
 - **ChromeOS:** keeps keys in memory during suspend **(recalled, unverified)**.
 
-**What keeping the key risks.** A thief with a sleeping laptop faces the lock screen, with the key in memory. Attacks then go through memory: cold-boot (chilling and reading RAM) and direct memory access through Thunderbolt or PCIe. Mitigations exist in hardware and the kernel: the IOMMU, Thunderbolt device authorisation, and memory encryption on some processors **(recalled, unverified per machine)**. This is the same exposure every mainstream laptop OS accepts.
+**What keeping the key risks.** A thief with a sleeping laptop faces the lock screen, with the key in memory. Attacks then go through memory: cold-boot (chilling and reading RAM) and direct memory access through Thunderbolt or PCIe. Mitigations exist in hardware and the kernel. The IOMMU is switched on in every image, so that a device reaches only the memory its driver gave it (`os/files/bootc/75-rouge-device-memory.toml`, tested as DM1, T1673). Others are Thunderbolt device authorisation, and memory encryption on some processors **(recalled, unverified per machine)**. This is the same exposure every mainstream laptop OS accepts.
 
 **Options:** keep the key (A); lock at every sleep (B); keep for a few hours, then wake in the dark, lock, and sleep again (C); keep by default, with a per-user "lock my folder when the computer sleeps" setting (D).
 
@@ -580,7 +582,7 @@ All the sleeps above ran on the open-source `nouveau` driver, the main suspect f
 
 ### 12.6 What is built
 
-**Built on 2026-12-25** (board task T090): rules 1 and 3 of 12.3, in both images: element `rouge/sleep.bst`, files in `os/files/sleep/`. Rule 2 is not built.
+**Built on 2026-12-25** (board task T090): rules 1 and 3 of 12.3, in both images: element `rouge/sleep.bst`, files in `os/files/sleep/`. Rule 2, and idle sleep with it, are built on the system's side only (12.8): the desktop does not yet say when nobody is there, so a computer does not yet sleep by itself.
 
 **The record (rule 3).**
 
@@ -601,7 +603,7 @@ v=1 from=1798300000 to= end=lost level=64, energy_uwh=31000000, mains=0, by=
 - The kernel gives the right to wake to few devices by itself. `81-rouge-wake.rules` takes it from i2c touchpads and touchscreens, and decides it for each network card: a card has it when its `.link` file, or a drop-in of that file, asks with `WakeOnLan=`, and not otherwise. That is how a person, or an image, asks. The card's answer is worked out at every udev event, after systemd has set the card, because systemd leaves alone a card that is already set as asked, and some drivers start a card with the wake on.
 - The rest keeps what the kernel set: keyboards, the power button, the lid and other buttons of the computer, the clock alarm, battery and mains events, USB controllers, PCI bridges and Thunderbolt. A Bluetooth keyboard does not wake the computer.
 - `os/tools/wake-holders` prints what holds the right on a machine and what its list does not name.
-- A hardware variant or profile adds a later-numbered udev rules file, or replaces this one by its name. A person has no way to change the list yet.
+- A hardware variant or profile adds a later-numbered udev rules file, or replaces this one by its name. The Mac's variant has one (`82-wake-rouge-apple.rules`, 2026-12-26): its Bluetooth part has no right to wake until each device can be decided by itself (T1585); the lid, the power button and the keyboard keep theirs. A person has no way to change the list yet.
 
 **A limit.** The right belongs to a whole USB device. A receiver or a remote keyboard that is a keyboard and also a mouse keeps it, so its mouse, or a stray signal of it, can still wake the computer. The lab's remote keyboard is such a device: rule 1 does not stop the wake of 12.3, and rule 2 is what covers it.
 
@@ -627,6 +629,56 @@ On the lab desktop (an Alienware Aurora ACT1250, firmware 1.12.0, our kernel 7.4
 **What it costs:** about 5 W more while asleep on this desktop, nearly twice. Whether lights stay on as when awake was not seen; a wake by a key or the power button was not tried with the switch.
 
 **Open.** Which other computers are like this is not known, and nothing a program can read before the first failure was found. A check after each wake that says when the fans stand still while the computer is hot is proposed and not built.
+
+### 12.8 Idle sleep, and the wake that nobody follows (D430)
+
+**The guard orders every such sleep** (`rouge-idle-guard`). logind's own idle action is off (`IdleAction=ignore`) in every image. So where the guard is not running, nothing orders a sleep.
+
+**When.** Once everything below has held for logind's `IdleActionSec` (2 minutes) without a break, and every session has said for as long that nobody is at it. Anything against it starts the 2 minutes again, and so do a wake, a new logind and a change of the desktop's wait. So an inhibitor that ends, or a console that closes, after hours does not put the computer to sleep at once. The clock is the monotonic one, which stands still in sleep.
+
+**What has to hold:**
+
+- There is a graphical session and no other kind. A **text console** and a **remote sign-in** are somebody there. So is **no session at all**. A session class or state that is not known is somebody too; a service manager or a cron job is nobody.
+- logind says that every session is idle.
+- No inhibitor of `idle` or `sleep` is held, a weak one too.
+- No sleep is already being prepared.
+- The time in force is not `never`, or nobody has been there since the last wake: **after a wake that nobody follows it sleeps again after 2 minutes, always** (D430).
+
+**Nobody since the wake** ends as soon as somebody has been there: a console or a remote sign-in, or a hint that is false more than 30 s after the wake with no inhibitor to make it so. An inhibitor does not end it: a download after a wake that nobody followed is still nobody. A sleep that failed (the count of successful suspends stands) is no wake, and the waits between tries go on growing.
+
+Anything that cannot be read, or an order that logind refuses: no sleep, and another look later, each time twice as long, to 5 minutes.
+
+**Limits:**
+
+- A guard that starts again within two minutes of a wake with `never` stays awake.
+- Image times under 3 minutes are for tests only.
+- Where the saved setting cannot be used, setting one time gives the other the image's.
+- A key pressed in the same milliseconds as the order comes too late, as with logind's own idle action.
+
+**Off:** `IdleActionSec=infinity` is no sleep of any kind, after a wake either; the desktop's file says 1680 whatever the times are.
+
+**The desktop says "nobody there"** for a graphical session, with the session's idle hint (not built yet). It waits the time written in `/run/rouge/sleep/idle-after`: one line, seconds without input (the desktop also takes `never`, which the guard does not write); world-readable, replaced by rename, in a folder that is there from the start and never removed. At each wake it says "not idle" and at once "idle", so that with no input the computer sleeps again 2 minutes later, every time. A compositor that ends says nothing more: the session's unit takes its session's "idle" back.
+
+**The times.**
+
+- 600 s on battery and 1800 s plugged in; a computer with no battery is plugged in. The desktop's file holds the time less the 2 minutes, and 1680 where the time is `never`: the desktop still says after 28 minutes that nobody is there, which open apps wait for to be updated, and no sleep follows (T1818). The guard writes it again when a charger comes or goes.
+- A setting is kept in `services/sleep/times` in the machine area. With no area there is no guard. A setting that is there and cannot be read, or makes no sense, is `never` on both.
+- Plugged in may be `never`; on battery may not, until the owner says.
+
+**The call** is `com.rougeos.Sleep`, Varlink on `/run/rouge-idle-guard/socket` (`os/services/idle-guard/com.rougeos.Sleep.varlink`).
+
+- `GetTimes` and `Watch`, for anyone; both also say whether the caller may set.
+- `SetTimes`, for an administrator: one time or both, each 180 to 86400 s.
+- That is root, or a person outside a sandbox who is an administrator. Who may change the times is open, the owner's.
+- Who is an administrator is asked anew at each call, and for each message to a watcher: a right given or taken counts at once, with no new sign-in (T1813).
+
+**The record** says `why=idle` where the guard ordered the sleep, and `why=nobody` where nobody had been there since the wake before. A sleep by hand or by the lid has an empty `why`.
+
+**TEST and lab images do not sleep by themselves:** `IdleActionSec=infinity`.
+
+**A cost:** logind's idle hint and its time can be read by any program outside a sandbox.
+
+**Tested** in a VM in every build (integrity test G23), with the suspend and the desktop stood in for, the call included. Not tried: with the desktop's own word, a charger pulled out, and on real hardware.
 
 ## Appendix A. Evidence
 

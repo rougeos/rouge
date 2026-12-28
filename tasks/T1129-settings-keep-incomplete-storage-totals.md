@@ -1,12 +1,11 @@
 ---
 id: T1129
 title: Settings — Keep incomplete storage totals distinct from complete readings
-status: in-progress
+status: done
 owner: Settings storage agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:27Z
-blocked: T803 is agreed in principle. Kit T1379 will provide the typed report. The design in T802, Linux verification and live image check remain separate.
+updated: 2026-12-26T19:04Z
 parent: T802
 ---
 
@@ -22,7 +21,7 @@ Use generated answers and keep the service contract with OS T803. Keep the exist
 
 - [x] Trace the account totals in storageReport and the T802 sample. Give OS T803 any gaps or questions on its reply. Keep this exercise separate from choosing an interface for OS.
 - [x] Use generated whole, partial and missing readings. Check an ordinary answer directly after an administrator answer. Make sure an incomplete amount cannot be mistaken for the whole, counted twice or silently reported as zero.
-- [ ] Review any nonvisual correction with Apps and verify both Linux targets before landing. Coordinate visible changes in T802 and check the live service once T803 provides it.
+- [x] Review any nonvisual correction with Apps and verify both Linux targets before landing. Coordinate visible changes in T802 and check the live service once T803 provides it.
 
 ## Log
 
@@ -59,3 +58,41 @@ Use generated answers and keep the service contract with OS T803. Keep the exist
 - 2026-12-24T10:13Z Kit now proposes storage.report, with whole, partial or missing per figure. The shared helper will manage the renewed timestamp. Account keys are strings. An ordinary reading omits account rows, and an administrator can also lack a list.
   - T1380 provided examples for the initial nonvisual implementation.
 - 2026-12-24T10:27Z T1384 preserves independent readings and T1386 withdrew administrator rows through the real hook with a generated helper. T1392 checks the application breakdown against a disk figure measured at a different time.
+- 2026-12-26T16:43Z unblocked: T1379 landed the typed report. Reviewing the T803 joint branch against the existing Settings calculations.
+- 2026-12-26T16:43Z T1384 and T1388 checked the nonvisual calculation in 0b08482bb against Kit 9136a6f2e. Both targets passed all 60 Settings cases in 51946648963. T1386 checked the live hook with a generated helper. T803 has passed its OS check in 51968231346 and awaits the joint landing.
+- 2026-12-26T16:44Z started: Checking whether the current OS producer, Kit storage reader and Settings can run together offline. Using only generated readings, separately from the live-service and design checks.
+- 2026-12-26T16:46Z Located the boundary for an offline comparison. OS d92c61d2f builds a per-reader answer from a Reading. Kit’s storage helper separates its parser from its Linux file watcher.
+  - Reusing the controlled T1386 child to carry those parser outputs to two Settings subscribers. The file owner, real clock and service will remain outside this trial.
+- 2026-12-26T16:49Z A rustc version query reached rustup, which fetched its default toolchain in the isolated build folder. Removed that temporary copy. The bounded replay uses the existing project compiler directly with auto-install disabled.
+  - Both OS and Kit’s helper pin serde_json 1.0.157. A cached project copy makes the comparison possible offline.
+- 2026-12-26T16:49Z Kit’s published Rust parser accepted all nine first readings from the real OS answer builder. A generated busy folder beside a known empty one gave partial zero, while closing the empty folder gave whole zero.
+  - Two changes during the service’s two reading attempts left Shared and System missing with reason busy. Both became whole on a stable retry. Now checking committed subscriber values.
+- 2026-12-26T16:50Z The same nine answers reached diskUsage through useSystemValue(storage.report) in two mounted readers. Both saw exactly one commit per answer from one controlled child. Both dropped account names on the next ordinary reading for equal whole and partial totals.
+  - An incomplete partition can have zero unmeasured bytes. With busy Shared and System the model kept 80 bytes writable, withheld the ceiling and left 560 unmeasured out of 1,000. A steady retry restored the 390 ceiling. Closing both readers returned the source to unknown.
+- 2026-12-26T16:52Z Two full offline replays passed. Reproduce with bash build/t1129-joint/replay. The README names the inputs, outputs and remaining installed check. The joint TEST helper pin 5d3396bb5 uses the same storage parser and JS source as main 0618c9326.
+  - Keep the installed check open. Use a generated active session in an OS-managed TEST fixture for the SPC2, SPC3, SPC5 and SPC6 transitions with the installed helper. No live file watch, renewal timing, Linux image or Settings screen was tested. The sandbox extension omits this helper.
+- 2026-12-26T16:53Z Reviewed and independently replayed the nine readings through the OS builder, Kit parser and two Settings subscribers. Role changes dropped the rows in both readers, and a measured subtotal of zero stayed incomplete. Shared and System recovered on the stable retry. No changes to installed services or Settings.
+- 2026-12-26T16:53Z blocked: The remaining check needs a TEST session with the T803 service and installed Kit helper. Connecting the production Settings screen follows the T802 review.
+- 2026-12-26T17:41Z unblocked: OS T803 reached main with the first joint branch. Prepare an installed check that omits account names and paths. OS will identify the appropriate generated session.
+- 2026-12-26T17:42Z The public Kit watch and current functions can supply storage.report directly to diskUsage. The installed system helper lives beside the Kit module on the TEST host.
+  - Preparing an eight-second read-only observation for the current test account. Limit output to counts, states and elapsed times. Suppress library and child diagnostics before launch because an error can include a private path.
+- 2026-12-26T17:43Z OS will run the read-only probe in a disposable session on the first image with T803. Build 28 in 4b00596c4 uses the same Kit storage reader as main. Only the unrelated apps service and testing files changed in that package.
+  - When Settings shows the live report, check two accounts, busy readings and a missing file in the OS accounts job.
+- 2026-12-26T17:44Z Built the reader against the image 28 Kit pin, 4d1679ffb. The generated helper reached the public watcher and Settings. An ordinary answer cleared the previous account rows after both complete and partial figures.
+  - The missing Shared and System pair counted as two busy and two missing sources. The write ceiling stayed hidden. Simulated noService withdrew the reading and a fresh answer followed. These are local controls only.
+- 2026-12-26T17:45Z Two offline runs against 4d1679ffb produced identical private bundles. A separate noService-at-start control returned no-current-report, zero values and a cleared snapshot. Strict types and syntax passed.
+  - The TEST handoff is an eight-second ordinary user observation. No installation, live account or host storage helper was used. First check the account as-is. Leave controlled transitions and live verification open.
+- 2026-12-26T17:47Z I reviewed the wrapper and rebuilt the probe at 4d1679ffb. Both files match the previous checksums. Generated reports exercised busy Shared and System, partial zero, loss of detailed rows and recovery from an absent report. OS received the eight-second probe. The wrapper emits only categories, counts, timing and the public pin.
+- 2026-12-26T17:47Z blocked: OS will run the probe on a generated TEST account with the first image containing the T803 space report. The visible Settings checks follow T802.
+- 2026-12-26T19:00Z The OS coordinator ran the read-only probe once on the test PC, on main's image with desktop 4d1679ffb: first source-unknown, then one administrator's value with every account whole, then current and cleared, exit 0. The output went to Apps.
+- 2026-12-26T19:03Z unblocked: OS ran the installed helper on image 4b00596c4 with Kit 4d1679ffb. Reviewing the returned reading with the earlier paired checks.
+- 2026-12-26T19:03Z The installed helper delivered an administrator answer 2 ms after subscription. All seven amounts were whole, including Shared, System and Others. The partition was complete and the ceiling available. The breakdown had zero rows. At 8,012 ms the answer was current, and unsubscribe cleared it. Exit 0.
+  - The run did not exercise another user, an incomplete reading or a change of authority. The controlled cases for those remain separate. T1388 verified the calculation on Linux for both architectures. T802 carries the visible review.
+- 2026-12-26T19:03Z checked: Review any nonvisual correction with Apps and verify both Linux targets before landing. Coordinate visible changes in T802 and check the live service once T803 provides it.
+- 2026-12-26T19:04Z done
+
+## Result
+
+The calculation passed on both Linux architectures. Nine controlled readings exercised partial amounts, measured zero, busy sources and changes in access. On the test PC, the installed Kit helper returned seven complete amounts for an administrator and cleared the reading on unsubscribe.
+
+The installed observation covered one unchanged account. T802 keeps the visible review and checks with different access levels.

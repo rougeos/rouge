@@ -1,0 +1,31 @@
+---
+id: T2349
+title: Terminal: Control-C and Control-V copy and paste
+status: in-progress
+owner: apps-coordinator
+area: apps
+created: 2026-12-28
+updated: 2026-12-28T10:13Z
+blocked: Requires the Terminal shell and text selection in T507. Check both shortcut configurations with a running foreground program. The behavior after copying a selection and forwarding a literal Control-V remain open.
+---
+
+## Goal
+
+In our own Terminal, Control-C and Control-V copy and paste, whether the person's shortcuts are with Command or with Control.
+
+The owner, 2026-12-28, in T1796: "For our own terminal, even if CTRL was chosen, I still want CTRL+C and CTRL+V to work directly to copy and paste. The trick will be to only handle as COPY when text is selected."
+
+So Control-C copies when text is selected. With nothing selected it stops the running program, as in every terminal.
+
+Worth settling on the way: whether a copy takes the selection away, so that the next Control-C stops the program again; and how a program that wants Control-V itself still gets it.
+
+## Done when
+
+- [ ] Control-C with a selection copies it, and without one ends the running program, whichever key the person chose for shortcuts
+- [ ] Control-V pastes, whichever key the person chose
+- [ ] With Command chosen, Command-C and Command-V work as they do today
+
+## Log
+
+- 2026-12-28T10:13Z started: Reviewed the owner’s answer in T1796 and the Terminal section in spec 17. Control-C without a selection goes to the foreground program, which decides how to respond.
+- 2026-12-28T10:13Z blocked: Requires the Terminal shell and text selection in T507. Check both shortcut configurations with a running foreground program. The behavior after copying a selection and forwarding a literal Control-V remain open.

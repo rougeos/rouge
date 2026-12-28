@@ -1,0 +1,12 @@
+[Unit]
+Description=Count a start that showed no sign-in screen (%i)
+# Started by rouge-screen, which then ends: what counts may wait 5 minutes
+# before it turns the computer off, and no time limit of a caller's may cut
+# that short (T1540).
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/rouge/boot-failed C %i
+# As every rouge-* service of the system (os/docs/service.md, T1228).
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM

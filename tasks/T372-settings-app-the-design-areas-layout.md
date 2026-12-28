@@ -5,9 +5,11 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-25T22:53Z
+updated: 2026-12-28T10:04Z
+blocked: waiting for the owner's answer
 waiting: the owner
-preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: the sidebar's second line (compare); Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Wi-Fi & Network; Settings: Bluetooth & Printers; Settings: Screen; Settings: Desktop & Appearance; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Apps & Agents; Settings: an app's page; Settings: Privacy & Security; Settings: You & Accounts; Settings: Battery & Power; Settings: Storage & Backup; Settings: Updates & About; Settings: updating apps automatically; Settings: Language & Time; Settings: battery in each organization; Settings: battery: an afternoon, ten days, a desktop
+preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: Appearance; Settings: Wallpaper; Settings: Agents; Settings: Agents, Access and Work; Settings: Screen A, one page; Settings: Screen B, a tab for each screen; Settings: Screen C, a list of screens; Settings: Screen B and C, one of three screens; Settings: names for System & Updates (compare); Settings: the languages you type in (compare); Settings: no shortcuts, or a marked link (compare)
+priority: high
 ---
 
 ## Goal
@@ -25,6 +27,21 @@ What already bears on it:
 - What the system already has or has decided that needs a place: display scale and its two ways (D-records of T268, T292), the touchpad (T370) and scroll feel (T369), Command or Control shortcuts (T094), the appearance other toolkits read through the portal (T340), accounts and sign-in, updates, autocorrect's switches and learned words (D216), languages (D217), the principles on background apps and on camera and microphone indicators.
 
 The app itself, when it is built, is the apps coordinator's; this task is the design.
+
+## Choice
+
+Settings, iteration 9: three things to choose. Open Preview shows each side by side.
+
+(1) The Screen page, and the way to choose the size. A: one page, with five pictures. B: a tab for each screen, with a slider under one large picture. C: a list to go into, with words over a real piece of a window. The page and the size can be mixed. I lean to A.
+
+(2) The name for System & Updates. Two areas (Updates, and About This Computer), This Computer, Maintenance, or System. I lean to the two areas.
+
+(3) The languages you type in: with the keyboard, and offered when you choose a new system language; or in Language & Time. I lean to the keyboard.
+
+1. All three as you lean: A with five pictures; Updates and About This Computer; with the keyboard
+2. Not all three: I say which in the thread
+
+Lean: 1
 
 ## Thread
 
@@ -73,6 +90,77 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
   - Smaller changes: Storage says '212 GB available to you' and its bar is your account's own; Battery & Power has a row for what the last sleep used; each Wi-Fi network shows its strength; 'Settings: updating apps automatically' is new.
   - The window's grays changed too. That is the desktop's current look, not a choice of this round.
   - Your turn: do these fourteen areas make sense to you? And names only, or the second line back?
+- 2026-12-26T10:57Z owner: 1. I'm not sure we should use the small control size in settings.
+  - 2. We should standardize that setting title + rows + extra text control.
+  - 3. I think the titles might need to be left aligned with the text in the rows. Looks a bit busy right now.
+  - 4. Hierarchy: accounts might need to be first, with maybe your own account info being very first like on mac.
+  - 5. Grouping updates and about can make sense, but I might call it "System & Updates" instead. Also, too many items have "X & Y", let's see if we can find title that encompass both for more clarity.
+- 2026-12-26T10:57Z agent, state: working on all five: regular-size controls, the library's own section control, titles in line with the rows' text, your account first, and shorter area names; about 30 minutes
+- 2026-12-26T11:08Z agent, iteration 7: All five points are in. Open 'Settings: one subject an area'.
+  - 1. Controls: every switch, menu, slider and button is the regular size now.
+  - 2. One control: every group is the library's new section (title, rows, note under it), the same one Storage uses. The battery, the backup, the update and your account are rows of it too.
+  - 3. Alignment: section titles and notes start where the rows' text starts. I also removed headings that only repeated the page's name or the row under them.
+  - 4. Order: your own account is first, with your picture and name, then Accounts (online accounts, other people), then the rest.
+  - 5. Names: System & Updates, as you said, now with About This Computer on the page. Twelve names had an '&' and three do: System & Updates, Keyboard & Mouse, Language & Time.
+  - One word covers both for Network, Devices, Appearance, Privacy, Battery and Storage. Sound and Notifications are two rows, and so are Apps and Agents.
+  - I tried single words for the other two as well, 'Input' and 'Region': three reviewers (agents, not people) were less sure what was in them.
+  - Updating apps moved to Apps: with the new names, all three reviewers looked for it there.
+  - New since last time: on Screen, one switch lets the screen and the keyboard light follow the light in the room.
+  - Your turn: do the order and the names work for you, and is it calm enough now?
+- 2026-12-27T02:27Z owner: - Much better. We're slowly getting somewhere.
+  - The sections could maybe be a little more rounded.
+  - Hierarchy is tricky to read when there's two different sizes of titles. Maybe the big titles need to be bigger?
+  - I'm not yet convinced that having the different sections on top of each other in the same page that scroll is the way to do. Propose other options side by side (maybe tabs).
+  - In general unbounded lists should only be used in the last section of a page. For apps for example, the default apps and updates should be before the full list of apps.
+  - The grouping of internet accounts + local accounts makes no sense. Let's separate accounts and other users. Accounts can maybe be made part of Your Account.
+  - The Your Account item looks 100% exactly like on macOS, we can maybe do something a little different here.
+  - Two different pages have "start over". It should probably be in system & updates.
+- 2026-12-27T02:27Z agent, state: seen, all eight: rounder sections, clearer titles, ways to split a page side by side (tabs among them), long lists last, accounts inside Your Account and other users apart, your account's row less like macOS, Start Over in one place; about 25 minutes
+- 2026-12-27T02:39Z agent, iteration 8: Iteration 8: all eight points, and four ways to show a page's parts, side by side in the first entry.
+  - The four are tabs, one page with bigger titles, the parts in the sidebar, and rows that go in. Each window is live.
+  - I lean to tabs, and every other page uses them. Pages are short, there is one size of title, and a long list can end its tab.
+  - The cost of tabs: of 58 things people open Settings for, 35 are one press away, against 50 on one long page.
+  - Sections are rounder: 14 points, from 10.
+  - Long lists are last on their page. Apps starts with the default apps and updates, and ends with the installed apps.
+  - Internet accounts are a tab of Your Account, with sync beside your password. Other Users has its own row.
+  - Your Account is now a row like the others, with your picture where the icon is.
+  - Start Over is only in System & Updates.
+  - Battery changed with this: what used it, and the graph, are on a Usage tab.
+  - Your turn: tabs, or one of the other three?
+- 2026-12-28T07:56Z owner: This is going in the right direction.
+  - I'm not sure I love having shortcuts to different sections at the bottom... this gives multiple entry points to the same thing. Or maybe we should make it more clear that these are shortcuts to another section, and keep the name consistent with what we call that other section.
+  - The light/dark appearance previews are kind of bad, and we leave tons of white space to the right, take inspiration from macOS.
+  - Wallpaper options should have different collections to pick from, are there should be enough options in each collection that they scroll horizontally. Let's pull from Unsplash for actual photos (all 5k and then normalized size before bundling). Same picture on lock screen also needs to have a blurred/not blurred option.
+  - The sync for "your account" should be a "coming soon" feature.
+  - The Screen panel needs some love. I need to see what the arrangement editing will look like, what multi-display settings will look like. The size setting is a little bland, let's also take inspiration from Apple. Give me multiple options.
+  - There's no reason for the order of volume/device to be inverted for output and input. Also, the top section should have a title.
+  - When section rows are pressed, we should hide separators, like we do in other similar controls.
+  - For trackpad/mouse: By Keyboard should just be auto.
+  - No need for tabular numbers in section rows, unless they are clearly aligned with other numbers.
+  - Separate "apps" into two tabs, with the first one having the app list.
+  - Agents should have all settings, including managing which agent accounts are connected, just like for internet accounts.
+  - For Battery, I might have usage in the first screen, with the mode, and apps at the bottom, and have health in its own tab.
+  - System and Updates. It technically works, but I don't love that something called System and Updates takes you to Updates first. Should we call it maintenance or something? Give me options.
+  - I liked when the "start over" options had an icon.
+  - The keyboard languages are separate from the language & time settings. Many systems have that tension. Do you have other ideas or is this something we should just accept?
+- 2026-12-28T08:09Z agent, state: seen, all fifteen; working on iteration 9. Screen, the wallpaper photos and Agents are the large ones: if they take longer than the rest, Screen comes as a second posting
+- 2026-12-28T08:43Z agent, iteration 9: Your fifteen points, each in the canvas. The Screen page has three ways to choose from, and the screens can be dragged.
+  - Your turn, three questions:
+  - 1. Which Screen page, and which way to choose the size? My lean: A, one page, with its five pictures.
+  - 2. Which name for System & Updates? My lean: two areas, Updates and About This Computer.
+  - 3. Are the typing languages right with the keyboard? My lean: yes, with the bridge from Language & Time.
+  - Screen: A puts the arrangement and the chosen screen's settings on one page. B gives each screen a tab. C is a list to go into, with arranging in a dialog. Each has its own way to choose the size, and the two choices can be mixed.
+  - Not decided or not built, drawn only to be judged: the menu bar on every screen, and one screen showing the same as another.
+  - Appearance: three larger pictures of this desktop that fill the row and follow your wallpaper and accent.
+  - Wallpaper: five collections that scroll sideways, and the lock screen's picture blurred or not. The pictures are drawn stand-ins, because the photo site does not let automated readers in; where the photos come from is asked of you apart.
+  - Names for System & Updates: four, side by side. With two areas, each opens on what its name says, for one more row in the sidebar.
+  - Shortcuts at the end of a page: gone everywhere. The marked link, with the other area's exact name, is beside it to compare.
+  - Typing languages: I would accept the split. macOS and GNOME part them too; Windows joins them. What the computer speaks is set once, and what you type in changes. The bridge: a new system language offers its keyboard with one press. The other idea, the same tab in Language & Time, is beside it.
+  - Agents: three tabs. Accounts (add, sign in, what is used of each), Access (files, internet, each app) and Work (how many at once, spending, what they did, the key that stops them all). The limits and the spending are proposals; nothing of it is built.
+  - Battery: Usage with the mode and the apps last, then Health, then Sleep. Apps: Installed, then Defaults.
+  - Sound: device then volume in both, and Output has its title. Sync says Coming Soon. Command or Control follows the keyboard. Start Over has its icons again.
+  - Rows: a pressed one hides the lines beside it, and digits are of equal width only where numbers stand under each other. Both are changes to the library, so every app gets them once this lands.
+  - Not tried by me: dragging in a real window. I only have pictures of it. If a screen does not follow the pointer or lands oddly, tell me.
 
 ## Done when
 
@@ -220,3 +308,96 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
   - Each sleep is one line in /run/rouge/sleep/history, the newest 100, readable by every program: from, to, how it ended, the battery before and after, and what woke the computer (T090; specs/22-sleep-and-power.md, 12.6).
   - So the page can show use over time with the sleeps in it, and answer why the computer woke. Nothing of it is in the design yet.
 - 2026-12-25T22:53Z For the About page: the system's version comes from the updater (`rouge-update status`, or its service once the Settings interface has it), in the form 1.<date>.<N>. The image's release file names no version any more (T568, OS, on main in 5501e726b).
+- 2026-12-26T09:36Z The group of rows of the settings screens is now a part of the library (T1589: Section, SectionRow, SectionRows), in the next build. What this design takes over then, on its own branch:
+  - ItemRows and the battery's health return SectionRows; FormRow's isFirst goes, a control that carries the row's name says isLabelOfControl
+  - a part that is no row insets itself, since the panel has no padding any more; the form look without a panel keeps its own code
+  - in a trial 58 of 64 pictures changed, by row heights: rows with a second line are 5 to 6 points shorter, a row under a line is 1 point taller; long names wrap where they were cut
+  - the pictures are looked at anew before the owner sees them.
+- 2026-12-26T10:57Z The owner answered iteration 6 in the thread, 2026-12-26T10:57Z:
+  - "1. I'm not sure we should use the small control size in settings."
+  - "2. We should standardize that setting title + rows + extra text control."
+  - "3. I think the titles might need to be left aligned with the text in the rows. Looks a bit busy right now."
+  - "4. Hierarchy: accounts might need to be first, with maybe your own account info being very first like on mac."
+  - "5. Grouping updates and about can make sense, but I might call it "System & Updates" instead. Also, too many items have "X & Y", let's see if we can find title that encompass both for more clarity."
+  - Iteration 7 answers all five. Point 2 is the library's Section (T1589).
+- 2026-12-26T11:06Z Iteration 7: shorter names tried on three reviewers (agents), from the sidebar's names alone, 66 things to find.
+  - One word wherever it says it all: first look right for 62 of 66 with each reviewer, and all 66 by the second look.
+  - Broader words (Input, Region, Desktop, Power, Security, System): 61, 62 and 60, and less often sure.
+  - Two misses are fixed: updating apps moves to Apps, where all three looked, and Appearance leads to the text's size.
+  - Counted again with those two, and not asked again: 63, 64 and 64. The long names had 64, 64 and 65.
+- 2026-12-26T11:08Z preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: Your Account; Settings: Accounts; Settings: Network; Settings: Devices; Settings: Screen; Settings: Appearance; Settings: Sound; Settings: Notifications; Settings: Keyboard & Mouse; Settings: Apps; Settings: an app's page; Settings: updating apps automatically; Settings: Agents; Settings: Privacy; Settings: Battery; Settings: battery: an afternoon, ten days, a desktop; Settings: Storage; Settings: System & Updates; Settings: Language & Time; Settings: Accessibility; Settings: search; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: area icons (compare)
+- 2026-12-26T11:08Z Iteration 7 posted (710527d38): the owner's five points of 2026-12-26.
+  - Checked: 35 entries drawn off screen in light and dark, none failed; the preview's pictures are the same as the ones looked at; types clean.
+  - Not checked: a live window, and people instead of agents.
+  - The library's section (T1589) has its title and note moved 8 points in, to the rows' text: 325d07fd2, a commit of its own on this branch.
+- 2026-12-26T14:08Z For the Settings areas Language, Keyboard, Date and Time and About: since 2026-12-26 the computer keeps its language, its keyboard layout, its time zone and its name for good, through the usual system services (localed, timedated, hostnamed). What is kept and how it is asked for is in os/docs/computer-answers.md (T863, D421).
+  - Read and set them there; Settings writes no file of its own for them.
+  - Two answers of the first start are the computer's and not one person's: the page says which.
+- 2026-12-26T14:14Z On main in 49a01ff0a: a section's title and its note start in line with the rows' text, the owner's remark.
+- 2026-12-26T14:24Z For Storage: the disk's figures are in /run/rouge/space/<uid>.json (spec 26). From the base system's next landing (T803), shared can be missing for some seconds with shared_missing busy, as system already can. Show the last figure or Calculating, never 0.
+- 2026-12-26T20:25Z The list of what the notices page has to show is in the repository now: settings-notices.toml, explained in kit/docs/notices.md (T1595). The page reads its content from there and from the license texts on the image (T1738).
+- 2026-12-27T02:27Z The owner on iteration 7, 2026-12-27T02:27Z, in the thread: "Much better. We're slowly getting somewhere."
+  - "The sections could maybe be a little more rounded."
+  - "Hierarchy is tricky to read when there's two different sizes of titles. Maybe the big titles need to be bigger?"
+  - "I'm not yet convinced that having the different sections on top of each other in the same page that scroll is the way to do. Propose other options side by side (maybe tabs)."
+  - "In general unbounded lists should only be used in the last section of a page. For apps for example, the default apps and updates should be before the full list of apps."
+  - "The grouping of internet accounts + local accounts makes no sense. Let's separate accounts and other users. Accounts can maybe be made part of Your Account."
+  - "The Your Account item looks 100% exactly like on macOS, we can maybe do something a little different here."
+  - "Two different pages have "start over". It should probably be in system & updates."
+- 2026-12-27T02:39Z preview: canvas kit/t372-settings-design: Settings: tabs, and three other ways (compare); Settings: one subject an area; Settings: Your Account; Settings: Other Users; Settings: Network; Settings: Devices; Settings: Screen; Settings: Appearance; Settings: Sound; Settings: Notifications; Settings: Keyboard & Mouse; Settings: Apps; Settings: an app's page; Settings: updating apps automatically; Settings: Agents; Settings: Privacy; Settings: Battery; Settings: battery: an afternoon, ten days, a desktop; Settings: Storage; Settings: System & Updates; Settings: Language & Time; Settings: Accessibility; Settings: the other tabs; Settings: search; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: area icons (compare)
+- 2026-12-27T02:39Z Iteration 8 posted: e7ec433b3 (prototype) and df26838d0 (library: a section's panel at 14 points, from 10).
+  - Four ways to show an area's parts are drawn side by side: tabs (the lean), one page with bigger titles, in the sidebar, rows that go in. AREAS.md has the counts.
+  - Also taken in: the system can neither show a known Wi-Fi password nor decide whether to ask before joining a new network, so neither is offered (T1919).
+  - Checked: types, and all 37 entries drawn in light and dark with no failure. Not checked: pressing the tabs in a live window. The names Other Users and Internet Accounts were not put to the reviewers.
+- 2026-12-27T02:40Z Two things wait for the owner's answer to iteration 8 (agreed with the kit coordinator, 2026-12-27).
+  - The section's 14 points (df26838d0) stay on this branch until then. After it, they are one small change in the library, with its checks.
+  - If the owner chooses tabs, a tab control becomes a task of its own in area kit: real tabs to assistive technology, the arrow keys, and the segmented control's look. The coordinator starts it at once.
+- 2026-12-28T06:04Z priority: high
+- 2026-12-28T08:03Z priority: cleared
+- 2026-12-28T08:09Z The owner on iteration 8, 2026-12-28T07:56Z, in the thread, in their words:
+  - "This is going in the right direction."
+  - "I'm not sure I love having shortcuts to different sections at the bottom... this gives multiple entry points to the same thing. Or maybe we should make it more clear that these are shortcuts to another section, and keep the name consistent with what we call that other section."
+  - "The light/dark appearance previews are kind of bad, and we leave tons of white space to the right, take inspiration from macOS."
+  - "Wallpaper options should have different collections to pick from, are there should be enough options in each collection that they scroll horizontally. Let's pull from Unsplash for actual photos (all 5k and then normalized size before bundling). Same picture on lock screen also needs to have a blurred/not blurred option."
+  - "The sync for "your account" should be a "coming soon" feature."
+  - "The Screen panel needs some love. I need to see what the arrangement editing will look like, what multi-display settings will look like. The size setting is a little bland, let's also take inspiration from Apple. Give me multiple options."
+  - "There's no reason for the order of volume/device to be inverted for output and input. Also, the top section should have a title."
+  - "When section rows are pressed, we should hide separators, like we do in other similar controls."
+  - "For trackpad/mouse: By Keyboard should just be auto."
+  - "No need for tabular numbers in section rows, unless they are clearly aligned with other numbers."
+  - "Separate "apps" into two tabs, with the first one having the app list."
+  - "Agents should have all settings, including managing which agent accounts are connected, just like for internet accounts."
+  - "For Battery, I might have usage in the first screen, with the mode, and apps at the bottom, and have health in its own tab."
+  - "System and Updates. It technically works, but I don't love that something called System and Updates takes you to Updates first. Should we call it maintenance or something? Give me options."
+  - "I liked when the "start over" options had an icon."
+  - "The keyboard languages are separate from the language & time settings. Many systems have that tension. Do you have other ideas or is this something we should just accept?"
+- 2026-12-28T08:39Z preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: Appearance; Settings: Wallpaper; Settings: Agents; Settings: Agents, Access and Work; Settings: Screen A, one page; Settings: Screen B, a tab for each screen; Settings: Screen C, a list of screens; Settings: Screen B and C, one of three screens; Settings: names for System & Updates (compare); Settings: the languages you type in (compare); Settings: no shortcuts, or a marked link (compare)
+- 2026-12-28T08:39Z Iteration 9 is on the branch (bd84081a6), for the coordinator to look at before it is posted.
+  - All fifteen points of the owner's answer are drawn; the canvas has 49 entries and all render in light and dark.
+  - Looked at: every page in light and dark, and twelve pages in the smallest window (720 by 480).
+  - Found and mended while looking: names cut on small screens in the arrangement, no room to see a screen land above another, long lines under rows, the languages one types in moved last on their page, an open area out of sight in a short sidebar.
+  - The table of the test in AREAS.md had wrong totals for two candidates in earlier rounds; corrected.
+  - Not verified: dragging in a real window, and the sidebar bringing the open area into view (an off-screen picture shows neither); the library's own check of the section, which runs on Linux only.
+- 2026-12-28T08:44Z asked: Settings, iteration 9: three things to choose. Open Preview shows each side by side. (1) The Screen page, and the way to choose the size. A: one page, with five pictures. B: a tab for each screen, with a slider under one large picture. C: a list to go into, with words over a real piece of a window. The page and the size can be mixed. I lean to A. (2) The name for System & Updates. Two areas (Updates, and About This Computer), This Computer, Maintenance, or System. I lean to the two areas. (3) The languages you type in: with the keyboard, and offered when you choose a new system language; or in Language & Time. I lean to the keyboard. (1: All three as you lean: A with five pictures; Updates and About This Computer; with the keyboard; 2: Not all three: I say which in the thread)
+- 2026-12-28T08:44Z Iteration 9 is posted and the three questions are asked (the coordinator looked at the pictures first and said to post it whole).
+  - Two words changed before that: the store is called Software (D552), and no caption names a decision by its number. The branch is at f458d2a8b.
+  - Next, ahead of the design: the pressed row's lines and the digits' width, alone on kit/t372-section-rows, with its Linux check in a hosted job.
+- 2026-12-28T08:45Z The library piece is alone on kit/t372-section-rows, from today's main, at a3900c3f4: the pressed row's lines, isAlignedNumber, the change note, and a new check, section.press.lines.
+  - Its four canvas entries were rendered off screen and looked at in light and dark: the lines beside a pressed row are gone, first, middle and last.
+  - Two hosted jobs run the section's check: as it is, and with the line's rule taken out, which must be red.
+- 2026-12-28T08:52Z The section's check is judged on hosted runners at d6241421f.
+  - As it is: 18 passed, none failed (job 52259899479). With the line's rule taken out: section.press.lines is red and nothing else (job 52259907624).
+  - The first pair of jobs was red in four places by a fault of the check itself: it looked for the line in the tree, which holds only what assistive technology reads. It asks what is drawn now.
+  - The kit run of the branch is started, arm64 only.
+- 2026-12-28T09:10Z The kit run of kit/t372-section-rows passed at d6241421f, every arm64 job (run 52260424842). It is ready for the coordinator to land.
+  - A correction to the entry before: two of the section's four canvas entries had been looked at then, not four. All four have been now.
+  - One small flaw found in the last: between two marked rows that touch, the panel shows for 1 pt at both ends of the line. A search marks one row, so it is seen only in the canvas and the test. Told to the coordinator, who decides whether it is closed first.
+- 2026-12-28T09:11Z A correction to the entry before: the gap between two marked rows does show in Settings. When a search leads to a list, every row of the list is marked, so rows that touch are. The coordinator was asked to hold the landing.
+  - It is closed at 714666fca on kit/t372-section-rows: rows marked together are one tint, with no line between them. On main they have a hairline over the tint.
+  - A new check holds it, section.several.seam. Three hosted jobs run now: as it is, without the pressed rule, and without the marked line; then the kit run again.
+- 2026-12-28T09:14Z The section's check at 714666fca, on hosted runners: 19 passed as it is (job 52263438969).
+  - Without the pressed rule only section.press.lines is red (52263445921); without the marked line only section.several.seam is (52263453408).
+  - The kit run of that head is started. The coordinator holds the landing until it is green.
+- 2026-12-28T09:32Z The kit run of kit/t372-section-rows passed at 714666fca, every arm64 job (run 52263946022). It merges cleanly with main; the coordinator has it for the next landing.
+  - The design itself waits for the owner's answer to iteration 9.
+- 2026-12-28T10:04Z priority: high

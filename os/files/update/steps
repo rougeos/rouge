@@ -1,0 +1,5 @@
+# The published versions that no computer may skip on its way to a later one
+# (task T1489): one a line, oldest first, with why after a `#`. An update that
+# starts before one of them installs it first, then the rest, by itself.
+# When to add one, and how, is in os/docs/ci.md, "Versions that may not be
+# skipped". Nothing yet.

@@ -188,7 +188,7 @@ const EmptyTitle = tiwi.text`
 
 const EmptyHint = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   text-center
 `;
 

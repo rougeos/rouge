@@ -50,7 +50,7 @@ fn a_node_for_a_record() {
         "styles": [{"by": {"f": "unread"}, "cases": {"true": {"weight": 600}, "false": {"weight": 400}}}],
         "on": {"press": 0},
         "children": [
-            {"kind": "text", "bind": {"text": {"f": "subject"}}, "on": {"longPress": 1}},
+            {"kind": "text", "bind": {"text": {"f": "subject"}}, "on": {"longPress": 1, "context": 2}},
             {"kind": "view", "bind": {"shown": {"f": "unread"}}}
         ]
     }))
@@ -60,11 +60,11 @@ fn a_node_for_a_record() {
     let p = t.props_for(&read, 0.0).unwrap();
     assert_eq!(p.id.as_deref(), Some("msg-7"));
     assert_eq!(p.label.as_deref(), Some("Hello"));
-    use kit_core::protocol::listen::{LONG_PRESS, PRESS};
-    assert!(p.listens(PRESS) && !p.listens(LONG_PRESS));
+    use kit_core::protocol::listen::{CONTEXT, LONG_PRESS, PRESS};
+    assert!(p.listens(PRESS) && !p.listens(LONG_PRESS) && !p.listens(CONTEXT));
     let part = t.children[0].props_for(&read, 0.0).unwrap();
     assert_eq!(part.text.as_deref(), Some("Hello"));
-    assert!(part.listens(LONG_PRESS) && !part.listens(PRESS), "a part of the row that only a held press acts on");
+    assert!(part.listens(LONG_PRESS) && part.listens(CONTEXT) && !part.listens(PRESS), "a part of the row that a held or a secondary press acts on");
     assert!(t.children[1].props_for(&read, 0.0).is_none(), "the unread dot is hidden for a read message");
     assert!(t.children[1].props_for(&json!({"unread": true}).into(), 0.0).is_some());
     assert!(TNode::decode(&json!({"kind": "input"})).is_err(), "a template row holds views, texts, icons and images");

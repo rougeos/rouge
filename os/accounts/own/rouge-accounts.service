@@ -6,22 +6,29 @@ RequiresMountsFor=/home /var/lib/rouge/homes
 # Stopped before the machine area: at shutdown it signs every signed-in user
 # out (ExecStop) while the records are still readable.
 After=rouge-machine-area.service
-# Users can sign in only once it answers, as with homed.
+# Users can sign in only once it answers.
 Before=systemd-user-sessions.service
 # It must come back however often it stops: no start limit.
 StartLimitIntervalSec=0
 
 [Service]
 ExecStart=/usr/bin/rouge-accounts serve
-ExecStop=/usr/bin/rouge-accounts signout-all
+ExecStop=/usr/bin/rouge-accounts signout-all stop
+# No file of the disk's space (spec 26 section 10) or of the accounts outlives
+# the service: what a stopped service wrote last is not shown as current.
+ExecStopPost=-/usr/bin/rm -rf /run/rouge/space /run/rouge/accounts-list
 Restart=on-failure
 RestartSec=1
 TimeoutStopSec=5min
 # No program of the service outlives it (spec 26 section 10, "What is
-# assumed", A3): every process of its cgroup is ended when it stops, so no
-# btrfs program it started can resize a folder after a restart. The
-# default, written so that it is not changed by accident; the start-up also
-# checks its cgroup before it watches an open folder again.
+# assumed", A3): every process of its cgroup has ended before it starts
+# again, so no resize of it goes on after a restart. A SIGTERM must never end
+# one inside the kernel, which can leave the folder read-only: the program
+# that resizes (`rouge-accounts resize`) takes it and cancels, so a stop, or
+# a service that died, ends a resize under way by itself. TimeoutStopSec
+# leaves room for that. The default, written so that it is not changed by
+# accident; the start-up also checks its cgroup before it watches an open
+# folder again.
 KillMode=control-group
 # Disk space (D155, spec 26 section 10): the system reserve never given to
 # users' folders, the least free space a sign-in gives a folder, the time
@@ -41,8 +48,9 @@ NoNewPrivileges=yes
 # read their /proc entries); libcryptsetup's locked memory (IPC_LOCK,
 # SYS_RESOURCE); a thread that takes the user's file identity (setfsuid,
 # setfsgid) to make the subvolumes in the user's config (SETUID, SETGID;
-# src/session.rs).
-CapabilityBoundingSet=CAP_SYS_ADMIN CAP_MKNOD CAP_CHOWN CAP_FOWNER CAP_FSETID CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_KILL CAP_SYS_PTRACE CAP_IPC_LOCK CAP_SYS_RESOURCE CAP_SETUID CAP_SETGID
+# src/session.rs); the kernel's messages of a folder that does not mount
+# (SYSLOG; kernel.dmesg_restrict=1; src/folder.rs, task T1621).
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_MKNOD CAP_CHOWN CAP_FOWNER CAP_FSETID CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_KILL CAP_SYS_PTRACE CAP_IPC_LOCK CAP_SYS_RESOURCE CAP_SETUID CAP_SETGID CAP_SYSLOG
 # Its own sockets, device-mapper's uevents, the kernel's crypto interface.
 RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_ALG
 SystemCallArchitectures=native

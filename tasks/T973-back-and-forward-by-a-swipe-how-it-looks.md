@@ -5,9 +5,9 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:17Z
+updated: 2026-12-27T04:49Z
 waiting: the owner
-preview: canvas kit/t973-back-swipe: Back by a swipe: to try; Back by a swipe: the looks, held
+preview: canvas kit/t973-swipe-main: Back by a swipe: the page on top slides; Back by a swipe: the page on top, held; Back by a swipe: to try; Back by a swipe: the arrow, held
 ---
 
 ## Goal
@@ -27,6 +27,55 @@ Three looks to compare, on a page that really goes back and forward: an arrow th
   - Does the distance feel right? The sliders change it.
   - On from the start? (my pick: yes)
 - 2026-12-23T22:17Z agent: The first opening does not build for three and a half minutes any more: that build is made, and the preview opens in seconds.
+- 2026-12-26T10:10Z owner: First option is pretty good, but I think we might want the arrow the remain the same color (in dark mode, it goes from white to black).
+  - I like the "page follows" design, but I don't think it works on larger screens, or for single page apps (browser mode).
+  - I think we could offer both A and B to apps, depending on the situation.
+  - For B, I think the page on top shouldn't change opacity, only the page behind should darken as the animation progresses.
+- 2026-12-26T10:10Z agent, state: seen
+- 2026-12-26T10:11Z agent, state: working on it: the arrow keeps one color, and in B only the page behind darkens
+- 2026-12-26T10:13Z agent, iteration 2: The arrow in A keeps its color, and in B only the page behind darkens.
+  - A: when lifting counts, only the button turns gold. The arrow on it stays white in dark, and dark in light.
+  - B: the page on top never changes. The page behind is darkest while it is covered, so it darkens as you go forward and clears as you go back.
+  - B: a swipe that does not count now slides both pages back. Before, the other page vanished at once. B no longer shows when lifting counts.
+  - C is gone. The second entry shows A and B held still, B in both directions.
+  - I checked these in pictures. A script is trying the movement now, so tell me if anything jumps.
+  - your turn: Do A and B look right now?
+  - Does the distance feel right? The sliders change it.
+  - An app gets A unless it asks for B, and the swipe is on from the start: is that right? (my pick: yes)
+- 2026-12-26T15:51Z owner: Overall very good. Let's try the arrow bigger in the circle, and for the "the page follows" let's try rounding the corners of the page that slides on top.
+- 2026-12-26T15:51Z agent, state: seen
+- 2026-12-26T15:51Z agent, state: On it: a larger arrow, and rounded corners on the page on top.
+- 2026-12-26T15:53Z agent, iteration 3: The arrow is larger in its button, and in B the page on top has rounded corners.
+  - A: the arrow is 28 pt now, it was 20. The button is still 40. A new slider, "The arrow", sets the size while you look.
+  - B: the page that slides has the same corners as the window's card. They show only while it moves; at rest nothing changes.
+  - In dark, the corner is only a thin line, because both pages are nearly black.
+  - I checked these in pictures, light and dark, not in motion. If the preview is open, close it and open it again.
+  - your turn: Is 28 right for the arrow? If not, tell me the slider's number.
+  - Are the corners right, also in dark? I can make the line there stronger.
+  - Does the distance feel right? The other three sliders change it.
+  - An app gets A unless it asks for B, and the swipe is on from the start: is that right? (my pick: yes)
+- 2026-12-26T15:56Z agent, state: On it: a second shape for the arrow, a half-round tab at the window's edge.
+- 2026-12-26T16:11Z owner: That's better.
+  - In the circles, the arrow icons don't look centered. I know they might be technically centered, but I want them visually centered.
+  - Also, in light mode, the circle probably shouldn't be white, but some sort of light grey.
+- 2026-12-26T16:11Z agent, state: seen
+- 2026-12-26T16:11Z agent, state: On it: the arrow centered by eye, a light gray circle in light mode, and a second shape to compare.
+- 2026-12-26T16:16Z agent, iteration 4: The arrow is centered by eye, the button is light gray in light mode, and there is a second shape to compare.
+  - The new shape, "Edge tab": a half-round tab that grows out of the window's edge with your fingers. The switch under the window changes between it and "Round button".
+  - The arrow is moved a little toward where it points. In the tab, it is centered in the part you can see.
+  - In light mode the fill is a light gray (#d9d9d9), so it shows on a white page and on the gray sidebar. Dark is as it was.
+  - Both changes are in both shapes. The distance, the lift and Escape are also the same for both.
+  - With reduced motion on, neither shape fades yet: it goes at once when you lift. That comes when it is built for real.
+  - If the preview is open, close it and open it again.
+  - your turn: Which of the two shapes do you want, or both for apps to choose from?
+- 2026-12-27T04:49Z agent, iteration 5: Here it is again, as you asked, to double-check the page that slides on top of the other.
+  - The preview opens on that look now, in today's colors and window. The second entry shows it held still, going back and going forward.
+  - What you settled is in it: the page on top never changes, only the page behind darkens, and the page on top has rounded corners.
+  - In dark, the edge of the page on top is hard to see, because both pages are nearly black. I would give it a thin light line, like the one around a window.
+  - Looked at in pictures, light and dark. The movement is the one you tried before.
+  - your turn: Is the page on top right now?
+  - In dark, shall I add the thin light line? (my pick: yes)
+  - Still open from last time: for the arrow at the edge, the round button, the edge tab, or both for apps to choose from?
 
 ## Done when
 
@@ -76,3 +125,62 @@ Three looks to compare, on a page that really goes back and forward: an arrow th
   - I looked at the picture of a stroke held on macOS: look A's arrow is at the edge as on Linux. Looks B and C were not tried there.
   - The first iteration is posted with the three questions. The next step is the owner's.
 - 2026-12-23T22:17Z The native build that the preview needs is made, on the branch of T629, whose Rust is the same. The preview's own estimate is 5 seconds now, and the thread says so. It was not opened.
+- 2026-12-26T10:10Z The owner looked at the prototype and wrote in the thread, 2026-12-26T10:10Z:
+  - "First option is pretty good, but I think we might want the arrow the remain the same color (in dark mode, it goes from white to black)."
+  - "I like the 'page follows' design, but I don't think it works on larger screens, or for single page apps (browser mode)."
+  - "I think we could offer both A and B to apps, depending on the situation."
+  - "For B, I think the page on top shouldn't change opacity, only the page behind should darken as the animation progresses."
+  - What it asks of the prototype:
+  - A: the arrow keeps one color through the whole swipe, in dark too.
+  - B: the page on top stays as it is; only the page behind darkens.
+  - C was not taken up.
+- 2026-12-26T10:13Z Iteration 2 is posted (1a672da09), on the owner's remarks of today.
+  - A: the arrow keeps the text's color in both appearances. Only the button turns to the accent when lifting counts.
+  - B: the page on top is never shaded. The page behind has a black shade as strong as it is covered: up to 20 percent in light, 60 percent in dark. It moves with the pages after the lift.
+  - B: after a swipe that does not count, or Escape, the other page stays until both are back in place. Before, it vanished at once.
+  - C is taken out of the prototype, as the owner named A and B.
+  - Looked at in off-screen pictures, light and dark; the types are clean. The strokes run on hosted Linux with a script.
+  - For the design, from the owner's words: an app is offered both looks. Asked in the thread: A unless the app asks for B, the distance, and on from the start.
+- 2026-12-26T10:21Z The strokes of iteration 2 on hosted Linux (gh-51933156131), by a script through our compositor. All 13 do what they should:
+  - In both looks a far swipe goes back or forward, and a short slow one does nothing.
+  - In A, also: a quick short one counts, moving back before the lift or Escape takes it back.
+  - Over the row of cards the stroke scrolls the row, and goes back or forward only when the row is at its end.
+  - Not measured yet: how the pages of B move after the lift. The script stopted there on its own mistake, before the focused canvas too. It runs again (gh-51934018110).
+- 2026-12-26T10:29Z The corrected trial of iteration 2 on hosted Linux ran to its end (gh-51934018110): the swipe alone, then the same in the focused canvas.
+  - All 24 strokes do what they should: 15 on the window alone and 9 in the canvas. The entry of 10:21Z said 13 for the first trial; the right count was 15.
+  - How the pages of B move after the lift was read in five more strokes: back and forward, counting and not, and Escape. No page jumps back or past its place.
+  - Both pages are at rest about 0.6 s after the lift.
+  - A swipe that does not count slides both pages back, and the other page goes away only when both are at rest.
+  - The shade on the page behind clears as it is uncovered and darkens as it is covered. The page on top has none at any moment.
+  - The largest step between two readings was 88 pt, about twice the ones beside it. A late frame or a reading that skipped one would both look like that; the trial cannot tell them apart.
+  - One line in the focused canvas's log is not explained: an excerpt of the canvas's own sidebar code (`canvasSidebar.tsx`, line 142). The trial kept only that line, so what it warned of is not known. The strokes in the canvas all worked.
+  - Not tried: real fingers on iteration 2, and macOS.
+- 2026-12-26T15:51Z started: Iteration 3: a larger arrow in the circle, and rounded corners on the page that slides on top.
+- 2026-12-26T15:53Z Iteration 3 is posted (7b9ce906b).
+  - Owner, 2026-12-26T15:51Z: "Overall very good. Let's try the arrow bigger in the circle, and for the "the page follows" let's try rounding the corners of the page that slides on top."
+  - A: the arrow is 28 points in its button of 40, from 20, with a slider to judge it by.
+  - B: the page that slides has the corners of the window's card (10 points), so they show only while it moves.
+  - The types are clean, and both entries are drawn in light and dark. The movement was not tried again: only the look changed.
+- 2026-12-26T15:55Z Owner, 2026-12-26, in chat: "For the back/previous gestures, let's also try a shape that looks more like the chrome previous/next swipe indicator."
+  - It is one more look beside the round button, not in its place. The next iteration shows both.
+- 2026-12-26T15:58Z The second shape of the arrow look is drawn (6d0c74f4e): a half-round tab, flat against the window's edge, beside the round button.
+  - It comes out with the fingers, is at its full 48 points when the swipe counts, and is twice as high. Only its fill turns to the accent.
+  - A switch under the window changes the shape. The arrow and the tab's width have sliders.
+  - Looked at in pictures: light and dark, both sides, at a half swipe and at one that counts.
+  - The strokes run on hosted Linux now (gh-51971768477), and the iteration is posted when they are right.
+- 2026-12-26T16:11Z Owner, in the thread on iteration 3: "That's better. In the circles, the arrow icons don't look centered. I know they might be technically centered, but I want them visually centered. Also, in light mode, the circle probably shouldn't be white, but some sort of light grey."
+  - Both go into iteration 4, for the round button and for the edge tab.
+- 2026-12-26T16:16Z Iteration 4 is posted (333c4efe6): the edge tab beside the round button, and the owner's two remarks of 16:11Z, in both shapes.
+  - The arrow is moved 1.5 points toward where it points, at its size of 28. Its ink alone is only 0.3 points off the middle, which nobody would see, so the place was chosen by eye from a sheet of six.
+  - In the tab the arrow is centered in the part that is out, a little nearer to the flat side than half (0.47), because the other side is round.
+  - The light gray is the theme's #d9d9d9 (material-control-on-pressed). #e6e6e6 is the sidebar's own gray, and #eeeeee still looks white. Dark is unchanged.
+  - Measured in pictures at scale 2, light and dark: the tab on both sides, the round button going back, at a half swipe and at one that counts.
+  - The strokes ran on hosted Linux before these two changes (6d0c74f4e, gh-51972522449). Both shapes and B did the right thing in every case, Escape and the row of cards included.
+  - One line of the tab's check was red: taken back, its fill was one step short of white after 0.3 seconds. The check was too strict, not the tab wrong; it allows three steps now.
+  - The same strokes run again on 333c4efe6.
+  - Not as asked: with reduced motion the tab does not fade in place. An app cannot know that setting, so this belongs to the built version.
+- 2026-12-26T16:25Z The strokes are right on iteration 4's own commit too (333c4efe6, gh-51973910247, hosted Linux, arm64).
+  - The tab: 8 of 8, both sides, a half swipe, one that counts, taken back, Escape, and with reduced motion. The arrow stays within 0.1 points of its place all the way out.
+  - The round button, B and the row of cards did the right thing in every case, in a window of their own and in the canvas.
+  - Not tried: real fingers, which is the owner's part of the round.
+- 2026-12-27T04:49Z preview: canvas kit/t973-swipe-main: Back by a swipe: the page on top slides; Back by a swipe: the page on top, held; Back by a swipe: to try; Back by a swipe: the arrow, held

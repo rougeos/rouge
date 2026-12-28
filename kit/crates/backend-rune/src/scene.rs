@@ -71,6 +71,8 @@ struct Params {
     brightness: f32,
     /// Drawn still at this time, in seconds; `None`: moving.
     still: Option<f32>,
+    /// It stands where it is, and goes on from there once this is taken away (`hold`).
+    is_held: bool,
     seed: f32,
     /// Gold only: the light's strength, the flakes' shine, and the occluder the light passes
     /// through (0 broad shafts, 1 leaves, 2 one wide beam).
@@ -155,6 +157,7 @@ impl Params {
             focus: get("focus", 1.0).clamp(0.0, 3.0),
             brightness: get("brightness", 1.0).clamp(0.0, 4.0),
             still: p.and_then(|m| m.get("time")).copied().filter(|v| v.is_finite() && *v >= 0.0),
+            is_held: get("hold", 0.0) >= 0.5,
             seed: get("seed", 0.0).abs().min(1.0e6),
             rays: get("rays", 1.0).clamp(0.0, 3.0),
             shine: get("shine", 1.0).clamp(0.0, 3.0),
@@ -375,6 +378,26 @@ struct Slot {
     uniform: [f32; 64],
     /// The color shown and where it is going, on the window's clock (T310).
     color: Option<ColorMove>,
+    held: Held,
+}
+
+/// How long a scene has stood where it was (`hold`), on the window's clock.
+#[derive(Default)]
+struct Held {
+    since: Option<f64>,
+    before: f64,
+}
+
+impl Held {
+    /// The scene's own clock at `clock`: the window's, less all the time it was held.
+    fn clock(&mut self, clock: f64, is_held: bool) -> f64 {
+        if is_held {
+            self.since.get_or_insert(clock);
+        } else if let Some(since) = self.since.take() {
+            self.before += clock - since;
+        }
+        self.since.unwrap_or(clock) - self.before
+    }
 }
 
 /// A change of a scene's color, eased from the color shown when it was asked for.
@@ -543,7 +566,7 @@ impl Pipes {
             },
             Kind::Gold => Own::Gold(Box::new(self.gold.slot(d, size, &view, &grains_uniform, &compose_uniform, None))),
         };
-        Slot { kind, size, view, grains_uniform, compose_uniform, own, drawn: None, uniform: [0.0; 64], color: None }
+        Slot { kind, size, view, grains_uniform, compose_uniform, own, drawn: None, uniform: [0.0; 64], color: None, held: Held::default() }
     }
 }
 
@@ -628,15 +651,15 @@ impl EffectCompositor for Scenes {
             }
             // A still: the time asked for, or, on a software adapter, a moment chosen to look
             // like the scene in motion. Moving: the clock since the first moving scene appeared.
-            let still = p.still.or(if pipes.software || p.speed == 0.0 { Some(40.0) } else { None });
-            let time = match still {
-                Some(t) => t,
-                None => {
-                    moving = true;
-                    let start = *self.start.get_or_insert(clock);
-                    ((clock - start) * p.speed as f64) as f32 + 40.0
-                }
-            };
+            let mut still = p.still.or(if pipes.software || p.speed == 0.0 { Some(40.0) } else { None });
+            let time = still.unwrap_or_else(|| {
+                let start = *self.start.get_or_insert(clock);
+                ((slot.held.clock(clock, p.is_held) - start) * p.speed as f64) as f32 + 40.0
+            });
+            if still.is_none() && p.is_held {
+                still = Some(time);
+            }
+            moving |= still.is_none();
             // The gold's shape (the clock) is looked up every frame and repainted when its glyphs
             // or its place change; the sign-in move runs on the window's clock.
             let generation = match &mut slot.own {
@@ -786,6 +809,19 @@ mod tests {
         let p = Params::read(Kind::Gold, Some(&map(&[("rays", 9.0), ("shine", -1.0), ("layer", 7.0), ("enterAt", 3.0), ("enter", 1.0)])));
         assert_eq!((p.rays, p.shine, p.layer, p.enter_at), (3.0, 0.0, 2, Some(1.0)));
         assert!(p.enter.is_some());
+    }
+
+    #[test]
+    fn a_held_scene_stands_and_goes_on_from_there() {
+        let mut h = Held::default();
+        assert_eq!([h.clock(5.0, false), h.clock(8.0, false)], [5.0, 8.0]);
+        assert_eq!([h.clock(9.0, true), h.clock(300.0, true)], [9.0, 9.0]);
+        assert_eq!([h.clock(301.0, false), h.clock(302.0, false)], [9.0, 10.0]);
+        // Again, and from the start on.
+        assert_eq!([h.clock(303.0, true), h.clock(400.0, false), h.clock(401.0, false)], [11.0, 11.0, 12.0]);
+        let mut h = Held::default();
+        assert_eq!([h.clock(2.0, true), h.clock(50.0, true), h.clock(60.0, false)], [2.0, 2.0, 2.0]);
+        assert!(!Params::read(Kind::Gold, None).is_held && Params::read(Kind::Gold, Some(&map(&[("hold", 1.0)]))).is_held);
     }
 
     #[test]

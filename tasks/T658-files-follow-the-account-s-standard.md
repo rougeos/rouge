@@ -2,14 +2,13 @@
 id: T658
 title: Files — Follow the account’s standard folders and translate their labels
 status: in-progress
-owner: Preview window agent
+owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:58Z
-blocked: Waiting for owner feedback on the earlier and new Downloads locations.
-waiting: the owner
+updated: 2026-12-28T02:13Z
+blocked: Review the localized names and editable sidebar together in the T1690 sample before verifying the installed window.
 parent: T493
-preview: canvas kit/t658-files-folders: Browse Home; After changing the Downloads folder
+preview: canvas kit/t658-files-folders: Browse Home
 ---
 
 ## Goal
@@ -34,12 +33,14 @@ Start with the path and display model. Keep the active Quick Look and Files acti
 - 2026-12-23T14:56Z agent, iteration 2: Browse Home shows an ordinary Downloads folder. The second example shows what happens after you choose Work/Incoming for new downloads.
   - Click Work/Incoming to find Trail map.pdf. Click Downloads under Earlier downloads to see City guide.pdf where you left it. Both locations use sample files.
   - Does having both destinations in the sidebar make it clear where to look?
+- 2026-12-26T08:32Z owner: The problem is that picking a "Downloads" folder is a per app setting. So I wouldn't bother with any of that for now. Let's keep the "Downloads" favorite as just a standard pointer to the actual Downloads folder. Users can remove that favorite and add another to a different folder if they like.
+- 2026-12-26T12:02Z agent, state: Downloads stays a removable favorite pointing to the actual Downloads folder. Each app chooses its own download location.
 
 ## Done when
 
-- [ ] Resolve Documents and Downloads from the account configuration. Recognize Projects in Home. Never create, rename or hide folders in an existing account.
+- [x] Resolve Documents and Downloads from the account configuration. Recognize Projects in Home. Never create, rename or hide folders in an existing account.
 - [ ] Review localized labels and favorites with the owner. Keep the exact identity for opening and renaming. A Home fallback must not duplicate Home in the sidebar.
-- [ ] Check new and pre-existing accounts, redirected folders, missing folders, translation collisions and a change of language. Verify no additional work delays folder opening.
+- [x] Check new and pre-existing accounts, redirected folders, missing folders, translation collisions and a change of language. Verify no additional work delays folder opening.
 
 ## Log
 
@@ -107,3 +108,31 @@ Start with the path and display model. Keep the active Quick Look and Files acti
   - Signed original Files design 193f9fa32 and follow-up b33471051 locally on kit/t658-files-folders. Both themes match the staged drawings. Files TypeScript and whitespace checks passed. The previous Kit overlays and lockfile change remain separate. No account access, push or workflow.
 - 2026-12-23T14:58Z Reviewed the two rendered paths and posted iteration 2 under the clearer title. The old and new locations are known only for this sample. The ordinary first example is unchanged.
 - 2026-12-23T14:58Z blocked: Waiting for owner feedback on the earlier and new Downloads locations.
+- 2026-12-26T14:19Z started: The owner settled the Downloads question. Use the standard folder and keep favorites editable.
+- 2026-12-26T14:19Z Owner, 26 December 2026
+  - “The problem is that picking a "Downloads" folder is a per app setting. So I wouldn't bother with any of that for now. Let's keep the "Downloads" favorite as just a standard pointer to the actual Downloads folder. Users can remove that favorite and add another to a different folder if they like.”
+  - The Browse Home example already points to Downloads. Retired the comparison with two destinations. Removing and replacing favorites still need implementation.
+- 2026-12-26T14:19Z preview: canvas kit/t658-files-folders: Browse Home
+- 2026-12-26T14:20Z unblocked: The focused preview now shows Browse Home alone. Use Kit T660 and T689 to check configured locations in an existing account.
+- 2026-12-26T14:31Z started: Checking the existing sidebar against the three configured folders and the December 26 Downloads decision.
+- 2026-12-26T14:32Z Kit T660 and T689 already observe the three real locations. The existing Files reader deduplicates exact keys and defers hints independently of the listing.
+  - The browser still guesses three names in Home, including Desktop. I found no saved favorites or add/remove actions. The old preview’s earlier Downloads section stays out of this change.
+- 2026-12-26T14:35Z Connected the browser and its generated canvas to standard-folder locations. Table filtering and sorting use localized Home labels while the name index still returns the original entries.
+  - The initial Mac run passed 37 checks with five Linux-only skips, including a held settings read, changing the destination and a translation matching a real folder name. Scoped types and controller structure passed.
+- 2026-12-26T14:37Z checked: Resolve Documents and Downloads from the account configuration. Recognize Projects in Home. Never create, rename or hide folders in an existing account.
+- 2026-12-26T14:37Z checked: Check new and pre-existing accounts, redirected folders, missing folders, translation collisions and a change of language. Verify no additional work delays folder opening.
+- 2026-12-26T14:37Z Signed f3704139a locally on kit/t658-standard from 4588a070f. The generated fixture kept a raw byte path distinct from the literal escape and rejected a root that became a link. The final run passed 37, skipped five platform cases, and passed Files types, controller structure and whitespace checks.
+  - The thumbnail change fd9b59acb merges cleanly. No launcher or preview worktree changed. No live UI, system account, workflow or push.
+  - Still for review are the localized labels and how a person adds or removes a favorite. Files has no action or saved state for that yet. No old Downloads shortcut, migration or settings writer was added.
+- 2026-12-26T14:37Z The new website Files sample also needs generated account locations. Sent a separate one-file patch based on 94c432b7d. The sample and Files passed scoped types together. The sample still lists Desktop as an ordinary folder. No pictures were regenerated. T1690 covers editing favorites.
+- 2026-12-26T14:39Z Reviewed f3704139a against main. The real account and the Browse Home sample use the configured folders. Desktop remains an ordinary folder when present. T1690 will show the labels alongside adding and removing favorites.
+  - Branding landed the website examples in 94c432b7d. Bring the sample account binding with this change before asking Branding to regenerate the screenshots.
+- 2026-12-26T14:39Z blocked: Review the localized names and editable sidebar together in the T1690 sample before verifying the installed window.
+- 2026-12-27T00:05Z T1855 found that sort order followed the session language but search could use different casing. T1857 checks Turkish names and matching both spellings of Café without combining file identities. This is independent of the T1690 sidebar design.
+- 2026-12-27T00:13Z T1857 matched 576 search comparisons in eight languages, preserving both keys for two names displayed as Café. The optimized comparison took 5.77 ms for 48,000 generated names in Turkish, down from 20.78 ms for the first corrected version.
+  - The signed change is with Kit for both Linux targets.
+- 2026-12-27T06:08Z I reviewed the T1972 drawings. Home distinguishes Dokumente and 문서 from their matching standard roles with a Documents hint. In the narrow German sidebar the selected label loses the hint. Preserve the names on disk and check the result with T1690 before installation.
+- 2026-12-27T20:55Z The T1690 menu example uses ordinary folder names. T2194 will combine it with the translated standard folders in a private copy. The current review stays in place.
+- 2026-12-27T21:03Z In the T2194 private copy, the German standard folder reads Dokumente (Documents) beside a literal Dokumente in Home. Opening the ordinary folder shows Invoice.pdf. The account folder has a different title and contents. Korean likewise distinguishes 문서 (Documents) from 문서.
+  - Carry the displayed names through sorting and measured rows while keeping the original keys for actions. At 160 points the German sidebar truncates the hint.
+- 2026-12-28T02:13Z For OS T172, use the three configured D407 roles. Desktop is ordinary. Check Documents, Downloads and Projects in all eight D262 languages before release. A translated label must leave the exact name intact on disk, including when a role has been moved or a literal name matches it.

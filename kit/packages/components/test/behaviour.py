@@ -566,6 +566,38 @@ def sidebar_checks(a):
           [bool(find(a.tree(), "sb-home-more")), bool(find(a.tree(), "sb-inbox-more"))])
     click(a, "sb-home-more")
     check("sidebar.action", out(a, "act") == "home:more" and out(a, "sb") == "home", [out(a, "act"), out(a, "sb")])
+    # One action that several rows offer is named for each (T2038), and two rows under one label are told
+    # apart, with their disclosure buttons, by what their badges say (T2046). Read in the order of the rows.
+    names = lambda: [(n.get("id"), n.get("label")) for n in walk(node(a, "disks")) if n.get("role") in ("treeitem", "button")]
+
+    def disks(*ids, folded=()):
+        want = []
+        for i in ids:
+            if i == "card":
+                want += [("disks-card", "Camera Card"), ("disks-card-eject", "Eject Camera Card")]
+                continue
+            who = f"Atlas 7, Disk {dict(ssd=1, usb=2)[i]}"
+            want += [(f"disks-{i}", who), (f"disks-{i}-disclosure", ("Expand " if i in folded else "Collapse ") + who),
+                     (f"disks-{i}-eject", "Eject " + who)]
+            if i not in folded:
+                want.append((f"disks-{i}-media", "Media"))
+        return want
+
+    check("sidebar.row-names", names() == disks("ssd", "usb", "card"), names())
+    click(a, "disks-reverse")
+    check("sidebar.row-names-reordered", names() == disks("card", "usb", "ssd"), names())
+    click(a, "disks-remove")
+    check("sidebar.row-names-after-removal", names() == disks("usb", "ssd"), names())
+    second = [i for i, label in names() if label == "Eject Atlas 7, Disk 2"]
+    if second:
+        click(a, second[0])
+    check("sidebar.named-action-presses-its-row", out(a, "eject") == "usb:eject", [second, out(a, "eject")])
+    second = [i for i, label in names() if label == "Collapse Atlas 7, Disk 2"]
+    if second:
+        click(a, second[0])
+    check("sidebar.named-disclosure-folds-its-row", names() == disks("usb", "ssd", folded=("usb",)), [second, names()])
+    click(a, "disks-remove")
+    check("sidebar.row-names-after-another-removal", names() == disks("ssd"), names())
     # Disclosure: the chevron expands without selecting.
     click(a, "sb-docs-disclosure")
     check("sidebar.chevron-expands", out(a, "open") == "docs" and out(a, "sb") == "home" and bool(find(a.tree(), "sb-reports"))
@@ -1040,7 +1072,7 @@ def press_shows_inside(a):
 
 
 SUBMENU_GAP = -4  # a submenu's edge from its menu's (menu-entry.ts): 4 pt over it (the owner, T337)
-ROW_END_PAD = 10  # a menu row's end padding (menuList.tsx, Row)
+ROW_END_PAD = 8  # a menu row's end padding: a regular control's (menuList.tsx, Row)
 
 
 def row_texts(a, id):
@@ -1077,8 +1109,50 @@ def menus():
         a.inspect.idle(5)
         time.sleep(0.5)
         menus_checks(a)
+        trigger_keys_checks(a)
     finally:
         a.stop()
+
+
+def trigger_keys_checks(a):
+    """A menu's trigger in a dialog, by the keyboard (T1756): Space opens the menu with its first
+    item chosen, Escape closes the menu alone, Return stays the dialog's default button's, and a
+    menu that a press opened has no item chosen."""
+    def on_trigger():
+        return "asked" in focused(a)
+
+    def is_open():
+        return bool(find(a.tree(), "asked-menu"))
+
+    click(a, "ask")
+    for _ in range(3):
+        if on_trigger():
+            break
+        key("Tab")
+    was = focused(a)
+    key("space")
+    opened = is_open()
+    key("Return")
+    check("menu.space-chooses-the-first", opened and out(a, "asked") == "first" and not is_open() and on_trigger(),
+          {"focused": was, "opened": opened, "chosen": out(a, "asked"), "after": focused(a)})
+    key("space")
+    opened = is_open()
+    key("Escape")
+    check("menu.escape-closes-the-menu-alone", opened and not is_open() and bool(find(a.tree(), "ask-dlg")) and on_trigger(),
+          {"opened": opened, "menu": is_open(), "dialog": bool(find(a.tree(), "ask-dlg")), "focused": focused(a)})
+    # By a press, after one by Space: no item is chosen, so Down goes to the first and not past it.
+    click(a, "asked")
+    opened = is_open()
+    key("Down")
+    key("Return")
+    check("menu.a-press-chooses-none", opened and not is_open() and out(a, "asked") == "first",
+          {"opened": opened, "menu": is_open(), "chosen": out(a, "asked")})
+    if is_open():
+        key("Escape")
+    was = on_trigger()
+    key("Return")
+    check("menu.return-is-the-default-buttons", was and out(a, "answer") == "confirm" and not find(a.tree(), "ask-dlg"),
+          {"answer": out(a, "answer"), "menu": is_open()})
 
 
 def triangle_checks(a):
@@ -1540,9 +1614,9 @@ def menus_checks(a):
     check("context.submenu-gap", cb and sb and abs(sb[0] - (cb[0] + cb[2] + SUBMENU_GAP)) < 0.6, [cb, sb])
     key("Escape")
 
-    # The select opens over its trigger: the chosen row's label exactly where the trigger's is
-    # (within half a point: the session is at scale 1, where the list's hairline edge is a whole
-    # point), its rows the trigger's height, at the regular and the small size.
+    # The select opens over its trigger: the chosen row is the trigger's shape and its label exactly
+    # where the trigger's is (within half a point, and a point of width: the session is at scale 1,
+    # where the list's hairline edge is a whole point), at the regular and the small size.
     for id, pad in (("sel", 8), ("sm", 6)):
         trig = node(a, id)
         tb, tt = trig.get("bounds"), text_in(trig, "Medium")
@@ -1552,12 +1626,12 @@ def menus_checks(a):
         rb, rt = row.get("bounds"), text_in(row, "Medium")
         record()
         # The text nodes where the tree has them; otherwise the label's place from the row's and
-        # the trigger's padding (the row's label is 10 pt in, the trigger's `pad`).
+        # the trigger's padding, which are both `pad`.
         if tt and rt:
             how, d = "text", (rt[0] - tt[0], (rt[1] + rt[3] / 2) - (tt[1] + tt[3] / 2))
         else:
-            how, d = "padding", ((rb[0] + 10) - (tb[0] + pad), (rb[1] + rb[3] / 2) - (tb[1] + tb[3] / 2)) if rb and tb else (None, None)
-        check(f"select.{id}.chosen-over-trigger-text", d[0] is not None and abs(d[0]) <= 0.5 and abs(d[1]) <= 0.5 and rb and abs(rb[3] - tb[3]) < 0.1,
+            how, d = "padding", ((rb[0] + pad) - (tb[0] + pad), (rb[1] + rb[3] / 2) - (tb[1] + tb[3] / 2)) if rb and tb else (None, None)
+        check(f"select.{id}.chosen-over-trigger-text", d[0] is not None and abs(d[0]) <= 0.5 and abs(d[1]) <= 0.5 and rb and abs(rb[3] - tb[3]) < 0.1 and abs(rb[2] - tb[2]) <= 1,
               {"how": how, "dx_dy": d, "trigger": tb, "row": rb, "trigger_text": tt, "row_text": rt})
         key("Down")
         key("Return")

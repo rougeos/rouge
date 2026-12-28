@@ -35,6 +35,7 @@ use crate::app_folders::{AppFolders, app_folders};
 use crate::entries::{self, Defaults, Entry, Folder, Locale, Owner};
 use crate::launch::{self, Refusal};
 use crate::opens::{self, MimeDb, PathKind};
+use crate::show_requests::{self, Answer, ShowRequest};
 use crate::stuck::{Late, MAX_STUCK, Stuck};
 
 pub mod kinds;
@@ -289,6 +290,12 @@ pub enum Reply {
 /// there; one that is being started as the request is given up may still open, without the files. Several
 /// apps are reached at the same time.
 pub trait Deliver: Sync {
+    /// Asks the app `id` that is Files to show `item`, started if it does not run, and gives what it
+    /// answered by `until` (crate::show_requests).
+    fn show(&self, _id: &str, _is_image: bool, _item: &ShowRequest, _handing: &Handing, _until: Instant) -> Answer {
+        Answer::NoAnswer
+    }
+
     /// `Open` with `uris` on the app's name, or `Activate` with none, the app started if it does not
     /// run. `is_image`: the image's entry names it. An address carries a name that is not text by its
     /// escapes.
@@ -346,7 +353,7 @@ pub fn session_env(ours: impl Iterator<Item = (OsString, OsString)>) -> Vec<(OsS
 pub fn is_handed_on(variable: &str) -> bool {
     const OURS: [&str; 2] = ["KIT_", "RUNE_"];
     const UNITS: [&str; 3] = ["LISTEN_", "DBUS_STARTER_", "WATCHDOG_"];
-    const ONCE: [&str; 24] = [
+    const ONCE: [&str; 25] = [
         "WAYLAND_SOCKET",
         "MALLOC_ARENA_MAX",
         "INVOCATION_ID",
@@ -363,8 +370,9 @@ pub fn is_handed_on(variable: &str) -> bool {
         "CACHE_DIRECTORY",
         "LOGS_DIRECTORY",
         "CONFIGURATION_DIRECTORY",
-        // On the image, a folder of this app's own.
+        // On the image, folders of this app's own.
         "TMPDIR",
+        "ROUGE_RESERVED_DIR",
         "MEMORY_PRESSURE_WATCH",
         "MEMORY_PRESSURE_WRITE",
         "NODE_CHANNEL_FD",
@@ -404,6 +412,25 @@ impl Drop for UnderWay {
     }
 }
 
+/// The writes of the app's databases that are under way, or wait for another's lock, on any of its
+/// threads (@rouge-kit/live-query, around each). A process that is ending waits for them
+/// (the backend's closing).
+static WRITES: AtomicUsize = AtomicUsize::new(0);
+
+/// A write begins (`true`), or one that began is over, however it went.
+pub fn writing(begins: bool) {
+    if begins {
+        WRITES.fetch_add(1, Ordering::SeqCst);
+    } else {
+        WRITES.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Whether a write is under way.
+pub fn is_writing() -> bool {
+    WRITES.load(Ordering::SeqCst) > 0
+}
+
 /// A request's state, file by file, shared with the caller that may give it up: for each file,
 /// whichever comes first, the handing over or the giving up, decides, once.
 #[derive(Clone)]
@@ -416,6 +443,10 @@ struct State {
     is_given_up: bool,
     /// It has been used ([`Request::claim`]).
     is_claimed: bool,
+    /// Of a start: the caller sees that the app runs ([`Request::runs_already`]).
+    runs_already: bool,
+    /// Of a start: nobody pressed for it ([`Request::without_press`]).
+    is_without_press: bool,
     files: Vec<Stage>,
 }
 
@@ -463,7 +494,7 @@ impl State {
 impl Request {
     /// For as many files as [`open`] will be given.
     pub fn new(files: usize) -> Request {
-        Request { state: Arc::new(Mutex::new(State { is_given_up: false, is_claimed: false, files: vec![Stage::Here; files] })), press: Arc::default() }
+        Request { state: Arc::new(Mutex::new(State { is_given_up: false, is_claimed: false, runs_already: false, is_without_press: false, files: vec![Stage::Here; files] })), press: Arc::default() }
     }
 
     /// Takes it for the one use it has: [`open`] with `files` of them, or [`start`] with one. False when
@@ -471,6 +502,20 @@ impl Request {
     pub fn claim(&self, files: usize) -> bool {
         let mut state = self.state();
         state.files.len() == files && !std::mem::replace(&mut state.is_claimed, true)
+    }
+
+    /// Of a start: the caller sees that the app runs. One that is reached on the bus is asked once
+    /// more; one that only its command line reaches is not started a second time, and the answer is
+    /// `Activated`.
+    pub fn runs_already(&self) {
+        self.state().runs_already = true;
+    }
+
+    /// Of a start that nobody pressed for: no token goes with it, whatever is given later, and an app
+    /// of ours that is there already is given no launch for it.
+    pub fn without_press(&self) {
+        self.state().is_without_press = true;
+        self.for_press(Box::new(|_| std::sync::mpsc::channel().1));
     }
 
     /// The request is for a press of the person's, whose token `press` asks for: it lets one app's
@@ -560,6 +605,11 @@ impl<'a> Handing<'a> {
         };
         *press = Press::Sent(token.clone());
         Some(token)
+    }
+
+    /// Whether this is a start that nobody pressed for, which the app is to be told.
+    pub fn is_without_press(&self) -> bool {
+        self.is_start && self.request.state().is_without_press
     }
 
     /// Whether the request was given up.
@@ -1150,6 +1200,33 @@ impl Handover<'_> {
     }
 }
 
+/// The app that shows one item for another ([`show_item`]).
+pub const FILES: &str = "com.rougeos.Files";
+
+/// Has Files show `item` (docs/proposals/show-in-files.md). `request` is for one, with the press.
+/// Only the image's own Files is ever asked, as only its Settings is given a link: without it the
+/// answer is `NotSupported`.
+pub fn show_item(item: &ShowRequest, places: &Places, disks: &Disks, deliver: &dyn Deliver, request: &Request) -> Answer {
+    let until = Instant::now() + show_requests::ASK_WITHIN;
+    if places.is_sandboxed {
+        return Answer::NotAllowed;
+    }
+    let look = {
+        let mut places = places.clone();
+        places.folders.retain(|f| f.of == Owner::Image);
+        move || Apps::entries(&[], Some(FILES), &places)
+    };
+    let Ok(entries) = disks.system.run("kit-open-look", LOOK_WITHIN, look) else { return Answer::NoAnswer };
+    let Some(app) = Apps::find(entries, &Arc::new(places.clone()), &disks.programs, APPS_WITHIN).into_iter().next() else { return Answer::NotSupported };
+    let entry = &app.entry;
+    if entry.needs_terminal || !entry.is_reached_on_bus() {
+        return Answer::NotSupported;
+    }
+    request.ask_press(&entry.id);
+    let handing = Handing { is_in_front: true, ..Handing::new(request, &[0], App::from(entry), places) };
+    deliver.show(&entry.id, entry.is_image, item, &handing, until)
+}
+
 /// The app that has the person's settings: the image's.
 pub const SETTINGS: &str = "com.rougeos.Settings";
 /// The scheme of the links to its pages, which are its alone (D234), and how its entry declares it.
@@ -1216,6 +1293,9 @@ fn reach(id: &str, link: Option<&str>, places: &Places, disks: &Disks, deliver: 
     let entry = &app.entry;
     if link.is_some() && !(entry.is_reached_on_bus() && entry.kinds.iter().any(|k| k == SETTINGS_LINKS)) {
         return Outcome::AppMissing;
+    }
+    if link.is_none() && request.state().runs_already && !entry.is_reached_on_bus() {
+        return Outcome::Activated(App::from(entry));
     }
     let uris: Vec<String> = link.map(str::to_string).into_iter().collect();
     let handing = Handing { is_in_front: true, is_start: link.is_none(), ..Handing::new(request, &[0], App::from(entry), places) };
@@ -1838,6 +1918,7 @@ mod tests {
             "DBUS_STARTER_ADDRESS",
             "PWD",
             "TMPDIR",
+            "ROUGE_RESERVED_DIR",
             "NODE_CHANNEL_FD",
             "NODE_CHANNEL_SERIALIZATION_MODE",
             "NODE_UNIQUE_ID",
@@ -2253,6 +2334,22 @@ mod tests {
             assert_eq!(start(id, places, &Disks::default(), &Sent::new(Reply::Taken), &request), outcome);
             assert_eq!(request.give_up(), [outcome]);
         }
+    }
+
+    #[test]
+    fn an_app_that_runs_is_asked_on_the_bus_and_not_started_by_its_line() {
+        let w = World::new("start-of-one-that-runs");
+        w.entry("flatpak", "org.line", "Type=Application\nName=Line\nExec=view\n");
+        w.entry("flatpak", "org.bus", "Type=Application\nName=Bus\nDBusActivatable=true\nExec=gone\n");
+        let start_running = |id: &str| {
+            let (sent, request) = (Sent::new(Reply::TakenByRunning), Request::new(1));
+            request.runs_already();
+            (start(id, &w.places(), &Disks::default(), &sent, &request), sent.lines())
+        };
+        let named = |id: &str, name: &str| App { id: id.into(), name: name.into() };
+        assert_eq!(start_running("org.line"), (Outcome::Activated(named("org.line", "Line")), vec![]));
+        assert_eq!(start_running("org.bus"), (Outcome::Activated(named("org.bus", "Bus")), vec!["bus org.bus false ".to_string()]));
+        assert_eq!(start_running("org.nothing"), (Outcome::AppMissing, vec![]));
     }
 
     #[test]

@@ -18,6 +18,10 @@
 //! - **What that name is worth** (D183): a sandboxed app cannot change it. A
 //!   program the person runs outside a sandbox can put itself in a unit named
 //!   after any app, and is then shown, and stopped, as that app.
+//! - **The person's own hour** (the Control Center's "For 1 hour") is said by the
+//!   same piece, and is kept here: it ends by itself though that piece has gone.
+//!   It names no app, so it needs no surface and nobody to show it; behind the
+//!   lock, and with the session away, it holds nothing, as an app's does.
 //! - **A stop** goes by the id, for all of the app's windows and connections,
 //!   and ends when the person allows the app again or its last connection has
 //!   gone (`awake_left`): for the person it has quit then. Nothing else is
@@ -33,10 +37,12 @@ use std::{
     },
     path::PathBuf,
     sync::atomic::Ordering,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use smithay::{
     desktop::{layer_map_for_output, utils::surface_primary_scanout_output},
+    reexports::calloop::timer::{TimeoutAction, Timer},
     reexports::wayland_server::{
         Client, DataInit, DisplayHandle, New, Resource,
         backend::{ClientId, GlobalId, ObjectId},
@@ -49,7 +55,10 @@ use smithay::{
     },
 };
 
-use crate::state::{ClientState, Comp};
+use crate::{
+    lock::since_boot,
+    state::{ClientState, Comp},
+};
 
 #[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
 mod proto {
@@ -81,6 +90,11 @@ const MAX_PER_APP: usize = 64;
 const MAX_GROUP: usize = 4096;
 /// The longest app id.
 const MAX_ID: usize = 255;
+/// The longest the person may hold the screen on at once.
+const MOST_HELD: Duration = Duration::from_secs(3600);
+/// How long the hour's timer sleeps at most: it counts no time asleep, and the
+/// hour does.
+const HOUR_LOOK: Duration = Duration::from_secs(60);
 /// `getsockopt`'s name for the peer's descriptor (asm-generic/socket.h).
 const SO_PEERPIDFD: libc::c_int = 77;
 
@@ -106,6 +120,15 @@ enum Who {
     App(String),
 }
 
+/// The hour that the person asked for.
+#[derive(Clone, Copy)]
+struct Hour {
+    /// Since boot.
+    end: Duration,
+    /// As the piece is told it: milliseconds since 1970.
+    until: u64,
+}
+
 /// An app in the list a piece is told: its id, and whether it is stopped.
 type Listed = (String, bool);
 
@@ -123,6 +146,9 @@ pub struct Awake {
     asks: HashMap<ObjectId, (ClientId, String)>,
     /// The apps the person stopped.
     stops: HashSet<String>,
+    hour: Option<Hour>,
+    /// The longest hour (`MOST_HELD`; shorter in a check).
+    pub most_held: Duration,
     /// As the piece is told it.
     list: Vec<Listed>,
     pub places: Places,
@@ -137,6 +163,8 @@ impl Awake {
             keepers: HashMap::new(),
             asks: HashMap::new(),
             stops: HashSet::new(),
+            hour: None,
+            most_held: MOST_HELD,
             list: Vec::new(),
             places: Places::default(),
         }
@@ -145,6 +173,11 @@ impl Awake {
     /// The list, for the feed's state line.
     pub fn list(&self) -> serde_json::Value {
         self.list.iter().map(|(id, stopped)| serde_json::json!({"id": id, "stopped": stopped})).collect()
+    }
+
+    /// When the person's hour ends, while it runs.
+    pub fn until(&self) -> Option<u64> {
+        self.hour.map(|h| h.until)
     }
 
     /// For the check: the surfaces that are counted, the objects that ask for
@@ -160,8 +193,9 @@ impl Awake {
 }
 
 /// What the last frame showed of who asks: a piece of the shell's, and the
-/// apps. Whether the screen is kept on, and the list. `told`: a piece can
-/// show the list and stop an app.
+/// apps. Whether the screen is kept on, and the list. `desktop`: the shell's
+/// own, or the person's hour. `told`: a piece can show the list and stop an
+/// app.
 fn decide(desktop: bool, apps: impl IntoIterator<Item = String>, told: bool, is_stopped: impl Fn(&str) -> bool) -> (bool, Vec<Listed>) {
     if !told {
         return (desktop, Vec::new());
@@ -251,10 +285,27 @@ pub fn still_runs(process: &OwnedFd) -> bool {
 
 /// What a piece says back on its feed (feed.rs).
 #[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(untagged)]
+pub enum Say {
+    /// `{"awake":"stop","id":"…"}`, `{"awake":"allow","id":"…"}`.
+    App(SayApp),
+    /// `{"awake":"hold","seconds":3600}`: the person's own hour; 0 ends it.
+    Hour(SayHour),
+}
+
+#[derive(Debug, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Say {
+pub struct SayApp {
     awake: Word,
     id: String,
+}
+
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SayHour {
+    #[serde(rename = "awake")]
+    _hold: Hold,
+    seconds: u64,
 }
 
 #[derive(Debug, PartialEq, serde::Deserialize)]
@@ -262,6 +313,12 @@ pub struct Say {
 enum Word {
     Stop,
     Allow,
+}
+
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Hold {
+    Hold,
 }
 
 impl IdleInhibitHandler for Comp {
@@ -385,12 +442,17 @@ impl Comp {
     /// shown, whatever the last frame was. (Nothing here turns a display off
     /// yet; with one off nothing is shown either, and that belongs here then.)
     pub fn keep_awake_look(&mut self) {
-        if self.awake.keepers.is_empty() && self.awake.asks.is_empty() && self.awake.list.is_empty() && !self.idle.is_kept_on() {
+        if self.awake.hour.is_some_and(|h| h.end <= since_boot()) {
+            self.awake.hour = None;
+            self.feed_awake();
+        }
+        if self.awake.keepers.is_empty() && self.awake.asks.is_empty() && self.awake.list.is_empty() && self.awake.hour.is_none() && !self.idle.is_kept_on() {
             return;
         }
         let (desktop, apps) = if self.backend.is_active() { self.keepers_shown() } else { (false, Vec::new()) };
         let told = self.awake_is_told();
-        let (on, list) = decide(desktop, apps, told, |id| self.awake.stops.contains(id));
+        let hour = self.awake.hour.is_some() && self.backend.is_active() && !self.lock.is_shut();
+        let (on, list) = decide(desktop || hour, apps, told, |id| self.awake.stops.contains(id));
         if list != self.awake.list {
             self.awake.list = list;
             self.feed_awake();
@@ -412,7 +474,7 @@ impl Comp {
             },
             _ => {}
         };
-        for w in self.windows() {
+        for w in self.windows_in_sight() {
             w.with_surfaces(&mut look);
         }
         for screen in self.screens.ids() {
@@ -421,7 +483,7 @@ impl Comp {
             }
         }
         let asks: HashSet<&str> = self.awake.asks.values().map(|(_, app)| app.as_str()).collect();
-        for w in self.windows().filter(|_| !asks.is_empty()) {
+        for w in self.windows_in_sight().filter(|_| !asks.is_empty()) {
             let Some(client) = w.toplevel().and_then(|t| t.wl_surface().client()) else { continue };
             let Some(id) = client.get_data::<ClientState>().and_then(id_of).filter(|id| asks.contains(id)) else { continue };
             let mut seen = false;
@@ -433,6 +495,35 @@ impl Comp {
         (desktop, apps)
     }
 
+    /// The person asked for the screen to stay on for a while, or takes that
+    /// back (0). What was asked before is over.
+    fn hold(&mut self, seconds: u64) {
+        let of = Duration::from_secs(seconds).min(self.awake.most_held);
+        self.awake.hour = None;
+        if !of.is_zero() {
+            let end = since_boot() + of;
+            let until = (SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default() + of).as_millis() as u64;
+            // A timer of an hour that is over, or was replaced, ends at its next look.
+            let timer = self.handle.insert_source(Timer::from_duration(of.min(HOUR_LOOK)), move |_, _, state: &mut Comp| {
+                if state.awake.hour.is_none_or(|h| h.end != end) {
+                    return TimeoutAction::Drop;
+                }
+                let left = end.saturating_sub(since_boot());
+                if left.is_zero() {
+                    state.keep_awake_look();
+                    return TimeoutAction::Drop;
+                }
+                TimeoutAction::ToDuration(left.min(HOUR_LOOK))
+            });
+            match timer {
+                Ok(_) => self.awake.hour = Some(Hour { end, until }),
+                // Without a timer there is no hour: nothing would end it.
+                Err(e) => tracing::warn!("the screen cannot be held on for a while: no timer ({e})"),
+            }
+        }
+        self.feed_awake();
+    }
+
     /// The person stopped apps, or allows them again, on the piece that shows
     /// them. It only takes away what an app asked for, or gives that back. One
     /// that asks for nothing now, or has no connection (it may just have gone,
@@ -441,18 +532,27 @@ impl Comp {
     /// time.
     pub fn awake_said(&mut self, said: Vec<Say>) {
         // The last word on each.
-        let said: BTreeMap<String, Word> = said.into_iter().map(|s| (s.id, s.awake)).collect();
-        for (id, word) in said {
+        let (mut apps, mut hour) = (BTreeMap::new(), None);
+        for s in said {
+            match s {
+                Say::App(s) => _ = apps.insert(s.id, s.awake),
+                Say::Hour(s) => hour = Some(s.seconds),
+            }
+        }
+        if let Some(seconds) = hour {
+            self.hold(seconds);
+        }
+        for (id, word) in apps {
             match word {
                 Word::Stop => {
                     if self.awake.has_asked(&id) && !self.awake.stops.contains(&id) && !self.connected(|i| i == id).is_empty() {
-                        tracing::info!("app {id}: stopped from keeping the screen on");
+                        tracing::info!("an app is stopped from keeping the screen on");
                         self.awake.stops.insert(id);
                     }
                 }
                 Word::Allow => {
                     if self.awake.stops.remove(&id) {
-                        tracing::info!("app {id}: may keep the screen on again");
+                        tracing::info!("an app may keep the screen on again");
                     }
                 }
             }
@@ -467,8 +567,8 @@ impl Comp {
             return;
         }
         let connected = self.connected(|id| self.awake.stops.contains(id));
-        for id in self.awake.stops.difference(&connected) {
-            tracing::info!("app {id}: its last connection has gone, and it may keep the screen on when it runs again");
+        for _ in self.awake.stops.difference(&connected) {
+            tracing::info!("a stopped app's last connection has gone, and it may keep the screen on when it runs again");
         }
         if connected.len() < self.awake.stops.len() {
             self.awake.stops = connected;
@@ -597,14 +697,19 @@ mod tests {
     }
 
     #[test]
-    fn a_line_says_stop_or_allow_and_one_id() {
+    fn a_line_says_stop_or_allow_and_one_id_or_holds_for_a_while() {
         let say = |s: &str| serde_json::from_str::<Say>(s).ok();
-        assert_eq!(say(r#"{"awake":"stop","id":"org.a.A"}"#), Some(Say { awake: Word::Stop, id: "org.a.A".into() }));
-        assert_eq!(say(r#"{"id":"org.a.A","awake":"allow"}"#), Some(Say { awake: Word::Allow, id: "org.a.A".into() }));
+        let app = |awake, id: &str| Some(Say::App(SayApp { awake, id: id.into() }));
+        assert_eq!(say(r#"{"awake":"stop","id":"org.a.A"}"#), app(Word::Stop, "org.a.A"));
+        assert_eq!(say(r#"{"id":"org.a.A","awake":"allow"}"#), app(Word::Allow, "org.a.A"));
+        let hour = |seconds| Some(Say::Hour(SayHour { _hold: Hold::Hold, seconds }));
+        assert_eq!(say(r#"{"awake":"hold","seconds":3600}"#), hour(3600));
+        assert_eq!(say(r#"{"awake":"hold","seconds":0}"#), hour(0));
         for bad in [
             "", "x", "{}", "[]", "null", r#"{"awake":"stop"}"#, r#"{"id":"org.a.A"}"#, r#"{"awake":"Stop","id":"a.b"}"#,
             r#"{"awake":"on","id":"a.b"}"#, r#"{"awake":true,"id":"a.b"}"#, r#"{"awake":"stop","id":7}"#, r#"{"awake":"stop","id":["a.b"]}"#,
-            r#"{"awake":"stop","id":"a.b","more":1}"#, r#"{"awake":"stop","id":"a.b","id":"c.d"}"#, r#"{"awake":"stop","id":"a.b"} x"#,
+            r#"{"awake":"hold"}"#, r#"{"awake":"hold","seconds":-1}"#, r#"{"awake":"hold","seconds":1.5}"#, r#"{"awake":"hold","seconds":1,"id":"a.b"}"#,
+            r#"{"awake":"stop","seconds":1}"#, r#"{"awake":"stop","id":"a.b","more":1}"#, r#"{"awake":"stop","id":"a.b","id":"c.d"}"#, r#"{"awake":"stop","id":"a.b"} x"#,
         ] {
             assert_eq!(say(bad), None, "{bad}");
         }

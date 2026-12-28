@@ -6,6 +6,7 @@
 # executable, inside an archive an entry's date, mode, owner and contents,
 # and in an image the layer. What is named fixed never changes and must not
 # be named, nor the image's first layer.
+# License texts: none. It enters no image.
 kind: manual
 
 build-depends:

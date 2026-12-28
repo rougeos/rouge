@@ -9,6 +9,7 @@ import { startApp, type StartResult } from "@rouge-kit/apps";
 import { useLocale } from "@rouge-kit/intl";
 import { controller, log } from "@rouge-kit/react";
 import { askForLauncher, launcherOpening, watchLauncher } from "@rouge-kit/shell-feed";
+import { noteStart } from "./startsUnderWay.ts";
 import { apps as installedApps, useSystemValue, type AppIconFile } from "@rouge-kit/system";
 
 //
@@ -92,7 +93,9 @@ export const useLauncherApps = controller(function useLauncherApps(): LauncherAp
     const attempt = started.current;
     const opening = launcherOpening();
     setFailed(undefined);
-    startApp(app.id).then(
+    const asked = startApp(app.id);
+    noteStart(app.id, asked);
+    asked.then(
       result => {
         if (attempt === started.current && FAILURES.has(result.kind)) {
           setFailed({ app, opening });

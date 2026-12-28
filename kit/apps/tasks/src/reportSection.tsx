@@ -36,14 +36,14 @@ const None = tiwi.text`
   w-full
   whitespace-normal
   text-xs
-  text-tertiary
+  text-secondary
 `;
 
 const Note = tiwi(Row)`
   items-start
   w-full
   gap-1.5
-  text-tertiary
+  text-secondary
 `;
 
 const NoteText = tiwi.text`

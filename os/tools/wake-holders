@@ -28,9 +28,11 @@ DRIVERS = {
     "intel-hid": "the computer's own buttons",
     "intel-vbtn": "the computer's own buttons",
     "gpio-keys": "the computer's own buttons",
+    "macsmc-input": "power button, lid or sleep button",
     "atkbd": "built-in keyboard",
     "i8042 kbd": "built-in keyboard",
     "applespi": "built-in keyboard",
+    "spi-hid-apple-of": "built-in keyboard",
     "cros-ec-keyb": "built-in keyboard",
     "rtc_cmos": "clock alarm",
     "alarmtimer": "clock alarm",
@@ -39,6 +41,8 @@ DRIVERS = {
     "battery": "battery or mains",
     "ac": "battery or mains",
     "thunderbolt": "Thunderbolt",
+    # A USB controller that is no PCI device; a keyboard on it wakes through it.
+    "dwc3-apple": "USB controller",
 }
 
 

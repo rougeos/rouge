@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-25
-updated: 2026-12-26T07:44Z
+updated: 2026-12-27T10:39Z
 ---
 
 ## Goal
@@ -40,3 +40,16 @@ Audit and optimize all Apple Silicon hardware/kernel/Mesa layers beneath the com
   - Confirmed GPU inter-frame power-gating and lowest-clock floor are the dominant paced-120 Hz bottleneck (awake GPU already clears the 120 Hz budget including 5K uncached blur); runtime debug_flags does not override boot-time firmware delay, so fixing this requires a clean aurora kernel change (coordinated with os-coordinator).
   - Confirmed foreground thread uclamp eliminates paced CPU clock slowdown on both P- and E-cores, and preempt=full improves wakeup latency under load with zero measurable idle power cost.
 - 2026-12-26T07:44Z checked: Profile bare-metal M1 (agx_stats pstate/busy_ns, per-process DRM fdinfo, modifier readback, GLES timer queries) and quantify every millisecond of frame and uncached-blur cost
+- 2026-12-26T12:37Z Verified the aurora OpGuard display-deadline hold prototype on bare-metal M1 and dropped it: holding OpGuard alone does not prevent G13 firmware power-gating or improve GPU frame time.
+  - Kept the apple-drm deadline-delivery fix (apple_crtc_next_vblank_start) as a clean standalone commit queued for the next kernel batch after independent and OS review.
+  - Next on pristine main: measure whether G13 GPU DVFS ramps up automatically under 120 Hz-paced blur load (first-half-second late frames, steady-state frame time, and power/thermals) before considering any clock policy change.
+- 2026-12-26T14:17Z M1 laptop GPU DT confirmation round complete on pristine signed 7.4.0-rouge-apple; os-coordinator approved the t8103 laptop DT update.
+  - Created signed single-commit branch rouge-apple-7.4-rev5 (21e3071a55) and signed tag rouge-apple-7.4.0-rev5 on rougeos/linux-apple after independent D195/DTS review and os-coordinator pre-push read.
+  - Staged local unpushed pin branch mac/kernel-rev5 (7be15d1c9) for os/elements/variants/apple/kernel.bst, waiting for main's T217 kernel build to save.
+- 2026-12-26T15:02Z Pushed mac/kernel-rev5 (bc67acef7, strictly os/elements/variants/apple/kernel.bst -> rouge-apple-7.4.0-rev5) after main's T217 kernel build saved, and dispatched base.yml variant=apple variant-only=true (run 51965105363).
+- 2026-12-26T16:23Z mac/kernel-rev5 (bc67acef7, rouge-apple-7.4.0-rev5) passed variant=apple CI run 51965105363 green (1h20m57s: lint, variant-check, throwaway-key seal, variant kernel cache saved); handed to os-coordinator for merge onto main.
+- 2026-12-26T16:34Z mac/kernel-rev5 (rouge-apple-7.4.0-rev5, M1 laptop GPU DT perf-base-pstate=3 + idle-off-delay-ms=16) merged onto main at a03ecab85 (run 51965105363 green). Cleaned up mac/kernel-rev5 branch and worktree.
+- 2026-12-26T17:51Z Verified rouge-apple-7.4.0-rev5 live on pristine main (628089d7e, run 51976227644) on bare-metal M1 laptop:
+  - Booted cleanly with composefs verity, integrity lockdown, zero failed units, and zero DRM/GPU/IOMMU warnings.
+  - Confirmed the shipped device tree properties are active from the image and sustained both internal-resolution and 5K 120 Hz paced uncached blur within the 120 Hz budget with zero missed frames and unchanged idle power (raw readings kept in untracked build/t1565/).
+- 2026-12-27T10:39Z The Linux 7.4 uclamp_min + schedutil v2 fix (4bfad53855) landed on main in f7dd48d36 (rouge-apple-7.4.0-rev6, CI run 52084418528 green) with its upstream-tracking row in os/docs/upstream.md.

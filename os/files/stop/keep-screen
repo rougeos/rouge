@@ -1,0 +1,30 @@
+#!/bin/sh
+# Keep the screen of a computer that cannot start on the EFI partition
+# (T1540), at every start, before bootc's loader is brought up to date
+# (systemd-boot-update.service). Writes only what differs. systemd-boot lists
+# it from EFI/Linux by itself; it is not among loader/entries, which bootc
+# reads and replaces whole. A system that runs was installed, so the marker the
+# installer left goes.
+# The ROUGE_TEST_ variables are for its test (rouge-update self-test).
+set -eu
+signed=${ROUGE_TEST_SCREEN:-/usr/lib/rouge/stop/cannot-start.efi.signed}
+esp=${ROUGE_TEST_ESP:-$(bootctl --print-esp-path)}
+
+marker=$esp/EFI/rouge/cannot-start.words
+if [ -e "$marker" ]; then
+    rm -f "$marker"
+    sync "$esp"
+    echo "keep-screen: the installation's words are removed"
+fi
+
+# An image nothing sealed has no signed program.
+[ -f "$signed" ] || exit 0
+kept=$esp/EFI/Linux/rouge-cannot-start.efi
+if [ ! -f "$kept" ] || [ "$(sha256sum <"$signed")" != "$(sha256sum <"$kept")" ]; then
+    mkdir -p "$esp/EFI/Linux"
+    # A name the loader does not list until it is whole.
+    cp "$signed" "$kept.new"
+    sync "$kept.new"
+    mv "$kept.new" "$kept"
+    sync "$kept"
+fi

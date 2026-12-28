@@ -12,11 +12,24 @@ pub struct Folders {
     pub ours: PathBuf,
     /// Others': `<name>.flatpakrepo`, as their makers publish it.
     pub others: PathBuf,
+    /// The apps that the image itself confirms, whatever their source says.
+    /// Only the TEST image has this list, for the tests' own apps
+    /// (os/files/product-absent).
+    pub confirmed: PathBuf,
+    /// What an app may have here at most, and what the person is asked about.
+    pub ceiling: PathBuf,
 }
 
 impl Folders {
     pub fn of_image() -> Folders {
-        Folders { ours: "/usr/share/rouge/flatpak/sources".into(), others: "/usr/share/rouge/flatpak/remotes".into() }
+        Folders { ours: "/usr/share/rouge/flatpak/sources".into(), others: "/usr/share/rouge/flatpak/remotes".into(), confirmed: "/usr/share/rouge/flatpak/confirmed".into(), ceiling: "/usr/share/rouge/flatpak/ceiling".into() }
+    }
+
+    /// Whether the person is asked about anything on this image. Else their
+    /// answers count for nothing, as at a start. One that cannot be read asks
+    /// nothing and gives nothing.
+    pub fn asks(&self) -> bool {
+        std::fs::read_to_string(&self.ceiling).is_ok_and(|text| text.lines().any(|line| line.starts_with("ask ")))
     }
 }
 
@@ -54,7 +67,7 @@ pub fn of_image(folders: &Folders) -> Vec<Source> {
     for (name, text) in read(&folders.ours, ".source") {
         match (value(&text, "title"), value(&text, "url")) {
             (Some(title), Some(url)) => sources.push(Source { title: title.into(), our_url: Some(url.into()), name }),
-            _ => eprintln!("rouge-apps: the image's source {name} has no title or no address"),
+            _ => rouge_peer::log!("rouge-apps: the image's source {name} has no title or no address"),
         }
     }
     for (name, text) in read(&folders.others, ".flatpakrepo") {
@@ -63,6 +76,15 @@ pub fn of_image(folders: &Folders) -> Vec<Source> {
         }
     }
     sources
+}
+
+/// Whether the image itself confirms an app of a source: a line `SOURCE ID` or
+/// `SOURCE PREFIX.*` of its list. The source need not be one of the image's.
+pub fn is_confirmed(folders: &Folders, source: &str, id: &str) -> bool {
+    let list = std::fs::read_to_string(&folders.confirmed).unwrap_or_default();
+    list.lines().filter_map(|l| l.split_once(' ')).any(|(name, app)| {
+        name == source && app.strip_suffix('*').map_or(app == id, |prefix| prefix.ends_with('.') && id.starts_with(prefix))
+    })
 }
 
 /// Whether the account's own copy of a source is still checked: every list
@@ -108,7 +130,7 @@ mod tests {
     #[test]
     fn the_images_sources_are_read() {
         let d = folder("image");
-        let folders = Folders { ours: d.join("ours"), others: d.join("others") };
+        let folders = Folders { ours: d.join("ours"), others: d.join("others"), confirmed: d.join("confirmed"), ceiling: d.join("ceiling") };
         assert_eq!(of_image(&folders), [], "no folder at all");
         std::fs::create_dir(&folders.ours).unwrap();
         std::fs::create_dir(&folders.others).unwrap();
@@ -126,6 +148,26 @@ mod tests {
                 Source { name: "flathub".into(), title: "Flathub".into(), our_url: None },
             ]
         );
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_apps_that_the_image_confirms() {
+        let d = folder("confirmed");
+        let folders = Folders { ours: d.join("ours"), others: d.join("others"), confirmed: d.join("confirmed"), ceiling: d.join("ceiling") };
+        assert!(!is_confirmed(&folders, "a", "x.y.One"), "no list");
+        std::fs::write(&folders.confirmed, "# a comment\na x.y.One\na x.z.*\nb *\nb x.*y\na\n").unwrap();
+        for (source, id, is) in [
+            ("a", "x.y.One", true),
+            ("a", "x.y.One.More", false),
+            ("a", "x.z.One", true),
+            ("a", "x.z", false),
+            ("a", "x.zz.One", false),
+            ("b", "x.y.One", false),
+            ("#", "a", false),
+        ] {
+            assert_eq!(is_confirmed(&folders, source, id), is, "{source} {id}");
+        }
         let _ = std::fs::remove_dir_all(&d);
     }
 

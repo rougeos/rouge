@@ -2,10 +2,10 @@
 id: T801
 title: Desktop: an overview of every open window, grouped by app, where things keep their place
 status: queued
-owner: unassigned
+owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:18Z
+updated: 2026-12-28T02:39Z
 ---
 
 ## Goal
@@ -26,3 +26,7 @@ What it builds on: virtual desktops and the touchpad's gestures (T629), the moti
 - [ ] A short study of how other systems lay out such a view and what people say of it, from public sources
 - [ ] Two or three layouts in the canvas over invented windows (few, many, several of one app, several desktops), where windows open and close, so that the owner can judge the grouping and that things stay in place
 - [ ] The owner has chosen; then the design for the compositor: live pictures of the windows, the gesture that follows the fingers, the keys, and that no app can hold it up
+
+## Log
+
+- 2026-12-28T02:39Z assigned: kit-coordinator

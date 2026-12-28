@@ -200,10 +200,10 @@ def names():
     h = Helper(root)
     report(h.first == {"protocol": 1, "family": "apps"}, "first-line", json.dumps(h.first))
     got = h.names()
-    report(got == want, "the-images-names-first", json.dumps(got, ensure_ascii=False))
+    report(got == want and h.value["isWhole"] is False, "the-images-names-first", json.dumps(got, ensure_ascii=False))
     want.update({"shared": "The Site's", "shared-window": "The Site's"})
     got, took, lines = h.names_once(lambda n: n == want)
-    report(got == want and lines == 1, "who-names-an-id", f"{json.dumps(got, ensure_ascii=False)}, the others' {took * 1000:.0f} ms after the image's")
+    report(got == want and lines == 1 and h.value["isWhole"] is True, "who-names-an-id", f"{json.dumps(got, ensure_ascii=False)}, the others' {took * 1000:.0f} ms after the image's")
     f = Helper(root, LANG="fr_CA.UTF-8")
     got, _, _ = f.names_once(lambda n: "shared" in n)
     report(got and got["tool"] == "Patente", "in-the-sessions-language", json.dumps(got and got["tool"]))
@@ -218,15 +218,25 @@ def names():
     put(f"{persons}/tool-window.desktop", entry("Bank"))
     put(f"{persons}/tool.desktop", entry("Tool", "Hidden=true"))
     put(f"{persons}/other.desktop", entry("Bank", "StartupWMClass=com.rougeos.Files"))
-    put(f"{persons}/shared.desktop", entry("The Person's"))
-    want.update({"other": "Bank", "shared": "The Person's"})
-    del want["shared-window"]
+    want["other"] = "Bank"
     got, took, _ = h.names_once(lambda n: n == want)
     report(got, "the-images-ids-keep-their-names", json.dumps(got, ensure_ascii=False))
-    put(f"{persons}/shared.desktop", "[Desktop Entry]\nHidden=true\n")
-    del want["shared"]
+    # An installed app's entry is the one of its id: the person's says nothing of it, not a name, not that it is gone.
+    put(f"{persons}/shared.desktop", entry("The Person's"))
+    put(f"{persons}/gone.desktop", entry("Back"))
+    report(h.is_quiet(1.0), "the-installed-entry-over-the-persons")
+    # One that is installed later takes its id, and gives it back as it goes.
+    put(f"{persons}/late.desktop", entry("The Person's Late"))
+    want["late"] = "The Person's Late"
+    h.names_once(lambda n: n == want)
+    put(f"{site}/late.desktop", entry("Installed Late"))
+    want["late"] = "Installed Late"
     got, took, _ = h.names_once(lambda n: n == want)
-    report(got, "removed-by-the-person", f"{took:.2f} s")
+    report(got and took < 1, "installed-while-running", f"{took:.2f} s")
+    os.unlink(f"{site}/late.desktop")
+    want["late"] = "The Person's Late"
+    got, took, _ = h.names_once(lambda n: n == want)
+    report(got and took < 1, "and-gone-again", f"{took:.2f} s")
 
     # A Flatpak app, in either of the person's places: its entry is a link into the app's own folder.
     far = f"{root}/home/config/flatpak/app/org.example.Player/entry"
@@ -277,9 +287,8 @@ def names():
     got, took, _ = h.names_once(lambda n: n == want)
     report(got and took < 1, "an-entry-removed", f"{took:.2f} s")
     shutil.rmtree(persons)
-    for gone in ("other", "sub-in"):
+    for gone in ("other", "late", "sub-in"):
         del want[gone]
-    want.update({"shared": "The Site's", "shared-window": "The Site's"})
     got, took, _ = h.names_once(lambda n: n == want)
     report(got, "the-folder-removed", f"{took:.2f} s")
     put(f"{persons}/again.desktop", entry("Again"))
@@ -478,7 +487,7 @@ def stuck():
     h = Helper(root, calls)
     want = {"ours": "Ours", "sites": "The Site's", "mine": "Mine"}
     got, took, _ = h.names_once(lambda n: n == want)
-    report(got and took < 1, "a-folder-that-never-answers", f"the others' names after {took * 1000:.0f} ms")
+    report(got and took < 1 and h.value["isWhole"] is False, "a-folder-that-never-answers", f"the others' names after {took * 1000:.0f} ms")
     hung.append(f"{site}/sites")
     put(f"{site}/sites.desktop", entry("Never Read"))
     # Held, or what follows judges a folder that answers.
@@ -705,7 +714,7 @@ def full():
     report(got and took < most, "500-apps-and-one-more", f"{took * 1000:.0f} ms, of {most * 1000:.0f} at most; {(h.cpu() - cpu) * 1000:.0f} ms of a core")
     h.end()
     h = Helper(root, KIT_SYSTEM_AGAIN="1")
-    h.names()
+    h.names_once(lambda _: h.value["isWhole"])
     time.sleep(1.5)
     cpu, before = h.cpu(), h.switches()
     is_quiet = h.is_quiet(10)
@@ -715,10 +724,10 @@ def full():
 
 
 def nothing():
-    """Nothing anywhere: no names, which is a value."""
+    """Nothing anywhere: no names, which is a value, and one more that says that there are no others."""
     root = fresh()
     h = Helper(root)
-    report(h.names() == {} and h.is_quiet(0.5), "no-folder-at-all")
+    report(h.names() == {} and h.names() == {} and h.value["isWhole"] and h.is_quiet(0.5), "no-folder-at-all")
     h.end()
 
 

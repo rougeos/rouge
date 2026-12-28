@@ -16,7 +16,7 @@ specs:
 
 Every app, ours or not, may ask that the screen does not dim, lock or sleep. The request counts only while the app's window can be seen. The menu bar shows which app does it, with a way to stop it.
 
-**Status:** decided on 2026-12-23 by the owner, on task T764. The compositor's part is built: it counts a request only while the window is seen, tells the desktop which app makes it, and lets the person stop that app. The menu bar's sign is in a design round.
+**Status:** decided on 2026-12-23 by the owner, on task T764. The compositor's part is built: it counts a request only while the window is seen, tells the desktop which app makes it, and lets the person stop that app. Where the person sees it was settled on 2026-12-26 (the refinement below); that part is being built.
 
 ## Context
 
@@ -45,6 +45,15 @@ A closed lid, or choosing Sleep, puts the machine to sleep whatever an app asked
 
 The answer holds for every way an app has to ask: the compositor's own request, and the desktop portal's for a sandboxed app.
 
-## Open
+## Refinement, 2026-12-26: the Control Center shows it, not the menu bar
 
-- What the sign in the menu bar looks like: a design round with the owner (T868).
+The design round (T868) first drew a sign in the menu bar, there while an app keeps the screen on. The owner: "I'm not sure I'm a fan of this being always visible. Can we explore this as a tile in control center instead?"
+
+Two ways were drawn: the Control Center's Keep Awake tile names the app, or a tile of its own that is there only while an app asks. The owner chose the first: "Yeah let's go with 1."
+
+- The Keep Awake tile names the app that keeps the screen on, or says "2 apps". Nothing shows in the menu bar.
+- A press on the tile lets the screen turn off again, and the next press allows the apps again. With several apps, a menu under the tile lists them, each with its own check mark.
+
+What it costs: the bar no longer tells the person by itself. They see which app it is when they open the Control Center.
+
+The rest of the decision stands: every app may ask, the request counts only while the window can be seen, and the person can stop it.

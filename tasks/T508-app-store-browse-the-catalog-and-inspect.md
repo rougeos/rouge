@@ -2,13 +2,13 @@
 id: T508
 title: App store — Browse the catalog and inspect an app’s permissions
 status: in-progress
-owner: apps-t508
+owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-24T13:26Z
-waiting: the owner
+updated: 2026-12-28T12:40Z
+blocked: Waiting for Kit T2377 to connect Text and Art from OS T516, then the signed Software package in T2069. Check the real catalog on both Linux targets before landing.
 parent: T118
-preview: canvas kit/t508-app: App catalog
+preview: canvas kit/t508-software-design: Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
 ---
 
 ## Goal
@@ -29,6 +29,55 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - Try searching for audio, opening a result and going Back. Star Atlas shows the app page, screenshots, publisher, size and permission requests.
   - Library and Updates show installed and staged versions. Install and Remove only change this sample. Some generated listings share artwork.
   - A second reviewer checked the layout at both widths. Does this feel like a store you could browse, and where does it still fall short?
+- 2026-12-26T08:12Z owner: That's much better as a starting point.
+  - A few things:
+  - The app "cards" when appearing in lists have bad padding/margin whitespace management. We need to do better.
+  - (Which makes me think: new task for the kit coordinator: let's do a test of clickable controls where the pressed state is always shown for at least X ms on a click. Right now on short clicked, we never see it. Also, it's let's explore that in dropdowns/menus, like macOS does, with a flash of the selected item before closing the menu).
+  - Updates will be managed through OR through the settings. Let's do both for now. We'll see if the store part becomes redundant.
+  - Let's not call this App Store. Let's do an inventory of names used on different systems so that I can pick.
+  - We will want to have featured apps, currated apps, leaderboards and such to help with discover. So we're going in the right direction there. Also a way to see all apps from a given publisher. Also ways to open screenshots bigger.
+  - For "remove" the "your data stays on this device" isn't needed at that stage. A dialog will ask every time.
+- 2026-12-26T12:02Z agent, state: I’ll revisit spacing, publisher browsing and larger screenshots. Updates belong here and in Settings. The removal choice moves into the confirmation dialog. I’ll collect naming options. Kit has the short-click and menu feedback in T1592.
+- 2026-12-26T13:36Z agent, iteration 3: Try Star Atlas on Discover. Open a screenshot, flip to the eclipse, then choose Done and select Northlight to see the publisher’s other app. This Week’s Picks and Top Apps each have a full list.
+  - Try the new card spacing in Large app catalog and Narrow app catalog. Updates shows Waveform ready for next launch and a sample where Update Now asks to close Paperplane. Removing Tally asks first and keeps its data. All actions are simulated.
+  - How does the card spacing feel in search results and on Discover? The name choices are in T1667.
+- 2026-12-26T16:01Z agent, iteration 4: Open Automatic update while Tally is downloading. Choose Update Now and watch the percentage continue. Cancel appears once the Store gives you control of that update. Waveform is ready for its next launch throughout.
+  - The separate Updates example still asks before closing Paperplane. Both examples are simulated.
+  - Is it clear what Update Now does when a download is already running?
+- 2026-12-27T13:04Z owner: - In the library, one app has a different length.
+  - Update now in Updates should be update all.
+  - On a single app, the update now and remove buttons are messy.
+  - The maximize button on images is bad, let's just make the image clickable, and let's in a dialog, not full screen.
+  - Not sure we need the All Apps category.
+  - For the categories, let's show leaderboards maybe, and also selections (like 10 best apps for students, and so on). Full apps of all the apps are fairly useless (that's what search is for).
+  - On the homepage, make the collection titles part of the cards instead of under.
+  - Clicking back focuses search for some reason.
+- 2026-12-27T13:05Z agent, state: I’ll try rankings and picks by category, with search for the full catalog. I’ll also fix the uneven cards, update actions and Back focus, and try a dialog from a click on the image.
+- 2026-12-27T13:05Z owner: For a small window, the Browse/Done interaction is bad. Let's just have an icon button.
+- 2026-12-27T13:05Z agent, state: I’ll use a single icon to toggle the small window’s sidebar, too.
+- 2026-12-27T13:06Z owner: On the updates page, it's not visible enough that an app is currently updating. Let's have a spinner with progress or something (or new standard spinner supports progress).
+- 2026-12-27T13:06Z agent, state: I’ll show progress on the app that’s updating, including when the download size is unknown.
+- 2026-12-27T13:14Z agent, iteration 5: Reopen the preview to pick up the new branch. Discover puts titles on the cards. Education has a chart and 10 Apps for Students. Search covers the full catalog. The narrow window has a sidebar icon.
+  - From Library choose Paperplane to see Update and Remove. Click a screenshot to browse images in a dialog. Back should return focus to the page. The last row in Library matches the others.
+  - Updates has Update All. Automatic update shows a spinner and percentage on Tally. Kit is working on a ring that can show the percentage directly. These are sample downloads.
+  - your turn: How do the rankings, screenshot dialog and update controls feel? Does Back still put you in Search?
+- 2026-12-28T05:37Z owner: - Bottom of the cards is too dark. The bottom edge should still be visible.
+  - UI layout is now good.
+  - Update flow is good. Let's have history of recently updated apps under. Also, let's use the spinner as a progress bar when we know the total download size (and it can revert to indeterminate during the unknown phases like installing).
+- 2026-12-28T05:39Z agent, state: I’ll keep the layout and update flow, lighten the card bottoms and add Recently Updated below the current updates. I’ll check Kit’s spinner for measured downloads and the switch back to spinning during installation.
+- 2026-12-28T05:52Z agent, iteration 6: On Discover, the collection cards keep their color along the bottom edge. The layout and Update All flow are unchanged.
+  - Open Automatic update and watch Tally for about 15 seconds. The ring fills beside the percentage, then spins while Tally installs. Tally moves to the top of Recently Updated when installation finishes.
+  - Updates lets you try the same thing with Paperplane. These are sample updates.
+  - your turn: How do the card edges and history look? Would you keep the percentage beside the ring?
+- 2026-12-28T06:14Z owner: - The shadow only behind the card test looks bad. But the border is a good addition. Maybe the shadow could remain bottom aligned, but with that border still.
+  - Make sure the app icons use curvature continuity, like our dock icons.
+  - Updates flow is good (later we'll want to animate items moving in lists, and ensure that icons are loaded synchronously when in local cache and moving through pages so that it doesn't look glitchy, but these are actual implementation concerns, not design stage issues.
+- 2026-12-28T06:16Z agent, state: I’ll keep the card border, move the shadow back to the bottom and check the icons against the Dock. I’ll keep the Updates flow as shown.
+- 2026-12-28T06:21Z agent, iteration 7: In Discover, the collection cards keep the thin border. The shadow is darkest at the bottom and fades toward the top.
+  - Compare the small Star Atlas icon with the larger one on its app page. Both now use the same continuous corners as the Dock.
+  - How do the card edges and icon corners look now?
+- 2026-12-28T10:17Z owner: This is looking good for a v1. Time to start implementation.
+- 2026-12-28T12:07Z agent, state: I’ll use iteration 7 for v1 and start connecting it to the real catalog, permissions and update state. I’ll keep the approved preview available.
 
 ## Done when
 
@@ -193,3 +242,138 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-24T10:17Z T1382 found a fresh offer may report no matching listing even when an older local catalog has one. In the live page, give current offer fields precedence and withhold conflicting detail and artwork. A missing name alone does not establish a mismatch.
 - 2026-12-24T10:27Z T1387 suppresses prior detail and the large picture for both missing catalog reasons without removing a search result or claiming an uninstall. A different localized title alone cannot identify a changed catalog.
 - 2026-12-24T13:26Z T1470 verified that the same ID can belong to a different source after Back. Keep the query and find the exact bundle and source in current matches. T1472 covers validating an action while catalogs change.
+- 2026-12-26T13:23Z started: Prepare the naming inventory first, then revise the Store sample for the owner’s Dec 26 feedback. The registered preview and live controllers stay intact.
+- 2026-12-26T13:23Z The current official names include Software on GNOME, Discover on KDE Plasma, App Center on Ubuntu, AppCenter on elementary OS, COSMIC Store on Pop!_OS, Microsoft Store on Windows, Google Play Store on supported Android devices and App Store on Apple devices. Sent the sources for review. Store remains a working name.
+- 2026-12-26T13:26Z The owner’s naming comparison and choice are in T1667. Store remains a working title. Keep Discover, updates and browsing independent of this choice.
+- 2026-12-26T13:27Z On b0ca50cfe I redrew the prior design off screen. Its list cards start icons flush at the press boundary and leave the far chevron just beside the next item.
+  - The draft uses inset spacing on each side and Kit fills for rest and press. Discover now puts the weekly picks beside a separate numbered chart. T1592 still owns short-click timing.
+- 2026-12-26T13:30Z The Store sample follows a publisher from an app page and opens either screenshot in the full window. A separate staged version waits until next launch. The Update Now example identifies Paperplane before it closes.
+  - D410 and spec 17 preserve data on Store removal. The draft asks every time and places that information only inside the confirmation. No install, update or removal service is connected. The scoped types passed.
+- 2026-12-26T13:33Z Signed the local design at 184a544ec on kit/t508-flow. App catalog and Narrow app catalog are in Apps/Store. The registered branch remains unchanged.
+  - After adjusting the opening page, all three collection captions fit at 1024 × 724 and the larger screenshot control leaves the compass clear at 640 × 360. Scoped types passed. At both 1× and 2×, 14 entries and 18 private examples rendered in light and dark.
+  - The downloads, rankings and launch states are generated. No live actions, input or verification suite ran. T1592 covers short clicks. T1667 covers the final name.
+- 2026-12-26T13:36Z preview: canvas kit/t508-flow: Apps/Store/App catalog; Apps/Store/Narrow app catalog; Apps/Store/Large app catalog; Apps/Store/Featured app; Apps/Store/Library; Apps/Store/Updates
+- 2026-12-26T13:36Z Reviewed the signed local design 184a544ec at both window sizes. Cards now have 12 pt of inner space. The 1024 × 724 opening view fits all three collection captions. At 640 × 360 the eclipse view uses 520 × 306. Both confirmations fit and default to Cancel.
+  - In the sample only Paperplane needs to close. Current OS updates stage alongside open apps. Real publisher identities, charts, multi-app confirmation and service integration are separate. Kit T1592 covers short clicks and menu feedback. T1667 has the naming comparison.
+- 2026-12-26T13:36Z blocked: Waiting for the owner’s review of the Store layout, browsing and confirmations in iteration 3.
+- 2026-12-26T16:01Z preview: canvas kit/t1338-group-preview: Apps/Store/App catalog; Apps/Store/Narrow app catalog; Apps/Store/Large app catalog; Apps/Store/Featured app; Apps/Store/Library; Apps/Store/Updates; Apps/Store/Automatic update
+- 2026-12-26T16:01Z Reviewed the additional Automatic update entry at 8588939c5. Strict types passed. Drew light and dark at both scales, including the 640 × 360 draft before, during and after the handoff.
+  - Tally was 42% downloaded in all three controlled views. Waveform was already staged. Only the personal update showed Cancel. These are simulated states. No live actions or input.
+- 2026-12-26T16:05Z blocked: Waiting for the owner’s review of the Store layout, browsing, confirmations and the running automatic update in iteration 4.
+- 2026-12-27T04:05Z preview: canvas kit/t1338-group-preview: Apps/Software/App catalog; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
+- 2026-12-27T04:05Z In T1667 the owner chose Software. The window title, toolbar, signature message and canvas group use that name in 6ae1079a7. All seven entries have their original titles. The package identifier stays the same.
+- 2026-12-27T05:23Z T1963 used a generated index in two processes. Keep the original source mark when saving a catalog page. If it is missing on restore, wait for a fresh selection. A direct lookup by ID is separate.
+  - A change reported before the press blocked Install, even in the same turn. A change still unknown to Software reached the recording service. Keep the post-install comparison from T1773. Test with the installed service when the page is connected.
+- 2026-12-27T05:45Z In T1964 a private caller preserved the selected source through an index rebuild and refused incomplete records. In design review decide whether an unavailable saved page should stay in place for a new choice or return to results.
+  - T1965 found that a retained job by itself grants no Cancel or source confirmation. Keep the original outcome separate from evidence about the copy installed now.
+- 2026-12-27T13:05Z The owner, 27 December 2026
+  - “In the library, one app has a different length.
+  - Update now in Updates should be update all.
+  - On a single app, the update now and remove buttons are messy.
+  - The maximize button on images is bad, let's just make the image clickable, and let's in a dialog, not full screen.
+  - Not sure we need the All Apps category.
+  - For the categories, let's show leaderboards maybe, and also selections (like 10 best apps for students, and so on). Full apps of all the apps are fairly useless (that's what search is for).
+  - On the homepage, make the collection titles part of the cards instead of under.
+  - Clicking back focuses search for some reason.”
+  - 2026-12-27T13:05Z agent, state: I’ll try rankings and picks by category, with search for the full catalog. I’ll also fix the uneven cards, update actions and Back focus, and try a dialog from a click on the image.
+- 2026-12-27T13:05Z unblocked: The owner asked for revisions to Software’s catalog, update buttons, screenshots and focus.
+- 2026-12-27T13:05Z The owner, 27 December 2026
+  - “For a small window, the Browse/Done interaction is bad. Let's just have an icon button.”
+- 2026-12-27T13:06Z The owner, 27 December 2026
+  - “On the updates page, it's not visible enough that an app is currently updating. Let's have a spinner with progress or something (or new standard spinner supports progress).”
+- 2026-12-27T13:07Z The library’s last row had an empty space without the card padding, making Files wider. I am matching the columns and moving the preview to kit/t508-software-design for Kit’s current progress controls. The previous design remains intact.
+- 2026-12-27T13:10Z The new drawings show equal Library columns and titles inside the three collection cards. Updates has one Update All action, with a progress bar and percentage on Tally’s row. The small window now uses a sidebar icon.
+  - The first category drawing showed duplicate sample icons. I am refining the selection and checking both sizes of the screenshot dialog.
+- 2026-12-27T13:10Z Kit T1925 is adding measured progress to Spinner. The draft will use Spinner with a percentage while that work is under design review.
+- 2026-12-27T13:14Z preview: canvas kit/t508-software-design: Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
+- 2026-12-27T13:14Z I reviewed Discover, Education, the ten student picks, the equal Library columns, Updates and both widths of the screenshot dialog at e3225d063. I drew the revised narrow dialog independently. All four edges fit. The automatic example shows a spinner and 44% next to Tally.
+  - Back now requests focus on the restored page. Real keyboard focus, resizing and input still need review. The listings, charts and updates are examples.
+- 2026-12-27T13:14Z blocked: Waiting for the owner to review Software iteration 5, including Back focus and download progress.
+- 2026-12-27T13:14Z The narrow screenshot dialog now fits with space on all sides. Updates uses the Kit spinner, with a percentage when the size is known.
+  - The scoped type check passed. All 15 Software entries and eight additional design states drew in both themes.
+  - The screenshot viewer was drawn in place for sizing. Live modal behavior and focus after Back still need review in the running preview.
+- 2026-12-27T22:36Z T2232 reproduced loss of 26 generated rows and the completion record in a private cleanup trial. The two search views can agree that a source is gone while one inventory still lists it. Before queuing removal and at the write, use the full current inventories and catalog observations. The current app has no such removal writer.
+- 2026-12-28T01:49Z T2275 found wording for the next design round. An update can repair the web engine without changing the app version. Say ‘Quit and reopen the app to use the update.’ The existing preview remains unchanged.
+- 2026-12-28T02:51Z assigned: apps-coordinator
+- 2026-12-28T03:06Z priority: high
+- 2026-12-28T05:39Z started: The owner approved the layout and update flow. Keep both and refine the card edges, update history and progress in the current preview.
+- 2026-12-28T05:39Z unblocked: Preparing the next Software round from the owner’s feedback.
+- 2026-12-28T05:39Z The owner in T508 on 2026-12-27
+  - “Bottom of the cards is too dark. The bottom edge should still be visible.
+  - UI layout is now good.
+  - Update flow is good. Let's have history of recently updated apps under. Also, let's use the spinner as a progress bar when we know the total download size (and it can revert to indeterminate during the unknown phases like installing).”
+- 2026-12-28T05:41Z The sample currently drops a finished update from Updates unless the app must reopen. Tally also spends almost a minute downloading, then just over a second installing.
+  - I’ll keep completed updates in one list and make both phases easier to see during the preview.
+- 2026-12-28T05:41Z In the previous dark preview, the sound and field cards faded into the page. The collection overlay now peaks at 65% black behind the titles and falls to 30% at the bottom, with a rounded hairline.
+  - The card size and title placement stay the same. The new drawing is pending review.
+- 2026-12-28T05:43Z The sample now shows Waveform and Margin in Recently Updated. A completed update moves to the top. Running apps retain their next-launch note.
+  - Tally’s ring starts at 42% and Paperplane’s starts at zero. Preparing, unknown-size downloads and installation leave the ring spinning. Changes are local for the coordinator’s drawings.
+- 2026-12-28T05:43Z Kit’s progress ring is still in design on T1925. The local Software preview includes ba54d1cae. Hosted module 52233776278 builds that already published Kit commit under T508 because modules are branch-specific. No Software code was pushed and no verification suite started.
+- 2026-12-28T05:45Z The scoped Software type check passed. Waiting for the T508 native module from the hosted Mac before drawing the app. Kit’s T1925 module can be used only on its original branch.
+- 2026-12-28T05:46Z Kit withdrew its separate design question. The owner can judge the ring beside the existing percentage in Software. Keep the same Spinner mounted through changes of phase. T1925 will use the feedback here.
+- 2026-12-28T05:49Z The hosted T508 module finished successfully in run 52233776278. The focused canvas accepted the branch and checked its Rust inputs without a local compile.
+- 2026-12-28T05:51Z Reviewed the light and dark drawings with a second reader. The lower edges are distinct on the purple and teal cards. Tally’s 84 pt row kept its 32 pt ring during download and installation. The percentage cleared before Tally appeared first in history.
+  - At 640 × 360, the percentage and restart notice fit. A separate sample with no download size had a spinner and no percentage. The product page now uses T2275’s wording for reopening an app.
+- 2026-12-28T05:52Z Iteration 6 is on kit/t508-software-design at 0c12da508. The app and the design changes stay local. The canvas matches main. This preview uses T1925’s native ring at ba54d1cae with the accessibility rounding from 75449576f. The newer native correction for subsecond downloads remains with Kit.
+  - The scoped type check passed and all 15 entries plus five additional states drew in both themes. The visible percentage and accessibility value agreed at 58, 60 and 76. The ring became a status without a value during installation. History uses sample data only.
+- 2026-12-28T05:52Z blocked: Waiting for the owner to review the collection edges, update history and progress ring in iteration 6.
+- 2026-12-28T06:16Z unblocked: The owner approved the Updates flow and asked for a bottom-aligned shadow with the border and continuous corners on app icons.
+- 2026-12-28T06:16Z The owner, 28 December 2026 UTC
+  - “But the border is a good addition. Maybe the shadow could remain bottom aligned, but with that border still.”
+  - “Make sure the app icons use curvature continuity, like our dock icons.”
+  - “Updates flow is good (later we'll want to animate items moving in lists, and ensure that icons are loaded synchronously when in local cache and moving through pages so that it doesn't look glitchy, but these are actual implementation concerns, not design stage issues.”
+- 2026-12-28T06:20Z priority: cleared
+- 2026-12-28T06:21Z Iteration 7 is local at 039d78907 on kit/t508-software-design. Collection cards keep the hairline border and shade from the bottom. One component clips all five icon sizes with the same continuous curve as the Dock.
+  - Scoped type checking passed. All 15 entries drew offscreen in light and dark at both scales. I inspected Discover in both themes, Education, the narrow app page and the three stages of Tally’s update. List transitions and synchronous reuse of cached icons are recorded in T851.
+- 2026-12-28T06:21Z blocked: Waiting for the owner to review the card edges and icon corners in iteration 7.
+- 2026-12-28T12:07Z started: Compare the approved screens with the current Software controllers and Kit controls, then connect the catalog and app page.
+- 2026-12-28T12:07Z The owner, 28 December 2026 at 10:17 UTC, on iteration 7
+  - “This is looking good for a v1. Time to start implementation.”
+- 2026-12-28T12:08Z unblocked: The owner approved iteration 7 for v1 and asked for implementation.
+- 2026-12-28T12:10Z The service reports access for the offered and installed builds separately. A partial refusal can still grant graphics access, and an app with no requests can inherit system access.
+  - The page will keep these cases distinct and show a pending first-start question only when both service fields confirm it.
+- 2026-12-28T12:10Z The native reader emits only bundle, untranslated name and summary. I’ll pass those through after checking the final counts, end of stream and child exit.
+  - The service supplies a catalog directory. I’ll open its appstream.xml.gz and check that the directory and file still match after the read.
+- 2026-12-28T12:12Z Separated the approved canvas at 039d78907 from the implementation branch kit/t508-integration, based on current main. The design branch predates the native reader and changes existing controllers, so only its new screens and sample files come across.
+  - Use the existing SQLite search and checked service selection. Match the app, source and branch before showing details. Keep generated apps and timed downloads behind canvas fakes. Kit and OS delivery of the signed package remain separate checks in T2069.
+- 2026-12-28T12:12Z The reader now checks the open catalog against the folder and file on disk after the helper closes. It discards incomplete streams.
+  - The first type check deferred for memory pressure. I’m preparing generated helper tests.
+- 2026-12-28T12:14Z Focused TypeScript and five reader tests passed in the Apps slot on Node 26. The generated helper read descriptor 3, handled split UTF-8 and disappeared before its canceled read settled.
+  - Bad counts, truncated output, failed exit and replacement of a file or directory left no listings. This used a test helper and mocked native file open. Signed Linux checks remain in T2069.
+- 2026-12-28T12:14Z The app page now shows package requests and current access in separate sections. Permission Details reveals the build IDs and the shared appearance files omitted from the summary.
+  - The component passed focused TypeScript and Kit structure checks. Checking the rendered results with decoded service replies.
+- 2026-12-28T12:15Z The final reader checks add 30,001 records, an oversized line and cancellation during file open. All seven tests and the focused type check passed. The two new files passed the whitespace check.
+  - The helper currently returns no publisher, category, translated text or icon declarations. Those need a parser extension and a new reader format for the index.
+- 2026-12-28T12:17Z The Software entry point now opens a per-app search index. It reads enabled sources in turn, records complete imports atomically and keeps missing input distinct from a verified empty catalog.
+  - Library and Updates use the installed list. The sample controller lives in the canvas.
+- 2026-12-28T12:19Z Six permission display tests passed on Node 26 using Kit’s decoder and the app’s access controller with generated replies. They cover separate package and installed builds, partial and full refusals, inherited grants, unknown permissions, first launch, and missing or deferred reports.
+  - TypeScript, Kit’s component rules, localization and whitespace checks passed. The system service and the native window remain to be checked in integration.
+- 2026-12-28T12:21Z The app bundle compiled without warnings. Three new tests passed through the controller and SQLite.
+  - They cover a supplier with a different branch on Look, stale presses, 24 to 30 results without rereading, retry for missing input, reuse of a verified empty source and a late read after withdrawal.
+- 2026-12-28T12:22Z Correction after checking the latest T516 plan. The sandboxed Software app must get compressed catalog text and icon bytes from the service. Its package gets no catalog folder.
+  - The initial folder reader was tested only with fixtures. Removing the path lookup and keeping a checked input for the packaged reader. No production fallback to a source folder.
+- 2026-12-28T12:22Z Correction after checking the T516 stage C agreement. Software must receive compressed catalog bytes through Text. It must never open the catalog directory returned in an inventory.
+  - I’m replacing the path read with a private cache file and keeping the live import unavailable until Kit supplies Text.
+- 2026-12-28T12:24Z The read queue now permits one Text transfer at a time, including when a canceled reader is still closing. Changing the catalog requests a new inventory once. A repeated disagreement leaves it unavailable.
+  - Both cases passed with generated service replies. Kit T2377 carries the missing Text and Art methods.
+- 2026-12-28T12:25Z The Software reader now accepts up to 16 MiB of compressed Text bytes and waits for the final response. Missing Text returns unavailable. A changed catalog asks the caller to reread List.
+  - The parser receives only an immediately unlinked, private file created in the app cache. No catalog path is read.
+  - Strict type checking and seven focused tests passed under the shared lock. Generated gzip data and a parser stand-in exercised the transfer, descriptor, malformed output and cancellation. The real Text binding is pending.
+- 2026-12-28T12:25Z Added cases for truncated gzip data and a transfer that fails after delivering bytes. The seven reader tests and focused strict type check passed again.
+- 2026-12-28T12:27Z All 225 Software tests passed locally. TypeScript, the component and controller rules, JSX localization, package declaration and lockfile checks passed. The 469 KiB bundle built with no warnings. Sample app artwork is now loaded only by the preview.
+  - The offscreen Featured app entry rendered in both appearances using the existing matching Kit module. No installed package has run.
+- 2026-12-28T12:28Z Inspected the offscreen catalog, full app page and narrow app page. The app controller, SQLite queries, service reply decoders and permission summary ran against four generated records. Each search card named its supplier. Only the detail page showed Install. Missing artwork used the package icon.
+  - Both appearances rendered. No live Linux catalog or installation was used.
+- 2026-12-28T12:32Z Checked the T516 interface at 7ccf8a9a1. The catalog uses both marks as expected. The packaged trial reader currently drops cached icon names. Preserve those names for Art before connecting the actual catalog.
+- 2026-12-28T12:33Z The native reader currently emits only the bundle, name and summary. I’m bringing the direct 64 and 128 pixel cached icon declarations into each record so the listing resolver can detect conflicting claims before Art.
+- 2026-12-28T12:36Z All 230 Software tests passed with the new Text bounds and a failed SQLite replacement. An interrupted write left the prior result and its completion record intact. Switching back reused them without another read.
+  - The transfer allocates only the declared length, up to 16 MiB. It rejects parts above 512 KiB, changing totals and incomplete data.
+- 2026-12-28T12:36Z The macOS release binary passed all nine native tests, including repeated icon claims on two builds, invalid leaves, overflow, malformed input and cancellation. Rust formatting and whitespace checks passed.
+  - The Rust launcher tried to download a toolchain into the isolated build folder. I stopped it and removed those scratch files. The build used the already installed compiler with the local crate cache in offline mode. I am checking a debug stripping warning from the compiler’s library search path.
+- 2026-12-28T12:37Z Adding the installed compiler’s own library directory to the local build environment cleared the stripping warning. The stripped 443 KiB release binary passed all nine native tests under the shared lock. No dependency or toolchain changes.
+- 2026-12-28T12:37Z Replayed all nine Text examples from OS 7ccf8a9a1 with the real Mac reader and SQLite. Both Maps and Viewer matched the supplied names and both 64 and 128 pixel declarations, including viewer.png. Changed, interrupted and error replies yielded no catalog.
+  - The 231 app tests now also check the selected build’s larger icon and release of the previous one. The replay supplied decoded service parts locally. It did not test the Kit connection or a signed install.
+- 2026-12-28T12:40Z Local implementation ea971145b is on kit/t508-integration. The approved iteration 7 preview stays available. The search tests and app now share the same SQLite writer. A read-only page retains its chosen catalog description if Look is unavailable, then drops it if that source disappears.
+  - All 232 app tests and nine native checks passed. TypeScript, structure, localization, declaration and lock checks passed. The 472 KiB bundle built without warnings. Rendered 15 preview entries and three integrated views in light and dark. The latter used generated service replies.
+  - Keep the grouped Kit run for the actual binding. No CI run, installation or activation yet.
+- 2026-12-28T12:40Z blocked: Waiting for Kit T2377 to connect Text and Art from OS T516, then the signed Software package in T2069. Check the real catalog on both Linux targets before landing.

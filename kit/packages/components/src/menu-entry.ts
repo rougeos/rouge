@@ -4,15 +4,25 @@ import type { Icon as IconData } from "@rouge-kit/icons";
 import type { ControlSize } from "./scale.ts";
 import type { Text } from "@rouge-kit/intl";
 
-/** One line of a menu: an item, a separator or a group's label. An item with `submenu` opens it. */
+/** One line of a menu: an item, a separator or a group's label. An item with `submenu` opens it.
+ *  An item with `isSwitchedOn` is a switch: its label heads what stands below it, a press turns it
+ *  and the menu stays open. It has no icon, shortcut, check or submenu. The system's own menu
+ *  (macOS) cannot draw one: there it is an item with a check, and a press closes the menu. */
 export type MenuEntry =
   | {
     readonly value: string;
     readonly label: Text;
     readonly icon?: IconData;
     readonly shortcut?: string;
+    /** A few faint words or a figure at the row's end, of what the row names: "Connecting…", "70%". A
+     *  switch has none, and the system's own menu (macOS) does not draw it. */
+    readonly detail?: Text;
+    /** With `isDisabled`: a line that warns. It takes no press and is drawn at the text's full
+     *  strength, not faded as what cannot be used. */
+    readonly isWarning?: boolean;
     readonly isDisabled?: boolean;
     readonly isChecked?: boolean;
+    readonly isSwitchedOn?: boolean;
     readonly isDestructive?: boolean;
     readonly submenu?: MenuEntry[];
   }
@@ -21,6 +31,19 @@ export type MenuEntry =
 
 export type MenuItem = Extract<MenuEntry, { value: string }>;
 export const isMenuItem = (e: MenuEntry): e is MenuItem => "value" in e;
+
+/** The heading each row stands under, by the row's value (T1912): a section ends at the next heading
+ *  or at a separator, and a row in none has no heading. */
+export function headingsOf(entries: readonly MenuEntry[]): ReadonlyMap<string, string> {
+  const headings = new Map<string, string>();
+  let heading: string | undefined;
+  for (const e of entries) {
+    if ("group" in e) heading = e.group;
+    else if ("separator" in e) heading = undefined;
+    else if (heading !== undefined) headings.set(e.value, heading);
+  }
+  return headings;
+}
 
 /** The size of every menu's rows, from the control scale (scale.ts): a row is as tall as a
  *  control of that size and has its text (regular: 24 pt, 13 / 18). One size for every menu,

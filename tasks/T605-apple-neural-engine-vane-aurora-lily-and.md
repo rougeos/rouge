@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T07:01Z
+updated: 2026-12-26T15:57Z
 ---
 
 ## Goal
@@ -26,3 +26,4 @@ Track upstream Apple Neural Engine support (vane / aurora-lily) and aura bootloa
 - 2026-12-23T07:01Z Logged os-coordinator #3979 ruling on Apple Neural Engine (CONFIG_DRM_ACCEL / CONFIG_DRM_ACCEL_ANE):
   - Held out of the rouge-apple-7.4.0-rev2 batch because /dev/accel/accel* adds a session-accessible device surface requiring both outside security readings, an explicit access-control rule on who may open the device, and a named Rouge consumer (vane / aurora-lily / local inference).
   - Keeping our focused ANE security audit (e4df85cbf) on main and will bring ANE as its own gated task once we name the consumer and device access policy.
+- 2026-12-26T15:57Z Checked at idle: leaving the neural engine driver off carries no idle power cost, so it waits for a concrete consumer.

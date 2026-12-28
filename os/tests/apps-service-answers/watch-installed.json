@@ -13,7 +13,9 @@
           "restart": false
         }
       ],
-      "updates": "off"
+      "updates": "off",
+      "open_mark": "0123456789abcdef",
+      "sources_mark": "0123456789abcdef0123456789abcdef"
     }
   }
 ]

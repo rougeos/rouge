@@ -1,0 +1,24 @@
+[package]
+name = "rouge-memory"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Rouge's memory guard: watches memory and, when it runs out, pauses apps for the person to choose"
+publish = false
+
+[workspace]
+
+[dependencies]
+libc = "0.2"
+rouge-peer = { path = "../peer" }
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+debug = false
+# A panic ends the process: the unit then thaws what the list holds
+# (ExecStopPost) and starts it again, so no thread is left dead.
+panic = "abort"

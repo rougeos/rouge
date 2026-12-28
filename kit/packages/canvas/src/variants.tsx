@@ -43,7 +43,7 @@ const HeaderRow = tiwi.view`
 
 const ColumnName = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   truncate
 `;
 

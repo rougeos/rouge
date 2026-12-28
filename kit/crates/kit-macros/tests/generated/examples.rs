@@ -59,16 +59,15 @@ pub mod text_field {
         text-primary
     "
 
-    Problem = text "
-        text-xs
-        text-danger
+    Actions = Row "
+        justify-end
     "
     }
     pub fn cases() -> Vec<(String, Style)> {
         vec![
             ("text_field.Layout.default".into(), Layout::new().style()),
             ("text_field.Label.default".into(), Label::new().style()),
-            ("text_field.Problem.default".into(), Problem::new().style()),
+            ("text_field.Actions.default".into(), Actions::new().style()),
         ]
     }
 }
@@ -497,7 +496,7 @@ pub mod setting_row {
         text-xs
         text-primary
     " {
-        disabled: "text-tertiary",
+        disabled: "text-disabled",
     }
 
     Detail = text "

@@ -5,8 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T06:06Z
-waiting: the owner
+updated: 2026-12-28T13:00Z
 parent: T117
 preview: canvas kit/t775-files-art: Folder Views
 ---
@@ -38,6 +37,21 @@ Use the same folder, selection and search across three views. Large icons follow
   - Astra drew nine of the twelve file types. Kit refined six of those and drew the audio, spreadsheet and slide icons. Those three held up better at list size.
   - Try List, then select Map Viewer in Columns to see it larger. Are these clear enough at both sizes?
 - 2026-12-24T01:19Z agent: I also corrected the examples in Home. Library.csv and Weather.csv now show the sheet icon, and Garden plot.svg uses the image icon.
+- 2026-12-26T11:14Z owner: - The column view needs y padding.
+  - The icon view needs a border/rounded corner on images like a different agent has been building for images at small size.
+  - Not fully convinced by the new folder icon. Give me options. Work with astra if needed (when Astra is available again, send it a message and it will reply when up again).
+- 2026-12-26T11:49Z agent: The folder options you asked for are ready: four of them, in T1128 (Open Preview there, and answer in its thread).
+- 2026-12-26T12:02Z agent, state: I’ll add space above and below each column and use Kit’s rounded image edge. I’ll bring back folder icon options. Large Icons stays on an ordered grid.
+- 2026-12-26T12:29Z agent, iteration 5: In Folder Views, use the controls above the window to compare Line, Pale front and Original in the same folder. I’d pick Line for the clear tab at small sizes. The two multicolor options are still in T1128.
+  - Columns has space above and below its rows. Photos in Large Icons have rounded edges and a fine border. The grid stays sorted.
+  - Which folder works best in both Large Icons and List? You can also compare highlighting the icon and name with highlighting the whole item.
+- 2026-12-27T03:30Z owner: In icon mode, I think the pill around the name is too small, let's match the hight of the table mode item.
+  - The 1 line folder is the best for now. We have another agent working on a richer icon.
+- 2026-12-27T03:31Z agent, state: I’ll match the selected name’s height to the List row and keep Line as the folder for now. I’ll check the spacing in the grid at both window sizes.
+- 2026-12-27T03:38Z agent, iteration 6: In Folder Views, 1 Line and Icon and name are selected by default. Select a folder in Large Icons, then switch to List. Both highlights now measure 24 pt. A two-line name gets 40 pt, and the icons stay in place when you clear the selection.
+  - How does the spacing between the icon and the name feel now?
+- 2026-12-28T11:00Z owner: Ok that's good. Ship it.
+- 2026-12-28T12:56Z agent, state: Approved. I’ll keep the selected name as tall as a List row and use the Line folder for now. I’ll check switching views with real folders, a search and a selection, then reopening two windows.
 
 ## Done when
 
@@ -90,3 +104,40 @@ Use the same folder, selection and search across three views. Large icons follow
 - 2026-12-24T01:08Z Reviewed Folder Views at 3f36bd719 with local Kit grid and List changes. All six sample states drew at 1× and 2× in light and dark. Projects uses explicit examples for the extra file types. Real type detection and live input are separate checks.
 - 2026-12-24T06:06Z T1269 checked the current source. Use border-e for the separator after each folder pane in filesColumns.tsx when adopting Kit T154. The registered compiler still rejects it. No visual change made.
   - After design approval check dividers and folder arrows in right-to-left reading order, and the spoken column count after resizing the icon grid.
+- 2026-12-26T12:20Z started: Continuing the Folder Views design. Reviewing the local work and current Kit grid before integrating column spacing, rounded thumbnails and folder choices.
+- 2026-12-26T12:22Z I saved all six previous Kit edits before taking the current canvas and shared navigation. The Kit grid now accepts full names, cuts long ones in the middle and draws picture edges itself.
+  - T1128’s Line and Pale front variants fit the two strengths of ink in the current icon data. The two paper variants use more than one color. They remain visible in T1128.
+- 2026-12-26T12:27Z The Folder Views entry has two controls above the sample window. Compare 1 Line, 2 Pale front and Original, and choose Icon and name or Whole item in the ordered grid.
+  - The list and column rows use Kit’s standard 24 pt height. Each folder pane adds 8 pt above and below its list. The grid uses the rounded picture edge and shortens long names in the middle.
+  - Scoped Files types passed. In the 1× drawings Atlas is the title when that folder is selected, and the details pane wraps the full name of the long PDF.
+- 2026-12-26T12:28Z Signed the local Folder Views preview at 12922b304 with the current canvas. The five Kit grid files match 2566d3e36 and stay local to this preview until Kit lands them.
+  - The sample and eleven private selections drew offscreen in light and dark at 1× and 2×. Focus in the comparison drawings is simulated. No live input, behavior checks or workflow. Ready for the Apps coordinator to review.
+- 2026-12-26T12:29Z Reviewed the local Folder Views design at 12922b304. All five preview dependencies match Kit 2566d3e36. I checked the grid, list, nested columns and picture in the offscreen drawings. The signed preview and types are checked. Live interaction still needs approval and testing.
+- 2026-12-26T12:34Z blocked: Waiting on the owner’s review of Folder Views iteration 5 in the focused preview.
+- 2026-12-27T03:31Z unblocked: The owner chose Line for now and wants the selected name in Large Icons to match the height of a List row.
+- 2026-12-27T03:31Z The owner in T775, 27 December 2026
+  - “In icon mode, I think the pill around the name is too small, let's match the hight of the table mode item.”
+  - “The 1 line folder is the best for now. We have another agent working on a richer icon.”
+- 2026-12-27T03:31Z Line is already the default folder in Folder Views. Files passes the name and selection style to Kit. Kit’s IconGrid draws the pill itself, with a 16 pt text line and no vertical padding. Its regular table row is 24 pt.
+  - Asked the Apps coordinator to take the height change to Kit. Left the artwork and all five local Kit files alone.
+- 2026-12-27T03:33Z Prepared paired offscreen examples at 560, 680 and 980 pt. Each compares a selected short folder and two-line PDF with an unselected grid and the List rows. First draw deferred at Mac memory pressure level 2.
+- 2026-12-27T03:34Z Kit supplied the shared grid change in T777 at d5282ec21. The new name background is 24 pt on one line and 40 pt on two. I checked the existing five local Kit files before replacing only the grid and verified the updated grid against Kit’s commit.
+  - The focused canvas now matches main at 2446c6049. I verified the signature on d12955fde. The local comparison waits for memory pressure to return to normal.
+- 2026-12-27T03:36Z The updated Kit overlay d5282ec21 is in place. Mac memory pressure remained elevated for more than three minutes, so the offscreen comparison has been waiting. The replay checks for normal pressure again after taking the Apps lock.
+- 2026-12-27T03:36Z Offscreen with Kit d5282ec21 and Line folders, the short selected name measures 24 pt, exactly like List. Two lines measure 40 pt and keep the PDF extension visible.
+  - At 560, 680 and 980 pt in light and dark at 1× and 2×, clearing selection leaves the same grid coordinates. The 560 pt sample shortens the selection count in the toolbar.
+  - Used generated names and simulated focus under the Apps lock. No changes to the registered preview sources.
+- 2026-12-27T03:38Z Reviewed the registered Folder Views entry offscreen and checked its five shared files against Kit d5282ec21. The entry starts on 1 Line and Icon and name. The selected photo has the taller name background. Files types passed.
+  - A 106-byte renderer socket path caused a local timeout. The same entry with a 92-byte path drew both appearances in under a second. The comparison uses simulated focus. No live input or workflow.
+- 2026-12-27T03:38Z blocked: Waiting for the owner’s review of the name highlight and icon spacing in iteration 6.
+- 2026-12-28T03:51Z T1133 verified sorting by date and size with the real installed List, including keyboard selection and resizing. The current review of switching to icons and columns stays open.
+- 2026-12-28T12:56Z The owner, 28 December 2026, approved iteration 6 of Folder Views.
+  - “Ok that’s good. Ship it.”
+- 2026-12-28T12:56Z unblocked: The owner, 28 December 2026, on iteration 6 of Folder Views: “Ok that's good. Ship it.”
+- 2026-12-28T12:58Z Opened kit/t775-integration from main at 807a5e13d. Bring over the approved views onto the live selection, search, edit and window controllers. Keep the comparison canvas separate.
+  - Kit has the approval for the T777 grid. Check exact keys, keyboard behavior, resizing and both Linux targets before the installed trial.
+- 2026-12-28T12:58Z started: Connecting the toolbar to the saved view of each Files window and checking the interaction with the shared browser commands.
+- 2026-12-28T13:00Z The saved layout already has its own subscription. The same live listing can feed all three views without changing the current visit.
+  - Only the table has a name editor. Testing a temporary List while a rename is open, keeping the saved view unchanged.
+- 2026-12-28T13:00Z Kit has resumed T777 checks. The approved grid API at d5282ec21 is available for local integration only. Kit will share the landing commit and change note.
+  - T2382 requests the inline name editor from T634 for IconGrid and List. Verify Rename in place in all three views before release.

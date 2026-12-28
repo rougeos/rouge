@@ -125,6 +125,60 @@ keeps it under the main checkout's `build/kit-mac/`):
   (`/usr/lib/rouge/kit/source-commit`): the bundle and the native module speak one protocol,
   which has no version yet. Not tried with an app made by `create`.
 
+## Languages
+
+An app's text is written as messages (`<Tr>` and `t`; [component-style.md](component-style.md),
+"Text"). Its translations are `locales/<language>.json` beside its `package.json`, one file a
+language and none for English, and `kit-react intl`, run in the app's folder, looks after them:
+
+```sh
+node ../../kit/packages/cli/node/cli.mjs intl add de          # a new file, every text to do
+node ../../kit/packages/cli/node/cli.mjs intl todo de --json  # what is left, with places and notes
+node ../../kit/packages/cli/node/cli.mjs intl extract         # after the code changed
+node ../../kit/packages/cli/node/cli.mjs intl check           # broken: exit 1
+```
+
+`extract` prints a line a file, `check` a line a problem and one a language:
+
+```
+de.json: 3 new, 1 changed (kept, stale), 0 removed, 19 kept
+de  value  J2eKUI7C  src/x.tsx:4  {$name} is in the English and not in the translation
+de: 23 messages, 1 broken, 0 missing, 0 stale, 22 draft
+```
+
+**Filling a file.** An entry holds the English (`source`), where it is, a `state` and the
+`translation`, which `extract` leaves empty with a slot for each plural form the language has:
+
+```json
+"TQ-bAXky": {
+  "source": { "match": ["count"], "one": "{$count} item", "other": "{$count} items" },
+  "where": ["src/files.tsx:90"],
+  "state": "draft",
+  "translation": { "match": ["count"], "one": "{$count} Objekt", "other": "{$count} Objekte" }
+}
+```
+
+- A slot is one line with the same `{$value}` and `{#tag}…{/tag}` as its English. A translation
+  that needs another shape is a whole MessageFormat 2 message, a string that starts with `.input`.
+- Set `state` to `draft` for what an agent or a machine wrote, `translated` once a person has read it.
+- Where a draft is a guess, say why in `"unsure"` beside the translation: the person who reads the file
+  looks there first. `extract` keeps it until the English changes.
+- Korean: a particle after a name (을/를, 이/가) cannot follow the value. Write the sentence so that
+  it needs none.
+- A changed English text keeps the old translation as `stale`, with the old English in `previous`.
+  It is followed within one file, when the two texts are alike; a text moved to another file keeps its
+  entry, and one moved and changed at once starts anew. Read it and set the state again.
+
+**Shipping it.** `"languages": ["en", "de", "ko"]` in `kit` says what the app ships in:
+
+- A person sees their own language (`LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG`) only when it is
+  one of these. An app that declares none is in English.
+- `KIT_LANG=ko` starts the app in any language there is a file for, declared or not, to try a draft.
+- `kit-react build` fails on a broken file, and on a text that is missing or stale in a declared
+  language. It writes `dist/app.locales/<language>.json`, the app's and the framework's
+  translations in one file, which goes where the bundle goes.
+- `kit-react dev` shows English.
+
 ## Packaging it
 
 An installed app is a Flatpak on the framework's shared extension (D402, D406). `kit-react package`
@@ -149,10 +203,50 @@ Everything comes from the app's `package.json`. Beside what the app has already 
 | --- | --- |
 | `summary` | One line that says what the app does: `"Browse folders in Home"`. |
 | `description` | A few sentences about the app, on one line: the text of its page in a store. |
-| `icon` | The app's icon, one square SVG drawing in its folder: `"icon.svg"`. |
+| `icon` | The app's icon, one square SVG drawing in its folder: `"icon.svg"`. For one of our own apps it is a copy of its drawing in [design/app-icons/](../design/app-icons.md), where it is changed. |
+
+An app with a compiled program of its own (`kit.helper`) gives two more options: [app-helper.md](app-helper.md).
 
 What the folder holds is in the proposal's
 [section 4](proposals/app-skeleton.md#what-the-packaging-step-hands-over-agreed-and-built-2026-12-23-t656).
+
+### Why the app wants the microphone or the camera
+
+An app that records or films says so, and why, in its `kit` section (D204, D450):
+
+```json
+"permissions": {
+  "microphone": { "reason": "To record voice messages" },
+  "camera": { "reason": "To scan a page into a note" }
+}
+```
+
+The package's `metadata` then has a group of ours, which other systems pass over:
+
+```ini
+[X-Rouge-Permissions]
+microphone=To record voice messages
+microphone[de]=Für Sprachnachrichten
+camera=To scan a page into a note
+camera[de]=Um eine Seite als Notiz zu erfassen
+```
+
+- **The names** are `microphone`, `camera`, `files`, `notifications` and `location`. The first two also say that
+  the app records or films. The other three are a reason only.
+- **A reason** is one line of at most 120 characters. The one in `package.json` is the English, and is what the
+  line without a language holds: write it in English.
+- **It is translated as the app's other texts are** ("Languages", above): `intl extract` puts it in each
+  `locales/<language>.json` under the id `kit.permissions.<name>.reason`, `intl check` counts it, and the build
+  fails while a shipped language lacks it or it is stale. A translation is held to the same rules as the English.
+- **A language the package can name** is one of `de`, `es`, `fr`, `it`, `ko`, `pt-BR`, `zh-Hans` and `zh-Hant`. An
+  app with a permission that ships in another is refused until the language has its row (`KEY_LANGUAGES`,
+  `packages/cli/node/package.mjs`).
+- **It grants nothing, and protects nobody.** The words only decide what the person is asked. The package asks
+  Flatpak for its window and the graphics card as before (D184), so a packaged app with `microphone` still has no
+  sound and cannot record, and one with `camera` reaches no camera. Which of Flatpak's permissions an app of ours
+  gets is the owner's ruling, one at a time; an app that needs one asks in a task of area `kit`. The same holds for
+  `files`, `notifications` and `location`: their reason is written although the package asks Flatpak for none of them.
+- **An app in the image** may declare them; nothing is written from it.
 
 **A trial build needs another id.** On Rouge, an app under `com.rougeos` starts only from the image itself
 (T527). So a package of one of our apps that you install in an account, to try it, is made with `--id` and an
@@ -181,11 +275,12 @@ npx kit-react package --framework framework.json --arch x86_64 --out ../../build
   name such as `com.rougeos.Notes.Devel` still starts with `kit-react start`; it cannot be packaged.
   Another author's longer id can (`io.github.someone.App`);
 - a field of `kit` that is not one, such as a misspelled word;
-- any permission. An app gets its window and the graphics card, and no word for more exists yet
-  (D184). An app that needs the network or anything else says so in a task of area `kit`;
+- a permission that has not one of the five names, has no reason, or a reason that is empty, over 120
+  characters, holds a line break, another control character or one that overrides the direction of text, and a
+  shipped language that the package cannot name (above);
 - a piece of the desktop (`hasWindow` false): it ships in the image;
-- a file of `locales/` that is not JSON or not named after its language. Whether a translation is
-  complete is not checked: nothing extracts an app's messages yet.
+- a broken translation in `locales/`, or one missing or out of date in a language the app declares
+  ("Languages", above).
 
 **Not there yet for an installed app:**
 
@@ -239,7 +334,8 @@ exist: checks are Python over `kit/tests/lib`, as the template's.
 
 - Installing a packaged app: the base system's part (T245). Until then apps run unsandboxed from
   the image's framework on the dev image (D203).
-- The rest of the declaration: the permissions with their reasons (D204).
+- A word for any of Flatpak's permissions beyond the window and the graphics card (D184). A reason can be given
+  ("Why the app wants the microphone or the camera", above), but grants nothing.
 - An app's data folder: the template keeps its notes in memory and starts empty each time.
 - A generic opener for an app's window on macOS, and a way to put an app on a running dev image
   without building the image (`--vm`, `--sandboxed` in the proposal).

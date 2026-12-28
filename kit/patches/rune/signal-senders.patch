@@ -1,0 +1,225 @@
+Subject: [PATCH] dbus: a rule that names its sender takes that sender's signals
+
+A signal carries its sender's unique name, so a rule with a well-known name could not be compared
+with it here. On a bus, subscribe now asks who owns the name and follows NameOwnerChanged, and the
+rule passes that owner's signals. A rule that names the bus takes the bus's. While the owner is not
+known yet, or nobody owns the name, such a rule passes nothing.
+
+Rules with a unique name or none, and connections without a bus, are as before. A subscribe with a
+well-known name makes two more calls.
+---
+ changelog/unreleased/2026-12-27-signal-senders.md |  1 +
+ crates/rune-dbus/src/connection.rs                | 68 ++++++++++++++++++++++++++++++++++++++++++-
+ crates/rune-dbus/src/connection/io.rs             | 44 ++++++++++++++++++++++++----
+ 3 files changed, 107 insertions(+), 6 deletions(-)
+
+diff --git a/changelog/unreleased/2026-12-27-signal-senders.md b/changelog/unreleased/2026-12-27-signal-senders.md
+new file mode 100644
+index 000000000..3acb53db5
+--- /dev/null
++++ b/changelog/unreleased/2026-12-27-signal-senders.md
+@@ -0,0 +1 @@
++- **A signal subscription that names a well-known sender takes that owner's signals.** The connection follows who owns the name; while nobody does, the rule passes nothing.
+diff --git a/crates/rune-dbus/src/connection.rs b/crates/rune-dbus/src/connection.rs
+index 68b3f7136..d334f36c5 100644
+--- a/crates/rune-dbus/src/connection.rs
++++ b/crates/rune-dbus/src/connection.rs
+@@ -55,6 +55,11 @@ struct ReaderState {
+     pending_replies: HashMap<u32, Message>,
+     subscriptions: HashMap<u64, SubscriptionEntry>,
+     next_sub_id: u64,
++    /// The unique name behind each well-known name a rule names as its sender, and how many rules.
++    owners: HashMap<String, (Option<String>, usize)>,
++    /// The `GetNameOwner` calls not answered yet: the answer is taken up where it is read, in its
++    /// place among the changes.
++    owner_asks: HashMap<u32, String>,
+ }
+ 
+ impl ReaderState {
+@@ -66,6 +71,8 @@ impl ReaderState {
+             pending_replies: HashMap::new(),
+             subscriptions: HashMap::new(),
+             next_sub_id: 1,
++            owners: HashMap::new(),
++            owner_asks: HashMap::new(),
+         }
+     }
+ }
+@@ -297,13 +304,28 @@ impl Connection {
+         timeout: Duration,
+         cancel_fd: Option<BorrowedFd<'_>>,
+         zeroize_buffers: bool,
++    ) -> Result<Message> {
++        self.call_numbered(self.next_serial(), destination, path, interface, member, args, timeout, cancel_fd, zeroize_buffers)
++    }
++
++    #[allow(clippy::too_many_arguments)]
++    fn call_numbered<Args: EncodeBody>(
++        &self,
++        serial: u32,
++        destination: Option<&str>,
++        path: &str,
++        interface: Option<&str>,
++        member: &str,
++        args: &Args,
++        timeout: Duration,
++        cancel_fd: Option<BorrowedFd<'_>>,
++        zeroize_buffers: bool,
+     ) -> Result<Message> {
+         let encoded = if zeroize_buffers {
+             EncodedBody::encode_sensitive(args)?
+         } else {
+             EncodedBody::encode(args)?
+         };
+-        let serial = self.next_serial();
+         let msg = Message::method_call_encoded(
+             serial,
+             destination,
+@@ -495,6 +517,7 @@ impl Connection {
+     /// Subscribes to signals matching `rule`, calling `AddMatch` on bus daemon connections.
+     pub fn subscribe(&self, rule: MatchRule, timeout: Duration) -> Result<SubscriptionId> {
+         let rule_str = rule.to_rule_string();
++        let name = self.followed(&rule);
+         let id = {
+             let mut reader = self.inner.reader.lock().unwrap();
+             let id = reader.next_sub_id;
+@@ -515,13 +538,52 @@ impl Connection {
+             self.inner.reader.lock().unwrap().subscriptions.remove(&id);
+             return Err(err);
+         }
++        if let Some(name) = name
++            && let Err(err) = self.follow(&name, timeout)
++        {
++            self.unsubscribe(SubscriptionId(id));
++            return Err(err);
++        }
+         Ok(SubscriptionId(id))
+     }
+ 
++    /// The well-known name `rule` takes signals from, on a bus. The bus itself sends as its own.
++    fn followed(&self, rule: &MatchRule) -> Option<String> {
++        self.inner.unique_name.as_ref()?;
++        rule.sender.clone().filter(|name| !name.starts_with(':') && name != DBUS_DEST)
++    }
++
++    /// Learns who owns `name`, and hears of every change. Until the answer, and while nobody owns
++    /// it, a rule that names it passes nothing.
++    fn follow(&self, name: &str, timeout: Duration) -> Result<()> {
++        self.inner.reader.lock().unwrap().owners.entry(name.to_string()).or_default().1 += 1;
++        self.call::<_, ()>(Some(DBUS_DEST), DBUS_PATH, Some(DBUS_IFACE), "AddMatch", &(owner_rule(name),), timeout)?;
++        let serial = self.next_serial();
++        self.inner.reader.lock().unwrap().owner_asks.insert(serial, name.to_string());
++        let answer = self.call_numbered(serial, Some(DBUS_DEST), DBUS_PATH, Some(DBUS_IFACE), "GetNameOwner", &(name,), timeout, None, false);
++        self.inner.reader.lock().unwrap().owner_asks.remove(&serial);
++        match answer {
++            Ok(_) => Ok(()),
++            Err(err) if err.error_name() == Some("org.freedesktop.DBus.Error.NameHasNoOwner") => Ok(()),
++            Err(err) => Err(err),
++        }
++    }
++
+     /// Removes a signal subscription and sends best-effort `RemoveMatch` on bus connections.
+     pub fn unsubscribe(&self, id: SubscriptionId) {
+         let removed = self.inner.reader.lock().unwrap().subscriptions.remove(&id.0);
+         if let Some(entry) = removed && self.inner.unique_name.is_some() {
++            if let Some(name) = self.followed(&entry.rule) {
++                let mut reader = self.inner.reader.lock().unwrap();
++                if let Some(held) = reader.owners.get_mut(&name) {
++                    held.1 = held.1.saturating_sub(1);
++                    if held.1 == 0 {
++                        reader.owners.remove(&name);
++                    }
++                    drop(reader);
++                    drop(self.call_noreply(Some(DBUS_DEST), DBUS_PATH, Some(DBUS_IFACE), "RemoveMatch", &(owner_rule(&name),)));
++                }
++            }
+             drop(self.call_noreply(
+                 Some(DBUS_DEST),
+                 DBUS_PATH,
+@@ -622,3 +684,7 @@ impl Connection {
+         self.inner.reader.lock().unwrap().pending_replies.remove(&serial)
+     }
+ }
++
++fn owner_rule(name: &str) -> String {
++    MatchRule::signal().sender(DBUS_DEST).path(DBUS_PATH).interface(DBUS_IFACE).member("NameOwnerChanged").arg(0, name).to_rule_string()
++}
+diff --git a/crates/rune-dbus/src/connection/io.rs b/crates/rune-dbus/src/connection/io.rs
+index 798b79169..406714b2a 100644
+--- a/crates/rune-dbus/src/connection/io.rs
++++ b/crates/rune-dbus/src/connection/io.rs
+@@ -7,9 +7,10 @@ use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
+ use rune_core::time::Instant;
+ 
+ use super::{
+-    Connection, FrameReadState, MAX_METHOD_CALL_BATCH, MAX_SUBSCRIPTION_QUEUE, ReaderState,
+-    SubscriptionEntry,
++    Connection, DBUS_DEST, DBUS_IFACE, FrameReadState, MAX_METHOD_CALL_BATCH, MAX_SUBSCRIPTION_QUEUE,
++    ReaderState, SubscriptionEntry,
+ };
++use crate::match_rule::MatchRule;
+ use crate::encode::wipe_bytes;
+ use crate::error::{Error, Result};
+ use crate::message::{Message, MessageType};
+@@ -160,6 +161,12 @@ impl Connection {
+                 MessageType::MethodCall => method_calls.push(msg),
+                 MessageType::MethodReturn | MessageType::Error => {
+                     if let Some(rs) = msg.header.reply_serial {
++                        if msg.header.sender.as_deref() == Some(DBUS_DEST)
++                            && let Some(name) = reader.owner_asks.remove(&rs)
++                            && let Some(held) = reader.owners.get_mut(&name)
++                        {
++                            held.0 = (msg.header.msg_type == MessageType::MethodReturn).then(|| msg.decode_body::<String>().ok()).flatten();
++                        }
+                         if wait_serial == Some(rs) && matched_reply.is_none() {
+                             matched_reply = Some(msg);
+                             break;
+@@ -169,7 +176,12 @@ impl Connection {
+                         }
+                     }
+                 }
+-                MessageType::Signal => route_signal(&mut reader.subscriptions, &raw, msg),
++                MessageType::Signal => {
++                    note_owner(&mut reader.owners, &msg);
++                    let ReaderState { subscriptions, owners, .. } = &mut *reader;
++                    let is_bus = self.inner.unique_name.is_some();
++                    route_signal(subscriptions, owners, is_bus, &raw, msg);
++                }
+             }
+         }
+         drop(reader);
+@@ -271,10 +283,32 @@ fn ingest_fds(
+     Ok(())
+ }
+ 
+-fn route_signal(subs: &mut HashMap<u64, SubscriptionEntry>, raw: &[u8], msg: Message) {
++/// Takes up a change of a followed name's owner, as the bus tells it.
++fn note_owner(owners: &mut HashMap<String, (Option<String>, usize)>, msg: &Message) {
++    if msg.header.sender.as_deref() != Some(DBUS_DEST)
++        || msg.header.interface.as_deref() != Some(DBUS_IFACE)
++        || msg.header.member.as_deref() != Some("NameOwnerChanged")
++    {
++        return;
++    }
++    if let Ok((name, _, owner)) = msg.decode_body::<(String, String, String)>()
++        && let Some(held) = owners.get_mut(&name)
++    {
++        held.0 = Some(owner).filter(|owner| !owner.is_empty());
++    }
++}
++
++/// Whether `msg` comes from who `rule` names. The sender a rule names is checked here too.
++fn is_from(rule: &MatchRule, owners: &HashMap<String, (Option<String>, usize)>, msg: &Message) -> bool {
++    let Some(name) = rule.sender.as_deref().filter(|name| !name.starts_with(':')) else { return true };
++    let expected = if name == DBUS_DEST { Some(DBUS_DEST) } else { owners.get(name).and_then(|held| held.0.as_deref()) };
++    expected.is_some() && msg.header.sender.as_deref() == expected
++}
++
++fn route_signal(subs: &mut HashMap<u64, SubscriptionEntry>, owners: &HashMap<String, (Option<String>, usize)>, is_bus: bool, raw: &[u8], msg: Message) {
+     let mut matching_ids = Vec::new();
+     for (&id, entry) in subs.iter() {
+-        if entry.rule.matches(&msg) {
++        if entry.rule.matches(&msg) && (!is_bus || is_from(&entry.rule, owners, &msg)) {
+             matching_ids.push(id);
+         }
+     }

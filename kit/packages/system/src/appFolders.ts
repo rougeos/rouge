@@ -6,7 +6,7 @@
 // XDG_DATA_HOME and XDG_CACHE_HOME name either the app's own folders or, where the system gives the
 // app none, the person's, which every program shares. An app that took the second for the first
 // would leave its files among everybody's, where history and backups keep them. So a folder counts
-// only if its place says whose it is: `data` or `cache`, in a folder named by the app's id.
+// only if its place says whose it is: `data`, `cache` or `reserved`, in a folder named by the app's id.
 //
 // The system makes the folders before the app starts, and leaves the cache out when it cannot keep
 // it out of history. So nothing is made here, and no other place is tried.
@@ -18,6 +18,9 @@ export interface AppFolders {
   /** What the app can make again: in no history and no backup, and empty after a restore. Undefined
    *  where there is none: the app then keeps such things in memory, and writes them nowhere. */
   readonly cache: string | undefined;
+  /** For the small database whose room is set aside (`LiveDb.openState`): in no history and no
+   *  backup, and not copied on write. Undefined where the system gives the app none. */
+  readonly reserved: string | undefined;
   /** For files of the moment: count on none after the app has ended. The system clears the folder
    *  at sign-in. */
   readonly temporary: string;
@@ -30,12 +33,13 @@ export function appFolders(): AppFolders {
   return {
     data: ownFolder("data", process.env.XDG_DATA_HOME),
     cache: ownFolder("cache", process.env.XDG_CACHE_HOME),
+    reserved: ownFolder("reserved", process.env.ROUGE_RESERVED_DIR),
     temporary: tmpdir(),
   };
 }
 
 /** `path`, if it is this app's folder of that name: there, no link, and the person's own. */
-function ownFolder(name: "data" | "cache", path: string | undefined): string | undefined {
+function ownFolder(name: "data" | "cache" | "reserved", path: string | undefined): string | undefined {
   const { lstatSync } = process.getBuiltinModule("node:fs");
   const { basename, dirname, resolve } = process.getBuiltinModule("node:path");
   const id = process.env.KIT_APP_ID;

@@ -37,8 +37,9 @@ impl Group {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KindApps {
     pub group: Group,
-    /// In the session's language, cleaned. None for a link, and where the database has none.
-    pub name: Option<String>,
+    /// In the session's language where the database has it, cleaned, with the language it is in. None for a
+    /// link, and where the database has none.
+    pub name: Option<entries::Text>,
     /// The endings of its files' names, without the dot, in the database's order.
     pub extensions: Vec<String>,
     pub found: Candidates,
@@ -230,13 +231,16 @@ mod tests {
         w.put("image/mime/a/b.Macro.xml", "<comment>Macros</comment>");
         w.app("home", "org.all", "a/b.macro;a/case;");
         let named = |locale: &str, kind: &str| for_kind(kind, &Places { locale: Locale::new(locale), ..w.places() }, &Disks::default()).unwrap().unwrap();
-        assert_eq!(named("C", "image/png").name.as_deref(), Some("PNG image"));
-        assert_eq!(named("fr_CA.UTF-8", "image/png").name.as_deref(), Some("image PNG"));
-        assert_eq!(named("pt_BR", "image/png").name.as_deref(), Some("Imagem <PNG> & &c&nope;"));
-        assert_eq!(named("de", "image/png").name.as_deref(), Some("PNG image"));
+        let name = |locale: &str, kind: &str| named(locale, kind).name.map(|name| (name.text, name.language));
+        let is = |text: &str, language: Option<&str>| Some((text.to_string(), language.map(str::to_string)));
+        // The text without a language is the fallback, and says none.
+        assert_eq!(name("C", "image/png"), is("PNG image", None));
+        assert_eq!(name("fr_CA.UTF-8", "image/png"), is("image PNG", Some("fr")));
+        assert_eq!(name("pt_BR", "image/png"), is("Imagem <PNG> & &c&nope;", Some("pt-BR")));
+        assert_eq!(name("de", "image/png"), is("PNG image", None));
         // Its file has the capitals that the database writes.
-        assert_eq!(named("C", "a/b.macro").name.as_deref(), Some("Macros"));
-        assert_eq!(named("C", "a/one").name, None);
+        assert_eq!(name("C", "a/b.macro"), is("Macros", None));
+        assert_eq!(name("C", "a/one"), None);
         assert_eq!(named("C", "image/png").extensions, ["png", "apng"]);
         // A file with the other ending is of another kind.
         assert_eq!((named("C", "a/one").extensions, named("C", "a/case").extensions), (vec!["one".to_string(), "tar.one".into()], vec!["C".to_string()]));

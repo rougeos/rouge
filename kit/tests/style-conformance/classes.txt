@@ -310,6 +310,15 @@ enter-scale-95
 exit-scale-105 blur-fade-8
 enter-zoom-90
 enter-zoom-110 blur-fade-8
+enter-standard
+exit-standard
+enter-standard exit-standard
+enter-standard-blur
+exit-standard-blur
+enter-standard-blur exit-standard-blur
+enter-standard-blur enter-delay-40
+enter-standard-95
+exit-standard-blur-8
 exit-scale-49
 enter-scale-75
 enter-roll-up

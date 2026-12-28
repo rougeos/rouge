@@ -5,9 +5,9 @@
    reference app's look (see tokens.md for where each is used and why); names are ours.
 
    Light and dark: colours are written as `light-dark(light, dark)`, which the compiler already
-   resolves into a pair that the core switches without re-running the view. The few tokens that
-   are not colours and still differ in dark (the disabled fade) are in the block at the end; the
-   compiler does not read that block yet (gaps.md, "mode-dependent tokens").
+   resolves into a pair that the core switches without re-running the view. A token that is not a
+   colour and still differs in dark goes in a block of its own at the end, `:root` in
+   `@media (prefers-color-scheme: dark)`, which both compilers read. None does today.
 
    Lengths are in px. Tailwind's own scales (spacing at 4 px, the colour palette, the default
    shadows and blurs) stay available underneath; the tokens below extend or override them. */
@@ -22,7 +22,7 @@
   /* The unified window's chrome: one tone behind its toolbar and sidebar, round the content card
      (window-content). It is the material (below) made opaque over the content's colour, as the
      window has nothing behind it to blur until the compositor blurs behind windows (T530):
-     #1e1e1e at 76% over #040404 in dark (the owner, 2026-12-22, T061: "The material, opaque.");
+     #1b1b1b at 85% over #040404 in dark (the owner, 2026-12-22, T061: "The material, opaque.");
      in light a gray instead of white, so that the white buttons on it (material-control, T185)
      stand out (the owner, 2026-12-22, T185: "changing the solid shade of the window background
      so that we can keep on using white buttons", then "Let's go for e5e5e5"). For now only: it
@@ -36,9 +36,10 @@
 
   /* The material: one translucent plane over a blur of what is behind it, for menus and popups,
      bars, sidebars, the window's chrome where something of the window is behind it, and the
-     shell's menu bar and dock (the owner's choice, 2026-12-22, T061: G, with #1e1e1e as its
-     dark tone). Always with `backdrop-material`, its blur and saturation, below. */
-  --color-material: light-dark(rgb(255 255 255 / 0.8), rgb(30 30 30 / 0.76));
+     shell's menu bar and dock (the owner's choice in T061, 2026-12-22, its color and opacity
+     picked again in T1604, 2026-12-27: "Let's go with the in-between option."). Always with
+     `backdrop-material`, its blur and saturation, below. */
+  --color-material: light-dark(rgb(242 242 242 / 0.84), rgb(27 27 27 / 0.85));
 
   /* ------------------------------------------------------------------ fills
      Translucent tints in four steps, for rest and the stronger pressed and selected states.
@@ -81,12 +82,16 @@
      (fields, dialogs, tooltips), where translucent ink would show the surface through. */
   --text-color-primary: light-dark(rgb(0 0 0 / 0.9), rgb(255 255 255 / 0.9));
   --text-color-secondary: light-dark(rgb(0 0 0 / 0.58), rgb(255 255 255 / 0.58));
-  --text-color-tertiary: light-dark(rgb(0 0 0 / 0.3), rgb(255 255 255 / 0.3));
+  /* The same on the see-through material, stronger in dark: over a white window the other is
+     3.8:1 there, and this one 4.5 (T862, D250). The components take it by themselves on a
+     window's material (material-context.ts), and a menu always. */
+  --text-color-secondary-material: light-dark(rgb(0 0 0 / 0.58), rgb(255 255 255 / 0.68));
+  /* What cannot be used, where the words are alone: a link in a line of text, one segment. It is
+     primary at 40%, the same in light and dark (T862, D250), and so what `opacity-disabled` makes
+     of a label. Anything with parts (a control, a row, a menu's item) fades whole with that. */
+  --text-color-disabled: light-dark(rgb(0 0 0 / 0.36), rgb(255 255 255 / 0.36));
   --text-color-primary-solid: light-dark(#1a1a1a, #e7e7e7);
   --text-color-secondary-solid: light-dark(#6b6b6b, #9b9b9b);
-  --text-color-tertiary-solid: light-dark(#b3b3b3, #595959);
-  /* A field's placeholder: solid, about 4.5:1 on surface-2 (light 4.5:1 on #fafafa, dark 4.7:1 on #262626). */
-  --text-color-placeholder: light-dark(#767676, #8c8c8c);
 
   /* ------------------------------------------------------------------ accent
      One accent recolours every accented control; pressed is the accent mixed with black by
@@ -102,6 +107,9 @@
      accent-ink.ts holds the rule; a test holds this value to it). On this yellow, white is 1.9:1
      (light) and 2.9:1 (dark), so the ink is #1a1a1a: 9.1:1 and 5.9:1. */
   --color-accent-ink: light-dark(#1a1a1a, #1a1a1a);
+  /* Text on a fill of the accent's ink: the unread count's capsule in a row selected in the accent
+     (T1973). White when that ink is dark, else #1a1a1a (accent-ink.ts, onAccentInk). */
+  --color-on-accent-ink: light-dark(#ffffff, #ffffff);
   /* A selected row's soft tint of the accent (the `tint` look, T127), under primary text. */
   --color-accent-tint: light-dark(rgb(240 177 0 / 0.25), rgb(208 135 0 / 0.3));
   --color-knob: #ffffff;  /* the switch thumb, on and off */
@@ -240,6 +248,21 @@
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
 
+  /* ------------------------------------------------------------------ spaces
+     One name for each kind of place (T454; which place takes which: docs/spacing.md). A value is
+     written once, here, and is one of the macOS steps: 2, 4, 6, 8, 10, 12, 16, 20, 24, 32. What
+     differs by a control's size is in scale.ts. */
+  --spacing-icon: 6px;       /* gap-icon: an icon to its label */
+  --spacing-related: 4px;    /* gap-related: controls that belong together; a label above its field */
+  --spacing-controls: 8px;   /* gap-controls, p-controls: controls side by side; a bar */
+  --spacing-fields: 12px;    /* gap-fields: fields, and the parts of a panel, one under another */
+  --spacing-section: 24px;   /* gap-section: the groups of a page */
+  --spacing-panel: 12px;     /* p-panel: a popover, a card, a floating panel */
+  --spacing-dialog: 20px;    /* p-dialog: a dialog's edge */
+  --spacing-page: 20px;      /* p-page: a page's edge */
+  --spacing-row-inset: 10px; /* mx-row-inset: a row's selection from its list's edge */
+  --spacing-row: 6px;        /* px-row: a row's content from its selection's edge */
+
   /* ------------------------------------------------------------------ radii
      The perceived values. Where continuous (superellipse) corners are drawn, each radius is
      scaled by 1.25 so the corner reads the same (tokens.md, "Corners"). */
@@ -314,7 +337,8 @@
      on content (the drop target) use 12 px. */
   --blur-md: 12px;
 
-  /* ------------------------------------------------------------------ opacity */
+  /* ------------------------------------------------------------------ opacity
+     What cannot be used, faded whole: the same in light and dark (T862, D250). */
   --opacity-disabled: 40%;
 
   /* ------------------------------------------------------------------ layers
@@ -370,16 +394,9 @@
   --motion-resize: 300ms;         /* a change of size or place in a layout, and what it pushes */
   --motion-state: 200ms;          /* a change in place: a color, a check, a selection */
   --motion-follow: 300ms;         /* the release of something under the finger, from its speed */
+  --stroke-ahead: 250ms;          /* a stroke that goes one place along: its speed at the lift counts for this long */
   --motion-dismiss: 400ms;        /* something dismissed, brought back */
   --motion-dismiss-out: 250ms;    /* something leaving for good */
-}
-
-/* Tokens that are not colours and still differ in dark. Both style compilers read this block:
-   `opacity-disabled` gives its dark value under dark appearance (a `dark:` class still wins). */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --opacity-disabled: 65%;
-  }
 }
 
 /* The material's backdrop (T061): a 30 pt blur of what is behind, its colours raised 2.4 times,

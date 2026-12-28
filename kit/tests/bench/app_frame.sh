@@ -16,7 +16,7 @@ build() { # FOLDER
   # As os/elements/kit/launcher.bst makes the image's.
   "$kit/../node_modules/.bin/esbuild" packages/cli/node/cli.mjs --bundle --platform=node --format=esm --target=es2023 \
     --external:./build.mjs --log-level=warning --outfile="$1/kit-react.mjs"
-  cp tests/bench/app_frame.mjs "$1/"
+  cp tests/bench/app_frame.mjs tests/bench/app_frame_work.mjs "$1/"
   cat >"$1/package.json" <<'J'
 { "name": "app-frame", "private": true, "type": "module", "kit": { "id": "com.rougeos.AppFrame", "name": "App Frame" } }
 J

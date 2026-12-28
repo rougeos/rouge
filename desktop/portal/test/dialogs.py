@@ -57,9 +57,12 @@ class Dialog:
             answer.setdefault("folders", GLib.Variant("ah", list(range(len(folders)))))
         self.invocation.return_value_with_unix_fd_list(GLib.Variant("(sa{sv})", (outcome, answer)), sent)
 
-    def choose(self, folder, *names, filter=None):
-        """The items as they are there now. A name that is not there is a new one."""
+    def choose(self, folder, *names, filter=None, access=None):
+        """The items as they are there now. A name that is not there is a new one, and an empty one is
+        the folder itself. `access` is what the person chose, where they had the choice."""
         answer = {"items": GLib.Variant("a(uayutt)", [item(folder, name) for name in names])}
+        if access is not None:
+            answer["access"] = GLib.Variant("s", access)
         if filter is not None:
             answer["filter"] = GLib.Variant("u", filter)
         self.end("chosen", answer, [folder])
@@ -177,6 +180,8 @@ class Desk:
 
     def __init__(self, work, program, front_end, files=None):
         self.work, self.starts, self.started = work, work / "starts", 0
+        # Not in the work folder, which can be in memory: a container starts no program from there.
+        self.programs = tempfile.TemporaryDirectory(prefix="rouge-portal-check-programs-", dir="/tmp")
         self.bus = Bus(work, program, front_end, (SETTINGS, CHOOSER), {FILES: f"exec env {files}" if files else f"(echo >>{self.starts})"})
         # What the bus gets when it starts Files. None: nothing ever comes.
         self.files, self.next = None, lambda: Files(self)
@@ -186,6 +191,8 @@ class Desk:
             (self.folder / name).write_text(name)
         self.bus.read_all()
         self.front = None if front_end else self.front_end()
+        # On a busy machine the program may answer before its thread watches the settings' folder.
+        self.until(self.watches)
         until(lambda: False, 0.3)
         self.at_rest = self.held()
 
@@ -225,10 +232,36 @@ class Desk:
         self.until(lambda: asked.result is not None, within)
         return asked.response
 
+    def watches(self):
+        """Whether the program watches the folder of its settings."""
+        for file in Path(f"/proc/{self.bus.pid()}/fd").iterdir():
+            with contextlib.suppress(FileNotFoundError):  # closed meanwhile
+                if os.readlink(file) == "anon_inode:inotify":
+                    return True
+        return False
+
     def held(self):
         """How many descriptors and threads the program has."""
         pid = self.bus.pid()
         return len(os.listdir(f"/proc/{pid}/fd")), len(os.listdir(f"/proc/{pid}/task"))
+
+    def entry(self, app, *lines):
+        """The app is installed, with these lines in its entry."""
+        entries = self.work / "home/.local/share/applications"
+        entries.mkdir(parents=True, exist_ok=True)
+        (entries / f"{app}.desktop").write_bytes(b"\n".join([b"[Desktop Entry]", *(line if isinstance(line, bytes) else line.encode() for line in lines), b""]))
+
+    def flatpak(self, says):
+        """A stand-in for Flatpak: by app, or by the whole end of the question, what it says of the
+        person's Home, or a line of its own."""
+        lines = "".join(f"'{app if app.startswith('--') else f'-- {app}'}') {line if ' ' in line else f'echo {line}'};;\n" for app, line in says.items())
+        program, name = Path(self.programs.name) / "flatpak", self.work / "bin/flatpak"
+        if not name.is_symlink():
+            name.parent.mkdir(exist_ok=True)
+            name.symlink_to(program)
+        program.write_text(
+            f'#!/bin/sh\n[ "$1 $2" = "info --file-access={self.work}/home/user" ] || exit 1\nshift 2\ncase "$*" in\n{lines}*) exit 1;;\nesac\n')
+        program.chmod(0o755)
 
     def uri(self, *names, folder=None):
         return ["file://" + quote_from_bytes(os.path.join(os.fsencode(folder or self.folder), os.fsencode(name)), safe="/~") for name in names]
@@ -269,12 +302,6 @@ def gives(desk):
         asked, dialog = desk.show("SaveFile")
         dialog.choose(desk.folder, "two.txt")
         check("a save over it: an error", desk.ended(asked) == ENDED, asked.result)
-    entries = desk.work / "home/.local/share/applications"
-    entries.mkdir(parents=True)
-    (entries / "org.example.Viewer.desktop").write_text("[Desktop Entry]\nX-Rouge-OpensReadOnly=true\n")
-    asked, dialog = desk.show(app="org.example.Viewer")
-    dialog.choose(desk.folder, "one.txt")
-    check("an app that only shows files: to read only", desk.ended(asked) == DONE and asked.result[1]["writable"] is False, asked.result)
     many = desk.folder / "many"
     many.mkdir()
     names = [f"{number:04}" for number in range(1000)]
@@ -313,6 +340,125 @@ def gives(desk):
     check("and it comes back as it was sent", desk.ended(asked) == DONE and asked.result[1].get("current_filter") == filters[1], asked.result)
 
 
+def rights(desk):
+    """What the app may do with what was chosen: what the person says, where that can be held."""
+    desk.entry("org.example.Editor", "Name=Editor", "X-Flatpak=org.example.Editor")
+    desk.entry("org.example.Viewer", "X-Flatpak=org.example.Viewer", "X-Rouge-OpensReadOnly=true")
+    desk.entry("org.example.System", "Exec=/usr/bin/true")
+    for app in ("Whole", "Reads", "Odd", "Lost"):
+        desk.entry(f"org.example.{app}", f"X-Flatpak=org.example.{app}")
+    desk.flatpak({"org.example.Editor": "hidden", "org.example.Whole": "read-write", "org.example.Reads": "read-only", "org.example.Odd": "perhaps"})
+    desk.entry("org.example.Damaged", b"X-Flatpak=org.example.Damaged", b"Name=\xff")
+    (desk.folder / "Photos").mkdir()
+    (photos := desk.work / "home/user/Photos").mkdir(parents=True)
+
+    def given(app, access=None, kind="files"):
+        """Whether the dialog had the choice, and whether the app may save."""
+        desk.wait(1.05)  # an app is served one a second
+        asked, dialog = desk.show(app=app, options={"directory": GLib.Variant("b", True)} if kind == "folder" else None)
+        dialog.choose(*((photos.parent, "Photos") if kind == "folder" else (desk.folder, "one.txt")), access=access)
+        return dialog.details.get("access"), desk.ended(asked), asked.result[1].get("writable")
+
+    for kind in ("files", "folder"):
+        check(f"{kind}: an app in a sandbox, and the person leaves it at saving", (seen := given("org.example.Editor", "save", kind)) == ("save", DONE, True), seen)
+        check(f"{kind}: the person takes reading only", (seen := given("org.example.Editor", "read", kind)) == ("save", DONE, False), seen)
+        check(f"{kind}: an app that only shows files: no choice, reading only", (seen := given("org.example.Viewer", None, kind)) == (None, DONE, False), seen)
+    check("Files says nothing of it: reading only", (seen := given("org.example.Editor")) == ("save", DONE, False), seen)
+    check("a word that is neither of the two: reading only", (seen := given("org.example.Editor", "SAVE")) == ("save", DONE, False), seen)
+    check("saving said where it was not asked: still reading only", (seen := given("org.example.Viewer", "save")) == (None, DONE, False), seen)
+    check("an app that has the person's folder anyway: no choice, for nothing would keep it", (seen := given("org.example.Whole")) == (None, DONE, True), seen)
+    check("one that can only read there: it has the choice", (seen := given("org.example.Reads", "save")) == ("save", DONE, True), seen)
+    for app in ("Odd", "Lost"):
+        check(f"Flatpak does not say, {app}: no choice, reading only", (seen := given(f"org.example.{app}")) == (None, DONE, False), seen)
+    check("an app outside a sandbox: no choice, for nothing would keep it", (seen := given("org.example.System")) == (None, DONE, True), seen)
+    check("an app with no entry: the same", (seen := given("org.example.Unknown")) == (None, DONE, True), seen)
+    check("an app whose entry is damaged: no choice, reading only", (seen := given("org.example.Damaged")) == (None, DONE, False), seen)
+    named = [app for app in ("Odd", "Lost", "Damaged") if f'"org.example.{app}": neither its installed entry nor Flatpak says' in desk.log()]
+    check("the log names each app of which nothing was known", len(named) == 3, named)
+    if os.geteuid() != 0:  # root writes it all the same
+        (desk.folder / "one.txt").chmod(0o400)
+        check("a file the person cannot write: reading only, whatever was chosen", (seen := given("org.example.Editor", "save")) == ("save", DONE, False), seen)
+    asked, dialog = desk.show("SaveFile", app="org.example.Editor")
+    dialog.choose(desk.folder, "new.txt")
+    check("a save has no such choice", "access" not in dialog.details and desk.ended(asked) == DONE and asked.result[1] == {"uris": desk.uri("new.txt")}, (dialog.details, asked.result))
+
+
+def asks_flatpak(desk):
+    """The one question to Flatpak: of which app, how it ends, and how long it may take."""
+    slow = [f"org.example.Slow{number}" for number in range(4)]
+    for app in ("org.example.Ill", "org.example.Next", *slow):
+        desk.entry(app, f"X-Flatpak={app}")
+    desk.entry("org.example.Beta", "X-Flatpak=org.example.Beta", "Exec=/usr/bin/flatpak run --branch=beta --arch=x86_64 --command=a --file-forwarding org.example.Beta @@u %U @@")
+    desk.flatpak({"--arch=x86_64 -- org.example.Beta beta": "hidden", "org.example.Ill": "echo read-write; exit 3", "org.example.Next": "hidden", **{app: "echo hidden; exec sleep 60" for app in slow}})
+
+    def given(app):
+        asked, dialog = desk.show(app=app)
+        dialog.choose(desk.folder, "one.txt", access="save")
+        return dialog.details.get("access"), desk.ended(asked), asked.result[1].get("writable")
+
+    check("the question names the branch and the architecture that the entry has", (seen := given("org.example.Beta")) == ("save", DONE, True), seen)
+    check("an answer with an error behind it is none: reading only", (seen := given("org.example.Ill")) == (None, DONE, False), seen)
+    before, asked = desk.count(), [Asked(desk, app=app) for app in slow]
+    start = time.monotonic()
+    desk.until(lambda: desk.count() == before + 4, 8)
+    seconds, dialogs = time.monotonic() - start, desk.files.dialogs[before:]
+    check("Flatpak hangs for four apps: each has its dialog after 5 s, without the choice", len(dialogs) == 4 and 4 < seconds < 6.5 and not any("access" in dialog.details for dialog in dialogs), (len(dialogs), f"{seconds:.1f} s"))
+    check("and the next app has the choice", (seen := given("org.example.Next")) == ("save", DONE, True), seen)
+    for dialog in dialogs:
+        dialog.end("canceled")
+    check("the four end as they are", [desk.ended(one) for one in asked] == [CANCELED] * 4)
+
+
+def folders(desk):
+    """Folders, and which of them no app is given."""
+    account = desk.work / "home"
+    home = account / "user"
+    for folder in ("Photos/2026/raw", "Photos/.git", "Music", ".hidden/in it"):
+        (home / folder).mkdir(parents=True)
+    (home / "file").touch()
+    (home / "link").symlink_to(home / "Photos")
+    (account / "apps/org.example.Other").mkdir(parents=True)
+    several = {"multiple": GLib.Variant("b", True)}
+
+    def ask(folder, *names, **more):
+        asked, dialog = desk.show(options={"directory": GLib.Variant("b", True), **more})
+        dialog.choose(folder, *names)
+        desk.ended(asked)
+        return asked, dialog
+
+    asked, dialog = ask(home, "Photos")
+    check("a folder: its address, to read and write", asked.result == (DONE, {"uris": desk.uri("Photos", folder=home), "writable": True}), asked.result)
+    check("and Files was asked for one", (dialog.kind, dialog.details["picks"], dialog.details["several"]) == ("open", "folders", False), dialog.details)
+    asked, _ = ask(home / "Photos", "")
+    check("the folder that is shown: the same address", asked.result == (DONE, {"uris": desk.uri("Photos", folder=home), "writable": True}), asked.result)
+    asked, _ = ask(home, "Photos", "Music", **several)
+    check("two folders, in the order chosen", asked.response == DONE and asked.result[1]["uris"] == desk.uri("Photos", "Music", folder=home), asked.result)
+    asked, _ = ask(home / "Photos", "2026", ".git", **several)
+    check("folders inside one, a hidden one too", asked.response == DONE and asked.result[1]["uris"] == desk.uri("2026", ".git", folder=home / "Photos"), asked.result)
+    for what, folder, name in (
+        ("Home as a whole", account, "user"), ("Home, shown", home, ""), ("the account's folder", account, ""), ("the folder above it", desk.work, ""),
+        ("the root", Path("/"), ""), ("the settings", account, "config"), ("a folder in the settings", account / "config", "desktop"),
+        ("the apps' own folders", account, "apps"), ("another app's", account / "apps", "org.example.Other"),
+        ("a hidden folder in Home", home, ".hidden"), ("one inside that", home / ".hidden", "in it"),
+        ("the system's", Path("/"), "usr"), ("one of the system's, shown", Path("/etc"), ""), ("a folder outside Home", desk.folder.parent, "Documents"),
+    ):
+        asked, _ = ask(folder, name)
+        check(f"{what}: an error", asked.result == (ENDED, {}), asked.result)
+    check("and the log says so", "is one that no app is given" in desk.log() and "Photos" not in desk.log(), desk.log()[-300:])
+    for name in ("file", "link", "not there"):
+        asked, _ = ask(home, name)
+        check(f"{name}, where a folder was asked for: an error", asked.result == (ENDED, {}), asked.result)
+    asked, _ = ask(home, "Photos", ".hidden", **several)
+    check("a good one and one that is not given: neither", asked.result == (ENDED, {}), asked.result)
+    if os.geteuid() != 0:  # root writes it all the same
+        (home / "Music").chmod(0o500)
+        asked, _ = ask(home, "Photos", "Music", **several)
+        check("one of two the person cannot write in: both to read only", asked.response == DONE and asked.result[1]["writable"] is False, asked.result)
+        (home / "Music").chmod(0o300)
+        asked, _ = ask(home, "Music")
+        check("one the person cannot read: an error", asked.result == (ENDED, {}), asked.result)
+
+
 def tells(desk):
     """What Files is told, and when."""
     filters = [("All\u202e", [(0, "*")]), ("Text", [(1, "text/plain")])]
@@ -330,16 +476,20 @@ def tells(desk):
     # The longest that is served: what is added to it for Files stays within Files' own limit.
     def size(message):
         return int.from_bytes(message.to_blob(Gio.DBusCapabilityFlags.NONE)[4:8], "little")
-    patterns = [(0, "p" * 255)] * 1981
+    def whole(message):
+        # All but the first bytes, as it comes to the program: the bus puts in who sent it.
+        message.set_sender(desk.front.get_unique_name())
+        return len(message.to_blob(Gio.DBusCapabilityFlags.NONE)) - 16
+    patterns = [(0, "p" * 255)] * 1980
     for last in range(1, 256, 8):
         options = {"filters": GLib.Variant("a(sa(us))", [("", patterns + [(0, "p" * last)])])}
         message = Gio.DBusMessage.new_method_call(NAME, PATH, CHOOSER, "OpenFile")
         message.set_body(GLib.Variant("(osssa{sv})", ("/a", "org.example.App999", "wayland:w1", "Attach", options)))
-        if size(message) > 511 * 1024 - 8:
+        if whole(message) > 511 * 1024 - 8:
             break
     long, dialog = desk.show(options=options, handle="/a", app="org.example.App999")
     sent = size(dialog.invocation.get_message())
-    check("the longest request reaches Files, and is not too long for it", 511 * 1024 - 8 < size(message) <= 511 * 1024 < 512 * 1024 and sent <= 512 * 1024, (size(message), sent))
+    check("the longest request reaches Files, and is not too long for it", 511 * 1024 - 8 < whole(message) <= 511 * 1024 and sent <= 512 * 1024, (whole(message), sent))
     dialog.end("canceled")
     desk.ended(long)
     desk.bus.stop()
@@ -377,7 +527,6 @@ def refuses(desk):
     check("the path of a request that is open, used for another: ended", desk.ended(again) == ENDED and asked.result is None, again.result)
     count = len(desk.files.dialogs)
     for what, method, options in (
-        ("a folder", "OpenFile", {"directory": GLib.Variant("b", True)}),
         ("several names to save", "SaveFiles", {}),
         ("257 filters", "OpenFile", {"filters": GLib.Variant("a(sa(us))", [("a", [])] * 257)}),
         ("a filter that is a number", "OpenFile", {"filters": GLib.Variant("u", 1)}),
@@ -407,6 +556,10 @@ def refuses(desk):
     others = [Asked(desk) for _ in range(9)]
     desk.wait(0.5)
     check("sixteen in all", [one.response for one in others] == [None] * 7 + [ENDED] * 2, [one.response for one in others])
+    crowd = [Asked(desk, app=f"made.up{number}") for number in range(100)]
+    desk.until(lambda: all(one.result for one in crowd))
+    said = desk.log().count("too many dialogs at the same time")
+    check("a hundred more, each under an id of its own: refused, and the log has a line or two", {one.response for one in crowd} == {ENDED} and 0 < said < 3, said)
     for dialog in desk.files.dialogs:
         dialog.end("canceled")
     everyone = [other, *quick, *others]
@@ -698,6 +851,69 @@ def goes(desk):
     check("Files cannot be started: an error, at once", desk.ended(asked) == ENDED and asked.seconds < AT_ONCE, asked.result)
 
 
+def hands_on(desk):
+    """What one Files has, and what waits, while the next one comes."""
+    desk.entry("org.example.Slow", "X-Flatpak=org.example.Slow")
+    desk.flatpak({"org.example.Slow": "sleep 2; echo hidden"})
+    for is_name_first in (False, True):
+        desk.next = lambda: Files(desk, shows=False)
+        asked, beside = Asked(desk, "SaveFile"), Asked(desk, app="org.example.Slow")
+        desk.until(lambda: desk.files and desk.files.dialogs)
+        ending, desk.next = desk.files, lambda: Files(desk)
+        if is_name_first:
+            ending.give_up_name()
+            desk.wait(0.1)
+        ending.dialogs[0].fail("Ending")
+        desk.wait(0.3)
+        ending.end()
+        desk.until(lambda: desk.files is not ending and desk.files.dialogs)
+        when = f"a Files that quits, and {'loses its name before it says so' if is_name_first else 'says so first'}, as the entry of one of two requests is still read"
+        check(f"{when}: neither ends", (asked.result, beside.result, len(ending.dialogs)) == (None, None, 1), (asked.result, beside.result))
+        desk.until(lambda: len(desk.files.dialogs) == 2)
+        for one in desk.files.dialogs:
+            one.choose(desk.folder, "one.txt")
+        check("and the next one serves both", (desk.ended(asked), desk.ended(beside)) == (DONE, DONE), (asked.result, beside.result))
+        desk.files.end()
+        desk.files = None
+        desk.wait(1.1)  # an app is served one a second
+
+    first = desk.files = Files(desk, shows=False)
+    asked, dialog = desk.show()
+    first.give_up_name()
+    second = desk.files = Files(desk)
+    desk.wait(0.2)
+    dialog.fail("Ending")
+    check("one quits as the next one is there already: that one gets the request at once", desk.until(lambda: second.dialogs, AT_ONCE), asked.result)
+    second.dialogs[-1].choose(desk.folder, "one.txt")
+    check("and serves it", desk.ended(asked) == DONE, asked.result)
+    for one in (first, second):
+        one.end()
+    desk.wait(0.1)
+    first = desk.files = Files(desk)
+    asked, dialog = desk.show()
+    desk.until(lambda: dialog.is_named)
+    first.give_up_name()
+    second = desk.files = Files(desk, error="org.freedesktop.DBus.Error.UnknownInterface")
+    beside = Asked(desk)
+    check("the next Files has no dialogs: an error for what waits, and for nothing else", desk.ended(beside) == ENDED and beside.seconds < AT_ONCE and asked.result is None, (beside.result, asked.result))
+    dialog.choose(desk.folder, "one.txt")
+    check("the one before it hands over what it has", desk.ended(asked) == DONE, asked.result)
+    for one in (first, second):
+        one.end()
+    desk.wait(0.1)
+    first = desk.files = Files(desk)
+    asked, dialog = desk.show()
+    desk.until(lambda: dialog.is_named)
+    first.give_up_name()
+    start, second = time.monotonic(), Files(desk)
+    desk.wait(1.5)
+    second.end()
+    desk.ended(asked)
+    seconds = time.monotonic() - start
+    check("two go, one after the other: what the first one had ends two seconds after it went", asked.response == ENDED and 1.6 < seconds < 3, f"{seconds:.1f} s")
+    first.end()
+
+
 def hangs(desk):
     """A Files that answers nothing any more, and comes back."""
     asked, dialog = desk.show()
@@ -960,39 +1176,46 @@ def disks(desk):
         places.append(entries)
         entries.delay = 0.15
         asked, dialog = desk.show()
+        waited = time.monotonic() - asked.start
         dialog.choose(desk.folder, "one.txt")
-        check("a choice made before the app's entry is read: the file as soon as it is, to read and write",
-              desk.ended(asked) == DONE and 0.3 <= asked.seconds < AT_ONCE and asked.result[1]["writable"] is True, (asked.result, asked.seconds))
-        # And on a dead one. The service cannot know that it is, and gives a slow one its time: one second.
+        check("an app's entry on a slow disk: Files is asked once it is read, and the file is given to read and write",
+              desk.ended(asked) == DONE and 0.3 <= waited < AT_ONCE and asked.result[1]["writable"] is True, (asked.result, waited))
+        six = [Asked(desk) for _ in range(6)]
+        desk.until(lambda: len([one for one in desk.files.dialogs if one.is_open]) == 6)
+        waited = time.monotonic() - six[0].start
+        for one in desk.files.dialogs:
+            one.choose(desk.folder, "one.txt")
+        check("six apps at a stroke, four entries read at a time: the others wait their turn, and all may save",
+              desk.until(lambda: all(one.response == DONE for one in six)) and all(one.result[1]["writable"] for one in six) and waited < 3, (waited, [one.result for one in six]))
+        # And on a dead one. The service cannot know that it is, and gives a slow one its time.
         entries.die()
-        asked, dialog = desk.show()
+        questions, asked = desk.files.heard.count("Alive"), Asked(desk)
+        save, dialog = desk.show("SaveFile")
+        check("an app whose entry is not read: Files is not asked yet, and a save beside it goes on",
+              asked.result is None and dialog.kind == "save" and save.start + AT_ONCE > time.monotonic(), dialog.kind)
+        dialog.end("canceled")
+        count = len(desk.files.dialogs)
+        desk.wait(3)
+        check("nor is it asked anything over and over meanwhile", desk.files.heard.count("Alive") - questions <= 3 and len(desk.files.dialogs) == count, desk.files.heard[-9:])
+        desk.until(lambda: len(desk.files.dialogs) > count)
+        waited, dialog = time.monotonic() - asked.start, desk.files.dialogs[-1]
         dialog.choose(desk.folder, "one.txt")
-        check("an app whose entry cannot be read: its file after a second, to read only",
-              desk.ended(asked) == DONE and 1 <= asked.seconds < 1 + AT_ONCE and asked.result[1]["writable"] is False, (asked.result, asked.seconds))
-        asked, dialog = desk.show()
-        dialog.choose(desk.folder, "one.txt")
-        desk.files.end()
-        desk.next = lambda: Files(desk, error="org.freedesktop.DBus.Error.UnknownInterface")
-        beside = Asked(desk, "SaveFile")  # it reads no entry: no more than four are read at a time
-        check("during that second Files ends, and the next one has no dialogs: the file is given all the same",
-              desk.ended(beside) == ENDED and asked.response is None and desk.ended(asked) == DONE, (beside.result, asked.result))
-        desk.files.end()
-        desk.next = lambda: Files(desk)
-        asked, dialog = desk.show()
-        dialog.choose(desk.folder, "one.txt")
+        check("after 5 s the dialog comes without it, and the file is given to read only",
+              desk.ended(asked) == DONE and 4.9 < waited < 5 + AT_ONCE and asked.result[1]["writable"] is False, (asked.result, waited))
+        check("the log says which app it was", f'"{dialog.details["app"]}": neither its installed entry nor Flatpak says' in desk.log(), desk.log()[-300:])
+        asked = Asked(desk)
         desk.wait(0.2)
-        check("closed during that second: ended at once", asked.response is None and asked.close() < AT_ONCE / 2 and desk.ended(asked, AT_ONCE / 4) == ENDED, asked.result)
-        if os.geteuid() != 0:  # root writes it all the same
-            (desk.folder / "two.txt").chmod(0o400)
-            asked, dialog = desk.show()
-            dialog.choose(desk.folder, "two.txt")
-            check("a file the person cannot write waits for no entry", desk.ended(asked) == DONE and asked.seconds < AT_ONCE and asked.result[1]["writable"] is False, (asked.result, asked.seconds))
+        check("closed while its entry is read: ended at once", asked.response is None and asked.close() < AT_ONCE / 2 and desk.ended(asked, AT_ONCE / 4) == ENDED, asked.result)
         for _ in range(4):
-            desk.show()[0].close()
-        asked, dialog = desk.show()
+            Asked(desk).close()
+        asked = Asked(desk)
+        dialog = desk.until(lambda: len(desk.files.dialogs) > count + 1, 7) and desk.files.dialogs[-1]
+        waited = time.monotonic() - asked.start
         dialog.choose(desk.folder, "one.txt")
-        check("with four entries that are not read, no more is begun: the file at once, to read only",
-              desk.ended(asked) == DONE and asked.seconds < AT_ONCE and asked.result[1]["writable"] is False, (asked.result, asked.seconds))
+        check("with four entries that are not read, no more is begun: the dialog after the same 5 s, and reading only",
+              desk.ended(asked) == DONE and 4.9 < waited < 5 + AT_ONCE and asked.result[1]["writable"] is False, (asked.result, waited))
+        waiting = lambda: desk.held()[1] - desk.at_rest[1]
+        check("and no more than four threads wait for that disk", desk.until(lambda: waiting() == 4, AT_ONCE), waiting())
     finally:
         for descriptor in opened:
             os.close(descriptor)
@@ -1102,6 +1325,11 @@ def through(desk):
     dialog.choose(desk.folder, "Report.pdf")
     seen = answered(handle)
     check("a save under a new name", seen[0] == DONE and seen[1]["uris"] == desk.uri("Report.pdf"), seen)
+    (home := desk.work / "home/user").joinpath("Photos").mkdir(parents=True)
+    handle, dialog = ask(options={"directory": GLib.Variant("b", True)})
+    dialog.choose(home, "Photos")
+    seen = answered(handle)
+    check("a folder", dialog.details["picks"] == "folders" and seen[0] == DONE and seen[1]["uris"] == desk.uri("Photos", folder=home), (dialog.details, seen))
     handle, dialog = ask()
     dialog.end("canceled")
     check("canceled: 1", answered(handle)[0] == CANCELED, answered(handle))
@@ -1136,7 +1364,7 @@ def framework(desk):
     """The real half of Files, in the framework, with no display and with the person's part said in
     each request's title (kit/packages/apps/test/files.mjs)."""
     folder = {"current_folder": GLib.Variant("ay", os.fsencode(desk.folder) + b"\0")}
-    asks = lambda title, method="OpenFile", **options: Asked(desk, method, {**folder, **options}, title=title)
+    asks = lambda title, method="OpenFile", app=None, **options: Asked(desk, method, {**folder, **options}, app, title=title)
     names = lambda *names: json.dumps(names)
 
     def lines():
@@ -1178,8 +1406,30 @@ def framework(desk):
     dialog = shown(asked)
     asked.close()
     check("closed: the code that has the dialog is told", desk.until(lambda: ends(dialog) == ["by the desktop"]) and desk.ended(asked) == ENDED, ends(dialog))
-    asked = Asked(desk, options={"directory": GLib.Variant("b", True)}, title="wait")
-    check("a folder asked for: an error, and it hears nothing", desk.ended(asked) == ENDED and len([line for line in lines() if "request" in line]) == len(seen), asked.result)
+    home = desk.work / "home/user"
+    for name in ("Photos", "Music", ".hidden"):
+        (home / name).mkdir(parents=True)
+    in_home = {"current_folder": GLib.Variant("ay", os.fsencode(home) + b"\0"), "directory": GLib.Variant("b", True)}
+    asked = asks(names("Photos"), **in_home)
+    check("a folder", desk.ended(asked) == DONE and asked.result[1] == {"uris": desk.uri("Photos", folder=home), "writable": True}, asked.result)
+    shown(asked)
+    asked = asks(names("Photos", "Music"), **in_home, multiple=GLib.Variant("b", True))
+    check("two folders, in the order chosen", desk.ended(asked) == DONE and asked.result[1]["uris"] == desk.uri("Photos", "Music", folder=home), asked.result)
+    shown(asked)
+    for what, name in (("Home as a whole", ""), ("a hidden folder in Home", ".hidden")):
+        asked = asks(names(name), **in_home)
+        dialog = shown(asked)
+        check(f"{what}: said to the dialog, and not first by this program", desk.ended(asked) == CANCELED and [line["pin"] for line in lines() if line.get("id") == dialog and "pin" in line] == ["notAllowed"], asked.result)
+
+    sandboxed(desk)
+    for what, options in (("a file", {}), ("a folder", in_home)):
+        name = "Photos" if options else "one.txt"
+        for access in ("save", "read"):
+            asked = asks(json.dumps({"names": [name], "access": access}), app=next(EDITORS), **options)
+            check(f"{what}, and the person leaves the choice at {access!r}", desk.ended(asked) == DONE and asked.result[1]["writable"] is (access == "save"), asked.result)
+            dialog = shown(asked)
+            given = [line["request"].get("access") for line in lines() if line.get("request", {}).get("id") == dialog]
+            check("the choice began with saving", given == ["save"], given)
 
     # The file is replaced once Files has compared it, and before this program looks.
     waiting = asks("wait")
@@ -1227,13 +1477,38 @@ def framework(desk):
     check("and the next one starts it again", desk.ended(asked, 20) == DONE and desk.bus.pid(FILES) != files, asked.result)
 
 
-STEPS = [framework, gives, tells, refuses, closes, looks, disks, goes, hangs, stalls, loses, starts_slowly, answers_late, shows_nothing, lasts, flooded, through]
+EDITORS = (f"org.example.Editor{number}" for number in itertools.count(1))
+
+
+def sandboxed(desk):
+    """Apps in a sandbox that do not reach the person's Home by themselves: they have the choice."""
+    apps = [f"org.example.Editor{number}" for number in range(1, 9)]
+    for app in apps:
+        desk.entry(app, f"X-Flatpak={app}")
+    desk.flatpak({app: "hidden" for app in apps})
+
+
+def framework_before(desk):
+    """The same with an app that knows neither folders nor the choice between reading only and saving."""
+    folder = {"current_folder": GLib.Variant("ay", os.fsencode(desk.folder) + b"\0")}
+    lines = lambda: [json.loads(line)["request"] for line in desk.log().splitlines() if line.startswith('{"request"')]
+    sandboxed(desk)
+    asked = Asked(desk, options=folder, app=next(EDITORS), title='["one.txt"]')
+    check("an app in a sandbox opens a file: it may save, as the choice begins", desk.ended(asked, 20) == DONE and asked.result[1] == {"uris": desk.uri("one.txt"), "writable": True}, asked.result)
+    check("the app that shows the dialog is not told of a choice", desk.until(lambda: len(lines()) == 1) and "access" not in lines()[0], lines())
+    asked = Asked(desk, options={**folder, "directory": GLib.Variant("b", True)}, app=next(EDITORS), title='["one.txt"]')
+    check("a folder: an error, and that app hears nothing", desk.ended(asked) == ENDED and len(lines()) == 1, asked.result)
+    check("no key was passed over", "passed over" not in desk.log(), desk.log()[-600:])
+
+
+STEPS = [framework, framework_before, gives, rights, asks_flatpak, folders, tells, refuses, closes, looks, disks, goes, hands_on, hangs, stalls, loses, starts_slowly, answers_late, shows_nothing, lasts, flooded, through]
 
 
 def run(step, program, front_end, files):
     """One step in this process."""
     with tempfile.TemporaryDirectory(prefix="rouge-portal-check-") as work:
-        desk = Desk(Path(work).resolve(), program, front_end if step is through else None, files if step is framework else None)
+        with_files = {framework: files, framework_before: f"{files} before"}.get(step)
+        desk = Desk(Path(work).resolve(), program, front_end if step is through else None, with_files)
         try:
             step(desk)
             # Nothing of any request is left: no descriptor, no thread, no dialog.
@@ -1257,13 +1532,16 @@ def main():
     parser.add_argument("--program", required=True, type=Path)
     parser.add_argument("--only", action="append", choices=[step.__name__ for step in STEPS])
     parser.add_argument("--no-front-end", action="store_true")
-    parser.add_argument("--files", help="the command that starts the framework's half without a display: for the step `framework`")
+    parser.add_argument("--files", help="the command that starts the framework's half without a display: for the steps `framework` and `framework_before`")
     parser.add_argument("--here", action="store_true", help=argparse.SUPPRESS)
     options = parser.parse_args()
     front_end = None if options.no_front_end else next((path for path in FRONT_ENDS if os.access(path, os.X_OK)), None)
     if not front_end and not options.no_front_end:
         sys.exit("no xdg-desktop-portal here (--no-front-end if that is known)")
-    steps = [step for step in STEPS if (not options.only or step.__name__ in options.only) and (front_end or step is not through) and (options.files or step is not framework)]
+    steps = [step for step in STEPS if (not options.only or step.__name__ in options.only) and (front_end or step is not through)]
+    # The two that need the framework's half are said to be left out, never passed over in silence.
+    unjudged = [step for step in steps if step in (framework, framework_before) and not options.files]
+    steps = [step for step in steps if step not in unjudged]
     if options.here:
         run(steps[0], options.program.resolve(), front_end, options.files)
         sys.exit(bool(failures))
@@ -1275,7 +1553,9 @@ def main():
         output, _ = process.communicate()
         failed += process.returncode != 0
         print(f"\n{step.__name__}\n{output}      {time.monotonic() - start:.1f} s at most", flush=True)
-    print(f"\n{failed} steps failed" if failed else "\nall passed", flush=True)
+    for step in unjudged:
+        print(f"\nUNJUDGED dialogs.{step.__name__}: not run: no program for the framework's half (--files); the kit workflow's part portal-dialogs has one")
+    print(f"\n{failed} steps failed" if failed else "\nall that ran passed" if unjudged else "\nall passed", flush=True)
     sys.exit(bool(failed))
 
 

@@ -39,6 +39,7 @@ NoNewPrivileges=yes
 # private 0700 staging directory under /run/rouge-apple-firmware and atomically
 # renames it into /run/rouge-apple-firmware/firmware on full or partial success.
 ProtectSystem=strict
+ReadOnlyPaths=/run
 ReadWritePaths=/run/rouge-apple-firmware
 RuntimeDirectory=rouge-apple-firmware
 RuntimeDirectoryMode=0755

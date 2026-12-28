@@ -14,6 +14,7 @@ Each file is a list of the messages that one call got, in order: several for `Re
 | `look-unknown-app`, `look-source-down`, `look-offline` | `Look`: its errors |
 | `look-rules-not-readable`, `access-rules-not-readable` | `Look`, `Access`: this computer's own rules are missing |
 | `access`, `access-with-grant` | `Access`: an app as it was installed, and one that was granted all devices |
+| `about` | `About`: one of the tests' own apps, which the TEST image confirms, without a name of its own |
 | `refresh` | `Refresh`: every step, to the end |
 | `install`, `remove`, `cancel` | `Install`, `Remove`, `Cancel`: what they answer at once |
 | `install-already-installed` | `Install`: refused at once |
@@ -23,6 +24,6 @@ Each file is a list of the messages that one call got, in order: several for `Re
 | `watch-update-all` | `Watch`: an `UpdateAll` that is done, with a row for each app, one of them open; before it a job that was cut, and its repeat |
 | `settings`, `set-updates` | `Settings`, `SetUpdates`: updates by themselves are off |
 
-- Replaced by fixed values, because each run has its own: every `commit` and `installation` (the same app keeps the same one), every `job`, and the times `asked`, `date` and `installed`. Sizes are those of the recorded run.
+- Replaced by fixed values, because each run has its own: every `commit` and `installation` (the same app keeps the same one), every `job`, the times `asked`, `date` and `installed`, and every `open_mark`, `sources_mark` and `mark` of a source or a catalogue, and the folder's name at the end of a `catalogue.path`. Sizes are those of the recorded run.
 - `access-with-grant` is put together from two recorded pieces: its `access`, and the fields around it from the same call for another app of the same source.
 - What an app gets in four more cases is in `os/tests/flatpak-would-get`, compared word for word.

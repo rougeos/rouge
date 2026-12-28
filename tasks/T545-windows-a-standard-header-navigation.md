@@ -5,9 +5,10 @@ status: in-progress
 owner: header navigation agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-26T07:58Z
+updated: 2026-12-28T12:47Z
+blocked: waiting for the owner's answer
 waiting: the owner
-preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: in the toolbar (compare)
+preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: beside Files (compare)
 ---
 
 ## Goal
@@ -23,6 +24,17 @@ Wanted: one pattern, in the library, that Settings uses first and any app with p
 To settle in the round: what the header holds (back alone, back and forward, the parent's name, a path of crumbs, the page's title and where it sits), what the title does when the page changes and when the content scrolls under the header, how it sits with the window's controls and with search, and how one goes back without the pointer (keys, the mouse's back button, a swipe).
 
 For the developer: the fewest pieces to write (a header and a controller hook for where the person is), with the place kept in the app's database so that the window reopens on the same page (D501).
+
+## Choice
+
+Header navigation, iteration 9: is the design right as it is?
+The title keeps its center when it changes, and the scroll bars stay clear of rounded corners and otherwise go to the end.
+The rest is as in iteration 8: 6 pt between the toolbar's buttons, and 24 pt (Settings) or 16 pt (Messages) above and below the content.
+
+1. Yes, it is right
+2. Not yet, I say in the thread what to change
+
+Lean: 1
 
 ## Thread
 
@@ -94,6 +106,57 @@ For the developer: the fewest pieces to write (a header and a controller hook fo
   - The controls also set the title's place, search, the buttons and the bar's height one by one. Help and More in Settings are examples and do nothing, like the two in Messages.
   - Close the preview if it is open, and open it again.
   - your turn: does this layout work for both apps? If so, does search go in the toolbar or stay in the sidebar?
+- 2026-12-26T12:27Z owner: I think having some buttons aligned with the sidebar is weird. They should be left aligned to the window control buttons.
+  - Then the title can be truly centered in the window.
+- 2026-12-26T12:27Z agent, state: seen
+- 2026-12-26T12:28Z agent, state: Working on it: the buttons right after the window's lights, and the title centered on the whole window.
+- 2026-12-26T12:32Z agent, iteration 7: The buttons now come right after the window controls, and the title is centered in the window, in Settings and Messages
+  - In Settings that is the sidebar's button, then Back. In Messages it is New Message. They no longer depend on how wide the sidebar is.
+  - The title is on the window's center, and stays there when Back comes and goes. Only a very long title slides aside, and then it is cut.
+  - This also makes room for search in the toolbar. In iteration 6 the title sat right against the buttons in an 800 pt window; now there is space around it, and search keeps its full width.
+  - So I change my pick to Title Centered, With Search, which the preview opens on. Search is then in the same place as in Files, and the sidebar starts with its list in every window.
+  - Because it is centered on the window, the title is no longer centered over the panel: it sits a little to the left of the content below it.
+  - Close the preview if it is open, and open it again.
+  - your turn: is this the header? If so, does search stay in the toolbar, and is 20 pt still the right size for the title up there?
+- 2026-12-27T03:28Z owner: Yes okay.
+  - Let's go for the toolbar option.
+  - Title centered, with search.
+  - Title size 13, like files.
+  - Back and forward, without panel collapse, and with gesture back/forward support.
+  - In the content panel: scrollfade for the content too.
+  - In the content panel: More y padding.
+  - We might also need to tweak the spacing between buttons in the toolbar. They're a little far from each other.
+- 2026-12-27T03:28Z agent, state: seen
+- 2026-12-27T03:28Z agent, state: Working on it: Back and Forward, the title at 13 pt, buttons closer together, and a soft edge and more room in the content panel. I am looking at what the swipe needs.
+- 2026-12-27T03:36Z agent, iteration 8: Your version of the header, in Settings and Messages: Back and Forward, a centered 13 pt title, and search
+  - Back and Forward come right after the window controls, joined as in Files. The sidebar's button is gone. Messages has no pages to go back to, so New Message is in that place.
+  - The title has the size and weight of the one in Files. The second page of the preview shows both apps under a Files window.
+  - The swipe is not in this preview. It is being designed in T973, and will work in every window with Back and Forward, this one included. The keys and a mouse's back and forward buttons are connected already.
+  - The content now fades at the panel's top and bottom as it scrolls. In Messages it fades only at the top, because the line above the text field already ends it, as you chose for the emoji picker.
+  - Settings has 24 pt above and below its content, the same as at its sides; it had 12. Messages has 16, also as at its sides.
+  - The buttons in the toolbar are 6 pt apart instead of 10. Two sliders at the left change this and the room in the panel.
+  - I took out the other layouts and patterns, so the preview shows only this one. Close it if it is open, and open it again.
+  - your turn: is 6 pt right between the buttons? Your answer changes every toolbar, Files included.
+  - Is the room above and below the content right?
+  - If both are, is the design right as it is?
+- 2026-12-27T03:37Z agent: Separately, how an app would write this header. It changes nothing you see, and iteration 8's questions come first
+  - An app would use two new pieces of the library, and keep the current page itself:
+  - WindowHeader: takes the title, the first buttons, the buttons at the end and the search field. It goes where a window's toolbar goes today.
+  - NavigationButtons: Back and Forward, joined. There is nothing to pass to it. Files would use it too, in place of the pair it draws itself.
+  - usePagePlace, a hook in the app: which page is shown, and how to go to another, back or forward. It is kept in the app's database, one row a window, so a window reopens on the page it showed.
+  - The app says once what Back and Forward do. The buttons, the keys, the menu and a mouse's buttons then all do the same, and so will the swipe.
+  - your turn: is WindowHeader the right name? The other one I considered is CenteredToolbar. (my pick: WindowHeader, as it also names what it is in an app without pages, like Messages)
+- 2026-12-28T10:15Z owner: - Be careful about scrollbars. They should take into account rounded corners. When no rounded corner, they should go to the end.
+  - The crossblurfade title seems buggy when text is centered. The left edge jumps as soon as the animation starts. There should be a centered mode for text like this.
+- 2026-12-28T10:44Z agent, state: seen
+- 2026-12-28T10:44Z agent, state: On it: a centered way for the title's cross-fade, and scroll bars that follow the corners.
+- 2026-12-28T11:20Z agent, iteration 9: The title no longer jumps when it changes, and the scroll bars follow the panel's corners
+  - The title: the old text was carried along when the new one took its place. Now both fade about the same center, to a longer or a shorter title. I looked at it frame by frame in Settings and Messages, light and dark.
+  - This is in the library's cross-fade itself, so any centered text can use it. Text at the end of a row had the same fault, and it is fixed too.
+  - The scroll bars now stay clear of the panel's rounded corners by themselves. Where there is no corner, they go to the end: in Messages, down to the line above the text field.
+  - One case is left: in a narrow window, a title too long to stand in the center still shifts a little as it leaves. In the first page of the preview no title is that long.
+  - Nothing else changed. Close the preview if it is open, and open it again.
+  - your turn: is the design right as it is?
 
 ## Done when
 
@@ -204,3 +267,50 @@ For the developer: the fewest pieces to write (a header and a controller hook fo
   - Checked: tsc clean; both entries rendered light and dark and looked at, with long titles, 640 pt windows, an area page with no Back, and the three older shapes. 20 pictures of the ordinary Messages, window and toolbar entries are byte for byte those of main's own files.
   - Not checked: anything in a live window (clicks, typing in the search field, the cross-fade in motion). No test suite and no workflow was run.
   - What the owner would give up with it, said in the thread: the soft header, and Settings' full-height content (T372).
+- 2026-12-26T12:28Z The owner answered iteration 6 (2026-12-26T12:27Z), in their words:
+  - "I think having some buttons aligned with the sidebar is weird. They should be left aligned to the window control buttons."
+  - "Then the title can be truly centered in the window."
+  - So: the layout with the header in the toolbar goes on. The sidebar's button, New Message and Back come right after the lights, and the title centers on the window, not on the panel. Where search goes is not answered yet.
+- 2026-12-26T12:32Z Iteration 7 posted (commit db319aa80): the toolbar's buttons and Back right after the lights, the title centered on the window.
+  - The header is now in the window frame's own toolbar, as Files' is, and no longer drawn over the bar from the content.
+  - Measured in the rendered tree at 800 pt wide, in both apps: first button at 80 pt, the title's center at 400 (399.9 in Settings), everything in the bar on y = 22, search 180 pt wide. At 600 pt, with search in the bar, the title is still on the center and search is 135 pt.
+  - Found and fixed before posting: a very long title touched the buttons when search was in the bar; the panel in Messages started 8 pt lower than in Settings.
+  - My recommendation changed: search in the toolbar, as there is room for it now and it is where Files has it.
+  - Checked: tsc clean; both entries rendered light and dark; long titles, a 600 pt window, an area page with no Back, a 60 pt bar. 20 pictures of the ordinary Messages, window and toolbar entries are byte for byte those of main's own files.
+  - Not checked: anything in a live window. The header reaches back over the lights' room with an empty box, to center the title: whether the lights still take the pointer under it has to be checked in phase 2, before this goes in the library. No test suite and no workflow was run.
+- 2026-12-27T03:28Z The owner settled the header's form in the thread, answering iteration 7 (2026-12-27T03:28Z).
+  - "Yes okay. Let's go for the toolbar option. Title centered, with search. Title size 13, like files. Back and forward, without panel collapse, and with gesture back/forward support. In the content panel: scrollfade for the content too. In the content panel: More y padding. We might also need to tweak the spacing between buttons in the toolbar. They're a little far from each other."
+  - Iteration 8 takes these up. Back named after the parent (pattern D) gives way to Back and Forward.
+- 2026-12-27T03:36Z preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: beside Files (compare)
+- 2026-12-27T03:36Z Iteration 8 posted (commit e78210c94), with the owner's choices of 2026-12-27T03:28Z.
+  - The header is one component for both apps: the first buttons after the lights, the title centered on the window (13 pt semibold, as the toolbar's own), two example buttons, and search.
+  - Back and Forward walk the places shown, as in Files, through the library's standard commands. T973's agent confirms that the swipe needs nothing more from this window; its prototype is not in this preview.
+  - The content panel has the library's scroll fade. Room above and below: 24 pt in Settings (was 12), 16 in Messages (was none above, 12 below).
+  - Buttons 6 pt apart (was 10), with a slider. The owner is told that the answer holds for every toolbar.
+  - Taken out: the shapes Panel, Lowered and No Panel, the patterns A, C and D, and my preview options in the window frame and the content panel. The library is main's own again.
+  - Main is merged, for the new text colors (T862), and main's native module fits, so the preview does not compile.
+  - Checked: types clean; both entries drawn in light and dark; the title's center on the window's center at 600 and 800 pt wide, everything in the bar on y = 22; long titles, no conversation open, a page scrolled a little. The 8 pictures of the ordinary Messages entries are byte for byte those of main's own file.
+  - Not checked: anything in a live window, so neither the keys, the mouse's buttons nor the fade in motion. No test suite and no workflow was run.
+- 2026-12-27T03:37Z The developer's side is proposed in the thread, as the brief asks: WindowHeader (or CenteredToolbar) and NavigationButtons in the library, and usePagePlace in the app, a controller hook with the place in the app's database.
+  - For phase 2, not asked of the owner: the library does not export useOnMaterial, which the title needs for its color in an inactive window on the see-through material. Inside the library this solves itself.
+- 2026-12-28T10:44Z The owner answered iteration 8 (2026-12-28T10:15Z), in their words:
+  - "Be careful about scrollbars. They should take into account rounded corners. When no rounded corner, they should go to the end."
+  - "The crossblurfade title seems buggy when text is centered. The left edge jumps as soon as the animation starts. There should be a centered mode for text like this."
+  - Nothing was said against the rest: 6 pt between the buttons, the room in the panel, the names.
+  - Next: the library's cross-fade gets a centered way, with a check that is seen red first; the bars come from T2336, merged into this branch; then iteration 9.
+- 2026-12-28T10:49Z Cause of the title's jump, read in the renderer's source: a leaving element keeps its place from its parent's start edge, and its parent is the box that has just taken the new width and moved. So the old text jumps by half the difference of the widths when centered, and by the whole difference when it stands at the end.
+  - The fix goes into the library's CrossFade: its align prop (center, end) also says which point of the text stays put through a change. T2336's scroll bars are merged into the round.
+- 2026-12-28T10:56Z The centered title is fixed in the library's CrossFade and measured frame by frame on a hosted Linux runner (gh-52279556973).
+  - With main's control, the leaving title strayed 56.0 pt from the center, half of the 112 pt between the two texts; at the end of a row, 112 pt.
+  - With the change, both texts stay within 0.0 pt of the point they keep, to a longer and to a shorter text, with the box at once or on a spring.
+  - Two older checks failed in that job because the new test rows pushed theirs out of the window; the test page is changed and runs again.
+- 2026-12-28T11:05Z The whole cross-fade check passes with the change: 46 of 46 (gh-52281111785). The two failures of the job before were its own, a screen half as tall as the check needs.
+  - Films of the real Settings window's title, a frame every 25 to 30 ms, short to long and back, light and dark: both titles fade about one center, no jump. Next: the same for Messages, and the scroll bars at the panel's corners.
+- 2026-12-28T11:20Z asked: Header navigation, iteration 9: is the design right as it is? The title keeps its center when it changes, and the scroll bars stay clear of rounded corners and otherwise go to the end. The rest is as in iteration 8: 6 pt between the toolbar's buttons, and 24 pt (Settings) or 16 pt (Messages) above and below the content. (1: Yes, it is right; 2: Not yet, I say in the thread what to change)
+- 2026-12-28T11:20Z Iteration 9 posted, with the question in the inbox: is the design right as it is? Head 9c3da5131.
+  - Looked at: the title's change frame by frame in both apps, both directions, light and dark; the bars' two ends in both apps, light and dark (hosted Linux, gh-52281111785, gh-52282540639, gh-52283223866); both entries on the Mac with the branch's own module (run 52281843844), long titles and 600 pt windows included. The title stands where it did in iteration 8.
+  - Left: a title too long for the center stands aside (31 pt in an 800 pt window), so its box still moves when a short one follows, and the leaving title with it.
+  - Not checked: a live window on the Mac, and the whole kit run.
+- 2026-12-28T12:47Z Handover: branch kit/t545-header-navigation, head 9c3da5131, pushed, nothing running.
+  - Nothing is open but the owner's answer to iteration 9.
+  - Left after it, on the coordinator's go: the header as a library component, 6 pt in every toolbar, the checks, the change notes and the kit run. The CrossFade fix can land on its own.

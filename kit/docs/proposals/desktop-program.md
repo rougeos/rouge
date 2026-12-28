@@ -120,6 +120,7 @@ ours never runs in this program, and neither does a web page.
 | It fails a fifth time within 60 s | that part is left out, and its space given back | one line in the log; back when the program starts again |
 | The app's thread ends all the same (its memory runs out) | every part goes for under a second | the program ends with status 1, and the compositor starts it again |
 | The renderer or the driver crashes | the same | the same |
+| A thread of the program stops answering | every part stands still, 10 to 20 s | the program ends itself, and the compositor starts it again (below) |
 | The program keeps dying | every part goes, its space kept, for longer each time | started again after 100 ms, then twice as long each time, 30 s at most; never given up |
 
 Ruled: a part that keeps failing stays down, with one line, and the others go on. The numbers for a
@@ -143,10 +144,57 @@ as it does while the whole program is away. `Part` does it: each `ShellSurface` 
 `Part` its props through a context, and while the part is away `Part` draws the ones that reserve
 space, empty, under the same names.
 
-**A part that never returns** (an endless loop) stops every part's logic with no error at all.
-Proposed as a later step: when the program's thread has not answered for 10 s, the program ends
-itself. The framework already notices a thread that does not answer (`busy.rs`); today it only
-draws the busy state.
+**A part that never returns** (an endless loop) stops every part's logic with no error at all. The
+program then ends itself (below).
+
+## A program that does not answer
+
+Built (T2211). The program ends itself when one of its threads stops answering, and the compositor
+starts it again as after a crash. It asks for this with `"endsWhenHung": true` in its `kit`
+declaration, and it is done only in a process that the compositor handed its connection, so that
+something starts it again. An app that hangs is the person's to end (T662).
+
+- **Who notices.** A thread of the program's own (`backend-rune/src/hung.rs`), from the program's
+  start on. It asks the drawing thread for a turn, and that turn asks the app's thread. It takes no
+  lock, so a lock that both of the others wait for does not stop it.
+- **When.** One question every 10 s. One that is not answered is counted every 2.5 s: the program
+  ends after 10 s, so 10 to 20 s after it began to hang. A question first asked before the first
+  frame has 60 s. A program that never has a frame, in a session that starts locked, keeps 60 s for
+  as long.
+- **What counts as time.** The counts only: no clock is read. A computer that slept, a process or a
+  debugger that stopped it, and a processor it did not get add one count, however long they were. A
+  process that is traced is never ended.
+- **How it ends.** With status 1 and one line, which the compositor keeps in its own line of the end:
+  which thread did not answer, for how long, and each thread's state and system call. No exit
+  handler, no core file (it would hold what was on the screen), and no text from the screen.
+- **Again and again.** The compositor waits longer each time a run was under a minute, 30 s at
+  most, and never gives up. A program that hangs some minutes after each start is started at once
+  each time, for as long as it does. Each time is one line in the log. The windows, and the space
+  of the bar, stay as they are all the while.
+- **What is lost.** What a crash loses: an open menu, what was typed in the launcher. An app's
+  notice that the desktop had not stored comes again from the portal's receiver, which is a service
+  of its own, and a write to the desktop's database that was cut short is undone (it is in WAL).
+- **The cost at rest.** One wake-up each 10 s of three threads. At rest the watching thread
+  lets the kernel move its own by up to a second, beside others.
+- **Not done.** No longer rest while nothing is drawn or heard: telling that needs more than one
+  counter. It asks in a locked session and with the screen dark as at other times: the program
+  knows of the lock only through the app's thread, which is the one watched.
+
+### What was measured
+
+On hosted machines of 4 processors, arm64 and x86_64, with an empty shader cache, under our
+compositor (2026-12-27). The longest one question stood:
+
+| | |
+| --- | --- |
+| At the start, idle | 1.0 to 2.3 s |
+| At the start, every processor busy | 5.7 to 10.9 s |
+| At the start, memory short (arm64) | 3.3 s |
+| After the first frame, idle | 10 ms |
+| After the first frame, every processor busy | 190 ms |
+
+Not measured: a real graphics card (the log says how long each first frame took), a computer that
+sleeps, a screen that is dark.
 
 ## What could take longer than a frame
 
@@ -240,7 +288,8 @@ Its limit of three restarts in a minute goes (above; on `kit/t809-exit`). Its fi
 3. **The memory** before and after on the test PC, by the base system's coordinator. Done
    (2026-12-24): 340 MB for the desktop against 422, with the same three apps open. It is below,
    under "The memory, measured".
-4. **The thread that does not answer** ends the program.
+4. **The thread that does not answer** ends the program. Done (T2211): "A program that does not
+   answer".
 5. **`reserves` for several surfaces**, with the dock.
 
 ## The memory, measured
@@ -275,7 +324,6 @@ the desktop at `96c357391`; the bar alone, at `829a6291c`; the bar and the launc
 ## To be ruled on
 
 - The names: `kit/apps/shell`, `com.rougeos.Shell`, the piece `shell`.
-- Whether the thread that does not answer (step 4) belongs in this task.
 - The notifications' service: T203's to design. This page only says why it should be one.
 
 ## To change when it lands
