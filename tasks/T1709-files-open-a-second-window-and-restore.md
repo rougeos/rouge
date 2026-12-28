@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T13:12Z
+updated: 2026-12-28T03:51Z
 blocked: Waiting for the owner to review New Window in the current folder in iteration 2.
 waiting: the owner
 parent: T1490
@@ -89,3 +89,4 @@ Keep ordinary activation and folder Open distinct from New Window. T1684 covers 
   - Checked Files types and the light and dark drawings offscreen. The first Downloads example has City guide.pdf selected. The second has three items with no selection. Home also opens correctly as an empty path. No native second window or real input was tested.
 - 2026-12-27T13:12Z D556 records the current folder choice. Refreshed the focused canvas from main after the first posting attempt identified an older minimum window width. Scoped types and the six drawings passed again.
 - 2026-12-27T13:12Z blocked: Waiting for the owner to review New Window in the current folder in iteration 2.
+- 2026-12-28T03:51Z The desktop 45 Files build has no New Window command. The installed check found that the shortcut did not open another browser, as expected. The current-folder design in iteration 2 is still awaiting review.
