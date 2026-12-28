@@ -32,7 +32,13 @@ final class Pictures: NSObject, SCStreamOutput, SCStreamDelegate {
             return String(format: "%02x%02x%02x", p[2], p[1], p[0])
         }
         let (w, h) = (rect.width / content, rect.height / content)
-        print("\(Int(w.rounded())) \(Int(h.rounded())) \(at(w - 24, h - 24)) \(at(24, h - 24)) \(at(w - 24, 60))")
+        // How far the picture's color goes, whatever the rect says: down a column, and along a row,
+        // that nothing of the app's is drawn on.
+        let first = at(w - 24, 60)
+        var (painted, across) = (CGFloat(60), CGFloat(24))
+        while painted < CGFloat(high) && at(min(w, 440) - 24, painted) == first { painted += 1 }
+        while across < CGFloat(wide) && at(across, 60 + 0) != "000000" { across += 1 }
+        print("\(Int(w.rounded())) \(Int(h.rounded())) \(at(w - 24, h - 24)) \(at(24, h - 24)) \(at(w - 24, 60)) \(Int(painted)) \(Int(across))")
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {

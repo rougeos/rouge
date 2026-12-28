@@ -867,6 +867,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.isWindowMaterial) w.is_window_material = true;
   if (p.isWindowContent) w.is_window_content = true;
   if (p.isWindowFit) w.is_window_fit = true;
+  if (p.isWindowFitRoom) w.is_window_fit_room = true;
   if (p.isDestructive) w.is_destructive = true;
   // A text whose children are strings and numbers only carries them as one string; one with
   // elements inside is a paragraph, whose children are its runs (docs/proposals/inline-text.md).

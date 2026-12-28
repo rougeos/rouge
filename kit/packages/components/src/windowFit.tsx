@@ -1,7 +1,7 @@
 // What a window takes its height from (`<Window size={{ width, height: "content" }}>`,
-// @rouge-kit/react): its children, at their own height. Put it in the window's content, around what
-// is as high as it needs to be; nothing in it fills. What the window draws around its content, its
-// bar above all, is measured and added.
+// @rouge-kit/react): its children, at their own height. It takes the rest of the room it is put in,
+// and what the window draws outside that room, its bar above all, is measured and added. Nothing in
+// it fills.
 import { tiwi } from "@rouge-kit/style";
 import type { FC, ReactNode } from "react";
 
@@ -18,6 +18,14 @@ export interface WindowFitProps {
 // Style.
 //
 
+const Room = tiwi.view`
+  flex
+  flex-col
+  flex-1
+  h-full
+  min-h-0
+`;
+
 const Fit = tiwi.view`
   flex
   flex-col
@@ -31,8 +39,10 @@ const Fit = tiwi.view`
 export const WindowFit: FC<WindowFitProps> = props => {
   const { testID, children } = props;
   return (
-    <Fit role="none" isWindowFit testID={testID}>
-      {children}
-    </Fit>
+    <Room role="none" isWindowFitRoom testID={testID}>
+      <Fit role="none" isWindowFit>
+        {children}
+      </Fit>
+    </Room>
   );
 };

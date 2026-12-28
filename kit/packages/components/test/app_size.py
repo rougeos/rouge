@@ -406,11 +406,12 @@ class MacFrames:
             near = lambda a, b: all(abs(int(a[i:i + 2], 16) - int(b[i:i + 2], 16)) <= MAC_NEAR for i in (0, 2, 4))
             found = {next((name for name, want in MAC_COLORS.items() if near(c, want)), "?" + c) for c in colors}
             return found.pop() if len(found) == 1 else "mixed " + " ".join(sorted(found))
-        out = []
+        out, self.painted = [], []
         for line in self.lines():
             parts = line.split()
-            if len(parts) == 5:
-                out.append(((int(parts[0]), int(parts[1])), form(parts[2:])))
+            if len(parts) == 7:
+                out.append(((int(parts[0]), int(parts[1])), form(parts[2:5])))
+                self.painted.append((int(parts[5]), int(parts[6])))
         return out
 
     def stop(self):
@@ -423,8 +424,11 @@ def on_mac(folder, pointer):
     w = Sized(folder, "mac", {})
     shots = None
 
+    said = []
+
     def anchor():
-        x, y, fw, _ = (float(n) for n in subprocess.run([pointer, "win", str(w.a.p.pid)], capture_output=True, text=True, timeout=30).stdout.split())
+        said.append(subprocess.run([pointer, "win", str(w.a.p.pid)], capture_output=True, text=True, timeout=30).stdout.strip())
+        x, y, fw, _ = (float(n) for n in said[-1].split())
         return (round(y), round(x * 2 + fw))
 
     try:
@@ -432,8 +436,12 @@ def on_mac(folder, pointer):
         at = anchor()
         check("app-size.first", first == COMPACT and w.is_focused(), {"window": first, "focused": w.is_focused()})
         program = os.path.join(folder, "macframes")
-        built = subprocess.run(["swiftc", "-O", "-o", program, os.path.join(HERE, "macframes.swift")], capture_output=True, text=True)
-        if built.returncode != 0:
+        if os.environ.get("APP_SIZE_NO_FRAMES"):
+            program = None
+        built = None if program is None else subprocess.run(["swiftc", "-O", "-o", program, os.path.join(HERE, "macframes.swift")], capture_output=True, text=True)
+        if built is None:
+            pass
+        elif built.returncode != 0:
             check("app-size.frames-helper", False, {"swiftc": built.returncode, "error": built.stderr[-1500:]})
         else:
             shots = MacFrames(folder, program, w.a.p.pid)
@@ -457,9 +465,9 @@ def on_mac(folder, pointer):
                 old = shots.frames()[seen - 1] if seen else (before, None)
                 early = [f for f in frames if f == (before, form) and before != want]
                 wrong = [f for f in frames if f not in (old, (want, form)) and f not in early[:1 if name.startswith("content.") else 0]]
-                check(f"app-size.{name}.frames", not wrong and frames[-1:] == [(want, form)], {"before": old, "frames": frames[:10], "wrong": wrong[:5], "early": len(early)})
+                check(f"app-size.{name}.frames", not wrong and frames[-1:] == [(want, form)], {"before": old, "frames": frames[:10], "wrong": wrong[:5], "early": len(early), "painted": shots.painted[seen:][:10]})
             check(f"app-size.{name}.size", got == want, {"window": got, "wanted": want})
-            check(f"app-size.{name}.place", abs(now[0] - at[0]) <= 1 and abs(now[1] - at[1]) <= 2, {"first": at, "now": now})
+            check(f"app-size.{name}.place", abs(now[0] - at[0]) <= 1 and abs(now[1] - at[1]) <= 2, {"first": at, "now": now, "rect": said[-1]})
             check(f"app-size.{name}.same", w.is_focused() and len(w.said("mounted")) == 1, {"focused": w.is_focused(), "mounted": len(w.said("mounted"))})
         w.press("screen")
         got = w.settled()

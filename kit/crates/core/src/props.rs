@@ -579,6 +579,8 @@ pub struct Props {
     /// A `<WindowFit>`: the window's height is worked out from this element's, when the app says
     /// that it follows the content.
     pub is_window_fit: bool,
+    /// The room a `<WindowFit>` is given: what the window draws around it is not in it.
+    pub is_window_fit_room: bool,
 }
 
 /// The props that few elements have (under 1 in 100, over our apps and the canvas): apart, so that

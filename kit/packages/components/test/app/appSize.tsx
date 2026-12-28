@@ -151,7 +151,7 @@ const App: FC = () => {
       onClose={() => process.exit(0)} onResizeEnd={keep}>
       <Page testID="as-page" $form={form}>
         <Bar $fit={isFit} />
-        <Area isWindowContent>
+        <Area>
           {form === "nofit" ? (
             <Area>{content}</Area>
           ) : (

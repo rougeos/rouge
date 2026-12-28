@@ -240,6 +240,8 @@ export interface BaseProps {
   /** This element is what a window takes its height from, when its `<Window size>` says
    *  `height: "content"`: it is laid out at its own height. The components' `WindowFit` says it. */
   isWindowFit?: boolean;
+  /** The room that one is given, around it: what the window draws outside it is added to its height. */
+  isWindowFitRoom?: boolean;
   /** A press on it destroys something: the press that brings its window forward does nothing on
    *  it or inside it. The library's buttons and `Pressable` take `isDestructive` and set this. */
   isDestructive?: boolean;
