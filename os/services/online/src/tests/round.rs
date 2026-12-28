@@ -8,7 +8,7 @@ use super::*;
 use crate::round::{Clock, Tell, ask};
 
 const CLOCK: Clock =
-    Clock { beside: Duration::from_millis(200), held: Duration::from_millis(1000), second: Duration::from_millis(600), end: Duration::from_millis(1600) };
+    Clock { beside: Duration::from_millis(200), held: Duration::from_millis(1100), second: Duration::from_millis(600), end: Duration::from_millis(1600) };
 /// Well before the next step of the clock.
 const SOON: Duration = Duration::from_millis(150);
 
@@ -151,6 +151,40 @@ fn the_second_server_is_asked_when_the_first_is_silent() {
     // One that somebody took is not silent.
     let (_, _, asked) = asks(&[(HOLDS, SILENT), (RIGHT, SILENT)]);
     assert_eq!(asked, [(0, Way::Https), (0, Way::Plain)]);
+}
+
+/// The round is over before the second server's HTTPS has had its time: a page
+/// that was caught there counts.
+#[test]
+fn a_page_at_the_second_server_counts_at_the_end() {
+    let (answer, took, _) = asks(&[(SILENT, SILENT), (HOLDS, CAUGHT)]);
+    assert!(answer == sign_in(1) && took >= CLOCK.end && took < CLOCK.end + SOON, "{answer:?} {took:?}");
+}
+
+/// Two servers, two answers: `online` first, then a page, the first server's.
+#[test]
+fn which_of_two_servers_wins() {
+    let late = |reply| Does(None, Some((700, reply)));
+    assert_eq!(asks(&[(SILENT, late(Reply::Caught)), (RIGHT, SILENT)]).0, Answer::Online);
+    assert_eq!(asks(&[(late(Reply::Right), SILENT), (HOLDS, CAUGHT)]).0, Answer::Online);
+    assert_eq!(asks(&[(SILENT, late(Reply::Caught)), (HOLDS, CAUGHT)]).0, sign_in(0));
+}
+
+/// What lies there already counts, though a page was heard before it.
+#[test]
+fn a_reply_that_has_come_is_not_passed_over() {
+    let https: Mutex<Option<Tell>> = Mutex::new(None);
+    let answer = ask(&[address(0)], &CLOCK, |_, way, tell| {
+        match way {
+            Way::Https => *https.lock().unwrap() = Some(tell),
+            Way::Plain => {
+                tell(Heard::Is(Reply::Caught));
+                https.lock().unwrap().take().unwrap()(Heard::Is(Reply::Right));
+            }
+        }
+        true
+    });
+    assert_eq!(answer, Answer::Online);
 }
 
 #[test]

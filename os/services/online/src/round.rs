@@ -9,7 +9,7 @@
 //! for. The second server is asked when the first is silent.
 
 use std::net::IpAddr;
-use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use crate::Answer;
@@ -66,19 +66,20 @@ impl Asked {
     }
 
     /// Caught, and until when HTTPS may still say that it was not the network's
-    /// sign-in page.
-    fn caught(&self, clock: &Clock) -> Option<Instant> {
+    /// sign-in page: not longer than the round lasts.
+    fn caught(&self, clock: &Clock, end: Instant) -> Option<Instant> {
         let is_late = self.https.is_none() && self.is_https_taken;
-        (self.plain == Some(Reply::Caught)).then(|| if is_late { self.begun + clock.held } else { self.begun })
+        (self.plain == Some(Reply::Caught)).then(|| if is_late { end.min(self.begun + clock.held) } else { self.begun })
     }
 }
 
-/// What the replies so far say, whatever else comes.
-fn certain(asked: &[Asked], clock: &Clock) -> Option<Answer> {
+/// What the replies so far say, whatever else comes. `online` wins, whichever
+/// server says it; then the first server that a page was at the place of.
+fn certain(asked: &[Asked], clock: &Clock, end: Instant, now: Instant) -> Option<Answer> {
     if asked.iter().any(|a| a.https == Some(Reply::Right)) {
         return Some(Answer::Online);
     }
-    if let Some(a) = asked.iter().find(|a| a.caught(clock).is_some_and(|until| Instant::now() >= until)) {
+    if let Some(a) = asked.iter().find(|a| a.caught(clock, end).is_some_and(|until| now >= until)) {
         return Some(Answer::SignIn(Some(a.whom)));
     }
     // Our clock is in doubt, and then the plain reply counts.
@@ -90,12 +91,12 @@ fn certain(asked: &[Asked], clock: &Clock) -> Option<Answer> {
 pub fn ask(there: &[IpAddr], clock: &Clock, begin: impl Fn(IpAddr, Way, Tell) -> bool) -> Answer {
     let (say, hear) = mpsc::channel();
     let start = Instant::now();
+    let end = start + clock.end;
     let mut asked: Vec<Asked> = Vec::new();
     loop {
         let now = Instant::now();
         // When something else is to be done if nothing is heard before.
-        let mut wake = start + clock.end;
-        wake = asked.iter().filter_map(|a| a.caught(clock)).fold(wake, Instant::min);
+        let mut wake = asked.iter().filter_map(|a| a.caught(clock, end)).fold(end, Instant::min);
         let mut begins = Vec::new();
         if let Some(whom) = there.get(asked.len()) {
             // Silence is certain once both its questions have ended in it.
@@ -124,23 +125,29 @@ pub fn ask(there: &[IpAddr], clock: &Clock, begin: impl Fn(IpAddr, Way, Tell) ->
                 let _ = say.send((i, way, Heard::Is(Reply::Wrong)));
             }
         }
-        match hear.recv_timeout(wake.saturating_duration_since(Instant::now())) {
-            Ok((i, way, Heard::Taken)) => {
-                asked[i].is_taken = true;
-                asked[i].is_https_taken |= way == Way::Https;
+        let first = hear.recv_timeout(wake.saturating_duration_since(Instant::now()));
+        // With all that lies there by now: a page is not said, nor the round
+        // ended, over a reply that has come.
+        for (i, way, heard) in first.into_iter().chain(hear.try_iter()) {
+            let a = &mut asked[i];
+            match heard {
+                Heard::Taken => {
+                    a.is_taken = true;
+                    a.is_https_taken |= way == Way::Https;
+                }
+                Heard::Is(reply) => {
+                    a.is_taken |= reply != Reply::Silent;
+                    *(if way == Way::Https { &mut a.https } else { &mut a.plain }) = Some(reply);
+                }
             }
-            Ok((i, way, Heard::Is(reply))) => {
-                asked[i].is_taken |= reply != Reply::Silent;
-                *(if way == Way::Https { &mut asked[i].https } else { &mut asked[i].plain }) = Some(reply);
-            }
-            Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {}
         }
-        if let Some(answer) = certain(&asked, clock) {
+        let now = Instant::now();
+        if let Some(answer) = certain(&asked, clock, end, now) {
             return answer;
         }
         let is_silent = asked.iter().all(|a| !a.is_taken);
         let is_all = asked.iter().all(Asked::is_over) && (!is_silent || asked.len() == there.len());
-        if is_all || Instant::now() >= start + clock.end {
+        if is_all || now >= end {
             // One that is silent may be away. Two are not, at the same time.
             return if is_silent && asked.len() == 2 { Answer::NoInternet } else { Answer::Unknown };
         }

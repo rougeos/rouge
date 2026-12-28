@@ -549,6 +549,8 @@ def server(check):
     behaves_ours(certificate="right")
     gone(FIRST)
     finds("the first is silent, the second answers", "online", asked=[("https", SECOND)], least=1.8, most=4)
+    behaves_ours()
+    finds("the first is silent, a page at the second, and HTTPS taken there", "sign_in", f"http://{SECOND}/", [("plain", SECOND)], least=4)
     gone(FIRST, SECOND)
     finds("both silent", "no_internet", least=4)
     names(FIRST)

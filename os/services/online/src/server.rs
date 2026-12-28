@@ -48,8 +48,10 @@ impl Server {
         server.filter(|s| today <= s.until)
     }
 
+    /// The roots are OpenSSL's to read, at each question. If they are damaged, no
+    /// certificate is right. The build looks at them (tests/server.rs).
     pub fn parse(text: &str, path: &Path) -> Option<Server> {
-        let (head, _roots) = text.split_once("-----BEGIN CERTIFICATE-----")?;
+        let (head, _roots) = text.split_once("\n-----BEGIN CERTIFICATE-----\n")?;
         let (mut name, mut until, mut addresses) = (None, None, Vec::new());
         for line in head.lines().filter(|l| !l.is_empty() && !l.starts_with('#')) {
             match line.split_once(' ')? {

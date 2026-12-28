@@ -41,6 +41,7 @@ unsafe extern "C" {
     fn SSL_read(ssl: P, into: *mut u8, len: c_int) -> c_int;
     fn SSL_write(ssl: P, from: *const u8, len: c_int) -> c_int;
     fn SSL_get_error(ssl: P, result: c_int) -> c_int;
+    fn ERR_clear_error();
     fn SSL_get0_verified_chain(ssl: P) -> P;
     fn OPENSSL_sk_num(stack: P) -> c_int;
     fn OPENSSL_sk_value(stack: P, i: c_int) -> P;
@@ -65,8 +66,44 @@ const ERROR_WANT_READ: c_int = 2;
 /// Of the server's certificates together.
 const CERTIFICATES_MAX: c_long = 16 * 1024;
 
+/// What every connection of ours is held to.
+pub struct Rules(P);
+
+impl Rules {
+    /// None: such as roots that cannot be read, one of them or all.
+    pub fn new(roots: &Path) -> Option<Rules> {
+        let roots = CString::new(roots.as_os_str().as_bytes()).ok()?;
+        // SAFETY: `ctx` is checked before it is used, and `rules` frees it; the
+        // string outlives the call that reads it.
+        unsafe {
+            if OPENSSL_init_ssl(NO_LOAD_CONFIG | NO_ATEXIT, null()) != 1 {
+                return None;
+            }
+            let ctx = SSL_CTX_new(TLS_client_method());
+            let rules = Rules(ctx);
+            if ctx.is_null()
+                || SSL_CTX_ctrl(ctx, CTRL_SET_MIN_VERSION, TLS_1_3, null_mut()) != 1
+                || SSL_CTX_load_verify_file(ctx, roots.as_ptr()) != 1
+            {
+                return None;
+            }
+            SSL_CTX_ctrl(ctx, CTRL_SET_MAX_CERT_LIST, CERTIFICATES_MAX, null_mut());
+            SSL_CTX_set_options(ctx, OP_NO_CERTIFICATE_COMPRESSION);
+            SSL_CTX_set_verify(ctx, VERIFY_PEER, null_mut());
+            Some(rules)
+        }
+    }
+}
+
+impl Drop for Rules {
+    fn drop(&mut self) {
+        // SAFETY: ours, or null, which this takes. A connection keeps its own
+        // hold on it.
+        unsafe { SSL_CTX_free(self.0) }
+    }
+}
+
 pub struct Tls {
-    ctx: P,
     ssl: P,
     /// Belong to `ssl`: what came, and what goes.
     comes: P,
@@ -77,24 +114,11 @@ pub struct Tls {
 impl Tls {
     /// None: whoever is there is not the server, or it took too long.
     pub fn connect(wire: Wire, name: &str, roots: &Path) -> Option<Tls> {
-        let (name, roots) = (CString::new(name).ok()?, CString::new(roots.as_os_str().as_bytes()).ok()?);
-        // SAFETY: each pointer is checked before it is used, both strings
-        // outlive the calls that read them, and `tls` frees what was made.
+        let (name, rules) = (CString::new(name).ok()?, Rules::new(roots)?);
+        // SAFETY: each pointer is checked before it is used, the string outlives
+        // the calls that read it, and `tls` frees what was made.
         unsafe {
-            if OPENSSL_init_ssl(NO_LOAD_CONFIG | NO_ATEXIT, null()) != 1 {
-                return None;
-            }
-            let mut tls = Tls { ctx: SSL_CTX_new(TLS_client_method()), ssl: null_mut(), comes: null_mut(), goes: null_mut(), wire };
-            if tls.ctx.is_null()
-                || SSL_CTX_ctrl(tls.ctx, CTRL_SET_MIN_VERSION, TLS_1_3, null_mut()) != 1
-                || SSL_CTX_load_verify_file(tls.ctx, roots.as_ptr()) != 1
-            {
-                return None;
-            }
-            SSL_CTX_ctrl(tls.ctx, CTRL_SET_MAX_CERT_LIST, CERTIFICATES_MAX, null_mut());
-            SSL_CTX_set_options(tls.ctx, OP_NO_CERTIFICATE_COMPRESSION);
-            SSL_CTX_set_verify(tls.ctx, VERIFY_PEER, null_mut());
-            tls.ssl = SSL_new(tls.ctx);
+            let mut tls = Tls { ssl: SSL_new(rules.0), comes: null_mut(), goes: null_mut(), wire };
             if tls.ssl.is_null()
                 || SSL_ctrl(tls.ssl, CTRL_SET_HOST_NAME, 0, name.as_ptr() as P) != 1
                 || SSL_set1_host(tls.ssl, name.as_ptr()) != 1
@@ -145,6 +169,9 @@ impl Tls {
     fn step(&mut self, mut call: impl FnMut(P) -> c_int) -> Option<usize> {
         let mut bytes = [0; 4096];
         loop {
+            // SAFETY: it takes nothing. What an earlier call left there would
+            // be read as this one's error.
+            unsafe { ERR_clear_error() };
             let result = call(self.ssl);
             // SAFETY: `ssl` and its two BIOs live as long as `self`; `bytes` is
             // as long as is said.
@@ -170,10 +197,7 @@ impl Tls {
 
 impl Drop for Tls {
     fn drop(&mut self) {
-        // SAFETY: both are ours, or null, which these take.
-        unsafe {
-            SSL_free(self.ssl);
-            SSL_CTX_free(self.ctx);
-        }
+        // SAFETY: ours, or null, which this takes.
+        unsafe { SSL_free(self.ssl) }
     }
 }

@@ -33,7 +33,7 @@ const TLS_1_2: c_long = 0x303;
 const NO_CONTENT: &str = "HTTP/1.1 204 No Content\r\n\r\n";
 
 /// A root of ours, a stranger's, and what each has signed.
-fn certificates() -> &'static Path {
+pub fn certificates() -> &'static Path {
     static MADE: OnceLock<PathBuf> = OnceLock::new();
     MADE.get_or_init(|| {
         let folder = std::env::temp_dir().join(format!("rouge-online-tls-{}", std::process::id()));

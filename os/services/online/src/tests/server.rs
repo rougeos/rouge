@@ -2,6 +2,7 @@
 //! The file that names our servers.
 
 use super::*;
+use crate::tls::Rules;
 
 const ROOT: &str = "-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n";
 const HEAD: &str = "# Ours.\nname online.example\n\naddress 203.0.113.7\naddress 2001:db8::7\nuntil 2028-06-30\n";
@@ -34,6 +35,10 @@ fn a_file_that_is_not_whole_is_not_used() {
         ("until", "address 203.0.113.8\nuntil"),
         ("2001:db8::7", "203.0.113.7"),
         ("until", "port 80\nuntil"),
+        // The first root's mark has to be a line of its own.
+        ("-----BEGIN", " -----BEGIN"),
+        ("until 2028-06-30\n", "until 2028-06-30 "),
+        ("CERTIFICATE-----\n", "CERTIFICATE----- "),
         ("name online.example", "name"),
         ("online.example", "Online example"),
         ("203.0.113.7", "online.example"),
@@ -46,6 +51,34 @@ fn a_file_that_is_not_whole_is_not_used() {
         let text = format!("{HEAD}{ROOT}").replacen(from, to, 1);
         assert_eq!(parse(&text), None, "{text}");
     }
+}
+
+/// What the program does not see, or sees only as a server that is never right:
+/// a root that cannot be read, and a day that no month has.
+fn is_sound(path: &Path) -> bool {
+    let text = std::fs::read_to_string(path).unwrap();
+    let day = text.lines().find_map(|l| l.strip_prefix("until ")).unwrap_or_default();
+    let is_day = std::process::Command::new("date").args(["-u", "-d", day, "+%F"]).output().unwrap().stdout == format!("{day}\n").as_bytes();
+    Server::parse(&text, path).is_some() && Rules::new(path).is_some() && is_day
+}
+
+#[test]
+fn the_file_in_the_image_is_sound() {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("server");
+    assert!(!file.exists() || is_sound(&file), "server");
+
+    let path = std::env::temp_dir().join(format!("rouge-online-sound-{}", std::process::id()));
+    let root = std::fs::read_to_string(tls::certificates().join("ours.pem")).unwrap();
+    let is_sound = |text: String| {
+        std::fs::write(&path, text).unwrap();
+        is_sound(&path)
+    };
+    let sound = format!("{HEAD}{root}");
+    assert!(is_sound(sound.clone()) && is_sound(format!("{sound}{root}")));
+    assert!(!is_sound(format!("{HEAD}{ROOT}")));
+    assert!(!is_sound(format!("{sound}{ROOT}")), "the second root");
+    assert!(!is_sound(sound.replace("2028-06-30", "2028-02-31")), "no such day");
+    std::fs::remove_file(&path).unwrap();
 }
 
 /// The unit's own lines with this name.

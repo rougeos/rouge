@@ -34,8 +34,9 @@ It is asked for the page `/`, over HTTPS and plain, and its one right answer is 
 - **Only HTTPS says `online`.** Anybody on the way can give the plain answer.
 - **Silent** means that no connection came about. Somebody who refuses one, or takes it and says nothing, is not silent.
 - **`no_internet` takes two servers.** One that is silent may be away itself, so with one server in the file it is `unknown`. A server that this network has no way to, such as an IPv6 address on a network without IPv6, is not asked and does not count as silent.
-- **The clock.** HTTPS goes first. The plain question goes out as soon as HTTPS is not right, or beside it after 0.7 s: a network with a sign-in page often drops HTTPS without a word, and somebody waits for the page. The second server is asked when the first is silent for 2 s. All of it ends after 5 s.
-- **A slow line.** Where the plain question is caught while HTTPS has a connection, HTTPS has until 3 s to answer: else a page would open by mistake.
+- **Two servers, two answers.** `online` wins, whichever server says it. Else a page counts, the first server's before the second's.
+- **The clock.** HTTPS goes first. The plain question goes out as soon as HTTPS is not right, or beside it after 0.7 s: a network with a sign-in page often drops HTTPS without a word, and somebody waits for the page. The second server is asked when the first is silent for 2 s, or at once when both questions to the first have ended in silence. All of it ends after 5 s.
+- **A slow line.** Where the plain question is caught while HTTPS has a connection, HTTPS has 3 s from its start to answer, and not longer than the round lasts: else a page would open by mistake.
 
 ## What both have in common
 
@@ -61,8 +62,10 @@ until 2028-06-30
 
 One name; one or two addresses; the last day; then the roots that the servers' certificates come from, and no others are trusted.
 
-- **The last day.** Until then the addresses are surely ours and answer. Afterwards they may be anybody's, so the file counts as absent: a computer that was not updated asks nobody's address again, and says `sign_in` or `unknown`. It neither calls a network "no internet" because our servers have moved, nor opens a page at an address that is somebody else's by then. A clock that is behind keeps the file in use for longer.
-- **A file that is not whole** counts as absent too, and the log says so.
+- **The roots** in the file are our own, and none is cross-signed.
+- **The addresses** in a version of the system stay ours, and answer, until the last day in that version's file.
+- **The last day.** Afterwards they may be anybody's, so the file counts as absent: a computer that was not updated asks nobody's address again, and says `sign_in` or `unknown`. It neither calls a network "no internet" because our servers have moved, nor opens a page at an address that is somebody else's by then. A clock that is behind keeps the file in use for longer.
+- **A damaged file.** What the program sees counts as absent too, and the log says so: a line that is missing, unknown, there twice or not to be read, and no root at all (its first line, `-----BEGIN CERTIFICATE-----`, has to be a line of its own). It does not see a root that cannot be read: then no server is ever right, so never `online`. Nor a day that no month has, such as 31 February: it counts as one of the days after. The build excludes both: a test loads the roots of the file as the program does, and looks at the day.
 - **To add it:** put the file here as `server`, install it in [the element](../../elements/services/online/online.bst), list it in [allowed-paths](../../files/services/online/allowed-paths), and add its addresses to `IPAddressAllow=` in the unit. A test holds the unit and the file together, and fails the build where one names an address that the other does not.
 
 ## How it is made
@@ -76,6 +79,8 @@ One name; one or two addresses; the last day; then the roots that the servers' c
 | `src/tls.rs` | HTTPS with the system's OpenSSL, through the few of its functions that this takes, and all that is unsafe. |
 
 OpenSSL never has the connection. It is handed the bytes that came and hands out those that go, so the program's own code counts them and keeps the time. It takes TLS 1.3 alone and reads none of the system's settings for it.
+
+A fault in the program ends it without a line (`panic = "abort"`). `rouge-network` then tells its caller `Unavailable`, and its file says what it said before: `unknown`, if nothing was found since the computer joined.
 
 ## Threat list
 
@@ -93,6 +98,6 @@ OpenSSL never has the connection. It is handed the bytes that came and hands out
 
 ## Tests
 
-`src/tests.rs` and `src/tests/`, against servers of their own: each kind of reply, a damaged line, one without an end, slow bytes and silence; the table and the clock above; each certificate that is not right, with a root that the tests make; the file, and that the unit names the same addresses. No test asks a real server.
+`src/tests.rs` and `src/tests/`, against servers of their own: each kind of reply, a damaged line, one without an end, slow bytes and silence; the table and the clock above; each certificate that is not right, with a root that the tests make; the file, its roots, and that the unit names the same addresses. No test asks a real server.
 
 On the TEST image: NW19 to NW23 and NW25 of `os/tests/integrity.py` (`os/tests/network-online-guest.py`), with virtual radios, a hotel of the test's, and for NW25 servers of ours in it.

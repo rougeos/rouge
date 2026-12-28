@@ -88,8 +88,9 @@ type State (
 
   # Only with sign_in, and not always: what the sign-in window opens, such as
   # `http://203.0.113.7/` or `http://[2001:db8::7]/`. Absent with sign_in: open
-  # `http://192.0.2.1/`. It is always http and an address in numbers, one that
-  # this system brought along; never text that the network sent.
+  # `http://192.0.2.1/`. It is always http and an address in numbers, which this
+  # service writes itself; never text that the network sent. What opens there is
+  # the network's choice, at either address.
   sign_in_open: ?string,
 
   # true: data costs money or is counted, as on a phone's hotspot. Absent: not
