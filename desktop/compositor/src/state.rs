@@ -1533,6 +1533,15 @@ impl Comp {
             && self.exclusive_layer().is_none()
     }
 
+    /// `popup` asked for its grab. If only `menu_followed` could give it, the person's press is spent,
+    /// given or refused: one press lets one popup ask.
+    fn menu_follow_spent(&mut self, popup: &PopupSurface) {
+        let (Ok(root), Some(client)) = (find_popup_root_surface(&PopupKind::Xdg(popup.clone())), popup.wl_surface().client()) else { return };
+        if self.menu_left.as_ref().is_some_and(|(bar, _)| *bar == root) && !self.has_input(&client.id()) {
+            self.activation.presses.take(&client.id());
+        }
+    }
+
     /// Runs `end`, in which a menu that its app closes gives the keyboard back, with what is kept for a
     /// bar's (`root`, if it is one). A bar's press opens its next title's menu too (the pointer slides
     /// from one to the next), though the keyboard goes back to the window between the two, which drops
@@ -4049,14 +4058,11 @@ impl XdgShellHandler for Comp {
             let verdict = allowed.map_or_else(|why| format!("refused ({why})"), |()| "granted".to_string());
             tracing::debug!(target: "rouge_compositor::popup_grab", "popup grab {verdict}: {}", self.popup_grab_report(&surface, serial));
         }
+        self.menu_follow_spent(&surface);
         if let Err(why) = allowed {
             tracing::info!("popup grab refused: {why}");
             surface.send_popup_done();
             return;
-        }
-        // The press that let it follow a bar's menu has given that, and gives no other.
-        if let Some(client) = surface.wl_surface().client().map(|c| c.id()).filter(|c| !self.has_input(c)) {
-            self.activation.presses.take(&client);
         }
         let Some(seat) = Seat::<Self>::from_resource(&seat) else { return };
         // A menu opened by the first click: its window comes forward first.

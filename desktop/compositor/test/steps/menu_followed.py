@@ -3,7 +3,7 @@ app has neither the keyboard nor the pointer. What the person chose in that menu
 all the same (a network's password): one popup out of the same bar is given its grab, for the press or the
 key that chose, right after the menu. Refused: a second one for that press, one that comes late, one after
 a press or a key that went elsewhere or a menu that a press outside closed, one of an app's window, and
-one past a surface that holds the keyboard."""
+one past a surface that holds the keyboard. Asking spends the press, also when it is refused."""
 import os
 import socket
 import time
@@ -45,18 +45,21 @@ def step(hc, renderer, target, work):
     def key(code):
         hc.told_to(ctl, {"cmd": "test_key", "code": code})
 
-    def opened():
+    def opened(*states):
         """The bar's menu, opened by a press on the bar. The serial of that press, or None."""
-        button((menu_x + 10, 10))
+        button((menu_x + 10, 10), *states)
         serial = bar("serial").split()[1]
         return serial if bar(f"popup-of bar {menu_x} {W} {H} 22aa22 grab last") == "ok done 0" else None
 
     def chosen(by, closed):
-        """Something chosen in the menu, by a press in it or by a key with the pointer on the desktop;
-        the menu then "destroyed" by its app, or "finished" and still drawn. The serial that opened it."""
-        serial = opened()
+        """Something chosen in the menu: by a press in it, by the release of the press that opened it, or
+        by a key with the pointer on the desktop. The menu is then "destroyed" by its app, or "finished"
+        and still drawn. The serial that opened it."""
+        serial = opened(*(("press",) if by == "release" else ()))
         if by == "press":
             button(in_menu)
+        elif by == "release":
+            button(in_menu, "release")
         else:
             hc.told_to(ctl, {"cmd": "test_motion", "x": desk[0], "y": desk[1]})
             key(RETURN)
@@ -93,7 +96,7 @@ def step(hc, renderer, target, work):
         if not clear:
             return
 
-        for by, closed in (("press", "destroyed"), ("press", "finished"), ("key", "destroyed"), ("key", "finished")):
+        for by, closed in (("press", "destroyed"), ("press", "finished"), ("release", "destroyed"), ("key", "destroyed"), ("key", "finished")):
             serial = chosen(by, closed)
             back = window("kfocus")
             # With the serial of the press that opened the menu, as our renderer names it.
@@ -113,6 +116,12 @@ def step(hc, renderer, target, work):
         first = asked()
         bar("popup-destroy")
         refused(f"a second popup for one press (the first: {first})", asked() if first == "ok done 0" else "no first")
+
+        chosen("press", "destroyed")
+        began = time.monotonic()
+        first = asked("0")
+        waited = time.monotonic() - began
+        refused(f"a second popup, {waited:.2f} s after the menu, where the first was refused (it named no press: {first})", asked() if first == "ok done 1" and waited < 0.8 else "no first")
 
         chosen("press", "destroyed")
         time.sleep(1.2)

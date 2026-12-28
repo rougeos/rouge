@@ -2246,9 +2246,11 @@ What a client can and cannot do today:
     person something, as a Wi-Fi network asks for its password. The bar has then neither the keyboard nor
     the pointer, and still one popup of the same layer surface is given its grab: within 1 s after its app
     closed the menu, while the press or the key that chose is the person's last one and gave nothing
-    else. The popup uses that press up, so none follows a second time. It is refused after a press or a
-    key anywhere else, after a menu that a press outside closed, while a surface holds the keyboard
-    exclusively, and to any window: only the shell has layer surfaces.
+    else. Asking spends that press, given or refused, so none follows a second time. It is refused after a
+    press or a key anywhere else, after a menu that a press outside closed, while a surface holds the
+    keyboard exclusively, and to any window. No app can take the keyboard this way: only the shell has
+    layer surfaces, whose object is what is compared, and the last press is the compositor's own record,
+    not a serial that a client names.
 - The keyboard goes to the focused window only, and the pointer to the surface under it. A click
   focuses the window the hit surface belongs to. A client learns of another's content only through
   what the data device carries: what is copied, when the person pastes (below), and what is dragged
