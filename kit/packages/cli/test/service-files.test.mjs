@@ -135,8 +135,8 @@ test("a field that is none of the declaration's is refused, as a package refuses
     return writeServiceFiles(dir, out, { installed: "/usr/lib/rouge/apps/preview" });
   };
   try {
-    for (const wrong of ["opensReadonly", "OpensReadOnly", "permissions"]) {
-      assert.throws(() => made({ [wrong]: true }), new RegExp(`package\\.json: kit\\.${wrong} is not a field of the declaration \\(id, name, .*opensReadOnly, helper\\)$`));
+    for (const wrong of ["opensReadonly", "OpensReadOnly", "permission"]) {
+      assert.throws(() => made({ [wrong]: true }), new RegExp(`package\\.json: kit\\.${wrong} is not a field of the declaration \\(id, name, .*opensReadOnly, helper, permissions\\)$`));
       assert.ok(!existsSync(out), wrong);
     }
     assert.throws(() => made({ helper: { name: "reader", purpose: "Reads" } }), /kit\.helper: only a package carries a helper yet/);
