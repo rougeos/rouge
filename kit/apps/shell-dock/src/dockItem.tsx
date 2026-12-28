@@ -3,11 +3,15 @@
 //
 // The name is the one thing in the dock that a pointer passing over changes, and the reason is that
 // an icon carries no text: nothing else says what it is. Nothing grows, moves or lights.
+//
+// Its area goes on under the tile, down to the screen's edge (T2469): a pointer pushed down to the edge
+// is on the item above it, for its name, a press and the menu alike. Between two items the strip under
+// the dock is not the dock's.
 import { useState, type FC, type ReactNode } from "react";
 import { ContextMenu, Menu, Pressable, Tooltip, type MenuEntry } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import type { DockMetrics } from "./dockGeometry.ts";
+import { EDGE, type DockMetrics } from "./dockGeometry.ts";
 
 //
 // Props.
@@ -44,7 +48,7 @@ interface DockItemProps {
 // Style.
 //
 
-// From the dock's top edge down to the tile's end: what opens over an item is placed against the
+// From the dock's top edge down to the screen's: what opens over an item is placed against the
 // dock's edge, not the tile's.
 const Place = tiwi.view`
   absolute
@@ -65,8 +69,13 @@ const PressPlace = tiwi.view`
 `;
 
 const Press = tiwi(Pressable)`
+  group
+`;
+
+// The tile alone, of all that is pressed.
+const Shade = tiwi.view`
   corner-continuous
-  active:bg-black/30
+  group-active:bg-black/30
 `;
 
 const Under = tiwi.view`
@@ -84,6 +93,8 @@ const Corner = tiwi.view`
 export const DockItem: FC<DockItemProps> = props => {
   const { start, metrics, label, description, menu = [], contents, isOpen = false, testID, mark, badge, children, onPress, onMenu = () => {}, onMenuOpen, onContents = () => {}, onContentsOpen } = props;
   const { tile, inset, radius } = metrics;
+  // From the tile's top edge to the screen's.
+  const pressed = tile + inset + EDGE;
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
   const openMenu = (isShown: boolean) => {
@@ -94,14 +105,16 @@ export const DockItem: FC<DockItemProps> = props => {
   };
 
   const press = (
-    <Press label={label} description={description} isOpen={isMenuOpen || isOpen} testID={testID} style={{ w: tile, h: tile, radius: radius - inset }} onPress={contents ? undefined : onPress} />
+    <Press label={label} description={description} isOpen={isMenuOpen || isOpen} testID={testID} style={{ w: tile, h: pressed }} onPress={contents ? undefined : onPress}>
+      <Shade role="none" style={{ w: tile, h: tile, radius: radius - inset }} />
+    </Press>
   );
 
   return (
-    <Place role="none" style={{ abs: [start, 0], w: tile, h: inset + tile }}>
+    <Place role="none" style={{ abs: [start, 0], w: tile, h: inset + pressed }}>
       <ContextMenu label={label} entries={() => menu} side="top" testID={`${testID}-place`} onAction={onMenu} onOpenChange={openMenu}>
         <Tooltip label={label} isImmediate testID={`${testID}-name`}>
-          <Body role="none" style={{ w: tile, h: inset + tile }}>
+          <Body role="none" takesPointer style={{ w: tile, h: inset + pressed }}>
             <Face role="none" style={{ abs: [0, inset], w: tile, h: tile }}>{children}</Face>
             <PressPlace role="none" style={{ abs: [0, inset] }}>
               {contents ? <Menu label={label} entries={contents} over={`${testID}-place`} testID={testID} trigger={press} onAction={onContents} onOpenChange={onContentsOpen} /> : press}

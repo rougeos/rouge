@@ -19,6 +19,10 @@
 - one that the question of its first start kept closed says why, and nothing where the person closed that;
 - the name is over an icon at once, and away while the menu is there, which opens over the icon, also while
   an app opens;
+- the strip between the dock and the screen's edge is the item's above it, for its name, a press and a
+  secondary press, and between two items and beside the row's ends it is the window's under it, for a dock
+  that is always there and for one that hides (T2469); as that one comes to a pointer that rests at the
+  edge, the item over it shows its name once and keeps it;
 - Keep in Dock is there after a restart, from the first picture of the dock on;
 - the button opens the launcher, and a press on it while the launcher is there closes it;
 - one that hides, chosen in the menu of that button, keeps no room, from the first start after it too: a
@@ -200,13 +204,14 @@ class Dock(Desktop):
         return self.said(id) == said
 
     def place(self, id):
-        """The middle of an item, on the screen."""
+        """The middle of an item's tile, or of a menu's row, on the screen."""
         # An answer that did not come is asked for again; an answer without the item is a fault.
         node = find(wait_for(self.tree, 5, 0.02) or {}, f"dock-{id}")
         assert node, f"{id} is not in the dock: {self.row()}"
         x, y, w, h = node["bounds"]
         surface = self.height or self.usable() + OVER
-        return x + w / 2, SCREEN[1] - surface + y + h / 2
+        # (An item's area goes on under its tile, which is square.)
+        return x + w / 2, SCREEN[1] - surface + y + min(w, h) / 2
 
     def still(self, id):
         """An item, once the bar has made room for it and nothing in it moves."""
@@ -311,7 +316,7 @@ def as_it_ships():
         tiles = [d.node(f"dock-{id}")["bounds"] for id in ("launcher", *KEPT)]
         lefts = [round(t[0] - bar[0], 1) for t in tiles]
         under = d.usable() + OVER - (bar[1] + bar[3])
-        check("dock.settled-sizes", lefts == [12, 85, 145, 205, 265] and all(t[2:4] == [48, 48] for t in tiles) and bar[3] == 72 and round(under, 1) == 8
+        check("dock.settled-sizes", lefts == [12, 85, 145, 205, 265] and all(t[2:4] == [48, 48 + 12 + 8] for t in tiles) and bar[3] == 72 and round(under, 1) == 8
               and abs(bar[0] + bar[2] / 2 - SCREEN[0] / 2) <= 0.5 and bar[0] == int(bar[0]), {"bar": bar, "tiles_from_its_edge": lefts, "under_it": under})
         rows = d.picture()
         x, y = round(bar[0] + bar[2] / 2), SCREEN[1] - 8 - 4
@@ -543,7 +548,7 @@ def small():
         wait_for(lambda: d.row() == KEPT, 10)
         seen.add(d.usable())
         bar, tile = d.bar()["bounds"], d.node(f"dock-{FILES}")["bounds"]
-        check("dock.small", d.usable() == 76 and bar[3] == 60 and tile[2:4] == [40, 40], {"kept": d.usable(), "bar": bar, "tile": tile})
+        check("dock.small", d.usable() == 76 and bar[3] == 60 and tile[2:4] == [40, 40 + 10 + 8], {"kept": d.usable(), "bar": bar, "tile": tile})
         # Each area the windows had, from the log: a wrong one is over before it can be asked for.
         areas = re.findall(r"the usable area is now \S+ \d+x(\d+)", d.text())
         together = d.asked_together()
@@ -731,6 +736,71 @@ def is_told_away(d, client, x):
           {"away_between": bool(is_away), "at_the_scale_that_came_while_away": first == out, "once_more": again == out, "it_is_in_the_picture": without not in (first, out), "another_at_scale_1": one != out, "gone_after": went})
 
 
+def strip():
+    """The strip between the dock and the screen's edge, with a window under all of it."""
+    d, edge = Dock(), SCREEN[1] - 1
+    tip = lambda: next((n["id"] for n in within(d.tree() or {}) if (n.get("id") or "").endswith("-name-tip")), None)  # noqa: E731
+    try:
+        d.is_there()
+        wait_for(lambda: d.row() == KEPT, 10)
+        d.height = d.usable() + OVER
+        d.names("under")
+        under = Tall(d, "under")
+        d.windows.append(under)
+        at = lambda: next((w["x"], w["x"] + w["width"], w["y"] + w["height"]) for w in ask(d.ctl, {"cmd": "windows"})["windows"])  # noqa: E731
+        pressed = lambda: int(under.say("pointer").split()[3])  # noqa: E731
+        shows = lambda id: bool(wait_for(lambda: tip() == f"dock-{id}-name-tip", 1, 0.01))  # noqa: E731
+
+        def looks(kind, starts):
+            window, was = at(), pressed()
+            places = {id: d.place(id)[0] for id in KEPT}
+            d.over(places[NOTES], edge)
+            named = shows(NOTES)
+            d.press(starts, at=(places[starts], edge))
+            token = d.token(starts)
+            d.press(NOTES, RIGHT, at=(places[NOTES], edge))
+            menu = bool(wait_for(lambda: d.node(f"dock-{NOTES}-place-menu"), 3, 0.02))
+            d.away(NOTES)
+            leaked = pressed() - was
+            check(f"dock.under-an-item-the-edge-is-its-own{kind}", window[2] >= SCREEN[1] and named and bool(token) and menu and leaked == 0,
+                  {"window": window, "named": named, "started": bool(token), "menu": menu, "heard_by_the_window": leaked})
+            x, _, width, _ = d.bar()["bounds"]
+            got = {}
+            for where, point in (("before_the_first", x + 5), ("between_two", (places[MAIL] + places[NOTES]) / 2), ("after_the_last", x + width - 5)):
+                was = pressed()
+                d.over(point, edge)
+                time.sleep(0.3)
+                name = tip()
+                d.press(None, at=(point, edge))
+                got[where] = name, bool(wait_for(lambda: pressed() > was, 1, 0.02))
+            check(f"dock.beside-the-items-the-edge-is-the-window-s{kind}", window[0] < x and x + width < window[1] and set(got.values()) == {(None, True)},
+                  {"window": window, "dock": [x, x + width], "name_and_heard_by_the_window": got})
+        looks("", FILES)
+
+        d.press("launcher", RIGHT, at=(d.place("launcher")[0], edge))
+        wait_for(lambda: d.node("dock-launcher-place-menu-hide"), 5, 0.02)
+        d.press("launcher-place-menu-hide")
+        d.over(600, 200)
+        hides = bool(wait_for(lambda: d.usable() == 0 and not d.is_seen(), 5, 0.05))
+        d.over(d.place(NOTES)[0], edge)
+        shown, end = [], time.monotonic() + 1.5
+        while time.monotonic() < end:
+            name = tip()
+            if shown[-1:] != [name]:
+                shown.append(name)
+        check("dock.as-it-comes-one-name-that-stays", hides and d.is_seen() and [name for name in shown if name] == shown[-1:] == [f"dock-{NOTES}-name-tip"], {"hides": hides, "names": shown})
+        looks("-of-one-that-hides", MAIL)
+    finally:
+        d.stop("strip")
+
+
+class Tall(Window):
+    """A window that goes from over the dock to under the screen's edge."""
+
+    def say(self, line):
+        return super().say(line.replace("toplevel 300 200", "toplevel 1000 790"))
+
+
 class Unasked(Window):
     """A window that opens as one the person did not ask for, until its token is used."""
 
@@ -868,7 +938,7 @@ def main():
         required = os.path.exists(os.path.join(KIT, "target", "compositor", "required"))
         print(f"{'FAIL' if required else 'UNJUDGED'} dock: no compositor at {COMPOSITOR}", flush=True)
         return int(required)
-    for part in (as_it_ships, after_a_restart, small, hides, with_a_manager):
+    for part in (as_it_ships, after_a_restart, small, strip, hides, with_a_manager):
         part()
     return len(failures)
 
