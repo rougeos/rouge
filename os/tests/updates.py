@@ -2376,11 +2376,22 @@ sys.exit(E.main(sys.argv[1:], firmware=Cut()))
     # No key at all, as after "delete the keys" in a firmware's settings.
     shutil.copyfile(vmtest.firmware_x86(True)[1], m.vars)
     keys = "/var/tmp/enroll-keys"
-    enroll = "rouge-enroll {} --keys " + keys
+    notices = "/var/tmp/enroll-notices"
+    enroll = "rouge-enroll {} --keys " + keys + " --notices " + notices
+    # One withdrawal notice, of a key nothing is signed with.
+    retired = os.path.join(A.work, "retired")
+    subprocess.run(["openssl", "req", "-new", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-batch",
+                    "-subj", "/CN=THROWAWAY TEST retired key/", "-keyout", retired + ".key", "-out",
+                    retired + ".crt"], check=True, capture_output=True)
+    subprocess.run([os.path.join(HERE, "..", "tools", "revoke-signer"), retired + ".crt",
+                    os.path.join(A.keys, "KEK.key"), os.path.join(A.keys, "KEK.crt"), retired + ".auth"], check=True)
+    os.remove(retired + ".key")
     try:
         v = m.start()
         v.login()
-        v.run(f"mkdir -p {keys}", check=True)
+        v.run(f"mkdir -p {keys} {notices}", check=True)
+        with open(retired + ".auth", "rb") as f:
+            put(v, f.read(), f"{notices}/20000101-retired.auth")
         for name in ("offline-1.crt", "offline-2.crt", "KEK.crt"):
             with open(os.path.join(A.keys, name), "rb") as f:
                 put(v, f.read(), f"{keys}/{name}")
@@ -2407,13 +2418,15 @@ sys.exit(E.main(sys.argv[1:], firmware=Cut()))
         v = m.vm
         v.login()
         rc, out = v.run(enroll.format("look"))
-        note(rc == 0 and '"state": "setup"' in out and out.count('"kind": "ours"') == 3,
-             f"after the cut: it starts, still in setup mode, db and KEK written: {out[:900]}")
+        note(rc == 0 and '"state": "setup"' in out and out.count('"kind": "ours"') == 3
+             and '"certificate_hashes": 1' in out,
+             f"after the cut: it starts, still in setup mode, db, KEK and dbx written: {out[:900]}")
         # The platform key's private half must reach no file: list what is
         # written while the keys are.
         v.run("sync; touch /var/tmp/mark; sleep 1", check=True)
         rc, out = v.run(write, timeout=300)
-        note(rc == 0 and '"wrote": ["db", "KEK", "PK"]' in out and '"setup_mode": false' in out, f"write: {out[:600]}")
+        note(rc == 0 and '"wrote": ["PK"]' in out and '"setup_mode": false' in out,
+             f"write: what was already as wanted is left, the platform key is written: {out[:600]}")
         rc, out = v.run("find /var /run /tmp /etc /boot /dev/shm -xdev -type f -newer /var/tmp/mark "
                         "! -path '*/journal/*' 2>/dev/null; true")
         note(not out.strip(), f"no file but the journal's was written meanwhile: {out.strip()[:600] or 'none'}")
@@ -2429,7 +2442,10 @@ sys.exit(E.main(sys.argv[1:], firmware=Cut()))
         v.poweroff()
         m.stop()
         v = m.start()
-        p, _ = v.wait([r"Access Denied|Security Violation|failed to load"], 240)
+        # The firmware's own words for a signature it does not take; a file
+        # that is not there reads "Not Found".
+        p, _ = v.wait([r"BdsDxe: failed to (?:load|start) Boot[0-9A-F]{4} [^\r\n]*(?:Access Denied|Security Violation)"],
+                      240)
         refused = p is not None
         p, _ = v.wait([vmtest.LOGIN], 60)
         note(refused and p is None, "with an unsigned boot loader the computer does not start: "

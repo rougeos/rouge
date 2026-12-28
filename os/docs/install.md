@@ -281,7 +281,7 @@ Updates test I9 (`os/tests/updates.py --stick`, workflow `updates`, part IS) sta
 
 ## The computer's start-up keys (task T2361, TEST only so far)
 
-`rouge-enroll` (`look`, `check`, `write`; its head says each) puts our certificates into a firmware in setup mode: the withdrawal notices into dbx, then db, then KEK, and the platform key last, made for this computer in locked memory and never written. It writes nothing unless every program on the start-up partition is one of the running system's own files and would start under what is about to be written. The installer does not call it yet, and it keeps nothing of the factory's lists but what `--keep-db` and `--keep-kek` name. Checked by `os/tests/test_enroll.py` and, on virtual firmware, I10.
+`rouge-enroll` (`look`, `check`, `write`; its head says each) puts our certificates into a firmware in setup mode: db, then KEK, then the withdrawal notices into dbx, and the platform key last, made for this computer in locked memory and never written. It writes nothing unless every program that a start goes through is one of the running system's own files, its signature holds in full, and it would start under what is about to be written; drivers, add-ons and extra files are refused. A list already as wanted is not written again, and a run after a finished one writes nothing. The installer does not call it yet, and it keeps nothing of the factory's lists but what `--keep-db` and `--keep-kek` name. Checked by `os/tests/test_enroll.py` and, on virtual firmware, I10.
 
 ## 7. Update
 
