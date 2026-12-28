@@ -237,7 +237,7 @@ pub struct Typing {
     /// Who is asked. It runs from the time that a method is in the list, on or not, so that a switch waits for
     /// nothing. None while one is on: it has just ended, or this session is not the one in front.
     pub asked_of: Option<AskedOf>,
-    /// The method that it was started for.
+    /// The method that it types with. None: fcitx5, and it was not told of one yet.
     is_for: Option<Method>,
     /// It has ended too often, and is started again only as the person switches.
     is_given_up: bool,
@@ -473,12 +473,17 @@ impl Comp {
     }
 
     fn typing_starts(&mut self) {
-        let Some(on) = self.typing.on.or(self.typing.methods.first().copied()) else { return };
+        let on = self.typing.on;
+        let Some(first) = on.or(self.typing.methods.first().copied()) else { return };
         self.typing.starts += 1;
-        self.typing.is_for = Some(on);
-        let started = match on.of_engine() {
-            None => Ok(AskedOf::Small(Small::default())),
-            Some(name) => Engine::start(&self.handle, self.typing.starts, name).map(|engine| AskedOf::Engine(Box::new(engine))),
+        self.typing.is_for = on;
+        let started = if first.of_engine().is_none() {
+            self.typing.is_for = Some(first);
+            Ok(AskedOf::Small(Small::default()))
+        } else {
+            // With none on yet it has the plain letters: pinyin holds 40 MB from the time that it is turned to.
+            let name = on.and_then(Method::of_engine).unwrap_or(Engine::PLAIN);
+            Engine::start(&self.handle, self.typing.starts, name).map(|engine| AskedOf::Engine(Box::new(engine)))
         };
         match started {
             Ok(asked_of) => self.typing.asked_of = Some(asked_of),
