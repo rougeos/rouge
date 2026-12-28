@@ -301,28 +301,67 @@ def long(title, text):
         note(f"{title} ({i + 1} of {len(pieces)})", piece)
 
 
-# Read from the oldest dump: the message of a failed check stays in the memory
-# of a program whose standard error went nowhere.
-SAID = """
-import mmap, os, re, subprocess
-core = "/var/tmp/dl7.core"
-subprocess.run(["coredumpctl", "dump", "-o", core], capture_output=True, timeout=200)
-if os.path.exists(core):
-    words = rb"FATAL:|Check failed|NOTREACHED|panicked at|double free|corrupted|Assertion |malloc\\(\\)|free\\(\\)|realloc\\(\\)"
-    with open(core, "rb") as f, mmap.mmap(f.fileno(), 0, prot=mmap.PROT_READ) as m:
-        found = []
-        for hit in re.finditer(words, m):
-            a = hit.start()
-            line = re.search(rb"[ -~]*$", m[max(0, a - 200):a]).group() + re.match(rb"[ -~]*", m[a:a + 300]).group()
-            if line not in found:
-                found.append(line)
-            if len(found) == 40:
-                break
-    print("\\n".join(l.decode() for l in found) or "none")
-    os.unlink(core)
-else:
-    print("no dump to read")
+# Every dump of the engine's programs, its helpers' own among them: who, the
+# switches that say which program, the crashing thread's frames, and the lines
+# in its memory that say why. Text alone leaves the machine, never a dump.
+DUMPS = """
+import json, mmap, os, re, subprocess
+
+def out(*cmd):
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=200).stdout
+
+try:
+    dumps = json.loads(out("coredumpctl", "list", "--json=short", "--no-pager", "kit-web-engine"))
+except ValueError:
+    dumps = []
+words = (rb"FATAL:|:ERROR:[a-z]|Check failed|NOTREACHED|panicked at|double free|corrupted double|"
+         rb"Assertion |malloc\\(\\)|free\\(\\)|realloc\\(\\)")
+told = [f"{len(dumps)} dumps: " + ", ".join(f"{d['pid']} signal {d['sig']}" for d in dumps)]
+for d in dumps[:6]:
+    info = out("coredumpctl", "info", "--no-pager", str(d["pid"])).splitlines()
+    said = [l.strip() for l in info if re.match(r" *(PID|Signal|Timestamp):", l)]
+    said += [" ".join(re.findall(r"--(?:type|use-gl|use-angle|disable-gpu)[^ ]*", l)) for l in info if "Command Line:" in l]
+    at = next((i for i, l in enumerate(info) if "Stack trace of thread" in l), len(info))
+    for l in info[at + 1:at + 31]:
+        if not l.strip().startswith("#"):
+            break
+        said.append(l.strip()[:200])
+    core = "/var/tmp/dl7.core"
+    subprocess.run(["coredumpctl", "dump", str(d["pid"]), "-o", core], capture_output=True, timeout=200)
+    if not os.path.exists(core) or not os.path.getsize(core):
+        said.append("no dump to read")
+    else:
+        with open(core, "rb") as f, mmap.mmap(f.fileno(), 0, prot=mmap.PROT_READ) as m:
+            found = []
+            for hit in re.finditer(words, m):
+                a = hit.start()
+                line = re.search(rb"[ -~]*$", m[max(0, a - 200):a]).group() + re.match(rb"[ -~]*", m[a:a + 300]).group()
+                if line not in found:
+                    found.append(line)
+                if len(found) == 30:
+                    break
+        said += [l.decode() for l in found] or ["no line that says why"]
+    if os.path.exists(core):
+        os.unlink(core)
+    told.append("\\n".join(said))
+print(json.dumps(told))
 """
+
+
+def around():
+    """What the app's sandbox and its limits are, to set beside a machine on
+    which the engine runs well."""
+    app = next(iter(pids("kit-react.mjs start --app /app/lib/app")), None)
+    if not app:
+        return note("the app's surroundings", "the app is gone")
+    root = f"/proc/{app}/root"
+    cg = sh(f"cut -d: -f3 /proc/{app}/cgroup")[1]
+    long("the app's surroundings", sh(
+        f"echo 'devices:' $(ls {root}/dev {root}/dev/dri); df -h {root}/dev/shm | tail -1; "
+        f"echo 'Mesa:' $(ls {root}/usr/lib*/libgallium* {root}/usr/lib/*/libgallium* /usr/lib*/libgallium* 2>/dev/null); "
+        f"grep -E 'processes|open files|address space|locked' /proc/{app}/limits; grep -E 'Seccomp|NoNewPrivs' /proc/{app}/status; "
+        f"d=/sys/fs/cgroup{cg}; while [ \"$d\" != /sys/fs/cgroup ]; do echo \"$d pids.max=$(cat $d/pids.max) memory.max=$(cat $d/memory.max) memory.high=$(cat $d/memory.high)\"; d=$(dirname $d); done; "
+        "nproc; grep -E 'MemTotal|SwapTotal' /proc/meminfo; cat /proc/sys/vm/max_map_count")[1])
 
 
 def what_ended(u, seen):
@@ -338,11 +377,14 @@ def what_ended(u, seen):
              and not re.search(r"NR (33|292|24) \([0-9a-f]+, (?!2,)", l)]
     long("signals sent and processes that ended themselves (kernel's trace, seconds since the start)",
          "\n".join(l.strip()[:220] for l in lines[-40:]))
-    long("the core dump: who, which signal, and the crashing thread's first frames",
-         sh("coredumpctl info --no-pager 2>&1 | grep -E '^ *(PID|Signal|Timestamp|Command Line|Executable|Message):|Stack trace of thread|^ *#[0-9]+ ' "
-            "| head -45 | cut -c1-200")[1])
-    # The dump's own entry holds every thread's frames: those lines, which begin with a space, are left out.
-    long("lines in the dump's memory that say why a program ends", sh(f"python3 -I -c {shlex.quote(SAID)}", timeout=300)[1])
+    rc, out = sh(f"python3 -I -c {shlex.quote(DUMPS)}", timeout=900)
+    try:
+        told = json.loads(out.splitlines()[-1])
+    except (ValueError, IndexError):
+        told = [f"the dumps could not be read (rc {rc}): {out[-1500:]}"]
+    for i, text in enumerate(told):
+        long(f"the engine's dumps, {i} of {len(told) - 1}", text)
+    around()
     long("the journal and the kernel's log just before the first dump",
          sh("journalctl -b -o short-monotonic --no-pager | grep -v '^ ' | grep -m1 -B30 -A3 -E 'dumped core|systemd-coredump|fatal signal' | cut -c1-240")[1])
     long("what the app and the engine wrote",
