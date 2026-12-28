@@ -10,6 +10,7 @@
 //!   got no processor adds one tick, however long it was.
 //! - **The thread takes no lock of ours**, as a thread that hangs may hold any. What it reads are
 //!   counters and files of /proc, and the question to the app goes by way of the drawing thread.
+//!   The renderer's queue for that thread has a lock of its own, held only to put in and take out.
 
 use std::io::{Read, Write};
 use std::sync::OnceLock;
@@ -58,6 +59,15 @@ impl Question {
         self.missed = if is_traced { 0 } else { self.missed + 1 };
         if self.missed >= self.limit { Next::End } else { Next::Again }
     }
+}
+
+/// [`TICK`]; the behaviour checks' build may be given a shorter one (`hooks`). The limits are
+/// counts of it, and so go with it.
+fn tick() -> Duration {
+    #[cfg(feature = "test-hooks")]
+    return hooks::tick();
+    #[cfg(not(feature = "test-hooks"))]
+    TICK
 }
 
 fn thread_id() -> u64 {
@@ -120,7 +130,7 @@ fn watch() {
         hooks::before_a_question();
         let first = ask();
         loop {
-            std::thread::sleep(TICK);
+            std::thread::sleep(tick());
             if crate::busy::is_closing() {
                 return;
             }
@@ -138,8 +148,9 @@ fn watch() {
                 Next::End => end(is_drawn, question.limit),
             }
         }
-        set_slack(1_000_000_000);
-        std::thread::sleep(TICK * REST);
+        // Two fifths of a tick: a second of the shipped one.
+        set_slack((tick() * 2 / 5).as_nanos() as libc::c_ulong);
+        std::thread::sleep(tick() * REST);
     }
 }
 
@@ -184,7 +195,7 @@ fn end(is_drawn: bool, ticks: u32) -> ! {
     let mut buffer = [0u8; 320];
     let mut line = &mut buffer[..];
     let who = if is_drawn { "the app's thread" } else { "the drawing thread" };
-    let _ = write!(line, "kit: hung: {who} did not answer for {} s, so the program ends (", (TICK * ticks).as_secs());
+    let _ = write!(line, "kit: hung: {who} did not answer for {} s, so the program ends (", (tick() * ticks).as_secs());
     write_thread(&mut line, "drawing", &DRAWING_THREAD);
     let _ = write!(line, "; ");
     write_thread(&mut line, "app's", &APP_THREAD);
@@ -204,8 +215,24 @@ fn end(is_drawn: bool, ticks: u32) -> ! {
 /// milliseconds that follow; `lock`, a lock that both come to wait for.
 #[cfg(feature = "test-hooks")]
 mod hooks {
+    use std::sync::OnceLock;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::Duration;
+
+    /// KIT_TEST_HANG_TICK_MS, a whole number from 200 to 2500; else the shipped tick, with a line.
+    pub(super) fn tick() -> Duration {
+        static TICK: OnceLock<Duration> = OnceLock::new();
+        *TICK.get_or_init(|| {
+            let Some(given) = std::env::var_os("KIT_TEST_HANG_TICK_MS") else { return super::TICK };
+            match given.to_str().and_then(|v| v.parse().ok()).filter(|ms| (200..=2500).contains(ms)) {
+                Some(ms) => Duration::from_millis(ms),
+                None => {
+                    eprintln!("kit: KIT_TEST_HANG_TICK_MS is no whole number from 200 to 2500, and is left aside");
+                    super::TICK
+                }
+            }
+        })
+    }
 
     /// How long the app's thread is to stand as it next answers, in ms; 0 is not at all.
     static APP_STANDS: AtomicU64 = AtomicU64::new(0);
@@ -248,7 +275,14 @@ mod hooks {
 
 #[cfg(test)]
 mod tests {
-    use super::{Next, Question};
+    use super::{LIMIT, Next, Question, REST, START_LIMIT, TICK};
+
+    /// What a program ships with: the checks' shorter tick changes none of these.
+    #[test]
+    fn the_shipped_tick_and_limits() {
+        assert_eq!(TICK, std::time::Duration::from_millis(2500));
+        assert_eq!((REST, LIMIT, START_LIMIT), (4, 4, 24));
+    }
 
     #[test]
     fn a_question_ends_the_process_at_its_limit_and_no_sooner() {

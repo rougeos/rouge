@@ -2,22 +2,27 @@
 """The desktop's program when it stops answering (T2211; docs/proposals/desktop-program.md, "A
 program that does not answer"): it ends itself and our compositor starts it again. The program as
 it ships, under our compositor, held by the checks' hook (KIT_TEST_HANG, crates/backend-rune's
-hung.rs), each hold from the program's next question to itself on:
+hung.rs), each hold beginning just before a question of the program's to itself:
 
-- the app's thread, the drawing thread, and a lock that both come to wait for, each held for good:
-  the program ends with a line that says which, and the bar is back; the window does not move;
-- the same as the program starts, before it has answered at all: ended at the longer limit.
+- the app's thread held for good, **with the shipped times** (a tick of 2.5 s, 10 s of limit): the
+  program ends with a line that says which thread, and the bar is back; the window does not move;
+- **with a tick of 1 s** (KIT_TEST_HANG_TICK_MS; a limit of 4 s, 24 s at the start), as all below:
+  the same for the drawing thread, for a lock that both threads come to wait for, and for a start
+  that hangs before the app has answered at all.
 
-And nothing ends a program that works: a thread held for 9 s, the process stopped (SIGSTOP), the
-compositor stopped, every processor busy, and a session that starts locked, where no frame is ever
-shown. A hang during which the process is stopped is ended only after the time it has had since:
-the stop counts as no time.
+And nothing ends a program that works: a thread held for 2.5 s, the process stopped (SIGSTOP), the
+compositor stopped across a turn of the clock, every processor busy, and a session that starts
+locked, where no frame is ever shown. A hang during which the process is stopped is ended only
+after the time it has had since: the stop counts as no time.
+
+The cases run side by side, three at a time, each with a compositor and a folder of its own; the one
+that keeps every processor busy runs last and alone.
 
     python3 apps/shell/test/hung.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures. Without
 our compositor's binary it prints UNJUDGED, except on arm64 in the workflow (program.py's rule)."""
-import os, re, shutil, signal, subprocess, sys, tempfile, threading, time
+import concurrent.futures, os, re, shutil, signal, subprocess, sys, tempfile, threading, time, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -26,9 +31,11 @@ sys.path.insert(0, HERE)
 from program import BUNDLE, CLI, COMPOSITOR, HEIGHT, NODE, ask, check as verdict, failures, near, pixel, png_rows, wait_for  # noqa: E402
 from shell import APP_ID, BUNDLE as WINDOW, App  # noqa: E402
 
-# From a hold to the bar back: 10 s of ticks after a rest of 10 s, and a loaded runner's start.
-BACK_S = 45
-BACK_AT_START_S = 110
+# The short tick, in seconds; the limits are 4 of it, and 24 at the start.
+TICK = 1.0
+# From a hold to the bar back, at most: the rest, the limit, and a loaded runner's start.
+BACK_S = {"shipped": 45, "short": 30}
+BACK_AT_START_S = 60
 CHECKS = 12
 done = []
 
@@ -51,7 +58,7 @@ def window(work, what):
 class Desktop:
     """Our compositor with the desktop's program as its one piece."""
 
-    def __init__(self, name, start_hold=None, args=()):
+    def __init__(self, name, start_hold=None, args=(), is_shipped=False):
         self.name = name
         self.work = tempfile.mkdtemp(prefix="kit-hung-", dir="/tmp")
         self.hold_path = os.path.join(self.work, "hold")
@@ -59,6 +66,9 @@ class Desktop:
             self.hold(start_hold)
         env = dict(os.environ, XDG_RUNTIME_DIR=self.work, ROUGE_COMPOSITOR_TEST_INPUT="1", KIT_SYSTEM_HELPER="/nonexistent",
                    KIT_TEST_HANG=self.hold_path)
+        env.pop("KIT_TEST_HANG_TICK_MS", None)
+        if not is_shipped:
+            env["KIT_TEST_HANG_TICK_MS"] = str(round(TICK * 1000))
         env.setdefault("KIT_ADDON", os.path.join(KIT, "target", "addon", "kit_node_host.node"))
         env.pop("WAYLAND_DISPLAY", None)
         env.pop("NOTIFY_SOCKET", None)
@@ -116,8 +126,9 @@ class Desktop:
         shutil.rmtree(self.work, ignore_errors=True)
 
 
-def held_for_good(what, who):
-    d = Desktop(what)
+def held_for_good(what, who, times="short"):
+    d = Desktop(what, is_shipped=times == "shipped")
+    limit = 10 if times == "shipped" else round(4 * TICK)
     try:
         shown = wait_for(d.is_bar_drawn, 60)
         d.windows.append(window(d.work, what))
@@ -135,11 +146,11 @@ def held_for_good(what, who):
                 moved.append(now)
             return len(d.starts()) == 2 and d.is_bar_drawn()
 
-        back = wait_for(is_back, BACK_S)
+        back = wait_for(is_back, BACK_S[times])
         seconds = round(time.monotonic() - t0, 1)
         why = d.ends()[0] if d.ends() else ""
-        check(f"hung.{what}.ended-and-back",
-              bool(shown and held and back) and seconds >= 9 and "exit status: 1" in why and f"kit: hung: {who} did not answer for 10 s" in why
+        check(f"hung.{what}.ended-and-back.{times}-times",
+              bool(shown and held and back) and seconds >= limit - 1 and "exit status: 1" in why and f"kit: hung: {who} did not answer for {limit} s" in why
               and "system call" in why and before and not moved,
               {"back_s": seconds, "why": why[:400], "starts": len(d.starts()), "windows": before, "moved": moved[:2]})
     finally:
@@ -153,7 +164,7 @@ def at_start():
         back = wait_for(lambda: len(d.starts()) == 2 and d.is_bar_drawn(), BACK_AT_START_S)
         seconds = round(time.monotonic() - t0, 1)
         why = d.ends()[0] if d.ends() else ""
-        check("hung.at-start.ended-and-back", bool(back) and seconds >= 55 and "did not answer for 60 s" in why,
+        check("hung.at-start.ended-and-back", bool(back) and seconds >= 24 * TICK - 1 and f"did not answer for {round(24 * TICK)} s" in why,
               {"back_s": seconds, "why": why[:400], "starts": len(d.starts())})
     finally:
         d.stop()
@@ -162,7 +173,8 @@ def at_start():
 def starts_locked():
     d = Desktop("locked", args=("--start", "locked"))
     try:
-        time.sleep(75)
+        # Well past the start's limit.
+        time.sleep(24 * TICK + 8)
         text = d.text()
         check("hung.locked.nothing-ends", "locked: the cover is on the screen" in text and d.is_sound() and "kit: the first frame" not in text,
               {**d.saw(), "cover": "locked: the cover" in text, "first_frame": "kit: the first frame" in text})
@@ -170,55 +182,70 @@ def starts_locked():
         d.stop()
 
 
+def compositor_stopped():
+    """No frame callback and no answer from the compositor, while the bar's clock turns a minute and
+    so draws."""
+    d = Desktop("compositor")
+    try:
+        shown = wait_for(d.is_bar_drawn, 60)
+        time.sleep((55 - time.time()) % 60)
+        d.comp.send_signal(signal.SIGSTOP)
+        time.sleep(12)
+        d.comp.send_signal(signal.SIGCONT)
+        time.sleep(3)
+        check("hung.compositor.stopped-12s-over-a-minute", bool(shown) and d.is_sound() and bool(wait_for(d.is_bar_drawn, 10)), d.saw())
+    finally:
+        d.stop()
+
+
 def works():
-    """One program through everything that is no hang, and then a hang with a stop in it."""
+    """One program through what is no hang, and then a hang with a stop in it."""
     d = Desktop("sound")
     try:
         shown = wait_for(d.is_bar_drawn, 60)
         check("hung.sound.first-frame-told", bool(shown) and len(re.findall(r"kit: the first frame came \d+ ms after the start", d.text())) == 1, {})
 
-        def held_for_9s(what):
-            d.hold(f"{what} 9000")
+        # Under two thirds of the limit of 4 s: a second that a loaded machine takes costs nothing.
+        for what in ("app", "drawing"):
+            d.hold(f"{what} 2500")
             held = d.is_held()
-            time.sleep(13)
-            check(f"hung.sound.{what}-held-9s", bool(held) and d.is_sound(), d.saw())
-
-        held_for_9s("app")
-        held_for_9s("drawing")
+            time.sleep(5)
+            check(f"hung.sound.{what}-held-2500ms", bool(held) and d.is_sound(), d.saw())
 
         os.kill(d.starts()[-1], signal.SIGSTOP)
-        time.sleep(25)
+        time.sleep(8)
         os.kill(d.starts()[-1], signal.SIGCONT)
-        time.sleep(12)
-        check("hung.sound.stopped-25s", d.is_sound(), d.saw())
+        time.sleep(5)
+        check("hung.sound.stopped-8s", d.is_sound(), d.saw())
 
-        # No frame callback and no answer from the compositor, past a minute's turn of the clock.
-        d.comp.send_signal(signal.SIGSTOP)
-        time.sleep(65)
-        d.comp.send_signal(signal.SIGCONT)
-        time.sleep(3)
-        check("hung.sound.compositor-stopped-65s", d.is_sound() and bool(wait_for(d.is_bar_drawn, 10)), d.saw())
-
-        busy = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(4 * os.cpu_count())]
-        try:
-            time.sleep(30)
-        finally:
-            for p in busy:
-                p.kill()
-                p.wait()
-        check("hung.sound.every-processor-busy-30s", d.is_sound(), d.saw())
-
-        # A hang, and the process stopped in it for longer than the limit: the stop is no time.
+        # A hang, and the process stopped in it for twice the limit: the stop is no time.
         d.hold("drawing")
         held = d.is_held()
         pid = d.starts()[-1]
         os.kill(pid, signal.SIGSTOP)
-        time.sleep(25)
+        time.sleep(8)
         os.kill(pid, signal.SIGCONT)
         t0 = time.monotonic()
         ended = wait_for(d.ends, 20)
         seconds = round(time.monotonic() - t0, 1)
-        check("hung.sound.a-stop-counts-as-no-time", bool(held and ended) and seconds >= 5 and "kit: hung" in ended[0], {"ended_s_after_the_stop": seconds, **d.saw()})
+        check("hung.sound.a-stop-counts-as-no-time", bool(held and ended) and seconds >= 2 * TICK and "kit: hung" in ended[0], {"ended_s_after_the_stop": seconds, **d.saw()})
+    finally:
+        d.stop()
+
+
+def every_processor_busy():
+    d = Desktop("busy")
+    try:
+        shown = wait_for(d.is_bar_drawn, 60)
+        busy = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(4 * os.cpu_count())]
+        try:
+            # Past twice the limit, with a question each 5 s.
+            time.sleep(12)
+        finally:
+            for p in busy:
+                p.kill()
+                p.wait()
+        check("hung.busy.every-processor-12s", bool(shown) and d.is_sound(), d.saw())
     finally:
         d.stop()
 
@@ -230,13 +257,18 @@ def main():
         else:
             print(f"UNJUDGED hung: SKIPPED, no compositor at {os.path.relpath(COMPOSITOR, KIT)} (KIT_COMPOSITOR)", flush=True)
         return
-    threads = [threading.Thread(target=held_for_good, args=a) for a in (("app", "the app's thread"), ("drawing", "the drawing thread"), ("lock", "the drawing thread"))]
-    threads += [threading.Thread(target=at_start), threading.Thread(target=starts_locked)]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join()
-    works()
+    # Longest first, three at a time. The compositor's stop mostly waits for the clock, and takes
+    # no place among them.
+    cases = [(works,), (starts_locked,), (at_start,), (held_for_good, "app", "the app's thread", "shipped"),
+             (held_for_good, "drawing", "the drawing thread"), (held_for_good, "lock", "the drawing thread")]
+    waiting = threading.Thread(target=compositor_stopped)
+    waiting.start()
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        for run in [pool.submit(case, *args) for case, *args in cases]:
+            if run.exception():
+                traceback.print_exception(run.exception())
+    waiting.join()
+    every_processor_busy()
     # A part of this that broke off printed no line of its own.
     seen = len(done)
     check("hung.every-check-ran", seen == CHECKS, {"checks": seen, "of": CHECKS})

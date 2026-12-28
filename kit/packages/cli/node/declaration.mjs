@@ -364,14 +364,14 @@ export function windowOf(decl, { size, titleBar } = {}, envTitleBar = undefined)
 
 /**
  * Sets what the native module reads from the declaration (kit_core::backend::WindowSpec):
- * KIT_APP_ID (with `.Devel` in dev mode), KIT_SHELL for an app without a window, KIT_TITLE
- * from the name when none is set, KIT_ENDS_WHEN_HUNG for a piece that ends itself when it hangs, KIT_MIN_SIZE from the minimum size, KIT_RUNS_WITHOUT_WINDOW
- * for an app that runs without one, KIT_OPENS, the kinds it opens, separated by commas, and
- * KIT_OPENS_WITHIN, the place it opens them in, and KIT_LINKS, the schemes of the links it takes
- * (the launcher's own channel to the native module: the declaration is the only place an app states
- * them). KIT_APP_HELPER is the path of the app's helper, for `appHelper()`: the program in the app's
- * folder `dir`, as a package holds it, or in a checkout what cargo built of it. Where neither is
- * there it is not set.
+ * KIT_APP_ID (with `.Devel` in dev mode), KIT_SHELL for an app without a window, KIT_TITLE from the
+ * name when none is set, KIT_ENDS_WHEN_HUNG for a piece that ends itself when it hangs,
+ * KIT_MIN_SIZE from the minimum size, KIT_RUNS_WITHOUT_WINDOW for an app that runs without one,
+ * KIT_OPENS, the kinds it opens, separated by commas, and KIT_OPENS_WITHIN, the place it opens them
+ * in, and KIT_LINKS, the schemes of the links it takes (the launcher's own channel to the native
+ * module: the declaration is the only place an app states them). KIT_APP_HELPER is the path of the
+ * app's helper, for `appHelper()`: the program in the app's folder `dir`, as a package holds it, or
+ * in a checkout what cargo built of it. Where neither is there it is not set.
  */
 export function applyDeclaration(decl, { dev = false, dir = process.cwd() } = {}) {
   if (decl.id) process.env.KIT_APP_ID = dev ? `${decl.id}.Devel` : decl.id;
