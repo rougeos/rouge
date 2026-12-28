@@ -3,8 +3,8 @@
 ships, under our compositor (T2316). The compositor's own check (desktop/compositor/test/steps/between_people.py)
 holds what is asked and answered, and when a key counts; this one holds the program:
 
-- the button for somebody else is there only where the account service can bring somebody; a press asks once,
-  and while a change runs it takes none;
+- the button for somebody else is there only where the account service can bring somebody, and shows its name
+  under the pointer; a press asks once, and while a change runs it takes none;
 - while a change runs there is no field, the line under it stays where it is, and a change that takes long is
   said; and each reason for one that came to nothing has its sentence, also a reason that is not known here;
 - a screen that nobody picked has no field, and says how it comes: by Escape, or a press anywhere on it. One
@@ -177,10 +177,17 @@ def run(work):
         for state in ("press", "release"):
             told(cmd="test_button", x=round(x), y=round(y), state=state)
 
-    def press():
+    def button():
         x, y, w, h = (find(inspect.tree(), "lock-somebody-else") or {"bounds": (0, 0, 0, 0)})["bounds"]
         assert w >= 30 and h >= 30 and x >= 0 and y >= 0 and x + w <= W and y + h <= H, f"the button is not on the screen: {x, y, w, h}"
-        click(x + w / 2, y + h / 2)
+        return x + w / 2, y + h / 2
+
+    def press():
+        click(*button())
+
+    def named():
+        """The button's name is on the screen, as a text."""
+        return BUTTON in texts(inspect.call("nodes"))
 
     def asks():
         """A press on the button: whether the service was asked, once."""
@@ -204,6 +211,15 @@ def run(work):
         picture("somebody-else")
         check("between.a-button-where-somebody-can", ok, saw)
         at = saw.get("line at")
+        at_first = named()
+        x, y = button()
+        told(cmd="test_motion", x=x, y=y)
+        shown = wait_for(named, 5, 0.05)
+        wait_for(is_seen, 3)
+        picture("its-name")
+        told(cmd="test_motion", x=W / 2, y=H / 2)
+        gone = wait_for(lambda: not named(), 5, 0.05)
+        check("between.the-button-shows-its-name-under-the-pointer", not at_first and bool(shown) and bool(gone), {"before": at_first, "shown": bool(shown), "gone": bool(gone)})
 
         # A change that takes long.
         key(V)

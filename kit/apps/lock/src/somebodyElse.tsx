@@ -1,7 +1,7 @@
 // The way to another person from one's own locked screen, beside its bar, where the others' pictures will
 // stand (T2316). A press asks for the sign-in screen, and the compositor and the account service decide.
 import type { FC } from "react";
-import { Icon, Pressable } from "@rouge-kit/components";
+import { Icon, Pressable, Tooltip } from "@rouge-kit/components";
 import { usersRound } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
@@ -50,9 +50,11 @@ export const SomebodyElse: FC<SomebodyElseProps> = props => {
   // No key reaches it here: the compositor has the keyboard.
   return (
     <Place takesPointer role="none">
-      <Ring label={t`Sign In as Someone Else`} isDisabled={isDisabled} isFocusable={false} testID="lock-somebody-else" $disabled={isDisabled} onPress={onPress}>
-        <Icon icon={usersRound} size={16} stroke={2} />
-      </Ring>
+      <Tooltip label={t`Sign In as Someone Else`} side="bottom">
+        <Ring label={t`Sign In as Someone Else`} isDisabled={isDisabled} isFocusable={false} testID="lock-somebody-else" $disabled={isDisabled} onPress={onPress}>
+          <Icon icon={usersRound} size={16} stroke={2} />
+        </Ring>
+      </Tooltip>
     </Place>
   );
 };

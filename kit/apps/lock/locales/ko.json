@@ -416,7 +416,8 @@
     "Tl4dGus5": {
       "source": "Sign In as Someone Else",
       "where": [
-        "src/somebodyElse.tsx:53"
+        "src/somebodyElse.tsx:53",
+        "src/somebodyElse.tsx:54"
       ],
       "state": "draft",
       "translation": "다른 사람으로 로그인"
