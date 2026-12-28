@@ -87,9 +87,9 @@ def within(node):
 
 class Dock(Desktop):
     """The desktop with our apps installed, and the dock's file as `rows` have it, or as `file` is. With
-    `downloads`, the person has that folder, which the function is given to fill before the desktop starts."""
+    `downloads`, the person has that folder, and the function is given this to fill it before the start."""
 
-    def __init__(self, rows=None, file=None, downloads=None, **more):
+    def __init__(self, rows=None, file=None, downloads=None, bundle=BUNDLE, **more):
         def prepare(desktop):
             for id in KEPT:
                 command, _ = desktop.marks(id)
@@ -106,7 +106,7 @@ class Dock(Desktop):
                 more["env"].update(XDG_CONFIG_HOME=desktop.at("home", "config"))
                 with open(desktop.at("home", "config", "user-dirs.dirs"), "w") as f:
                     f.write('XDG_DOWNLOAD_DIR="$HOME/user/Downloads"\n')
-                downloads(desktop.downloads())
+                downloads(desktop)
             if file is not None:
                 with open(desktop.file(), "wb") as f:
                     f.write(file)
@@ -121,7 +121,7 @@ class Dock(Desktop):
 
         more["through"], more["env"] = [], dict(more.get("env") or {})
         more["compositor_env"] = {"ROUGE_COMPOSITOR_TEST_PING_MS": "500", "ROUGE_COMPOSITOR_TEST_LATE_MS": "1200", **more.get("compositor_env", {})}
-        super().__init__(BUNDLE, prepare=prepare, **more)
+        super().__init__(bundle, prepare=prepare, **more)
         self.windows = []
 
     def file(self):

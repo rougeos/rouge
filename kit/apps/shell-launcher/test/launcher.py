@@ -75,10 +75,12 @@ BAR = (200, 14)
 
 class Desktop:
     """Our compositor with the desktop's program as its one piece, and a folder of apps. `through`: a
-    command that starts the program, given its words."""
+    command that starts the program, given its words. `place` is where its folder is made."""
+
+    place = "/tmp"
 
     def __init__(self, bundle, env=None, renderer="pixman", prepare=lambda desktop: None, compositor_env=None, through=()):
-        self.work = tempfile.mkdtemp(prefix="kit-launcher-", dir="/tmp")
+        self.work = tempfile.mkdtemp(prefix="kit-launcher-", dir=self.place)
         self.at = lambda *p: os.path.join(self.work, *p)
         self.apps = self.at("data", "applications")
         os.makedirs(self.apps)

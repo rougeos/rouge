@@ -94,7 +94,7 @@ export const DockItem: FC<DockItemProps> = props => {
   };
 
   const press = (
-    <Press label={label} description={description} isOpen={isMenuOpen || isOpen} testID={testID} style={{ w: tile, h: tile, radius: radius - inset }} onPress={onPress} />
+    <Press label={label} description={description} isOpen={isMenuOpen || isOpen} testID={testID} style={{ w: tile, h: tile, radius: radius - inset }} onPress={contents ? undefined : onPress} />
   );
 
   return (

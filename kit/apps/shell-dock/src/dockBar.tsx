@@ -25,6 +25,8 @@ const LAUNCHER = "launcher";
 
 interface DockBarProps {
   readonly size: DockSize;
+  /** Previews only: the folders' cards open. */
+  readonly areFoldersOpen?: boolean;
   readonly testID: string;
 }
 
@@ -76,7 +78,7 @@ const Separator = tiwi.view`
 //
 
 export const DockBar: FC<DockBarProps> = props => {
-  const { size, testID } = props;
+  const { size, areFoldersOpen, testID } = props;
   const { apps, onLauncher, onPress, onAsk, onBring, onKeep, onDismiss, onForceQuit } = useDockApps();
   const { folders, onOpenItem, onOpenFolder, onView, onRemove } = useDockFolders();
   const room = useRef<HostNode>(null);
@@ -124,6 +126,7 @@ export const DockBar: FC<DockBarProps> = props => {
               folder={folder}
               start={layout.starts.get(folderKeys[i]!)!}
               metrics={metrics}
+              isInitiallyOpen={areFoldersOpen}
               testID={`${testID}-${folderKeys[i]}`}
               onOpenItem={name => onOpenItem(folder, name)}
               onOpenFolder={() => onOpenFolder(folder)}
