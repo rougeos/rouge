@@ -281,8 +281,8 @@ struct Reader {
 
 #[derive(Default)]
 pub struct Typing {
-    /// The person has added a method, and not layouts alone: who connects from now on is offered text input, if its toolkit was
-    /// tried with it (toolkit.rs). For anybody else nothing changes.
+    /// The person has added a method, and not layouts alone: who connects from now on is offered text input, if
+    /// its toolkit was tried with it (toolkit.rs). For anybody else nothing changes.
     pub is_added: bool,
     /// The person's list as their file has it.
     listed: Vec<Way>,
@@ -891,7 +891,10 @@ impl Comp {
         if self.typing.ends.len() >= ENDS {
             tracing::warn!("the typing method has ended {ENDS} times within {} s ({why}): it stays off", ENDS_WITHIN.as_secs());
             self.typing.is_given_up = true;
-            return self.typing_turns(None);
+            self.typing_stops(None);
+            // (A layout that is on has nothing to do with it.)
+            let layout = self.typing.way.take_if(|way| way.method().is_none());
+            return self.typing_is(layout);
         }
         tracing::warn!("the typing method has ended ({why}), and is started again");
         self.typing_starts();

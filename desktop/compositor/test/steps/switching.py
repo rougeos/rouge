@@ -5,6 +5,7 @@ front, so that nothing of a person who is away runs beside the next one's."""
 import json
 import os
 import shutil
+import signal
 import socket
 import time
 
@@ -250,14 +251,14 @@ def step(hc, renderer, target, work):
 
         # A layout beside it (T2485; more of layouts alone in step `layouts`).
         file_says(shortcutKey="control", methods=[{"layout": "fr"}, *korean])
-        rows = {"methods": [{"layout": "us", "name": "English (US)"}, {"layout": "fr", "name": "French"}, {"typing": "korean"}]}
-        kept = [becomes(on=2, **rows)]
+        three = {"methods": [{"layout": "us", "name": "English (US)"}, {"layout": "fr", "name": "French"}, {"typing": "korean"}]}
+        kept = [becomes(on=2, **three)]
         starts = method()["starts"]
         name = lambda: a("typed").split(" ", 7)[7]
         chooses(layout="fr")
-        kept.append(becomes(on=1, **rows) and hc.wait_for(lambda: name() == "French", 2) and not method()["on"] and method()["runs"])
+        kept.append(becomes(on=1, **three) and hc.wait_for(lambda: name() == "French", 2) and not method()["on"] and method()["runs"])
         chooses(typing="korean")
-        kept.append(becomes(on=2, **rows) and hc.wait_for(lambda: name() == "English (US)", 2) and method()["on"] and method()["starts"] == starts)
+        kept.append(becomes(on=2, **three) and hc.wait_for(lambda: name() == "English (US)", 2) and method()["on"] and method()["starts"] == starts)
         file_says(shortcutKey="control", methods=korean)
         kept.append(becomes(on=1))
         say(all(kept), f"a layout beside a method: the method is on over the account's own layout, and goes on running under another: {[bool(k) for k in kept]}, {name()}")
@@ -303,6 +304,21 @@ def step(hc, renderer, target, work):
         word = types(A, SPACE)
         say(not now["on"] and r == ["+48", "-48"] and ready and len(started()) == many + 1 and word == ["[A]", "A "],
             f"after three ends in a minute the keys are the app's, and a switch tries again: {r}, {word}")
+
+        # And as one ends too often under a layout (T2485).
+        file_says(shortcutKey="control", methods=[{"layout": "fr"}, *korean])
+        becomes(on=2, **three)
+        chooses(layout="fr")
+        kept = becomes(on=1, **three) and bool(hc.wait_for(is_ready, 5, 0.01))
+        os.kill(started()[-1], signal.SIGKILL)
+        gone = bool(hc.wait_for(lambda: not method()["runs"], 5, 0.01))
+        time.sleep(0.2)
+        now = [method()["runs"], name()]
+        say(kept and gone and now == [False, "French"] and becomes(on=1, **three), f"the one more end that is too many leaves a layout that is on as it is: {kept}, {gone}, {now}")
+        chooses(typing="korean")
+        file_says(shortcutKey="control", methods=korean)
+        becomes(on=1)
+        hc.wait_for(is_ready, 5, 0.01)
 
         # An app that leaves its accents to us gets text with the method off too.
         control_space()
