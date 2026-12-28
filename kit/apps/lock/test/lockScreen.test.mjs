@@ -1,0 +1,172 @@
+// What the locked screen offers without the password, by the keys that the compositor tells of (T2219): the
+// bar's signs and its one menu, the question before a restart, and what is said of one that came to nothing.
+// The compositor's line is a stand-in here: which keys come is the test's, and what the program says is kept.
+// The sources are compiled as the app is built, and rendered with react-test-renderer: no native host.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { build } from "esbuild";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { createElement as h } from "react";
+import { act, create } from "react-test-renderer";
+import { styleCompilerEsbuild } from "../../../packages/style/src/plugins.mjs";
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+const app = fileURLToPath(new URL("..", import.meta.url));
+mkdirSync(join(app, "node_modules"), { recursive: true });
+const dir = mkdtempSync(join(app, "node_modules", ".test-"));
+process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
+
+const LINE = `
+  const listeners = new Set();
+  export const said = [];
+  export const key = (...names) => names.forEach(name => listeners.forEach(l => l(name)));
+  export const watchKeys = l => (listeners.add(l), () => listeners.delete(l));
+  export const watchLevel = () => () => {};
+  export const askForCheck = () => said.push("submit");
+  export const sayMenu = isOpen => said.push(isOpen ? "menu opens" : "menu closes");
+  export const leaveBar = () => said.push("bar is left");
+  export const askToStart = what => said.push("start " + what);
+  export const answer = isYes => said.push(isYes ? "yes" : "no");`;
+await build({
+  stdin: {
+    contents: `
+      export { LockScreen } from "./src/lockScreen.tsx";
+      export { useBattery } from "./src/useBattery.ts";
+      export { useNetwork } from "./src/useNetwork.ts";
+      export { usePerson } from "./src/usePerson.ts";
+      export { fake, Fakes, native } from "@rouge-kit/react";
+      export { said, key } from "./src/lockLine.ts";`,
+    resolveDir: app, loader: "ts",
+  },
+  outfile: join(dir, "lock.mjs"), bundle: true, platform: "node", format: "esm", jsx: "automatic", jsxImportSource: "@rouge-kit/react",
+  define: { "process.env.NODE_ENV": '"development"' },
+  external: ["react", "react/*", "react-test-renderer", "bun:sqlite", "bun:jsc", "node:*"],
+  banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
+  plugins: [{ name: "line", setup: b => b.onLoad({ filter: /src\/lockLine\.ts$/ }, () => ({ contents: LINE, loader: "js" })) }, styleCompilerEsbuild()],
+  logLevel: "error",
+});
+const m = await import(pathToFileURL(join(dir, "lock.mjs")).href);
+
+const LOCKED = { number: 1, stage: "locked", isResting: false, screens: ["eDP-1"], typed: 0, isCapsLockOn: false, layout: "German", check: "ready", until: undefined, leave: undefined };
+
+/** The main display's picture, and what a test does with it. */
+function screen(t, { state = {}, connection = { kind: "wifi", bars: 3 } } = {}) {
+  t.mock.method(m.native, "hasSystemMenus", () => false);
+  t.mock.method(m.native, "rect", () => null);
+  t.mock.method(m.native, "setValue", () => {});
+  m.said.length = 0;
+  const fakes = [m.fake(m.usePerson, () => ({ name: "Ada", color: "#3b82c4" })), m.fake(m.useBattery, () => ({ battery: { level: 82, state: "discharging" } })), m.fake(m.useNetwork, () => ({ connection }))];
+  const page = next => h(m.Fakes, { fakes }, h(m.LockScreen, { w: 1440, h: 900, state: { ...LOCKED, ...next }, isMain: true, onSubmit() {} }));
+  let r;
+  act(() => { r = create(page(state), { createNodeMock: () => ({}) }); });
+  t.after(() => act(() => r.unmount()));
+  const all = is => r.root.findAll(n => typeof n.type === "string" && is(n.props));
+  const text = n => n.children.map(c => (typeof c === "string" ? c : text(c))).join("");
+  return {
+    now: next => act(() => r.update(page(next))),
+    /** Each by itself, as they come. */
+    key: (...names) => names.forEach(name => act(() => m.key(name))),
+    /** What was said since the last time. */
+    said: () => m.said.splice(0),
+    host: id => all(p => p.testID === id)[0]?.props,
+    /** Which of these have the ring. */
+    ringed: () => all(p => p.role === "button" && p.forceState?.includes("focus")).map(n => n.props.testID),
+    entries: () => all(p => p.role === "menuitem").map(n => text(n)),
+    lit: () => all(p => p.role === "menuitem" && p.highlighted).map(n => text(n)),
+    /** Everything that is drawn or read aloud, as one text. */
+    words: () => all(() => true).flatMap(n => [String(n.props["aria-label"] ?? ""), ...n.children]).filter(c => typeof c === "string" && c !== "").join(" | "),
+  };
+}
+
+test("the bar says the battery, that there is a network and what the keyboard types with", t => {
+  const words = screen(t).words();
+  for (const want of ["Battery 82%", "Wi-Fi: Connected", "Keyboard Layout: German"]) {
+    assert.ok(words.includes(want), `${want} in ${words}`);
+  }
+});
+
+test("Tab goes to the menu, which has Sleep, Restart and Shut Down and nothing else; each is asked for once", t => {
+  const s = screen(t);
+  s.key("tab");
+  assert.deepEqual([s.ringed(), s.said()], [["lock-power"], []]);
+  s.key("return");
+  assert.deepEqual([s.entries(), s.lit(), s.said()], [["Sleep", "Restart", "Shut Down"], ["Sleep"], ["menu opens"]]);
+  for (const [downs, name, what] of [[0, "Sleep", "sleep"], [1, "Restart", "restart"], [2, "Shut Down", "shutDown"]]) {
+    s.key(...Array(downs).fill("down"));
+    assert.deepEqual(s.lit(), [name]);
+    // (Return ends the menu's keys, which the compositor says at once.)
+    s.key("return", "menuClosed", "barClosed");
+    assert.deepEqual([s.said().toSorted(), s.entries(), s.ringed()], [["menu closes", `start ${what}`], [], []]);
+    s.key("tab", "return");
+    s.said();
+  }
+});
+
+test("Escape in the menu closes it and stays in the bar; Tab past the last stop is the field again, both ways", t => {
+  const s = screen(t);
+  s.key("tab", "return", "menuClosed");
+  assert.deepEqual([s.entries(), s.ringed(), s.said()], [[], ["lock-power"], ["menu opens", "menu closes"]]);
+  s.key("tab");
+  assert.deepEqual([s.ringed(), s.said()], [[], ["bar is left"]]);
+  s.key("backtab");
+  assert.deepEqual([s.ringed(), s.said()], [["lock-power"], []]);
+  s.key("backtab");
+  assert.deepEqual([s.ringed(), s.said()], [[], ["bar is left"]]);
+  s.key("tab", "barClosed");
+  assert.deepEqual([s.ringed(), s.said()], [[], []]);
+});
+
+test("the question before a restart: Return is yes, and Tab goes to Cancel and back", t => {
+  const s = screen(t);
+  for (const [what, yes] of [["restart", "Restart"], ["shutDown", "Shut Down"]]) {
+    s.now({ leave: { what, is: "asks", hasClosed: false } });
+    assert.ok(s.words().includes("Open apps will be closed."));
+    assert.equal(String(s.host("lock-leave-yes")["aria-label"]), yes);
+    s.key("return");
+    assert.deepEqual([s.ringed(), s.said()], [[], ["yes"]]);
+    s.key("tab");
+    assert.deepEqual(s.ringed(), ["lock-leave-no"]);
+    s.key("return");
+    assert.deepEqual(s.said(), ["no"]);
+    s.key("tab");
+    assert.deepEqual(s.ringed(), ["lock-leave-yes"]);
+    s.key("return");
+    assert.deepEqual(s.said(), ["yes"]);
+    s.now({});
+  }
+});
+
+test("the question asked again begins at yes, and the bar hears none of its keys", t => {
+  const asks = { leave: { what: "restart", is: "asks", hasClosed: false } };
+  const s = screen(t, { state: asks });
+  s.key("tab");
+  s.now({});
+  s.now(asks);
+  assert.deepEqual(s.ringed(), []);
+  s.key("return");
+  assert.deepEqual(s.said(), ["yes"]);
+});
+
+test("what came to nothing is said with no app and nobody named, and that apps may have been closed", t => {
+  const s = screen(t);
+  for (const [leave, want] of [
+    [{ what: "restart", is: "work", hasClosed: false }, ["Apps have unsaved work. Unlock the screen first."]],
+    [{ what: "shutDown", is: "work", hasClosed: true }, ["Apps have unsaved work. Unlock the screen first.", "Some apps may have been closed."]],
+    [{ what: "restart", is: "people", hasClosed: false }, ["Other people are signed in. Unlock the screen first."]],
+    [{ what: "sleep", is: "failed", hasClosed: false }, ["The computer could not go to sleep."]],
+    [{ what: "restart", is: "failed", hasClosed: true }, ["The computer could not be restarted.", "Some apps may have been closed."]],
+    [{ what: "shutDown", is: "failed", hasClosed: false }, ["The computer could not be shut down."]],
+    [{ what: "restart", is: "goes", hasClosed: false }, ["Restarting…"]],
+    [{ what: "shutDown", is: "goes", hasClosed: false }, ["Shutting down…"]],
+  ]) {
+    s.now({ leave });
+    const words = s.words();
+    want.forEach(w => assert.ok(words.includes(w), `${w} in ${words}`));
+    assert.equal(words.includes("may have been closed"), leave.hasClosed, JSON.stringify(leave));
+    assert.equal(s.host("lock-leave-yes"), undefined);
+  }
+  s.now({ leave: { what: "sleep", is: "goes", hasClosed: false } });
+  assert.equal(s.host("lock-leave"), undefined);
+});
