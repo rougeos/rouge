@@ -2,7 +2,7 @@
 // on red where the notice is critical.
 import type { FC } from "react";
 import { AppIcon, Icon } from "@rouge-kit/components";
-import { alertTriangle, appWindow, batteryLow, hardDrive, wifiOff, type Icon as IconData } from "@rouge-kit/icons";
+import { alertTriangle, appWindow, batteryLow, hardDrive, rotateCcwClock, wifiOff, type Icon as IconData } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import type { AppIconFile } from "@rouge-kit/system";
 import type { NoticeView } from "./noticeView.ts";
@@ -20,6 +20,7 @@ const GLYPHS: Readonly<Record<NoticeView["kind"], IconData>> = {
   spaceOut: hardDrive,
   battery: batteryLow,
   joinFailed: wifiOff,
+  appsLeft: rotateCcwClock,
 };
 
 //
@@ -62,11 +63,13 @@ const Tile = tiwi.view`
 
 export const NoticeTile: FC<NoticeTileProps> = props => {
   const { kind, icon, isCritical } = props;
-  const glyph = <Icon icon={GLYPHS[kind]} size={18} stroke={1.75} />;
-
-  return icon ? (
-    <AppIcon icon={icon} size={SIDE} standIn={<Tile role="none" $plain>{glyph}</Tile>} />
+  // An app that has no icon, or whose notice names none, has the sign of an app's: the control's own.
+  // A critical notice keeps its red tile.
+  return icon || (!isCritical && (kind === "app" || kind === "appQuit")) ? (
+    <AppIcon icon={icon} size={SIDE} />
   ) : (
-    <Tile role="none" $critical={isCritical} $plain={!isCritical}>{glyph}</Tile>
+    <Tile role="none" $critical={isCritical} $plain={!isCritical}>
+      <Icon icon={GLYPHS[kind]} size={18} stroke={1.75} />
+    </Tile>
   );
 };

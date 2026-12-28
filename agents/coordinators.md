@@ -75,6 +75,15 @@ The bridge queues a wake containing identifiers and event kinds. Read the actual
 
 A successful queue command can still report a failed resume. If delivery stalls, check the session job’s output and the pending identifiers in `build/codex-watch/`. Confirm the target, recover missed messages from the originals and restart the bridge. T2286 tested an idle receiver with an isolated board and mailbox, including consecutive events. Repeat that check with separate listener state when changing delivery. Keep test events off the project board.
 
+### Session rotation and compaction hygiene
+
+Never run a single coordinator session across hundreds of compactions (owner, 2026-12-28). Measured on 2026-12-28: a session kept alive across 447 compactions (2.46 GB log) snowballed its summary to 308 KB (~80k output tokens), causing each compaction to freeze the coordinator for 23–25 minutes every ~33 minutes and start every new window already >200k tokens full; a second session at 291 compactions (1.06 GB) grew to a 119 KB summary taking 3+ minutes every 15–20 minutes.
+
+- **Subagent concurrency:** Coordinators may run as many subagents in parallel as the work needs (owner, 2026-12-28), respecting the shared host/build-slot limits in [machines.md](machines.md).
+- **Rotate fresh once a day (right after filing the daily report)**, or sooner whenever a coordinator's post-compaction context exceeds ~80k tokens, compaction takes more than ~60 seconds, or its session log grows past ~100 MB.
+- **How to hand off cleanly (including subagent context):** stop spawning new subagents, have each active in-flight subagent write a short per-agent handoff note (branch, head commit, worktree, what is done, what is left) under `build/`, write a strictly `< 3 KB` coordinator handoff note to gitignored `build/handoff-<area>.md` indexing those files plus active CI runs and pending items not yet on `main`, and tell `lead-coordinator` (or the owner) that the tab is ready for a fresh session.
+- **Resuming cleanly in the new session:** rename the session to `<area>-coordinator` (`/rename <area>-coordinator`), read `AGENTS.md`, `agents/coordinators.md`, its working plan, and `build/handoff-<area>.md`, restart both `agentcom listen` and `tools/task listen`, and immediately spawn fresh subagents for every still-active in-flight task — passing each its per-agent handoff note, task file, and existing worktree/branch so work resumes with full context. Never duplicate completed history into handoffs or summaries (`tasks/`, `decisions/`, `specs/`, and `reports/` already hold durable history on `main`).
+
 ## Reusing the reference app
 
 The owner authorized reuse of code from the reference app in the Apps session on 2026-12-21 (T391), including the SQLite live queries, caching and synchronous refresh in [spec 10](../specs/10-reactive-data.md).

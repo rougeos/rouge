@@ -1,18 +1,19 @@
 // @rouge-kit/system: system values for a TSX app (D228; the study is
 // docs/proposals/system-values.md, the helper kit/system/README.md), the app's own folders, and calls
 // to the system's own services (T817).
+export { isolated } from "./strangerName.ts";
 export { appFolders } from "./appFolders.ts";
 export type { AppFolders } from "./appFolders.ts";
 export { appHelper } from "./appHelper.ts";
 export { forceQuit } from "./forceQuit.ts";
 export { suspendComputer } from "./suspendComputer.ts";
 export type { SleepResult } from "./suspendComputer.ts";
-export { LEAVE_COVER_MS, leave, leaveService } from "./leaveService.ts";
-export type { LeaveEnd, LeaveFailure, LeaveHolder, LeaveOptions, LeaveState } from "./leaveService.ts";
-export { appearance, apps, brightness, computer, folders, keyboard, mediaPositionAt, networkSettings, loginSession, notices, player, power, screenLock, sound, storage } from "./sources.ts";
+export { LEAVE_COVER_MS, leave, leaveService, prepareLeave } from "./leaveService.ts";
+export type { LeaveEnd, LeaveFailure, LeaveHolder, LeaveOptions, LeaveState, PreparedLeave } from "./leaveService.ts";
+export { appearance, apps, brightness, computer, folders, keyboard, mediaPositionAt, networkSettings, loginSession, notices, player, power, screenLock, sound, statusIcons, storage } from "./sources.ts";
 export type {
   AppearanceSettings, AppearanceWrite, AppEnd, AppIconFile, AppNames, AppRun, AppRuns, Battery, BatteryState, BatteryWarning, ComputerKeyboard, HelperSource, Kept, KeyboardSettings, KeyboardWrite, MediaArtwork, MediaArtworkPixels, MediaPlayer, MediaPlayerAction, MediaPlayerState, MediaPlayerWrite, MediaPosition, NamedApp, NetworkSettings, NetworkSettingsWrite, OwnSource, Remembered, ScreenSettings, ScreenWrite, SessionNotices,
-  SessionWork, SoundOutput, SoundOutputWrite, Source, StorageAccount, StorageFigure, StorageReason, StorageReport, SystemValue, WritableHelperSource, WritableOwnSource, WritableSource,
+  SessionWork, SoundDevice, SoundDevices, SoundDevicesWrite, SoundOutput, SoundOutputWrite, Source, StatusIcon, StorageAccount, StorageFigure, StorageReason, StorageReport, SystemValue, WritableHelperSource, WritableOwnSource, WritableSource,
 } from "./sources.ts";
 export type { RunningApp } from "./runningApps.ts";
 export type { FolderPath, StandardFolders } from "./standardFolders.ts";
@@ -27,8 +28,10 @@ export { callService, followService } from "./serviceCall.ts";
 export type {
   CallOptions, FollowOptions, NotSentReason, ServiceAddress, ServiceMethod, ServiceResult, ServiceSocket, UnknownReason,
 } from "./serviceCall.ts";
+export { permissionQuestions } from "./permissionQuestions.ts";
+export type { AskedPermission, PermissionEnd, PermissionQuestion, PermissionQuestions, PermissionSaid } from "./permissionQuestions.ts";
 export { accountsService } from "./accountsService.ts";
-export type { AccountAddition, AccountChange, AccountEdit, AccountNotDone, AccountRefusal, AccountRemoval, AccountsService } from "./accountsService.ts";
+export type { AccountAddition, AccountChange, AccountEdit, AccountNotDone, AccountRefusal, AccountRemoval, AccountsService, RecoveryKeyOffer } from "./accountsService.ts";
 export { answers, answersService } from "./answersService.ts";
 export type { AnswersList } from "./answersList.ts";
 export type {
@@ -36,6 +39,8 @@ export type {
 } from "./answersService.ts";
 export { takeAppNotices } from "./appNoticesService.ts";
 export type { AppNotice, AppNoticeEntry, AppNoticesTaken, StoredNotices } from "./appNoticesService.ts";
+export { catalogueOf, readCatalogueArt, readCatalogueText, readInstalledArt } from "./appsCatalogue.ts";
+export type { Art, ArtSize, CatalogueOf, CataloguePicture, CatalogueReadStop, InstalledIconOf, InstalledPicture } from "./appsCatalogue.ts";
 export { appsService, appsServiceError, installationsOf } from "./appsService.ts";
 export type {
   AppAbout, AppBranch, AppCatalogue, AppExtra, AppJob, AppJobs, AppPermission, AppPermissions, AppsServiceError, AppSource, CatalogueRefresh, Given, GivenPermission,
@@ -54,3 +59,5 @@ export type {
 export { onMinute } from "./minute.ts";
 export { useNearbyNetworks } from "./useNearbyNetworks.ts";
 export type { NearbyList } from "./useNearbyNetworks.ts";
+export type { AppCopies, AppCopy } from "./appCopies.ts";
+export { ownAppStartsKeeper } from "./appStarts.ts";

@@ -15,6 +15,10 @@
   never as a JavaScript string, and nowhere once it has closed. The control, in each search: it finds a
   word typed in an ordinary field, which the app keeps, as a JavaScript string;
 - `dumps`: the limit for a core dump is zero while something is typed, and what it was afterwards;
+- `revealed`: a field that shows its letters draws them, and the tree, the clipboard and the app's keys have no
+  more of them than before; `revealed_memory`: what drawing them leaves in memory;
+- `held`: in test/app/passwordWindows.tsx, a window that has not yet heard that the letters are hidden again,
+  and draws a frame, draws none of them (KIT_TEST_HOLD_SHARES, the checks' build);
 - `expires`: with nobody touching it, a field is emptied after its time (here 3 s) and says so once, when
   the one that repeats it is not the same any more; one that is typed in stays; so is each of two.
 
@@ -30,9 +34,10 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures, not_judged  # noqa: E402
 from driving import click, key, typed, wait_for  # noqa: E402
 from kitapp import App  # noqa: E402
-from reading import node, out  # noqa: E402
+from reading import find, node, out  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "password.mjs")
+WINDOWS = os.path.join(HERE, "app", "dist", "passwordWindows.mjs")
 # Made up. No letter twice, and no part of one in the other.
 PLAIN, SECRET = "wqzjxkvbyhgf", "mzkqvwpxjrtu"
 # Page Up and Page Down go through a field of one line to the window.
@@ -274,6 +279,191 @@ def memory(a, before_limit):
         check("password.dumps.as-before-afterwards", core_limit(pid) == before_limit, (before_limit, core_limit(pid)))
 
 
+def shot(a, name):
+    """The window as it is, the keyboard off the fields: no caret to blink. Nothing is emptied."""
+    forget(a)
+    click(a, "out-open")
+    a.inspect.idle(5)
+    path = os.path.join(os.environ.get("TMPDIR", "/tmp"), f"password-{os.getpid()}-{name}.png")
+    a.inspect.snapshot(path)
+    with open(path, "rb") as f:
+        data = f.read()
+    os.remove(path)
+    return data
+
+
+def picture(a, name, letters, field="first"):
+    """The window with `letters` typed into one field, the others empty."""
+    clear(a)
+    click(a, field)
+    typed(letters)
+    is_out(a, field, "filled")
+    return shot(a, name)
+
+
+def reveal(a, want):
+    a.inspect.act("do-reveal")
+    is_out(a, "revealed", want)
+    a.inspect.idle(5)
+
+
+def revealed(a):
+    """The letters are drawn, and nothing else of the field's secrecy goes."""
+    # First, before any field was ever shown: hidden with its text in it, a field looks as one that never
+    # showed it. The first field as it is, and `PasswordInput`, whose `isRevealed` goes the whole way down.
+    never = {field: picture(a, f"never-{field}", SECRET, field) for field in ("first", "second")}
+    for field in ("first", "second"):
+        picture(a, f"back-{field}", SECRET, field)
+        reveal(a, "yes")
+        shown = shot(a, f"shown-{field}")
+        other = picture(a, f"other-{field}", PLAIN, field)
+        check(f"password.revealed.{field}.draws-its-letters", shown != other, [len(shown), len(other)])
+        picture(a, f"back-{field}", SECRET, field)
+        reveal(a, "no")
+        hidden = shot(a, f"hidden-{field}")
+        check(f"password.revealed.{field}.hidden-again-as-never-shown", hidden == never[field], [len(hidden), len(never[field])])
+    dots = [picture(a, f"dots{n}", word) for n, word in enumerate((PLAIN, SECRET))]
+    check("password.revealed.control-dots-tell-nothing", dots[0] == dots[1], [len(d) for d in dots])
+    reveal(a, "yes")
+    letters = [picture(a, f"letters{n}", word) for n, word in enumerate((PLAIN, SECRET))]
+    check("password.revealed.the-letters-are-drawn", letters[0] != letters[1] and dots[1] != letters[1], [len(d) for d in letters])
+    tree = json.dumps(a.tree())
+    check("password.revealed.the-tree-has-no-text", SECRET[:6] not in tree and "filled" in (node(a, "first").get("states") or []), node(a, "first").get("states"))
+    copied(a, 1023)
+    click(a, "first")
+    key("ctrl+a", "ctrl+c", "ctrl+x")
+    a.inspect.act("do-fill-1025")
+    is_out(a, "plain", "1025")
+    click(a, "plain")
+    key("ctrl+a", "ctrl+v")
+    ok = is_out(a, "plain", "1023")
+    check("password.revealed.nothing-is-copied-or-cut", ok and out(a, "first") == "filled", (out(a, "plain"), out(a, "first")))
+    forget(a)
+    click(a, "first")
+    key("End")
+    typed("a")
+    key("BackSpace", "Left")
+    a.inspect.idle(5)
+    check("password.revealed.keys-heard-by-nobody", heard(a) == [], heard(a))
+    reveal(a, "no")
+    # A pair of its own: the page has changed since the first.
+    again = [picture(a, f"again{n}", word) for n, word in enumerate((PLAIN, SECRET))]
+    check("password.revealed.dots-again", again[0] == again[1], [len(d) for d in again])
+    # A word that is not ASCII, pasted: its fonts are made ready as its letters are shown.
+    clear(a)
+    a.inspect.act("do-fill-hangul")
+    assert is_out(a, "plain", "6"), ("not filled", out(a, "plain"))
+    click(a, "plain")
+    key("ctrl+a", "ctrl+c")
+    click(a, "first")
+    key("ctrl+v")
+    ok = is_out(a, "first", "filled")
+    dotted = shot(a, "hangul-dots")
+    reveal(a, "yes")
+    lettered = shot(a, "hangul-letters")
+    reveal(a, "no")
+    check("password.revealed.hangul-shown-and-hidden", ok and lettered != dotted and shot(a, "hangul-back") == dotted,
+          (out(a, "first"), len(dotted), len(lettered)))
+
+
+def revealed_memory(a, before_limit):
+    """What shaping the letters leaves behind once the field is gone: measured, since the renderer promises
+    nothing of the shaping library's scratch memory."""
+    pid = a.p.pid
+    reveal(a, "yes")
+    click(a, "first")
+    typed(SECRET)
+    is_out(a, "first", "filled")
+    a.inspect.idle(5)
+    if before_limit != "0":
+        check("password.revealed.no-dumps-while-shown", core_limit(pid) == "0", core_limit(pid))
+    found, _ = scan(pid)
+    check("password.revealed.memory-control-the-search-finds-the-field's", found["secret"] > 0, found)
+    check("password.revealed.memory-never-javascript", found["secret js"] == 0, found)
+    reveal(a, "no")
+    found, _ = scan(pid)
+    print(f"password.revealed: copies of the first six letters hidden again, the field open: {found['secret']}")
+    check("password.revealed.memory-hidden-again-never-javascript", found["secret"] > 0 and found["secret js"] == 0, found)
+    a.inspect.act("do-close")
+    is_out(a, "open", "no")
+    a.inspect.idle(5)
+    found, size = scan(pid)
+    print(f"password.revealed: copies of the first six letters once closed: {found['secret']} (in {size >> 20} MB)")
+    check("password.revealed.memory-nowhere-once-closed", found["secret"] == 0, found)
+
+
+def held(n):
+    """The tree hears that the letters are hidden before the window that draws them does: a frame it draws
+    between the two has dots."""
+    hold, path = (os.path.join(os.environ.get("TMPDIR", "/tmp"), f"password-{os.getpid()}-{name}") for name in ("hold", "other.png"))
+    a = App(bundle=WINDOWS, size=None, n=n, painter="cpu", env={"KIT_TEST_HOLD_SHARES": hold, "KIT_NEW_INSTANCE": None})
+
+    def has(window, id):
+        return find(a.inspect.call("tree", surface=window), id) or {}
+
+    def windows():
+        out, stack = {}, [json.loads(subprocess.run(["swaymsg", "-t", "get_tree", "-r"], check=True, capture_output=True, timeout=5).stdout)]
+        while stack:
+            n = stack.pop()
+            if n.get("pid") == a.p.pid:
+                out[n["name"]] = n["rect"]
+            stack += n.get("nodes", []) + n.get("floating_nodes", [])
+        return out
+
+    def on(title, *what):
+        subprocess.run(["swaymsg", f'[title="^{title}$"]', *what], check=True, capture_output=True, timeout=5)
+
+    def focus(title):
+        on(title, "focus")
+        time.sleep(0.5)
+
+    def apart():
+        """Side by side: one that lies under the other is neither drawn nor in the display's picture."""
+        for title, x in (("Main", 0), ("Other", 500)):
+            on(title, "resize set 400 300, move position", str(x), "60")
+        time.sleep(0.5)
+        main, other = (windows()[title] for title in ("Main", "Other"))
+        return main["x"] + main["width"] <= other["x"], (main, other)
+
+    def look():
+        """The field's window as the display shows it, the keyboard on the other: no caret. Not the app's own
+        picture of it, which a window with a batch still to take may not give."""
+        focus("Main")
+        r = windows()["Other"]
+        subprocess.run(["grim", "-g", f"{r['x']},{r['y']} {r['width']}x{r['height']}", path], check=True, timeout=10)
+        with open(path, "rb") as f:
+            return f.read()
+
+    def reveal(want):
+        a.inspect.act("do-reveal", surface="main")
+        return wait_for(lambda: has("main", "out-revealed").get("label") == f"out-revealed={want}")
+
+    try:
+        a.wait_first_frame(30)
+        a.wait_sockets()
+        wait_for(lambda: has("other", "field") and {"Main", "Other"} <= set(windows()))
+        side_by_side, rects = apart()
+        check("password.held.control-the-windows-are-side-by-side", side_by_side, rects)
+        focus("Other")
+        typed(SECRET)
+        ok = wait_for(lambda: "filled" in (has("other", "field").get("states") or []))
+        dots = look()
+        reveal("yes")
+        letters = look()
+        check("password.held.control-the-window-draws-its-letters", ok and letters != dots, (ok, len(dots), len(letters)))
+        open(hold, "w").close()
+        said = reveal("no")
+        # Its view runs again as the keyboard comes to it and leaves.
+        focus("Other")
+        between = look()
+        check("password.held.dots-before-the-window-has-heard", said and between == dots, (bool(said), len(between), len(dots), len(letters)))
+    finally:
+        for file in (hold, path):
+            if os.path.exists(file):
+                os.remove(file)
+        a.stop()
+
+
 def expires(a):
     click(a, "first")
     for letter in SECRET:
@@ -300,16 +490,20 @@ def expires(a):
 def main():
     hard = resource.getrlimit(resource.RLIMIT_CORE)[1]
     resource.setrlimit(resource.RLIMIT_CORE, (hard, hard))
-    steps = [(0, {}, (told, keys, limit, disabled)), (1, {}, (memory,)), (2, {"KIT_PASSWORD_LIFE": "3000"}, (expires,))]
+    steps = [(0, {}, (told, keys, limit, disabled)), (1, {}, (memory,)), (2, {"KIT_PASSWORD_LIFE": "3000"}, (expires,)), (3, {}, (revealed,)), (4, {}, (revealed_memory,))]
     for n, env, parts in steps:
         a = start(n, **env)
         try:
             for part in parts:
-                part(a, core_limit(a.p.pid)) if part is memory else part(a)
+                part(a, core_limit(a.p.pid)) if part in (memory, revealed_memory) else part(a)
         except Exception as e:  # noqa: BLE001: a step that got stuck is a failure of its own
             check(f"password.{part.__name__}.ran-to-its-end", False, repr(e))
         finally:
             a.stop()
+    try:
+        held(5)
+    except Exception as e:  # noqa: BLE001
+        check("password.held.ran-to-its-end", False, repr(e))
     return len(failures)
 
 

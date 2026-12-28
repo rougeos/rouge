@@ -24,6 +24,8 @@
 //!   shape commit | second | destroy | flood N    commit the surface; a second shape object; destroy it;
 //!                                                N set_corner_radius(N % 33) without a commit
 //!   fullscreen on|off                            set_fullscreen / unset_fullscreen; answers "configures N"
+//!   minimize                                     set_minimized
+//!   can-minimize                                 "can C": whether the last wm_capabilities had it
 //!   states                                       the last configure: "states max M full F size W H"
 //!   resizing                                     "resizing R": whether the last toplevel configure said so
 //!   suspended                                    "suspended S": the same of that state
@@ -34,7 +36,7 @@
 //!   cursor RGB                                   a 16x16 cursor of that color, set at each pointer enter
 //!   toplevel ... fullscreen                      set_fullscreen before the first commit
 //!   toplevel ... server                          ask for a server frame before the first commit
-//!   extra N W H RRGGBB [newbind] [child]         N more windows on this connection, mapped (newbind:
+//!   extra N W H RRGGBB [newbind] [child] [app=ID]         N more windows on this connection, mapped (newbind:
 //!                                                on a second xdg_wm_base; child: the window is their
 //!                                                parent); answers "extras N"
 //!   toplevel ... bounds                          its first size within the configure's bounds, if no size
@@ -220,6 +222,8 @@
 //!   layer-destroy NAME [menu]                    destroy it (menu: the open popup first, in one batch)
 //!   keys                                         "keys K enter E releases R": key presses, keyboard enters and key releases seen
 //!   mods                                         "mods M": the modifiers held, as the keyboard last told (1: Shift)
+//!   keylog                                       "keylog K+M K-M ...": each key press and release since the last
+//!                                                `keylog`, as evdev code and the modifiers told before it
 //!   typed                                        "keymaps N locked L typed TEXT name NAME": the keymaps it was
 //!                                                given and the last one's layout, the locked modifiers as last
 //!                                                told (2: Caps Lock), and what its key presses wrote by that
@@ -257,6 +261,11 @@
 //!   awake-ask ID [N]                             rouge_awake_v1: N more objects (1 if not said) that say
 //!                                                this app asks
 //!   awake-ask-drop N                             the Nth of them there is, from 0, destroyed
+//!   toplevel ... menus=SERVICE,PATH              the address of its menus, given before it is a window
+//!   app-menus give SERVICE PATH [extra]          org_kde_kwin_appmenu: one more object that gives the
+//!                                                window's surface this address (extra: the newest of the
+//!                                                extra windows')
+//!   app-menus set N SERVICE PATH | drop N        the Nth object there is, from 0: another address; its release
 //!   material state                               rouge_material_v1's manager bound (once): "drawn D", the
 //!                                                last state told (or "drawn none")
 //!   material version N                           bind the manager up to version N from here on (1 if not said)
@@ -400,6 +409,8 @@ static LAST_POOL: std::sync::Mutex<Option<std::fs::File>> = std::sync::Mutex::ne
 
 #[path = "probe/card.rs"]
 mod card;
+#[path = "probe/text.rs"]
+mod text;
 
 #[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
 mod shape_proto {
@@ -461,6 +472,22 @@ mod awake_proto {
     wayland_scanner::generate_client_code!("protocols/rouge-awake-v1.xml");
 }
 use awake_proto::{rouge_awake_ask_v1::RougeAwakeAskV1, rouge_awake_manager_v1::RougeAwakeManagerV1};
+
+#[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
+mod menus_proto {
+    use wayland_client;
+    use wayland_client::protocol::*;
+    pub mod __interfaces {
+        use wayland_client::backend as wayland_backend;
+        use wayland_client::protocol::__interfaces::*;
+        wayland_scanner::generate_interfaces!("protocols/kde-appmenu.xml");
+    }
+    use self::__interfaces::*;
+    wayland_scanner::generate_client_code!("protocols/kde-appmenu.xml");
+}
+use menus_proto::{org_kde_kwin_appmenu::OrgKdeKwinAppmenu, org_kde_kwin_appmenu_manager::OrgKdeKwinAppmenuManager};
+
+const _MENUS_PROTOCOL: &[u8] = include_bytes!("../protocols/kde-appmenu.xml");
 
 const _AWAKE_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-awake-v1.xml");
 
@@ -574,6 +601,7 @@ struct State {
     last_states: (bool, bool),
     is_resizing: bool,
     is_suspended: bool,
+    can_minimize: bool,
     layers_closed: u32,
     /// A cursor of our own (`cursor`), set at each pointer enter.
     cursor: Option<WlSurface>,
@@ -682,6 +710,7 @@ struct State {
     enter_held: Vec<u32>,
     /// The modifiers held, as last told.
     mods_held: u32,
+    keylog: Vec<String>,
     /// What it makes of its keys by the keymap it was given (`typed`).
     xkb: Option<xkb::State>,
     keymaps: u32,
@@ -745,6 +774,8 @@ struct State {
     /// 64 kept.
     order: Vec<&'static str>,
     activated: bool,
+    /// What its text inputs, its keyboard and its pointer were told, as it came (`t told`, `t heard`).
+    heard: Vec<text::Heard>,
     /// What the sessions and the windows in them were told (`s ...`).
     sessions_told: Vec<String>,
     /// Each notice (`idle-ask`): when it was asked for, and what it was told.
@@ -1539,6 +1570,7 @@ fn main() {
     // Windows by name, and windows' handles (`d ...`).
     let mut dialogs = Dialogs::default();
     let mut sessions = Sessions::default();
+    let mut texts = text::Texts::default();
     // The card, once opened for drawing (`card`).
     let mut card: Option<card::Card> = None;
     // Drags started (`drag`): their sources and devices, kept alive.
@@ -1547,6 +1579,7 @@ fn main() {
     let mut notices: std::collections::HashMap<String, ExtIdleNotificationV1> = Default::default();
     let mut keepers: Vec<ZwpIdleInhibitorV1> = Vec::new();
     let mut asks: Vec<RougeAwakeAskV1> = Vec::new();
+    let mut menus: Vec<OrgKdeKwinAppmenu> = Vec::new();
     let args: Vec<String> = std::env::args().collect();
     let (input_fd, mut output): (OwnedFd, Box<dyn std::io::Write>) = match args.get(1).map(String::as_str) {
         Some("--connect") => {
@@ -1577,6 +1610,12 @@ fn main() {
             ["toplevel", w, h, rgb, flags @ ..] => {
                 let (w, h, rgb) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
                 let surface = cx.compositor.create_surface(&cx.qh, ());
+                if let Some((service, path)) = flags.iter().find_map(|f| f.strip_prefix("menus=")?.split_once(',')) {
+                    let m: OrgKdeKwinAppmenuManager = cx.globals.bind(&cx.qh, 2..=2, ()).expect("org_kde_kwin_appmenu_manager");
+                    menus.push(m.create(&surface, &cx.qh, ()));
+                    menus.last().unwrap().set_address(service.into(), path.into());
+                    m.release();
+                }
                 let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
                 let toplevel = xdg.get_toplevel(&cx.qh, ());
                 toplevel.set_title("probe".into());
@@ -1641,6 +1680,9 @@ fn main() {
                     let xdg = wm.get_xdg_surface(&surface, &cx.qh, ());
                     let toplevel = xdg.get_toplevel(&cx.qh, ());
                     toplevel.set_title("probe extra".into());
+                    if let Some(id) = more.iter().find_map(|o| o.strip_prefix("app=")) {
+                        toplevel.set_app_id(id.into());
+                    }
                     if more.contains(&"child") {
                         toplevel.set_parent(win.as_ref().map(|w| &w.toplevel));
                     }
@@ -1652,6 +1694,7 @@ fn main() {
             }
             ["d", rest @ ..] => dialogs.command(&mut cx, win.as_ref(), rest),
             ["s", rest @ ..] => sessions.command(&mut cx, rest),
+            ["t", rest @ ..] => texts.command(&mut cx, win.as_ref(), rest),
             ["drag-left"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("left {}", cx.state.drag_left)
@@ -1735,6 +1778,16 @@ fn main() {
                 cx.roundtrip();
                 cx.dispatch_for(Duration::from_millis(200));
                 format!("configures {}", cx.state.configures - before)
+            }
+            ["minimize"] => {
+                win.as_ref().unwrap().toplevel.set_minimized();
+                cx.roundtrip();
+                cx.dispatch_for(Duration::from_millis(200));
+                "ok".into()
+            }
+            ["can-minimize"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("can {}", cx.state.can_minimize as u8)
             }
             ["fullscreen", on] => {
                 let wn = win.as_ref().unwrap();
@@ -3707,6 +3760,38 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
+            ["app-menus", "give", service, path, on @ ..] => {
+                let m: OrgKdeKwinAppmenuManager = cx.globals.bind(&cx.qh, 2..=2, ()).expect("org_kde_kwin_appmenu_manager");
+                let window = if on == ["extra"] { extras.last().unwrap() } else { win.as_ref().unwrap() };
+                let one = m.create(&window.surface, &cx.qh, ());
+                one.set_address(service.to_string(), path.to_string());
+                menus.push(one);
+                m.release();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["app-menus", "set", n, service, path] => {
+                menus[n.parse::<usize>().unwrap()].set_address(service.to_string(), path.to_string());
+                cx.roundtrip();
+                "ok".into()
+            }
+            // So many addresses, one after the other, the last `/flood/N`.
+            ["app-menus", "flood", n, count] => {
+                let one = &menus[n.parse::<usize>().unwrap()];
+                for i in 1..=count.parse::<u32>().unwrap() {
+                    one.set_address(":1.7".to_string(), format!("/flood/{i}"));
+                    if i % 100 == 0 {
+                        cx.roundtrip();
+                    }
+                }
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["app-menus", "drop", n] => {
+                menus.remove(n.parse().unwrap()).release();
+                cx.roundtrip();
+                "ok".into()
+            }
             ["layer", name, layer, w, h, rgb, opts @ ..] => {
                 use zwlr_layer_shell_v1::Layer as L;
                 use zwlr_layer_surface_v1::{Anchor, KeyboardInteractivity as K};
@@ -4264,6 +4349,10 @@ fn main() {
             ["mods"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("mods {}", cx.state.mods_held)
+            }
+            ["keylog"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("keylog {}", std::mem::take(&mut cx.state.keylog).join(" "))
             }
             ["enter-keys"] => {
                 cx.dispatch_for(Duration::from_millis(100));
@@ -5012,7 +5101,11 @@ impl Dispatch<WlKeyboard, ()> for State {
                 st.locked = 0;
             }
             wl_keyboard::Event::Key { serial, state, key, .. } => {
-                if state == WEnum::Value(wl_keyboard::KeyState::Pressed) {
+                let is_press = state == WEnum::Value(wl_keyboard::KeyState::Pressed);
+                let sign = if is_press { '+' } else { '-' };
+                st.keylog.push(format!("{key}{sign}{}", st.mods_held));
+                st.heard.push(text::Heard::Other(format!("{sign}{key}")));
+                if is_press {
                     if let Some(x) = &st.xkb {
                         st.typed.extend(x.key_get_utf8((key + 8).into()).chars().filter(|c| !c.is_control() && *c != ' '));
                     }
@@ -5030,6 +5123,7 @@ impl Dispatch<WlKeyboard, ()> for State {
                 // An array of u32 evdev codes, in the host's byte order.
                 st.enter_held = keys.as_chunks::<4>().0.iter().map(|c| u32::from_ne_bytes(*c)).collect();
                 st.note("kenter");
+                st.heard.push(text::Heard::Other("here".into()));
                 st.kb_on = Some(wayland_client::Proxy::id(&surface));
                 st.kb_events.push((true, st.kb_on.clone()));
             }
@@ -5037,6 +5131,7 @@ impl Dispatch<WlKeyboard, ()> for State {
                 st.kb_events.push((false, Some(wayland_client::Proxy::id(&surface))));
                 st.kb_on = None;
                 st.note("kleave");
+                st.heard.push(text::Heard::Other("gone".into()));
             }
             wl_keyboard::Event::Modifiers { mods_depressed, mods_latched, mods_locked, group, .. } => {
                 st.mods_held = mods_depressed;
@@ -5067,6 +5162,7 @@ impl Dispatch<WlPointer, ()> for State {
             }
             wl_pointer::Event::Button { serial, time, button, state } => {
                 let pressed = state == WEnum::Value(wl_pointer::ButtonState::Pressed);
+                st.heard.push(text::Heard::Other(if pressed { "press" } else { "release" }.into()));
                 st.log("button", time, serde_json::json!({"button": button, "state": if pressed { "press" } else { "release" }}));
                 st.buttons += 1;
                 if pressed {
@@ -5252,6 +5348,8 @@ impl Dispatch<XdgToplevel, ()> for State {
             }
             xdg_toplevel::Event::Close => st.closes += 1,
             xdg_toplevel::Event::ConfigureBounds { width, height } => st.bounds = Some((width, height)),
+            // xdg_toplevel.wm_capabilities: minimize 4.
+            xdg_toplevel::Event::WmCapabilities { capabilities } => st.can_minimize = capabilities.as_chunks::<4>().0.iter().any(|c| u32::from_ne_bytes(*c) == 4),
             _ => {}
         }
     }
@@ -5275,6 +5373,8 @@ delegate_noop!(State: RougeMaterialV1);
 delegate_noop!(State: RougePopupExitManagerV1);
 delegate_noop!(State: RougeAwakeManagerV1);
 delegate_noop!(State: RougeAwakeAskV1);
+delegate_noop!(State: OrgKdeKwinAppmenuManager);
+delegate_noop!(State: OrgKdeKwinAppmenu);
 impl Dispatch<RougeMaterialManagerV1, ()> for State {
     fn event(st: &mut Self, _: &RougeMaterialManagerV1, ev: rouge_material_manager_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         let rouge_material_manager_v1::Event::State { drawn } = ev;

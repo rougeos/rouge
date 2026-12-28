@@ -5,6 +5,8 @@
                                                 each job's result, and the FAIL lines of failed jobs;
                                                 then the same in short for the compositor's own run
                                                 (desktop.yml), on arm64 and on x86_64
+    kit/tests/tools/ci status --unjudged [BRANCH]   and the UNJUDGED lines of the compositor's run,
+                                                which are no passes: a call for each of its parts
     kit/tests/tools/ci wait [BRANCH]            waits until the jobs that count (arm64 and macOS) have
                                                 ended, x86_64 or not, or until the first of them is
                                                 red: it says then what still runs; exits 1 if a job
@@ -18,7 +20,8 @@
                                                 jobs too (after its arm64 tests have passed); it
                                                 replaces the branch's run in progress
     kit/tests/tools/ci macos [BRANCH]           the same with the macOS job, and its checks once more on
-                                                macOS 27 (T1034; that one decides no run)
+                                                macOS 27 (T1034; that one decides no run; main's is a
+                                                run of its own after the kit run, which `status` names)
     kit/tests/tools/ci all [BRANCH]             the same with both
     kit/tests/tools/ci desktop [BRANCH]         starts the compositor's checks (desktop.yml) with the
                                                 x86_64 parts too: on main after a landing that touches
@@ -48,6 +51,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import github_runs
 
 WORKFLOW = "kit.yml"
+MAC27 = "kit-macos-27.yml"
 DESKTOP = "desktop.yml"
 WAIT_END = 6 * 3600  # a wait ends after this many seconds, longer than any run
 # The jobs that count can have ended before the x86_64 ones, never sooner than this many seconds after
@@ -59,6 +63,7 @@ RED_FROM = 3 * 60
 UNKNOWN = 3  # exit status when GitHub could not be asked: the run's state is not known
 ROOT = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
 LINE = re.compile(r"^(?:\S+Z )?(FAIL\b.*)$")
+UNJUDGED = re.compile(r"^(?:\S+Z )?(UNJUDGED\b.*)$")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
 
@@ -112,14 +117,14 @@ def state(run):
     return {"success": "passed", "failure": "failed", "cancelled": "cancelled"}.get(run["conclusion"], run["conclusion"])
 
 
-def fail_lines(job_id):
-    """The FAIL lines of a job's log (the suites print one line per check)."""
+def fail_lines(job_id, line_of=LINE):
+    """The FAIL lines of a job's log (the suites print one line per check), or those of LINE_OF."""
     # Without --allow-escape-sequences gh refuses a log with colour codes in it (cargo's, for
     # one) and prints nothing, so no FAIL line was shown; the codes are taken out here.
     log = gh("api", "--allow-escape-sequences", f"repos/{{owner}}/{{repo}}/actions/jobs/{job_id}/logs", check=False)
     out = []
     for line in ANSI.sub("", log).splitlines():
-        m = LINE.match(line)
+        m = line_of.match(line)
         if m and not m.group(1).startswith("FAIL lines"):
             out.append(m.group(1))
     seen = set()
@@ -184,15 +189,45 @@ def report(run, asked=None, patient=False):
         else:
             print("  x86_64 not run on this branch: " + ("an arm64 test failed, and on a branch x86_64 runs, when planned, only after they pass (T417)"
                   if arm_red else "nothing architecture-specific changed; `ci x86` asks for it"))
-    if any(j["name"] == "macos (arm64)" and j["conclusion"] == "skipped" for j in jobs):
+    mac27_here = any(j["name"] == "macos-27 (arm64)" and j["conclusion"] != "skipped" for j in jobs)
+    if run.get("head_branch") == "main" and not mac27_here:
+        report_mac27(run)
+    elif any(j["name"] == "macos (arm64)" and j["conclusion"] == "skipped" for j in jobs):
         print("  macos not run on this branch (no Rust or its build changed; `ci macos` asks for it)")
     elif any(j["name"] == "macos-27 (arm64)" and j["conclusion"] == "skipped" for j in jobs):
-        print("  macos-27 not run: it runs on main and with `ci macos` (T1034), once the module is built")
+        print("  macos-27 not run: a branch asks for it with `ci macos` (T1034), and it needs the module built")
     return st, jobs
 
 
-def report_desktop(branch):
-    """The compositor's newest run on the branch, in a line, and what is red in it."""
+def report_mac27(run):
+    """macOS 27's comparison of a run of main: a run of its own (kit-macos-27.yml), found by the kit
+    run's id in its name among the newest runs, which are asked for already. Nothing waits for it."""
+    name = f"macOS 27 of kit run {run['id']}"
+    other = next((r for r in RUNS.recent()["answer"] or () if r["display_title"] == name
+                  and r["path"].split("@")[0].endswith("/" + MAC27)), None)
+    if not other:
+        print("  macos-27: not run yet, or no longer among the newest runs (kit-macos-27.yml starts when this run has ended)")
+        return
+    if other["status"] != "completed":
+        print(f"  macos-27: {state(other)}, decides nothing: {other['html_url']}")
+        return
+    jobs = RUNS.jobs(other)
+    job = next((j for j in jobs or () if j["name"] == "macos-27 (arm64)"), None)
+    if jobs is None:
+        res = "not known (GitHub gave no answer for its jobs)"
+    elif job and job["conclusion"] == "skipped" or not job and other["conclusion"] == "success":
+        res = "not checked: that run built no module to judge"
+    else:
+        res = state(other)
+    print(f"  macos-27: {res}, decides nothing: {other['html_url']}")
+    if job and job["conclusion"] == "failure":
+        for l in fail_lines(job["id"])[:60]:
+            print(f"      {l}")
+
+
+def report_desktop(branch, unjudged):
+    """The compositor's newest run on the branch, in a line, and what is red in it; `unjudged`: and
+    what no part could judge."""
     try:
         run, _, why = RUNS.newest(DESKTOP, branch)
     except github_runs.NoRun:
@@ -211,6 +246,9 @@ def report_desktop(branch):
             print(f"  {j['conclusion']:12} {j['name']}")
             for l in fail_lines(j["id"])[:60]:
                 print(f"      {l}")
+        if unjudged and j["name"].startswith("compositor (") and j["conclusion"] in ("success", "failure"):
+            for l in fail_lines(j["id"], UNJUDGED):
+                print(f"  not a pass   {j['name']}\n      {l}")
 
 
 def short_path(jobs):
@@ -320,11 +358,12 @@ def main():
         print(__doc__); return 0
     cmd, rest = a[0], a[1:]
     if cmd == "status":
-        br = branch_of(rest)
+        unjudged = "--unjudged" in rest
+        br = branch_of([x for x in rest if x != "--unjudged"])
         try:
             st, jobs = report(*newest(br))
         finally:  # a branch of the compositor's has no kit run
-            report_desktop(br)
+            report_desktop(br, unjudged)
         return 1 if st in ("failed",) and failed(jobs) else 0
     if cmd == "wait":
         whole, red_ends = "--all" in rest, "--rest" not in rest

@@ -6,6 +6,7 @@ import { useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { Column, Preview, Row } from "@rouge-kit/components";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
+import { useBattery, type KnownBattery } from "@rouge-kit/shell-db/battery";
 import { useDoNotDisturb, useNoticeList } from "@rouge-kit/shell-notices";
 import { tiwi } from "@rouge-kit/style";
 import { AccessibilityTile } from "./accessibilityTile.tsx";
@@ -13,12 +14,15 @@ import { pressedAids, type Aids } from "./aids.ts";
 import { ControlColumn } from "./controlColumn.tsx";
 import { KeepAwakeTile } from "./keepAwakeTile.tsx";
 import { useAccessibility } from "./useAccessibility.ts";
-import { useBatteryTile, type TileBattery } from "./useBatteryTile.ts";
 import { useDarkMode } from "./useDarkMode.ts";
 import { useDisplayBrightness } from "./useDisplayBrightness.ts";
 import { useKeepAwake, type KeepAwakeApp } from "./useKeepAwake.ts";
 import { useVolume } from "./useVolume.ts";
 import { useWifi } from "./useWifi.ts";
+import { bluetoothFixture, fixtureHeadphones, NO_BLUETOOTH } from "./bluetoothFixture.ts";
+import { useBluetooth } from "./useBluetooth.ts";
+import { soundFixture } from "./soundFixture.ts";
+import { useSound } from "./useSound.ts";
 
 //
 // Types.
@@ -29,7 +33,7 @@ interface Machine {
   readonly caption: string;
   readonly isDark: boolean | undefined;
   readonly aids: Aids | undefined;
-  readonly battery: TileBattery | undefined;
+  readonly battery: KnownBattery | undefined;
   readonly brightness: number | undefined;
   readonly volume: number | undefined;
   /** The network joined: undefined with no network service or no Wi-Fi. */
@@ -44,11 +48,11 @@ interface Machine {
 
 const GROUP = "Desktop/Control Center";
 
-const BATTERY: TileBattery = { isPresent: true, percentage: 82, state: "discharging", timeToEmpty: 3 * 3600, timeToFull: undefined, health: 96, chargeCycles: 120, warning: "none" };
+const BATTERY: KnownBattery = { percentage: 82, state: "discharging", timeToEmpty: 3 * 3600, timeToFull: undefined };
 
 const OFF: Aids = { isContrastHigh: false, isMotionReduced: false };
 
-const app = (name: string, isStopped = false): KeepAwakeApp => ({ id: `org.example.${name}`, name, isStopped });
+const app = (name: string, isStopped = false): KeepAwakeApp => ({ id: `org.example.${name}`, name, icon: undefined, isStopped });
 
 const LAPTOP: Machine = { caption: "A laptop", isDark: true, aids: OFF, battery: BATTERY, brightness: 0.75, volume: 0.56, awake: [], network: "Home" };
 
@@ -116,7 +120,12 @@ const fakesOf = (machine: Machine): readonly Fake[] => [
   fake(useNoticeList, () => ({ groups: [], open: () => undefined, clear: () => undefined })),
   fake(useWifi, () => ({
     shown: machine.network === undefined ? { kind: "absent" } : { kind: "joined", name: machine.network, bars: 3, internet: "usual" },
-    isOn: machine.network !== undefined, rows: [], isBusy: false, failure: undefined, setOn: () => undefined, join: () => undefined,
+    isOn: machine.network !== undefined, rows: [], isBusy: false, failure: undefined, question: undefined, setOn: () => undefined, join: () => undefined,
+  })),
+  // The computers that have Wi-Fi have Bluetooth.
+  fake(useBluetooth, () => (machine.network === undefined ? NO_BLUETOOTH : bluetoothFixture([fixtureHeadphones]))),
+  fake(useSound, () => soundFixture(machine.volume === undefined ? { state: "absent" } : {
+    level: machine.volume, output: { name: "Built-in Speakers", isMuted: machine.volume === 0 },
   })),
   fake(useDarkMode, () => {
     const [isDark, setDark] = useState(machine.isDark);
@@ -131,7 +140,7 @@ const fakesOf = (machine: Machine): readonly Fake[] => [
       setMotionReduced: (isMotionReduced) => setAids(was => was && { ...was, isMotionReduced }),
     };
   }),
-  fake(useBatteryTile, () => ({ battery: machine.battery })),
+  fake(useBattery, () => ({ battery: machine.battery })),
   fake(useDisplayBrightness, () => {
     const [level, setLevel] = useState(machine.brightness);
     return { level, setLevel };

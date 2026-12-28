@@ -2,14 +2,11 @@
 id: T1540
 title: Start-up: what a person sees when the computer cannot start
 status: in-progress
-owner: t054-fallback
+owner: t1540-stop-round
 area: os
 created: 2026-12-25
-updated: 2026-12-28T11:17Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T14:04Z
 parent: T054
-priority: high
 ---
 
 ## Goal
@@ -49,6 +46,10 @@ This screen is a part of the system that an old computer keeps for years, withou
 3. I want something changed
 
 Lean: 1
+
+## Answer
+
+- 2026-12-28T12:34Z option 1: The screen is right. The address is /help on the project's own domain, which I name here; Let's just round the QR Code.
 
 ## Done when
 
@@ -150,3 +151,13 @@ Lean: 1
   - All of these texts in the first release's eight languages would make the program that draws the screens about 350 KB, from 60 KB today (T172).
 - 2026-12-28T11:04Z priority: high
 - 2026-12-28T11:17Z reworded: Two things about the screen for a computer that cannot start: does it look right, and which web address should it show for help? What it is: when no version of the system starts any more, a person sees one screen that says so, with three choices: try again, try the earlier version, turn off. You chose its words on 26 December and asked for a way to get help from us. The picture: build/t1540/pictures/cannot-start-1920x1080.png in the project's folder. What is new in it since you chose the words: - The text stands in the middle of the screen, in our own font, and is large enough to read on a 4K screen. - At the right is a square code. The computer itself has no internet at that moment, so you point your phone's camera at it, and the phone opens the help page. The code holds the web address and a short number for the kind of failure and the version, nothing about you. a) The look. - Recommended: as in the picture. b) The address. Example: if our domain were example.com, the screen would say example.com/help. This screen is a part of the system that an old computer keeps for years, without updates. So the address can never change once it is out there: the domain has to be ours, and be paid for, for as long as such computers exist. Short is good, because some people will type it. - Recommended: /help on the project's own domain. I only need to know which domain that is. - The other way: you choose it later. Nothing waits for it now, but no version for people can have this screen before that. (1: The screen is right. The address is /help on the project's own domain, which I name here; 2: The screen is right. I choose the address later; 3: I want something changed)
+- 2026-12-28T12:34Z answered: option 1 (The screen is right. The address is /help on the project's own domain, which I name here); Let's just round the QR Code.
+- 2026-12-28T12:40Z The owner's answer of 12:34Z: the screen is right, the address is /help on the project's own domain, and the square code gets rounded corners.
+  - The rounding is being made. The domain's name was not in the answer and is asked for again.
+- 2026-12-28T12:41Z priority: cleared
+- 2026-12-28T12:51Z The code's white square has rounded corners (base/stop-round, not on main yet). It goes with the eighteenth joint image. Left: the address, once its domain is named.
+- 2026-12-28T12:52Z The white square behind the code and the chosen row now have smooth round corners (base/stop-round 0de501bc4, not pushed). Pictures: build/t1540/pictures/*-round.png, each read by a decoder. The full test has not run.
+- 2026-12-28T12:57Z Review of the rounded corners begun: pictures, the whole screen test, the x86_64 boot and the diff (base/stop-round).
+- 2026-12-28T13:09Z assigned: t1540-stop-round
+- 2026-12-28T14:02Z Rounded corners reviewed (base/stop-round 6e7bda1c5, not pushed): canvas now sized for the corner tiles too; C1 to C7 pass on aarch64, x86_64 booted in QEMU, the code read from each picture at full and half size. Waits for the coordinator's reading.
+- 2026-12-28T14:04Z Coordinator read the rounded corners; base/stop-round pushed with no run of its own (93511e81a), for the next landing and its full run. Left: the help page's address, which waits for the owner's answer on the domain.

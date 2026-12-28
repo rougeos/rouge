@@ -8,17 +8,32 @@
   "exports": {
     ".": "./src/controlCenter.tsx",
     "./edge": "./src/useDesktopEdge.ts",
+    "./batteryTime": "./src/batteryTime.ts",
+    "./bluetoothFixture": "./src/bluetoothFixture.ts",
+    "./bluetoothMenu": "./src/bluetoothMenu.ts",
+    "./bluetoothModel": "./src/bluetoothModel.ts",
+    "./bluetoothTile": "./src/bluetoothTile.tsx",
+    "./useBluetooth": "./src/useBluetooth.ts",
+    "./soundFixture": "./src/soundFixture.ts",
+    "./soundMenu": "./src/soundMenu.ts",
+    "./soundModel": "./src/soundModel.ts",
+    "./soundTile": "./src/soundTile.tsx",
+    "./useSound": "./src/useSound.ts",
+    "./menuNote": "./src/menuNote.ts",
+    "./useHasSettings": "./src/useHasSettings.ts",
     "./levelBar": "./src/levelBar.tsx",
     "./quickTile": "./src/quickTile.tsx",
     "./useWifi": "./src/useWifi.ts",
     "./wifiMenu": "./src/wifiMenu.ts",
     "./wifiModel": "./src/wifiModel.ts",
+    "./wifiPassword": "./src/wifiPassword.tsx",
     "./wifiTile": "./src/wifiTile.tsx"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
+    "@rouge-kit/apps": "*",
     "@rouge-kit/components": "*",
     "@rouge-kit/icons": "*",
     "@rouge-kit/intl": "*",

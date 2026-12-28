@@ -502,7 +502,8 @@ def broken():
     check("after the helper was ended, the same app reaches outside again",
           wait(lambda: "ok" in since(out, killed + 2), 20), lines(out)[-6:])
     first = main()
-    check("pasta alone is ended", sh(f"pkill -KILL -P {first} pasta")[0] == 0)
+    # On x86 it goes on as passt.avx2, its build for newer processors.
+    check("pasta alone is ended", sh(f"pkill -KILL -P {first} 'pasta|passt'")[0] == 0, sh(f"ps -o comm= --ppid {first}")[1])
     killed = time.time()
     check("the helper sees it and is started again", wait(lambda: main() not in (first, "0"), 20), f"{first} {main()}")
     check("and the same app reaches outside again", wait(lambda: "ok" in since(out, killed + 2), 20), lines(out)[-6:])
@@ -559,7 +560,10 @@ def broken():
     alone("with no holder", "/run/user")
 
     # Podman's service waits for the holder, and is not run outside meanwhile.
-    call = subprocess.Popen(["bash", "-c", f"{person(A)} timeout 90 podman --remote info --format '{{{{.Host.Security.Rootless}}}}'"],
+    # As a unit, with the person's own variables: without XDG_CONFIG_HOME Podman
+    # wants a ~/.config, which a home here cannot have.
+    call = subprocess.Popen(["bash", "-c", f"{person(A)} systemd-run --user --quiet --wait --pipe --collect -- "
+                             "timeout 90 podman --remote info --format '{{.Host.Security.Rootless}}'"],
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     serving = lambda: sh(f"for p in $(pgrep -u {uid(A)} -f 'system service'); do readlink /proc/$p/exe; done")[1]
     came = wait(lambda: "rouge-person-net" in serving(), 40)

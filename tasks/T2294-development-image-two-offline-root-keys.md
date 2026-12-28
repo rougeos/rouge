@@ -5,7 +5,7 @@ status: in-progress
 owner: dev-keys
 area: os
 created: 2026-12-28
-updated: 2026-12-28T09:58Z
+updated: 2026-12-28T14:22Z
 blocked: The script and the move are written, read and accepted. They wait for two runs of the image names (T2074), whose ARM parts are still being built; then the script goes to main with the seventeenth, and the owner gets the one step that is theirs.
 parent: T1546
 ---
@@ -51,3 +51,20 @@ The owner runs one script once, in a terminal without an agent. Agents write it 
   - Asked for with it: the reading back runs in a job of its own, which never had the signing key.
   - The image names (T2074) and the seventeenth are not affected.
 - 2026-12-28T09:58Z The read-back of a signed image has a job of its own, dev read-back, with no environment and no right to write; the tags wait for it. Committed on base/dev-keys, not pushed. The source checks pass (37 of 37); no run has had it yet.
+- 2026-12-28T11:40Z The image's roots and the image signing key are RSA-4096 now, the keys that a firmware reads stay at 2048; the rehearsal checks every length.
+- 2026-12-28T11:41Z checked: A page says how each of the two signatures is issued by an offline root, how a signing key is replaced and an old one refused, and what the test PC needs to move; read by the coordinator
+- 2026-12-28T11:42Z The keys no firmware reads are RSA-4096 in the script (the image's roots and leaf), on base/dev-keys-script at 055f338e6; the rehearsal checks each length. The sign, accept and refuse check is waiting for the build lock.
+- 2026-12-28T11:49Z The check that an image signed with the longer keys is accepted, and one with another key refused, has not run yet: its first start was from the wrong branch. The seventeenth joint branch holds the change and does not land before that check has passed.
+- 2026-12-28T12:09Z With RSA-4096 for every key no firmware reads, the rehearsal's full check passed: images signed, taken and refused as expected for both generations, and the withdrawal notice accepted. The script needs no further change.
+- 2026-12-28T12:10Z The check of the longer keys passed, on throwaway keys of the new lengths: an image signed with the right key is taken and any other is refused, before and after a change of keys, and the start-up keys are never good for an image. Nothing in the script had to change. It lands with the seventeenth image.
+- 2026-12-28T13:01Z The owner's instruction is read as a newcomer would; clearer words are proposed to the coordinator.
+- 2026-12-28T13:48Z The owner's instruction is rewritten for someone new to a terminal. The script's false 'nothing was written' is repaired (3e58dac72, not pushed); its rehearsal passed, also merged with the seventeenth.
+- 2026-12-28T14:05Z main with the seventeenth is merged into base/dev-keys (af514f58b, not pushed); rehearsal and source checks pass on the result.
+- 2026-12-28T14:13Z After the owner has run the script, in this order:
+  - The three secrets are there.
+  - The certificates take the place of the stand-ins.
+  - A rehearsal.
+  - The landing.
+- 2026-12-28T14:13Z On the branch, not pushed: a run on main says in its first minute when a secret that signs is missing. The script refuses the command line pasted as a passphrase.
+- 2026-12-28T14:20Z A second reading's points are in the owner's instruction. For the next landing: a run of the script that stops waits for Return before it leaves.
+- 2026-12-28T14:22Z The owner's instruction is final after a third reading; passphrases are typed, never pasted. It goes to the owner after the landing.

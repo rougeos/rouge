@@ -1,0 +1,16 @@
+{"name":"watch","request":{"method":"com.rougeos.Permissions.Watch","parameters":{},"more":true}}
+{"name":"watch-none","answer":{"parameters":{},"continues":true}}
+{"name":"watch-first","answer":{"parameters":{"question":{"number":"7","kind":"first","id":"org.example.Paperkite","name":"Paperkite","name_from":"source","source":"Flathub","maker":"confirmed","publisher":"paperkite.example","risks":[],"running":false,"token":"aGVsbG8gdGhlcmUgdG9rZW4","permissions":[{"word":"files","on":true},{"word":"notifications","on":true}]}},"continues":true}}
+{"name":"watch-risk","answer":{"parameters":{"question":{"number":"8","kind":"first","id":"org.example.Tidepool","name":"org.example.Tidepool","name_from":"app","source":"","maker":"not_confirmed","risks":["maker-not-confirmed","unknown-source"],"running":false,"permissions":[]}},"continues":true}}
+{"name":"watch-update","answer":{"parameters":{"question":{"number":"9","kind":"update","id":"org.example.Recorder","name":"Recorder","name_from":"source","source":"Flathub","maker":"ours","risks":[],"running":true,"permissions":[{"word":"notifications","on":true}]}},"continues":true}}
+{"name":"watch-alone","answer":{"parameters":{"question":{"number":"10","kind":"alone","id":"org.example.Recorder","name":"Recorder","name_from":"source","source":"Flathub","maker":"confirmed","risks":[],"running":true,"permissions":[{"word":"microphone","on":false,"reason":"To record voice messages"}]}},"continues":true}}
+{"name":"shown","request":{"method":"com.rougeos.Permissions.Shown","parameters":{"number":"7"}}}
+{"name":"shown-done","answer":{"parameters":{}}}
+{"name":"answer","request":{"method":"com.rougeos.Permissions.Answer","parameters":{"number":"7","answers":[{"word":"files","yes":true},{"word":"notifications","yes":false}]}}}
+{"name":"answer-done","answer":{"parameters":{}}}
+{"name":"close","request":{"method":"com.rougeos.Permissions.Close","parameters":{"number":"7"}}}
+{"name":"close-done","answer":{"parameters":{}}}
+{"name":"error-NotAllowed","answer":{"error":"com.rougeos.Permissions.NotAllowed","parameters":{}}}
+{"name":"error-BadRequest","answer":{"error":"com.rougeos.Permissions.BadRequest","parameters":{}}}
+{"name":"error-Gone","answer":{"error":"com.rougeos.Permissions.Gone","parameters":{}}}
+{"name":"error-Failed","answer":{"error":"com.rougeos.Permissions.Failed","parameters":{}}}

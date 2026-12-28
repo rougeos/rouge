@@ -1,0 +1,21 @@
+{
+  "language": "pt-BR",
+  "messages": {
+    "HiwZYs6V": {
+      "source": "Switch Apps",
+      "where": [
+        "src/switcherRow.tsx:85"
+      ],
+      "state": "draft",
+      "translation": "Alternar apps"
+    },
+    "qkqfXnlP": {
+      "source": "Unnamed App",
+      "where": [
+        "src/useSwitcher.ts:36"
+      ],
+      "state": "draft",
+      "translation": "App sem nome"
+    }
+  }
+}

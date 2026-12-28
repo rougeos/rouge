@@ -25,17 +25,6 @@ It counts, at 2560x1600 and 5120x2880, with the engine asked for 60 and for 120 
 - the time from the engine's frame to our submit and to the card being done with it;
 - the processor's time and the memory, and the time from a wheel notch to the next frame.
 
-## The engine in a program of its own
-
-    python3 -I run-linux.py compare
-
-About six minutes, no root, no window on your screen. It sets the engine in the app's process (old)
-against the engine in a program of its own (new), in turns, and writes `web-view-compare.txt`: that
-one file is sent back. It counts, for a moving page at 60 and 120 pictures a second and a screen of
-120 Hz, the time from a picture handed over to the start of our next drawing, that drawing's wait for a
-buffer of the screen's, and to its submit; and the time from one move or key on a page at rest to the
-picture that shows it, 300 of each. Its last line says how long it took.
-
 **What it writes stays private.** No name, id or figure of a real machine goes into a file of the
 repository, a log or a hosted job.
 

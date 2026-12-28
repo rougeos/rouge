@@ -1,11 +1,21 @@
 // The press that brings a window forward (test/first_click.py, D213): a window `a` with what such a
 // press must leave alone (two fields, a long one, a destructive button, selectable text) and what it
-// must reach (a plain button, a tile, a link in that text), and a window `b` to put in front of it.
+// must reach (a plain button, a tile, a link in that text), a surface whose producer says what it gets
+// (a web view's, in the checks' build of the native module only), and a window `b` to put in front of it.
 // What no element shows is in the readouts: each press's count and whether it was marked.
 import { useState, type FC } from "react";
 import { quit, render, Window } from "@rouge-kit/react";
+import { loadHost } from "@rouge-kit/react/platform";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Column, ContextMenu, Link, Pressable } from "../../src/index.ts";
+
+//
+// Constants.
+//
+
+/** Absent from a module built without the checks' hooks, as the macOS job's is. */
+const host = loadHost() as unknown as { testSurface?(source: string, color: number, list?: number, habit?: "told"): void };
+host.testSurface?.("told", 0x3050e0, undefined, "told");
 
 //
 // Props.
@@ -63,6 +73,14 @@ const Holder = tiwi.view`
   bg-fill-3
 `;
 
+const Aside = tiwi.view`
+  absolute
+  top-10
+  right-4
+  w-32
+  h-32
+`;
+
 const Readout = tiwi.text`
   text-xs
 `;
@@ -107,6 +125,11 @@ const Content: FC = () => {
       <Out id="pressed" value={marks(pressed)} />
       <Out id="held" value={String(held)} />
       <Out id="linked" value={String(linked)} />
+      {host.testSurface ? (
+        <Aside>
+          <surface testID="page" source="told" focusable aria-label="Page" style={{ w: "full", h: "full" }} />
+        </Aside>
+      ) : undefined}
     </Page>
   );
 };

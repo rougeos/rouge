@@ -2,19 +2,20 @@
 // a desktop with work on it. The bar, the menu and the dialog are the desktop's own components; the
 // windows, the apps, the people and everything that happens are made up. LibreOffice Writer stands
 // for an app that is not ours and has not been saved: its question is drawn as an app might draw it.
-import { useEffect, useMemo, useState, type FC } from "react";
-import { inflateSync } from "node:zlib";
+import { useEffect, useState, type FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { image } from "@rouge-kit/icons";
-import { Button, Column, Dialog, Icon, Preview, ProgressBar, Row, SegmentedControl, useAppIcon, WindowFrame } from "@rouge-kit/components";
-import { addKeyListener, decodedImage, fake, Fakes, type DecodedImage, type Fake } from "@rouge-kit/react";
+import { Button, Column, Dialog, Icon, Preview, ProgressBar, Row, SegmentedControl, WindowFrame } from "@rouge-kit/components";
+import { approvedIconFakes, approvedIconFile } from "@rouge-kit/components/canvas-icons";
+import { addKeyListener, fake, Fakes, type Fake } from "@rouge-kit/react";
 import { useDoNotDisturb, useHasNewNotices } from "@rouge-kit/shell-notices";
-import { useBattery } from "@rouge-kit/system/battery";
+import { useBattery } from "@rouge-kit/shell-db/battery";
 import { tiwi } from "@rouge-kit/style";
-import { FILES_ICON, ICON_SIDE, STORE_ICON } from "./approvedIcons.ts";
 import { PLAIN_BAR } from "./barShape.ts";
 import { SessionCover } from "./sessionCover.tsx";
 import { SessionQuestionDialog } from "./sessionQuestionDialog.tsx";
+import { soundFixture } from "@rouge-kit/shell-controls/soundFixture";
+import { useSound } from "@rouge-kit/shell-controls/useSound";
 import { TopBar } from "./topBar.tsx";
 import { useAppName } from "./useAppName.ts";
 import { useClock } from "./useClock.ts";
@@ -68,13 +69,10 @@ const ROWS: readonly { value: SessionEnd | "sleep"; label: string }[] = [
   { value: "sleep", label: "Sleep" },
 ];
 
-/** Never opened: the entry stands in for the reading of them. */
-const iconOf = (name: string) => ({ folder: "/usr/share/icons", file: name, stamp: "1" });
-
-const FILES: UnfinishedWork = { id: "com.rougeos.Files", name: "Files", icon: iconOf("files"), summaries: ["Copying 214 photos"] };
+const FILES: UnfinishedWork = { id: "com.rougeos.Files", name: "Files", icon: approvedIconFile("Files"), summaries: ["Copying 214 photos"] };
 const SEVERAL: readonly UnfinishedWork[] = [
   FILES,
-  { id: "com.rougeos.Software", name: "Software", icon: iconOf("store"), summaries: ["Updating 3 apps"] },
+  { id: "com.rougeos.Software", name: "Software", icon: approvedIconFile("Store"), summaries: ["Updating 3 apps"] },
   { id: "org.example.Converter", name: "Converter", icon: undefined, summaries: ["Converting a video"], isNotResponding: true },
 ];
 
@@ -105,19 +103,10 @@ const stageOf = (kind: Case, row: SystemMenuRow): Stage => {
     return { ...QUIET, question: { kind: "held", end: row, lines: [{ who: "Firmware updates", why: "The computer’s firmware is being updated" }] } };
   }
   if (kind === "failed") {
-    return { ...QUIET, question: { kind: "failed", end: row } };
+    return { ...QUIET, question: { kind: "failed", end: row, hasClosed: false } };
   }
   return { ...QUIET, begun: row };
 };
-
-/** One of the approved icons (kit/design/app-icons), from its pixels. */
-function picture(packed: string): DecodedImage {
-  const decoded = decodedImage({ width: ICON_SIDE, height: ICON_SIDE, rgba: inflateSync(Buffer.from(packed, "base64")) });
-  if (decoded.kind !== "decoded") {
-    throw new Error(`the icon's pixels are refused: ${decoded.kind}`);
-  }
-  return decoded.image;
-}
 
 const asked = (kind: Case): readonly SessionEnd[] => {
   if (kind === "copying" || kind === "several") {
@@ -257,7 +246,6 @@ const Desk: FC<{ readonly kind: Case; readonly show: Show; readonly row: Session
     }
     return show === "chosen" ? after : QUIET;
   });
-  const icons = useMemo(() => new Map([["files", picture(FILES_ICON)], ["store", picture(STORE_ICON)]]), []);
   // The key into the bar. The real one is the compositor's. A field takes Escape itself, so the
   // letter hands the key on. The menu gives the keyboard back to what had it.
   const [menuRequest, setMenuRequest] = useState(0);
@@ -284,13 +272,14 @@ const Desk: FC<{ readonly kind: Case; readonly show: Show; readonly row: Session
       cancel,
       endAnyway: () => setStage({ ...QUIET, begun: stage.question && "end" in stage.question ? stage.question.end : stage.waiting?.end }),
     })),
-    fake(useAppIcon, (icon) => ({ image: icon && icons.get(icon.file) })),
+    ...approvedIconFakes(),
     fake(useDesktops, () => ({ row: { all: [1], inSight: 1 }, go: () => undefined })),
     fake(useFocusedApp, () => ({ app: { appId: "org.example.Writer", title: "Letter to the Landlord" } })),
     fake(useAppName, () => ({ name: "LibreOffice Writer" })),
     fake(useClock, () => ({ now: Date.UTC(2026, 0, 15, 16, 40), offset: 0 })),
-    fake(useBattery, () => ({ battery: { level: 82, state: "discharging" } })),
+    fake(useBattery, () => ({ battery: { percentage: 82, state: "discharging", timeToEmpty: undefined, timeToFull: undefined } })),
     fake(useDoNotDisturb, () => ({ isOn: false, set: () => undefined })),
+    fake(useSound, () => soundFixture()),
     fake(useHasNewNotices, () => false),
   ];
 

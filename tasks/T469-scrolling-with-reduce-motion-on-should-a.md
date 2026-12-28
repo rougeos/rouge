@@ -5,7 +5,7 @@ status: done
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:58Z
+updated: 2026-12-28T14:13Z
 ---
 
 ## Goal
@@ -78,6 +78,9 @@ Lean: 1
   - The coordinator landed it as 61ff9802.
 - 2026-12-22T16:28Z The scroll agent compared every arm64 and macOS verdict of run 51083577605 with main's last green kit run (51068646038), since the new pin also brings the held-input hook and a debug-build fix: nothing changed verdict and nothing disappeared; the only new lines are this task's eight; the lines about two fingers stopping a glide are the same within timing (stops-at-once 184.1 against 183.1).
 - 2026-12-22T16:58Z done
+- 2026-12-28T14:13Z Kit coordinator: scroll.mac-flick.glides-reduced-motion FAILED on macOS 27 in run 52306904173 (the 60th's branch), where it was unjudged before.
+  - The glide was 1226 points against 403 wanted, from a measured speed of 2022 points a second. On macOS 15 the same run passed.
+  - The runs of main skip macOS 27, so it holds back no landing. To look at with T1497, first whether the speed that the window measured is the one of the last posted movement.
 
 ## Result
 

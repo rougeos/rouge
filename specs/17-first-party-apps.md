@@ -44,6 +44,8 @@ Across the apps:
 
 **First window ([D555](../decisions/D555-cosmos-window.md), T2058).** Cosmos should work for people coming from either Arc or Chrome. Choose tabs on the left or across the top. Independently choose an address bar or a command palette. Swipe the sidebar to switch profiles. Leave out Easels.
 
+**Speed bar (owner, 2026-12-28): Ardia.** The browser speed and responsiveness target for Cosmos is **Ardia** (Rust GPU-accelerated UI on GPUI over a stripped-down Chromium engine): fast cold startup, native frame-rate sidebar/tab switching and command palette, low memory overhead, and smooth responsiveness even with hundreds of tabs open. Benchmark Cosmos's UI interactions, startup, tab switching, and memory against Ardia once the real web view integration (`T503`, `T2054`) is up.
+
 **In design.** Try all four combinations with the same example pages. Follow a link, change the tab layout and go Back. Switch profiles and check that returning restores the page and its history. Over the tab list, scrolling vertically should stay in that list. A horizontal profile swipe must leave the page history alone (Kit T2061).
 
 **Open (Q543).** The [Arc and Chrome study](cosmos-comparison.md) compares three ways for Favorites and tabs to work together (T2059, T2064). In the first trial a Favorite can remember an address while returning to a tab that has moved on. Compare this with an ordinary bookmark. Whether a profile needs more than one set of tabs, how to handle inactive tabs and the default layout are open.
@@ -134,7 +136,7 @@ Where to connect an account (Q208), what the two integrations can share (Q209), 
 
 ## Bootable USB
 
-**Decided ([D511](../decisions/D511-bootable-usb-app.md)).** A Kit app will prepare a USB drive for a PC. It can follow launch. The [installer](../decisions/D428-the-first-installer.md) chooses the graphics support when that PC starts.
+**Decided ([D511](../decisions/D511-bootable-usb-app.md), [D562](../decisions/D562-usb-writer-hosts.md)).** The first version of the Kit app will run on Windows, Linux and macOS. All three prepare a USB drive for a PC. The app can follow launch. The [installer](../decisions/D428-the-first-installer.md) chooses the graphics support when that PC starts.
 
 **Proposed by Apps and OS (T745, T1759, T2182).** Choose the image for the destination PC. Check the detached Ed25519 signature over the original manifest bytes before parsing. Verify both the download and the unpacked image against their signed lengths and hashes before erasing anything.
 
@@ -144,7 +146,7 @@ Clear both ends of the physical drive. Write and verify the middle of the image 
 
 A partially written drive started in one virtual firmware trial. If verification did not finish, ask the person to choose the drive again and rewrite it from the beginning. A successful comparison only establishes what the drive returned at that time.
 
-**Open.** Q546 covers which computers can run the writer. The destructive action needs design review. The signing key, download address, release sizes and checks with physical drives remain open.
+**Open.** The destructive action needs design review. The signing key, download address, release sizes and checks with physical drives remain open. Verify the Windows build of Kit and the macOS readback path before claiming support.
 
 ## First setup
 
@@ -396,7 +398,6 @@ Apple and Google each have a provider package, with multiple accounts per provid
 
 ## Open
 
-- **Q546** asks which systems should run the [bootable USB app](#bootable-usb) first. A Mac could prepare a drive for a PC.
 - **Q536** covers the default file formats for the [productivity suite](#productivity-suite).
 - **Q207:** music.
 - **Q208** covers which preferences belong in Settings or in the app. See the [proposal for account providers and their pages](18-settings.md).

@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-28T11:11Z
+updated: 2026-12-28T14:31Z
+blocked: Waits for each person's apps having a network of their own (T2143). Before that, only the interface's draft can go on: it still needs the four answers of D466.
 ---
 
 ## Goal
@@ -85,3 +86,5 @@ Lean: 1
 - 2026-12-28T11:04Z priority: cleared
 - 2026-12-28T11:11Z The owner answered the four points on 2026-12-28 (D466): any app may offer a VPN, one at a time, after a crash a notice, or never without it by a choice in Settings, and a page in Settings to pick the app. The draft interface still needs: a call to pick the VPN app, the switch for "No internet without this VPN", devices in the VPN closed at first, and name lookups per person (D455).
 - 2026-12-28T11:11Z checked: The owner's answers to Q401's choices are recorded
+- 2026-12-28T12:51Z The service waits for each person's apps having a network of their own (T2143), whose repairs are written and not yet tried on an image. The interface's draft still needs the four answers of D466.
+- 2026-12-28T14:31Z blocked: Waits for each person's apps having a network of their own (T2143). Before that, only the interface's draft can go on: it still needs the four answers of D466.

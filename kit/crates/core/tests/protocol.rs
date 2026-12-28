@@ -63,6 +63,8 @@ fn round_trips_through_the_encoder() {
             Op::PresentedIn { id: 1, ask: 14 },
             Op::Handed { ask: 15 },
             Op::SetValue { name: "table-1:name".into(), value: -12.5 },
+            Op::Animate { on: false },
+            Op::Animate { on: true },
             Op::Commands { root: 0, doc: json!({"commands": [{"id": "file.newFolder", "isEnabled": true}]}) },
             Op::Blur,
         ],
@@ -194,6 +196,8 @@ fn encodes_events_as_the_interface_reads_them() {
     let held = Event::Key { key: " ".into(), shift: false, cmd: false, alt: false, ctrl: false, repeat: true, root: None, early: None };
     assert_eq!(v(held), json!({"t": "key", "key": " ", "shift": false, "cmd": false, "alt": false, "ctrl": false, "repeat": true}));
     assert_eq!(v(Event::Navigate { to: "back", root: None }), json!({"t": "navigate", "to": "back"}));
+    assert_eq!(v(Event::MenuItem { number: 12, root: None }), json!({"t": "menuitem", "number": 12}));
+    assert_eq!(v(Event::MenuItem { number: 12, root: Some(4) }), json!({"t": "menuitem", "number": 12, "root": 4}));
     let mods = kit_core::protocol::PressMods { shift: true, cmd: true, count: 1, ..Default::default() };
     assert_eq!(v(Event::Press { id: 4, mods }), json!({"t": "press", "id": 4, "shift": true, "cmd": true}));
     assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 1, mods, at: None }), json!({"t": "row", "id": 2, "key": "k", "action": 1, "shift": true, "cmd": true}));
@@ -386,4 +390,12 @@ fn decodes_a_menu_shown_by_the_system() {
     ] {
         assert!(menu(bad).is_err(), "{bad}");
     }
+}
+
+#[test]
+fn a_batch_moves_when_any_change_in_it_does() {
+    let is_moving = |s: &str| decode_batch(s).unwrap().is_moving();
+    assert!(is_moving(r#"{"animate": true, "ops": [["b"]]}"#));
+    assert!(is_moving(r#"{"ops": [["b"], ["an", true], ["b"]]}"#));
+    assert!(!is_moving(r#"{"ops": [["b"]]}"#));
 }
