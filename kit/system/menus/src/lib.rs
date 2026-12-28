@@ -72,9 +72,9 @@ const TELL: Duration = Duration::from_secs(1);
 const REASONS: usize = 100;
 /// What waits to be heard.
 const WAITING: usize = 64;
-/// The most memory of its own that it may have: past it the program ends, and the shell starts it again. What
-/// tests/menus.py makes it read, at every limit above, is done with a quarter of it.
-const MOST_MEMORY: u64 = 128 << 20;
+/// The most memory of its own that it may have: past it the program ends, and the shell starts it again. All that
+/// tests/menus.py has it read, up to each limit of a menu, passes with a fifth of it.
+const MOST_MEMORY: u64 = 64 << 20;
 /// The desktop's name for our own apps: whoever has it may read and press their menus.
 const READER: &str = "com.rougeos.Menus";
 const BUS: &str = "org.freedesktop.DBus";
