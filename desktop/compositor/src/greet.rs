@@ -121,7 +121,8 @@ impl Greet {
         Some(format!("{} {} {}", mark(at != Some(0), '<'), self.chosen.as_deref().unwrap_or(""), mark(at != Some(last), '>')))
     }
 
-    /// Whether a sign-in runs.(&self) -> bool {
+    /// Whether a sign-in runs.
+    pub fn runs(&self) -> bool {
         self.sign_in.runs()
     }
 
