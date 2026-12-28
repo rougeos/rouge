@@ -27,6 +27,14 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-28: Korean lines break at spaces, and a text area cuts a long word (T2236)
+
+- **Note**: a line of Korean is now broken at its spaces, not between any two syllables. A word goes down
+  whole, so a Korean text may take a line more: look at texts cut after a number of lines. Chinese and
+  Japanese break as before.
+- **Note**: a `TextArea` cuts a word wider than itself where its line ends, as a browser does, and as a
+  wrapping `Text` does. Until now such a word (a long address) ran past the edge.
+
 ## 2026-12-28: when the screen locks by itself is the person's choice (T2205)
 
 **New.** `screenLock.settings` in `@rouge-kit/system`: `lockAfter`, seconds (30 to 86400) or `"never"`, not
