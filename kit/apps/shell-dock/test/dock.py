@@ -131,8 +131,8 @@ class Dock(Desktop):
         more["compositor_env"] = {"ROUGE_COMPOSITOR_TEST_PING_MS": "500", "ROUGE_COMPOSITOR_TEST_LATE_MS": "1200", **more.get("compositor_env", {})}
         super().__init__(bundle, prepare=prepare, **more)
         self.windows = []
-        # How tall its surface is, where that cannot be told from the room it keeps.
-        self.height = None
+        # How tall its surface is, where that cannot be told from the room it keeps; and where its sign is.
+        self.height = self.sign = None
 
     def file(self):
         return self.at("home", "config", "desktop", "desktop.db")
@@ -190,8 +190,8 @@ class Dock(Desktop):
         return [id for _, id in sorted(found)]
 
     def said(self, id):
-        """How the app is, as it is said after its name."""
-        return (self.node(f"dock-{id}") or {}).get("description")
+        """How the app is, as it is said after its name. An answer that did not come is asked for again."""
+        return (find(wait_for(self.tree, 5, 0.02) or {}, f"dock-{id}") or {}).get("description")
 
     def comes(self, id, said, timeout=5):
         wait_for(lambda: self.said(id) == said, timeout, 0.02)
@@ -218,7 +218,7 @@ class Dock(Desktop):
     def is_seen(self):
         """Whether it is on the screen, in its place: by the sign on the launcher's tile. What is behind it
         here is of one color."""
-        x, y = (round(v) for v in self.place("launcher"))
+        x, y = (round(v) for v in self.sign or self.place("launcher"))
         rows = self.picture()
         # (Above its middle, which is between the four squares of the sign.)
         return any(not near(pixel(rows, x + off, y - 6), pixel(rows, x - 20, y - 6)) for off in range(-18, 20))
@@ -640,7 +640,7 @@ def hides():
         d.stop("hides")
         assistive(True)
         d = Dock(file=file, env={"KIT_SHELL_TRACE": "1"})
-        d.height = 88 + OVER
+        d.height, d.sign = 88 + OVER, (x, y)
         wait_for(lambda: d.row() == KEPT, 30)
         areas = re.findall(r"the usable area is now \S+ \d+x(\d+)", d.text())
         seen = d.is_seen()
