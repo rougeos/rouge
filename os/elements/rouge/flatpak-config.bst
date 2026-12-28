@@ -126,17 +126,21 @@ config:
     # The grant only raises what the app may have at most, and the override for
     # every app resets what an app asks for itself. So the image gives the
     # socket too, in an override of the app's own, from the grant's one line.
+    # The override resets as well: Software shows what strangers wrote and
+    # needs no file of the person's, so it gets the socket and nothing else.
     socket="$(sed -n 's/^filesystem //p' software-grant)"
     test "$socket" = xdg-run/rouge-apps/apps:ro
     test ! -e "own-overrides/$id"
     t="$(mktemp -d)"
     HOME="$t" FLATPAK_USER_DIR="$t/user" FLATPAK_SYSTEM_DIR="$t/system" FLATPAK_CONFIG_DIR="$t/etc" \
-      flatpak override --user --filesystem="$socket" "$id"
+      flatpak override --user --nofilesystem=host:reset --filesystem="$socket" "$id"
     cp "$t/user/overrides/$id" "own-overrides/$id"
     rm -rf "$t"
     test "$(grep -c . "own-overrides/$id")" = 2
     grep -qx '\[Context\]' "own-overrides/$id"
-    test "$(sed -n 's/^filesystems=//p' "own-overrides/$id")" = "$socket;"
+    fs="$(sed -n 's/^filesystems=//p' "own-overrides/$id")"
+    case "$fs" in '!host:reset;'*) ;; *) echo "the reset is not first: $fs"; exit 1 ;; esac
+    test "$(printf '%s' "$fs" | tr ';' '\n' | grep . | LC_ALL=C sort | tr '\n' ' ')" = "!host !host:reset $socket "
     echo "L+ /var/lib/flatpak/overrides/$id - - - - %{datadir}/rouge/flatpak/overrides/$id" >> tmpfiles.conf
 
   - |
