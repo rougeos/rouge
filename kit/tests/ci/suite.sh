@@ -27,10 +27,10 @@ build)
   # Built beside the stages below, giving way to them: the job ends 18 to 27 s earlier (T1127, docs/ci.md).
   # Its output is in its log and comes after theirs.
   # The stand-ins go with it: the test jobs have no cargo, the notices' check drives the first three
-  # (apps/shell-notices) and the menu bar's the player (apps/shell-menubar). The build of the whole workspace makes them already. Never in the image,
+  # (apps/shell-notices) and the menu bar's the player and the app with an icon (apps/shell-menubar). The build of the whole workspace makes them already. Never in the image,
   # which installs its programs by name (os/elements/kit/system.bst).
   stage system-helper "renice -n 10 \$\$ >/dev/null; mkdir -p target/addon; cd system && cargo build --release --locked -q \
-    && install -m 755 target/release/kit-system target/release/kit-system-fake-{helper,units,power,player} ../target/addon/ && ls -la ../target/addon/" >/dev/null 2>&1 &
+    && install -m 755 target/release/kit-system target/release/kit-system-fake-{helper,units,status-app,power,player} ../target/addon/ && ls -la ../target/addon/" >/dev/null 2>&1 &
   helper=$!
   # The native module (as build-addon.sh builds it locally), the virtual pointer the session
   # needs, and the headless scrolling tool of the conformance suite. /usr/bin/time reports the
@@ -79,6 +79,8 @@ unit)
   stage hosted-job "python3 tests/ci/unittest-lines.py ci.hosted-job tests/ci/hosted_job_test.py" || failed=1
   # How the behaviour shards are evened, and what says that they are not (tests/ci/shards.py, T1127).
   stage shards "python3 tests/ci/unittest-lines.py ci.shards tests/ci/shards_test.py" || failed=1
+  # Every picture check runs, whatever the one before it said (packages/components/test/snapshots.sh, T2415).
+  stage every-picture-check "python3 tests/ci/unittest-lines.py ci.every-picture-check tests/ci/snapshots_test.py" || failed=1
   # A wait that runs out says so, and the summary counts it (tests/lib/waits.py, T419).
   stage waits "python3 tests/ci/unittest-lines.py ci.waits tests/ci/waits_test.py" || failed=1
   # Importing the checks' library makes no folder on the machine (tests/lib/kitapp.py, T1171).
