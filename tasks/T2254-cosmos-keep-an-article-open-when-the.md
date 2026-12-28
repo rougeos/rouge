@@ -1,7 +1,7 @@
 ---
 id: T2254
 title: Cosmos — Keep an article open when the controls move
-status: in-progress
+status: done
 owner: apps-cosmos-layout
 area: apps
 created: 2026-12-28
@@ -34,3 +34,8 @@ Keep this independent of the open design round. Use a temporary technical fixtur
   - The link worked after relocation. Back, Forward and Back returned the correct title, address and history each time. The server saw exactly the two initial article requests. Preparation took 58 seconds and the command 344 seconds. The same permission warnings appeared during session cleanup as in T2253.
 - 2026-12-28T00:23Z checked: Exercise all four arrangements. Record the view dimensions and the current title, address and history while the page moves or resizes.
 - 2026-12-28T00:23Z checked: Follow the link and use Back and Forward across those changes. Compare the requests to the unchanged view. Record any reload, lost state or limitation with Kit.
+- 2026-12-28T00:23Z done
+
+## Result
+
+One live page on Linux arm64 retained its history through all four arrangements. The link worked after the view moved. Back, Forward and Back needed no further requests. T503 tracks the actual browser and its platform checks.

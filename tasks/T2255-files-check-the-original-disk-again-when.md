@@ -1,11 +1,11 @@
 ---
 id: T2255
 title: Files — Check the original disk again when a waiting copy gets its turn
-status: in-progress
+status: done
 owner: apps-transfer-claim
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T00:22Z
+updated: 2026-12-28T00:23Z
 parent: T2031
 ---
 
@@ -35,3 +35,8 @@ Use the real queue with a disposable database and simulated disks. Reuse the ori
 - 2026-12-28T00:21Z checked: Count which attempts reach the producer, including an unaffected queued transfer. Check the saved history after reopening. Distinguish what needs the real Kit handoff.
 - 2026-12-28T00:22Z I reviewed the combined trial at 77ccc47ff with the private claim change and repeated all 26 cases. The results matched exactly. Each version sent only three valid requests to the simulated copy operation. Reopening all 26 databases started nothing.
   - The unchanged neighbor started once in 24 cases. Both requests stayed unstarted in the two cases with another lock. Test the real volume handoff and release of held items with Kit.
+- 2026-12-28T00:23Z done
+
+## Result
+
+The trial checked the original openings on both sides of a delayed claim and caught a later read-only change at handoff. No copy reached a simulated replacement and no transfer ran on reopening. Another database lock can still prevent a start or obscure cancellation. Native disk tests remain with T2031.
