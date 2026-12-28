@@ -348,7 +348,7 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     bundle = os.path.join(HERE, "app", "dist", "crossFade.mjs")
     watch = ",".join(f"{b},{b}-*" for b in ("cf", "ci", "cl", "cc", "ccs", "cw", "cws", "ct", "ctb", "ctx", "ce", "cm", "ca-start", "ca-center", "ca-end", "ck-center", "ck-center-spring", "ck-end", "ck-end-spring", "ck-seeded"))
-    a = App(bundle=bundle, size="720x1120", env={"KIT_WATCH_DRAWN": watch})
+    a = App(bundle=bundle, size="1080x1120", env={"KIT_WATCH_DRAWN": watch})
     try:
         a.wait_first_frame()
         a.wait_sockets()

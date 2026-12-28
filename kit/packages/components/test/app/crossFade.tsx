@@ -98,8 +98,12 @@ const Box = tiwi(Row)`
   text-primary
 `;
 
-const Bars = tiwi(Row)`
-  gap-6
+// Beside the other rows, which fill the window's height.
+const Bars = tiwi(Column)`
+  absolute
+  top-6
+  right-6
+  gap-5
 `;
 
 // What grows on each side of a bar's text.
@@ -213,17 +217,6 @@ const App: FC = () => {
           <CrossFade align={align} className="grow" testID={`ca-${align}`}>{text}</CrossFade>
         </Box>
       ))}
-      <Bars>
-        <BarLine text={text} align="center" isCentered resize="instant" testID="ck-center" />
-        <BarLine text={text} align="center" isCentered resize="animated" testID="ck-center-spring" />
-      </Bars>
-      <Bars>
-        <BarLine text={text} align="end" isCentered={false} resize="instant" testID="ck-end" />
-        <BarLine text={text} align="end" isCentered={false} resize="animated" testID="ck-end-spring" />
-      </Bars>
-      <Bars>
-        <BarLine text={text} isCentered resize="instant" testID="ck-seeded" />
-      </Bars>
       <Centered>
         <Line testID="cc-row">
           <Words testID="cc-before">by</Words>
@@ -285,6 +278,13 @@ const App: FC = () => {
         <Button testID="c-fresh" onPress={() => instantly(() => setGeneration((g) => g + 1))}>Fresh</Button>
         <Button testID="cm-show" onPress={() => setIsLateShown(true)}>Show</Button>
       </Buttons>
+      <Bars>
+        <BarLine text={text} align="center" isCentered resize="instant" testID="ck-center" />
+        <BarLine text={text} align="center" isCentered resize="animated" testID="ck-center-spring" />
+        <BarLine text={text} align="end" isCentered={false} resize="instant" testID="ck-end" />
+        <BarLine text={text} align="end" isCentered={false} resize="animated" testID="ck-end-spring" />
+        <BarLine text={text} isCentered resize="instant" testID="ck-seeded" />
+      </Bars>
     </Page>
   );
 };
