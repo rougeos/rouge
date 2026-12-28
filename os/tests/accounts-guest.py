@@ -7274,13 +7274,19 @@ def ac18(say):
     # The administrator's own copy damaged: only who is to get one waits for it.
     fe("wipe", ACD)
     S["users"].pop(ACD)
-    at = f"{AREA}/users/{ACA}.json"
-    with open(at) as f:
-        record = json.load(f)
-    whole = record["copy"]["locked"]
-    record["copy"]["locked"] = whole[:-1] + ("0" if whole[-1] != "0" else "1")
-    with open(at, "w") as f:
-        json.dump(record, f)
+
+    def copy_is(change):
+        """The copy in the record of ACA is changed so; what it was."""
+        at = f"{AREA}/users/{ACA}.json"
+        with open(at) as f:
+            record = json.load(f)
+        was = record["copy"]["locked"]
+        record["copy"]["locked"] = change(was)
+        with open(at, "w") as f:
+            json.dump(record, f)
+        return was
+
+    whole = copy_is(lambda was: was[:-1] + ("0" if was[-1] != "0" else "1"))
     refused = asks(ACA, account_call("Add", password=base64_of(S["users"][ACA]["pw"]), name=ACD, display_name="Dan",
                                      first_password=base64_of(new_password(ACD)), administrator=True))
     nothing = not os.path.exists(f"{AREA}/users/{ACD}.json") and not os.path.exists(f"{IMAGES}/{ACD}.home")
@@ -7288,6 +7294,13 @@ def ac18(say):
     row = own_row(ACD)
     say("a copy that does not open: no administrator is added, and anybody else is, with a third key", [refused["reply"], nothing, slots_of(ACD), row],
         refused["reply"] == refusal("failed") and nothing and len(slots_of(ACD)) == 3 and row.get("advanced_protection") is False)
+    # Nothing mends such a copy, so the test puts the whole one back. The key of
+    # whoever was added meanwhile is one that it opens.
+    failed, damaged = asks(ACA, reset(ACA, new)), copy_is(lambda _: whole)
+    got = asks(ACA, reset(ACA, new))
+    say("no reset with it, and one with the copy as it was", [failed["reply"], damaged == whole, got["reply"]],
+        failed["reply"] == refusal("failed") and damaged != whole and damaged[:-1] == whole[:-1] and "error" not in got["reply"]
+        and key_opens(ACD, new) == [True])
     fe("wipe", ACD)
     S["users"].pop(ACD)
 
