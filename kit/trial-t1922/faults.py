@@ -37,7 +37,6 @@ FAULTS = {
     "still-asked": ([(TY, "        self.typing.owes |= key.is_some();\n", "")], "so do the next ones|with no answer"),
     "never-ended": ([(TY, "            state.typing_ended(\"it did not answer\");\n", "")], "after 2 s it is started again"),
     "late-answer": ([(TY, "            // It came too late. The method was told to forget that word.\n", "            let put = Put { finished: &answer.finished, unfinished: &answer.unfinished, marked: answer.marked.clone(), is_typed: false };\n            self.typing_writes(put, None, false);\n")], "an answer that comes too late"),
-    "        let Some(key) = self.typing.question.take() else {\n            return self.typing_writes(answer.finished, answer.unfinished, answer.marked, None);\n        };\n")], "an answer that comes too late"),
     "word-not-forgotten": ([(TY, "        self.typing.forgets();\n        self.typing_writes(Put { finished: &shown,", "        self.typing_writes(Put { finished: &shown,")], "an answer that comes too late|a shortcut|lock"),
     "ends-for-ever": ([(TY, "ENDS: usize = 3", "ENDS: usize = 99")], "the third end within a minute"),
     # text_offer.py
