@@ -10,23 +10,24 @@ use std::collections::BTreeMap;
 use kit_artwork::process::Process;
 use serde_json::{Value as Json, json};
 use tokio::sync::mpsc::Sender;
+use tokio::time::timeout;
 use zbus::fdo::Error;
 use zbus::message::Header;
 use zbus::zvariant::ObjectPath;
 
-use crate::Heard;
+use crate::{ANSWER, Heard};
 
 pub const NAME: &str = "com.canonical.AppMenu.Registrar";
 pub const PATH: &str = "/com/canonical/AppMenu/Registrar";
 
-/// What waits to be looked at. A call past it is refused; the shell's lines wait.
+/// What waits to be looked at, in the order it came, so that no caller keeps another out.
 pub const WAITING: usize = 256;
 /// The connections with an entry, in all and of one process, and the entries of one.
 const NAMES: usize = 256;
 const NAMES_A_PROCESS: usize = 4;
 const ENTRIES: usize = 32;
 /// The longest path that is taken.
-pub const PATH_MAX: usize = 255;
+const PATH_MAX: usize = 255;
 
 /// A call that was taken: the caller's own name on the bus, and what it says.
 #[derive(Debug, PartialEq)]
@@ -38,9 +39,17 @@ pub enum Call {
 pub struct Registrar(pub Sender<Heard>);
 
 impl Registrar {
-    fn hand_over(&self, call: Call) -> Result<(), Error> {
-        self.0.try_send(Heard::Call(call)).map_err(|_| Error::LimitsExceeded("too many at once".into()))
+    async fn hand_over(&self, call: Call) -> Result<(), Error> {
+        match timeout(ANSWER, self.0.send(Heard::Call(call))).await {
+            Ok(Ok(())) => Ok(()),
+            _ => Err(Error::LimitsExceeded("too many at once".into())),
+        }
     }
+}
+
+/// Whether it is short enough to keep. (The bus sees to its form.)
+pub fn is_path(path: &str) -> bool {
+    path.len() <= PATH_MAX
 }
 
 fn caller(header: &Header<'_>) -> Result<String, Error> {
@@ -49,12 +58,15 @@ fn caller(header: &Header<'_>) -> Result<String, Error> {
 
 #[zbus::interface(name = "com.canonical.AppMenu.Registrar")]
 impl Registrar {
-    fn register_window(&self, #[zbus(header)] header: Header<'_>, window: u32, menu: ObjectPath<'_>) -> Result<(), Error> {
-        self.hand_over(Call::Register(caller(&header)?, window, menu.to_string()))
+    async fn register_window(&self, #[zbus(header)] header: Header<'_>, window: u32, menu: ObjectPath<'_>) -> Result<(), Error> {
+        if !is_path(&menu) {
+            return Err(Error::InvalidArgs("too long a path".into()));
+        }
+        self.hand_over(Call::Register(caller(&header)?, window, menu.to_string())).await
     }
 
-    fn unregister_window(&self, #[zbus(header)] header: Header<'_>, window: u32) -> Result<(), Error> {
-        self.hand_over(Call::Unregister(caller(&header)?, window))
+    async fn unregister_window(&self, #[zbus(header)] header: Header<'_>, window: u32) -> Result<(), Error> {
+        self.hand_over(Call::Unregister(caller(&header)?, window)).await
     }
 
     fn get_menu_for_window(&self, _window: u32) -> Result<(String, zbus::zvariant::OwnedObjectPath), Error> {

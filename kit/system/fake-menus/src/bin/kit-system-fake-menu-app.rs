@@ -11,6 +11,7 @@
 //! - `{"take":"a.b"}`: takes that name, from who has it if they allow it, as it does itself; prints `took` or `refused`.
 //! - `{"register":[1,"/menu/1"]}` and `{"unregister":1}`: to the registrar; prints `done` or `refused`.
 //!   `"connections":N` beside it: from N connections more.
+//! - `{"registers":N}`: registers its window 1 N times, at one path and the other, and waits for no answer.
 //! - `{"ask":"GetMenus"}` or `"GetMenuForWindow"`: prints `told` or `refused`.
 use std::collections::{HashMap, HashSet};
 use std::io::BufRead;
@@ -142,6 +143,11 @@ async fn run() -> zbus::Result<()> {
             } else {
                 register(&conn, &line).await;
             }
+        }
+        for i in 0..line["registers"].as_u64().unwrap_or(0) {
+            let path = ObjectPath::try_from(if i % 2 == 0 { "/menu/1" } else { "/menu/2" }).unwrap();
+            let call = zbus::Message::method_call(REGISTRAR_PATH, "RegisterWindow")?.destination(REGISTRAR)?.interface(REGISTRAR)?;
+            conn.send(&call.with_flags(zbus::message::Flags::NoReplyExpected)?.build(&(1u32, path))?).await?;
         }
         if let Some(method) = line["ask"].as_str() {
             let reply = match method {

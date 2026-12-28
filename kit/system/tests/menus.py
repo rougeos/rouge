@@ -335,6 +335,25 @@ try:
     report(code == 0 and len(kept) == 3 and sorted(told["registered"], key=key) == sorted(kept, key=key) and titles(got) == ["File", "Recent"],
            "kept-over-a-restart", f"exit {code}, {kept}, {told}, {got}")
 
+    # A program that registers without end keeps nobody out, and the shell hears of it now and then.
+    desk.rest()
+    start = time.monotonic()
+    b.tell({"registers": 3000})
+    boxed.tell({"unregister": 4})
+    told = desk.rest()
+    took = time.monotonic() - start
+    names = {(e["name"], e["window"]) for e in told[-1]["registered"]} if told else set()
+    report(names == {(a.name, 1), (b.name, 1), (boxed.name, 1)} and len(told) <= 20 * took + 2, "a-flood-of-registrations", f"{len(told)} lines in {took:.2f} s, at the end {names}")
+    boxed.tell({"register": [4, "/menu/2"]})
+    b.tell({"unregister": 1})
+    # An app's connection goes, and its window is still there.
+    c = App([item(1, "Gone soon")])
+    got = desk.front(90, is_process(c), c.name)
+    c.end()
+    after = desk.until(lambda l: l.get("window") == 90)
+    report(titles(got) == ["Gone soon"] and state_of(after) == "none", "a-menu-that-goes", f"{got}, {after}")
+    desk.front(80, is_process(a))
+
     # What one app may register.
     for window in range(100, 140):
         b.tell({"register": [window, "/menu/1"]})

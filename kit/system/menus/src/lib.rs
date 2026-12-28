@@ -37,7 +37,7 @@ use kit_artwork::process::Process;
 use kit_system::{input, lines};
 use serde_json::{Value as Json, json};
 use tokio::sync::mpsc::{Sender, channel};
-use tokio::time::timeout;
+use tokio::time::{Instant, timeout, timeout_at};
 use zbus::fdo::{RequestNameFlags, RequestNameReply};
 use zbus::message::Type;
 use zbus::{Connection, MatchRule, MessageStream};
@@ -48,6 +48,8 @@ use whose::Client;
 
 /// The lines' form.
 const PROTOCOL: u32 = 1;
+/// Changes of what is registered that come together are told once.
+const GATHER: Duration = Duration::from_millis(50);
 /// How long an app has to answer, and the bus.
 const ANSWER: Duration = Duration::from_secs(1);
 const BUS: &str = "org.freedesktop.DBus";
@@ -86,24 +88,36 @@ async fn serve(group_of: GroupOf) -> ExitCode {
         move |line| serde_json::from_slice(&line).map_or(true, |line| tx.blocking_send(Heard::Line(line)).is_ok()),
         || std::process::exit(0),
     );
-    let mut desk = Desk { conn, group_of, entries: Entries::default(), front: None, last_reason: String::new() };
-    while let Some(heard) = heard.recv().await {
-        match heard {
+    let mut desk = Desk { conn, group_of, entries: Entries::default(), front: None, due: None, last_reason: String::new() };
+    loop {
+        if desk.due.is_some_and(|due| due <= Instant::now()) {
+            desk.registered().await;
+        }
+        let next = match desk.due {
+            Some(due) => timeout_at(due, heard.recv()).await,
+            None => Ok(heard.recv().await),
+        };
+        let Ok(next) = next else { continue };
+        let Some(next) = next else { return ExitCode::FAILURE };
+        match next {
             Heard::Line(line) => desk.line(&line).await,
             Heard::Call(call) => {
                 if desk.call(call).await {
-                    desk.registered().await;
+                    desk.changed();
                 }
             }
             Heard::Gone(name) => {
                 if desk.entries.gone(&name) {
-                    desk.registered().await;
+                    desk.changed();
+                }
+                // (The window may still be there: its menu is not.)
+                if desk.front.as_ref().and_then(|front| front.menu.as_ref()).is_some_and(|menu| menu.address.name == name) {
+                    desk.find().await;
                 }
             }
             Heard::BusEnded => return failed("it ended"),
         }
     }
-    ExitCode::FAILURE
 }
 
 fn failed(why: &str) -> ExitCode {
@@ -136,12 +150,14 @@ struct Front {
     /// The address the app gave the compositor.
     given: Option<(String, String)>,
     menu: Option<Menu>,
+    /// The shell has been told that it has none.
+    is_told_none: bool,
 }
 
 impl Front {
     fn read(told: &Json) -> Option<Front> {
         let word = |name: &str| told["menus"][name].as_str().map(str::to_string);
-        Some(Front { window: told["window"].as_u64()?, client: Client::read(&told["client"]), given: word("service").zip(word("path")), menu: None })
+        Some(Front { window: told["window"].as_u64()?, client: Client::read(&told["client"]), given: word("service").zip(word("path")), menu: None, is_told_none: false })
     }
 
     fn is_same(&self, other: &Front) -> bool {
@@ -154,6 +170,8 @@ struct Desk {
     group_of: GroupOf,
     entries: Entries,
     front: Option<Front>,
+    /// What is registered changed, and is told then.
+    due: Option<Instant>,
     last_reason: String,
 }
 
@@ -192,7 +210,9 @@ impl Desk {
     async fn own(&mut self, registered: &Json) {
         for entry in registered.as_array().into_iter().flatten() {
             let window = entry["window"].as_u64().and_then(|n| u32::try_from(n).ok());
-            if let (Some(name), Some(window), Some(path)) = (entry["name"].as_str(), window, entry["path"].as_str()) {
+            if let (Some(name), Some(window), Some(path)) = (entry["name"].as_str(), window, entry["path"].as_str())
+                && registrar::is_path(path)
+            {
                 self.call(Call::Register(name.to_string(), window, path.to_string())).await;
             }
         }
@@ -208,7 +228,6 @@ impl Desk {
     /// Whether what is registered changed.
     async fn call(&mut self, call: Call) -> bool {
         match call {
-            Call::Register(_, _, path) if path.len() > registrar::PATH_MAX => false,
             Call::Register(name, window, path) => {
                 if !self.entries.has(&name) {
                     // (Gone already: nothing is kept. If it goes after this answer, `Gone` comes after it.)
@@ -224,8 +243,13 @@ impl Desk {
         }
     }
 
-    /// What is registered changed: the shell keeps it, and the window in front may have a menu now.
+    fn changed(&mut self) {
+        self.due.get_or_insert_with(|| Instant::now() + GATHER);
+    }
+
+    /// What is registered: the shell keeps it, and the window in front may have a menu now.
     async fn registered(&mut self) {
+        self.due = None;
         lines::send(&json!({ "registered": self.entries.told() }));
         if self.front.as_ref().is_some_and(|front| front.given.is_none()) {
             self.find().await;
@@ -242,11 +266,14 @@ impl Desk {
             Ok(address) => {
                 if front.menu.as_ref().is_none_or(|menu| menu.address != address) {
                     front.menu = Some(Menu::read(self.conn.clone(), front.window, address));
+                    front.is_told_none = false;
                 }
             }
             Err(why) => {
                 front.menu = None;
-                lines::send(&json!({ "window": front.window, "state": "none" }));
+                if !std::mem::replace(&mut front.is_told_none, true) {
+                    lines::send(&json!({ "window": front.window, "state": "none" }));
+                }
                 let Some(why) = why else { return };
                 let reason = format!("{who}: {why}: no menu");
                 if reason != self.last_reason {
