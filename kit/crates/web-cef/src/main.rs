@@ -32,7 +32,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use cef::*;
 use kit_core::surface::{Caret, Cursor, Frame as Picture, FrameHandle, Layer, SurfaceSize, UiTask};
-use kit_web::line::message::{Life, ToApp, ToEngine};
+use kit_web::line::message::{Ended, Life, ToApp, ToEngine};
 #[cfg(target_os = "macos")]
 use kit_web::line::Surface;
 #[cfg(target_os = "linux")]
@@ -228,13 +228,15 @@ fn events(page: u32) -> Events {
         address: Option<String>,
         title: String,
         loading: [bool; 3],
+        /// Why the process is gone, while `life` says that it is.
+        ended: Option<Ended>,
     }
     // Up to 2 MB, and it is said again with each change of the page.
     let short = |mut address: String| {
         shorten(&mut address);
         address
     };
-    let now = Mutex::new(Now { life: Life::Live, address: None, title: String::new(), loading: [true, false, false] });
+    let now = Mutex::new(Now { life: Life::Live, address: None, title: String::new(), loading: [true, false, false], ended: None });
     Box::new(move |event| {
         let mut n = now.lock().unwrap();
         match event {
@@ -246,12 +248,13 @@ fn events(page: u32) -> Events {
                     n.life = Life::Live;
                 }
             }
-            Event::Crashed => n.life = Life::Crashed,
+            Event::Crashed(ended) => (n.life, n.ended) = (Life::Crashed, Some(ended)),
             Event::LoadFailed { address, reason } => return say(ToApp::LoadFailed { page, address, reason }),
             Event::Closed => return closed(page),
         }
         let [loading, can_back, can_forward] = n.loading;
-        say(ToApp::State { page, life: n.life, address: n.address.clone(), title: n.title.clone(), loading, can_back, can_forward });
+        let ended = n.ended.filter(|_| n.life == Life::Crashed);
+        say(ToApp::State { page, life: n.life, address: n.address.clone(), title: n.title.clone(), loading, can_back, can_forward, ended });
     })
 }
 

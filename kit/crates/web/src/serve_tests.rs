@@ -50,7 +50,7 @@ fn what_does_not_fit_is_made_to_or_left_out() {
     assert_eq!(name(&format!("{}.tar.gz", "é".repeat(NAME))), format!("{}.gz", "é".repeat(NAME / 2 - 1)));
     assert_eq!(name(&format!("a.{}", "x".repeat(NAME))), format!("a.{}", "x".repeat(NAME - 2)), "that is no ending");
     // As the line counts them.
-    let title = |title: &str| match fit(ToApp::State { page: 1, life: crate::line::message::Life::Live, address: None, title: title.into(), loading: false, can_back: false, can_forward: false }) {
+    let title = |title: &str| match fit(ToApp::State { page: 1, life: crate::line::message::Life::Live, address: None, title: title.into(), loading: false, can_back: false, can_forward: false, ended: None }) {
         Some(ToApp::State { title, .. }) => title,
         _ => panic!("left out"),
     };
