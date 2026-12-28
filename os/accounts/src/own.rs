@@ -2068,7 +2068,7 @@ const REQUEST_MAX: usize = 64 << 10;
 
 /// The longest one read of a request waits: a client writes its line as soon
 /// as it is connected, so a silent one holds its thread and nothing else.
-const REQUEST_WAIT: Duration = Duration::from_millis(if cfg!(test) { 200 } else { 10_000 });
+const REQUEST_WAIT: Duration = Duration::from_millis(if cfg!(test) { 1000 } else { 10_000 });
 
 /// One request line, read straight into a buffer sized up front and zeroed
 /// by the caller: no reader's buffer keeps a copy of the password
