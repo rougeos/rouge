@@ -196,6 +196,8 @@ fn encodes_events_as_the_interface_reads_them() {
     let held = Event::Key { key: " ".into(), shift: false, cmd: false, alt: false, ctrl: false, repeat: true, root: None, early: None };
     assert_eq!(v(held), json!({"t": "key", "key": " ", "shift": false, "cmd": false, "alt": false, "ctrl": false, "repeat": true}));
     assert_eq!(v(Event::Navigate { to: "back", root: None }), json!({"t": "navigate", "to": "back"}));
+    assert_eq!(v(Event::MenuItem { number: 12, root: None }), json!({"t": "menuitem", "number": 12}));
+    assert_eq!(v(Event::MenuItem { number: 12, root: Some(4) }), json!({"t": "menuitem", "number": 12, "root": 4}));
     let mods = kit_core::protocol::PressMods { shift: true, cmd: true, count: 1, ..Default::default() };
     assert_eq!(v(Event::Press { id: 4, mods }), json!({"t": "press", "id": 4, "shift": true, "cmd": true}));
     assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 1, mods, at: None }), json!({"t": "row", "id": 2, "key": "k", "action": 1, "shift": true, "cmd": true}));

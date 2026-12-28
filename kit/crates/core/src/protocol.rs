@@ -793,6 +793,15 @@ pub enum Event {
         #[serde(skip_serializing_if = "Option::is_none")]
         root: Option<NodeId>,
     },
+    /// An item of a window's menu bar is run from outside the app: the one that the window's commands
+    /// ([`Op::Commands`]) give this number. The app runs it as its key would, or nothing where it is
+    /// gone or cannot run now. `root`: that window, by its node.
+    #[serde(rename = "menuitem")]
+    MenuItem {
+        number: u32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        root: Option<NodeId>,
+    },
     /// A key named in a node's `keys` prop, pressed while that node or a descendant had focus.
     /// The key does nothing else (the node handles it). Names as for [`Event::Key`].
     #[serde(rename = "keydown")]

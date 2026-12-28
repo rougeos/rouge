@@ -246,9 +246,10 @@ const hasControl = (n) => CONTROLS.has(n.role) || (n.children ?? []).some(hasCon
 
 /**
  * The test id prefix of a declared viewport: a view onto something taller or wider than what it
- * shows, which the overflow rule honours as it does a scroll view. Only the desktop prototypes'
- * ScreenMask declares one (an entry that shows a strip of a whole screen, T313); an ordinary box
- * that clips its content does not, so content it cuts off is still caught.
+ * shows, which the overflow rule honours as it does a scroll view. Two declare one: the desktop
+ * prototypes' ScreenMask (an entry that shows a strip of a whole screen, T313), and the library's
+ * FitCount (a ruler far past a frame of no height, T777); an ordinary box that clips its content
+ * does not, so content it cuts off is still caught.
  */
 export const VIEWPORT_PREFIX = "viewport-";
 

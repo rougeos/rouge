@@ -90,6 +90,10 @@
      primary at 40%, the same in light and dark (T862, D250), and so what `opacity-disabled` makes
      of a label. Anything with parts (a control, a row, a menu's item) fades whole with that. */
   --text-color-disabled: light-dark(rgb(0 0 0 / 0.36), rgb(255 255 255 / 0.36));
+  /* What a pane says when it has nothing in it (emptyState.tsx, T951): its title and sentence, and
+     its icon, a step fainter. */
+  --text-color-empty: light-dark(rgb(0 0 0 / 0.75), rgb(255 255 255 / 0.75));
+  --text-color-empty-icon: light-dark(rgb(0 0 0 / 0.65), rgb(255 255 255 / 0.65));
   --text-color-primary-solid: light-dark(#1a1a1a, #e7e7e7);
   --text-color-secondary-solid: light-dark(#6b6b6b, #9b9b9b);
 
