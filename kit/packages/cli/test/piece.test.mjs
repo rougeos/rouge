@@ -126,6 +126,12 @@ test("the piece that shows the dock names it as the compositor knows it, and no 
   assert.doesNotMatch(shellPiece({ ...decl, dockSurface: undefined }, { name: "shell", installed: "/opt/shell" }), /^dock/m);
 });
 
+test("the piece that shows the words of a typing method names the surface, and no other says anything of it (T1922)", () => {
+  const decl = { id: "com.rougeos.Shell", hasWindow: false, name: "Desktop", readsShellFeed: true, wordsSurface: "words" };
+  assert.match(shellPiece(decl, { name: "shell", installed: "/opt/shell" }), /^feed = yes\nwords = com\.rougeos\.Shell\.words$/m);
+  assert.doesNotMatch(shellPiece({ ...decl, wordsSurface: undefined }, { name: "shell", installed: "/opt/shell" }), /^words/m);
+});
+
 test("the piece that asks when memory runs out names its surface, and no other says anything of it (T2487)", () => {
   const decl = { id: "com.rougeos.Shell", hasWindow: false, name: "Desktop", readsShellFeed: true, memorySurface: "memory" };
   assert.match(shellPiece(decl, { name: "shell", installed: "/opt/shell" }), /^feed = yes\nmemory = com\.rougeos\.Shell\.memory$/m);

@@ -11,7 +11,9 @@
 //! - **Every start has a number.** What the loop still has of an earlier one is told by it and dropped.
 //! - **One way to end:** the `Engine` is dropped, and with it the process, the connections, the socket and
 //!   what the loop has of them. That it ended by itself, said what can't be used or was not ready in time
-//!   goes to `Comp::typing_ended`, which starts the next one.
+//!   goes to `Comp::typing_ended`, which starts the next one. One that is only not needed any more (`leaves`)
+//!   writes down what it learned first, and has `LEAVES_WITHIN` for that.
+//! - **What it learned** is in one folder, which goes when the person asks for it (`unlearns`), once it has ended.
 //! - Its output is thrown away, so that nothing typed is in a log by it.
 
 use std::{
@@ -48,6 +50,11 @@ use crate::{
 
 /// How long it has from its start until it types. It takes 0.05 s.
 const READY_WITHIN: Duration = Duration::from_secs(5);
+/// How long it has to end by itself once its connections have closed. It takes 0.01 s.
+const LEAVES_WITHIN: Duration = Duration::from_secs(1);
+/// How often its folder is tried to be removed, `AGAIN` apart: one that was killed may still write there.
+const TRIES: u32 = 20;
+const AGAIN: Duration = Duration::from_millis(50);
 /// How much is read at once.
 const CHUNK: usize = 16 << 10;
 /// Its place among what is ended when memory is short: before the apps, since its next start costs a word.
@@ -66,7 +73,14 @@ pub struct Engine {
     /// What the loop has of it besides: its end, and the time that it has to be ready.
     end: Option<RegistrationToken>,
     clock: Option<RegistrationToken>,
+    /// It ends by itself, for its connections close.
+    is_leaving: bool,
+    /// Done once it has ended.
+    then: Option<Then>,
 }
+
+/// What is done on a thread that waits for the end of one.
+pub type Then = Box<dyn FnOnce() + Send>;
 
 /// What one read of a connection found.
 #[derive(PartialEq)]
@@ -93,23 +107,68 @@ impl Drop for Engine {
         // What it runs in ends with the process that we started (`--die-with-parent`). The kernel may take its
         // time over that, and has it on a thread that waits for nothing else.
         if let Some(mut child) = self.child.take() {
-            let _ = child.kill();
-            let reaps = std::thread::Builder::new().name("typing-end".into()).stack_size(64 << 10);
-            let _ = reaps.spawn(move || child.wait());
+            let (is_leaving, then) = (self.is_leaving, self.then.take());
+            if !is_leaving {
+                let _ = child.kill();
+            }
+            on_its_thread(move || {
+                if is_leaving {
+                    if let Ok(process) = process(child.id()) {
+                        let mut end = libc::pollfd { fd: process.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+                        // SAFETY: reads and writes the one that it is given.
+                        unsafe { libc::poll(&mut end, 1, LEAVES_WITHIN.as_millis() as i32) };
+                    }
+                    let _ = child.kill();
+                }
+                let _ = child.wait();
+                if let Some(then) = then {
+                    then();
+                }
+            });
+        }
+    }
+}
+
+/// What may take its time. What it was given is dropped if there can be no thread.
+pub fn on_its_thread(does: impl FnOnce() + Send + 'static) {
+    let _ = std::thread::Builder::new().name("typing-end".into()).stack_size(64 << 10).spawn(does);
+}
+
+/// The folder that has the one of what it learned (`WORDS`), which is the person's alone.
+fn data() -> std::io::Result<PathBuf> {
+    let folder = |name: &str| std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute());
+    let data = folder("XDG_DATA_HOME").or_else(|| folder("HOME").map(|home| home.join(".local/share")));
+    data.ok_or_else(|| std::io::Error::other("no folder for the learned words"))
+}
+
+const WORDS: &str = "fcitx5";
+
+/// What it has learned is removed. None of it may run.
+pub fn unlearns() -> std::io::Result<()> {
+    let words = data()?.join(WORDS);
+    let mut tries = 0;
+    loop {
+        tries += 1;
+        // (No link is followed.)
+        match std::fs::remove_dir_all(&words) {
+            Err(e) if e.kind() == ErrorKind::DirectoryNotEmpty && tries < TRIES => std::thread::sleep(AGAIN),
+            Err(e) if e.kind() != ErrorKind::NotFound => return Err(e),
+            _ => return Ok(()),
         }
     }
 }
 
 impl Engine {
+    /// Of its methods the one that makes nothing of the keys. (The first in its settings, `SETTINGS`.)
+    pub const PLAIN: &str = "keyboard-us";
+
     /// Starts it, with the method that it types with. Err: why it can't be started.
     pub fn start(handle: &LoopHandle<'static, Comp>, number: u32, method: &'static str) -> std::io::Result<Engine> {
         let folder = |name: &str| std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute());
         // SAFETY: it cannot fail.
         let person = unsafe { libc::geteuid() };
         let runtime = folder("XDG_RUNTIME_DIR").ok_or_else(|| std::io::Error::other("no runtime folder"))?;
-        let data = folder("XDG_DATA_HOME").or_else(|| folder("HOME").map(|home| home.join(".local/share")));
-        let data = data.ok_or_else(|| std::io::Error::other("no folder for the learned words"))?;
-        let words = record::private(&data, "fcitx5", person).map_err(std::io::Error::other)?;
+        let words = record::private(&data()?, WORDS, person).map_err(std::io::Error::other)?;
         let ours = record::own(&runtime, person).map_err(std::io::Error::other)?;
         // The folder is ours alone, so what is there was left by a compositor that was killed. It is not asked
         // whether it still listens: that can wait for ever. Nor is the mask for new files changed, which other
@@ -150,16 +209,10 @@ impl Engine {
         let child = cmd.spawn()?;
         // From here on it ends with this, whatever fails.
         let pid = child.id();
-        let mut engine = Engine { number, handle: handle.clone(), child: Some(child), line: Line::new(method), conns: Vec::new(), socket: None, end: None, clock: None };
+        let mut engine = Engine { number, handle: handle.clone(), child: Some(child), line: Line::new(method), conns: Vec::new(), socket: None, end: None, clock: None, is_leaving: false, then: None };
 
-        // SAFETY: pidfd_open takes a pid and flags and returns a new descriptor, which is ours. The process
-        // was not waited for, so the number is still its own.
-        let process = match unsafe { libc::syscall(libc::SYS_pidfd_open, pid as libc::pid_t, 0) } {
-            fd if fd < 0 => return Err(std::io::Error::last_os_error()),
-            fd => unsafe { OwnedFd::from_raw_fd(fd as i32) },
-        };
         let insert = |e: smithay::reexports::calloop::Error| std::io::Error::other(e.to_string());
-        let end = handle.insert_source(Generic::new(process, Interest::READ, Mode::Level), move |_, _, state| {
+        let end = handle.insert_source(Generic::new(process(pid)?, Interest::READ, Mode::Level), move |_, _, state| {
             state.engine_ends(number, "its program has gone");
             Ok(PostAction::Remove)
         });
@@ -226,6 +279,24 @@ impl Engine {
         self.line.forgets();
     }
 
+    /// Another of its methods, from the next key on.
+    pub fn turns(&mut self, method: &'static str) -> Result<(), String> {
+        self.line.turns(method)?;
+        self.writes()
+    }
+
+    /// It writes down what it has learned.
+    pub fn saves(&mut self) -> Result<(), String> {
+        self.line.saves()?;
+        self.writes()
+    }
+
+    /// Nobody needs it any more. As its connections close it does the same, and ends.
+    /// `then`: once it has ended.
+    pub fn leaves(mut self, then: Option<Then>) {
+        (self.is_leaving, self.then) = (true, then);
+    }
+
     /// Reads once. `told`: what came of it, up to what can't be read too.
     fn hears(&mut self, conn: usize, told: &mut Vec<Told>) -> Result<Found, String> {
         let mut chunk = [0; CHUNK];
@@ -274,6 +345,16 @@ impl Engine {
             Err(e) => return Err(format!("its connection can't be written to: {e}")),
         }
         Ok(unsent.is_empty())
+    }
+}
+
+/// A child of ours that was not waited for, so that the number is still its own. It can be read once it has
+/// ended.
+fn process(pid: u32) -> std::io::Result<OwnedFd> {
+    // SAFETY: takes a process's number and flags, and returns a new descriptor, which is ours.
+    match unsafe { libc::syscall(libc::SYS_pidfd_open, pid as libc::pid_t, 0) } {
+        fd if fd < 0 => Err(std::io::Error::last_os_error()),
+        fd => Ok(unsafe { OwnedFd::from_raw_fd(fd as i32) }),
     }
 }
 
