@@ -280,6 +280,9 @@ impl Comp {
         {
             root = r;
         }
+        if let Some(output) = self.lock_program.output_of(&root) {
+            return self.screens.ids().find(|s| self.screens[*s].output == *output).unwrap_or_else(|| self.main_screen());
+        }
         let is_of = |w: &&Window| w.toplevel().is_some_and(|t| *t.wl_surface() == root);
         if let Some(window) = self.windows().chain(self.unmapped.iter()).find(is_of) {
             return self.window_screen(window);
