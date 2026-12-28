@@ -40,10 +40,16 @@ impl Ask {
         Some(Ask { what, disk: number(disk)?, partition: number(partition)?, person: number(person)?, number: number(last)? })
     }
 
+    /// How the name of each folder of this volume begins, whoever made it (disks-rights.bst has
+    /// udisks do it so). `boot`: of this start of the computer, in which the disk's number is
+    /// one disk's.
+    pub fn volume(&self, boot: &str) -> String {
+        format!("{boot}-{}-p{}-", self.disk, self.partition)
+    }
+
     /// The folder's name. Only a view's ends so: what udisks makes ends with a number alone.
-    /// `boot`: of this start of the computer, in which the disk's number is one disk's.
     pub fn folder(&self, boot: &str) -> String {
-        format!("{boot}-{}-p{}-v{}", self.disk, self.partition, self.number)
+        format!("{}v{}", self.volume(boot), self.number)
     }
 }
 
@@ -78,6 +84,8 @@ pub enum No {
     Folder,
     /// It was so, and is not any more.
     Changed,
+    /// Whoever asked has given it up.
+    Left,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,6 +113,7 @@ impl fmt::Display for Answer {
             Answer::Refused(No::Open) => "refused open",
             Answer::Refused(No::Folder) => "refused folder",
             Answer::Refused(No::Changed) => "refused changed",
+            Answer::Refused(No::Left) => "refused left",
         })
     }
 }

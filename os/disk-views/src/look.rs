@@ -141,8 +141,10 @@ impl Places {
         record.is_some_and(|text| text.lines().any(|line| line == "E:ROUGE_EXTERNAL=1"))
     }
 
-    /// Every mount of the volume that is some person's.
-    fn open(&self, name: &str, numbers: &str) -> Result<Vec<Open>, No> {
+    /// Every mount of the volume that is some person's. A card's reader keeps its name and its
+    /// numbers, and what was open of the card before can be there still: the folder says of
+    /// which disk it is.
+    fn open(&self, name: &str, numbers: &str, start: &str) -> Result<Vec<Open>, No> {
         let media = format!("{}/", self.media.display());
         let is_it = |m: &Mounted| match m.kind.as_str() {
             // Its mounts have numbers of their own.
@@ -152,7 +154,7 @@ impl Places {
         let mut open = Vec::new();
         for m in self.mounts().map_err(|_| No::Closed)?.into_iter().filter(is_it) {
             let Some((person, volume)) = m.folder.strip_prefix(&media).and_then(|f| f.split_once('/')) else { continue };
-            if is_name(person) && is_name(volume) {
+            if is_name(person) && is_name(volume) && volume.starts_with(start) {
                 let owners = owners(&m.kind, &m.options).ok_or(No::Kind)?;
                 open.push(Open { id: m.id, person: person.to_owned(), folder: volume.to_owned(), owners });
             }
@@ -162,6 +164,10 @@ impl Places {
 
     /// Everything that has to be so before a view is made: who has it open, and for whom it is.
     pub fn look(&self, people: &impl People, ask: &Ask) -> Result<(Vec<Open>, Person), No> {
+        // (Then it asks for the end of this one, and that waits for the lock: `take_away`.)
+        if !people.is_waiting() {
+            return Err(No::Left);
+        }
         let person = people.person(ask.person).ok_or(No::Person)?;
         if people.at_screen() != Some(person.uid) {
             return Err(No::Behind);
@@ -171,7 +177,7 @@ impl Places {
             return Err(No::Inside);
         }
         let (name, numbers) = self.part(&disk, ask.partition).ok_or(No::Disk)?;
-        let open = self.open(&name, &numbers)?;
+        let open = self.open(&name, &numbers, &ask.volume(&self.boot))?;
         if open.iter().any(|o| o.person == person.name) {
             return Err(No::Open);
         }

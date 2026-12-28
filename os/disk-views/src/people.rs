@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: MIT
-//! Who somebody is, and who is at the screen: asked of the system, never of the caller.
+//! Who somebody is, who is at the screen, and whether whoever asked is there still: asked of the
+//! system, never of the caller.
 
 use std::ffi::CStr;
+use std::os::fd::BorrowedFd;
+
+use crate::sys;
 
 /// The accounts of people.
 const PEOPLE: std::ops::RangeInclusive<u32> = 1000..=60000;
@@ -20,9 +24,13 @@ pub trait People {
     fn person(&self, uid: u32) -> Option<Person>;
     /// None: nobody is, or it cannot be told.
     fn at_screen(&self) -> Option<u32>;
+    /// Whether anybody still waits for the answer.
+    fn is_waiting(&self) -> bool;
 }
 
-pub struct Real;
+pub struct Real<'c> {
+    pub call: BorrowedFd<'c>,
+}
 
 /// One that can be a folder's name, and is none of those that mean another one.
 pub fn is_name(name: &str) -> bool {
@@ -30,7 +38,7 @@ pub fn is_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= 64 && !name.starts_with(['.', '-']) && name.bytes().all(is_plain)
 }
 
-impl People for Real {
+impl People for Real<'_> {
     fn person(&self, uid: u32) -> Option<Person> {
         if !PEOPLE.contains(&uid) {
             return None;
@@ -50,5 +58,9 @@ impl People for Real {
 
     fn at_screen(&self) -> Option<u32> {
         rouge_peer::session::front(SEAT)
+    }
+
+    fn is_waiting(&self) -> bool {
+        sys::is_there(self.call)
     }
 }

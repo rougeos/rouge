@@ -139,8 +139,9 @@ pub fn remove(of: BorrowedFd<'_>, name: &str) -> io::Result<()> {
     done(unsafe { libc::unlinkat(of.as_raw_fd(), name.as_ptr(), libc::AT_REMOVEDIR) }.into()).map(drop)
 }
 
-/// Root's, and this person may look into it and go through it: nobody else, and nobody may
-/// change anything in it. As udisks does it.
+/// Root's, and this person may look into it and go through it, as root's group may, in which
+/// nobody is. Nobody else may, and nobody may change anything in it. As udisks does it: a folder
+/// with the mode 0750, and this one person added.
 pub fn let_in(folder: BorrowedFd<'_>, uid: u32) -> io::Result<()> {
     const ALL: u16 = 7;
     const LOOK: u16 = 5;
@@ -154,6 +155,13 @@ pub fn let_in(folder: BorrowedFd<'_>, uid: u32) -> io::Result<()> {
     }
     // SAFETY: a name with its zero, and a list with its length.
     done(unsafe { libc::fsetxattr(folder.as_raw_fd(), c"system.posix_acl_access".as_ptr(), list.as_ptr().cast(), list.len(), 0) }.into()).map(drop)
+}
+
+/// Whether somebody is at the other end still. One that has only said all that it has to say is.
+pub fn is_there(call: BorrowedFd<'_>) -> bool {
+    let mut ends = libc::pollfd { fd: call.as_raw_fd(), events: 0, revents: 0 };
+    // SAFETY: one record, and it does not wait.
+    unsafe { libc::poll(&mut ends, 1, 0) == 0 }
 }
 
 /// Until it is closed, whoever else wants it waits.

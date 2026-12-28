@@ -94,6 +94,8 @@ fn try_make(places: &Places, people: &impl People, ask: &Ask, step: &mut dyn FnM
     let media = sys::top(&places.media).map_err(at("the folder for media"))?;
     let first = top(media.as_fd(), open)?;
     let owners = match open.owners {
+        // (Ann again, from Bob's: as it was for Ann at first.)
+        Owners::One { uid, gid } if (uid, gid) == (person.uid, person.gid) => None,
         Owners::One { uid, gid } => Some(sys::owners((uid, person.uid), (gid, person.gid)).map_err(at("whose the files are"))?),
         Owners::Disk => None,
     };
@@ -140,6 +142,9 @@ pub fn take_away(places: &Places, people: &impl People, ask: &Ask, step: &mut dy
 
 fn try_take_away(places: &Places, people: &impl People, ask: &Ask, step: &mut dyn FnMut(Step)) -> Result<Answer, End> {
     let person = people.person(ask.person).ok_or(No::Person)?;
+    // One that is being made is there first: whoever asked may have given that call up. Not while
+    // it is taken away, which can take long.
+    drop(sys::lock(&places.lock).map_err(at("the lock"))?);
     let name = ask.folder(&places.boot);
     let path = format!("{}/{}/{name}", places.media.display(), person.name);
     let find = || -> Result<Option<Mounted>, End> {

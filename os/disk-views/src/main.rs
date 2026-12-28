@@ -25,6 +25,9 @@ use people::Real;
 /// Who may ask: this unit alone. The socket lets no other user in.
 const CALLER: &str = "rouge-disks.service";
 const TIME: Duration = Duration::from_secs(5);
+/// Seconds for the making of one, which takes some hundredths: others wait for it. rouge-disks
+/// gives it up a little later (os/services/disks/src/views.rs).
+const MOST: u32 = 15;
 
 fn attend(call: &mut UnixStream) -> Result<(), String> {
     let caller = rouge_peer::caller(call.as_fd()).map_err(|e| e.to_string())?;
@@ -36,9 +39,14 @@ fn attend(call: &mut UnixStream) -> Result<(), String> {
     (&*call).take(ask::MOST).read_to_end(&mut line).map_err(|e| format!("nothing was asked: {e}"))?;
     let ask = Ask::read(&line).ok_or("it was asked something else")?;
     let places = Places::real().map_err(|e| format!("where things are: {e}"))?;
+    let people = Real { call: call.as_fd() };
     let answer = match ask.what {
-        What::Make => views::make(&places, &Real, &ask, &mut |_| {}),
-        What::TakeAway => views::take_away(&places, &Real, &ask, &mut |_| {}),
+        What::Make => {
+            // SAFETY: a number. The signal ends the process, wherever it is.
+            unsafe { libc::alarm(MOST) };
+            views::make(&places, &people, &ask, &mut |_| {})
+        }
+        What::TakeAway => views::take_away(&places, &people, &ask, &mut |_| {}),
     };
     log!("rouge-disk-views: {ask}: {answer}");
     // Whoever asked may be gone. How things are is in the kernel's list.
