@@ -4,6 +4,7 @@ import contextlib
 import json
 import os
 import re
+import shlex
 import shutil
 import tempfile
 import threading
@@ -920,7 +921,7 @@ except (ValueError, KeyError, TypeError):
               "rouge-answers as Settings does. Without an answer an app sees one microphone and hears silence, and the question "
               "about the microphone alone comes with the app's own reason; three looks of a tenth of a second are told each and "
               "ask nothing. With the yes the same recording has the tone, also one that asks not to be moved, the app sees the "
-              "real microphone alone, and the other app still has none. After a no an app hears and sees nothing, is not asked "
+              "real microphone alone, and the other app still has none. After a no an app gets no sound and sees no source, is not asked "
               "about again, and plays. What the computer plays is silence for an app after a yes, after a no and without an "
               "answer, and asking for it asks the person nothing. Where the computer has no microphone the question comes too. "
               "When the session manager starts again, a program outside and an app with a yes have the tone again, and one with "
@@ -940,7 +941,8 @@ except (ValueError, KeyError, TypeError):
     ev39, checks39 = [], {}
     title24 = "An app gets from the sound server what it needs to play and to record"
     crit24 = ("From inside a Flatpak app with the sound permission alone (org.rouge.Test.Sound): the server answers; "
-              "a silent stream plays; a recording from a null source that the test makes gets its bytes; there is no "
+              "a silent stream plays; with the person's yes to the microphone a recording gets the sound that the test "
+              "feeds into a source of its own (without the yes it would be silence, T2299); there is no "
               "/dev/snd, which the machine itself has; loading a module is refused, to the app and to a program of the "
               "person's outside it. The machine's beeper is not a sound card, though the kernel has the driver for it.")
     ev, checks = [], {}
@@ -1254,6 +1256,29 @@ except (ValueError, KeyError, TypeError):
                       f"sleep 1 && {mgr} pactl list short sources", timeout=60)
         checks24["the null source is there"] = rc == 0 and "g24-null" in o
         ev24.append(f"--- the sources (rc {rc})\n{o}")
+        # Something to hear in one of that source's two channels (no byte of
+        # it is zero, so about half of what is recorded is not), and the
+        # person's yes to the app, as Settings gives it: without the yes the app
+        # would get as many bytes, all of them silence (T2299, os/files/microphone).
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "microphone-guest.py"), "/run/g3/microphone-guest.py")
+        v.run("yes | head -c 6000000 > /run/g3/g24.raw; chmod 644 /run/g3/g24.raw", timeout=60)
+        rc, o = rcrun(f"{mgr} systemd-run --user --collect -q -u g24-sound pw-play --raw --format=s16 --rate=48000 "
+                      "--channels=1 --target=0 -P '{ node.name=g24-sound }' /run/g3/g24.raw && sleep 1 && "
+                      f"{mgr} pw-link g24-sound:output_MONO g24-null:input_FL", timeout=60)
+        ev24.append(f"--- the sound into the source (rc {rc})\n{o}")
+
+        def answers24(method, **parameters):
+            _, out = v.run(f"{U} python3 -I /run/g3/microphone-guest.py call /run/rouge-answers/answers "
+                           f"com.rougeos.Answers.{method} {shlex.quote(json.dumps(parameters))} 2>&1 | tail -1", timeout=60)
+            ev24.append(f"--- {method}: {out.strip()[-600:]}")
+            try:
+                reply = json.loads(out.strip().splitlines()[-1])[1]
+                return None if "error" in reply else reply["parameters"]
+            except (ValueError, IndexError, KeyError, TypeError):
+                return None
+        revision = (answers24("Read") or {}).get("revision")
+        is_yes = answers24("Save", app="org.rouge.Test.Sound", origin="settings",
+                           answers=[{"word": "microphone", "yes": True}], revision=revision) is not None
         # The machine has a beeper and the kernel a driver that makes a sound
         # card of it (T1828).
         _, o = v.run("ls -d /sys/devices/platform/pcspkr; grep -c '/snd-pcsp' /usr/lib/modules/$(uname -r)/modules.dep; "
@@ -1268,7 +1293,12 @@ except (ValueError, KeyError, TypeError):
         ev24.append(f"--- inside the app (rc {rc})\n{o}")
         checks24["the server answers the app"] = got.get("info") == "0"
         checks24["the app plays"] = got.get("play") == "0"
-        checks24["the app records"] = got.get("recorded", "").strip() == "19200"
+        heard = got.get("sound", "").strip()
+        checks24["with the person's yes the app records the source's sound"] = (
+            is_yes and got.get("recorded", "").strip() == "192000" and heard.isdigit() and int(heard) > 48000)
+        # The tests after this one begin without the yes.
+        answers24("Forget", app="org.rouge.Test.Sound")
+        v.run(f"{mgr} systemctl --user stop g24-sound", timeout=60)
         checks24["the app has no device folder"] = got.get("devices") == "no"
         checks24["the app is refused a module"] = got.get("load", "0") != "0" and "denied" in got.get("answer", "").lower()
         rc, o = rcrun(f"{mgr} pactl load-module module-null-sink sink_name=g24-host; echo load=$?; "
