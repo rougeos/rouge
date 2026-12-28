@@ -5,7 +5,7 @@ status: in-progress
 owner: t2279-idle-wakes
 area: os
 created: 2026-12-28
-updated: 2026-12-28T02:22Z
+updated: 2026-12-28T02:51Z
 parent: T2274
 ---
 
@@ -42,3 +42,12 @@ Nothing may get slower or less safe by it: what the memory guard and the account
   - Most wakes that keep a promise stay as they are: the guard for memory, the one for a full disk, the sign that a service is alive.
   - The Mac's sound protection no longer looks once a second while nothing plays; it waits for the sound card's own word. Read and right, in both outside readings now, for the seventeenth.
   - For the programs that are not ours the cause is not in our files. A trace that says who wakes whom is ready for the test PC, with the next image.
+- 2026-12-28T02:30Z Both outside readings of the sound protection's idle wait are in: no danger to the speaker, no start or stop that is missed.
+  - One thing changes: it looks once a minute all the same, in case the kernel ever drops the sound card's word.
+  - Three of its tests are made stricter. Then it is ready for the seventeenth.
+- 2026-12-28T02:39Z Stage 3: the trace ran on the test PC. Work on branch base/idle-wakes: the four-second wakes of GLib's folder watches, then the sign-of-life timers.
+- 2026-12-28T02:39Z The trace on the test PC is read.
+  - NetworkManager, polkit, udisks and fwupd each wake every four seconds, because the library they use looks again and again for a folder that is not there. For NetworkManager it is proven: with the folder made, the wakes stop.
+  - The repair is a few empty folders in the image, and a check that sees it when the wakes come back.
+  - What the desktop's side can do about its own part is told to it.
+- 2026-12-28T02:51Z Red run of the new check IW1 pushed (91903460e, run 52212471387, on the image without the folders).

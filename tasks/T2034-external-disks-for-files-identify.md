@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-28T02:28Z
+updated: 2026-12-28T02:40Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2031
@@ -284,3 +284,5 @@ Lean: 1
   - The sixteenth joint branch waits for it.
 - 2026-12-28T02:28Z The eight neighbours are written, each with a unit test; 60 are green.
   - The number of the disk is read from the links that systemd's rules give each disk, in place of a line of our own. A run on the older image shows whether udisks hands them on for a stick, a card and a disc.
+- 2026-12-28T02:40Z The image hands on the links: a stick, a card and a disc each come with their own number, partitions too. So our own line in the rules is dropped.
+  - The disc's test opened the tray in a way that this virtual drive does not hold to. It is opened by udisks now, and a run on the older image tries that.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-28T02:01Z
+updated: 2026-12-28T02:39Z
 parent: T193
 ---
 
@@ -35,3 +35,9 @@ The interface file and its examples come first. Kit reads them before anything i
   - two devices with one name are told apart by a number;
   - searching again keeps the list as it is.
   - Next: a trial of the four kinds of pairing question with virtual controllers, then the file goes on main by itself and the service is begun.
+- 2026-12-28T02:36Z Step 1 with Kit's four points and the coordinator's four is pushed.
+  - BS5 passes on two virtual controllers (run 52208772454): over Low Energy every kind of question; over classic only an old code and a 000000 comparison.
+  - A classic keyboard's typed number needs a real device. Nothing of the trial changes the interface.
+- 2026-12-28T02:39Z The interface, its examples and the page are read and go to main by themselves, so that the desktop's side can begin. The service is being written now.
+  - The trial with two virtual devices: every question that a new device can put comes as expected; "no" pairs nothing, and a question left alone ends by itself.
+  - Three cases take a real device: a number typed on an ordinary Bluetooth keyboard, the digits typed so far, and a code for an old keyboard.
