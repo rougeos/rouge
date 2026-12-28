@@ -5,7 +5,7 @@ status: in-progress
 owner: t2345-cable
 area: os
 created: 2026-12-28
-updated: 2026-12-28T20:12Z
+updated: 2026-12-28T21:03Z
 parent: T1901
 ---
 
@@ -25,6 +25,7 @@ Whoever builds it has not read NetworkManager's code (D411).
 
 - [ ] The design stands in specs/ as its own page, with the stages, the tests and what networkd cannot do
 - [ ] The tests that the design asks for before this stage pass on an image, on both architectures
+  - Still open among them: that the state file says the cables, seen on an image. It waits for the switch that lets both managers run
 - [ ] The way back works after a start without a network, shown by a test
 - [ ] Both outside readers have read what runs with a right over the network, and their points are repaired
 - [ ] The test PC has run on it, and came back by itself when the change was not confirmed
@@ -86,3 +87,6 @@ Whoever builds it has not read NetworkManager's code (D411).
   - Second part written, tests pass (114), a last timing trial in a container under way; not committed yet, nothing pushed.
 - 2026-12-28T20:12Z Pushed base/networkd-service (run 52376380312) with the image and the cable and network-service tests, not yet judged. C15 has no test code yet. The service's watch has so far run only in containers.
   - Local after it: the state file says the cables (117 tests pass).
+- 2026-12-28T20:34Z New test NC12 (router away 3 min beside a second computer, the service's real units, the word coming and going): all 7 checks pass in a container, not yet on an image. Local commits with it and state.cable; not pushed.
+- 2026-12-28T20:34Z reworded item 2 of 'Done when'; it was: The tests that the design asks for before this stage pass on an image, on both architectures
+- 2026-12-28T21:03Z Run 52376380312 (x86_64) green. Rows read: NC1, NC2, NC4-NC11 (NC10b recorded), NW4-NW7, NW19-NW23, NW25, NW26, G7-G19, G21, G22 pass. C1A-D and NC12 were not in it. No item ticked: aarch64 is not run.

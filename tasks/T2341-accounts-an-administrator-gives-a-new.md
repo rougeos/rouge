@@ -5,7 +5,7 @@ status: in-progress
 owner: t1813-accounts
 area: os
 created: 2026-12-28
-updated: 2026-12-28T20:15Z
+updated: 2026-12-28T21:00Z
 parent: T1813
 ---
 
@@ -148,3 +148,8 @@ Lean: 1
 - 2026-12-28T19:47Z Read AC1 to AC18 against the merged service while the image builds: AC7, AC13 and the time limits of three new requests do not fit yet, so they will be red in run 52370949492. Repaired in the tests, local, not read yet.
 - 2026-12-28T19:48Z Pushed 3440e6b8c, repairs of the accounts tests and three time limits, without a run of its own. The accounts tests are started on it by hand once the images of run 52370949492 are there.
 - 2026-12-28T20:15Z Kit's newest list reader on main reads this branch's examples: 33 of 34 tests, the last one red by the order of the lines in a copy that goes when this lands. The image is still being built.
+- 2026-12-28T20:23Z In the twenty-second joint branch, whose full run is 52378108775 since 20:22Z. Its rows are read when that run's tests have ended.
+- 2026-12-28T20:56Z Both accounts runs read (52370949492 on the image, 52378083140 by hand on 3440e6b8c): AC1 to AC17 are green.
+  - Two rows are red by the tests' own fault: LK1 did not expect the note that an unlock with the recovery key leaves, and AC18 did not start the service again.
+  - The repair is a commit of the tests alone, with the measured times; it waits for the coordinator's reading.
+- 2026-12-28T21:00Z The tests' repair is approved and pushed (fa8490ba8). Run by hand 52384335511 judges it: parts AC and HC alone, on the image that is there.

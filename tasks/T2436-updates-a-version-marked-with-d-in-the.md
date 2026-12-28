@@ -5,7 +5,7 @@ status: in-progress
 owner: t1619-beside
 area: os
 created: 2026-12-28
-updated: 2026-12-28T19:21Z
+updated: 2026-12-28T21:03Z
 ---
 
 ## Goal
@@ -34,3 +34,4 @@ It holds on every computer, with another system beside ours or without.
 - 2026-12-28T17:41Z checked: The updater treats that mark as it treats the older one: a mark that it did not set itself is cleared when an update is to start
 - 2026-12-28T17:41Z checked: Shown in a virtual machine with our own signed loader: d on the version that runs, then an update, and the update starts; seen red without the repair
 - 2026-12-28T19:21Z Written and read; it is on the branch of the installer beside Windows (T1619), whose image run starts now that tonight's landing is on main.
+- 2026-12-28T21:03Z The repair is part of the branch for installing beside another system. All its update tests are green on an image; it lands with the start loader's new version after that one's tests, which are running.

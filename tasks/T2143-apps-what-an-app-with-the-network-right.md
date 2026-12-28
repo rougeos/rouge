@@ -5,7 +5,7 @@ status: in-progress
 owner: t2143-app-network
 area: os
 created: 2026-12-27
-updated: 2026-12-28T20:15Z
+updated: 2026-12-28T21:07Z
 parent: T1940
 ---
 
@@ -135,3 +135,8 @@ Lean: 1
 - 2026-12-28T20:15Z Run 52365314623: the image is built and G35 has 4 red rows of 137, by two faults of the test itself.
   - On x86 the program pasta runs under another name, and Podman's client was called without the person's variables. Both are repaired.
   - All other rows are green, among them those on what is sent to many and those on containers.
+- 2026-12-28T20:23Z In the twenty-second joint branch, whose full run is 52378108775 since 20:22Z. Its rows are read when that run's tests have ended.
+- 2026-12-28T20:56Z G35 is green on an image, 138 rows of 138 (run 52377679034), with both repairs of the test in it.
+  - This is the relay's branch, which holds all of this task's work. On x86 the helper is started again when pasta alone ends.
+- 2026-12-28T21:07Z Decided by the lead coordinator (2026-12-28): each app's own network lands with the twenty-second, before the helper that finds devices at home (T2333), which follows in the twenty-third.
+  - Only our development images are touched meanwhile, and no app on them looks for a TV, a speaker or a printer today.

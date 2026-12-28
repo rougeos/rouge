@@ -5,7 +5,7 @@ status: in-progress
 owner: t1813-accounts
 area: os
 created: 2026-12-28
-updated: 2026-12-28T19:41Z
+updated: 2026-12-28T20:56Z
 parent: T1813
 ---
 
@@ -20,9 +20,9 @@ The next slow request explains itself: every wait that can be long has a name in
 
 ## Done when
 
-- [ ] In a slow sign-in on the image, what is still called other is under 0.3 s
-- [ ] A unit test holds the names of a sign-in's steps, and a wait inside another is counted once
-- [ ] Part GB of the accounts test prints the steps of its slowest sign-in
+- [x] In a slow sign-in on the image, what is still called other is under 0.3 s
+- [x] A unit test holds the names of a sign-in's steps, and a wait inside another is counted once
+- [x] Part GB of the accounts test prints the steps of its slowest sign-in
 
 ## Log
 
@@ -36,3 +36,9 @@ The next slow request explains itself: every wait that can be long has a name in
 - 2026-12-28T17:02Z Read and approved: each part of a sign-in that can take long has its name in the log. It goes along with T2341's push, after the twentieth.
 - 2026-12-28T18:42Z Ready, and waits for one thing: tonight's landing on main (its full run ends at about 19:20Z). This piece is merged onto that and gets its own run then.
 - 2026-12-28T19:41Z Goes along in T2341's push d2a9fcea5, run 52370949492. That run shows where a slow sign-in on an image spends its time.
+- 2026-12-28T20:23Z In the twenty-second joint branch, whose full run is 52378108775 since 20:22Z. Its rows are read when that run's tests have ended.
+- 2026-12-28T20:56Z Measured on two image runs: the slowest sign-in is the one of part GB, 3.6 s and 3.4 s. Opening the key slot takes 1.65 s of it.
+  - The rest changes from run to run: reading the folder's header, planning its space, committing, opening the volume. What has no name is 0.01 s.
+- 2026-12-28T20:56Z checked: In a slow sign-in on the image, what is still called other is under 0.3 s
+- 2026-12-28T20:56Z checked: A unit test holds the names of a sign-in's steps, and a wait inside another is counted once
+- 2026-12-28T20:56Z checked: Part GB of the accounts test prints the steps of its slowest sign-in

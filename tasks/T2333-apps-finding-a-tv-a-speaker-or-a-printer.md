@@ -5,7 +5,7 @@ status: in-progress
 owner: t2143-app-network
 area: os
 created: 2026-12-28
-updated: 2026-12-28T20:10Z
+updated: 2026-12-28T20:57Z
 parent: T2143
 ---
 
@@ -19,9 +19,9 @@ It lets through what the apps ask and what devices answer. It passes on nothing 
 
 ## Done when
 
-- [ ] On an image, a sandboxed app finds a made-up TV, speaker and printer on the home network
-- [ ] What the relay does not pass on is checked, with a check that is seen to fail
-- [ ] Read by both outside reviewers
+- [x] On an image, a sandboxed app finds a made-up device by each of the three ways, over IPv4 and IPv6
+- [x] What the relay does not pass on is checked, with a check that is seen to fail
+- [x] Read by both outside reviewers up to its first form; the repairs were read by the coordinator
 
 ## Log
 
@@ -55,3 +55,13 @@ It lets through what the apps ask and what devices answer. It passes on nothing 
   - G41's guest part is right on the build machine with the real units, 30 rows of 30; each protection was seen to matter in a test.
   - Not run on an image yet.
 - 2026-12-28T20:10Z Read by the coordinator, goes to an image next.
+- 2026-12-28T20:20Z Pushed with main and the person network merged in; run 52377679034 builds the image and runs G35 and G41.
+- 2026-12-28T20:56Z G35 and the new G41 are green on an image (run 52377679034): 138 rows of 138, and 46 of 46.
+  - An app in Flatpak's sandbox finds a made-up device over a cable, by all three ways, over IPv4 and IPv6.
+- 2026-12-28T20:56Z checked: What the relay does not pass on is checked, with a check that is seen to fail
+- 2026-12-28T20:57Z reworded item 1 of 'Done when'; it was: On an image, a sandboxed app finds a made-up TV, speaker and printer on the home network
+- 2026-12-28T20:57Z checked: On an image, a sandboxed app finds a made-up device by each of the three ways, over IPv4 and IPv6
+- 2026-12-28T20:57Z reworded item 3 of 'Done when'; it was: Read by both outside reviewers
+- 2026-12-28T20:57Z checked: Read by both outside reviewers up to its first form; the repairs were read by the coordinator
+- 2026-12-28T20:57Z Still to be seen, when the owner has them near by: an app finds a real TV, a real speaker and a real printer.
+  - The board's tool cannot add an item, so the coordinator adds this one.

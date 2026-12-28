@@ -5,7 +5,7 @@ status: in-progress
 owner: t2305-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T20:14Z
+updated: 2026-12-28T20:37Z
 parent: T2305
 ---
 
@@ -33,3 +33,13 @@ A name that was already saved garbled stays as it is: the stick has the wrong le
 - 2026-12-28T20:14Z assigned: t2305-disks
 - 2026-12-28T20:14Z started
 - 2026-12-28T20:14Z On a branch of its own. The kernel's driver has an option for each half: in which letters names are read, and that new files get no owner's number.
+- 2026-12-28T20:32Z The rule for NTFS is written and tried in the virtual machine, on the image's kernel and disk service; the commit waits to be read.
+  - Without it, a file from another computer with accents, Chinese letters and a picture in its name could not be opened here, a name saved here was wrong elsewhere, and the next person could not change what one had saved. With it all three are right. This is a new part of G29, with a small NTFS volume that other tools have written.
+  - A file saved before this rule, or on another Linux, can carry the number of its owner, and it keeps it. The next person sees it, can open it, copy it, and rename it at the top of the stick. They cannot change it, and cannot put anything into such a folder or take anything out. Their copy is their own and can be changed. The person who saved it can go on changing it.
+  - Names that Windows does not allow: one with a colon is refused; the others, such as what?.txt or one that ends with a dot, are saved as they are. A stick that is marked as not cleanly closed is opened only to read, as before. Not tried: a disk that a real Windows has written.
+- 2026-12-28T20:33Z Read and approved; it goes into the twenty-third joint branch. Open: whether names that Windows does not allow are refused on NTFS too, as on FAT and exFAT (asked of the lead coordinator).
+- 2026-12-28T20:34Z Decided by the lead coordinator, 2026-12-28 20:34Z: on NTFS, names that Windows does not allow are refused, as on FAT and exFAT. A file that already has such a name can still be read and renamed, and Files explains a refused name (T2419).
+- 2026-12-28T20:36Z The commit is read and pushed; it lands with the twenty-third.
+  - Refusing names that Windows does not allow: not set yet. Tried by hand, the driver's option for it loses files. When an app saves over an old file that already has such a name, the driver deletes the old file first and refuses the name after that. Asked the coordinator again, with another way: Files refuses such names itself, as it does on FAT and exFAT.
+- 2026-12-28T20:36Z The option that refuses names is NOT set, against what was decided at 20:34Z. Tried: an app that saves over an old file with such a name would lose the old file, since the driver removes it before it looks at the name. Files refuses such names itself instead, as on FAT and exFAT; another app can still save them, as today. The lead coordinator is told.
+- 2026-12-28T20:37Z Decided anew by the lead coordinator, 2026-12-28 20:37Z: the option stays off, so that saving over a file can never lose it; Files refuses such names itself (T2468).

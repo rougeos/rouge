@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T20:17Z
+updated: 2026-12-28T21:09Z
 parent: T1619
 ---
 
@@ -49,3 +49,7 @@ The list is there at every start, whichever system is chosen. It shows the other
   - Still to come: an image run of its own on both architectures, on the coordinator's word.
 - 2026-12-28T20:17Z Read and approved by the coordinator, and pushed (0b98f1946). Base run 52377138464 builds the images for both architectures.
   - Once the x86_64 image is there, the update tests run once on it: beside another system, a version on trial, and going back.
+- 2026-12-28T20:42Z The images for both architectures are built (base run 52377138464). The update tests' parts IW, G, GF, GP, GN and B are started on the x86_64 one.
+- 2026-12-28T21:08Z Update run 52381458159 on the branch's own image: I19 passes with its four new rows (Windows by default: going back, an update, a restart; Windows on two disks), and B1 to B7, G1 to G7 and TS1 to TS4 pass.
+  - One result is red, the look at the times of part IW: the test had not said that one restart is to end in the other system. Repaired in the test (f35bee081); that part has to run once more.
+- 2026-12-28T21:09Z The repair of the test is read and pushed (f35bee081); part IW runs once more on the same image (run 52385995610).

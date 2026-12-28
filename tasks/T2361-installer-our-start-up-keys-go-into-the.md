@@ -5,7 +5,7 @@ status: in-progress
 owner: t2361-enroll
 area: os
 created: 2026-12-28
-updated: 2026-12-28T19:13Z
+updated: 2026-12-28T20:25Z
 parent: T1558
 ---
 
@@ -75,3 +75,5 @@ The real keys do not exist yet. It is built and tested with test keys.
 - 2026-12-28T17:42Z The service's half of the installer's plan is read and approved. It writes keys only in a test image in a virtual machine so far. It goes out with the twenty-second joint branch; the screens' words follow with the installer's screens.
 - 2026-12-28T18:42Z Ready, and waits for one thing: tonight's landing on main (its full run ends at about 19:20Z). This piece is merged onto that and gets its own run then.
 - 2026-12-28T19:13Z The program that writes our start-up keys is on main (c679471ad, run 52346729081), tried on virtual firmware with throwaway keys. Left: the installer calls it, Windows beside it, a real computer.
+- 2026-12-28T20:25Z main merged into base/protect-screens with no conflict and pushed (fda80be15, base run 52378509267). Parts I, IK, IC, IG and IS by hand once its image is up.
+- 2026-12-28T20:25Z The branch has main in it and is on its image run (52378509267). The installer's parts run on that image next. For the landing: an install beside another system writes no start-up keys, and the installer's answer to the screens has to say so there.

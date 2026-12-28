@@ -5,7 +5,7 @@ status: in-progress
 owner: t2305-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T20:00Z
+updated: 2026-12-28T20:55Z
 parent: T2034
 ---
 
@@ -188,3 +188,7 @@ First a design with a trial, at most one page: when a drive at rest can honestly
 - 2026-12-28T19:39Z Two people at one disk now stand on the new form of the records (local). The test of all orders has a second person: 71,188 orders of three steps, none ends wrong.
 - 2026-12-28T19:41Z Two people at one disk: read and pushed (073473e124). All orders of four steps with a second person, and 120 faults put in on purpose, run on hosted machines, four jobs at a time.
 - 2026-12-28T20:00Z Two people at one disk, all orders of four steps with the second person: 2,469,644 orders, 0 wrong. Of the faults put in on purpose, 60 of 120 are through. A test more: the first person comes back while the second goes on, also when the service has started again in between.
+- 2026-12-28T20:23Z In the twenty-second joint branch, whose full run is 52378108775 since 20:22Z. Its rows are read when that run's tests have ended.
+- 2026-12-28T20:32Z The 33 faults put in by hand about two people are sorted: 26 noticed, 7 not. For one of the seven a test is added: a second person's refused opening must not make the first one's eject end as failed. One more test: an opening waits until what a sign-out closes is closed. Both are red with the fault and green without. The other faults lose nothing for a person.
+  - The small program for a second person's view is being written.
+- 2026-12-28T20:55Z Saving to a full disk is being tried.

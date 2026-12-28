@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-28T20:06Z
+updated: 2026-12-28T20:23Z
 ---
 
 ## Goal
@@ -42,3 +42,5 @@ It reads the processor and memory use of this account's running apps from the ke
 - 2026-12-28T20:03Z Element and G7's opening step: 0675f52bed on base/task-manager, at pin a9c965b04, not pushed, not built. own-elements check is green only with every desktop pin at a9c965b04, which the twenty-second does. Next: the figures' check, a second commit.
 - 2026-12-28T20:06Z Figures' check: b0a3e909f7 on base/task-manager (second commit, for the twenty-third), not pushed, not run in a machine. Not in it: the portal helper and the two-people row, a second piece; isLaunchUnsure and apps.running are not read by themselves, only what the row shows.
 - 2026-12-28T20:06Z Second piece, after the twenty-second: the portal's helper (flatpak-spawn --sandbox sleep 60) beside an ordinary child, and only this account's apps with two people signed in. The figures' check (b0a3e909f7) is read; it gets a run by hand with only=G7 on the twenty-second's TEST image first.
+- 2026-12-28T20:20Z Apps found that the check of two starts could pass wrongly: both rows could match the same app. It is made stricter before it runs: two different amounts of memory, and each row matches one start and no other.
+- 2026-12-28T20:23Z In the twenty-second joint branch, whose full run is 52378108775 since 20:22Z. Its rows are read when that run's tests have ended.

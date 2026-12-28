@@ -5,7 +5,7 @@ status: in-progress
 owner: t1138-app-names
 area: os
 created: 2026-12-27
-updated: 2026-12-28T20:13Z
+updated: 2026-12-28T21:07Z
 parent: T516
 ---
 
@@ -42,3 +42,5 @@ First it is tried with the apps service itself, which people's installs go throu
 - 2026-12-28T19:55Z checked: A test holds it
 - 2026-12-28T20:04Z Diff read and approved. The first half now ends at once after its last word. 50 processes of the new test: all exit 0. 166 tests pass, 1 ignored. Clippy has 5 findings in lines this work does not touch.
 - 2026-12-28T20:13Z Pushed base/silent-source (e507b00f7f), base run 52376500371 with the image and accounts jobs. F14's rows are still to be read.
+- 2026-12-28T21:06Z Run 52376500371: all 85 F14 checks held; F14 is red only for its count (83). The new check also proved nothing: the later source was known to have the runtime and was asked first. Both repaired in the test, local commit; to be read, then F14 by hand.
+- 2026-12-28T21:07Z Test repair read and pushed (8dcbc15ab3). F14 started by hand: accounts run 52385757777, part FP, on run 52376500371's image. Its result is still to be read.

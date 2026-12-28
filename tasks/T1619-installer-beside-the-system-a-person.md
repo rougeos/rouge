@@ -5,7 +5,7 @@ status: in-progress
 owner: t1619-beside
 area: os
 created: 2026-12-26
-updated: 2026-12-28T20:18Z
+updated: 2026-12-28T20:49Z
 parent: T1558
 ---
 
@@ -177,3 +177,6 @@ Lean: 1
 - 2026-12-28T19:20Z Main is merged in and the branch is pushed (d978218bd); base run 52367299408 builds the image.
   - Once the image is uploaded, the parts IW, IG and I of the update tests are started by hand on that run.
 - 2026-12-28T20:18Z The image of base run 52367299408 is built; the update tests' parts IW, IG and I are started on it.
+- 2026-12-28T20:42Z On an image (I19, run 52377389149): the other system's files are as before in every state, also after a power cut in the middle, an update, a version that fails and going back. Only our own folder is added on its start-up partition.
+- 2026-12-28T20:49Z Update run 52377389149 is green on the branch's own image (d978218bd): I1 to I3, I15 to I19 and the three looks at the times.
+  - The new I19 has run for the first time: installing beside another system, a power cut on the way, updates, going back and a withdrawn key leave the other system's files as they were.

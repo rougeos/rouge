@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T20:15Z
+updated: 2026-12-28T21:00Z
 parent: T826
 ---
 
@@ -18,8 +18,8 @@ It is the first piece of the dev environments (T826, D432, D457).
 ## Done when
 
 - [ ] The mark belongs to the system and is written by the account service; no program of the person can set it
-- [ ] The words of the call are with Apps and Kit before it is built
-- [ ] An account that stops being an administrator loses it
+- [x] The words of the call are with Apps and Kit before it is built
+- [x] An account that stops being an administrator loses it
 
 ## Log
 
@@ -36,3 +36,9 @@ It is the first piece of the dev environments (T826, D432, D457).
 - 2026-12-28T19:50Z The code is at work on a branch of its own, on top of T2341: the call, the field and the word in the administrator's own row, and the image tests AC19 and AC20. Local, nothing pushed.
 - 2026-12-28T20:07Z Built, local, with the coordinator to be read: the call, the field and the word, and what takes it away with an administrator's right. Unit tests and check-sources pass; the image tests AC19 and AC20 have not run yet.
 - 2026-12-28T20:15Z The code is read and approved by the coordinator. Outside readings are under way; the points of the first are repaired, and the commit waits for the second.
+- 2026-12-28T20:27Z Review points repaired, with their tests; local, with the coordinator to be read. It is pushed once T2341's run on an image is right.
+- 2026-12-28T20:27Z checked: The words of the call are with Apps and Kit before it is built
+- 2026-12-28T20:27Z checked: An account that stops being an administrator loses it
+- 2026-12-28T20:27Z The coordinator has read and approved the repairs. The push waits for T2341's run and for the image of the twenty-second joint branch. Unit tests show that the mark goes with the right; the first item stays open until AC19 and AC20 have run on an image.
+- 2026-12-28T21:00Z The twenty-second joint branch and T2341's test repair are merged into base/dev-mode, without a conflict; the source checks pass on the merged tree. The push waits for the twenty-second's image.
+- 2026-12-28T21:00Z Unit tests on the merged tree: 371 passed without the searches, 77 of the searches passed with 0 violations; the same 371 pass as the image build runs them. The three longest searches were not repeated on the merged tree.

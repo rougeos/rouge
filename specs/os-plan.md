@@ -341,18 +341,22 @@ Beside it, small pieces that need nobody's answer, started on 2026-12-25 while t
 - **The twenty-third joint branch,** with the desktop's sixty-sixth version:
   - the cable, as the first stage of our own network manager (T2345, D461);
   - names of files on NTFS sticks are right, and each person can change what another saved there (T2459): a fault of today, so it comes first;
+  - a disk on which a Windows sleeps is opened only to be read, and the person is told why (T2467);
+  - the sign-in screen has its approved look (T2398), which the desktop has had since its sixty-fifth version;
   - the boot loader built by us (T2351);
   - the microphone stays shut until the person says yes to that app (T2299);
   - an app finds printers and players on the home network (T2333).
+- **Next, since it loses data:** on a disk that is full to its end, one of the usual ways of saving leaves an empty file (T2479). Some room is kept back in a person's folder, and the person is warned before.
 - **Small, beside them:**
   - an install does not wait for a source of apps that it does not need (T1987): with Flatport there are three;
   - a word on the screen when no desktop has come after 25 seconds (T2452);
+  - sound comes out where something is connected, and outputs have names that people know (T2477);
   - an administrator's switch for dev mode (T2352), and a person changes their own password in the installed Settings (T2447);
   - the program that reads the apps' menus stands beside the desktop's helper (T2454), and Restart and Shut Down on the sign-in screen (T2455), which waits for several people at once (T1940);
   - the message bus's own limits, chosen and measured (T2443), after the twenty-second.
 - **32-bit programs (T1954, T2408):** a translator of our own was tried and works with free programs. It is in no image, and goes on only with the owner's answer.
 - **Our own sign-in screen in use (T2326).** The compositor's half is in the image: it lists the people and can sign one in, on the plain cover, which shows the chosen person's name. The test image shows it by default since 2026-12-28, and the check G20 signs two people in with real keys against the account service. Left:
-  - the unit of the sign-in screen keeps `--no-shell-folders` until the program that draws a person's locked screen can show the people and who is chosen (Kit's T2398): today it would lie over the cover and say neither.
+  - the unit of the sign-in screen has `--no-shell-folders` in the images so far. The program that draws a person's locked screen can show the people and who is chosen since the desktop's sixty-fifth version (Kit's T2398), so the option goes with the twenty-third.
 - **The web engine's own updates (T2378):** the service fetches a newer engine by itself, shown on an image. After the eighteenth, and before the browser is public.
 - **The program that draws the locked screen (T2296, for Kit's T2218):** its element is on `main` with the seventeenth. While the program is gone the plain cover is seen.
 - **A second source of other makers' apps, Flatport (T1600, [D459](../decisions/D459-three-sources-of-apps-in-one-order.md)).** The order of the sources is written in the image, its keys reach accounts that exist already, and it can sign or offer nothing of ours. On `main` since 2026-12-28.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2452-slow-start
 area: os
 created: 2026-12-28
-updated: 2026-12-28T19:53Z
+updated: 2026-12-28T21:06Z
 parent: T1540
 ---
 
@@ -35,3 +35,5 @@ Asked for by Kit for the start without a black moment (T1631). The screen of a c
 - 2026-12-28T19:53Z Built: 25 s after the start, with no sign-in screen or setup yet, one line says "This computer is still starting. It can take a few minutes." It goes when a screen comes. An image with a sign-in screen and no text login shows no status lines of systemd.
 - 2026-12-28T19:53Z Measured in a virtual machine: no word on a usual start; the word at 25 s when the screen fails or comes late, in large letters. The image test has not run yet.
 - 2026-12-28T19:53Z Follow-up, not to be done now: rouge-screen-late.service fails after 60 s while the first run holds the lock, seen only in the journal.
+- 2026-12-28T20:24Z A limit, from reading: while an attempt holds the screen without finishing a picture, the word is not seen; it shows only between attempts. Raised with the coordinator.
+- 2026-12-28T21:06Z The image test of the slow start is green. A further change for a start that fails is committed locally and not tried yet; notes written for who goes on.
