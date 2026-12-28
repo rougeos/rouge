@@ -28,11 +28,11 @@ test("a kept app that is not installed is not drawn, unless it runs", () => {
   assert.deepEqual(row(["gone", "a"], installed("a"), [state("gone")], undefined), [["gone", "running"], ["a", "closed"]]);
 });
 
-test("each condition as the dock shows it, and one that ended is not there", () => {
+test("each condition as the dock shows it, how an app ended too, kept or not", () => {
   const all = ["open", "opening", "takingLong", "notAnswering", "quitUnexpectedly", "couldNotOpen"];
   assert.deepEqual(row([], installed(...all), all.map(each => state(each, each)), undefined),
-    [["open", "running"], ["opening", "starting"], ["takingLong", "late"], ["notAnswering", "stuck"]]);
-  assert.deepEqual(row(["a"], installed("a"), [state("a", "quitUnexpectedly")], undefined), [["a", "closed"]]);
+    [["open", "running"], ["opening", "starting"], ["takingLong", "late"], ["notAnswering", "stuck"], ["quitUnexpectedly", "ended"], ["couldNotOpen", "unopened"]]);
+  assert.deepEqual(row(["a"], installed("a", "helper"), [state("a", "quitUnexpectedly", 0), state("helper", "couldNotOpen", 0)], undefined), [["a", "ended"], ["helper", "unopened"]]);
 });
 
 test("with no window, an app is there only if the launcher lists it; a program that is no app never is", () => {

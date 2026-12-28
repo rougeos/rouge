@@ -20,7 +20,7 @@
     "NSqvPvTA": {
       "source": "Keep in Dock",
       "where": [
-        "src/dockMenus.ts:26"
+        "src/dockMenus.ts:25"
       ],
       "state": "draft",
       "translation": "在程序坞中保留"
@@ -28,15 +28,24 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/dockMenus.ts:31"
+        "src/dockMenus.ts:30",
+        "src/dockMenus.ts:34"
       ],
       "state": "draft",
       "translation": "打开"
     },
+    "1QfxQTOc": {
+      "source": "Dismiss",
+      "where": [
+        "src/dockMenus.ts:34"
+      ],
+      "state": "draft",
+      "translation": "忽略"
+    },
     "h3wZdcxK": {
       "source": "Force Quit",
       "where": [
-        "src/dockMenus.ts:33"
+        "src/dockMenus.ts:36"
       ],
       "state": "draft",
       "translation": "强制退出"
@@ -44,7 +53,7 @@
     "_EQ7lQHm": {
       "source": "Bring Back",
       "where": [
-        "src/dockMenus.ts:37"
+        "src/dockMenus.ts:40"
       ],
       "state": "draft",
       "translation": "恢复"
@@ -52,7 +61,7 @@
     "xU9tEIPL": {
       "source": "{$label} (minimized)",
       "where": [
-        "src/dockMenus.ts:41"
+        "src/dockMenus.ts:44"
       ],
       "state": "draft",
       "translation": "{$label}（已最小化）"
@@ -60,7 +69,7 @@
     "RiQMUh3p": {
       "source": "Running",
       "where": [
-        "src/dockMenus.ts:52"
+        "src/dockMenus.ts:55"
       ],
       "state": "draft",
       "translation": "正在运行"
@@ -68,7 +77,7 @@
     "fPIHTiXh": {
       "source": "{$name} is opening",
       "where": [
-        "src/dockMenus.ts:58"
+        "src/dockMenus.ts:61"
       ],
       "state": "draft",
       "translation": "正在打开{$name}"
@@ -76,7 +85,7 @@
     "_EaP0BXn": {
       "source": "{$name} is taking long to open",
       "where": [
-        "src/dockMenus.ts:60"
+        "src/dockMenus.ts:63"
       ],
       "state": "draft",
       "translation": "{$name}打开时间较长"
@@ -84,15 +93,31 @@
     "wX_R2MIS": {
       "source": "{$name} is not answering",
       "where": [
-        "src/dockMenus.ts:62"
+        "src/dockMenus.ts:65"
       ],
       "state": "draft",
       "translation": "{$name}没有响应"
     },
+    "TBhnmq5Z": {
+      "source": "{$name} quit unexpectedly",
+      "where": [
+        "src/dockMenus.ts:67"
+      ],
+      "state": "draft",
+      "translation": "{$name}意外退出"
+    },
+    "C2y5hEFC": {
+      "source": "{$name} could not open",
+      "where": [
+        "src/dockMenus.ts:69"
+      ],
+      "state": "draft",
+      "translation": "{$name}无法打开"
+    },
     "T3Mld1qj": {
       "source": "Window",
       "where": [
-        "src/dockRow.ts:86"
+        "src/dockRow.ts:89"
       ],
       "state": "draft",
       "translation": "窗口"
