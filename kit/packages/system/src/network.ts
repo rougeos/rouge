@@ -176,7 +176,7 @@ function endReasonOf(result: ServiceResult<unknown>): NearbyEndReason {
   const failure = failureOf(result);
   if (failure.kind === "notKnown" || failure.kind === "notJoined") return "other";
   return failure.reason === "notSent" ? "lost"
-    : failure.reason === "changed" || failure.reason === "value" || failure.reason === "unsupported" || failure.reason === "full" ? "other"
+    : failure.reason === "notAdministrator" || failure.reason === "changed" || failure.reason === "value" || failure.reason === "unsupported" || failure.reason === "full" ? "other"
     : failure.reason;
 }
 
