@@ -109,6 +109,15 @@ impl<K: Clone + PartialEq> Rule<K> {
         self.asked.iter_mut().find(|a| a.key == *key).is_some_and(|a| std::mem::replace(&mut a.idle, true))
     }
 
+    /// Somebody may be there again, who has touched nothing yet: its time counts from now. Whether it
+    /// was told that nobody is.
+    fn back(&mut self, key: &K, now: Duration) -> bool {
+        self.asked.iter_mut().find(|a| a.key == *key).is_some_and(|a| {
+            a.since = now;
+            std::mem::take(&mut a.idle)
+        })
+    }
+
     /// The person did something: who is told that someone is back.
     fn input(&mut self, now: Duration) -> Vec<K> {
         self.last_input = now;
@@ -252,6 +261,10 @@ impl Comp {
     /// The person did something with a device: who was told that nobody is
     /// there is told now that someone is.
     pub fn person_input(&mut self) {
+        // (What a device still says as another session takes it is that keys were let go.)
+        if self.is_behind() {
+            return;
+        }
         self.sleep_draws();
         self.unused_input();
         let now = self.start.elapsed();
@@ -307,6 +320,22 @@ impl Comp {
             self.idle_say(Who::System, false);
         }
         self.idle_say(Who::System, true);
+        self.idle_timer();
+    }
+
+    /// Another session is in front (unseen.rs): the login service is told that nobody is there, at once.
+    pub fn idle_behind(&mut self) {
+        if !self.idle.rule.told(&Who::System) {
+            self.idle_say(Who::System, true);
+        }
+        self.idle_timer();
+    }
+
+    /// We are in front again.
+    pub fn idle_in_front(&mut self) {
+        if self.idle.rule.back(&Who::System, self.start.elapsed()) {
+            self.idle_say(Who::System, false);
+        }
         self.idle_timer();
     }
 
@@ -437,6 +466,23 @@ mod tests {
         l.input();
         l.to(200_000);
         assert_eq!(l.told[1..], [(100_000, "light", "resumed"), (130_500, "light", "idled")]);
+    }
+
+    /// Another session comes to the front, and later ours again.
+    #[test]
+    fn behind_nobody_is_there_and_back_in_front_its_time_begins() {
+        let mut l = Loop::new();
+        l.ask("system", 60_000, false);
+        l.keep_awake(true);
+        l.to(10_000);
+        assert!(!l.rule.told(&"system"), "at once, whatever keeps the screen on");
+        l.keep_awake(false);
+        l.to(500_000);
+        assert_eq!((l.told.len(), l.timer), (0, None), "nothing more to say, and nothing to wake for");
+        assert!(l.rule.back(&"system", l.now) && !l.rule.back(&"system", l.now));
+        l.set();
+        l.to(600_000);
+        assert_eq!(l.told, [(560_000, "system", "idled")]);
     }
 
     /// Asked for after a long absence, or at a wake: its time counts from

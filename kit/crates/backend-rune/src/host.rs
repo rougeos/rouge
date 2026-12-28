@@ -564,6 +564,7 @@ impl Host {
         crate::rows::forget_deleted(gone);
         crate::draggable::forget_deleted(gone);
         crate::reorder::forget_deleted(gone);
+        crate::zoom_view::forget_deleted(gone);
         crate::display_scale::forget_deleted(gone);
         crate::motion_reduced::forget_deleted(&mut self.program.moving.borrow_mut(), gone);
         let mut sh = shared();
@@ -787,6 +788,7 @@ impl Host {
                 tx.focus(key, ring)
             }
             Effect::Blur => tx.blur(),
+            Effect::ZoomTo(id, zoom, about) => crate::zoom_view::command(id, zoom, about, tx),
             Effect::InsertText(id, text) => {
                 self.waiting_inserts.push((id, text));
                 self.insert_waiting();
@@ -819,14 +821,14 @@ impl Host {
                 // By the call that leaves out a way the area does not scroll: `scroll_to_x` and
                 // `scroll_to_y` move the nearest area around it that does.
                 kit_core::props::ScrollPlace::Offset(ScrollOffset::Both { x, y }) => tx.scroll_to_with(self.scroller(key, id), x, y, Spring::NONE),
-                kit_core::props::ScrollPlace::Row(k) => tx.scroll_center_unless_visible_in_instant(key, crate::template::row_key(id, &k)),
+                kit_core::props::ScrollPlace::Row(k) => tx.scroll_center_unless_visible_in_instant(key, crate::template::record_key(self, id, &k)),
                 // The smallest move, at once (the renderer's reveal is not animated).
-                kit_core::props::ScrollPlace::Visible(k) => tx.scroll_into_view_in(key, crate::template::row_key(id, &k)),
+                kit_core::props::ScrollPlace::Visible(k) => tx.scroll_into_view_in(key, crate::template::record_key(self, id, &k)),
                 // The row's top at the list's, wherever the list was: from the rows as laid out in
                 // this commit, one not built yet included (the renderer builds it and places it again).
                 kit_core::props::ScrollPlace::Top { key: k, inset } => {
                     let below = inset.unwrap_or_else(|| self.start_fade(id));
-                    tx.scroll_key_to(crate::template::row_key(id, &k), below)
+                    tx.scroll_key_to(crate::template::record_key(self, id, &k), below)
                 }
             },
             // Any element, in the nearest scroll areas around it, both ways.

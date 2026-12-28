@@ -1,11 +1,10 @@
 import type { FC } from "react";
-import { Column, Icon, Pressable, Row } from "@rouge-kit/components";
+import { AppIcon, Column, Icon, Pressable, Row } from "@rouge-kit/components";
 import { chevronRight } from "@rouge-kit/icons";
 import { t, Tr } from "@rouge-kit/intl";
 import { Image } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { AppTile } from "./appTile.tsx";
-import { StoreIcon } from "./storeIcon.tsx";
 import type { Listing } from "./useMarket.ts";
 
 //
@@ -203,7 +202,7 @@ export const Discover: FC<DiscoverProps> = props => {
 up close`}</Headline>
         </Intro>
         <Byline>
-          <StoreIcon icon={featured.icon} size={36} />
+          <AppIcon icon={featured.icon} size={36} />
           <Name>{featured.name}</Name>
           <Icon icon={chevronRight} size={15} className="text-white" />
         </Byline>
