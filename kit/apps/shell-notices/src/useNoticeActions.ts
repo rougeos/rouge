@@ -11,7 +11,7 @@ import { startNotices } from "./start.ts";
 
 export interface NoticeActions {
   /** A press on the notice, or on Open Again. The notice is gone once its app has started, and
-   *  stays where it could not. */
+   *  stays where it could not. On the offer of the apps that were open: Open. */
   readonly open: (notice: NoticeView) => void;
   readonly clear: (ids: readonly number[]) => void;
 }
@@ -26,6 +26,10 @@ export const useNoticeActions = (): NoticeActions => {
   }, []);
   const open = useCallback(
     (notice: NoticeView) => {
+      if (notice.kind === "appsLeft") {
+        void startNotices().then(notices => notices.openOffer(notice.id));
+        return;
+      }
       startApp(notice.app).then(
         result => {
           if (result.kind === "activated" || result.kind === "started") {

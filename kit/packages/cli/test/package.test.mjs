@@ -80,6 +80,9 @@ add-ld-path=lib
 no-autodownload=false
 autodelete=false
 
+[X-Rouge]
+follows-shortcut-key=true
+
 [Rouge Framework]
 needs=${INTERFACE}
 `);
@@ -482,6 +485,9 @@ version=1-26.08
 no-autodownload=false
 autodelete=false
 
+[X-Rouge]
+follows-shortcut-key=true
+
 [Rouge Framework]
 `), read(out, "metadata"));
   assert.deepEqual(readdirSync(join(out, "files/lib/web-engine")), []);
@@ -590,5 +596,5 @@ test("a reason that a shipped language lacks, or says too long or in two lines, 
   writeFileSync(file, readFileSync(file, "utf8").replace("To record voice messages", "To call your friends"));
   await assert.rejects(packaged(dir), /de {2}stale {2}kit\.permissions\.microphone\.reason/);
   // Without permissions, no group.
-  assert.equal(read(PACKAGE, "metadata").includes("X-Rouge"), false);
+  assert.equal(read(PACKAGE, "metadata").includes("X-Rouge-Permissions"), false);
 });

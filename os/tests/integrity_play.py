@@ -3146,7 +3146,7 @@ def t_play():
         # started opens behind the window with the keyboard: Files, larger, would hide it whole.
         # So Files closes first, the app comes in front, and then Files opens again.
         qmp_input([[{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": k}}}]
-                   for k, down in (("meta_l", True), ("w", True), ("w", False), ("meta_l", False))])
+                   for k, down in (("ctrl", True), ("w", True), ("w", False), ("ctrl", False))])
         end = time.time() + 20
         while time.time() < end and any(is_files(w) for w in windows()):
             time.sleep(1)
@@ -3199,9 +3199,10 @@ def t_play():
                         "| grep -i 'last session\\|come back\\|comes back' | tail -5 | cut -c1-300")
         ev.append(f"--- what the desktop says of it: {said}")
 
-        # T1796: in our apps the logo key is Command. With W it closes Files' window.
+        # T1796: a virtual machine has no Mac's keyboard, so Control is the key for shortcuts. With W
+        # it closes Files' window.
         qmp_input([[{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": k}}}]
-                   for k, down in (("meta_l", True), ("w", True), ("w", False), ("meta_l", False))])
+                   for k, down in (("ctrl", True), ("w", True), ("w", False), ("ctrl", False))])
         end = time.time() + 20
         while time.time() < end and any(is_files(w) for w in windows()):
             time.sleep(1)
@@ -3242,7 +3243,7 @@ def t_play():
         # Files and the tests' app stand over the GTK window: a second picture once Files' window is
         # closed and the tests' app is ended.
         qmp_input([[{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": k}}}]
-                   for k, down in (("meta_l", True), ("w", True), ("w", False), ("meta_l", False))])
+                   for k, down in (("ctrl", True), ("w", True), ("w", False), ("ctrl", False))])
         end = time.time() + 20
         while time.time() < end and any(is_files(w) for w in windows()):
             time.sleep(1)

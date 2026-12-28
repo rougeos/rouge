@@ -65,7 +65,7 @@ export const NoticeGroup: FC<NoticeGroupProps> = props => {
           testID={`column-${notice.kind}-${notice.id}`}
           onOpen={notice.isOpenable ? () => onOpen(notice) : undefined}
           onClose={() => onClear([notice.id])}
-          onAction={() => onOpen(notice)}
+          onAction={id => (id === "dismiss" ? onClear([notice.id]) : onOpen(notice))}
         />
       ))}
       {others > 0 ? (

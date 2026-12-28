@@ -1,0 +1,198 @@
+// An end from the menu's row to the computer going (src/sessionEnd.ts), with a stand-in for each
+// thing it stands on. What the base's service and the compositor do with it is checked there.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createSessionEnd } from "../src/sessionEnd.ts";
+
+const turn = () => new Promise((resolve) => setImmediate(resolve));
+const none = { apps: [], hasOthers: false };
+const copying = { apps: [{ app: "com.example.Files", summaries: ["Copying"] }], hasOthers: false };
+
+/** A store over stand-ins; `log` is what was asked of them, in order. */
+function make(t, { answer, leave, work = none, canEnd = true } = {}) {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const log = [];
+  const on = {};
+  let endConnection;
+  const prepared = {
+    kind: "ready",
+    ended: new Promise((resolve) => (endConnection = resolve)),
+    close: () => log.push("close"),
+    leave: ({ onBegun }) => {
+      log.push("leave");
+      on.begun = onBegun;
+      return leave ? Promise.resolve(leave) : new Promise((resolve) => (on.answer = resolve));
+    },
+  };
+  const watch = (name) => (listener) => {
+    on[name] = listener;
+    return () => delete on[name];
+  };
+  const store = createSessionEnd({
+    prepare: async (end) => {
+      log.push(`prepare ${end}`);
+      return answer ?? prepared;
+    },
+    watchWork: (listener) => {
+      on.work = listener;
+      listener(work);
+      return () => delete on.work;
+    },
+    order: (word) => {
+      if (!canEnd) return false;
+      log.push(word);
+      return true;
+    },
+    watchEnding: watch("ending"),
+    watchRefused: watch("refused"),
+    watchLocked: watch("locked"),
+    sleep: async () => ({ kind: "refused", apps: [{ app: "com.example.Player", summaries: [] }], hasOthers: false }),
+    coverMs: { restart: 35_000, shutDown: 35_000, signOut: 45_000 },
+  });
+  return { store, log, on, drop: () => endConnection() };
+}
+
+const left = (...ids) => ({ canEnd: true, left: ids.map((id) => ({ id, isResponding: true })) });
+
+test("with nothing under way the windows close and the call goes, with no question", async (t) => {
+  const { store, log, on } = make(t);
+  store.choose("restart");
+  await turn();
+  assert.deepEqual(log, ["prepare restart", "begins"]);
+  assert.equal(store.state().question, undefined);
+  on.ending(left());
+  assert.deepEqual(log.slice(2), ["leave"]);
+  on.begun();
+  assert.equal(store.state().begun, "restart");
+  t.mock.timers.tick(35_000);
+  assert.equal(store.state().begun, undefined);
+});
+
+test("a window left is said after a second, and Anyway sends the call", async (t) => {
+  const { store, log, on } = make(t);
+  store.choose("signOut");
+  await turn();
+  on.ending(left("com.example.Draw"));
+  assert.equal(store.state().waiting, undefined);
+  t.mock.timers.tick(1000);
+  assert.deepEqual(store.state().waiting, { end: "signOut", app: "com.example.Draw" });
+  store.endAnyway();
+  assert.equal(log.at(-1), "leave");
+});
+
+test("Cancel takes the order back and keeps nothing", async (t) => {
+  const { store, log, on } = make(t);
+  store.choose("restart");
+  await turn();
+  on.ending(left("com.example.Draw"));
+  store.cancel();
+  assert.deepEqual(log.slice(2), ["back", "close"]);
+  assert.deepEqual(store.state(), {});
+});
+
+test("Wait takes the press at once, and closes when the work is done", async (t) => {
+  const { store, log, on } = make(t, { work: copying });
+  store.choose("shutDown");
+  await turn();
+  assert.equal(store.state().question.kind, "unfinished");
+  assert.deepEqual(log, ["prepare shutDown"]);
+  store.confirm();
+  assert.equal(log.at(-1), "later");
+  assert.deepEqual(store.state().waiting, { end: "shutDown", app: "com.example.Files" });
+  on.work(none);
+  assert.equal(log.at(-1), "begins");
+});
+
+test("work that finishes while the question is up leaves it, and Wait then goes on", async (t) => {
+  const { store, log, on } = make(t, { work: copying });
+  store.choose("restart");
+  await turn();
+  on.work(none);
+  assert.equal(store.state().question.work.apps.length, 1);
+  store.confirm();
+  assert.equal(log.at(-1), "begins");
+});
+
+test("a refusal of Prepare says nothing has closed", async (t) => {
+  const { store } = make(t, { answer: { kind: "failed", reason: "unknown" } });
+  store.choose("restart");
+  await turn();
+  assert.deepEqual(store.state().question, { kind: "failed", end: "restart", hasClosed: false });
+});
+
+test("a refusal of the call, after closing, says the end was not done", async (t) => {
+  const { store, log, on } = make(t, { leave: { kind: "failed", reason: "unknown" } });
+  store.choose("restart");
+  await turn();
+  on.ending(left());
+  await turn();
+  assert.deepEqual(store.state().question, { kind: "failed", end: "restart", hasClosed: true });
+  assert.ok(log.includes("back"));
+});
+
+test("a connection that ends while a window is waited for names it", async (t) => {
+  const { store, on, drop } = make(t);
+  store.choose("restart");
+  await turn();
+  on.ending(left("com.example.Draw"));
+  t.mock.timers.tick(1000);
+  drop();
+  await turn();
+  assert.deepEqual(store.state().question, { kind: "gaveUp", end: "restart", app: "com.example.Draw" });
+});
+
+test("a call with no answer is not sent again, and is given up after the wait", async (t) => {
+  const { store, log, on } = make(t, { leave: { kind: "noAnswer", reason: "closed" } });
+  store.choose("signOut");
+  await turn();
+  on.ending(left());
+  await turn();
+  assert.equal(store.state().question, undefined);
+  t.mock.timers.tick(45_000);
+  assert.equal(store.state().question.kind, "failed");
+  assert.equal(log.filter((line) => line === "leave").length, 1);
+});
+
+test("a refused order says nothing has closed, and sends no call", async (t) => {
+  const { store, log, on } = make(t);
+  store.choose("restart");
+  await turn();
+  on.refused();
+  assert.deepEqual(store.state().question, { kind: "failed", end: "restart", hasClosed: false });
+  assert.ok(!log.includes("leave"));
+});
+
+test("where nothing takes the order the call goes as it is", async (t) => {
+  const { store, log } = make(t, { canEnd: false });
+  store.choose("restart");
+  await turn();
+  assert.deepEqual(log, ["prepare restart", "leave"]);
+});
+
+test("the lock ends what is under way", async (t) => {
+  const { store, log, on } = make(t, { work: copying });
+  store.choose("restart");
+  await turn();
+  on.locked(true);
+  assert.deepEqual(store.state(), {});
+  assert.equal(log.at(-1), "close");
+});
+
+test("a second choice while one is under way does nothing", async (t) => {
+  const { store, log } = make(t, { work: copying });
+  store.choose("restart");
+  await turn();
+  store.choose("signOut");
+  await turn();
+  assert.deepEqual(log, ["prepare restart"]);
+});
+
+test("a refused sleep names the app, and someone else signed in is named", async (t) => {
+  const { store } = make(t, { answer: { kind: "administratorNeeded", people: ["marie"], more: 0 } });
+  store.sleep();
+  await turn();
+  assert.deepEqual(store.state().question, { kind: "sleepRefused", apps: ["com.example.Player"] });
+  store.choose("restart");
+  await turn();
+  assert.deepEqual(store.state().question, { kind: "signedIn", end: "restart", people: ["marie"], more: 0 });
+});

@@ -180,6 +180,7 @@ impl Comp {
     pub fn switcher_cancel(&mut self) {
         self.switcher_repeat_ends();
         let Some(gesture) = self.switcher.gesture.take() else { return };
+        self.feed_area();
         self.switcher_keyboard_back(gesture.had);
     }
 
@@ -257,6 +258,8 @@ impl Comp {
             (false, _) => order.len() - 1,
         };
         self.switcher.gesture = Some(Gesture { order, at, by, had: had.clone(), repeat: None });
+        // No question over a choice (questions.rs).
+        self.feed_area();
         self.switcher_takes_keyboard();
         self.focus_return = had;
     }
@@ -325,6 +328,7 @@ impl Comp {
         self.switcher_repeat_ends();
         let windows = self.switcher_prune();
         let Some(mut gesture) = self.switcher.gesture.take() else { return };
+        self.feed_area();
         let Some(app) = gesture.order.get(gesture.at) else { return self.switcher_keyboard_back(gesture.had.take()) };
         let its: Vec<&Window> = windows.iter().filter(|(a, _)| a == app).map(|(_, w)| w).collect();
         let Some(top) = its.first() else { return self.switcher_keyboard_back(gesture.had) };

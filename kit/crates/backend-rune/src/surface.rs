@@ -34,9 +34,10 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock};
 
 use kit_core::NodeId;
-use kit_core::surface::{self as ks, Alpha, Frame, FrameHandle, Input, Layer, Lent, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize};
+use kit_core::protocol::Kind;
+use kit_core::surface::{self as ks, Alpha, Caret, Frame, FrameHandle, Input, Layer, Lent, Part, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize};
 use rune::native_surface::{ByteFrame, ColorInfo, Format};
-use rune::{Align, El, NativeSurface, SurfaceFit, Tx, el};
+use rune::{Align, El, Ime, ImePurpose, NativeSurface, SurfaceFit, Tx, el};
 
 use crate::HANDLE;
 use crate::view::Host;
@@ -46,7 +47,12 @@ struct State {
     client: Option<Arc<dyn SurfaceClient>>,
     popup: Option<[f32; 4]>,
     cursor: ks::Cursor,
-    caret: Option<[f32; 4]>,
+    caret: Option<Caret>,
+    has_keyboard: bool,
+    /// Text that an input method makes is in the producer and not yet written.
+    is_composing: bool,
+    /// That text is gone, and the producer has not been told yet ([`RuneSurface::gives_up`]).
+    has_given_up: bool,
     size: Option<SurfaceSize>,
     /// The last run of presses began with the one that brought the window forward, which the producer
     /// never had: its counts are one less.
@@ -72,6 +78,9 @@ pub struct FrameStats {
     /// Time spent inside `present` (the copy, when copying), milliseconds.
     pub present_ms: Vec<f64>,
 }
+
+/// No composition any more.
+const NOTHING: Input = Input::Compose { text: String::new(), cursor: 0, parts: Vec::new() };
 
 /// The drawing that runs now, or the last one: when it began, and its wait for a buffer.
 static DRAWING: Mutex<Option<Drawing>> = Mutex::new(None);
@@ -219,8 +228,46 @@ impl RuneSurface {
     }
 
     fn send(&self, input: Input) {
-        if let Some(c) = self.client() {
-            c.input(input)
+        let is_text = matches!(input, Input::Compose { .. } | Input::Commit { .. });
+        let (client, has_given_up) = {
+            let mut st = self.state.lock().unwrap();
+            if is_text {
+                st.is_composing = matches!(&input, Input::Compose { text, .. } if !text.is_empty());
+            }
+            (st.client.clone(), std::mem::take(&mut st.has_given_up))
+        };
+        let Some(c) = client else { return };
+        if has_given_up && !is_text {
+            c.input(NOTHING);
+        }
+        c.input(input)
+    }
+
+    /// The composition is empty. The platform says the same just before it gives the text that is written, and a
+    /// page would see a word taken back and another one typed. So it is told only when nothing comes after it.
+    fn gives_up(self: &Arc<Self>) {
+        if !std::mem::take(&mut self.state.lock().unwrap().is_composing) {
+            return;
+        }
+        self.state.lock().unwrap().has_given_up = true;
+        let s = self.clone();
+        self.update(move |_h: &mut Host, _tx: &mut Tx| {
+            if s.state.lock().unwrap().has_given_up {
+                s.send(NOTHING);
+            }
+            false
+        });
+    }
+
+    fn focused(&self, on: bool) {
+        let takes_text = {
+            let mut st = self.state.lock().unwrap();
+            st.has_keyboard = on;
+            st.caret.is_some()
+        };
+        self.send(Input::Focus { on });
+        if takes_text {
+            self.rebuild();
         }
     }
 
@@ -291,7 +338,7 @@ impl RuneSurface {
         self.popup.clear();
         let before = {
             let mut st = self.state.lock().unwrap();
-            (st.popup, st.cursor, st.caret) = Default::default();
+            (st.popup, st.cursor, st.caret, st.is_composing, st.has_given_up) = Default::default();
             std::mem::replace(&mut st.client, client)
         };
         drop(holder);
@@ -387,7 +434,7 @@ impl SurfaceHold for Hold {
             // Later, on the drawing thread: by now the surface may be another's, and the focus somewhere else. It
             // moves with nothing held, as whoever loses it is told.
             let is_ours = *surface.holder.lock().unwrap() == number;
-            let has_focus = tx.focused().is_some_and(|key| h.tree().nodes.values().any(|n| n.key == key && n.props.source.as_deref() == Some(surface.name.as_str())));
+            let has_focus = with_keyboard(h, tx).is_some_and(|s| Arc::ptr_eq(&s, &surface));
             match forward {
                 _ if !is_ours || !has_focus => {}
                 true => tx.focus_next_in("kit-root", true),
@@ -397,8 +444,8 @@ impl SurfaceHold for Hold {
         });
     }
 
-    fn caret(&self, rect: Option<[f32; 4]>) {
-        self.change(|st| std::mem::replace(&mut st.caret, rect) != rect);
+    fn caret(&self, caret: Option<Caret>) {
+        self.change(|st| std::mem::replace(&mut st.caret, caret) != caret);
     }
 
     fn clear(&self) {
@@ -901,13 +948,45 @@ fn key(k: &rune::KeyEvent) -> Option<(ks::Key, Option<String>)> {
     })
 }
 
+/// The surface of the element that has the window's keyboard.
+fn with_keyboard(h: &Host, tx: &Tx) -> Option<Arc<RuneSurface>> {
+    let tree = h.tree();
+    let node = &tree.nodes[&tree.find_key_in(h.root, tx.focused()?)?];
+    (node.kind == Kind::Surface).then(|| get(node.props.source.as_deref().unwrap_or("")))
+}
+
+/// What an input method makes, for a surface that takes text (`element` draws its caret). The renderer gives it to
+/// its own text field when that has the keyboard, and here otherwise.
+pub(crate) fn composed(h: &mut Host, ime: &Ime, tx: &mut Tx) -> bool {
+    // The one that the text is in: the keyboard may be elsewhere by the time it ends.
+    let has_it = |st: &State| st.is_composing || st.has_given_up && matches!(ime, Ime::Commit(_));
+    let composing = registry().lock().unwrap().values().find(|s| has_it(&s.state.lock().unwrap())).cloned();
+    let Some(s) = composing.or_else(|| with_keyboard(h, tx)) else { return false };
+    match ime {
+        Ime::Preedit(text, ..) if text.is_empty() => s.gives_up(),
+        Ime::Preedit(text, cursor, clauses) => {
+            let characters = |bytes: usize| text.get(..bytes).map_or_else(|| text.chars().count(), |before| before.chars().count());
+            let parts = clauses.iter().map(|c| Part { from: characters(c.range().start), to: characters(c.range().end), is_chosen: c.is_target() }).collect();
+            s.send(Input::Compose { text: text.clone(), cursor: characters(cursor.map_or(text.len(), |c| c.1)), parts });
+        }
+        Ime::Commit(text) => s.send(Input::Commit { text: text.clone() }),
+        // Text that is written already is not taken back to be composed again (docs/web-view.md).
+        Ime::Select(_) | Ime::Enabled | Ime::Disabled => return false,
+    }
+    tx.live_only();
+    true
+}
+
 /// The element for a `surface` node: the main picture, the popup above it, and input to the
 /// producer. Called from the view, with the node's key and its border's widths (top, right, bottom,
 /// left); `e`'s styles are applied by the caller.
 pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, left]: [f32; 4]) -> El {
     let s = get(source);
     let st = s.state.lock().unwrap();
-    let (popup, cur, caret, size) = (st.popup, st.cursor, st.caret, st.size.unwrap_or_default());
+    let (popup, cur, size) = (st.popup, st.cursor, st.size.unwrap_or_default());
+    // The renderer turns the input method on wherever this is drawn. For a password it says so to the desktop, which
+    // asks none; on macOS it has nobody to say it to, and there is no input method, as in our own password field.
+    let caret = st.caret.filter(|c| st.has_keyboard && !(c.is_secret && cfg!(target_os = "macos")));
     drop(st);
     let mut e = el()
         .native_surface(&s.main, SurfaceFit::Fill)
@@ -1007,7 +1086,7 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
         true
     });
     let s8 = s.clone();
-    e = e.on_focus_change_any(move |on: bool, _tx: &mut Tx| s8.send(Input::Focus { on }));
+    e = e.on_focus_change_any(move |on: bool, _tx: &mut Tx| s8.focused(on));
     if let Some([x, y, w, h]) = popup {
         // A box over the element's own cuts it off at the edges: whoever draws it chose the place, and what
         // is around the element is the app's.
@@ -1015,8 +1094,9 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
         e = e.child(el().key(format!("{node_key}-list-{id}")).pin(Some(-left), Some(-top), Some(-right), Some(-bottom)).inert().clip_rounded(0.0).child(list));
     }
     if let Some(caret) = caret {
-        let [x, y, w, h] = held_in(caret, size);
-        e = e.child(el().absolute(x - left, y - top).w(w).h(h).ime_cursor());
+        let [x, y, w, h] = held_in(caret.place, size);
+        let purpose = if caret.is_secret { ImePurpose::Password } else { ImePurpose::Normal };
+        e = e.child(el().absolute(x - left, y - top).w(w).h(h).ime_cursor().ime_purpose(purpose));
     }
     e
 }
@@ -1064,17 +1144,18 @@ mod tests {
     }
 
     /// What a producer puts on a surface.
-    fn shown(s: &RuneSurface) -> (u64, Option<[f32; 4]>, ks::Cursor, Option<[f32; 4]>) {
+    fn shown(s: &RuneSurface) -> (u64, Option<[f32; 4]>, ks::Cursor, Option<Caret>) {
         let st = s.state.lock().unwrap();
         (st.frames, st.popup, st.cursor, st.caret)
     }
 
     const PLACE: Option<[f32; 4]> = Some([1.0, 2.0, 3.0, 4.0]);
+    const CARET: Option<Caret> = Some(Caret { place: [1.0, 2.0, 3.0, 4.0], is_secret: false });
 
     fn show_all(hold: &Arc<dyn SurfaceHold>) {
         hold.popup(PLACE);
         hold.cursor(ks::Cursor::Text);
-        hold.caret(PLACE);
+        hold.caret(CARET);
         for layer in [Layer::Main, Layer::Popup] {
             hold.present(layer, Frame { handle: FrameHandle::Bgra { data: &[0; 4], stride: 4 }, width: 1, height: 1, alpha: Alpha::Opaque }, None);
         }
@@ -1085,7 +1166,7 @@ mod tests {
         let s = get("one-at-a-time");
         let first = s.clone().attach(Arc::new(Nobody));
         show_all(&first);
-        assert_eq!(shown(&s), (2, PLACE, ks::Cursor::Text, PLACE));
+        assert_eq!(shown(&s), (2, PLACE, ks::Cursor::Text, CARET));
         let second = s.clone().attach(Arc::new(Nobody));
         let nothing = (2, None, ks::Cursor::Default, None);
         assert_eq!(shown(&s), nothing, "the second starts with nothing of the first");
@@ -1093,7 +1174,7 @@ mod tests {
         assert_eq!(shown(&s), nothing, "nor does it get any later");
         show_all(&second);
         first.end();
-        assert_eq!(shown(&s), (4, PLACE, ks::Cursor::Text, PLACE), "whoever has the surface no more ends nothing");
+        assert_eq!(shown(&s), (4, PLACE, ks::Cursor::Text, CARET), "whoever has the surface no more ends nothing");
         assert!(s.client().is_some());
         second.end();
         assert_eq!(shown(&s), (4, None, ks::Cursor::Default, None));
@@ -1119,7 +1200,7 @@ mod tests {
         let next = s.clone().attach(Arc::new(Nobody));
         show_all(&next);
         hold.stop();
-        assert_eq!(shown(&s), (4, PLACE, ks::Cursor::Text, PLACE));
+        assert_eq!(shown(&s), (4, PLACE, ks::Cursor::Text, CARET));
     }
 
     /// Also one whose hold is stopped: the view of a page that is gone is closed after it.
@@ -1206,6 +1287,137 @@ mod tests {
         });
         ends.unwrap().join().unwrap();
         assert!(same.has(|_| ()).is_none());
+    }
+
+    /// Writes down what an input method made, and what came between.
+    #[derive(Default)]
+    struct Writes(Mutex<Vec<String>>);
+
+    impl SurfaceClient for Writes {
+        fn resized(&self, _size: SurfaceSize) {}
+        fn input(&self, input: Input) {
+            self.0.lock().unwrap().push(match input {
+                Input::Compose { text, cursor, parts } => {
+                    let parts = parts.iter().map(|p| format!(" {}-{}{}", p.from, p.to, if p.is_chosen { "!" } else { "" }));
+                    format!("composes {text:?} {cursor}{}", parts.collect::<String>())
+                }
+                Input::Commit { text } => format!("writes {text:?}"),
+                Input::Key { key, down: true, .. } => format!("{key:?}"),
+                Input::Focus { on } => format!("focus {on}"),
+                _ => return,
+            });
+        }
+    }
+
+    impl Writes {
+        fn take(&self) -> Vec<String> {
+            std::mem::take(&mut *self.0.lock().unwrap())
+        }
+    }
+
+    /// A window of one surface, which has the keyboard, and one field of the app's.
+    fn window(surface: &str) -> rune::Runtime<Host> {
+        let host = Host::default();
+        let batch = format!(
+            r#"{{"ops":[["c",1,"view",{{}}],["c",2,"surface",{{"source":"{surface}","tw":{{"w":200,"h":100}}}}],["c",3,"input",{{"tw":{{"w":200,"h":30}}}}],["a",1,2,0],["a",1,3,1],["a",0,1,0]]}}"#
+        );
+        host.program.apply(kit_core::protocol::decode_batch(&batch).unwrap().ops);
+        let spec = rune::AppSpec::<Host>::new("typing", (200.0, 200.0), Host::default, crate::view::view);
+        let mut rt = rune::App::new(spec).presence_opt_in(true).on_ime(composed).headless_runtime((200.0, 200.0), rune::Env::new(false, 1.0));
+        rt.update(move |s, _tx| *s = host);
+        rt.frame(0.0);
+        focus(&mut rt, 2);
+        rt
+    }
+
+    fn focus(rt: &mut rune::Runtime<Host>, node: NodeId) {
+        rt.update(move |h, tx| {
+            let key = h.tree().nodes[&node].key.clone();
+            tx.focus(key, false)
+        });
+        rt.frame(0.0);
+        rt.frame(0.0);
+    }
+
+    fn composition(text: &str, cursor: usize) -> Ime {
+        Ime::Preedit(text.into(), Some((cursor, cursor)), Vec::new())
+    }
+
+    #[test]
+    fn an_input_method_is_on_where_the_surface_takes_text_and_has_the_keyboard() {
+        rune::credentials::scoped_headless(|| {
+            let s = get("where");
+            let client = Arc::new(Writes::default());
+            let hold = s.clone().attach(client.clone());
+            let mut rt = window("where");
+            assert_eq!((client.take(), rt.ime_area()), (vec!["focus true".to_string()], None), "nothing in it takes text");
+            // The renderer's own frame, as there is no window that a change could wake.
+            let told = |rt: &mut rune::Runtime<Host>, caret: Option<Caret>| {
+                hold.caret(caret);
+                rt.update(|_, _| {});
+                rt.frame(0.0);
+                rt.ime_area()
+            };
+            let caret = |is_secret: bool| Some(Caret { place: [20.0, 30.0, 1.0, 16.0], is_secret });
+            assert_eq!(told(&mut rt, caret(false)), Some([20.0, 30.0, 1.0, 16.0]));
+            assert_eq!(rt.ime_purpose(), ImePurpose::Normal);
+            let is_on = told(&mut rt, caret(true)).is_some();
+            assert_eq!((is_on, rt.ime_purpose()), if cfg!(target_os = "macos") { (false, ImePurpose::Normal) } else { (true, ImePurpose::Password) });
+            assert_eq!(told(&mut rt, None), None);
+            told(&mut rt, caret(false));
+            focus(&mut rt, 3);
+            assert_eq!(client.take(), ["focus false"]);
+            assert_ne!(rt.ime_area(), Some([20.0, 30.0, 1.0, 16.0]), "the app's own field has the keyboard");
+        });
+    }
+
+    #[test]
+    fn what_is_composed_goes_to_the_surface() {
+        rune::credentials::scoped_headless(|| {
+            let s = get("composes");
+            let client = Arc::new(Writes::default());
+            let hold = s.clone().attach(client.clone());
+            hold.caret(CARET);
+            let mut rt = window("composes");
+            client.take();
+            rt.ime(composition("né", 3));
+            // As a commit comes on both systems: the composition is emptied first.
+            rt.ime(composition("", 0));
+            rt.ime(Ime::Commit("né!".into()));
+            rt.frame(0.0);
+            assert_eq!(client.take(), [r#"composes "né" 2"#, r#"writes "né!""#], "never taken back in between");
+            // Text without a composition, as from a list of emoji.
+            rt.ime(Ime::Commit("🎉".into()));
+            rt.frame(0.0);
+            assert_eq!(client.take(), [r#"writes "🎉""#]);
+            // One that is given up is told before the next thing.
+            rt.ime(composition("´", 2));
+            rt.ime(composition("", 0));
+            rt.ime(composition("", 0));
+            rt.frame(0.0);
+            s.inject(Input::Key { key: ks::Key::Enter, down: true, repeat: false, mods: ks::Mods::default(), native: 0, text: None });
+            assert_eq!(client.take(), [r#"composes "´" 1"#, r#"composes "" 0"#, "Enter"]);
+        });
+    }
+
+    #[test]
+    fn a_composition_ends_in_the_surface_it_began_in() {
+        rune::credentials::scoped_headless(|| {
+            let s = get("ends");
+            let client = Arc::new(Writes::default());
+            let hold = s.clone().attach(client.clone());
+            hold.caret(CARET);
+            let mut rt = window("ends");
+            rt.ime(composition("に", 3));
+            rt.frame(0.0);
+            focus(&mut rt, 3);
+            rt.ime(composition("", 0));
+            client.take();
+            rt.ime(Ime::Commit("日".into()));
+            rt.ime(Ime::Commit("本".into()));
+            rt.frame(0.0);
+            assert_eq!(client.take(), [r#"writes "日""#], "the second is the field's");
+        });
     }
 
     #[test]
