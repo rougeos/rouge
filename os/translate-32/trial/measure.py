@@ -62,6 +62,22 @@ def calculating(who, turn):
             if p.returncode: no_result(f'{name} {who}'); continue
             note(name + ', s', who, took); note(name + ': in the program, s', who, user); note(name + ': in the kernel, s', who, system)
 
+def linux_game(who, turn): game(who, turn, 'Linux', 'exec /usr/games/openttd', {})
+
+empty = {'native': 0, 'translated': 0}
+def starts(who, turn):
+    """How often the launcher comes up at all: ten first starts, each until something stands on the screen."""
+    for i in range(10):
+        screen = Screen(); home(); blank = screen.pieces()
+        with side(who) as s:
+            p = s.start('cd /opt/itch && exec ./itch --no-sandbox --disable-gpu', stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={'DISPLAY': ':7'}); t = time.monotonic()
+            while time.monotonic() - t < 8 and sum(a != b for a, b in zip(blank, screen.pieces())) < 100: time.sleep(.05)
+            if time.monotonic() - t >= 8:
+                empty[who] += 1; seen = subprocess.run("for w in $(xdotool search --name .); do xdotool getwindowname $w; xdotool getwindowgeometry $w; done; xdotool search --onlyvisible --name . | wc -l", shell=True, capture_output=True, text=True, env={**os.environ, 'DISPLAY': ':7'}).stdout
+                print(f'{who}: nothing shown, still running: {p.poll() is None}; its windows: {seen!r}'[:700], flush=True)
+        screen.close()
+    print(f'{who}: {empty[who]} of {10 * (turn + 1)} starts showed nothing', flush=True)
+
 sh(f'cat {old}/opt/itch/itch | head -c 20000000 > {old}/tmp/data; chmod 644 {old}/tmp/data')
 print(os.uname().release, open('/proc/cpuinfo').read().split('model name\t: ')[1].split('\n')[0], os.cpu_count(), 'processors', flush=True)
 for turn in range(ROUNDS):

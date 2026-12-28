@@ -77,6 +77,26 @@ def typing(screen, area):
 os.makedirs(work + '/pictures', exist_ok=True)
 
 
+def game(who, turn, kind, command, env):
+    """OpenTTD (GPL): the same world run without a picture, then its first screen, which never stands still."""
+    if kind == 'Linux': home()
+    with side(who) as s, open(f'{work}/pictures/game-{kind}-{who}.txt', 'w') as log:
+        t = time.monotonic(); p = s.start(command + ' -x -s null -m null -v null:ticks=20000 -g -G 42', stdout=log, stderr=log, env=env)
+        try: ended = p.wait(200)
+        except subprocess.TimeoutExpired: ended = 'out of time'
+        took = time.monotonic() - t; user, system = s.split()
+        if ended or took < 1: no_result(f'game for {kind}, run, {who}', f'{ended} after {took:.1f} s: ' + open(log.name, errors='replace').read()[-1500:])
+        else: note(f'game for {kind}: 270 days of its world, s', who, took); note(f'game for {kind}: of these in the program, s', who, user); note(f'game for {kind}: and in the kernel, s', who, system)
+    screen = Screen(); env = {**env, 'DISPLAY': ':7'}
+    with side(who) as s, open(f'{work}/pictures/game-{kind}-{who}-shown.txt', 'w') as log:
+        blank = screen.pieces(); t = time.monotonic(); p = s.start(command + ' -x -s null -m null -r 1280x800', stdout=log, stderr=log, env=env); took = None
+        while time.monotonic() - t < 40 and p.poll() is None and not took:
+            if sum(a != b for a, b in zip(blank, screen.pieces())) > 1600: took = time.monotonic() - t
+            time.sleep(.005)
+        c0 = s.cpu(); time.sleep(15); used = s.cpu() - c0; screen.save(f'game-{kind}-{who}-{turn}')
+        if not took or p.poll() is not None: no_result(f'game for {kind}, shown, {who}', f'{p.poll()}: ' + open(log.name, errors='replace').read()[-1500:])
+        else: note(f'game for {kind}: seconds until its first picture', who, took); note(f'game for {kind}: seconds of processor in 15 s of its first screen', who, used); note(f'game for {kind}: memory, MB', who, s.memory())
+    screen.close()
 def table():
     """The end of a trial: a side that lacks a result makes it red."""
     for name in list(results):

@@ -3,7 +3,7 @@
 # A trial, not for main: free software only, no account, nothing of it is kept.
 set -eu
 work=$1 here=$(cd "$(dirname "$0")" && pwd); old=$work/old; mkdir -p "$old" "$work/deb"
-DEBS_FROM=http://archive.debian.org/debian/ DEBS_DIST=stretch python3 "$here/debs.py" i386 "$old" bash coreutils findutils tar gzip xz-utils \
+DEBS_FROM=http://archive.debian.org/debian/ DEBS_DIST=stretch python3 "$here/debs.py" i386 "$old" bash coreutils findutils tar gzip xz-utils openttd openttd-opengfx \
     libgtk2.0-0 libnss3 libxss1 libxtst6 libasound2 libcups2 libdbus-1-3 dbus libx11-xcb1 libxcursor1 libxdamage1 libxrandr2 libxcomposite1 \
     libxi6 libstdc++6 libgconf-2-4 fontconfig fonts-dejavu-core libexpat1 xdg-utils libnotify4 libudev1 libsecret-1-0 ca-certificates | cut -c1-100
 curl -sSfL -o "$work/itch.tar.xz" https://github.com/itchio/itch/releases/download/v23.6.3/itch-23.6.3-386.tar.xz

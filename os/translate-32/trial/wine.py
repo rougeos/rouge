@@ -23,9 +23,9 @@ def wine(who, turn):
             except subprocess.TimeoutExpired: no_result(f'set-up {who}', 'out of time'); return screen.close()
             if p.returncode: no_result(f'set-up {who}', open(f'{work}/pictures/setup-{who}.txt', errors='replace').read()[-2500:]); return screen.close()
             note('Wine: its first set-up, s', who, time.monotonic() - t)
-            shown(who, turn, s, screen, 'wordpad', 'exec $(cat /opt/loader) wordpad.exe', 60, ('300', '300'), (0, 100, 1280, 700))
-            shown(who, turn, s, screen, 'itch', 'cd /opt/itch && exec $(cat /opt/loader) itch.exe --no-sandbox --disable-gpu', 90, ('640', '441'), FIELD)
+            shown(who, turn, s, screen, 'wordpad', "exec $(cat /opt/loader) 'C:\\Program Files\\Windows NT\\Accessories\\wordpad.exe'", 60, ('300', '300'), (0, 100, 1280, 700))
         screen.close()
+        game(who, turn, 'Windows', 'cd /opt/openttd && exec $(cat /opt/loader) openttd.exe', WINE)
 for turn in range(ROUNDS):
     for who in ('native', 'translated') if turn % 2 == 0 else ('translated', 'native'): attempt(wine, who, turn)
     print('round', turn + 1, 'done', flush=True)
