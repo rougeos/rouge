@@ -36,8 +36,6 @@ DONE = ".done"
 EFIVARS = "/sys/firmware/efi/efivars"
 MOUNTS = "/proc/self/mountinfo"
 BLOCK = "/sys/class/block"
-# In use only where the ESP stays another system's.
-EFI = "/efi"
 LOADER_GUID = "4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
 STICK = ("loader", "rouge", "setup.json")
 MAX_BYTES = 4096
@@ -61,22 +59,15 @@ def computer():
     return word if word in ("new", "not-new", "no-account") else "unavailable"
 
 
-def said(name):
-    with open(f"{EFIVARS}/{name}-{LOADER_GUID}", "rb") as f:
-        return f.read()[4:].decode("utf-16-le").rstrip("\0").lower()
-
-
 def boot_partition():
     """The device this start's boot image came from: the ESP, or a boot
     partition beside it (T1619). It is looked for on the running system's own
-    disk alone: a copy of that disk has the same ids."""
-    try:
-        uuid = said("StubDevicePartUUID")
-    except FileNotFoundError:
-        # The boot loader's partition is the same one, unless /efi is in use.
-        if os.path.ismount(EFI):
-            raise OSError("the boot image does not say which partition it came from")
-        uuid = said("LoaderDevicePartUUID")
+    disk alone: a copy of that disk has the same ids. Every boot image of ours
+    says it; the boot loader's own partition may be another system's."""
+    with open(f"{EFIVARS}/StubDevicePartUUID-{LOADER_GUID}", "rb") as f:
+        uuid = f.read()[4:].decode("utf-16-le", "replace").rstrip("\0").lower()
+    if not re.fullmatch(r"[0-9a-f-]{36}", uuid):
+        raise OSError("the boot image does not say which partition it came from")
     with open(MOUNTS, encoding="utf-8") as f:
         root = next((line.split(" - ")[1].split()[1] for line in f if line.split()[4] == "/sysroot"), "")
     part = os.path.realpath(f"{BLOCK}/{os.path.basename(os.path.realpath(root))}")

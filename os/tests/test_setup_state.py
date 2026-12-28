@@ -105,7 +105,7 @@ class Case(unittest.TestCase):
         from the second."""
         boot, esp = "4AAAAAAA-0000-4000-8000-00000000000A", "1AAAAAAA-0000-4000-8000-00000000000A"
         self.s.BLOCK, devices = os.path.join(self.tmp, "block"), os.path.join(self.tmp, "devices")
-        self.s.MOUNTS, self.s.EFI = os.path.join(self.tmp, "mounts"), self.tmp
+        self.s.MOUNTS = os.path.join(self.tmp, "mounts")
         os.makedirs(self.s.BLOCK)
         os.makedirs(self.s.EFIVARS)
         for disk in ("nvme0n1", "nvme1n1"):
@@ -130,11 +130,15 @@ class Case(unittest.TestCase):
                         f"31 30 0:31 /@os /sysroot ro,nodev shared:2 master:1 - btrfs {source} rw,subvol=/@os\n")
         runs_from("/dev/nvme1n1p5")
         says("LoaderDevicePartUUID", esp)
-        # The boot image does not say: the loader's partition, as long as
-        # that is no other system's.
-        self.assertEqual(self.s.boot_partition(), "/dev/nvme1n1p1")
-        self.s.EFI = "/"
+        # The loader's partition may be another system's: never that one.
         self.assertRaises(OSError, self.s.boot_partition)
+        for said in ("", "../../sda1", boot[:-1], boot + "0", boot.replace("A", "G")):
+            says("StubDevicePartUUID", said)
+            self.assertRaises(OSError, self.s.boot_partition)
+        for said in (b"", b"\x06\0\0\0", b"\x06\0\0\0\0\xd8\0"):
+            with open(os.path.join(self.s.EFIVARS, f"StubDevicePartUUID-{self.s.LOADER_GUID}"), "wb") as f:
+                f.write(said)
+            self.assertRaises(OSError, self.s.boot_partition)
         says("StubDevicePartUUID", boot)
         self.assertEqual(self.s.boot_partition(), "/dev/nvme1n1p4")
         runs_from("/dev/nvme0n1p5")
