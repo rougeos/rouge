@@ -896,11 +896,12 @@ try:
     helper.write(opening=12, open=menu_of(talk))
     took = helper.comes(lambda: is_at(12, "ready", "More")() and helper.menu()["items"][0].get("items") == [{"id": 2, "title": "Inner"}])
     said = []
-    for _ in range(3):
-        said += talk.do(menuAt="/menu", menu=lazy, isSaid=True)
+    for n in range(3):
+        # (Another each time: what is as it was is not told again.)
+        said += talk.do(menuAt="/menu", menu=[{**lazy[0], "label": f"More {n}"}], isSaid=True)
         helper.quiet(0.5)
     said += said_by(talk, None, 1)
-    report(took is not None and said.count("AboutToShow 1") == 1 and said.count("GetLayout 0 5") > 3, "a-menu-that-comes-empty-is-asked-for-once-an-opening", (took, said))
+    report(took is not None and said.count("AboutToShow 1") == 1 and is_at(12, "ready", "More 2")(), "a-menu-that-comes-empty-is-asked-for-once-an-opening", (took, said))
     helper.write(opening=12, close=True)
     # (Each letter is one of two code units in the shell, and there are more of them than are told of a title.)
     many = [{"id": 100 * m, "label": "\U0001f600" * 300} for m in range(1, 90)]
