@@ -349,8 +349,11 @@ def step(hc, renderer, target, work):
             pid, starts, since = started()[-1], method()["starts"], time.monotonic()
             file_says(**said, isForgettingWords=True)
             stops = hc.wait_for(lambda: not method()["runs"], 5, 0.005)
-            r = [heard()] + ([types(B)] if keys == "stays" else [])
-            runs_meanwhile = method()["runs"] and keys == "stays"
+            r, runs_meanwhile = [heard()], False
+            if keys == "stays":
+                r.append(types(B))
+                control_space(2)  # (off and on again, which starts none now)
+                runs_meanwhile = method()["runs"]
             done = hc.wait_for(lambda: file_has() == said and is_ready(), 5, 0.01)
             took, left = time.monotonic() - since, sorted(os.listdir(words)) if os.path.exists(words) else None
             now = method()
