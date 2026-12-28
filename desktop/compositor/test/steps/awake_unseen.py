@@ -11,7 +11,7 @@ import socket
 import threading
 import time
 
-SECONDS = (28, 9)
+SECONDS = (26, 6)  # pixman and gles on a hosted runner, as the check prints them
 FILM, DOCK = "org.example.Film", "org.rouge.Shell.dock"
 TIME_MS = 500  # without input, until the bar is told that nobody is there
 
