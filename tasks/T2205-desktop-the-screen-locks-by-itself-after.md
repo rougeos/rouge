@@ -5,7 +5,8 @@ status: in-progress
 owner: t2204-when-it-locks
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T01:14Z
+updated: 2026-12-28T02:56Z
+blocked: On main. Left is one look on an image that has the forty-seventh (the base's sixteenth): the dim, the lock and the dark on real screens.
 parent: T1276
 ---
 
@@ -53,3 +54,4 @@ The design is section 7 and step 11 of `desktop/compositor/docs/proposals/lock-a
   - Left: item 1 on a real screen, and the owner's look at the dim. A monitor that leaves the bus while dark is T2261.
 - 2026-12-28T01:08Z Dim pictures from our compositor over today's desktop, light and dark, sent to kit-coordinator. The sign-in page says how the screens are lit (1612841c6).
 - 2026-12-28T01:14Z Seen in pictures by the coordinator: the desktop of today, light and dark, before the dim, halfway and dimmed. At half its light everything can still be read, and it is plain that the screen is about to go.
+- 2026-12-28T02:56Z blocked: On main. Left is one look on an image that has the forty-seventh (the base's sixteenth): the dim, the lock and the dark on real screens.
