@@ -65,6 +65,9 @@ const LATES: u32 = 3;
 const ENDS: usize = 3;
 const ENDS_WITHIN: Duration = Duration::from_secs(60);
 
+/// Within this time of a word fcitx5 writes down what it learned from it. It takes some milliseconds.
+const SAVES_WITHIN: Duration = Duration::from_secs(60);
+
 /// How long what comes after a key waits for the app to have read it. With 250 ms, one that stood still for
 /// 0.44 s had its lines mixed up.
 const READS_WITHIN: Duration = Duration::from_secs(1);
@@ -96,6 +99,18 @@ pub struct Answer {
     /// What is unfinished now, all of it.
     pub unfinished: String,
     pub marked: Option<Range<usize>>,
+    pub words: Words,
+}
+
+/// The words that a method has for what is unfinished, a page of them. The person takes one by its place, 1
+/// to 9, or the marked one with Space.
+#[derive(Clone, Default, PartialEq)]
+pub struct Words {
+    pub rows: Vec<String>,
+    pub marked: Option<usize>,
+    /// Whether there are pages before and after this one.
+    pub has_before: bool,
+    pub has_after: bool,
 }
 
 impl Answer {
@@ -105,6 +120,10 @@ impl Answer {
         has_room(&self.finished) && has_room(&self.unfinished) && Put { finished: &self.finished, unfinished: &self.unfinished, marked: self.marked.clone(), is_typed: false }.is_sound()
     }
 }
+
+/// The most letters of a word that is unfinished. Pinyin takes a whole sentence, and from some 60 on it can
+/// need seconds for the next one, and more memory than it has.
+const LETTERS_MAX: usize = 50;
 
 /// The most entries that are read of the person's list.
 const LISTED: usize = 16;
@@ -117,6 +136,7 @@ pub enum Method {
     Small,
     /// fcitx5's.
     Korean,
+    Pinyin,
 }
 
 impl Method {
@@ -126,11 +146,25 @@ impl Method {
     pub fn listed(said: Option<&serde_json::Value>) -> Vec<Method> {
         let mut methods = Vec::new();
         for entry in said.and_then(|s| s.as_array()).into_iter().flatten().take(LISTED) {
-            if entry.get("typing").and_then(|name| name.as_str()) == Some("korean") && !methods.contains(&Method::Korean) {
-                methods.push(Method::Korean);
+            let method = match entry.get("typing").and_then(|name| name.as_str()) {
+                Some("korean") => Method::Korean,
+                Some("pinyin") => Method::Pinyin,
+                _ => continue,
+            };
+            if !methods.contains(&method) {
+                methods.push(method);
             }
         }
         methods
+    }
+
+    /// What fcitx5 calls it, if it is one of its own.
+    fn of_engine(self) -> Option<&'static str> {
+        match self {
+            Method::Small => None,
+            Method::Korean => Some("hangul"),
+            Method::Pinyin => Some("pinyin"),
+        }
     }
 }
 
@@ -155,6 +189,14 @@ fn switched(methods: &[Method], on: Option<Method>, before: Option<Method>, on_a
         Some(at) => methods.get(at + 1).copied(),
         None => methods.first().copied(),
     }
+}
+
+/// Whether the method is not asked about this key, and nobody gets it: `Up` at the first word of all, which
+/// fcitx5 takes to the last page, of characters that nobody knows; and a letter more than `LETTERS_MAX`.
+fn is_past_an_end(words: &Words, shown: &str, key: Key) -> bool {
+    let is_first = words.marked == Some(0) && !words.has_before;
+    let is_letter = key.letter().is_some_and(|c| c.is_ascii_alphabetic());
+    (is_first && key.sym == Keysym::Up) || (is_letter && shown.chars().filter(char::is_ascii_alphabetic).count() >= LETTERS_MAX)
 }
 
 /// One start of what a method is asked of.
@@ -219,6 +261,11 @@ pub struct Typing {
     /// The field that was last asked for, and what is shown unfinished in it.
     field: u64,
     shown: String,
+    /// The words to choose from for that.
+    words: Words,
+    /// Runs from a word to `SAVES_WITHIN`, or what a check says instead.
+    saves: Option<RegistrationToken>,
+    pub saves_within: Option<Duration>,
     waiting: VecDeque<Waiting>,
     /// `waiting` is being gone through: what is done now is what waited.
     pub is_going_on: bool,
@@ -284,6 +331,16 @@ impl Typing {
         }
     }
 
+    /// fcitx5 goes on with this method of its own, with no new start. False: it is not one, or it does not run.
+    fn goes_over(&mut self, to: Method) -> bool {
+        let (Some(AskedOf::Engine(engine)), Some(name)) = (&mut self.asked_of, to.of_engine()) else { return false };
+        let does = engine.turns(name).is_ok();
+        if does {
+            self.is_for = Some(to);
+        }
+        does
+    }
+
     /// fcitx5 was started and does not type yet.
     pub fn is_starting(&self) -> bool {
         matches!(&self.asked_of, Some(AskedOf::Engine(engine)) if !engine.is_ready())
@@ -337,8 +394,14 @@ impl Typing {
         self.waiting.iter().rev().find_map(|w| if let Waiting::Pointer(at, _) = w { Some(*at) } else { None })
     }
 
+    /// (For the check.)
+    pub fn words(&self) -> &Words {
+        &self.words
+    }
+
     fn forgets(&mut self) {
         self.shown.clear();
+        self.words = Words::default();
         match &mut self.asked_of {
             Some(AskedOf::Small(small)) => small.forgets(),
             Some(AskedOf::Engine(engine)) => engine.forgets(),
@@ -389,7 +452,8 @@ impl Comp {
     /// person who is away runs beside the next one's. (Without a list a check has turned it on.)
     pub fn typing_runs(&mut self) {
         let is_wanted = if self.typing.has_choice() { self.lock.is_in_front() && !self.typing.is_given_up } else { self.typing.is_on() };
-        if !is_wanted || self.typing.on.is_some_and(|on| self.typing.is_for != Some(on)) {
+        let other = self.typing.on.filter(|on| self.typing.is_for != Some(*on));
+        if !is_wanted || other.is_some_and(|other| !self.typing.goes_over(other)) {
             self.typing_stops();
         }
         if is_wanted && self.typing.asked_of.is_none() {
@@ -403,16 +467,18 @@ impl Comp {
         self.typing_clock_stops();
         self.typing.owes = false;
         self.typing.lates = 0;
-        self.typing.asked_of = None;
+        if let Some(AskedOf::Engine(engine)) = self.typing.asked_of.take() {
+            engine.leaves();
+        }
     }
 
     fn typing_starts(&mut self) {
         let Some(on) = self.typing.on.or(self.typing.methods.first().copied()) else { return };
         self.typing.starts += 1;
         self.typing.is_for = Some(on);
-        let started = match on {
-            Method::Small => Ok(AskedOf::Small(Small::default())),
-            Method::Korean => Engine::start(&self.handle, self.typing.starts, "hangul").map(|engine| AskedOf::Engine(Box::new(engine))),
+        let started = match on.of_engine() {
+            None => Ok(AskedOf::Small(Small::default())),
+            Some(name) => Engine::start(&self.handle, self.typing.starts, name).map(|engine| AskedOf::Engine(Box::new(engine))),
         };
         match started {
             Ok(asked_of) => self.typing.asked_of = Some(asked_of),
@@ -456,6 +522,9 @@ impl Comp {
         let Some(asked_of) = self.typing.asked_of.as_mut().filter(|_| may_ask) else {
             return self.typing_writes(Put { is_typed: true, ..Put::default() }, Some(key), false);
         };
+        if is_past_an_end(&self.typing.words, &self.typing.shown, key) {
+            return;
+        }
         self.typing.asked += 1;
         let number = self.typing.asked;
         self.typing.question = Some(key);
@@ -499,7 +568,25 @@ impl Comp {
         }
     }
 
-    pub fn typing_answered(&mut self, answer: Answer) {
+    /// What was learned from the last words is written down, all of it at once.
+    fn typing_saves_soon(&mut self) {
+        if self.typing.saves.is_some() {
+            return;
+        }
+        let within = self.typing.saves_within.unwrap_or(SAVES_WITHIN);
+        let timer = self.handle.insert_source(Timer::from_duration(within), |_, _, state| {
+            state.typing.saves = None;
+            if let Some(AskedOf::Engine(engine)) = &mut state.typing.asked_of
+                && let Err(why) = engine.saves()
+            {
+                state.typing_ended(&why);
+            }
+            TimeoutAction::Drop
+        });
+        self.typing.saves = timer.ok();
+    }
+
+    pub fn typing_answered(&mut self, mut answer: Answer) {
         // (Nobody is asked: it is of a method that has ended.)
         if answer.number != self.typing.asked || (self.typing.question.is_none() && !self.typing.owes) {
             return;
@@ -518,8 +605,21 @@ impl Comp {
             }
             return;
         };
+        if self.typing.on == Some(Method::Pinyin) {
+            if !answer.finished.is_empty() {
+                self.typing_saves_soon();
+            }
+            // A sign that has more than one form: it asks which, with words of its own. The first one is it.
+            if !answer.unfinished.is_empty() && !answer.unfinished.contains(|c: char| c.is_ascii_alphabetic()) {
+                answer.finished.push_str(&std::mem::take(&mut answer.unfinished));
+                answer.marked = None;
+                self.typing.forgets();
+            }
+        }
         let put = Put { finished: &answer.finished, unfinished: &answer.unfinished, marked: answer.marked, is_typed: false };
         self.typing_writes(put, Some(key), answer.is_taken);
+        // (The app may not have shown it.)
+        self.typing.words = if self.typing.shown.is_empty() { Words::default() } else { answer.words };
     }
 
     /// One change of the field, and with it a key that nobody took: a character as the end of what is
@@ -749,6 +849,22 @@ impl Comp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn two_keys_go_nowhere_at_an_end() {
+        let words = |marked, has_before| Words { rows: vec!["a".into(), "b".into()], marked, has_before, has_after: true };
+        let key = |sym| Key { code: Keycode::new(38), sym, time: InputTime::from_millis(0), is_shifted: false, is_caps: false };
+        let first = words(Some(0), false);
+        assert!(is_past_an_end(&first, "ni", key(Keysym::Up)));
+        for (words, sym) in [(&words(Some(1), false), Keysym::Up), (&words(Some(0), true), Keysym::Up), (&words(None, false), Keysym::Up), (&Words::default(), Keysym::Up), (&first, Keysym::Down)] {
+            assert!(!is_past_an_end(words, "ni", key(sym)));
+        }
+        // Only what is still letters counts, and only a letter is one too many.
+        let long = "\u{4f60}".to_owned() + &"ni hao ".repeat(LETTERS_MAX / 5);
+        for (shown, sym, is_past) in [(&long[..], Keysym::a, true), (&long, Keysym::A, true), (&long, Keysym::_1, false), (&long, Keysym::BackSpace, false), (&long[..long.len() - 2], Keysym::a, false)] {
+            assert_eq!(is_past_an_end(&first, shown, key(sym)), is_past, "{shown} {sym:?}");
+        }
+    }
 
     #[test]
     fn a_switch_goes_back_and_with_control_held_through_the_list() {
