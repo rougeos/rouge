@@ -20,11 +20,17 @@ drivers/char/hpet.c                   a clock's device: refused
 drivers/char/lp.c                     printers by the parallel port: refused
 drivers/char/ppdev.c                  the parallel port: refused
 drivers/firewire/core-cdev.c          FireWire: refused
+drivers/gpu/drm/amd/amdkfd/kfd_chardev.c  AMD's device for computing: natively not opened for 32-bit programs; here it opens, and its requests are refused
+drivers/gpu/drm/amd/amdkfd/kfd_process.c  the same
 drivers/hid/uhid.c                    the first form of making a device of one's own, replaced in 2014: not translated
 drivers/input/input-compat.c          controllers: events, and shaking (devices.rs)
 drivers/input/input-compat.h          the same
 drivers/input/misc/uinput.c           controllers that a program makes (devices.rs)
 drivers/media/v4l2-core/v4l2-ioctl.c  cameras: refused
+drivers/net/eql.c                     a network driver's own requests: refused
+drivers/net/fddi/skfp/skfddi.c        a network driver's own requests: refused
+drivers/net/plip/plip.c               a network driver's own requests: refused
+drivers/net/slip/slip.c               a network driver's own requests: refused
 drivers/nvme/host/ioctl.c             disks: refused
 drivers/platform/raspberrypi/vchiq-interface/vchiq_dev.c  not on this processor
 drivers/ptp/ptp_chardev.c             clocks in network cards: refused
