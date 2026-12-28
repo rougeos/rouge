@@ -70,6 +70,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use zbus::zvariant::OwnedFd;
 
 use crate::{
+    leave::Leave,
     letters,
     lock_program::SETTLES,
     login::Say,
@@ -894,6 +895,7 @@ impl Comp {
                 self.take_from_all(had);
             }
             (true, false) => {
+                self.leave_over();
                 self.give_back_to_all();
                 self.between_opened();
             }
@@ -1030,10 +1032,11 @@ impl Comp {
         let is = |key: u32| syms == [Keysym::new(key)] && !(held.ctrl || held.alt || held.logo);
         // (On a dark screen it only lights it.)
         let is_lit = !self.lock.rests() && !self.unused.rests();
-        if (is(keysyms::KEY_Tab) || is(keysyms::KEY_ISO_Left_Tab)) && is_lit && self.between.takes_keys() && !self.between.changes() {
+        let has_question = self.leave.as_ref().is_some_and(Leave::asks) && self.lock_program.is_seen();
+        if (is(keysyms::KEY_Tab) || is(keysyms::KEY_ISO_Left_Tab)) && is_lit && self.between.takes_keys() && !self.between.changes() && !has_question {
             self.lock_program.bar_opens();
         }
-        if self.lock_program.key(syms, held) {
+        if self.leave_key(is(keysyms::KEY_Escape)) || self.lock_program.key(syms, held, has_question) {
             return Did::Nothing;
         }
         if self.between.changes() {
@@ -1080,6 +1083,9 @@ impl Comp {
         }
         let did = self.password.key(syms, held);
         self.lock_program.typed(&did);
+        if did != Did::Nothing {
+            self.leave_asks_no_more();
+        }
         did
     }
 

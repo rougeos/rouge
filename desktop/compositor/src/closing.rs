@@ -16,7 +16,9 @@
 //! `ending` is there only while the order stands.
 //!
 //! The order stands until the piece takes it back (`{"end":"back"}`), until
-//! the screen locks, or until the piece's feed goes (it ended, or closed it);
+//! the screen locks, or until the piece's feed goes (it ended, or closed it).
+//! One for what the person started at the locked screen itself (leave.rs) needs no
+//! press on the piece, and stands behind the lock. Once it is over
 //! the record then runs on from what is open, and what has closed stays
 //! closed. The compositor sets no time limit of its own.
 //!
@@ -72,9 +74,13 @@ impl Comp {
 
     /// The piece's order: the end begins.
     pub fn end_begins(&mut self, i: usize, generation: u64) {
-        let is_allowed = self.end_permit.take_if(|p| *p == (i, generation)).is_some()
-            || self.shell[i].client.as_ref().is_some_and(|c| self.activation.presses.take(c));
-        if !is_allowed || self.closing.is_some() || self.lock.is_shut() {
+        let is_allowed = if self.lock.is_shut() {
+            self.closing.is_none() && self.leave_closes(i, generation)
+        } else {
+            self.end_permit.take_if(|p| *p == (i, generation)).is_some()
+                || self.shell[i].client.as_ref().is_some_and(|c| self.activation.presses.take(c))
+        };
+        if !is_allowed || self.closing.is_some() {
             // (No louder, as a piece can say it as often as it likes.)
             tracing::debug!("shell process `{}` orders an end with no press on it, or one stands", self.shell[i].name());
             return self.feed_end_refused(i);
@@ -110,7 +116,7 @@ impl Comp {
             self.end_permit = None;
         }
         let Some(mut closing) = self.closing.take() else { return };
-        if self.lock.is_shut() || !self.feed_stands(closing.piece, closing.generation) {
+        if (self.lock.is_shut() && !self.leave_stands()) || !self.feed_stands(closing.piece, closing.generation) {
             self.closing = Some(closing);
             return self.end_back();
         }

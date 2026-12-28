@@ -385,6 +385,8 @@ pub struct Comp {
     pub closing: Option<crate::closing::Closing>,
     /// A press taken for an end that is ordered later: whose, and on which feed.
     pub end_permit: Option<(usize, u64)>,
+    /// What was started at the locked screen (leave.rs).
+    pub leave: Option<crate::leave::Leave>,
     /// The program that draws the locked screen, over the cover (lock_program.rs).
     pub lock_program: crate::lock_program::LockProgram,
     /// The end edge of the desktop's area, and what lies beside it (edge.rs).
@@ -678,6 +680,7 @@ impl Comp {
             launcher: Default::default(),
             closing: None,
             end_permit: None,
+            leave: None,
             menu_key: Default::default(),
             lock_program: Default::default(),
             edge: Default::default(),

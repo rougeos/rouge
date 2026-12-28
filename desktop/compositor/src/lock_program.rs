@@ -41,6 +41,9 @@
 //!   line as for a menu. The first character that is typed is the password's all the same, and brings the
 //!   person back to the field, so that the Return after it is the password's too. Escape goes back and
 //!   empties nothing. Return in the bar counts as a press on the program.
+//! - **What it can start** without the password is the list in leave.rs, and nothing else: `{"start":"restart"}`,
+//!   after a press, and `{"answer":"yes"}` or `{"answer":"no"}` to the question that then stands in its state. That
+//!   question has the arrows, Tab and Return as a menu has.
 //! - **A key for the volume or a light** (T2219) is the desktop's program's to act on, locked or not. What
 //!   that says the level is then (feed.rs, `LevelIs`) comes on this line too, for the pill:
 //!   `{"level":"volume","at":4375,"muted":false}`, an event and no state. It comes only while this program is
@@ -79,6 +82,7 @@ use crate::{
     feed::{self, Level, LevelIs, SystemKey},
     greet::Who,
     launcher::{is_configured, tell_size},
+    leave::{Leave, Start},
     lock::{Sign, Stage},
     password::Did,
     screens::ScreenId,
@@ -124,6 +128,8 @@ struct Told {
     until: Option<u64>,
     /// Where the account service knows of a change between people (between.rs).
     way: Option<Way>,
+    /// What was started here, as `Leave::told` says it.
+    leave: Option<serde_json::Value>,
     /// At the sign-in screen.
     who: Option<Who>,
 }
@@ -150,11 +156,21 @@ impl Told {
         if let Some(way) = &self.way {
             (line["field"], line["others"], line["change"], line["why"]) = (json!(way.has_field), json!(way.has_others), json!(way.is_asked), json!(way.why));
         }
+        if let Some(leave) = &self.leave {
+            line["leave"] = leave.clone();
+        }
         if let Some(who) = &self.who {
             who.add_to(&mut line);
         }
         line
     }
+}
+
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Answer {
+    Yes,
+    No,
 }
 
 /// What it says, one line each.
@@ -168,6 +184,9 @@ enum Say {
     Menu(Menu),
     /// Its last stop was passed: the keys are the field's again.
     Bar(Closed),
+    /// One of the list of what can be started here, and the answer to its question (leave.rs).
+    Start(Start),
+    Answer(Answer),
 }
 
 #[derive(Debug, PartialEq, serde::Deserialize)]
@@ -391,8 +410,8 @@ impl LockProgram {
     }
 
     /// A key pressed at the lock, before the password has it. Whether it is for
-    /// the program's menu, or its bar.
-    pub fn key(&mut self, syms: &[Keysym], held: &ModifiersState) -> bool {
+    /// the program's menu, its bar, or the question it asks (leave.rs).
+    pub fn key(&mut self, syms: &[Keysym], held: &ModifiersState, has_question: bool) -> bool {
         self.press = None;
         let sym = if let [one] = syms { *one } else { Keysym::NoSymbol };
         let is_plain = !(held.ctrl || held.alt || held.logo);
@@ -405,7 +424,7 @@ impl LockProgram {
         } else {
             self.escapes = [None; 2];
         }
-        if !(self.has_menu || self.has_bar) || !is_plain {
+        if !(self.has_menu || self.has_bar || has_question) || !is_plain {
             return false;
         }
         let key = match sym.raw() {
@@ -514,6 +533,17 @@ impl Comp {
                     }
                 }
                 Say::Bar(Closed::Closed) => self.lock_program.has_bar = false,
+                Say::Start(what) => {
+                    if self.lock_program_may_ask() && !self.check.runs() && !self.between.changes() {
+                        self.leave_starts(what);
+                    }
+                }
+                Say::Answer(Answer::Yes) => {
+                    if self.lock_program_may_ask() {
+                        self.leave_answered(true);
+                    }
+                }
+                Say::Answer(Answer::No) => self.leave_answered(false),
                 Say::Menu(Menu::Closed) => self.lock_program.has_menu = false,
                 Say::Menu(Menu::Open) => {
                     self.lock_program.has_menu = true;
@@ -573,6 +603,7 @@ impl Comp {
         if self.lock.is_shut() && seen == 0 {
             self.lock_program.menu_closes();
             self.lock_program.bar_closes();
+            self.leave_asks_no_more();
             self.lock_program_leaves();
         }
         self.pointer_recheck = true;
@@ -639,7 +670,7 @@ impl Comp {
         let screens = std::iter::once(main).chain(others).map(|s| self.screens[s].output.name()).collect();
         let layout = self.layouts.name.clone();
         if stage == Stage::Open {
-            return Told { stage, rests: true, screens, typed: 0, is_caps: false, layout, check: "ready", until: None, way: None, who: None };
+            return Told { stage, rests: true, screens, typed: 0, is_caps: false, layout, check: "ready", until: None, way: None, leave: None, who: None };
         }
         let (typed, sign) = self.lock.typed();
         let check = match sign {
@@ -663,7 +694,7 @@ impl Comp {
             is_asked: self.between.changes(),
             why: self.check.greet.why.clone().filter(|_| self.lock.said.is_some()),
         });
-        Told { stage, rests, screens, typed, is_caps, layout, check, until: self.lock.until, way, who: self.greet_who() }
+        Told { stage, rests, screens, typed, is_caps, layout, check, until: self.lock.until, way, leave: self.leave.as_ref().map(Leave::told), who: self.greet_who() }
     }
 
     fn lock_program_unwatch(&mut self) {
@@ -729,6 +760,7 @@ impl Comp {
 
     /// Another session comes to the front, or a sleep: what was begun on it counts no more after that.
     pub fn lock_program_forgets(&mut self) {
+        self.leave_over();
         self.lock_program.menu_closes();
         self.lock_program.bar_closes();
         // (Their clock stands still in a sleep.)
@@ -923,20 +955,22 @@ mod tests {
         assert_eq!(heard(r#"{"menu":"open"}"#), Some(vec![Say::Menu(Menu::Open)]));
         assert_eq!(heard(r#"{"menu":"closed"}"#), Some(vec![Say::Menu(Menu::Closed)]));
         assert_eq!(heard(r#"{"bar":"closed"}"#), Some(vec![Say::Bar(Closed::Closed)]));
-        for bad in [r#"{"bar":"open"}"#, r#"{"drawn":-1}"#, r#"{"drawn":"7"}"#, r#"{"submit":"open"}"#, r#""submit""#, r#"{"choose":7}"#, r#"{"unlock":"now"}"#, r#"{"stage":"open"}"#, r#"{"drawn":7,"unlock":"now"}"#, "{}", "", "7"] {
+        assert_eq!(heard(r#"{"start":"shutDown"}"#), Some(vec![Say::Start(Start::ShutDown)]));
+        assert_eq!(heard(r#"{"answer":"yes"}"#), Some(vec![Say::Answer(Answer::Yes)]));
+        for bad in [r#"{"start":"signOut"}"#, r#"{"start":"org.example.App"}"#, r#"{"answer":"now"}"#, r#"{"bar":"open"}"#, r#"{"drawn":-1}"#, r#"{"drawn":"7"}"#, r#"{"submit":"open"}"#, r#""submit""#, r#"{"choose":7}"#, r#"{"unlock":"now"}"#, r#"{"stage":"open"}"#, r#"{"drawn":7,"unlock":"now"}"#, "{}", "", "7"] {
             assert_eq!(heard(bad), None, "{bad}");
         }
     }
 
     #[test]
     fn a_state_says_how_many_and_never_what() {
-        let told = Told { stage: Stage::Locked, rests: false, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), check: "wrong", until: Some(90), way: None, who: None };
+        let told = Told { stage: Stage::Locked, rests: false, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), check: "wrong", until: Some(90), way: None, leave: None, who: None };
         let is = json!({"n": 3, "stage": "locked", "rests": false, "screens": ["eDP-1", "DP-2"], "typed": 4, "caps": true, "layout": "German", "check": "wrong", "until": 90});
         assert_eq!(told.line(3), is);
     }
 
     fn press(p: &mut LockProgram, sym: u32) -> bool {
-        p.key(&[Keysym::new(sym)], &ModifiersState::default())
+        p.key(&[Keysym::new(sym)], &ModifiersState::default(), false)
     }
 
     /// One with a line, whose other end is given.
@@ -997,7 +1031,7 @@ mod tests {
             assert!(!press(&mut p, other), "{other}");
         }
         let held = ModifiersState { ctrl: true, ..Default::default() };
-        assert!(!p.key(&[Keysym::new(keysyms::KEY_Down)], &held));
+        assert!(!p.key(&[Keysym::new(keysyms::KEY_Down)], &held, false));
         assert!(p.has_menu);
         assert_eq!(told(&mut theirs), "", "and it is told of none");
         p.typed(&Did::Nothing);
@@ -1102,7 +1136,7 @@ mod tests {
         let (mut p, _theirs) = program();
         let l = p.line.as_mut().unwrap();
         assert!(!l.is_at_rest(), "told nothing");
-        let of = |rests| Told { stage: Stage::Locked, rests, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), check: "ready", until: None, way: None, who: None };
+        let of = |rests| Told { stage: Stage::Locked, rests, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), check: "ready", until: None, way: None, leave: None, who: None };
         (l.told, l.n, l.rest, l.drawn) = (Some(of(true)), 7, 6, 5);
         assert!(!l.is_at_rest(), "it has drawn what was before it");
         l.drawn = 6;
