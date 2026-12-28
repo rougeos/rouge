@@ -54,10 +54,12 @@ export interface SidebarItem {
   readonly id: string;
   readonly label: Text;
   readonly icon?: IconData;
-  /** A count or short text at the end of the row (unread messages, items). */
+  /** A count or short text at the end of the row (unread messages, items). A count stays. A word
+   *  (anything not written in digits) is drawn only where it fits whole beside the whole name; it is
+   *  in the row's name for a screen reader either way (T1974). */
   readonly badge?: string | number;
   /** What the badge says to a screen reader: announced after the label ("Disk 2"), in the row's name
-   *  and its disclosure button's. Without it the badge is only drawn. */
+   *  and its disclosure button's. Without it a word is announced as it is and a count not at all. */
   readonly badgeLabel?: Text;
   readonly children?: SidebarItem[];
   /** A disabled row: dimmed, never selected, no menu, and the keyboard passes it over. */
@@ -92,6 +94,7 @@ export interface SidebarAction {
 export type SidebarRowHeight = 24 | 28 | 32;
 
 type Depth = (typeof DEPTHS)[number];
+type Fit = (typeof FITS)[number];
 /** How a row is drawn: its fill and its ring, in one field, since a template lets one prop of a
  *  component depend on the record. `Keys`: the ring while the sidebar has the keyboard's focus;
  *  `Menu`: the ring while a menu about the row is open, however it was asked for. */
@@ -107,7 +110,12 @@ interface Rec {
   name: string;
   glyph: IconData | null;
   badge: string;
-  hasBadge: boolean;
+  /** A badge that is a number: it never gives way. */
+  hasCount: boolean;
+  /** A badge in words: it is left out where it does not fit whole beside the name (T1974). */
+  hasWord: boolean;
+  /** How the name takes its room: `grow`, all that is left; `word`, its own width, beside a word. */
+  fit: Fit;
   depth: Depth;
   isExpandable: boolean;
   /** For dragging rows into another order: the first-level row it moves with, its section (none for a
@@ -150,6 +158,9 @@ export const SIDEBAR_ROW_HEIGHT: SidebarRowHeight = 28;
 /** Nested rows step in this far per level (AppKit's outline view: 13 pt, measured). */
 const INDENT = 13;
 const TYPEAHEAD_MS = 1000;
+const FITS = ["grow", "word"] as const;
+/** A badge written in digits, with the marks a formatted count has ("1,204", "99+"). */
+const COUNT = /^\p{Nd}[\p{Nd}.,\s]*\+?$/u;
 const DEPTHS = ["d0", "d1", "d2", "d3", "d4"] as const;
 const TONES = ["rest", "restKeys", "restMenu", "selected", "selectedKeys", "focused", "tint", "tintKeys", "disabled"] as const;
 // The room a menu about no row keeps from the list's start when the keyboard asks for it.
@@ -437,6 +448,51 @@ const Label = tiwi.text`
   }}
 `;
 
+// The name and a word at the row's end share this; the actions and a count are outside it, so that
+// they never leave the row. Beside a word it is one line high and wraps: a word that does not fit
+// whole beside the whole name goes to a second line, which is clipped (T1974, the lean of the
+// owner's question: how a word gives way is here alone).
+const Middle = tiwi.view`
+  flex
+  flex-row
+  grow
+  min-w-0
+  overflow-hidden
+
+  ${{
+    fit: {
+      grow: `
+        items-center
+        h-full
+      `,
+      word: `
+        flex-wrap
+        h-4
+      `,
+    },
+  }}
+`;
+
+// The name and its chevron. Beside a word its own width, so that the line breaks before the word.
+const Name = tiwi.view`
+  flex
+  flex-row
+  items-center
+  min-w-0
+
+  ${{
+    fit: {
+      grow: "grow",
+      word: "shrink",
+    },
+  }}
+`;
+
+// Between a name and a word, so that the word is at the row's end.
+const Room = tiwi.view`
+  grow
+`;
+
 // On the accent (the `accent` look, focused) the count and the actions take the row's ink.
 const Badge = tiwi.text`
   shrink-0
@@ -599,7 +655,10 @@ export const Sidebar: FC<SidebarProps> = props => {
       const isSel = !!it && it.id === sel;
       // Rows are data the core draws: their text is made now (formatting in the core is a later stage).
       const hasBadge = it?.badge != null && it.badge !== "";
-      const name = hasBadge && it?.badgeLabel ? `${it.label}, ${it.badgeLabel}` : String(it?.label ?? "");
+      const badge = hasBadge ? String(it.badge) : "";
+      const hasWord = hasBadge && typeof it.badge === "string" && !COUNT.test(badge);
+      const said = hasBadge ? it.badgeLabel ?? (hasWord ? badge : undefined) : undefined;
+      const name = said !== undefined ? `${it!.label}, ${said}` : String(it?.label ?? "");
       const acts = actions.map((a) => !!it && !it.isDisabled && (actionsShown === "always" || isSel) && (!it.actions || it.actions.includes(a.id)));
       const actionName = (i: number): string => {
         if (!it || !acts[i]) return "";
@@ -617,7 +676,7 @@ export const Sidebar: FC<SidebarProps> = props => {
         : isRinged ? "selectedKeys" : "selected";
       const made: Rec = {
         key: f.key, isHeader: !it, isItem: !!it, label: String(it?.label ?? f.title ?? ""), name, glyph: it?.icon ?? null,
-        badge: it?.badge != null ? String(it.badge) : "", hasBadge,
+        badge, hasCount: hasBadge && !hasWord, hasWord, fit: hasWord ? "word" : "grow",
         block: f.top?.id ?? f.key, group: f.section, isMovable: !!f.top?.isMovable && !f.top.isDisabled,
         depth: DEPTHS[Math.min(f.depth, 4)]!, isExpandable: !!it?.children?.length, hasLeafIcon: !it?.children?.length,
         isExpanded: it?.children?.length ? open.has(it.id) : null,
@@ -822,11 +881,18 @@ export const Sidebar: FC<SidebarProps> = props => {
                   ) : (
                     <IconCell role="none" $dim={r.isShut}><icon glyph={r.glyph} stroke={1.75} style={ICON} /></IconCell>
                   )}
-                  <Label $dim={r.isShut}>{r.label}</Label>
-                  {/* After the label, before the count and the actions, so their columns line up on
-                      every row; at the row's end when it has neither. */}
-                  {chevronAt === "end" ? when(r.isExpandable, disclosure()) : undefined}
-                  {when(r.hasBadge, <Badge $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
+                  <Middle role="none" $fit={r.fit.is(...FITS)}>
+                    {/* The chevron is with the name, so that a word that wraps leaves it in place. */}
+                    <Name role="none" $fit={r.fit.is(...FITS)}>
+                      <Label $dim={r.isShut}>{r.label}</Label>
+                      {/* After the label, before the count and the actions, so their columns line
+                          up on every row; at the row's end when it has neither. */}
+                      {chevronAt === "end" ? when(r.isExpandable, disclosure()) : undefined}
+                    </Name>
+                    {when(r.hasWord, <Room role="none" />)}
+                    {when(r.hasWord, <Badge $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
+                  </Middle>
+                  {when(r.hasCount, <Badge $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
                   {acts.map((a, i) => when((r as any)[`hasAction${i}`], (
                     <Action key={a.id} $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)} role="button" aria-label={(r as any)[`actionName${i}`]} focusable={false} testID={`${testID}-${r.key}-${a.id}`}
                       onPress={() => live.current.action(String(r.key), a.id)}>
