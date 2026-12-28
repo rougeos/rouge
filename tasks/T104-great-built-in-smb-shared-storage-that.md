@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator (design agent)
 area: os
 created: 2026-12-17
-updated: 2026-12-28T10:54Z
+updated: 2026-12-28T11:09Z
 ---
 
 ## Goal
@@ -50,3 +50,6 @@ The work, in the coordinator's reading:
 - 2026-12-28T10:54Z The draft of the interface is with Kit and Apps; it passes the check of its form. Their first answers are in it: one word for how a share is, what is not saved yet apart from it, a password only as a parameter.
   - Read in the kernel's source: before a sleep it writes out everything, without a limit. With written data waiting for a server that is gone, the computer would not go to sleep. That is the first thing the trial tests.
   - The trial waits for a free virtual machine.
+- 2026-12-28T11:09Z The virtual machine is free, the trial begins, with sleep first.
+  - The interface draft holds the answers of Apps: an offered share expires, a sign-in names its connection, two windows of one share keep their own folder.
+  - The trial also checks that Home stays usable while a share does not answer, and that an app gets one film or one chosen folder and nothing above it.

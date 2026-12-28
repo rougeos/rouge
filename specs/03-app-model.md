@@ -98,6 +98,8 @@ Our global override cancels `home` and `host` for every app (section 5). Apps th
 
 **Apps that need host access.** IDEs, system tools, backup tools and hardware utilities either break or need large holes. On this system they belong in dev containers or in the OS image. VPN clients are the exception: they are sandboxed apps that get their tunnel from an interface of the system ([D412](../decisions/D412-vpn-apps-in-the-sandbox.md)). A VPN carries its person's whole session and nobody else's ([D455](../decisions/D455-a-vpn-carries-one-persons-whole-session.md)). Any app may offer one, after the person's yes; each person has one on at a time and picks it in Settings ([D466](../decisions/D466-choosing-and-losing-a-vpn.md)).
 
+**Apps that want to know where the computer is.** They get "about here", after the person's yes to that app. The place is the one that the person typed, or, with location services switched on, what a service of ours works out ([D467](../decisions/D467-finding-where-the-computer-is.md)). The first start offers the switch. No app and no part of the system asks an outside service directly. Not built (T2056).
+
 ### Maintenance health and direction
 
 - **2024 to mid-2025: stagnation.** At Linux App Summit 2025 Flatpak was described as "not being actively developed anymore" ([LWN](https://lwn.net/Articles/1020571/)).

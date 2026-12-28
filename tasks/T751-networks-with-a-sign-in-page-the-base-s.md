@@ -5,7 +5,7 @@ status: in-progress
 owner: t-network-service
 area: os
 created: 2026-12-23
-updated: 2026-12-28T10:56Z
+updated: 2026-12-28T11:08Z
 ---
 
 ## Goal
@@ -129,3 +129,4 @@ Lean: 1
 - 2026-12-28T10:17Z Run 52268430291 on b94798ac4 is green: NW19 to NW23 and NW25 pass. Pushed 5e97c8dd2, the repairs from both readings, with the same tests named
 - 2026-12-28T10:56Z Run 52274213962 on 5e97c8dd2 is green: NW19 to NW23 and NW25 pass on x86_64.
   - The repair's diff is with the coordinator. The branch merges with today's main without a conflict.
+- 2026-12-28T11:08Z The coordinator has read the repair and accepts it. The piece waits for the eighteenth joint branch, where the full set runs on x86_64 and aarch64. base/online-server stays as it is.
