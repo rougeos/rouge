@@ -3181,8 +3181,8 @@ size.
 
 - **What**: an element with a secondary press already carries `ShowContextMenu` in the accessibility tree, and the runtime performs it. Neither adapter offered it. On Linux it is now the AT-SPI action `show menu`, last in the element's list, so that no number of another action changes; on an element with no other action it is the only one. On macOS the element answers `accessibilityPerformShowMenu`, which VoiceOver's command for a menu calls; a table's cell answers it for its row, as VoiceOver's cursor stands on cells and never on rows. `El::a11y_actions` also takes `Action::ShowContextMenu`: the backend names it for a chosen row, which offers no press and lost its menu with it.
 - **Proof**: behaviour `row-menu` and `row-menu-sidebar`. The renderer's unit tests for it are written and not run here.
-- **macOS**: changes it. Not yet heard with VoiceOver.
-- **Status**: proposed, not in the pin.
+- **macOS**: changes it. Heard with VoiceOver on the test machine, in a table and a sidebar.
+- **Status**: in the pin.
 
 ## Open
 
