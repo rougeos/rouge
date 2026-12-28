@@ -17525,6 +17525,68 @@ def stuck(renderer, target, work):
         time.sleep(0.2)
         r2 = ring(pic(ctl), cx, cy)
         check(marked and r1 == r2 and any(p[0] > 0xf0 for p in r1), f"{name}: with reduced motion the spinner holds one phase (D202 2, reduced motion)")
+
+        # T1936: it fades in and out in its place, and between the two nothing runs.
+        frames = lambda: (lambda f: f["drawn"] + f["empty"])(ask(ctl, {"cmd": "frames"})["frames"])
+        here = lambda: ring(pic(ctl), cx, cy)
+        body = lambda: pixel(pic(ctl), x + 20, y + 20)
+
+        def halfway(over):
+            """Its points at half their strength over a color: the same ring, no part of it further on.
+            (The painter's here covers what is under it, so each is midway.)"""
+            want = [tuple((a + b) / 2 for a, b in zip(p, over)) for p in r1]
+            is_so = lambda: (lambda seen: seen if all(near(a, b) for a, b in zip(seen, want)) else None)(here())
+            return wait_for(is_so, 2)
+
+        def hold(what, ms):
+            ask(ctl, {"cmd": f"hold_{what}", "ms": ms})
+
+        def at_rest():
+            time.sleep(0.4)
+            n = frames()
+            time.sleep(0.4)
+            return frames() - n
+
+        n = at_rest()
+        check(n == 0, f"{name}: with reduced motion nothing is drawn while the still spinner is there: {n} frames in 400 ms (T1936, at rest)")
+        hold("leaving", 90)
+        p1("thaw")
+        light = wait_for(lambda: near(body(), C1), 2)
+        half = halfway(C1)
+        time.sleep(0.2)
+        check(light and half and here() == half, f"{name}: with reduced motion, 90 ms after its app answers again, the layer is gone and the spinner is there at half its strength, in its place, and does not turn: {(half or here())[:4]} (T1936, out)")
+        hold("leaving", None)
+        gone = wait_for(lambda: all(near(p, C1) for p in here()), 2)
+        n = at_rest()
+        check(gone and n == 0, f"{name}: then it is gone, and nothing more is drawn: {here()[:3]}, {n} frames (T1936, gone)")
+        hold("entering", 90)
+        marked = stop_answering(ctl, p1, i1)
+        half = halfway(DARK)
+        time.sleep(0.2)
+        check(marked and half and here() == half, f"{name}: 90 ms after its app stops answering again, the spinner is there at half its strength over the layer, in its place, and does not turn: {(half or here())[:4]} (T1936, in)")
+        hold("entering", None)
+        check(wait_for(lambda: here() == r1, 2), f"{name}: then it is as it was (T1936, there)")
+
+        # As it runs: how strong its brightest point is, picture after picture. (Looked into after: that
+        # takes longer than a fade.)
+        k = max(range(24), key=lambda i: r1[i][0])
+        for word, over, end in (("thaw", C1, 0), ("freeze", DARK, 1)):
+            p1(word)
+            if word == "freeze":
+                ask(ctl, {"cmd": "test_click", "x": cx, "y": cy})
+                park(ctl)
+            pngs, stop_at = [], time.monotonic() + (0.6 if word == "thaw" else 1.4)
+            while time.monotonic() < stop_at:
+                png = ask(ctl, {"cmd": "picture"})["png"]
+                if not pngs or png != pngs[-1]:
+                    pngs.append(png)
+            seen = [png_rgba(png)[2] for png in pngs]
+            # Only with the layer as it will be: gone, or there.
+            strong = [round((ring(rows, cx, cy)[k][0] - over[0]) / (r1[k][0] - over[0]), 2) for rows in seen if near(pixel(rows, x + 20, y + 20), over)]
+            strong = [v for v in strong if v > 0.02] if end else strong
+            steps = [v for v in strong if 0.02 < v < 0.98]
+            check(len(steps) >= 2 and steps == sorted(steps, reverse=not end) and abs(strong[-1] - end) < 0.02,
+                  f"{name}: with reduced motion it {'comes' if end else 'goes'} by steps: {strong} (T1936, {'coming' if end else 'going'})")
         p1("thaw")
 
     run_one(renderer + "-stuck-rm", reduced, extra_env={"ROUGE_REDUCED_MOTION": "1"})
@@ -33361,7 +33423,7 @@ TOUCHPAD_TARGET = [os.path.join("..", "touchpad", "target", "checked")]
 # the steps out evenly: a step missing here counts as DEFAULT_SECONDS, and the
 # check prints each step's time to refresh these.
 STEP_SECONDS = {
-    "modes": (75, 76), "stuck": (58, 59), "material_move": (40, 66), "drag_picture": (51, 52), "painter": (50, 52),
+    "modes": (75, 76), "stuck": (67, 68), "material_move": (40, 66), "drag_picture": (51, 52), "painter": (50, 52),
     "popup_exit": (51, 50), "grip_band": (49, 49), "cursor_pictures": (23, 24), "app_states": (44, 44),
     "windows_come_back": (95, 0), "window_exit": (41, 43), "glides": (41, 42), "materials": (41, 41),
     "card_times": (4, 69), "edge": (34, 35), "window_enter": (32, 34), "row_pictures": (30, 34),

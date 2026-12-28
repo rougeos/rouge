@@ -1825,7 +1825,7 @@ impl Comp {
             // Its windows' dark layers go now, shown or not (S4).
             for w in self.windows().chain(self.unmapped.iter()).filter(|w| client_id(w).as_ref() == Some(&id)) {
                 if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
-                    d.borrow_mut().frame.stuck_ended();
+                    d.borrow_mut().frame.stuck_ended(self.reduced_motion);
                 }
             }
             self.pointer_recheck = true;
@@ -3494,7 +3494,7 @@ impl Comp {
             // What it kept for the stuck look goes with its picture (S4);
             // its next first place is judged again.
             let mut d = d.borrow_mut();
-            d.frame.stuck_ended();
+            d.frame.stuck_ended(false);
             (d.fit, d.drawing) = (None, None);
             (d.home, d.minimized_from) = (None, None);
             d.session.is_returned = false;

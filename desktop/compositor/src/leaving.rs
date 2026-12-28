@@ -472,7 +472,7 @@ pub struct Leaving {
     windows_shown: Vec<ShownWindow>,
     windows_spent: Spent,
     /// The check's: each is drawn as it is this long after it went, and stays so.
-    held: Option<Duration>,
+    pub(crate) held: Option<Duration>,
     pub stats: Stats,
     pub window_stats: Stats,
 }
