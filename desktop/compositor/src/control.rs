@@ -1314,7 +1314,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
             let t = &state.typing;
             let is_ready = !t.is_starting();
-            json!({"ok": true, "on": t.is_on(), "is_ready": is_ready, "starts": t.starts, "asked": t.asked, "waiting": t.waiting(), "is_busy": t.is_busy(), "is_late": t.is_late(), "is_app_reading": t.is_app_reading()})
+            json!({"ok": true, "on": t.is_on(), "is_ready": is_ready, "starts": t.starts, "asked": t.asked, "waiting": t.waiting(), "is_busy": t.is_busy(), "is_late": t.is_late(), "is_app_reading": t.is_app_reading(), "runs": t.asked_of.is_some()})
         }
         Request::TestLock { event } => {
             let event = match event.as_str() {
@@ -1816,7 +1816,7 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "app_id": app_id,
                 // Who its sandbox says it is (sandbox.rs); null: not in one.
                 "sandbox": smithay::reexports::wayland_server::Resource::client(tl.wl_surface()).as_ref().and_then(crate::clients::app_of)
-                    .map(|a| json!({"engine": a.engine, "app": a.id, "instance": a.instance})),
+                    .map(crate::sandbox::App::told),
                 "toolkit": crate::toolkit::of(tl.wl_surface()).name(),
                 "title": title,
                 "mapped": mapped,

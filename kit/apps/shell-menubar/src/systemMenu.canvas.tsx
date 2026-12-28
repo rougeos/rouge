@@ -14,6 +14,8 @@ import { tiwi } from "@rouge-kit/style";
 import { PLAIN_BAR } from "./barShape.ts";
 import { SessionCover } from "./sessionCover.tsx";
 import { SessionQuestionDialog } from "./sessionQuestionDialog.tsx";
+import { soundFixture } from "@rouge-kit/shell-controls/soundFixture";
+import { useSound } from "@rouge-kit/shell-controls/useSound";
 import { TopBar } from "./topBar.tsx";
 import { useAppName } from "./useAppName.ts";
 import { useClock } from "./useClock.ts";
@@ -277,6 +279,7 @@ const Desk: FC<{ readonly kind: Case; readonly show: Show; readonly row: Session
     fake(useClock, () => ({ now: Date.UTC(2026, 0, 15, 16, 40), offset: 0 })),
     fake(useBattery, () => ({ battery: { level: 82, state: "discharging" } })),
     fake(useDoNotDisturb, () => ({ isOn: false, set: () => undefined })),
+    fake(useSound, () => soundFixture()),
     fake(useHasNewNotices, () => false),
   ];
 

@@ -36,7 +36,7 @@ use std::{
 
 use smithay::{
     backend::input::{ButtonState, InputTime, KeyState},
-    input::keyboard::{Keycode, Keysym},
+    input::keyboard::{Keycode, Keysym, ModifiersState, keysyms},
     reexports::{
         calloop::{
             RegistrationToken,
@@ -106,14 +106,55 @@ impl Answer {
     }
 }
 
+/// The most entries that are read of the person's list.
+const LISTED: usize = 16;
+
 /// What turns the keys into text.
-#[derive(Clone, Copy, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Method {
     /// The checks' own.
     Small,
     /// fcitx5's.
     Korean,
+}
+
+impl Method {
+    /// The methods of the person's list, `"methods": [{"typing": "korean"}]` in the file that shortcut_key.rs
+    /// reads. The account's own layout comes before them and is not said there. What is not known here is
+    /// passed over: a layout (T1797), or what a later version knows.
+    pub fn listed(said: Option<&serde_json::Value>) -> Vec<Method> {
+        let mut methods = Vec::new();
+        for entry in said.and_then(|s| s.as_array()).into_iter().flatten().take(LISTED) {
+            if entry.get("typing").and_then(|name| name.as_str()) == Some("korean") && !methods.contains(&Method::Korean) {
+                methods.push(Method::Korean);
+            }
+        }
+        methods
+    }
+}
+
+/// Whether this key switches the method, and if so whether it is Control-Space, which goes on through the list
+/// for as long as Control is held. The other is the key 한/영 of a Korean keyboard.
+pub fn switch_of(first: Option<u32>, held: &ModifiersState) -> Option<bool> {
+    match first {
+        Some(keysyms::KEY_space) if held.ctrl && !(held.alt || held.logo || held.shift) => Some(true),
+        Some(keysyms::KEY_Hangul) if !(held.ctrl || held.alt || held.logo) => Some(false),
+        _ => None,
+    }
+}
+
+/// What a switch goes to, None being the layout alone: to what was on before, or, `on_and_on`, to the next in
+/// the list.
+fn switched(methods: &[Method], on: Option<Method>, before: Option<Method>, on_and_on: bool) -> Option<Method> {
+    let is_there = |m: Option<Method>| m.is_none_or(|m| methods.contains(&m));
+    if !on_and_on && before != on && is_there(before) {
+        return before;
+    }
+    match on.and_then(|on| methods.iter().position(|m| *m == on)) {
+        Some(at) => methods.get(at + 1).copied(),
+        None => methods.first().copied(),
+    }
 }
 
 /// One start of what a method is asked of.
@@ -143,10 +184,19 @@ pub struct Typing {
     /// The person has added a method: who connects from now on is offered text input, if its toolkit was
     /// tried with it (toolkit.rs). For anybody else nothing changes.
     pub is_added: bool,
-    /// The method that is on.
+    /// The person's list, after the account's own layout.
+    methods: Vec<Method>,
+    /// The method that is on. None: the keys are the layout's alone.
     on: Option<Method>,
-    /// Who is asked. None while one is on: it has just ended.
+    /// And what was before the last switch.
+    before: Option<Method>,
+    /// Control has been held since the last switch.
+    pub is_choosing: bool,
+    /// Who is asked. It runs from the time that a method is in the list, on or not, so that a switch waits for
+    /// nothing. None while one is on: it has just ended, or this session is not the one in front.
     pub asked_of: Option<AskedOf>,
+    /// It has ended too often, and is started again only as the person switches.
+    is_given_up: bool,
     /// The sequences of dead keys and Compose, which come before the method.
     pub accents: Accents,
     /// How many were started. A start is known by this number.
@@ -183,11 +233,22 @@ impl Typing {
     /// Whether apps are offered text input: not where this system has no sequences, for then an accent
     /// among letters that are sent as text would be lost.
     pub fn is_offered(&self) -> bool {
-        self.is_added && self.accents.is_there()
+        self.is_added && self.is_offered_to_pieces()
+    }
+
+    /// Whether the desktop's own pieces are. They start before the person's list is read, and hear nothing of it
+    /// until a method is on.
+    pub fn is_offered_to_pieces(&self) -> bool {
+        self.accents.is_there()
     }
 
     pub fn is_on(&self) -> bool {
         self.on.is_some()
+    }
+
+    /// Whether the keys that switch are the desktop's. Without a choice they are the app's.
+    pub fn has_choice(&self) -> bool {
+        !self.methods.is_empty()
     }
 
     /// fcitx5, if that start of it is the one that is asked.
@@ -262,21 +323,65 @@ impl Typing {
 }
 
 impl Comp {
-    /// A method is on from now, or none.
+    /// The person's list has changed.
+    pub fn typing_lists(&mut self, methods: Vec<Method>) {
+        if methods == self.typing.methods {
+            return;
+        }
+        self.typing.is_added = !methods.is_empty();
+        self.typing.is_given_up = false;
+        let on = self.typing.on.filter(|on| methods.contains(on));
+        self.typing.methods = methods;
+        self.typing_is(on);
+    }
+
+    /// A key that switches (`switch_of`). The word is finished as it is shown; a sequence of dead keys goes on.
+    pub fn typing_switches(&mut self, is_held: bool) {
+        let typing = &mut self.typing;
+        let to = switched(&typing.methods, typing.on, typing.before, typing.is_choosing);
+        if !typing.is_choosing {
+            typing.before = typing.on;
+        }
+        typing.is_choosing = is_held;
+        typing.is_given_up = false;
+        self.typing_is(to);
+    }
+
+    /// A method is on from now, or none, and is started anew.
     pub fn typing_turns(&mut self, on: Option<Method>) {
+        self.typing_stops();
+        self.typing_is(on);
+    }
+
+    fn typing_is(&mut self, on: Option<Method>) {
+        self.typing_word_ends();
+        self.typing.on = on;
+        self.text_ask(on.is_some());
+        self.typing_runs();
+    }
+
+    /// What is asked runs while there is a method to switch to and this session is in front: nothing of a
+    /// person who is away runs beside the next one's. (Without a list a check has turned it on.)
+    pub fn typing_runs(&mut self) {
+        let is_wanted = if self.typing.has_choice() { self.lock.is_in_front() && !self.typing.is_given_up } else { self.typing.is_on() };
+        if !is_wanted {
+            self.typing_stops();
+        } else if self.typing.asked_of.is_none() {
+            self.typing.ends.clear();
+            self.typing_starts();
+        }
+    }
+
+    fn typing_stops(&mut self) {
         self.typing_word_ends();
         self.typing_clock_stops();
-        self.typing.on = on;
         self.typing.owes = false;
         self.typing.lates = 0;
         self.typing.asked_of = None;
-        self.typing.ends.clear();
-        self.text_ask(on.is_some());
-        self.typing_starts();
     }
 
     fn typing_starts(&mut self) {
-        let Some(on) = self.typing.on else { return };
+        let Some(on) = self.typing.on.or(self.typing.methods.first().copied()) else { return };
         self.typing.starts += 1;
         let started = match on {
             Method::Small => Ok(AskedOf::Small(Small::default())),
@@ -290,7 +395,8 @@ impl Comp {
 
     /// The field that keys are written in as text now, by its number.
     pub fn typing_field(&self) -> Option<u64> {
-        let field = self.text_field()?;
+        // (The system's question may want a password, whatever its field says.)
+        let field = self.text_field().filter(|_| !self.question_has_keyboard())?;
         (field.leaves_accents || (self.typing.is_on() && !field.kind.is_secret)).then_some(field.number)
     }
 
@@ -319,7 +425,7 @@ impl Comp {
             self.typing_word_ends();
         }
         let kind = self.text_field().map(|f| f.kind);
-        let may_ask = !self.typing.owes && !self.typing.is_behind && kind.is_some_and(|k| !k.is_secret);
+        let may_ask = self.typing.is_on() && !self.typing.owes && !self.typing.is_behind && kind.is_some_and(|k| !k.is_secret);
         let Some(asked_of) = self.typing.asked_of.as_mut().filter(|_| may_ask) else {
             return self.typing_writes(Put { is_typed: true, ..Put::default() }, Some(key), false);
         };
@@ -504,6 +610,7 @@ impl Comp {
         self.typing.ends.push(now);
         if self.typing.ends.len() >= ENDS {
             tracing::warn!("the typing method has ended {ENDS} times within {} s ({why}): it stays off", ENDS_WITHIN.as_secs());
+            self.typing.is_given_up = true;
             return self.typing_turns(None);
         }
         tracing::warn!("the typing method has ended ({why}), and is started again");
@@ -557,5 +664,47 @@ impl Comp {
         }
         // (It may have gone on as a key, which the app repeats.)
         field.is_some() && matches!(self.key_fates.get(&key.code), Some(KeyFate::Typed))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_switch_goes_back_and_with_control_held_through_the_list() {
+        let (korean, small) = (Some(Method::Korean), Some(Method::Small));
+        let all = [Method::Korean, Method::Small];
+        for (methods, on, before, on_and_on, to) in [
+            // One method: there and back, however it is pressed.
+            (&all[..1], None, None, false, korean),
+            (&all[..1], korean, None, false, None),
+            (&all[..1], korean, None, true, None),
+            (&all[..1], None, korean, true, korean),
+            // Two: to the one before, or on through all three.
+            (&all, small, korean, false, korean),
+            (&all, korean, small, false, small),
+            (&all, None, None, false, korean),
+            (&all, korean, None, true, small),
+            (&all, small, None, true, None),
+            // What was before is no longer in the list.
+            (&all[..1], korean, small, false, None),
+            (&all[..1], None, small, false, korean),
+        ] {
+            assert_eq!(switched(methods, on, before, on_and_on), to, "{methods:?} {on:?} {before:?} {on_and_on}");
+        }
+    }
+
+    #[test]
+    fn two_keys_switch() {
+        let held = |ctrl, alt, logo, shift| ModifiersState { ctrl, alt, logo, shift, ..Default::default() };
+        let of = |sym, held: ModifiersState| switch_of(Some(sym), &held);
+        assert_eq!(of(keysyms::KEY_space, held(true, false, false, false)), Some(true));
+        assert_eq!(of(keysyms::KEY_Hangul, held(false, false, false, false)), Some(false));
+        for other in [held(false, false, false, false), held(true, true, false, false), held(true, false, true, false), held(true, false, false, true)] {
+            assert_eq!(of(keysyms::KEY_space, other), None);
+        }
+        assert_eq!(of(keysyms::KEY_Hangul, held(true, false, false, false)), None);
+        assert_eq!(of(keysyms::KEY_a, held(true, false, false, false)), None);
     }
 }

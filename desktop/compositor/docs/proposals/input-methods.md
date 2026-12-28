@@ -1,6 +1,6 @@
 # Typing Chinese and Korean: the design (T1922)
 
-**Status:** proposed by a kit agent on 2026-12-28 and read by the desktop's coordinator, whose points are worked in. Of [the pieces](#13-the-order-of-work) the first is built. It follows [the first page](../../../../kit/docs/proposals/typing-chinese-and-korean.md) and the owner's decision, [D263](../../../../decisions/D263-chinese-and-korean-are-typed-with-fcitx5-in-our-look.md).
+**Status:** proposed by a kit agent on 2026-12-28 and read by the desktop's coordinator, whose points are worked in. Of [the pieces](#13-the-order-of-work) the first two and 2b are built. It follows [the first page](../../../../kit/docs/proposals/typing-chinese-and-korean.md) and the owner's decision, [D263](../../../../decisions/D263-chinese-and-korean-are-typed-with-fcitx5-in-our-look.md).
 
 How sure each claim is: **[M]** tried by us ([section 15](#15-what-was-tried-and-what-was-not)), **[S]** read at the source, **[R]** reported by others, **[J]** my judgment.
 
@@ -73,16 +73,18 @@ Anything else ends fcitx5, as a crash would. That is judged as a message is read
 My pick is the desktop's, `~/config/desktop/keyboard.json`: the compositor already follows it, and it holds the person's shortcut key. fcitx5 is told its part at each start, so there is one truth.
 
 - **The first method is always the account's own layout.** It is not written a second time. Sign-in and the lock use it.
-- **Others follow, layouts and engines in one list:** French, Korean, Pinyin.
+- **Others follow, layouts and engines in one list:** French, Korean, Pinyin. As `"methods"`: `[{"layout": "fr"}, {"typing": "korean"}]`. What the compositor does not know it passes over, so a file of a later version does no harm. Layouts are passed over too until there can be several (T1797).
 - **Each method has a layout under it.** Korean and zhuyin go by the place of the keys, so they use the American one. Pinyin goes by letters, so it uses the person's own [J].
 
 **Who acts on Control-Space: the compositor,** before any app, where it handles the launcher's key.
 
-- It acts only with two or more methods. With one, the key goes to the app as today.
+- It acts only with two or more methods. With one, Control-Space and the key 한/영 go to the app as today, to a terminal say.
 - One press goes to the method used before. Held Control and more presses go on through the list, so three methods are all in reach [J].
 - The method is one for the whole desktop, not one a window [J].
 - **With Control as the shortcut key** ([D257](../../../../kit/docs/proposals/command-key.md)) it still switches. It is read before shortcuts are translated.
-- A switch in the middle of a word finishes the word as it is shown: 한, nihao, 你好 [M].
+- A switch in the middle of a word finishes the word as it is shown: 한, nihao, 你好 [M]. One that is pressed while a key waits for its answer comes after that key, and before the next one.
+- **The key 한/영** goes to the method used before, like one press of Control-Space. It is known by what the layout says of it, so a Korean layout that has it on the right Option key works too.
+- **A switch starts nothing.** fcitx5 runs from the time that a method is in the list, on or not ([section 10](#10-what-it-may-do-and-what-it-costs)).
 - Apps that use Control-Space themselves lose it, for who has two methods (D263).
 
 **Caps Lock stays as it is.** Korean comes out right with it on [M].
@@ -103,7 +105,7 @@ So in a game, a list or a menu no question is asked, and a key costs what it cos
 | --- | --- |
 | The lock | The word is finished as the screen locks. fcitx5 is asked nothing until the unlock |
 | Sign-in and first setup | Another compositor, for nobody yet. It never starts fcitx5 |
-| An administrator's question | Refused for that window as a whole, whatever its field says (piece 3; until then by its field alone, and nobody can turn a method on) |
+| The system's question, an administrator's password in it | Refused for that surface as a whole, whatever its field says |
 | A field marked as sensitive, but not hidden (a private browser window) | Typing works, and nothing is learned [M] |
 | A password asked for in a terminal | Not marked by anyone, so the keys do go through (D263) |
 | The launcher and the emoji picker | Fields like any other: a search in Korean works |
@@ -139,6 +141,8 @@ An app is offered text input **only if the person has added a method of fcitx5's
 **What we say where it does not work.** While such an app is in front, the item in the menu bar is dimmed, and the first line of its menu says "*App* can't take Korean". The keys type the layout under the method.
 
 **Used only while a method of fcitx5's is on,** so that typing English is what it is today. GTK 4 is the exception, below.
+
+**The desktop's own surfaces,** the launcher among them, are offered it always. Their programs start before the person's list is read, and hear nothing of it until a method is on.
 
 **An app that was open before.** Most apps learn what a desktop offers only as they start; of those tried only Qt takes it later [M]. So when the first method is added, Settings names the open apps that have to be opened again.
 
@@ -216,7 +220,7 @@ That was with the Wayland way under another desktop. **In our compositor,** with
 
 In the first three the Returns come after the text that was typed after them, and in Firefox they are lost.
 
-**So the next text is to wait until the app has read the key** (piece 2b). An app does not say when it has dealt with a key, but it answers a ping once it has read what came before. In a trial, three lines typed 40 ms a key while the app stands still, 8 times each [M]:
+**So what comes next waits until the app has read the key,** 1 s at the most (piece 2b, built). An app does not say when it has dealt with a key, but it answers a ping once it has read what came before. In a trial, three lines typed 40 ms a key while the app stands still, 8 times each [M]:
 
 | Wrong, of 8 | Still for 0.2 s | 0.44 s | 0.9 s |
 | --- | --- | --- | --- |
@@ -225,11 +229,11 @@ In the first three the Returns come after the text that was typed after them, an
 | Chromium, Electron and ours, each | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
 
 - **All at once,** with no pause: Qt 6 was wrong 8 times, Firefox 6 and GTK 3 twice. With either wait none was, in any of the seven.
-- **A person does not feel it** in an app that answers: a key's text is in the app as soon as without it, 40 ms after a Return. The key waited about 2 ms or less in the middle, and 7 at the most.
+- **A person does not feel it** in an app that answers: 40 ms after a Return a key's text is in the app as soon as without it, in the six that are not ours. In ours that was not measured; the key waited about 2 ms there, and less in the others.
 - **An app that never answers** costs the longest wait once. After that nothing waits until it answers again.
-- **GTK 4 needs it in English too,** with the method off, once a person has added one: its letters go as text then (section 5).
-
-A pause longer than the wait mixes up the lines as before, so how long it may be is what is left to settle.
+- **GTK 4 needs it in English too,** with the method off, once a person has added one: its letters go as text then (section 5). In the other apps nothing waits so with the method off.
+- **A person who goes on to something else waits for no app.** A click, Escape, or a key with Command, Control or Option ends the wait at once, and so do another window and the lock. In the seven apps, each standing still, it was over within 1 ms of a click or Escape, and within 11 ms of the others, which were looked at only every 10 ms [M].
+- **What that costs:** in an app that stands still just then, it is as without the wait. In GTK 3, GTK 4 and Qt 6 the letter after the Return can land before it, and in Firefox the Return can be lost. So it is after a pause longer than 1 s too. No letter was lost.
 
 ## 7. The list of words
 
@@ -406,8 +410,9 @@ I built fcitx5's two files from it with fcitx5's own tools. It works [M]:
 | 0 | The base builds the packages (section 16). It can start now | They run in the test image, and type from a script | large |
 | 1 | Text input in the compositor, with a small engine of ours for the test; accents for those who need them | In GTK 3, GTK 4, Qt 6, Firefox, Chromium and our own field: unfinished and finished text, order at three speeds, password fields, accents as before | large |
 | 2 | fcitx5 on its line, in its limits | Stopped, killed and sending nonsense in the middle of a word; the limits seen from inside; nothing typed in any log | medium |
-| 2b | Text after a Return waits for the app (section 6) | First a trial in the real apps, with the time from a key to its text, with and without; an app that is busy, and one that never answers | small |
-| 3 | Korean: Control-Space and the key marked 한/영, the item, the menu; an administrator's question is refused as a whole window (section 4), which the compositor does not know yet | A person's day: apps, lock, a password, a game, two people | medium |
+| 2b | Text after a Return waits for the app, 1 s at the most, and for none after a click, Escape or a shortcut (section 6) | A trial in the real apps, with the time from a key to its text, with and without; an app that is busy, and one that never answers; each early end | small |
+| 3a | The person's list, Control-Space and the key marked 한/영; the system's question is refused as a whole (section 4) | With a choice and with none; keys that wait; a switch between two people; three ends in a minute | medium |
+| 3b | Korean: the item, the menu | A person's day: apps, lock, a password, a game, two people | small |
 | 4 | The list of words, after its design round; pinyin | Its place at each edge, on two screens at two scales, with no caret given; an old list pressed; read aloud by the screen reader | large |
 | 5 | Settings and first setup | Add, remove, switch, forget learned words | medium |
 | 6 | Zhuyin, and Traditional from pinyin | As 4, with these | small |
@@ -468,6 +473,10 @@ Hosted arm64 machines, Fedora 44's packages, unpacked and not installed. Throwaw
 | [52311906852](https://github.com/rougeos/rouge/actions/runs/52311906852) | Text after a Return waits for the app, none, 250 ms or 1 s at the most: GTK 3, GTK 4, Qt 6 | Section 6. With 1 s none is wrong |
 | [52311941216](https://github.com/rougeos/rouge/actions/runs/52311941216) | The same: Firefox, Chromium, Electron | The same |
 | [52311972220](https://github.com/rougeos/rouge/actions/runs/52311972220) | The same: ours | None is wrong with any of them |
+| [52323487853](https://github.com/rougeos/rouge/actions/runs/52323487853) | The wait as it is built: GTK 3, GTK 4, Qt 6 | None of 48 is wrong in each, busy or not, nor of 8 in English in GTK 4 |
+| [52323499612](https://github.com/rougeos/rouge/actions/runs/52323499612) | The same: Firefox, Chromium, Electron, ours | None of 48 in each |
+| [52326085763](https://github.com/rougeos/rouge/actions/runs/52326085763) | What ends the wait at once: GTK 3, GTK 4, Qt 6 | Each of the five, 5 times of 5. For the other four apps it does not count: the script's click took the field away |
+| [52328890857](https://github.com/rougeos/rouge/actions/runs/52328890857) | The same: Firefox, Chromium, Electron, ours | The same, all 5 of 5. In Firefox the Return was lost in most |
 
 **Not tried:** apps of wxWidgets, and GIMP: they have SDL open without drawing with it, so they are taken for SDL's and get no Korean or Chinese; fcitx5 with our compositor as the base will build it (tried with Fedora's and, in its limits, Ubuntu's older one); pinyin and zhuyin from our compositor, and in its limits; any of this on a real computer; how long the desktop's program takes to draw a new list; Cangjie and other table methods; a build of fcitx5 without Wayland and X11; the figures on a slow or full computer.
 

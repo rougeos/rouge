@@ -317,7 +317,8 @@
       "where": [
         "src/bluetoothTile.tsx:48",
         "src/darkModeTile.tsx:32",
-        "src/doNotDisturbTile.tsx:30"
+        "src/doNotDisturbTile.tsx:30",
+        "src/soundTile.tsx:38"
       ],
       "state": "draft",
       "translation": "开"
@@ -341,7 +342,7 @@
     "1dPuqti2": {
       "source": "Controls and Notifications",
       "where": [
-        "src/controlColumn.tsx:94"
+        "src/controlColumn.tsx:95"
       ],
       "state": "draft",
       "translation": "控制与通知"
@@ -349,7 +350,7 @@
     "JmlKErRc": {
       "source": "Quick Controls",
       "where": [
-        "src/controlColumn.tsx:95"
+        "src/controlColumn.tsx:96"
       ],
       "state": "draft",
       "translation": "快捷控制"
@@ -426,18 +427,124 @@
     "r9_VLNpQ": {
       "source": "{$label}, {$status}",
       "where": [
-        "src/quickTile.tsx:237"
+        "src/quickTile.tsx:239"
       ],
       "state": "draft",
       "translation": "{$label}，{$status}"
     },
+    "_RvKRCPr": {
+      "source": "Unnamed Device",
+      "where": [
+        "src/soundMenu.ts:13"
+      ],
+      "state": "draft",
+      "translation": "未命名设备"
+    },
+    "DqbwqcA7": {
+      "source": "Sound Status Not Available",
+      "where": [
+        "src/soundMenu.ts:27"
+      ],
+      "state": "draft",
+      "translation": "无法获取声音状态"
+    },
+    "WRO4DJbk": {
+      "source": "Couldn’t Switch to {$name}",
+      "where": [
+        "src/soundMenu.ts:32"
+      ],
+      "state": "draft",
+      "translation": "无法切换到 {$name}"
+    },
+    "fx5vX_gZ": {
+      "source": "Sound",
+      "where": [
+        "src/soundMenu.ts:35",
+        "src/soundTile.tsx:42"
+      ],
+      "state": "draft",
+      "translation": "声音"
+    },
+    "idNgGApC": {
+      "source": "No Volume Control",
+      "where": [
+        "src/soundMenu.ts:36"
+      ],
+      "state": "draft",
+      "translation": "无法调节音量"
+    },
     "_cF7Rs7l": {
       "source": "Volume",
       "where": [
+        "src/soundMenu.ts:36",
         "src/volumeBar.tsx:34"
       ],
       "state": "draft",
       "translation": "音量"
+    },
+    "gh06VDcP": {
+      "source": "Output",
+      "where": [
+        "src/soundMenu.ts:39"
+      ],
+      "state": "draft",
+      "translation": "输出"
+    },
+    "QjCdtikl": {
+      "source": "No Output Devices",
+      "where": [
+        "src/soundMenu.ts:39"
+      ],
+      "state": "draft",
+      "translation": "没有输出设备"
+    },
+    "XU5AOgQ5": {
+      "source": "Input",
+      "where": [
+        "src/soundMenu.ts:41"
+      ],
+      "state": "draft",
+      "translation": "输入"
+    },
+    "bBMVPw0Y": {
+      "source": "No Input Devices",
+      "where": [
+        "src/soundMenu.ts:41"
+      ],
+      "state": "draft",
+      "translation": "没有输入设备"
+    },
+    "VHwky7LX": {
+      "source": "Sound Settings…",
+      "where": [
+        "src/soundMenu.ts:42"
+      ],
+      "state": "draft",
+      "translation": "声音设置…"
+    },
+    "yaTBfSqf": {
+      "source": "No Output",
+      "where": [
+        "src/soundTile.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "无输出"
+    },
+    "-IJm1ZXU": {
+      "source": "Muted",
+      "where": [
+        "src/soundTile.tsx:36"
+      ],
+      "state": "draft",
+      "translation": "已静音"
+    },
+    "4ooABID9": {
+      "source": "Sound Options",
+      "where": [
+        "src/soundTile.tsx:46"
+      ],
+      "state": "draft",
+      "translation": "声音选项"
     },
     "NtLnGEYq": {
       "source": "Network Status Not Available",
@@ -500,7 +607,7 @@
     "uEEHCrcM": {
       "source": "The password is wrong.",
       "where": [
-        "src/wifiPassword.tsx:51"
+        "src/wifiPassword.tsx:70"
       ],
       "state": "draft",
       "translation": "密码错误。"
@@ -508,7 +615,7 @@
     "mTcxW54f": {
       "source": "Enter the password.",
       "where": [
-        "src/wifiPassword.tsx:51"
+        "src/wifiPassword.tsx:70"
       ],
       "state": "draft",
       "translation": "请输入密码。"
@@ -516,7 +623,7 @@
     "3c5NVJp3": {
       "source": "Wi-Fi Password",
       "where": [
-        "src/wifiPassword.tsx:54"
+        "src/wifiPassword.tsx:73"
       ],
       "state": "draft",
       "translation": "Wi-Fi 密码"
@@ -524,7 +631,7 @@
     "xHbgoN6o": {
       "source": "Password for “{$name}”",
       "where": [
-        "src/wifiPassword.tsx:56"
+        "src/wifiPassword.tsx:75"
       ],
       "state": "draft",
       "translation": "“{$name}”的密码"
@@ -532,16 +639,25 @@
     "8ZsakTZc": {
       "source": "Password",
       "where": [
-        "src/wifiPassword.tsx:58",
-        "src/wifiPassword.tsx:60"
+        "src/wifiPassword.tsx:77",
+        "src/wifiPassword.tsx:79"
       ],
       "state": "draft",
       "translation": "密码"
     },
+    "sqa3-Ipz": {
+      "source": "Show Password",
+      "where": [
+        "src/wifiPassword.tsx:88",
+        "src/wifiPassword.tsx:89"
+      ],
+      "state": "draft",
+      "translation": "显示密码"
+    },
     "dEgA5A3C": {
       "source": "Cancel",
       "where": [
-        "src/wifiPassword.tsx:68"
+        "src/wifiPassword.tsx:92"
       ],
       "state": "draft",
       "translation": "取消"
@@ -549,7 +665,7 @@
     "t8Lc2Xqq": {
       "source": "Joining…",
       "where": [
-        "src/wifiPassword.tsx:69"
+        "src/wifiPassword.tsx:93"
       ],
       "state": "draft",
       "translation": "正在加入…"
@@ -557,7 +673,7 @@
     "0wdd7XGK": {
       "source": "Join",
       "where": [
-        "src/wifiPassword.tsx:69"
+        "src/wifiPassword.tsx:93"
       ],
       "state": "draft",
       "translation": "加入"
