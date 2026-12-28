@@ -1802,6 +1802,8 @@ impl Comp {
         let mut desktop = None;
         // What the key that switches apps asks (switcher.rs).
         let mut switch = None;
+        // The window that Alt-F4 is to close (shortcut_key.rs).
+        let mut closes = None;
         // An app opens, and nobody has the keyboard, or still the launcher it
         // was started from (opening.rs): this key is dropped, and whether it
         // was Escape.
@@ -1857,6 +1859,11 @@ impl Comp {
                 KeyFate::Locked
             } else if let Some(act) = crate::switcher::act_of(number, first, held, data.shortcut_key, data.switching()) {
                 switch = Some(act);
+                KeyFate::Dropped
+            } else if crate::shortcut_key::closes(first, held, data.shortcut_key)
+                && let Some(w) = focus.as_ref().and_then(|f| data.window_of(f))
+            {
+                closes = Some(w);
                 KeyFate::Dropped
             } else if data.drag.is_some() && sym == keysyms::KEY_Escape && !(held.ctrl || held.alt || held.logo) {
                 ends_drag = true;
@@ -1970,6 +1977,12 @@ impl Comp {
         }
         let held = kb.modifier_state();
         self.switcher_modifiers(&held);
+        // (A window held by a dialog is not closed, as by its button.)
+        if let Some(w) = closes
+            && self.holder(&w).is_none()
+        {
+            self.close_asked(&w);
+        }
         if let Some(way) = desktop {
             self.switcher_cancel();
             self.step_desktop(self.pointer_screen(), way);

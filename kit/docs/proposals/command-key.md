@@ -6,7 +6,8 @@ keyboard is the Windows key, so the earlier proposal to use the key beside the s
 swap, fell away.
 
 **Built:** Command in our own apps ([commands.md](../commands.md), "The platforms") and the choice,
-which they follow while they run (steps 1 to 3, on main). Not built: steps 4 and 5.
+which they follow while they run (steps 1 to 3, on main); Alt-F4 and the start by the keyboard (step 4);
+Command in apps of other makers (step 5, but the web view).
 
 **Answered (the owner, 2026-12-28, T1796):** a new computer starts by its keyboard and the setup asks
 nothing; with Command chosen, apps of other makers get Command by translation; a flag of the app's own
@@ -121,8 +122,8 @@ follows-shortcut-key=true
 ```
 
 - In the app's Flatpak metadata, written by the app's manifest
-  (`--metadata=X-Rouge=follows-shortcut-key=true` in `finish-args`; to be tried). Our framework's
-  packaging writes it for every app built with it.
+  (`--metadata=X-Rouge=follows-shortcut-key=true` in `finish-args`; not tried). Our framework's
+  packaging writes it for every app built with it (`kit/packages/cli/node/package.mjs`).
 - The compositor reads `app/<id>/current/active/metadata` under Flatpak's folders, in the order that says
   which entry an id means (installed, then the person's). On a thread of its own, as `keyboard.json` is:
   once when the app's first window comes, and again for a context it has not seen.
@@ -214,8 +215,10 @@ set by our probe. American layout; "all three" is copy, cut and paste.
 - **Alt-F4** closes the window with the keyboard, only with Control chosen.
 - **The emoji keys' rule** (Windows-period only with Control chosen) goes to T876, which builds the key.
 - **The start by the keyboard:** with no `keyboard.json`, a Mac's keyboard (by its maker's number) means
-  Command and any other Control. Proposed: the compositor, which sees the keyboard, writes the file once
-  at the first session, so every other reader stays as it is.
+  Command and any other Control. The compositor writes the file once, at the first session on a screen
+  (`src/shortcut_key.rs`), so every other reader stays as it is. It asks the keyboards there at that
+  moment: one that comes later changes nothing. An account from before has no file either, and is
+  given one the same way.
 
 ## Steps, each able to land alone
 
@@ -224,7 +227,7 @@ set by our probe. American layout; "all three" is copy, cut and paste.
 | 1. The renderer's switch goes both ways | small: a few lines and a pin | changes nothing |
 | 2. The file, the helper's family, the portal's namespace | medium: three programs and their checks | nothing reads it |
 | 3. Apps and shell pieces follow it, at the start and at a change | medium to large: the native module, registries, `Shortcut`, menus | absent still means Command until the owner says |
-| 4. The compositor: Alt-F4 with Control; the emoji keys' rule, with T876 | small | |
+| 4. The compositor: Alt-F4 with Control; the start by the keyboard (the emoji keys' rule is T876's) | small | |
 | 5. Translation for others' apps; then the web view (T1656) | large | |
 
 **The settings page (Apps').** One control on the Keyboard page, "Shortcut key": Command (⌘) or

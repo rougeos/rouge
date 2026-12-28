@@ -7,7 +7,8 @@ SECONDS = (6, 6)  # pixman and gles on a hosted runner, as the check prints them
 
 # The kernel's numbers, and the modifiers' places in a mask.
 A, C, V, LEFT, SHIFT_KEY, CONTROL_KEY, META = 30, 46, 47, 105, 42, 29, 125
-SHIFT, CONTROL, COMMAND = 1, 4, 64
+ALT_KEY, F4 = 56, 62
+SHIFT, CONTROL, ALT, COMMAND = 1, 4, 8, 64
 
 
 def step(hc, renderer, target, work):
@@ -103,7 +104,22 @@ def step(hc, renderer, target, work):
         chosen("control")
         got = held(plain, COMMAND)
         say(got == COMMAND, f"with Control chosen the app is told what is held: {got}")
+        # Alt-F4 is the desktop's with Control chosen, and the app's with Command.
+        def alt_f4():
+            plain("keylog")
+            tap(ALT_KEY, F4)
+            hc.wait_for(lambda: plain("mods") == "mods 0", 5)
+            return [e for e in plain("keylog").split()[1:] if e.startswith(f"{F4}+")]
+
+        def closes():
+            return int(plain("pings").split()[-1])
+
+        got = alt_f4()
+        hc.wait_for(lambda: closes() == 1, 5)
+        say((got, closes()) == ([], 1), f"with Control chosen Alt-F4 asks the window to close, and the app gets no F4: {got}, {closes()}")
         chosen("command")
+        got = alt_f4()
+        say((got, closes()) == ([f"{F4}+{ALT}"], 1), f"with Command chosen Alt-F4 is the app's: {got}, {closes()}")
         key(META, "press")
         chosen("control")
         hc.wait_for(lambda: plain("mods") == f"mods {COMMAND}", 5)
@@ -149,4 +165,25 @@ def step(hc, renderer, target, work):
             p.close()
         for box in boxes:
             box.close()
+        hc.stop(comp, log)
+    new_account(hc, renderer, target, rt, say)
+
+
+def new_account(hc, renderer, target, rt, say):
+    """An account with no file is given one by its keyboards (shortcut_key.rs): here none of a
+    Mac's, so Control."""
+    config, devices = os.path.join(rt, "new-config"), os.path.join(rt, "devices")
+    os.makedirs(devices)
+    comp, ctl, _, log = hc.start(renderer, target, rt, "wayland-command-new-account", {
+        "ROUGE_SHORTCUT_KEY_FOLDER": config, "ROUGE_COMPOSITOR_TEST_INPUT_DEVICES": devices})
+    try:
+        hc.wait_for(lambda: hc.ask(ctl, {"cmd": "info"}).get("shortcut_key") == "control", 5)
+        got = hc.ask(ctl, {"cmd": "info"}).get("shortcut_key")
+        try:
+            with open(os.path.join(config, "keyboard.json")) as f:
+                kept = f.read()
+        except OSError as e:
+            kept = str(e)
+        say((got, kept) == ("control", '{"shortcutKey":"control"}\n'), f"a new account is given its key, and it is kept: {got}, {kept!r}")
+    finally:
         hc.stop(comp, log)

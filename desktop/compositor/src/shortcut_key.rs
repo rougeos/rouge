@@ -2,12 +2,17 @@
 //! `{"shortcutKey": "command"}` or `"control"`, read by the same rules as the portal service reads
 //! it (desktop/portal/README.md). Not there or not said is Command; a file that cannot be taken
 //! changes nothing. The desktop's own keys are the same with either (lock.rs, launcher.rs,
-//! desktops.rs): what this decides is what other apps are told of Command (translate.rs, switcher.rs).
+//! desktops.rs): what this decides is what other apps are told of Command (translate.rs, switcher.rs),
+//! and whether Alt-F4 closes a window (`closes`).
+//!
+//! **A new account starts by its keyboard** (D257): in a session on a screen, when there is no
+//! file, we write it once, with Command where a Mac's keyboard is there and Control else. A file
+//! that is there is never written by us.
 
 use std::{
     ffi::OsString,
     fs::File,
-    io::{self, Read},
+    io::{self, Read, Write},
     os::{
         fd::{AsRawFd, FromRawFd, OwnedFd},
         unix::fs::OpenOptionsExt,
@@ -17,7 +22,10 @@ use std::{
     time::Duration,
 };
 
-use smithay::reexports::calloop::channel::{Event, Sender, channel};
+use smithay::{
+    input::keyboard::{ModifiersState, keysyms},
+    reexports::calloop::channel::{Event, Sender, channel},
+};
 
 use crate::state::Comp;
 
@@ -64,10 +72,58 @@ fn chosen(file: &Path) -> Option<ShortcutKey> {
     })
 }
 
+/// Whether the key pressed closes the window with the keyboard: Alt-F4, a habit from Windows,
+/// with Control chosen only. `first` is the key's first-level symbol.
+pub fn closes(first: Option<u32>, held: &ModifiersState, chosen: ShortcutKey) -> bool {
+    chosen == ShortcutKey::Control && first == Some(keysyms::KEY_F4) && held.alt && !(held.ctrl || held.logo || held.shift)
+}
+
+/// The makers' numbers that a Mac's keyboard says: by cable or built in, and by radio.
+const MAC_MAKERS: [&str; 2] = ["05ac", "004c"];
+
+/// Whether one of the input devices listed in `devices` (the kernel's `/sys/class/input`) is a
+/// Mac's keyboard: its maker, and that it has the A key, which a remote or a headset has not.
+fn is_mac_keyboard_there(devices: &Path) -> bool {
+    const KEY_A: u32 = 30;
+    let Ok(list) = std::fs::read_dir(devices) else { return false };
+    list.flatten().any(|entry| {
+        let said = |name: &str| std::fs::read_to_string(entry.path().join(name)).unwrap_or_default();
+        // Words of bits in hex, the highest first: A is in the last.
+        let last = said("capabilities/key").split_whitespace().last().and_then(|w| u64::from_str_radix(w, 16).ok());
+        MAC_MAKERS.contains(&said("id/vendor").trim()) && last.is_some_and(|w| w & (1 << KEY_A) != 0)
+    })
+}
+
+/// Writes the file for an account that has none. It is made whole and then named, so that nobody
+/// reads half of it, and naming it fails where a file has come meanwhile.
+fn first_choice(folder: &Path, devices: &Path) -> io::Result<()> {
+    let file = folder.join(NAME);
+    if file.symlink_metadata().is_ok() {
+        return Ok(());
+    }
+    let key = if is_mac_keyboard_there(devices) { "command" } else { "control" };
+    // (`~/config` is the base system's to make.)
+    match std::fs::create_dir(folder) {
+        Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e),
+        _ => {}
+    }
+    let new = folder.join(format!("{NAME}.first-{}", std::process::id()));
+    let written = File::options().write(true).create_new(true).open(&new).and_then(|mut new| writeln!(new, r#"{{"shortcutKey":"{key}"}}"#));
+    let named = written.and_then(|()| std::fs::hard_link(&new, &file));
+    let _ = std::fs::remove_file(&new);
+    match named {
+        Ok(()) => tracing::info!("the key for shortcuts starts as {key}, by the keyboard"),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(e),
+    }
+    Ok(())
+}
+
 /// Takes the file's word from the thread that reads it: the person's disk is never read on the
 /// compositor's own loop (record.rs). Command until it is told. `folder`: instead of the person's,
-/// and `wait`: how long a disk takes to be read (both the check's).
-pub fn start(state: &mut Comp, folder: Option<OsString>, wait: Duration) -> io::Result<()> {
+/// and `wait`: how long a disk takes to be read (both the check's). `devices`: where the
+/// keyboards are listed, when an account with no file is to be given one.
+pub fn start(state: &mut Comp, folder: Option<OsString>, wait: Duration, devices: Option<PathBuf>) -> io::Result<()> {
     let folder = match folder {
         Some(folder) => PathBuf::from(folder),
         None => PathBuf::from(std::env::var_os("HOME").ok_or(io::ErrorKind::NotFound)?).join("config/desktop"),
@@ -85,7 +141,14 @@ pub fn start(state: &mut Comp, folder: Option<OsString>, wait: Duration) -> io::
             }
         })
         .map_err(|e| io::Error::other(e.to_string()))?;
-    thread::Builder::new().name("shortcut-key".into()).spawn(move || follow(&folder, NAME, wait, &tell, chosen))?;
+    thread::Builder::new().name("shortcut-key".into()).spawn(move || {
+        if let Some(devices) = devices
+            && let Err(e) = first_choice(&folder, &devices)
+        {
+            tracing::warn!("{NAME} is not made: {e}");
+        }
+        follow(&folder, NAME, wait, &tell, chosen)
+    })?;
     Ok(())
 }
 
@@ -139,6 +202,35 @@ pub fn follow<T>(folder: &Path, name: &str, wait: Duration, tell: &Sender<T>, re
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_account_starts_by_its_keyboard() {
+        let root = std::env::temp_dir().join(format!("rouge-first-key-{}", std::process::id()));
+        let device = |list: &str, name: &str, maker: &str, keys: &str| {
+            let device = root.join(list).join(name);
+            std::fs::create_dir_all(device.join("id")).unwrap();
+            std::fs::create_dir_all(device.join("capabilities")).unwrap();
+            std::fs::write(device.join("id/vendor"), format!("{maker}\n")).unwrap();
+            std::fs::write(device.join("capabilities/key"), format!("{keys}\n")).unwrap();
+        };
+        // A PC's keyboard, and of a Mac's maker a remote: no A key.
+        device("pc", "input0", "046d", "1000000000007 ff9f207ac14057ff febeffdfffefffff fffffffffffffffe");
+        device("pc", "input1", "05ac", "c000000000000 0");
+        device("cable", "input0", "05ac", "10000 fffffffffffffffe");
+        device("radio", "input0", "004c", "fffffffffffffffe");
+        for (list, key) in [("pc", ShortcutKey::Control), ("cable", ShortcutKey::Command), ("radio", ShortcutKey::Command), ("none", ShortcutKey::Control)] {
+            let folder = root.join(format!("{list}-config"));
+            first_choice(&folder, &root.join(list)).unwrap();
+            assert_eq!(chosen(&folder.join(NAME)), Some(key), "{list}");
+            assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1, "{list}: nothing else is left");
+        }
+        // What is there stays, whatever it says.
+        let folder = root.join("pc-config");
+        std::fs::write(folder.join(NAME), "{").unwrap();
+        first_choice(&folder, &root.join("cable")).unwrap();
+        assert_eq!(std::fs::read_to_string(folder.join(NAME)).unwrap(), "{");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn the_file_says_the_key() {
