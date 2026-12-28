@@ -53,7 +53,7 @@ variables:
 config:
   build-commands:
   - |
-    set -eu
+    set -euo pipefail
     export HOME=$PWD/home
     mkdir -p "$HOME"
     # The framework and the apps as delivery/repo.bst wrote them, with the
@@ -64,8 +64,16 @@ config:
         --timestamp=2011-11-11T11:11:11Z --subject="as built" source /delivery/$d %{platform-branch}
     done
     flatpak build-update-repo source
-    apps=$(ostree --repo=source refs | grep '^app/' | sort)
-    framework=$(ostree --repo=source refs | grep '^runtime/%{framework-id}/')
+    # No grep in this sandbox: the shell picks them.
+    all=$(ostree --repo=source refs | sort)
+    apps= framework=
+    for r in $all; do
+      case "$r" in
+        app/*) apps="$apps $r" ;;
+        runtime/%{framework-id}/*) framework=$r ;;
+      esac
+    done
+    [ -n "$apps" ] && [ -n "$framework" ] || { echo "no app or no framework in the repository:"; echo "$all"; exit 1; }
     refs="runtime/org.freedesktop.Platform/%{arch}/%{platform-branch}
     runtime/org.freedesktop.Platform.Locale/%{arch}/%{platform-branch}
     runtime/org.freedesktop.Platform.GL.default/%{arch}/%{platform-branch}
@@ -78,9 +86,13 @@ config:
     cp -a core red
     app=$(ls red/app | head -1)
     printf '[Context]\nfilesystems=host;\n' >> "red/app/$app/current/active/metadata"
-    if python3 -I check-rights.py rights red %{arch} "$(cat framework-branch)" %{platform-branch}; then
-      echo "the rights check accepted a line that is on no list"; exit 1
-    fi
+    # It has to stop, and for this line: a check that could not run fails too.
+    status=0
+    said=$(python3 -I check-rights.py rights red %{arch} "$(cat framework-branch)" %{platform-branch}) || status=$?
+    case "$status $said" in
+      "1 $app asks for what its list does not have: [Context] filesystems=host;") echo "refused, as it must: $said" ;;
+      *) echo "the rights check did not refuse the added line (status $status): $said"; exit 1 ;;
+    esac
     rm -rf red
 
   install-commands:

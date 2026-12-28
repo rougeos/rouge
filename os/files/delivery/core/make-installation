@@ -34,10 +34,18 @@ if [ -d "$out/exports/share/icons/hicolor" ]; then
 fi
 # The repository's second copy of every file goes: an artifact keeps no hard
 # links, and apps start from the deployed files (T288, build trial of T515).
-find "$out/repo/objects" -name '*.file' -delete
-find "$out/repo/tmp" "$out/.removed" -mindepth 1 -delete 2>/dev/null || true
+# (By the shell's own patterns: the build's sandbox has no find.)
+shopt -s nullglob dotglob
+rm -f "$out"/repo/objects/*/*.file
+rm -rf "$out"/repo/tmp/* "$out"/.removed/*
+shopt -u nullglob dotglob
 # With no system helper a person's Flatpak treats the repository as its own,
 # and writes this line when it is missing: on a read-only disk, every command
 # on the installation would fail.
-grep -q '^min-free-space' "$out/repo/config" || { echo "the repository's config sets no min-free-space"; cat "$out/repo/config"; exit 1; }
+# (In the shell alone: the build's sandbox has no grep.)
+config=$(cat "$out/repo/config")
+case "$config" in
+  *$'\n'min-free-space*) ;;
+  *) echo "the repository's config sets no min-free-space"; echo "$config"; exit 1 ;;
+esac
 rm -rf "$work"
