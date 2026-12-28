@@ -25,7 +25,7 @@ const H = 900;
 
 const READY: LockState = {
   number: 1, stage: "locked", isResting: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "English (US)", check: "ready", until: undefined,
-  signIn: undefined, between: undefined,
+  leave: undefined, signIn: undefined, between: undefined,
 };
 
 const person = (user: string, name: string): SignInPerson => ({ user, name, isNameShared: false, isSignedIn: false, isSigningOut: false, hasUnsaved: false });

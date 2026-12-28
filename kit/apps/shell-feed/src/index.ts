@@ -75,7 +75,8 @@
 //   `"windows":[{"window":12,"id":"…","title":"…","front":true}]` (`program` in place of `id` for what is no
 //   app): the person's windows on every desktop, the one used last first, dialogs left out, 64 at most. The program
 //   says `{"bring":12}` for a press of the person's: that window comes forward. What a window is
-//   called is private: no line of a log here has it.
+//   called is private: no line of a log here has it. It says `{"dock":"look"}` too, as an app that could
+//   not open gets its mark: a dock that hides is shown for a few seconds.
 //
 // - For the piece that may order an end (`ordersSessionEnd`, `ends = yes`; T933), the state line
 //   also says `"canEnd":true`, and while an order stands `"ending":{"left":[{"id":"…","answers":true}]}`
@@ -227,6 +228,8 @@ export interface ToldApp {
   readonly answers: boolean;
   /** Since when, in milliseconds of the machine's steady clock; `isLate`: a window of it waits, 10 s on. */
   readonly opening: { readonly since: number; readonly isLate: boolean } | undefined;
+  /** When the last of its windows was made that has not shown yet, on the same clock. Not among `windows`. */
+  readonly waitingSince: number | undefined;
 }
 
 /** A program with a window that is no app the system knows. */
@@ -237,6 +240,14 @@ export interface ToldProgram {
   readonly windows: number;
   readonly answers: boolean;
 }
+
+/** What the person started at the locked screen, for this program to do; `back`: it is taken back, as they
+ *  came in or went. */
+export type LeaveOrder = "sleep" | "restart" | "shutDown" | "back";
+
+/** Why such an order came to nothing: an app has work under way or a window did not close; others are
+ *  signed in; anything else. No name goes with it, as anybody can read the locked screen. */
+export type LeaveRefusal = "work" | "people" | "failed";
 
 /** A window of the person's, on any desktop. */
 export interface ToldWindow {
@@ -268,6 +279,8 @@ const FEED_VERSION = 1;
 
 /** The keys the desktop acts on; a key line naming another is skipped. */
 const SYSTEM_KEYS: ReadonlySet<string> = new Set<SystemKey>(["volumeUp", "volumeDown", "mute", "brightnessUp", "brightnessDown", "keyboardLightUp", "keyboardLightDown", "play", "next", "previous"]);
+
+const LEAVE_ORDERS = ["sleep", "restart", "shutDown", "back"] as const satisfies readonly LeaveOrder[];
 
 /** More characters than this without a line end are no line of the feed: they are dropped, and that is
  *  said. Counted as a string here has them, where one of the longest titles is twice its characters. The
@@ -308,6 +321,7 @@ let question: QuestionFeed | undefined;
 let focus: FocusedApp | undefined;
 const endingListeners = new Set<(ending: Ending) => void>();
 const endRefusedListeners = new Set<() => void>();
+const leaveListeners = new Set<(order: LeaveOrder, number: number) => void>();
 let ending: Ending = { canEnd: false, left: undefined };
 let capsLock: boolean | undefined;
 let launcher: LauncherState | undefined;
@@ -539,7 +553,7 @@ function appsOf({ apps, programs, focus: value }: Record<string, unknown>): Told
   return {
     apps: rows(apps).flatMap((row) =>
       typeof row?.id === "string" && typeof row.windows === "number"
-        ? [{ id: row.id, windows: row.windows, answers: row.answers !== false, opening: openingOf(row.opening) }]
+        ? [{ id: row.id, windows: row.windows, answers: row.answers !== false, opening: openingOf(row.opening), waitingSince: typeof row.waiting === "number" ? row.waiting : undefined }]
         : []),
     programs: rows(programs).flatMap((row) =>
       typeof row?.program === "number" && typeof row.windows === "number"
@@ -652,6 +666,11 @@ function openFeed(): void {
     }
     if (message.end === "refused") {
       endRefusedListeners.forEach((listener) => listener());
+    }
+    const order = LEAVE_ORDERS.find((o) => o === message.leave);
+    const { n } = message;
+    if (order !== undefined && typeof n === "number") {
+      leaveListeners.forEach((listener) => listener(order, n));
     }
     if ("switcher" in message) {
       publishSwitcher(switcherOf(message.switcher));
@@ -815,6 +834,14 @@ export function bringWindow(window: number): void {
   }
 }
 
+/** Has a dock that hides shown for a moment: there is something in it to be seen now. It is heard once in
+ *  10 seconds, and not while a window covers the screen; for a dock that does not hide it is nothing. */
+export function showDock(): void {
+  if (toldWindows !== undefined) {
+    sayBack("the dock could not be shown", { dock: "look" });
+  }
+}
+
 /** One line to the compositor. Beside the socket that reads: a compositor that hears nothing refuses it
  *  here, and the feed goes on. `failed`: what is logged then. */
 function sayBack(failed: string, line: object): void {
@@ -856,6 +883,19 @@ export function sayOfOffer(word: "open" | "dismiss"): void {
   } catch (e) {
     log(`[shell-feed] the compositor could not be told of the offer: ${(e as Error).message}`);
   }
+}
+
+/** Each thing that the person starts at the locked screen, with the order's number (T2219); returns the way to
+ *  stop. */
+export function watchLeave(listener: (order: LeaveOrder, number: number) => void): () => void {
+  openFeed();
+  leaveListeners.add(listener);
+  return () => leaveListeners.delete(listener);
+}
+
+/** Says why the one of that number came to nothing. Once another has begun it is passed over. */
+export function sayLeaves(why: LeaveRefusal, number: number): void {
+  sayBack("the locked screen could not be told why the computer stays on", { leaves: why, n: number });
 }
 
 /** Says of an app that was to be started that it runs, or that it could not be or has ended. */
@@ -959,15 +999,15 @@ export function watchEndRefused(listener: () => void): () => void {
   return () => endRefusedListeners.delete(listener);
 }
 
-/** `begins` and `later` need a press of the person's on this program; `back` takes the order back.
- *  Says whether the line was sent. */
-export function orderEnd(word: "begins" | "later" | "back"): boolean {
+/** `begins` and `later` need a press of the person's on this program; `back` takes the order back. `number`: the
+ *  end is for what was started at the locked screen, which needs no press. Says whether the line was sent. */
+export function orderEnd(word: "begins" | "later" | "back", number?: number): boolean {
   const fd = shellFeed();
   if (fd === undefined || !ending.canEnd) {
     return false;
   }
   try {
-    writeSync(fd, `${JSON.stringify({ end: word })}\n`);
+    writeSync(fd, `${JSON.stringify({ end: word, n: number })}\n`);
     return true;
   } catch (e) {
     log(`[shell-feed] the end could not be ordered: ${(e as Error).message}`);

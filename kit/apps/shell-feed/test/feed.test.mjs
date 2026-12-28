@@ -111,15 +111,28 @@ if (process.argv[2] === "area") {
   });
 } else if (process.argv[2] === "windows") {
   globalThis.__kitShellFeed = 3;
-  const { bringWindow, watchWindows } = await import("../src/index.ts");
+  const { bringWindow, showDock, watchWindows } = await import("../src/index.ts");
   // Before any line: nothing is said.
   bringWindow(1);
+  showDock();
   watchWindows((windows) => {
     process.stdout.write(`SAW ${JSON.stringify(windows ?? null)}\n`);
     if (windows?.length === 2) {
       // No number of a window's: the compositor would hear nothing more.
       [Number.NaN, Infinity, 1.5, -1, 2 ** 60].forEach(bringWindow);
       bringWindow(windows[1].window);
+      showDock();
+    }
+  });
+} else if (process.argv[2] === "leaves") {
+  globalThis.__kitShellFeed = 3;
+  const { orderEnd, sayLeaves, watchLeave } = await import("../src/index.ts");
+  watchLeave((order, number) => {
+    process.stdout.write(`SAW ${JSON.stringify([order, number])}\n`);
+    if (order === "restart") {
+      orderEnd("begins", number);
+      orderEnd("begins");
+      sayLeaves("work", number);
     }
   });
 } else if (process.argv[2] === "program") {
@@ -163,6 +176,20 @@ if (process.argv[2] === "area") {
     logged += out.split("\n").filter((l) => !l.startsWith("SAW ")).join("\n");
     return { saw, back };
   };
+
+  test("what is started at the locked screen comes with its number, which goes back with each word of it", async () => {
+    const lines = [
+      { feed: 1 },
+      { focus: null, canEnd: true },
+      { leave: "restart", n: 7 },
+      { leave: "back", n: 7 },
+      { leave: "signOut", n: 8 },
+      { leave: "sleep" },
+    ].map((l) => `${JSON.stringify(l)}\n`);
+    const { saw, back } = await seen(lines, "leaves");
+    assert.deepEqual(saw, [["restart", 7], ["back", 7]]);
+    assert.equal(back, '{"end":"begins","n":7}\n{"end":"begins"}\n{"leaves":"work","n":7}\n');
+  });
 
   test("the state, the keys and the launcher's panel come in order; what is not known is skipped", async () => {
     const lines = [
@@ -267,7 +294,7 @@ if (process.argv[2] === "area") {
       { focus: { ...claims, title: "Other", id: "com.example.Notes" }, apps: [{ id: "com.example.Notes", windows: 1, answers: true }, null, { id: 3 }], programs: [] },
       {
         focus: { ...claims, program: 7 },
-        apps: [{ id: "com.example.Mail", windows: 0, answers: false, opening: { since: 12, late: true } }],
+        apps: [{ id: "com.example.Mail", windows: 0, answers: false, opening: { since: 12, late: true }, waiting: 14 }],
         programs: [{ program: 7, ...claims, windows: 2, answers: false }],
       },
     ];
@@ -275,7 +302,7 @@ if (process.argv[2] === "area") {
     assert.deepEqual(saw, [
       [{ id: "com.example.Notes", windows: 1, answers: true }, [], { id: "com.example.Notes" }],
       [
-        { id: "com.example.Mail", windows: 0, answers: false, opening: { since: 12, isLate: true } },
+        { id: "com.example.Mail", windows: 0, answers: false, opening: { since: 12, isLate: true }, waitingSince: 14 },
         [{ program: 7, claimed: { appId: "com.example.Notes", title: "Notes" }, windows: 2, answers: false }],
         { program: 7 },
       ],
@@ -301,7 +328,7 @@ if (process.argv[2] === "area") {
     const { saw, back } = await seen([...lines, `${lines[2].slice(0, -20)}\n`, "x".repeat(300_000)], "windows");
     const told = [{ window: 9, app: { program: 3 }, title: "Another private title", isInFront: true, isMinimized: false }, { window: 4, app: { id: "com.example.Mail" }, title: "A private title", isInFront: false, isMinimized: true }];
     assert.deepEqual(saw, [[], told, null, [told[1]], null]);
-    assert.equal(back, '{"bring":4}\n');
+    assert.equal(back, '{"bring":4}\n{"dock":"look"}\n');
     assert.match(logged, /not JSON.*\n[^]*no line end/);
     assert.doesNotMatch(logged, /private/);
   });

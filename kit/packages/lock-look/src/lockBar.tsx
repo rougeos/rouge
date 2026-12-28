@@ -6,7 +6,7 @@ import { Row } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { Frost } from "./frost.ts";
-import { LockBarItems, type LockBarItem } from "./lockBarItems.tsx";
+import { LockBarItems, type LockBarItem, type LockBarKeys } from "./lockBarItems.tsx";
 
 //
 // Props.
@@ -18,6 +18,10 @@ interface LockBarProps {
   /** Distance from the screen's edges (`barInset`). */
   readonly inset: number;
   readonly items: readonly LockBarItem[];
+  readonly keys?: LockBarKeys;
+  /** Nobody sees it. A menu that is open goes with its bar then, at once: on its own it would be on its way
+   *  out in the next picture that is seen. */
+  readonly isResting?: boolean;
   /** Beside the bar: the other people's pictures. */
   readonly children?: ReactNode;
 }
@@ -54,15 +58,15 @@ const Bar = tiwi(Row)`
 //
 
 export const LockBar: FC<LockBarProps> = props => {
-  const { label, testID, inset, items, children } = props;
+  const { label, testID, inset, items, keys, isResting, children } = props;
   const isFrosted = useContext(Frost);
 
   // `abs`: start, top, end, bottom.
   return (
     <Corner role="none" style={{ abs: [null, inset, inset, null] }}>
       {children}
-      <Bar $frosted={isFrosted} role="toolbar" aria-label={label} testID={testID}>
-        <LockBarItems items={items} />
+      <Bar key={isResting ? "resting" : "seen"} $frosted={isFrosted} takesPointer role="toolbar" aria-label={label} testID={testID}>
+        <LockBarItems items={items} keys={keys} />
       </Bar>
     </Corner>
   );

@@ -19,6 +19,7 @@ service manager (kit/system/fake-units).
   icon is gone; another's stays;
 - `app-icons.one-that-ignores-the-stop-is-killed`: it is told to stop, killed after that, and gone;
 - `app-icons.eight-at-most`: of eleven, with an item that says that there are three more;
+- `app-icons.a-row-has-the-icons-own-title-too`: in that item's menu, after its app's name, and cut short;
 - `app-icons.one-with-no-place-is-brought-in`: picked in that item's menu, it is in the bar, and there are
   three more still;
 - `app-icons.open-starts-the-app`: Open runs the app's own command, with a token to come in front.
@@ -81,7 +82,8 @@ class Lines:
 
 
 class Bar:
-    def __init__(self):
+    def __init__(self, *more):
+        """`more`: other apps than the two that are installed, by their ids."""
         self.stand = tempfile.mkdtemp(prefix="t2301-", dir="/tmp")
         self.groups = os.path.join(self.stand, "groups")
         open(self.groups, "w").close()
@@ -96,7 +98,8 @@ class Bar:
         def prepare(desktop):
             command, self.started = desktop.marks(CHAT)
             desktop.install_flatpak("persons", CHAT, "Chat", command)
-            desktop.install_flatpak("persons", SYNC, "Sync", "/bin/true")
+            for id in (SYNC, *more):
+                desktop.install_flatpak("persons", id, id.split(".")[-1], "/bin/true")
         self.d = Desktop(BUNDLE, {
             "DBUS_SESSION_BUS_ADDRESS": self.address, "KIT_SYSTEM_HELPER": os.path.join(FAKES, "kit-system-fake-helper"),
             "KIT_FAKE_UNITS": self.stand, "KIT_FAKE_GROUPS": self.groups,
@@ -314,6 +317,9 @@ def icons():
         for app in (b.app(CHAT), b.app("org.example.Third")):
             for path in ("/a", "/b", "/c", "/d"):
                 b.icon(app, path=path)
+        # What an icon says of itself is after its app's name, and cut short.
+        b.icon(sync, path="/last", Title="Work")
+        b.icon(sync, path="/quiet", Title="x" * 41)
         more = lambda: (b.d.node("menu-bar-app-rest") or {}).get("label")
         many = wait_for(lambda: more() == "3 more apps", 8, 0.05)
         names = lambda: [i.get("label") for i in b.items()]
@@ -327,6 +333,8 @@ def icons():
         if rows:
             b.d.app.act(rows[-1]["id"], surface="menu-bar")
         came = wait_for(lambda: names()[:1] == ["Sync"], 5, 0.05)
+        said = sorted(r.get("description") or "" for r in rows)
+        check("app-icons.a-row-has-the-icons-own-title-too", said == ["Files", "Work", "x" * 39 + "…"], {"said": said})
         check("app-icons.one-with-no-place-is-brought-in", [r.get("label") for r in rows] == ["Sync"] * 3 and bool(came) and len(names()) == 8
               and more() == "3 more apps", {"rows": [r.get("label") for r in rows], "items": names(), "more": more()})
         b.keep("brought-in")
