@@ -8,6 +8,9 @@ import { build } from "esbuild";
 import { createElement } from "react";
 import { act, create } from "react-test-renderer";
 import { byteNames } from "../src/byteNames.ts";
+import { installIconHost } from "./iconHost.mjs";
+
+installIconHost();
 
 const app = fileURLToPath(new URL("..", import.meta.url));
 const root = join(app, "../../build");
@@ -18,13 +21,11 @@ const bundle = join(dir, "icons.mjs");
 await build({
   stdin: {
     contents: `export { FilesIcons } from "./src/filesIcons.tsx";
-      export { fileIcon } from "./src/fileIcon.ts";
-      export { FILE_COLUMNS } from "./src/filesTable.tsx";
+      export { fileIcon, fileGlyph } from "./src/fileIcon.ts";
       export { FolderCacheContext } from "./src/useFolder.ts";
       export { FILES_KEYMAP, Open } from "./src/commands.ts";
       export { CommandRegistry, CommandWindow, SelectAll } from "@rouge-kit/commands";
-      export { IconGrid } from "@rouge-kit/components";
-      export { folder } from "@rouge-kit/icons";
+      export { drawnIcons, IconGrid } from "@rouge-kit/components";
       export { Fakes, fake, useDisplayScale } from "@rouge-kit/react";`,
     resolveDir: app,
   },
@@ -39,25 +40,24 @@ await build({
   plugins: [styleCompilerEsbuild()],
 });
 const {
-  FilesIcons, fileIcon, FILE_COLUMNS, FolderCacheContext, FILES_KEYMAP, Open,
-  CommandRegistry, CommandWindow, SelectAll, IconGrid, folder, Fakes, fake, useDisplayScale,
+  FilesIcons, fileIcon, fileGlyph, FolderCacheContext, FILES_KEYMAP, Open,
+  CommandRegistry, CommandWindow, SelectAll, drawnIcons, IconGrid, Fakes, fake, useDisplayScale,
 } = await import(pathToFileURL(bundle).href);
 
-test("Files chooses the drawing by actual kind and stored name at each browser size", () => {
-  const directory = { kind: "directory", name: "Work.pdf" };
-  const drawings = [fileIcon(directory), fileIcon(directory, 64), fileIcon(directory, 96)];
-  assert.deepEqual(drawings.map(icon => icon.v), [16, 64, 96]);
-  assert.equal(new Set(drawings.map(icon => icon.f)).size, 3);
-  assert.ok(drawings.every(icon => icon.f && icon.faint));
-  assert.equal(FILE_COLUMNS[0].icon(directory), folder);
+test("Files chooses a shared drawing and fallback glyph by actual kind and stored name", () => {
   const cases = [
-    ["Budget.ods", "file-spreadsheet"], ["weather.CSV", "file-spreadsheet"],
-    ["Tour.mp4", "file-play"], ["waves.FlAc", "file-music"], ["coast.ts", "file-code"],
-    ["report.odp", "presentation"], ["plot.svg", "image"], ["Unknown", "file"],
-    ["alias.md", "file", "symlink"], ["pipe.png", "file", "other"],
+    ["Work.pdf", "folder", "folder", "directory"],
+    ["Budget.ods", "sheet", "file-spreadsheet"], ["weather.CSV", "sheet", "file-spreadsheet"],
+    ["Tour.mp4", "video", "file-play"], ["waves.FlAc", "audio", "file-music"],
+    ["coast.ts", "code", "file-code"], ["report.odp", "slides", "presentation"],
+    ["plot.svg", "image", "image"], ["Map.PDF", "pdf", "file-text"], ["Intro.docx", "text", "file-text"],
+    ["Bundle.tar", "archive", "archive"], ["Unknown", "file", "file"],
+    ["alias.md", "file", "file", "symlink"], ["pipe.png", "file", "file", "other"],
   ];
-  for (const [name, expected, kind = "file"] of cases) {
-    assert.equal(fileIcon({ name, kind }, 96).name, expected, name);
+  for (const [name, drawing, glyph, kind = "file"] of cases) {
+    const entry = { name, kind };
+    assert.equal(fileIcon(entry), drawnIcons[drawing], name);
+    assert.equal(fileGlyph(entry).name, glyph, name);
   }
 });
 
@@ -110,10 +110,13 @@ test("Large Icons keeps the sorted keys through keyboard, pointer, commands and 
   // Kit binds the accessible Open action's disabled state to each cell.
   assert.deepEqual([first.x0, first.x1, second.x0], [false, true, true]);
   assert.equal(first.o0, true);
-  assert.equal(first.i0, "accent");
-  assert.equal(first.g0.v, 96);
+  assert.equal(grid.icon(directory), drawnIcons.folder);
+  assert.ok(first.d0);
   assert.equal(first.t1, escaped.label);
-  assert.equal(first.g1.name, "file-spreadsheet");
+  assert.equal(grid.icon(rows[1]), drawnIcons.sheet);
+  assert.ok(first.d1);
+  assert.equal(first.d1, second.d0);
+  assert.notEqual(first.d0, first.d1);
   assert.equal(registry.invoke(Open), true);
   await key("ArrowRight");
   assert.deepEqual(selections.at(-1), [escaped.name]);
@@ -172,6 +175,8 @@ test("Large Icons requests visible pictures at display scale and drops a replace
   assert.deepEqual(reads.map(read => read.entry.name), ["photo.jpg"]);
   assert.equal(reads[0].path, "Pictures");
   assert.deepEqual(reads[0].request.size, { width: 144, height: 144 });
+  const drawing = list().items[0].d0;
+  assert.ok(drawing);
   assert.equal(list().items[0].m0, null);
   const replacement = { ...rows[0] };
   await show([replacement, ...rows.slice(1)], [replacement.name]);
@@ -181,6 +186,7 @@ test("Large Icons requests visible pictures at display scale and drops a replace
   await act(() => reads[1].finish({ kind: "picture", image: current }));
   await act(() => reads[0].finish({ kind: "picture", image: stale }));
   assert.equal(list().items[0].m0, current);
+  assert.equal(list().items[0].d0, drawing);
   assert.equal(list().items[0].o0, true);
   assert.equal(stale.release.mock.callCount(), 1);
 });

@@ -37,8 +37,6 @@ export const FilesColumn: FC<FilesColumnProps> = props => {
     id: row.name,
     title: row.label ?? row.name,
     icon: fileIcon(row),
-    isIconFilled: true,
-    iconTone: row.kind === "directory" ? "accent" : "secondary",
     accessory: row.kind === "directory" ? arrow : undefined,
   } as const)), [rows, arrow]);
 

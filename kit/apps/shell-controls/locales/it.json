@@ -56,34 +56,10 @@
       "state": "draft",
       "translation": "Opzioni di accessibilità"
     },
-    "03audP_X": {
-      "source": "{$minutes} min",
-      "where": [
-        "src/batteryTile.tsx:32"
-      ],
-      "state": "draft",
-      "translation": "{$minutes} min"
-    },
-    "UDF4x6zn": {
-      "source": "{$hours} h",
-      "where": [
-        "src/batteryTile.tsx:33"
-      ],
-      "state": "draft",
-      "translation": "{$hours} h"
-    },
-    "Iyoo_gYE": {
-      "source": "{$hours} h {$minutes} min",
-      "where": [
-        "src/batteryTile.tsx:34"
-      ],
-      "state": "draft",
-      "translation": "{$hours} h {$minutes} min"
-    },
     "WJQMYPKd": {
       "source": "Charged",
       "where": [
-        "src/batteryTile.tsx:35"
+        "src/batteryTile.tsx:32"
       ],
       "state": "draft",
       "translation": "Carica"
@@ -91,7 +67,7 @@
     "FOCsRiZj": {
       "source": "{$percent}%, charging",
       "where": [
-        "src/batteryTile.tsx:36"
+        "src/batteryTile.tsx:33"
       ],
       "state": "draft",
       "translation": "{$percent}%, in carica"
@@ -99,7 +75,7 @@
     "cfHEVar-": {
       "source": "{$percent}%, {$time} to full",
       "where": [
-        "src/batteryTile.tsx:36"
+        "src/batteryTile.tsx:33"
       ],
       "state": "draft",
       "translation": "{$percent}%, carica tra {$time}"
@@ -107,7 +83,7 @@
     "kGn3hYVU": {
       "source": "{$percent}%, on power",
       "where": [
-        "src/batteryTile.tsx:37"
+        "src/batteryTile.tsx:34"
       ],
       "state": "draft",
       "translation": "{$percent}%, collegata"
@@ -115,7 +91,7 @@
     "ryZum8eM": {
       "source": "{$percent}%",
       "where": [
-        "src/batteryTile.tsx:38",
+        "src/batteryTile.tsx:35",
         "src/bluetoothMenu.ts:46"
       ],
       "state": "draft",
@@ -124,7 +100,7 @@
     "IyF6vWD4": {
       "source": "{$percent}%, {$time} left",
       "where": [
-        "src/batteryTile.tsx:39"
+        "src/batteryTile.tsx:36"
       ],
       "state": "draft",
       "translation": "{$percent}%, ancora {$time}"
@@ -132,10 +108,34 @@
     "r5XYtYC8": {
       "source": "Battery",
       "where": [
-        "src/batteryTile.tsx:43"
+        "src/batteryTile.tsx:40"
       ],
       "state": "draft",
       "translation": "Batteria"
+    },
+    "03audP_X": {
+      "source": "{$minutes} min",
+      "where": [
+        "src/batteryTime.ts:7"
+      ],
+      "state": "draft",
+      "translation": "{$minutes} min"
+    },
+    "UDF4x6zn": {
+      "source": "{$hours} h",
+      "where": [
+        "src/batteryTime.ts:8"
+      ],
+      "state": "draft",
+      "translation": "{$hours} h"
+    },
+    "Iyoo_gYE": {
+      "source": "{$hours} h {$minutes} min",
+      "where": [
+        "src/batteryTime.ts:9"
+      ],
+      "state": "draft",
+      "translation": "{$hours} h {$minutes} min"
     },
     "pBVcBjEc": {
       "source": "Your keyboard will stop working.",

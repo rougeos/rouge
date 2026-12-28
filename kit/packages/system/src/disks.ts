@@ -10,12 +10,12 @@
 import { openFolder, type Folder } from "@rouge-kit/fs";
 import { callService, type ServiceMethod, type ServiceResult } from "./serviceCall.ts";
 import { callFailureOf } from "./serviceEnd.ts";
-import { fieldsOf, countOf } from "./serviceRead.ts";
+import { fieldsOf, countOf, textOf, type Fields } from "./serviceRead.ts";
 import { followStateFile, readStateOnce, reread, type FollowedState, type StateFile } from "./stateFile.ts";
-import { DISKS_MAX_FILE, readDisksFile, type DisksFile, type DisksState, type ReadOnly } from "./disksState.ts";
+import { AccountName, DISKS_MAX_FILE, readDisksFile, type DisksFile, type DisksState, type ReadOnly } from "./disksState.ts";
 import type { OwnSource } from "./sources.ts";
 
-export { canBeTakenOut, DiskText } from "./disksState.ts";
+export { AccountName, canBeTakenOut, DiskText } from "./disksState.ts";
 export type {
   AskedBy, Closing, Disk, DiskKind, DisksState, EjectedDisk, EjectEnd, FormerDisk, ReadOnly, TakingOut, VanishedDisk, Volume,
   VolumeLabel, VolumeRest, VolumeState, Writing,
@@ -23,7 +23,7 @@ export type {
 export { diskName, volumeName } from "./diskNames.ts";
 
 /** `gone`: no such volume or disk any more. `behind`: somebody else is at the screen. `inUse`:
- *  somebody else has this disk open. `closing`: it is being ejected, or the computer is going down.
+ *  somebody else has this disk, and people cannot share one here. `closing`: it is being ejected, or the computer is going down.
  *  `notAllowed`: this app may not ask (a sandboxed one). */
 export type DisksRefusal = "gone" | "behind" | "locked" | "inUse" | "encrypted" | "notReadable" | "closing" | "notAllowed" | "other";
 
@@ -68,7 +68,7 @@ export type TakeUpResult =
   /** It was closed for the rest, or a newer word was seen: `disks.open` at the next use of the person's. */
   | { readonly kind: "rested" }
   /** `gone`: not this opening any more. `closing`: an eject began, or has ended since. `inUse`:
-   *  somebody else has the disk open. */
+   *  as for `disks.open`. */
   | { readonly kind: "refused"; readonly reason: "gone" | "closing" | "inUse" }
   | { readonly kind: "notOpened" };
 
@@ -78,14 +78,22 @@ export type OpenVolumeResult =
   | { readonly kind: "notOpened" }
   | DisksNotDone;
 
+/** An eject that was tried, and how it ended. */
+interface EjectTried {
+  readonly eject: number;
+  /** Somebody else had asked for it already, and this call waited for theirs. */
+  readonly askedByOther: AccountName | undefined;
+}
+
 export type EjectDiskResult =
   /** Whether it can be taken out now is `canBeTakenOut`, when the sentence is drawn. */
-  | { readonly kind: "done"; readonly eject: number; readonly power: "off" | "on" | undefined }
-  /** `volumes` are still held; the others are closed now. */
-  | { readonly kind: "busy"; readonly eject: number; readonly volumes: readonly string[] }
-  | { readonly kind: "gone"; readonly eject: number }
+  | EjectTried & { readonly kind: "done"; readonly power: "off" | "on" | undefined }
+  /** `volumes` are still held, by the person asking or by those in `heldBy`; the others are closed
+   *  now, for everybody. */
+  | EjectTried & { readonly kind: "busy"; readonly volumes: readonly string[]; readonly heldBy: readonly AccountName[] }
+  | EjectTried & { readonly kind: "gone" }
   /** Not everything may have been written. */
-  | { readonly kind: "failed"; readonly eject: number; readonly isAfterSleep: boolean }
+  | EjectTried & { readonly kind: "failed"; readonly isAfterSleep: boolean }
   | DisksNotDone;
 
 export interface DisksCallOptions {
@@ -209,8 +217,21 @@ export function disksAt({ file, socket, isMountRoot = isRootOfMount }: DisksPlac
   const service = { interface: NAME, socket: { path: socket } };
   const openCall: ServiceMethod<{ readonly volume: string; readonly rests?: boolean }, unknown> =
     { service, method: "Open", timeoutMs: OPEN_MS, read: fieldsOf };
-  const ejectCall: ServiceMethod<{ readonly attachment: string }, number> = {
-    service, method: "Eject", timeoutMs: Infinity, read: (answer) => countOf(fieldsOf(answer).eject),
+  /** What a reply and a NotEjected say of the eject they end. */
+  const ejectSaid = ({ eject, asked_by_other: other }: Fields) => ({
+    eject: countOf(eject),
+    askedByOther: other === undefined ? undefined : new AccountName(textOf(other)),
+  });
+  /** A NotEjected's, which `callService` has not read: what is not understood says nothing. */
+  const failedSaid = (parameters: Fields) => {
+    try {
+      return ejectSaid(parameters);
+    } catch {
+      return undefined;
+    }
+  };
+  const ejectCall: ServiceMethod<{ readonly attachment: string }, ReturnType<typeof ejectSaid>> = {
+    service, method: "Eject", timeoutMs: Infinity, read: (answer) => ejectSaid(fieldsOf(answer)),
   };
   /** The openings of which a newer word was seen at `rest`: nothing takes them up by itself. */
   const newerRests = new Set<number>();
@@ -437,20 +458,23 @@ export function disksAt({ file, socket, isMountRoot = isRootOfMount }: DisksPlac
     const result = await callService(ejectCall, { attachment }, { signal });
     const refused = notDone(result);
     if (refused) return refused;
-    const number = result.kind === "done" ? result.value
-      : result.kind === "failed" && typeof result.parameters.eject === "number" ? result.parameters.eject : undefined;
-    const end = signal?.aborted ? undefined : await endOf(attachment, previous, number, signal);
+    const reply = result.kind === "done" ? result.value
+      : result.kind === "failed" ? failedSaid(result.parameters) : undefined;
+    const end = signal?.aborted ? undefined : await endOf(attachment, previous, reply?.eject, signal);
     await reread(following);
     if (!end) return { kind: "notKnown" };
+    // The end may be a later eject's than the reply's, which then says nothing of it.
+    const askedByOther = end.askedByOther ?? (reply?.eject === end.eject ? reply.askedByOther : undefined);
+    const tried = { eject: end.eject, askedByOther };
     switch (end.end) {
       case "done":
-        return { kind: "done", eject: end.eject, power: end.power };
+        return { kind: "done", ...tried, power: end.power };
       case "busy":
-        return { kind: "busy", eject: end.eject, volumes: end.busy };
+        return { kind: "busy", ...tried, volumes: end.busy, heldBy: end.heldBy };
       case "gone":
-        return { kind: "gone", eject: end.eject };
+        return { kind: "gone", ...tried };
       case "failed":
-        return { kind: "failed", eject: end.eject, isAfterSleep: end.isAfterSleep };
+        return { kind: "failed", ...tried, isAfterSleep: end.isAfterSleep };
     }
   };
 

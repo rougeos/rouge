@@ -6,7 +6,7 @@ import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { download, folder, hardDrive, house } from "@rouge-kit/icons";
-import { Button, Column, Row, Sidebar, type SidebarItem, type SidebarSection } from "../../src/index.ts";
+import { Button, Column, ContextMenu, Row, Sidebar, type MenuEntry, type SidebarItem, type SidebarSection } from "../../src/index.ts";
 
 //
 // Constants.
@@ -98,10 +98,18 @@ const Example: FC = () => {
     setMore(all => moved(all, id, before));
   };
 
+  const entries = (rows: readonly string[]): MenuEntry[] => (favorites.some(one => one.id === rows[0]) ? [{ value: "up", label: "Move Up" }] : []);
+  const moveUp = (_value: string, rows: readonly string[]) => {
+    const at = favorites.findIndex(one => one.id === rows[0]);
+    setFavorites(all => moved(all, rows[0]!, favorites[at - 1]?.id ?? null));
+  };
+
   return (
     <Page>
       <Pane>
-        <Sidebar testID="sb" label="Places" sections={sections} selected={selected} defaultExpanded={["documents"]} onSelect={setSelected} onReorder={onReorder} />
+        <ContextMenu label="Favorite" entries={entries} onAction={moveUp} shouldFill testID="places">
+          <Sidebar testID="sb" label="Places" sections={sections} selected={selected} defaultExpanded={["documents"]} onSelect={setSelected} onReorder={onReorder} />
+        </ContextMenu>
       </Pane>
       <Out id="order" value={favorites.map(one => one.id).join(" ")} />
       <Out id="more" value={more.slice(0, 3).map(one => one.id).join(" ")} />

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T15:55Z
+updated: 2026-12-28T16:57Z
 blocked: Waiting for the installed launcher and live service checks on image 19 with T2387. Design review remains open in T372.
 parent: T118
 ---
@@ -200,3 +200,6 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - Do not expose Add, New Recovery Key or turning protection on before T1984. Password changes can use the existing field without that dependency.
 - 2026-12-28T15:55Z T2352 reviewed the five proposed stage 7 examples and replied to OS and Kit. One method covers both actions in Settings.
   - Show the switch only when allowed on the administrator’s own row. Turning it on needs the password. Turning it off omits the password and first names any environments that would end. An unavailable account list leaves state unknown.
+- 2026-12-28T16:57Z Read the image 19 x86_64 G7 log and picture from 52330790450. Launching Settings gave one focused window. Power showed no battery, sleep after 30 minutes and the administrator restriction. The power reader was running and Control-W ended the unit.
+  - A second start by session bus opened without focus. The test expected focus and failed. In 11782b5cc it checks that a background start leaves the keyboard alone and clicks before closing.
+  - The next image run, 52339641444 at ad9aa997d5, pins 843544da2 with Kit 63’s Sound and Battery links. Still check both pages, service changes and the links on the installed PC.
