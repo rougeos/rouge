@@ -1204,6 +1204,7 @@ dependencies = [
  "rune-core",
  "rune-dbus",
  "rune-edit",
+ "rune-el",
  "rune-font",
  "rune-gpu",
  "rune-image",

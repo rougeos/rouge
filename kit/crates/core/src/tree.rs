@@ -96,6 +96,8 @@ pub enum Effect {
     Show(String, NodeId, crate::props::ScrollPlace),
     /// Insert this text at an input's caret, over its selection.
     InsertText(NodeId, String),
+    /// Zoom this zoomable scroll area, about a place of it or its middle.
+    ZoomTo(NodeId, crate::zoom_view::Zoom, Option<[f32; 2]>),
     /// Do this edit in an input, as its key does.
     Edit(NodeId, FieldEdit),
     /// Empty this password field.
@@ -653,6 +655,17 @@ impl Tree {
                     }
                 }
                 Ok(takes)
+            }
+            Op::ZoomTo { id, zoom, about } => {
+                let is_zoomable = self.nodes.get(&id).is_some_and(|n| n.props.zoomable.is_some());
+                if is_zoomable {
+                    self.ask(id, Effect::ZoomTo(id, zoom, about));
+                    // What is scrolled is laid out again.
+                    if let Some(top) = self.top_of(id) {
+                        self.touch(top);
+                    }
+                }
+                Ok(is_zoomable)
             }
             Op::ClearPassword { id } => {
                 let clears = self.inputs.get(&id).is_some_and(|i| i.password.is_some());
