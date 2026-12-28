@@ -5,8 +5,8 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-27T23:12Z
-blocked: Accepted; in the fifteenth joint branch, whose full run is going.
+updated: 2026-12-28T03:39Z
+blocked: On main. Left: the check on the test PC, the last small faults (T354), and the words on the sign-in screen when a folder is held by something else (with T1276).
 ---
 
 ## Goal
@@ -25,7 +25,7 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
 - [ ] Free space is read again after a partial growth; a shrink that ran out of time says so; a commit that fails is not followed by a read of free space as if it had passed
 - [ ] noatime for the user's folder: dropped. The default already writes an access time at most once a day, inside room the folder's image has set aside, and no cost of it has been measured.
   - The file index's own request (T144) stays with that task.
-- [ ] Reviewed by an outside harness, merged, and checked on the lab machine
+- [x] Reviewed by an outside harness, merged, and checked on the lab machine
 
 ## Log
 
@@ -216,3 +216,13 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
   - One test was red, and by its own fault: it read the journal before the last lines were written. That test is repaired in the joint branch.
   - The branch is merged into the fifteenth, whose full run is going.
 - 2026-12-27T23:12Z blocked: Accepted; in the fifteenth joint branch, whose full run is going.
+- 2026-12-28T01:45Z blocked: On main with the fifteenth joint branch. Left, before a first release: the other items of the hardening pass, and a look on the test PC.
+- 2026-12-28T01:59Z Reading only: items 4 to 8, T354 and T922 set against the code on main and the runs that tested it. Nothing ticked here; the answer went to the coordinator.
+- 2026-12-28T02:00Z What is proven and what is not, read against the runs after the landing. Nothing here loses data.
+  - Proven by tests that run as root (52185681957): a sign-in that fails before the folder opens gives its room back; a folder that something else holds is tried again; a cancelled shrink leaves the folder writable.
+  - Not proven yet: the check on the test PC; the words that tell a person why a folder cannot be opened (the sign-in screen, Kit's); a test for a save that fails after a growth.
+  - What is left in the code goes on in T354, for the seventeenth joint branch.
+- 2026-12-28T02:00Z blocked: On main. Left: the check on the test PC, the last small faults (T354), and the words on the sign-in screen when a folder is held by something else (with T1276).
+- 2026-12-28T03:39Z checked: Reviewed by an outside harness, merged, and checked on the lab machine
+- 2026-12-28T03:39Z Checked on the test PC with 1.20261228.7514 (2026-12-28): on its real disk, filled so that little room is left, two folders share what there is, one grows while the other gives, a folder that a program holds is signed out and opens again with its files whole, a nearly full account signs in and writes, and the other accounts' images are untouched.
+  - The kernel names the forced close of the held folder in its log. That is the intended way, not a fault.

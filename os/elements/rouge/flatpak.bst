@@ -18,7 +18,9 @@
 # running app's build can be set aside a second time (task T1916); 0012, an
 # app that is given ~/user is told where the standard folders are (task
 # T1958); 0013, an app that may use the graphics card is given the video
-# decoder's files too (task T1737, decision D442). Replaces
+# decoder's files too (task T1737, decision D442); 0014, a start waits for the
+# person's answer about what the app may do, where the image's ceiling asks for
+# one (os/docs/flatpak-ceiling.md, task T1733). Replaces
 # freedesktop-sdk's components/flatpak.bst in the image; nothing of ours or
 # of the image's other freedesktop-sdk elements depends on that one (its
 # portal frontend comes from rouge/xdg-desktop-portal.bst).

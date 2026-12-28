@@ -2,10 +2,10 @@
 id: T774
 title: Dock: a folder can be pinned, Downloads first
 status: queued
-owner: unassigned
+owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:58Z
+updated: 2026-12-28T02:39Z
 ---
 
 ## Goal
@@ -34,3 +34,5 @@ It should open at once: Files already keeps folders ready and has the pictures o
 ## Log
 
 - 2026-12-23T11:58Z Comes with the dock itself, which now has a task of its own: T780.
+- 2026-12-28T02:39Z assigned: kit-coordinator
+- 2026-12-28T02:39Z It is built with the dock (T780), whose third round is with the owner and has a folder in it. What this task adds is Downloads, files dropped on the folder, and downloads under way.

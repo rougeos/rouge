@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-27T23:19Z
+updated: 2026-12-28T04:20Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2031
@@ -47,7 +47,7 @@ Lean: 1
 ## Done when
 
 - [ ] Tell Apps and Kit which operations and access are available on the image, what changes for each attachment and how to handle an interrupted request.
-- [ ] Demonstrate with disposable media that a busy or partly unmounted disk cannot report a successful eject and a stale request cannot target a replacement. Check removal and reconnect, including read-only media.
+- [x] Demonstrate with disposable media that a busy or partly unmounted disk cannot report a successful eject and a stale request cannot target a replacement. Check removal and reconnect, including read-only media.
 
 ## Log
 
@@ -244,3 +244,62 @@ Lean: 1
 - 2026-12-27T23:19Z The disk service shows a disk once its partitions are known; one that is shown already stays as it was while they are looked for anew. After five seconds it is shown as it is known.
   - 52 unit tests pass, and each of the ten new conditions was taken away once: a test was red for every one.
   - It goes on an image as soon as the run with the service as it was (52186737079) has ended. The interface is as it was.
+- 2026-12-28T00:24Z The joint branch's full run (52185682085) turned S1 red: it asked that udisks2 had not run when the start had finished, and the disk service now asks it with the first sign-in, as meant. S1 asks the promise that holds: no unit of the start wants udisks2, only a person's manager wants the disk service, and neither ran before somebody signed in. Being run on the same images.
+- 2026-12-28T00:27Z G29 on the landing's head (run 52184545837) is green, all 171 rows. The card reader's case is proven both ways: without its driver at the service's start the card is listed and cannot be opened, with it it can.
+  - The new G29 against the service as it was (run 52186737079) is red where it should be: a card is called not readable first and has its volume then, when it is put in and when its partitions are looked for anew.
+  - Other rows were red in that run for a fault in the test itself (a function's name used twice); it is repaired. The service's change goes on an image now.
+- 2026-12-28T00:48Z S1 now allows one second between the disk service and the sign-in that wants it; green on the joint branch's images (run 52195258606): signed in, the disk service 18 ms later, udisks 45 ms after that.
+  - On a computer that shows the sign-in screen the disk service starts with that screen, whose user has a service manager too. The performance spec says so.
+- 2026-12-28T01:00Z G29 with the service's change is green on an image, all 174 rows (run 52195001939, base/external-disks-2 at 29d347749).
+  - From the first moment on, the file has one reading of a card: the volume that is there, also while its partitions are looked for anew. An empty card is still called not readable.
+  - The branch is ready for the sixteenth joint branch, which has the full run.
+- 2026-12-28T01:01Z Read by the OS coordinator, whole: base/external-disks-2 at 29d347749, accepted. It lands with the sixteenth joint branch.
+  - A disk that was just put in is in a person's file once its partitions are known, five seconds at the most; one that is shown already stays as it was meanwhile. G29 is green with it, 174 rows (run 52195001939), and red with the service as it was (run 52186737079).
+- 2026-12-28T01:23Z G29 was red once on the joint branch's image: a stick pulled out in the middle of an eject. The eject said `failed` and not `gone`, which is as true.
+  - But the entry of the same disk in `vanished` said that nothing was being written. After an eject that failed, that is not known. It is the service, not the test alone; the coordinator has the finding, and nothing is built yet.
+- 2026-12-28T01:26Z A stick pulled out during an eject: the test takes both orders now, each only as a whole (base/disks-cut). Three runs of G29 side by side are started.
+- 2026-12-28T01:29Z Apps' reading of the interface (T2269): the state file says how the last eject ended, not which opening it belonged to. Files keeps the disk's warning apart from a copy's result. No change now.
+  - Told to Apps and Kit: the stricter words of `was_writing` that come with the sixteenth joint branch.
+- 2026-12-28T01:36Z The service's half is written: a disk that goes after an eject that did not end done is told as 'not known whether something was still to be written', however much later, also over a restart of the service; and an open volume stays open until its disk has gone.
+  - 54 unit tests are green; each of 66 rules taken away once makes a test red. It is pushed once the three runs of the test have ended.
+- 2026-12-28T01:44Z The test for a stick pulled out during an eject ran three times: right in all three. One of the three runs is red for another row: a disc that had just been put in was called 'not readable' for a moment, and opened without trouble 0.2 s later.
+  - The service's change is pushed (base/disks-gone) and builds an image for G29.
+- 2026-12-28T01:45Z On main with the fifteenth joint branch, after a full run (52198118399) in which G29 alone was red.
+  - A stick pulled out in the middle of an eject can end in two true ways, `gone` or `failed`; the test took one. It takes both now, each only as a whole (440d0683a).
+  - The test was then run three times: green twice, red once on another row. A disc that had just been put in was shown as not readable for a moment, and opened 0.2 s later.
+  - That moment is known for cards and told to Files; its repair, for discs too, comes with the sixteenth.
+  - The owner's four answers are still open.
+- 2026-12-28T01:45Z The disc that is called not readable for a moment is repaired in the same change (coordinator): a disk or a disc is shown once what is on it is known. First: what tells that it is not known yet.
+- 2026-12-28T01:47Z The disc's test watches from the first moment on now: the disc put in five times, its drive plugged in three times. It runs twice on the image before the repair, to see the order of the events.
+- 2026-12-28T02:09Z Seen in the events: a drive plugged in with a disc has a new number at once, and what is on the disc comes one event later. On the image before the repair the file called it not readable in 2 of 6 tries.
+  - Repaired: a disk is shown once what udisks says is about its present number, five seconds at the latest. 55 unit tests are green.
+  - Pushed (base/disks-gone); it builds an image, and G29 runs on it five times.
+- 2026-12-28T02:21Z Two outside readings of the change are judged. Nothing is wrong in what was repaired; eight neighbours of it are taken in one round, each with a unit test.
+  - The image that is being built runs to its end first.
+- 2026-12-28T02:21Z Both outside readers have read the repair for a disk that is pulled out and for a disc that comes with its drive. Eight neighbouring points are taken, in one round:
+  - what a person is told after an opening that failed half way, or a disk pulled while it is being opened
+  - an error of the last writing is kept before anything else is done
+  - a card or disc that was changed is shown only when what is known is really its own
+  - a disk that looked not ready just before the five seconds were over is looked at once more
+  - The sixteenth joint branch waits for it.
+- 2026-12-28T02:28Z The eight neighbours are written, each with a unit test; 60 are green.
+  - The number of the disk is read from the links that systemd's rules give each disk, in place of a line of our own. A run on the older image shows whether udisks hands them on for a stick, a card and a disc.
+- 2026-12-28T02:40Z The image hands on the links: a stick, a card and a disc each come with their own number, partitions too. So our own line in the rules is dropped.
+  - The disc's test opened the tray in a way that this virtual drive does not hold to. It is opened by udisks now, and a run on the older image tries that.
+- 2026-12-28T02:54Z The disc's test works: opened by udisks, the tray gives a new disc each time, and all eight readings were right on the older image.
+  - The round is committed locally, 61 unit tests and the source checks are green. It is pushed when the image run in progress has ended.
+- 2026-12-28T03:04Z The first image with the new service: 176 of 178 rows of G29 are right, the card, the disc and the disk that is cut off among them.
+  - The two others are the disc's test itself, which opened the tray in the wrong way. That is corrected.
+  - The round is pushed as ea4c0bec2 and its image builds. G29 follows five times on it.
+- 2026-12-28T03:04Z Correction: 177 of the 178 rows were right. The other red line was a message of the test about the tray, not a row.
+- 2026-12-28T03:15Z Each of the service's 91 rules was taken away once: each time a unit test is red. Two rules had none and have one now; 62 tests are green.
+- 2026-12-28T03:42Z The image of ea4c0bec2 is built and its G29 is green, all 178 rows: the first of five. The other four run side by side on it.
+- 2026-12-28T04:00Z G29 is green five times out of five on the image of the round, with all 178 rows each time.
+  - A card or a disc was never shown as one that cannot be read first: 15 card rows, 15 closings of the tray and 25 plug-ins.
+  - Part B is ready for review at 94ff230c6. After the image's commit it adds two unit tests and nothing else.
+- 2026-12-28T04:03Z checked: Demonstrate with disposable media that a busy or partly unmounted disk cannot report a successful eject and a stale request cannot target a replacement. Check removal and reconnect, including read-only media.
+- 2026-12-28T04:07Z Read whole and accepted; G29 passed five times out of five on the new image. Merged into the sixteenth joint branch, whose full run is 52221675647.
+- 2026-12-28T04:18Z Part B is accepted and merged into the sixteenth. Next: Kit's trial of its disk client against the real service on an image, with a virtual stick.
+- 2026-12-28T04:20Z Kit's trial is bundled from main at daccc5323, and Kit's arm64 module of the same day is at hand (run 52211272587; nothing that this client uses has changed between the two).
+  - It runs on a local aarch64 machine of the sixteenth's image, with one virtual stick, as the person at the screen.
+  - Waiting for that image: the job began at 04:07Z and usually takes a good hour.

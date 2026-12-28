@@ -1,12 +1,11 @@
 ---
 id: T2193
 title: Files — Add a folder to Favorites from its List menu
-status: in-progress
+status: done
 owner: apps-store-writer
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T23:56Z
-blocked: The List example is with T1690 for combined review. The design is local. Verification and landing await approval.
+updated: 2026-12-28T02:44Z
 parent: T1690
 ---
 
@@ -40,3 +39,8 @@ Remove the withdrawn star. The sidebar menu and reordering come from Kit T2060. 
 - 2026-12-27T20:50Z checked: Review the sample states with Apps in ordinary and narrow windows. Report which Kit interfaces the combined T1690 preview still needs. Leave interaction checks and integration until design approval.
 - 2026-12-27T20:50Z blocked: The List example is with T1690 for combined review. The design is local. Verification and landing await approval.
 - 2026-12-27T23:56Z T2060 landed the row menu in 96456b415. Use the row’s own key for Remove and keep the folder shortcut action in the List menu. The T1690 review and previews are unchanged.
+- 2026-12-28T02:44Z done
+
+## Result
+
+The reviewed temporary List sample uses the clicked folder and excludes Home and duplicates. T1690 retains the combined preview and verification.

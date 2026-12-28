@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T03:38Z
+updated: 2026-12-28T03:51Z
 blocked: Waiting for the owner’s review of the name highlight and icon spacing in iteration 6.
 waiting: the owner
 parent: T117
@@ -130,3 +130,4 @@ Use the same folder, selection and search across three views. Large icons follow
 - 2026-12-27T03:38Z Reviewed the registered Folder Views entry offscreen and checked its five shared files against Kit d5282ec21. The entry starts on 1 Line and Icon and name. The selected photo has the taller name background. Files types passed.
   - A 106-byte renderer socket path caused a local timeout. The same entry with a 92-byte path drew both appearances in under a second. The comparison uses simulated focus. No live input or workflow.
 - 2026-12-27T03:38Z blocked: Waiting for the owner’s review of the name highlight and icon spacing in iteration 6.
+- 2026-12-28T03:51Z T1133 verified sorting by date and size with the real installed List, including keyboard selection and resizing. The current review of switching to icons and columns stays open.

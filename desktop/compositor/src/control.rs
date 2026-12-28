@@ -113,7 +113,12 @@
 //!                       or for the check
 //!   {"cmd":"lock_state"}  its `stage` (open, locking, locked, opening), whether
 //!                       that it is locked was `shown`, whether the session is
-//!                       `in_front`, and whether it `may_open` once by itself
+//!                       `in_front`, and whether it `may_open` once by itself.
+//!                       `program`: the program that draws it (lock_program.rs),
+//!                       whether it `runs`, on how many screens it is `shown`,
+//!                       how many `surfaces` it has, the last state it was `told`
+//!                       and has `drawn`, whether it is `late`, put `aside` or
+//!                       put `away` for a sleep, and whether it has a `menu`
 //!   {"cmd":"cursor_debug","on":true}   the cursor debug mark on or off
 //!                       (cursor.rs, docs/cursors.md "Seeing a miss");
 //!                       answers what it is now
@@ -435,6 +440,10 @@ enum Request {
     TestScreenAdd { width: u32, height: u32, refresh: Option<u32>, scale: Option<f64> },
     /// A headless screen goes (screens.rs); the last one leaves none until the next is added.
     TestScreenRemove { output: String },
+    /// A headless screen leaves the bus as a monitor does: held while dark (held_screens.rs), else
+    /// removed. And it is there again, if it was held.
+    TestScreenLeaves { output: String },
+    TestScreenBack { output: String },
     /// A headless screen's size in pixels and its rate, each as it was where not given.
     TestScreenSet { output: String, width: Option<u32>, height: Option<u32>, refresh: Option<u32> },
     /// An empty desktop more at the end of a screen's row (desktops.rs), and its number.
@@ -1033,7 +1042,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true, "lock": state.lock.report()})
         }
         Request::Unlock => json!({"ok": false, "error": "not here: only a password opens it"}),
-        Request::LockState => json!({"ok": true, "lock": state.lock.report()}),
+        Request::LockState => json!({"ok": true, "lock": state.lock.report(), "program": state.lock_program.report()}),
         Request::Material => json!({
             "ok": true, "drawn": state.material_global.drawn, "stats": state.backend.material_stats(),
             "fill": state.backend.material_fills(), "tint": state.tint.by.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")),
@@ -1176,6 +1185,8 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestScreenAdd { .. }
             | Request::TestScreenSet { .. }
             | Request::TestScreenRemove { .. }
+            | Request::TestScreenLeaves { .. }
+            | Request::TestScreenBack { .. }
             | Request::TestDesktopAdd { .. }
             | Request::TestDesktopGo { .. }
             | Request::TestRow { .. }
@@ -1453,6 +1464,16 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::TestScreenRemove { output } => match named_screen(state, Some(&output)).and_then(|screen| state.remove_screen(screen)) {
             Ok(()) => json!({"ok": true}),
+            Err(e) => json!({"ok": false, "error": e}),
+        },
+        Request::TestScreenLeaves { output } => match named_screen(state, Some(&output)).and_then(|screen| {
+            if state.held_gone(screen) { Ok(true) } else { state.remove_screen(screen).map(|()| false) }
+        }) {
+            Ok(is_held) => json!({"ok": true, "held": is_held}),
+            Err(e) => json!({"ok": false, "error": e}),
+        },
+        Request::TestScreenBack { output } => match named_screen(state, Some(&output)) {
+            Ok(screen) => json!({"ok": true, "held": state.held_back(screen)}),
             Err(e) => json!({"ok": false, "error": e}),
         },
         Request::TestDesktopAdd { output } => match named_screen(state, output.as_deref()) {

@@ -56,7 +56,7 @@ on the renderer, and how the fork is rebased).
 
 | Document | For |
 | --- | --- |
-| [changes.md](changes.md) | What changed in the framework that someone writing an app must know, newest first; how an app's need reaches the framework |
+| [changes.md](changes.md) | What changed in the framework that someone writing an app must know: a file an entry in [changes/](changes/), the history to 2026-12-28 on the page; how an app's need reaches the framework |
 | [making-an-app.md](making-an-app.md) | Making an app: `kit-react create` from the template app, building, starting and checking it, running it on macOS and on our OS, where apps live, what is decided and what is missing (T244) |
 | [design-rounds.md](design-rounds.md) | Working on a visual change with the owner: the preview, the thread, and the checks only after the look is right (T295) |
 | [ci.md](ci.md) | Pushing a branch and reading the workflow's checks (D79); what each job runs; the behaviour shards |
@@ -74,6 +74,7 @@ Dated accounts, kept for their numbers and their reasoning; not updated when the
 | --- | --- |
 | [records/app-memory.md](records/app-memory.md) | Where an app's memory goes, for two apps and a piece of the desktop: by kind, by who holds it, the cuts with what each saves and costs (T421), and why no app is collected at rest (T1086) |
 | [records/accessibility-cost.md](records/accessibility-cost.md) | What keeping the accessibility tree costs a first visit (T088, T089) |
+| [records/shards.md](records/shards.md) | The behaviour shards: each part's measured time, and how the number of shards grew |
 | [records/component-structure-audit.md](records/component-structure-audit.md) | Every component against the one structure, and the plan that converted them (T161) |
 | [icons-at-1x.md](icons-at-1x.md) | Icons at scale 1: fitted to whole pixels, how it is built and what it was chosen from (T034, T041; D68) |
 | [macos-scrolling-values.md](macos-scrolling-values.md) | macOS scrolling's constants and formulas, as the target for ours |
@@ -157,6 +158,10 @@ reference; the parts dated in their text are records.
 | [proposals/web-view-frames.md](proposals/web-view-frames.md) | A page's picture from the engine to our screen on Linux (T1660; a study): the way of a frame, its pace, films, memory; its code follows in a later build |
 | [proposals/kept-props.md](proposals/kept-props.md) | What the core keeps of what it was sent, weighed: a list's records, equal class lists, the other props (T1100); the first two are built |
 | [screen-corners.md](screen-corners.md) | A look to try: the whole desktop rounded at its corners (T133) |
+| [proposals/launcher.md](proposals/launcher.md) | The launcher's first step (T972): who shows the installed apps, the key, the surface, what it shows, kept warm, its checks. Ruled on and being built. |
+| [proposals/paged-scrolling.md](proposals/paged-scrolling.md) | A scroll area that moves by pages (T1605): the props, what a stroke, the wheel and the keys do, what it takes to build. The shape is agreed, nothing is built. |
+| [proposals/live-visualizer.md](proposals/live-visualizer.md) | A few bars from the sound the computer plays (T1614): how the sound is read, when, how far the bars lag, what an app can learn through it. Step 1 accepted; step 2 is `sound.levels` in `kit/system`. |
+| [proposals/app-frame-cost.md](proposals/app-frame-cost.md) | What an app's own frame costs and what to cut (T1568): measured and ranked. The first cut is made, the others are proposals. |
 
 ## The design language
 

@@ -5,10 +5,11 @@ status: in-progress
 owner: t2200-system-menu
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T00:00Z
+updated: 2026-12-28T03:06Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t2200-menu: System menu and the end of a session
+priority: high
 ---
 
 ## Goal
@@ -100,3 +101,6 @@ Lean: 1
 - 2026-12-28T00:00Z Library part (dialog with one button, menu opened by a key) repaired after review: kit/t2200-end at 460063201.
   - Escape leaves a switched-off lone button alone; a menu mounted with a pending request stays shut; the redundant isCancel is gone.
   - Hosted job gh-52190599225: tsc, dialog-choice, menu-key, dialogs, dialog-height, 0 failures; each of three faults seen red. The full run 52188059998 passed on 1abcfd90c, before these repairs.
+- 2026-12-28T01:02Z The dialog with one button and the menu that a key opens are on main with 1df86d3c0. The whole run 52196525433 was read job by job on both processor types and macOS, with none red; the desktop's own run 52194160182 too.
+- 2026-12-28T01:13Z The library part is on main in the forty-seventh (1df86d3c0). The design branch kit/t2200-menu stays at 02e9bf9d1 without main merged while the owner's preview runs from it; main is merged at the next step after the owner's answer.
+- 2026-12-28T03:06Z priority: high

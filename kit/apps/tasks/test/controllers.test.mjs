@@ -125,3 +125,25 @@ for (const [name, { props, shows }] of Object.entries(STATES)) {
     assert.deepStrictEqual(faked(props, r.values), r.tree);
   });
 }
+
+test("a priority task is said with its row's name and marked in its details (T2285)", () => {
+  const file = "T004-scroll-bar-that-stays-inside-the-edge.md";
+  const flagged = { ...m.FIXTURE_FILES, [file]: m.FIXTURE_FILES[file].replace("\n---\n", "\npriority: high\n---\n") };
+  const tree = draw({ initialView: "all", start: file }, [], database(flagged));
+  const found = [];
+  const walk = (v) => {
+    if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === "object") {
+      found.push(v);
+      Object.values(v).forEach(walk);
+    }
+  };
+  walk(tree);
+  const rows = found.filter((v) => v.isTask === true);
+  assert.deepEqual(rows.filter((r) => r.isPriority).map((r) => r.tid), ["T004"]);
+  assert.match(rows.find((r) => r.tid === "T004").label, /^Scroll bar that stays inside the edge, priority, T004, In Progress/);
+  assert.doesNotMatch(rows.find((r) => r.tid === "T016").label, /priority/);
+  const props = found.map((v) => v.props).filter(Boolean);
+  assert.equal(props.find((p) => p.testID === "tasks-details-status")["aria-label"], "In Progress, Priority");
+  assert.ok(props.some((p) => p.testID === "tasks-details-priority"), "the details' mark");
+});

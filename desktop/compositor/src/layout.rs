@@ -105,8 +105,9 @@ pub struct Layouts {
     person: Option<String>,
     /// What was last found in the person's file.
     found: Option<Result<Chosen, ()>>,
-    /// The seat's now.
+    /// The seat's now, and what the keyboard's data calls its layout ("English (US)").
     has: String,
+    pub name: String,
     said: Vec<&'static str>,
     /// The check's: while this file is there, the seat takes no keymap.
     refuse: Option<PathBuf>,
@@ -199,6 +200,14 @@ pub fn start(state: &mut Comp, folder: Option<OsString>) -> Result<(), String> {
     }
     let handle = state.handle.clone();
     computer_start(&handle)
+}
+
+/// Notes the name of the layout that is typed with: at the start, and at each other keymap.
+pub fn name(state: &mut Comp) {
+    state.layouts.name = state.seat.get_keyboard().unwrap().with_xkb_state(state, |xkb| {
+        let xkb = xkb.xkb().lock().unwrap();
+        xkb.layout_name(xkb.active_layout()).to_owned()
+    });
 }
 
 /// The person's file, read now, before any key is taken, and from then on as its
@@ -483,6 +492,7 @@ impl Comp {
         self.layouts.has = keymap;
         let now = keyboard.modifier_state().serialized;
         keyboard.with_xkb_state(self, |mut xkb| xkb.set_modifier_mask(now.depressed, now.latched, locked & REAL, 0));
+        name(self);
         tracing::info!("the keyboard's layout has changed");
     }
 }

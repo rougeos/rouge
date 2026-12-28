@@ -254,10 +254,64 @@ test("Stop during claim prevents dispatch, and a waiting cancellation survives t
   assert.equal(work.at(-1), undefined);
 });
 
-async function blockedAnswer(t, result = { kind: "exists" }) {
+for (const outcome of ["matched", "changed", "busy"]) {
+  test("canceling a waiting copy during its claim delay keeps the last save bounded when " + outcome, async t => {
+    const quit = t.mock.fn();
+    const { db, observer, queue, calls, work, store } = await session(t, quit);
+    const copied = { kind: "copied", completedBytes: 12, isShared: false };
+    const sample = { phase: "copying", completedBytes: 4, totalBytes: 12 };
+    const ids = queue.enqueueAll(["a", "b", "c", "d"].map(name => ({ request: { ...request, name }, binding })));
+    calls[0].options.onProgress(sample);
+    work.at(-1).onQuitRequest();
+    queue.answerQuit(queue.snapshot().quit, "finish");
+    const writes = t.mock.method(store, "answer");
+    db.raw.exec("PRAGMA busy_timeout = 0");
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    observer.raw.exec("BEGIN IMMEDIATE");
+    calls[0].finish(copied);
+    await turn();
+    t.mock.timers.tick(50);
+    const waiting = queue.snapshot().transfers[2];
+    assert.equal(waiting.isQueued, true);
+    queue.cancel(waiting);
+    queue.cancel(waiting);
+    observer.raw.exec("ROLLBACK");
+
+    // The delayed claim must now start d. The cancellation is due 50 ms later.
+    t.mock.timers.tick(50);
+    assert.deepEqual(calls.map(call => call.request.name), ["a", "b", "d"]);
+    calls[1].finish(copied);
+    calls[2].finish(copied);
+    await turn();
+    t.mock.timers.tick(49);
+    assert.equal(quit.mock.callCount(), 0, "Finish lost the waiting cancellation");
+    if (outcome === "changed") {
+      db.raw.run("UPDATE transfer_requests SET progress = ? WHERE id = ?", [JSON.stringify(sample), ids[2]]);
+    }
+    if (outcome === "busy") observer.raw.exec("BEGIN IMMEDIATE");
+    t.mock.timers.tick(1);
+    if (outcome === "busy") observer.raw.exec("ROLLBACK");
+    assert.equal(quit.mock.callCount(), 1);
+    t.mock.timers.tick(1000);
+    const saves = writes.mock.calls.filter(call => call.arguments[0].id === ids[2]);
+    assert.deepEqual(saves.map(call => call.result), ["busy", outcome]);
+    const rows = observer.raw.all("SELECT state, result, progress FROM transfer_requests ORDER BY rowid");
+    assert.deepEqual(rows.map(row => row.result ? JSON.parse(row.result).kind : row.state),
+      ["copied", "copied", outcome === "matched" ? "canceled" : "pending", "copied"]);
+    assert.equal(rows[0].progress, null);
+    assert.equal(rows[2].progress, outcome === "changed" ? JSON.stringify(sample) : null);
+    assert.equal(calls.length, 3);
+  });
+}
+
+async function blockedAnswer(t, result = { kind: "exists" }, { isFinishing = false } = {}) {
   const quit = t.mock.fn();
   const { db, observer, store, queue, work, calls } = await session(t, quit);
   queue.enqueue(request, binding);
+  if (isFinishing) {
+    work.at(-1).onQuitRequest();
+    queue.answerQuit(queue.snapshot().quit, "finish");
+  }
   db.raw.exec("PRAGMA busy_timeout = 0");
   observer.raw.exec("BEGIN IMMEDIATE");
   const pending = new Set();
@@ -309,6 +363,65 @@ for (const result of [{ kind: "exists" }, { kind: "copied", completedBytes: 5, i
     assert.equal(!!f.work.at(-1), result.kind === "exists");
   });
 }
+
+test("Finish keeps the host guard until both live answers have had their last write", async t => {
+  const quit = t.mock.fn();
+  const { db, observer, queue, calls, work, store } = await session(t, quit);
+  const copied = { kind: "copied", completedBytes: 5, isShared: false };
+  const failed = { kind: "failed", code: "EIO" };
+  queue.enqueue(request, binding);
+  queue.enqueue({ ...request, name: "other" }, binding);
+  work.at(-1).onQuitRequest();
+  queue.answerQuit(queue.snapshot().quit, "finish");
+  db.raw.exec("PRAGMA busy_timeout = 0");
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  observer.raw.exec("BEGIN IMMEDIATE");
+  calls[0].finish(copied);
+  await turn();
+  t.mock.timers.tick(50);
+  calls[1].finish(failed);
+  await turn();
+  observer.raw.exec("ROLLBACK");
+
+  assert.equal(quit.mock.callCount(), 0, "early Quit");
+  assert.ok(work.at(-1));
+  t.mock.timers.tick(50);
+  assert.deepEqual(store.read().map(row => row.result), [copied, undefined]);
+  assert.equal(quit.mock.callCount(), 0);
+  assert.ok(work.at(-1));
+  t.mock.timers.tick(50);
+  assert.deepEqual(store.read().map(row => row.result), [copied, failed]);
+  assert.equal(work.at(-1), undefined);
+  assert.equal(quit.mock.callCount(), 1);
+  assert.equal(calls.length, 2);
+});
+
+test("Finish quits after a second busy answer without repeating the copy", async t => {
+  const f = await blockedAnswer(t, { kind: "failed", code: "EIO" }, { isFinishing: true });
+  assert.equal(f.quit.mock.callCount(), 0);
+  f.fire();
+  f.unlock();
+  f.fire();
+  assert.deepEqual(f.writes.mock.calls.map(call => call.result), ["busy", "busy"]);
+  assert.equal(f.store.read()[0].state, "claimed");
+  assert.equal(f.work.at(-1), undefined);
+  assert.equal(f.quit.mock.callCount(), 1);
+  assert.equal(f.calls.length, 1);
+});
+
+test("Cancel Finish leaves the delayed answer live without quitting", async t => {
+  const copied = { kind: "copied", completedBytes: 5, isShared: false };
+  const f = await blockedAnswer(t, copied, { isFinishing: true });
+  f.queue.answerQuit(f.queue.snapshot().quit, "cancel");
+  f.unlock();
+  f.fire();
+  assert.deepEqual(f.store.read()[0].result, copied);
+  assert.equal(f.queue.snapshot().quit, undefined);
+  assert.equal(f.queue.canEnqueue, true);
+  assert.equal(f.work.at(-1), undefined);
+  assert.equal(f.quit.mock.callCount(), 0);
+  assert.equal(f.calls.length, 1);
+});
 
 test("closing retires a delayed failure without canceling or repeating the transfer", async t => {
   const f = await blockedAnswer(t, { kind: "failed", code: "EIO" });

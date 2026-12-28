@@ -2,10 +2,11 @@
 id: T2231
 title: Apps end while they still have a screen
 status: in-progress
-owner: t2165-seen-windows
+owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T00:53Z
+updated: 2026-12-28T03:50Z
+blocked: Both halves are on main. Left is a look on an image that has both, the base's sixteenth: a restart, a shutdown and a sign-out with an app of ours, a program of the image and an app from the store
 parent: T486
 ---
 
@@ -21,7 +22,7 @@ The cause is in how they are started. The end of the session first stops what be
 
 - [ ] At a restart, a shutdown and a sign-out every app is told to end while the compositor still answers: ours, a program of the image, and an app from the store
 - [x] The compositor's record of windows is written before the first app ends, so that they all come back
-- [ ] A crash of the compositor and its restart do as before; a check seen red without the change
+- [x] A crash of the compositor and its restart do as before; a check seen red without the change
 - [ ] Seen on an image: an app that writes something at its end has written it
 
 ## Log
@@ -49,3 +50,14 @@ The cause is in how they are started. The end of the session first stops what be
 - 2026-12-28T00:24Z G8's counter-check was red in the joint branch's full run, as it had to be: it took the session's two lines out of Files' unit alone, and the base gives them to every app now. It takes out both. Being run on the same images.
 - 2026-12-28T00:53Z The fifteenth joint branch's first full run (52185682085): G8 was red, and right to be. It takes the two lines away from Files' own unit and expects that Files then no longer follows the desktop. Since the base gives those lines to every app, taking them from one place changes nothing.
   - The test now takes them away in both places; green on the same images (run 52195306806), and without them Files stays down as it should. X2 waits for the closed socket instead of one try.
+- 2026-12-28T01:02Z The framework's half is on main with 1df86d3c0: a database write under way is finished before the process ends, 4 s at most, and an app at rest ends as quickly as before. The whole run 52196525433 was read job by job on both processor types and macOS, with none red; the desktop's own run 52194160182 too.
+  - Left are the image's looks: a restart, a shutdown and a sign-out with ours, a program of the image and an app from the store.
+- 2026-12-28T01:45Z The base's half is on main with the fifteenth joint branch: apps are told to end while they still have a screen. The desktop's half was there before.
+- 2026-12-28T03:25Z My part is on main (1df86d3c0) with the record cases and the write wait; I have nothing left to do here.
+  - What remains needs an image: restart, shutdown and sign-out with ours, a program of the image and an app from the store.
+- 2026-12-28T03:26Z checked: A crash of the compositor and its restart do as before; a check seen red without the change
+- 2026-12-28T03:26Z blocked: Both halves are on main. Left is a look on an image that has both, the base's sixteenth: a restart, a shutdown and a sign-out with an app of ours, a program of the image and an app from the store
+- 2026-12-28T03:26Z assigned: kit-coordinator
+- 2026-12-28T03:50Z Looked at on the test PC with the published fifteenth (2026-12-28): a sign-out with two apps of ours and two from the store open.
+  - All four ended by themselves within a second, while the compositor was still answering. No broken connection, no crash, nothing ended by force.
+  - Left: the same at a restart and a shut-down with the sixteenth's desktop, and an app that writes something at its end.

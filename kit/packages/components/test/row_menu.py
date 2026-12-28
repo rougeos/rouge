@@ -247,7 +247,7 @@ def keyboard(a):
             dismiss(a)
     a.inspect.call("scroll", id="t-list", y=900)
     a.inspect.idle(5)
-    away = not in_view(a, "t-list", "t-r4")[0]
+    away = bool(wait_for(lambda: not in_view(a, "t-list", "t-r4")[0]))
     key("shift+F10")
     seen, menu = opened(a), bounds(a, MENU)
     dismiss(a)

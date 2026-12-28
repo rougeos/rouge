@@ -1,0 +1,161 @@
+// External disks (src/disks.ts): every state of the base's examples read, the names for disks and
+// volumes, and when a disk may be said to be free to take out. Run with Node's type stripping.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { inspect } from "node:util";
+import { canBeTakenOut, DiskText, diskName, disksAt, volumeName } from "../src/disks.ts";
+import { readDisksFile } from "../src/disksState.ts";
+
+const OWN = new URL("../../../../os/services/disks/examples.jsonl", import.meta.url);
+const COPY = new URL("disks-examples.jsonl", import.meta.url);
+const EXAMPLES = Object.fromEntries(readFileSync(COPY, "utf8").trim().split("\n").map((line) => {
+  const { name, ...rest } = JSON.parse(line);
+  return [name, rest];
+}));
+
+const STATES = Object.keys(EXAMPLES).filter((name) => name.startsWith("state-"));
+const stateOf = (name) => structuredClone(EXAMPLES[name].state);
+const read = (name) => readDisksFile(JSON.stringify(stateOf(name))).state;
+const ID = "3f9a1c2b-41";
+
+test("the copy of the examples is the base's", { skip: !existsSync(OWN) }, () => {
+  assert.equal(readFileSync(COPY, "utf8"), readFileSync(OWN, "utf8"));
+});
+
+test("every state of the examples is read, and no folder is in what an app gets", () => {
+  assert.ok(STATES.length >= 37, `${STATES.length} states`);
+  for (const name of STATES) {
+    const state = read(name);
+    assert.doesNotMatch(JSON.stringify(state), /\/run\/media|folder|used_by|bob/, name);
+  }
+  assert.deepEqual(read("state-no-disks"), { disks: [], ejected: [], vanished: [] });
+  const open = readDisksFile(JSON.stringify(stateOf("state-open")));
+  assert.equal(open.folders.get(`${ID}-p1`), "/run/media/ann/3f9a1c2b-41-p1-417");
+});
+
+test("words are the package's, and a new one is read as the interface says", () => {
+  assert.equal(read("state-not-readable").disks[0].volumes[0].state, "notReadable");
+  assert.equal(read("state-read-only-not-clean").disks[0].volumes[0].readOnly, "notClean");
+  assert.equal(read("state-closing-sign-out").disks[0].closing.askedBy, "signOut");
+  assert.equal(read("state-vanished-open").vanished[0].wasWriting, "notKnown");
+  assert.equal(read("state-used-by-somebody-else").disks[0].isUsedByAnother, true);
+  assert.equal(read("state-ejected-failed-after-sleep").ejected[0].isAfterSleep, true);
+
+  const newer = stateOf("state-read-only-fault");
+  newer.more = 1;
+  Object.assign(newer.disks[0], { kind: "tape", more: 1 });
+  Object.assign(newer.disks[0].volumes[0], { state: "repairing", read_only: "policy" });
+  const state = readDisksFile(JSON.stringify(newer)).state;
+  assert.equal(state.disks[0].kind, "disk");
+  assert.equal(state.disks[0].volumes[0].state, "notReadable");
+  assert.equal(state.disks[0].volumes[0].readOnly, "other");
+
+  const ended = stateOf("state-ejected-done");
+  Object.assign(ended.ejected[0], { end: "parked", asked_by: "timer" });
+  const [entry] = readDisksFile(JSON.stringify(ended)).state.ejected;
+  assert.equal(entry.end, "failed");
+  assert.equal(entry.askedBy, "other");
+});
+
+test("another version, and what is not a state, are refused", () => {
+  for (const wrong of [{ ...stateOf("state-no-disks"), version: 2 }, { version: 1 }, [], { ...stateOf("state-no-disks"), disks: [{}] }]) {
+    assert.throws(() => readDisksFile(JSON.stringify(wrong)));
+  }
+});
+
+test("printing a state shows no name of a disk or a volume", () => {
+  const printed = inspect(read("state-ejected-busy"), { depth: 10 });
+  assert.match(printed, /DiskText/);
+  assert.doesNotMatch(printed, /Cruzer|DATA|MORE|\/run\//);
+});
+
+test("names: the label, its number, or kind and size, each in an isolate", () => {
+  const disk = read("state-closed").disks[0];
+  assert.equal(String(diskName(disk)), "\u2068Cruzer Blade\u2069");
+  assert.equal(String(volumeName(disk.volumes[0])), "\u2068HOLIDAY\u2069");
+  const [, second] = read("state-same-names").disks;
+  // In a sentence the message isolates a name itself, where writing from the right is involved.
+  assert.equal(String(diskName(second)), "Cruzer Blade (2)");
+  assert.equal(String(volumeName(second.volumes[0])), "HOLIDAY (2)");
+
+  const bare = read("state-no-names").disks[0];
+  assert.equal(String(diskName(bare)), "15.4 GB USB Drive");
+  assert.equal(String(volumeName(bare.volumes[0])), "15.4 GB Volume");
+  assert.equal(String(diskName({ ...bare, kind: "disk", size: 1_000_204_886_016 })), "1 TB Disk");
+  assert.equal(String(diskName({ ...bare, kind: "card", size: 64_000_000_000 })), "64 GB Card");
+  assert.equal(String(diskName({ ...bare, kind: "optical" })), "Disc");
+  assert.equal(String(diskName({ ...bare, number: 2 })), "15.4 GB USB Drive (2)");
+});
+
+test("a name cannot turn the writing around it", () => {
+  const state = stateOf("state-closed");
+  state.disks[0].name.text = "\u202Eabc\u2069\u2066def";
+  const name = String(diskName(readDisksFile(JSON.stringify(state)).state.disks[0]));
+  assert.equal(name, "\u2068abcdef\u2069");
+  const [disk] = readDisksFile(JSON.stringify(state)).state.disks;
+  assert.equal(String(diskName({ ...disk, number: 2 })), "abcdef (2)");
+  assert.equal(String(diskName({ ...disk, name: new DiskText("\u05D0\u05D1\u202E", true), number: 2 })), "\u2068\u05D0\u05D1\u2069 (2)");
+});
+
+test("a disk can be taken out after `done` only while nothing of it is opening, open or closing", () => {
+  const free = ["state-ejected-done", "state-ejected-done-power-on", "state-ejected-sign-out", "state-same-names-first-ejected"];
+  for (const name of STATES) {
+    const state = read(name);
+    assert.equal(canBeTakenOut(state, ID), free.includes(name) ? 812350003 : undefined, name);
+  }
+});
+
+test("`done` says nothing once somebody has the disk again, or while another eject runs", () => {
+  const done = () => stateOf("state-ejected-done-power-on");
+  const answer = (change) => {
+    const state = done();
+    change(state.disks[0], state);
+    return canBeTakenOut(readDisksFile(JSON.stringify(state)).state, ID);
+  };
+  for (const state of ["opening", "open", "closing"]) {
+    assert.equal(answer((disk) => Object.assign(disk.volumes[0], { state })), undefined, state);
+  }
+  // A state that is new here, of a volume that says it was opened.
+  assert.equal(answer((disk) => Object.assign(disk.volumes[0], { state: "parking", opening: 812399000 })), undefined);
+  assert.equal(answer((disk) => Object.assign(disk, { used_by: "bob", volumes: [] })), undefined);
+  assert.equal(answer((disk) => Object.assign(disk, { closing: { eject: 812360000, asked_by: "person", written: 0 } })), undefined);
+  // A disk that was left on and is not listed any more: somebody else's now, for one who is behind.
+  assert.equal(answer((_, state) => (state.disks = [])), undefined);
+});
+
+const until = async (condition) => {
+  const deadline = performance.now() + 30_000;
+  while (!condition()) {
+    assert.ok(performance.now() < deadline, "not seen");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+};
+
+test("the state is followed: no folder, not known, a state, and not known again", async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), "kit-"));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const file = join(folder, "state.json");
+  const write = async (state) => {
+    await writeFile(`${file}.new`, JSON.stringify(state));
+    await rename(`${file}.new`, file);
+  };
+  const told = [];
+  const follow = (at) => disksAt({ file: at }).state.observe(
+    (value) => told.push(value.disks.length), () => told.push("noService"), () => told.push("unknown"),
+  );
+  t.after(follow(join(folder, "none", "state.json")));
+  await until(() => told.length === 1);
+  assert.deepEqual(told.splice(0), ["noService"]);
+
+  t.after(follow(file));
+  await until(() => told.length === 1);
+  await write(stateOf("state-closed"));
+  await until(() => told.length === 2);
+  await write({ ...stateOf("state-closed"), version: 2 });
+  await until(() => told.length === 3);
+  assert.deepEqual(told, ["unknown", 1, "unknown"]);
+});

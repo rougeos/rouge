@@ -11,7 +11,10 @@ import { isDeepStrictEqual } from "node:util";
 import { listAt, type Accounts } from "./accountsList.ts";
 import { accountsServiceOver, type AccountsService } from "./accountsService.ts";
 import { networkAt, type Network } from "./network.ts";
+import { disksAt, type Disks, type DisksPlaces } from "./disks.ts";
 import { answersAt, type Answers, type AnswerState, type AnswersRead, type AnswersSave, type AnswersService } from "./answersService.ts";
+import { bluetoothAt, type Bluetooth } from "./bluetooth.ts";
+import { fakeBluetoothService, type FakeBluetoothControls, type FakeBluetoothStart } from "./bluetoothTesting.ts";
 import { powerService } from "./powerService.ts";
 import { observeRunningApps as observe, type RunningApp } from "./runningApps.ts";
 import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
@@ -589,6 +592,266 @@ export async function startFakeAccounts(
     file, calls: service.calls, setList,
     stop: async () => {
       await service.stop();
+      await rm(folder, { recursive: true, force: true });
+    },
+  };
+}
+
+export interface FakeDiskVolume {
+  /** Its label; none where it has none. */
+  readonly name?: string;
+  readonly fileSystem?: string;
+  readonly size?: number;
+  readonly state?: "closed" | "encrypted" | "not_readable" | "failed";
+}
+
+export interface FakeDisk {
+  /** Its maker and model; none where it does not say. */
+  readonly name?: string;
+  readonly kind?: "stick" | "disk" | "card" | "optical";
+  readonly size?: number;
+  readonly volumes?: readonly FakeDiskVolume[];
+}
+
+export interface FakeDisks {
+  /** What an app takes as `disks`, asked of this stand-in. */
+  readonly disks: Disks;
+  /** Where the opened volumes' folders are, one for each opening. */
+  readonly folder: string;
+  /** The calls that came, by method, in order. */
+  readonly calls: readonly string[];
+  /** Returns the disk's `attachment`. Its volumes are that with `-p1`, `-p2` and so on. */
+  readonly plugIn: (disk?: FakeDisk) => string;
+  /** Taken out without an eject. */
+  readonly unplug: (attachment: string) => void;
+  /** A volume that is held: an eject of its disk ends `busy` until this is taken back. */
+  readonly setBusy: (volume: string, isBusy: boolean) => void;
+  /** The next eject ends `failed`. */
+  readonly failNextEject: () => void;
+  /** The next eject stays under way, with `closing` in the file, until `finish`. */
+  readonly holdEject: () => { readonly finish: () => void };
+  /** The next call is done, and its connection closed without a reply. */
+  readonly loseReply: () => void;
+  /** The next call is left alone until `release`, then done. */
+  readonly holdCall: () => { readonly release: () => void };
+  /** The service starts again: both lists are empty, and each open volume has another number. */
+  readonly restart: () => void;
+  readonly stop: () => Promise<void>;
+}
+
+type Json = Record<string, any>;
+
+/** A stand-in for the disk service (`disks`): it writes the state file before it answers, as the real
+ *  one does. Its folders are no mounts, so the check for one is `isMountRoot`, which says yes unless
+ *  a test says otherwise. */
+export async function startFakeDisks({ isMountRoot = async () => true }: Pick<DisksPlaces, "isMountRoot"> = {}): Promise<FakeDisks> {
+  const folder = await mkdtemp(join(tmpdir(), "kit-"));
+  const file = join(folder, "state.json");
+  let count = 1000;
+  let now: { disks: Json[]; ejected: Json[]; vanished: Json[] } = { disks: [], ejected: [], vanished: [] };
+  const busy = new Set<string>();
+  let isFailing = false;
+  let isLosing = false;
+  let held: Promise<void> | undefined;
+  let ejectHeld: Promise<void> | undefined;
+
+  const write = () => {
+    writeFileSync(`${file}.new`, JSON.stringify({ version: 1, written: ++count, ...now }));
+    renameSync(`${file}.new`, file);
+  };
+  write();
+
+  const named = (name: string | undefined) => (name === undefined ? {} : { name: { text: name, is_exact: true } });
+  const everyDisk = () => [...now.disks, ...now.ejected, ...now.vanished];
+  /** The first number that no other of the same name has. */
+  const numberFor = (name: string | undefined, others: readonly Json[]) => {
+    let number = 1;
+    while (others.some((other) => other.name?.text === name && other.number === number)) number++;
+    return number;
+  };
+  const labelsOf = (disk: Json) => disk.volumes.map(({ volume, name, number, size }: Json) => ({ volume, name, number, size }));
+  const formerOf = ({ attachment, name, number, kind, size, volumes }: Json) =>
+    ({ attachment, name, number, kind, size, volumes: labelsOf({ volumes }) });
+  const close = (volume: Json) => {
+    volume.state = "closed";
+    delete volume.opening;
+    delete volume.folder;
+  };
+
+  const open = async (call: FakeCall, id: string) => {
+    const disk = now.disks.find((d) => d.volumes.some((v: Json) => v.volume === id));
+    const volume = disk?.volumes.find((v: Json) => v.volume === id);
+    const refused = !volume ? "gone" : disk!.closing ? "closing"
+      : volume.state === "encrypted" || volume.state === "not_readable" ? volume.state : undefined;
+    if (refused) return call.fail("Refused", { reason: refused });
+    if (volume.state !== "open") {
+      const opening = ++count;
+      const at = join(folder, `${id}-${opening}`);
+      mkdirSync(at);
+      Object.assign(volume, { state: "open", opening, folder: at });
+      write();
+    }
+    call.answer({ opening: volume.opening, folder: volume.folder });
+  };
+
+  const eject = async (call: FakeCall, attachment: string) => {
+    const disk = now.disks.find((d) => d.attachment === attachment);
+    if (!disk) return call.fail("Refused", { reason: "gone" });
+    const eject = ++count;
+    disk.closing = { eject, asked_by: "person", written: 0 };
+    for (const volume of disk.volumes) if (volume.state === "open") volume.state = "closing";
+    write();
+    const wait = ejectHeld;
+    ejectHeld = undefined;
+    await wait;
+    // Taken out meanwhile: `unplug` has said so.
+    if (!now.disks.includes(disk)) return call.fail("NotEjected", { eject, reason: "gone" });
+    const stillHeld = disk.volumes.filter((v: Json) => busy.has(v.volume) && v.state === "closing").map((v: Json) => v.volume);
+    for (const volume of disk.volumes) {
+      if (stillHeld.includes(volume.volume)) volume.state = "open";
+      else if (volume.state === "closing") close(volume);
+    }
+    delete disk.closing;
+    const end = stillHeld.length ? "busy" : isFailing ? "failed" : "done";
+    isFailing = false;
+    const entry = {
+      ...formerOf(disk), eject, asked_by: "person", end,
+      ...(end === "busy" && { busy: stillHeld }),
+      ...(end === "done" && { power: disk.kind === "card" ? "on" : "off" }),
+    };
+    now.ejected = [...now.ejected.filter((e) => e.attachment !== attachment), entry].slice(-20);
+    if (entry.power === "off") now.disks = now.disks.filter((d) => d !== disk);
+    write();
+    if (end === "done") call.answer({ eject, power: entry.power });
+    else call.fail("NotEjected", { eject, reason: end, ...(end === "busy" && { volumes: stillHeld }) });
+  };
+
+  const service = await startFakeService({ interface: "com.rougeos.Disks", socket: { perPerson: "disks" } }, (call) => {
+    void (async () => {
+      const wait = held;
+      held = undefined;
+      await wait;
+      let asked = call;
+      if (isLosing) {
+        isLosing = false;
+        asked = { ...call, answer: () => call.close(), fail: () => call.close() };
+      }
+      if (call.method === "Open") await open(asked, String(call.parameters.volume));
+      else await eject(asked, String(call.parameters.attachment));
+    })();
+  }, folder);
+
+  const hold = () => {
+    let release = () => {};
+    const promise = new Promise<void>((resolve) => { release = resolve; });
+    return { promise, release };
+  };
+
+  return {
+    disks: disksAt({ file, socket: join(folder, "disks"), isMountRoot }),
+    folder,
+    calls: service.calls,
+    plugIn: ({ name, kind = "stick", size = 16_000_000_000, volumes = [{}] } = {}) => {
+      const attachment = `fake-${++count}`;
+      const others = () => everyDisk().flatMap((d) => d.volumes);
+      const made: Json[] = [];
+      volumes.forEach((volume, i) => {
+        made.push({
+          volume: `${attachment}-p${i + 1}`, ...named(volume.name), number: numberFor(volume.name, [...others(), ...made]),
+          file_system: volume.fileSystem ?? "exfat", size: volume.size ?? size, state: volume.state ?? "closed",
+        });
+      });
+      now.disks.push({ attachment, ...named(name), number: numberFor(name, everyDisk()), kind, size, volumes: made });
+      write();
+      return attachment;
+    },
+    unplug: (attachment) => {
+      const disk = now.disks.find((d) => d.attachment === attachment);
+      if (!disk) return;
+      now.disks = now.disks.filter((d) => d !== disk);
+      const wasOpen = disk.volumes.some((v: Json) => v.opening !== undefined);
+      if (disk.closing) {
+        now.ejected = [...now.ejected.filter((e) => e.attachment !== attachment),
+          { ...formerOf(disk), eject: disk.closing.eject, asked_by: "person", end: "gone" }].slice(-20);
+      }
+      now.vanished = [...now.vanished, {
+        ...formerOf(disk), vanished: ++count, was_open: wasOpen, was_writing: wasOpen ? "not_known" : "no", during_sleep: false,
+      }].slice(-20);
+      write();
+    },
+    setBusy: (volume, isBusy) => void (isBusy ? busy.add(volume) : busy.delete(volume)),
+    failNextEject: () => { isFailing = true; },
+    holdEject: () => {
+      const { promise, release } = hold();
+      ejectHeld = promise;
+      return { finish: release };
+    },
+    loseReply: () => { isLosing = true; },
+    holdCall: () => {
+      const { promise, release } = hold();
+      held = promise;
+      return { release };
+    },
+    restart: () => {
+      now.ejected = [];
+      now.vanished = [];
+      for (const volume of now.disks.flatMap((d) => d.volumes)) if (volume.opening !== undefined) volume.opening = ++count;
+      write();
+    },
+    stop: async () => {
+      await service.stop();
+      await rm(folder, { recursive: true, force: true });
+    },
+  };
+}
+
+export interface FakeBluetoothSockets extends FakeBluetoothControls {
+  /** `bluetooth`, asked of this stand-in. */
+  readonly bluetooth: Bluetooth;
+  /** Its state file and its socket. */
+  readonly file: string;
+  readonly socket: string;
+  /** The file is put in its place whole, as a text. `undefined` removes it. */
+  readonly setFile: (text: string | undefined) => Promise<void>;
+  /** The service ends, with its socket; its folder and file stay. */
+  readonly end: () => Promise<void>;
+  /** It is there again. */
+  readonly start: () => Promise<void>;
+  /** Ends it for good, and removes its folder. */
+  readonly stop: () => Promise<void>;
+}
+
+/** The stand-in of `fakeBluetooth` behind a real state file and socket. It writes the file before it
+ *  answers a call that changes it. */
+export async function startFakeBluetooth(options: FakeBluetoothStart = {}): Promise<FakeBluetoothSockets> {
+  const folder = await mkdtemp(join(tmpdir(), "kit-"));
+  const file = join(folder, "bluetooth", "state.json");
+  const socket = join(folder, "service");
+  mkdirSync(dirname(file));
+  const put = (text: string) => {
+    writeFileSync(`${file}.new`, text);
+    renameSync(`${file}.new`, file);
+  };
+  const { serve, stateText, ...controls } = fakeBluetoothService(options, () => put(stateText()));
+  let service: FakeService | undefined;
+  const start = async () => {
+    service = await startFakeService({ interface: "com.rougeos.Bluetooth", socket: { path: "" } }, serve, folder);
+  };
+  const end = async () => {
+    await service?.stop();
+    service = undefined;
+  };
+  put(stateText());
+  await start();
+  return {
+    ...controls,
+    bluetooth: bluetoothAt({ file, socket }), file, socket, end, start,
+    setFile: async (text) => {
+      if (text === undefined) return rm(file, { force: true });
+      put(text);
+    },
+    stop: async () => {
+      await end();
       await rm(folder, { recursive: true, force: true });
     },
   };

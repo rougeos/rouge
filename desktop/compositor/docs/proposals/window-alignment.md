@@ -296,7 +296,7 @@ Unit tests in `align.rs` (34):
 - a resized edge holds, then comes back under the pointer; each edge and a corner; a resized edge
   travelling back stays on the line until the pointer is back.
 
-The headless check's step `window_align` (README, "Check") drives the bar and the frame's edges
+The headless check's step `window_align` ([check.md](../check.md)) drives the bar and the frame's edges
 with `test_button` and `test_motion`, each with its own `time_us`, so a step's speed is exact on any
 machine; each press is confirmed by the first motion it moves. It reads `windows` (and, for a
 resize, the size the client was asked) after each step. Its lines: the hold's length within a point

@@ -62,11 +62,13 @@ In 16 generated cases across both tab layouts, using the row number ran a differ
 
 **What Reload opens (T2054, T2147).** In the Linux x86_64 engine trial, a reader followed a link from an article. While the new site had yet to answer, Reload opened the article again. Once the new page’s title appeared, Stop followed by Reload requested that new page. Show the address the engine reports. Keep the initial address fixed when switching layouts. Feeding each reported address back to the view as its starting address caused an extra visit on every link and Back in the trial with a simulated host.
 
-**Back in a live page (T2253, T2254).** On Linux arm64, a single Kit WebView opened *The outer islands* in the separate browser engine. Following a link to *A winter crossing* enabled Back. Back restored the original title and address and enabled Forward.
+**Desktop coverage (T2271, T2273).** Kit exercised the engine on Linux arm64 and x86_64 and on Apple silicon Macs. Both Linux targets also passed the article and Back check through the public React component. The Mac still needs that check with the web demo and the local articles. Windows needs a native host and a pinned engine distribution. The installed browser remains unverified on every target.
 
-In a second trial the same component moved and resized six times to make room for the four arrangements. The link worked after the first move. Back, Forward and Back still worked after further moves. Each trial requested the two articles once each. The view kept its starting address throughout.
+**Back in a live page (T2253, T2273).** On both Linux targets, a single Kit WebView opened *The outer islands* in the separate browser engine with no history in either direction. Following a link to *A winter crossing* made Back available. Back restored the original title and address. Only Forward was available then. Each run requested each article once.
 
-**Two visits to the same article (T2257).** The left view followed a link to *A winter crossing*. The right view had opened that article directly. Both showed the same title and address, but only the left could go back. Its Back and Forward actions left the right view unchanged. Closing the right view left the first one able to go back and follow the link again.
+**Changing layouts (T2254).** On Linux arm64 the same component moved and resized six times to make room for the four arrangements. The link worked after the first move. Back, Forward and Back still worked after further moves. The view kept its starting address throughout and requested each article once.
+
+**Two visits to the same article (T2257).** On Linux arm64 the left view followed a link to *A winter crossing*. The right view had opened that article directly. Both showed the same title and address, but only the left could go back. Its Back and Forward actions left the right view unchanged. Closing the right view left the first one able to go back and follow the link again.
 
 **A draft when switching tabs (T2263).** In a second Linux arm64 trial, the reader typed *west* into the article on the left and *east* into the one on the right. Removing the left WebView and creating it again at the same address made another request. The new document opened with an empty field and no Back history. The right document kept its draft throughout.
 
@@ -78,11 +80,19 @@ Use this pair to check switching away and returning to a live tab. If a Favorite
 
 When the writer exited before committing its SQLite transaction, all 12 cases reopened with the previous tabs, selections and Favorites intact. Storage and retention policy remain open.
 
-**Proposed restore (Kit T2184, T2228).** A `page.keep()` record would save the committed visit and its place in the history, even with another request pending. Supply the profile at save and again at reopen. Restore the visit once. Discard a save that completes after the tab closes.
+**Proposed restore (Kit T2228).** [Kit’s proposal, section 2.5](../kit/docs/proposals/web-view-component.md#25-a-page-that-is-kept-and-opened-again-t2228-d501) would save the committed visit, its place in history and the original profile’s identity. A pending navigation stays out of the record. Showing the restored tab loads the visit once. Cosmos would skip adding a duplicate history entry and discard any save that arrives after Close.
 
-If the history alone has expired, explain what was lost and open the saved address in the original profile. If the profile is missing or different, explain why the page could not be opened and load nothing. This still needs an engine trial.
+The current engine can reopen an address but cannot restore Back and Forward after a restart. If the history is unavailable, explain the loss and open only the saved address in the original profile. If that profile is missing or was recreated under the same name, explain why the tab cannot reopen and load nothing. A live tab kept across a layout or profile switch still needs its original page.
 
-**A question during a swipe (walkthrough T2183).** Both Personal and Studio have *Last light* open at the same address in tab 2. If Personal asks to use the camera, a cancelled swipe leaves that page selected. After a switch to Studio and back, consult the current question on Personal’s page. The old document may have been replaced at the same address. A new document or a closed page retires the previous question. Kit proposes a notice when a question disappears and a result indicating whether an answer counted (T2184). The component does not yet expose those two signals. How to signal a waiting question in another profile and which answers to remember remain open.
+**Check the order of saves.** Visit *The outer islands*, follow the link to *A winter crossing* and go Back. Let the save for *A winter crossing* finish last. Reopening should show *The outer islands* with *A winter crossing* in Forward. Repeat with two scroll positions in one visit and again after a restart.
+
+Back returns to an earlier history entry. To tell which save is newer, the proposal gives each tab a counter. Increment it before requesting a save. When the record arrives, store it only if the tab still exists and the request’s count exceeds the last saved count. Resume counting from the saved value after restart. Closing a tab and opening the same address again starts a new tab with its own identity.
+
+**A question during a swipe (walkthrough T2183).** Personal and Studio both have *Last light* open at the same address in tab 2. Personal asks to use the camera. Cancelling a swipe leaves Personal selected and answers nothing. After switching to Studio and back, show the oldest question still pending on Personal’s page.
+
+[Kit’s proposal, section 2.4](../kit/docs/proposals/web-view-component.md#24-a-question-and-how-it-ends-t2184) gives each request a new number. Use it as the prompt’s key so a press cannot answer an identical replacement. A new document at the same address ends the old questions. Stopping a navigation before it commits leaves the current document in place. Check whether the site withdrew the request, and only remember an answer if the engine accepted it.
+
+Today the engine refuses site questions. Camera and microphone withdrawal and a press held through a replacement still need live checks. How to signal a waiting question in another profile and which answers to remember remain open.
 
 **A tab that closes itself (T2097).** A site can open a page that starts a download, opens another tab and closes before the browser can show it. In [Kit’s proposal](../kit/docs/proposals/web-view-component.md#23-one-tab-of-a-browser), the controller can see that the page has closed when it accepts the offer. Keep the page offscreen and retain its handlers until the final close notification. The download and the surviving tab both belong to the profile that opened the page.
 
@@ -232,7 +242,13 @@ If the system cannot read its bundled apps, keep showing the apps it found in th
 
 [Software’s Install button starts installation](../decisions/D410-the-store-installs-without-a-system-question.md). Put it on the app’s page. Selecting a search result opens that page. The service checks the signature of the Software app. First-launch permission questions still apply. Removing an app through Software keeps its saved data. Files and Settings can [ask whether to remove it](../decisions/D520-files-app-removal.md).
 
-Settings shows the service’s automatic app updates switch. Updates are on by default and include Software itself. If a new version has been staged while the app is running, show that it will be used the next time the app starts. The later [seamless restart](../decisions/D170-seamless-app-updates.md) is separate.
+Settings shows the service’s automatic app updates switch. Updates are on by default and include Software itself. If an update has been staged while the app is running, show that it will be used the next time the app starts. The later [seamless restart](../decisions/D170-seamless-app-updates.md) is separate.
+
+**Shared updates under trial (T1662, T2275).** Software can offer Update even when the app’s version stays the same. The proposed service sets `update` for a different app build, a newer component the app uses or a missing language. A single web engine download can serve two apps. Count the apps affected. The count alone says nothing about the number or size of downloads.
+
+Use `restart` to tell someone when to reopen an app. If only Cosmos still uses the old engine, only Cosmos needs to reopen. Once its last copy using the old engine closes, clear the notice on confirmation from the service. A framework update can affect every open app using it.
+
+A repair may finish on its own or arrive with another app’s installation. Read the installed list again after either change (T2277). The repair alone leaves `open_mark` unchanged because the running copies keep their original components. Compare the values in `Watch` and `List` again when an app starts or exits. A relaunch with a new engine changes the mark even at the same app version.
 
 [Update Now](../decisions/D540-store-update-now.md) (T1338) lets someone update while using the computer. Start automatically only when the machine is idle or the affected apps are unused. Ask before proceeding if any apps must close, identifying them first. Staging a version for the next launch does not itself require closing the app. Show the progress of an existing job without starting another installation. The precise idle timing remains open (Q165).
 

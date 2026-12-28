@@ -325,8 +325,10 @@ question 5.
 
 - **Only the session's compositor is answered.** It opens the connection itself, at every start. The service takes it
   from nobody but the leader of a login session that our own sign-in opened, and for that session's account. So no other
-  program can guess, or use up the person's tries. A sign-in has the same rule through the helper: the two screens are
-  the only places that can count a wrong one.
+  program can ask here, or use up the lock's tries. A sign-in has the same rule through the helper: the two screens are
+  the only places that count a wrong one against the lock.
+- **A program of the person's own has another way to ask.** The service tells it whether the person's password is right,
+  as Settings needs, with a count of its own and the same waits. The lock's check answers the lock alone.
 - **The connection is made on the compositor's connection thread,** with a connect that waits: one that does not is
   refused while the service's queue is full (M, T1305). So the desktop never waits for it.
 - **There is a check once the service has said so.** It closes a caller that it does not answer without a word, and
@@ -398,10 +400,18 @@ gives no new tries. [OS]
 
 - A screen is switched off by its CRTC alone (ACTIVE), so that it keeps its place, and lit again by the commit of a
   picture drawn then. A locked screen goes dark one minute after the last input, however it was locked.
+- Going dark is one commit for all screens. Lighting is a commit for each screen, about 0.1 s each on the card
+  tried, one after the other: Smithay commits each surface by itself.
 - The first input on a dark screen only lights it. At the lock a key is typed into the password's field as well.
-- **A monitor that leaves the bus when dark** (some on DisplayPort) reads as a pulled cable. Today's code then moves
-  its windows to the main screen, at once. Keeping them until the screen is lit and the connector has stayed gone for
-  a few seconds is a piece of its own, not built.
+- **A monitor that leaves the bus when dark** (some on DisplayPort) is not taken for a pulled cable (`held_screens.rs`).
+  Its screen is kept as it is, windows and all. Lit again, it has 10 s to come back; then, or as the lock opens if
+  that is sooner, it goes as an unplugged one. A new monitor waits to be lit while one is kept and the screens are
+  dark. **Not covered:** the same monitor under another connector number (some docks) counts as unplugged and
+  plugged; its windows go back by the screen's name.
+  While one is kept, the main screen stays the main one, though it may be the one away. The cover and the password
+  field are on every screen, the lock program is told first of a screen that is there, and opening ends the wait. A
+  sleep, and the dark, do not wait for the one away to come to rest. One case is left: a session that could not be
+  locked shows its menu bar on the absent screen for up to 10 s.
 
 **Sleep, step by step** (D for the login service's part):
 
