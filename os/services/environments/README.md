@@ -23,7 +23,7 @@ Later tasks give it dev environments: links between apps and environments, and a
 
 An app's trust module is replaced by a client of the certificate socket, so that it trusts what the computer trusts, certificates added to it included. Programs that use PKCS#11 see them (GnuTLS, NSS); OpenSSL reads the runtime's own bundle and does not, with this service or with Flatpak's helper.
 
-The socket is a unit of the person's manager (`rouge-environments-certs.socket`). `rouge-environments-certs.service` answers on it: `p11-kit server`, which starts one `p11-kit remote` over the computer's trust store, read only, for each connection. There is no code of ours in it. It is started with the service, and the socket starts it again when asked.
+The socket is a unit of the person's manager (`rouge-environments-certs.socket`). `rouge-environments-certs.service` answers on it: `p11-kit server`, which starts one `p11-kit remote` over the computer's trust store, read only, for each connection. There is no code of ours in it. It is started with the service, and the socket starts it again when asked. Both are started by the first app of a session, not at sign-in: in a virtual machine that start took 17 to 34 ms longer than with Flatpak's helper, once, and a later start of an app about 3 ms longer.
 
 A restart or a crash of either unit leaves running apps their certificates: the processes of open connections stay (`KillMode=process`), and a new connection is answered by the next server. With Flatpak's helper, whose server dies with it, a running app would trust no certificate at all.
 
