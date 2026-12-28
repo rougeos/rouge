@@ -171,21 +171,21 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
   const isUpdate = kind === "update";
   const [name, source] = [plain(givenName), plain(givenSource)];
   const publisher = givenPublisher === undefined ? undefined : plain(givenPublisher);
-  const facts = [
-    ...(givenSource !== "" ? [t.string`From ${source}`] : []),
-    ...(publisher !== undefined ? [t.string`Published by ${publisher}, confirmed`] : []),
-    ...(publisher === undefined && maker === "confirmed" ? [t.string`Publisher confirmed`] : []),
-    ...(nameFrom === "app" && givenName !== id ? [plain(id)] : []),
-  ];
-  const note = isRunning && allowed.has("files") ? t.string`${name} can use your files the next time you open it.` : undefined;
-  const nothing = permissions.length ? undefined : t.string`Asks for no permissions`;
+  const note = isRunning && allowed.has("files") ? t`${name} can use your files the next time you open it.` : undefined;
+  const appId = plain(id);
+  const isIdShown = nameFrom === "app" && givenName !== id;
   // For who hears the card: with a description a screen reader says that and none of the card's texts, and
-  // without one it leaves out the short ones, the app's name too. So all of them are in it: what there is to
-  // warn of first, before any text of a stranger's.
+  // without one it leaves out the short ones, the app's name too. So all of them are in it, a sentence each.
+  // What the app says of itself comes after all that is known of it, and after words that say whose it is.
   const heard = [
-    ...riskLines(risks, false).map(({ text }) => text),
-    `${[name, ...facts, ...(nothing !== undefined ? [nothing] : [])].join(", ")}.`,
-    ...(note !== undefined ? [note] : []),
+    ...riskLines(risks, false).map(({ text }) => String(text)),
+    ...(givenSource !== "" ? [t.string`From ${source}.`] : []),
+    ...(publisher !== undefined ? [t.string`Published by ${publisher}, confirmed.`] : []),
+    ...(publisher === undefined && maker === "confirmed" ? [t.string`Publisher confirmed.`] : []),
+    ...(permissions.length ? [] : [t.string`Asks for no permissions.`]),
+    t.string`The app calls itself ${name}.`,
+    ...(isIdShown ? [t.string`Its ID is ${appId}.`] : []),
+    ...(note !== undefined ? [String(note)] : []),
   ].join(" ").replace(/[\u2068\u2069]/g, "");
   const title = isUpdate ? t`This App Asks for More` : t`Open This App?`;
 
@@ -198,7 +198,10 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
           <AppIcon icon={installed.kind === "value" ? installed.value.icons.get(id) : undefined} size={48} />
           <Names role="group">
             <Name>{name}</Name>
-            {facts.map((fact) => <Fact key={fact}>{fact}</Fact>)}
+            {givenSource !== "" ? <Fact><Tr>From {source}</Tr></Fact> : undefined}
+            {publisher !== undefined ? <Fact><Tr>Published by {publisher}, confirmed</Tr></Fact> : undefined}
+            {publisher === undefined && maker === "confirmed" ? <Fact><Tr>Publisher confirmed</Tr></Fact> : undefined}
+            {isIdShown ? <Fact>{appId}</Fact> : undefined}
           </Names>
         </Identity>
         <RiskWarning risks={risks} isAlone={false} isInset />
@@ -207,7 +210,7 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
             <AskedList permissions={permissions} allowed={allowed} onChange={onChange} />
             {note !== undefined ? <Note>{note}</Note> : undefined}
           </Middle>
-        ) : <Nothing>{nothing}</Nothing>}
+        ) : <Nothing><Tr>Asks for no permissions</Tr></Nothing>}
         <Actions role="none" $failed={isFailed}>
           {isFailed ? <Failed role="alert" testID="question-failed"><Tr>Not saved. Try again.</Tr></Failed> : undefined}
           <Pair role="none">

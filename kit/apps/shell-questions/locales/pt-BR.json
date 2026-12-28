@@ -58,45 +58,61 @@
       "state": "draft",
       "translation": "“{$reason}”"
     },
-    "EdYkfkUc": {
-      "source": "From {$source}",
-      "where": [
-        "src/questionCard.tsx:175"
-      ],
-      "state": "draft",
-      "translation": "De {$source}"
-    },
-    "n5SCNUEL": {
-      "source": "Published by {$publisher}, confirmed",
-      "where": [
-        "src/questionCard.tsx:176"
-      ],
-      "state": "draft",
-      "translation": "Publicado por {$publisher}, confirmado"
-    },
-    "VFaTveGF": {
-      "source": "Publisher confirmed",
-      "where": [
-        "src/questionCard.tsx:177"
-      ],
-      "state": "draft",
-      "translation": "Editor confirmado"
-    },
     "HXzdwiyU": {
       "source": "{$name} can use your files the next time you open it.",
       "where": [
-        "src/questionCard.tsx:180"
+        "src/questionCard.tsx:174"
       ],
       "state": "draft",
       "translation": "{$name} poderá usar seus arquivos na próxima vez que você abrir."
     },
-    "P2p6E97G": {
-      "source": "Asks for no permissions",
+    "OrOk7wt_": {
+      "source": "From {$source}.",
       "where": [
-        "src/questionCard.tsx:181"
+        "src/questionCard.tsx:182"
       ],
       "state": "draft",
-      "translation": "Não pede nenhuma permissão"
+      "translation": "De {$source}."
+    },
+    "CR_YbTWR": {
+      "source": "Published by {$publisher}, confirmed.",
+      "where": [
+        "src/questionCard.tsx:183"
+      ],
+      "state": "draft",
+      "translation": "Publicado por {$publisher}, confirmado."
+    },
+    "STlVuKOj": {
+      "source": "Publisher confirmed.",
+      "where": [
+        "src/questionCard.tsx:184"
+      ],
+      "state": "draft",
+      "translation": "Editor confirmado."
+    },
+    "wVp7Rkbx": {
+      "source": "Asks for no permissions.",
+      "where": [
+        "src/questionCard.tsx:185"
+      ],
+      "state": "draft",
+      "translation": "Não pede nenhuma permissão."
+    },
+    "6jcTK3Fa": {
+      "source": "The app calls itself {$name}.",
+      "where": [
+        "src/questionCard.tsx:186"
+      ],
+      "state": "draft",
+      "translation": "O app se apresenta como {$name}."
+    },
+    "QIif0z7M": {
+      "source": "Its ID is {$appId}.",
+      "where": [
+        "src/questionCard.tsx:187"
+      ],
+      "state": "draft",
+      "translation": "O ID dele é {$appId}."
     },
     "vPGvwLVU": {
       "source": "This App Asks for More",
@@ -114,10 +130,42 @@
       "state": "draft",
       "translation": "Abrir este app?"
     },
+    "EdYkfkUc": {
+      "source": "From {$source}",
+      "where": [
+        "src/questionCard.tsx:201"
+      ],
+      "state": "draft",
+      "translation": "De {$source}"
+    },
+    "n5SCNUEL": {
+      "source": "Published by {$publisher}, confirmed",
+      "where": [
+        "src/questionCard.tsx:202"
+      ],
+      "state": "draft",
+      "translation": "Publicado por {$publisher}, confirmado"
+    },
+    "VFaTveGF": {
+      "source": "Publisher confirmed",
+      "where": [
+        "src/questionCard.tsx:203"
+      ],
+      "state": "draft",
+      "translation": "Editor confirmado"
+    },
+    "P2p6E97G": {
+      "source": "Asks for no permissions",
+      "where": [
+        "src/questionCard.tsx:213"
+      ],
+      "state": "draft",
+      "translation": "Não pede nenhuma permissão"
+    },
     "qbBDg1Zo": {
       "source": "Not saved. Try again.",
       "where": [
-        "src/questionCard.tsx:212",
+        "src/questionCard.tsx:215",
         "src/questionNotice.tsx:98"
       ],
       "state": "draft",
@@ -126,7 +174,7 @@
     "3_XRacQ5": {
       "source": "Not Now",
       "where": [
-        "src/questionCard.tsx:214"
+        "src/questionCard.tsx:217"
       ],
       "state": "draft",
       "translation": "Agora não"
@@ -134,7 +182,7 @@
     "DoPI_oIz": {
       "source": "Don’t Open",
       "where": [
-        "src/questionCard.tsx:214"
+        "src/questionCard.tsx:217"
       ],
       "state": "draft",
       "translation": "Não abrir"
@@ -142,7 +190,7 @@
     "DPfwMqDW": {
       "source": "Done",
       "where": [
-        "src/questionCard.tsx:218"
+        "src/questionCard.tsx:221"
       ],
       "state": "draft",
       "translation": "Concluído"
@@ -150,7 +198,7 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/questionCard.tsx:218"
+        "src/questionCard.tsx:221"
       ],
       "state": "draft",
       "translation": "Abrir"

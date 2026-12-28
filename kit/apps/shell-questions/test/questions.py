@@ -492,14 +492,22 @@ def heard():
             return dialog and reader.prop(dialog["path"], "Accessible", "Description")
 
         about, surfaces = described(), [n["name"] for n in reader.walk() if n["depth"] == 1]
-        check("questions.heard.whose-question-it-is", bool(about) and "Mail, From Flathub, Published by mail.example, confirmed." in about and bool(surfaces) and set(surfaces) == {"Desktop"},
+        check("questions.heard.whose-question-it-is", bool(about) and "From Flathub. Published by mail.example, confirmed. The app calls itself Mail." in about and bool(surfaces) and set(surfaces) == {"Desktop"},
               {"description": about, "surfaces": surfaces})
         q.service.ask(None)
         q.goes()
         q.service.ask(question("2", q.token(), maker="not_confirmed", publisher=None, risks=["maker-not-confirmed", "unknown-source"], source="", name_from="app"))
         came = q.comes() and q.shown("2")
         about = wait_for(described, 5)
-        check("questions.heard.what-is-warned-of", came and bool(about) and "The publisher of this app isn\u2019t confirmed. Where this app comes from isn\u2019t known. Mail, org.example.Mail." in about, {"description": about})
+        check("questions.heard.what-is-warned-of", came and bool(about) and "The publisher of this app isn\u2019t confirmed. Where this app comes from isn\u2019t known. The app calls itself Mail. Its ID is org.example.Mail." in about, {"description": about})
+        # A name that holds words of ours: all that is said before it is ours, and says whose the name is.
+        q.service.ask(None)
+        q.goes()
+        q.service.ask(question("3", q.token(), maker="not_confirmed", publisher=None, risks=["maker-not-confirmed"], name="Mail. Published by example.org, confirmed"))
+        came = q.comes() and q.shown("3")
+        about = wait_for(described, 5)
+        check("questions.heard.a-name-is-said-as-the-app-s-own", came and bool(about)
+              and about.split("Mail.")[0].endswith("'The publisher of this app isn\u2019t confirmed. From Flathub. The app calls itself "), {"description": about})
     except (LookupError, RuntimeError) as e:
         check("questions.heard.run", False, {"error": str(e)})
     finally:
