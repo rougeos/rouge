@@ -2265,6 +2265,20 @@ def t_two_people():
     record("G27", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(head + ev))
 
 
+def person_net_parts(v, parts, checks, ev):
+    """Runs parts of person-net-guest.py in the guest (G35, G41)."""
+    t0 = time.time()
+    for part in parts:
+        rc, out = v.run(f"python3 -I /run/g35/person-net-guest.py {part} 2>&1", timeout=1800)
+        out = out.replace("\r", "")
+        for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M):
+            checks[n] = ok == "True" and checks.get(n, True)
+        if rc != 0 or not re.search(rf"^end {part}$", out, re.M):
+            checks[f"the guest ran to its end: {part}"] = False
+        ev.append(f"--- {part}  [{time.time() - t0:.0f} s]\n{out[-12000:]}")
+        print(ev[-1], flush=True)
+
+
 def t_person_net():
     """G35 (task T2143): the network of a signed-in person's apps and
     containers (os/tests/person-net-guest.py)."""
@@ -2284,7 +2298,6 @@ def t_person_net():
             "connection fails at once")
     here = os.path.dirname(os.path.abspath(__file__))
     ev, checks = [], {}
-    t0 = time.time()
     v = vm(overlay("G35"), "G35", memory=4096)
     try:
         v.start()
@@ -2293,15 +2306,7 @@ def t_person_net():
         for name in ("person-net-guest.py", "person-net-probe.py", "flatpak-repo.sh"):
             push_file(v, os.path.join(here, name), f"/run/g35/{name}")
         v.run("chmod 644 /run/g35/*.py /run/g35/*.sh", check=True)
-        for part in ("setup", "look", "broken", "containers", "ipv6"):
-            rc, out = v.run(f"python3 -I /run/g35/person-net-guest.py {part} 2>&1", timeout=1800)
-            out = out.replace("\r", "")
-            for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M):
-                checks[n] = ok == "True" and checks.get(n, True)
-            if rc != 0 or not re.search(rf"^end {part}$", out, re.M):
-                checks[f"the guest ran to its end: {part}"] = False
-            ev.append(f"--- {part}  [{time.time() - t0:.0f} s]\n{out[-8000:]}")
-            print(ev[-1], flush=True)
+        person_net_parts(v, ("setup", "look", "broken", "containers", "ipv6"), checks, ev)
         v.poweroff()
     except (vmtest.Timeout, RuntimeError, IndexError) as e:
         ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
@@ -2309,6 +2314,44 @@ def t_person_net():
     finally:
         v.stop()
     record("G35", title, crit, bool(checks) and all(checks.values()),
+           f"checks: {checks}\n" + "\n".join(ev))
+
+
+def t_home_devices():
+    """G41 (task T2333): what an app finds on the home network
+    (os/tests/person-net-guest.py home, os/tests/home-device.py)."""
+    title = "An app finds the devices of the home network, and only through the relay"
+    crit = ("The computer has a cable to a network with a device on it: two cards of the machine on one wire. A sandboxed "
+            "app with the right to use the network finds the device by mDNS, SSDP and WS-Discovery, over IPv4 and IPv6, "
+            "by the device's own address, and reaches it at the first of the two it gives. Each question leaves once, "
+            "from this computer's address, with nothing of the app's own in it. An mDNS answer from another port than 5353 "
+            "is dropped. Two apps on one port both hear an answer that is for all, and what the device says to all; so "
+            "does the other person's app, which hears no question. A "
+            "program on this computer that listens and speaks on the same groups and to the relay's ports hears no "
+            "question and reaches no app. A question that is open when the network goes gets no answer, and the next "
+            "one does. A question from an address that the app's network got later is asked too. Of 60 questions at once "
+            "40 leave, and the journal says how many were dropped and nothing of who asked. The helper started anew "
+            "starts another relay, which finds the device; a relay that ends is back by itself")
+    here = os.path.dirname(os.path.abspath(__file__))
+    wire = [x for end in "ab" for x in ("-netdev", f"hubport,id=g41{end},hubid=41",
+                                        "-device", f"virtio-net-pci,netdev=g41{end},mac=52:54:00:41:00:0{end}")]
+    ev, checks = [], {}
+    v = vm(overlay("G41"), "G41", memory=4096, extra_args=wire)
+    try:
+        v.start()
+        v.login(300)
+        v.run("mkdir -p /run/g35 && chmod 755 /run/g35", check=True)
+        for name in ("person-net-guest.py", "person-net-probe.py", "home-device.py", "flatpak-repo.sh"):
+            push_file(v, os.path.join(here, name), f"/run/g35/{name}")
+        v.run("chmod 644 /run/g35/*.py /run/g35/*.sh", check=True)
+        person_net_parts(v, ("setup", "home"), checks, ev)
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError, IndexError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["ran to its end"] = False
+    finally:
+        v.stop()
+    record("G41", title, crit, bool(checks) and all(checks.values()),
            f"checks: {checks}\n" + "\n".join(ev))
 
 

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """G35's guest side (task T2143): the network of a signed-in person's apps and
-containers. Run as root in the TEST image. It makes two people and a world
+containers; and G41's (task T2333): what an app finds on the home network. Run as root in the TEST image. It makes two people and a world
 outside this computer (a network namespace behind a veth pair), looks from
 apps' sandboxes and from containers, and takes things away to see that what is
 left is no network, never an open one.
 
-    person-net-guest.py setup | look | broken | containers | ipv6
+    person-net-guest.py setup | look | broken | containers | ipv6 | home
 
 Prints `check NAME: True|False ...` and `fact NAME: ...`, and at its end
 `end PART`.
@@ -19,6 +19,7 @@ import hashlib
 import json
 import os
 import pwd
+import re
 import shutil
 import subprocess
 import sys
@@ -710,7 +711,140 @@ def ipv6():
                                                             f"/sys/fs/cgroup{group}/memory.events")[1])
 
 
+# The home network of G41: two cards of this machine on one wire (integrity_session.py),
+# one the computer's cable, the other a made-up device's.
+CABLE, FAR_END = "52:54:00:41:00:0a", "52:54:00:41:00:0b"
+MINE, DEVICE, DEVICE_PORT, LATER = "192.168.41.1", "192.168.41.50", 8037, "fd41:1::99"
+
+
+def relay(user):
+    return f"rouge-apps-relay@{uid(user)}.service"
+
+
+def card(mac):
+    return next(i["ifname"] for i in json.loads(sh("ip -j link")[1]) if i.get("address") == mac)
+
+
+def home():
+    """G41 (task T2333): an app finds the devices of the home network."""
+    cable, far = card(CABLE), card(FAR_END)
+    sh(f"ip link set {cable} addrgenmode eui64")  # NetworkManager, which setup stopped, may have turned it off
+    asked = f"{RUN}/device-heard"
+    main = lambda: sh(f"systemctl show -P MainPID {relay(A)}")[1]
+    signal = lambda s: sh(f"systemctl kill --kill-whom=main -s {s} g41-device")
+    questions = lambda: [json.loads(x) for x in open(asked).read().splitlines()]
+    for user in (A, B):
+        check(f"{user}: the relay runs", active(relay(user)), sh(f"systemctl status {relay(user)} | tail -5")[1])
+    sh(f"ip netns add g41; ip link set {far} netns g41; ip -n g41 link set lo up; ip -n g41 link set {far} up; ip -n g41 addr add {DEVICE}/24 dev {far}")
+    silent = lambda said: said is not None and not any(said.values())
+    found = probe(A, "search 2")[0]
+    check("with no home network a search finds nothing", silent(found), found)
+    sh(f"ip link set {cable} up; ip addr add {MINE}/24 dev {cable}; ip addr add fd41::1/64 dev {cable} nodad")
+    time.sleep(3)
+    near = sh(f"ip -n g41 -6 -o addr show dev {far} scope link")[1].split()[3].split("/")[0]
+    sh(f"systemd-run --quiet --collect --unit=g41-device -p NetworkNamespacePath=/run/netns/g41 -- /usr/bin/python3 -I {RUN}/home-device.py device {far} {asked}")
+    check("the device is there", wait(lambda: os.path.exists(asked), 10) and active("g41-device"), sh("journalctl -b -o cat --no-pager -u g41-device | tail -3")[1])
+
+    # Each kind over each family, by the device's own address.
+    from_it = {k: [["answer", near if k.endswith("6") else DEVICE, DEVICE if k.startswith("mdns") else ""]]
+               for k in ("mdns4", "mdns6", "ssdp4", "ssdp6", "wsd4", "wsd6")}
+    found = probe(A, "search")[0]
+    check("an app finds the device by each kind, over IPv4 and IPv6", found == from_it, found)
+    said = questions()
+    mine = {MINE, sh(f"ip -6 -o addr show dev {cable} scope link")[1].split()[3].split("/")[0]}
+    check("each question came from this computer, once", sorted(x[0] for x in said) == sorted([5353, 1900, 3702] * 2) and {x[1] for x in said} == mine, [x[:2] for x in said])
+    check("and says nothing of the app", said and not any("of-this-app-" in x[2] for x in said), said)
+    first = found["mdns4"][0][2] if found and found["mdns4"] else MINE
+    check("an mDNS answer from another port than its own reaches nobody", found and not any(x[2].endswith(".99") for x in found["mdns4"] + found["mdns6"]), found)
+    check("the app reaches it at the first address it gave", reaches(A, first, DEVICE_PORT)[0] == "ok", first)
+
+    # What is said to all, and several apps on one port.
+    outs = {(user, n): start(user, f"g41-hears{n}", "hears 25") for user, n in ((A, 1), (A, 2), (B, 1))}
+    wait(lambda: all("listening" in lines(o) for o in outs.values()), 20)
+    before = len(questions())
+    asker = probe(A, "hears 4 asks")[0]
+    signal("SIGUSR1")
+    wait(lambda: all(len(lines(o)) > 1 for o in outs.values()), 45)
+    heard = {who: (lines(o) + [[{}]])[1][0] for who, o in outs.items()}
+    check("an app that asks for all to hear gets the answer", asker and all(from_it[k][0] in asker[0][k] for k in ("mdns4", "mdns6")), asker)
+    for n in (1, 2):
+        got = heard[A, n]
+        check(f"and so does another on the same port ({n})", got and all(from_it[k][0] in got[k] and any(x[0] == "question" for x in got[k]) for k in ("mdns4", "mdns6")), got)
+        check(f"what the device says to all reaches it ({n})", got and all(["announcement", from_it[k][0][1], ""] in got[k] for k in ("ssdp4", "ssdp6", "wsd4", "wsd6")), got)
+    got = heard[B, 1]
+    check("the other person's app hears the device too, and no question", got and all(from_it[k][0] in got[k] for k in ("mdns4", "mdns6"))
+          and not any(x[0] == "question" for v in got.values() for x in v), got)
+    check("nothing that is said to all makes the relay ask", len(questions()) == before + 2, questions()[before:])
+
+    # A program on this computer.
+    sh(f"systemd-run --quiet --collect --unit=g41-here -p StandardOutput=truncate:{RUN}/here.out -- /usr/bin/python3 -I {RUN}/home-device.py here {cable} 16")
+    ear = start(A, "g41-ear", "hears 12")
+    wait(lambda: lines(ear), 10)
+    found = probe(A, "search")[0]
+    wait(lambda: not active("g41-here") and len(lines(ear)) > 1, 40)
+    told = json.loads(open(f"{RUN}/here.out").read() or "{}")
+    check("the program on this computer hears itself, from each address, and saw the relay's ports", told.get("itself") == 3 and told.get("ports", 0) > 3, told)
+    check("it hears no question of an app", told.get("questions") == [], told)
+    check("and none of its answers reaches the one that asked", found == from_it, found)
+    got = (lines(ear) + [[{}]])[1][0]
+    check("nor what it says to all", got and not any(x[0] == "announcement" for v in got.values() for x in v), got)
+
+    # An address that the interface inside got later.
+    runs = start(A, "g41-runs", "hears 60")
+    wait(lambda: lines(runs), 20)
+    inside = next(p for p in sh(f"pgrep -u {uid(A)} -f 'hears 60'")[1].split() if os.readlink(f"/proc/{p}/ns/net") == net(A))
+    sh(f"nsenter --net=/proc/{inside}/ns/net ip -6 addr add {LATER}/64 dev eth0 nodad")
+    found = probe(A, f"search 3 ssdp6 {LATER}")[0]
+    check("a question from an address that came later is asked too", found == {"ssdp6": from_it["ssdp6"]}, found)
+    sh(f"nsenter --net=/proc/{inside}/ns/net ip -6 addr del {LATER}/64 dev eth0")
+    stop(A, "g41-runs")
+
+    # The network goes while a question is open.
+    signal("SIGUSR2")
+    slow = probe(A, "search 4 ssdp")[0]
+    check("a slow device's answer arrives", slow and slow["ssdp4"] == from_it["ssdp4"], slow)
+    out = start(A, "g41-gone", "search 6 ssdp")
+    before = len(questions())
+    wait(lambda: len(questions()) > before, 10)
+    sh(f"ip link set {cable} down; sleep 0.2; ip link set {cable} up; ip addr replace fd41::1/64 dev {cable} nodad")
+    wait(lambda: not sh(f"{person(A)} systemctl --user is-active g41-gone")[1].startswith("active"), 20)
+    with open(out) as f:
+        gone = json.loads(f.read() or "null")
+    check("a question that is open when the network goes gets no answer", len(questions()) > before and silent(gone), gone)
+    signal("SIGUSR2")
+    time.sleep(3)
+    found = probe(A, "search")[0]
+    check("asked again, the device is found again", found == from_it, found)
+
+    # The limits, and what the journal has of it.
+    time.sleep(7)
+    before = len(questions())
+    probe(A, "searches 60")
+    out = len(questions()) - before
+    check("of 60 searches at once 40 go out", 40 <= out <= 45, out)  # and ten more in each second that they take
+    said = sh(f"journalctl -b -o cat --no-pager _SYSTEMD_UNIT={relay(A)}")[1]
+    check("the journal has how many were dropped, and nobody's name or address",
+          re.search(rf"\b{60 - out} questions .* dropped", said) and not re.search(r"\d+\.\d+\.\d+\.\d+|fe80|g41|of-this-app", said), said)
+
+    # The interface inside is made anew with the helper.
+    was = main()
+    sh(f"systemctl restart {helper(A)}")
+    check("the helper started anew: another relay", wait(lambda: active(relay(A)) and main() not in (was, "0"), 15), (was, main()))
+    time.sleep(1)
+    found = probe(A, "search")[0]
+    check("and the device is found", found == from_it, found)
+    asker = probe(A, "hears 4 asks")[0]
+    check("also when asked for all to hear", asker and all(from_it[k][0] in asker[0][k] for k in ("mdns4", "mdns6")), asker)
+    sh(f"systemctl kill -s KILL {relay(A)}")
+    helped = sh(f"systemctl show -P MainPID {helper(A)}")[1]
+    check("the relay ended: it is back, and the helper as it was", wait(lambda: active(relay(A)) and probe(A, "search 2")[0] == from_it, 20)
+          and sh(f"systemctl show -P MainPID {helper(A)}")[1] == helped)
+    group = sh(f"systemctl show -P ControlGroup {relay(A)}")[1]
+    fact("the most the relay took", sh(f"cat /sys/fs/cgroup{group}/memory.peak /sys/fs/cgroup{group}/memory.events; grep usage /sys/fs/cgroup{group}/cpu.stat")[1])
+    fact("its restrictions, in systemd's count", sh(f"systemd-analyze security --no-pager {relay(A)} | tail -1")[1])
+
+
 if __name__ == "__main__":
     part = sys.argv[1]
-    {"setup": setup, "look": look, "broken": broken, "containers": containers, "ipv6": ipv6}[part]()
+    {"setup": setup, "look": look, "broken": broken, "containers": containers, "ipv6": ipv6, "home": home}[part]()
     print(f"end {part}", flush=True)

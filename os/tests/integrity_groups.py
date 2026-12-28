@@ -210,6 +210,8 @@ GROUPS = {
         "G28",
         # The network of a person's apps and containers (T2143): one boot.
         "G35",
+        # What an app finds on the home network (T2333): one boot.
+        "G41",
     ],
     "memory": [
         # The memory guarantees: one boot of a 4 GiB machine, a few minutes.
