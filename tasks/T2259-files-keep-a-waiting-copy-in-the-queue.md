@@ -2,10 +2,10 @@
 id: T2259
 title: Files — Keep a waiting copy in the queue through a brief database lock
 status: in-progress
-owner: apps-transfer-claim
+owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T02:32Z
+updated: 2026-12-28T02:51Z
 blocked: Waiting for the combined Kit run and landing after T2258. Both hosted trials passed.
 parent: T856
 ---
@@ -44,3 +44,4 @@ Ask the host again and require the same live request and a successful claim befo
 - 2026-12-28T02:14Z The Files source and test tree in Kit’s combined run 48 at ef933b95a matches 66271a527, including all three transfer changes. Waiting for the workflow results and landing.
 - 2026-12-28T02:25Z Kit run 52206645922 at ef933b95a passed the Linux unit jobs on arm64 and x86_64. The combined run and landing remain pending.
 - 2026-12-28T02:32Z I read the final verdict for Kit run 52206645922 at ef933b95a. The reference arm64 jobs, Mac and both Linux unit jobs passed. The x86_64 comparison had failures in row menus, first click and launcher timing. The Files tree matches the reviewed changes. Awaiting landing.
+- 2026-12-28T02:51Z assigned: apps-coordinator

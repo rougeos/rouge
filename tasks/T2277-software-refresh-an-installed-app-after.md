@@ -2,10 +2,10 @@
 id: T2277
 title: Software — Refresh an installed app after another app updates a shared component
 status: in-progress
-owner: apps-software-engine
+owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T02:33Z
+updated: 2026-12-28T02:51Z
 blocked: Waiting for the combined Kit run and landing. The installed window remains in T851.
 parent: T851
 ---
@@ -20,7 +20,7 @@ Use the existing local List after a change. Preserve the last result and the mea
 
 - [x] Show the stale readings with generated service replies. Check a standalone shared completion and a different named install or update with both apps closed at the same app version.
 - [x] Each affected reader gets a fresh inventory. Keep duplicate notifications, pending reads, group completion, reconnects and late receipts from repeating an operation or showing stale restart advice. Preserve independent lookups for uninstalled offers.
-- [x] Run the Software suites and scoped types. Report the review and hosted results separately from checking the installed app.
+- [ ] Read the combined checks for the reviewed Software tree and verify the refresh change on main. The focused Software suites and type checks passed. T851 retains the installed window check.
 
 ## Log
 
@@ -44,3 +44,7 @@ Use the existing local List after a change. Preserve the last result and the mea
 - 2026-12-28T02:04Z blocked: Waiting for the combined Kit run and landing. The installed window remains in T851.
 - 2026-12-28T02:21Z Compared 01fefa3b7 with the proposed OS T1662 contract. A repair changes the installed list without changing the running copies. A later relaunch with a different engine changes the open mark even at the same app version. Software checks both the completed job and the open mark. No new field is required.
 - 2026-12-28T02:33Z Kit confirmed 01fefa3b7 for the next combined run.
+- 2026-12-28T02:44Z unchecked: Run the Software suites and scoped types. Report the review and hosted results separately from checking the installed app.
+- 2026-12-28T02:44Z reworded item 3 of 'Done when'; it was: Run the Software suites and scoped types. Report the review and hosted results separately from checking the installed app.
+- 2026-12-28T02:44Z Kit included the change in its second combined tree, 75d4dbf77. I compared the entire Software tree with 01fefa3b7. The contents match.
+- 2026-12-28T02:51Z assigned: apps-coordinator

@@ -2,10 +2,10 @@
 id: T2032
 title: Files — Design the external disk sidebar and safe eject
 status: in-progress
-owner: apps-disk-design
+owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T21:27Z
+updated: 2026-12-28T02:51Z
 blocked: Waiting for owner feedback on the external disk sidebar and the two matching drives in Open Preview.
 waiting: the owner
 parent: T2031
@@ -72,3 +72,4 @@ Use generated data in a focused canvas. Include a disk with two volumes and anot
   - Keep the current feedback request and preview unchanged. The new examples in T2034 give each volume its own state.
 - 2026-12-27T21:27Z For the next review, distinguish a failed eject after sleep from a disk that disappeared during sleep. The first means the system could not confirm all writes. If the same disk remains available, suggest opening a volume and ejecting again.
   - A busy service and a disk held by an app need separate explanations. Existing design drawings are unchanged.
+- 2026-12-28T02:51Z assigned: apps-coordinator

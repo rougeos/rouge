@@ -1,12 +1,11 @@
 ---
 id: T1480
 title: Files — Show when a single copy is still stopping
-status: in-progress
+status: done
 owner: Files transfer design agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T17:36Z
-blocked: Keep the private sample separate while T797 iteration 7 is under review. Use the final T804 progress control for the next iteration.
+updated: 2026-12-28T02:44Z
 parent: T797
 ---
 
@@ -39,3 +38,8 @@ In T1478 the queue acknowledged Stop within a millisecond, but the disk took ano
 - 2026-12-26T17:35Z checked: Keep the four current entry names and the original preview intact. Review the drawings for both widths and appearances. Use only scoped types and off-screen draws. No interactive verification, live operations, workflow, change of preview target or owner post before coordinator review.
 - 2026-12-26T17:36Z Reviewed the private view at both widths. With Stop pending the two displayed rates are 61.5 and 38.5 MB/s. With the answer, the group distinguishes Stopped and Skipped while the remaining copy reports 32 MB/s. These values are sample data. The compact pop-out shortens the destination.
 - 2026-12-26T17:36Z blocked: Keep the private sample separate while T797 iteration 7 is under review. Use the final T804 progress control for the next iteration.
+- 2026-12-28T02:44Z done
+
+## Result
+
+Reviewed the separate single-copy Stop design. The current preview remains unchanged. T797 retains the interaction review and real queue checks.

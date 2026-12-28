@@ -2,10 +2,10 @@
 id: T2283
 title: Files — Release a queued copy’s held files when a volume starts closing
 status: in-progress
-owner: apps-disk-holds
+owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T02:36Z
+updated: 2026-12-28T02:51Z
 blocked: The generated volume opened but the trial timed out before a hold result. Check release, busy reuse and replacement with the installed Kit disk interface during T2031. No standalone replay is pending.
 parent: T2031
 ---
@@ -32,3 +32,4 @@ Use Kit T2035 with generated folders and the delayed copy from T2255. A copy can
 - 2026-12-28T02:35Z The public stand-in opened the first generated folder with the retained native module. The 7 s command limit expired before any hold comparison returned. No evidence yet about release, busy reuse or copy counts.
   - Kept a private bounded replay for review. The queue still accepts identity bytes only. Files needs to associate live holds with the specific waiting action and retire it on either closing signal. Stopped additional checks at the coordinator’s request.
 - 2026-12-28T02:36Z blocked: The generated volume opened but the trial timed out before a hold result. Check release, busy reuse and replacement with the installed Kit disk interface during T2031. No standalone replay is pending.
+- 2026-12-28T02:51Z assigned: apps-coordinator
