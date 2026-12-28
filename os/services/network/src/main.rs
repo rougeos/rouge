@@ -9,6 +9,7 @@
 //! - The main thread alone joins and leaves networks (network.rs). The two
 //!   sides meet in hub.rs.
 
+mod cable;
 mod file;
 /// Which account it is that has a number: as people's answers are kept.
 #[path = "../../answers/src/folder.rs"]
@@ -17,6 +18,7 @@ mod hub;
 mod manager;
 mod messages;
 mod network;
+mod networkd;
 mod online;
 mod people;
 mod screen;

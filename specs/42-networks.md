@@ -1,6 +1,6 @@
 # 42. The computer's networks: a manager of our own
 
-**Status: decided are the manager itself ([D411](../decisions/D411-networkmanager-now-our-own-later.md)), what it is made of and its order of building ([D461](../decisions/D461-networkd-for-the-plumbing-our-own-choosing.md)), who may change what ([D462](../decisions/D462-who-forgets-a-network-and-whose-wifi-switch.md)) and how a computer learns that it is online ([D453](../decisions/D453-a-small-server-says-whether-a-computer-is-online.md)). The rest is a design (T1901). What it leans on was tried in a virtual machine. Nothing is built; the first stage is T2345.**
+**Status: decided are the manager itself ([D411](../decisions/D411-networkmanager-now-our-own-later.md)), what it is made of and its order of building ([D461](../decisions/D461-networkd-for-the-plumbing-our-own-choosing.md)), who may change what ([D462](../decisions/D462-who-forgets-a-network-and-whose-wifi-switch.md)) and how a computer learns that it is online ([D453](../decisions/D453-a-small-server-says-whether-a-computer-is-online.md)). The rest is a design (T1901). What it leans on was tried in a virtual machine. Of the first stage (T2345) networkd's settings for a cable are built; it is not started yet.**
 
 A network manager joins the computer to Wi-Fi and cables, keeps the saved networks, and chooses between them. Today that is NetworkManager, behind a small service of ours. This page is about what takes its place. What is in the image today is in [spec 04](04-state-model.md), section 3.3, and in [the service's README](../os/services/network/README.md).
 
@@ -43,26 +43,34 @@ The programs that read what strangers send are other people's and have been in u
 
 ### 2.2 How it steers networkd
 
-The image holds networkd's settings files: one for cables, one for Wi-Fi, and a few for links that need settings of their own, such as a fixed address. `rouge-network` may write only additions to these files, in folders that are empty at every start of the computer.
+The image holds networkd's settings files: one for cables, one for Wi-Fi, and a few for links that need settings of their own, such as a fixed address. The additions to these files are in folders that are empty at every start of the computer.
+
+**The cable's additions are written by a small program of their own**, `rouge-cable-write` ([os/services/cable-write/](../os/services/cable-write/README.md)), so that `rouge-network` needs no right that reaches further than asking for a card's place. It runs as a user of its own, not as root. It takes three requests (give a card a place, ask again, free a place), reads the card's name, kind and addresses from networkd itself, and keeps a budget for each card.
 
 networkd offers two commands that matter here:
 
 - **Read the files again.** When a link's file has been written anew, networkd starts asking for an address at once and *keeps* the one it has. This is used for a switch that opens its port late, for the check after a move between two base stations, and to change which link comes first.
 - **Begin afresh.** networkd drops everything of a link and starts over. This is used when a move has ended in another range of addresses. Without it the old network's IPv6 router stays beside the new one, and IPv6 stays broken. It costs about a second.
 
+On the cable it is not used, and `rouge-cable-write` cannot ask for it: a router that was replaced by one with another range is met by reading the files again, which keeps the address until another is given (measured on 28 December 2026, in a container).
+
+A router on a cable counts as gone when the kernel has looked for its hardware address in vain for a minute; then the card asks once. `rouge-online` reads the kernel's tables every 30 s and sends nothing of its own ([its README](../os/services/online/README.md#whether-a-router-answers)). This does not see a router that dies while nothing is sent, nor anything on a network with IPv6 alone.
+
 Two limits belong to the first command:
 
-- It throws away an answer that is on its way. So on a cable it is used every 5 s for 45 s, and after that networkd waits in its own patient way. The price: a server that needs 10 s for each answer is reached about 13 s later than by networkd alone.
+- It throws away an answer that is on its way. So on a cable it is used late and twice, 30 s and 44 s after the cable went in, and not once there is any address: the port is then open and networkd does the rest. Measured on 28 December 2026 in a container, from the cable to the IPv4 address: a quick server, about 1 s with or without it; a server that takes 10 s for each answer, IPv4 alone, 21 s without it, 51 s when asked at 12 and 30 s, 65 s when asked every 4 s; a port that opens after 30 s, IPv4 alone, 31 s when asked at 30 s, 60 s by networkd alone. While IPv4 is being fetched, an address that comes first is not written into the card's file until then, or until 45 s.
 - networkd's manual does not promise that the address is kept. It was so in the trial, and a test watches it at every update of systemd.
 
-**Each link gets a route table of its own**, with a rule that whatever carries this link's address uses this link's table. Without it, open connections stall as soon as another link comes first. Our program writes the rule into the same small file once it knows the address.
+**Each link gets a route table of its own**, with a rule that whatever carries this link's address uses this link's table. Without it, open connections stall as soon as another link comes first. The rules are written into the same small file once the address is known. Before that rule stands a second one, for what `main` has a route of its own for: a neighbour on any link, or a container, is answered directly and not through this link's router. A VPN's own rules must come before both. The numbers of rules and tables, for this and for a person's VPN, are one list: [os/docs/network-numbers.md](../os/docs/network-numbers.md).
 
 **Two additions in the image**, both from the trial (D461):
 
 - networkd leaves alone every route, rule and gateway that it did not make.
 - The companion unit that keeps networkd's data loses its stop command. With it, a networkd that was killed came back after 45 s; without it, after 0.2 s.
 
-Only `rouge-network` and root may call networkd and the Wi-Fi helper.
+On the cable, networkd answers root, `rouge-cable-write` (three calls) and `rouge-network` (reading only); the Wi-Fi helper answers `rouge-network` and root.
+
+**What a network sets on the computer:** an address, a gateway, further routes, and endings of names with the server that answers for them (`UseDomains=yes`). The present manager takes the same, as far as its manual says. In stage 1 it stays so. From stage 2 only the first network adds further routes and name endings, and every other link gets its gateway only; our manager is not switched on by default in any image before that is in and tested ([D472](../decisions/D472-first-network-only-adds-routes-and-name-endings.md)). A VPN's own rules come before all of it.
 
 ### 2.3 Saved networks and passwords
 
@@ -183,7 +191,7 @@ It needs a store that does not exist yet: an account with a list of its computer
 | --- | --- | --- |
 | 0. The trial | Nothing. It showed that the design holds (section 8). **Done** | Small |
 | **1. The cable** (T2345) | At a switch that opens its port late, online a few seconds after it opens. Two cables, or a dock, used in a sensible order. NetworkManager keeps Wi-Fi | Small: settings files, one part of our service |
-| **2. Wi-Fi as today** | The same as now, and the ten rules. **After it NetworkManager may go** | The largest |
+| **2. Wi-Fi as today** (T2460) | The same as now, and the ten rules. **After it NetworkManager may go** | The largest |
 | **3. Away from home** | Phones, the rest of hotel Wi-Fi, this computer as a hotspot | Medium |
 | **4. Organizations** | 4a by hand, 4b by the organization | Medium; 4b waits for others |
 | **5. Synchronized networks** | The same networks on all of a person's computers | Small here; waits for the store |
@@ -195,6 +203,7 @@ If logins of an organization by hand are added to today's service first, they mo
 ### Two managers in one image, and the way back
 
 - **One word in the machine area says who is in charge:** `present`, `cable` or `own`. It is read at the start of the computer, so exactly one program ever holds a link. If it cannot be read, it counts as `present`. Only root sets it.
+- **Who writes `/run/rouge/network-cable`** (the word `cable`, in the running system; a program of root's, not written yet) does so before `sockets.target` at a start: `rouge-cable-write-ask.socket` and `rouge-online-router.socket` listen only where it is. When the word comes while the computer runs, that program starts the two sockets and starts the network service again; when it goes, it stops them and starts the service again, which ends its watch on the cables.
 - With `cable`, NetworkManager is told to leave cables alone.
 - **Going over to stage 2:** a helper that runs once writes our files from the networks that are saved, with the same hardware address for each and the same name towards the router. The old files stay for the way back, but a network that is forgotten later is taken out of them too.
 - **Going back:** set the word to `present` and start again. Networks that were added in between must be joined again. This is accepted, and the release's notes say so.
@@ -216,7 +225,7 @@ IPv4 and IPv6 are the old and the new kind of internet address. Most networks ha
 | C3 | No server at all | "No address", never "joined" | VM |
 | C4 | Odd answers of an address server, each kind that we know of, and 10,000 damaged ones | Joined, or "no address" within 75 s. No service starts again | VM |
 | C5 | The offered address is already taken | Declined, and joined with another one within 30 s | VM |
-| C6 | At renewal the server is gone, refuses, or is silent | The address is kept until its time is up; after a refusal a new one within 10 s | VM |
+| C6 | At renewal the server is gone, refuses, or is silent | Silent: kept until its time is up. A refusal: another address before that, as networkd hears one only once it asks every server (section 7) | VM |
 | C7 | IPv4 only; IPv6 only; IPv6 only with a translator; IPv6 announced but dead | Each named rightly within 15 s, and pages open within 5 s where they can. A program that speaks only IPv4 on an IPv6-only network is a known gap (section 7) | VM |
 | C8 | The router changes its range; two routers of different preference | The new address is used within 10 s; the preferred router carries the traffic | VM |
 | C9 | The name server is slow, the first one is dead, answers are cut short | Every name is found, the first within 6 s, the next ones within 1 s | VM |
@@ -225,6 +234,7 @@ IPv4 and IPv6 are the old and the new kind of internet address. Most networks ha
 | C12 | Damaged answers from networkd and from callers | One hour, or a million; no crash | VM |
 | C13 | The clock is wrong by years at the first start | Right within 30 s of joining | VM |
 | C14 | The word is changed; it is damaged; the change is not confirmed; the computer starts with no network and goes back | One program holds each link at every moment; back on the network with the present manager each time | VM, then a real computer |
+| C15 | With stage 1: the word `cable` comes while the computer runs, and goes again | Within 5 s of its coming both sockets listen and the cables are watched; within 5 s of its going they are closed and the watch has ended | VM |
 
 ### Before stage 2 is the default, so before NetworkManager may go
 
@@ -266,6 +276,10 @@ IPv4 and IPv6 are the old and the new kind of internet address. Most networks ha
 | L4 | A phone by Wi-Fi, USB and Bluetooth; its hotspot is gone after a sleep | 3 | Real phones |
 | L5 | Each common login of an organization; a wrong server name; an expired certificate; a refused login; an old server | 4 | VM. Wrong server: no password is sent. Refused: two tries at most |
 
+**Stage 1 and these tests.** The interface has no word for "no address" on a cable until stage 2. So stage 1 passes C2 and C3 with "joining", and never "joined".
+
+**How C1 is counted.** A build does it three times. Before the cable is the default it is done 20 times in all, as four runs of five at the same time, each on a machine that starts afresh, and then on a real computer.
+
 **How long it must run.** All tests of a stage pass in five builds in a row. Then the test computer and the ones we use ourselves run it for four weeks without going back. Then it is the default.
 
 **On both kinds of processor.** The build's own machines for aarch64 cannot start a virtual machine at a usable speed. There the tests of a stage run by hand on a Mac before the stage becomes the default, and are not in every build.
@@ -279,7 +293,9 @@ We can do only what networkd can do, until we replace that piece. Our interface 
 - **Change a link's place without a gap in IPv6.** That link has no IPv6 route for up to 1.5 s, until the router has answered again.
 - **Keep the IPv6 addresses of today.** NetworkManager makes the lasting part of an address in another way. Each network sees another IPv6 address once, on the day of the change. The hardware address and the IPv4 address can stay.
 - **Know that a cable was plugged in at another place.** It asks for its old address first, is refused, and starts anew, which takes a moment.
-- **Come back from being killed without a trace.** It makes its addresses anew: IPv4 is away for a few hundredths of a second, IPv6 for 2 to 3 s.
+- **Hear a refusal at once.** When it renews an address it first asks its own server alone, and listens at its own address alone. A refusal is sent to everybody, so it is not heard. After seven eighths of the address's time it asks every server, hears the refusal, and has another address.
+- **Come back from being killed without a trace.** It makes its addresses anew: IPv4 is silent for about 1.4 s, IPv6 for about 3 s. Downloads go on: two of them lived through 20 kills.
+  - Most of the time without IPv4 is networkd looking whether another computer has the address already. Measured: with that look the address is gone for 0.7 to 0.9 s, without it for under 0.01 s. The look stays: without it, two computers can end up with the same address and neither works properly (C5).
 
 ### What was weighed against it
 
