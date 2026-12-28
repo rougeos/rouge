@@ -8,7 +8,7 @@ import os
 import socket
 import time
 
-SECONDS = (6, 6)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (4, 4)  # pixman and gles on a hosted runner, as the check prints them
 
 W, H, X, Y = 300, 200, 40, 30
 TINT = 0xD6

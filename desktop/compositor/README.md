@@ -1342,8 +1342,11 @@ shares no build with the renderer.
   - The opacity is read from the picture of the surface that the same frame draws over it, so the two
     are never a frame apart. The blur is kept as any other and only cut again when the surface draws.
   - Only the shell's surfaces may ask (`not_shell`, a protocol error, for any other client).
-  - On pixman the cut is made on the CPU, from the surface drawn alone. What three banners over a film
-    cost there is in T2491.
+  - On pixman the cut is made on the CPU, by the share at each pixel. Those are made from the surface drawn
+    alone, once for each of its pictures, so a film behind it costs the cut only. What three banners
+    over one cost there is in T2491.
+  - It holds a second picture beside the blur's, which the bound on the materials' pictures does not count.
+    It is the shell's alone, so there is one for each of its surfaces at the most.
 - **The material's fill** (task T816; `set_fill`, version 2 of the same protocol; `src/fill.rs`).
   A client may leave the color over its material to the compositor: it tells the color and its
   opacity, and paints nothing there. The compositor draws it over the blur and under the surface,
