@@ -13,13 +13,13 @@
 //!   no log, no error and no answer of the control socket.
 //! - **When**: the list is made at once as another window is in front, and else `LIST_EVERY` at most,
 //!   whatever changed (a title, a dialog, a window that came or went) and however often. A state line for
-//!   another reason has it as it was last made. While the screen is locked it is not made, and it is as the
-//!   screen opens.
+//!   another reason has it as it was last made. While the screen is locked it is not made and no line has it;
+//!   the screen opens with a new one.
 //! - **It says** `{"bring":12}`: that window comes forward with the keyboard, and its desktop with it,
 //!   out of the dock if it was minimized.
 //!   That needs a press of the person's on the piece, one for each (`feed_is_pressed`), and does nothing
-//!   where the key that switches windows would not (`switcher_is_free`: the screen is locked, or a question
-//!   of the system's has the keyboard), nor for a number that no window has.
+//!   where the key that switches windows would not (`switcher_is_free`: the screen is locked, a question of
+//!   the system's has the keyboard, or Command-Tab is held), nor for a number that no window has.
 
 use std::time::{Duration, Instant};
 
@@ -30,6 +30,7 @@ use smithay::{
         RegistrationToken,
         timer::{TimeoutAction, Timer},
     },
+    utils::IsAlive,
 };
 
 use crate::{
@@ -154,15 +155,8 @@ impl Comp {
             tracing::debug!("the dock asks for window {}, and no window may come forward now", say.bring);
             return;
         }
-        // The dock's own menu is open still as a line of it is chosen. Ended after this, it would give the
-        // keyboard back to the window before.
-        if let Some((serial, grab)) = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?))) {
-            self.end_menus(serial, grab);
-        }
-        if self.switcher_bring(&w) {
-            self.focus_window(&w);
-            self.ping_window(&w);
-            self.pointer_recheck = true;
-        }
+        // (The dock's own menu is open still as a line of it is chosen, and goes with this.)
+        self.switcher_to(&w);
+        self.pointer_recheck = true;
     }
 }

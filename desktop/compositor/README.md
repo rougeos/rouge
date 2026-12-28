@@ -1875,11 +1875,12 @@ What a client can and cannot do today:
     the log and no answer of the control socket's `feed` has one.
   - The list is made at once as another window is in front. For anything else (a title, a dialog, a window that
     comes or goes) it is made four times a second at most, so that no app can have the dock drawn all the time;
-    `windows_made` in the control socket's `feed` counts it. It is not made while the screen is locked.
+    `windows_made` in the control socket's `feed` counts it. While the screen is locked it is not made,
+    and no line has it.
   - The piece may write one word, `{"bring":12}`: that window comes forward with the keyboard, and its desktop
     with it, and is minimized no more. It needs a press of the person's on the piece, and each is good for
-    one. It does nothing where the key that switches windows would not (the screen is locked, or a question of
-    the system's has the keyboard), nor for a number that no window has.
+    one. It does nothing where the key that switches windows would not (the screen is locked, a question of the
+    system's has the keyboard, or Command-Tab is held), nor for a number that no window has.
   - The feed goes to the process that the compositor started, as a descriptor. Another that runs the same command
     has none, and is an ordinary client. The limit is the one named at the focused window's feed, below.
 - **A touchpad's hold** (T449, pointer-gestures, offered to every client): a client that asks for

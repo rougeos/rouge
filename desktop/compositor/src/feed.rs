@@ -1477,8 +1477,8 @@ impl Comp {
         if switcher {
             v["switcher"] = self.switcher_row.told();
         }
-        // (None yet if the piece started behind the lock.)
-        if dock && let Some(windows) = self.dock.told() {
+        // What the person's windows are called stays behind the lock.
+        if dock && !self.lock.is_shut() && let Some(windows) = self.dock.told() {
             v["windows"] = windows;
         }
         if restores {
