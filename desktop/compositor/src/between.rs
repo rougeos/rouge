@@ -24,7 +24,8 @@
 //!   and all is as it was before.
 //! - **The person asks for somebody else** (`between_asks`) on their own locked screen,
 //!   or at the sign-in screen for one who is signed in, by a press or Return and never by a
-//!   program's word alone. That ends a check, and what was typed goes. One change is asked for
+//!   program's word alone. The cover has a sign for it, for where no program draws the
+//!   locked screen: a press on it, or Tab and Return. That ends a check, and what was typed goes. One change is asked for
 //!   at a time. Until the other's screen is there no key counts but Escape, which gives it
 //!   up, as do a sleep and a limit: the connection ends, so that nothing the service still
 //!   says of it has a way in. It is offered only where the service says that it can.
@@ -209,6 +210,8 @@ pub struct Between {
     /// And that it can bring another person forward.
     has_others: bool,
     change: Option<Change>,
+    /// Return is for the cover's sign for somebody else, and not for the field.
+    pub has_keys: bool,
     /// The highest number heard.
     heard: Option<u64>,
     /// The change whose `open` counts no more: it was taken, or is over.
@@ -458,6 +461,7 @@ impl Comp {
             return;
         }
         tracing::info!("another person is asked for");
+        self.between.has_keys = false;
         self.check_ends("another person is asked for");
         self.password.wipe();
         (self.lock.said, self.lock.until, self.check.greet.why) = (None, None, None);
@@ -477,6 +481,29 @@ impl Comp {
             (holder.lost)(self, &why);
         }
         self.lock_field();
+    }
+
+    /// Whether a session's cover has a sign for somebody else, beside the padlock (lock.rs). For where
+    /// no program draws the locked screen.
+    pub fn between_has_sign(&self) -> bool {
+        self.between.offers() && !self.lock.is_greeter && !self.between.changes()
+    }
+
+    /// Whether the pointer is drawn on the cover, for that.
+    pub fn between_has_pointer(&self) -> bool {
+        self.between_has_sign() && self.lock.stage() == Stage::Locked
+    }
+
+    /// A press on the cover: on that sign it asks for somebody else.
+    pub fn between_press(&mut self) {
+        let screen = self.pointer_screen();
+        if !self.between_has_sign() || self.lock_program_has_pointer(screen) {
+            return;
+        }
+        let (at, on) = (self.seat.get_pointer().unwrap().current_location(), self.output_rect(screen));
+        if crate::lock::is_on_others(at - on.loc.to_f64(), on.size) {
+            self.between_asks(None);
+        }
     }
 
     /// The change that waits is asked for, if the service hears it now. Err: as `AccountsLine::say`.
@@ -689,7 +716,7 @@ impl Comp {
 
     /// Another session comes to the front. A change that the service has goes on: it may be that one.
     pub fn between_goes(&mut self) {
-        (self.between.was_behind, self.between.shows) = (true, false);
+        (self.between.was_behind, self.between.shows, self.between.has_keys) = (true, false, false);
         if self.between.change.as_ref().is_some_and(|c| c.asks.is_some()) {
             self.between_gives_up("another session is in front");
         } else if let Some(t) = self.between.change.as_mut().and_then(|c| c.clock.take()) {
@@ -715,7 +742,7 @@ impl Comp {
     /// The lock has opened: the next one is this person's own.
     pub fn between_opened(&mut self) {
         self.between_gives_up("the screen is open");
-        self.between.keys = Keys::Take;
+        (self.between.keys, self.between.has_keys) = (Keys::Take, false);
     }
 
     fn between_told_stops(&mut self) {

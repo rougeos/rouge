@@ -2927,9 +2927,9 @@ impl FrameLog {
 
 impl Comp {
     /// Where the pointer is drawn, if it is on the output. Nowhere while the
-    /// screen is locked: the cover has nothing to point at.
+    /// screen is locked and the cover has nothing to point at.
     pub fn scene_pointer(&self, screen: ScreenId) -> Option<Point<f64, Logical>> {
-        if self.lock.is_shut() && !self.lock_program_has_pointer(screen) {
+        if self.lock.is_shut() && !self.lock_program_has_pointer(screen) && !self.between_has_pointer() {
             return None;
         }
         let pointer = self.seat.get_pointer().unwrap().current_location();

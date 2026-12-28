@@ -64,7 +64,7 @@ use smithay::{
         },
         wayland_server::protocol::wl_surface::WlSurface,
     },
-    utils::{Physical, Point, Rectangle, SERIAL_COUNTER, Size, Transform},
+    utils::{Logical, Physical, Point, Rectangle, SERIAL_COUNTER, Size, Transform},
 };
 use tokio::sync::mpsc::UnboundedSender;
 use zbus::zvariant::OwnedFd;
@@ -96,6 +96,10 @@ const GROUND: f64 = 0.12;
 /// And down to the top of the name over it, at the sign-in screen (letters.rs).
 const NAME_DOWN: f64 = 29.0;
 const MARK: f64 = 0.85;
+/// The sign for somebody else: its side, and from the middle of the screen to its left
+/// edge, at the height of the padlock's middle.
+const OTHERS: f64 = 36.0;
+const OTHERS_RIGHT: f64 = 46.0;
 /// A dot's radius, from the field's edge to the first, and from one to the next.
 /// As many are drawn as leave room for the sign.
 const DOT: f64 = 4.0;
@@ -317,6 +321,8 @@ pub struct Lock {
     field: Field,
     /// The name over it (greet.rs, `shows`).
     name: Option<String>,
+    /// And the sign for somebody else.
+    others: Option<Others>,
     /// The last answer's sign, until something is typed.
     pub said: Option<Sign>,
     /// When it takes the next password, if it said so (`since_boot`, in seconds).
@@ -389,6 +395,13 @@ enum Place {
     Nothing,
 }
 
+/// The sign for somebody else, beside the padlock (between.rs): whether Return is
+/// for it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Others {
+    pub has_keys: bool,
+}
+
 /// The cover as the next frame has it.
 struct Cover {
     id: Id,
@@ -402,6 +415,8 @@ struct Cover {
     fields: Vec<((f64, Field), MemoryRenderBuffer)>,
     /// And the name.
     names: Vec<((f64, String), MemoryRenderBuffer)>,
+    /// And the sign for somebody else.
+    others: Vec<((f64, Others), MemoryRenderBuffer)>,
 }
 
 /// The cover over a pass, for the scene (render.rs).
@@ -414,6 +429,7 @@ pub struct CoverDraw<'a> {
     padlock: Option<&'a (f64, MemoryRenderBuffer)>,
     field: Option<&'a ((f64, Field), MemoryRenderBuffer)>,
     name: Option<&'a ((f64, String), MemoryRenderBuffer)>,
+    others: Option<&'a ((f64, Others), MemoryRenderBuffer)>,
 }
 
 impl CoverDraw<'_> {
@@ -423,7 +439,8 @@ impl CoverDraw<'_> {
     }
 
     /// The pictures on it, and where each is in a pass of `size`: the padlock in
-    /// its middle, and under that the name and the password's field.
+    /// its middle, under that the name and the password's field, and at its right the
+    /// sign for somebody else.
     pub fn pictures(&self, size: Size<i32, Physical>) -> impl Iterator<Item = (&MemoryRenderBuffer, Rectangle<i32, Physical>)> {
         let padlock = self.padlock.map(|(scale, buf)| {
             let n = pixels(SIDE, *scale);
@@ -435,7 +452,11 @@ impl CoverDraw<'_> {
         };
         let field = self.field.map(|((scale, _), buf)| (buf, under(FIELD, FIELD_DOWN, *scale)));
         let name = self.name.map(|((scale, text), buf)| (buf, under((letters::width(text), letters::HEIGHT), NAME_DOWN, *scale)));
-        padlock.into_iter().chain(field).chain(name)
+        let others = self.others.map(|((scale, _), buf)| {
+            let (n, right) = (pixels(OTHERS, *scale), pixels(OTHERS_RIGHT, *scale));
+            (buf, Rectangle::new(Point::from((size.w / 2 + right, (size.h - n) / 2)), (n, n).into()))
+        });
+        padlock.into_iter().chain(field).chain(name).chain(others)
     }
 }
 
@@ -463,9 +484,10 @@ impl Lock {
             was_said: false,
             is_hinted: false,
             tell: None,
-            cover: Cover { id: Id::new(), commit: CommitCounter::default(), strength: 0.0, padlocks: Vec::new(), fields: Vec::new(), names: Vec::new() },
+            cover: Cover { id: Id::new(), commit: CommitCounter::default(), strength: 0.0, padlocks: Vec::new(), fields: Vec::new(), names: Vec::new(), others: Vec::new() },
             field: Field::default(),
             name: None,
+            others: None,
             said: None,
             until: None,
             is_greeter: false,
@@ -663,6 +685,13 @@ impl Lock {
             }
             c.names.push(((scale, text.clone()), name(scale, text)));
         }
+        if let Some(shows) = self.others.filter(|o| strength > 0.0 && !c.others.iter().any(|(of, _)| *of == (scale, *o))) {
+            c.others.retain(|((_, was), _)| *was == shows);
+            if c.others.len() >= SCREENS_MAX {
+                c.others.clear();
+            }
+            c.others.push(((scale, shows), others(scale, shows)));
+        }
         self.covered.made = strength >= 1.0;
         self.calm.made = self.covered.made && is_calm;
     }
@@ -676,6 +705,7 @@ impl Lock {
             padlock: c.padlocks.iter().find(|(at, _)| *at == scale),
             field: c.fields.iter().find(|((at, _), _)| *at == scale && self.field.place != Place::Nothing),
             name: c.names.iter().find(|((at, of), _)| *at == scale && Some(of) == self.name.as_ref()),
+            others: c.others.iter().find(|((at, of), _)| *at == scale && Some(*of) == self.others),
         })
     }
 
@@ -997,8 +1027,21 @@ impl Comp {
         {
             return Did::Chooses(way);
         }
-        if self.greet_signed_in().is_some() && (is(keysyms::KEY_Return) || is(keysyms::KEY_KP_Enter)) {
+        let is_return = is(keysyms::KEY_Return) || is(keysyms::KEY_KP_Enter);
+        if self.greet_signed_in().is_some() && is_return {
             return Did::Ask;
+        }
+        if self.between_has_sign() && !self.lock_program.is_seen() {
+            if is(keysyms::KEY_Tab) {
+                return Did::Turns;
+            }
+            // Any other key is for the field again.
+            if std::mem::take(&mut self.between.has_keys) {
+                if is_return {
+                    return Did::Others;
+                }
+                self.lock_field();
+            }
         }
         // With no field nothing typed is kept.
         if self.has_no_field() {
@@ -1020,13 +1063,20 @@ impl Comp {
         if let Did::Chooses(way) = did {
             return self.greet_choose(way);
         }
+        if did == Did::Others {
+            return self.between_asks(None);
+        }
+        if did == Did::Turns {
+            self.between.has_keys = !self.between.has_keys;
+            return self.lock_field();
+        }
         self.lock.said = None;
         if self.typed_clock() {
             match did {
                 Did::Emptied if self.between_gives_up("Escape") => {}
                 Did::Emptied => self.check_ends("Escape"),
                 Did::Ask => self.check_ask(),
-                Did::Changed | Did::Chooses(_) | Did::Nothing => {}
+                Did::Changed | Did::Chooses(_) | Did::Turns | Did::Others | Did::Nothing => {}
             }
         }
         self.lock_field();
@@ -1079,8 +1129,9 @@ impl Comp {
         let dots = if self.check.runs() { self.lock.field.dots } else { self.password.dots().min(DOTS_MAX) };
         let now = Field { place, dots, sign };
         let name = self.check.greet.shows();
-        let is_other = self.lock.field != now || self.lock.name != name;
-        (self.lock.field, self.lock.name) = (now, name);
+        let others = self.between_has_sign().then_some(Others { has_keys: self.between.has_keys });
+        let is_other = self.lock.field != now || self.lock.name != name || self.lock.others != others;
+        (self.lock.field, self.lock.name, self.lock.others) = (now, name, others);
         if is_other && self.lock.stage != Stage::Open {
             self.schedule_redraw();
         }
@@ -1240,6 +1291,28 @@ fn field(scale: f64, shows: Field) -> MemoryRenderBuffer {
         let mark = on(marks(x, y, shows)) * MARK;
         mark + ground * (1.0 - mark)
     })
+}
+
+/// The sign for somebody else at `scale` pixels to a point: a head and shoulders on a round
+/// ground, with a ring where Return is for it.
+fn others(scale: f64, shows: Others) -> MemoryRenderBuffer {
+    let on = |away: f64| (0.5 - away * scale).clamp(0.0, 1.0);
+    picture((OTHERS, OTHERS), scale, |x, y| {
+        let (dx, dy) = (x - OTHERS / 2.0, y - OTHERS / 2.0);
+        let away = dx.hypot(dy);
+        let head = dx.hypot(dy + 4.5) - 4.5;
+        let shoulders = (dx.hypot(dy - 10.0) - 8.0).max(dy - 9.0);
+        let ring = if shows.has_keys { (away - 16.5).abs() - 1.0 } else { f64::INFINITY };
+        let mark = (on(head.min(shoulders)) * PADLOCK).max(on(ring) * MARK);
+        let ground = on(away - OTHERS / 2.0) * GROUND;
+        mark + ground * (1.0 - mark)
+    })
+}
+
+/// Whether a point is on the sign for somebody else, on a screen of `size`; all in points.
+pub fn is_on_others(at: Point<f64, Logical>, size: Size<i32, Logical>) -> bool {
+    let (x, y) = (at.x - f64::from(size.w) / 2.0 - OTHERS_RIGHT, at.y - (f64::from(size.h) - OTHERS) / 2.0);
+    (0.0..OTHERS).contains(&x) && (0.0..OTHERS).contains(&y)
 }
 
 /// How far (`x`, `y`) is from the field's dots and its sign, in points; less than
@@ -1625,6 +1698,14 @@ mod tests {
             let alone = Field { place: Place::Sign, dots: 0, sign: Some(sign) };
             assert!(is_on(x - 102.0, y, alone) && !is_on(x, y, alone), "{sign:?}");
         }
+    }
+
+    #[test]
+    fn where_the_sign_for_somebody_else_is_pressed() {
+        // As `CoverDraw::pictures` has it, on a screen of 800x600.
+        let is = |x: f64, y: f64| is_on_others((x, y).into(), (800, 600).into());
+        assert!(is(446.0, 282.0) && is(464.0, 300.0) && is(481.9, 317.9));
+        assert!(!is(445.9, 300.0) && !is(482.0, 300.0) && !is(464.0, 281.9) && !is(464.0, 318.0) && !is(400.0, 300.0));
     }
 
     #[test]

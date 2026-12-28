@@ -3,7 +3,7 @@ another's (T2315; between.rs, docs/proposals/between-people-line.md). The servic
 There is one compositor here, and `test_lock` sends it behind another session and brings it back.
 
 First a person's session, then the same with a program that draws its locked screen, then what that
-program asks for, then the sign-in screen."""
+program asks for, then the cover's sign for somebody else, then the sign-in screen."""
 import contextlib
 import json
 import os
@@ -11,7 +11,7 @@ import signal
 import socket
 import time
 
-SECONDS = (45, 0)
+SECONDS = (90, 0)
 LIMIT_S = 1.5  # in the place of every limit
 RIGHT = 106
 
@@ -26,6 +26,7 @@ def step(hc, renderer, target, work):
     person(hc, renderer, target, rt, say)
     program(hc, renderer, target, rt, say)
     request(hc, renderer, target, rt, say)
+    cover(hc, renderer, target, rt, say)
     greeter(hc, renderer, target, rt, say)
 
 
@@ -347,9 +348,13 @@ def request(hc, renderer, target, rt, say):
         time.sleep(0.2)
         t = d.answers()
         say(ok and waits and t["typed"] == 0, f"after a press the service is asked, once, by the sign-in name; what was typed goes, and no key counts: {l.words()}, {t}")
+        a.say(step="changing", change=19)
         say(none_after(pressed), f"and not a second time meanwhile: {l.words()}")
+        a.say(answer="back", change=19, reason="start")
+        say(until(lambda t: not t["change"] and t["field"] and (t["check"], t["why"]) == ("cannot", "start")), f"given up by the service: the field is back, and says why: {d.told()}")
+        ok = asks()
         a.say(answer="busy")
-        say(until(lambda t: not t["change"] and t["field"] and t["check"] == "wait" and t["why"] is None), f"another change runs: the field is back, with the sign to wait: {d.told()}")
+        say(ok and until(lambda t: not t["change"] and t["field"] and t["check"] == "wait" and t["why"] is None), f"another change runs: the sign to wait: {d.told()}")
         ok = asks()
         a.say(answer="unavailable", reason="memory")
         say(ok and until(lambda t: not t["change"] and t["field"] and (t["check"], t["why"]) == ("cannot", "memory")), f"it cannot be done, and why: {d.told()}")
@@ -441,16 +446,98 @@ def request(hc, renderer, target, rt, say):
         say(tom not in c.logged(), "with the log at its loudest the name is not in it")
 
 
+def alone(hc, rows):
+    """The lock's sign where there is no field: in its middle, and nothing around it."""
+    (w, h), left, top = hc.FIELD, (len(rows[0]) // 4 - hc.FIELD[0]) // 2, len(rows) // 2 + hc.FIELD_DOWN
+    light = lambda x, y: min(hc.pixel(rows, left + int(x), top + int(y))) > 150
+    found = [name for name, (x, y) in hc.SIGNS.items() if light(x - (w - h) / 2, y)]
+    return "+".join(found) or None if hc.field_seen(rows) is None else "a field"
+
+
+def cover(hc, renderer, target, rt, say):
+    """With no program that draws the locked screen: the sign beside the padlock."""
+    right = "vexqjypzwkbm"
+    env = {"ROUGE_COMPOSITOR_TEST_CHECK_MS": str(int(LIMIT_S * 1000))}
+    TAB, middle = 15, (hc.SIZE[0] // 2 + 64, hc.SIZE[1] // 2)  # lock.rs OTHERS_RIGHT, and half of OTHERS
+    with hc.lock_with(renderer, target, rt, "wayland-between-cover", right, env) as c:
+        a = c.accounts
+        l = Line(hc, c.ctl, a)
+
+        def restarts(**how):
+            a.stop()
+            for of, is_so in how.items():
+                setattr(a, of, is_so)
+            known = l.is_known()
+            a.start()
+            assert known(), "the service does not hear of it"
+
+        def points(x, y):
+            hc.told_to(c.ctl, {"cmd": "test_motion", "x": x, "y": y})
+
+        def click(x, y):
+            for state in ("press", "release"):
+                hc.told_to(c.ctl, {"cmd": "test_button", "x": x, "y": y, "state": state})
+
+        def sign():
+            """None, `sign`, or `keys` where Return is for it."""
+            points(1, 1)
+            rows = c.look()
+            at = lambda y: min(hc.pixel(rows, middle[0], middle[1] + y))
+            if at(-5) < 150:
+                return None
+            return "keys" if at(-17) > 150 else "sign"
+
+        def sign_is(want):
+            return bool(hc.wait_for(lambda: sign() == want, 3, 0.03))
+
+        def asked(*does):
+            n = len(a.words)
+            for do in does:
+                do()
+            hc.wait_for(lambda: len(a.words) > n, 0.5, 0.01)
+            return [asks for _, asks in a.words[n:] if asks["op"] == "change"]
+
+        def has_pointer():
+            """Whether it is seen, away from all that is drawn on the cover."""
+            points(200, 100)
+            rows = c.look()
+            return any(not hc.close(hc.pixel(rows, x, y), hc.COVER) for x in range(196, 216) for y in range(96, 120))
+
+        restarts(knows=1)
+        hc.press(c.ctl, hc.KEYS["q"], held=(hc.CONTROL, hc.SUPER))
+        assert hc.stage_is(c.ctl, "locked") and c.shows((0, None)), f"it is not locked: {c.stage()}"
+        nothing = asked(lambda: click(*middle), lambda: hc.press(c.ctl, TAB, hc.ENTER))
+        say(sign_is(None) and not nothing and not has_pointer(), f"a service that brings nobody else forward: no sign on the cover, no pointer, and nothing asks: {sign()}, {nothing}")
+        restarts(others=True)
+        ok = sign_is("sign")
+        say(ok and has_pointer() and hc.padlock_seen(c.look()), f"one that does: a sign beside the padlock, and the pointer: {sign()}")
+        nothing = asked(lambda: click(200, 100), lambda: click(hc.SIZE[0] // 2, middle[1]), lambda: hc.press(c.ctl, hc.ENTER))
+        say(not nothing, f"a press beside it asks for nobody, nor does Return: {nothing}")
+        c.type("ve")
+        got = asked(lambda: click(*middle))
+        gone = sign_is(None)
+        waits = alone(hc, c.look())
+        say(got == [{"op": "change"}] and gone and waits == "wait", f"a press on it: the service is asked for the sign-in screen; the field gives way to the sign to wait: {got}, {waits}")
+        a.say(answer="unavailable", reason="memory")
+        say(c.shows((0, "cannot")) and sign_is("sign"), f"it cannot be done: the field is back with its sign, empty: {c.seen()}, {sign()}")
+        c.type("ve")
+        hc.press(c.ctl, TAB)
+        ok = sign_is("keys")
+        got = asked(lambda: hc.press(c.ctl, hc.ENTER))
+        say(ok and got == [{"op": "change"}], f"Tab and Return do it too: {got}")
+        a.say(answer="busy")
+        assert c.shows((0, "wait")), f"it is not over: {c.seen()}"
+        hc.press(c.ctl, TAB)
+        ok = sign_is("keys")
+        c.type(right)
+        ok = sign_is("sign") and ok
+        got = asked(lambda: hc.press(c.ctl, hc.ENTER))
+        say(ok and not got and hc.stage_is(c.ctl, "open"), f"any other key is the password's again, and so is Return after it: {got}, {c.stage()}")
+
+
 def greeter(hc, renderer, target, rt, say):
     ann, mei, tom = "annwyl", "meifang", "tomasz"
     everyone = [{"user": u, "name": u.title(), "state": "inactive", "unsaved": False} for u in (ann, mei, tom)]
-
-    def alone(rows):
-        """The sign where there is no field: in its middle, and nothing around it."""
-        (w, h), left, top = hc.FIELD, (len(rows[0]) // 4 - hc.FIELD[0]) // 2, len(rows) // 2 + hc.FIELD_DOWN
-        light = lambda x, y: min(hc.pixel(rows, left + int(x), top + int(y))) > 150
-        found = [name for name, (x, y) in hc.SIGNS.items() if light(x - (w - h) / 2, y)]
-        return "+".join(found) or None if hc.field_seen(rows) is None else "a field"
 
     @contextlib.contextmanager
     def screen(name, **how):
@@ -524,16 +611,16 @@ def greeter(hc, renderer, target, rt, say):
         l.types("ve", hc.ENTER)
         hc.wait_for(lambda: len(a.words) > n, 3, 0.01)
         asked = [asks for _, asks in a.words[n:]]
-        waits = hc.wait_for(lambda: alone(l.picture()) == "wait", 2, 0.03)
-        say(ok and asked == [{"op": "change", "user": mei}] and waits and not a.tries, f"it does: no field for them, and Return asks for their own locked screen: {asked}, {alone(l.picture())}, {len(a.tries)}")
+        waits = hc.wait_for(lambda: alone(hc, l.picture()) == "wait", 2, 0.03)
+        say(ok and asked == [{"op": "change", "user": mei}] and waits and not a.tries, f"it does: no field for them, and Return asks for their own locked screen: {asked}, {alone(hc, l.picture())}, {len(a.tries)}")
         a.say(step="changing", change=1)
         hc.press(l.ctl, RIGHT)
         l.types("ve")
         time.sleep(0.2)
-        still = alone(l.picture())
+        still = alone(hc, l.picture())
         a.say(answer="back", change=1, reason="silent")
-        cannot = hc.wait_for(lambda: alone(l.picture()) == "cannot", 2, 0.03)
-        say(still == "wait" and cannot, f"no key counts meanwhile, and what came of it is seen, with no field: {still}, {alone(l.picture())}")
+        cannot = hc.wait_for(lambda: alone(hc, l.picture()) == "cannot", 2, 0.03)
+        say(still == "wait" and cannot, f"no key counts meanwhile, and what came of it is seen, with no field: {still}, {alone(hc, l.picture())}")
         hc.press(l.ctl, RIGHT)
         ok = l.shows((0, None))
         who = signs_in(a, l)

@@ -2072,6 +2072,9 @@ impl Comp {
                 }
                 if only_lights || !self.lock_program_press(button, time) {
                     self.press_kept(button);
+                    if !only_lights {
+                        self.between_press();
+                    }
                 }
             } else if is_its {
                 self.lock_program_release(button, time);
@@ -2564,8 +2567,9 @@ impl Comp {
         let was = self.screen_at(pointer.current_location());
         self.pointer_motion(&pointer, pos, under, time);
         // The pointer is drawn by us: it moved, so the screen it left and the one it is on
-        // changed. It is not drawn over the cover (render.rs), but over what a program draws there.
-        if !self.lock.is_shut() || self.lock_program.is_seen() {
+        // changed. It is not drawn over the cover (render.rs), but over what a program draws there, or
+        // where the cover has a sign to press.
+        if !self.lock.is_shut() || self.lock_program.is_seen() || self.between_has_pointer() {
             self.schedule_redraw_on(was.bit() | self.screen_at(pos).bit());
         }
     }

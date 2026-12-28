@@ -99,6 +99,10 @@ pub enum Did {
     Ask,
     /// Another person, at the sign-in screen (greet.rs).
     Chooses(Way),
+    /// Tab, where the cover has a sign for somebody else (between.rs): to that, or back. And Return
+    /// on it.
+    Turns,
+    Others,
 }
 
 #[derive(Default)]
