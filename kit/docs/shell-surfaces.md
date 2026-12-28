@@ -496,6 +496,13 @@ surface is closed or cannot be drawn: then say nothing.
 An error that nothing catches ends this piece's process, in a render too, where any other piece stays
 with nothing drawn. The cover is seen meanwhile, and the compositor starts the piece again.
 
+**The sign-in screen is the same piece** (T2398), and the only one that a sign-in screen's compositor
+starts. A state has four words more there: everybody with an account, who is chosen, the step of a
+sign-in and why the last one came to nothing (`signIn` in `lockLine.ts`). A press on a person's picture
+says `{"choose": …}`, and the compositor decides. It runs there as a user that is nobody's, so what it
+draws has to do without the session bus, the accounts' list of a person, and anything in a home folder:
+the people come from the compositor alone, and a person's color from their sign-in name.
+
 The launcher closes this piece to the person's other programs before the app starts
 (`PR_SET_DUMPABLE`, the native `closeToOthers`), and does not start it where that fails.
 
