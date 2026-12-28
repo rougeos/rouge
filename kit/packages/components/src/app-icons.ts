@@ -28,11 +28,21 @@ interface Kept {
   state: "waiting" | "reading" | "read" | "failed";
   /** Its reading was begun ahead, before anything showed it. */
   isReadAhead: boolean;
-  /** It is not among those that are read ahead now, and was: it goes once nothing shows it. */
+  /** It was among those that a reader has read ahead, and is among no reader's now: it goes once nothing
+   *  shows it. */
   isOutdated: boolean;
   /** How many times it was read again after it failed. */
   again: number;
   image: DecodedImage | undefined;
+}
+
+/** What one reader has read ahead. */
+interface Ahead {
+  /** By their keys, in the order given. */
+  readonly icons: ReadonlyMap<string, Pick<Kept, "icon" | "side">>;
+  readonly side: number;
+  /** False once the reader has ended it. */
+  isReading: boolean;
 }
 
 //
@@ -67,9 +77,8 @@ export class AppIcons {
   readonly #maxUnshown: number;
   /** Those that nothing shows are in the order in which they were let go. */
   readonly #kept = new Map<string, Kept>();
-  /** What is read ahead, in the order given. */
-  #ahead: ReadonlyMap<string, Pick<Kept, "icon" | "side">> = new Map();
-  #isReadingAhead = false;
+  /** What is read ahead, by its reader: the parts of one program share this store. */
+  readonly #ahead = new Map<string, Ahead>();
   /** Those of `#ahead` that gave no picture: not read ahead again. */
   readonly #withNone = new Set<string>();
 
@@ -110,9 +119,7 @@ export class AppIcons {
       queueMicrotask(() => {
         this.#leave(key, kept);
         // It may have been the one that those ahead waited for.
-        if (this.#isReadingAhead) {
-          this.#readNext();
-        }
+        this.#readNext();
       });
     };
   }
@@ -121,27 +128,26 @@ export class AppIcons {
    *  far as there is room, so none is let go for another. Each is read once, also one that gives no
    *  picture. The returned function ends it; what was read stays, and a later call goes on from there.
    *
-   *  To be called with all of them: an icon of an earlier call that is not in this one (another drawing,
-   *  another size, an app that is gone) is let go as soon as nothing shows it. */
-  readAhead(icons: readonly AppIconFile[], side: number): () => void {
-    const before = this.#ahead;
-    const ahead = new Map(icons.map(icon => [iconKey(icon, side), { icon, side }]));
-    this.#ahead = ahead;
-    this.#isReadingAhead = true;
+   *  `reader` is who asks, by a name of its own: each has a list of its own, and none ends another's. To be
+   *  called with all that this one wants: an icon of its earlier call that is not in this one (another
+   *  drawing, another size, an app that is gone) is let go as soon as nothing shows it, unless another
+   *  reader has it too. */
+  readAhead(reader: string, icons: readonly AppIconFile[], side: number): () => void {
+    const before = this.#ahead.get(reader)?.icons;
+    const ahead: Ahead = { icons: new Map(icons.map(icon => [iconKey(icon, side), { icon, side }])), side, isReading: true };
+    this.#ahead.set(reader, ahead);
     for (const [key, kept] of [...this.#kept]) {
-      if (ahead.has(key)) {
+      if (ahead.icons.has(key)) {
         kept.isOutdated = false;
-      } else if (before.has(key)) {
+      } else if (before?.has(key) && !this.#isAhead(key)) {
         kept.isOutdated = true;
         this.#leave(key, kept);
       }
     }
-    [...this.#withNone].filter(key => !ahead.has(key)).forEach(key => this.#withNone.delete(key));
+    [...this.#withNone].filter(key => !this.#isAhead(key)).forEach(key => this.#withNone.delete(key));
     this.#readNext();
     return () => {
-      if (this.#ahead === ahead) {
-        this.#isReadingAhead = false;
-      }
+      ahead.isReading = false;
     };
   }
 
@@ -174,6 +180,11 @@ export class AppIcons {
     }
   }
 
+  /** Whether a reader wants it ahead, also one that has ended its reading for now. */
+  #isAhead(key: string): boolean {
+    return [...this.#ahead.values()].some(({ icons }) => icons.has(key));
+  }
+
   #readNext(): void {
     const all = [...this.#kept];
     // One that was left a moment ago may still be here.
@@ -182,16 +193,18 @@ export class AppIcons {
     const ahead = reading.filter(([, kept]) => kept.isReadAhead).length;
     // No shown one waits for a place that one ahead has.
     waiting.slice(0, AT_ONCE - (reading.length - ahead)).forEach(([key, kept]) => void this.#readOne(key, kept));
-    if (this.#isReadingAhead && waiting.length === 0 && reading.every(([, kept]) => kept.shown.size === 0)) {
+    if (waiting.length === 0 && reading.every(([, kept]) => kept.shown.size === 0)) {
       this.#beginAhead(AT_ONCE - ahead);
     }
   }
 
-  /** Begins the next ones ahead, `places` of them at most. */
+  /** Begins the next ones ahead, `places` of them at most: those of the reader with the smallest pictures
+   *  first, so that most icons are there soonest, and where there is no room for all. */
   #beginAhead(places: number): void {
     let left = places;
     let room = this.#maxUnshown - [...this.#kept.values()].reduce((sum, kept) => sum + (kept.state === "reading" ? kept.side ** 2 * 4 : bytesOf(kept.image)), 0);
-    for (const [key, { icon, side }] of this.#ahead) {
+    const lists = [...this.#ahead.values()].filter(({ isReading }) => isReading).sort((a, b) => a.side - b.side);
+    for (const [key, { icon, side }] of lists.flatMap(({ icons }) => [...icons])) {
       const size = side ** 2 * 4;
       if (left === 0 || size > room) {
         return;
@@ -218,7 +231,7 @@ export class AppIcons {
     }
     if (kept.image) {
       this.#withNone.delete(key);
-    } else if (this.#ahead.has(key)) {
+    } else if (this.#isAhead(key)) {
       this.#withNone.add(key);
     }
     this.#leave(key, kept);
@@ -248,10 +261,10 @@ export const appIcons = new AppIcons(async (icon, side) => {
 });
 
 /** Has the icons of many apps read before anything shows them (`AppIcons.readAhead`), for a controller
- *  whose app shows them later: `size` is the `<AppIcon>`'s there, in points, and `scale` the display's
- *  (`useDisplayScale`). Returns the way to stop. */
-export function readAppIconsAhead(icons: readonly AppIconFile[], size: number, scale: number): () => void {
-  return appIcons.readAhead(icons, decodedSide(size, scale));
+ *  whose app shows them later: `reader` is its own name among those of its program, `size` is the
+ *  `<AppIcon>`'s there, in points, and `scale` the display's (`useDisplayScale`). Returns the way to stop. */
+export function readAppIconsAhead(reader: string, icons: readonly AppIconFile[], size: number, scale: number): () => void {
+  return appIcons.readAhead(reader, icons, decodedSide(size, scale));
 }
 
 /** The pixels, each side, that an icon drawn `size` points wide is decoded at. Places of nearly one size

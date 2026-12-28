@@ -5,7 +5,7 @@ import os
 import socket
 import time
 
-SECONDS = (6, 6)  # pixman and gles on a hosted runner
+SECONDS = (20, 20)  # pixman and gles on a hosted runner
 
 BAR, PANEL = "org.rouge.Shell.menu-bar", "org.rouge.Shell.launcher"
 ENTER, LOGO, SPACE, KEY_A = 28, 125, 57, 30
@@ -136,7 +136,44 @@ def step(hc, renderer, target, work):
         press_window(on_a)
         got, took = answer(7)
         say(got == ["refused"] and front() == on_a, f"the keyboard gone to another window meanwhile, the item does not run: {got} after {took:.2f} s, in front {front()}")
+
+        # They come back before it has: the answer is to a ping from before the keyboard left.
+        press_window(on_b)
+        time.sleep(1.1)
+        b("pong-delay 600")
+        press(MENU + 10, 10)
+        chooses(on_b, 13)
+        press_window(on_a)
+        press_window(on_b)
+        got, took = answer(13)
+        time.sleep(0.7)
+        say(answers(13) == ["refused"] and took < 0.4 and front() == on_b, f"also when it comes back at once: {answers(13)} after {took:.2f} s")
+
+        # A second item while the first waits.
+        press(MENU + 10, 10)
+        chooses(on_b, 14)
+        press(MENU + 10, 10)
+        chooses(on_b, 15)
+        got, took = answer(15)
+        say(got == ["refused"] and took < 0.4 and answer(14)[0] == ["now"], f"a second item is refused at once, and the first still runs: {got} after {took:.2f} s, then {answers(14)}")
+
+        # We are held up past the second ourselves.
+        press(MENU + 10, 10)
+        chooses(on_b, 16)
+        time.sleep(0.05)
+        hc.told_to(ctl, {"cmd": "test_stall", "ms": 1300})
+        say(answer(16)[0] == ["refused"], f"an answer read after the second is too late: {answers(16)}")
         b("pong-delay 0")
+
+        # A window that was never pressed, of an app that does not answer in time.
+        c, on_c = window("55aa33")
+        c("nopong on")
+        press(MENU + 10, 10)
+        chooses(on_c, 17)
+        got, text = answer(17)[0], pastes(c)
+        say(got == ["refused"] and "copied" not in text, f"an item that is refused gave its app no press, and nothing to paste: {got}, {text!r}")
+        c.close()
+        press_window(on_a)
 
         # The screen is locked before the item is chosen, and while the app has yet to answer.
         press(MENU + 10, 10)
@@ -152,7 +189,7 @@ def step(hc, renderer, target, work):
         chooses(on_a, 12)
         hc.ask(ctl, {"cmd": "lock"})
         late, took = answer(12)
-        say(is_locked and is_open and got == ["refused"] and late == ["refused"], f"nothing runs on a locked screen: {got}, and locked meanwhile {late} after {took:.2f} s")
+        say(is_locked and is_open and got == ["refused"] and late == ["refused"] and took < 0.4, f"nothing runs on a locked screen: {got}, and locked meanwhile {late} after {took:.2f} s")
         hc.ask(ctl, {"cmd": "unlock"})
         a("pong-delay 0")
         hc.stage_is(ctl, "open")
@@ -168,6 +205,18 @@ def step(hc, renderer, target, work):
         press(MENU + 10, 10)
         chooses(on_b, 9)
         say(answer(9)[0] == ["now"] and answers(8) == ["refused"], f"another app's item is not held up by it: {answers(9)}")
+
+        # The piece's own window. (No press asked for it, so it opens behind: it is larger than the two
+        # before it, to be pressed below them.)
+        bar("toplevel 700 400 ddaa22")
+        own = hc.wait_for(lambda: next((w["id"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in (on_a, on_b)), None), 3)
+        press_window(own)
+        is_front = hc.wait_for(lambda: front() == own, 3)
+        press(MENU + 10, 10)
+        chooses(own, 18)
+        say(is_front and answer(18)[0] == ["refused"], f"no item runs in a window of the piece itself, {own}: {answers(18)}")
+        bar("drop-main")
+        press_window(on_b)
 
         # The app goes before it answers.
         b("nopong on")

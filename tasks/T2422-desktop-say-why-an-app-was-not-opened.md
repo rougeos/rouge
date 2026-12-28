@@ -5,7 +5,7 @@ status: in-progress
 owner: t2414-reader-press
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T16:01Z
+updated: 2026-12-28T19:52Z
 parent: T1733
 ---
 
@@ -59,3 +59,14 @@ The base's side is on its way (test G38). Nothing here holds the switch for the 
   - Node tests pass, and four faults put back each turned their test red. A hosted job (gh-52329603705) runs the dock's check with four faults.
   - Where the desktop's program ends while a question stands, the start goes on waiting and the question is drawn again, so nothing has to be told then (agreed with the coordinator).
 - 2026-12-28T16:01Z Job gh-52329603705: types, node tests, catalogs and both builds pass, and 42 checks of the dock; one new check was red, dock.nobody-could-be-asked. The check's own fault: it used the press of the check before it, whose launch is over 1.2 s after it there. Each case now has a press of its own (c50d9f1ac); the same job runs again with its four faults, gh-52331945418.
+- 2026-12-28T16:21Z gh-52331945418: clean 43 of 43 in the dock's part, and each of the four faults had its one red line. One of them was red for another reason, though: the check had pressed just as the launch before it ended, and no start came of it. So the check is written anew (each app is marked or at rest before its press), a fault now counts only where the app was opening, and the job runs again: gh-52335773886.
+- 2026-12-28T16:38Z gh-52335773886 on e2da35475: passed, last line PASS: 0 failed.
+  - Clean: 13, 20 and 16 node tests; dock 43 of 43, system-menu-key 12 of 12.
+  - Four faults, each with only its own line red, and each with the app seen opening first: closed-is-told, nobody-asked-says-less, changed-says-less, no-mark. Clean again 43 of 43.
+  - Not verified: a real flatpak run on an image. The translations are drafts.
+- 2026-12-28T16:39Z Kit coordinator: the first half is accepted and in the 64th build.
+- 2026-12-28T17:17Z On main with the 64th build (642944739). The first half. Left: what is said when the desktop's program ends while a question stands.
+- 2026-12-28T18:57Z The second half goes with T2414's landing branch, in the 66th build.
+- 2026-12-28T19:00Z Begun: a check that a question stands again when the desktop's program ends under it, and that the next program takes the answer (kit/t2414-heard a5ef7aa60). It runs with its fault.
+- 2026-12-28T19:26Z The check that a question stands again with the desktop's next program is proven: run 20261228-191245-0c4a on 79898c620, 40 of 40 clean, red as named with its rule out, 40 of 40 again.
+- 2026-12-28T19:52Z The check that a question stands again with the desktop's next program is in kit/t2414-landing d778daca58, handed in for the 66th with T2414. Passed on both processors: gh-52369381039, gh-52369408202.

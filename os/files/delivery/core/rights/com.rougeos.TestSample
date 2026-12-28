@@ -12,6 +12,11 @@ command=start
 sockets=wayland;
 devices=dri;
 
+# No right to anything: the app's wish that the desktop pass the key for shortcuts
+# on as the person chose it (T1796).
+[X-Rouge]
+follows-shortcut-key=true
+
 [Extension com.rougeos.Platform.Kit]
 directory=lib/kit
 version=@FRAMEWORK@

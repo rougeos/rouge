@@ -1,12 +1,12 @@
 # Files on a share: calls that never hold up an app
 
 **State: a plan, agreed by Kit, the base system and Apps on 2026-12-28; nothing is built** (T2381). It belongs to the base
-system's design of shared folders (T104). A trial against a real server comes first (section 10).
+system's design of shared folders (T104). What a trial on our image showed is in section 10.
 
 A share is a folder of another computer, attached under `/run/rouge-shares/`. When that computer goes away, a call on the
 share waits in the kernel, for seconds or without an end. This page says how an app goes on meanwhile.
 
-How each line is known: **seen** (tried in T104's trial, on our image against a test server), **read** (in the source of
+How each line is known: **seen** (tried on our image, Linux 7.4, against a test server; Samba), **read** (in the source of
 Linux 7.4, or in our own code), **assumed**. Numbers called *goals* are not measured.
 
 ## The plan in short
@@ -43,16 +43,27 @@ fault in it harms one app.
   - when there is a state file without the connection's number. **No file is "not known":** the process stays, and new calls are
     refused;
   - with the app, by the kernel's signal at the end of a parent.
-- **It is always ended by `SIGKILL`,** also by itself. A waiting call is broken off by a signal that ends the process, and by no
-  other (read).
+- **It is always ended by `SIGKILL`,** also by itself. That does not end every wait (below).
 - **If it crashes,** calls for looking are `interrupted`, changes are `notKnown` (section 3), and the next call starts a new one.
 
-**An ended process can stay.** On Linux 7.0 a killed process that had written to a share stayed until 3 to 4 s after the server was
-back, in a wait that a kill does not break; one that only read was gone at once (seen on a hosted runner; the image has 7.4 and is still to be
-tried). The app is gone from the screen then, but its unit still has a process in it, so it looks as if it ran. If the image does the same:
+**An ended process can stay until the server is back.** Seen on our image, 12 runs with the server gone; killed, or ended by itself:
 
-- Outside a sandbox the process gets a unit of its own, so that the app's unit ends without it.
-- In a sandbox it cannot. The next start of the app must not wait for the old sandbox there.
+| The process | |
+| --- | --- |
+| Has written and holds the file open, waits for "is it safe?", or ends by itself after writing | Stays, 12 of 12 each, until 1 to 3 s after the server was back |
+| The same, but closes the file in another thread first | Stays, 12 of 12 |
+| Waits in `close` alone | Stays in 3 of 12; otherwise it went after 0 to 23 s |
+| Waits to read | Went after 0.02 s in 8 of 12, after 7 to 12 s in 3, and stayed once |
+
+What it had written was at the server afterwards each time. What follows from it, each seen once:
+
+- **The app's unit** took 20.7 s to stop with such a process in it. So outside a sandbox the process gets a unit of its own. In a sandbox it
+  cannot, and the next start of the app must not wait for the old sandbox.
+- **Sign-out waited for it, and sleep did not come:** Linux gave up after 20 s. A unit of its own does not help there, and neither does
+  anything else in Kit. Only the base system can end such a wait, and what waits to be written may then be lost.
+
+**Proposed, because a kill gains nothing here:** an app that is quit during a save leaves its process to finish: "is it safe?", then the new
+file's name, then it ends by itself. Killed in the middle, the data would still arrive, but the file would never get its name (assumed).
 
 ## 2. How a call and a file's bytes pass
 
@@ -93,8 +104,8 @@ The base system asks the server itself, over a connection of its own that touche
 | `notBegun` | Nothing was done. It may be tried again |
 | `notKnown` | It may have been done or not. **Never repeat it by itself.** Read the folder again when the server is back |
 
-**A removal whose answer was lost can say "no such file" although it did the removing itself** (seen on Linux 7.0). So after an
-interruption that error is `notKnown` and not `failed`.
+**A removal whose answer was lost can say "no such file" although it did the removing itself** (seen, after 40 s without an answer). So
+after an interruption that error is `notKnown` and not `failed`.
 
 After `notKnown` the call goes on in the process. Its real end is told once, later, if there is one (`result.later`).
 
@@ -115,8 +126,8 @@ tells its state, and the app goes on:
   and offers the document as not saved at its next start.
 - **How it writes:** a new file beside the old one, `fsync`, then the old one's name. So the old file is whole until the new
   one is confirmed. Where an app has one file and not its folder, it can only write into the file itself.
-- **`fsync`'s "input/output error" on a share is `notKnown`,** not `failed`: after an end by force it came although all had arrived
-  (seen).
+- **`fsync`'s "input/output error" on a share is `notKnown`,** not `failed`. After 8 saves ended by force it came each time, and the server had
+  all of the file in 3, a part in 2 and nothing in 3 (seen). A file that is written in place can so be left half new and half old.
 - **After `notKnown` the package compares by itself,** once the server is back, and tells the app the result:
   - It only reads, on the same connection and the same file, and compares with exactly what was sent. It never saves again.
   - It reads past this computer's memory. What is remembered here proves nothing about the server.
@@ -154,10 +165,13 @@ switch (list.kind) {
   front.
 - **Pictures and previews:** their helpers take an open file. For a share, the process reads the file into memory first, up to a
   limit, and gives that. A PDF of 500 MB cannot go this way. Until the limit is measured, a large file has no preview and says so.
-- **Rename and Move stay off on a share** (Apps, by D505, 2026-12-28). D505 asks for one step in which the server itself refuses a name
-  that is taken. The kernel's client asks for a rename that replaces, so another person's file could be lost; to change that is on
-  T104's list. A rename in several steps, by a second name for the same file, was tried and refused: others see the names between the
-  steps, and a break can leave both. Files says why it is off, and offers a copy where that is safe.
+- **Rename and Move stay off on a share,** for files and folders (Apps, by D505, 2026-12-28), until one operation does the whole rename and
+  refuses a name that is taken. None does today:
+  - The system's rename that is asked never to replace lost a file in 942 of 1,000 tries of two at the same moment (seen).
+  - The server's own request for it lost one in 152 of 1,000, with Samba, which looks first and renames then (seen by T104).
+  - A rename in several steps, by a second name for the same file, was refused: it can remove another person's file, or leaves names behind.
+
+  Files says why it is off, and offers a copy where that is safe.
 
 ## 6. In a sandbox, and outside
 
@@ -183,7 +197,8 @@ The base system has said yes to all nine (2026-12-28).
    share.
 2. **`connected` again only when one real call on the share was answered,** not when the server can merely be reached.
 3. **`since` new at each change; the connection's number kept over an interruption** and never given twice.
-4. **A server that answers while its files are slow stays `connected`.** The app's 30 s hold then.
+4. **A server that answers while its files are slow stays `connected`.** The app's 30 s hold then. The base ends a waiting call only when the
+   server has given no answer for 30 s, and never while something waits to be written.
 5. **`disconnecting` before anything is let go,** and 5 s from then until `busy`.
 6. **A number that goes up each time waiting calls were ended by force,** for each connection. An app can then tell "not known" from a
    real fault of the disk.
@@ -217,21 +232,21 @@ call, which is how Files needs it anyway.
 
 ## 10. Open
 
-**First a trial against a real server.** The program is written and has run on a hosted runner (Linux 7.0, Samba 4.19; two kinds of share).
-The base system runs it on the image, whose kernel is newer.
+**The trial** ran on our image (Linux 7.4, Samba 4.24, two kinds of share), after a first run on a hosted runner (Linux 7.0).
+Where the two differed, the image counts.
 
-| Question | On the runner |
+| Question | On the image |
 | --- | --- |
 | Does an ended process stay until its data has arrived? | Yes, if it had written (section 1) |
-| Two connections give one new name by a link at the same moment | One gets it, the other is told that it exists: 1,000 of 1,000 on each share. With the rename that is asked never to replace, a file was lost in 487 and in 500 of 500 |
-| Rename in steps: somebody saves or removes something under the **old** name between two steps | No file lost, 240 of 240 |
-| The same against somebody who saves under the old name all the time | No file lost in 1,000, but only 13 came as far as our removal. In 904 an older version of the other's file stayed under a name of ours |
-| Somebody replaces or removes the **new** name between two steps | Our file is gone, 240 of 240, as it would be if they did so after any rename |
-| What does a call say whose answer was lost? | Link and rename: done, and it was. Removal: "no such file", and it was done |
-| Does reading past this computer's memory show what the server has? | Yes after another connection's change, 200 of 200. After an end by force: **not seen yet**, the runner's kernel did not end the waits |
+| What does the server have after a save ended by force? | All, a part or nothing, and "is it safe?" said "input/output error" each time (section 3) |
+| Does reading past this computer's memory show what the server has? | Yes: 200 of 200 after another connection's change, and 8 of 8 after an end by force. Read as usual it was right in these too |
+| Two connections give one new name by a link at the same moment | One gets it, the other is told that it exists: 2,000 of 2,000 |
+| What does a call say whose answer was lost? | Link and rename: done, and it was. Removal: done after 4 s, "no such file" after 40 s, and it was done both times |
 
 | Question | Whose |
 | --- | --- |
+| Who ends the wait of a killed process at sign-out and before sleep, and what a person is asked before data is given up (section 1) | the base |
+| Whether a process finishes a save after its app was quit (section 1) | Kit and Apps |
 | How an app in a sandbox learns that a file is on a share (section 7, 9) | the base |
 | How large a file on a share may be for a preview | Kit and Files, by measurement |
 | The numbers: 30 s, four calls, 64 in line, 1 MB | Kit, by measurement |

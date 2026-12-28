@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T16:57Z
-blocked: Waiting for the installed launcher and live service checks on image 19 with T2387. Design review remains open in T372.
+updated: 2026-12-28T21:06Z
+blocked: Waiting for T372 design approval, a live change and the clean installation check. The updated test PC passed the launcher and readings check.
 parent: T118
 ---
 
@@ -203,3 +203,46 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-28T16:57Z Read the image 19 x86_64 G7 log and picture from 52330790450. Launching Settings gave one focused window. Power showed no battery, sleep after 30 minutes and the administrator restriction. The power reader was running and Control-W ended the unit.
   - A second start by session bus opened without focus. The test expected focus and failed. In 11782b5cc it checks that a background start leaves the keyboard alone and clicks before closing.
   - The next image run, 52339641444 at ad9aa997d5, pins 843544da2 with Kit 63’s Sound and Battery links. Still check both pages, service changes and the links on the installed PC.
+- 2026-12-28T17:03Z Checked the T2341 account examples at f6e920667 against T2424. On the signed-in person’s row, own_keys prevents creating or promoting an administrator. Still allow adding an ordinary account when add is available. Use the current actions for each row.
+  - Distinguish a required sign-in from a required password-confirmed account change by another administrator. An unfinished reset leaves the password unchanged. A protection_by_repair notice says advanced protection is on and the recovery key is unchanged.
+  - Asked Kit to cover both new event kinds and counts. The revised interface is still on the OS work branch. The current image trial covers Power and Sound.
+- 2026-12-28T17:04Z Clarification for image 19 at ad9aa997d5. The app accepts both page links, but only Sound has a menu item in this build. Check the launcher and system menu, bring the same window forward twice, open Sound Settings and select Power in the sidebar.
+  - T2223 adds Battery Settings to the menu bar in Kit 64. Check that path separately on a computer with a battery.
+- 2026-12-28T17:06Z Reviewed the T2424 additions at 264752c9b. Both account events and their counts now have examples and assertions. For an unknown event say “Something about your password or recovery key changed.”
+  - Kit plans to include this with d87680fd2 in build 65. The combined checks after build 64 and the installed service still lie ahead.
+- 2026-12-28T17:28Z Kit has moved the two new account events to aab556e86 for build 65. All five affected files match the version reviewed at 264752c9b. Kit reports its account checks passed.
+- 2026-12-28T17:31Z Reviewed WindowHeader and NavigationButtons (T545) on main at cce888bf8. They support the centered title, search and standard Back and Forward commands. Settings still uses the original toolbar and saves its selected page and window size. Kit’s iteration 9 remains open in T545 and the layout review belongs to T372.
+- 2026-12-28T17:47Z Checked the account reader and two-step confirmation together on the image 20 branch at edfbc9e93. The Kit examples match the service. Only the signed-in person’s row reports what an administrator knows about the password and recovery key, separately (T2406). The obsolete recovery marker is gone there.
+  - Add and New Recovery Key now confirm on the original connection (T2407). Settings uses neither action yet. T1984, which lets the system display the key, is now planned for Kit 66.
+- 2026-12-28T18:00Z Checked the new T2341 example at e0d49149d. Kit 65 retains this password change and its count as unknown. Told Kit and OS. Kit 66 plans to identify it as ownPassword (T2424).
+  - Show a quiet notice after a password known to an administrator changes. The service cannot say who changed it. “If you made this change, there’s nothing to do. If you didn’t, set a new password.”
+  - The ownPassword reason for turning on advanced protection is separate. The OS trial is planned for image 22.
+- 2026-12-28T18:00Z Kit confirmed that a generic notice would appear immediately after a person changed their own password. It moved support for the specific ownPassword event from build 66 to build 65 (T2424).
+  - Check the event and its count on the joined branch once available. The service change is still planned for image 22.
+- 2026-12-28T18:10Z Reviewed T2424 at 2001cc950 on kit/joint-65. The password change example matches the OS example at e0d49149d byte for byte.
+  - Kit recognizes ownPassword in the event and its count. The example names no actor. The test double records the change once, and the refusal to turn on advanced protection remains separate.
+  - The combined build and the installed check on image 22 are still ahead.
+- 2026-12-28T18:11Z Reviewed Kit’s recovery key display at 04d573408 (T1984). It supports reading the key aloud and keeps copying and export out of Settings. No action on main in Settings requests a key.
+  - Keep the full key visible in the window or dialog until confirmation. A clipped key does not count as shown. Leaving the page ends the offer and requires a fresh key.
+- 2026-12-28T18:12Z Kit 65’s reader, tests and change note agree with OS on older images. If the reset action is absent, Settings cannot infer that advanced protection is on. Omit the switch when its value is unknown.
+  - Asked Kit to resolve the T1825 assignment. The current Settings layout can be used while T372 stays open under the lead coordinator’s direction. Changing one’s own password does not need T1984.
+- 2026-12-28T18:14Z Kit handed the Settings password page to Apps. T2446 covers changing your own password using Kit’s existing fields. The design stays open under T372.
+- 2026-12-28T19:16Z Settings and the dock are on main at c679471ad. Both use Kit 64. OS reports the virtual machine opened Settings by name and from the launcher in 52346729081. Requested Power and Sound on the installed system.
+- 2026-12-28T19:16Z blocked: Waiting for the installed launcher and Power and Sound readings on the combined image through 21 with T2387. Design review remains open in T372.
+- 2026-12-28T19:48Z Reviewed the T1922 proposal and keyboard.settings on kit/t1922-settings at 6ff0beccd. Kit plans the interface for build 67. When the Settings page starts, ask Kit to supply the names of open apps that need to reopen after the first method is added.
+  - Show the account’s layout first and keep it fixed. Save the whole ordered list of additions, up to 16 without duplicates. Preserve unfamiliar methods and layouts when adding or removing Korean or Pinyin.
+  - Ask before clearing learned words for all methods and show progress until isForgettingWords clears. Pinyin learns words. Korean alone does not need this action.
+- 2026-12-28T20:09Z Reviewed SetDevMode on the OS branch at fe7786490 (T2352). Only show the control when the signed-in administrator’s own row allows it. On needs a current revision and a password. Off takes no password. An absent state is unknown. The change depends on Kit reading the new row and the system including the service.
+- 2026-12-28T20:10Z Kit expects T2458 and T1984 with build 66. Reviewed the recovery key interface at 97665c7198. Keep the key on screen in the window or a dialog until confirmed. A hidden or clipped key cannot be confirmed. Once the view goes away the offer expires. The app receives no key text.
+- 2026-12-28T20:22Z Kit added developer mode support to the combined build 66 branch at 58bb0afc18 (T2458). The Settings switch is still pending. Show it only when the signed-in account allows setDevMode.
+  - A loaded account without that permission gets no switch. If the account list itself is unavailable, preserve running environments and start none. Turning on can use a password or recovery key through Kit’s private field. Allow retry if the service is busy. Turning off sends no password.
+  - OS targets image 23 for T2352. The installed checks AC19 and AC20 are still pending.
+- 2026-12-28T20:28Z Compared the reviewed developer mode interface at a7531071e with fe7786490 and Kit T2458. The declarations match. While administrator rights are being removed, the account reports developer mode off and drops setDevMode. Hide the switch then.
+  - If the service has no account file for the caller, even an unchanged request returns NotKnown. Read the account again and leave any retry to the person. The switch and installed checks remain pending for image 23.
+- 2026-12-28T20:35Z Checked the cable status clarification in T2345 against Kit’s network reader. Settings has no live cable display yet. For several ports the service reports the best connection. A missing file means the state is unknown. The new manager can report no port after five seconds while discovery continues.
+  - A connected cable can stay without an address indefinitely. Show that condition without a countdown. A port with an address can still lack internet access. Read internet separately.
+- 2026-12-28T21:01Z Reviewed Power and Sound screenshots, both boot logs and the system menu trial on test PC image 1.20261228.8253 from main (T2387). Power showed no battery and a 30-minute sleep timer. Sound showed the digital output, 40% volume and mute off. The launcher, menu and dock brought up the same Settings window. Both keyboard and pointer gave Settings focus.
+  - The test PC was updated from image 7974 and used a fresh account. This did not exercise a live change. The two menu accessibility failures belong to Kit T2200.
+  - The output label includes the entire chipset description. Asked OS to provide a clearer name shared by all apps, keeping different outputs distinguishable.
+- 2026-12-28T21:01Z blocked: Waiting for T372 design approval, a live change and the clean installation check. The updated test PC passed the launcher and readings check.
+- 2026-12-28T21:06Z OS opened T2477 to give outputs and inputs familiar names in the base and prefer a connected display over an unused digital output. Device identifiers stay stable. Compare the same name in Settings, the sound menu and an app when the image ships.

@@ -1,6 +1,6 @@
 // The locked screen's bar: what the computer says of itself, as signs. Nothing in it opens (T2219), and
 // nothing in it says which network, which app or whose notification.
-import type { FC } from "react";
+import type { FC, ReactNode } from "react";
 import { batteryLevel, keyboard, network, wifi, wifiHigh, wifiLow, wifiOff, wifiZero, type Icon } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
 import { LockBar, type LockBarItem } from "@rouge-kit/lock-look";
@@ -40,6 +40,8 @@ interface LockStatusProps {
   /** What the keyboard types with. */
   readonly layout: string;
   readonly isResting: boolean;
+  /** Beside the bar: the people of the sign-in screen. */
+  readonly children: ReactNode;
 }
 
 //
@@ -47,7 +49,7 @@ interface LockStatusProps {
 //
 
 export const LockStatus: FC<LockStatusProps> = props => {
-  const { inset, battery, layout, isResting } = props;
+  const { inset, battery, layout, isResting, children } = props;
   const { connection } = useNetwork(!isResting);
   const items = [
     ...(battery ? [batteryItem(battery)] : []),
@@ -55,5 +57,5 @@ export const LockStatus: FC<LockStatusProps> = props => {
     { kind: "status", testID: "lock-layout", icon: keyboard, label: t`Keyboard Layout: ${layout}`, text: layout },
   ] satisfies LockBarItem[];
 
-  return <LockBar label={t`System`} testID="lock-controls" inset={inset} items={items} />;
+  return <LockBar label={t`System`} testID="lock-controls" inset={inset} items={items}>{children}</LockBar>;
 };

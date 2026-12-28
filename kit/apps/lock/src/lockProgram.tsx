@@ -21,14 +21,14 @@ export const LockProgram: FC = () => {
     }
     return is;
   }), []);
-  const { state, submit } = useLock(({ screens }) => screens.every(s => drawn.has(s)));
+  const { state, submit, choose } = useLock(({ screens }) => screens.every(s => drawn.has(s)));
 
   if (state === undefined) {
     return undefined;
   }
   return state.screens.map((display, i) => (
     <LockDisplay key={display} name={display} onDrawn={setIsDrawn}>
-      {(w, h) => <LockScreen w={w} h={h} state={state} isMain={i === 0} onSubmit={submit} />}
+      {(w, h) => <LockScreen w={w} h={h} state={state} isMain={i === 0} onSubmit={submit} onChoose={choose} />}
     </LockDisplay>
   ));
 };

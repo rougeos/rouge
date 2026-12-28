@@ -4882,9 +4882,9 @@ class LoginBus:
 def machine_sleeps(renderer, target, work):
     """T1552: the login service is told that nobody is there (away.rs): after the
     time in the base system's file, at once after a wake that nobody follows, and
-    never while something keeps the screen on; and our unit is watched in that time
-    alone. How long a real sleep was is the check's word. Nothing of it depends on
-    the renderer."""
+    never while something keeps the screen on. How long a real sleep was is the
+    check's word. And T2425: our unit is watched all the while (alive.rs), and longer
+    in that time. Nothing of it depends on the renderer."""
     if renderer != "pixman":
         return
     rt = os.path.join(work, renderer + "-machine-sleeps")
@@ -4916,12 +4916,19 @@ def machine_sleeps(renderer, target, work):
     def says(ok, what):
         return check(ok, f"{renderer}: {what} (T1552)")
 
-    def watched():
+    def signs():
         return [d for _, d in unit if "WATCHDOG" in d]
 
+    def times():
+        """How long the service manager was to wait, each time it was told."""
+        return [d for d in signs() if "USEC" in d]
+
+    def alive():
+        return ask(ctl, {"cmd": "info"})["alive"]
+
     piece = f"{os.path.join(target, 'examples', 'probe-client')} --connect {os.path.join(rt, 'probe.sock')}"
-    ON, OFF = "WATCHDOG=1\nWATCHDOG_USEC=300000000", "WATCHDOG_USEC=0"
-    put("1\n")
+    SHORT, LONG = "WATCHDOG=1\nWATCHDOG_USEC=30000000", "WATCHDOG=1\nWATCHDOG_USEC=300000000"
+    put("3\n")  # (longer than READY=1 may take)
     # (The login service is there after the compositor.)
     bus = LoginBus(os.path.join(rt, "bus"), owner="")
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_ALIVE_MS": "300", "NOTIFY_SOCKET": note.getsockname(), "ROUGE_IDLE_AFTER_FILE": file,
@@ -4953,18 +4960,23 @@ def machine_sleeps(renderer, target, work):
     try:
         r = comes([False, True])
         gap = bus.hints[1][0] - bus.hints[0][0] if len(bus.hints) > 1 else 0
-        says(r == [False, True] and gap >= 0.8, f"it says at its start that someone is there, and that nobody is after the second in the file: {r}, {gap:.2f} s")
-        n = len(watched())
-        wait_for(lambda: len(watched()) >= n + 3, 5)
-        r = watched()
-        says(r[0] == ON and len(r) >= 4 and set(r[1:]) == {"WATCHDOG=1"}, f"its unit is watched from then on, and hears a sign of life each time: {r[:4]}")
+        says(r == [False, True] and gap >= 2.8, f"it says at its start that someone is there, and that nobody is after the time in the file: {r}, {gap:.2f} s")
+        n = len(signs())
+        more = wait_for(lambda: len(signs()) >= n + 3, 5)
+        r = [d for _, d in unit]
+        ready = next((i for i, d in enumerate(r) if "READY=1" in d.split("\n")), len(r))
+        says(times() == [SHORT, LONG] and SHORT in r[ready:] and more and set(signs()) == {SHORT, LONG, "WATCHDOG=1"},
+             f"its unit is watched from READY=1 on, for 30 s, and for 5 minutes once nobody is there, with signs of life all the while: {times()}, {len(signs())} signs (T2425)")
+        put("1\n")
+        time.sleep(0.2)
         t0 = time.monotonic()
         someone()
         r = comes([False, True, False])
-        off = wait_for(lambda: OFF in watched(), 2)
+        back = wait_for(lambda: times()[:3] == [SHORT, LONG, SHORT], 2)
         r2 = comes([False, True, False, True])
         gap = bus.hints[-1][0] - t0
-        says(r == [False, True, False] and off and r2 == [False, True, False, True] and gap >= 1, f"an input takes it back, and the watch ends; it says it again {gap:.2f} s after")
+        says(r == [False, True, False] and back and r2 == [False, True, False, True] and gap >= 1,
+             f"an input takes it back, and the time is 30 s again: {times()[:3]}; it says it again {gap:.2f} s after")
 
         # The file.
         put("never\n")
@@ -4972,9 +4984,29 @@ def machine_sleeps(renderer, target, work):
         someone()
         r = comes([False, True, False, True, False])
         # (The unit's word comes on a socket of its own, a moment later.)
-        wait_for(lambda: watched()[-1] == OFF, 2)
-        n = len(watched())
-        says(kept and r[-1] is False and stays(r, 2.5) and len(watched()) == n, f"never: what was said stays until somebody comes, and then it is not said again: {hints()}")
+        wait_for(lambda: times()[-1] == SHORT, 2)
+        n = len(times())
+        says(kept and r[-1] is False and stays(r, 2.5) and len(times()) == n, f"never: what was said stays until somebody comes, and then it is not said again: {hints()}")
+
+        # T2425, with somebody there. Each sign wakes a loop that rests; one that turns gives it along.
+        was = alive()
+        time.sleep(2)
+        rests = alive()
+        for n in range(40):
+            someone()
+            time.sleep(0.05)
+        turns = alive()
+        r = [(b["signs"] - a["signs"], b["woken"] - a["woken"]) for a, b in ((was, rests), (rests, turns))]
+        says(times()[-1] == SHORT and r[0][0] >= 4 and r[0][1] >= r[0][0] - 1 and r[1][0] >= 4 and r[1][1] <= 1,
+             f"signs in 2 s, and those that a timer woke it for: at rest {r[0]}, with the pointer moving {r[1]} (T2425)")
+        # It hangs: no sign.
+        comp.send_signal(signal.SIGSTOP)
+        time.sleep(0.2)
+        n = len(signs())
+        time.sleep(1.5)
+        r = len(signs()) - n
+        comp.send_signal(signal.SIGCONT)
+        says(r == 0 and wait_for(lambda: len(signs()) > n, 2), f"a loop that stands still gives no sign for 1.5 s, and gives one as it goes on: {r} (T2425)")
         t0 = time.monotonic()
         put("2\n")
         r = comes([False, True, False, True, False, True])
@@ -5061,8 +5093,10 @@ def machine_sleeps(renderer, target, work):
             n = f.read().count("does not take from us whether nobody is there")
         bus.goes()
         ok = someone()
-        wait_for(lambda: OFF in watched()[-1:], 3)
-        says(n == 1 and ok and watched()[-1] == OFF and comp.poll() is None, f"refused twice it is one line in the log ({n}); with the bus gone the desktop goes on")
+        wait_for(lambda: times()[-1] == SHORT, 3)
+        n2 = len(signs())
+        says(n == 1 and ok and times()[-1] == SHORT and wait_for(lambda: len(signs()) > n2, 2) and comp.poll() is None,
+             f"refused twice it is one line in the log ({n}); with the bus gone the desktop goes on, and so do its signs of life")
     finally:
         film.close()
         stop(comp, log)
@@ -19740,7 +19774,7 @@ def focus_after_menu(renderer, target, work):
     listener.bind(sock)
     listener.listen(4)
     probe = os.path.join(target, "examples", "probe-client")
-    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-focus-menu", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-focus-menu", {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "600"},
                                  ("--shell", f"{probe} --connect {sock}"))
     probes, sh = [], None
     focused = lambda: [w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]]
@@ -19769,6 +19803,8 @@ def focus_after_menu(renderer, target, work):
             a.close()
             probes.remove(a)
             time.sleep(0.2)
+
+        inside = lambda w, x, y: w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"]
 
         def reaches_b(what):
             k0 = count(b)
@@ -19829,6 +19865,55 @@ def focus_after_menu(renderer, target, work):
         time.sleep(0.2)
         reaches_b("the layer gone, A unmapped")
         gone(a)
+
+        # 5. A menu that a press in A opens while the layer surface has the
+        # keyboard: however it ends, the layer has it again, and A is not told
+        # that it has it (`tells`: the library tells it in those two); the layer
+        # gone, A has it, or the dialog that A's app opened over it.
+        a, r = opened()
+        shown = lambda: [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]
+        wa = [w for w in shown() if w["id"] != wb["id"]][-1]
+        spots = [(x, y) for y in range(110, SIZE[1], 4) for x in range(110, SIZE[0], 4)]
+        only = lambda w, o: next((x, y) for x, y in spots if inside(w, x, y) and not inside(o, x, y))
+        in_a, in_b = only(wa, wb), only(wb, wa)
+        press = lambda at: ask(ctl, {"cmd": "test_click", "x": at[0], "y": at[1]})
+
+        def stops_answering():
+            a("freeze")
+            # (An app is asked at most once a second whether it is there.)
+            stuck = wait_for(lambda: not next(w for w in shown() if w["id"] == wa["id"])["answering"] or not ask(ctl, {"cmd": "test_key", "code": 30}), 4, 0.3)
+            a("thaw")
+            check(stuck, f"{renderer}: A's app stopped answering with its menu open (T441)")
+
+        def way_out():
+            for code in (29, 125):
+                ask(ctl, {"cmd": "test_key", "code": code, "state": "press"})
+            press(in_a)
+            for code in (125, 29):
+                ask(ctl, {"cmd": "test_key", "code": code, "state": "release"})
+
+        for what, ends, tells in (("its app closed it", lambda: a("popup-destroy"), False), ("a press outside closed it", lambda: press(in_b), False),
+                                  ("its app stopped answering", stops_answering, True), ("the way out ended it", way_out, True),
+                                  ("a dialog of its app closed it", lambda: a("d open own 120 80 aa5533 modal over=main"), False)):
+            sh("layer kb overlay 100 100 00ff00 anchor=tl keyboard=exclusive")
+            a("popup-destroy")
+            press(in_a)
+            r = a(f"popup 40 40 ff0000 grab {a('serial').split()[-1]}")
+            told = a("keys").split()[3]
+            ends()
+            time.sleep(0.2)
+            s0, a0 = int(sh("keys").split()[1]), count(a)
+            ask(ctl, {"cmd": "test_key", "code": 30})
+            s1, (_, a1, _, now, *_) = int(sh("keys").split()[1]), a("keys").split()
+            check(r == "ok done 0" and s1 == s0 + 1 and int(a1) == a0 and focused() == [],
+                  f"{renderer}: a menu of A's opened under an exclusive layer surface, and {what}: the key goes to the layer: {r}, layer {s0}->{s1}, A {a0}->{a1}, focused {focused()} (T441)")
+            check(tells or now == told, f"{renderer}: {what}: and A is not told meanwhile that it has the keyboard: {told}->{now} (T441)")
+            sh("layer-destroy kb")
+            time.sleep(0.2)
+            now = [w["id"] for w in shown()]
+            its = [i for i in now if i not in (wa["id"], wb["id"])] or [wa["id"]]
+            check(focused() == its and len(now) == (3 if "dialog" in what else 2),
+                  f"{renderer}: the layer gone after that, A or its dialog has the keyboard: focused {focused()}, wanted {its}, of {now} (T441)")
     finally:
         for pr in probes:
             pr.close()
@@ -23333,6 +23418,23 @@ def pointer_lookup(renderer, target, work):
     check(passed[0] > 0, f"{renderer}: windows that are not near were passed over: {passed[0]} times (T1039)")
 
 
+def to_and_fro(ctl, first, second):
+    """For 2.5 s the keyboard goes to and fro between the two windows, each with a long title of its
+    own: a line each time. (Titles that change make four lines a second only, T2402.) The title of
+    the window that has it at the end."""
+    titles = [c + "\U0001d54f" * 511 for c in "ab"]
+    for probe, title in zip((first, second), titles):
+        probe("title-hex " + title.encode().hex())
+    ids = sorted(w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"])
+    ids = (ids[0], ids[-1])
+    end, i = time.monotonic() + 2.5, 0
+    while time.monotonic() < end:
+        ask(ctl, {"cmd": "test_focus", "id": ids[i % 2]})
+        i += 1
+        time.sleep(0.02)
+    return titles[(i - 1) % 2]
+
+
 def focus_feed(renderer, target, work):
     """T431: the focused window, for the shell's pieces that ask for it only
     (feed.rs). A piece whose file says `feed = yes` gets an inherited
@@ -23509,21 +23611,20 @@ def focus_feed(renderer, target, work):
         print(f"MEASURE {renderer}: 10,000 titles of the focused window built {b2 - b1} lines, {len(feed()['lines']) - n} read (T431 feed)", flush=True)
         check(0 < b2 - b1 <= 1000 and last()["focus"]["title"].startswith("009999"),
               f"{renderer}: 10,000 titles of the focused window build a line a turn at most: {b2 - b1} (T431 feed)")
-        # A title a roundtrip, so a turn each: still about 60 lines a second.
+        # A title a roundtrip, so a turn each: still four lines a second (T2402).
         a = time.monotonic()
         o("title-each 5000 40")
         wait_for(lambda: (last() or {}).get("focus", {}) and last()["focus"]["title"].startswith("004999"), 3)
         took, b3 = time.monotonic() - a, built()
-        allowed = int(took / 0.016) + 3
+        allowed = int(took * 4) + 2
         print(f"MEASURE {renderer}: 5,000 titles each followed by a roundtrip took {took * 1000:.0f} ms and built {b3 - b2} lines (allowed {allowed}) (T431 feed)", flush=True)
         check(0 < b3 - b2 <= allowed and last()["focus"]["title"].startswith("004999"),
-              f"{renderer}: a title a turn builds a line every 16 ms at most, the last the latest: {b3 - b2} in {took * 1000:.0f} ms (T431 feed)")
+              f"{renderer}: a title a turn builds four lines a second at most, the last the latest: {b3 - b2} in {took * 1000:.0f} ms (T431 feed)")
 
-        # A piece that does not read: 2.5 s of titles of 512 characters of
-        # four bytes, at about 60 lines a second, fill its socket.
+        # A piece that does not read: 2.5 s of lines with a title of 512
+        # characters of four bytes, about 50 a second, fill its socket.
         n, b0 = len(feed()["lines"]), built()
-        r = o("title-for 2500 512")
-        latest = f"{int(r.split()[-1]) - 1:06}" if r.startswith("ok ") else "?"
+        latest = to_and_fro(ctl, o, o2)
         a = time.monotonic()
         info = ask(ctl, {"cmd": "info"}, timeout=5)
         answered = time.monotonic() - a
@@ -23564,10 +23665,11 @@ def focus_feed(renderer, target, work):
         except OSError as e:
             check(False, f"{renderer}: the pieces started again, with the fault: {e!r} (T431 feed)")
             return
-        o = Probe(target, cenv)
-        probes.append(o)
+        o, o2 = Probe(target, cenv), Probe(target, cenv)
+        probes.extend((o, o2))
         o("toplevel 300 200 3355aa")
-        o("title-for 2500 512")
+        o2("toplevel 200 150 aa5533")
+        to_and_fro(ctl, o, o2)
         info = ask(ctl, {"cmd": "info"}, timeout=5)
         f = wait_for(lambda: (lambda v: v if v.get("eof") else None)(feed()), 3) or feed()
         text = open(os.path.join(rt, "wayland-feed-fault.log")).read()
@@ -24250,7 +24352,8 @@ def menu_key(renderer, target, work):
     piece's `menu` surface, which never takes the keyboard by itself, the
     keyboard and then the key; a popup of it may take its grab with that key's
     serial, and the window has the keyboard again when it goes, or when no
-    popup came in time, after which the serial is good for nothing."""
+    popup came in time, after which the serial is good for nothing. On a locked
+    screen it does nothing (T1790)."""
     rt = os.path.join(work, renderer + "-menu-key")
     os.mkdir(rt, 0o700)
     folder = os.path.join(rt, "shell.d")
@@ -24355,6 +24458,27 @@ def menu_key(renderer, target, work):
         key(LOGO, "release")
         check(choosing == [] and ended == window_had and count(desk) == bar_keys,
               f"{renderer}: Control-Escape while an app is chosen ends the choice and opens nothing: {choosing} -> {ended}, the bar got {count(desk) - bar_keys} (T2200)")
+
+        # The screen is locked: the key is nobody's, at once and once the lock stands, and the bar is
+        # not given the keyboard for it either.
+        bar_keys, window_keys = count(desk), count(o)
+        desk("kevents")
+        ask(ctl, {"cmd": "lock"})
+        chord()
+        locked = stage_is(ctl, "locked")
+        chord()
+        had = focused(), desk("kevents")
+        got = count(desk) - bar_keys, count(o) - window_keys
+        ask(ctl, {"cmd": "unlock"})
+        opened = stage_is(ctl, "open")
+        check(locked and opened and had == ([], "kevents -") and got == (0, 0),
+              f"{renderer}: Control-Escape on the locked screen goes to nobody: locked {locked}, open again {opened}, the keyboard {had}, the bar and the window got {got} (T1790)")
+        before = count(o)
+        key(KEY_A)
+        kept = focused(), count(o) - before
+        chord()
+        check(kept == (window_had, 1) and count(desk) > bar_keys,
+              f"{renderer}: open again, the window has the keyboard, {kept}, and the key goes to the bar as before: {count(desk) - bar_keys} (T1790)")
     finally:
         for p in probes + ([desk] if desk else []):
             p.close()
@@ -27676,14 +27800,12 @@ def lock_table(renderer, target, work):
                 ok = (was, now, on) == (stage, want, f"kfocus {keyboard}")
                 check(ok, f"{renderer}: {event}, {stage}: {want} at once, the window's keyboard: {keyboard}: {was} to {now}, {on} (T1360 table)")
                 if want == "locked" and stage in ("open", "opening"):
+                    # (Behind, nothing is drawn: the first picture is the one of the return.)
+                    if event == "another session in front":
+                        ask(ctl, {"cmd": "test_lock", "event": "front"})
                     wait_for(lambda: lock_state(ctl)["shown"], 3)
                     _, _, rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])
                     b = beside_cover(rows)
-                    # (Away, the check's screen goes on, which a real one does not.)
-                    late = event == "another session in front" and b is not None
-                    if late:
-                        time.sleep(0.2)
-                        b = beside_cover(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2])
                     check(b is None, f"{renderer}: {event}, {stage}: with no move, the cover and nothing else: {b} (T1360 table)")
         # The moves' ends, by the clock alone: nobody asks for anything meanwhile.
         for stage, want, least in (("locking", "locked", LOCKING_S), ("opening", "open", OPENING_S)):

@@ -1,0 +1,13 @@
+# Where apps reach the computer's trusted certificates: `flatpak run` gives the
+# path to each app, and rouge-environments-certs.service answers on it. The
+# socket is the manager's own, so it outlives every restart
+# (os/services/environments/README.md; task T2355).
+[Unit]
+Description=Rouge: the computer's certificates, for apps
+
+[Socket]
+ListenStream=%t/rouge-environments/pkcs11
+SocketMode=0600
+DirectoryMode=0700
+# A burst does not close the socket until the next sign-in.
+TriggerLimitIntervalSec=0

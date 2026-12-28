@@ -6,6 +6,7 @@ import { AppIcon, Menu, Pressable } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { Image } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+import { AppStatusDot } from "./appStatusDot.tsx";
 import { appStatusMenu } from "./appStatusMenu.ts";
 import type { AppStatusIcon } from "./useAppStatusIcons.ts";
 import { useAppStatusMenu } from "./useAppStatusMenu.ts";
@@ -45,16 +46,6 @@ const Picture = tiwi(Image)`
   h-4
 `;
 
-const Dot = tiwi.view`
-  absolute
-  -top-px
-  -end-px
-  w-1.5
-  h-1.5
-  rounded-full
-  bg-danger
-`;
-
 //
 // Component.
 //
@@ -87,7 +78,7 @@ export const AppStatusItem: FC<AppStatusItemProps> = props => {
       trigger={
         <ItemBox label={name} description={description} testID={`${testID}-item`}>
           {picture ? <Picture source={{ pixels: picture }} isDecorative /> : <AppIcon icon={appIcon} size={16} />}
-          {wantsAttention ? <Dot role="none" /> : undefined}
+          {wantsAttention ? <AppStatusDot /> : undefined}
         </ItemBox>
       }
       onAction={onAction}

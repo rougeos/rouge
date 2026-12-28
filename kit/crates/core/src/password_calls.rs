@@ -60,13 +60,16 @@ const fn network(method: &'static str) -> Listed {
 }
 
 /// Every call that takes a password.
-const CALLS: [Listed; 8] = [
+const CALLS: [Listed; 11] = [
     accounts("SetPassword", &[OWN, new("new_password")]),
     accounts("NewRecoveryKey", &[OWN]),
     accounts("RemoveOwn", &[OWN]),
     accounts("Add", &[OWN, new("first_password")]),
     accounts("Remove", &[OWN]),
     accounts("SetAdministrator", &[OWN]),
+    accounts("Protect", &[OWN]),
+    accounts("Unprotect", &[OWN]),
+    accounts("ResetPassword", &[OWN, new("new_password")]),
     network("Join"),
     network("JoinSaved"),
 ];
@@ -455,6 +458,16 @@ mod tests {
         methods(interface).into_iter().map(passwords).filter(|(_, passwords)| !passwords.is_empty()).collect()
     }
 
+    /// Calls of the list that are ahead of the accounts' file on main, until the base's branch is there
+    /// (base/account-reset, T2341). Their examples are the base's, in the package that makes the calls. Once
+    /// the file has a call, it is held to it like any other.
+    const AHEAD: [&str; 3] = ["Protect", "Unprotect", "ResetPassword"];
+    const AHEAD_EXAMPLES: &str = include_str!("../../../packages/system/test/accounts-next-examples.jsonl");
+
+    fn is_ahead(file: &str, method: &str) -> bool {
+        AHEAD.contains(&method) && methods(file).iter().all(|(name, _)| name != method)
+    }
+
     fn sorted(mut methods: Vec<(String, Vec<String>)>) -> Vec<(String, Vec<String>)> {
         methods.sort();
         methods
@@ -469,7 +482,7 @@ mod tests {
             let socket = asking.trim_start().split([',', ' ']).next().unwrap();
             let listed = || CALLS.iter().filter(|l| l.interface == interface);
             assert!(listed().all(|l| l.socket == socket), "{socket}");
-            let ours = listed().map(|l| (l.method.to_owned(), l.passwords.iter().map(|p| p.name.to_owned()).collect()));
+            let ours = listed().filter(|l| !is_ahead(file, l.method)).map(|l| (l.method.to_owned(), l.passwords.iter().map(|p| p.name.to_owned()).collect()));
             assert_eq!(sorted(ours.collect()), sorted(password_methods(file)), "{interface}");
         }
         assert!(CALLS.iter().all(|l| SERVICES.iter().any(|(interface, ..)| l.interface == *interface)));
@@ -502,7 +515,8 @@ mod tests {
     #[test]
     fn a_call_is_the_services_own_example() {
         let mut made = std::collections::BTreeSet::new();
-        for (interface, file, line) in SERVICES.iter().flat_map(|&(interface, file, examples)| examples.lines().map(move |line| (interface, file, line))) {
+        let ahead = ("com.rougeos.Accounts", SERVICES[0].1, AHEAD_EXAMPLES);
+        for (interface, file, line) in SERVICES.iter().chain([&ahead]).flat_map(|&(interface, file, examples)| examples.lines().map(move |line| (interface, file, line))) {
             let example: Value = serde_json::from_str(line).unwrap();
             let Some(request) = example.get("request") else { continue };
             let method = request["method"].as_str().unwrap();
@@ -517,8 +531,10 @@ mod tests {
             }
             let call = call.unwrap();
             // The other parameters are the file's too: the example alone would keep an old name.
-            let (_, known) = methods(file).into_iter().find(|(name, _)| name == short).unwrap();
-            assert!(others.keys().all(|name| known.contains(name)), "{method}: {known:?}");
+            if !is_ahead(file, short) {
+                let (_, known) = methods(file).into_iter().find(|(name, _)| name == short).unwrap();
+                assert!(others.keys().all(|name| known.contains(name)), "{method}: {known:?}");
+            }
             let texts: Vec<_> = call.fields.iter().map(|(p, alike)| (p.name, typed[alike[0].id as usize - 1].1.as_str())).collect();
             let mut block = [0; MAX_CALL_BYTES + 1];
             let length = call.write(&texts, &mut block).unwrap();

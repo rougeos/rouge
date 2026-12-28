@@ -5,7 +5,8 @@ status: in-progress
 owner: t2381-dead-share
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T15:41Z
+updated: 2026-12-28T18:58Z
+blocked: The plan is on main (kit/docs/proposals/shares.md). Building it, the process beside each app, comes after the 66th build and waits for the base's answer on who ends the wait of a killed process at sign-out and before sleep.
 parent: T104
 ---
 
@@ -62,3 +63,14 @@ It begins once the base's design of T104 is settled.
   - Waiting for the base's run of the trial program on the image, about an hour.
 - 2026-12-28T15:41Z Apps has decided: no rename in steps on a share. D505 asks for one step in which the server refuses a name that is taken. Rename and Move stay off there; no more trials of the steps are needed.
   - The plan says so (sections 5 and 10).
+- 2026-12-28T16:17Z Apps has confirmed: Rename and Move stay off on a share, for files and for folders, until one operation does the whole rename and refuses a name that is taken. The plan says so already.
+  - On the image the trial program came to its end on both shares, 28 right and none wrong. A killed process that had written stays until the server is back there too; after a wait ended by force the server had all, a part or nothing of a save.
+  - Still to come: sign-out and sleep with such a process, and one that closes its files before it is killed. Then the plan gets its last text, from main after the 64th.
+- 2026-12-28T17:14Z The last case is in, 12 runs on the image: a process that closes its files before it is killed stays as well. My expectation was wrong.
+  - A killed process that wrote to a share holds up sign-out and sleep until the server is back. Nothing in Kit can change that; who ends such a wait is a question for the base, and is in the plan.
+  - The plan's text with the image's results is written (branch kit/t2381-plan, not pushed yet). It goes onto main as one commit after the 64th.
+- 2026-12-28T17:17Z On main with the 64th build (642944739). The plan and the check of the portal. Left: the calls themselves, and the plan's last text.
+- 2026-12-28T17:18Z The plan's last text is one commit on main: branch kit/t2381-plan, a7c89588c, only kit/docs/proposals/shares.md. The portal's check, the two notes on shares and the plan are on main with the 64th.
+  - Asked the base who ends the wait of a killed process at sign-out and before sleep, with the figures.
+  - Not done, and a task of its own: the process beside each app. So none of this task's Done when items is true yet.
+- 2026-12-28T18:58Z blocked: The plan is on main (kit/docs/proposals/shares.md). Building it, the process beside each app, comes after the 66th build and waits for the base's answer on who ends the wait of a killed process at sign-out and before sleep.

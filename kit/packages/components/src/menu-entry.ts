@@ -1,6 +1,7 @@
 // What a menu lists, and the sizes and timings every menu shares (menuList.tsx has the behaviour
 // they come from).
 import type { Icon as IconData } from "@rouge-kit/icons";
+import type { DrawnIcon } from "./drawn-icons.ts";
 import type { ControlSize } from "./scale.ts";
 import type { Text } from "@rouge-kit/intl";
 import type { AppIconFile } from "@rouge-kit/system";
@@ -15,7 +16,8 @@ export type MenuEntry =
   | {
     readonly value: string;
     readonly label: Text;
-    readonly icon?: IconData;
+    /** A sign, or one drawn in colors (`drawnIcons`), which the system's own menu draws none of. */
+    readonly icon?: IconData | DrawnIcon;
     /** For an item that is an app: its icon, in the icon's place (`AppIcon`), `file` undefined for an
      *  app with none. The system's own menu draws none. */
     readonly app?: { readonly file: AppIconFile | undefined };

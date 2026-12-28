@@ -4,8 +4,9 @@ A proposal of T2315 for [several-people.md](several-people.md), section 3 (its p
 agreed to it). The compositor's half is built (T2315, `src/between.rs`), and the service's for two people who are signed
 in, off in every image (T1940, `os/accounts/src/between.rs`). **(R)** is read in the source of before. **(B)** marks what
 the service does otherwise than this page said before, or more exactly; it changes no line that the compositor says or
-hears. When it is settled, the lines move to spec 26, section 18.4. Mei is in front, locked; Tom is behind, or not signed
-in. The **service** is the account service.
+hears. The same lines are in spec 26, section 18.4, with what of them the service has not made yet; this page has the
+reasons, and what a compositor does by itself at each word. Mei is in front, locked; Tom is behind, or not signed in. The
+**service** is the account service.
 
 ## One connection, as today
 
@@ -46,7 +47,7 @@ Neither side says a new line before the other has said `people`. `1` is the vers
 | `{"step":"changing","change":41}` | The `change` is taken. The field has been gone since the press, with nothing in its place, and keys are dropped but Escape. After 1.5 s it says "One moment…". A number that is not higher than all before ends the connection |
 | `{"answer":"done","change":41}` | The other's first frame was shown |
 | `{"answer":"back","change":41,"reason":"silent"}` | Given up after `changing`; Mei is in front, still or again. **(B)** Not where a third session has come forward meanwhile: that one is left there. `silent`: "Tom's desktop does not answer". `start` (the greeter was not ready), `sleep`, `error`, and a connection that is lost: "Cannot change now" |
-| `{"answer":"busy"}` | Another change runs: "One moment…", and the field is back. **(B)** Also while a sign-in is under way. A compositor asks once and waits for the answer: what a second `change` meanwhile gets, and when, is not promised |
+| `{"answer":"busy"}` | Another change runs: "Try again in a moment.", and the field is back. **(B)** Also while a sign-in is under way. A compositor asks once and waits for the answer: what a second `change` meanwhile gets, and when, is not promised |
 | `{"answer":"unavailable","reason":"memory"}` | Not begun. `memory`: section 9's sentence. `closing`: "Signing out…", with the clock. `account`, `sleep`, `error`: "Cannot change now". **(B)** `account`: the name can be nobody's, or is one's own. One that nobody has, or who is not signed in, is `error` until the service brings the greeter |
 | `{"say":"get_ready","change":41,"picked":true}` | Before a session is brought forward. The lock program draws a new picture. `picked`: keys count right after the first frame. To the greeter also `"user":"tom"`, if somebody was chosen. Until they are in its list nobody is chosen; without `user`, or with the next change, that ends |
 | `{"say":"open","change":41}` | After a sign-in at the greeter, before that session is brought forward: it opens as it comes to the front |
@@ -60,7 +61,7 @@ Neither side says a new line before the other has said `people`. `1` is the vers
 | `{"op":"will_open","change":41}` | To `open`: taken. Only then is the session brought forward, so that the word is not overtaken |
 | `{"op":"locked","change":41}` | To `lock`: nothing of the desktop is on a lit screen |
 | `{"op":"setting_up","change":41}` | It is in front and sets up the screens. Again after each screen and each new try |
-| `{"op":"shown","change":41}` | Its first frame is on a screen, or no screen is lit. **(B)** It counts only once the service has brought it forward, and with a third session in front it comes to `back`, `error`. `STATUS=shown N` (T1934) stays beside it |
+| `{"op":"shown","change":41}` | Its first frame is on a screen, or no screen is lit. **(B)** It counts only once the service has brought it forward, and with nobody or a third session in front it comes to `back`, `error`. `STATUS=shown N` (T1934) stays beside it |
 | `{"op":"no","change":41}` | To a word that does not fit its state: refused, nobody has to wait |
 
 - **A field that one does not know is passed over, a line that one does not know ends the connection,** on both sides,
@@ -78,7 +79,7 @@ Neither side says a new line before the other has said `people`. `1` is the vers
 - **The compositor drops a word with a lower number than the highest it has heard,** without an answer. A higher one
   ends what `get_ready` and `open` of a lower one gave. **The service drops** any but the running change's, and what
   comes from another session than the one that is brought forward **(B)**. `locked` counts from the one that was told
-  `lock`, whatever runs.
+  `lock`, with that lock's number, whatever runs.
 - `setting_up` and `shown` carry the highest number heard. With none heard they are not said, and the service goes by
   `STATUS=shown N`.
 - **`open` counts once.** It lapses at `lock`, at a sleep and with its connection, and so does `picked`. A second one
@@ -155,6 +156,8 @@ Neither side says a new line before the other has said `people`. `1` is the vers
 
 ## What this leaves open
 
+- **A known limit (B):** where the other is signed out in the seconds after a switch, the greeter comes in place of the
+  locked screen of the one who asked. Their desktop stays open and locked behind it, and they pick themselves there.
 - **A known limit (B):** where the service ends in the seconds after a switch and the other's desktop hangs before its
   first frame, the screen stays black: nobody brings back the one who asked.
 - **Where a person's locked screen has the others' names and pictures from** (T2316): a file beside the service's list,

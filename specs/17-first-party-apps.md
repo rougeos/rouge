@@ -219,11 +219,11 @@ T889 follows the source and app ID from the catalog to the app page. The same ID
 
 **Choosing a source ([D459](../decisions/D459-three-sources-of-apps-in-one-order.md), T1600).** New consumer machines will prefer `rouge`, then `flatport`, then `flathub` for a new install. Show the source on the app page and let the person choose another available copy before pressing Install.
 
-For example, when FlatPort and Flathub both offer LibreOffice, the app page defaults to FlatPort. Someone who already installed LibreOffice from Flathub keeps getting updates from Flathub.
+For example, when Flatport and Flathub both offer LibreOffice, the app page defaults to Flatport. Someone who already installed LibreOffice from Flathub keeps getting updates from Flathub.
 
 The image sets the order once. When T1600 delivers that order in `List.sources`, check the sources in that order for the app ID and architecture. Skip disabled sources. Choose the first offer only once every earlier enabled source is known to lack the app. The current alphabetical list of third-party sources and the order of search results cannot decide this.
 
-If FlatPort is off, Flathub can be the default for LibreOffice. If FlatPort is on but its source mark or catalog is missing, leave the default unset. Explain that FlatPort is temporarily unavailable and let the person choose Flathub explicitly. This also covers a first sign-in before the catalog arrives.
+If Flatport is off, Flathub can be the default for LibreOffice. If Flatport is on but its source mark or catalog is missing, leave the default unset. Explain that Flatport is temporarily unavailable and let the person choose Flathub explicitly. This also covers a first sign-in before the catalog arrives.
 
 Keep an explicit choice through a catalog refresh. Pass the chosen source to both `Look` and `Install`. If that offer disappears, require a new choice before installing from another source.
 
@@ -231,9 +231,9 @@ Keep an explicit choice through a catalog refresh. Pass the chosen source to bot
 
 **Open for managed machines (T2338).** An organization might allow only `rouge`, or both `rouge` and `flatport`.
 
-**FlatPort catalog trial (T851).** Read validation details from the system’s FlatPort catalog only. Match the source, catalog and Flatpak bundle before displaying them. Keep the rating separate from [publisher confirmation](../decisions/D443-what-the-first-dialog-asks.md) and the app’s permission requests.
+**Flatport catalog trial (T851).** Read validation details from the system’s Flatport catalog only. Match the source, catalog and Flatpak bundle before displaying them. Keep the rating separate from [publisher confirmation](../decisions/D443-what-the-first-dialog-asks.md) and the app’s permission requests.
 
-Under T1600, the system confirms FlatPort apps without supplying a publisher address. Leave the address out. An author listed in the catalog cannot supply that confirmation.
+Under T1600, the system confirms Flatport apps without supplying a publisher address. Leave the address out. An author listed in the catalog cannot supply that confirmation.
 
 The trial uses seven `FlatPort::` keys in the signed AppStream catalog’s `<custom>` section. Software localizes the explanations offline.
 

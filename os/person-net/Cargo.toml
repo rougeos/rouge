@@ -1,0 +1,19 @@
+[package]
+name = "rouge-person-net"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "The network and names of one signed-in person's apps and containers"
+publish = false
+
+[workspace]
+
+[dependencies]
+libc = "0.2"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+debug = false

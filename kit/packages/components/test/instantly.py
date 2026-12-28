@@ -9,6 +9,8 @@ inside the first.
   something else in the window moves: most of them share a frame. That is the renderer's timing, so each
   is made RUNS times.
 - `.one`, `.turned`: both in one handler, in either order; `.one.press`, `.turned.press`: of a press.
+- `.grown`: in one handler, in a commit that the renderer runs the view for more than once: a list in the
+  window grows with it.
 - `.window.before`, `.window.after`: in the app's second window, which is kept from taking what the first
   batch left for it until the second is there (KIT_TEST_HOLD_SHARES, the checks' build): always one frame.
 - `.surface.before`, `.surface.after`: the same in a shell surface.
@@ -140,6 +142,11 @@ def main():
             lands("before", [t.made("a", stirred("before")) for _ in range(RUNS)])
             for how in ("one", "turned"):
                 lands(how, [t.made("a", lambda to: t.go("a", how)) for _ in range(RUNS)])
+            runs = []
+            for _ in range(RUNS):
+                t.go("a", "short")
+                runs.append(t.made("a", lambda to: t.go("a", "grown")))
+            lands("grown", runs)
             runs = []
             for _ in range(RUNS):
                 runs.append(t.made("a", stirred("after")))
