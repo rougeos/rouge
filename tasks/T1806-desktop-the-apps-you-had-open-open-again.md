@@ -5,7 +5,7 @@ status: in-progress
 owner: t1806-apps-again
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T12:47Z
+updated: 2026-12-28T13:09Z
 parent: T426
 preview: canvas kit/t1806-offer: Desktop: the apps you had open
 ---
@@ -52,6 +52,10 @@ Lean: 1
 - 2026-12-28T08:52Z owner: I can't open the preview (no worktree on this machine).
 - 2026-12-28T09:00Z agent: The preview opens again. Its folder had been cleared from this Mac; it is back, and up to date.
   - Your turn, as before: which way should the desktop offer your apps when it could not open them again? 1 is an item in the menu bar, 2 our usual notice, 3 the notice with its answers in sight. I would take 3.
+- 2026-12-28T13:09Z agent: A correction to the question you answered on 28 December: it said that after a crash or a power cut the desktop does not open your apps again by itself. That was wrong.
+  - They do come back after a crash and a power cut, as you decided in D242.
+  - The notice you chose is for the rarer cases: when bringing the apps back took the desktop down with it, when memory was too short to open them all, or when you held Shift at the sign-in to keep them closed.
+  - Your choice, our usual notice, stands. Nothing to do, unless this changes your mind.
 
 ## Done when
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1796-command-key
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T12:46Z
+updated: 2026-12-28T13:00Z
 ---
 
 ## Goal
@@ -118,3 +118,4 @@ Lean: 1
   - Runs started: hosted gh-52292984851 (new checks and faults) and the desktop run.
 - 2026-12-28T12:45Z Desktop run 52294908657 is green on f5cc60ba6, arm64 and x86_64 (unit tests 520 passed on each, no FAIL line). kit/t1796-translate is ready for review and landing. Not run: the image test that now presses Control-W, an X11 app, a real keyboard.
 - 2026-12-28T12:46Z Handoff: kit/t1796-translate at f5cc60ba6, pushed, desktop run 52294908657 green. Left: review, landing, telling OS and Apps. Agent ends here; nothing runs.
+- 2026-12-28T13:00Z The compositor's half (translate.rs) is read by the coordinator at f5cc60ba6: nothing to change. It joins the 58th build.
