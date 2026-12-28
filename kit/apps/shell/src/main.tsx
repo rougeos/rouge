@@ -15,6 +15,7 @@ import { NoticeBanners } from "@rouge-kit/shell-notices";
 import { Questions } from "@rouge-kit/shell-questions";
 import { Switcher } from "@rouge-kit/shell-switcher";
 import { Words } from "@rouge-kit/shell-words";
+import { joinAtLock } from "./joinAtLock.ts";
 import { onLauncherWanted } from "./onLauncherWanted.ts";
 import { startAppsAgain } from "./startAppsAgain.ts";
 import { watchLeftApps } from "./watchLeftApps.ts";
@@ -35,3 +36,5 @@ render(
 startAppsAgain();
 // Those with neither a window nor an icon (T486). It draws nothing, and for now it only says which.
 watchLeftApps();
+// A network that is chosen at the locked screen is joined from here (T2219).
+joinAtLock();

@@ -67,7 +67,8 @@ const rank = (row: WifiRow) => (row.isJoined ? 0 : row.savedId !== undefined ? 1
 
 /** The rows after `shown`, those of the menu as it is open: none for one that opens. No row moves
  *  under the pointer: what is new comes at the end, and what is gone stays. A menu that opens has the
- *  joined one first, then the saved ones, then the others, each by strength. */
+ *  joined one first, then the saved ones, then the others, each by strength. The joined one always has a row:
+ *  in a full menu the last is its. */
 export function wifiRows(shown: readonly WifiRow[], seen: readonly SeenNetwork[], joined: JoinedNetwork | undefined): readonly WifiRow[] {
   const found = new Map<string, WifiRow>();
   for (const network of seen) {
@@ -81,5 +82,7 @@ export function wifiRows(shown: readonly WifiRow[], seen: readonly SeenNetwork[]
   const kept = shown.map((row) => found.get(row.key) ?? { ...row, isJoined: false, isGone: true });
   const listed = new Set(shown.map((row) => row.key));
   const added = [...found.values()].filter((row) => !listed.has(row.key)).sort((a, b) => rank(a) - rank(b) || b.bars - a.bars);
-  return [...kept, ...added].slice(0, MAX_ROWS);
+  const rows = [...kept, ...added];
+  const joinedAt = rows.findIndex((row) => row.isJoined);
+  return joinedAt < MAX_ROWS ? rows.slice(0, MAX_ROWS) : [...rows.slice(0, MAX_ROWS - 1), rows[joinedAt]!];
 }

@@ -20,7 +20,7 @@ interface LockBarProps {
   readonly items: readonly LockBarItem[];
   readonly keys?: LockBarKeys;
   /** Nobody sees it. A menu that is open goes with its bar then, at once: on its own it would be on its way
-   *  out in the next picture that is seen. */
+   *  out in the next picture that is seen. And none opens, by a press that comes late. */
   readonly isResting?: boolean;
   /** Beside the bar: the other people's pictures. */
   readonly children?: ReactNode;
@@ -66,7 +66,7 @@ export const LockBar: FC<LockBarProps> = props => {
     <Corner role="none" style={{ abs: [null, inset, inset, null] }}>
       {children}
       <Bar key={isResting ? "resting" : "seen"} $frosted={isFrosted} takesPointer role="toolbar" aria-label={label} testID={testID}>
-        <LockBarItems items={items} keys={keys} />
+        <LockBarItems items={items} keys={keys} isResting={isResting} />
       </Bar>
     </Corner>
   );
