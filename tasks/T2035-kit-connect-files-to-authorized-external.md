@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T22:52Z
+updated: 2026-12-28T01:32Z
 blocked: the interface of the base's half (T2034)
 parent: T2031
 ---
@@ -52,3 +52,5 @@ For example, open the second volume of a USB disk in Files and choose a document
   - To settle with this task: whether the call should name the closing that it belongs to, so that a late one can do no harm.
 - 2026-12-27T22:52Z From the apps' coordinator, for the client of the disks' service: three outcomes stay apart. No reply, or "not known": read the present list with the number from before the call. "Unavailable, busy": this request did nothing. Only "not ejected, busy" with a number names the volumes that are held.
   - The service closes a further connection without a reply when eight are open, so a missing reply is ordinary.
+- 2026-12-28T01:32Z From Apps (T2269) and the base: two snapshots of the disks' list that look alike can stand for a different opening of the same disk, when an eject of it succeeded and a later one failed in between. So a screen keeps the disk's warning apart from a copy's result.
+  - From the base's sixteenth on, was_writing says no only when nothing was open for writing since the last eject that ended done; not_known when it was open for writing or its last eject did not end done. Until then a no beside a failed eject does not mean that nothing was lost.

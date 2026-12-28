@@ -1,8 +1,14 @@
 # What changed in the framework, for the people who write apps on it
 
-A dated list, newest first, of every change on `main` that someone writing an app has to know
-about: a prop renamed, removed or added, a control that behaves differently, a new control, a
-change to the template, the commands or the checks, a change of the lock file.
+**This page takes no new entries since 2026-12-28 (T2268): each one is a file of its own in
+[`changes/`](changes/).** What it holds below stays here as the history up to then.
+
+To read the folder: the names start with the date, so `ls kit/docs/changes | tail` shows the newest.
+`git grep -l '^\*\*Act' -- kit/docs/changes` lists those an app must act on.
+
+The record is of every change on `main` that someone writing an app has to know about: a prop
+renamed, removed or added, a control that behaves differently, a new control, a change to the
+template, the commands or the checks, a change of the lock file.
 
 Why it exists: the apps have a coordinator of their own since 2026-12-22, and the owner asked that
 the two sides keep each other current (owner, 2026-12-21: "Occasionally, they'll need to coordinate
@@ -12,9 +18,12 @@ let them know about updates to kit, so that they can update apps in consequence.
 How it works, in both directions:
 
 - **From the framework to the apps.** A change that an app's author must act on, or would want to
-  use, gets an entry here in the same commit that lands it. The framework's coordinator checks this
-  at each landing ([review-checklist.md](review-checklist.md)) and tells the apps' coordinator by
-  message when an entry is marked **Act**.
+  use, gets an entry in the same commit that lands it: a file `changes/DATE-TASK.md`, such as
+  `changes/2026-12-28-T2205.md` (a second entry of a task on one day adds a word:
+  `…-T2205-menu.md`), with a `## DATE: what changed (TASK)` heading. A branch that still adds to
+  this page is not wrong: the framework's coordinator moves its entry when it lands. The
+  coordinator checks for the entry at each landing ([review-checklist.md](review-checklist.md)) and
+  tells the apps' coordinator by message when an entry is marked **Act**.
 - **From the apps to the framework.** A control that does not cover a case an app has, or a fault
   found in one, is a task of area `kit` on the board, created by the apps' coordinator: what the
   app needs, the smallest example that shows it, and what it blocks. The framework's coordinator
@@ -26,19 +35,6 @@ Each entry says what changed, and one of:
 - **Act**: an app that uses it must change, and how.
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
-
-## 2026-12-27: the locked screen's program (T2218)
-
-- **New.** A scene can stand where it is and go on from there: `hold` in its `params`
-  ([scenes.md](scenes.md)). For a background that should not be drawn while nobody is there.
-- **New.** `onMinute(listener)` of `@rouge-kit/system` and `useBattery(isFollowed?)` of
-  `@rouge-kit/system/battery`: one tick a minute for the whole program, and the battery read on it.
-  For what is on the screen all day; an app's own battery value is `power.battery`, as before.
-- **Note**, for the desktop's own programs: `surfacesHanded()` of `@rouge-kit/react` answers once every
-  surface has given its picture to the display server, seen or not
-  ([shell-surfaces.md](shell-surfaces.md), "The locked screen").
-- **New**, for the same: `isDisplayRequired` of a `<ShellSurface>` that names its `display`. It is not shown while
-  that display is not there; without it, it is on the main display meanwhile, as before.
 
 ## 2026-12-28: when the screen locks by itself is the person's choice (T2205)
 
@@ -108,10 +104,6 @@ Format it as you draw, or draw `Shortcut`; a component that formats it itself ca
 
 ## 2026-12-27
 
-- **Note: the lock screen's look is a package, `@rouge-kit/lock-look`** (T1945, T2218). For the desktop's own
-  programs and the first-start setup, not for apps: the bar, the time, the person, the gold, where they stand, and the
-  move into the desktop (`LeavingScreen`, `DesktopTransition`, `SIGN_IN`). It holds no words and nothing of the computer.
-
 - **Act: `WebView` is in a package of its own, `@rouge-kit/web`** (T2054). Import it, `WebViewHandle` and
   `WebViewState` from there and no longer from `@rouge-kit/react`, and name the package in `package.json`.
   An app that shows no page has nothing of it. `label` takes a message too, and is "Web page" in the
@@ -160,6 +152,11 @@ Format it as you draw, or draw `Shortcut`; a component that formats it itself ca
     changes now fades in at its new place, where it appeared at once. Nothing to change.
   - `useIsMotionReduced()` (`@rouge-kit/react`) says whether the setting is on, on Linux and on
     macOS. An app needs it only for motion it computes or times by itself.
+- **New. The first permission question for an installed app** (T2156). `appsService.access` now gives
+  `isFirstStart` and `asks` independently of the permission report. Show a pending question only
+  when the first is known to be true and the list is known and nonempty. An older service leaves both unknown.
+  `appsService.about` gives the origin of an installed app's name and whether its publisher was
+  confirmed. See [the system package](../packages/system/README.md#calling-a-service-of-the-systems).
 - **New: an app can refuse a database that a newer version made, and leave it as it was** (T2102).
   `LiveDb.open(path, { newestVersion: 7 })` answers the `LiveDb`, or `{ reason: "newer", found, newest }`;
   `openState` takes the same option. Without it, nothing changes

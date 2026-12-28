@@ -2659,9 +2659,12 @@ cargo build --profile checked --features test-hooks --bins --examples
 python3 -I test/headless-check.py --target target/checked   # both renderers; --renderer pixman|gles for one
 ```
 
+A new step is a file of its own in `test/steps/`, with its time in it; the head of
+`test/headless-check.py` says what the file holds. The steps written in the check itself stay there.
+
 `--only STEP,...` runs some steps; `--shard K/N` runs the K-th of N parts of the (renderer, step)
-pairs, shared out by each step's measured time (`STEP_SECONDS` in the script; every pair is in
-exactly one part). Each step prints its time, with its fixed sleeps, its polling pauses and the
+pairs, shared out by each step's measured time (`STEP_SECONDS` in the script, or `SECONDS` in a
+step's file; every pair is in exactly one part). Each step prints its time, with its fixed sleeps, its polling pauses and the
 pictures it decoded, and the check ends with the steps sorted by time and the steps a failure came
 from. A traceback that Python prints without raising (from a finalizer or a thread) is printed
 whole and fails the step it came in, so a real one cannot pass unseen beside every check passing

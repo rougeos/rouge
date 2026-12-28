@@ -5,8 +5,8 @@ status: in-progress
 owner: t1942-pdf-pages
 area: os
 created: 2026-12-27
-updated: 2026-12-27T20:51Z
-blocked: Built and accepted; waits for the fourteenth joint branch, which takes it.
+updated: 2026-12-28T01:57Z
+blocked: Accepted and on main. Left: the time on arm64, on a real image.
 ---
 
 ## Goal
@@ -59,3 +59,4 @@ It is not urgent: scans up to the helper's limit work today, slowly.
 - 2026-12-27T17:52Z blocked: Built and accepted; waits for the fourteenth joint branch, which takes it.
 - 2026-12-27T20:50Z On main with the fourteenth joint branch. Left: the time of a page of a large scan on a real arm64 image.
 - 2026-12-27T20:51Z The base's half is on `main` with its fourteenth version: the PDF helper gives the sizes of all pages at once (`--sizes`).
+- 2026-12-28T01:57Z blocked: Accepted and on main. Left: the time on arm64, on a real image.

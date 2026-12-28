@@ -1,21 +1,29 @@
 #!/usr/bin/env python3
 """The compositor's check without a screen (task T236).
 
-For each renderer (pixman, then OpenGL ES, on llvmpipe where there is no
-GPU), start the headless backend in a runtime folder of its own and, through
-the control socket only:
+It starts the headless backend for pixman, then for OpenGL ES (llvmpipe where there is no GPU), in a
+runtime folder of its own, and drives it through the control socket and test clients. It is made of
+some hundred steps, each a function that starts the compositors it needs. `run` is the first and
+smallest of them: read it to see how a step goes.
 
-  1. an idle compositor draws no frame (its first frame, then nothing for 1 s);
-  2. a small client's window is listed (title, app id, geometry) and focused;
-  3. the picture holds the window's pixels where the window is listed, and
-     the background around it;
-  4. with the window open and idle, no frame is drawn for 1 s;
-  5. the client gone, its window is no longer listed;
-  6. a control client that asks for pictures and reads nothing does not stop
-     the desktop: another control client gets `frames` answered promptly, an
-     animated window keeps getting its frame callbacks, and the stalled
-     client is dropped;
-  7. SIGTERM: the compositor exits 0 and removes its sockets.
+A new step is a file of its own, test/steps/NAME.py, so that two branches that each add one touch
+no line in common (T2268):
+
+    \"\"\"What it checks (T123).\"\"\"
+    SECONDS = (3, 4)  # pixman and gles on a hosted runner, as the check prints them
+
+    def step(hc, renderer, target, work):
+        rt = os.path.join(work, f"{renderer}-NAME")
+        os.mkdir(rt, 0o700)
+        comp, ctl, cenv, log = hc.start(renderer, target, rt, "NAME")
+        ...
+        hc.check(ok, f"{renderer}: what is so")
+
+`hc` is this check: what a step needs of it (`hc.check`, `hc.start`, `hc.stop`, `hc.ask`,
+`hc.wait_for`, `hc.Probe`, `hc.ShellProbe`) is reached through it. The file imports what else it
+uses and may have helpers of its own. It does not import another step: a helper that two need is
+moved here. The files run after the steps written here, in name order, and `--only NAME` and
+`--shard` find them as any other.
 
 Usage (from desktop/compositor, after `cargo build --profile checked --features test-hooks --bins --examples`):
 
@@ -29,6 +37,7 @@ import ctypes
 import errno
 import gc
 import glob
+import importlib.util
 import io
 import itertools
 import select
@@ -255,6 +264,18 @@ def told_scale(pr, want, timeout=5, ask="scale-told"):
 
 
 def run(renderer, target, work):
+    """Through the control socket only:
+
+    1. an idle compositor draws no frame (its first frame, then nothing for 1 s);
+    2. a small client's window is listed (title, app id, geometry) and focused;
+    3. the picture holds the window's pixels where the window is listed, and the background around it;
+    4. with the window open and idle, no frame is drawn for 1 s;
+    5. the client gone, its window is no longer listed;
+    6. a control client that asks for pictures and reads nothing does not stop the desktop: another
+       control client gets `frames` answered promptly, an animated window keeps getting its frame
+       callbacks, and the stalled client is dropped;
+    7. SIGTERM: the compositor exits 0 and removes its sockets.
+    """
     print(f"--- renderer {renderer}", flush=True)
     rt = os.path.join(work, renderer)
     os.mkdir(rt, 0o700)
@@ -34984,6 +35005,35 @@ def desktops_long(renderer, target, work):
                   f"{wrong[:3]}; the last steps {done[-6:] if wrong else ''}; {counts} (T629)")
 
 
+STEP_FILES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "steps")
+
+
+def file_steps(taken, folder=STEP_FILES):
+    """The steps that have a file each (the head of this file), in name order, as functions like the
+    others, their times put in STEP_SECONDS. `taken`: the names that steps have already. A file that
+    is not a whole step stops the check, so that none is left out or timed by a guess."""
+    found = []
+    for path in sorted(glob.glob(os.path.join(folder, "*.py"))):
+        name = os.path.splitext(os.path.basename(path))[0]
+        spec = importlib.util.spec_from_file_location(f"step_{name}", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        seconds = getattr(module, "SECONDS", None)
+        if not (isinstance(seconds, tuple) and len(seconds) == 2 and all(type(s) in (int, float) for s in seconds)):
+            sys.exit(f"{path}: SECONDS is to be two numbers, (pixman, gles), and is {seconds!r}")
+        if not callable(getattr(module, "step", None)):
+            sys.exit(f"{path}: no step(hc, renderer, target, work)")
+        if name in taken:
+            sys.exit(f"{path}: there is a step named {name} already")
+
+        def run_file(renderer, target, work, step=module.step):
+            step(sys.modules[__name__], renderer, target, work)
+        run_file.__name__ = name
+        STEP_SECONDS[name] = seconds
+        found.append(run_file)
+    return found
+
+
 def shard_of(units, spec):
     """The K-th of N parts of the (renderer, step) pairs, by spec "K/N". Every
     pair is put in exactly one part: the longest first, each into the part
@@ -35024,6 +35074,8 @@ def main():
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
     steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, keyboard_layout, keyboard_lock_key, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, window_exit, window_enter, typed_log, lock_password, lock_check, lock_table, lock_sleep, screen_unused, lock_line, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace, desktops, desktops_elsewhere, desktops_row, row_pictures, row_moves, row_swipes, row_carries, row_windows, desktops_long]
+    files = file_steps({f.__name__ for f in (*steps, *ASKED, bad_options, frame_rule)})
+    steps += files
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
@@ -35083,6 +35135,9 @@ def main():
         print("--- failed in: " + ", ".join(failed_in), flush=True)
     if a.shard:
         print(f"--- shard {a.shard}: ran {len(times)} of {SHARD_TOTAL[0]} steps", flush=True)
+        ran = [f"{t[1]} {t[2]}" for t in times if t[2] in {f.__name__ for f in files}]
+        print(f"--- from step files: {', '.join(ran) or 'none'}", flush=True)
+    print(f"--- ran {len(times)} steps", flush=True)
     print(f"{'FAIL' if failures else 'PASS'}: {len(failures)} failed", flush=True)
     sys.exit(1 if failures else 0)
 

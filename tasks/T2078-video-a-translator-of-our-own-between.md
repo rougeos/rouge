@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T22:26Z
+updated: 2026-12-28T01:45Z
+blocked: What is built is on main, in no image. It waits for the owner's word on telling the makers of the decoder's driver.
 parent: T2071
 ---
 
@@ -177,3 +178,5 @@ Whoever writes it has not read the source of the existing one, and does not read
   - Among them for the first time a 10-bit H.264 film in 3840x2160 and the five public 10-bit H.264 films that had never been played on a real decoder.
   - So every public conformance film that the library does not refuse has now been played there.
   - What is left waits for the decoder driver's repairs: the trial with damaged films and under load, and the package that brings the library into apps.
+- 2026-12-28T00:06Z blocked: What is built is accepted and lands with the fifteenth joint branch (its full run is going). After that it waits for the owner's word on telling the makers of the decoder's driver.
+- 2026-12-28T01:45Z blocked: What is built is on main, in no image. It waits for the owner's word on telling the makers of the decoder's driver.

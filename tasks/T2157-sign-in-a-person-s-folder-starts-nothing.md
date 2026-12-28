@@ -1,12 +1,11 @@
 ---
 id: T2157
 title: Sign-in: a person's folder starts nothing that nobody needs
-status: in-progress
+status: done
 owner: os-start-places
 area: os
 created: 2026-12-27
-updated: 2026-12-27T23:08Z
-blocked: Accepted; in the fifteenth joint branch, whose full run is going. The spec's text is in the branch.
+updated: 2026-12-28T01:45Z
 parent: T114
 ---
 
@@ -42,3 +41,8 @@ Units in the runtime folder and the windows that come back stay as they are.
 - 2026-12-27T20:41Z Waiting on run 52164728723: its two image builds have run for over an hour.
 - 2026-12-27T21:23Z Run 52164728723 (graphics, boot with the sign-in check, lint) and accounts-root run 52164728623 are green on base/start-places-2 at c103eea89. Ready for the fifteenth joint branch.
 - 2026-12-27T23:08Z blocked: Accepted; in the fifteenth joint branch, whose full run is going. The spec's text is in the branch.
+- 2026-12-28T01:45Z done
+
+## Result
+
+On main with the fifteenth joint branch: nothing starts at a sign-in from the places that nobody needs (G33).

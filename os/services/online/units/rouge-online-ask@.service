@@ -1,0 +1,71 @@
+# One question to the network: does a stranger answer where nobody is
+# (os/services/online/README.md)? One line on the connection, and it is gone.
+#
+# The skeleton's unit (os/docs/service.md) with a network and nothing else: it
+# reads what strangers send, so it can speak to one address, and there is
+# nothing here for them.
+[Unit]
+Description=Whether a network wants a sign-in page
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/libexec/rouge-online/rouge-online
+# It reads nothing of whoever asks.
+StandardInput=null
+StandardOutput=socket
+StandardError=journal
+# Its own system user, with a fixed number (os/files/services/users), and no
+# capability at all.
+User=rouge-online
+Group=rouge-online
+UMask=0077
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+# The one address, which is nobody's. The kernel drops everything else that it
+# would send or be sent, whatever has become of the program.
+IPAddressDeny=any
+IPAddressAllow=192.0.2.1
+# No socket of this computer's own: no bus, no name service, no program.
+RestrictAddressFamilies=AF_INET
+# The file system: read-only; no users' folders; a /tmp of its own; no
+# devices.
+ProtectSystem=strict
+ReadOnlyPaths=/run
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+# No other IPC, no keyrings of others.
+PrivateIPC=yes
+RemoveIPC=yes
+KeyringMode=private
+# The kernel's knobs, modules, logs, clock, host name, control groups. In the
+# computer's own network the knobs take two lines (os/docs/service.md).
+ProtectKernelTunables=yes
+BindReadOnlyPaths=/sys
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+# Its own process and no other's. It has no caller to check: the socket's mode
+# says who asks.
+ProcSubset=pid
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+# It starts no thread and no program, and keeps one line.
+MemoryMax=16M
+MemorySwapMax=0
+TasksMax=1
+# It ends by itself after 5 s, or a little more.
+RuntimeMaxSec=10

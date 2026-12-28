@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T23:58Z
+updated: 2026-12-28T01:15Z
 blocked: Waiting for the owner to compare the top bars and shorter setup flow in iteration 4.
 waiting: the owner
 parent: T118
@@ -250,3 +250,4 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - The T2245 trial matched the installer warnings to the two unnamed drives or just the second. A fresh list resolved a single change without losing the plan. A second replacement required another plan and confirmation. These were simulator results.
 - 2026-12-27T23:58Z Kit expects to land @rouge-kit/lock-look in the next joint group. Its exports differ from the T2244 draft. At integration, check the landed index before replacing the local styling.
   - Kit’s Bluetooth proposal covers initial setup without a wired keyboard or pointer. Keep it for review when the base service is available. No pairing behavior is decided here.
+- 2026-12-28T01:15Z T2264 confirmed the T2244 draft works unchanged against the landed public appearance exports. The five remaining sample imports supply demonstration content and scenery. The soft bar remains a design option. No preview changed.

@@ -61,7 +61,9 @@
           }
         ],
         "refused": []
-      }
+      },
+      "first_start": false,
+      "asks": []
     }
   }
 ]

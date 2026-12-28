@@ -59,6 +59,41 @@ clippy, the unit tests and the steps the branches touch, and only then gets its 
 that merge without a conflict can still not fit. (On 2026-12-26 one read a field where another had
 moved it, and both whole runs were spent on a tree that did not compile.)
 
+## Which checks a change must have run
+
+A whole run takes everything. Before it, and for a hand-in that has had no whole run, these are the
+checks that a change can break without looking near to it. Each line is a red that was met late.
+
+| The change touches | And these must have run on its last head |
+| --- | --- |
+| menus and popovers: `popups.rs`, `overlay.rs`, `menuList.tsx` | the parts `shell-menus`, `menu-blink`, `menu-exit`, `menu-key`, `edit-menu`, `overlay-surfaces` and `surfaces`, all of them (T2217: six green, and Copy from a menu was lost in the seventh) |
+| the compositor, also where nothing of `kit/` changes | kit's parts that run under it too: `apps-again`, `desktop-program`, `painter`, `launcher`, `column`, `notices`, `several-windows`. The `desktop` workflow does not run them (T2165) |
+| a window's title or frame, ours or another maker's | the compositor's steps `shapes`, `scale_ways`, `scale_follow`, `scale_follow_review` and `server_frames`, and the part `assistive` |
+| motion, or a line of a style sheet | the parts `flick` and `prototypes`: one compares distances, the other reads the line itself |
+| what an app does or loads as it starts | the part `drawn-on` |
+| an event, a request or a prop of the core | `cargo test -p kit-core --test interface`; `core.json` is written by it (`KIT_INTERFACE=write`), never by hand, and again after each merge |
+| what a package exports | `node kit/packages/cli/interface/interface.mjs write`, and a look at what it changed |
+| a text | `kit-react intl check` in the package: an entry in all seven catalogs |
+| a new lock file or license text | `python3 kit/tests/ci/notices.py --files` |
+| a new package of the workspace | its line in `package-lock.json` and in `include` of `kit/tsconfig.json` |
+| Rust | clippy in `kit` and in `kit/system`: two workspaces, two calls |
+
+And what a trial of your own does not say by itself:
+
+- **A job that ends "success" can hold FAIL lines.** The end is the command's exit status. Read the lines.
+- **A part under our compositor needs the compositor built in the job**, with `--features test-hooks` and
+  the libraries that [remote.md](remote.md) fetches. Without the feature its test options do nothing, and
+  the check passes or fails for no reason of yours.
+- **The job's Rust has no clippy** until `rustup component add clippy`.
+- **A new branch over commits that GitHub knows starts no run.** Push one commit of your own on top.
+- **Two props of one row's element that depend on a field** pass the types and stop the build of the row:
+  draw a new row once before you push it.
+- **`test_click` sends the press and the release together.** For what happens between them use
+  `test_button`.
+- **A picture right after an action shows the frame before it.** Wait for the clients (`caught_up` in
+  `headless-check.py`) and not for a time.
+- **A repeat is of the very commit that was red.** A green repeat of another says nothing about it.
+
 ## What the jobs run
 
 On `main`, thirty-eight jobs per run: on each architecture the build, fifteen test jobs (unit, unit-rust,

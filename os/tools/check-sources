@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Every check of the repository that needs no image (task T2110): the job
+`lint (sources)` of base.yml runs this, and so does the lint job after the
+images, so that what runs there and what runs here never differ.
+
+    os/tools/check-sources          before a push of an OS branch
+
+The checks run side by side. Those marked TIMED judge how long something
+takes, or read what a program says while it works, and on a busy processor
+they fail for no fault: they start when the others have ended, and run beside
+each other only: on Linux, where the runners have few processors. Elsewhere
+all start at once, so that a push waits less. One line for each, then the output of those that failed; exit
+1 when any failed. The last line says how busy the processors were.
+Off Linux, a check that needs it is named as
+not run, with why. Nothing is installed. A new check of this kind is a line in
+CHECKS, not a step of the workflow.
+"""
+import concurrent.futures
+import os
+import subprocess
+import sys
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+LIMIT = 240  # seconds for one check
+PY = ["python3", "-I", "-B"]
+
+
+def check(name, *commands, linux=None, timed=False):
+    """LINUX: why it runs on Linux alone. TIMED: it starts when the untimed ones have ended."""
+    return name, commands, linux, timed
+
+
+CHECKS = [
+    # The services checker against its planted faults (T213), as a user (an
+    # unreadable folder) and as root (a device node, a file capability).
+    check("self-test of the services checker, as a user", PY + ["os/tools/service-check-test"]),
+    check("self-test of the services checker, as root", ["sudo", "-n"] + PY + ["os/tools/service-check-test"],
+          linux="needs Linux and root"),
+    check("the services' units and users, as the repository holds them", PY + ["os/tools/service-check", "sources"]),
+    # What the images no longer carry (T322), against made-up roots.
+    check("self-test of os/tools/image-absent", PY + ["os/tools/image-absent", "self-test"]),
+    # A log line that nobody reads ends no program of ours (T1988).
+    check("no program of ours ends on a log line",
+          PY + ["os/tools/log-lines", "self-test"], PY + ["os/tools/log-lines", "check"]),
+    # The absence list's own check: a clean image passes; a listed
+    # element carried, a failed listing and a name that is no element fail.
+    check("self-test of the product absence check", ["os/tools/product-absent", "self-test"]),
+    # Which keepers of the machine's secret an image carries (T260).
+    check("self-test of os/tools/keepers-check", PY + ["os/tools/keepers-check", "self-test"]),
+    # How long the keys of other people's app sources last (T1172).
+    check("self-test of os/tools/key-days", PY + ["os/tools/key-days", "self-test"]),
+    # The moving tag's decisions on each case (T214), with no registry.
+    check("self-test of os/tools/lab-tag", ["os/tools/lab-tag", "self-test"]),
+    # The version helper and the label rewrite of sealing (T325).
+    check("self-test of the version helper and os/tools/oci-labels",
+          PY + ["os/files/update/rouge_version.py", "self-test"], PY + ["os/tools/oci-labels", "self-test"]),
+    # Every element of ours is in a cache list, or of a kind not cached on
+    # purpose (T411), and in a group of the reproducibility check or named as
+    # not compared (T264).
+    check("every element is in os/tools/own-elements",
+          ["os/tools/own-elements", "self-test"], ["os/tools/own-elements", "check"]),
+    # Every license or notice file and every lock file has its line in
+    # settings-notices.toml (Kit's T1595; kit/docs/notices.md).
+    check("every license notice is on the list that Settings shows", PY + ["kit/tests/ci/notices.py", "--files"]),
+    # The comparison of the reproducibility check (repro.yml).
+    check("self-test of os/tools/build-again", PY + ["os/tools/build-again", "self-test"]),
+    # The desktop entries' check's refused kinds (T576).
+    check("self-test of os/tools/desktop-entries-check", PY + ["os/tools/desktop-entries-check", "self-test"]),
+    # The kinds no app opens by a click (T576).
+    check("self-test of os/tools/not-opened-kinds", PY + ["os/tools/not-opened-kinds", "self-test"]),
+    # The Flatpak ceiling's lint (T277).
+    check("self-test of os/tools/flatpak-ceiling-lint", PY + ["os/tools/flatpak-ceiling-lint", "self-test"]),
+    # What the compositor offers, the list against its table at the pinned
+    # commit, which is fetched when it is not there (T611; os/docs/apps.md).
+    check("the list of what the compositor offers is its table",
+          PY + ["os/tools/offered-globals-check", "self-test"], PY + ["os/tools/offered-globals-check"]),
+    # rouge-install's decisions on each case, with no disk (T214).
+    check("unit tests of rouge-install", ["python3", "-B", "os/tests/rouge-install-unit.py"], timed=True),
+    # The installer's service and the stick's mode (T1561).
+    check("unit tests of the installer's service", ["python3", "-B", "os/tests/rouge-installer-unit.py"],
+          timed=True),
+    # Every part of the accounts test has its row in the table (T1498).
+    check("every part of the accounts test has a row in its table", ["python3", "-B", "os/tests/accounts.py", "check"]),
+    # What main may take from a branch's run instead of compiling it (T1491).
+    check("self-test of os/tools/kit-module", PY + ["os/tools/kit-module", "self-test"]),
+    # Which cache entries are deleted (T2107).
+    check("self-test of os/tools/gh-cache", PY + ["os/tools/gh-cache", "self-test"]),
+    # What is saved under an exact name, and that name (T2107).
+    check("self-test of os/tools/own-cache and os/tools/ci-blobs-key",
+          ["os/tools/own-cache", "self-test"], ["os/tools/ci-blobs-key", "self-test"]),
+    # The dev image's publishing and start check (D189, T214).
+    check("self-test of os/tools/dev-publish", PY + ["os/tools/dev-publish", "self-test"]),
+    # The Mac's published image holds no firmware of Apple's or of its radio
+    # chips' maker (D186, T1877).
+    check("self-test of os/tools/mac-firmware-check", PY + ["os/tools/mac-firmware-check", "self-test"]),
+    check("self-test of os/tests/dev-start.py", PY + ["os/tests/dev-start.py", "self-test"]),
+    # rouge-update's decisions (T262).
+    check("self-test of rouge-update", PY + ["os/files/update/rouge-update", "self-test"],
+          timed=True),
+    # Game mode: what it refuses, sets and gives back (T1955).
+    check("self-test of rouge-game", PY + ["os/files/game-mode/rouge-game", "self-test"]),
+    # The initramfs guard's verdict on a made-up initramfs (T358).
+    check("self-test of os/tools/initramfs-check", PY + ["os/tools/initramfs-check", "self-test"]),
+    # Sealing refuses a kernel whose relink kit the tools lack (T397).
+    check("self-test of os/tools/seal-image's refusal", ["os/tools/seal-image-test"],
+          linux="needs Linux (seal-image refuses a Mac's architecture)"),
+    # The comparison of a unit's locks with its process (test G22, T1692).
+    check("self-test of os/tests/unit-locks-guest.py", PY + ["os/tests/test_unit_locks.py"]),
+    # A wait takes the attempt asked for, and says when a rerun was never
+    # queued (T2110), over recorded answers.
+    check("self-test of os/tools/ci-wait", PY + ["os/tools/ci-wait", "self-test"]),
+    # What the computer itself remembers (T863): which files are refused.
+    check("self-test of the computer's memory (test_computer.py)", PY + ["os/tests/test_computer.py"],
+          linux="needs Linux (O_PATH)"),
+    # The screen of a computer that cannot start; the lint job asks it again
+    # beside the images.
+    check("self-test of the cannot-start screen (test_rouge_screen.py)", PY + ["os/tests/test_rouge_screen.py"]),
+    # GitHub refuses a workflow with a step's script over 21,000 characters.
+    check("no step of base.yml is too long for GitHub",
+          PY + ["os/tools/workflow-step-length", ".github/workflows/base.yml"]),
+    # The product images' size limits (T2110).
+    check("self-test of os/tools/image-size-check", PY + ["os/tools/image-size-check", "self-test"]),
+]
+
+
+def run(entry):
+    """(whether it passed, what it printed, seconds)."""
+    commands = entry[1]
+    started, said, passed = time.monotonic(), [], True
+    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+    for command in commands:
+        said.append("$ " + " ".join(command))
+        try:
+            p = subprocess.run(command, cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, timeout=LIMIT)
+            said.append(p.stdout.decode(errors="replace").rstrip())
+            passed = p.returncode == 0
+        except (OSError, subprocess.TimeoutExpired) as e:
+            said.append(str(e))
+            passed = False
+        if not passed:
+            break
+    return passed, "\n".join(said), time.monotonic() - started
+
+
+def main():
+    if sys.argv[1:]:
+        print(__doc__, file=sys.stderr)
+        return 2
+    started, failed, left = time.monotonic(), [], 0
+    here = [c for c in CHECKS if not (c[2] and sys.platform != "linux")]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(CHECKS)) as pool:
+        later = {c[0] for c in here if c[3] and sys.platform == "linux"}
+        jobs = {c[0]: pool.submit(run, c) for c in here if c[0] not in later}
+        first = list(jobs.values())
+        # From a thread of its own, so that the lines below come out as they are known.
+        def then(entry):
+            concurrent.futures.wait(first)
+            return run(entry)
+        jobs.update({c[0]: pool.submit(then, c) for c in here if c[0] in later})
+        for name, _, linux, _ in CHECKS:
+            if name not in jobs:
+                left += 1
+                print(f"--    {name}: not run here: {linux}", flush=True)
+                continue
+            passed, said, seconds = jobs[name].result()
+            print(f"{'ok  ' if passed else 'FAIL'}  {name} ({seconds:.0f} s)", flush=True)
+            if not passed:
+                failed.append((name, said))
+    took = time.monotonic() - started
+    used = os.times()
+    busy = used.children_user + used.children_system
+    for name, said in failed:
+        print(f"\n===== FAIL: {name}\n{said}")
+    print(f"\ncheck-sources: {len(CHECKS) - left - len(failed)} passed, {len(failed)} failed, {left} not run here, "
+          f"{took:.0f} s; {busy:.0f} processor-seconds, {100 * busy / took / (os.cpu_count() or 1):.0f} % of {os.cpu_count()} processors")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
