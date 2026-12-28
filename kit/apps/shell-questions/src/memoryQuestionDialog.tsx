@@ -68,13 +68,13 @@ export const MemoryQuestionDialog: FC<MemoryQuestionDialogProps> = props => {
     <Dialog title={t`Your Computer Is Out of Memory`} description={description} confirmLabel={t`Resume`} isWide shouldFocusButtons hasOwnSurface testID="memory-question" onConfirm={onResume}>
       <Lists role="none">
         {apps.length > 0 ? (
-          <Section testID="memory-apps">
+          <Section>
             {apps.map(app => <PausedAppRow key={app.id} app={app} onEnd={onEnd} />)}
           </Section>
         ) : undefined}
         {otherBytes > 0 ? (
-          <Section testID="memory-others">
-            <SectionRow label={t`Other People’s Apps`} detail={t`Only they can quit them.`} value={formatSize(otherBytes)} isAlignedNumber picture={<Glyph role="none"><Icon icon={users} size={20} /></Glyph>} />
+          <Section>
+            <SectionRow label={t`Other People’s Apps`} detail={t`Only they can quit them.`} value={formatSize(otherBytes)} isAlignedNumber picture={<Glyph role="none"><Icon icon={users} size={20} /></Glyph>} testID="memory-others" />
           </Section>
         ) : undefined}
         {isFailed ? <Failed role="alert" testID="memory-failed">{t`That did not work. Try again.`}</Failed> : undefined}

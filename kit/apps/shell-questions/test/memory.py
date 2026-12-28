@@ -33,7 +33,7 @@ from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, wait_for  # noqa: E402
 from shell import window  # noqa: E402
-from launcher import BUNDLE, SCREEN, Desktop, ask_ok  # noqa: E402
+from launcher import BUNDLE, HELPER, HELPERS, SCREEN, Desktop, ask_ok  # noqa: E402
 
 ENTER, ESC, TAB, SPACE = 28, 1, 15, 57
 SIZE = [672, 640]
@@ -164,17 +164,21 @@ class Memory:
             return own + [t for child in node.get("children") or [] for t in texts(child)]
         return " ".join(texts(self.d.node(id) or {})).replace("\u2068", "").replace("\u2069", "")
 
+    def row(self, id):
+        """The words of a row of the list: its name, its line below and its value (sectionRow.tsx)."""
+        return " ".join(self.said(f"{id}-{part}") for part in ("label", "detail", "value"))
+
     def rows(self):
         found = []
 
         def walk(node):
             id = node.get("id") or ""
-            if id.startswith("memory-app-"):
-                found.append(id[len("memory-app-"):])
+            if id.startswith("memory-app-") and id.endswith("-label"):
+                found.append(id[len("memory-app-"):-len("-label")])
             for child in node.get("children") or []:
                 walk(child)
         walk(self.d.tree())
-        return list(dict.fromkeys(found))
+        return found
 
     def press(self, id):
         x, y, w, h = self.d.node(id)["bounds"]
@@ -212,8 +216,8 @@ def answers():
         came = m.comes()
         first = wait_for(m.focus, 3)
         rows = m.rows()
-        check("memory.lists-what-is-paused", came and rows == [f"app {DRAW}", f"app {MAIL}"] and all(w in m.said(f"memory-app-app {DRAW}") for w in ("Draw", "2 windows", "1.2 GB")),
-              {"rows": rows, "said": m.said(f"memory-app-app {DRAW}")})
+        check("memory.lists-what-is-paused", came and rows == [f"app {DRAW}", f"app {MAIL}"] and all(w in m.row(f"memory-app-app {DRAW}") for w in ("Draw", "2 windows", "1.2 GB")),
+              {"rows": rows, "said": m.row(f"memory-app-app {DRAW}")})
         check("memory.starts-at-resume", first == "memory-question-confirm", {"focus": first})
         for name, key in (("space", SPACE), ("return", ENTER), ("escape", ESC)):
             before = len(m.orders())
@@ -238,7 +242,7 @@ def answers():
 
         # It ends, and takes no second press; then how that left things.
         m.tell([two[0], {**two[1], "ending": True}, {**two[2], "ending": True}])
-        ending = bool(wait_for(lambda: "Quitting" in m.said(f"memory-app-app {DRAW}"), 3))
+        ending = bool(wait_for(lambda: "Quitting" in m.row(f"memory-app-app {DRAW}"), 3))
         before = len(m.orders())
         m.press(f"memory-end-app {DRAW}")
         time.sleep(0.5)
@@ -283,7 +287,7 @@ def many():
         came = m.comes()
         x, y, w, h = (m.question() or {"bounds": [0, 0, 0, 0]})["bounds"]
         _, top, _, tall = (m.d.node("memory-question-confirm") or {"bounds": [0, 0, 0, 0]})["bounds"]
-        others = m.said("memory-others")
+        others = m.row("memory-others")
         check("memory.many-fit-the-surface", came and y >= 0 and x >= 0 and x + w <= SIZE[0] and y + h <= SIZE[1] and tall > 0 and top + tall <= y + h and len(m.rows()) == 13 and "3.2 GB" in others,
               {"dialog": [x, y, w, h], "resume": [top, tall], "rows": len(m.rows()), "others": others})
         m.tell([], others=9000 * MB)
@@ -301,8 +305,8 @@ def heard():
         came, reader = m.comes(), Client(m.d.pid())
         find = lambda name, role: wait_for(lambda: reader.find(name, role), 5, 0.2)
         found = {name: bool(find(name, role)) for name, role in
-                 (("Your Computer Is Out of Memory", DIALOG), ("Resume", BUTTON), ("Force Quit \u2068Mail\u2069", BUTTON), ("Force Quit \u2068Draw\u2069", BUTTON))}
-        button, before = reader.find("Force Quit \u2068Mail\u2069", BUTTON), len(m.orders())
+                 (("Your Computer Is Out of Memory", DIALOG), ("Resume", BUTTON), ("Force Quit Mail", BUTTON), ("Force Quit Draw", BUTTON))}
+        button, before = reader.find("Force Quit Mail", BUTTON), len(m.orders())
         with reader.events() as e:
             button and reader.call(button["path"], "org.a11y.atspi.Action.DoAction", "0")
             time.sleep(1.2)
@@ -323,6 +327,8 @@ def main():
             check("memory.compositor", False, f"no compositor at {os.path.relpath(COMPOSITOR, KIT)}, and this run must have one (arm64 in the workflow)")
         else:
             print(f"UNJUDGED memory: SKIPPED, no compositor at {os.path.relpath(COMPOSITOR, KIT)} (KIT_COMPOSITOR)", flush=True)
+    elif HELPER is None:
+        check("memory.system-helper", False, "no system helper, so no app has a name: none at " + ", ".join(HELPERS))
     else:
         answers()
         many()
