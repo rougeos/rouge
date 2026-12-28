@@ -4,9 +4,8 @@
 //   node apps/lock/test/pictures.mjs <pictures of apps/lock> <pictures of apps/prototypes> [scale]
 //
 // The time, the day, the person, the field and what is under it, and the background, in light and
-// dark: every pixel but the bar's corner, whose signs are the program's own (T2219 adds what opens),
-// and the field's edge, which the program draws focused and a picture of the design does not. The
-// gold is in both as the machine draws it: without a graphics card that is its plain form. The exit
+// dark: every pixel but the bar's corner, whose signs are the program's own (T2219 adds what opens).
+// The gold is in both as the machine draws it: without a graphics card that is its plain form. The exit
 // status is the number of failed checks.
 import { join } from "node:path";
 import { readPng } from "../../../packages/components/test/picture.mjs";
@@ -21,8 +20,6 @@ const check = (name, ok, detail) => {
 
 // In points of the pictures' 1440 by 900: left, top, right, bottom.
 const BAR = [1000, 20, 1440, 80];
-const FIELD = [592, 748, 848, 784];
-const INSIDE = [600, 756, 840, 776];
 const STATES = [
   ["locked", "settled"],
   ["typed-with-caps-lock", "settled-typed-with-caps-lock"],
@@ -42,7 +39,7 @@ for (const [state, design] of STATES) {
       for (let x = 0; x < a.w; x++) {
         const at = (y * a.w + x) * 4;
         const off = Math.max(Math.abs(a.px[at] - b.px[at]), Math.abs(a.px[at + 1] - b.px[at + 1]), Math.abs(a.px[at + 2] - b.px[at + 2]));
-        if (off === 0 || isIn(BAR, x, y) || (isIn(FIELD, x, y) && !isIn(INSIDE, x, y))) {
+        if (off === 0 || isIn(BAR, x, y)) {
           continue;
         }
         count++;

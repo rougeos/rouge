@@ -41,7 +41,7 @@ interface LockPasswordProps {
 // Style.
 //
 
-const Layout = tiwi(Column)`
+const Across = tiwi(Column)`
   absolute
   items-center
 `;
@@ -64,20 +64,24 @@ export const LockPassword: FC<LockPasswordProps> = props => {
 
   // `abs`: start, top, end, bottom.
   return (
-    <Layout role="none" style={{ abs: [0, top, 0, null], gap: PROMPT.gap }}>
-      <LockPerson name={name} color={color} size={AVATAR} />
-      <LockPrompt message={message} isCapsLock={check === "ready"} note={t`Signed in`}>
-        <LockField
-          label={t`Password for ${name}`}
-          placeholder={t`Password`}
-          submitLabel={t`Sign In`}
-          typed={typed}
-          isInvalid={check === "wrong"}
-          isClosed={isWaiting}
-          canSubmit={typed > 0 && check !== "checking" && !isWaiting}
-          onSubmit={onSubmit}
-        />
-      </LockPrompt>
-    </Layout>
+    <>
+      <Across role="none" style={{ abs: [0, top, 0, null] }}>
+        <LockPerson name={name} color={color} size={AVATAR} />
+      </Across>
+      <Across role="none" style={{ abs: [0, top + PROMPT.person + PROMPT.gap, 0, null] }}>
+        <LockPrompt message={message} isCapsLock={check === "ready"} note={t`Signed in`}>
+          <LockField
+            label={t`Password for ${name}`}
+            placeholder={t`Password`}
+            submitLabel={t`Sign In`}
+            typed={typed}
+            isInvalid={check === "wrong"}
+            isClosed={isWaiting}
+            canSubmit={typed > 0 && check !== "checking" && !isWaiting}
+            onSubmit={onSubmit}
+          />
+        </LockPrompt>
+      </Across>
+    </>
   );
 };

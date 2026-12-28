@@ -163,9 +163,11 @@ def run(work):
         """The compositor's own picture: one color from edge to edge."""
         return all(near(pixel(rows, x, y), COVER) for x, y in ((4, 4), (W - 5, 4), (4, H - 5), (W - 5, H - 5), (W // 2, H // 4)))
 
-    # The time's line, above the middle; and the field, without its button.
+    # The time's line, above the middle; the field without its button, light with dark dots; the line
+    # under it, white when it says something and grey when it is the note.
     time_in = lambda rows: white(rows, H // 10, H // 10 + 116, W // 4, W * 3 // 4)
-    dots_in = lambda rows: white(rows, FIELD_Y - 10, FIELD_Y + 10, W // 2 - 116, W // 2 + 90)
+    dots_in = lambda rows: sum(1 for y in range(FIELD_Y - 10, FIELD_Y + 10) for x in range(W // 2 - 116, W // 2 + 90) if max(pixel(rows, x, y)) < 70)
+    message_in = lambda rows: white(rows, FIELD_Y + 22, FIELD_Y + 42, W // 4, W * 3 // 4)
 
     try:
         if not wait_for(lambda: os.path.exists(ctl), 15) or not wait_for(answered, SOON):
@@ -197,7 +199,7 @@ def run(work):
         typed(PASSWORD[3:6])
         wait_for(is_seen, 5, 0.01)
         six = dots_in(png_rows(picture()))
-        check("lock.a-dot-for-each-letter", 0 < three < six and is_seen(), {"white in the field": [empty, three, six], "program": program()})
+        check("lock.a-dot-for-each-letter", empty < 6 and 0 < three < six and abs(six - 2 * three) <= 8 and is_seen(), {"dark in the field": [empty, three, six], "program": program()})
 
         # Alone, lit, on battery.
         time.sleep(1.5)
@@ -213,14 +215,13 @@ def run(work):
         click(W // 2 - 60, FIELD_Y)
         click(W // 2, H // 2)
         time.sleep(0.5)
-        beside = list(accounts.asked)
+        beside, quiet = list(accounts.asked), message_in(png_rows(picture()))
         click(*BUTTON)
-        wrong = wait_for(lambda: lock()["check"] == "wrong" and is_seen(), 5, 0.01)
+        wrong = wait_for(lambda: is_seen() and message_in(png_rows(picture("wrong"))) > 60, 5)
         time.sleep(0.5)
-        rows = png_rows(picture("wrong"))
+        message = message_in(png_rows(picture("wrong")))
         check("lock.the-button-asks-once", beside == [] and accounts.asked == [PASSWORD[:6]], {"after presses beside it": len(beside), "after one on it": len(accounts.asked)})
-        message = white(rows, FIELD_Y + 22, FIELD_Y + 42, W // 4, W * 3 // 4)
-        check("lock.says-that-it-was-wrong", bool(wrong) and message > 30, {"check": lock()["check"], "white in the line under the field": message})
+        check("lock.says-that-it-was-wrong", quiet < 20 and bool(wrong) and message > 60, {"before": quiet, "white in the line under the field": message})
 
         # A display more, and gone.
         second = told(cmd="test_screen_add", width=800, height=600)["output"]

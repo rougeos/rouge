@@ -11,7 +11,7 @@ import { useEffect, useRef, useState, type ComponentProps, type FC, type ReactNo
 import { native, notifyOnNextCommit, type HostNode } from "@rouge-kit/react";
 import { entry, isSnapshot, knob, useKnobs } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
-import { Button, Column, Row, SegmentedControl, Select } from "@rouge-kit/components";
+import { Button, Column, Preview, Row, SegmentedControl, Select } from "@rouge-kit/components";
 import { DesktopTransition, GoldBackground, LockClock, LockDay, SIGN_IN, TIME_LOOK, type BackgroundDensity, type GoldLight } from "@rouge-kit/lock-look";
 import { LockScreen, type LockDesign, type SessionPlace } from "./lockScreen.tsx";
 import { LockBackground, isOwnWallpaper, type LockBackgroundKind } from "./lockBackground.tsx";
@@ -932,10 +932,12 @@ export const LockScreenPeople = entry("Lock screen: one, three and twelve people
   </Grid>
 ), { group: GROUP, size: [1560, 1056], padding: 24, background: "sunken" });
 
-/** One person as settled, whole, in the states that the program's own pictures are held against
+/** One person as settled, whole and the field focused, in the states that the program's own pictures are held against
  *  (apps/lock/test/pictures.mjs). */
 const settled = (state: Partial<ComponentProps<typeof LockScreen>>) => (
-  <LockScreen design="d" users={usersOf(1)} w={W} h={H} background="gold" color={undefined} speed={1} density="medium" isFrozen cornerRadius={0} initialChosen={0} isInitiallyAtRest={false} sessionPlace="field" {...state} />
+  <Preview>
+    <LockScreen design="d" users={usersOf(1)} w={W} h={H} background="gold" color={undefined} speed={1} density="medium" isFrozen cornerRadius={0} initialChosen={0} isInitiallyAtRest={false} sessionPlace="field" {...state} />
+  </Preview>
 );
 const SETTLED = { group: GROUP, size: [W, H] as [number, number], padding: 0 };
 
