@@ -258,6 +258,11 @@ GROUPS = {
         # the test's own (records NW19 to NW23, NW25): one start.
         "NW19",
     ],
+    "network-rules": [
+        # Whose the saved networks and the switch are, over a restart (T2344):
+        # two starts, 208 s in run 52288867122.
+        "NW26",
+    ],
     "network-life": [
         # The same through restarts, a sleep and a sign-out, and with special
         # names (records NW8 and NW9): one start.

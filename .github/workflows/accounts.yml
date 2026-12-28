@@ -228,7 +228,7 @@ jobs:
           esac
         done < out/wanted.txt
         if [ -n "$missing" ]; then echo "parts with no result:$missing" | tee -a out/stress-results.txt; exit 1; fi
-        if grep -v '^#' out/stress-results.txt | grep -vq 'verdict=pass '; then echo "a part did not pass"; exit 1; fi
+        if ! awk '!/^#/ && !/verdict=pass / { bad = 1 } END { exit bad }' out/stress-results.txt; then echo "a part did not pass"; exit 1; fi
         # Every judged test must pass (O22 included since Q144 was closed: spec 26 section 6.6); O27 and F8
         # are records (D158 finding; the table of spec 03 section 5), not judged. UNJUDGED is F4's when
         # the network or Flathub, not ours, failed: shown, not failing.

@@ -32,7 +32,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 00733f9604b401dca605361bc772d40344e8e1dd
+  ref: 843544da2791aacaddfb48005d6d63383eaa9063
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -113,7 +113,8 @@ config:
   # nothing), its `menu = ` (T2200: kit.menuSurface menu-bar, the bar's own
   # surface, which the compositor gives the keyboard at Control-Escape), its `switcher = ` (T2208:
   # kit.switcherSurface switcher, the row of the open apps while Command-Tab is held; without the
-  # line the key switches unseen), its `questions = ` (T1734: kit.questionSurface question, what an app
+  # line the key switches unseen), its `dock = ` (T2390: kit.dockSurface dock, the surface that shows
+  # the person's windows; without the line the dock knows none), its `questions = ` (T1734: kit.questionSurface question, what an app
   # may do, asked at its first start; without the line a question cannot be answered), its `restores = yes` (T1806: the compositor tells it which apps
   # of the last session to start again); `--reserves` its `reserves = yes`, the
   # bar and the dock keeping their bands from windows, and `zones = ` (T780:
@@ -136,6 +137,7 @@ config:
     for want in "command = %{bindir}/kit-react start --app %{appsdir}/shell --bundle %{appsdir}/shell/dist/app.mjs" \
                 "reserves = yes" "feed = yes" "keys = system" "restores = yes" "launcher = com.rougeos.Shell.launcher" \
                 "area = com.rougeos.Shell.column" "menu = com.rougeos.Shell.menu-bar" "switcher = com.rougeos.Shell.switcher" \
+                "dock = com.rougeos.Shell.dock" \
                 "questions = com.rougeos.Shell.question" "awake = yes" "apps = yes" "may_lock = yes" "ends = yes" \
                 "zones = com.rougeos.Shell.menu-bar com.rougeos.Shell.dock"; do
       found=no

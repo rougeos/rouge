@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
 use std::sync::Mutex;
-use std::time::Instant;
+use std::sync::atomic::AtomicBool;
 
 use rouge_peer::read_message as read_reply;
 use serde_json::Value;
@@ -39,8 +39,8 @@ fn seen(name: &str, security: Security, bars: u8, network: Option<&str>) -> Seen
     Seen { name: Name::new(name.as_bytes()), security, bars, network: network.map(String::from), wrong_password: None }
 }
 
-/// Everything the service of the first stage says and reads, by the name of its
-/// line. A line that is not here, or not in the file, fails.
+/// Everything the service says and reads, by the name of its line. A line that
+/// is not here, or not in the file, fails.
 #[test]
 fn every_example() {
     let home = || seen("Home", Security::Password, 3, Some("7f3a90c2"));
@@ -109,7 +109,25 @@ fn every_example() {
         ("set-wifi-on", Call::Do(Wish::SetWifi(true))),
         ("set-wifi-off", Call::Do(Wish::SetWifi(false))),
         ("check-internet", Call::Do(Wish::CheckInternet)),
+        ("list-saved", Call::Do(Wish::ListSaved { by_administrator: false })),
+        ("change", Call::Do(Wish::Change { network: "7f3a90c2".into(), revision: 12, join_by_itself: Some(false) })),
+        ("forget", Call::Do(Wish::Forget { network: "7f3a90c2".into(), revision: 42, by_administrator: false })),
     ];
+    use May::{Change, Forget, Password};
+    let kept = |s: Seen, revision, address: &str, saved_by, may: &[May]| Saved {
+        network: s.network.unwrap(),
+        revision,
+        name: s.name,
+        security: s.security,
+        join_by_itself: true,
+        wrong_password: false,
+        address: Some(address.into()).filter(|a: &String| !a.is_empty()),
+        saved_by,
+        may: may.into(),
+    };
+    let kept_home = || kept(home(), 12, "5e:1b:20:c4:9a:07", SavedBy::Me, &[Change, Forget, Password]);
+    let kept_work = |may| Saved { join_by_itself: false, wrong_password: true, ..kept(work(), 41, "d2:70:0f:3e:81:b5", SavedBy::Another, may) };
+    let kept_school = kept(seen("School", Security::Enterprise, 1, Some("5e0c9a17")), 9, "", SavedBy::Unknown, &[]);
     let saved = |password_saved| Reply::Joined { network: Some("7f3a90c2".into()), password_saved };
     let mut replies = vec![
         ("join-done", saved(true)),
@@ -124,9 +142,15 @@ fn every_example() {
         ("check-internet-sign-in", Reply::Internet(SignIn)),
         ("check-internet-unknown", Reply::Internet(Unknown)),
         ("check-internet-offline", Reply::Internet(Offline)),
+        ("list-saved-done", Reply::Saved { networks: vec![kept_home(), kept_work(&[Change, Forget, Password]), kept_school], revision: 41 }),
+        ("list-saved-not-administrator", Reply::Saved { networks: vec![kept_home(), kept_work(&[Change, Password])], revision: 41 }),
+        ("list-saved-none", Reply::Saved { networks: vec![], revision: 41 }),
+        ("change-done", Reply::Changed { revision: 42 }),
+        ("forget-done", Reply::Done),
     ];
     let ends = [
         ("refused-not-allowed", End::Refused(Refused::NotAllowed)),
+        ("refused-not-administrator", End::Refused(Refused::NotAdministrator)),
         ("refused-changed", End::Refused(Refused::Changed)),
         ("refused-unsupported", End::Refused(Refused::Unsupported)),
         ("refused-full", End::Refused(Refused::Full)),
@@ -164,13 +188,6 @@ fn every_example() {
     for (name, reply) in replies {
         assert_eq!(value(reply.text()), take(name, "answer"), "{name}");
     }
-    // Of the later stages: their calls are not built yet.
-    for name in ["list-saved", "change", "forget"] {
-        assert_eq!(parse(take(name, "request").to_string().as_bytes()), Err(End::BadRequest), "{name}");
-    }
-    for name in ["list-saved-done", "list-saved-none", "change-done", "forget-done"] {
-        take(name, "answer");
-    }
     assert!(left.is_empty(), "lines that no code says or reads: {:?}", left.keys());
 }
 
@@ -194,6 +211,11 @@ fn what_is_not_a_call() {
         r#"{"method":"com.rougeos.Network.SetWifi"}"#.into(),
         r#"{"method":"com.rougeos.Network.SetWifi","parameters":{"on":1}}"#.into(),
         r#"{"method":"com.rougeos.Network.SetWifi","parameters":{"on":true,"on":true}}"#.into(),
+        r#"{"method":"com.rougeos.Network.ListSaved","parameters":{"network":"a"}}"#.into(),
+        r#"{"method":"com.rougeos.Network.Change","parameters":{"network":"a"}}"#.into(),
+        r#"{"method":"com.rougeos.Network.Change","parameters":{"network":"a","revision":1,"name":"b"}}"#.into(),
+        r#"{"method":"com.rougeos.Network.Forget","parameters":{"network":"a"}}"#.into(),
+        r#"{"method":"com.rougeos.Network.Forget","parameters":{"network":"a","revision":-1}}"#.into(),
         join("{}"),
         join(r#"["SG9tZQ==","open"]"#),
         join(r#"{"name":"SG9tZQ==","security":"wep"}"#),
@@ -225,8 +247,10 @@ fn what_is_not_a_call() {
         assert_eq!(parse(call.as_bytes()), Err(End::Refused(Refused::Unsupported)));
     }
     for network in ["", "../x", "a b", &"a".repeat(65)] {
-        let call = format!(r#"{{"method":"{INTERFACE}.JoinSaved","parameters":{{"network":"{network}"}}}}"#);
-        assert_eq!(parse(call.as_bytes()), value("network"), "{network}");
+        for (method, more) in [("JoinSaved", ""), ("Change", r#","revision":1"#), ("Forget", r#","revision":1"#)] {
+            let call = format!(r#"{{"method":"{INTERFACE}.{method}","parameters":{{"network":"{network}"{more}}}}}"#);
+            assert_eq!(parse(call.as_bytes()), value("network"), "{method} {network}");
+        }
     }
 }
 
@@ -275,6 +299,18 @@ fn the_longest_list_fits() {
     };
     let near = Near { networks: vec![worst; SHOWN_MAX], is_looking: false, is_complete: false };
     assert!(near.text().len() <= REPLY_MAX);
+    let worst = Saved {
+        network: "a".repeat(64),
+        revision: 1 << 53,
+        name: Name::new(&[0; 32]),
+        security: Security::Enterprise,
+        join_by_itself: false,
+        wrong_password: false,
+        address: Some("5e:1b:20:c4:9a:07".into()),
+        saved_by: SavedBy::Another,
+        may: vec![May::Change, May::Forget, May::Password],
+    };
+    assert!(Reply::Saved { networks: vec![worst; 300], revision: 1 << 53 }.text().len() <= REPLY_MAX);
 }
 
 #[test]
@@ -305,6 +341,9 @@ struct Bed {
     service: Arc<Service>,
     hub: Arc<Hub>,
     at: Arc<Mutex<Option<AtScreen>>>,
+    /// What the account service says of whoever calls, and how often it was asked.
+    is_administrator: Arc<AtomicBool>,
+    asked: Arc<AtomicU64>,
 }
 
 const ANN: Who = Who::Program(1000);
@@ -314,15 +353,20 @@ fn bed() -> Bed {
     let shown = at.clone();
     let hub = Arc::new(Hub::new(move || shown.lock().unwrap().clone()));
     hub.hinder(None);
-    Bed { service: Arc::new(Service { hub: hub.clone() }), hub, at }
+    Bed { service: Arc::new(Service { hub: hub.clone() }), hub, at, is_administrator: Default::default(), asked: Default::default() }
 }
 
 impl Bed {
     /// A connection of `who`, served on a thread of its own.
     fn connect(&self, who: Who) -> UnixStream {
         let (mut ours, theirs) = UnixStream::pair().unwrap();
-        let service = self.service.clone();
-        std::thread::spawn(move || service.attend(&mut ours, who));
+        let (service, is, asked) = (self.service.clone(), self.is_administrator.clone(), self.asked.clone());
+        std::thread::spawn(move || {
+            service.attend(&mut ours, who, &|| {
+                asked.fetch_add(1, Ordering::Relaxed);
+                is.load(Ordering::Relaxed)
+            });
+        });
         theirs
     }
 
@@ -426,6 +470,27 @@ fn who_has_the_network_asked() {
         }
     }
     assert!(!bed.hub.has_orders());
+}
+
+/// Asked for each call anew: the right can come and go while somebody is signed
+/// in.
+#[test]
+fn who_is_an_administrator_is_asked_for_each_call() {
+    let bed = bed();
+    for by_administrator in [false, true, false] {
+        bed.is_administrator.store(by_administrator, Ordering::Relaxed);
+        let _s = bed.call(ANN, &request("forget"));
+        assert_eq!(bed.order().wish, Wish::Forget { network: "7f3a90c2".into(), revision: 42, by_administrator });
+        let _s = bed.call(ANN, &request("list-saved"));
+        assert_eq!(bed.order().wish, Wish::ListSaved { by_administrator });
+    }
+    assert_eq!(bed.asked.load(Ordering::Relaxed), 6);
+    // Nor is it asked for what anybody at the screen may, or of somebody who is
+    // not there.
+    let _s = bed.call(ANN, &request("change"));
+    assert!(matches!(bed.order().wish, Wish::Change { .. }));
+    assert_eq!(hear(&mut bed.connect(Who::Program(1001))), line("refused-not-allowed"));
+    assert_eq!(bed.asked.load(Ordering::Relaxed), 6);
 }
 
 #[test]

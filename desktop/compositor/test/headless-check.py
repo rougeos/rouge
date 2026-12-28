@@ -1989,7 +1989,7 @@ EVERYONE = {
     "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1",
     "zwp_idle_inhibit_manager_v1", "xdg_wm_dialog_v1", "zxdg_exporter_v2", "xdg_session_manager_v1",
     "rouge_popup_exit_manager_v1"}
-NOT_APPS = {"wp_security_context_manager_v1", "zxdg_importer_v2", "rouge_awake_manager_v1", "rouge_restore_manager_v1"}
+NOT_APPS = {"org_kde_kwin_appmenu_manager", "wp_security_context_manager_v1", "zxdg_importer_v2", "rouge_awake_manager_v1", "rouge_restore_manager_v1"}
 SHELLS = {"zwlr_layer_shell_v1", "rouge_painter_manager_v1", "ext_idle_notifier_v1"}
 
 
@@ -25470,6 +25470,13 @@ def opening(renderer, target, work):
         desk("popup-destroy")
         check(r == ("ok done 1", "kfocus none") and state() == ([], []), f"{renderer}: a menu for the press before does not get the keyboard meanwhile: {r}, {state()} (T455)")
         goes_back("and still no window comes", ib, LIFE + 0.5)
+        click(on_bar)
+        token(desk)
+        click(on_bar)
+        r = desk(f"popup-of bar {on_bar[0] - 10} 100 80 22aa22 grab last"), desk("kfocus")
+        desk("popup-destroy")
+        check(r == ("ok done 0", "kfocus popup") and state() == ([ib], [ib]),
+              f"{renderer}: a press on the bar meanwhile ends it, and opens the bar's menu: {r}, then {state()} (T780)")
 
         # The window that had it goes.
         click(on_bar)
@@ -25649,7 +25656,9 @@ def opening_edges(renderer, target, work):
             ("kfocus other", ("ok done 0", "kfocus popup"), "kfocus none", nobody))
         r = desk("popup-of tool 20 100 60 22aa22 grab last"), desk("kfocus")
         desk("popup-destroy")
-        is_("a second menu there, which has the keyboard and goes", (r, desk("kfocus"), state()), (("ok done 0", "kfocus popup"), "kfocus none", nobody))
+        # (T2389. A new press ends the wait for the app, so a menu asked for without one can only be for the
+        # old press, the one that started the app.)
+        is_("a second menu there for the same press is told to go, and nobody has the keyboard still", (r, desk("kfocus"), state()), (("ok done 1", "kfocus none"), "kfocus none", nobody))
         key(ESC)
         goes_back("who had it before that second menu", ib)
         desk("layer-destroy tool")

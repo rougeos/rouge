@@ -12,6 +12,9 @@
     "description": "Check battery status, choose when the computer sleeps and adjust sound output.",
     "icon": "icon.svg",
     "hasWindow": true,
+    "links": [
+      "rouge-settings"
+    ],
     "size": [
       980,
       680

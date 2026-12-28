@@ -1457,11 +1457,12 @@ def ceiling(user):
     r2["request_close_session_path"] = {"out": k.get("request_close_session_path", ""),
                                         "before": not any(x in k.get("request_close_session_path", "") for x in refused)}
 
-    # The folders other apps keep under xdg-run/app, and Flatpak's own two
-    # beside it, are given to no app: a line that names one, or a path that leads there, is refused in the
-    # ceiling and in a grant file; and OPEN-ANY does not give them.
+    # Under xdg-run an app is given what is under the names of our Flatpak's
+    # short list, today rouge-apps alone (patch 0003): a line that names another part of it, or a path that
+    # leads there, is refused in the ceiling and in a grant file; and OPEN-ANY does not give them.
     never = ("xdg-run/app", "xdg-run/app/org.rouge.Test", "xdg-run//app/./org.rouge.Test:ro", "xdg-run", f"/run/user/{uid}/app",
-             "/run/user", "/run", "/var/run/user", "xdg-run/.flatpak", "xdg-run/.dbus-proxy:ro", "xdg-run//.flatpak/./1")
+             "/run/user", "/run", "/var/run/user", "xdg-run/.flatpak", "xdg-run/.dbus-proxy:ro", "xdg-run//.flatpak/./1",
+             "xdg-run/pipewire-0", "xdg-run/fg-plain:ro", "xdg-run/rouge-apps-other")
     r2["never_dirs"] = {"before": [], "out": []}
     for value in never:
         ceil_file(CEIL_STRICT + f"filesystem {value}\n")
@@ -1478,14 +1479,16 @@ def ceiling(user):
     r2["never_dirs"]["before"] = r2["never_dirs"]["before"] or False
     ceil_file(CEIL_STRICT + "filesystem OPEN-ANY\n")
     others = [f"/run/user/{uid}/{d}" for d in ("app/org.rouge.FgOther", ".flatpak/fg-other", ".dbus-proxy/fg-other")]
-    as_user(user, f"mkdir -p {' '.join(others)} /run/user/{uid}/fg-plain && "
-                  f"echo x | tee {' '.join(o + '/x' for o in others)} > /run/user/{uid}/fg-plain/x")
-    out = start(none, "--filesystem=xdg-run/app/org.rouge.FgOther --filesystem=xdg-run/app --filesystem=xdg-run/fg-plain "
+    others.append(f"/run/user/{uid}/fg-plain")
+    listed = f"/run/user/{uid}/rouge-apps/fg-plain"
+    as_user(user, f"mkdir -p {' '.join(others)} {listed} && echo x | tee {' '.join(o + '/x' for o in others)} > {listed}/x")
+    out = start(none, "--filesystem=xdg-run/app/org.rouge.FgOther --filesystem=xdg-run/app --filesystem=xdg-run/fg-plain --filesystem=xdg-run/rouge-apps/fg-plain "
                       f"--filesystem=/run/user/{uid}/app/org.rouge.FgOther --filesystem=xdg-run/.flatpak --filesystem=xdg-run/.dbus-proxy "
                       "--filesystem=xdg-run/.flatpak/fg-other --filesystem=xdg-run/.dbus-proxy/fg-other",
-                "for d in app/org.rouge.FgOther .flatpak/fg-other .dbus-proxy/fg-other; do [ -e $XDG_RUNTIME_DIR/$d/x ] && echo other=seen; done; [ -e $XDG_RUNTIME_DIR/fg-plain/x ] && echo plain=seen; echo started")
-    r2["never_open_any"] = {"out": out[-400:], "before": "other=seen" in out or "plain=seen" not in out or "started" not in out}
-    as_user(user, f"rm -r {' '.join(others)} /run/user/{uid}/fg-plain")
+                "for d in app/org.rouge.FgOther .flatpak/fg-other .dbus-proxy/fg-other fg-plain; do [ -e $XDG_RUNTIME_DIR/$d/x ] && echo other=seen; done; "
+                "[ -e $XDG_RUNTIME_DIR/rouge-apps/fg-plain/x ] && echo listed=seen; echo started")
+    r2["never_open_any"] = {"out": out[-400:], "before": "other=seen" in out or "listed=seen" not in out or "started" not in out}
+    as_user(user, f"rm -r {' '.join(others)} {listed}; rmdir --ignore-fail-on-non-empty /run/user/{uid}/rouge-apps")
     ceil_file(CEIL_STRICT)
 
     # A second name, under the strict ceiling with the image's own-for lines;
@@ -2621,12 +2624,13 @@ def renamed(user):
     ref = f"app/{old}/{arch}/stable"
     res["end"] = sh(f"flatpak build-commit-from {gpg} --end-of-life-rebase={old}={new} --src-ref={ref} --force --update-appstream "
                     f"{repo} {ref} && flatpak build-update-repo {gpg} {repo} && chmod -R a+rX {repo}", timeout=300)
-    # Flathub is off for this step: the update asks every source that is on,
-    # and here nothing answers for Flathub. The update took 0.4 s and that wait
-    # 273 s in one run, and more than the 300 s there are in another.
-    res["flathub_off"] = as_user(user, "flatpak remote-modify --user --disable flathub")
+    # Flathub and Flatport are off for this step: the update asks every source
+    # that is on, and here nothing answers for them. The update took 0.4 s and
+    # the wait for Flathub 273 s in one run, and more than the 300 s there are
+    # in another.
+    res["flathub_off"] = as_user(user, "flatpak remote-modify --user --disable flathub && flatpak remote-modify --user --disable flatport")
     res["update"] = as_user(user, "flatpak update --user -y --noninteractive", timeout=300)
-    res["flathub_on"] = as_user(user, "flatpak remote-modify --user --enable flathub")
+    res["flathub_on"] = as_user(user, "flatpak remote-modify --user --enable flathub && flatpak remote-modify --user --enable flatport")
     res["new_run"] = as_user(user, f"flatpak run --command=bash {new} -c "
                                    f"'for f in $XDG_DATA_HOME/d $XDG_CACHE_HOME/c $HOME/apps/{old}/data/d; do echo $(<$f); done; "
                                    "echo data=$XDG_DATA_HOME'")

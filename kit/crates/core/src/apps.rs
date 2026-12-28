@@ -1323,7 +1323,7 @@ const SETTINGS_SCHEME: &str = "rouge-settings";
 const SETTINGS_LINKS: &str = "x-scheme-handler/rouge-settings";
 
 /// The pages of Settings that a link may name (packages/apps/src/settingsLink.ts has the same).
-const SETTINGS_PAGES: [&str; 1] = ["apps.defaults"];
+const SETTINGS_PAGES: [&str; 3] = ["apps.defaults", "battery", "sound"];
 
 /// Whether `link` is one to a page of Settings, within the bounds of a link. What else it says, it is
 /// Settings that reads.
@@ -2598,7 +2598,7 @@ mod tests {
 
     #[test]
     fn a_settings_link_is_known_by_its_scheme_its_page_and_its_bounds() {
-        for good in ["rouge-settings:apps.defaults", "ROUGE-SETTINGS:apps.defaults?kind=a/b", "rouge-settings:apps.defaults#x"] {
+        for good in ["rouge-settings:apps.defaults", "rouge-settings:sound", "rouge-settings:battery", "ROUGE-SETTINGS:apps.defaults?kind=a/b", "rouge-settings:apps.defaults#x"] {
             assert!(is_settings_link(good), "{good}");
         }
         for bad in [

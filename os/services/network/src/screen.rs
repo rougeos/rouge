@@ -5,12 +5,15 @@
 //! The kernel says who calls (rouge-peer). Who is at the screen is the login
 //! service's word, read by its own library from the files it keeps in /run:
 //! nothing to wait for, so it is asked before a call is read, after it, and
-//! once a second while a list is open.
+//! once a second while a list is open. The same library says when to look again
+//! for whose Wi-Fi counts (`Changes`).
 
 use std::ffi::{CStr, c_char, c_int, c_void};
+use std::os::fd::{AsRawFd, RawFd};
 use std::sync::OnceLock;
 
 use rouge_peer::{Caller, Kind};
+use tokio::io::unix::AsyncFd;
 
 /// People's accounts, and the user of the setup's screens
 /// (os/files/services/users).
@@ -36,6 +39,11 @@ impl Who {
             _ => Who::Another,
         }
     }
+
+    /// The person whose program it is; None: root, the setup, or a service.
+    pub fn person(self) -> Option<u32> {
+        if let Who::Program(uid) = self { Some(uid).filter(|uid| PEOPLE.contains(uid)) } else { None }
+    }
 }
 
 /// The active session at the screen.
@@ -46,25 +54,33 @@ pub struct AtScreen {
     pub class: String,
 }
 
+/// The person whose session it is; None for the sign-in screen and the setup.
+pub fn person(screen: &AtScreen) -> Option<u32> {
+    (screen.class.starts_with("user") && PEOPLE.contains(&screen.uid)).then_some(screen.uid)
+}
+
 /// The one place that says who may. The sign-in screen (a `greeter` too) reads
 /// the file and may not call.
 pub fn may(who: Who, screen: Option<&AtScreen>) -> bool {
     match (who, screen) {
         (Who::Root, _) => true,
-        (Who::Program(uid), Some(s)) if s.uid == uid => {
-            (s.class.starts_with("user") && PEOPLE.contains(&uid)) || (s.class == "greeter" && uid == SETUP)
-        }
+        (Who::Program(uid), Some(s)) if s.uid == uid => person(s).is_some() || (s.class == "greeter" && uid == SETUP),
         _ => false,
     }
 }
 
 type Active = unsafe extern "C" fn(*const c_char, *mut *mut c_char, *mut libc::uid_t) -> c_int;
 type Word = unsafe extern "C" fn(*const c_char, *mut *mut c_char) -> c_int;
+type Listen = unsafe extern "C" fn(*const c_char, *mut *mut c_void) -> c_int;
+type Of = unsafe extern "C" fn(*mut c_void) -> c_int;
 
 struct Login {
     active: Active,
     class: Word,
     state: Word,
+    listen: Listen,
+    descriptor: Of,
+    flush: Of,
 }
 
 fn load() -> Option<Login> {
@@ -79,6 +95,9 @@ fn load() -> Option<Login> {
             active: std::mem::transmute::<*mut c_void, Active>(symbol(c"sd_seat_get_active")?),
             class: std::mem::transmute::<*mut c_void, Word>(symbol(c"sd_session_get_class")?),
             state: std::mem::transmute::<*mut c_void, Word>(symbol(c"sd_session_get_state")?),
+            listen: std::mem::transmute::<*mut c_void, Listen>(symbol(c"sd_login_monitor_new")?),
+            descriptor: std::mem::transmute::<*mut c_void, Of>(symbol(c"sd_login_monitor_get_fd")?),
+            flush: std::mem::transmute::<*mut c_void, Of>(symbol(c"sd_login_monitor_flush")?),
         })
     }
 }
@@ -126,5 +145,42 @@ pub fn at_screen() -> Option<AtScreen> {
         };
         let class = word(login.class)?;
         (word(login.state)? == "active").then_some(AtScreen { uid, class })
+    }
+}
+
+/// Can be read when the login service has written something: another session in
+/// front, and much else. For the life of the process.
+pub struct Changes {
+    monitor: *mut c_void,
+    descriptor: RawFd,
+    flush: Of,
+}
+
+impl Changes {
+    pub fn new() -> Option<AsyncFd<Changes>> {
+        let login = login()?;
+        let mut monitor = std::ptr::null_mut();
+        // SAFETY: it writes a monitor of its own on success, and only then is
+        // it used. No category: all of them. Nobody closes the monitor, so its
+        // descriptor is open for as long as the process.
+        unsafe {
+            if (login.listen)(std::ptr::null(), &mut monitor) < 0 {
+                return None;
+            }
+            let descriptor = (login.descriptor)(monitor);
+            AsyncFd::register(Changes { monitor, descriptor, flush: login.flush }).ok()
+        }
+    }
+
+    /// Until the next one it cannot be read.
+    pub fn flush(&self) {
+        // SAFETY: the monitor is there for as long as the process.
+        unsafe { (self.flush)(self.monitor) };
+    }
+}
+
+impl AsRawFd for Changes {
+    fn as_raw_fd(&self) -> RawFd {
+        self.descriptor
     }
 }

@@ -138,7 +138,6 @@ pub enum Security {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 #[allow(clippy::enum_variant_names)] // the interface's words
-#[cfg_attr(not(test), allow(dead_code))] // the last two take a server of ours
 pub enum Internet {
     Offline,
     Unknown,
@@ -228,6 +227,39 @@ pub struct Near {
     pub is_complete: bool,
 }
 
+/// Who saved a network first, for the one who asks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SavedBy {
+    Me,
+    Another,
+    Unknown,
+}
+
+/// One saved network.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Saved {
+    pub network: String,
+    pub revision: u64,
+    pub name: Name,
+    pub security: Security,
+    pub join_by_itself: bool,
+    pub wrong_password: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+    pub saved_by: SavedBy,
+    pub may: Vec<May>,
+}
+
+/// What a caller may do with a saved network.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum May {
+    Change,
+    Forget,
+    Password,
+}
+
 /// What somebody asks for, once it has been read.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Call {
@@ -244,6 +276,10 @@ pub enum Wish {
     Leave,
     SetWifi(bool),
     CheckInternet,
+    /// `by_administrator`, here and below: no, until somebody has asked.
+    ListSaved { by_administrator: bool },
+    Change { network: String, revision: u64, join_by_itself: Option<bool> },
+    Forget { network: String, revision: u64, by_administrator: bool },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -254,6 +290,10 @@ pub enum Reply {
     JoinedSaved { password_saved: bool },
     /// Of `CheckInternet`.
     Internet(Internet),
+    /// Of `ListSaved`.
+    Saved { networks: Vec<Saved>, revision: u64 },
+    /// Of `Change`.
+    Changed { revision: u64 },
     Done,
     End(End),
 }
@@ -271,6 +311,7 @@ pub enum End {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
     NotAllowed,
+    NotAdministrator,
     Changed,
     /// The parameter that cannot be like that.
     Value(&'static str),
@@ -363,6 +404,27 @@ struct SetWifiParameters {
     on: bool,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChangeParameters {
+    network: String,
+    revision: u64,
+    join_by_itself: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ForgetParameters {
+    network: String,
+    revision: u64,
+}
+
+/// A saved network, as `Saved` calls it.
+fn network(id: String) -> Result<String, End> {
+    let is_one = (1..=64).contains(&id.len()) && id.bytes().all(|c| c.is_ascii_alphanumeric());
+    if is_one { Ok(id) } else { Err(End::Refused(Refused::Value("network"))) }
+}
+
 fn password(json: Option<&RawValue>) -> Result<Option<Secret>, End> {
     json.map(|p| Secret::read(p.get())).transpose()
 }
@@ -392,10 +454,7 @@ pub fn parse(message: &[u8]) -> Result<Call, End> {
         }
         "JoinSaved" => {
             let p: JoinSavedParameters = read(parameters)?;
-            if !(1..=64).contains(&p.network.len()) || !p.network.bytes().all(|c| c.is_ascii_alphanumeric()) {
-                return Err(End::Refused(Refused::Value("network")));
-            }
-            Call::Do(Wish::JoinSaved { password: password(p.password)?, network: p.network })
+            Call::Do(Wish::JoinSaved { network: network(p.network)?, password: password(p.password)? })
         }
         "Leave" => {
             let Nothing {} = read(parameters)?;
@@ -408,6 +467,18 @@ pub fn parse(message: &[u8]) -> Result<Call, End> {
         "CheckInternet" => {
             let Nothing {} = read(parameters)?;
             Call::Do(Wish::CheckInternet)
+        }
+        "ListSaved" => {
+            let Nothing {} = read(parameters)?;
+            Call::Do(Wish::ListSaved { by_administrator: false })
+        }
+        "Change" => {
+            let p: ChangeParameters = read(parameters)?;
+            Call::Do(Wish::Change { network: network(p.network)?, revision: p.revision, join_by_itself: p.join_by_itself })
+        }
+        "Forget" => {
+            let p: ForgetParameters = read(parameters)?;
+            Call::Do(Wish::Forget { network: network(p.network)?, revision: p.revision, by_administrator: false })
         }
         _ => return Err(End::BadRequest),
     })
@@ -448,11 +519,17 @@ impl Reply {
             password_saved: Option<bool>,
             #[serde(skip_serializing_if = "Option::is_none")]
             internet: Option<Internet>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            networks: Option<&'a [Saved]>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            revision: Option<u64>,
         }
         let parameters = match self {
             Reply::Joined { network, password_saved } => Parameters { network: network.as_deref(), password_saved: Some(*password_saved), ..Parameters::default() },
             Reply::JoinedSaved { password_saved } => Parameters { password_saved: Some(*password_saved), ..Parameters::default() },
             Reply::Internet(internet) => Parameters { internet: Some(*internet), ..Parameters::default() },
+            Reply::Saved { networks, revision } => Parameters { networks: Some(networks), revision: Some(*revision), ..Parameters::default() },
+            Reply::Changed { revision } => Parameters { revision: Some(*revision), ..Parameters::default() },
             Reply::Done => Parameters::default(),
             Reply::End(end) => return end.text(),
         };
@@ -480,6 +557,7 @@ impl End {
             End::Refused(why) => {
                 let (reason, field) = match why {
                     Refused::NotAllowed => ("not_allowed", None),
+                    Refused::NotAdministrator => ("not_administrator", None),
                     Refused::Changed => ("changed", None),
                     Refused::Value(field) => ("value", Some(*field)),
                     Refused::Unsupported => ("unsupported", None),

@@ -27,7 +27,11 @@ APPSG = os.path.join(HERE, "apps-service-guest.py")
 # Flathub's signing key, as https://dl.flathub.org/repo/flathub.flatpakrepo has it (2026-12-24).
 FLATHUB_KEY = "6E5C05D979C76DAF93C081354184DD4D907A7CAE"
 APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
+KEPT = os.path.join(HERE, "flatpak-kept-guest.py")
+KEPT_CHECKS = 13  # as the next
+APPS_SOFTWARE = os.path.join(HERE, "apps-software-guest.py")
 APPS_CHECKS = 83  # so that one that is not reached fails
+SOFTWARE_CHECKS = 12
 
 
 def judge_would_get(lo):
@@ -610,6 +614,27 @@ def judge_secrets(s, signed_out, after, person="u1"):
     }
 
 
+def f30_kept(b):
+    """F30 (T1600): another maker's source that the image keeps, in an account
+    that is signed out while the image and the source change their keys."""
+    b.push(KEPT, "/run/ag/flatpak-kept-guest.py")
+    rc, out = b.run(f"timeout -s INT -k 30 600 python3 /run/ag/flatpak-kept-guest.py u2 '{b.state['users']['u2']['pw']}' 2>/run/ag/kept.err", timeout=660)
+    try:
+        s = last_json(out)
+    except ValueError:
+        s = {"checks": {}, "evidence": out[-3000:] + "\n" + b.run("tail -c 6000 /run/ag/kept.err", timeout=60)[1]}
+    bad = [k for k, v in s["checks"].items() if not v]
+    record("F30", "Flatport is in every account as the image has it, and a system update replaces its keys in the accounts that exist",
+           f"each of {KEPT_CHECKS} checks held: the image prefers our own source, then Flatport, then Flathub, and the apps' service lists them so; the account has "
+           "Flatport at its address, checked by its two keys and no other, before anything was asked of its server; with a source made in the machine in the same place "
+           "in the image: the sign-in adds it; its app comes from it, counts as confirmed, and gets its runtime from another source though the first has it "
+           "too; org.freedesktop.Platform in its list is not used, by the service or the flatpak command; with both keys replaced at once while the person "
+           "is signed out, the next sign-in leaves the account with the new two alone, the same source, no old catalogue, and an app that updates from it "
+           "though another source has the same app, and what the old two sign is refused; the same for a source that the person switched off, which stays off "
+           "until they switch it on (os/docs/app-delivery.md, T1600)",
+           not bad and len(s["checks"]) == KEPT_CHECKS, f"{len(s['checks'])} checks; failed: {bad}\n{s['evidence']}")
+
+
 def f23_secrets(b):
     """F23 (T1536): an app's own secret through the Secret portal. Last in the
     part, with a start of the machine of its own."""
@@ -1016,9 +1041,9 @@ def part_fp():
            "names does not own it; portal OPEN-ANY does not open other portal services and portal-service OPEN-ANY is "
            "refused; an explicit no to dri and dri's own conditions are kept; user-dirs names, a FIFO and a portal line "
            "that is no interface name are refused (the FIFO at once); flatpak info "
-           "takes the id from the ref; Request.Close only on request objects. The folders other apps keep under "
-           "xdg-run/app, and the paths that lead there, are refused in the ceiling and in a grant file, and a "
-           "ceiling open for every folder does not give them. Under the TEST list itself an app keeps "
+           "takes the id from the ref; Request.Close only on request objects. Of xdg-run an app is given what is under "
+           "rouge-apps and nothing else: every other part of it, and the paths that lead there, are refused in the ceiling and "
+           "in a grant file, and a ceiling open for every folder does not give them. Under the TEST list itself an app keeps "
            "its own MPRIS name and owns the player names its package declares, one by one or a family of them (name.*), "
            "and no other; an app that asks for every player's name gets none by it (D408). "
            "A ceiling writable by its group grants nothing and says so; a grant file adds to the ceiling, and one "
@@ -1354,6 +1379,7 @@ def part_fp():
         b.push(path, f"/run/ag/{os.path.basename(path)}")
     b.push(os.path.join(HERE, "store-sources.mjs"), "/run/ag/store-sources.mjs")
     b.push(APPS_JOBS, "/run/ag/jobs.py")
+    b.push(APPS_SOFTWARE, "/run/ag/software.py")
     for folder, name in (("flatpak-would-get", "would-get.json"), ("apps-service-answers", "answers.json")):
         examples = {}
         for path in glob.glob(os.path.join(HERE, folder, "*.json")):
@@ -1377,7 +1403,16 @@ def part_fp():
            "the computer's language again, nothing is left of it in Flatpak's settings and nothing is fetched (os/docs/apps-service.md, T2089, T172)",
            len(languages) == 4 and all(languages.values()),
            f"{languages}\n" + "\n".join(e for e in s["evidence"].split("\n--- ") if "F28: " in e.split("\n")[0]))
-    bad = [k for k, v in s["checks"].items() if not v]
+    software = {k: s["checks"].pop(k) for k in list(s["checks"]) if k.startswith("F31: ")}
+    record("F31", "Software in its sandbox reads the catalogue's text and pictures from the App Store's service, and nothing else",
+           "a stand-in with Software's id, installed where the image's own apps are, has the one socket of the service by the image's "
+           "own grant; it lists and watches and no other call is taken; Text gives the catalogue's file byte for byte and Art its "
+           "pictures, and those of an app of the image from its build, saying which is not there; a third Watch and a ninth call are "
+           "Busy while the person is still answered; a catalogue replaced while it is read, or fetched anew, ends with changed; another "
+           "app of the image does not get the socket, and given it by root is refused (os/docs/apps-service.md, T516)",
+           len(software) == SOFTWARE_CHECKS and all(software.values()),
+           f"{software}\n" + "\n".join(e for e in s["evidence"].split("\n--- ") if "F31: " in e.split("\n")[0]))
+    bad, unjudged = ([k for k, v in s["checks"].items() if v is x] for x in (False, None))
     record("F14", "The App Store's service tells a person's own programs about apps, and nobody else",
            f"each of {APPS_CHECKS} checks held: the socket is the person's alone, starts the service, and is left out of a "
            "manager with no person's folder; the service runs hardened, sees Flatpak's folder and the list of open apps and nothing else of the person's, "
@@ -1398,7 +1433,10 @@ def part_fp():
            "installed, and the same look outside a sandbox finds each; an app and its runtime are installed within 15 seconds while another source is silent, by its name and by its "
            "address, and a job that needs that other source says so and can be cancelled (T1309); a language that is added comes for an app and for its runtime with no new build, "
            "and the next round does nothing (T1250); a first install writes the app's settings from a list laid over the image's, as the person, where the app reads them, in a folder with the subfolders and the reserved subvolume of any other app's, and an update, a removal and a new install leave them as the person has them (T2083) (os/docs/apps-service.md, T807)",
-           not bad and len(s["checks"]) == APPS_CHECKS, f"{len(s['checks'])} checks; failed: {bad}\n{s['evidence']}")
+           # Red also where a check was not judged: on a runner that would be a fault of its machine.
+           not bad and not unjudged and len(s["checks"]) == APPS_CHECKS,
+           f"{len(s['checks'])} checks; failed: {bad}" + (f"; not judged, this machine has no default route: {unjudged}" if unjudged else "") + f"\n{s['evidence']}")
+    f30_kept(b)
     f23_secrets(b)
     b.crashscan("0")
     b.poweroff()
