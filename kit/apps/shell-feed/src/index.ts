@@ -207,6 +207,8 @@ export interface ToldApp {
   readonly answers: boolean;
   /** Since when, in milliseconds of the machine's steady clock; `isLate`: a window of it waits, 10 s on. */
   readonly opening: { readonly since: number; readonly isLate: boolean } | undefined;
+  /** When the last of its windows was made that has not shown yet, on the same clock. Not among `windows`. */
+  readonly waitingSince: number | undefined;
 }
 
 /** A program with a window that is no app the system knows. */
@@ -496,7 +498,7 @@ function appsOf({ apps, programs, focus: value }: Record<string, unknown>): Told
   return {
     apps: rows(apps).flatMap((row) =>
       typeof row?.id === "string" && typeof row.windows === "number"
-        ? [{ id: row.id, windows: row.windows, answers: row.answers !== false, opening: openingOf(row.opening) }]
+        ? [{ id: row.id, windows: row.windows, answers: row.answers !== false, opening: openingOf(row.opening), waitingSince: typeof row.waiting === "number" ? row.waiting : undefined }]
         : []),
     programs: rows(programs).flatMap((row) =>
       typeof row?.program === "number" && typeof row.windows === "number"

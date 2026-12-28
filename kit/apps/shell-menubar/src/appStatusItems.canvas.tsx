@@ -60,6 +60,11 @@ const every = () => [
   icon(1, "No Picture", undefined),
 ];
 
+const severalOfOne = () => [
+  icon(-1, "Mail Box", undefined, { title: "Work" }),
+  icon(-2, "Mail Box", undefined, { title: "The archive of everything that was ever sent to this address" }),
+];
+
 const ROWS: AppMenuRows = {
   kind: "rows",
   rows: [
@@ -141,7 +146,7 @@ const MenuCase: FC<MenuCaseProps> = props => {
 };
 
 const RestCase: FC = () => {
-  const [icons] = useState(every);
+  const [icons] = useState(() => [...every(), ...severalOfOne()]);
   return (
     <Preview>
       <Bar role="none" appearance="dark">

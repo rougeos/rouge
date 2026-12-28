@@ -345,8 +345,11 @@ export const useBusyApps = controller(function useBusyApps(): BusyAppsController
 
 ### `statusIcons.items`
 
-For the desktop's bar alone (T2301): the icons that apps ask to have there, a list of `StatusIcon`, the oldest
-first. While it is watched, the session's apps are told that there is a place for them.
+For the desktop's bar alone (T2301): the icons that apps ask to have there, `icons`, the oldest first. While
+it is watched, the session's apps are told that there is a place for them.
+
+`isWhole` is false for the first ten seconds or so after the desktop has come back: an app that is not here
+then may still have an icon. Nothing may be decided by an icon's absence before it is true. Each `StatusIcon`:
 
 | Field | |
 | --- | --- |
@@ -371,6 +374,7 @@ says of an app that it quit unexpectedly or could not open.
 | `id` | the app's id, as in `apps.names` |
 | `start` | the manager's own id of this start, which no other ever has |
 | `state` (in `runs`) | `starting`, `running` or `ending` |
+| `isSandboxed` (in `runs`) | it is Flatpak's sandbox that runs, by its unit's name |
 | `how` (in `ends`) | `fault`: it crashed, or was ended for the memory it held. `exited`: it went by itself |
 | `status` (in `ends`) | what it exited with, or the number of the fault's signal |
 
