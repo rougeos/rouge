@@ -5,10 +5,11 @@ status: in-progress
 owner: t-network-notes
 area: os
 created: 2026-12-27
-updated: 2026-12-27T21:25Z
+updated: 2026-12-28T09:05Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T197
+priority: high
 ---
 
 ## Goal
@@ -131,3 +132,4 @@ Lean: 1
 - 2026-12-27T21:25Z asked: How much of our own network manager do we write ourselves? You asked for a second track beside NetworkManager, for synchronized networks, hotspots joined by themselves, easier hotel Wi-Fi and networks set up by an organization. The design is written, and what it leans on was tried on our image. **How it works.** A network manager does two kinds of work. - It decides: join home and not the café; use the phone only if nothing else is there; what a new network is trusted with. - It carries out: it asks the router for an address, and tells the system where traffic goes. This part is the same on every computer, and full of odd routers that others met over many years. **An example.** You come home with the laptop on your phone's hotspot. "Leave the phone, take the home Wi-Fi" is deciding. Getting an address from the home router is carrying out. All four things you asked for are deciding. **What the trial showed.** - With our program deciding and systemd's parts carrying out, a cable on a slow switch had an address within about 4 seconds of the switch opening. With systemd's part alone it took about 30 on a first visit. Today's manager was not measured. - Downloads went on when the computer changed from one link to another. - Moving to another base station worked, with a pause of up to 5 seconds in the worst case. - Not tried yet: real routers, and a full VPN together with this. **What comes first.** Only the cable, on every computer; NetworkManager keeps Wi-Fi until ours does all that it does today. There is a way back in one setting. Settings and the menu bar notice nothing. (1: We write the part that decides, and use the parts of systemd that are in the system already. You get the four things sooner. A few rare cases wait for systemd, such as old programs on some phone networks. We can replace those parts one by one later.; 2: We write everything but the Wi-Fi handshake. Every detail is ours from the start. The four things come later, and at first more odd routers will fail with us than with others.; 3: Not now: stay with NetworkManager, and come back to this after the first release.)
 - 2026-12-27T21:25Z checked: A design with its parts, its stages, and the tests that say when it may take NetworkManager's place
 - 2026-12-27T21:25Z checked: The choices that are the owner's, few and each with a recommendation
+- 2026-12-28T09:05Z priority: high

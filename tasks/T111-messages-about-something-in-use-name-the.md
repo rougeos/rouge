@@ -5,7 +5,7 @@ status: queued
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-28T06:57Z
+updated: 2026-12-28T08:30Z
 ---
 
 ## Goal
@@ -65,3 +65,7 @@ It waits for the base's proposal on what is known of a disk in use (T2305). The 
   - the app learns only that the message was shown and what the user chose (try again, cancel).
   - It waits for T113: finding the holder was built there as a service, which is parked and comes back as a library.
 - 2026-12-28T06:57Z The disk that cannot be ejected is the first case, agreed with the apps' and the base's coordinators; the text says what is handed over, the three results and what a cancel does. It waits for T2305.
+- 2026-12-28T08:30Z Agreed with Apps and OS on 2026-12-28, for the look that goes to the owner:
+  - A drive that another person of this computer uses too: the dialog names that person, leaves their work alone, and offers nothing against their apps (D456).
+  - Apps that were given a file on the drive and still run are named as a warning, not as a refusal: such an app may still have it open, and a later save could fail. Cancel, and an explicit choice to go on.
+  - Cancel sends no eject, and a save after it still works.

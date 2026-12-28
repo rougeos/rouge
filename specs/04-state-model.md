@@ -286,7 +286,7 @@ Legend: **U** = in a user's folder; **S** = shared config; **C** = account cards
 | **Wi-Fi networks and passwords**, enterprise ones included | Persistent NetworkManager profiles, available to every user (D35) | S |
 | Wired network without credentials | NetworkManager's automatic default profile, generated at run time | M |
 | Wired 802.1X | Per user, added in memory at sign-in | U |
-| **VPN settings and credentials** | A VPN is a sandboxed app (D412) and keeps them in its own folder. **Strain:** routes and DNS are machine-wide, so one user's VPN for all traffic would carry the other signed-in user's too; how that is kept apart is open (Q401, point d). | U |
+| **VPN settings and credentials** | A VPN is a sandboxed app (D412) and keeps them in its own folder. It carries its own person's traffic and nobody else's ([D455](../decisions/D455-a-vpn-carries-one-persons-whole-session.md)). Routes are kept apart by person (tried in small, T1114). Name lookups are kept apart too; how is being designed with the network of each person's apps ([D454](../decisions/D454-each-persons-apps-share-a-network-of-their-own.md)). | U |
 | NetworkManager state (`secret_key`, leases, timestamps) | `secret_key` seeds stable IPv6 privacy addresses and stable MAC randomization (`nm-core-utils.c`); derived. The rest in memory. | D, M |
 | **Bluetooth pairings** | BlueZ's normal state, available to every user (D35) | S |
 | **Sign-in screen language and layout** | The computer's, in shared config (the image's before setup; D421), with on-screen switches; then the selected user's (H2) | S, C |
@@ -329,6 +329,7 @@ Legend: **U** = in a user's folder; **S** = shared config; **C** = account cards
 
 - Wi-Fi belongs to the machine (D35): a connection survives any user signing out, and every user sees every saved network.
 - VPN and DNS: see the VPN row in section 5.
+- An external disk can be used by two people at once, each after opening it at the computer ([D456](../decisions/D456-two-people-use-an-external-disk-together.md)). Until that is built, whoever opened it has it alone.
 
 ### 6.3 Shared hardware
 
@@ -372,7 +373,7 @@ Pick: **signed records.** homed needs a signing key regardless, so a list would 
 - Recommendation: 1 plus 2. Option 2 needs the account cards; without them a blind user must use the shortcut after every reboot.
 - Dependencies: Orca and a speech synthesizer are not in freedesktop-sdk (07 section 11), and the sign-in screen's session needs audio output. Paired Bluetooth headphones are available there, since every device is shared (D35).
 
-**H7. What may run before anyone signs in (decided, D113).** With a saved Wi-Fi network in range or a cable, the machine can be online before sign-in. Allowed: time sync; checking for, downloading and staging OS updates. The proposal also listed connectivity checks; D113 names only time sync and OS updates, so whether they are allowed is open (section 15). Nothing belonging to a user runs: no agents, no sync, no VPN, no app updates (apps are inside users' folders, D34). Firmware metadata refresh can wait for a signed-in user. The machine listens on no network ports in the product image.
+**H7. What may run before anyone signs in (decided, D113).** With a saved Wi-Fi network in range or a cable, the machine can be online before sign-in. Allowed: time sync; checking for, downloading and staging OS updates. Whether the network wants a sign-in page is asked only for the setup of a new computer, where a person has just picked the network; the sign-in screen asks nothing ([D453](../decisions/D453-a-small-server-says-whether-a-computer-is-online.md)). Nothing belonging to a user runs: no agents, no sync, no VPN, no app updates (apps are inside users' folders, D34). Firmware metadata refresh can wait for a signed-in user. The machine listens on no network ports in the product image.
 
 ## 8. Implementation routes (verified December 2026)
 
@@ -559,7 +560,7 @@ The owner first sketched `documents/` and `downloads/` directly beside `apps/` a
 | One user's saved network or paired device is used by another (D35) | Accepted for now; restrictions are Q6 |
 | Each user's apps, runtimes and images fill their folder (D34) | Shown in the storage panel; `flatpak uninstall --unused`; sharing is Q58 |
 | An app damages `~/user` (D26) | Snapshots, change record, mass-change freeze, curation (section 9.1) |
-| A VPN carries the other user's traffic | Disclosure in v1; per-user routing later |
+| A VPN carries the other user's traffic | Not allowed from the first version (D455): routes and name lookups by person |
 | Offline tampering with shared config | The machine area: nothing can be planted, and an area built by someone else does not open |
 | Someone puts back an older copy of the machine area | Accepted in v1 (with D110); worst case a removed device or network trusted again. A generation-number check was proposed and not adopted. |
 | Someone replaces the TPM key and plants an area of their own | Caught at the first sign-in, when that user's secret does not open it (section 3.6.2) |
@@ -697,5 +698,5 @@ Questions 1 to 4 and 9 were decided on 2026-12-11 and are kept for the record.
 
 11. **Wiping one's own account (D112):** **decided (D128):** it is removal: the account and all its data are deleted, without affecting other accounts or the Wi-Fi and Bluetooth settings. **Decided (D131):** the last administrator cannot wipe their own account until another account is an administrator; a machine no administrator can open is reinstalled from installation media, a route that is not designed yet; wiping leaves the user's off-machine backups alone.
 12. **No administrator can sign in (D112):** the machine cannot then be factory-reset from the OS. The remaining route is reinstalling from installation media, which is not designed.
-13. **Connectivity checks before sign-in (D113):** allowed or not?
+13. **Connectivity checks before sign-in (D113):** allowed or not? **Decided (D453):** for the setup of a new computer yes, at the sign-in screen no.
 14. **Recovery keys (D120):** until a cloud service exists, how the user keeps their recovery key, and what setup asks of them.

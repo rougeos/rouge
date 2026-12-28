@@ -5,7 +5,7 @@ status: in-progress
 owner: t1922-typing-build
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T07:04Z
+updated: 2026-12-28T08:38Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T193
@@ -121,3 +121,27 @@ Lean: 1
   - Real apps with text from our compositor: Firefox 12 of 13, Chromium 13 of 13, ours 13 of 13, Electron 12 of 12, GTK 4 12 of 12, GTK 3 and Qt 6 11 of 12.
   - What is wrong there is one thing: a Return with the next letter sent in the same instant. Qt 6 and GTK 3 write that letter first, Firefox loses the Return. None at 5 and 40 ms.
   - Piece 1b (src/typing.rs, step typing) is written; its first run was green on both renderers but for two notes of clippy, since corrected. Running: the clean checks again, and 22 faults in three jobs.
+- 2026-12-28T07:21Z Piece 1b stands: kit/t1922-piece1, head 3f9ea348e, sent to the coordinator for both outside readers.
+  - Step typing 24 lines and text_input 29 on each renderer, 0 red; 510 unit tests; clippy clean; plain-check 14 of 14 (run 52244655705). 22 of 22 faults seen (52244662525, 52244669362, 52244676247).
+  - Running: the whole desktop workflow on that head, and the first jobs of 1c (text input by the app's toolkit, known as it connects).
+- 2026-12-28T07:30Z Pieces 1c and 1d are written, on kit/t1922-piece1c and kit/t1922-piece1d, each on top of the one before.
+  - 1c's first four jobs did not compile and checked nothing; it compiles now and its checks run.
+  - 1d: accents and Compose are put together by the compositor for GTK 4, and in every app while a method is on. GTK 4 makes no accents in a password's field either once it is offered text input, so its password fields go the same way; no method is asked there.
+  - Running: 1c's four jobs, 1d's six, and the whole desktop workflow on 1b's head.
+- 2026-12-28T07:47Z 1b passed the whole desktop workflow (run 52247025882: 8 of 8 parts on arm64 and on x86_64).
+  - 1c is checked: 511 unit tests, clippy, its steps on both renderers, 6 of 6 faults seen (52247769940, 52247779478).
+  - 1d is checked the same way: 512 unit tests, 8 of 8 faults seen (52248391799, 52248402019).
+  - In real apps (52248420234, 52248429415), accents among letters are right in GTK 3, GTK 4, Qt 6, Firefox, Chromium, Electron and our own, 40 and 5 ms apart: with a method on, with one added and off, and with none. So they are in their password fields.
+  - Without 1d, GTK 4 loses every accent once it is offered text input, 24 of 24 tries, and in a password's field too (52248439459).
+  - Not good: with a method on, Firefox lost a Return once in 8 tries at 40 ms, a person's pace. It was sent in order; it is the fault of section 6, seen slower than before.
+  - Running: the three pieces again after a round of changes.
+- 2026-12-28T08:05Z Pieces 1b to 1d: a round of changes compiles, and its first clean runs were red in two unit tests and two lines of the step.
+  - Three of the four were the checks' own numbers. The fourth was real: a word begun just after unlocking was ended as the lock's picture went away.
+  - That is changed, has a line of its own, and the clean runs are started again (1b 721094364).
+- 2026-12-28T08:09Z Main (4646f0429) is merged into pieces 1b, 1c and 1d. The desktop's keys come in the order asked for: the switcher, then the menu's key, then typing.
+  - The clean runs are started again on the merged heads (1b aa4ec0648); the two before them were stopped, and count for nothing.
+- 2026-12-28T08:10Z Correction to the entry before: the menu's key (T2200) is not on main yet, so only the switcher is in, ahead of typing. The menu's key goes between the two when it lands.
+- 2026-12-28T08:38Z Pieces 1b and 1d on main (aa4ec0648, 467eb26a5): clean runs green on both renderers, 512 and 514 unit tests, clippy both ways, plain-check 14 of 14 (52254029360, 52254039035).
+  - Faults put back: 45 of 47 seen (52254939993, 52254950433, 52254960297, 52254971734, 52254981843). The two that were not: one was written too weakly by me, and one line of the check did not assert what it said. Both are changed (1b 6ff2c1a5b, 1d f9b43da98) and run again now.
+  - The whole workflow on aa4ec0648 (52254930102): the compositor's 16 parts passed. The portal's job is red in one line of its own check of the file dialogs; the branch changes nothing there.
+  - Running: the clean runs, those faults, the real apps, and the whole workflow on both new heads.

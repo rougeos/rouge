@@ -21,6 +21,8 @@ Containers are how development happens on Rouge: the vision's sixth pillar puts 
 | Dev mode | Environments live in Settings and are hidden until an administrator turns on dev mode. An account's first environment is then made by itself. | [D420](../decisions/D420-dev-mode-and-host-commands.md) |
 | Host commands | An app that asks to run a command "on the host" gets no answer on Rouge. Linked to an environment, its command runs inside that environment's container. | D420 |
 | Making a link | Only the person makes one. It is offered when such an app is installed, and when an app first tries to run a host command without a link. No app is linked by itself. | [D432](../decisions/D432-a-person-links-an-app-and-a-server-in-each-environment.md) |
+| The first command | With dev mode on, an app that asks to run a command on the computer is heard by a service of ours that runs nothing; the desktop then asks whether to link it. | [D457](../decisions/D457-a-linked-app-opens-in-its-environment.md) |
+| A linked app | Its own icon opens it in the environment linked first. It shares that environment, the terminals in it included, and the question before the link says so. | D457 |
 | Whose dev mode | One account's. Each administrator turns it on for themselves. | D432 |
 | Several environments in one terminal | Each environment runs a server by default. Our terminal app comes with dev mode, shows every environment of the account by itself and can add remote ones. Whether the server also speaks the Rex protocol is open. | D432, D420, Q150 |
 | A terminal | No terminal of the desktop is assumed. A terminal is scoped to a dev environment and opens within it, or the terminal we ship knows about environments. | D400, C2; [D502](../decisions/D502-terminal-and-development-images.md) |
@@ -93,7 +95,7 @@ Not tried: x86_64, a graphics card inside such a container, a second editor.
 
 **Decided since** ([D409](../decisions/D409-apps-and-dev-environments.md), 2026-12-23): an app is linked to an environment by being given that environment's engine; an engine per app stands beside it. Until the helper is built, no sandboxed app is given any socket of Podman's.
 
-**To design before it is built**, with the apps coordinator (T826):
+**Designed on 2026-12-27, and the owner's three answers on 2026-12-28 ([D457](../decisions/D457-a-linked-app-opens-in-its-environment.md))**. The design (T826) had to settle, with the apps coordinator:
 
 - One helper of the base that starts an engine per environment and per app, and places its socket.
 - Host commands (D420): what answers an app's request in Flatpak's place, how it knows which app is asking, and that it can reach the environment and never the host.
