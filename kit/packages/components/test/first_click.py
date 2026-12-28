@@ -44,8 +44,8 @@ from reading import focused  # noqa: E402
 BUNDLE = os.path.join(HERE, "app", "dist", "first_click.mjs")
 NAME = "os.mac.activating-press" if IS_MAC else "first-click"
 POINTER_SRC = os.path.join(KIT, "apps", "tasks", "test", "macpointer.swift")
-# As the app has them (firstClick.tsx).
-WIDTHS = {420: "a", 400: "b"}
+# The height that tells window `a` (600 and its title bar) from `b` (400), as firstClick.tsx has them.
+TALL = 520
 
 
 class Desk:
@@ -192,8 +192,8 @@ class MacDesk(Desk):
         found = []
         for line in self.run("own", self.app.p.pid).splitlines():
             layer, x, y, w, h = (float(v) for v in line.split())
-            if layer == 0 and int(w) in WIDTHS:
-                found.append((WIDTHS[int(w)], x, y, w, h))
+            if layer == 0 and int(w) == 420:
+                found.append(("a" if h > TALL else "b", x, y, w, h))
         return found
 
     def window(self, name):
@@ -360,7 +360,8 @@ def linux():
     from several_windows import Ours
     with tempfile.TemporaryDirectory(prefix="fc-", dir=os.path.join(KIT, "build")) as work:
         side = Ours(work)
-        app = App(bundle=BUNDLE, cwd=KIT, env=side.env)
+        # No --size: it would go over the size that the app gives `a`.
+        app = App(bundle=BUNDLE, size=None, cwd=KIT, env=side.env)
         try:
             app.wait_first_frame(30)
             app.wait_sockets()
@@ -379,7 +380,7 @@ def mac():
     with tempfile.TemporaryDirectory(prefix="fc-", dir=os.path.join(KIT, "build")) as work:
         pointer = os.path.join(work, "macpointer")
         subprocess.run(["swiftc", "-O", "-o", pointer, POINTER_SRC], check=True, timeout=120)
-        app = App(bundle=BUNDLE, cwd=KIT)
+        app = App(bundle=BUNDLE, size=None, cwd=KIT)
         try:
             app.wait_first_frame(30)
             app.wait_sockets()

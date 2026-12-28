@@ -113,10 +113,10 @@ const Content: FC = () => {
 
 const App: FC = () => (
   <>
-    <Window id="a" title="Window a" initialSize={{ width: 420, height: 640 }} onClose={quit}>
+    <Window id="a" title="Window a" initialSize={{ width: 420, height: 600 }} onClose={quit}>
       <Content />
     </Window>
-    <Window id="b" title="Window b" initialSize={{ width: 400, height: 500 }} onClose={quit}>
+    <Window id="b" title="Window b" initialSize={{ width: 420, height: 400 }} onClose={quit}>
       <Page />
     </Window>
   </>
