@@ -144,9 +144,11 @@ class OursDesk(Desk):
     def apart(self):
         if not wait_for(lambda: len(self.side.windows(self.app)) == 2, 10):
             raise RuntimeError(f"two windows: {sorted(self.side.windows(self.app))}")
-        # The windows cover each other, in whichever order they happened to draw. So `b` is taken by its right
-        # end, where `a` is not, and `a` once nothing is over it.
-        for name, x, grab in (("b", 560, 380), ("a", 10, 100)):
+        # They open over each other, in whichever order they happened to draw. So the one in front, which has
+        # the keyboard, goes to its side first. The other is then taken by a point that is not under it: `b` by
+        # its right end.
+        places = [("b", 560, 380), ("a", 10, 100)]
+        for name, x, grab in sorted(places, key=lambda p: not self.window(p[0])["focused"]):
             before = self.window(name)
             hand = self.hand(name)
             for code in (OursHand.CTRL, OursHand.LOGO):
