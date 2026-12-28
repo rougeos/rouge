@@ -52,7 +52,9 @@ def step(hc, renderer, target, work):
         return read(0, ())
 
     def press(at, label):
-        number = next(n for place, _, n in whole(at) if place[-1].replace("_", "") == label)
+        number = next((n for place, _, n in whole(at) if place[-1].replace("_", "") == label), None)
+        if number is None:
+            return "NOT IN THE MENU"
         since = len(ran())
         call(at, "Event", variant("(isvu)", (number, "clicked", variant("i", 0), 0)))
         hc.wait_for(lambda: len(ran()) > since, 2, 0.02)
@@ -76,6 +78,7 @@ def step(hc, renderer, target, work):
                     continue
                 time.sleep(1.5)
                 titles = [w["title"] for w in windows()]
+                print(f"  windows {titles}, registered {[(n, path) for (_, n), (_, path) in sorted(registrar.menus.items(), key=lambda m: m[0][1])]}, by {len({s for s, _ in registrar.menus})} connection(s)", flush=True)
                 # (Both shown in the order they were made: the numbers are in the windows' order, as measured.)
                 at = {t: (sender, path) for t, ((sender, _), (_, path)) in zip(titles, sorted(registrar.menus.items(), key=lambda m: m[0][1]))}
                 rows = {t: whole(at[t]) for t in titles}
@@ -98,10 +101,12 @@ def step(hc, renderer, target, work):
                     before = {w["title"]: (w["x"], w["y"], w["width"], w["height"], w.get("state")) for w in windows()}
                     first, of = titles[1], titles[0]
                     front(first)
-                    press(at[of], label)
-                    time.sleep(1)
+                    said = press(at[of], label)
+                    time.sleep(1.5)
                     after = {w["title"]: (w["x"], w["y"], w["width"], w["height"], w.get("state")) for w in windows()}
-                    print(f"  {first} in front, the role {label!r} chosen in the menu of {of}: changed {[t for t in titles if before.get(t) != after.get(t)]}, there now {list(after)}", flush=True)
+                    print(f"  {first} in front, the role {label!r} chosen in the menu of {of}: {said}, changed {[t for t in titles if before.get(t) != after.get(t)]}, there now {list(after)}", flush=True)
+                    if len(after) < 2:
+                        break
             finally:
                 for sig in (signal.SIGTERM, signal.SIGKILL):
                     try:
