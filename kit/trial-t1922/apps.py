@@ -1,0 +1,219 @@
+"""A trial, never lands (T1922, piece 1): real apps in our compositor, with text put into their fields as a typing
+method would: unfinished, finished, both at once, and with real keys between, at three speeds.
+apps.py --root ROOT --compositor BIN --electron BIN [--only a,b]"""
+import argparse, json, os, re, signal, subprocess, sys, tempfile, threading, time
+T = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
+sys.path.insert(0, os.path.join(T, "desktop/compositor/test/toolkits"))
+import toolkits  # noqa: E402
+
+ap = argparse.ArgumentParser()
+for a in ("--root", "--compositor", "--electron"): ap.add_argument(a, required=True)
+ap.add_argument("--only", default="gtk3,gtk4,qt6,firefox,chromium,electron,ours")
+A = ap.parse_args()
+ROOT = os.path.abspath(A.root); LIB = os.path.join(ROOT, "usr/lib64")
+WORK = tempfile.mkdtemp(prefix="t1922-"); FILES = os.environ.get("KIT_JOB_FILES", WORK)
+os.environ.update(LC_ALL="C.UTF-8", LANG="C.UTF-8", ROUGE_COMPOSITOR_TEST_TEXT_INPUT="1")
+RETURN, TAB, KEY_A, BACK, CTRL = 28, 15, 30, 14, 29
+BROWSERS = ("firefox", "chromium", "electron")
+
+GTK = '''import sys, gi
+V = sys.argv[1]
+gi.require_version("Gtk", V)
+from gi.repository import Gtk
+say = lambda what, t: print(what, (t or "").encode().hex(), flush=True)
+def on(app):
+    w = Gtk.ApplicationWindow(application=app, title="trial"); w.set_default_size(500, 300)
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+    f = Gtk.TextView(); f.set_accepts_tab(False); f.set_vexpand(True); b = f.get_buffer()
+    b.connect("changed", lambda b: say("text", b.get_text(b.get_start_iter(), b.get_end_iter(), True)))
+    f.connect("preedit-changed", lambda f, t: say("shown", t))
+    p = Gtk.Entry(); p.set_visibility(False); p.set_input_purpose(Gtk.InputPurpose.PASSWORD)
+    p.connect("changed", lambda e: say("password", e.get_text()))
+    for x in (f, p): box.append(x) if V == "4.0" else box.add(x)
+    w.set_child(box) if V == "4.0" else w.add(box)
+    w.present() if V == "4.0" else w.show_all()
+    f.grab_focus()
+a = Gtk.Application(application_id="org.rouge.Trial" + V[0]); a.connect("activate", on); a.run([])
+'''
+QT = '''import sys
+from PyQt6.QtWidgets import QApplication, QPlainTextEdit, QLineEdit, QWidget, QVBoxLayout
+say = lambda what, t: print(what, t.encode().hex(), flush=True)
+class Field(QPlainTextEdit):
+    def inputMethodEvent(self, e):
+        say("shown", e.preeditString()); super().inputMethodEvent(e)
+a = QApplication(sys.argv); w = QWidget(); w.setWindowTitle("trial"); w.resize(500, 300); l = QVBoxLayout(w)
+f = Field(); f.setTabChangesFocus(True); p = QLineEdit(); p.setEchoMode(QLineEdit.EchoMode.Password)
+f.textChanged.connect(lambda: say("text", f.toPlainText())); p.textChanged.connect(lambda t: say("password", t))
+l.addWidget(f); l.addWidget(p); w.show(); f.setFocus(); sys.exit(a.exec())
+'''
+PAGE = b'''<!DOCTYPE html><meta charset="utf-8"><title>trial</title><textarea id=f rows=8 cols=40 autofocus></textarea><br><input id=p type=password><script>
+let q = Promise.resolve();
+const say = (what, v) => { q = q.then(() => fetch("/" + what, {method: "POST", body: JSON.stringify(v)})); };
+const f = document.getElementById("f"), p = document.getElementById("p");
+f.addEventListener("input", () => say("text", f.value));
+for (const k of ["compositionstart", "compositionupdate"]) f.addEventListener(k, e => say("shown", e.data));
+f.addEventListener("compositionend", e => say("shown", ""));
+p.addEventListener("input", () => say("password", p.value));
+setTimeout(() => f.focus(), 300);
+</script>'''
+
+
+class Web(toolkits.PageHandler):
+    def do_POST(self):
+        self.server.app.hears(self.path[1:], json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+        self.send_response(204); self.end_headers()
+
+
+class App:
+    def __init__(self, name):
+        self.name, self.now, self.log_of = name, {"text": "", "shown": "", "password": ""}, []
+        self.dir = os.path.join(WORK, name); os.makedirs(self.dir)
+        self.comp, self.rt, self.ctl = toolkits.start_compositor(os.path.abspath(A.compositor), self.dir, 1)
+        self.text(ask=True)
+        env = toolkits.client_env(ROOT, self.rt, ["WAYLAND_DEBUG=client"])
+        for k in ("GTK_IM_MODULE", "QT_IM_MODULE", "XMODIFIERS"): env.pop(k, None)
+        self.log = os.path.join(FILES, name + "-client.log"); err = open(self.log, "w")
+        cwd, pipe, self.server = self.dir, name not in BROWSERS, None
+        src = os.path.join(self.dir, "app.py")
+        if name in ("gtk3", "gtk4", "qt6"):
+            open(src, "w").write(QT if name == "qt6" else GTK)
+            argv = [sys.executable, src, "4.0" if name == "gtk4" else "3.0"]
+        elif name == "ours":
+            env.pop("WAYLAND_DEBUG")
+            cwd = os.path.join(T, "kit/apps/template")
+            argv = ["node", os.path.join(T, "kit/packages/cli/node/cli.mjs"), "start", "--bundle", "dist/trial.mjs"]
+        else:
+            self.server = s = toolkits.PageServer(("127.0.0.1", 0), Web); s.page, s.app = PAGE, self
+            threading.Thread(target=s.serve_forever, daemon=True).start()
+            url, prof = f"http://127.0.0.1:{s.server_address[1]}/", os.path.join(self.dir, "profile"); os.makedirs(prof)
+            if name == "firefox":
+                open(os.path.join(prof, "user.js"), "w").write("".join(f'user_pref("{k}", {toolkits.pref_value(v)});\n' for k, v in toolkits.FIREFOX_PREFS.items()))
+                argv = [os.path.join(LIB, "firefox/firefox"), "--no-remote", "--new-instance", "--profile", prof, url]
+            elif name == "chromium":
+                argv = [os.path.join(LIB, "chromium-browser/chromium-browser"), "--ozone-platform=wayland", "--no-sandbox", "--no-first-run", "--no-default-browser-check",
+                        "--disable-background-networking", "--disable-component-update", "--password-store=basic", f"--user-data-dir={prof}", f"--app={url}"]
+            else:
+                d = os.path.join(self.dir, "app"); os.mkdir(d)
+                open(os.path.join(d, "package.json"), "w").write('{"name":"trial","main":"main.js"}')
+                open(os.path.join(d, "main.js"), "w").write('const {app,BrowserWindow}=require("electron");app.setPath("userData",%s);app.whenReady().then(()=>{new BrowserWindow({width:500,height:400}).loadURL(%s)});' % (json.dumps(prof), json.dumps(url)))
+                argv = [os.path.abspath(A.electron), "--ozone-platform=wayland", "--no-sandbox", "--password-store=basic", d]
+        self.p = subprocess.Popen(argv, env=env, cwd=cwd, stdout=subprocess.PIPE if pipe else err, stderr=subprocess.STDOUT if name == "ours" else err, start_new_session=True)
+        if pipe: threading.Thread(target=self.read, daemon=True).start()
+        wins = self.until(lambda: [w for w in self.ask(cmd="windows")["windows"] if w.get("mapped")], 60)
+        if not wins: raise RuntimeError("no window: " + open(self.log, errors="replace").read()[-600:] + " ".join(self.log_of[-5:]))
+        time.sleep(3)
+        w = wins[-1]; self.ask(cmd="test_focus", id=w["id"])
+        self.win = w; time.sleep(0.5)
+
+    def read(self):
+        for raw in self.p.stdout:
+            what, _, rest = raw.decode(errors="replace").strip().partition(" ")
+            if what in self.now and re.fullmatch("[0-9a-f]*", rest): self.hears(what, bytes.fromhex(rest).decode(errors="replace"))
+            else: self.log_of.append(raw.decode(errors="replace").strip()[:200])
+
+    def hears(self, what, v): self.now[what] = v or ""
+    def ask(self, **q):
+        r = self.ctl.ask(q)
+        if not r.get("ok"): raise RuntimeError(f"{q}: {r}")
+        return r
+    def text(self, **q): return self.ask(cmd="test_text", **q)
+    def field(self): return self.text()["field"]
+    def key(self, code, state=None): self.ask(cmd="test_key", code=code, **({"state": state} if state else {}))
+    def put(self, finished="", unfinished=""):
+        f = self.field()
+        n = len(unfinished.encode())
+        return bool(f and self.text(field=f["number"], finished=finished, unfinished=unfinished, marked=[n, n] if n else None)["put"])
+
+    def until(self, pred, most=5.0):
+        end = time.monotonic() + most
+        while time.monotonic() < end:
+            v = pred()
+            if v: return v
+            time.sleep(0.01)
+
+    def settle(self, quiet=0.4, most=8.0):
+        end, last, since = time.monotonic() + most, None, time.monotonic()
+        while time.monotonic() < end:
+            now = dict(self.now)
+            if now != last: last, since = now, time.monotonic()
+            elif time.monotonic() - since >= quiet: break
+            time.sleep(0.02)
+        return last
+
+    def clear(self):
+        self.key(CTRL, "press"); self.key(KEY_A); self.key(CTRL, "release"); self.key(BACK); self.settle(0.2)
+
+    def stop(self):
+        toolkits.stop_window(self.p)
+        if self.server: self.server.shutdown()
+        self.comp.terminate()
+        try: self.comp.wait(10)
+        except subprocess.TimeoutExpired: self.comp.kill()
+        for line in open(os.path.join(self.dir, "compositor.log"), errors="replace"):
+            if "panic" in line: print("COMPOSITOR", line.strip()[:300], flush=True)
+
+
+def typed(app, gap, words, ret):
+    """As a Korean engine gives it: each syllable stands unfinished until the next letter, space or Return."""
+    open_ = ""
+    for c in words:
+        if c == " ": app.put(open_ + " "); open_ = ""
+        elif c == "\n": app.put(open_); open_ = ""; app.key(ret)
+        else: app.put(open_, c); open_ = c
+        time.sleep(gap)
+    app.put(open_)
+
+
+def trial(name):
+    rows = {}
+    def row(what, ok, **more):
+        rows[what] = ok
+        print(f"{'OK ' if ok else 'NO '} {name}: {what}: " + json.dumps(more, ensure_ascii=False), flush=True)
+    app = App(name)
+    try:
+        f = app.until(app.field)
+        row("says that a field is active, and where its caret is", bool(f and f["caret"]), field=f)
+        if not f:
+            lines = [l.strip()[:160] for l in open(app.log, errors="replace") if "text_input" in l]
+            print("   its lines on text input:", lines[:12], app.log_of[-5:], flush=True)
+            return rows
+        web = name in BROWSERS
+        app.put(unfinished="하"); a = app.settle()
+        app.put(unfinished="한"); b = app.settle()
+        app.put(finished="한"); c = app.settle()
+        if name == "ours": row("unfinished text is no part of the value; finished is", (a["text"], b["text"], c["text"]) == ("", "", "한"), seen=[a, b, c])
+        else: row("unfinished text is shown, changed and finished", (a["shown"], b["shown"], c["shown"], c["text"]) == ("하", "한", "", "한"), seen=[a, b, c])
+        app.put(finished="글", unfinished="하"); a = app.settle()
+        app.put(finished="하"); b = app.settle()
+        row("one syllable finished and the next begun, in one", a["text"] in ("한글", "한글하") and (name == "ours" or a["shown"] == "하") and b["text"] == "한글하" and not b["shown"], seen=[a, b])
+        app.put(unfinished="가"); app.settle(0.2); app.put(); a = app.settle()
+        row("unfinished text is taken back", a["text"] == "한글하" and not a["shown"], seen=a)
+        moved = app.field()
+        row("the caret moves along, and the field is still the same", bool(moved and moved["number"] == f["number"] and moved["caret"][0] > f["caret"][0]), was=f["caret"], now=moved)
+        words = "한글을 빨리 쳐\n본다 그리고\n"
+        for gap in (0.04, 0.005, 0):
+            wrong = []
+            for _ in range(8):
+                app.clear(); typed(app, gap, words, RETURN); got = app.settle()["text"]
+                if got != words: wrong.append(got)
+            row(f"8 times two lines of Korean with real Returns, {gap * 1000:.0f} ms apart", not wrong, wrong=len(wrong), first=wrong[:2])
+        row("and the field is still the same", (app.field() or {}).get("number") == f["number"], now=app.field())
+        app.clear()
+        app.text(ask=False); time.sleep(0.2); app.text(ask=True); t = time.monotonic(); back = app.until(app.field)
+        row("asked no more and asked again, it answers", bool(back), ms=round((time.monotonic() - t) * 1000, 1))
+        app.key(KEY_A); a = app.settle(); app.put(finished="한"); app.key(KEY_A); a = app.settle()
+        row("a letter by the keyboard before and after", a["text"] == "a한a", seen=a)
+        app.key(TAB); p = app.until(lambda: (lambda f: f if f and f["secret"] else None)(app.field()))
+        is_put = app.put(finished="한"); app.key(KEY_A); a = app.settle()
+        row("its password field says so, gets nothing, and takes the keyboard", bool(p) and not is_put and a["password"] == "a", field=p, seen=a["password"])
+    finally:
+        app.stop()
+    return rows
+
+
+ends = {}
+for name in A.only.split(","):
+    try: ends[name] = trial(name)
+    except Exception as e: ends[name] = None; print(f"NO  {name}: broke: {type(e).__name__}: {e}", flush=True)
+print("== " + "; ".join(f"{n}: " + ("broke" if r is None else f"{sum(r.values())} of {len(r)}") for n, r in ends.items()))
+sys.exit(any(r is None or not all(r.values()) for r in ends.values()))

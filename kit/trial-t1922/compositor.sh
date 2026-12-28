@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # A trial, never lands (T1922). Run from kit/ in a hosted job:
 #   kit/trial-t1922/compositor.sh all STEP            unit tests, clippy, plain-check, the step on both renderers
+#   kit/trial-t1922/compositor.sh apps [A,B]          real apps with text put into them (apps.py)
 #   kit/trial-t1922/compositor.sh faults STEP NAME... the step green, then red with each fault (faults.py)
 set -uo pipefail
 here=$PWD/trial-t1922; T=$(git rev-parse --show-toplevel); D=$T/build/compositor-libs
@@ -17,11 +18,22 @@ sed -i "s|^prefix=/usr|prefix=$D/root/usr|; s|^libdir=/usr/lib64|libdir=$D/root/
 export PKG_CONFIG_PATH=$D/root/usr/lib64/pkgconfig:$D/root/usr/share/pkgconfig:/usr/lib64/pkgconfig:/usr/share/pkgconfig
 export LIBRARY_PATH=$D/root/usr/lib64 LD_LIBRARY_PATH=$D/root/usr/lib64
 cd "$T/desktop/compositor" || exit 9
-mode=$1 step=$2; shift 2
+mode=$1 step=${2:-}; shift; shift || true
 build() { cargo build --locked --profile checked --features test-hooks --bins --examples; }
 if [ "$mode" = faults ]; then
   build || exit 9
   python3 -I "$here/faults.py" "$step" "$@"; exit
+fi
+if [ "$mode" = apps ]; then
+  cargo build --locked --release --features test-hooks --bin rouge-compositor || exit 9
+  cd "$T" || exit 9
+  sh desktop/compositor/test/toolkits/fetch.sh build/toolkits || exit 9
+  E=build/toolkits/electron; mkdir -p "$E"; Z=electron-v45.8.2-linux-arm64.zip; U=https://github.com/electron/electron/releases/download/v45.8.2
+  curl -sSfL -o "$E/$Z" "$U/$Z" && curl -sSfL -o "$E/sums" "$U/SHASUMS256.txt" && (cd "$E" && grep " \*$Z\$" sums | sha256sum -c - &&
+    python3 -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall("app")' "$Z" && chmod +x app/electron app/chrome_crashpad_handler) || exit 9
+  cp "$here/trial.tsx" kit/apps/template/src/trial.tsx
+  (cd kit/apps/template && node ../../packages/cli/node/cli.mjs build --entry src/trial.tsx --out dist/trial.mjs --css src/app.css) || exit 9
+  python3 -B "$here/apps.py" --root build/toolkits/root --compositor desktop/compositor/target/release/rouge-compositor --electron "$E/app/electron" ${step:+--only "$step"}; exit
 fi
 failed=0
 says() { local what=$1; shift; "$@"; local s=$?; echo "== $what: exit $s"; [ $s = 0 ] || failed=1; }
