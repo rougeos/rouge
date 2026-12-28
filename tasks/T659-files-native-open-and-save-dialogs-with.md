@@ -5,9 +5,10 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T06:22Z
+updated: 2026-12-28T06:34Z
+waiting: the owner
 parent: T651
-preview: canvas kit/t659-save-layout: Save in Downloads; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
+preview: canvas kit/t659-save-layout: Open with Access; Open with Read Only; Open a Read-Only Selection; Save in Downloads; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
 ---
 
 ## Goal
@@ -60,6 +61,11 @@ A person should be able to attach a picture in another app, try several pictures
   - Do the spacing and the hint look right now?
 - 2026-12-28T06:08Z owner: Ok. Good enough for now. Ship it.
 - 2026-12-28T06:16Z agent, state: I’ll move the approved layout into the current Files code and check what still separates it from a real app’s Open and Save requests.
+- 2026-12-28T06:29Z agent, iteration 8: Your approved layouts are unchanged. The first three examples show the access choice you asked for in T935. These use sample pictures.
+  - Open with Access starts on Read and Save. Choose Read Only, then Open to see what the app would receive. Open with Read Only starts with the other default.
+  - In Open a Read-Only Selection, one file is read-only, so the whole selection is. Select 01 Dawn.svg alone to get the choice back.
+  - Kit also proposes two desktop messages if something fails. “Firefox wanted to save a file, but Files is not responding. Try again.” and “Firefox did not get the file you chose. Try again.”
+  - Do the access choice and these two messages read clearly?
 
 ## Done when
 
@@ -305,3 +311,16 @@ A person should be able to attach a picture in another app, try several pictures
   - The Files entry point stays unchanged until an editable request can show its access choice. Kit omits this field for a server without access support.
   - T2309 covers shrinking the same live window when leaving Browse. T102 covers the chooser variant of Quick Look.
 - 2026-12-28T06:22Z D239 and T1718 settle when to offer the access choice. The next design review covers just that choice in Open and the two failure notices from T935. Ordinary Attach and both Save layouts keep the approved design.
+- 2026-12-28T06:27Z Kit has the optional Quick Look action in f623685d0 on its T2309 branch. It still needs to land on main. Simple Save must compare the visible labels before adding text direction marks. A redirected Documents shortcut and a local folder named Documents otherwise appear identical.
+- 2026-12-28T06:27Z The integration worktree now has a request-backed Open and Save window, the shared Files table columns and toolbar, and four canvas entries on the real screen. Browser startup is unchanged unless a caller explicitly injects the dialog server.
+  - Scoped TypeScript passed. Checking real Kit JavaScript input and concurrent window lifetimes next.
+- 2026-12-28T06:29Z preview: canvas kit/t659-save-layout: Open with Access; Open with Read Only; Open a Read-Only Selection; Save in Downloads; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
+- 2026-12-28T06:29Z The T935 access choice is in the first three entries at 474a3ccb8. I inspected both defaults and the locked mixed selection in the focused drawings. The 20 images from iteration 7 match byte for byte. Focused types and whitespace passed. The preview uses sample data and grants nothing.
+  - I also drew the four integration entries in both themes. The compact form is 440 × 175 pt. The nested suggestion shows the full folder above the name. No portal has been enabled.
+- 2026-12-28T06:30Z The real Kit JavaScript input path now passed an overlapping Open and Save, guarded Replace, immediate Cancel, and Browse back to Simple on one surface.
+  - The recording host injected identity and pin answers. The test read real directories under build, differentiated Documents from a redirected role, showed the full suggested path and checked the exact returned names.
+  - Five scoped Node suites passed 192 cases and skipped 19. Scoped TypeScript, Files component checks and both draft catalogs passed. Native Linux and the system portal remain unverified.
+- 2026-12-28T06:32Z OS expects the eighteenth joint image to be the first opportunity to try the Kit service with a test caller if it includes the Files changes. The seventeenth has already pinned desktop 49.
+  - A sandboxed caller also needs the portal front end in T1701. There is no date for that check. Keep T935 disabled until the full path can be verified.
+- 2026-12-28T06:34Z Reviewed, signed and pushed 05c40ffe3 on kit/t659-integration for both architecture checks. It contains only the approved layouts, the request host and its checks. The access examples remain local on kit/t659-save-layout.
+  - The shipped entry point remains off. Quick Look in the chooser and shrinking from Browse need the Kit changes in T2309. The test caller still needs an installed check.
