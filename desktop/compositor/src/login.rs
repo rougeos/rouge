@@ -126,7 +126,8 @@ pub fn start(handle: &LoopHandle<'static, Comp>) -> Result<UnboundedSender<bool>
             Event::Msg(Told::Held) => state.sleep_held(),
             // (Refused, it says so in the log.)
             Event::Msg(Told::Lock) => drop(state.lock_order("the login service")),
-            Event::Closed => {}
+            // (The thread has ended, and said why in the log.)
+            Event::Closed => state.sleep_unheard(),
         })
         .map_err(|e| e.to_string())?;
     let (say, mut says) = unbounded_channel();

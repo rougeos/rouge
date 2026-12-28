@@ -5,10 +5,11 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-28T03:15Z
+updated: 2026-12-28T06:04Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2031
+priority: high
 ---
 
 ## Goal
@@ -47,7 +48,7 @@ Lean: 1
 ## Done when
 
 - [ ] Tell Apps and Kit which operations and access are available on the image, what changes for each attachment and how to handle an interrupted request.
-- [ ] Demonstrate with disposable media that a busy or partly unmounted disk cannot report a successful eject and a stale request cannot target a replacement. Check removal and reconnect, including read-only media.
+- [x] Demonstrate with disposable media that a busy or partly unmounted disk cannot report a successful eject and a stale request cannot target a replacement. Check removal and reconnect, including read-only media.
 
 ## Log
 
@@ -293,3 +294,19 @@ Lean: 1
   - The round is pushed as ea4c0bec2 and its image builds. G29 follows five times on it.
 - 2026-12-28T03:04Z Correction: 177 of the 178 rows were right. The other red line was a message of the test about the tray, not a row.
 - 2026-12-28T03:15Z Each of the service's 91 rules was taken away once: each time a unit test is red. Two rules had none and have one now; 62 tests are green.
+- 2026-12-28T03:42Z The image of ea4c0bec2 is built and its G29 is green, all 178 rows: the first of five. The other four run side by side on it.
+- 2026-12-28T04:00Z G29 is green five times out of five on the image of the round, with all 178 rows each time.
+  - A card or a disc was never shown as one that cannot be read first: 15 card rows, 15 closings of the tray and 25 plug-ins.
+  - Part B is ready for review at 94ff230c6. After the image's commit it adds two unit tests and nothing else.
+- 2026-12-28T04:03Z checked: Demonstrate with disposable media that a busy or partly unmounted disk cannot report a successful eject and a stale request cannot target a replacement. Check removal and reconnect, including read-only media.
+- 2026-12-28T04:07Z Read whole and accepted; G29 passed five times out of five on the new image. Merged into the sixteenth joint branch, whose full run is 52221675647.
+- 2026-12-28T04:18Z Part B is accepted and merged into the sixteenth. Next: Kit's trial of its disk client against the real service on an image, with a virtual stick.
+- 2026-12-28T04:20Z Kit's trial is bundled from main at daccc5323, and Kit's arm64 module of the same day is at hand (run 52211272587; nothing that this client uses has changed between the two).
+  - It runs on a local aarch64 machine of the sixteenth's image, with one virtual stick, as the person at the screen.
+  - Waiting for that image: the job began at 04:07Z and usually takes a good hour.
+- 2026-12-28T05:15Z Kit's trial of its client passed against the real service, all four checks, on a stick with FAT and on one with exFAT.
+  - The image is the sixteenth's (run 52221675647, aarch64) on a local machine, the client is main's daccc5323, the native module is of run 52211272587.
+  - The file that the trial wrote was whole on the exFAT stick after the eject.
+  - It stays a check by hand: it needs a bundle and a module that the repository does not hold. How it is run is in os/docs/external-disks.md, on base/disks-gone.
+- 2026-12-28T06:04Z priority: high
+- 2026-12-28T06:04Z On main with the sixteenth joint branch: a disk appears once its partitions are known, and a disk that is pulled out while open is told as such.

@@ -5,7 +5,8 @@
 //!   (awake.rs). Where the password cannot be checked it goes dark all the same, not locked.
 //! - **A locked screen** goes dark `DARK_LOCKED` after the last input, however it was locked.
 //! - **Dark** is every screen off with its place on the card kept (`light::inactive`), once the
-//!   cover is what is on it. Nothing is drawn meanwhile.
+//!   cover is what is on it, or the picture without the time of the program that draws the locked
+//!   screen, which rests from then on (lock_program.rs). Nothing is drawn meanwhile.
 //! - **The first input on a dark screen only lights it** (`Unused::only_lights`, asked by each
 //!   way an input takes). But a key at the lock is typed into the password's field as well.
 //!
@@ -41,7 +42,7 @@ const DARK_LOCKED: u32 = 60;
 const FADE: Duration = Duration::from_secs(1);
 /// How much black is over the screen.
 const DIM: f32 = 0.5;
-/// How long the screen waits for the cover to be on it before it goes dark all the same.
+/// How long the screen waits for what may stay on it (`Lock::is_calm`) before it goes dark all the same.
 const DARK_AT_MOST: Duration = Duration::from_secs(2);
 
 pub struct Unused {
@@ -54,7 +55,7 @@ pub struct Unused {
     dim_since: Option<Instant>,
     dim: Dim,
     is_off: bool,
-    /// Dark is due, and the cover is not yet on the screens.
+    /// Dark is due, and what is on the screens may not stay there yet.
     wait: Option<RegistrationToken>,
     /// The input at hand found the screen dark: it lights it, and reaches nothing.
     pub only_lights: bool,
@@ -87,8 +88,22 @@ impl Unused {
         }
     }
 
+    pub fn seconds(&self, n: u32) -> Duration {
+        self.second * n
+    }
+
     pub fn is_off(&self) -> bool {
         self.is_off
+    }
+
+    /// Whether nobody sees the screen, or soon will not.
+    pub fn rests(&self) -> bool {
+        self.is_off || self.is_due()
+    }
+
+    /// Whether the screen goes dark as soon as it can.
+    pub fn is_due(&self) -> bool {
+        self.wait.is_some()
     }
 
     /// The black as the next frame has it.
@@ -227,30 +242,33 @@ impl Comp {
     pub fn unused_lock_moved(&mut self) {
         if self.lock.is_shut() {
             self.undim();
+        } else if self.is_holding() {
+            // What is shown now is for a person to use (held_screens.rs). (After the lock's own work.)
+            self.handle.insert_idle(|state| state.held_over());
         }
         self.unused_times(false);
     }
 
-    /// Dark now, or as soon as the cover is what the screens have.
+    /// Dark now, or as soon as the screens have what may stay there.
     fn darken(&mut self) {
         if self.unused.is_off || self.unused.wait.is_some() {
             return;
         }
-        if self.lock.is_shut() && !self.lock.is_said() {
+        if self.lock.is_shut() && !(self.lock.is_said() && self.lock.is_calm()) {
             self.unused.wait = self.after(DARK_AT_MOST, |state| {
                 state.unused.wait = None;
                 state.screens_dark();
             });
             if self.unused.wait.is_some() {
-                return;
+                return self.lock_settles_soon();
             }
         }
         self.screens_dark();
     }
 
-    /// A frame is on a screen (the backends).
+    /// A frame is on a screen (the backends), or was not needed (render.rs).
     pub fn unused_shown(&mut self) {
-        if self.unused.wait.is_some() && self.lock.is_said() {
+        if self.unused.is_due() && self.lock.is_said() && self.lock.is_calm() {
             self.stop_waiting();
             self.screens_dark();
         }
@@ -266,12 +284,14 @@ impl Comp {
         self.undim();
         self.unused.is_off = true;
         tracing::info!("dark");
+        self.held_dark();
         self.backend.set_screens_on(false);
         self.unused_times(false);
     }
 
     fn screens_lit(&mut self) {
         self.stop_waiting();
+        self.lock_program_is_back();
         if !std::mem::take(&mut self.unused.is_off) {
             return;
         }
@@ -279,6 +299,7 @@ impl Comp {
         self.backend.set_screens_on(true);
         self.backend.redraw_all();
         self.schedule_redraw();
+        self.held_lit();
     }
 
     /// The person did something (idle.rs, `person_input`).
@@ -305,6 +326,7 @@ impl Comp {
         self.stop_waiting();
         self.unused.is_off = false;
         self.undim();
+        self.held_drop();
     }
 }
 

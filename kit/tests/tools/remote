@@ -729,9 +729,9 @@ def git(*args):
 
 
 def built_modules(branch, ref, arch):
-    """Which kit run's modules the job will find, as kit-job.yml looks for them: the run's id, "" when
+    """Which kit run's modules the job will find, as kit/tests/ci/built.sh looks for them: the run's id, "" when
     none was built from the same sources, None when GitHub gave no answer."""
-    m = re.search(r"sources=\(([^)]*)\)", git("show", f"{ref}:.github/workflows/{HOSTED}") or "")
+    m = re.search(r"^sources=\(([^)]*)\)", git("show", f"{ref}:kit/tests/ci/built.sh") or "", re.M)
     if not m:
         return None
     def key(commit):

@@ -1,12 +1,11 @@
 ---
 id: T2213
 title: Desktop: what waits for a look on the image becomes a test of the image
-status: in-progress
+status: done
 owner: t2213-image-looks
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T01:13Z
-blocked: Waiting on the base, nothing to do meanwhile: the pack's second run on the test PC, and overlay-surfaces landing on main (then the line in test-hooks.test.mjs).
+updated: 2026-12-28T04:57Z
 ---
 
 ## Goal
@@ -17,7 +16,7 @@ A look happens once; a line in the image's tests holds at every landing. The bas
 
 ## Done when
 
-- [ ] One pack for the test PC reads the four times of T1046, T590, T061 and T535 in a few minutes, writes one file and leaves the machine as it was
+- [x] One pack for the test PC reads the four times of T1046, T590, T061 and T535 in a few minutes, writes one file and leaves the machine as it was
 - [x] Five looks are lines in the base's image tests, each seen red with something that breaks it: T2093, T661, T714, T361, T1016
 - [x] The tasks that waited for them are closed or say what was found
 
@@ -46,3 +45,13 @@ A look happens once; a line in the image's tests holds at every landing. The bas
 - 2026-12-27T23:33Z Accepted, with the head 39218efdb for the base's sixteenth. The five tasks: T2093, T661 and T1016 are closed; T361 and T714 have their look on the image, and what is left of each is back in the queue.
   - Left here: the pack's second run on the test computer, and the line about the module's features once the base has them on main.
 - 2026-12-28T01:13Z blocked: Waiting on the base, nothing to do meanwhile: the pack's second run on the test PC, and overlay-surfaces landing on main (then the line in test-hooks.test.mjs).
+- 2026-12-28T03:50Z checked: One pack for the test PC reads the four times of T1046, T590, T061 and T535 in a few minutes, writes one file and leaves the machine as it was
+- 2026-12-28T03:50Z The pack's second run on the test computer, whole: one file, the machine left as it was. T590 is closed by it; T061, T535 and T1046 say what was found. Left: the line in test-hooks.test.mjs.
+- 2026-12-28T04:57Z done
+
+## Result
+
+Closed with the fiftieth (fe2995bd9), which brings the last piece: a check builds the image's native module with the features the image uses.
+
+- One pack reads the four times on the test computer in a few minutes and leaves the machine as it was.
+- Five looks at the image are lines in the base's image tests, each seen red with something that breaks it.

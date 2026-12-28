@@ -515,8 +515,9 @@ shares no build with the renderer.
 - **The lock** (T1360; `src/lock.rs`, `docs/proposals/lock-and-sign-in.md`). Whether the screen is locked is a
   state of the compositor and of nobody else: open, locking (1.2 s), locked, opening (1 s).
   - **It holds from the order on**, not from the end of the move. No client gets a key, the pointer or a
-    gesture. Each one's keyboard and pointer are taken, its menu is closed, its drag is cancelled, the move or
-    resize of a window ends, and no activation token from before opens anything.
+    gesture, but the program that draws the locked screen (below), which gets the pointer. Each one's keyboard and
+    pointer are taken, its menu is closed, its drag is cancelled, the move or resize of a window ends, and no
+    activation token from before opens anything.
   - **A key or a button that is down** as it locks, or is pressed under the lock, is nobody's from then on, also
     when it is let go after it. Of a modifier the window is told that it is up.
   - **The keyboard comes back** as the lock opens, to the window that had it, or to the layer surface that asks
@@ -553,9 +554,20 @@ shares no build with the renderer.
   - **The menu's order needs a press on that piece**: the person's last one has to have gone there, and it gives one
     order. So a piece that orders again and again does not lock the screen each time it has opened. A press that no
     device made (a screen reader's action) does not count yet: such a person has the key.
-  - **Not yet**: waits after wrong passwords (step 4 of the page), the lock program (step 5) and
-    the moves of the approved look (step 9). Nothing writes the permission yet either (T1306). So until then the
+  - **Not yet**: waits after wrong passwords (step 4 of the page), a lock program in the image (step 5: `kit/apps/lock`)
+    and the moves of the approved look (step 9). Nothing writes the permission yet either (T1306). So until then the
     test session starts with `--start open`: an order or a sleep locks it, and the control socket opens it too.
+  - **The program that draws the locked screen** (T2218; `src/lock_program.rs`, whose top has its line and its rules;
+    `docs/proposals/lock-line.md`) is the piece whose file says `lock = yes`, one alone. Its surfaces are over the
+    cover, and the lock needs nothing of it: where it is missing, dead, late (1 s) or put aside (Escape three times), the
+    cover is seen from the next frame on, and the password is typed on.
+    - It is told the lock's state and how many characters are typed, 13 at most, and never which. It has no keyboard and
+      no word that opens the screen. Return and a menu's keys it gets only after a press on it, once for each, and
+      while it is what is seen. A Return ends its menu, so at worst one is lost to it: the next is the password's.
+    - What it may not say ends it, as a window of its does, and 5 s without an answer. It is started again as any piece.
+    - Before a sleep, and before the screens go dark, its picture without the time has to be on the screen, or the
+      cover, which it is after 0.3 s. Then what it drew before is not shown again afterwards: it has an old time on it.
+    - It is offered fewer globals than any other piece (`OF_LOCK` in `src/globals.rs`).
   - **Several people signed in at once** (T1939, D252): designed, nothing of it built.
     [docs/proposals/several-people.md](docs/proposals/several-people.md) has the change from one to another, what a
     desktop behind may do and costs, and the pieces in order.
@@ -571,7 +583,9 @@ shares no build with the renderer.
   - **Where it is**: in one block of memory, made at the start, which is never moved, is locked in memory, is in no
     core dump and is empty in a child process. It is sent from there, in one piece, and is zeroed at once. So it is at
     Escape, at a sleep, with another session in front, as the lock opens, at the end, and in a panic of the thread that types. It
-    is in no log, on no feed and in no answer of the control socket, nor is its length.
+    is in no log, on no feed and in no answer of the control socket. Its length is told to the program that
+    draws the locked screen alone, 13 at most. (In a build for the tests, whoever may ask the control socket can count
+    it: `told` of `lock_state` goes up with each character. No other build has that socket.)
   - **The compositor's memory is shut on a screen** (`shut_memory` in `src/main.rs`: `PR_SET_DUMPABLE` 0): no other
     process of the person may read it or attach to it, as the libraries that a key passes through zero nothing.
     **It leaves no core dump there either**, and a debugger, a profiler and a count of its memory (`smaps`) need
@@ -595,11 +609,14 @@ shares no build with the renderer.
     stays open. An app that keeps the screen on (below) holds the dim and the lock.
   - A locked screen, however it was locked, goes dark one minute after the last input.
   - **Dark** is each screen's CRTC inactive, with its mode, connector and picture kept, once the cover
-    is what is on it. Nothing is drawn meanwhile. Making a CRTC inactive and active again was tried
+    is what is on it, or the lock program's picture without the time. Nothing is drawn meanwhile. Making a CRTC inactive and active again was tried
     on one card with one HDMI screen (T2205).
   - **The first input on a dark screen only lights it**: a button or a touchpad's scroll or gesture
     reaches nobody, the pointer stays. A key reaches no app either; on a locked screen it is typed
     into the password's field. A lid, a new screen, a wake and the session's return light it too.
+  - **A screen that leaves while dark** (T2261; `src/held_screens.rs`) is kept with its windows, for monitors that
+    leave the bus when their signal stops. Lit, it has 10 s to come back, or until the lock opens; then it
+    goes as an unplugged one. A monitor back under another connector number counts as new.
   - **Lit again** with a picture drawn then, in the commit that makes the CRTC active, so that none
     from before the dark is shown. All CRTCs go dark in one commit.
   - **A monitor that leaves the bus when dark** (DisplayPort) reads as a pulled cable: with more than
@@ -630,7 +647,8 @@ shares no build with the renderer.
     Each end is one log line, with how it ended, its last line of standard error and the wait.
     Exit status 69 (`EX_UNAVAILABLE`, as ours for "the seat cannot be taken") means "do not start
     me again" (a kit app that asked for a shell surface where none can be had): it is left stopped
-    at once. Its standard error goes to the compositor's log a line at a time. The windows and the
+    at once. Its standard error goes to the compositor's log a line at a time, at most 1000 a
+    second, and is read a part a turn. The windows and the
     other shell processes are not touched at any step.
   - While a shell process is away, the exclusive zones of its layer surfaces are held: windows
     keep out of where its bar was, a window maximized in the gap fills only what is left, and

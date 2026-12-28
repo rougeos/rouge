@@ -5,7 +5,8 @@ status: in-progress
 owner: t2204-when-it-locks
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T02:56Z
+updated: 2026-12-28T04:13Z
+blocked: A look on a real monitor that leaves the bus when the screen is dark, on an image with this version: the base's seventeenth. The one on the test computer may not be such a monitor.
 parent: T2205
 ---
 
@@ -38,3 +39,5 @@ Found by the agent of T2205 when reading; not seen on a real monitor yet.
   - Not covered: the same monitor back under another connector number counts as unplugged and plugged.
 - 2026-12-28T02:42Z Read and accepted by the coordinator. It goes into the next small landing. Open: a real monitor.
 - 2026-12-28T02:56Z checked: A monitor that is gone from the bus while the screens are dark, and back within the time agreed, finds every window where it was.
+- 2026-12-28T04:13Z On main (daccc5323), with its check on both processor types. Left: item 3's look at a real monitor that leaves when it is dark.
+- 2026-12-28T04:13Z blocked: A look on a real monitor that leaves the bus when the screen is dark, on an image with this version: the base's seventeenth. The one on the test computer may not be such a monitor.

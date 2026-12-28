@@ -1,11 +1,11 @@
 ---
 id: T2184
 title: Web view — Tell the browser when a site question has expired
-status: queued
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T01:12Z
+updated: 2026-12-28T04:59Z
 parent: T503
 ---
 
@@ -19,8 +19,8 @@ The T2054 draft already gives questions numbers and associates them with a page.
 
 ## Done when
 
-- [ ] Specify what Cosmos can observe on withdrawal, a new document at the same address, a stopped navigation and closure. Explain how to distinguish an identical replacement and handle a late or repeated press.
-- [ ] Tell Apps what the proposed interface provides for a hidden page, including which request is shown if more than one is pending. Separate the proposal from what is running today.
+- [x] Specify what Cosmos can observe on withdrawal, a new document at the same address, a stopped navigation and closure. Explain how to distinguish an identical replacement and handle a late or repeated press.
+- [x] Tell Apps what the proposed interface provides for a hidden page, including which request is shown if more than one is pending. Separate the proposal from what is running today.
 
 ## Log
 
@@ -31,3 +31,18 @@ The T2054 draft already gives questions numbers and associates them with a page.
   - 4. Repeat with a reload at the same address and with a pending link stopped before commit. A new document ends the old question. If the original document is still there, consult its current state. Closing the tab and opening the Favorite anew must leave the old press retired.
 - 2026-12-27T22:33Z To add to the list, from T2228: what `page.keep()` keeps, and that a committed place comes back once, in its own profile, after the app has ended. A record whose profile is missing or another opens nothing; one that is only too old opens its address in its own profile and says so. What finishes after Close counts for nothing.
 - 2026-12-28T01:12Z Noted from the apps' coordinator (2026-12-28), as an acceptance case for a page's life apart from its view: two views at one address with different drafts typed; taking the first away and making it again gives a new document with an empty draft and no way back, while the other keeps its document, its draft and its history.
+- 2026-12-28T04:48Z Answered as a proposal, on main (81c1cd84f): kit/docs/proposals/web-view-component.md, section 2.4.
+  - Each asking has a number of its own, never used twice; each committed document has one too. An identical replacement is told apart by its number.
+  - Only a committed document ends the old one's questions. A load that is stopped ends none.
+  - An answer says whether it counted. A second press, or one that is late, changes nothing and says so.
+  - A hidden page's question waits. The one that has waited longest is shown, one at a time.
+  - Nothing of it is built: today every question is refused. What needs a trial in the engine is listed there.
+- 2026-12-28T04:48Z checked: Specify what Cosmos can observe on withdrawal, a new document at the same address, a stopped navigation and closure. Explain how to distinguish an identical replacement and handle a late or repeated press.
+- 2026-12-28T04:48Z checked: Tell Apps what the proposed interface provides for a hidden page, including which request is shown if more than one is pending. Separate the proposal from what is running today.
+- 2026-12-28T04:59Z done
+
+## Result
+
+Answered as a proposal on main: kit/docs/proposals/web-view-component.md, section 2.4. Apps says it fits.
+
+Nothing of it is built: today every question a page asks is refused. The section lists what needs a trial in the engine.
