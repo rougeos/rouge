@@ -484,3 +484,4 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D264](D264-a-row-of-icons-switches-between-apps.md) | A row of icons switches between apps, and a second key between one app's windows | decided | 2026-12-28 |
 | [D265](D265-the-sound-of-a-desktop-behind-stops.md) | The sound of a desktop behind stops, and an administrator may sign its person out | decided | 2026-12-28 |
 | [D266](D266-one-menu-holds-restart-and-the-windows-close-first.md) | One menu at the bar's start holds Restart and Sign Out, and the windows close before a session ends | decided | 2026-12-28 |
+| [D267](D267-a-menu-that-turns-something-off-starts-with-a-switch.md) | A menu that turns something on or off starts with a switch | decided | 2026-12-28 |

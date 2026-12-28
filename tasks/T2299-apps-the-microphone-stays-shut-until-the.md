@@ -5,7 +5,7 @@ status: in-progress
 owner: t1733-answers
 area: os
 created: 2026-12-28
-updated: 2026-12-28T07:07Z
+updated: 2026-12-28T07:16Z
 parent: T1733
 ---
 
@@ -73,3 +73,8 @@ First a trial, since two things are only read and not tried: what well-known app
   - The form for the menu bar's sign is with Kit.
   - Whether a yes to the microphone also gives what the computer plays is with the lead coordinator. It is built as no.
 - 2026-12-28T07:07Z Decided by the lead coordinator (D452): a yes to the microphone gives the microphone alone, never what the computer plays. That becomes a permission of its own later (T2320).
+- 2026-12-28T07:14Z The form for the menu bar's sign is agreed with Kit: three states, one entry for each app and word.
+  - An app that records and has its yes is told always, however short; the 300 ms count for the question alone.
+  - An ended connection means "not known", never "nobody records".
+- 2026-12-28T07:16Z Kit's word on the sign's list (Uses) is there, with five points on it; it is built with the rest. And D452: a yes to the microphone gives the microphone alone.
+  - Every opening is told in order over one connection of the rule's that stays open. When it ends, the list is not known, and never 'nobody'.
