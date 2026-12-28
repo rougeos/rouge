@@ -5425,12 +5425,24 @@ def spc8(say):
     say("signed in: its own", r, adds_up(r) and r["view"] == "own")
 
 
+def wait_for_share(user, mib):
+    """A sign-in beside folders that hold the free space gives what the folder
+    lacks; its share comes with the space manager's next pass (T1557)."""
+    end = time.time() + 40
+    while os.statvfs(f"/home/{user}/user").f_bavail * os.statvfs(f"/home/{user}/user").f_frsize < (mib << 20):
+        if time.time() >= end:
+            log(f"SPC9: {user} still has less than {mib} MiB free after 40 s")
+            break
+        time.sleep(0.5)
+
+
 def spc9(say):
     """The figures against root's own stat and statvfs."""
     _in(SPA, "SPC9")
     _in(SPB, "SPC9")
     for user, mib in ((SPA, 200), (SPB, 300)):
         uid = S["users"][user]["uid"]
+        wait_for_share(user, mib + 50)
         rc, out = as_account(user, f"dd if=/dev/urandom of=/home/{user}/user/spc9 bs=1M count={mib} conv=fsync 2>&1")
         say(f"{user} writes {mib} MiB", [uid, out], rc == 0)
     ok, reply, _ = signout(SPB)
@@ -5464,14 +5476,7 @@ def wiped_is_not_counted(say):
     gone = "spcgone"
     say(f"create {gone}", gone, new_space_user(gone))
     _in(gone, "SPC9")
-    # A sign-in beside folders that hold the free space gives what the folder
-    # lacks; its share comes with the space manager's next pass (T1557).
-    end = time.time() + 40
-    while os.statvfs(f"/home/{gone}/user").f_bavail * os.statvfs(f"/home/{gone}/user").f_frsize < (450 << 20):
-        if time.time() >= end:
-            log(f"SPC9: {gone} still has less than 450 MiB free after 40 s")
-            break
-        time.sleep(0.5)
+    wait_for_share(gone, 450)
     rc, out = as_account(gone, f"dd if=/dev/urandom of=/home/{gone}/user/spc9 bs=1M count=400 conv=fsync 2>&1")
     say(f"{gone} writes 400 MiB", out, rc == 0)
     ok, reply, _ = signout(gone)
