@@ -62,6 +62,9 @@ export interface SidebarItem {
   readonly children?: SidebarItem[];
   /** A disabled row: dimmed, never selected, no menu, and the keyboard passes it over. */
   readonly isDisabled?: boolean;
+  /** A first-level row that can be dragged into another place in its section, and another before it,
+   *  in a sidebar with `onReorder`. Its children move with it. */
+  readonly isMovable?: boolean;
   /** `false` for a row that opens nothing for now (a disk that is away): dimmed and never selected,
    *  but it has its menu and its actions, and the keyboard stops on it. A screen reader is not
    *  told that it opens nothing: `badgeLabel` is what says why, and without one nothing does. */
@@ -107,6 +110,11 @@ interface Rec {
   hasBadge: boolean;
   depth: Depth;
   isExpandable: boolean;
+  /** For dragging rows into another order: the first-level row it moves with, its section (none for a
+   *  heading), and whether that row moves. */
+  block: string;
+  group: string;
+  isMovable: boolean;
   /** Has an icon and does not expand: its icon stays put (`chevron="icon"`). */
   hasLeafIcon: boolean;
   /** Null for a row that does not expand (a leaf). */
@@ -131,7 +139,7 @@ interface Rec {
   actionName3: string;
 }
 
-interface Flat { key: string; item?: SidebarItem; title?: string; depth: number; parent: string | null }
+interface Flat { key: string; item?: SidebarItem; title?: string; depth: number; parent: string | null; top?: SidebarItem; section: string }
 
 //
 // Constants.
@@ -158,18 +166,23 @@ const TOP_INSET = 0;
 
 function flatten(sections: readonly SidebarSection[], open: ReadonlySet<string>): Flat[] {
   const out: Flat[] = [];
-  const walk = (items: readonly SidebarItem[], depth: number, parent: string | null) => {
+  const walk = (items: readonly SidebarItem[], depth: number, parent: string | null, section: string, above?: SidebarItem) => {
     for (const it of items) {
-      out.push({ key: it.id, item: it, depth, parent });
-      if (it.children?.length && open.has(it.id)) walk(it.children, depth + 1, it.id);
+      const top = above ?? it;
+      out.push({ key: it.id, item: it, depth, parent, top, section });
+      if (it.children?.length && open.has(it.id)) walk(it.children, depth + 1, it.id, section, top);
     }
   };
   for (const s of sections) {
-    if (s.title) out.push({ key: `section:${s.id}`, title: String(s.title), depth: 0, parent: null });
-    walk(s.items, 0, null);
+    if (s.title) out.push({ key: `section:${s.id}`, title: String(s.title), depth: 0, parent: null, section: "" });
+    walk(s.items, 0, null, s.id);
   }
   return out;
 }
+
+// Where each first-level row is in its section, for what a screen reader is told after a move.
+const placesOf = (sections: readonly SidebarSection[]) =>
+  new Map(sections.flatMap((s) => s.items.map((it, i) => [it.id, { name: String(it.label), at: i + 1, of: s.items.length }] as const)));
 
 // A secondary press that opens nothing, and that nothing around it hears (a section's heading).
 const noMenu = () => {};
@@ -222,6 +235,11 @@ export interface SidebarProps {
   readonly onSelect?: (id: string) => void;
   readonly onExpandedChange?: (ids: string[]) => void;
   readonly onAction?: (row: string, action: string) => void;
+  /** With it, a first-level row with `isMovable` is dragged into another place among its section's
+   *  movable rows: `before` the row with that id, or after the last of them (`null`). The app gives the
+   *  sections in the new order. For a keyboard and a screen reader, give the same in the row's menu
+   *  (Move Up, Move Down). */
+  readonly onReorder?: (id: string, before: string | null) => void;
 }
 
 //
@@ -261,6 +279,23 @@ const Rows = tiwi(TemplateList<Rec>)`
 
 const RowBox = tiwi.view`
   w-full
+`;
+
+// What a screen reader is told and nothing shows.
+const Said = tiwi.view`
+  absolute
+  w-px
+  h-px
+`;
+
+// Behind the dragged row's copy: the row's pill, raised over the list.
+const Lift = tiwi.view`
+  h-full
+  mx-2.5
+  rounded-md
+  corner-continuous
+  bg-surface-2
+  shadow-md
 `;
 
 // The row is the list's full width; the selection is inset 10 pt from each edge (measured).
@@ -482,7 +517,7 @@ export const Sidebar: FC<SidebarProps> = props => {
     label, sections, selected: selectedProp, defaultSelected = null, expanded: expandedProp, defaultExpanded = [], actions = [],
     actionsShown = "selected", rowHeight = SIDEBAR_ROW_HEIGHT, look: ownLook = "fill", shouldBounce = true, chevron: chevronAt = "end",
     topInset = TOP_INSET, initialScroll, className, testID = "sidebar", forceState, shouldRevealChevrons = false,
-    onSelect, onExpandedChange, onAction,
+    onSelect, onExpandedChange, onAction, onReorder,
   } = props;
   const forced = useForced(forceState);
   const [selOwn, setSelOwn] = useState<string | null>(defaultSelected);
@@ -525,6 +560,21 @@ export const Sidebar: FC<SidebarProps> = props => {
     },
   });
   const isFocused = (menu ? menu.isFocused : isFocusedOwn) || !!forced.forceState?.includes("focus") || isPreview;
+  // A row the user moved, or may move from its menu: once it has another place, a screen reader is
+  // told which, once.
+  const moving = useRef<string | null>(null);
+  const places = useRef(placesOf(sections));
+  const [said, setSaid] = useState<{ readonly text: string; readonly turn: number } | undefined>(undefined);
+  useEffect(() => {
+    const key = moving.current;
+    const was = key === null ? undefined : places.current.get(key);
+    places.current = placesOf(sections);
+    const is = key === null ? undefined : places.current.get(key);
+    if (onReorder && was && is && was.at !== is.at) {
+      moving.current = null;
+      setSaid((old) => ({ text: t.string`${is.name}, ${is.at} of ${is.of}`, turn: (old?.turn ?? 0) + 1 }));
+    }
+  }, [sections]);
   // The one row an open menu is about, when the selection does not show it.
   const outlined = menu?.only === sel ? null : menu?.only ?? null;
   // The ring goes back to the selection when the app selects another row, when its row goes or
@@ -568,6 +618,7 @@ export const Sidebar: FC<SidebarProps> = props => {
       const made: Rec = {
         key: f.key, isHeader: !it, isItem: !!it, label: String(it?.label ?? f.title ?? ""), name, glyph: it?.icon ?? null,
         badge: it?.badge != null ? String(it.badge) : "", hasBadge,
+        block: f.top?.id ?? f.key, group: f.section, isMovable: !!f.top?.isMovable && !f.top.isDisabled,
         depth: DEPTHS[Math.min(f.depth, 4)]!, isExpandable: !!it?.children?.length, hasLeafIcon: !it?.children?.length,
         isExpanded: it?.children?.length ? open.has(it.id) : null,
         chevron: it && open.has(it.id) ? chevronDown : chevronRight,
@@ -627,7 +678,10 @@ export const Sidebar: FC<SidebarProps> = props => {
     },
     toggle: (k) => toggle(k),
     action: (k, a) => onAction?.(k, a),
-    menu: (k, at) => menu?.onPress(k, at),
+    menu: (k, at) => {
+      moving.current = k;
+      menu?.onPress(k, at);
+    },
   };
 
   const go = (key: string | undefined) => {
@@ -644,6 +698,7 @@ export const Sidebar: FC<SidebarProps> = props => {
   const typed = useRef({ text: "", at: 0 });
   const onKey = (e: KeyDownEvent) => {
     if (menu && e.key === MENU_KEY) {
+      moving.current = cursor;
       menu.openForSelection();
       return;
     }
@@ -712,6 +767,14 @@ export const Sidebar: FC<SidebarProps> = props => {
     >
       <Rows
         $bounce={shouldBounce}
+        reorder={onReorder && {
+          blockField: "block", groupField: "group", movableField: "isMovable",
+          onReorder: (id, before) => {
+            moving.current = id;
+            onReorder(id, before);
+          },
+          lift: <Lift />,
+        }}
         items={records}
         keyField="key"
         countedField="isItem"
@@ -777,6 +840,7 @@ export const Sidebar: FC<SidebarProps> = props => {
           );
         }}
       />
+      {said ? <Said key={said.turn} role="status" aria-label={said.text} /> : undefined}
     </List>
   );
 };

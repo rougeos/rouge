@@ -25,7 +25,7 @@ export {
   type DragConstraint, type DragDrives, type DragEvent, type DraggableSpec, type DragLength, type DragLimits, type DragPadding, type DragPlace,
   type StepOptions, type StopsOptions, type WithinOptions,
 } from "./drag.ts";
-export { TemplateList } from "./templateList.tsx";
+export { TemplateList, type TemplateListReorder } from "./templateList.tsx";
 export { when, plural, TemplateError, type FieldRef, type Field, type Fields } from "./template.ts";
 export { log, runtimeName, heapBytes, shellFeed, shellLock, isCommandLogo, subscribeCommandLogo, useIsCommandLogo, isWindowlessStart } from "./platform.ts";
 export { controller, fake, realOf, Fakes } from "./fakes.tsx";

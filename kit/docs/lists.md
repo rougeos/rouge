@@ -296,6 +296,8 @@ A `Sidebar` differs from a table in that selecting a row opens it:
 
 Checked by `row-menu.*` and `row-menu-sidebar.*` in the behaviour suite.
 
+Rows are dragged into another order with `reorder` (docs/drags.md, "Rows in another order").
+
 ### A row's place, for assistive technology
 
 A list draws only the rows near its view, and only those exist for a screen reader. Each says its true

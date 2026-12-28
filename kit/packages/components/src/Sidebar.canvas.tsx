@@ -1,5 +1,6 @@
 // Sidebar: a typical source list, its states, and the choices put to the owner (the selection
 // look and where the chevron shows).
+import { useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { t } from "@rouge-kit/intl";
@@ -10,6 +11,10 @@ import { Sidebar, type SidebarAction, type SidebarItem, type SidebarProps, type 
 import { Preview } from "./preview.tsx";
 import { ContextMenu } from "./contextMenu.tsx";
 import type { MenuEntry } from "./menu-entry.ts";
+import { Table, type TableColumn } from "./table.tsx";
+import { WindowContent } from "./windowContent.tsx";
+import { WindowFrame } from "./windowFrame.tsx";
+import { Toolbar, ToolbarTitle } from "./toolbar.tsx";
 
 
 //
@@ -73,6 +78,47 @@ const LONG: SidebarSection[] = Array.from({ length: 20 }, (_, s) => ({
   id: `s${s}`, title: `Project ${s + 1}`,
   items: Array.from({ length: 100 }, (_, i) => ({ id: `s${s}-${i}`, label: `Notebook ${s + 1}.${i + 1}`, icon: fileText, badge: i % 9 === 0 ? i : undefined })),
 }));
+
+const MOVABLE: readonly SidebarItem[] = [
+  { id: "documents", label: "Documents", icon: fileText, isMovable: true, children: [
+    { id: "invoices", label: "Invoices", icon: folder },
+    { id: "letters", label: "Letters", icon: folder },
+  ] },
+  { id: "downloads", label: "Downloads", icon: download, isMovable: true },
+  { id: "projects", label: "Projects", icon: folder, isMovable: true },
+  { id: "backup", label: "Backup", icon: hardDrive, badge: "Away", badgeLabel: t`Not connected`, isMovable: true, isOpenable: false },
+];
+const FIXED: SidebarSection = { id: "locations", title: "Locations", items: [
+  { id: "disk", label: "Rouge", icon: hardDrive },
+  { id: "network", label: "Network", icon: cloud },
+] };
+
+const moved = (items: readonly SidebarItem[], id: string, before: string | null) => {
+  const rest = items.filter(one => one.id !== id);
+  const at = before === null ? rest.length : rest.findIndex(one => one.id === before);
+
+  return [...rest.slice(0, at), ...items.filter(one => one.id === id), ...rest.slice(at)];
+};
+
+interface Listed {
+  readonly id: string;
+  readonly name: string;
+  readonly modified: string;
+}
+
+const LISTED: readonly Listed[] = [
+  { id: "documents", name: "Documents", modified: "Today at 09:14" },
+  { id: "downloads", name: "Downloads", modified: "Yesterday at 18:02" },
+  { id: "projects", name: "Projects", modified: "21 December 2026" },
+  { id: "notes", name: "Notes.txt", modified: "18 December 2026" },
+];
+const LISTED_COLUMNS: readonly TableColumn<Listed>[] = [
+  // The icons as Files' own list has them.
+  { id: "name", title: "Name", value: one => one.name, isIconFilled: true, icon: one => one.name.endsWith(".txt") ? fileText : folder,
+    iconTone: one => one.name.endsWith(".txt") ? "secondary" : "accent" },
+  { id: "modified", title: "Date Modified", value: one => one.modified },
+];
+const listedKey = (one: Listed) => one.id;
 
 //
 // Style.
@@ -161,6 +207,66 @@ const Stack = tiwi.view`
   gap-3
 `;
 
+const ReorderBody = tiwi.view`
+  flex
+  flex-row
+  w-full
+  h-full
+  min-h-0
+`;
+
+const ReorderSide = tiwi.view`
+  flex
+  flex-col
+  w-[200px]
+  shrink-0
+  h-full
+`;
+
+//
+// Component.
+//
+
+const Reorderable: FC = () => {
+  const [items, setItems] = useState(MOVABLE);
+  const entries = (rows: readonly string[]): MenuEntry[] => {
+    const at = items.findIndex(one => one.id === rows[0]);
+
+    return at < 0 ? [] : [
+      { value: "remove", label: t`Remove from Favorites` },
+      { separator: true },
+      { value: "up", label: t`Move Up`, isDisabled: at === 0 },
+      { value: "down", label: t`Move Down`, isDisabled: at === items.length - 1 },
+    ];
+  };
+  const act = (value: string, rows: readonly string[]) => {
+    if (value === "remove") {
+      setItems(all => all.filter(one => one.id !== rows[0]));
+      return;
+    }
+    const at = items.findIndex(one => one.id === rows[0]);
+    const before = value === "up" ? items[at - 1]?.id : items[at + 2]?.id;
+    setItems(all => moved(all, rows[0]!, before ?? null));
+  };
+
+  return (
+    <WindowFrame title="Home" width={760} height={480} layout="unified" toolbar={<Toolbar label="Home"><ToolbarTitle title="Home" /></Toolbar>}>
+      <ReorderBody>
+        <ReorderSide>
+          <ContextMenu label="Favorite" entries={entries} onAction={act} shouldFill testID="sb-reorder-menu">
+            <Sidebar label="Places" testID="sb-reorder" defaultSelected="home" defaultExpanded={["documents"]}
+              sections={[{ id: "favorites", title: "Favorites", items: [{ id: "home", label: "Home", icon: house }, ...items] }, FIXED]}
+              onReorder={(id, before) => setItems(all => moved(all, id, before))} />
+          </ContextMenu>
+        </ReorderSide>
+        <WindowContent>
+          <Table columns={LISTED_COLUMNS} rows={LISTED} rowKey={listedKey} label="Home" />
+        </WindowContent>
+      </ReorderBody>
+    </WindowFrame>
+  );
+};
+
 //
 // Entries.
 //
@@ -236,6 +342,10 @@ export const SidebarRowMenu = entry("Sidebar: the menu of a row", () => (
     </MenuPane>
   </Preview>
 ), { group: "Components/Sidebar", size: [360, 300] });
+
+export const SidebarReorder = entry("Sidebar: rows in another order", () => (
+  <Reorderable />
+), { group: "Components/Sidebar", size: [820, 560] });
 
 export const SidebarLong = entry("Sidebar: 2,000 rows", () => (
   <LongPane><Sidebar label="Projects" sections={LONG} defaultSelected="s0-3" testID="sb-long" /></LongPane>
