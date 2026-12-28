@@ -251,14 +251,6 @@ def from_the_menus(d):
         wait_for(lambda: len(w.ran()) > since, 5, 0.02)
         check("commands.the-field", all(listed) and w.ran()[since:] == ["f says wordword"], {"listed": listed, "names": d.names(), "ran": w.ran()[since:]})
 
-        w.set({"key": "none", "hasMenus": False})
-        wait_for(lambda: d.in_front() == "Window none", 5, 0.02) or d.front("Window none")
-        settled(d)
-        d.opens("bold")
-        none = wait_for(lambda: d.node("launcher-none"), 3, 0.02)
-        check("commands.none", bool(none) and d.names() == [], {"listed": d.names()})
-        d.closes()
-
         # (The app says that it was started, and opens no window.)
         since = len(w.ran())
         d.opens("on")
@@ -268,6 +260,14 @@ def from_the_menus(d):
         started = wait_for(lambda: os.path.exists(d.at(f"{ONCE}.told")), 10, 0.05)
         time.sleep(QUIET_S)
         check("commands.return-opens-the-app", both and closed and bool(started) and w.ran()[since:] == [], {"listed": both, "started": bool(started), "ran": w.ran()[since:]})
+
+        w.set({"key": "none", "hasMenus": False})
+        wait_for(lambda: d.in_front() == "Window none", 5, 0.02) or d.front("Window none")
+        settled(d)
+        d.opens("bold")
+        none = wait_for(lambda: d.node("launcher-none"), 3, 0.02)
+        check("commands.none", bool(none) and d.names() == [], {"listed": d.names()})
+        d.closes()
     finally:
         w.a.stop()
 
