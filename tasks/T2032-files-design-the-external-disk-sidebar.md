@@ -2,11 +2,11 @@
 id: T2032
 title: Files — Design the external disk sidebar and safe eject
 status: in-progress
-owner: apps-disk-design
+owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T12:12Z
-blocked: Waiting for owner feedback on the external disk sidebar and the two matching drives in Open Preview.
+updated: 2026-12-28T06:17Z
+blocked: Waiting for the owner to review the drive status and the Photos dialog in iteration 4.
 waiting: the owner
 parent: T2031
 preview: canvas kit/t2032-external-disks: Apps/Files/External disks/Browse and eject; Apps/Files/External disks/Matching disks; Apps/Files/External disks/Disk in use; Apps/Files/External disks/No eject confirmation; Apps/Files/External disks/Unexpected disconnect
@@ -28,6 +28,13 @@ Use generated data in a focused canvas. Include a disk with two volumes and anot
   - With Archive open on Disk 2, eject Disk 1 from the sidebar. Disk 2 should keep its number and its files.
   - The toolbar names its target for screen readers. Kit is still working on the sidebar’s spoken names.
   - Is it clear which drive is safe to unplug and which is still open?
+- 2026-12-27T14:22Z agent, iteration 3: In Matching disks, the sidebar now names the two Eject buttons for screen readers as Eject “Atlas 7” (Disk 1) and Eject “Atlas 7” (Disk 2). The read-only volume also has a spoken label. The five examples look the same.
+  - With Archive open on Disk 2, eject Disk 1 from the sidebar. Is it clear which disk is safe to unplug?
+- 2026-12-28T06:11Z agent, state: Trying drive status and a named app with a way to save and retry, following the T2036 reply.
+- 2026-12-28T06:17Z agent, iteration 4: Each drive now tells you whether to keep it connected. In Browse and eject, choose Eject After Copying. You can cancel the eject while the copy continues.
+  - Open USB Drive and watch its Safe to unplug label change. The unused drive shows a proposed feature that OS is still testing in T2305.
+  - In Disk in use, Photos has Harbor.jpg open. Try Show Photos or Quit and Eject. Cancelling the save stops the eject. These are simulated drives and apps.
+  - Can you tell which cable you could pull, and what to do about the other one?
 
 ## Done when
 
@@ -58,3 +65,25 @@ Use generated data in a focused canvas. Include a disk with two volumes and anot
 - 2026-12-27T12:12Z Reviewed light and dark pictures, including each disk leaving and a change in row order. The confirmation names Disk 1 when Disk 2 stays open. The toolbar and heading still identify Disk 2. Both sidebar buttons still say Eject Disk. T2038 and T2046 address the remaining spoken names.
   - Open Preview now includes Matching disks alongside the previous four entries.
 - 2026-12-27T12:12Z blocked: Waiting for owner feedback on the external disk sidebar and the two matching drives in Open Preview.
+- 2026-12-27T14:14Z Kit landed T2038 and T2046 in d1042e094. The sidebar now supports a separate spoken name for each disk and action. Keep the five design entries and the existing visual choices in this round.
+- 2026-12-27T14:16Z started: Saved the existing preview privately. Updating only the spoken disk names and Eject actions using Kit’s new sidebar support.
+- 2026-12-27T14:19Z The preview uses the exact sidebar source from Kit d1042e094. Eject uses the same translated disk reference as the toolbar, keyed by attachment. The row and disclosure use the displayed number, and each read-only volume supplies its badge text.
+  - German and Korean extraction kept all 48 messages in each language. Only the source locations changed.
+- 2026-12-27T14:20Z All five entries drew offscreen in light and dark with the existing module. All ten pictures match the previous preview byte for byte.
+  - The accessibility tree names each Atlas 7 row and disclosure by Disk 1 or Disk 2. The two actions say Eject “Atlas 7” (Disk 1) and Eject “Atlas 7” (Disk 2). Other buttons name Field SSD and USB Drive.
+  - The read-only volume says Archive, Read Only. The writable volume says Archive. These are generated examples. Screen reader use and real disks remain unverified.
+- 2026-12-27T14:22Z I compared all ten pictures and checked the Matching disks tree. The two Eject actions each identify their disk and Archive on Disk 2 stays selected in the opening view. No live disk or screen reader was used.
+- 2026-12-27T19:54Z T2179 found two cases to include after the current review. Eject can close one volume before a second stays busy. A successfully ejected card can leave a powered reader in the list.
+  - Keep the current feedback request and preview unchanged. The new examples in T2034 give each volume its own state.
+- 2026-12-27T21:27Z For the next review, distinguish a failed eject after sleep from a disk that disappeared during sleep. The first means the system could not confirm all writes. If the same disk remains available, suggest opening a volume and ejecting again.
+  - A busy service and a disk held by an app need separate explanations. Existing design drawings are unchanged.
+- 2026-12-28T02:51Z assigned: apps-coordinator
+- 2026-12-28T06:06Z T2034 on main now waits for partitions before reporting an unreadable disk. For the next review, show the current reading without a one-second delay and update it if more volumes appear.
+  - After removal, yes and notKnown can both mean unwritten changes. A volume may already be closed after a failed eject. Keep that warning even if nothing was open. Suppress the unexpected unplug message for a disappearance during sleep and explain interrupted work separately. The current preview is unchanged.
+- 2026-12-28T06:09Z started: The owner’s T2036 reply asks to see whether the drive is in use and whether it can come out. Try that status alongside a system message that names the app and offers a safe way to release the drive. This remains a preview with generated disks.
+- 2026-12-28T06:11Z unblocked: The owner’s T2036 reply gives the next change to try. T2305 will assess whether the system can make an idle disk safe on its own.
+- 2026-12-28T06:15Z Reviewed the first drawings for this round. Browse and eject shows a copying drive and a second drive the system has marked safe. Matching disks keeps both numbers. Disk in use offers to show Photos, cancel or quit and eject.
+  - Hold the example copy until the person tries the action. Identify the open photo in the simulated system dialog. Kit owns the actual dialog in T111.
+- 2026-12-28T06:17Z Reviewed iteration 4 in light and dark offscreen drawings, including the two matching drives, an unconfirmed eject and an unexpected removal. Additional pictures cover Home, cancelling an eject, the Photos save question and a confirmed eject while Disk 2 stays selected.
+  - The focused type check passed. No physical drives, running apps, save operations or process controls were used. The sidebar’s unused state assumes a future system guarantee.
+- 2026-12-28T06:17Z blocked: Waiting for the owner to review the drive status and the Photos dialog in iteration 4.

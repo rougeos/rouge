@@ -5,7 +5,8 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:58Z
+updated: 2026-12-28T01:38Z
+blocked: A reading on an image: Files' first frame against 283 ms in the virtual machine, which every image build measures (the base's G8), and once on a real graphics card.
 ---
 
 ## Goal
@@ -100,3 +101,4 @@ It holds up the desktop's pin in the image (T704): the bar there is a first fram
   - Not shown: a whole run where the old check fails that way and the new one passes.
 - 2026-12-23T16:58Z On main with tonight's pin, 46d500b7d. Nothing is left to do here: it waits only for the coordinator to close it.
 - 2026-12-23T16:58Z Corrected: it does not wait only to be closed. Both items above are open. They need an image that holds tonight's pin: Files' first frame in the VM against 283 ms, then the same on a real graphics card.
+- 2026-12-28T01:38Z blocked: A reading on an image: Files' first frame against 283 ms in the virtual machine, which every image build measures (the base's G8), and once on a real graphics card.

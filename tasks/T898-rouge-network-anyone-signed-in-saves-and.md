@@ -1,13 +1,11 @@
 ---
 id: T898
 title: rouge-network: anyone signed in saves and forgets networks, and nobody reads a password
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T13:15Z
-blocked: In the eleventh joint branch; its full run and the landing are the coordinator's. The owner's answer on the four Wi-Fi rules is in the inbox.
-waiting: the owner
+updated: 2026-12-28T09:50Z
 parent: T197
 ---
 
@@ -38,12 +36,16 @@ d) Who may change networks at all? You said earlier that any signed-in user join
 
 Lean: 1
 
+## Answer
+
+- 2026-12-28T09:45Z option 2: I answer point by point; A. Only administrators. B. We could remember per account. C. Yes. D. Yes.
+
 ## Done when
 
-- [ ] A second person joins what the first saved, and neither can read the password by any call
-- [ ] A sandboxed app is refused, and so is a program of an account that is not signed in
-- [ ] The setup user can save a network before any account exists
-- [ ] Both outside harnesses have read the whole, and their findings are weighed
+- [x] A second person joins what the first saved, and neither can read the password by any call
+- [x] A sandboxed app is refused, and so is a program of an account that is not signed in
+- [x] The setup user can save a network before any account exists
+- [x] Both outside harnesses have read the whole, and their findings are weighed
 
 ## Log
 
@@ -173,3 +175,37 @@ Lean: 1
 - 2026-12-27T11:34Z The eleventh joint branch's full run started at 11:34Z on 022977caf (run 52102315716).
 - 2026-12-27T13:15Z The eleventh joint branch: its full run (52102315716) is good but for two test groups, both the shut-down that hangs (T2027), which main has too.
   - The repeat of those groups never started on GitHub's side, so the account tests run once more by hand on the same image (52114071232). The rehearsal of the publishing is at 12 of 15 jobs, none failed.
+- 2026-12-27T14:12Z checked: A second person joins what the first saved, and neither can read the password by any call
+- 2026-12-27T14:12Z checked: Both outside harnesses have read the whole, and their findings are weighed
+- 2026-12-27T14:12Z On main since 14:00Z with the eleventh joint branch (90c7e62ba), with NetworkManager (T897). The four Wi-Fi rules are still the owner's question.
+- 2026-12-27T14:12Z checked: A sandboxed app is refused, and so is a program of an account that is not signed in
+- 2026-12-27T15:46Z blocked: On main. The owner's answer on the four Wi-Fi rules; then the setup's test that saves a network before there is an account.
+- 2026-12-27T15:58Z unblocked
+- 2026-12-27T15:58Z The test of the last open item is given out: on an image without an account, the setup's own screen saves a network, and it is joined after the first restart.
+  - The owner's answer on the four Wi-Fi rules is still open; it changes nothing in this test.
+- 2026-12-27T15:58Z started
+- 2026-12-27T15:58Z Started on the last open item: a test on an image without an account, NW18, on a branch of its own from main.
+- 2026-12-27T16:05Z NW18 is written: two starts of a machine of its own, in the group network-calls (9.3 min now; the group setup has 9.0 and gets four more starts with G30).
+  - Its first run is started by hand on the image of main's green run 52119376345, without a build.
+- 2026-12-27T16:19Z NW18 passes on main's image (run 52134773152): 21 checks in 97 s, two starts.
+  - The rule for the setup's user taken out, widened to any sign-in screen, or without its session: the unit test notices each.
+  - Next: the image test seen red, with a service that does not see who is at the screen. That commit is not to land.
+- 2026-12-27T16:36Z NW18 seen red (run 52136611030): with a service that does not see who is at the screen, the setup's program is refused, lists nothing and keeps nothing.
+  - The fault is out again; the last push asks for the image and the whole group network-calls.
+- 2026-12-27T17:14Z Run 52138707218 (the image and the group): NW18, NW5, NW6 and NW7 pass, NW4 is red on one check, and the fault is the test's.
+  - After Leave the computer was already going back to its saved network by itself. The interface allows that; the check did not.
+  - The check now says what the interface says. The group runs again on the same run's image.
+- 2026-12-27T17:36Z checked: The setup user can save a network before any account exists
+- 2026-12-27T17:36Z NW18 is done, on the branch base/network-setup, with main merged in: run 52143401517 is green, NW4 to NW7 and NW18.
+  - On a computer with no account the setup's program joins a network and it is kept. After the first account and a restart it is joined before anybody signs in.
+  - It adds 94 to 102 s to the group network-calls. The service is unchanged.
+- 2026-12-27T17:42Z NW18 accepted at 6936ea9cf (run 52143401517 green): a network saved during a new computer's setup is there at the next start, before anybody signs in. It lands with the fourteenth joint branch.
+- 2026-12-27T20:50Z On main with the fourteenth joint branch: the setup can save a network before there is an account (NW18). Left: the owner's answer on the four rules.
+- 2026-12-28T09:04Z priority: high
+- 2026-12-28T09:45Z answered: option 2 (I answer point by point); A. Only administrators. B. We could remember per account. C. Yes. D. Yes.
+- 2026-12-28T09:48Z done
+- 2026-12-28T09:50Z priority: cleared
+
+## Result
+
+The service is on main. The owner's four rules are recorded (D462); the three that are not built yet are T2344.

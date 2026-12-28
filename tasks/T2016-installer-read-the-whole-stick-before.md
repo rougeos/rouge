@@ -1,11 +1,11 @@
 ---
 id: T2016
 title: Installer: read the whole stick before the disk is erased
-status: in-progress
+status: done
 owner: t1759-installer
 area: os
 created: 2026-12-27
-updated: 2026-12-27T13:32Z
+updated: 2026-12-27T16:30Z
 parent: T1759
 ---
 
@@ -19,9 +19,9 @@ The check covers whichever system is to be installed, the stick's own or the one
 
 ## Done when
 
-- [ ] A stick with one damaged file, in either system, is refused before anything is written, and says that it must be made again
-- [ ] The check runs while the person answers the questions; the time it adds after that is measured on a slow stick
-- [ ] It works with 1 GiB of memory
+- [x] A stick with one damaged file, in either system, is refused before anything is written, and says that it must be made again
+- [x] The check runs while the person answers the questions; the time it adds after that is measured on a slow stick
+- [x] It works with 1 GiB of memory
 
 ## Log
 
@@ -48,3 +48,25 @@ The check covers whichever system is to be installed, the stick's own or the one
   - I16 hid every name of the store, also the running system's. Now only the second system's.
   - I17's check of the waiting Start was ok but not counted: the host's pattern reads no capital letter.
   - Part IG runs again on the same image.
+- 2026-12-27T14:03Z checked: A stick with one damaged file, in either system, is refused before anything is written, and says that it must be made again
+- 2026-12-27T14:03Z checked: It works with 1 GiB of memory
+- 2026-12-27T14:03Z Run 52116134751, part IG again on the same image with the two tests repaired: all green
+  - I17: a plan after 1 s, Start waits with a percentage, the damage is told after 137 s, and the disk holds bit for bit what it held.
+  - I16: 4.2 GB read in 29 s, then the erase; 101 s in all.
+  - I18: with 1 GiB of memory, 512 MiB stay available at least.
+  - On a virtual stick of 30 MB/s the whole reading takes 144 to 148 s. That is the longest a quick person waits there; the less, the longer the questions take.
+  - Small reads from that stick take up to 0.1 s while it is read, and a timer is not late. Whether the screens show it is for a real slow stick to say.
+  - The work is on base/stick-check, ready for the coordinator's review. Not shown: a real slow stick, and the screens, which are still a placeholder on the stick.
+- 2026-12-27T15:43Z blocked: Built, read and green on its own branch. It is in the twelfth joint branch (run 52128091572); after that landing the worktree goes and the coordinator closes it.
+- 2026-12-27T16:27Z On `main` with the twelfth joint branch: a stick with a damaged file is refused before anything is written, and says that it must be made again. Left: the time it adds on a slow stick.
+- 2026-12-27T16:29Z checked: The check runs while the person answers the questions; the time it adds after that is measured on a slow stick
+- 2026-12-27T16:29Z The time that the check adds is measured, on a virtual USB stick held to 30 MB/s (tests I17 and I18, on a hosted runner)
+  - The whole reading of 4.16 GB took 148, 145 and 144 s in three runs. It begins with the screens' first call.
+  - So a person who takes two and a half minutes or more for the questions waits for nothing. One who is quicker waits for the rest; at worst, with no question answered, for all of it.
+  - The plan answers after 1 to 2 s meanwhile.
+  - The test image is larger than the product's system. A real slow stick was not tried.
+- 2026-12-27T16:30Z done
+
+## Result
+
+On main with the twelfth joint branch (2026-12-27). The installer reads the whole stick while the person answers the questions, and refuses a damaged one before anything is written. On a stick of 30 MB/s the reading of the larger test image takes about two and a half minutes; nobody waits for it when the questions take that long. A real, uneven stick is not tried yet.

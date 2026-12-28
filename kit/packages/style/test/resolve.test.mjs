@@ -89,7 +89,9 @@ test("the standard motion: each purpose's class is its token's spring, with no b
   for (const [, purpose, out = "", ms] of tokens) {
     const { style, issues } = design.resolveClasses([`motion-${purpose}${out}`]);
     assert.deepEqual(issues, [], `motion-${purpose}${out}`);
-    assert.deepEqual(style.motion, { d: Number(ms) / 1000, b: 0 }, `motion-${purpose}${out}`);
+    // Move alone says that it is travel, which Reduce Motion fades (T1724).
+    const travel = purpose === "move" ? { travel: true } : {};
+    assert.deepEqual(style.motion, { d: Number(ms) / 1000, b: 0, ...travel }, `motion-${purpose}${out}`);
   }
   // The values the owner chose (set A, 2026-12-23), in seconds: in, and out where it differs.
   const value = (name) => Number(tokens.find((m) => `${m[1]}${m[2] ?? ""}` === name)[3]) / 1000;
@@ -142,7 +144,8 @@ test("an entrance's delay is a time, in milliseconds or in brackets (T744)", () 
   assert.equal(resolve("enter-delay-[40ms]").style.enter_delay, 0.04);
   assert.equal(resolve("enter-delay-[0.04s]").style.enter_delay, 0.04);
   assert.equal(resolve("enter-delay-40 enter-delay-0").style.enter_delay, 0, "the later one wins, and 0 is none");
-  for (const c of ["enter-delay", "enter-delay-1.5", "-enter-delay-40", "enter-delay-[-40ms]", "enter-delay-[40]", "enter-delay-[soon]", "exit-delay-40"]) {
+  assert.equal(resolve("exit-delay-100").style.exit_delay, 0.1);
+  for (const c of ["enter-delay", "enter-delay-1.5", "-enter-delay-40", "enter-delay-[-40ms]", "enter-delay-[40]", "enter-delay-[soon]", "exit-delay", "exit-delay-1.5"]) {
     assert.deepEqual(errorsOf(c), [c]);
   }
 });
@@ -287,7 +290,8 @@ test("a class under one variant has its value from every variant that applies wi
 test("a spring wins over a transition beside it, whatever the order (T614)", () => {
   const smooth = { d: 0.5, b: 0 };
   for (const s of ["transition spring-smooth", "spring-smooth transition", "transition-all spring-smooth"]) assert.deepEqual(resolve(s), { style: { motion: smooth }, issues: [] }, s);
-  assert.deepEqual(resolve("transition motion-move").style.motion, { d: 0.4, b: 0 }, "a purpose's class is a spring");
+  assert.deepEqual(resolve("transition motion-move").style.motion, { d: 0.4, b: 0, travel: true }, "a purpose's class is a spring");
+  assert.deepEqual(resolve("motion-move-out").style.motion, { d: 0.3, b: 0, travel: true }, "the way back is travel too");
   // Under a variant as at rest.
   assert.deepEqual(resolve("spring-smooth dark:transition").style, { motion: smooth });
   assert.deepEqual(resolve("transition dark:spring-smooth").style, { motion: { d: 0.15, b: 0 }, dark: { motion: smooth } });

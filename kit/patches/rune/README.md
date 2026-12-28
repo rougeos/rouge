@@ -17,7 +17,7 @@ the patch applied, on the remote build machine (`docs/remote.md`), with nothing 
 ```sh
 set -e
 R=$PWD/../build/rune-proposed
-PIN=pin-2026-12-27w   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
+PIN=pin-2026-12-28a   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
 [ -d $R/.git ] || git clone -q --depth 1 --branch $PIN https://github.com/rougeos/rune $R
 git -C $R fetch -q --depth 1 origin tag $PIN
 git -C $R checkout -q -f $PIN
@@ -403,6 +403,14 @@ Patches added after this base, with the checks their authors named (not reverted
 | A rule that names its sender takes that sender's signals (`signal-senders.patch`, `065b1f0b`, in the pin from `fe146d9d`) | unit tests `renderer_signals::*` and `bus::dialogs::sender_tests`, on a bus of their own | T1950 |
 | A surface's frame pushed as the window settles is drawn (`surface-late-frame.patch`, `1100cb8e`, in the pin from `fe146d9d`) | by hand, `surface-late-frame.check.rs`: the fault is a race that no part reaches | T1950 |
 | A font that arrives asks for one frame, not one a turn (`font-arrival-asks-once.patch`, `fe146d9d`, in the pin from `fe146d9d`) | unit test `renderer_faults::a_new_face_asks_for_a_frame_once` | T1950 |
+| A popup can give up its grab and stay shown (`popup-release-grab.patch`, `c31c8b74`, in the pin from `f20061c2`): `PopupHost::release_grab` | behaviour `shell-menus`, whose `reader.focus` failed now and then without it; a check of its own, `at-once`, is below | T1592 |
+| Control with a letter reaches a popup and a layer surface where the logo key is Command (`control-letter-on-surfaces.patch`, `f20061c2`, in the pin from `f20061c2`) | behaviour `command-key`, its two lines of the shell's piece | T1796 |
+| The Command key's switch goes both ways while a program runs (`command-switches.patch`, `904cb592`, in the pin from `904cb592`) | by hand on both processor types, until the framework follows the person's choice | T1796 |
+| A press is judged against the view as it is (`press-on-the-view-as-it-is.patch`, `9171de1b`, in the pin from `9171de1b`): the window or surface pressed takes what is queued, and builds a changed view, before the press is read | behaviour `shell-menus.at-once`, which failed now and then without it; the measure is presses timed to the menu's close (none of 840 lost, 10 of 840 without it) | T1592 |
+| A popup's fields are focused as its runtime says (`popup-field-focus.patch`, `af924499`, in the pin from `af924499`): in a runtime that borrows its state, the focus sync writes the runtime's focus over the fields' `focused` flags before it reads them | behaviour `overlay-surfaces`, `os.surface.field` (`secret`, `row`, `tab`, `plain`), red without it | T2043 |
+| A press that activates its window waits where an element says so (`activating-press-waits.patch`, `cd21028d`, with `activating-press-counts.patch`, `3ebe321e`, and `activating-press-order.patch`, `0c146d16`, in the pin from `0c146d16`): `El::waits_on_activating_press`; on such an element no focus, caret, selection, arming or pressed look follows that press, and a link under it still acts | behaviour `first-click` (`first-click.*`), macOS `os.mac.activating-press.*`. Without the patch kit does not build (`view.rs`) | T2210 |
+| A line of Korean breaks at its spaces (`hangul-breaks-at-spaces.patch`, `72a15706`, in the pin from `72a15706`): a Hangul letter breaks as a Latin letter does, so a line is broken inside a word only where the word alone is wider than it and the text may be cut anywhere | behaviour `korean-lines` (`korean-lines.words`, `.latin`, `.area-words` and more), red without it; `.chinese`, `.chinese-comma` and `.japanese` hold without and with it | T2236 |
+| A copy keeps the serial of a press the pointer has left (`copy-after-leave.patch`, `d4f2f2dd`, in the pin from `d4f2f2dd`): a copy written after the pointer or the keyboard left the surface of the last press is not dropped | behaviour `edit-menu.surface.pointer-leaves`, red without it | T2293 |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`, in the pin from `f17fb003`): a press held still is told on time with nothing else moving | behaviour `long-press`, on both painters | T872 |
 | A press under a text area's last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`, in the pin from `f17fb003`) | behaviour `text-foot.*` | T901 |
@@ -523,6 +531,14 @@ This is the renderer's part of the running list of patches that their own projec
 | A rule that names its sender takes that sender's signals (`signal-senders.patch`, `065b1f0b`) | yes | what the rule says already |
 | A surface's frame pushed as the window settles is drawn (`surface-late-frame.patch`, `1100cb8e`) | reported there, with this repair | |
 | A font that arrives asks for one frame, not one a turn (`font-arrival-asks-once.patch`, `fe146d9d`) | reported there, with this repair | |
+| A popup can give up its grab and stay shown (`popup-release-grab.patch`, `c31c8b74`) | perhaps | nothing changes without the call; it is of use only with a compositor that ends a popup's grab and goes on showing it |
+| Control with a letter reaches a popup and a layer surface where the logo key is Command (`control-letter-on-surfaces.patch`, `f20061c2`) | yes | a window's host reads the key so already; nothing changes where Control is the primary key |
+| The Command key's switch goes both ways while a program runs (`command-switches.patch`, `904cb592`) | with `command-is-logo` | the switch has no other user today |
+| A press is judged against the view as it is (`press-on-the-view-as-it-is.patch`, `9171de1b`) | yes | a press could be taken by what a change not yet drawn had already taken away; no change of interface |
+| A popup's fields are focused as its runtime says (`popup-field-focus.patch`, `af924499`) | yes | a popup whose element is applied again as built takes focus back from a moved field, or drops it; `AppDriver` gains one method with a default |
+| A press that activates its window waits where an element says so (`activating-press-waits.patch`, `cd21028d`, with `activating-press-counts.patch`, `3ebe321e`, and `activating-press-order.patch`, `0c146d16`) | yes | an option, off by default: any app that would not move a caret or delete something with the click that brings its window forward needs the renderer to hold that press back |
+| A line of Korean breaks at its spaces (`hangul-breaks-at-spaces.patch`, `72a15706`) | yes | what Korean readers expect of any app; a tailoring UAX #14 names |
+| A copy keeps the serial of a press the pointer has left (`copy-after-leave.patch`, `d4f2f2dd`) | yes | a plain fault: a menu's Copy loses what was copied when the pointer leaves the menu at once |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`) | yes | a search that takes for granted what does not hold; no change of interface |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`) | yes | a plain fault: a hold or a key sequence's timeout does not fire in a window at rest |
 | The caret stays in view when its viewport gets shorter (`caret-in-view-when-shorter.patch`, `da108480`) | yes | a case its own rule leaves out |
@@ -3210,7 +3226,7 @@ size.
 
 - **What**: two patches. `logo-never-types.patch`: off macOS a character pressed with the logo key is a
   chord, as one with Control is, and is never typed. `command-is-logo.patch`: a program that calls
-  `keys::set_command_is_logo` before its first window has the logo key as Command. `Mods::cmd` follows
+  `keys::set_command_is_logo` has the logo key as Command (both ways, at any time, since `command-switches`). `Mods::cmd` follows
   it, Control is a key of its own, `KeyPlatform::current` is `Mac`, and shortcuts are read and written
   as a Mac's. `keys::mac_keys` answers every place that asks about keys; what asks about the system
   goes on asking for the target.
@@ -3331,3 +3347,105 @@ size.
   itself is not tried; the test calls the runtime.
 - **Upstream**: reported there, with this repair.
 - **In the pin** since 2026-12-27: `fe146d9d` (tag `pin-2026-12-27w`).
+
+### A popup can give up its grab and stay shown (T1592)
+
+- **What**: `popup-release-grab.patch`. `PopupHost::release_grab` takes a popup, and those it is nested in, out
+  of the grab stack and routes the keyboard again; their surfaces stay. Wayland only.
+- **Why**: our compositor ends a finished menu's grab and goes on showing it (the chosen row's blink). The
+  renderer still gave the window's keys to it for that time, and refused the grab to a popup opened next.
+- **Tests**: `packages/components/test/menu_blink.py` and `shell_menus.py`.
+- **Upstream**: not reported.
+- **In the pin** since 2026-12-27: `f20061c2` (tag `pin-2026-12-27x`).
+
+### Control with a letter reaches a popup and a layer surface in Command mode too (T1796)
+
+- **What**: `control-letter-on-surfaces.patch`. Where the logo key is Command, a key with Control held is the
+  letter of its keysym on a popup and a layer surface too, as a window's host has it.
+- **Why**: xkb gives a control byte as such a key's text; it was dropped, and no key was delivered. The text
+  field's own Control chords, and an app's, did nothing in the shell's pieces.
+- **Tests**: `packages/components/test/command_key.py`, the two lines of the shell's piece.
+- **Upstream**: not reported.
+- **In the pin** since 2026-12-27: `f20061c2` (tag `pin-2026-12-27x`).
+
+### The Command key's switch goes both ways (T1796)
+
+- **What**: `command-switches.patch`. `set_command_is_logo(bool)`, at any time. A runtime that was given no
+  set of keys of its own reads the platform's each time it asks, so every window, popup and layer surface
+  follows. A `Mods` made before the call keeps its `cmd` until the next key event or change of the modifiers.
+- **Why**: the person chooses Command or Control for the whole desktop (D257), also while apps run.
+- **Unchanged**: macOS, and every program that does not make the call.
+- **Tests**: none in the renderer. A trial on both processor types (windows, popups, layer surfaces, held keys).
+- **Upstream**: with `command-is-logo`, which has no other user today.
+- **In the pin** since 2026-12-27: `904cb592` (tag `pin-2026-12-27y`).
+
+### A press is judged against the view as it is (T1592)
+
+- **What**: `press-on-the-view-as-it-is.patch`. Before a button or a finger goes down, the window or layer
+  surface pressed takes what is queued for it and, where its view has changed since it was built, builds and
+  lays it out, drawing nothing. A window's presses come through the event loop, a layer surface's from its own
+  connection (`OverlayCore::surface_input`). Keys, moves, the wheel and releases are as before.
+- **Why**: a press was read against what was drawn last. In the shell, the cover a bar lays over itself while
+  another surface's menu is open stayed until the bar's next frame and took the press after a choice.
+- **Unchanged**: a change the program has not yet made known to the surface: that press is for what was seen.
+- **Tests**: none in the renderer. `packages/components/test/shell_menus.py`, `shell-menus.at-once`.
+- **Upstream**: not reported.
+- **In the pin** since 2026-12-27: `9171de1b` (tag `pin-2026-12-27z`).
+
+### A popup's fields are focused as its runtime says (T2043)
+
+- **What**: `popup-field-focus.patch`. In a runtime that borrows its state (a popup's), the focus sync writes
+  the runtime's own focus over the `focused` flag of each field, those of rows not drawn too, before it reads
+  any of them.
+- **Why**: a popup's element is built for its parent window and applied again as it was, so a field's flag says
+  where focus was then. A stale true took focus back from where Tab or a press had moved it; a stale false left
+  the focused field unable to keep it at every redraw.
+- **Unchanged**: a window. In a popup, focus asked for, Tab, a press, autofocus and a modal's first focus. An
+  app can no longer move a popup's focus by setting a field's flag, which the kit never does.
+- **Tests**: none in the renderer. `packages/components/test/overlay_surfaces.py`, `os.surface.field`.
+- **Upstream**: not reported.
+- **In the pin** since 2026-12-28: `af924499` (tag `pin-2026-12-28a`).
+
+### A press that activates its window can wait (T2210)
+
+- **What**: `activating-press-waits.patch`, `activating-press-counts.patch` and `activating-press-order.patch`. `El::waits_on_activating_press(true)`: a mouse press that the
+  renderer classifies as activating does nothing on that element or inside it. It moves no focus and no
+  caret, drops no selection, arms no press or drag and draws no pressed look. It counts as the first of a run
+  of quick presses, a link under it acts, and a control that holds such a text keeps its own press. On Wayland
+  a left press is activating when the keyboard came to the surface after it, in the order the compositor sent
+  them, whatever order the program hears them in.
+- **Why**: the click that brings a window forward acts in a window as on a Mac (D213), but should not move a
+  caret, drop a selection or destroy something.
+- **Unchanged**: every element that does not ask; touches, keys, secondary presses, hover and the wheel.
+- **Tests**: none in the renderer. `packages/components/test/first_click.py`, `first-click.*`.
+- **Upstream**: not reported.
+- **In the pin** since 2026-12-28: `0c146d16`, under `72a15706` (tag `pin-2026-12-28b`).
+
+### A line of Korean breaks at its spaces (T2236)
+
+- **What**: `hangul-breaks-at-spaces.patch`, in `rune-unicode`'s line breaking. A Hangul letter (a
+  syllable, a jamo, a compatibility jamo) takes UAX #14's class AL, a Latin letter's, and counts as not
+  East Asian where the rules ask.
+- **Why**: Korean writes spaces between words. A line was broken between any two syllables, as in Chinese.
+- **So**: a word stays whole with the Latin letters, digits and ASCII punctuation that touch it. A word
+  wider than its line is cut as before, where the text may be cut anywhere.
+- **Unchanged**: text with no Hangul, so Chinese and Japanese. A boundary between a Chinese character and a
+  Hangul letter may still be a break, a particle after hanja included.
+- **Tests**: none in the renderer. `packages/components/test/korean_lines.py`.
+- **Upstream**: not reported.
+- **In the pin** since 2026-12-28: `72a15706` (tag `pin-2026-12-28b`).
+
+### A copy keeps the serial of a press the pointer has left (T2293)
+
+- **What**: `copy-after-leave.patch`, in `rune-host`'s Wayland clipboard. Both writes ask with
+  `latest_copy_input`: the live serial, or else the last press's or key's, which the serial tracker keeps
+  past a leave for launches.
+- **Why**: the tracker forgets its one "last input" when the pointer or the keyboard leaves that surface,
+  or the surface goes. A copy written after that was dropped with no word. A menu carries out its Copy row
+  after it has gone, so moving the pointer off the menu at once lost the copy.
+- **So**: a compositor that checks the serial may refuse an old one, which is the loss there was. Ours
+  does not look at it: who may copy is decided by who has the keyboard.
+- **Unchanged**: popups, activation and launches; a copy with a live serial.
+- **Tests**: none in the renderer. `packages/components/test/edit_menu.py`, `pointer-leaves`.
+- **Upstream**: not reported.
+- **In the pin** since 2026-12-28: `d4f2f2dd` (tag `pin-2026-12-28c`).

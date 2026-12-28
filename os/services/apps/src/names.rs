@@ -1,7 +1,7 @@
 //! Asks rouge-apps-names, and takes its answer for what it is: a stranger's
 //! text.
 
-use crate::wire::Or;
+use crate::wire::{Maker, Or};
 use std::io::Read;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
@@ -20,6 +20,35 @@ pub struct Said {
     name: Option<String>,
     developer: Option<String>,
     version: Option<String>,
+    confirmed: Option<Confirmed>,
+}
+
+/// That the source checked who publishes the app, and by what.
+#[derive(Debug, Default, PartialEq, Eq, serde::Deserialize)]
+struct Confirmed {
+    website: Option<String>,
+    provider: Option<String>,
+    login: Option<String>,
+}
+
+impl Confirmed {
+    /// The website or the account they were confirmed by, as an address. Only
+    /// of letters that cannot be taken for others.
+    fn address(&self) -> Option<String> {
+        let account = |login: &String| {
+            let host = match self.provider.as_deref()? {
+                "github" => "github.com",
+                "gitlab" => "gitlab.com",
+                "gnome" => "gitlab.gnome.org",
+                "kde" => "invent.kde.org",
+                _ => return None,
+            };
+            Some(format!("{host}/{login}"))
+        };
+        let address = self.website.clone().or_else(|| account(self.login.as_ref()?))?;
+        let is_plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '/');
+        (address.len() <= 100 && address.chars().all(is_plain)).then_some(address)
+    }
 }
 
 /// What a catalogue says of an app, or why it does not.
@@ -66,6 +95,15 @@ impl Listed {
         let given = |text: Option<String>, why| text.as_deref().and_then(clean).ok_or(why);
         Names { name: given(said.name, "not-listed"), developer: given(said.developer, "not-listed"), version: given(said.version, "not-given") }
     }
+
+    /// The name of this build, and whether the source confirmed who publishes
+    /// it, with their address if it said one.
+    pub fn maker(self, build: &str) -> (Option<String>, Maker, Option<String>) {
+        let said = self.0.ok().and_then(|all| all.into_iter().find(|s| s.bundle == build));
+        let Some(said) = said else { return (None, Maker::NotConfirmed, None) };
+        let maker = if said.confirmed.is_some() { Maker::Confirmed } else { Maker::NotConfirmed };
+        (said.name.as_deref().and_then(clean), maker, said.confirmed.and_then(|c| c.address()))
+    }
 }
 
 /// An app's names, developers and versions from a catalogue's folder.
@@ -73,7 +111,7 @@ pub fn ask(helper: &Path, catalogue: &Path, id: &str) -> Listed {
     let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(catalogue.join("appstream.xml.gz"));
     let Ok(file) = file else { return Listed::none("no-catalogue") };
     Listed(said(helper, file, id).map_err(|e| {
-        eprintln!("rouge-apps: the catalogue could not be read for {id}: {e}");
+        rouge_peer::log!("rouge-apps: the catalogue could not be read for {id}: {e}");
         "not-listed"
     }))
 }
@@ -106,12 +144,41 @@ mod tests {
 
     #[test]
     fn the_listing_is_the_builds_own() {
-        let said = |bundle: &str, name: &str| Said { bundle: bundle.into(), name: Some(name.into()), developer: None, version: None };
+        let said = |bundle: &str, name: &str| Said { bundle: bundle.into(), name: Some(name.into()), developer: None, version: None, confirmed: None };
         let two = || Listed(Ok(vec![said("app/a.b.C/x/beta", "Next"), said("app/a.b.C/y/stable", "Other machine"), said("app/a.b.C/x/stable", "Now")]));
         assert_eq!((two().of("app/a.b.C/x/stable").name, two().of("app/a.b.C/x/beta").name), (Ok("Now".into()), Ok("Next".into())));
         assert_eq!(two().of("app/a.b.C/x/old"), Names::none("not-listed"));
         assert_eq!(two().of("app/a.b.C/x/stable"), Names { name: Ok("Now".into()), developer: Err("not-listed"), version: Err("not-given") });
         assert_eq!((Listed(Ok(vec![])).of("app/a.b.C/x/stable"), Listed::none("no-catalogue").of("app/a.b.C/x/stable")), (Names::none("not-listed"), Names::none("no-catalogue")));
+    }
+
+    #[test]
+    fn who_an_app_is_from() {
+        let of = |confirmed: &str| {
+            let line = format!(r#"[{{"bundle":"app/a.b.C/x/stable","name":" The\nApp ","developer":null,"version":null,"confirmed":{confirmed}}}]"#);
+            Listed(Ok(serde_json::from_str(&line).unwrap())).maker("app/a.b.C/x/stable")
+        };
+        let app = |maker, address: Option<&str>| (Some("The App".to_string()), maker, address.map(String::from));
+        assert_eq!(of("null"), app(Maker::NotConfirmed, None));
+        for (said, address) in [
+            (r#"{"website":"jan.ai"}"#, Some("jan.ai")),
+            (r#"{"provider":"github","login":"some-one"}"#, Some("github.com/some-one")),
+            (r#"{"provider":"kde","login":"teams/flathub"}"#, Some("invent.kde.org/teams/flathub")),
+            (r#"{"provider":"gnome","login":"World/design"}"#, Some("gitlab.gnome.org/World/design")),
+            (r#"{"provider":"gitlab","login":"x_1"}"#, Some("gitlab.com/x_1")),
+            // Confirmed, and what by is not said, not known or not plain.
+            ("{}", None),
+            (r#"{"provider":"another","login":"x"}"#, None),
+            (r#"{"provider":"github"}"#, None),
+            ("{\"website\":\"j\u{0430}n.ai\"}", None),
+            (r#"{"website":"jan.ai other"}"#, None),
+        ] {
+            assert_eq!(of(said), app(Maker::Confirmed, address), "{said}");
+        }
+        assert_eq!(of(&format!(r#"{{"website":"{}"}}"#, "a".repeat(101))), app(Maker::Confirmed, None));
+        for none in [Listed::none("no-catalogue"), Listed(Ok(vec![]))] {
+            assert_eq!(none.maker("app/a.b.C/x/stable"), (None, Maker::NotConfirmed, None));
+        }
     }
 
     #[test]

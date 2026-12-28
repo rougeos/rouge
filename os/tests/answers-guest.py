@@ -3,7 +3,7 @@
 task T1733). Run as root by os/tests/accounts.py, part AN, on the TEST image.
 
     answers-guest.py first    makes the accounts an1, an2 and an3, signs the
-                              first two in, and runs AN1 to AN5
+                              first two in, and runs AN1 to AN5, and AN9
     answers-guest.py apps     (after `first`) AN8, with rouge-apps and a small
                               signed repository (flatpak-repo.sh, beside this
                               file), served to this machine alone
@@ -22,6 +22,9 @@ task T1733). Run as root by os/tests/accounts.py, part AN, on the TEST image.
     answers-guest.py pair REVISION
                               (as an1) two switches at the same moment, both
                               drawn at REVISION; prints both replies
+    answers-guest.py told REVISION
+                              (as an1) fifty saves from REVISION on, and what
+                              the person's file in /run says at each reply
     answers-guest.py five     (as an1) a fifth connection beside four that say
                               nothing, and one more after them
     answers-guest.py job METHOD PARAMETERS
@@ -42,6 +45,7 @@ import time
 
 SOCKET = "/run/rouge-answers/answers"
 STATE = "/var/lib/rouge/area/services/rouge-answers"
+CHANGED = "/run/rouge/answers"
 UNIT = "rouge-answers.service"
 MASK = "/run/systemd/user/rouge-apps.service"
 ME = os.path.abspath(__file__)
@@ -56,6 +60,7 @@ CHECKS = {
     "AN6": ["read", "not-older", "whole", "no-leftover", "on"],
     "AN7": ["gone", "same-number", "none", "file"],
     "AN8": ["installed", "said", "removed", "reinstalled", "kept", "outside", "inside"],
+    "AN9": ["before-reply", "own-only", "refused", "started-again", "full", "gone"],
 }
 done = {}
 
@@ -138,12 +143,17 @@ def error(name):
 
 
 def said(reply, app=APP):
-    """(state, may_ask, revision) of the one app in a reply, or the reply."""
+    """(state, may_ask, revision) of notifications for the one app in a reply,
+    or the reply. Nothing here answers about another word."""
     p = reply.get("parameters") or {}
     apps = p.get("apps") or [p.get("app")]
-    if len(apps) != 1 or not apps[0] or apps[0]["id"] != app or [w["word"] for w in apps[0]["words"]] != ["notifications"]:
+    if len(apps) != 1 or not apps[0] or apps[0]["id"] != app:
         return reply
-    return apps[0]["words"][0]["state"], apps[0]["words"][0]["may_ask"], p["revision"]
+    words = {w["word"]: (w["state"], w["may_ask"]) for w in apps[0]["words"]}
+    word = words.pop("notifications", None)
+    if word is None or set(words.values()) - {("unanswered", True)}:
+        return reply
+    return *word, p["revision"]
 
 
 def save(user, yes, origin="alone", app=APP, **more):
@@ -307,7 +317,8 @@ def an5():
     sign_in("an1")
     r = said(person("an1", "Read"))
     note("AN5", "opened", r == ("no", False, 5), r)
-    # Root's, so that the sign-out does not end it.
+    # Root's, so that the sign-out does not end it: it holds the folder, and this
+    # sign-out is slow on purpose (10 s; RT-AN counts it only without the cut).
     p = subprocess.Popen(["sleep", "300"], cwd="/home/an1/user")
     rc, out = sh("rouge-accounts signout an1")
     sign_in("an1")
@@ -325,6 +336,70 @@ def an5():
     p.wait()
     r = said(save("an1", True, "settings", revision=5))
     note("AN5", "after", r == ("yes", False, 6), r)
+
+
+def told(revision):
+    """Saves one after the other, by the person, who looks at each reply what the
+    file says: how many, and where it was not the number of the reply."""
+    late = []
+    for n in range(50):
+        r = call("Save", {"app": APP, "origin": "settings", "answers": [{"word": "notifications", "yes": n % 2 == 0}], "revision": revision})
+        with open(f"{CHANGED}/{os.getuid()}.json") as f:
+            says = f.read()
+        revision = r["parameters"]["revision"]
+        if says != json.dumps({"version": 1, "revision": revision}, separators=(",", ":")) + "\n":
+            late.append((says, revision))
+    return {"last": revision, "late": late}
+
+
+def number(user):
+    """The number that the folder in /run has for a person; None: no file."""
+    try:
+        with open(f"{CHANGED}/{uid(user)}.json") as f:
+            return json.load(f)["revision"]
+    except FileNotFoundError:
+        return None
+
+
+def an9():
+    """The file that says that a person's answers have changed."""
+    path = f"{CHANGED}/{uid('an1')}.json"
+    folder = os.stat(CHANGED)
+    r = by("an1", "told 6")
+    note("AN9", "before-reply", r == {"last": 56, "late": []}, r)
+    st = os.stat(path)
+    r = [as_uid("an1", f"cat {path}"), as_uid("an2", f"cat {path}"), as_uid("an2", f"dd if=/dev/null of={path}"), as_uid("an2", f"rm -f {path}"), as_uid("an1", f"rm -f {path}")]
+    note("AN9", "own-only", (folder.st_uid, folder.st_mode & 0o777, st.st_uid, st.st_gid, st.st_mode & 0o777) == (856, 0o755, 856, 856, 0o640)
+         and r[0] == (0, '{"version":1,"revision":56}') and all(rc != 0 for rc, _ in r[1:]) and number("an1") == 56, (oct(folder.st_mode), oct(st.st_mode), r))
+
+    r = [save("an1", True), save("an1", True, "settings", revision=1), call("Forget", {"app": APP}), person("an1", "Forget"), said(person("an1", "Read"))]
+    now = os.stat(path)
+    note("AN9", "refused", r == [error("AlreadyAsked"), error("Changed"), error("NotAllowed"), error("BadRequest"), ("no", False, 56)]
+         and (now.st_ino, now.st_mtime_ns) == (st.st_ino, st.st_mtime_ns), r)
+
+    # The service ends and starts again: the folder is the same one, so a watch
+    # on it holds, and the number is not known until the next answer.
+    was = show("InvocationID")
+    must(f"systemctl kill -s KILL {UNIT}")
+    end = time.monotonic() + 20
+    while (show("InvocationID") == was or show("ActiveState") != "active" or number("an1") is not None) and time.monotonic() < end:
+        time.sleep(0.1)
+    r = [number("an1"), said(person("an1", "Read")), number("an1")]
+    note("AN9", "started-again", r == [None, ("no", False, 56), 56] and os.stat(CHANGED).st_ino == folder.st_ino, r)
+
+    # A folder with room for nothing more, once the service has started: then it
+    # takes away what is there.
+    must(f"systemctl stop {UNIT} && mount -t tmpfs -o size=4k,mode=755,uid=856,gid=856 tmpfs {CHANGED}")
+    person("an1", "Read")
+    must(f"rm {path} && head -c 4096 /dev/zero > {CHANGED}/filler")
+    since = must("date +%s")
+    r = [said(save("an1", True, "settings", revision=56)), said(save("an1", False, "settings", revision=57)), number("an1")]
+    must("journalctl --sync")
+    lines = [line for line in must(f"journalctl -b --no-pager -o cat -u {UNIT} --since @{since}").splitlines() if "is not told of changes" in line]
+    must(f"rm {CHANGED}/filler")
+    r += [said(person("an1", "Read")), number("an1")]
+    must(f"systemctl stop {UNIT} && umount {CHANGED}")
+    note("AN9", "full", r == [("yes", False, 57), ("no", False, 58), None, ("no", False, 58), 58] and len(lines) == 1, (r, lines))
 
 
 def job(method, parameters):
@@ -439,6 +514,9 @@ def first():
         r = said(save("an3", True))
         if r != ("yes", False, 1) or not on_disk("an3"):
             raise RuntimeError(f"an3: {r}")
+        an9()
+        said(person("an3", "Read"))
+        path, had = f"{CHANGED}/{uid('an3')}.json", [number("an3")]
         # On the disk before the cut.
         with open(f"{STATE}/../an3-was", "w") as f:
             f.write(str(uid("an3")))
@@ -448,9 +526,12 @@ def first():
         os.fsync(folder)
         os.close(folder)
         must("rouge-accounts signout an3")
+        had.append(os.path.exists(path))
         must("rouge-accounts wipe an3")
+        had.append(os.path.exists(path))
+        note("AN9", "gone", had == [1, False, False], f"with the answers, signed out, removed: {had}")
     finally:
-        results(["AN1", "AN2", "AN3", "AN4", "AN5"])
+        results(["AN1", "AN2", "AN3", "AN4", "AN5", "AN9"])
 
 
 def loop():
@@ -548,6 +629,8 @@ def main():
         loop()
     elif cmd == "pair":
         print(json.dumps(pair(int(args[0]))))
+    elif cmd == "told":
+        print(json.dumps(told(int(args[0]))))
     elif cmd == "five":
         print(json.dumps(five()))
     elif cmd == "job":

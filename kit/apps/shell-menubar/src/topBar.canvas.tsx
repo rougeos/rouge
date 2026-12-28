@@ -6,13 +6,13 @@
 //
 // The design was settled with the owner in T430's thread on 2026-12-22 ("Ok that's good. Ship it.
 // Icon size 16."): the status icons at 16 pt, the asterisk as the system menu's placeholder, the
-// battery drawn to its level (the icon set's batteryLevel). Wi-Fi and sound can be put beside the battery,
-// as the owner judged the icons' scale with them: those two are the canvas's only, as the bar has
-// no network or sound item yet. Sound is the set's filled twin; Wi-Fi is our own drawing, shaped
-// by the owner over several rounds here and now the set's (T676).
+// battery drawn to its level (the icon set's batteryLevel). Sound can be put beside the battery, as
+// the owner judged the icons' scale with it: it is the canvas's only, as the bar has no sound item
+// yet. It is the set's filled twin; Wi-Fi's glyph is our own drawing, shaped by the owner over
+// several rounds here and now the set's (T676), and the bar's own item (T1897).
 import { useEffect, useRef, useState, type FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
-import { volume2, wifi } from "@rouge-kit/icons";
+import { volume2 } from "@rouge-kit/icons";
 import { Button, Icon, SegmentedControl } from "@rouge-kit/components";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -25,12 +25,14 @@ import { TopBar } from "./topBar.tsx";
 import { useDoNotDisturb, useHasNewNotices } from "@rouge-kit/shell-notices";
 import { useAppName } from "./useAppName.ts";
 import { useBarCenter } from "./useBarCenter.ts";
-import { useBattery, type Battery } from "./useBattery.ts";
+import { useBattery, type BatteryCharge } from "@rouge-kit/system/battery";
 import { useCenterRules } from "./useCenterRules.ts";
 import { useClock } from "./useClock.ts";
 import { useDesktops } from "./useDesktops.ts";
 import { useFocusedApp, type FocusedApp } from "./useFocusedApp.ts";
+import { useWifi } from "@rouge-kit/shell-controls/useWifi";
 import { useNowPlaying, type NowPlayingController } from "./useNowPlaying.ts";
+import { useNowPlayingLevels } from "./useNowPlayingLevels.ts";
 import { NowPlayingArtwork } from "./nowPlayingArtwork.tsx";
 import { NowPlayingExpanded } from "./nowPlayingExpanded.tsx";
 import { NowPlayingPanel } from "./nowPlayingPanel.tsx";
@@ -52,13 +54,13 @@ type Wallpaper = "dark" | "light";
 type Extras = "shown" | "hidden";
 type Center = "rest" | "capsOn" | "capsOff" | "volume" | "volumeMuted" | "volumeFull" | "volumeSilent" | "brightness" | "keyboardLight";
 type Display = "housing" | "plain";
-type Visualizer = "off" | "quiet" | "middle" | "loud";
+type Visualizer = "quiet" | "middle" | "loud";
 type Playing = "none" | "playing" | "paused" | "noArtist" | "long" | "stream" | "firstTrack";
 
 interface State {
   readonly label: string;
   readonly app: FocusedApp | undefined;
-  readonly battery: Battery | undefined;
+  readonly battery: BatteryCharge | undefined;
 }
 
 //
@@ -75,15 +77,13 @@ const DISPLAYS: { value: Display; label: string }[] = [
   { value: "housing", label: "With a Camera Housing" },
   { value: "plain", label: "Plain" },
 ];
-/** The level of what plays, still: made up, to see its place and look. */
-const VISUALIZERS: Readonly<Record<Visualizer, readonly number[] | undefined>> = {
-  off: undefined,
+/** The level of what plays, held still: made up, to see its place and look. */
+const VISUALIZERS: Readonly<Record<Visualizer, readonly number[]>> = {
   quiet: [0.1, 0.3, 0.2, 0.1],
   middle: [0.35, 0.8, 0.55, 0.25],
   loud: [0.75, 1, 0.65, 0.9],
 };
 const VISUALIZER_OPTIONS: { value: Visualizer; label: string }[] = [
-  { value: "off", label: "Off" },
   { value: "quiet", label: "Quiet" },
   { value: "middle", label: "Middle" },
   { value: "loud", label: "Loud" },
@@ -200,12 +200,16 @@ const PLAYING_LABELS: Readonly<Record<Playing, string>> = {
 
 /** The fakes that make a case: the clock fixed in UTC, the app and the battery as the case says,
  *  what plays, the desktops, and the middle of the bar at rest or showing a change. */
-const fakesOf = (state: State, center: Center, player: NowPlayingController, desktops = 1, inSight = 1): readonly Fake[] => [
+const fakesOf = (state: State, center: Center, player: NowPlayingController, desktops = 1, inSight = 1, levels: readonly number[] = VISUALIZERS.middle): readonly Fake[] => [
   fake(useDesktops, () => ({ row: { all: Array.from({ length: desktops }, (_, i) => i + 1), inSight }, go: () => undefined })),
   fake(useFocusedApp, () => ({ app: state.app })),
   fake(useAppName, (appId) => ({ name: appId && (INSTALLED.get(appId) ?? appId) })),
   fake(useClock, () => ({ now: NOW, offset: 0 })),
   fake(useBattery, () => ({ battery: state.battery })),
+  fake(useWifi, () => ({
+    shown: { kind: "joined", name: "Home", bars: 3, internet: "usual" }, isOn: true, rows: [], isBusy: false,
+    failure: undefined, setOn: () => undefined, join: () => undefined,
+  })),
   fake(useDoNotDisturb, () => ({ isOn: false, set: () => undefined })),
   fake(useHasNewNotices, () => false),
   fake(useBarCenter, () =>
@@ -214,6 +218,7 @@ const fakesOf = (state: State, center: Center, player: NowPlayingController, des
       : { change: CENTER_CHANGES[center], isOverlayShown: true, isPanelBlocked: true, replacement: undefined },
   ),
   fake(useNowPlaying, () => player),
+  fake(useNowPlayingLevels, (isPlaying) => (isPlaying ? levels : [0, 0, 0, 0])),
 ];
 
 //
@@ -225,7 +230,7 @@ interface ScreenProps {
   readonly wallpaper: Wallpaper;
   /** The screen's height, in points: the whole screen, or a strip of its top. */
   readonly height: number;
-  /** Puts Wi-Fi and sound beside the battery, to judge the scale (the canvas's only). */
+  /** Puts sound beside the battery, to judge the scale (the canvas's only). */
   readonly hasExtras: boolean;
   /** What the middle of the bar holds. */
   readonly center: Center;
@@ -452,7 +457,6 @@ const Screen: FC<ScreenProps> = props => {
   const first = PLAYINGS[playing];
   const song = NOW_PLAYING_TRACKS[Math.abs(step) % NOW_PLAYING_TRACKS.length] ?? TRACK;
   const player: NowPlayingController = {
-    levels: undefined,
     nowPlaying: first && {
       ...first,
       ...(step === 0 ? {} : { title: song.title, artist: song.artist }),
@@ -466,7 +470,6 @@ const Screen: FC<ScreenProps> = props => {
   };
   const extras = hasExtras ? (
     <>
-      <Icon icon={wifi} label="Wi-Fi" />
       <Icon icon={volume2} isFilled label="Sound" />
     </>
   ) : undefined;
@@ -530,9 +533,9 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
       </Controls>
       <Controls>
         <Control>
-          <Label>Wi-Fi and sound</Label>
+          <Label>Sound</Label>
           <SegmentedControl
-            label="Wi-Fi and sound"
+            label="Sound"
             options={[{ value: "hidden", label: "Hidden" }, { value: "shown", label: "Shown" }]}
             value={k.extras}
             size="small"
@@ -564,7 +567,7 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
         </Control>
       </Controls>
       <Note>
-        The early menu bar: the system menu's mark and the focused app's name at its start, the battery and the clock at its end, on the black band of the Desktop prototype. Wi-Fi and sound are here only to judge the icons' scale: the bar has no such items yet. The system menu opens nothing yet, and the app's menus come later, in the room left for them. The corners under the bar are drawn here as the compositor will draw them on the laptop. The middle shows the overlay of a system change, as settled in the Desktop prototype: Caps Lock, which the compositor's feed tells the bar, and the volume, read from the sound output and set by the volume keys, and the brightness of the display and of the keyboard's light, as the power service answers their keys; it grows out of the bar at a change (a change from the canvas's switch shows it at rest).
+        The early menu bar: the system menu's mark and the focused app's name at its start, Wi-Fi, the battery and the clock at its end, on the black band of the Desktop prototype. Sound is here only to judge the icons' scale: the bar has no such item yet. The system menu opens nothing yet, and the app's menus come later, in the room left for them. The corners under the bar are drawn here as the compositor will draw them on the laptop. The middle shows the overlay of a system change, as settled in the Desktop prototype: Caps Lock, which the compositor's feed tells the bar, and the volume, read from the sound output and set by the volume keys, and the brightness of the display and of the keyboard's light, as the power service answers their keys; it grows out of the bar at a change (a change from the canvas's switch shows it at rest).
       </Note>
     </Page>
   );
@@ -692,7 +695,7 @@ export const NowPlayingToTry = entry("Menu bar: try now playing", () => {
   const k = useKnobs({
     display: knob<Display>("housing", ["housing", "plain"]),
     outline: knob<string>("on", ["on", "off"]),
-    visualizer: knob<Visualizer>("middle", ["off", "quiet", "middle", "loud"]),
+    visualizer: knob<Visualizer>("middle", ["quiet", "middle", "loud"]),
   });
   const shape = k.display === "housing" ? HOUSING_BAR : PLAIN_BAR;
   const [song, setSong] = useState(0);
@@ -722,7 +725,6 @@ export const NowPlayingToTry = entry("Menu bar: try now playing", () => {
   const fakes = [
     ...fakesOf(CASES.tasks, "rest", {
       nowPlaying,
-      levels: VISUALIZERS[k.visualizer],
       onPlayPause: () => {
         moveTo(nowPlayingElapsed(nowPlaying, performance.now()) ?? 0, !isPlaying);
         setPlaying(!isPlaying);
@@ -730,7 +732,7 @@ export const NowPlayingToTry = entry("Menu bar: try now playing", () => {
       onNext: () => go(1),
       onPrevious: () => go(-1),
       onSeek: seconds => moveTo(seconds, isPlaying),
-    }),
+    }, 1, 1, VISUALIZERS[k.visualizer]),
     // The rules are the bar's own; only what tells them is made up.
     fake(useBarCenter, (hasNowPlaying, isPanelWanted) => {
       const { show, ...center } = useCenterRules(hasNowPlaying, isPanelWanted);

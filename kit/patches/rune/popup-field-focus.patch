@@ -1,0 +1,88 @@
+Subject: [PATCH] focus: a popup's fields are focused as its runtime says, not
+ as its element did
+
+A popup's element can be built once and applied again at every commit: it is made for its
+parent window's state, and its own runtime does not build it anew. A field's `focused` flag in
+it then says where focus was when the element was made. The focus sync read it: a flag left
+true took focus back from where Tab or a press had moved it, and a flag left false made the
+field with the focus unable to keep it, at every redraw.
+
+In a runtime that borrows its state (`RuntimeHooks::borrows_lent_state`), the sync now writes
+the runtime's own focus over the fields' flags, those of rows not drawn too, before it reads
+any. An app cannot move focus in a popup by setting a field's flag; asking for it, Tab, a press,
+autofocus and a modal's first focus are as before. A window is as before.
+---
+ crates/rune-runtime/src/runtime/driver.rs     |  6 +++++
+ .../src/runtime/input/focus/sync.rs           | 25 +++++++++++++++++++
+ 2 files changed, 31 insertions(+)
+
+diff --git a/crates/rune-runtime/src/runtime/driver.rs b/crates/rune-runtime/src/runtime/driver.rs
+index 363eaa77..062e1178 100644
+--- a/crates/rune-runtime/src/runtime/driver.rs
++++ b/crates/rune-runtime/src/runtime/driver.rs
+@@ -136,6 +136,8 @@ use crate::states::{States, StatesRef};
+ /// Full app-state and hook driver for `RuntimeCore`'s frame, input, and commit pipelines.
+ #[doc(hidden)] pub trait AppDriver: ViewDriver {
+     fn states(&mut self) -> States<'_>;
++    /// [`RuntimeHooks::borrows_lent_state`]: a popup's runtime, whose element is built elsewhere.
++    fn borrows_lent_state(&self) -> bool { false }
+     fn has_poll(&self) -> bool;
+     fn poll(&mut self, clock: f64, tx: &mut Tx) -> bool;
+     fn has_on_key(&self) -> bool;
+@@ -415,6 +417,10 @@ impl<S: 'static> AppDriver for AppRefMut<'_, S> {
+         }
+     }
+ 
++    fn borrows_lent_state(&self) -> bool {
++        self.hooks.borrows_lent_state
++    }
++
+     fn has_poll(&self) -> bool {
+         #[cfg(all(feature = "hot", not(target_arch = "wasm32")))]
+         if self
+diff --git a/crates/rune-runtime/src/runtime/input/focus/sync.rs b/crates/rune-runtime/src/runtime/input/focus/sync.rs
+index b5daee73..c154df48 100644
+--- a/crates/rune-runtime/src/runtime/input/focus/sync.rs
++++ b/crates/rune-runtime/src/runtime/input/focus/sync.rs
+@@ -205,6 +205,9 @@ impl RuntimeCore {
+                 .collect();
+             assert_eq!(new_inputs, expected, "collect_new_inputs diverged from full scan");
+         }
++        if app.borrows_lent_state() {
++            self.focus_flags_from_runtime(nodes, &new_inputs);
++        }
+         // A `Tx::focus_when_shown` still owed stands until the user's own input or another ask,
+         // whatever focus did meanwhile (a closing palette leaves it nowhere, then on the prompt).
+         let owed = self.kbd.focus_owed.take().map(|(scope, key, ring)| (scope, key, ring, crate::el::FocusAsk::WhenShown));
+@@ -446,6 +449,28 @@ impl RuntimeCore {
+         changed
+     }
+ 
++    /// A popup's element is applied again as it was built, so a field's `focused` flag in it says
++    /// where focus was then: left in, it takes focus back from where it has moved, or drops it.
++    /// The runtime's own focus is written over it before the sync reads any.
++    #[cold] #[inline(never)]
++    fn focus_flags_from_runtime(&mut self, nodes: &mut [Node], new_inputs: &[usize]) {
++        for &j in new_inputs {
++            let n = &mut nodes[j];
++            let focused = self.kbd.focus.is(n.path.as_str());
++            if let Some(input) = n.cold.get_mut_if_some().and_then(|c| c.rare.get_mut_if_some()).and_then(|r| r.input.as_deref_mut())
++                && input.edit.focused != focused
++            {
++                input.edit.focused = focused;
++            }
++        }
++        for (path, input) in &mut self.commit.virtual_inputs {
++            let focused = self.kbd.focus.is(path.as_str());
++            if input.edit.focused != focused {
++                input.edit.focused = focused;
++            }
++        }
++    }
++
+     #[inline]
+     fn pointer_return_blocked(&self, node: &Node) -> bool {
+         !self.kbd.focus.keyboard() && !self.allows_press_focus(node) && node.input.is_none()
+-- 
+2.98.0
+

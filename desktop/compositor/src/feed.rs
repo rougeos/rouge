@@ -28,8 +28,12 @@
 //!   whose window came first ahead, `ATTENTION_MAX` at most. With no such
 //!   key none asks. A window asks until it has the keyboard or is no longer
 //!   shown (activation.rs).
-//! - **The strings are claims**: an app id and a title are what a client
-//!   says, not who it is. Control characters (C0 and C1), the line and
+//! - **Whose window it is** (T2065): of an app in a sandbox, `app_id` is the id
+//!   that its sandbox gave (sandbox.rs), in `focus` and in `attention`, whatever
+//!   the window says; empty if it gave none, or none that is one. So such an app
+//!   shows its own name alone, and one name for all its windows.
+//! - **The other strings are claims**: a title, and the app id of a program in no
+//!   sandbox, are what a client says, not who it is. Control characters (C0 and C1), the line and
 //!   paragraph separators and the explicit bidirectional controls (U+202A
 //!   to U+202E, U+2066 to U+2069) are taken out, then the strings are cut
 //!   (512 and 255 characters). U+061C, U+200E and U+200F stay, on purpose:
@@ -212,9 +216,9 @@ use smithay::{
 
 use crate::{
     apps::{self, Which},
-    awake::Say,
+    awake::{Say, id_of},
     edge, restore,
-    state::{Comp, WinData},
+    state::{ClientState, Comp, WinData},
 };
 
 /// The environment variable that names the piece's descriptor.
@@ -235,7 +239,7 @@ const EVENTS_MAX: usize = 32;
 /// The longest line a piece may say (T868): an app's id and the words.
 const HEARD_MAX: usize = 512;
 /// What is read of a piece in one turn of the loop.
-const CHUNK: usize = 4096;
+pub const CHUNK: usize = 4096;
 /// The turns' worth that is read of a piece that ends: more than its socket
 /// holds.
 const CHUNKS_LEFT: usize = 128;
@@ -512,7 +516,7 @@ impl Queue {
 
 /// Writes with `send(MSG_NOSIGNAL)`: a piece that closed its end is an
 /// error (EPIPE), never SIGPIPE, whatever the process's disposition.
-struct Sender<'a>(&'a UnixStream);
+pub struct Sender<'a>(pub &'a UnixStream);
 
 impl Write for Sender<'_> {
     fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
@@ -638,7 +642,7 @@ enum Open {
 /// The lines in what was read, after the `rest` of what was read before, which
 /// then keeps the line not yet whole. Err: one is none of ours, or too long to
 /// be one; the others count for nothing then.
-fn hear(rest: &mut Vec<u8>, chunk: &[u8]) -> Result<Vec<Said>, &'static str> {
+pub fn hear<T: serde::de::DeserializeOwned>(rest: &mut Vec<u8>, chunk: &[u8]) -> Result<Vec<T>, &'static str> {
     rest.extend_from_slice(chunk);
     let mut said = Vec::new();
     while let Some(n) = rest.iter().position(|b| *b == b'\n') {
@@ -665,7 +669,7 @@ fn hung_up(stream: &UnixStream) -> bool {
 
 /// Our end, shut down both ways before it is dropped: the piece reads
 /// end-of-file at once, even while a clone of it is still in the loop.
-fn close(stream: UnixStream) {
+pub fn close(stream: UnixStream) {
     let _ = stream.shutdown(Shutdown::Both);
 }
 
@@ -699,6 +703,13 @@ pub fn claims(s: &WlSurface) -> (String, String) {
 /// The first of them alone.
 pub fn app_id_of(s: &WlSurface) -> String {
     said(s, |app_id, _| clean(app_id, APP_ID_MAX))
+}
+
+/// The app id that a piece is told of a window. None: its client has gone.
+fn app_told(s: &WlSurface) -> Option<String> {
+    let client = s.client()?;
+    let data = client.get_data::<ClientState>()?;
+    Some(if data.app.is_some() { id_of(data).unwrap_or_default().to_string() } else { app_id_of(s) })
 }
 
 /// Cut in the library's lock: nothing longer is copied.
@@ -1109,7 +1120,7 @@ impl Comp {
         }
     }
 
-    /// The apps whose windows ask for attention, on any desktop, as those say.
+    /// The apps whose windows ask for attention, on any desktop.
     fn asking(&self) -> Vec<String> {
         let mut asking: Vec<_> = self
             .windows()
@@ -1118,7 +1129,7 @@ impl Comp {
         asking.sort_by_key(|(id, _)| *id);
         let mut apps: Vec<String> = Vec::new();
         for (_, w) in asking {
-            let Some(app) = w.toplevel().map(|t| app_id_of(t.wl_surface())) else { continue };
+            let Some(app) = w.toplevel().and_then(|t| app_told(t.wl_surface())) else { continue };
             if apps.len() < ATTENTION_MAX && !apps.contains(&app) {
                 apps.push(app);
             }
@@ -1228,8 +1239,8 @@ impl Comp {
 
     /// The state line of a piece of that kind.
     fn feed_line(&self, (keys, awake, launcher, restores, may_lock, area, apps): Kind) -> String {
-        let mut v = match self.feed_focused().map(claims) {
-            Some((app_id, title)) => serde_json::json!({"focus": {"app_id": app_id, "title": title}}),
+        let mut v = match self.feed_focused() {
+            Some(s) => serde_json::json!({"focus": {"app_id": app_told(s).unwrap_or_default(), "title": claims(s).1}}),
             None => serde_json::json!({"focus": null}),
         };
         if apps {
@@ -1340,7 +1351,7 @@ mod tests {
     fn heard(bytes: &[u8], n: usize) -> (usize, Result<(), &'static str>) {
         let (mut rest, mut said) = (Vec::new(), 0);
         for chunk in bytes.chunks(n) {
-            match hear(&mut rest, chunk) {
+            match hear::<Said>(&mut rest, chunk) {
                 Ok(s) => said += s.len(),
                 Err(why) => return (said, Err(why)),
             }

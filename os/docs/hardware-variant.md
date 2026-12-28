@@ -101,6 +101,7 @@ Each needs its own element in your folder, installing under the paths below, nam
 | polkit | Actions `/usr/share/polkit-1/actions/<action>.policy`, each by its exact path in `allowed-paths` as for D-Bus; rules `/usr/share/polkit-1/rules.d/NN-rouge-<name>.rules` |
 | Services of your own | `/usr/lib/systemd/system/rouge-<name>-*`, presets `NN-rouge-<name>.preset`, programs under `/usr/libexec/rouge/variants/<name>/` |
 | The user of a service of your own | `/usr/lib/sysusers.d/rouge-<name>-<service>.conf`: one user, `rouge-<name>-<service>`, with a number the OS coordinator registers in `os/files/services/users` (its element there is yours, `variants/<name>/<service>.bst`), no home folder and no login shell. Its unit is `rouge-<name>-<service>.service`. The variant job runs `os/tools/service-check users` on your image: the number, and every `rouge-*` unit covered by the register (the units you run as root by one `reserved rouge-<name>` line). The unit's hardening is not checked by a tool for a variant: write it to [service.md](service.md), "The unit", and it is read at the merge |
+| What that service keeps for the computer | A folder of its own in the machine area, `/var/lib/rouge/area/services/rouge-<name>-<service>/`, by `StateDirectory=` in its unit, and its size limit in `/usr/lib/rouge/area.d/rouge-<name>-<service>.conf`: one line, `services/rouge-<name>-<service> 1M`, 4M at most ([service.md](service.md)). No tool reads that line for a variant: it is read at the merge |
 | Data | `/usr/lib/rouge/variants/<name>/`, `/usr/share/rouge/variants/<name>/` |
 | Boot pieces for the EFI partition | `/usr/lib/rouge/variants/<name>/esp/`, with its `manifest.toml` (below, "Boot pieces on the EFI partition"); never under `/usr/share` |
 | Licences | `/usr/share/licenses/<thing>/` |
@@ -269,9 +270,25 @@ The variant job:
 5. seals your TEST image with throwaway TEST keys through the unchanged `seal-image`: the module certificate written into your kernel, every module signed, the initramfs made again, the UKI built and signed, the composefs digest checked;
 6. uploads `image-<name>-aarch64`: the unsealed TEST image and the sealing tools, the same two files as the generic `image-aarch64`; and `report-variant-<name>-aarch64` with every check's output and the two owners maps.
 
-Nothing is published to a registry.
+The job publishes nothing; publishing is the next section.
 
 Wait for a run with `os/tools/ci-wait wait RUN_ID` ([ci.md](ci.md)), never `gh run watch`.
+
+## Publishing the Mac's development image (D187, task T1877)
+
+```sh
+gh workflow run base.yml -R rougeos/rouge --ref main -f variant=apple -f variant-only=true -f variant-publish=true
+```
+
+After the variant job passed: `variant dev (apple)` seals the TEST image with throwaway keys, reads it for firmware of Apple's and of its radio chips' maker (`os/tools/mac-firmware-check`: the sealed image file by file and the initramfs inside its UKI; it stops the run before anything is pushed), pushes `ghcr.io/rougeos/rouge-dev:<commit>-apple`, installs it on a disk and starts it in a virtual machine. `dev sign` signs it with the TEST/dev image's key and reads it back with the image's own policy; `variant tag` then writes `rouge-dev:apple-<version>` and moves `rouge-dev:apple`, never backwards (`os/tools/lab-tag --profile apple`). From another branch the same run is a rehearsal against a registry on the runner, and publishes nothing.
+
+How long it takes (rehearsal run 52079493582, 2026-12-27): 57 minutes. The variant job took 50, of which the build 43, with the kernel from the cache and many of our own elements built anew; `variant dev (apple)` took 6.5, of which sealing 2.5 and installing and starting 2.5. The start, emulated, reached its login after 95 seconds.
+
+A Mac installed with `rouge-install --follow ghcr.io/rougeos/rouge-dev:apple ...` updates from that tag, takes only signed images and goes back with `rouge-update back`. A version listed in `os/files/update/steps` is looked for as `rouge-dev:apple-<version>`, so it has to be published here too: `variant tag` stops otherwise.
+
+The image holds none of linux-firmware's `brcm/` and `cypress/`: a Mac's radios take the files that `rouge-apple-fwextract` reads from its own macOS partition.
+
+The start in the virtual machine says that the image starts, and nothing about Apple's hardware.
 
 ## Starting it
 
@@ -291,12 +308,12 @@ On your own hardware, with your boot chain: the UKI is a normal EFI program for 
 
 In our CI, on every build: its kernel element's own checks (for `pages16k`: 16 KiB pages and the release, as built); `kernel-check`; `variant-check`; `bootc container lint`; the initramfs guard; sealing with its digest check.
 
-Not in CI: starting it. The hosted arm64 runners have no KVM, and a start of our aarch64 image under emulation there did not finish in 35 minutes ([spec 36](../../specs/36-page-sizes.md)). So a start under the Mac's hypervisor, by you or by us, and your own tests on your hardware, are part of every change you bring. Say in your task what you started, and what it showed: the page size, no failed unit, the machine area open (needs a TPM: `mac-vm` gives the VM a software one), composefs with verity on.
+Not in CI for a variant's own build: starting it. The hosted arm64 runners have no KVM. (An earlier start of our aarch64 image under emulation there did not finish in 35 minutes, [spec 36](../../specs/36-page-sizes.md); the Mac's image, 16 KiB kernel, does start in the publishing run above.) So a start under the Mac's hypervisor, by you or by us, and your own tests on your hardware, are part of every change you bring. Say in your task what you started, and what it showed: the page size, no failed unit, the machine area open (needs a TPM: `mac-vm` gives the VM a software one), composefs with verity on.
 
 ## Not built yet
 
 - Builds on push, and the variant in every run on `main`.
-- Publishing a variant image (no image is published to a registry yet).
+- Publishing any variant's image but the Mac's, and the Mac's by anything but a run started by hand.
 - A replaced Mesa, a sign-in method in PAM: seams of ours, each to be designed with you.
 - Boot pieces at installation (the selector, `machine` pieces and the first bundle): the seam above covers updates, rollbacks and starts.
 - The Nvidia image in this form (it is still `oci/nvidia/`, an image element of its own, which works because Nvidia adds and replaces nothing).

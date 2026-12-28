@@ -2,12 +2,10 @@
 id: T1645
 title: Web: home page design round
 status: in-progress
-owner: web home agent
+owner: branding-coordinator
 area: branding
 created: 2026-12-26
-updated: 2026-12-27T04:52Z
-waiting: the owner
-preview: web branding/t1645-home: /
+updated: 2026-12-28T11:23Z
 ---
 
 ## Goal
@@ -27,6 +25,18 @@ Cover the product vision from specs/00-vision.md, core pillars, honest pre-relea
   - A place for everything.: three-folder home (user/, apps/, config/), encrypted USB/cloud backup drive, and A/B understudy update rollback.
   - And so much more.: borderless 3x2 colorful squircle grid with storytelling lead-ins ('Sleep on it.', 'Fine print, in focus.', 'In your words.', 'One introduction will do.', 'A laptop you can lend.', 'Read the reasoning.').
   - Verified desktop (1440x900), tablet (768x1024), and mobile (390x844) in both light and dark modes with zero horizontal overflow, all interactive states, and all 5 web/ checks. Open Preview to try it live and tell us what you want to tune!
+- 2026-12-27T16:28Z agent, iteration 2: Rebuilt the flagship Rouge OS Home page (/) from the ground up with our upgraded editorial web identity, confident present-tense storytelling, and a full three-round desktop and mobile visual pass.
+  - What changed in this round:
+  - Upgraded 52px frosted sticky header with the crimson R mark, centered navigation, quiet GitHub link, and appearance toggle — switching cleanly to obsidian dark when crossing Chapter 2 and returning cleanly to light on Chapter 3 and 4.
+  - Hero (Pick up mid-sentence.): Friday 5:58 PM / Monday 9:02 AM interactive switch over our real alpha-transparent Files capture paired with a live Draft window and blinking crimson caret.
+  - Chapter 1 (The last word is yours.): Interactive four-moment walkthrough of the five ground rules — frozen film escape, full-screen call microphone indicator and HUD, eject-blocker explanation, and startup-app permission dialog (defaulting to Don’t Allow per D173).
+  - Chapter 2 (On second thought.): Dramatic obsidian Agents and Rewind chapter — live Ask / Hold / Rewind walkthrough showing untidied 6:45 PM files (214 items), Agent tidying (169 items), and restoring Grandpa_laughing.jpg with one click while keeping the rest of the tidying done (170 items).
+  - Chapter 3 (Your files, your rules.) and Chapter 4 (Built to stay out of the way.): Clean native remove-app dialog (Keep Its Data as default), USB Rewind setup, rollback safety card, and a zero-icon 1px hairline 3x2 craft matrix, closing into Guide, Engineering Decisions, Start-up Help, and GitHub.
+  - Note on placeholder photography: the three editorial stills (detective doorway, station-platform video call, and Grandpa at the lake) are AI-generated placeholders for this design round (no real people) so you can judge pacing and framing; we will swap them for licensed or commissioned photography before public launch.
+  - Open Preview on this task to inspect desktop, mobile, light, and dark, and leave any notes here.
+- 2026-12-28T11:13Z owner: I won't lie, just like with the Cosmos page, this is a total catastrophe. I don't know where the problem is, but we need to fully go back to the drawing board.
+  - The copy is terrible, the angle chosen to showcase the product is terrible, the web design is terrible. There's nothing worth keeping here, this needs a total rethink.
+- 2026-12-28T11:17Z agent, state: I’m starting over on the homepage. I’ll put different ways to introduce the OS side by side before building out a whole site.
 
 ## Done when
 
@@ -48,3 +58,19 @@ Cover the product vision from specs/00-vision.md, core pillars, honest pre-relea
 - 2026-12-27T04:49Z checked: Responsive desktop and mobile layouts checked in light and dark modes
 - 2026-12-27T04:49Z Signed commit ba2a9cab2 on branding/t1645-home contains all seven sections, local artwork and localized copy. The worktree is clean. The guide link reaches the existing planned chapters page in this checkout. Left the push, design thread and landing to the branding coordinator.
 - 2026-12-27T04:52Z preview: web branding/t1645-home: /
+- 2026-12-27T15:34Z Started flagship Home page (/) v2 studio rebuild on branding/t1645-home-v2.
+  - Locked present-tense marketing copy and Principal Art Director studio blueprint over rendered reference studies.
+  - Implementation and desktop/mobile Electron audit currently running ahead of independent Phase 5 visual critiques.
+- 2026-12-27T16:28Z preview: web branding/t1645-home-v2: /
+- 2026-12-27T16:28Z Completed full flagship Home page (/) v2 studio rebuild on branding/t1645-home-v2 (commits dc450a1bbf, 96f83f08d, c60a1c508).
+  - Cleared multi-round independent visual critiques across desktop (1440px light/dark), tablet (1024px), and mobile (390px 2x) captures (9.2/10 Ship) with zero console errors, zero 404s, and zero horizontal overflow.
+  - GitHub Actions web.yml green on run 52137569149 (24s).
+  - Note: The three editorial stills (film-cellar.webp, sister-call.webp, grandpa-laughing.webp) are AI-generated placeholder art for this design round (no real people) and should be replaced with licensed or commissioned photography before public launch.
+- 2026-12-28T11:17Z started: Taking over the website. The next round starts from main with fresh copy, composition and product stories.
+- 2026-12-28T11:17Z Owner, 2026-12-28, on the last preview
+  - "The copy is terrible, the angle chosen to showcase the product is terrible, the web design is terrible. There's nothing worth keeping here, this needs a total rethink."
+- 2026-12-28T11:18Z preview cleared
+- 2026-12-28T11:21Z Compared the 2023 Sonoma preview text with the current macOS, iOS and iPadOS pages, plus desktop software layouts on Mobbin.
+  - Three openings will share one short feature tour. One leads with the desktop, one gives an agent its own screen, and one lets the visitor recover an earlier file.
+- 2026-12-28T11:23Z Opened the archived WWDC pages in an offscreen browser. The Sonoma page leads with the desktop across three screens, before the headline.
+  - The Widgets section uses a wide view followed by two close-ups. I’ll use that change of scale for the app tour.

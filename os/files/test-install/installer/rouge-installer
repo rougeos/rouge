@@ -18,6 +18,9 @@ that the service stays free to answer and the run has a main thread for its
 signals. If the screens die it goes on. If the service is stopped, the run is
 stopped with it, between two steps, and the disk says that its installation did
 not finish; only a disk that needs no more than its last write is finished.
+
+No disk is erased before the stick was read whole (task T2016). Another child
+(--check) does that behind the screens, from their first question on.
 """
 import errno
 import importlib.machinery
@@ -37,6 +40,7 @@ import time
 
 ENGINE = "/usr/bin/rouge-install"
 FOLLOW_FILE = "/usr/lib/rouge/installer/follow"
+SMALLEST_FILE = "/usr/lib/rouge/installer/smallest-disk"
 STATE_FILE = "/run/rouge-installer/state.json"
 EFI_DIR = "/sys/firmware/efi"
 SCREENS_USER = "rouge-setup"
@@ -66,6 +70,9 @@ FAILED = {
     "finishing": "The installation could not be finished",
 }
 NOT_STARTED = "The installation did not start; nothing was written."
+DAMAGED = "This stick is damaged: the system on it cannot be read. Make the stick again, or use another one."
+DAMAGED_BEFORE = ("This stick is damaged: the system on it cannot be read. Nothing on this computer was changed. "
+                  "Make the stick again, or use another one.")
 STOPPED = "The installer stopped; install again from the beginning."
 NO_DISK_READ = "This disk cannot be read."
 
@@ -93,6 +100,10 @@ def note(code, sentence, **names):
             "sentence": cut(sentence, SENTENCE_MAX)}
 
 
+def as_sentence(text):
+    return text[0].upper() + text[1:] + "."
+
+
 def cut(text, most=TEXT_MAX):
     """Text from a disk: printable only, and short."""
     return ri.printable(text)[:most] if text else None
@@ -104,16 +115,33 @@ def facts(t):
                                  default=lambda v: sorted(v)))
 
 
-def options(diskseq, follow, swap=0):
-    return {"follow": follow, "from": None, "self": True, "keys": [], "proxy": None, "swap": swap,
-            "without_chip": False, "disk": f"/dev/disk/by-diskseq/{diskseq}"}
+def options(diskseq, follow, swap=0, stored=None):
+    return {"follow": follow, "from": None, "self": not stored, "stored": stored, "keys": [], "proxy": None,
+            "swap": swap, "without_chip": False, "disk": f"/dev/disk/by-diskseq/{diskseq}"}
 
 
-def followed_name():
-    """The name the installed system takes its updates from: one file the
-    image's build writes."""
+def system_for_here():
+    """(what this computer's system is called in the stick's store, or None for
+    the one the stick runs; the name it takes its updates from). One file, which
+    the image's build writes, has a line for each system: "standard NAME", and
+    "nvidia NAME" where there is one of its own for Nvidia's cards. A stick that
+    should hold that one and does not is refused, here or later, never passed
+    over: by that line, or by the stick's signed command line."""
     with open(FOLLOW_FILE) as f:
-        return ri.check_ref(f.read().strip())
+        names = dict(line.split() for line in f)
+    card = ri.nvidia_card()
+    stored = "nvidia" if card and ("nvidia" in names or ri.signed_words("rouge.installer.nvidia")) else None
+    ri.journal(f"a graphics card of Nvidia's driver: {card or 'none'}; the system to install: {stored or 'standard'}")
+    if stored and stored not in names:
+        raise ri.Refuse(ri.STICK_DAMAGED, detail=f"the command line gives a system {stored}, and {FOLLOW_FILE} no name for it")
+    return stored, ri.check_ref(names[stored or "standard"])
+
+
+def smallest_disk():
+    """The smallest disk the screens ask for, in bytes, as it is sold: a file
+    that the image's build writes. Without it no disk is offered."""
+    with open(SMALLEST_FILE) as f:
+        return int(f.read())
 
 
 def system_version():
@@ -143,7 +171,8 @@ def secure_boot():
 
 # -- what the computer and its disks are --------------------------------------
 
-def computer():
+def computer(windows=()):
+    """windows: the states of the drives here that Windows encrypted."""
     uefi = os.path.isdir(EFI_DIR)
     memory = ri.memory_bytes()
     chip, refusal = "works", None
@@ -153,13 +182,15 @@ def computer():
         if str(e) == ri.NO_CHIP:
             chip, refusal = "none", note("no_chip", str(e))
         else:
-            chip, refusal = "unusable", note("chip_unusable", ri.BAD_CHIP)
+            chip = "unusable"
+            refusal = note("chip_of_windows", ri.CHIP_OF_WINDOWS) if windows else note("chip_unusable", ri.BAD_CHIP)
         ri.journal(e.detail or str(e))
     if not uefi:
         refusal = note("not_uefi", "This computer starts in an old way (not UEFI), which is not supported.")
     if memory < ri.MIN_MEMORY:
         refusal = note("low_memory", ri.LOW_MEMORY, needed_bytes=str(ri.MIN_MEMORY), memory_bytes=str(memory))
-    return {"uefi": uefi, "memory_bytes": memory, "secure_boot": secure_boot(), "chip": chip, "refusal": refusal}
+    return {"uefi": uefi, "memory_bytes": memory, "secure_boot": secure_boot(), "chip": chip, "refusal": refusal,
+            "start_windows": "paused" in windows}
 
 
 def disk_names():
@@ -187,17 +218,6 @@ def together(seconds, jobs):
     return [b[0] if b else None for b in boxes]
 
 
-def within(seconds, function, *args):
-    """function's result, or TimeoutError."""
-    got = together(seconds, [lambda: function(*args)])[0]
-    if got is None:
-        raise TimeoutError
-    ok, value = got
-    if not ok:
-        raise value
-    return value
-
-
 def sequence(name):
     """The disk's kernel sequence number, or None."""
     try:
@@ -220,7 +240,8 @@ def look(path, running):
     t = ri.describe(path)
     if t.get("diskseq") is None or not t.get("size"):
         return None, None
-    v, holds, why = ri.verdict(t, running)
+    t["windows"] = ri.windows_on(t["name"])
+    v, holds, why = ri.verdict(t, running, sold=smallest_disk())
     if holds:
         ri.journal(f"{path}: {v}: {ri.holds_sentence(holds)}")
     return t, {"id": t["diskseq"], "model": cut(t.get("model")), "serial": cut(t.get("serial")),
@@ -249,12 +270,14 @@ def busy(seq):
 
 
 def looked(names):
-    """[(description or None, Disk)] of the disks named, all looked at at
-    once."""
+    """[(name, description or None, Disk)] of the disks named, all looked at
+    at once."""
     running = ri.running_disks()
     seqs = {n: sequence(n) for n in names}
     free = [n for n in names if not busy(seqs[n])]
-    del ri.LEFT[:]
+    # A look of an earlier call may go on: what it left behind stays listed.
+    for x in [x for x in ri.LEFT if not x[1]()]:
+        ri.LEFT.remove(x)
 
     def job(name):
         mine = threading.current_thread()
@@ -262,7 +285,7 @@ def looked(names):
         try:
             return look(f"/dev/{name}", running)
         finally:
-            BUSY[seqs[name]] = [alive for who, alive in ri.LEFT if who == mine.ident]
+            BUSY[seqs[name]] = [alive for who, alive in ri.LEFT if who is mine]
 
     got = dict(zip(free, together(DISK_SECONDS, [lambda n=n: job(n) for n in free])))
     found = []
@@ -275,8 +298,34 @@ def looked(names):
                                            else f"{getattr(answer[1], 'detail', None) or answer[1]!r}"))
             t, d = None, unread(name)
         if d:
-            found.append((t, d))
+            found.append((name, t, d))
     return found
+
+
+def windows_states(found):
+    """{disk: the states of the drives that Windows encrypted} of what looked
+    gave. On a disk that could not be read one may be."""
+    return {d["id"]: t["windows"] if t else ["unknown"] for _, t, d in found}
+
+
+def paused(windows, erased=None):
+    """Whether one of them is paused, but on the disk that is erased."""
+    return any("paused" in states for disk, states in windows.items() if disk != erased)
+
+
+def windows_locks(found, states, disk):
+    """Notes: the Windows drives on the disks that stay, which may ask for
+    their recovery key after an installation on disk."""
+    locks = []
+    for name, _, d in found:
+        # Two disks can have the same model, or none: the kernel's name tells
+        # the sentences apart, and the Disk's id the notes.
+        called = f"/dev/{name}" + (f" ({d['model']})" if d["model"] else "")
+        why = ri.windows_lock(states[d["id"]], called, d["id"], d["model"] or "", d["serial"] or "",
+                              d["size_bytes"]) if d["id"] != disk else None
+        if why:
+            locks.append(note(why.code, str(why), **why.names))
+    return locks
 
 
 def whole(diskseq):
@@ -292,21 +341,32 @@ def whole(diskseq):
 
 # -- the service's state ------------------------------------------------------
 
-IDLE = {"state": "idle", "plan": None, "step": None, "percent": None, "note": None, "disk_untouched": True}
+IDLE = {"state": "idle", "plan": None, "step": None, "percent": None, "note": None, "disk_untouched": True,
+        "start_windows": False}
 
 
 class Service:
     def __init__(self, state_file=STATE_FILE, child=None):
         self.state_file = state_file
-        self.child = child or [sys.executable, "-I", os.path.abspath(__file__), "--run"]
+        # The program that installs (--run) and reads the stick (--check).
+        self.child = child or [sys.executable, "-I", os.path.abspath(__file__)]
         self.changed = threading.Condition()
         self.state, self.version = dict(IDLE), 0
-        self.plan = None            # (the plan as sent, the description, the image)
+        # (the plan as sent, the description, the image, whether a paused
+        # Windows drive is in the computer, what is asked of the other disks)
+        self.plan = None
         # The runs, numbered: a watcher of one is told its end, not the next's.
         self.runs, self.ends = 0, {}
+        # Whether the child that installs was begun: kept with the state, for
+        # the service after one that died, and not sent.
+        self.began = False
         self.installing, self.following, self.stopping = None, None, False
+        # What is known of the stick: None, "reading", "whole" or "damaged".
+        self.stick, self.reader, self.percent = None, None, None
         # Probe, Plan and Start one at a time: they read disks and the chip.
         self.working = threading.Lock()
+        # Whether a paused Windows drive was in the computer at the last Start.
+        self.start_windows = False
         self.restore()
 
     def restore(self):
@@ -316,30 +376,42 @@ class Service:
                 was = json.load(f)
         except (OSError, ValueError):
             return
+        began = was.pop("began", True)
         if was.get("state") == "running":
             # The last write may have been made before anyone could say so.
             if was.get("step") == "finishing" and whole((was.get("plan") or {}).get("disk", {}).get("id")):
                 was.update(state="installed", step=None, note=None, disk_untouched=False)
             else:
-                was.update(state="failed", step=None, note=note("stopped", STOPPED), disk_untouched=False)
-        self.state = was
+                was.update(state="failed", step=None, note=note("stopped", STOPPED), disk_untouched=not began, percent=None)
+        self.start_windows = was.get("start_windows", False)
+        self.state = self.last_words(was)
+
+    def last_words(self, state):
+        """state, and whether to start Windows once: a paused drive on the disk
+        that was chosen counts only while nothing was written."""
+        return {**state, "start_windows": self.start_windows if state["disk_untouched"]
+                else (state.get("plan") or {}).get("start_windows", False)}
 
     def set(self, **changes):
+        """A percentage lasts until the next change. -> whether the state is
+        kept for a service after this one."""
         with self.changed:
-            self.state = {**self.state, **changes}
+            self.state = self.last_words({**self.state, "percent": None, **changes})
             self.version += 1
             if self.state["state"] in ("installed", "failed"):
                 # The last few: a watcher that is behind still gets its own.
                 self.ends[self.runs] = self.state
                 for old in [n for n in self.ends if n <= self.runs - KEPT_ENDS]:
                     del self.ends[old]
+            self.changed.notify_all()
             try:
                 with open(self.state_file + ".new", "w") as f:
-                    json.dump(self.state, f)
+                    json.dump({**self.state, "began": self.began}, f)
                 os.replace(self.state_file + ".new", self.state_file)
+                return True
             except OSError as e:
                 ri.journal(f"the state cannot be kept: {e}")
-            self.changed.notify_all()
+                return False
 
     def running(self):
         return self.state["state"] == "running"
@@ -348,96 +420,176 @@ class Service:
         if self.running() or self.stopping:
             raise Error("Busy")
 
+    # -- the stick --
+
+    def check_stick(self):
+        """Has the stick read, unless that goes on or has said how it is."""
+        with self.changed:
+            if self.stick is None and not self.stopping:
+                threading.Thread(target=self.read_stick, daemon=True).start()
+                self.stick = "reading"
+
+    def read_stick(self):
+        """The reading child's events. One that ends without a word (it was
+        killed, say) leaves the stick unknown: the next call begins again."""
+        said = None
+        try:
+            self.reader = subprocess.Popen([*self.child, "--check"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
+            for line in self.reader.stdout:
+                event = json.loads(line)
+                said = event.get("stick")
+                if "percent" in event:
+                    with self.changed:
+                        self.percent = event["percent"]
+                        if self.running():
+                            self.set(percent=self.percent)
+            self.reader.wait()
+        except (OSError, ValueError) as e:
+            ri.journal(f"the stick could not be checked: {e}")
+        with self.changed:
+            self.stick, self.percent = said, None
+            self.changed.notify_all()
+
+    def computer(self, windows):
+        """The computer, for the screens: refused too once the stick is known
+        to be damaged."""
+        self.check_stick()
+        c = computer(windows)
+        if self.stick == "damaged" and not c["refusal"]:
+            c["refusal"] = note("source", DAMAGED)
+        return c
+
     # -- the methods --
 
     def Probe(self):
         with self.working:
             self.idle_only()
-            return {"computer": computer(), "disks": [d for _, d in looked(disk_names())]}
+            found = looked(disk_names())
+            return {"computer": self.computer(sum(windows_states(found).values(), [])), "disks": [d for _, _, d in found]}
 
     def Plan(self, disk):
         with self.working:
             self.idle_only()
             self.plan = None
-            machine = computer()
+            everything = looked(disk_names())
+            windows = windows_states(everything)
+            machine = self.computer(sum(windows.values(), []))
             if machine["refusal"]:
                 raise Error("ComputerRefused", note=machine["refusal"])
-            found = next(((t, d) for t, d in looked([n for n in disk_names() if sequence(n) == disk])), None)
+            found = next(((t, d) for _, t, d in everything if d["id"] == disk), None)
             if not found:
                 raise Error("UnknownDisk")
             t, d = found
-            # The name was found by the number; what was then described under
-            # that name must still be that disk.
-            if d["id"] != disk:
-                raise Error("UnknownDisk")
             if d["verdict"] == "not_offered":
                 raise Error("DiskRefused", note=d["note"])
             try:
-                follows = followed_name()
-                image = ri.check_image(options(disk, follows), os.uname().machine)
-            except (OSError, ri.Refuse) as e:
+                stored, follows = system_for_here()
+                image = ri.check_image(options(disk, follows, stored=stored), os.uname().machine)
+            except (OSError, ValueError, KeyError, TypeError, ri.Refuse) as e:
+                if type(e) is ri.ToolFailed:
+                    raise  # short of memory: that says nothing of the stick
                 ri.journal(getattr(e, "detail", None) or f"{e!r}")
-                raise Error("CannotCheck", note=note("source", "The system on this stick cannot be read."))
+                raise Error("CannotCheck", note=note("source", "The system on this stick cannot be read; make the stick again."))
             sent = {"plan": secrets.token_hex(16), "disk": d, "swap_bytes": ri.swap_for(machine["memory_bytes"], t["size"]),
                     "system_version": system_version(),
-                    "follows": follows, "note": d["note"]}
-            self.plan = (sent, t, image)
+                    "follows": follows, "note": d["note"], "windows": windows_locks(everything, windows, disk),
+                    "start_windows": paused(windows, disk)}
+            self.plan = (sent, t, image, machine["start_windows"], ri.windows_asked(windows, disk))
             return {"plan": sent}
 
-    def Start(self, plan, answers=None):
+    def Start(self, plan, answers=None, windows_confirmed=False):
         with self.working:
             self.idle_only()
             if not self.plan or not secrets.compare_digest(self.plan[0]["plan"].encode(), plan.encode()):
                 raise Error("UnknownPlan")
-            sent, t, image = self.plan
+            sent, t, image, start_windows, asked = self.plan
+            if sent["windows"] and not windows_confirmed:
+                raise Error("WindowsNotConfirmed")
             self.plan = None
-            try:
-                now = within(DISK_SECONDS, ri.describe, f"/dev/disk/by-diskseq/{t['diskseq']}")
-                same, why = ri.same_description(t, now)
-            except (OSError, ValueError, KeyError, TimeoutError, ri.Refuse) as e:
-                same, why = False, f"{e!r}"
-            if not same:
-                ri.journal(why)
-                raise Error("DiskChanged", note=note("disk_changed",
-                                                     "The disk changed after you chose it; choose it again."))
-            job = {"facts": facts(t), "diskseq": t["diskseq"], "image": image, "follows": sent["follows"],
-                   "swap": sent["swap_bytes"]}
+            # Every disk again: this one must be as it was, and of the others
+            # nothing may be asked now that was not confirmed.
+            disk, everything = t["diskseq"], looked(disk_names())
+            windows = windows_states(everything)
+            same, why = ri.same_description(t, next((now for _, now, d in everything if d["id"] == disk), None))
+            new = [x for x in ri.windows_asked(windows, disk) if x not in asked]
+            if not same or new:
+                ri.journal(f"not asked about: {new}" if same else why)
+                raise Error("DiskChanged", note=note("disk_changed", as_sentence(ri.DisksChanged.sentence) if same
+                                                     else "The disk changed after you chose it; choose it again."))
+            start_windows = start_windows or paused(windows)
+            sent["start_windows"] = sent["start_windows"] or paused(windows, disk)
+            job = {"facts": facts(t), "diskseq": disk, "image": image, "follows": sent["follows"],
+                   "swap": sent["swap_bytes"], "windows": asked}
             if answers:
                 job["answers"] = answers
             # Kept before the run starts: there is no moment at which a run
             # goes on and the state does not say so.
-            self.runs += 1
-            self.set(state="running", plan=sent, step="checking", note=None, disk_untouched=True)
-            child = None
-            try:
-                child = subprocess.Popen(self.child, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-                child.stdin.write(json.dumps(job).encode())
-                child.stdin.close()
-            except OSError as e:
-                ri.journal(f"the installation could not be started: {e}")
-                if child:
-                    child.kill()
-                    child.wait()
-                self.set(state="failed", step=None, note=note("start", NOT_STARTED))
-                raise Error("CannotCheck", note=note("start", NOT_STARTED))
-            self.installing = child
-            self.following = threading.Thread(target=self.follow, args=(child,), daemon=True)
-            self.following.start()
+            self.check_stick()
+            with self.changed:
+                # It waits for this lock. One that cannot start leaves no run.
+                following = threading.Thread(target=self.follow, args=(job,), daemon=True)
+                following.start()
+                self.following, self.began, self.start_windows = following, False, start_windows
+                self.runs += 1
+                self.set(state="running", plan=sent, step="checking", percent=self.percent, note=None, disk_untouched=True)
         return {}
 
     def stop(self):
         """The service is stopped: the run with it, and the state says how it
         ended."""
-        self.stopping = True
+        with self.changed:
+            self.stopping = True
+            self.changed.notify_all()
         with self.working:
-            child, following = self.installing, self.following
-        if child and child.poll() is None:
-            child.terminate()
+            children, following = (self.reader, self.installing), self.following
+        for child in children:
+            if child and child.poll() is None:
+                child.terminate()
         if following:
             following.join(STOP_SECONDS)
 
-    def follow(self, child):
-        """The child's events, one JSON object a line, to the state."""
+    def begin(self, job):
+        """The child that installs, once the stick was read whole; or None, and
+        the state says why nothing was written."""
+        with self.changed:
+            self.changed.wait_for(lambda: self.stick != "reading" or self.stopping)
+            child, why = None, None
+            if self.stopping:
+                why = note("stopped", STOPPED)
+            elif self.stick == "damaged":
+                why = note("source", DAMAGED_BEFORE)
+            elif self.stick is None:
+                why = note("not_started", NOT_STARTED)
+            else:
+                # From here on it may write: a service that could not say so
+                # after a death does not begin it.
+                self.began = True
+                if not self.set():
+                    why = note("start", NOT_STARTED)
+            if not why:
+                try:
+                    child = subprocess.Popen([*self.child, "--run"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+                    child.stdin.write(json.dumps(job).encode())
+                    child.stdin.close()
+                except OSError as e:
+                    ri.journal(f"the installation could not be started: {e}")
+                    if child:
+                        child.kill()
+                        child.wait()
+                    why = note("start", NOT_STARTED)
+            if why:
+                self.began = False
+                self.set(state="failed", step=None, note=why)
+                return None
+            self.installing = child
+            return child
+
+    def follow(self, job):
+        """The run, from the check of the stick on: the child's events, one
+        JSON object a line, to the state."""
+        child = self.begin(job)
+        if not child:
+            return
         step, result = "checking", None
         for line in child.stdout:
             try:
@@ -460,9 +612,11 @@ class Service:
         elif not result["failed"]:
             self.set(state="installed", step=None, note=None, disk_untouched=False)
         elif result.get("code") in ri.TOLD:
-            sentence = ri.TOLD[result["code"]]
-            self.set(state="failed", step=None, disk_untouched=False,
-                     note=note(result["code"], sentence[0].upper() + sentence[1:] + "."))
+            if result["code"] == "source":
+                # No other disk is erased for it.
+                self.stick = "damaged"
+            self.set(state="failed", step=None, disk_untouched=result["nothing_written"],
+                     note=note(result["code"], as_sentence(ri.TOLD[result["code"]])))
         elif result["nothing_written"]:
             self.set(state="failed", step=None, note=note("not_started", NOT_STARTED), disk_untouched=True)
         else:
@@ -544,6 +698,9 @@ def parse_call(raw):
     if name == "Start" and "answers" in parameters:
         given = parameters.pop("answers")
         answers = None if given is None else answers_checked(given)
+    confirmed = parameters.pop("windows_confirmed", None) if name == "Start" else None
+    if confirmed is not None and type(confirmed) is not bool:
+        raise Error("org.varlink.service.InvalidParameter", parameter="windows_confirmed")
     for key in sorted(set(parameters) | set(takes)):
         kind, value = takes.get(key), parameters.get(key)
         good = kind is not None and (value in kind if isinstance(kind, tuple)
@@ -552,6 +709,8 @@ def parse_call(raw):
             raise Error("org.varlink.service.InvalidParameter", parameter=key[:TEXT_MAX])
     if answers is not None:
         parameters["answers"] = answers
+    if confirmed:
+        parameters["windows_confirmed"] = True
     return name, parameters, more
 
 
@@ -719,9 +878,15 @@ def stop_run(signum, frame):
     raise ri.Stopped()
 
 
-def run(job):
+def child_events():
+    """A child's way to the service. What its tools print goes to the journal."""
     events = ri.REPORT = Events(os.fdopen(os.dup(1), "w"))
     os.dup2(2, 1)
+    return events
+
+
+def run(job):
+    events = child_events()
     # The unit's umask (0077, for the service's own files) is not the disk's:
     # what is made there has the modes it has when the command makes it.
     os.umask(0o022)
@@ -729,7 +894,7 @@ def run(job):
         signal.signal(s, stop_run)
     try:
         o = options(job["diskseq"], job["follows"], job["swap"])
-        o["answers"] = job.get("answers")
+        o["answers"], o["windows"] = job.get("answers"), job["windows"]
         arch = os.uname().machine
         ri.TOOL.update(ri.resolve_tools(ri.TOOLS))
         ri.TOOL["keeper"] = ri.KEEPER
@@ -744,6 +909,44 @@ def run(job):
         result = {"failed": True, "nothing_written": not ri.SIGNALS["writing"]}
     events.send(result={k: result.get(k, False) for k in ("failed", "nothing_written", "stopped", "code")})
     return 1 if result["failed"] else 0
+
+
+def check(events):
+    """Reads what an installation on this computer takes from the stick, whole:
+    the system that runs, because the installer's own tools are in it, and the
+    one for this computer's card where that is another. Then says how the stick
+    is: whole or damaged."""
+    try:
+        # Its tools too: the screens, on the same stick, go first.
+        os.sched_setscheduler(0, os.SCHED_IDLE, os.sched_param(0))
+    except OSError as e:
+        ri.journal(f"the stick is read with the usual priority: {e}")
+    began, told = time.monotonic(), None
+
+    def tell(done, total):
+        nonlocal told
+        percent = min(done * 100 // max(total, 1), 100)
+        if percent != told:
+            told = percent
+            events.send(percent=percent)
+
+    try:
+        ri.TOOL.update(ri.resolve_tools(ri.TOOLS))
+        other = system_for_here()[0]
+        systems = [ri.own_system(), *([ri.other_system(other)] if other else [])]
+        size = ri.read_stored(systems, tell)
+    except (ri.Refuse, OSError, ValueError, KeyError, TypeError) as e:
+        ri.journal(f"the check of the stick, after {time.monotonic() - began:.0f} s: {getattr(e, 'detail', None) or repr(e)}")
+        # Short of memory, the kernel ends a tool or starts none: that says
+        # nothing of the stick.
+        if type(e) is ri.ToolFailed or getattr(e, "errno", None) == errno.ENOMEM:
+            return 1
+        events.send(stick="damaged")
+        return 0
+    ri.journal(f"the stick was read whole: {' and '.join(called for *_, called in systems)}, {size} bytes in "
+               f"{time.monotonic() - began:.0f} s")
+    events.send(stick="whole")
+    return 0
 
 
 def listener():
@@ -761,6 +964,8 @@ def main(argv):
     ri = load_engine(ENGINE)
     if argv == ["--run"]:
         return run(json.load(sys.stdin))
+    if argv == ["--check"]:
+        return check(child_events())
     if argv:
         raise SystemExit("rouge-installer: takes no argument")
     sock = listener()

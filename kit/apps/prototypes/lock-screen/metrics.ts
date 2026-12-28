@@ -1,10 +1,11 @@
 // The lock screen prototype's sizes (T205), shared by its pieces.
+import type { AvatarMeasure } from "@rouge-kit/lock-look";
 
 /** A picture's size: the tile it sits in picks one by how many people there are. */
 export type AvatarSize = "huge" | "large" | "medium" | "small" | "tiny" | "bar";
 
 /** Diameter, initials' size and their line (macOS's for the size, D98), in points. */
-export const AVATAR: Record<AvatarSize, { readonly d: number; readonly text: number; readonly line: number }> = {
+export const AVATAR: Record<AvatarSize, AvatarMeasure> = {
   huge: { d: 128, text: 48, line: 59 },
   large: { d: 96, text: 36, line: 44 },
   medium: { d: 72, text: 27, line: 33 },

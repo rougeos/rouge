@@ -1,8 +1,14 @@
 # What changed in the framework, for the people who write apps on it
 
-A dated list, newest first, of every change on `main` that someone writing an app has to know
-about: a prop renamed, removed or added, a control that behaves differently, a new control, a
-change to the template, the commands or the checks, a change of the lock file.
+**This page takes no new entries since 2026-12-28 (T2268): each one is a file of its own in
+[`changes/`](changes/).** What it holds below stays here as the history up to then.
+
+To read the folder: the names start with the date, so `ls kit/docs/changes | tail` shows the newest.
+`git grep -l '^\*\*Act' -- kit/docs/changes` lists those an app must act on.
+
+The record is of every change on `main` that someone writing an app has to know about: a prop
+renamed, removed or added, a control that behaves differently, a new control, a change to the
+template, the commands or the checks, a change of the lock file.
 
 Why it exists: the apps have a coordinator of their own since 2026-12-22, and the owner asked that
 the two sides keep each other current (owner, 2026-12-21: "Occasionally, they'll need to coordinate
@@ -12,9 +18,12 @@ let them know about updates to kit, so that they can update apps in consequence.
 How it works, in both directions:
 
 - **From the framework to the apps.** A change that an app's author must act on, or would want to
-  use, gets an entry here in the same commit that lands it. The framework's coordinator checks this
-  at each landing ([review-checklist.md](review-checklist.md)) and tells the apps' coordinator by
-  message when an entry is marked **Act**.
+  use, gets an entry in the same commit that lands it: a file `changes/DATE-TASK.md`, such as
+  `changes/2026-12-28-T2205.md` (a second entry of a task on one day adds a word:
+  `…-T2205-menu.md`), with a `## DATE: what changed (TASK)` heading. A branch that still adds to
+  this page is not wrong: the framework's coordinator moves its entry when it lands. The
+  coordinator checks for the entry at each landing ([review-checklist.md](review-checklist.md)) and
+  tells the apps' coordinator by message when an entry is marked **Act**.
 - **From the apps to the framework.** A control that does not cover a case an app has, or a fault
   found in one, is a task of area `kit` on the board, created by the apps' coordinator: what the
   app needs, the smallest example that shows it, and what it blocks. The framework's coordinator
@@ -27,8 +36,246 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-28: when the screen locks by itself is the person's choice (T2205)
+
+**New.** `screenLock.settings` in `@rouge-kit/system`: `lockAfter`, seconds (30 to 86400) or `"never"`, not
+set is ten minutes. A screen in Settings can offer it. An app that plays a film or a game holds the
+dim and the lock the way it already keeps the screen on.
+
+## 2026-12-28: a database write under way is finished before the app's process ends (T2231)
+
+**Note.** A write through `@rouge-kit/live-query` that is under way, or waits for another's lock, as
+an app is told to end is now committed: the process waits for it, 4 s at most, instead of ending
+200 ms after it was told. Nothing to change. Not waited for: files being copied, a database opened
+by other means, a Rust app's own writes
+([app-structure.md](app-structure.md#when-the-process-ends)).
+
+## 2026-12-28: a dialog with one button, and a menu that a key opens (T2200)
+
+- **New:** a `Dialog` without `onCancel` has its confirm button alone, which Return and Escape both
+  press: for what can only be told.
+- **New:** `Menu` takes `openRequest`: each new number above 0 opens it with its first item
+  highlighted, or closes it when it is open, for a key that leads to it.
+
+## 2026-12-28: a popover in a surface of its own holds text fields (T2043)
+
+**Note.** A popover with a text field, in a popup of its own (a menu of the shell), ended the app; it
+now takes what is typed, secure fields too, and needs nothing from the app. Two things still differ
+from a popover drawn in the window ([overlays.md](overlays.md)): what the app itself asks of it
+(`Tx::focus`, a password's `focus()`) does not reach it, and it keeps its focus when another
+popover opens, so one that closes as the focus leaves it does not close then.
+
+## 2026-12-27: dates and times by the language and the region (T2209)
+
+**New.** `formatDate(date, { weekday, month, day, year }, timeZone?)` and `formatTime(date, timeZone?)`
+of `@rouge-kit/intl` write a date and a time in the app's language, in the region of the person's
+formats and on their 12- or 24-hour clock. **Act** for an app that writes day names, month names or
+"AM" and "PM" itself: take these instead.
+
+## 2026-12-27: only a window that a person has seen comes back after a restart (T2165)
+
+**Note:** an app changes nothing. A window that was never in sight, or is under 50 by 50 points, is not one that its
+app is started again for.
+
+## 2026-12-27: a sidebar's rows have a menu, and a row can open nothing (T2060)
+
+- **New:** a `ContextMenu` whose `entries` are a function, around a `Sidebar`, opens the menu of the
+  row that was pressed, as around a `Table`: the function gets `[item.id]`, or `[]` beside the rows,
+  and `onAction(value, rows)` the same ([lists.md](lists.md), "A menu for the rows").
+- **New:** `SidebarItem.isOpenable`. `false` draws the row dimmed and keeps it from being selected,
+  but it has its menu and its actions. For a folder or a disk that is away, use it instead of
+  `isDisabled`, which has no menu. Say why with `badge` and `badgeLabel`.
+- **Note:** a press on a disabled sidebar row selected it, and no longer does.
+
+## 2026-12-27: on macOS, `bringForward` is no longer lost just after a window opens (T2212)
+
+**Note.** On macOS an app that asked for one of its windows to come forward right after another had
+opened over it could have the order dropped: not late, lost, and the window stayed behind
+(149 times in 1500 tries on a hosted Mac). It is run now. Nothing to change; a workaround that
+asked twice or waited before asking can go.
+
+## 2026-12-27: the key for shortcuts is the person's, and changes while an app runs (T1796)
+
+**Act if** your app formats a shortcut once and keeps the string (`formatShortcut`, `shortcutKeys`
+or `isCommandLogo()` at the top of a module or in state): after a change it says the old key.
+Format it as you draw, or draw `Shortcut`; a component that formats it itself calls
+`useIsCommandLogo()`. On our desktop the person chooses Command (the default) or Control (D257,
+[commands.md](commands.md), "The platforms").
+
 ## 2026-12-27
 
+- **Act: `WebView` is in a package of its own, `@rouge-kit/web`** (T2054). Import it, `WebViewHandle` and
+  `WebViewState` from there and no longer from `@rouge-kit/react`, and name the package in `package.json`.
+  An app that shows no page has nothing of it. `label` takes a message too, and is "Web page" in the
+  person's language without one. `className` and `style` go to the box around the page. `src` is the first
+  address, not the present one: an app that gives it what `onStateChange` tells visits each page again
+  ([web-view.md](web-view.md#in-react)).
+- **New: a page that stopped, or does not answer, says so** (T2054). `WebView` shows a notice with a
+  Reload button over the last picture, and the rest of the window goes on. Its look is a proposal. On
+  Linux the engine is a program of its own, named by `KIT_WEB_ENGINE` until it has a package
+  ([web-view.md](web-view.md#the-engine-in-a-program-of-its-own)).
+
+- **Note: the lock screen's look is a package, `@rouge-kit/lock-look`** (T1945, T2218). For the desktop's own
+  programs and the first-start setup, not for apps: the bar, the time, the person, the gold, where they stand, and the
+  move into the desktop (`LeavingScreen`, `DesktopTransition`, `SIGN_IN`). It holds no words and nothing of the computer.
+
+- **New. What the person said each app may do follows changes: `answers.list` in `@rouge-kit/system`**
+  (T1744; [README](../packages/system/README.md#calling-a-service-of-the-systems)). Read it with
+  `useSystemValue`; it is read again after another window's or the desktop's change, and after your
+  `answersService.save`. In Settings, use it in place of your own `read`, call `answers.refresh()` on
+  "Try Again" and when the window becomes active, and never on a timer; it answers `{ isCurrent }`. `unknown` is not a no.
+- **Note: an app's window state is saved on a full disk with several connections writing too** (T2063).
+  Before, two writing without a pause could let the log of `openState` outgrow its room, and a write was
+  then told "full". Nothing to change if you write through `run` and `transaction`; `raw` writes are not
+  covered. A read held open is the limit ([app-structure.md](app-structure.md), "The app's small state").
+
+- **New: a dialog for another app can hand `pinChoice` what it holds** (`@rouge-kit/apps`, T2137). `Picked.folderHeld`
+  and `PickedItem.held` take the items of `holdEntries` (`@rouge-kit/fs`), held from when the person selects them. A
+  held file that was replaced is then `changed`, on a FAT or an exFAT stick too; a hold that was let go of answers
+  `folderUnavailable`. Both are optional, and without them every answer is what it was
+  ([README](../packages/apps/README.md), "Dialogs for other apps").
+
+- **New: the person's choice whether the desktop looks for sign-in pages** (`networkSettings`,
+  `@rouge-kit/system`, T2160; [README](../packages/system/README.md#networksettings)). `unknown` means
+  not known, never on; with no choice made the value is on.
+
+  ```ts
+  const check = useSystemValue(networkSettings);
+  const { set, refusal, isPending } = useSystemWrite(networkSettings);
+  const isOn = check.kind === "value" ? check.value.isSignInCheckOn : undefined; // undefined: not known
+  const onChange = (isSignInCheckOn: boolean) => set({ isSignInCheckOn });
+  // `refusal` says why the last change did not happen; `isOn` stays what the disk has.
+  ```
+- **New: `useIsMotionReduced()`, and with Reduce Motion on, Move fades** (T1724;
+  [motion.md](motion.md), "Reduced motion and travel").
+  - An element on `motion-move` or `motion-move-out` whose `top-*`, `left-*` or `translate-*`
+    changes now fades in at its new place, where it appeared at once. Nothing to change.
+  - `useIsMotionReduced()` (`@rouge-kit/react`) says whether the setting is on, on Linux and on
+    macOS. An app needs it only for motion it computes or times by itself.
+- **New. The first permission question for an installed app** (T2156). `appsService.access` now gives
+  `isFirstStart` and `asks` independently of the permission report. Show a pending question only
+  when the first is known to be true and the list is known and nonempty. An older service leaves both unknown.
+  `appsService.about` gives the origin of an installed app's name and whether its publisher was
+  confirmed. See [the system package](../packages/system/README.md#calling-a-service-of-the-systems).
+- **New: an app can refuse a database that a newer version made, and leave it as it was** (T2102).
+  `LiveDb.open(path, { newestVersion: 7 })` answers the `LiveDb`, or `{ reason: "newer", found, newest }`;
+  `openState` takes the same option. Without it, nothing changes
+  ([app-structure.md](app-structure.md), "A database that a newer version made").
+- **New: a folder can be opened below an open one without leaving the disk** (`openFolder`, `@rouge-kit/fs`,
+  T2045; [README](../packages/fs/README.md#openfolderdirectory-path--signal-)). Start listings, watches
+  and calls from the folder that was proven, through `folder.use((path) => …)`, instead of from its full
+  path. `createFolder`'s folder has `use` too.
+- **New** (T2149). Tests can import `observeRunningApps` from `@rouge-kit/system/testing` to run
+  the `apps.running` reader on a generated `app.slice`. Pass `(onValue, onNoService, { folder, interval })`
+  with the path to that folder and the delay in milliseconds. Call the returned function to stop.
+- **Act, where your app has actions on a table's rows: a right-click on a row now opens a menu for that
+  row** (T1670). Put the `Table` in a `ContextMenu` whose `entries` are a function, or in a
+  `CommandContextMenu` whose `items` are one. It is called with the keys of the rows the menu is about, and
+  `onAction` gets the same keys as its second argument:
+
+  ```tsx
+  <ContextMenu label={t`File`} entries={(rows) => (rows.length === 0 ? [NEW_FOLDER] : fileEntries(rows))}
+    onAction={(value, rows) => act(value, rows)} shouldFill>
+    <Table rows={files} rowKey={(f) => f.path} … />
+  </ContextMenu>
+  ```
+
+  - A row that is not selected: that row alone, outlined while the menu is open, and the selection stays. A
+    selected row: every selected row. Beside the rows: none (`[]`). The header and a disabled row open no
+    menu. The menu key and Shift F10: the selection, with the menu's first item highlighted. The table does
+    all of it.
+  - The menu closes when one of its rows goes or is disabled. Even so, look the rows up by their keys
+    again before you act: things change on the disk while a menu is open.
+  - Take away code of your own that guessed the row, from the selection or from the pointer. With a list
+    for its `entries` a `ContextMenu` works as before, over the whole area, and cannot say which row was
+    pressed. All of it: [lists.md](lists.md#a-menu-for-the-rows).
+- **New: `onContextMenu` in a template list's row** (T1670), beside `onPress` and `onLongPress`: called for
+  the record pressed, with the point in the window.
+- **New. The reader's own account includes saved languages and regional formats** (T2170).
+  Read `own.moreLanguages` in order and `own.formats` from the [account list](../packages/system/README.md#accountslist).
+  With [`accountsService.change`](../packages/system/README.md#changing-an-account), omit either
+  to keep it, pass `moreLanguages: []` to clear the list or `formats: "language"` to follow the language.
+  Changes take effect at the next sign-in.
+- **New. Account rows in `@rouge-kit/system` expose the app data switch** (T2144).
+  Read `hasAppDataChanges` for the saved value and `maySwitchAppDataChanges` for permission
+  to change it. Call `accountsService.setAppDataChanges({ id, revision, hasAppDataChanges })`
+  with the desired value. Use the [latest list](../packages/system/README.md#accountslist)
+  for the current setting even when a successful reply arrives late.
+- **New. `await accounts.read()` checks the watched account file again** (T2154).
+  In Files, [check each change](../packages/system/README.md#checking-the-account-before-a-file-change)
+  against the original account, revision and saved switch. Stop if the result is `unknown`.
+  `current(accounts.list)` still returns the cached observation.
+- **New: an app can offer the windows of a run that crashed** (T2075, D559; [app-structure.md](app-structure.md),
+  "After a crash"). `crashedRun()`, `forgetCrash(run)` and `currentRun()` from `@rouge-kit/react`.
+- **New: an `activate` launch has `isByPress`,** true when a person asked for it. A test that compares a
+  launch whole now sees the field.
+- **New: on a USB stick an item is known to be the same while the app holds it** (`@rouge-kit/fs`,
+  T2037; [README](../packages/fs/README.md#holdentriesdirectory-names--signal-)). `holdEntries` gives
+  held items that `item` of a move, a copy and the Trash takes, also on FAT and exFAT. When a volume is
+  closing: begin nothing new, close watchers and handles, leave a running copy alone, and once the last
+  call there has answered
+
+  ```ts
+  await releaseHeld(stickDirectory);
+  await stickDirectory.close();
+  ```
+
+- **Act, if the app words `invalidName`** (T2037): on a FAT or exFAT disk a name with `:` and the like
+  now answers `invalidName` with `reason: "fileSystem"`. Say to the person something like "This disk
+  doesn't allow : in names" rather than that the name is empty or has a `/`. Before, it said
+  `unsupported` or `failed`. `createFolder` works on such a disk too, and `renameWithoutReplacing`
+  changes the case of a name there (README, for `leftAs`).
+- **Note: the shapes of Chinese, Japanese and Korean characters follow the list of languages the person
+  reads** (T2093; [README](../packages/intl/README.md)). An app has nothing to do. Its words follow the
+  person's language as before.
+- **Act: `LiveDb.openState`, for an app's window state, saved on a full disk too** (T2063, D554). It is
+  ready for use: the fault that could remove a database another program had made is repaired, and no file
+  is removed any more. Which state belongs there: what may be lost with the machine (windows, open folders, panel
+  sizes). Settings and drafts do not: they stay in `data/`, with their history.
+  - It answers `{ db, path, isNew }`, or `{ reason }`: `noFolder`, `noRoom` or `inUse`. An app goes on
+    with its state in memory.
+  - `isDiskFull(error)` says that a write failed because the disk is full, of any of our databases.
+  - `appFolders()` has a fourth folder, `reserved`: a stand-in of `AppFolders` needs the field.
+  - The rules: [app-structure.md](app-structure.md), "The app's small state".
+- **Note: the key for shortcuts can be kept, and nothing follows it yet** (T1796, D257). `keyboard.settings` in
+  `@rouge-kit/system` reads and writes it ([README](../packages/system/README.md#keyboardsettings)); apps and the
+  desktop go on with Command until the next step.
+- **New: what the computer plays, as four levels, and a source read only some of the time**
+  (T1614). `useSystemValue(sound.levels)` gives four numbers from 0 to 1, low to high, some twenty
+  times a second; the sound is recorded for as long as something watches. `useSystemValue` now takes
+  `undefined` for "nothing to watch now" and answers `unknown`. Nothing to change.
+- **Note: a window's title uses the free room of a narrow window before it is cut.** In `WindowFrame`
+  without a toolbar it stays centered while it fits so, then moves toward the end away from the
+  controls, and only then fades. Long titles in narrow windows show more, and one that fits is no
+  longer faded a few points early. The desktop's frames follow the same rule. `WindowTitleRow` is
+  that rule as a component.
+- **Note: what is switched off while it has the keyboard keeps it** (T1886). A field, a button, a
+  switch, a select or any other control that an app disables while the person is on it (a form being
+  sent) keeps the keyboard and takes nothing: what is typed on goes to no other field, button,
+  default button or window shortcut; Escape, Tab and Command or Control keys work as usual. An app
+  no longer has to move the focus somewhere harmless, or swallow keys, while it is busy
+  ([protocol.md](protocol.md#switched-off)).
+- **Act: a chosen menu row blinks, and its choice runs a frame later (T1592).** Menus, context
+  menus, the menu bar's menus and selects. `onAction` and `onValueChange` now run a frame after the
+  press or the key (50 ms at most), not in the same turn: a test that reads the result waits for
+  it. The menu leaves the tree with the choice, as before. New utilities: `exit-delay-*`,
+  `loop-blink`.
+- **New: a sidebar's rows and actions can be told apart by ear** (T2038, T2046). `SidebarAction.label` also
+  takes a function of the row's item, so that disks that share one Eject action are not all "Eject Disk".
+  `SidebarItem.badgeLabel` says what the badge says, as on `ListItem`: the row is then named "label,
+  badgeLabel", and so is its disclosure button ("Collapse Atlas 7, Disk 2"). The action's name is yours:
+
+  ```tsx
+  const disk: SidebarItem = { id: "usb", label: "Atlas 7", badge: "Disk 2", badgeLabel: t`Disk 2` };
+  const actions: SidebarAction[] = [{ id: "eject", icon: eject, label: (item) => t`Eject ${item.label}, ${item.badgeLabel}` }];
+  ```
+
+  The function is called for the rows that offer the action. Without these an app is as before, counts
+  included, and nothing looks different.
+- **New: an app may carry one compiled program of its own** (T2067; [app-helper.md](app-helper.md)). It declares
+  `kit.helper`, finds the program with `appHelper()` of `@rouge-kit/system`, and starts it by the rule on that page.
+  `kit-react package` takes it with `--helper` and `--helper-licenses`, and refuses any other. The launcher
+  passes the path, so an installed app needs the framework of this change or a later one.
 - **Act, if the log says so: an inline `style` key that nobody knows** (`top`, `left`, `inset`) was
   and is ignored. In development the log now names it, once for each kind of element, with the
   element's `testID` when it has one. An element placed out of flow takes `abs`, not `top`.

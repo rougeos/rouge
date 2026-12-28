@@ -12,6 +12,17 @@ sys.path.insert(0, HERE)
 import shards
 
 
+class Table(unittest.TestCase):
+    """The repository's own parts and workflow (no parts made here)."""
+
+    def test_the_workflow_has_a_job_for_each_shard_the_parts_name_and_no_other(self):
+        workflow = os.path.join(HERE, "..", "..", "..", ".github", "workflows", "kit.yml")
+        with open(workflow, encoding="utf-8") as f:
+            matrices = re.findall(r"^\s*suite: \[(behaviour-.+)\]$", f.read(), re.M)
+        wanted = [f"behaviour-{n}" for n in shards.table()]
+        self.assertEqual([m.split(", ") for m in matrices], [wanted] * 3)
+
+
 class Shards(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory(prefix="kit-shards-")
@@ -29,6 +40,10 @@ class Shards(unittest.TestCase):
     def logs(self, run, **took):
         """The logs of RUN: s1={"a": 10}, a line a file; =tasks a stage of its own."""
         root = os.path.join(self.kit, run)
+        self.declared = ""
+        for f in os.listdir(os.path.join(self.kit, "parts")):
+            with open(os.path.join(self.kit, "parts", f)) as g:
+                self.declared += g.read()
         for shard, parts in took.items():
             d = os.path.join(root, f"kit-logs-behaviour-{shard[1:]}-ARM64")
             os.makedirs(d)
@@ -36,6 +51,9 @@ class Shards(unittest.TestCase):
             rest = {k: v for k, v in parts.items() if not k.startswith("=")}
             with open(os.path.join(d, "components.log"), "w") as f:
                 f.write("".join(f"PASS {k}.check: it\nbehaviour.sh: part {k} took {v} s\n" for k, v in rest.items()))
+            ran = [p for k in rest for p in k.split(", ") if f"part {p} {shard[1:]}\n" in self.declared] + list(own)
+            with open(os.path.join(d, "shard.txt"), "w") as f:
+                f.write(" ".join([shard[1:], *ran]) + "\n")
             with open(os.path.join(d, "stages.tsv"), "w") as f:
                 f.write("".join(f"{k}\t0\t{v}\n" for k, v in [("components", sum(rest.values())), *own.items()]))
         return root
@@ -45,6 +63,21 @@ class Shards(unittest.TestCase):
         with contextlib.redirect_stdout(said):
             shards.even(count, folders, write)
         return said.getvalue()
+
+    def test_times_lists_the_longest_first_with_each_shards_sum(self):
+        for name, shard in ("a", 1), ("b", 2), ("c", 2):
+            self.part(name, (name, shard))
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            shards.listed([self.logs("r", s1={"a": 10}, s2={"b": 30, "=tasks": 5})])
+        self.assertEqual(said.getvalue(), "  30 s  shard 2  b\n  10 s  shard 1  a\n   5 s  shard 2  tasks\n"
+                         "   - s  shard 2  c\nseconds a shard: 1: 10, 2: 35\n")
+        # A part that has moved since keeps the time it has in the logs.
+        self.part("b", ("b", 3))
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            shards.listed([os.path.join(self.kit, "r")])
+        self.assertIn("  30 s  shard 3  b\n", said.getvalue())
 
     def test_the_longest_shard_gives_to_the_new_one_and_nothing_else_moves(self):
         for name, shard in ("a", 1), ("b", 2), ("c", 2), ("d", 2):
@@ -63,7 +96,7 @@ class Shards(unittest.TestCase):
     def test_a_time_is_the_median_of_the_runs(self):
         self.part("a", ("a", 1))
         folders = [self.logs(f"r{i}", s1={"a": s}) for i, s in enumerate((10, 12, 300))]
-        self.assertEqual(shards.times(folders), {("parts/a.sh", "1"): 12})
+        self.assertEqual(shards.times(folders), {("parts/a.sh", ("a",)): 12})
 
     def test_a_stage_of_its_own_counts_and_does_not_move(self):
         for name in "a", "b":

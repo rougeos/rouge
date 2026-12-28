@@ -34,3 +34,4 @@ Identical `1440×900` rendered screenshots of the Home page evaluated for visual
    - Continue testing `Claude Opus` on scoped UI builds so engineering reliability stays empirically measured across both harnesses.
 3. **Stage 3 — Independent Anti-Slop Visual Gate (`Gemini Neon High` + `Claude Opus`, NEVER the builder alone):**
    - Before posting any Open Preview to Tasks, feed the rendered `1440×900` and `390×844` PNGs to an independent model family (different from whoever built Stage 2) for a ~45 s anti-slop, grid-alignment, and visual-craft audit. Fix any real flaw before the owner sees the preview.
+- **Visual Craft Standard:** Every Stage-2 build and Stage-3 visual gate also enforces [web/docs/pro-design-craft.md](pro-design-craft.md) (optical typography, concentric radii, 90% neutral tonal surfaces, multi-layered window elevation, zero rainbow gradient box/icon spam, and 10-point studio audit).

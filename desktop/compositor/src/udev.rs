@@ -100,6 +100,7 @@ use crate::{
     screens::ScreenId,
     scroll::{Kind, Step},
     state::Comp,
+    test_hooks::{self, Hook},
 };
 
 type Feedback = Option<OutputPresentationFeedback>;
@@ -621,6 +622,31 @@ impl Udev {
         self.heads.iter().find(|h| h.id == screen)
     }
 
+    /// Every screen dark, or lit again. Lit: each is told that its CRTC is not as it was, so
+    /// that its next picture, drawn whole (the caller asks), makes it active in the same commit,
+    /// and no picture from before the dark is shown. (Behind another session the card is not
+    /// ours.)
+    pub fn set_screens_on(&mut self, on: bool) {
+        if !self.active {
+            return;
+        }
+        let t = Instant::now();
+        if on {
+            for head in &self.heads {
+                if let Some(Err(e)) = on_output!(&head.screen, |o| o.with_compositor(|c| c.reset_state())) {
+                    tracing::warn!(connector = %head.connector_name, "the screen is not lit: {e}");
+                }
+            }
+        } else {
+            let card = on_manager!(&self.card, |m| m.device().device_fd().clone());
+            let crtcs: Vec<_> = self.heads.iter().filter(|h| h.screen.is_set_up()).map(|h| h.found.crtc).collect();
+            if let Err(e) = crate::light::inactive(&card, &crtcs) {
+                tracing::warn!("the screens are not dark: {e}");
+            }
+        }
+        tracing::debug!(ms = t.elapsed().as_millis() as u64, on, "the screens' CRTCs");
+    }
+
     pub fn head_mut(&mut self, screen: ScreenId) -> Option<&mut Head> {
         self.heads.iter_mut().find(|h| h.id == screen)
     }
@@ -636,7 +662,7 @@ impl Udev {
         let card = on_manager!(&self.card, |m| m.device().device_fd().clone());
         let done = self.done.clone();
         // For the checks: a slow monitor, which a virtual card does not have.
-        let delay = std::env::var("ROUGE_COMPOSITOR_SCREENS_TEST_DELAY_MS").ok().and_then(|ms| ms.parse().ok());
+        let delay = test_hooks::parsed(Hook::ScreensDelayMs);
         let is_to_die = std::mem::take(&mut self.planted_panic);
         let thread = std::thread::Builder::new().name("screens".into()).spawn(move || {
             assert!(!is_to_die, "planted by the check");
@@ -1146,7 +1172,7 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<Option<Udev
         // A software EGL device (llvmpipe) is allowed on purpose: a VM has
         // no other. It has no render node, so dmabuf is not offered.
         #[cfg(feature = "scanout-check")]
-        let stand_in = software && crate::scanout_check::is_set("CARD_NODE");
+        let stand_in = software && crate::scanout_check::is_set(Hook::ScanoutCardNode);
         #[cfg(not(feature = "scanout-check"))]
         let stand_in = false;
         // The check's build alone: the card's own node where a software device has none.
@@ -1377,8 +1403,8 @@ impl UdevOpen {
             done,
             dark: Vec::new(),
             retry: None,
-            planted_refusals: std::env::var("ROUGE_COMPOSITOR_SCREENS_TEST_REFUSE").ok().and_then(|n| n.parse().ok()).unwrap_or(0),
-            planted_panic: std::env::var_os("ROUGE_COMPOSITOR_SCREENS_TEST_PANIC").is_some(),
+            planted_refusals: test_hooks::parsed(Hook::ScreensRefuse).unwrap_or(0),
+            planted_panic: test_hooks::var_os(Hook::ScreensPanic).is_some(),
             own,
             renderer,
             libinput,
@@ -1462,8 +1488,27 @@ impl Comp {
                 && on_manager!(&u.card, |m| said_by(m.device(), info)) == head.said
         };
         let live = u.heads.iter().filter(|h| h.screen.is_set_up());
-        let gone: Vec<ScreenId> = live.filter(|h| !connected.iter().any(|i| is_same(h, i))).map(|h| h.id).collect();
-        for id in gone {
+        let (there, gone): (Vec<_>, Vec<_>) = live.map(|h| (h.id, connected.iter().any(|i| is_same(h, i)))).partition(|(_, is_there)| *is_there);
+        for (id, _) in there {
+            // A held one that is back: a full commit again, so that the link is made
+            // with the monitor there. (Dark, the lighting makes it.)
+            if self.held_back(id)
+                && !self.unused.is_off()
+                && let Backend::Udev(u) = &mut self.backend
+                && let Some(head) = u.head_mut(id)
+            {
+                if let Some(Err(e)) = on_output!(&head.screen, |o| o.with_compositor(|c| c.reset_state())) {
+                    tracing::warn!(connector = %head.connector_name, "the screen is not lit: {e}");
+                }
+                self.backend.redraw_all();
+                self.schedule_redraw();
+            }
+        }
+        for (id, _) in gone {
+            // (Held: one that left while dark, held_screens.rs.)
+            if self.held_gone(id) {
+                continue;
+            }
             if let Err(e) = self.remove_screen(id) {
                 tracing::warn!("a screen that is gone stays: {e}");
             }
@@ -1475,7 +1520,9 @@ impl Comp {
         {
             return;
         }
-        for info in &connected {
+        // A new monitor waits while one is held and the screens are dark (held_screens.rs).
+        let is_waiting_lit = self.unused.is_off() && self.is_holding();
+        for info in connected.iter().filter(|_| !is_waiting_lit) {
             let Backend::Udev(u) = &mut self.backend else { return };
             // One at a time: the next when the thread is done with this one.
             if u.worker.is_some() {
@@ -1659,7 +1706,7 @@ impl Comp {
         });
         match made {
             Ok((light, black)) => {
-                let planted_busy = std::env::var("ROUGE_COMPOSITOR_SCREENS_TEST_BUSY").ok().and_then(|n| n.parse().ok()).unwrap_or(0);
+                let planted_busy = test_hooks::parsed(Hook::ScreensBusy).unwrap_or(0);
                 let is_refused = u.planted_refusals > 0;
                 u.planted_refusals = u.planted_refusals.saturating_sub(1);
                 let lit = Lighting { monitor, screen, output, id, is_same: same.is_some(), black, is_over: false, planted_busy };
@@ -1871,7 +1918,7 @@ impl Comp {
                 });
                 crate::cost::step(input.cost, "render (damage and drawing)", from);
                 #[cfg(feature = "scanout-check")]
-                if crate::scanout_check::is_set("SEE") {
+                if crate::scanout_check::is_set(Hook::ScanoutSee) {
                     let scale = input.output.current_scale().fractional_scale();
                     let pixels = crate::render::snapshot::<_, smithay::backend::renderer::gles::GlesRenderbuffer>(r, head.mode_size, scale, &c.elems);
                     crate::scanout_check::seen(&input.output.name(), self.lock.is_said(), pixels);
@@ -1907,7 +1954,7 @@ impl Comp {
                 });
                 crate::cost::step(input.cost, "render (damage and drawing)", from);
                 #[cfg(feature = "scanout-check")]
-                if crate::scanout_check::is_set("SEE") {
+                if crate::scanout_check::is_set(Hook::ScanoutSee) {
                     let scale = input.output.current_scale().fractional_scale();
                     let pixels = crate::render::snapshot::<_, smithay::reexports::pixman::Image<'static, 'static>>(r, head.mode_size, scale, &c.elems);
                     crate::scanout_check::seen(&input.output.name(), self.lock.is_said(), pixels);
@@ -1984,6 +2031,7 @@ impl Comp {
                 Ok(()) => {
                     head.flip.queued(Instant::now());
                     head.is_unshown = false;
+                    self.note_seen(screen, &states);
                     self.launcher.queued(&states);
                     self.lock.queued(screen);
                     // An app's picture shown says nothing of how long our drawing takes:
@@ -2091,6 +2139,7 @@ impl Comp {
             self.handle.remove(t);
         }
         self.say_shown(word);
+        self.unused_shown();
         self.screens[screen].frames.flips += 1;
         #[cfg(feature = "scanout-check")]
         self.scanout.check.shown(time.into());
@@ -2151,6 +2200,7 @@ impl Comp {
                 }
                 // Held keys and grabs end with the pause: their releases
                 // would never come.
+                self.switcher_cancel();
                 let time = smithay::backend::input::InputTime::now();
                 let kb = self.seat.get_keyboard().unwrap();
                 for code in kb.pressed_keys() {
@@ -2169,6 +2219,7 @@ impl Comp {
                 let caps = kb.modifier_state().caps_lock;
                 self.feed_caps_lock(caps);
                 // (A menu ends as at the lock, and what is left of a grab after it.)
+                self.finished_goes();
                 let menu = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?)));
                 if let Some((serial, menu)) = menu {
                     self.end_menus(serial, menu);
@@ -2210,6 +2261,7 @@ impl Comp {
                     }
                 }
                 tracing::info!(frame_in_flight_dropped = dropped, "session paused: the screen and input are given back");
+                self.unused_away();
                 self.keep_awake_look();
                 self.lock_on(crate::lock::Event::Away, "another session is in front");
             }
@@ -2222,6 +2274,7 @@ impl Comp {
                     u.shown.returned();
                 }
                 self.resume();
+                self.unused_wake();
             }
         }
     }
@@ -2437,6 +2490,7 @@ impl Comp {
         }
         tracing::info!("the session is in front for the first time: the screen is set up on {}", u.heads[0].connector_name);
         self.say_shown(word);
+        self.unused_shown();
         let (at, has_window) = (self.ms_since_start(), self.has_window());
         self.screens[screen].frames.drawn(at, t.elapsed(), has_window);
         self.screens[screen].frames.first_flip_ms.get_or_insert(at);
@@ -2467,6 +2521,8 @@ impl Comp {
                     tracing::warn!("switch to VT {vt}: {e}");
                 }
             }
+            // (A screen that was dark is only lit: the pointer stays.)
+            InputEvent::PointerMotion { .. } | InputEvent::PointerMotionAbsolute { .. } if self.unused.only_lights => {}
             InputEvent::PointerMotion { event } => {
                 let pointer = self.seat.get_pointer().unwrap();
                 let pos = self.in_screens(pointer.current_location() + event.delta());
@@ -2530,9 +2586,11 @@ impl Comp {
             }
             InputEvent::DeviceRemoved { device } => {
                 // A key held on it never sends its release: a system key's
-                // repeat ends now (state.rs, `key_repeat_start`).
+                // repeat ends now (state.rs, `key_repeat_start`), and so does
+                // a choice of an app, with nothing switched (switcher.rs).
                 if device.has_capability(smithay::reexports::input::DeviceCapability::Keyboard) {
                     self.key_repeat_stop();
+                    self.switcher_cancel();
                 }
                 if let Backend::Udev(u) = &mut self.backend {
                     u.keyboards.retain(|k| *k != device);

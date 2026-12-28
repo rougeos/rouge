@@ -5,8 +5,8 @@ status: in-progress
 owner: t1876-into
 area: os
 created: 2026-12-26
-updated: 2026-12-27T11:34Z
-blocked: the eleventh joint branch's full run and landing
+updated: 2026-12-27T22:19Z
+blocked: The first stick made from published images, which needs the product's desktop, and the trial on real hardware. The look at the test PC without Nvidia's driver is done.
 parent: T1558
 ---
 
@@ -20,9 +20,9 @@ It waits for the stages before it (T1559, T1561, the start-up keys, the screens)
 
 ## Done when
 
-- [ ] One smallest disk, held by the service and told to the screens as needed_bytes: a disk sold as 64 GB is accepted, a smaller one is refused (D428). The TEST image keeps its own number
+- [x] One smallest disk, held by the service and told to the screens as needed_bytes: a disk sold as 64 GB is accepted, a smaller one is refused (D428). The TEST image keeps its own number
 - [ ] Tests have shown whether 64 GB is roomy enough, or the owner is asked about 128 GB before the release
-- [ ] One stick holds the standard system and the one for Nvidia cards, and picks the right one
+- [x] One stick holds the standard system and the one for Nvidia cards, and picks the right one
 - [ ] The published file comes with its size, hash and signature in a form a program can read, and a finished stick can be checked (for the stick tool, T745)
 - [ ] Tried on real hardware with a person beside it: firmware settings, keys, the whole way to the first sign-in
 
@@ -83,3 +83,17 @@ It waits for the stages before it (T1559, T1561, the start-up keys, the screens)
 - 2026-12-27T10:41Z Branch base/one-stick (74e967601) joined to base/joint-11; its run 52088969266 is green: I1 to I9, I15 and I16. Lands with the eleventh.
 - 2026-12-27T10:41Z blocked: the eleventh joint branch's full run and landing
 - 2026-12-27T11:34Z The eleventh joint branch's full run started at 11:34Z on 022977caf (run 52102315716).
+- 2026-12-27T14:12Z checked: One smallest disk, held by the service and told to the screens as needed_bytes: a disk sold as 64 GB is accepted, a smaller one is refused (D428). The TEST image keeps its own number
+- 2026-12-27T14:12Z checked: One stick holds the standard system and the one for Nvidia cards, and picks the right one
+- 2026-12-27T14:12Z unblocked
+- 2026-12-27T14:12Z On main since 14:00Z with the eleventh joint branch (90c7e62ba). One stick holds both systems and picks the right one (I16); the stick is read whole before a disk is erased with the next batch (T2016). Next: a look on the test PC without the Nvidia driver, once main's image is published.
+- 2026-12-27T15:46Z blocked: On main. Left: two pictures from the test PC (the installer's screens without the card's own driver), which the coordinator takes today, and the first stick made from published images.
+- 2026-12-27T16:35Z The look at the test PC without Nvidia's driver is done, and it settles the question whether our own compositor draws there
+  - With the kernel's own driver for the card (nouveau), and with no driver at all, only the firmware's picture: the sign-in screen's compositor starts and draws over the whole screen, a padlock alone, as it should until T1276. With the usual driver back, the desktop is as before.
+  - So the start entry with simple graphics, thought of for a black screen, is not built: this look shows no need for it. It was one card.
+  - Not shown: a program's own window in these two cases (the compositor draws the padlock itself), the installer's screens with a person, and that computer started from the stick. They belong to the trial on real hardware.
+- 2026-12-27T16:35Z blocked: The first stick made from published images, which needs the product's desktop, and the trial on real hardware. The look at the test PC without Nvidia's driver is done.
+- 2026-12-27T19:55Z Item 4: a proposal for the description of the published stick file is written and with the coordinator, for the app that writes sticks. Nothing is published.
+- 2026-12-27T20:15Z Item 4: the description of the published stick file is rewritten with the review by Apps.
+  - Tried with made-up sticks, cut at each point of the new order: a stick that starts at all has a body that was already read back whole.
+- 2026-12-27T22:19Z One more start of the test PC with somebody signed in and four apps open (image 1.20261227.7154): back in under a minute, no unit failed, no program crashed. The update's restart before it was the same.

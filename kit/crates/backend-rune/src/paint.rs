@@ -8,7 +8,7 @@ use kit_core::style::{
 };
 use kit_core::motion::Presence;
 use kit_core::theme;
-use rune::{Anim, Easing, El, LoopSpec, Spring};
+use rune::{Anim, Beat, Easing, El, LoopSpec, Sequence, Spring};
 
 /// Whether the view being built reduces motion: [`apply`] is not handed the context that says so.
 static REDUCED: AtomicBool = AtomicBool::new(false);
@@ -18,10 +18,22 @@ pub fn set_reduced_motion(on: bool) {
     REDUCED.store(on, Ordering::Relaxed);
 }
 
+pub fn is_motion_reduced() -> bool {
+    REDUCED.load(Ordering::Relaxed)
+}
+
+/// `loop-blink` (a chosen menu row, T1592): unseen, and at 50 ms seen, in one step; it holds there.
+const BLINK: &[Beat] = &[
+    Beat::new(0.0).opacity(0.0),
+    Beat::new(0.0499).opacity(0.0),
+    Beat::new(0.05).opacity(1.0).easing(Easing::LINEAR),
+    Beat::new(0.1).opacity(1.0),
+];
+
 /// A turn every `period` seconds; with reduced motion, a fade to a third and back every two
 /// seconds, which the renderer is told to keep playing.
 pub fn turn(period: f64) -> LoopSpec {
-    if REDUCED.load(Ordering::Relaxed) {
+    if is_motion_reduced() {
         LoopSpec::opacity(2.0, 0.0, 0.35, 1.0).essential(true)
     } else {
         LoopSpec::rotation(period)
@@ -483,6 +495,8 @@ pub fn apply_border(mut e: El, s: &Style, dark: bool, border_room: bool) -> El {
             LoopKind::Spin => LoopSpec::rotation(l.period),
             LoopKind::Turn => turn(l.period),
             LoopKind::Pulse => LoopSpec::opacity(l.period, 0.0, 0.5, 1.0),
+            // Counted from the frame that adds it, as no `Cycle` is.
+            LoopKind::Blink => LoopSpec::sequence(Sequence::new(BLINK)).essential(true),
             LoopKind::Ping => LoopSpec::scale(l.period, 0.0, 1.0, 1.25),
             // Rune's slide travel is in fractions of the element's own size, as ours is.
             LoopKind::Bounce => LoopSpec::slide(l.period, [0.0, 0.0], [0.0, -0.25]),

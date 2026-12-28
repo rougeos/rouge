@@ -1,12 +1,11 @@
 ---
 id: T351
 title: Session start: the first windows are placed before the strip has its zone, and sit behind it
-status: in-progress
+status: done
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T02:09Z
-blocked: the coordinator: the fix is on main; what is left is the coordinator's look on the booted play image (the first windows placed clear of the strip), which comes with the image whose pins are moving now
+updated: 2026-12-27T21:33Z
 ---
 
 ## Goal
@@ -20,7 +19,7 @@ The coordinator's design: the compositor reports the session ready only when eve
 ## Done when
 
 - [x] A check, written first and seen to fail: with a shell process that gives its zone late, the session is reported ready only after it; with one that never comes, at the bound
-- [ ] On the image: at session start the play set's windows lie wholly above the strip (a line in the image's graphics check)
+- [x] On the image: at session start the play set's windows lie wholly above the strip (a line in the image's graphics check)
 - [x] The compositor's README says when the session is ready; nothing else changes for a window opened later
 
 ## Log
@@ -108,3 +107,9 @@ The coordinator's design: the compositor reports the session ready only when eve
 - 2026-12-22T00:29Z checked: A check, written first and seen to fail: with a shell process that gives its zone late, the session is reported ready only after it; with one that never comes, at the bound
 - 2026-12-22T00:29Z The late panel is handled on main (a56036dd, with T361): the first windows are placed again once when the strip's zone arrives, whatever the delay. The READY rule and its 2 s bound are unchanged. To be seen on the next play image and on the laptop's cold start.
 - 2026-12-22T02:09Z blocked: the coordinator: the fix is on main; what is left is the coordinator's look on the booted play image (the first windows placed clear of the strip), which comes with the image whose pins are moving now
+- 2026-12-27T21:33Z checked: On the image: at session start the play set's windows lie wholly above the strip (a line in the image's graphics check)
+- 2026-12-27T21:33Z done
+
+## Result
+
+The first windows of a session open clear of what reserves space at the screen's edges. On the image: base run 52153791241 on main, read in its log. The windows' bottoms are at 767 and 759, the strip's top line at 767.

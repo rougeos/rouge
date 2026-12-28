@@ -59,6 +59,14 @@ function finished(job: AppJob): boolean {
   return job.step === "done" || job.step === "failed" || job.step === "cancelled";
 }
 
+// An install or update can replace another app's extension. Watch names
+// only the requested app, or no app for a separate shared update.
+export function mayChangeSharedParts(job: AppJob): boolean {
+  return job.step === "done" && job.hasChanged && (job.appId.kind === "value"
+    ? job.kind === "install" || job.kind === "update"
+    : job.kind === "update" && job.appId.reason === "shared");
+}
+
 function busy(jobs: readonly AppJob[], id: string): boolean {
   return jobs.some(job => job.appId.kind === "value" && job.appId.value === id && !finished(job));
 }
@@ -177,6 +185,7 @@ export const useStoreActions = controller(function useStoreActions(
   // A completion may be the first we hear about work from another window.
   // Compare only the last Watch and collect affected apps until List starts.
   const ended = useRef<Set<string> | undefined>(undefined);
+  const beforeSharedChange = useRef(0);
   const interruptions = useRef(0);
   const reconcile = useCallback(() => {
     affected.current = new Set();
@@ -191,9 +200,14 @@ export const useStoreActions = controller(function useStoreActions(
     const pending = affected.current;
     const next = new Set<string>();
     for (const item of jobs) {
-      if (!finished(item) || item.appId.kind !== "value") continue;
+      if (!finished(item)) continue;
       next.add(item.job);
       if (ended.current?.has(item.job)) continue;
+      // A round can skip an open app without posting a job for it.
+      // Either change can land during List, even before our first Watch.
+      const round = item.kind === "updateAll" && item.appId.kind === "missing" && item.appId.reason === "many";
+      if (round || mayChangeSharedParts(item)) beforeSharedChange.current = lastListStarted();
+      if (item.appId.kind !== "value") continue;
       if (ended.current && item.appId.value === id && request?.isPending && request.reply.kind === "unknown") {
         requests.recheck(request, item.job);
       }
@@ -201,7 +215,8 @@ export const useStoreActions = controller(function useStoreActions(
       else if (pending.except === item.appId.value) pending.except = undefined;
     }
     ended.current = next;
-    const needsCheck = id && (pending instanceof Set ? pending.has(id) : pending.except !== id);
+    const missedChange = page?.installed && store.listOrder <= beforeSharedChange.current;
+    const needsCheck = id && (missedChange || (pending instanceof Set ? pending.has(id) : pending.except !== id));
     // A retired offer cannot authorize another press, but the job still
     // finishes. Include both windows even if a pre-completion List is pending.
     if (request?.kind === "install" && request.isPending && job?.step === "done" &&
@@ -222,7 +237,7 @@ export const useStoreActions = controller(function useStoreActions(
       // inventory, keeping only an unaffected current page on overflow.
       affected.current = { except: needsCheck ? undefined : id };
     }
-  }, [source, jobs, id, inventory, request, job, restartCheckId, isCurrent, reconcile, requests]);
+  }, [source, jobs, id, inventory, page?.installed, store.listOrder, request, job, restartCheckId, isCurrent, reconcile, requests]);
 
   // Watch samples the whole account. A short start and exit may show
   // up only in List, so compare both readings, even on an unchanged Watch.

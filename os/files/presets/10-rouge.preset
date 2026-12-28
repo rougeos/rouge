@@ -5,8 +5,7 @@
 # `disable *`, turns off every unit this file does not name, whatever the
 # components' own preset files say. A unit is on only if it is enabled here.
 #
-# The TEST image adds its own file (05-rouge-test.preset, test elements), and
-# the build option accounts=homed adds 05-rouge-accounts-homed.preset. The
+# The TEST image adds its own file (05-rouge-test.preset, test elements). The
 # integrity test S1 fails if a unit that no `enable` line of ours names is
 # enabled in the booted image, or if a line here names no enabled unit.
 #
@@ -28,22 +27,14 @@ enable getty@.service
 enable reboot.target
 
 # --- Network ----------------------------------------------------------------
-# Wired network (DHCP on every wired card), and the sockets it listens on.
-enable systemd-networkd.service
-enable systemd-networkd.socket
-enable systemd-networkd-varlink.socket
-enable systemd-networkd-varlink-metrics.socket
-enable systemd-networkd-resolve-hook.socket
-# Waits for the network, only when something asks for network-online.target;
-# nothing in the boot does (spec 24 section 12.1). Enabled so that such a
-# request still waits.
-enable systemd-networkd-wait-online.service
-# Network configuration from ip= and the like on the kernel command line.
-# Not needed (our signed command line carries none), but systemd-networkd's
-# [Install] section enables it with networkd (Also=) whatever a preset says,
-# so it is listed here and kept from running by a drop-in of
-# rouge/presets.bst.
-enable systemd-network-generator.service
+# The network (T897): a cable by DHCP on every wired card, and Wi-Fi with
+# wpa_supplicant below. It takes its two companions with it (Also=): the
+# dispatcher, started only when a network changes, and the wait, only when
+# something asks for network-online.target; nothing in the boot does (spec 24
+# section 12.1).
+enable NetworkManager.service
+enable NetworkManager-dispatcher.service
+enable NetworkManager-wait-online.service
 # DNS.
 enable systemd-resolved.service
 enable systemd-resolved-monitor.socket
@@ -60,7 +51,8 @@ enable avahi-daemon.socket
 
 # --- Devices, power, sound ----------------------------------------------------
 # Disks and removable media: udisks2 is not enabled. The system bus starts it
-# when a program first asks (org.freedesktop.UDisks2; T322).
+# when a program first asks (org.freedesktop.UDisks2; T322). That is the disk
+# service, rouge-disks, which each user's service manager brings (T2034).
 # Battery and power.
 enable upower.service
 # Real-time priority for PipeWire.
@@ -99,7 +91,7 @@ enable audit-rules.service
 enable systemd-journald-audit.socket
 
 # --- Ours -------------------------------------------------------------------
-# The machine area (D110) and the account service (D114, D134). Their
+# The machine area (D110) and the account service (D134). Their
 # elements also ship static links; enabling them here keeps them on the list.
 enable rouge-machine-area.service
 # The computer's language, keyboard, time zone and name, kept in the area
@@ -128,6 +120,9 @@ enable rouge-boot-deadline.timer
 enable rouge-boot-fallback.service
 # Removes what a failed start wrote down, after the next good one (T1540).
 enable rouge-boot-clear.service
+# Withdraws an older signing key (T1937); it runs only on an image that carries
+# a notice.
+enable rouge-update-keys.service
 # The rest of an update that takes more than one restart (task T1489); it does
 # nothing unless one is under way.
 enable rouge-update-then.service
@@ -184,7 +179,7 @@ enable dracut-shutdown.service
 #   the next version (rouge-update, through the account service for room);
 #   off too until the update policy is decided.
 # - systemd-homed and its units: our own account service replaced it
-#   (D134); the homed build option enables them in its own file.
+#   (D134).
 # - bootc-publish-rhsm-facts.service (Red Hat), ostree-remount.service (not
 #   an ostree boot), mdadm's RAID check timers (no RAID), sshd.service
 #   (off in the product; the TEST/dev image enables it in its own file,

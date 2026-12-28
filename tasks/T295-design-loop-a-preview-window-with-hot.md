@@ -1,11 +1,11 @@
 ---
 id: T295
 title: Design loop: a preview window with hot reload for visual work, verification only after the design is right
-status: in-progress
-owner: coordinator
+status: queued
+owner: kit-coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T06:47Z
+updated: 2026-12-28T01:38Z
 ---
 
 ## Goal
@@ -130,3 +130,4 @@ What is missing:
 - 2026-12-23T06:47Z Apps measured T650 on 2026-12-23 with a worktree whose own native module already matched. With KIT_ADDON_REUSE=1, snapshot-mac queued on the shared build lock and completed in just under seven minutes. No rebuild was needed.
   - The snapshot report shows 2,314 ms for both appearances and no error. Open Preview calls the same build helper. Its wait was not timed.
   - Please check whether a verified matching module in the current worktree can be used before taking the shared build lock. Keep the checks for changed inputs and a concurrent replacement.
+- 2026-12-28T01:38Z Back in the queue: what is left is to change a Rust-drawn scene's values live in the preview. No round has needed it since the lock screen's. The next round over a scene drawn in Rust takes it along.

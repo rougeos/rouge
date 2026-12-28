@@ -64,6 +64,7 @@ use smithay::{
 use zbus::{Connection, MatchRule, Message, MessageStream, export::futures_core::Stream, message::Type, zvariant::OwnedValue};
 
 use crate::state::Comp;
+use crate::test_hooks::{self, Hook};
 
 /// How long the bus and the service have for an answer.
 const LIMIT: Duration = Duration::from_secs(10);
@@ -104,8 +105,9 @@ pub struct Layouts {
     person: Option<String>,
     /// What was last found in the person's file.
     found: Option<Result<Chosen, ()>>,
-    /// The seat's now.
+    /// The seat's now, and what the keyboard's data calls its layout ("English (US)").
     has: String,
+    pub name: String,
     said: Vec<&'static str>,
     /// The check's: while this file is there, the seat takes no keymap.
     refuse: Option<PathBuf>,
@@ -155,7 +157,7 @@ fn chosen(file: &Path) -> Option<Result<Chosen, ()>> {
 
 /// Watches `folder`, or while it is not there the nearest one above it that is, so
 /// that its making is told. `above`: those watched for that, until it is there.
-fn watch(inotify: &OwnedFd, folder: &Path, above: &mut Vec<libc::c_int>) -> io::Result<()> {
+pub(crate) fn watch(inotify: &OwnedFd, folder: &Path, above: &mut Vec<libc::c_int>) -> io::Result<()> {
     // (The folder's own going is told too, so that the one above is watched again.)
     const CHANGES: u32 = libc::IN_CREATE | libc::IN_MOVED_TO | libc::IN_CLOSE_WRITE | libc::IN_DELETE | libc::IN_DELETE_SELF | libc::IN_MOVE_SELF;
     let add = |dir: &Path| -> io::Result<libc::c_int> {
@@ -192,12 +194,20 @@ pub fn start(state: &mut Comp, folder: Option<OsString>) -> Result<(), String> {
     let keyboard = state.seat.get_keyboard().unwrap();
     state.layouts.seats = keyboard.with_xkb_state(state, |xkb| xkb.xkb().lock().unwrap().keymap_as_string());
     state.layouts.has = state.layouts.seats.clone();
-    state.layouts.refuse = std::env::var_os("ROUGE_KEYBOARD_REFUSE").filter(|_| state.test_input).map(PathBuf::from);
+    state.layouts.refuse = test_hooks::var_os(Hook::KeyboardRefuse).filter(|_| state.test_input).map(PathBuf::from);
     if let Err(e) = person_start(state, folder.map_or_else(|| FOLDER.into(), PathBuf::from)) {
         tracing::warn!("the folder of the person's keyboard layout is not watched: {e}");
     }
     let handle = state.handle.clone();
     computer_start(&handle)
+}
+
+/// Notes the name of the layout that is typed with: at the start, and at each other keymap.
+pub fn name(state: &mut Comp) {
+    state.layouts.name = state.seat.get_keyboard().unwrap().with_xkb_state(state, |xkb| {
+        let xkb = xkb.xkb().lock().unwrap();
+        xkb.layout_name(xkb.active_layout()).to_owned()
+    });
 }
 
 /// The person's file, read now, before any key is taken, and from then on as its
@@ -482,6 +492,7 @@ impl Comp {
         self.layouts.has = keymap;
         let now = keyboard.modifier_state().serialized;
         keyboard.with_xkb_state(self, |mut xkb| xkb.set_modifier_mask(now.depressed, now.latched, locked & REAL, 0));
+        name(self);
         tracing::info!("the keyboard's layout has changed");
     }
 }

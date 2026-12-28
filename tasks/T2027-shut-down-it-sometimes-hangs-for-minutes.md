@@ -1,11 +1,11 @@
 ---
 id: T2027
 title: Shut-down: it sometimes hangs for minutes with three services waiting
-status: in-progress
+status: done
 owner: t178-room
 area: os
 created: 2026-12-27
-updated: 2026-12-27T13:22Z
+updated: 2026-12-27T19:35Z
 ---
 
 ## Goal
@@ -22,9 +22,9 @@ A person would see a computer that takes three minutes to switch off. Nobody kno
 
 ## Done when
 
-- [ ] When a shut-down hangs in a test, the test's report holds what every task of the machine waits for (the kernel's own list), taken before the test gives up
-- [ ] Part B-restart is repeated on one image often enough to say how often it hangs, on the landing branch and on an image of main without T178
-- [ ] The cause is named with evidence and repaired, or, if it never comes again, the task says so with the number of tries
+- [x] When a shut-down hangs in a test, the test's report holds what every task of the machine waits for (the kernel's own list), taken before the test gives up
+- [x] Part B-restart is repeated on one image often enough to say how often it hangs, on the landing branch and on an image of main without T178
+- [x] The cause is named with evidence and repaired, or, if it never comes again, the task says so with the number of tries
 
 ## Log
 
@@ -58,3 +58,41 @@ A person would see a computer that takes three minutes to switch off. Nobody kno
   - The shut-down was ordered 165.71 s after the start. The other three: 165.74, 166.10 and 166.96 s.
   - 730 shut-downs are on record. None ordered between 165.70 and 167.40 s ended well, and none outside that window hung.
   - The proof run (52110783364) is still going.
+- 2026-12-27T14:05Z The cause of the hang is shown (run 52110783364): the release of /boot when idle falls due just as a shut-down begins; the service manager answers it only after the mount's stop, which waits for services whose stop walks over /boot.
+  - Repeated with the normal timing, and every time with a short idle time in a test.
+  - With TimeoutIdleSec=0 on boot.automount both end normally.
+- 2026-12-27T14:05Z The cause of the hanging shut-down is proven.
+  - The folder with the start files (/boot) is mounted when it is needed and let go after two minutes without use. If that moment falls into the first second of a shut-down, the services wait for the folder and the folder waits for the services, until the 90 s limits.
+  - Caught in the act with the timing of the four red runs, and made certain in a second test: 186 s.
+  - With the repair (the folder is not let go by itself any more) the same two shut-downs take 2.0 s and 5.5 s.
+  - The repair and a test that stays go on base/stop-answers now, and into the twelfth joint branch.
+- 2026-12-27T14:28Z The base run of the repair (52120153332) is at 8 of 10 with nothing red.
+- 2026-12-27T15:08Z The price of keeping the EFI partition mounted, measured in O36 (run 52120153332):
+  - after a power cut the partition is now marked as in use; the check at the next start clears the mark (0.09 s) and the partition is usable;
+  - fsck.fat also notes a boot sector difference it does not fix (offset 65, 01 against 00): that is the same in-use mark, which Linux writes to the first boot sector only. Noise: not from the installer, and it is one byte that does not grow.
+  - The two red runs' RT-O failures are only the request left without an answer by the missing piece (sign-out in one, sign-in in the other).
+- 2026-12-27T15:41Z O36 red without the repair (run 52128525791, branch base/stop-answers-red-esp): with the partition still released when idle, the shut-down took 186.5 s, against 5.5 s with the repair (run 52120153332).
+  - The partition after the power cut is the same in both: marked as in use, cleared by the check at the start, usable.
+  - All three must-fail runs have now failed on their own check: O34, O35, O36.
+- 2026-12-27T16:27Z On `main` with the twelfth joint branch: a shut-down no longer waits for the start folder. The cause was shown by the same test without the change (186.5 s) and with it (5.5 s).
+- 2026-12-27T16:27Z checked: The cause is named with evidence and repaired, or, if it never comes again, the task says so with the number of tries
+- 2026-12-27T16:32Z checked: When a shut-down hangs in a test, the test's report holds what every task of the machine waits for (the kernel's own list), taken before the test gives up
+- 2026-12-27T16:32Z Item 1 holds: on the run made to hang (52128525791, O36 without the repair), the report's serial-O36.log has the kernel's list of blocked tasks and of all tasks, asked twice (about 30 s and 100 s into the shut-down), well before the test gave up.
+  - It shows the expire thread in autofs_do_expire_multi and a task in autofs_expire_wait.
+  - Now: part B-restart ten times on main's image with the change (job short-9, three at a time), once the image run 52137629737 has ended.
+- 2026-12-27T18:16Z Waits for the ten repeats of part B-restart on main's image with the change: the first three run since 18:02Z, three at a time. Nothing else is open.
+- 2026-12-27T18:16Z blocked: The ten repeats of part B-restart on main's image, three at a time
+- 2026-12-27T19:34Z Part B-restart, ten times on main's image with the change (run 52137629737; job short-9, three at a time): none hung, all ten passed.
+  - Its own shut-down took 1.73 s at most; the 90 shut-downs of those ten jobs took 2.77 s at most.
+  - Runs 52149275397, 52149289539, 52149303746, 52151839067, 52152473757, 52152487047, 52154931491, 52155546391, 52155559074, 52157423749 (tests from main's head of the moment).
+  - Before the change, repeats of this part did not hang either: 6 on the landing branch's image and 20 with the capture on both images. So ten clean runs say little alone; the proof is the forced case, 186.5 s without the change and 5.5 s with it.
+- 2026-12-27T19:34Z checked: Part B-restart is repeated on one image often enough to say how often it hangs, on the landing branch and on an image of main without T178
+- 2026-12-27T19:35Z unblocked
+- 2026-12-27T19:35Z done
+
+## Result
+
+The cause of the hanging shut-down is found and repaired on main: the EFI partition's automount waited for a mount that could no longer come.
+Forced, such a shut-down took 186.5 s before the change and 5.5 s with it.
+Ten runs of the test on main's image passed, none hung; the longest of 90 shut-downs in them took 2.77 s. Repeats before the change had not hung either, so the forced case is the proof.
+When a shut-down hangs in a test now, its report says what every task of the machine waits for.

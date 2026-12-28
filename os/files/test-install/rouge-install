@@ -39,7 +39,9 @@ mapper, RAID, a loop device, a member of a mounted btrfs: each opened
 exclusively); no partition carries a member of a storage set (LVM, RAID,
 LUKS, any *_member, a btrfs of several devices); it is at least 24 GiB (plus
 the swap asked for); every program the run needs is there; the security chip
-gives the machine area's keeper a key, the same twice; the image
+gives the machine area's keeper a key, the same twice; no drive that Windows
+encrypted, on a disk that stays, has its protection on (or the person says yes
+to a question of its own); the image
 is a bootc image for this machine's architecture, resolved to one digest
 that is shown; the keys are public keys. It shows the disk's model, size,
 serial, WWN, persistent names and partitions, and asks for the disk's kernel
@@ -84,6 +86,7 @@ each step and the result are also in the journal: journalctl -t rouge-install.
 import base64
 import binascii
 import contextlib
+import errno
 import fcntl
 import hashlib
 import importlib.machinery
@@ -91,6 +94,7 @@ import importlib.util
 import json
 import os
 import re
+import select
 import shutil
 import signal
 import socket
@@ -115,6 +119,16 @@ MIN_BYTES = 24 << 30
 # measured 2026-12-25, without the installer's screens, which are not built).
 MIN_MEMORY = 900 << 20
 MEMINFO = "/proc/meminfo"
+CMDLINE = "/proc/cmdline"
+# The computer's PCI devices: a folder each, with its class and its numbers.
+PCI = "/sys/bus/pci/devices"
+# Nvidia's driver supports the cards numbered from here up, and no older one.
+# The build compares this with the list in the driver's own package
+# (os/elements/nvidia/userspace.bst).
+NVIDIA_FIRST = 0x1E00
+# bootc's command for the images in this system's own store. An installer's
+# stick can hold a second system there (task T1759, os/tools/make-stick).
+STORE = ("internals", "cfs", "--no-upgrade", "--repo", "/sysroot/composefs", "oci")
 LOW_MEMORY = "this computer has too little memory: installing needs 1 GiB or more"
 ESP_BYTES = 1 << 30
 ROOT_TYPES = {"x86_64": "4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709", "aarch64": "B921B045-1DF0-41C3-AF44-4C6F280D3FAE"}
@@ -192,6 +206,9 @@ LONG_SECONDS = 3600
 DISCARD_SECONDS = 600
 # What the policy's answer about a registry's image may take.
 PROXY_SECONDS = 300
+# The longest that a stick may give nothing at all while a layer is read. The
+# kernel itself tries a transfer again for some minutes.
+STICK_SECONDS = 300
 # Signatures of a member of a storage set: erasing one member damages the set
 # (any type ending in _member is one as well).
 MEMBER_TYPES = {"LVM2_member": "an LVM physical volume", "linux_raid_member": "a Linux RAID member",
@@ -516,14 +533,16 @@ def unfinished(t):
                                         for p, w in zip(parts, ours))
 
 
-def check_target(t, running, swap=0, sets=False, given=False):
+def check_target(t, running, swap=0, sets=False, given=False, sold=None):
     """Whether the disk described by facts t may be erased. running: the
     names of the disks the system runs from (empty means unknown); swap: the
     bytes of the swap partition asked for. sets: a member of a storage set is
     not refused here (verdict() says what erasing it means), but for one of a
     set the computer's firmware makes. given: only partitions given by their
     ids are written (check_given), so what the others hold is no reason; what
-    the disk itself is part of still is."""
+    the disk itself is part of still is. sold: the smallest disk the screens
+    ask for, in bytes, as such a disk is sold. Built-in flash is up to a few per
+    cent smaller than its name, so 5 % less is taken; never less than MIN_BYTES."""
     if not running:
         return False, Why("running_unknown", "the disk this system runs from cannot be told, so nothing is written")
     if t["is_partition"]:
@@ -539,11 +558,15 @@ def check_target(t, running, swap=0, sets=False, given=False):
         return False, Why("running", f"{t['name']} is the disk this system runs from")
     if t.get("diskseq") is None:
         return False, Why("unreadable", f"{t['name']} has no disk sequence number")
-    if t["size"] < MIN_BYTES + swap and not given:
-        needed = f"{MIN_BYTES >> 30} GiB" + (f" plus {swap >> 30} GiB of swap" if swap else "")
+    least, told = MIN_BYTES + swap, MIN_BYTES + swap
+    needed = f"{MIN_BYTES >> 30} GiB" + (f" plus {swap >> 30} GiB of swap" if swap else "")
+    if sold is not None:
+        least, told = max(MIN_BYTES, sold * 95 // 100), max(MIN_BYTES, sold)
+        needed = f"{-(-told // 10 ** 9)} GB"
+    if t["size"] < least and not given:
         return False, Why("too_small", (f"{t['name']} is too small ({t['size']} bytes): use a disk of at least "
                                         f"{needed}, so that the system can update itself"),
-                          needed_bytes=MIN_BYTES + swap, size_bytes=t["size"])
+                          needed_bytes=told, size_bytes=t["size"])
     if t.get("ro"):
         return False, Why("read_only", f"{t['name']} is write-protected: nothing can be written to it")
     if t["holders"]:
@@ -823,12 +846,13 @@ def sample_zeros(path, size, ends):
 
 
 # What a reading left behind that could not be ended (a tool or a thread stuck
-# in the kernel on a dying disk): (who read, whether it is still there).
+# in the kernel on a dying disk): (the thread that read, not its number, which
+# the next one may get; whether it is still there).
 LEFT = []
 
 
 def left_behind(alive):
-    LEFT.append((threading.get_ident(), alive))
+    LEFT.append((threading.current_thread(), alive))
 
 
 def limited(path, function):
@@ -881,7 +905,7 @@ def what_it_holds(sigs, types, unknown):
     return [h for h in HOLDS if h in found]
 
 
-def verdict(t, running, swap=0):
+def verdict(t, running, swap=0, sold=None):
     """(verdict, holds, why) for the disk described by t. verdict: "erase",
     "erase_named", "erase_shared" (other disks can lose data) or
     "not_offered". holds: what is on it, for the two in the middle. why: a
@@ -889,7 +913,7 @@ def verdict(t, running, swap=0):
     is not offered."""
     cannot = ("not_offered", [], Why("unreadable", "This disk cannot be read."))
     try:
-        ok, why = check_target(t, running, swap, sets=True)
+        ok, why = check_target(t, running, swap, sets=True, sold=sold)
         if not ok:
             return "not_offered", [], why
         if unfinished(t):
@@ -1237,7 +1261,7 @@ def sh(name, *args, check=True, inp=None, binary=False, tmp=None, proxy=None, li
     if p.returncode:
         kill_group(p)
         if check:
-            e = err.decode("utf-8", "replace") if binary else (err or out)
+            e = err.decode("utf-8", "replace") if binary else (err or out or "")
             raise ToolFailed(f"{name} failed", detail=f"{name} {' '.join(args)} failed ({p.returncode}): {e.strip()[-800:]}")
     return Ran(p.returncode, out, err)
 
@@ -1408,6 +1432,149 @@ def btrfs_super(node):
 def btrfs_devices(node):
     b = btrfs_super(node)
     return b[1] if b else None
+
+
+# Windows encrypts its drives by itself on new PCs (BitLocker) and lets the
+# security chip give the key only to a computer that starts as before. What a
+# drive says of that without a key, the most pressing first:
+#   no_key: its protection is on, and it has no recovery key
+#   active: its protection is on
+#   unknown: it cannot be read whether it is on
+#   paused: its key lies open on it until Windows switches its protection on
+#     again, as a rule when it starts
+WINDOWS_STATES = ("no_key", "active", "unknown", "paused")
+FVE = b"-FVE-FS-"
+# Windows writes either id (the second for its "encrypt on write"), with the same
+# table behind it. A wrong table would hold no whole copy, and say "unknown".
+FVE_IDS = {uuid.UUID(x).bytes_le for x in ("4967d63b-2e29-4ad8-8399-f6a339e3d001", "92a84d3b-dd80-4d0e-9e4e-b1e3284eaed8")}
+FVE_MAX = 64 << 10
+# The ways to open a drive that are known not to hang on the chip: a key in a
+# file, a recovery key, a password.
+WITHOUT_CHIP = {0x0200, 0x0800, 0x2000}
+
+
+def windows_state(node):
+    """The state of the drive in node; None where Windows did not encrypt it,
+    or where a password that the person types opens it and nothing listed
+    beside it can hang on the chip. blkid is not asked: it passes over a drive
+    whose header is damaged. Anyone may have written what is read here: three
+    copies of 64 KiB at most, and each must say the same."""
+    def number(b, at, size=2):
+        return int.from_bytes(b[at:at + size], "little")
+
+    def ways(at):
+        """The ways to open the drive that the copy at this place lists. Its
+        checksum stands behind it."""
+        b = os.pread(fd, FVE_MAX + 8, at) if 0 < at < end else b""
+        size, stop = number(b, 8) << 4, 64 + number(b, 64, 4)
+        if (b[:8] != FVE or number(b, 10) != 2 or not 112 < stop <= size <= FVE_MAX or len(b) < size + 8
+                or binascii.crc32(b[:size]) != number(b, size + 4, 4)):
+            raise ValueError
+        found, i = set(), 112
+        while i + 8 <= stop and number(b, i):
+            length, kind = number(b, i), number(b, i + 2)
+            if length < (36 if kind == 2 else 8) or i + length > stop:
+                raise ValueError
+            if kind == 2:
+                found.add(number(b, i + 34))
+            i += length
+        return frozenset(found)
+
+    fd = os.open(node, os.O_RDONLY | os.O_CLOEXEC)
+    try:
+        end, first = os.lseek(fd, 0, os.SEEK_END), os.pread(fd, 512, 0)
+        # A stick's (To Go) begins like any FAT, but for an id.
+        to_go = first[3:11] == b"MSWIN4.1" and first[424:440] in FVE_IDS
+        if first[3:11] != FVE and not to_go:
+            return None
+        table = 440 if to_go else 176
+        try:
+            copies = {ways(number(first, at, 8)) for at in range(table, table + 24, 8)}
+        except ValueError:
+            return "unknown"
+    finally:
+        os.close(fd)
+    found = copies.pop()
+    if copies or not found:
+        return "unknown"
+    if 0x0000 in found:
+        return "paused"
+    if 0x2000 in found and found <= WITHOUT_CHIP:
+        return None
+    return "active" if 0x0800 in found else "no_key"
+
+
+def windows_on(name):
+    """The states of the drives that Windows encrypted on the disk of that
+    name, the most pressing first, each once. All of them count: who paused C:
+    may have forgotten D: beside it. One that cannot be read is "unknown" and
+    takes nothing from the others; a disk that does not answer is not asked
+    again."""
+    s, found = f"/sys/class/block/{name}", set()
+
+    def unread(what, e):
+        journal(f"{what}: not known whether Windows encrypted it: {getattr(e, 'detail', None) or e!r}")
+        found.add("unknown")
+
+    try:
+        if read(f"{s}/size") == "0":
+            return []
+        seq = f"/dev/disk/by-diskseq/{read(f'{s}/diskseq')}"
+        numbers = [read(f"{s}/{e}/partition") for e in sorted(os.listdir(s)) if os.path.exists(f"{s}/{e}/partition")]
+        for node in [seq] + [f"{seq}-part{i}" for i in numbers]:
+            try:
+                found.add(limited(node, lambda node=node: windows_state(node)))
+            except OSError as e:
+                unread(node, e)
+    except (OSError, ToolHung) as e:
+        unread(f"/dev/{name}", e)
+    return [x for x in WINDOWS_STATES if x in found]
+
+
+def windows_here():
+    """{disk's sequence number: (its name, the states of its drives)} for every
+    disk there is. One that was taken away meanwhile is none."""
+    here = {}
+    for n in sorted(os.listdir("/sys/block")):
+        if DISK_NAME.fullmatch(n):
+            states = windows_on(n)
+            try:
+                here[int(read(f"/sys/class/block/{n}/diskseq"))] = n, states
+            except (OSError, ValueError) as e:
+                journal(f"/dev/{n} is gone: {e}")
+    return here
+
+
+def windows_lock(states, called, disk="", model="", serial="", size_bytes=""):
+    """Why an installation stops for drives in these states on a disk that
+    stays, or None. called: the disk in the sentence; disk: its sequence
+    number. The firmware's settings have changed by now, or the stick
+    would not have started, so all it can do is say so in time. Unplugging is
+    the way out for somebody else's drive alone: this computer's own Windows
+    meets the changed settings when its disk is back."""
+    state = states[0] if states else None
+    drive = f"{called} holds a drive that Windows encrypted, and its protection is on"
+    unplug = "If it belongs to another computer, unplug it."
+    if state == "active":
+        return Why("windows_active", f"{drive}. After this installation Windows may ask for its recovery key. {unplug}",
+                   disk=disk, model=model, serial=serial, size_bytes=size_bytes)
+    if state == "no_key":
+        return Why("windows_no_key", f"{drive}. It has no recovery key: if Windows asks for one after this "
+                                     f"installation, nobody can open it. {unplug}",
+                   disk=disk, model=model, serial=serial, size_bytes=size_bytes)
+    if state == "unknown":
+        return Why("windows_unknown", f"It cannot be read whether {called} holds a drive that Windows encrypted. If it "
+                                      f"does, Windows may ask for its recovery key after this installation. {unplug}",
+                   disk=disk, model=model, serial=serial, size_bytes=size_bytes)
+    return None
+
+
+def windows_asked(states, erased=None):
+    """[[disk, code]]: what the person is asked before an installation, of
+    {disk's sequence number: the states of its drives}, but of the disk that is
+    erased. Lists, as they come back from the service's child."""
+    asked = {seq: windows_lock(found, "") for seq, found in states.items() if seq != erased}
+    return [[seq, why.code] for seq, why in asked.items() if why]
 
 
 def partition_name(sysdir):
@@ -1817,26 +1984,241 @@ def show(t, image, follow, keys, swap=0):
     print()
 
 
+def nvidia_card():
+    """The PCI number of a graphics card that Nvidia's driver supports, or
+    None. A device that cannot be read is passed over, and said."""
+    card, unread = None, []
+    try:
+        devices = sorted(os.listdir(PCI))
+    except OSError:
+        devices, unread = [], [PCI]
+    for d in devices:
+        try:
+            kind, vendor, number = (int(read(f"{PCI}/{d}/{f}"), 16) for f in ("class", "vendor", "device"))
+        except (OSError, ValueError):
+            unread.append(d)
+            continue
+        if card is None and kind >> 16 == 0x03 and vendor == 0x10DE and number >= NVIDIA_FIRST:
+            card = f"{number:04X}"
+    if unread:
+        journal(f"not readable, looking for the graphics cards: {', '.join(unread)}")
+    return card
+
+
+def signed_words(word):
+    """The values that the kernel's command line, signed with the boot image,
+    gives for a word."""
+    return [w.removeprefix(f"{word}=") for w in read(CMDLINE).split() if w.startswith(f"{word}=")]
+
+
+def for_memory(args):
+    """The kernel ended bootc or did not start it, for want of memory: that says
+    nothing of the stick."""
+    return ToolFailed("bootc was killed", detail=f"bootc was killed, or there was no memory for it: {' '.join(args)}")
+
+
+def stick_bootc(*args, binary=False, limit=PROXY_SECONDS):
+    """What this stick's bootc said. One that the stick does not even give is
+    like one that fails: the caller says what that means."""
+    try:
+        r = sh("bootc", *args, check=False, binary=binary, limit=limit)
+    except OSError as e:
+        if e.errno == errno.ENOMEM:
+            raise for_memory(args)
+        return Ran(127, b"" if binary else "", str(e).encode() if binary else str(e))
+    if r.returncode == -signal.SIGKILL:
+        raise for_memory(args)
+    return r
+
+
+def stored_data(what, name, digest):
+    """(the config or the manifest of the image NAME of this stick's store,
+    None), or (None, why not) where it is not the one with that sha256. A
+    manifest names its config by its sha256, and a config every layer."""
+    r = stick_bootc(*STORE, "inspect", f"--{what}", name, binary=True)
+    # The command prints a newline after the data that is not the data's.
+    data = r.stdout.removesuffix(b"\n")
+    got = hashlib.sha256(data).hexdigest()
+    if r.returncode or got != digest:
+        return None, (f"the {what} of {name} in the store: status {r.returncode}, sha256 {got}, not {digest}; "
+                      f"{r.stderr.decode('utf-8', 'replace').strip()[-400:]}")
+    return data, None
+
+
+def own_system():
+    """The system that runs, as this stick's store has it: (its name there, the
+    composefs digest on the signed command line, its config's sha256, what it
+    is called). bootc knows its manifest, and names it by that in the store."""
+    r = stick_bootc("status", "--json", limit=2 * READ_SECONDS)
+    try:
+        image = json.loads(r.stdout)["status"]["booted"]["image"]
+        called, manifest = image["image"]["image"], image["imageDigest"]
+        said = [re.fullmatch(r"v1-sha512-12:([0-9a-f]{128})", w) for w in signed_words("composefs.digest")]
+        if r.returncode or not re.fullmatch(r"sha256:[0-9a-f]{64}", manifest) or len(said) != 1 or not said[0]:
+            raise ValueError
+    except (ValueError, KeyError, TypeError):
+        raise Refuse("this system's own image cannot be read, so it cannot be installed without the network",
+                     detail=(r.stderr or r.stdout).strip()[-400:])
+    name = f"localhost/bootc-{manifest}"
+    data, why = stored_data("manifest", name, manifest.removeprefix("sha256:"))
+    if data is None:
+        raise Refuse(STICK_DAMAGED, detail=why)
+    return name, said[0][1], json.loads(data)["config"]["digest"].removeprefix("sha256:"), \
+        f"this system's own ({printable(called)})"
+
+
+def other_system(name):
+    """The same of the other system that this stick holds, under that name: the
+    signed command line gives both digests."""
+    said = signed_words(f"rouge.installer.{name}")
+    both = re.fullmatch(r"([0-9a-f]{128}):([0-9a-f]{64})", said[0]) if len(said) == 1 else None
+    if not both:
+        raise Refuse(STICK_DAMAGED, detail=f"the command line gives {len(said)} values for the system {name}, not one of "
+                                           "a composefs digest and a config's sha256")
+    return name, *both.groups(), f"the system {name} of this stick"
+
+
+def check_stored(name, verity, digest, called, arch):
+    """An image of this stick's store: the store must hold both digests now,
+    and the installed disk is compared with the first in the end. The config
+    says what the first says nothing of."""
+    config, why = stored_data("config", name, digest)
+    if config is None:
+        raise Refuse(STICK_DAMAGED, detail=why)
+    c = json.loads(config)
+    ok, why = check_image_info({"Architecture": c.get("architecture"), "Labels": c.get("config", {}).get("Labels")}, None, arch)
+    if not ok:
+        raise Refuse(STICK_DAMAGED, detail=f"{called}: {why}")
+    # By its name: given the config's digest, this would read every layer whole.
+    r = stick_bootc(*STORE, "compute-id", "--bootable", name)
+    if r.returncode or r.stdout.strip() != verity:
+        raise Refuse(STICK_DAMAGED, detail=f"{called}, in the store: {(r.stderr or r.stdout).strip()[-400:]}; "
+                                           f"the command line's digest: {verity}")
+    return {"stored": name, "digest": None, "verity": verity, "config": digest, "called": called,
+            "shown": f"{called}, copied without the network\n             composefs digest {verity}"}
+
+
+def stored_layer(d, out=None, tell=lambda size: None):
+    """The layer D (its sha256) of this stick's store, read whole: the tar that
+    it was, to an open file if one is given. The kernel compares every block it
+    reads there with the file's fs-verity digest, the store that digest with the
+    file's name, and this the tar with D. What the stick does not give back,
+    bootc itself too, is StickDamaged; a write that fails is an OSError."""
+    args = (*STORE, "layer", d)
+    try:
+        # What it says goes to a file: a pipe that nobody reads meanwhile would
+        # stop it once it is full.
+        words = tempfile.TemporaryFile()
+        p = subprocess.Popen([TOOL["bootc"], *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=words,
+                             env=child_env(), start_new_session=True, cwd="/")
+    except OSError as e:
+        # The folder of such files is in memory too.
+        if e.errno in (errno.ENOMEM, errno.ENOSPC):
+            raise for_memory(args)
+        raise StickDamaged(f"the layer {d}: bootc cannot be started: {e}")
+    got = hashlib.sha256()
+    try:
+        while True:
+            if not select.select([p.stdout], [], [], STICK_SECONDS)[0]:
+                raise StickDamaged(f"the layer {d}: nothing came for {STICK_SECONDS} s")
+            piece = os.read(p.stdout.fileno(), 1 << 20)
+            if not piece:
+                break
+            if out:
+                out.write(piece)
+            got.update(piece)
+            tell(len(piece))
+        try:
+            p.wait(timeout=READ_SECONDS)
+        except subprocess.TimeoutExpired:
+            raise StickDamaged(f"the layer {d}: bootc did not end")
+        words.seek(max(words.seek(0, os.SEEK_END) - 400, 0))
+        said = words.read().decode("utf-8", "replace").strip()
+    except BaseException:
+        kill_group(p)
+        if p.poll() is None:
+            left_behind(lambda: p.poll() is None)
+        raise
+    finally:
+        p.stdout.close()
+        words.close()
+    if p.returncode == -signal.SIGKILL:
+        raise for_memory(args)
+    if p.returncode or d != f"sha256:{got.hexdigest()}":
+        raise StickDamaged(f"the layer {d}: status {p.returncode}, sha256 {got.hexdigest()}; {said}")
+
+
+def read_stored(systems, tell):
+    """These systems of this stick's store (own_system, other_system), read
+    whole, a layer that they share once: StickDamaged where one is damaged.
+    tell(bytes read, bytes in all) at each piece. -> bytes in all."""
+    sizes, done = {}, 0
+    for name, _, digest, _ in systems:
+        config, why = stored_data("config", name, digest)
+        if config is None:
+            raise StickDamaged(why)
+        for d in json.loads(config)["rootfs"]["diff_ids"]:
+            if d not in sizes:
+                r = stick_bootc(*STORE, "layer", "--json", d)
+                if r.returncode:
+                    raise StickDamaged(f"the layer {d}: status {r.returncode}; {r.stderr.strip()[-400:]}")
+                sizes[d] = json.loads(r.stdout)["size"]
+    total = sum(sizes.values())
+
+    def more(size):
+        nonlocal done
+        done += size
+        tell(done, total)
+
+    tell(0, total)
+    for d in sizes:
+        stored_layer(d, tell=more)
+    return total
+
+
+def unpack_stored(name, digest, to):
+    """The image NAME of this stick's store, with that config, as an OCI
+    folder: each layer is the tar that it was. (bootc's own export knows only
+    the images that are installed, and makes each layer anew.) The layers are
+    compared here, because bootc takes a wrong one from a folder."""
+    kind, blobs = "application/vnd.oci.image", f"{to}/blobs/sha256"
+    os.makedirs(blobs)
+
+    def blob(what, data):
+        digest = hashlib.sha256(data).hexdigest()
+        with open(f"{blobs}/{digest}", "wb") as f:
+            f.write(data)
+        return {"mediaType": f"{kind}.{what}.v1+json", "digest": f"sha256:{digest}", "size": len(data)}
+
+    config, why = stored_data("config", name, digest)
+    if config is None:
+        raise StickDamaged(why)
+    layers = []
+    for d in json.loads(config)["rootfs"]["diff_ids"]:
+        path = f"{blobs}/{d.removeprefix('sha256:')}"
+        try:
+            with open(path, "wb") as f:
+                stored_layer(d, f)
+        except OSError as e:
+            if e.errno == errno.ENOSPC:
+                raise RoomShort(f"{e}, writing the layer {d}")
+            raise ToolFailed("the disk does not take the system", detail=f"{e}, writing the layer {d}")
+        layers.append({"mediaType": f"{kind}.layer.v1.tar", "digest": d, "size": os.path.getsize(path)})
+    manifest = blob("manifest", json.dumps({"schemaVersion": 2, "mediaType": f"{kind}.manifest.v1+json",
+                                            "config": blob("config", config), "layers": layers}).encode())
+    for path, value in (("index.json", {"schemaVersion": 2, "manifests": [manifest]}),
+                        ("oci-layout", {"imageLayoutVersion": "1.0.0"})):
+        with open(f"{to}/{path}", "w") as f:
+            json.dump(value, f)
+
+
 def check_image(o, arch):
     """The image, resolved once to what will be installed, before anything is
     written: for the registry, one digest (the manifest for this machine),
-    checked to be a bootc image for this architecture; for this system's own,
-    its composefs digest, which the installed disk must have."""
-    if o["self"]:
-        r = sh("bootc", "status", "--json", check=False, limit=2 * READ_SECONDS)
-        if r.returncode:
-            raise Refuse("this system's own image cannot be read, so it cannot be installed without the network",
-                         detail=(r.stderr or r.stdout).strip()[-400:])
-        try:
-            b = json.loads(r.stdout)["status"]["booted"]
-            name, verity = b["image"]["image"]["image"], b["composefs"]["verity"]
-            if b["image"]["architecture"] != OCI_ARCH[arch] or not re.fullmatch(r"[0-9a-f]{64,128}", verity):
-                raise ValueError
-        except (ValueError, KeyError, TypeError):
-            raise Refuse("this system's own image cannot be read, so it cannot be installed without the network")
-        return {"self": True, "verity": verity, "digest": None,
-                "shown": f"this system's own ({printable(name)}), copied without the network\n"
-                         f"             composefs digest {verity}"}
+    checked to be a bootc image for this architecture; for one of this stick's
+    store, its composefs digest, which the installed disk must have."""
+    if o["self"] or o.get("stored"):
+        return check_stored(*(other_system(o["stored"]) if o.get("stored") else own_system()), arch)
     ref = o["from"] or o["follow"]
     r = sh("skopeo", "inspect", "--raw", "--retry-times", "2", "--", f"docker://{ref}", check=False, binary=True,
            proxy=o["proxy"])
@@ -1862,16 +2244,38 @@ def check_image(o, arch):
         raise Refuse(f"the image {ref} is not accepted by this system's image policy (its signature), or could not "
                      "be checked against it", detail=why)
     checked = "signature checked" if signature_asked(pinned) else "not signature-checked"
-    return {"self": False, "pinned": pinned, "digest": digest, "verity": None,
+    return {"pinned": pinned, "digest": digest, "verity": None,
             "shown": f"{ref}\n             digest {digest}\n             ({checked})"}
 
 
+STICK_DAMAGED = "the system on this stick cannot be read; make the stick again"
 NO_CHIP = ("this computer has no security chip (TPM 2.0), or it is switched off: switch it on in the firmware's "
            "settings, then start again")
 BAD_CHIP = ("the security chip does not work for this system, perhaps because another system set it up: clear it in "
             "the firmware's settings, then start again")
 BAD_KEEPER = ("the part of this computer that keeps its secrets does not work for this system: switch the computer off "
               "and on, then start again")
+
+
+# Never "clear it" while a drive that Windows encrypted is in the computer.
+CHIP_OF_WINDOWS = ("the security chip does not work for this system, perhaps because Windows set it up. Do not clear it "
+                   "while the drives that Windows encrypted here are still needed: one could then be opened with its "
+                   "recovery key alone, or by nobody if it has none")
+# {key}: one of the two under it.
+WINDOWS_FIRST = """To keep it open, before anything is installed:
+  1. Set the firmware's settings back as they were, and start Windows. If it asks for a recovery key now, type it in.
+  2. See which drives are encrypted, in a terminal run as administrator: manage-bde -status
+  3. {key}
+  4. Pause the protection of each of them: manage-bde -protectors -disable C: (then the same with D: and so on).
+  5. Restart into the firmware's settings: shutdown /r /fw /t 0 (or choose Restart there, not Shut down, which may only
+     hibernate Windows). Change them, and start from this stick before Windows starts again."""
+HAVE_KEY = """Have the recovery key of each of them at hand (account.microsoft.com/devices/recoverykey; for a computer of
+     a school or a company, they have it)."""
+MAKE_KEY = """Make a recovery key for each that has none, and keep it outside this computer:
+     manage-bde -protectors -add -recoverypassword C: (then the same with D: and so on)."""
+START_WINDOWS = ("last of all, start Windows once: its protection is paused, and until it is on again anyone who has this "
+                 "computer can read the drive. Choose Windows in the computer's own start menu (often F12, F11, F9 or Esc, "
+                 "right after switching on). Then look that the protection is on for every drive: manage-bde -status")
 
 
 # Beside another system, whose files may hang on the same chip.
@@ -1911,7 +2315,7 @@ def take_lock(fd, what):
             time.sleep(0.2)
 
 
-def check_chip(without, beside=False):
+def check_chip(without, beside=False, windows=False):
     """Refuse, before anything is written, a computer whose security chip does
     not do what the installed machine will ask of it at its first start: the
     machine area's keeper derives a key from it (os/files/machine-area), so
@@ -1919,8 +2323,9 @@ def check_chip(without, beside=False):
     A hardware variant's keeper is asked before the TPM's, as at every start,
     and only its "not on this computer" leads on to the TPM's.
     without: go on where there is no chip at all (not where there is one that
-    fails). beside: another system stays on this computer."""
-    bad_chip = BAD_CHIP + (CLEARS_BOTH if beside else "")
+    fails). beside: another system stays on this computer. windows: a drive
+    that Windows encrypted is in it, on whichever disk."""
+    bad_chip = CHIP_OF_WINDOWS if windows else BAD_CHIP + (CLEARS_BOTH if beside else "")
     keeper, state, bad = "keeper", None, bad_chip
     own = variant_keeper()
     if own:
@@ -2052,6 +2457,21 @@ class RoomShort(Told):
                 "use a larger disk, or another one")
 
 
+class StickDamaged(Told):
+    """What the stick holds turned out damaged once the disk was erased. The
+    service says the same before that (its Plan)."""
+    code = "source"
+    sentence = f"{STICK_DAMAGED}. The disk is empty now"
+
+
+class DisksChanged(Told):
+    """What the person would be asked of the disks that stay is not what they
+    were asked. Before the first write, always."""
+    code = "disk_changed"
+    sentence = ("another disk came into this computer, or one changed, and Windows may have encrypted a drive on it: "
+                "begin again")
+
+
 class NotKnown(Told):
     """Whether the last write into given partitions is on the disk cannot be
     read back."""
@@ -2060,7 +2480,7 @@ class NotKnown(Told):
 
 
 # The screens' words; NotKnown is this command's alone, as given partitions are.
-TOLD = {c.code: c.sentence for c in (DiscardStuck, RoomShort)}
+TOLD = {c.code: c.sentence for c in (DiscardStuck, RoomShort, StickDamaged, DisksChanged)}
 
 
 class Install:
@@ -2176,6 +2596,13 @@ class Install:
         except OSError as e:
             raise Refuse("the disk could not be checked again", detail=f"{e}")
         take_lock(self.lock, "the disk's lock")
+        # The other disks before this one: one that does not answer takes its
+        # time, and nothing may come between this one's look and the write.
+        now = windows_asked({seq: states for seq, (_, states) in windows_here().items()},
+                            None if self.given else self.t["diskseq"])
+        new = [x for x in now if x not in self.o.get("windows", [])]
+        if new:
+            raise DisksChanged(f"not asked about: {new}")
         try:
             again = describe(self.seq)
             if self.given:
@@ -2223,21 +2650,25 @@ class Install:
         self.doing = "copy the system to the disk"
         REPORT.step("copying")
         local = "localhost/rouge-install:latest"
+        source = f"containers-storage:{local}"
         t0 = time.time()
         # The copy needs the target's space, so it comes after the erase:
         # everything about the image that can be checked before was.
-        if self.image["self"]:
-            say("copying this system's own image")
-            sh("bootc", "image", "copy-to-storage", "--target", local, tmp=tmp)
+        if self.image.get("stored"):
+            say(f"copying {self.image['called']}")
+            # Under /var/tmp, which is this folder too (above): a path with no
+            # sign in it that means something in an image's name.
+            unpack_stored(self.image["stored"], self.image["config"], f"{tmp}/stored")
+            source = "oci:/var/tmp/stored"
         else:
             say(f"pulling {self.image['pinned']}")
             sh("skopeo", "copy", "--quiet", "--retry-times", "3", "--", f"docker://{self.image['pinned']}",
-               f"containers-storage:{local}", tmp=tmp, proxy=self.o["proxy"])
+               source, tmp=tmp, proxy=self.o["proxy"])
         # What is in the store is what was shown, for this machine, a bootc
-        # image, before bootc reads anything from it. (This system's own
-        # image is exported anew by bootc, so its digest differs from the
-        # booted one; it is checked by its composefs digest after the install.)
-        r = sh("skopeo", "inspect", "--", f"containers-storage:{local}", tmp=tmp)
+        # image, before bootc reads anything from it. (An image of this stick
+        # gets a new manifest here, so its digest differs from the published
+        # one; it is checked by its composefs digest after the install.)
+        r = sh("skopeo", "inspect", "--", source, tmp=tmp)
         try:
             info = json.loads(r.stdout)
         except ValueError:
@@ -2262,7 +2693,7 @@ class Install:
         # on a TEST image, and as large as the largest layer on another)
         # instead of on the disk, where the mounts above put it.
         r = sh("unshare", "--pid", "--fork", "--kill-child", "--mount-proc", "--",
-               TOOL["bootc"], "install", "to-filesystem", f"--source-imgref=containers-storage:{local}",
+               TOOL["bootc"], "install", "to-filesystem", f"--source-imgref={source}",
                f"--target-imgref={self.o['follow']}", "--generic-image", "--skip-finalize", target, check=False, tmp=tmp)
         if r.returncode:
             raise ToolFailed("bootc install failed",
@@ -2274,8 +2705,8 @@ class Install:
         deployed = sorted(os.listdir(f"{target}/state/deploy")) if os.path.isdir(f"{target}/state/deploy") else []
         if len(deployed) != 1:
             raise Refuse(f"the installed disk holds {len(deployed)} deployments, not one")
-        if self.image["self"] and deployed[0] != self.image["verity"]:
-            raise Refuse(f"the installed image's composefs digest is {deployed[0]}, not this system's {self.image['verity']}")
+        if self.image["verity"] and deployed[0] != self.image["verity"]:
+            raise Refuse(f"the installed image's composefs digest is {deployed[0]}, and must be {self.image['verity']}")
         if plan:
             self.table(plan)
         self.phase = "installed; cleaning up"
@@ -2664,14 +3095,14 @@ def check_memory():
         raise Refuse(LOW_MEMORY)
 
 
-def check_computer(o):
+def check_computer(o, windows=False):
     """What this computer and this run need whatever the disk: the memory,
     every program, the keys given, the security chip. Returns the keys."""
     check_memory()
     TOOL.update(resolve_tools(TOOLS))
     TOOL["keeper"] = KEEPER
     keys = parse_keys([read_key_file(k) for k in o["keys"]])
-    check_chip(o["without_chip"], bool(o.get("into")))
+    check_chip(o["without_chip"], bool(o.get("into")), windows)
     return keys
 
 
@@ -2816,7 +3247,38 @@ def execute(t, o, keys, arch, image):
             "verity": verity, "nothing_written": False}
 
 
+def confirm_windows(windows, t):
+    """The person says of each disk that stays, by its name, that its Windows
+    drive may ask for its recovery key; anything else stops. -> what was asked."""
+    asked = windows_asked({seq: states for seq, (_, states) in windows.items()}, None if t.get("given") else t["diskseq"])
+    for seq, code in asked:
+        name, states = windows[seq]
+        none = code == "windows_no_key"
+        out(f"\n{windows_lock(states, f'/dev/{name}')}\n{WINDOWS_FIRST.format(key=MAKE_KEY if none else HAVE_KEY)}")
+        sys.stdout.flush()
+        key = "" if none else f"have the recovery key of the Windows drive on {name}, or "
+        try:
+            answer = input(f"Type yes only if you {key}no longer need what is on {name}; anything else stops: ")
+        except EOFError:
+            answer = ""
+        if answer.strip() != "yes":
+            raise Refuse(f"stopped for the Windows drive on /dev/{name}")
+    return asked
+
+
 def main(argv):
+    windows = {}
+    try:
+        return by_hand(argv, windows)
+    finally:
+        # The last word of every ending, once a drive was found paused.
+        if any("paused" in states for _, states in windows.values()):
+            say(START_WINDOWS)
+
+
+def by_hand(argv, windows):
+    """The command. windows: filled with what windows_here says, without a disk
+    that was erased."""
     try:
         o = parse_args(argv)
     except Refuse as e:
@@ -2835,9 +3297,11 @@ def main(argv):
     for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(s, on_signal)
     try:
-        keys = check_computer(o)
+        windows.update(windows_here())
+        keys = check_computer(o, any(states for _, states in windows.values()))
         t, image = plan_for(o, arch)
         on_terminal()
+        o["windows"] = confirm_windows(windows, t)
         show(t, image, o["follow"], keys, o["swap"])
         confirm(t)
     except Exception as e:  # noqa: BLE001 (every refusal is one sentence)
@@ -2847,6 +3311,8 @@ def main(argv):
         say(f"{why}; nothing written")
         return 1
     r = execute(t, o, keys, arch, image)
+    if not r["nothing_written"] and not t.get("given"):
+        windows.pop(t["diskseq"], None)
     if r["failed"]:
         where = f"/dev/{target_name(t)} (serial {t['serial'] or 'none'})"
         if r["nothing_written"]:

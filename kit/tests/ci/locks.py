@@ -2,7 +2,7 @@
 (desktop/compositor/Cargo.lock) and the system helper's (system/Cargo.lock) hold no path
 dependency in common, and zbus and Tokio are not in kit's: no app's process holds them. The helper
 is where they are for an app; the compositor has them for one thing, to hear from the login service
-that the machine stops, on a thread of its own (login.rs; T426). Run from kit/ by the unit job's
+that the machine stops, on a thread of its own (login.rs; T426). Run from kit/ by the unit-rust job's
 cargo-lock stage. One PASS or FAIL line."""
 import tomllib, sys
 

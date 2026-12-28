@@ -14,6 +14,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { isWritten } from "./component-structure.mjs";
 
 const root = join(new URL(".", import.meta.url).pathname, "../../../..");
 const SKIPPED = ["kit/apps/prototypes", "kit/apps/demo", "kit/apps/web-demo", "kit/apps/canvas/examples/catalog.ts"].map((p) => join(root, p));
@@ -22,7 +23,7 @@ function files(dir, out = []) {
   if (!existsSync(dir)) return out;
   for (const n of readdirSync(dir)) {
     const p = join(dir, n);
-    if (n === "node_modules" || n === "dist" || n === "build" || n === "test" || n.startsWith(".") || SKIPPED.includes(p)) continue;
+    if (n === "node_modules" || n === "dist" || n === "build" || n === "test" || n.startsWith(".") || SKIPPED.includes(p) || isWritten(p)) continue;
     if (statSync(p).isDirectory()) files(p, out);
     else if (/\.tsx?$/.test(n) && !/\.canvas\.tsx$/.test(n)) out.push(p);
   }
@@ -39,7 +40,11 @@ const UNNAMED = [
   ["shell-menubar/src/clock.tsx", "white/90", "on the wallpaper, white in light and dark"],
   ["shell-menubar/src/focusedAppName.tsx", "white/90", "on the wallpaper, white in light and dark"],
   ["shell-menubar/src/systemMenu.tsx", "white/90", "on the wallpaper, white in light and dark"],
+  ["shell-menubar/src/sessionCover.tsx", "white/90", "on the black cover, white in light and dark"],
+  ["shell-menubar/src/sessionWaitingItem.tsx", "white/90", "on the bar's black, white in light and dark"],
   ["shell-menubar/src/topBar.tsx", "white/90", "on the wallpaper, white in light and dark"],
+  ["shell-menubar/src/wifiStatus.tsx", "white/90", "on the bar's black, white in light and dark"],
+  ["shell-menubar/src/wifiStatus.tsx", "white/58", "the same, secondary: not connected"],
   ["shell-menubar/src/overlayContent.tsx", "white", "on the black pill"],
   ["shell-menubar/src/overlayContent.tsx", "white/90", "on the black pill"],
   ["shell-menubar/src/overlayContent.tsx", "black", "a detail cut out of a white shape, on the black pill"],

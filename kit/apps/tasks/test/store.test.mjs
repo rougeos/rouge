@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import { listQuery, loadFiles, applyChanges, GROUPS, AREAS_SQL, COUNTS_SQL } from "../src/store.ts";
-import { FolderWatch } from "../src/folder.ts";
+import { answerWith, createWith, FolderWatch, replyWith, thenRead } from "../src/folder.ts";
 import { containsPattern, ago, fullTime, logTime } from "../src/format.ts";
 import { FIXTURE_FILES } from "../src/fixture-files.ts";
 import { moduleText } from "./fixture-module.mjs";
@@ -72,6 +72,32 @@ test("filter by status (broken files always shown) and search by title, owner, i
   assert.deepEqual(groups(rows(db, "f", "all", "bootc install")), ["queued?:T012"]);
   assert.deepEqual(groups(rows(db, "f", "all", "100%")), []);
   assert.deepEqual(groups(rows(db, "f", "all", "zebra")), []);
+});
+
+test("priority tasks stand first in their group and in the inbox, and move as the flag changes (T2285)", () => {
+  const db = fresh();
+  loadFiles(db, "f", FIXTURE_FILES);
+  const groupsBefore = groups(rows(db, "f"));
+  const inboxBefore = groups(rows(db, "f", "all", "", "inbox"));
+  const flag = (start, isSet) => {
+    const file = Object.keys(FIXTURE_FILES).find((f) => f.startsWith(start));
+    const text = isSet ? FIXTURE_FILES[file].replace("\n---\n", "\npriority: high\n---\n") : FIXTURE_FILES[file];
+    applyChanges(db, "f", [{ file, text }]);
+  };
+  // Two from the middle and end of those in progress, the newest question, and a done one.
+  for (const t of ["T005", "T006", "T010", "T001"]) flag(t, true);
+  assert.deepEqual(groups(rows(db, "f")), [
+    "broken:T015-notes-from-the-review.md",
+    "in-progress:T006", "in-progress:T005", "in-progress:T016", "in-progress:T004", "in-progress:T008",
+    "queued?:T010", "queued:T013", "queued?:T009", "queued?:T012", "queued:T011", "queued:T007",
+    "done:T014", "done:T002", "done:T003", "done:T001",
+  ]);
+  assert.equal(groups(rows(db, "f", "all", "", "inbox"))[0], "queued?:T010");
+  assert.deepEqual(groups(rows(db, "f", "all", "", "area:kit")).filter((r) => r.startsWith("in-progress"))[0], "in-progress:T006");
+  assert.deepEqual(rows(db, "f").filter((r) => r.priority).map((r) => r.tid), ["T006", "T005", "T010"]);
+  for (const t of ["T005", "T006", "T010", "T001"]) flag(t, false);
+  assert.deepEqual(groups(rows(db, "f")), groupsBefore);
+  assert.deepEqual(groups(rows(db, "f", "all", "", "inbox")), inboxBefore);
 });
 
 test("the inbox, the areas and their counts (D78)", () => {
@@ -244,5 +270,40 @@ test("the re-scan finds what the events missed, and a broken file is shown after
   } finally {
     w?.stop();
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("what the owner sends is shown once it is written, with no event from the system", async () => {
+  const top = mkdtempSync(join(tmpdir(), "tasks-own-"));
+  const dir = join(top, "tasks");
+  // A window that nothing tells of a change: its watch is not started.
+  const inDeafWindow = async (does) => {
+    const db = fresh();
+    const w = new FolderWatch(db, dir).loadSync();
+    const isShown = (file, what) => until(() => what.test(db.raw.get("SELECT title || body AS text FROM tasks WHERE file = ?", [file])?.text ?? ""), 1000);
+    try { await does(w, isShown); } finally { w.stop(); }
+  };
+  try {
+    task(["new", "A choice", "--owner", "an agent", "--area", "kit", "--goal", "g"], dir);
+    task(["ask", "T001", "Which one?", "--option", "This", "--option", "That", "--lean", "1"], dir);
+    await inDeafWindow(async (w, isShown) => {
+      await thenRead(w, answerWith(dir, TOOL))("T001", { option: 2, text: "calmer" });
+      assert.ok(await isShown("T001-a-choice.md", /option 2: That; calmer/), "an answer");
+    });
+    await inDeafWindow(async (w, isShown) => {
+      await thenRead(w, replyWith(dir, TOOL))("T001", "a calmer clock");
+      assert.ok(await isShown("T001-a-choice.md", /owner: a calmer clock/), "a message");
+    });
+    await inDeafWindow(async (w, isShown) => {
+      assert.equal(await thenRead(w, createWith(dir, TOOL))({ title: "Another", area: "kit", goal: "" }), "T002");
+      assert.ok(await isShown("T002-another.md", /^Another/), "a new task");
+    });
+    await inDeafWindow(async (w, isShown) => {
+      task(["log", "T002", "written by another"], dir);
+      await assert.rejects(thenRead(w, replyWith(dir, TOOL))("T009", "x"), /no task T009/);
+      assert.ok(await isShown("T002-another.md", /written by another/), "after a write that failed");
+    });
+  } finally {
+    rmSync(top, { recursive: true, force: true });
   }
 });

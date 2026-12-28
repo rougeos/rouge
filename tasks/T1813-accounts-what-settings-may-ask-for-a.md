@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T13:43Z
+updated: 2026-12-28T11:28Z
 parent: T863
 ---
 
@@ -193,3 +193,47 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
   - Running now: the image run 52115351862 (accounts, G20, G23; the last one took 87 minutes) and the root tests 52115351834.
 - 2026-12-27T13:43Z Root tests on 66c294345: all 79 of the account service passed. 77 ran on GitHub (run 52115351834, 16.4 minutes), the two that its kernel cannot run passed in the build machine before the push.
   - The image run 52115351862 still goes.
+- 2026-12-27T14:26Z Image run 52115351862: AC1 to AC9 pass on an image, two reds in one group.
+  - The storage case with two folders is the test's own filler, which takes twice the level it is given; it had never had anything to fill there before.
+  - AC10's case of two administrators at each other: the second is refused at once where the test expects it to wait. Its author says which of the two is right.
+- 2026-12-27T14:29Z The image run of the repairs (52115351862) is red in one job; both causes are in the tests, and both are repaired in one commit, not pushed yet: the run still goes.
+  - AC10, two administrators at each other: the second is refused at once where the test let it wait. That is right. A right that is taken counts from the moment it is written down, and a change that is written down is always finished. The test now has both orders.
+  - Part C, two folders: the test's own filler went on past the level it was given. Tried by itself on a small file system: red before, green now.
+  - Next: the group short-5 by hand on the same image.
+- 2026-12-27T14:29Z Both reds were the tests' own: the second administrator's no at once is right, since a right counts as taken from the moment it is written down, and the filler took its level twice. Both repaired; the one group runs again on the same image.
+- 2026-12-27T14:33Z The image run 52115351862 has ended: every job is green but short-5, whose two reds (S-C, AC10) are the tests' and are repaired.
+  - Pushed: base/account-others at 15ad38bbf, tests and one sentence of spec 26, no code of the service.
+  - Running: the group short-5 by hand on the same image, run 52123326774, about 20 minutes.
+- 2026-12-27T14:51Z The group short-5 on the same image is green (run 52123326774, 18.2 minutes): S-C, S-D, S-E and AC1 to AC10, with the times of both parts. With the other jobs of 52115351862, every part of the account tests, G20 and G23 has now passed on this image.
+  - Both orders of two administrators at each other were seen: one waits and is refused with its file already new; the other is refused in 0.001 s.
+  - Not shown on an image: the repaired filler. It had nothing above its level to take this time, as in most runs. It is shown by itself only, on a small file system.
+  - Stage 3 is whole from my side: base/account-others at 15ad38bbf.
+- 2026-12-27T14:52Z Stage 3 is green on a real image: every group of run 52115351862, and the group with the two corrected tests again on the same image (52123326774).
+  - Removing somebody took 0.3 s at most, giving or taking the right 0.08 s; the limit for both is 3 s.
+  - One repair was not needed in that run: the test's filler found nothing to fill. It is shown by itself only.
+  - It is in the twelfth joint branch.
+- 2026-12-27T14:57Z Run 52120153332 of base/stop-answers (group short-5): its two reds, AC9 and AC10, are the two faults of the tests repaired in 66c294345. That branch stands on the commit before.
+  - AC9: the test's person has no desktop there, so the service has nobody to tell; its whole journal has no line of the notice. The order is right: the notice is started and waited for before the first program is ended.
+  - Nothing to repair. Both branches together merge without a conflict and hold both repairs.
+- 2026-12-27T15:46Z blocked: The third stage is in the twelfth joint branch. The fourth, where an administrator adds a person, needs the owner's word on who sees a new person's recovery key; the coordinator asks before it is built.
+- 2026-12-27T16:27Z The third stage is on `main` with the twelfth joint branch: an administrator removes an account and changes who is one. Left: adding a person with their own password (stage 4), which waits for the owner's word on the recovery key.
+- 2026-12-27T16:43Z blocked: The first three stages are on main. The fourth, where an administrator adds a person, needs the owner's word on who sees a new person's recovery key; the coordinator asks before it is built.
+- 2026-12-28T09:17Z Who sees a new person's recovery key is asked in T2341, together with a new password from an administrator. Stage 4 begins with the owner's answer there.
+- 2026-12-28T10:06Z unblocked
+- 2026-12-28T10:06Z The owner has said who sees a new person's recovery key: the administrator who adds them (D464). The fourth stage can be built.
+- 2026-12-28T10:10Z started
+- 2026-12-28T10:11Z Stage 4, the words after D464 are with the coordinator, for Kit and Apps. Nothing is built before they have answered.
+  - Adding an account answers with the new person's recovery key and makes the account only at the confirmation.
+  - The field that said whether a person had seen their key goes; it was never written.
+- 2026-12-28T10:13Z One correction to stage 4's words: a new recovery key wants the password itself, and the old key no longer does in its place.
+- 2026-12-28T10:43Z Stage 4 begins, on a branch from base/joint-17: the recovery key is shown to whoever adds a person, a person can make a new one, and neither counts before it is confirmed.
+  - Apps has agreed to the words. The final form of one field waits for Kit's answer.
+- 2026-12-28T10:59Z Stage 4 is written on the branch base/account-add, and not compiled yet: NewRecoveryKey, Add and Confirm, known_to_administrator, their unit tests, and two image tests (AC14, AC15).
+  - Nothing is on the disk while a new recovery key waits for its Confirm.
+  - The compile waits for the shared light slot, which had seven jobs before it.
+- 2026-12-28T11:19Z Stage 4 compiles and is pushed as 4aec6efbb on base/account-add. The diff is with the coordinator for both outside readers.
+  - No test of it has finished yet: runs 52283984187 (base) and 52283984052 (accounts-root) have started, and the unit tests wait for the shared light slot.
+  - Waiting for that slot took about 7 to 10 minutes for each compile today, with up to eight jobs in the queue.
+- 2026-12-28T11:28Z Unit tests of stage 4 on the build machine: 441 of 442 passed. The last one, the search over a first start, was not through when the slot's five minutes were over; the run on GitHub does it.
+  - The search over every cut of a new recovery key: 50 states, no violation.
+  - Pushed after that: two repairs of image tests only (AC3 asked for a call that is built now; AC15's full disk). The run starts again with them.

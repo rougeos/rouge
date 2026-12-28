@@ -168,9 +168,14 @@ def filtered(fx, *filters):
                 SERVICE.replace("SystemCallFilter=~@aio\n", "".join(f"SystemCallFilter={f}\n" for f in filters)))
 
 
+def plus(fx, *lines):
+    """The skeleton's system unit with these lines more."""
+    return unit(fx, f"{UNIT}/rouge-example.service", SERVICE + "".join(f"{l}\n" for l in lines))
+
+
 def strict(fx, *lines):
-    """The skeleton's system unit with ProtectSystem=strict and these lines."""
-    return unit(fx, f"{UNIT}/rouge-example.service", SERVICE + "".join(f"{l}\n" for l in ("ProtectSystem=strict",) + lines))
+    """The same, with ProtectSystem=strict."""
+    return plus(fx, "ProtectSystem=strict", *lines)
 
 
 def link(fx, rel, target, listed=True):
@@ -411,6 +416,27 @@ CASES = [
     ("sources: a strict unit without the line, in a folder that no element list names", "",
      lambda fx: (fx.write(fx.repo, "desktop/x/units/other.service", "[Service]\nProtectSystem=strict\n"), sources(fx))[1], 1,
      "desktop/x/units/other.service: ProtectSystem=strict needs"),
+    # The kernel's settings.
+    ("ok: a unit that protects them, with a network of its own", "",
+     lambda fx: plus(fx, "ProtectKernelTunables=yes", "PrivateNetwork=yes"), 0, ""),
+    ("ok: a unit that protects them in the computer's network, with /sys read-only", "",
+     lambda fx: plus(fx, "ProtectKernelTunables=yes", "BindReadOnlyPaths=/etc/x /sys"), 0, ""),
+    ("ok: a unit that does not ask for it", "",
+     lambda fx: plus(fx, "ProtectKernelTunables=no"), 0, ""),
+    ("units: a unit that protects them in the computer's network, without the line", "",
+     lambda fx: plus(fx, "ProtectKernelTunables=true"), 1, "needs PrivateNetwork=yes, or BindReadOnlyPaths=/sys"),
+    ("units: a later line that takes the network of its own back", "",
+     lambda fx: plus(fx, "ProtectKernelTunables=yes", "PrivateNetwork=yes", "PrivateNetwork=no"), 1, "needs PrivateNetwork=yes, or"),
+    ("units: a later line that takes /sys back", "",
+     lambda fx: plus(fx, "ProtectKernelTunables=yes", "BindReadOnlyPaths=/sys", "BindReadOnlyPaths="), 1, "needs PrivateNetwork=yes, or"),
+    ("units: a folder in /sys is not all of it", "",
+     lambda fx: plus(fx, "ProtectKernelTunables=yes", "BindReadOnlyPaths=/sys/class"), 1, "needs PrivateNetwork=yes, or"),
+    ("units: a unit of the base in the image without the line", "",
+     lambda fx: (fx.write(fx.root, f"{UNIT}/rouge-machine-area.service", NO_AIO + "ProtectKernelTunables=yes\n"), fx.users())[1],
+     1, "needs PrivateNetwork=yes, or"),
+    ("sources: a unit without the line, in a folder that no element list names", "",
+     lambda fx: (fx.write(fx.repo, "desktop/x/units/other.service", "[Service]\nProtectKernelTunables=yes\n"), sources(fx))[1], 1,
+     "desktop/x/units/other.service: ProtectKernelTunables=yes needs"),
     ("units: a unit of the base that writes to the console", "",
      lambda fx: (fx.write(fx.root, f"{UNIT}/rouge-machine-area.service", NO_AIO + "StandardOutput=journal+console\n"), fx.users())[1], 1,
      "no unit writes to the console"),
@@ -695,6 +721,17 @@ CASES = [
     ("registry: a variant named as the whole of the user's name", "",
      lambda fx: (fx.write(fx.repo, "os/files/services/users", VREG + "rouge-xv 851 variants/xv/x.bst\n"),
                  fx.write(fx.repo, "os/elements/variants/xv/x.bst", "kind: manual\n"), fx.users())[2], 1, "is not an element in services/xv/"),
+    # The user of a program that is not ours.
+    ("registry: a program that is not ours, with its own element", "",
+     lambda fx: (fx.write(fx.repo, "os/files/services/users", VREG + "rouge-wifi 860 rouge/network.bst\n"),
+                 fx.write(fx.repo, "os/elements/rouge/network.bst", "kind: manual\n"), fx.users())[2], 0, ""),
+    ("registry: such a program with another element", "",
+     lambda fx: (fx.write(fx.repo, "os/files/services/users", VREG + "rouge-wifi 860 services/wifi/wifi.bst\n"),
+                 fx.write(fx.repo, "os/elements/services/wifi/wifi.bst", "kind: manual\n"), fx.users())[2], 1, "is not rouge/network.bst"),
+    ("registry: such a program whose element does not exist", "",
+     lambda fx: (os.remove(os.path.join(fx.repo, "os/elements/rouge/network.bst")), fx.users())[1], 1, "does not exist under os/elements"),
+    ("registry: a service of ours with an element of the base", "",
+     lambda fx: (fx.write(fx.repo, "os/files/services/users", "rouge-example 850 rouge/network.bst\n"), fx.users())[1], 1, "is not an element in services/example/"),
     ("registry: a name without rouge-", "",
      lambda fx: (fx.append(fx.repo, "os/files/services/users", "example2 899 services/example2/example2.bst\n"),
                  fx.write(fx.repo, "os/elements/services/example2/example2.bst", "kind: manual\n"), fx.users())[2], 1, "is not of the form rouge-<name>"),

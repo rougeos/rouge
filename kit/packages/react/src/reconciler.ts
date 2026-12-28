@@ -5,17 +5,19 @@ import { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority, Continuous
 import { createContext, createElement, type ReactNode, type RefObject } from "react";
 // intl depends on nothing of ours (only on react): keep it so, or this import makes a cycle.
 import { onLanguageChange, t, textEngineTag } from "@rouge-kit/intl";
-import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
+import { commandLogoChanged, inWorker, loadHost, log, shellLock, useSyncConsole, type NativeHost } from "./platform.ts";
 import type { AccessibleAction, FocusPlace, Glyph, ScrollPlace, TextCaret } from "./elements.ts";
 import { answerCutText, askCutText } from "./cutText.ts";
 import { answerHeldWindows, knowWindow } from "./forgottenWindows.ts";
 import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, readLaunch, releaseLaunches, runLaunch, waitingShows, type SentLaunch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
-import { handling, type Input } from "./mayConfirm.ts";
+import { endRun, noteWindows } from "./runs.ts";
+import { currentInput, handling, type Input } from "./mayConfirm.ts";
 import { goesOnAfterErrors } from "./errors.ts";
 import { runQuitRequest } from "./unfinishedWork.ts";
 import { sayUnknownStyleKeys } from "./styleKeys.ts";
 import { PictureScale, setDisplayScale } from "./displayScale.ts";
+import { setMotionReduced } from "./motionReduced.ts";
 import { setFocusedField, type FieldEdit } from "./focusedField.ts";
 import { hearPassword, leavePasswordField, setPasswordField, wirePassword, type Password, type PasswordField } from "./password.ts";
 import { elementOf, surfaceOf, type Surface } from "./surfaces.ts";
@@ -203,6 +205,32 @@ export function presentedIn(windowId: string, { signal }: { readonly signal?: Ab
       ask.sent = { claim, number: ++lastAsk };
       ops.push(["pi", root, lastAsk]);
       // A commit that changes nothing sends nothing by itself.
+      scheduleFlush();
+    });
+  });
+}
+
+const handedAnswers = new Map<number, (isHanded: boolean) => void>();
+
+/**
+ * Whether every `<ShellSurface>` that is shown has given the display server its picture with what this
+ * turn changed. Unlike `presentedIn` and `notifyOnNextCommit` it says nothing of the screen: the display
+ * server may show the picture later, or not at all. For a program that tells it on another line that a
+ * picture is there to be shown.
+ *
+ * Call it in the turn that makes the change, before or after it, or in an effect of what is to be drawn.
+ * With nothing left to change it is answered as soon as that is known.
+ *
+ * `isHanded` is false when a surface went before it had, and in an app that has none.
+ */
+export function surfacesHanded(): Promise<{ readonly isHanded: boolean }> {
+  const { mounted } = thread;
+  if (mounted?.down !== "no") return Promise.resolve({ isHanded: false });
+  return new Promise((resolve) => {
+    // As in `presentedIn`: the question goes in the batch of what this turn changed.
+    reconciler.updateContainer(mounted.element, mounted.root, null, () => {
+      handedAnswers.set(++lastAsk, (isHanded) => resolve({ isHanded }));
+      ops.push(["hd", lastAsk]);
       scheduleFlush();
     });
   });
@@ -441,6 +469,7 @@ function wireWindow(w: Props): Props {
   const first = goodSize("initialSize", w.initialSize, "it is not used");
   const content = goodSize("initialContentSize", w.initialContentSize, "the window opens at the size in the package file");
   const min = goodSize("minSize", w.minSize, "it is not used");
+  const size = goodSize("size", w.size, "it is not used");
   if (w.id != null) knowWindow(w.id);
   return {
     ...(w.id != null && { id: w.id }),
@@ -449,6 +478,7 @@ function wireWindow(w: Props): Props {
     ...(w.isClosable === false && { closable: false }),
     ...(w.isMinimizable === false && { minimizable: false }),
     ...(first && { first_size: [first.width, first.height] }),
+    ...(size && { size: [size.width, size.height] }),
     ...(content && { content_size: { width: content.width, height: content.height, ...(content.isProportional && { is_proportional: true }) } }),
     // In development, one that comes after the window is shown is said by the backend, which knows.
     ...(content && process.env.NODE_ENV !== "production" && { tells_late_size: true }),
@@ -463,7 +493,7 @@ function wireWindow(w: Props): Props {
  *  desktop has of it. */
 function withAskedSize(node: HostNode, wire: Props): Props {
   if (!askedSizes.has(node) || !wire.window) return wire;
-  const { first_size: _first, content_size: _content, tells_late_size: _tells, ...rest } = wire.window;
+  const { first_size: _first, size: _size, content_size: _content, tells_late_size: _tells, ...rest } = wire.window;
   return { ...wire, window: { ...rest, restorable: false } };
 }
 
@@ -640,7 +670,14 @@ export function releaseWindow(claim: WindowClaim) {
   scheduleFlush();
 }
 
+/** The windows that are open, for a crash of this run (runs.ts): one the person has pressed to close
+ *  is not, even while the app is still asked about it. */
+function noteOpenWindows() {
+  noteWindows([...thread.windows].flatMap((c) => (c.isOpen && !c.isTold && c.id != null ? [c.id] : [])));
+}
+
 function syncWindow() {
+  noteOpenWindows();
   if (process.env.NODE_ENV !== "production" && !saidLoose && loose.size && [...thread.windows].filter((c) => c.isOpen).length > 1) {
     log("[react] an element at the top of the tree is in no <Window>, and the app has several: it is drawn in the first (docs/app-structure.md, \"Several windows\")");
     saidLoose = true;
@@ -691,6 +728,7 @@ function windowClosedByPerson(root: number | undefined, hold?: "asked" | "over")
   if (dropped) traceWindow("dropped", { launches: dropped });
   if (hold === "asked" && claim) {
     claim.isTold = true;
+    noteOpenWindows();
     claim.told();
     return;
   }
@@ -699,6 +737,8 @@ function windowClosedByPerson(root: number | undefined, hold?: "asked" | "over")
   if (claim) {
     claim.isOpen = false;
     claim.isClosed = true;
+    // Before the app's code hears of the close.
+    noteOpenWindows();
   }
   if (keepsProcess && ![...thread.windows].some((c) => c.isOpen)) {
     thread.windowShown = false;
@@ -818,9 +858,11 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.isFloatingPanel) w.floating_panel = true;
   if (p.ignoresAutoFocus) w.ignores_autofocus = true;
   if (p.windowControls) w.window_controls = p.windowControls;
+  if (p.needsWindowControls) w.needs_window_controls = true;
   if (p.windowRadius !== undefined) w.window_radius = p.windowRadius;
   if (p.isWindowMaterial) w.is_window_material = true;
   if (p.isWindowContent) w.is_window_content = true;
+  if (p.isDestructive) w.is_destructive = true;
   // A text whose children are strings and numbers only carries them as one string; one with
   // elements inside is a paragraph, whose children are its runs (docs/proposals/inline-text.md).
   if (type === "text" && isTextContent(p.children)) {
@@ -1105,6 +1147,28 @@ function hearWindowSignal(root: number, signal: WindowSignal) {
 const held = new Map<string, any>();
 let heldTurn = false;
 
+/** What waits for the next frame drawn (`native.afterDrawn`). */
+let waiting: (() => void) | undefined;
+const DRAWN_WITHIN_MS = 50;
+/** A ping that came while something waited: answered once that is done, so that the input it came
+ *  from is unanswered until then, and what is pressed or typed meanwhile stays held (busy.rs, the
+ *  input hold), then arrives after it. */
+let owedPong: number | undefined;
+
+function runWaiting() {
+  const run = waiting;
+  waiting = undefined;
+  try {
+    run?.();
+  } finally {
+    // Once, whatever came of it: an input never answered stays held.
+    const seq = owedPong;
+    owedPong = undefined;
+    // After the batch of what ran, which is queued by now (scheduleFlush).
+    if (seq !== undefined) queueMicrotask(() => host.pong?.(seq));
+  }
+}
+
 function mergeKey(m: any): string | null {
   if (m.t === "track" || m.t === "drag") return m.phase === "move" ? `${m.t}:${m.id}` : null;
   if (m.t === "pointer" || m.t === "scroll" || m.t === "size") return `${m.t}:${m.id}`;
@@ -1139,7 +1203,10 @@ function dispatch(json: string) {
   // the pings that come while the app is behind would undo the merging. A frame's presentation
   // and an error concern no handler.
   if (m.t !== "ping" && m.t !== "presented" && m.t !== "error") deliverHeld();
-  handling(inputOf(m), () => handle(m, true));
+  const input = inputOf(m);
+  // What waits for a frame is done before what the person did next is heard.
+  if (input || m.t === "dismiss" || (m.t === "track" && m.phase === "down")) runWaiting();
+  handling(input, () => handle(m, true));
 }
 
 /** What a person presses, and so may confirm with. */
@@ -1179,6 +1246,11 @@ function handle(m: any, traced = false) {
     focusAnswers.delete(m.ask);
     return;
   }
+  if (m.t === "handed") {
+    handedAnswers.get(m.ask)?.(m.handed);
+    handedAnswers.delete(m.ask);
+    return;
+  }
   if (m.t === "presentedin") return [...shownAsks].find((ask) => ask.sent?.number === m.ask)?.answer(m.shown);
   if (m.t === "focusplace") {
     focusPlaceAnswers.get(m.ask)?.(m.rect && { rect: m.rect, visible: m.visible });
@@ -1186,7 +1258,7 @@ function handle(m: any, traced = false) {
     return;
   }
   // Every event sent before this one has been handled (docs/threads.md, "Busy state").
-  if (m.t === "ping") return host.pong?.(m.seq);
+  if (m.t === "ping") return waiting ? void (owedPong = m.seq) : host.pong?.(m.seq);
   if (m.t === "closed") { thread.windowClosed = true; process.exit(0); }
   if (m.t === "windowclosed") return windowClosedByPerson(m.root, m.hold);
   if (m.t === "windowresized") return windowResizedByPerson(m.root, { width: m.width, height: m.height });
@@ -1196,6 +1268,8 @@ function handle(m: any, traced = false) {
   if (m.t === "heldwindows") return answerHeldWindows(m.req, m.windows);
   if (m.t === "cuttext") return answerCutText(m.req, m.text === undefined ? undefined : { text: m.text, rect: m.rect });
   if (m.t === "displayscale") return setDisplayScale(m.scale, m.root);
+  if (m.t === "commandkey") return commandLogoChanged();
+  if (m.t === "motionreduced") return setMotionReduced(m.on);
   if (m.t === "edits") {
     const node = nodes.get(m.id);
     return setFocusedField(node && { can: m.can ?? [], edit: (edit) => native.edit(node, edit) }, m.root);
@@ -1229,6 +1303,7 @@ function handle(m: any, traced = false) {
     holdRelease();
     thread.windowClosed = true;
     traceWindow("closing", { reason: m.reason });
+    endRun();
     return runClosing(m.reason, () => host.closingDone?.());
   }
   if (m.t === "error") {
@@ -1294,10 +1369,10 @@ function handle(m: any, traced = false) {
   const t0 = performance.now();
   try {
     switch (m.t) {
-      case "press": p.onPress?.({ type: "press", target: node, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1 }); break;
+      case "press": p.onPress?.({ type: "press", target: node, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1, isActivating: !!m.activating }); break;
       case "dpress": p.onDoublePress?.({ type: "dpress", target: node }); break;
       case "action": p.accessibleActions?.[m.n]?.onInvoke(); break;
-      case "longpress": p.onLongPress?.({ type: "press", target: node, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: 1 }); break;
+      case "longpress": p.onLongPress?.({ type: "press", target: node, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: 1, isActivating: !!m.activating }); break;
       case "input":
         node.nativeValue = m.v;
         node.seq = m.seq;
@@ -1334,14 +1409,14 @@ function handle(m: any, traced = false) {
       case "adjust": p.onAdjust?.({ step: m.step, limit: m.limit, value: m.value }); break;
       case "pointer": p.onPointerMove?.({ x: m.x, y: m.y }); break;
       case "track":
-        p.onTrack?.({ phase: m.phase, x: m.x, y: m.y, w: m.w, h: m.h, dx: m.dx ?? 0, dy: m.dy ?? 0, canceled: !!m.canceled });
+        p.onTrack?.({ phase: m.phase, x: m.x, y: m.y, w: m.w, h: m.h, dx: m.dx ?? 0, dy: m.dy ?? 0, canceled: !!m.canceled, isActivating: !!m.activating });
         answerInput(m);
         break;
       case "drag":
         p.onDrag?.({ phase: m.phase, placed: m.placed, room: m.room, isCanceled: !!m.canceled });
         answerInput(m);
         break;
-      case "row": p.onRowAction?.(m.key, m.action, { shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1 }); break;
+      case "row": p.onRowAction?.(m.key, m.action, { shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1, isActivating: !!m.activating }, m.at && { x: m.at[0], y: m.at[1] }); break;
       case "range":
         if (tracing) tracer().ranges.push([m.first, m.last, wall()]);
         instantly(() => p.onRange?.(m.first, m.last));
@@ -1806,6 +1881,8 @@ export function render(element: ReactNode) {
     reportThreadEnd();
     // Events go to the load of this module that holds the window (the thread's, above).
     host.connect((json) => thread.dispatch?.(json));
+  // A change that came before anything listened was not told.
+  commandLogoChanged();
     // The text engine draws in the app's language (D217): Han's regional forms and the font a
     // script falls back to follow it. Sent before the first commit, and again on each change.
     // With it go the words of a text field's own menu, which macOS shows and we do not draw: the
@@ -1907,6 +1984,9 @@ function outOfStep(message: string) {
 // app anew. Once for each reload, so that an app that throws at every mount is not mounted for ever.
 function onUncaught(e: unknown) {
   log("uncaught", (e as Error)?.stack ?? e);
+  // The program that draws the locked screen: it has nothing on the screen any more, and says that to
+  // nobody. The compositor starts it again.
+  if (shellLock() !== undefined) host.exitNow?.(1);
   const mounted = thread.mounted;
   if (!(globalThis as any).__kitDevMode) {
     if (!goesOnAfterErrors()) host.appFailed?.(String(e), thread.hasDrawn);
@@ -2073,6 +2153,31 @@ export const native = {
    *  it, and the part in view. `undefined` when nothing in the element has the focus. */
   focusPlace: (n: HostNode): Promise<FocusPlace | undefined> =>
     new Promise((answer) => { focusPlaceAnswers.set(++lastAsk, answer); ops.push(["fp", n.id, lastAsk]); scheduleFlush(); }),
+  /** Runs `run` once the next frame is drawn (`n`: any element of it), for what is to be seen
+   *  before it is done: a menu's chosen row. A window that draws nothing waits 50 ms at most, and a
+   *  press or a key that comes meanwhile is held until it is done (on macOS, where nothing is held,
+   *  it finds it done). Called in the handler of a press or a key, what
+   *  `run` does is still that input's. One waits at a time: a second runs the first at once. */
+  afterDrawn: (n: HostNode, run: () => void) => {
+    runWaiting();
+    const input = currentInput();
+    const mine = () => handling(input, () => {
+      const prev = currentPriority;
+      currentPriority = DiscreteEventPriority;
+      try {
+        run();
+      } catch (e) {
+        log("[react] handler error", (e as Error)?.stack ?? e);
+      } finally {
+        currentPriority = prev;
+      }
+      reconciler.flushSyncWork();
+    });
+    waiting = mine;
+    const due = () => { if (waiting === mine) runWaiting(); };
+    void native.focusPlace(n).then(due);
+    setTimeout(due, DRAWN_WITHIN_MS);
+  },
   /** Publishes the app's commands to the core (docs/commands.md): `read` is called when the
    *  batch is sent, and what it returns goes with it unless it is what was sent last. The
    *  inspect interface reports it (`{"op":"commands"}`). */

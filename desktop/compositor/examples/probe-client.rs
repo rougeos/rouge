@@ -101,6 +101,7 @@
 //!   popup-destroy                                destroy it
 //!   popup-exit HOW [submenu]                     rouge_popup_exit_v1 for it, or for its submenu: none,
 //!                                                standard or fade, or a number the protocol has not
+//!   popup-finish [submenu]                       rouge_popup_exit_v1's finish for it, or for its submenu
 //!   popup-flood N W H RRGGBB                     N popups side by side, each asking for the standard
 //!                                                exit, shown, then all destroyed in one batch
 //!   popup-parents HOW                            popups asked for with these parents, in one batch, none shown:
@@ -127,8 +128,16 @@
 //!                                                one batch (from one title of a bar to the next)
 //!   submenu-destroy                              destroy only its submenu (Escape in a submenu)
 //!   submenu W H RRGGBB grab SERIAL               a popup of the popup, with a grab: "ok done D"
+//!   submenu-make W H                             the same asked for, with no grab and no commit yet
+//!   submenu-made W H RRGGBB grab SERIAL          its grab and its first commit
+//!   subsub W H RRGGBB grab SERIAL                `submenu` of the submenu
+//!   popup-sub W H RRGGBB                         a subsurface of the popup, its picture committed, the
+//!                                                popup not
+//!   popup-ack                                    the last configure acknowledged and the popup
+//!                                                committed (`noack`)
 //!   popup-done                                   "done D configures C": popup_done and the popup's
 //!                                                configures seen since the start
+//!   popup-xy                                     where the last popup configure put it: "X Y"
 //!   popup-reposition N                           N xdg_popup.reposition requests: "configures C", the
 //!                                                popup's configures that came (none acknowledged while
 //!                                                noack is on)
@@ -157,6 +166,9 @@
 //!                                                wheel's angle sent follows as " v120 H V")
 //!                                                scroll received since the start or the last
 //!                                                scrolled-reset (axis values summed; "-": no source)
+//!   scrolled-units                               "units H V": of the same scroll, what wxWidgets counts:
+//!                                                whole 120ths of a wheel's click, 12 a point, what is
+//!                                                left of one dropped at each event
 //!   scrolled-reset                               the scroll received forgotten; "ok"
 //!   log FILE / log-stop                          the probe log (T478, desktop/touchpad/docs/probe-log.md):
 //!                                                every pointer event from now written to FILE, a line each
@@ -178,8 +190,9 @@
 //!   configures                                   "configures N": the toplevel's configures seen in all
 //!   serial                                       "serial N": the last button or key event's serial
 //!                                                (`popup ... grab last` uses it)
-//!   layer NAME LAYER W H RRGGBB (NAME is the namespace) [anchor=tblr] [exclusive=N] [margin=N|T,R,B,L] [keyboard=none|ondemand|exclusive] [first] [zone-later=MS] [screen=N]
+//!   layer NAME LAYER W H RRGGBB (NAME is the namespace) [anchor=tblr] [exclusive=N] [margin=N|T,R,B,L] [keyboard=none|ondemand|exclusive] [first] [zone-later=MS] [screen=N] [argb]
 //!                                                (zone-later: the first commit without the zone, which comes MS after the configure with the buffer, as kit's does)
+//!                                                (argb: its picture has an alpha channel, all opaque)
 //!                                                a layer surface (background, bottom, top, overlay);
 //!                                                answers "configured W H"; first: its first buffer's
 //!                                                commit asks a frame callback and presentation feedback
@@ -195,12 +208,15 @@
 //!   layer-draw NAME W H RRGGBB                   a new picture, and that size asked for with it; a frame callback
 //!   layer-level NAME LAYER                       moved to another layer, committed
 //!   layer-unmap NAME                             its picture taken away: "configured" if that is answered with one, "none"
-//!   layer-map NAME W H RRGGBB                    shown again, as a new one: "configured W H", or "none" in 2 s
-//!   popup-ask NAME                               a popup of it asked for: "done N configured B", and destroyed
+//!   layer-map NAME W H RRGGBB [argb]             shown again, as a new one: "configured W H", or "none" in 2 s
+//!   popup-ask NAME [under]                       a popup of it asked for: "done N configured B", and destroyed
+//!                                                (under: and one of that popup)
+//!   layer-input NAME X Y W H                     its input region, committed
 //!   output-told                                  "enter N leave N": how often its surfaces were told of an output
 //!   outlive                                      the process ends with code 1; a child of its goes on with its connections
-//!   layer-frames NAME MS                         committed again with a frame callback each time the last one is
-//!                                                done, for MS ms: "done N"
+//!   layer-frames NAME MS [W H RRGGBB]            committed again with a frame callback each time the last one is
+//!                                                done, for MS ms: "done N" (with nothing drawn anew; or every
+//!                                                other time with a picture of that)
 //!   layer-destroy NAME [menu]                    destroy it (menu: the open popup first, in one batch)
 //!   keys                                         "keys K enter E releases R": key presses, keyboard enters and key releases seen
 //!   mods                                         "mods M": the modifiers held, as the keyboard last told (1: Shift)
@@ -214,7 +230,8 @@
 //!   pid                                          "pid N"
 //!   feed                                         the focused window's feed (ROUGE_SHELL_FEED), read now:
 //!                                                {"lines":[...],"partial":N,"eof":B}, every line so far;
-//!                                                "feed none" without the variable
+//!                                                "feed none" without the variable. The same for the locked
+//!                                                screen's line (ROUGE_SHELL_LOCK), and `feed-write`
 //!   feed-write [HEX]                             a write to the feed, of these bytes (a line with an x if
 //!                                                not said): "wrote" or "refused KIND"
 //!   title TEXT                                   the window's title set
@@ -301,6 +318,8 @@
 //!   clipboard                                    the seat's data device, as a toolkit makes at its start
 //!   copy TEXT                                    wl_data_device.set_selection with it (text/plain)
 //!   copy-picture N                               the same with N bytes of an image/png
+//!   copy-own TEXT                                as `copy`, and what this one copied stays TEXT also after
+//!                                                another of its copies that was not taken: "ok"
 //!   copy-drop | copy-none                        what it last copied destroyed; nothing copied any more: "ok"
 //!   types N LEN                                  the next copy or drag announces N types of LEN letters more, after
 //!                                                text/plain
@@ -590,6 +609,7 @@ struct State {
     axis_stops: u32,
     axis_discrete: [i32; 2],
     axis_v120: [i32; 2],
+    axis_units: [i32; 2],
     axis_sources: Vec<String>,
     /// The holds received (T449): begins, ends, of them cancelled, and the
     /// last begin's fingers.
@@ -637,6 +657,8 @@ struct State {
     /// offered to it, and the pipe it pastes from.
     clipboard: Option<(WlDataDeviceManager, WlDataDevice)>,
     copied: String,
+    /// What each of `copy-own` is, by its source.
+    copied_own: std::collections::HashMap<wayland_client::backend::ObjectId, String>,
     /// The size of the picture it copied instead (`copy-picture`).
     picture: usize,
     copy_source: Option<WlDataSource>,
@@ -1170,6 +1192,15 @@ impl Dialogs {
                 }
                 "ok".into()
             }
+            // Drawn at another size of its own, with nothing asked of it.
+            ["size", name, w, h] => {
+                let win = &mut self.windows.get_mut(*name).unwrap().win;
+                (win.w, win.h) = (w.parse().unwrap(), h.parse().unwrap());
+                cx.draw(win);
+                win.surface.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
             // Many small windows with these flags, shown together: over the
             // main one, each over the last (`chain`), or over none (`alone`).
             ["many", n, flags @ ..] => {
@@ -1501,6 +1532,8 @@ fn main() {
     let mut popup: Option<Popup> = None;
     // A popup of `popup` (`submenu`).
     let mut submenu: Option<Popup> = None;
+    // A popup of `submenu` (`subsub`).
+    let mut subsub: Option<Popup> = None;
     // `popup-hide`: the hidden popup's surface, for `popup-over`.
     let mut kept: Option<WlSurface> = None;
     // Windows by name, and windows' handles (`d ...`).
@@ -1524,8 +1557,9 @@ fn main() {
     };
     let mut frozen = false;
     // The focused window's feed, when started as a piece of the shell
-    // (the compositor's feed.rs): read only when asked (`feed`).
-    let mut feed: Option<std::fs::File> = std::env::var("ROUGE_SHELL_FEED").ok().and_then(|v| v.parse::<i32>().ok()).map(|fd| {
+    // (the compositor's feed.rs): read only when asked (`feed`). Or the line of
+    // the piece that draws the locked screen (lock_program.rs), which has no feed.
+    let mut feed: Option<std::fs::File> = std::env::var("ROUGE_SHELL_FEED").or_else(|_| std::env::var("ROUGE_SHELL_LOCK")).ok().and_then(|v| v.parse::<i32>().ok()).map(|fd| {
         // SAFETY: the descriptor the compositor handed us, ours from now on.
         let f = unsafe { std::fs::File::from_raw_fd(fd) };
         // SAFETY: fcntl on that descriptor.
@@ -2589,32 +2623,78 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
-            ["submenu", w, h, rgb, "grab", serial] => {
-                cx.roundtrip();
-                let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
-                let done_before = cx.state.popup_done;
+            // `submenu-make`: asked of the compositor, with no commit and so no grab asked yet.
+            ["submenu-make", w, h] => {
                 let parent = &popup.as_ref().expect("a popup first").xdg;
                 let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
-                pos.set_size(w, h);
+                pos.set_size(w.parse().unwrap(), h.parse().unwrap());
                 pos.set_anchor_rect(5, 5, 1, 1);
                 let surface = cx.compositor.create_surface(&cx.qh, ());
                 let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
                 let p = xdg.get_popup(Some(parent), &pos, &cx.qh, ());
-                let serial = if *serial == "last" { cx.state.input_serial } else { serial.parse().unwrap() };
-                p.grab(cx.state.seat.as_ref().unwrap(), serial);
-                surface.commit();
-                cx.state.popup_configured = false;
-                while !cx.state.popup_configured {
-                    cx.dispatch_for(Duration::from_millis(50));
-                }
-                let buf = cx.buffer(w, h, rgb);
-                surface.attach(Some(&buf), 0, 0);
-                surface.damage_buffer(0, 0, w, h);
-                surface.commit();
                 cx.roundtrip();
                 submenu = Some(Popup { surface, xdg, popup: p, fractional: None });
+                "ok".into()
+            }
+            // `submenu`; `submenu-made`: the grab and the first commit of the one `submenu-make`
+            // made; `subsub`: a popup of the submenu.
+            [which @ ("submenu" | "submenu-made" | "subsub"), w, h, rgb, "grab", serial] => {
+                cx.roundtrip();
+                let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
+                let done_before = cx.state.popup_done;
+                let serial = if *serial == "last" { cx.state.input_serial } else { serial.parse().unwrap() };
+                let made = if *which == "submenu-made" {
+                    submenu.take().expect("submenu-make first")
+                } else {
+                    let parent = if *which == "subsub" { &submenu } else { &popup };
+                    let parent = &parent.as_ref().expect("a popup first").xdg;
+                    let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
+                    pos.set_size(w, h);
+                    pos.set_anchor_rect(5, 5, 1, 1);
+                    let surface = cx.compositor.create_surface(&cx.qh, ());
+                    let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
+                    let p = xdg.get_popup(Some(parent), &pos, &cx.qh, ());
+                    Popup { surface, xdg, popup: p, fractional: None }
+                };
+                made.popup.grab(cx.state.seat.as_ref().unwrap(), serial);
+                made.surface.commit();
+                cx.state.popup_configured = false;
+                // One refused as it is made has popup_done and no configure. One whose menus
+                // were ended before this commit was told then, and has neither.
+                let end = Instant::now() + Duration::from_secs(1);
+                while !cx.state.popup_configured && cx.state.popup_done == done_before && Instant::now() < end {
+                    cx.dispatch_for(Duration::from_millis(50));
+                }
+                if cx.state.popup_configured {
+                    let buf = cx.buffer(w, h, rgb);
+                    made.surface.attach(Some(&buf), 0, 0);
+                    made.surface.damage_buffer(0, 0, w, h);
+                    made.surface.commit();
+                }
+                cx.roundtrip();
+                *(if *which == "subsub" { &mut subsub } else { &mut submenu }) = Some(made);
                 cx.dispatch_for(Duration::from_millis(300));
                 format!("ok done {}", cx.state.popup_done - done_before)
+            }
+            // A subsurface of the popup with a picture of its own, and no commit of the popup.
+            ["popup-sub", w, h, rgb] => {
+                let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
+                let sc: wayland_client::protocol::wl_subcompositor::WlSubcompositor = cx.globals.bind(&cx.qh, 1..=1, ()).expect("subcompositor");
+                let child = cx.compositor.create_surface(&cx.qh, ());
+                let buf = cx.buffer(w, h, rgb);
+                child.attach(Some(&buf), 0, 0);
+                child.commit();
+                sc.get_subsurface(&child, &popup.as_ref().expect("a popup first").surface, &cx.qh, ());
+                cx.roundtrip();
+                "ok".into()
+            }
+            // The last configure acknowledged now (`noack`), and committed.
+            ["popup-ack"] => {
+                let (xdg, serial) = cx.state.last_configure.clone().expect("a configure");
+                xdg.ack_configure(serial);
+                popup.as_ref().expect("a popup first").surface.commit();
+                cx.roundtrip();
+                "ok".into()
             }
             ["surface-parents", how, n] => {
                 let n: usize = n.parse().unwrap();
@@ -2650,6 +2730,15 @@ fn main() {
                         .send_request(exit_proto::rouge_popup_exit_manager_v1::Request::SetExit { surface: surface.clone(), exit: WEnum::Unknown(n.parse().unwrap()) })
                         .expect("sent"),
                 }
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead {e}"),
+                }
+            }
+            ["popup-finish", of @ ..] => {
+                let mgr: RougePopupExitManagerV1 = cx.globals.bind(&cx.qh, 2..=2, ()).expect("popup exit manager 2");
+                let of = if of.is_empty() { &popup } else { &submenu };
+                mgr.finish(&of.as_ref().expect("a popup first").surface);
                 match cx.queue.roundtrip(&mut cx.state) {
                     Ok(_) => "ok".into(),
                     Err(e) => format!("dead {e}"),
@@ -2739,6 +2828,7 @@ fn main() {
                 let _ = cx.queue.roundtrip(&mut cx.state);
                 answer
             }
+            ["popup-xy"] => format!("{} {}", cx.state.popup_xy.0, cx.state.popup_xy.1),
             ["popup-reposition", n] => {
                 let n: u32 = n.parse().unwrap();
                 let before = cx.state.popup_configures;
@@ -2806,6 +2896,11 @@ fn main() {
                 format!("done {} configures {}", cx.state.popup_done, cx.state.popup_configures)
             }
             ["submenu-destroy"] => {
+                if let Some(p) = subsub.take() {
+                    p.popup.destroy();
+                    p.xdg.destroy();
+                    p.surface.destroy();
+                }
                 if let Some(p) = submenu.take() {
                     p.popup.destroy();
                     p.xdg.destroy();
@@ -2852,7 +2947,12 @@ fn main() {
                 // Its material object outlives it, inert (material.rs); a new
                 // popup gets a new one.
                 cx.state.material_popup = None;
-                // Its submenu first, as the protocol asks.
+                // Its submenus first, the last first, as the protocol asks.
+                if let Some(p) = subsub.take() {
+                    p.popup.destroy();
+                    p.xdg.destroy();
+                    p.surface.destroy();
+                }
                 if let Some(p) = submenu.take() {
                     p.popup.destroy();
                     p.xdg.destroy();
@@ -2966,6 +3066,10 @@ fn main() {
                     if st.axis_sources.is_empty() { "-".to_string() } else { st.axis_sources.join(",") }
                 ) + &std::env::var("PROBE_V120").map_or(String::new(), |_| format!(" v120 {} {}", st.axis_v120[0], st.axis_v120[1]))
             }
+            ["scrolled-units"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("units {} {}", cx.state.axis_units[0], cx.state.axis_units[1])
+            }
             ["hold"] if cx.state.hold.is_some() => "ok".into(),
             ["hold"] => {
                 match (cx.globals.bind::<ZwpPointerGesturesV1, _, _>(&cx.qh, 3..=3, ()), cx.state.pointer.clone()) {
@@ -3007,6 +3111,7 @@ fn main() {
                 cx.state.axis_stops = 0;
                 cx.state.axis_discrete = [0; 2];
                 cx.state.axis_v120 = [0; 2];
+                cx.state.axis_units = [0; 2];
                 cx.state.axis_sources.clear();
                 "ok".into()
             }
@@ -3682,7 +3787,7 @@ fn main() {
                         ls.set_exclusive_zone(zone.unwrap_or(0));
                     }
                     let (bw, bh) = (if cw > 0 { cw } else { w } as i32, if ch > 0 { ch } else { h } as i32);
-                    let buf = cx.buffer(bw, bh, rgb);
+                    let buf = cx.layer_buffer(bw, bh, rgb, opts);
                     surface.attach(Some(&buf), 0, 0);
                     surface.damage_buffer(0, 0, bw, bh);
                     cx.state.layer_commit_at = Some(Instant::now());
@@ -3814,7 +3919,7 @@ fn main() {
                 if cx.state.layer_size.is_some() { "configured" } else { "none" }.into()
             }
             // And shown again, as a new one: the size it is told.
-            ["layer-map", name, w, h, rgb] => {
+            ["layer-map", name, w, h, rgb, opts @ ..] => {
                 let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
                 let (s, l) = &layers[*name];
                 l.set_size(w as u32, h as u32);
@@ -3827,7 +3932,7 @@ fn main() {
                 }
                 let told = cx.state.layer_size;
                 if told.is_some() {
-                    let buf = cx.buffer(w, h, rgb);
+                    let buf = cx.layer_buffer(w, h, rgb, opts);
                     s.attach(Some(&buf), 0, 0);
                     s.damage_buffer(0, 0, w, h);
                     s.commit();
@@ -3836,7 +3941,17 @@ fn main() {
                 told.map_or("none".into(), |(w, h)| format!("configured {w} {h}"))
             }
             // A popup of a layer surface that is asked for, and what comes of it.
-            ["popup-ask", name] => {
+            ["layer-input", name, of @ ..] => {
+                let of: Vec<i32> = of.iter().map(|v| v.parse().unwrap()).collect();
+                let r = cx.compositor.create_region(&cx.qh, ());
+                r.add(of[0], of[1], of[2], of[3]);
+                layers[*name].0.set_input_region(Some(&r));
+                r.destroy();
+                layers[*name].0.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["popup-ask", name, under @ ..] => {
                 let before = cx.state.popup_done;
                 cx.state.popup_configured = false;
                 let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
@@ -3846,9 +3961,19 @@ fn main() {
                 let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
                 let p = xdg.get_popup(None, &pos, &cx.qh, ());
                 layers[*name].1.get_popup(&p);
+                let under = under.first().map(|_| {
+                    let surface = cx.compositor.create_surface(&cx.qh, ());
+                    let of = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
+                    (of.get_popup(Some(&xdg), &pos, &cx.qh, ()), of, surface)
+                });
                 surface.commit();
                 cx.dispatch_for(Duration::from_millis(150));
                 let answer = format!("done {} configured {}", cx.state.popup_done - before, cx.state.popup_configured);
+                if let Some((p, of, surface)) = under {
+                    p.destroy();
+                    of.destroy();
+                    surface.destroy();
+                }
                 p.destroy();
                 xdg.destroy();
                 surface.destroy();
@@ -3879,13 +4004,21 @@ fn main() {
                 }
                 format!("pid {}", std::process::id())
             }
-            ["layer-frames", name, ms] => {
+            ["layer-frames", name, ms, new @ ..] => {
                 let s = layers[*name].0.clone();
+                let picture = if let [w, h, rgb] = new { Some(cx.layer_buffer(w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap(), &["argb"])) } else { None };
                 let (end, start) = (Instant::now() + Duration::from_millis(ms.parse().unwrap()), cx.state.done);
+                let mut is_new = false;
                 while Instant::now() < end {
                     let before = cx.state.done;
+                    is_new = !is_new;
                     s.frame(&cx.qh, ());
-                    s.damage_buffer(0, 0, 1, 1);
+                    if is_new && picture.is_some() {
+                        s.attach(picture.as_ref(), 0, 0);
+                    }
+                    if is_new || picture.is_none() {
+                        s.damage_buffer(0, 0, 1, 1);
+                    }
                     s.commit();
                     while cx.state.done == before && Instant::now() < end {
                         cx.dispatch_for(Duration::from_millis(5));
@@ -3967,6 +4100,15 @@ fn main() {
                 (cx.state.copied, cx.state.picture) = (words.join(" "), 0);
                 dev.set_selection(Some(&source), cx.state.input_serial);
                 cx.state.copy_source = Some(source);
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["copy-own", words @ ..] => {
+                let (mgr, dev) = cx.clipboard();
+                let source: WlDataSource = mgr.create_data_source(&cx.qh, ());
+                source.offer("text/plain".into());
+                cx.state.copied_own.insert(source.id(), words.join(" "));
+                dev.set_selection(Some(&source), cx.state.input_serial);
                 cx.roundtrip();
                 "ok".into()
             }
@@ -4284,6 +4426,13 @@ fn main() {
                 eprintln!("{}", reason.join(" "));
                 std::process::exit(code.parse().unwrap());
             }
+            // All that the compositor had sent is taken and answered, and the answers are with
+            // the compositor: what a check waits for where no one thing tells it (T2128). The
+            // first round trip brings the events, the second is behind what they were answered with.
+            ["sync"] => match cx.queue.roundtrip(&mut cx.state).and_then(|_| cx.queue.roundtrip(&mut cx.state)) {
+                Ok(_) => "synced".into(),
+                Err(e) => format!("dead {e}"),
+            },
             ["quit"] => break,
             _ => format!("unknown command: {line}"),
         };
@@ -4424,6 +4573,15 @@ impl Ctx {
         self.conn.flush().expect("flush");
         file.set_len(0).expect("cut");
         buf
+    }
+
+    /// A layer surface's picture: of one color, with an alpha channel (all opaque) for `argb`.
+    fn layer_buffer(&self, w: i32, h: i32, rgb: u32, opts: &[&str]) -> WlBuffer {
+        if opts.contains(&"argb") {
+            self.buffer_of(w, h, &(rgb | 0xff00_0000).to_le_bytes().repeat((w * h) as usize))
+        } else {
+            self.buffer(w, h, rgb)
+        }
     }
 
     fn buffer(&self, w: i32, h: i32, rgb: u32) -> WlBuffer {
@@ -4775,13 +4933,14 @@ impl Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice, ()> for St
 }
 
 impl Dispatch<wayland_client::protocol::wl_data_source::WlDataSource, ()> for State {
-    fn event(st: &mut Self, _: &wayland_client::protocol::wl_data_source::WlDataSource, ev: wayland_client::protocol::wl_data_source::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(st: &mut Self, source: &wayland_client::protocol::wl_data_source::WlDataSource, ev: wayland_client::protocol::wl_data_source::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match ev {
             wayland_client::protocol::wl_data_source::Event::Cancelled => st.drag_cancelled += 1,
             wayland_client::protocol::wl_data_source::Event::Send { fd, .. } => {
                 // (No byte of the picture is text's.)
                 let picture: Vec<u8> = (0..st.picture).map(|i| 0x80 | (i % 127) as u8).collect();
-                let what = if picture.is_empty() { st.copied.as_bytes() } else { &picture };
+                let text = st.copied_own.get(&wayland_client::Proxy::id(source)).unwrap_or(&st.copied);
+                let what = if picture.is_empty() { text.as_bytes() } else { &picture };
                 std::io::Write::write_all(&mut std::fs::File::from(fd), what).expect("what is copied");
             }
             _ => {}
@@ -4933,6 +5092,7 @@ impl Dispatch<WlPointer, ()> for State {
             wl_pointer::Event::Axis { time, axis: WEnum::Value(a), value } => {
                 let i = usize::from(a == wl_pointer::Axis::VerticalScroll);
                 st.axis[i] += value;
+                st.axis_units[i] += (120.0 * (value / 10.0)) as i32;
                 st.log_axis.time = Some(time);
                 st.log_axis.value[i] = Some(st.log_axis.value[i].unwrap_or(0.0) + value);
             }

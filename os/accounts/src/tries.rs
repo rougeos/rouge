@@ -1,7 +1,9 @@
 //! The waits after wrong passwords (task T1307): one count for each account,
 //! for the sign-in screen (greet.rs) and the lock screen (check.rs) together,
-//! and no other request adds to it or reads it; a new password and a wipe set
-//! it back. Kept in the machine's area and written before "wrong" is answered.
+//! and one of its own for what a person's programs ask with their password
+//! (ask.rs), so that no program keeps the person out of either screen. No other
+//! request adds to them or reads them; a new password and a wipe set both back.
+//! Kept in the machine's area and written before "wrong" is answered.
 //!
 //! Text in the form of a recovery key is tried against the key's slot only,
 //! all other text against the password's only (steps::authenticate), and no
@@ -17,7 +19,7 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 /// How long a caller waits for another caller's check of the same account.
-const WAIT: Duration = Duration::from_secs(10);
+pub const WAIT: Duration = Duration::from_secs(10);
 /// The wrong tries after which the wait no longer grows.
 const LAST: u32 = 8;
 
@@ -119,10 +121,26 @@ fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// The counts of this computer.
+/// The counts of the two screens.
 pub fn shared() -> &'static Tries {
     static T: OnceLock<Tries> = OnceLock::new();
-    T.get_or_init(|| Tries::new(&Path::new(crate::own::AREA).join("tries"), Box::new(boot_clock)))
+    T.get_or_init(|| of_this_computer("tries"))
+}
+
+/// Those of what a person's programs ask.
+pub fn asked() -> &'static Tries {
+    static T: OnceLock<Tries> = OnceLock::new();
+    T.get_or_init(|| of_this_computer("tries-asked"))
+}
+
+fn of_this_computer(dir: &str) -> Tries {
+    Tries::new(&Path::new(crate::own::AREA).join(dir), Box::new(boot_clock))
+}
+
+/// Both set back: the tries were at a password that is gone.
+pub fn forget(user: &str) {
+    shared().forget(user);
+    asked().forget(user);
 }
 
 fn boot_clock() -> (String, u64) {
@@ -154,7 +172,7 @@ impl Tries {
         let read = match std::fs::read(self.file(user)) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) if passes(&e) => {
-                eprintln!("{user}: the count of wrong passwords could not be read just now: {e}");
+                rouge_peer::log!("{user}: the count of wrong passwords could not be read just now: {e}");
                 return Err(Passing);
             }
             read => read.ok().and_then(|b| {
@@ -164,7 +182,7 @@ impl Tries {
         };
         let (boot, now) = (self.clock)();
         let count = read.filter(|c| !same_boot(&boot, &c.boot) || c.at <= now).unwrap_or_else(|| {
-            eprintln!("{user}: the count of wrong passwords cannot be read; taken as the longest wait");
+            rouge_peer::log!("{user}: the count of wrong passwords cannot be read; taken as the longest wait");
             let c = Count { wrong: LAST, boot, at: now };
             self.write(user, &c);
             c
@@ -190,7 +208,7 @@ impl Tries {
             store::write_atomic(&self.file(user), data.as_bytes(), 0o600)
         };
         if let Err(e) = made() {
-            eprintln!("{user}: the count of wrong passwords is not on the disk: {e}");
+            rouge_peer::log!("{user}: the count of wrong passwords is not on the disk: {e}");
         }
     }
 
@@ -202,17 +220,16 @@ impl Tries {
         // A file that stays is not looked at again while the service runs.
         if let Err(e) = removed {
             if self.file(user).exists() {
-                eprintln!("{user}: the count of wrong passwords stays on the disk: {e}");
+                rouge_peer::log!("{user}: the count of wrong passwords stays on the disk: {e}");
                 counts.insert(user.to_string(), Count { wrong: 0, boot: String::new(), at: 0 });
             }
         }
     }
 
-    /// Before `secret` is checked for `user`: whether it may be. `gone`: the
-    /// caller no longer waits.
-    pub fn enter(&self, user: &str, secret: &[u8], gone: &dyn Fn() -> bool) -> Result<Ticket<'_>, Refused> {
+    /// Before `secret` is checked for `user`: whether it may be. Another's check
+    /// is waited for until `end`, and not once the caller has `gone`.
+    pub fn enter(&self, user: &str, secret: &[u8], end: Instant, gone: &dyn Fn() -> bool) -> Result<Ticket<'_>, Refused> {
         let key = is_recovery_key(secret);
-        let end = Instant::now() + WAIT;
         while !locked(&self.checking).insert(user.to_string()) {
             if Instant::now() >= end || gone() {
                 return Err(Refused::Busy);
@@ -299,7 +316,7 @@ mod tests {
     const HERE: fn() -> bool = || false;
 
     fn tried(t: &Tries, user: &str, secret: &[u8], said: Said) -> Result<u64, Refused> {
-        Ok(t.enter(user, secret, &HERE)?.finish(said))
+        Ok(t.enter(user, secret, Instant::now() + WAIT, &HERE)?.finish(said))
     }
 
     fn wrong(t: &Tries) -> Result<u64, Refused> {
@@ -364,7 +381,7 @@ mod tests {
         wrong(&t).unwrap();
         wrong(&t).unwrap();
         // Any other answer drops the ticket: nothing is learned, nothing counted.
-        drop(t.enter("u", b"pw", &HERE));
+        drop(t.enter("u", b"pw", Instant::now() + WAIT, &HERE));
         assert_eq!(wrong(&t), Ok(60), "the two before it still count");
         assert_eq!(tried(&t, "u", KEY, Said::Right), Ok(0));
         wrong(&t).unwrap();
@@ -461,12 +478,15 @@ mod tests {
         let (pc, d) = setup();
         let t = pc.service(&d);
         let gone: fn() -> bool = || true;
+        let later = Instant::now() + WAIT;
         for held in [b"pw", KEY] {
-            let ticket = t.enter("u", held, &HERE).unwrap();
-            assert!(matches!(t.enter("u", b"pw", &gone), Err(Refused::Busy)));
-            assert!(matches!(t.enter("u", KEY, &gone), Err(Refused::Busy)));
-            assert!(t.enter("v", b"pw", &gone).is_ok());
-            assert!(t.enter("v", KEY, &gone).is_ok(), "one account's key holds up no other's");
+            let ticket = t.enter("u", held, later, &HERE).unwrap();
+            assert!(matches!(t.enter("u", b"pw", later, &gone), Err(Refused::Busy)));
+            assert!(matches!(t.enter("u", KEY, later, &gone), Err(Refused::Busy)));
+            assert!(matches!(t.enter("u", b"pw", Instant::now(), &HERE), Err(Refused::Busy)), "until the end that was given");
+            assert!(t.enter("v", b"pw", Instant::now(), &HERE).is_ok(), "a free one is not waited for");
+            assert!(t.enter("v", b"pw", later, &gone).is_ok());
+            assert!(t.enter("v", KEY, later, &gone).is_ok(), "one account's key holds up no other's");
             drop(ticket);
         }
     }

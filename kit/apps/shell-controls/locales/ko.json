@@ -1,0 +1,379 @@
+{
+  "language": "ko",
+  "messages": {
+    "2jlS4NJe": {
+      "source": "Contrast, Motion",
+      "where": [
+        "src/accessibilityTile.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "대비, 동작"
+    },
+    "ycZGRctJ": {
+      "source": "Increase Contrast",
+      "where": [
+        "src/accessibilityTile.tsx:34",
+        "src/accessibilityTile.tsx:45"
+      ],
+      "state": "draft",
+      "translation": "대비 증가"
+    },
+    "BBfzQsaY": {
+      "source": "Reduce Motion",
+      "where": [
+        "src/accessibilityTile.tsx:35",
+        "src/accessibilityTile.tsx:46"
+      ],
+      "state": "draft",
+      "translation": "동작 줄이기"
+    },
+    "az8lvo1W": {
+      "source": "Off",
+      "where": [
+        "src/accessibilityTile.tsx:36",
+        "src/darkModeTile.tsx:32",
+        "src/doNotDisturbTile.tsx:30",
+        "src/keepAwakeTile.tsx:56",
+        "src/wifiTile.tsx:38"
+      ],
+      "state": "draft",
+      "translation": "끔"
+    },
+    "AnNF5epA": {
+      "source": "Accessibility",
+      "where": [
+        "src/accessibilityTile.tsx:39"
+      ],
+      "state": "draft",
+      "translation": "손쉬운 사용"
+    },
+    "fqY21qID": {
+      "source": "Accessibility Options",
+      "where": [
+        "src/accessibilityTile.tsx:43"
+      ],
+      "state": "draft",
+      "translation": "손쉬운 사용 옵션"
+    },
+    "03audP_X": {
+      "source": "{$minutes} min",
+      "where": [
+        "src/batteryTile.tsx:32"
+      ],
+      "state": "draft",
+      "translation": "{$minutes}분"
+    },
+    "UDF4x6zn": {
+      "source": "{$hours} h",
+      "where": [
+        "src/batteryTile.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "{$hours}시간"
+    },
+    "Iyoo_gYE": {
+      "source": "{$hours} h {$minutes} min",
+      "where": [
+        "src/batteryTile.tsx:34"
+      ],
+      "state": "draft",
+      "translation": "{$hours}시간 {$minutes}분"
+    },
+    "WJQMYPKd": {
+      "source": "Charged",
+      "where": [
+        "src/batteryTile.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "충전 완료"
+    },
+    "FOCsRiZj": {
+      "source": "{$percent}%, charging",
+      "where": [
+        "src/batteryTile.tsx:36"
+      ],
+      "state": "draft",
+      "translation": "{$percent}%, 충전 중"
+    },
+    "cfHEVar-": {
+      "source": "{$percent}%, {$time} to full",
+      "where": [
+        "src/batteryTile.tsx:36"
+      ],
+      "state": "draft",
+      "translation": "{$percent}%, 완충까지 {$time}"
+    },
+    "kGn3hYVU": {
+      "source": "{$percent}%, on power",
+      "where": [
+        "src/batteryTile.tsx:37"
+      ],
+      "state": "draft",
+      "translation": "{$percent}%, 전원 연결됨"
+    },
+    "ryZum8eM": {
+      "source": "{$percent}%",
+      "where": [
+        "src/batteryTile.tsx:38"
+      ],
+      "state": "draft",
+      "translation": "{$percent}%"
+    },
+    "IyF6vWD4": {
+      "source": "{$percent}%, {$time} left",
+      "where": [
+        "src/batteryTile.tsx:39"
+      ],
+      "state": "draft",
+      "translation": "{$percent}%, {$time} 남음"
+    },
+    "r5XYtYC8": {
+      "source": "Battery",
+      "where": [
+        "src/batteryTile.tsx:43"
+      ],
+      "state": "draft",
+      "translation": "배터리"
+    },
+    "w0C2AZ1P": {
+      "source": "Brightness",
+      "where": [
+        "src/brightnessBar.tsx:24"
+      ],
+      "state": "draft",
+      "translation": "밝기"
+    },
+    "1dPuqti2": {
+      "source": "Controls and Notifications",
+      "where": [
+        "src/controlColumn.tsx:93"
+      ],
+      "state": "draft",
+      "translation": "제어 및 알림"
+    },
+    "JmlKErRc": {
+      "source": "Quick Controls",
+      "where": [
+        "src/controlColumn.tsx:94"
+      ],
+      "state": "draft",
+      "translation": "빠른 제어"
+    },
+    "oRVm8Mey": {
+      "source": "Dark Mode",
+      "where": [
+        "src/darkModeTile.tsx:31"
+      ],
+      "state": "draft",
+      "translation": "다크 모드"
+    },
+    "Z5HWHdEf": {
+      "source": "On",
+      "where": [
+        "src/darkModeTile.tsx:32",
+        "src/doNotDisturbTile.tsx:30"
+      ],
+      "state": "draft",
+      "translation": "켬"
+    },
+    "rxaY-5se": {
+      "source": "Do Not Disturb",
+      "where": [
+        "src/doNotDisturbTile.tsx:29"
+      ],
+      "state": "draft",
+      "translation": "방해 금지 모드"
+    },
+    "rPRpPWul": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} app",
+        "other": "{$count} apps"
+      },
+      "where": [
+        "src/keepAwakeTile.tsx:36"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "other": "앱 {$count}개"
+      }
+    },
+    "2FWC_fW6": {
+      "source": "Until {$time}",
+      "where": [
+        "src/keepAwakeTile.tsx:41"
+      ],
+      "state": "draft",
+      "translation": "{$time}까지"
+    },
+    "qCicaqcX": {
+      "source": "Keep Awake",
+      "where": [
+        "src/keepAwakeTile.tsx:59"
+      ],
+      "state": "draft",
+      "unsure": "“Keep Awake” has no settled name on desktops.",
+      "translation": "화면 켜 두기"
+    },
+    "Qm7I9Azl": {
+      "source": "Keep Awake Options for {$asking}",
+      "where": [
+        "src/keepAwakeTile.tsx:63"
+      ],
+      "state": "draft",
+      "unsure": "“Keep Awake” has no settled name on desktops.",
+      "translation": "{$asking} 화면 켜 두기 옵션"
+    },
+    "k2oY8L4B": {
+      "source": "For 1 hour",
+      "where": [
+        "src/keepAwakeTile.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "1시간 동안"
+    },
+    "r9_VLNpQ": {
+      "source": "{$label}, {$status}",
+      "where": [
+        "src/quickTile.tsx:235"
+      ],
+      "state": "draft",
+      "translation": "{$label}, {$status}"
+    },
+    "_cF7Rs7l": {
+      "source": "Volume",
+      "where": [
+        "src/volumeBar.tsx:34"
+      ],
+      "state": "draft",
+      "translation": "음량"
+    },
+    "NtLnGEYq": {
+      "source": "Network Status Not Available",
+      "where": [
+        "src/wifiMenu.ts:29"
+      ],
+      "state": "draft",
+      "translation": "네트워크 상태를 알 수 없음"
+    },
+    "cs4OtVPt": {
+      "source": "Turned Off by a Switch",
+      "where": [
+        "src/wifiMenu.ts:33"
+      ],
+      "state": "draft",
+      "translation": "스위치로 꺼짐"
+    },
+    "ZaDIp0z1": {
+      "source": "Couldn’t Join {$name}",
+      "where": [
+        "src/wifiMenu.ts:36"
+      ],
+      "state": "draft",
+      "translation": "{$name}에 연결할 수 없음"
+    },
+    "DuOzhpvQ": {
+      "source": "Couldn’t Turn Wi-Fi On",
+      "where": [
+        "src/wifiMenu.ts:38"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi를 켤 수 없음"
+    },
+    "8uMQpwAh": {
+      "source": "Couldn’t Turn Wi-Fi Off",
+      "where": [
+        "src/wifiMenu.ts:38"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi를 끌 수 없음"
+    },
+    "1PjTeR8p": {
+      "source": "No Internet Connection",
+      "where": [
+        "src/wifiMenu.ts:41"
+      ],
+      "state": "draft",
+      "translation": "인터넷 연결 없음"
+    },
+    "9kh4cNLY": {
+      "source": "Sign In Required",
+      "where": [
+        "src/wifiMenu.ts:41",
+        "src/wifiTile.tsx:42"
+      ],
+      "state": "draft",
+      "translation": "로그인 필요"
+    },
+    "Z1Sf1UJI": {
+      "source": "Wi-Fi",
+      "where": [
+        "src/wifiMenu.ts:44",
+        "src/wifiTile.tsx:47"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi"
+    },
+    "wFXhCE7J": {
+      "source": "Not Available",
+      "where": [
+        "src/wifiTile.tsx:36"
+      ],
+      "state": "draft",
+      "translation": "사용할 수 없음"
+    },
+    "LbA4S7T-": {
+      "source": "Off by a Switch",
+      "where": [
+        "src/wifiTile.tsx:37"
+      ],
+      "state": "draft",
+      "translation": "스위치로 꺼짐"
+    },
+    "Pf3Hup2m": {
+      "source": "Turning On…",
+      "where": [
+        "src/wifiTile.tsx:38"
+      ],
+      "state": "draft",
+      "translation": "켜는 중…"
+    },
+    "JrFTcrSk": {
+      "source": "Connecting…",
+      "where": [
+        "src/wifiTile.tsx:39"
+      ],
+      "state": "draft",
+      "translation": "연결 중…"
+    },
+    "KnidLU7G": {
+      "source": "Not Connected",
+      "where": [
+        "src/wifiTile.tsx:40"
+      ],
+      "state": "draft",
+      "translation": "연결 안 됨"
+    },
+    "sjGern1m": {
+      "source": "No Internet",
+      "where": [
+        "src/wifiTile.tsx:41"
+      ],
+      "state": "draft",
+      "translation": "인터넷 없음"
+    },
+    "OG6ZtAL2": {
+      "source": "Wi-Fi Options",
+      "where": [
+        "src/wifiTile.tsx:52"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi 옵션"
+    }
+  }
+}

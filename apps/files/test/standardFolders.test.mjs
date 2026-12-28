@@ -91,6 +91,34 @@ async function account(t) {
   return { base, home, cache, configure, mount, viewers, seen };
 }
 
+test("a new root cannot inherit Home’s current reader or its favorites", async t => {
+  const snapshot = { entries: [{ name: "Documents", kind: "directory" }] };
+  const home = { get: () => snapshot, subscribe: () => () => {} };
+  const disk = {
+    volumeOpening: 1,
+    subscribe: () => () => {},
+    get: (_, isCurrent) => isCurrent || !refreshing ? snapshot : undefined,
+    preload: t.mock.fn(),
+  };
+  let refreshing = true;
+  let displayed;
+  function Read({ hints }) {
+    displayed = useFolder("", hints).snapshot;
+    return null;
+  }
+  const view = (source, hints) => createElement(FolderCacheContext.Provider, { value: source }, createElement(Read, { hints }));
+  let tree;
+  await act(() => { tree = create(view(home)); });
+  t.after(() => act(() => tree.unmount()));
+  assert.equal(displayed, snapshot);
+  await act(() => tree.update(view(disk, ["Documents"])));
+  assert.equal(displayed, undefined);
+  refreshing = false;
+  await act(() => tree.update(view(disk, ["Documents"])));
+  assert.equal(displayed, snapshot);
+  assert.equal(disk.preload.mock.callCount(), 0);
+});
+
 test("a fresh account supplies all three exact destinations after the initial unknown state", async t => {
   const { home, configure, mount, seen, viewers, cache } = await account(t);
   const names = ["Documents", "Downloads", "Projects"];

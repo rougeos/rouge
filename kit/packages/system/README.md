@@ -9,7 +9,8 @@ the app's own (D209, [docs/app-structure.md](../../docs/app-structure.md)), so a
 fakes the controller and shows the screen in any state with no service running. The design is
 D228; the study is [docs/proposals/system-values.md](../../docs/proposals/system-values.md).
 
-Plain calls are here too: `appFolders()`, [the app's own folders](#the-apps-own-folders), and
+Plain calls are here too: `appFolders()`, [the app's own folders](#the-apps-own-folders), `appHelper()`,
+the path of [the app's own compiled program](../../docs/app-helper.md), and
 `callService` and `followService`, [calls to the system's own services](#calling-a-service-of-the-systems).
 
 ```ts
@@ -45,6 +46,37 @@ export const useBatteryStatus = controller(function useBatteryStatus(): BatteryS
 Within a value, a field the service does not know is `undefined`, never 0.
 
 ## The sources
+
+### `keyboard.settings`
+
+Which key the person has chosen for shortcuts, read and written
+([the file and its rules](../../system/README.md#keyboard)): `shortcutKey`, `command` or `control`;
+`undefined` is not set, which is Command. `set({ shortcutKey: "control" })`, and `undefined` puts it
+back. An app needs none of this to follow the choice. `noService` where there is no helper.
+
+### `screen.settings`
+
+When the screen locks by itself, read and written ([the file and its rules](../../system/README.md#screen)).
+It is `screenLock.settings`: `lockAfter`, seconds from 30 to 86400 or `"never"`; `undefined` is not
+set, which is 600. `set({ lockAfter: 300 })`, and `undefined` puts it back. `noService` where there is
+no helper.
+
+### `network.settings`
+
+Whether the desktop looks for a sign-in page after joining a network, read and written
+([the file and its rules](../../system/README.md#network)). It is `networkSettings`, apart from
+`network`, which is what the network service says.
+
+| Value | |
+| --- | --- |
+| `value`, `isSignInCheckOn: true` | the person has left it on, or has never chosen |
+| `value`, `isSignInCheckOn: false` | off: nothing is asked by itself |
+| `unknown` | not read yet, or the choice cannot be read: ask nothing, and show it as not known |
+| `noService` | no helper: in a sandbox, and on a Mac |
+
+`set({ isSignInCheckOn: false })` changes it. `done` confirms the write alone: show what the source
+says. `refused` (a full disk, a folder that cannot be written) and `unavailable` (the file cannot be
+read, another writer holds it, no helper) leave the choice as it was.
 
 ### `appearance.settings`
 
@@ -92,6 +124,13 @@ The default sound output (`SoundOutput`), which `useSystemWrite` also sets:
 
 `noService` when no sound server or session manager answers. `unknown` too when the server holds
 more outputs than the helper keeps (256) and the default is one it did not keep.
+
+### `sound.levels`
+
+What the output plays now, as four numbers from 0 to 1, low frequencies to high (`readonly
+number[]`), some twenty times a second; nothing is written while it does not change. It is served
+only while watched: the helper records what the output plays for as long as something watches it,
+so watch it only while what it moves can be seen (`useSystemValue(undefined)` watches nothing).
 
 ### `player.current`
 
@@ -185,8 +224,8 @@ const name = installed.kind === "value" ? installed.value.names.get(window.appId
 - An app installed, renamed or removed while yours runs is a new value, a moment later.
 - An id that is not there has no name to show. Show the whole id: a part of it could read as another
   app's name.
-- **Show it, never trust it.** The id is what the window says of itself, and an app outside the image
-  names itself. Decide nothing by either.
+- **Show it, never trust it.** The id of a program in no sandbox is what its window says of itself, and
+  an app outside the image names itself. Decide nothing by either.
 - `noService` never comes. `unknown` until the image's apps are read, a few milliseconds after the
   helper starts. The first value holds those alone; the other apps' names come in the next, at most
   100 ms later. `isWhole` is false until every place was read, and stays so where one
@@ -373,13 +412,25 @@ process, and one watch serves every window.
 
 | Field | |
 | --- | --- |
-| `own` | the reader's account: `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `may`, and `language`, `keyboard`, `isRecoveryKeySeen` |
-| `others` | everybody else, by sign-in name: the same fields but the last three |
+| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard`, `isRecoveryKeySeen` |
+| `others` | everybody else, by sign-in name, with the fields through `may` |
 | `isComplete` | false: somebody may be missing, and the screen says so |
 | `canAdd` | whether the reader may add an account |
 
 `may` lists what the reader may do with that account: `change`, `setPassword`, `newRecoveryKey`,
-`remove`, `setAdministrator`. Offer what is in it and nothing else.
+`remove`, `setAdministrator`, `setAppDataChanges`. Offer what is in it and nothing else.
+
+The saved languages and formats take effect at the next sign-in. `own.language` is the first
+language, or `undefined` for the computer's. `own.moreLanguages` lists the rest in order.
+`own.formats` is the locale for numbers, dates and paper. Older lists give an empty array for
+`moreLanguages` and `undefined` for `formats`, which follows the language. If `displayName` is
+unknown, the languages, formats and keyboard are also unknown until the person signs in again.
+
+`hasAppDataChanges` is the saved value for that person's own app data in Files. Older lists omit
+the field and read as off. `maySwitchAppDataChanges` says whether `may` includes `setAppDataChanges`,
+permission to switch to the opposite value. This permission can change without a new revision.
+In Files, use only `own` and check the latest `id`, `revision` and saved value before acting on a row.
+If the reading goes away, discard the old row.
 
 - **`unknown` and `noService` both mean that no row is shown.** A screen may say why; Settings
   treats them alike. A file that is missing, unreadable, of another version or not of the service's
@@ -390,6 +441,39 @@ process, and one watch serves every window.
   log none.
 
 A test takes `startFakeAccounts` (`@rouge-kit/system/testing`); a canvas entry fakes the controller.
+
+### Checking the account before a file change
+
+Keep `accounts.list` watched while work is pending. `current(accounts.list)` returns the last
+observation. A change made in another process can already be in the file when that observation
+still shows editing enabled. `await accounts.read()` starts a separate read immediately, even if
+one is in progress. It returns an `AccountReading`. A checked list has `kind: "value"` and changes
+reach every window watching the list.
+
+The result is `{ kind: "unknown" }` if the watch is absent or lost, the read takes two seconds,
+or another reading or a change notice supersedes it. A missing, unreadable or malformed file,
+an unsupported version or a missing own row also gives `unknown`. Stop the action in all these
+cases, even if the cached list still has a row.
+
+In Files, keep the original `own` row from the person's confirmation. Cancel pending work in
+all windows when that reading goes away, the account or revision changes, or editing turns off.
+Check again after preparation, immediately before sending **each** file change.
+
+```ts
+for (const file of files) {
+  const change = await prepare(file);
+  const checked = await accounts.read();
+  if (signal.aborted || checked.kind !== "value") return;
+  const { own } = checked.value;
+  if (own.id !== original.id || own.revision !== original.revision ||
+      !original.hasAppDataChanges || !own.hasAppDataChanges) return;
+  await sendChange(change);
+}
+```
+
+Turning editing off and on can leave only a new revision. A canceled action stays canceled.
+The account can still change between the read and dispatch. The OS checks revisions when
+changing the setting. A file operation already sent can finish or fail. Keep its actual result.
 
 ### `storage.report`
 
@@ -426,6 +510,143 @@ if (report.kind === "value" && report.value.used.kind === "whole") {
   report.value.used.bytes;
 }
 ```
+
+## External disks (`@rouge-kit/system/disks`)
+
+**"It can be taken out" comes from `canBeTakenOut`, read when the sentence is drawn, never from how an
+eject ended:**
+
+```tsx
+// Right: nothing of the disk is opening, open or closing at this moment.
+{canBeTakenOut(state, attachment) !== undefined && <Text><Tr>You can take it out.</Tr></Text>}
+// Wrong: somebody may have opened it again since.
+{result.kind === "done" && <Text><Tr>You can take it out.</Tr></Text>}
+```
+
+`disks.state` (`useSystemValue`) is what the base's disk service (`os/services/disks`, T2034) tells
+this person: `disks` (what is plugged in), `ejected` and `vanished` (the last 20 of each). `noService`
+and `unknown` are not "no disks": say that disks are not available.
+
+- A volume has no path here. No call takes one.
+- `canBeTakenOut` gives the number of the eject that says so, or `undefined`. A notice that waits to
+  be shown is shown only while the answer is still its number.
+- `diskName` and `volumeName` make the words, the same in every app: the name in an isolate, its
+  number when it is not 1, else its size and kind. Names are a stranger's text: log none, and put
+  them into a message as a value. Printing a state does not show them.
+- `wasWriting` is `no` when nothing was open for writing since the last eject that ended `done`,
+  `yes` when the volume was being closed, and `notKnown` in every other case. Only `no` says that
+  nothing was lost.
+- A disk appears once its partitions are known, five seconds at most, so `notReadable` can be shown
+  at once. (A disk whose partitions take longer than that may still turn readable.)
+
+### Opening a volume, ejecting a disk
+
+```ts
+const opened = await disks.open(volume.volume);
+if (opened.kind !== "opened") return opened;
+// A folder of @rouge-kit/fs, proven to be of this opening: work from it, and close it.
+const signal = opened.untilClosing();
+const letGo = () => void opened.folder.close();
+// Listened for before anything is awaited: an eject can begin during any await.
+signal.addEventListener("abort", letGo, { once: true });
+try {
+  if (!signal.aborted) {
+    // It lets go of itself on the same signal, and rejects where that aborted while it was made.
+    const hold = await holdEntries(opened.folder, names, { signal });
+    try {
+      await act(hold);
+    } finally {
+      await hold.release();
+    }
+  }
+} finally {
+  signal.removeEventListener("abort", letGo);
+  // Done with the folder, however it ended. A second close does nothing.
+  await opened.folder.close();
+}
+
+const ended = await disks.eject(disk.attachment);
+```
+
+- `disks.open` ends as `opened`, `refused` (with its reason), `notOpened`, `unavailable` (nothing was
+  done) or `notKnown`. The interface's three steps are inside it.
+- `opened.untilClosing()` is asked for at each use, never kept: it gives the signal for what is held
+  from then on. It aborts when an eject begins (or ended without that being seen), when the volume
+  goes and at `folder.close()`; after a `busy` end it gives a new one. **At the abort, let go of what
+  no running call uses**: a folder or a file that stays open makes the eject `busy`. A running copy
+  takes no such signal. Do not use `releaseHeld` for a disk: it lets go in every window, of what was
+  chosen since too. After `busy`, `disks.open` gives the same opening again.
+- `disks.eject` takes a whole disk and has no limit in time. It ends as `done`, `busy` (with the
+  volumes still held; who holds them is not said), `gone`, `failed` (`isAfterSleep`), `refused`,
+  `unavailable` or `notKnown`. An eject that was in the list before the call is never its end.
+  Aborting `signal` ends the wait, not the eject. There is no "force".
+  The end is the newest one for that disk, which may be a later eject's than the one the call
+  began: it does not say whose request succeeded.
+- A test plays the service with `startFakeDisks()` (`@rouge-kit/system/testing`): `plugIn`,
+  `unplug`, `setBusy`, `failNextEject`, `holdEject`, `holdCall`, `loseReply`, `setRest`,
+  `setTakingOut`, `restart`. `startFakeDisks({ isOlderService: true })` is the service without rests.
+- On a built system: `test/disksTrial.mjs`.
+
+### Can it be taken out, and volumes that rest
+
+Each disk has `takingOut: { now, since, why }`. `now` is `safe`, `notSafe` or `notKnown`, and only
+`safe` is a yes. An older service, a newer word and a file older than one already read are
+`notKnown`. What was said for an earlier `since` is over.
+
+The service closes a volume that nobody has used for a few seconds, so that the drive can be pulled
+out without an eject. It does so only where **every** `open` of the opening said `canRest: true`. A
+volume's `rest` in the state is `soon`, `closed`, `other` (a newer word) or absent.
+
+Who only looks (a list of files, a preview) lets go at a rest:
+
+```ts
+const opened = await disks.open(volume, { canRest: true });
+if (opened.kind !== "opened") return opened;
+const signal = opened.untilRest(); // a rest, and also an eject
+signal.addEventListener("abort", () => void opened.folder.close(), { once: true });
+// Later, when the state shows the same opening with no `rest`: it was given up.
+const next = await opened.again(); // no Open; a new folder, with signals of its own
+```
+
+- `again()` looks once. `resting`: the file says `soon`, so ask when `rest` is gone. `rested`: it was
+  closed for the rest, or a newer word was seen, so `disks.open` at the person's next use, never by
+  yourself. `refused` (`gone`, `closing`, `inUse`) and `notOpened` as they say.
+- A handle from `disks.open` while a rest is being tried is not aborted for that try: its open folder
+  is a use, and the rest is given up.
+- **What a person works with** (an open document, a copy) takes its own `disks.open`, keeps that
+  folder open, listens to `untilClosing()` alone and never to `untilRest()`. Say `canRest: true` there
+  too: without it the opening never rests, also after the work has ended. Closing one opened volume
+  touches no other.
+
+## Bluetooth (`@rouge-kit/system/bluetooth`)
+
+The client of the base's Bluetooth service (T2252, `os/services/bluetooth`). The service answers the
+person at the screen outside a sandbox, and the setup of a new computer (keyboards and pointers only).
+The service is not on any image yet.
+
+- `bluetooth.state` (`useSystemValue`): `hasAdapter` and `isOn`, from a file, for an icon.
+- `bluetooth.details`: the power, `offLeavesNoKeyboard` and `offLeavesNoPointer`, and the devices in
+  the service's order. It is followed only while something reads it, so read it where the menu or the
+  window is drawn. `unknown` and `noService` are never "no devices". After a break it comes back by
+  itself.
+- `bluetooth.setPower`, `connect`, `disconnect`, `forget`: each ends once, as `done`, `refused` (not
+  accepted), `unavailable` (cannot be done now) or `notKnown`. Nothing is sent again by itself. Show
+  what `details` says, never what a call said. A `done` waits until `details` shows it, a second at
+  most.
+- `useAddDevice(onPairingEnd)`: pairing, for as long as the component is on screen; leaving cancels
+  everything. `state` is `asking`, `open` (searching, `found`, `pairing` with its question, `ended`) or
+  `ended` with a reason. `pair`, `answer` (`gone`: say nothing), `cancel`, `searchAgain` (after an end it
+  asks anew: call it on a press only) and `close`. `onPairingEnd` hears each end of a pairing once.
+  Count no time: the service says when a question has ended.
+- Read `may`, `isLastKeyboard` and `isLastPointer`; do not work them out.
+- `deviceName` makes the words for a row: the name set apart, or the word for its kind where it gives
+  none, and its number when that is not 1. `quotedDeviceName` is for inside a sentence, with the name in
+  the language's quotation marks. Put either into a message as a value.
+- A name is a stranger's text: log none. Printing a state does not show them.
+- A canvas entry or a test plays the service with `fakeBluetooth()`
+  (`@rouge-kit/system/bluetooth/testing`, no Node module); `startFakeBluetooth()` in
+  `@rouge-kit/system/testing` puts the same behind a real file and socket.
+- On a built system: `test/bluetoothTrial.mjs`.
 
 ## What the computer remembers
 
@@ -641,10 +862,33 @@ A result says first whether the service may have acted:
 - **The limits are the method's own** (`timeoutMs`, `maxBytes`): 10 s for one answer, 30 s of silence
   between two when followed, 1 MiB an answer.
 
-`appsService` is the apps service, for every app that asks it: it reads (`list`, `look`, `access`,
+`appsService` is the apps service, for every app that asks it: it reads (`list`, `look`, `access`, `about`,
 `refresh`), changes apps by jobs (`install`, `update`, `updateAll`, `remove`, `cancel`, `watch`) and has the
 switch for updates (`setUpdates`). `appsServiceError` turns a result's `error` into one of its own names. A field that the service could
 not give is a `Given`: its value, or the reason there is none.
+
+**The first permission question for an installed app.** `appsService.access` gives three independent readings.
+
+- `access` is the permission report for the installed build. Keep it when the first start is unknown.
+- `isFirstStart` says whether the first permission question is still pending for this installation.
+  Reinstalling can make this true again even if the person kept their data. A start at sign-in can
+  skip questions, and an image that never asks always gives false.
+- `asks` lists the permission names declared for that question, in order. An empty list means none.
+  An older service can leave either new reading unknown.
+
+Show a pending question only for a known true `isFirstStart` and a known, nonempty `asks`. While
+the reading is pending or unknown, keep earlier answers out of the switches. When `watch` prompts a new `list`
+and the installation changes, discard outstanding reads and read again, even for the same build.
+The installation in `list` identifies a branch. The first start applies to the whole app folder.
+
+**Who an installed app is from.** Ask `appsService.about` with `{ id }`. When `name` has a value,
+keep its `text` and `from` together. Only `from: "source"` identifies a name from the signed
+catalogue. An app can give itself any name. The source's own title is in `title`.
+
+- `maker` is `ours`, `confirmed` or `not_confirmed`. An unfamiliar value counts as `not_confirmed`.
+  A confirmed maker may have a `publisher`, the website or account that the source checked.
+- Reading the local catalogue can take 20 seconds. The call allows 25 seconds. Cancel it with
+  `signal` when leaving the page.
 
 **Changing an app is a job** (the service's page is [os/docs/apps-service.md](../../../os/docs/apps-service.md)).
 
@@ -679,38 +923,84 @@ answers, with `imageApps: "not-known"`. `known` with no such app is a system tha
 Look goes by what the machine says when it is asked, so a page keeps no answer of `list` beside it. A
 service older than the field gives `not-known` for every machine, as it cannot say that it saw them all.
 
-`answersService` is what the person said each app may do (today, notifications), for Settings. Its
-switch, in a controller: read, save with the revision that was read, and read again for every end
-but `kept`.
+**What the person said each app may do** (today, notifications) is `answers.list`, read with
+`useSystemValue` and kept current, and `answersService`, which saves. Both are for Settings and the
+desktop alone: the list names every app with an answer, so put it in no log. A switch, in a
+controller:
 
 ```ts
-const readAgain = async () => {
-  const read = await answersService.read(app);
-  if (read.kind === "read") setAnswers(read);
-  setIsUnavailable(read.kind !== "read");
-};
+const list = useSystemValue(answers.list);
 
-const allow = async (isOn: boolean) => {
-  if (answers === undefined) return;
-  const saved = await answersService.save(app, [{ word: "notifications", yes: isOn }], { revision: answers.revision });
-  if (saved.kind === "kept") return setAnswers({ kind: "read", apps: [saved.app], revision: saved.revision });
-  // `changed`: something else was, so show that and let the person press again. `notKnown`: it may
-  // have been kept. Neither is saved again by itself.
-  await readAgain();
+const allow = (isOn: boolean) => {
+  if (list.kind !== "value") return;
+  // `answers.list` has been read again when this ends, whatever the end.
+  return answersService.save(app, [{ word: "notifications", yes: isOn }], { revision: list.value.revision });
 };
 ```
 
-Nothing tells of a change made elsewhere yet: read again when the window becomes active, and after each
-save. Poll nothing. A word that is missing from an app's `words` is not allowed, and `noService` is not
-a no.
+A save that is not `kept` may be `changed` (something else was, so the list shows it: let the person
+press again) or `notKnown` (it may have been kept). Neither is saved again by itself.
+
+- **`save` and `refresh` end when `list` shows a reading that began after them, or after two seconds.**
+  Two seconds is a service that has not answered yet: the list may still show what was there before,
+  and the save's own answer does not say so. Keep the switch off until `list` changes or says
+  `unknown`. A save at the old `revision` is refused as `changed` and keeps nothing.
+- **An answer that a newer change has passed on its way is not shown:** the next reading is. The third
+  such in a row is shown all the same.
+- **A change made elsewhere** (another window, the desktop's question, an app removed) is read: the
+  service writes a number for the person in `/run/rouge/answers`, and the list is read when it says
+  another one. Nothing polls and nothing asks on a timer.
+- **`unknown` is never "refused".** A reading that fails leaves it, also the one for a service that
+  has started again and does not answer. The file's next change ends it, or `answers.refresh()`.
+- **`refresh` answers `{ isCurrent }`.** True: `list` shows a reading that began after the call. That
+  reading may have failed, so look at what `list` says (`unknown`, `noService`). False: the two seconds
+  ran out, or nothing watches `list`.
+- **Call `answers.refresh()`** on a press of "Try Again" and when the app's window becomes active
+  again, never on a timer.
+- **Where nothing tells of changes** (a system without that folder) the list is read at its first
+  watch, after the app's own save and at a `refresh`.
+- A word that is missing from an app's `words` is not allowed, and `noService` is not a no.
+- `answersService.read(app?)` reads once, for a program that shows nothing and goes on following
+  nothing.
 
 ### Changing an account
 
-`accountsService` asks for every change of [the computer's accounts](#accountslist). `change` changes one's
-own `displayName`, `language` or `keyboard` and takes no password: name at least one, and give
-`"computer"` for the computer's language or keyboard again. `setPassword` and `removeOwn` are of one's own
+`accountsService.change` takes the revision of [one's own account](#accountslist) and at least one of
+`displayName`, `language`, `moreLanguages`, `formats` or `keyboard`. It takes no password.
+Omit a field to keep its value.
+
+```ts
+await accountsService.change({
+  revision: own.revision, language: "en_US.UTF-8",
+  moreLanguages: ["ko_KR.UTF-8", "fr_CH.UTF-8"], formats: "de_CH.UTF-8",
+});
+```
+
+Up to eight additional languages can follow a language of one's own. Give `moreLanguages: []` to
+clear them and `formats: "language"` to follow the language again. Give `"computer"` for the computer's
+language or keyboard. When returning to the computer's language, clear any additional languages in
+the same call or the service refuses the edit with `reason: "value"` and `field: "language"`.
+
+`setPassword` and `removeOwn` are of one's own
 account too; `remove`, `setAdministrator` and `add` are an administrator's. The new recovery key is not
 here: its calls come with the native part that shows the key (stage 4 of the service).
+
+For the app data switch, send the account and revision the person saw and the desired value.
+
+```ts
+const end = await accountsService.setAppDataChanges({
+  id: row.id, revision: row.revision, hasAppDataChanges: !row.hasAppDataChanges,
+});
+```
+
+Administrators can switch any account on or off. Other people can switch their own account off.
+At stage 5 the desktop will also ask for approval to switch their own account on. A refusal then
+can be `declined`. This call never takes a password.
+
+Switching on needs the current revision. A stale press can return `changed`. Switching off accepts
+an older revision. An allowed request for the existing value leaves the revision unchanged.
+A late `done` at revision 8 describes that request alone. If the latest list already shows off at
+revision 9, keep showing off. After `notKnown`, follow the list and never retry automatically.
 
 - **A call ends as `done`, `refused` with a `reason`, or `notKnown`, after the list has been read again,
   or after two seconds,** whether anything changed or not. So when it resolves, `accounts.list` shows what is
@@ -762,7 +1052,8 @@ const change = async () => {
 - **Only an error that says by its name that nothing was done is `refused`.** Any other is `notKnown`.
 - **A mistake rejects:** a password given as a text, or a call that the native part does not list.
 - **A service for another password is a line of that list** (`crates/core/src/password_calls.rs`), and a client here
-  whose `ServiceMethod` has `passwords: passwordCalls`.
+  whose `ServiceMethod` has `passwords: passwordCalls`. Its test holds it to the service's own file and
+  examples.
 
 A service that only one app asks is described in that app, as a `ServiceMethod`: the interface and the
 socket as its page gives them, and `read`, which turns the answer's JSON into a type. `read` throws at
@@ -781,8 +1072,20 @@ send, from the program that takes them from the portal
 tests. It answers as the test says: steps, errors, half an answer, a close. For a service that runs for
 each person, start the app under test with the fake's `folder` as `XDG_RUNTIME_DIR`.
 `unreadableImage` there has the apps service's answers for a system whose own apps cannot be read.
-`startFakeAnswers` there stands in for the answers service (`service` is `answersService` asked of it),
-and `fakeAnswers` has what it answers, for the fake controller of a canvas entry.
+`startFakeAnswers` there stands in for the answers service (`answers` and `service` are `answers` and
+`answersService` asked of it; `forget` and `restart` are changes made elsewhere), and `fakeAnswers` has what it answers, for the fake controller of a canvas entry.
+
+## The end of a session, and sleep
+
+For the desktop's program (T2200). `leave(leaveService.restart, { onBegun })`, and `signOut` and
+`shutDown`, call the base's service ([os/services/leave](../../../os/services/leave/README.md)) and say
+how it ended (`LeaveEnd`), if the program is still there to hear it. `onBegun` is the one moment to
+cover the screen, for `LEAVE_COVER_MS` at most once the connection is lost. Nothing is asked twice.
+The names and texts in an answer are other people's words: plain text, in no log.
+
+`suspendComputer()` puts the computer to sleep; `refused` says which apps hold it. It locks nothing:
+the menu bar's `sleepComputer` does that first. `loginSession.unfinishedWork` is the apps of this
+person that have work under way (`setUnfinishedWork`), read before the calls above.
 
 ## The first account, for the setup program
 
@@ -953,7 +1256,7 @@ export const usePlayerTime = controller(function usePlayerTime(p: MediaPlayer): 
 ## What runs
 
 The values come from the framework's helper, `kit-system` ([kit/system](../../system/README.md)),
-one process per family (`appearance`, `power`, `sound`, `player`, `apps`, `units`, `storage`, `computer`), started at the family's first watch and ended after
+one process per family (`appearance`, `keyboard`, `network`, `power`, `sound`, `player`, `apps`, `units`, `storage`, `computer`), started at the family's first watch and ended after
 its last. An app that reads no source starts nothing and loads nothing more. A helper that ends shows its
 values as unknown, and is started again after a pause.
 
@@ -987,6 +1290,9 @@ helper (`test/fakeHelper.mjs`), and the values read from its lines; then the sta
 accounts made for the test, on Linux, and the app's own folders; then the running apps over a tree of
 units made for the test, and, where the user has a service manager, over real units against its own
 count; then the calls to a service, against the package's fake one, the apps service's readers
-against its interface file, and the answers service, with its stand-in, against its own. The trial of the answers service against
-the real program, on a built system, is `test/answersTrial.mjs`; its head says how it is run. The helper with an app's side
-(Node with this package, its wakeups at rest) is checked by `kit/system/tests/power.py`.
+against its interface file, and the answers service, with its stand-in, against its own;
+`answers.list` is checked over that stand-in too. The trial
+of the answers service against the real program, on a built system, is `test/answersTrial.mjs`; its
+head says how it is run. The trial of the first account against the real service, on an image, is in
+`trial/`: the suite runs its program, and `guest.py` there is root's side. The helper with an app's
+side (Node with this package, its wakeups at rest) is checked by `kit/system/tests/power.py`.

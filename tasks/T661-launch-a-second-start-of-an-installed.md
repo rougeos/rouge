@@ -1,12 +1,11 @@
 ---
 id: T661
 title: Launch: a second start of an installed app reaches the one that is open
-status: in-progress
+status: done
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T23:09Z
-blocked: the next desktop pin in the image: then the second start is tried on the test PC
+updated: 2026-12-27T23:33Z
 ---
 
 ## Goal
@@ -23,7 +22,7 @@ It blocks the first real installed app (T245, T656). A program of the image with
 
 ## Done when
 
-- [ ] A short design, read by the coordinator; the second start of an installed app that is open brings it forward, in the image; a launch from another app's sandbox is still refused; both outside readers have read the change before it merges
+- [x] A short design, read by the coordinator; the second start of an installed app that is open brings it forward, in the image; a launch from another app's sandbox is still refused; both outside readers have read the change before it merges
 
 ## Log
 
@@ -177,3 +176,14 @@ It blocks the first real installed app (T245, T656). A program of the image with
   - Python was still in the start of that program: it waits there until nobody holds the writing end of a small pipe, and somebody did. Who, the list of processes does not say.
   - Next: when its time is up the check also names who holds the other end of each pipe it waits on. It goes into the next joint tree.
 - 2026-12-24T23:09Z On main in 4380ce657: a launches check that stands still names who holds the other end of each pipe it waits on, before its list of processes. The cause of the two standstills is still not known.
+- 2026-12-27T21:45Z blocked: A second start on the image: it becomes a line in the image's delivery test (T2213).
+- 2026-12-27T23:33Z checked: A short design, read by the coordinator; the second start of an installed app that is open brings it forward, in the image; a launch from another app's sandbox is still refused; both outside readers have read the change before it merges
+- 2026-12-27T23:33Z done
+
+## Result
+
+A second start of an installed app that is open brings its one window forward: seen on the image, where the second start ends with 0 and there is still one window.
+
+A launch from another app's sandbox is refused by the app itself, as not a copy of it, also where the bus lets the call through.
+
+Both outside readers read the change before it merged. Both looks are lines of the base's image tests from now on (DL1 and DL4, with its sixteenth), each seen red with its fault.

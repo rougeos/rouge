@@ -293,6 +293,12 @@ pub(crate) fn holder(e: El, slot: Slot, id: NodeId, start: f32) -> El {
     if inset > start { e.w(inset - start).min_w(inset - start) } else { e.hidden(true) }
 }
 
+/// An element kept for the window's controls, such as the room that balances them: it takes no
+/// room while the window has none over its content.
+pub(crate) fn with_controls(e: El, slot: Slot) -> El {
+    if of(slot).inset.get() > 0.0 { e } else { e.hidden(true) }
+}
+
 /// An element that moves the window: only in a window opened without its title bar.
 pub(crate) fn mover(e: El) -> El {
     if frameless() || crate::shape::active() { e.window_drag() } else { e }

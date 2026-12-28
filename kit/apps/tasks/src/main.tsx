@@ -7,7 +7,7 @@ import { openSqliteSync } from "@rouge-kit/react/platform";
 import { useEffect, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { dirname } from "node:path";
-import { answerWith, createWith, defaultFolder, FolderWatch, replyWith, reportsFolder, ReportsWatch } from "./folder.ts";
+import { answerWith, createWith, defaultFolder, FolderWatch, replyWith, reportsFolder, ReportsWatch, thenRead } from "./folder.ts";
 import { previewerFor } from "./preview.ts";
 import { localOffset } from "./format.ts";
 import { TasksView } from "./tasksView.tsx";
@@ -26,11 +26,11 @@ new ReportsWatch(db, folder, reports, {
   onApplied: (changes) => log(`[tasks] reports ${changes.map((c) => `${c.text == null ? "-" : "+"}${c.file}`).join(" ")}`),
 }).loadSync().start();
 // The owner's answers to choices are written by tools/task (one writer, one set of rules).
-const onAnswer = answerWith(folder);
-const onCreate = createWith(folder);
+const onAnswer = thenRead(watch, answerWith(folder));
+const onCreate = thenRead(watch, createWith(folder));
 // A design round: the owner's messages through tools/task thread owner; the previews of the
 // checkout that holds the folder (its build/preview/ and its kit/apps/canvas/dev/preview-mac).
-const onReply = replyWith(folder);
+const onReply = thenRead(watch, replyWith(folder));
 const onPreview = previewerFor(dirname(folder));
 
 /** The clock the times in the window are read against, moved on every 20 seconds. */

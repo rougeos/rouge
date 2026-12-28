@@ -5,8 +5,8 @@ status: in-progress
 owner: t1940-trial
 area: os
 created: 2026-12-27
-updated: 2026-12-27T08:14Z
-blocked: The trial is done and its results are in the page. The next step here, the change of who is in front by the account service alone, waits for T1980 (a terminal for each session, in review) and for the desktop's own word that a session is opened (Kit, T1939).
+updated: 2026-12-28T11:32Z
+blocked: At work: a change of person, first by the account service alone, then with both people's programs going on (pieces 4a and 4b, which land together after both outside readings). The trial with a desktop that hangs is done: the next person comes forward in 0.14 s.
 parent: T1939
 ---
 
@@ -64,3 +64,16 @@ What is missing:
   - Not tried: a camera, Bluetooth headphones, real hardware.
   - The trial's test (G27) stays on its branch and grows into the tests of the pieces.
 - 2026-12-27T08:14Z blocked: The trial is done and its results are in the page. The next step here, the change of who is in front by the account service alone, waits for T1980 (a terminal for each session, in review) and for the desktop's own word that a session is opened (Kit, T1939).
+- 2026-12-28T01:57Z blocked: The trial is done and its results are in the page. Left here: the change of who is in front by the account service alone. It waits for the desktop's word that a session is opened (the fifth piece of T1939).
+- 2026-12-28T06:13Z The owner answered T1939: the sound of a desktop behind stops, and an administrator may sign somebody out (T2307). The base's order does not change.
+- 2026-12-28T06:57Z Kit's pieces are tasks now: T2313 (the desktop says that it is locked), T2314, T2315 (the compositor's half of the change, piece 5), T2316 and T2317. Piece 4 here waits for T2315.
+- 2026-12-28T07:55Z Piece 4 started: reading Kit's lines between the compositor and the account service, design only.
+- 2026-12-28T07:59Z Piece 4: the design is with the OS coordinator. No code.
+- 2026-12-28T08:01Z The design of piece 4, changing between two people, is accepted and with Kit (its T2315). Before it, the password check's socket is opened to our own sessions alone; that is at work on a branch of its own.
+- 2026-12-28T08:10Z The desktop's side says yes to the design of piece 4 and to its order, with seven remarks that are taken over. The words come first, against a stand-in on their side.
+- 2026-12-28T08:12Z The password check's socket is opened to our own sessions alone: pushed on base/check-socket (bcb16e1c4), runs under way.
+- 2026-12-28T08:15Z The password check's socket is opened to our own sessions alone: the change is read and accepted, its runs are under way (52254468369, 52254468290), and both outside readings have begun.
+- 2026-12-28T10:26Z What lies below /var is mounted nosuid and nodev: pushed on base/var-nosuid, run under way.
+- 2026-12-28T11:19Z blocked: At work: a change of person, first by the account service alone, then with both people's programs going on (pieces 4a and 4b, which land together after both outside readings). The trial with a desktop that hangs is done: the next person comes forward in 0.14 s.
+- 2026-12-28T11:29Z What lies below /var is mounted nosuid and nodev: run green. The change between two signed-in people is next, on base/between-people.
+- 2026-12-28T11:32Z The storage below /var is mounted so that no program in it can gain rights: green on an image. The change between two people's desktops (piece 4b) is being written now.

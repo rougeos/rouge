@@ -2,12 +2,10 @@
 id: T1709
 title: Files — Open a second window and restore both in the same process
 status: in-progress
-owner: Files session agent
+owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T13:12Z
-blocked: Waiting for the owner to review New Window in the current folder in iteration 2.
-waiting: the owner
+updated: 2026-12-28T11:43Z
 parent: T1490
 preview: canvas kit/t1709-new-window: Apps/Files/New Window
 ---
@@ -28,10 +26,12 @@ Keep ordinary activation and folder Open distinct from New Window. T1684 covers 
 - 2026-12-27T13:12Z agent, iteration 2: New Window now starts in the folder you are looking at. The second visit starts with nothing selected.
   - Try Downloads, then File → New Window. Visit Documents and choose File → Close Window to return to the original selection. Try again starting in a different folder. The canvas still shows one window at a time.
   - your turn: Does this match what you wanted for New Window?
+- 2026-12-28T10:02Z owner: Yes that's good. But just to be clear: that file menu won't be there.
+- 2026-12-28T11:27Z agent, state: Yes, the File menu beside Search was just for the preview. New Window will use the desktop’s File menu and shortcut. It will open the current folder with nothing selected, leaving the first window intact.
 
 ## Done when
 
-- [ ] Review the New Window command with the owner. Check that a new browser has a new identity, follows the last used view per T786 once available and can navigate without changing its neighbor. Keep commands with the focused window.
+- [x] Review the New Window command with the owner. Check that a new browser has a new identity, follows the last used view per T786 once available and can navigate without changing its neighbor. Keep commands with the focused window.
 - [ ] Check both close orders, closing during a read, activation and an outside Open. Only the first new window reuses the last place. Confirm that a closed controller cannot touch a replacement, and closing one browser leaves transfers and the other browser alive.
 - [ ] On restart, restore each known offered window once with its own folder, selection, size and position. Keep an unknown, missing or repeated ID from displacing another. Verify through the installed launcher on the desktop.
 
@@ -89,3 +89,17 @@ Keep ordinary activation and folder Open distinct from New Window. T1684 covers 
   - Checked Files types and the light and dark drawings offscreen. The first Downloads example has City guide.pdf selected. The second has three items with no selection. Home also opens correctly as an empty path. No native second window or real input was tested.
 - 2026-12-27T13:12Z D556 records the current folder choice. Refreshed the focused canvas from main after the first posting attempt identified an older minimum window width. Scoped types and the six drawings passed again.
 - 2026-12-27T13:12Z blocked: Waiting for the owner to review New Window in the current folder in iteration 2.
+- 2026-12-28T03:51Z The desktop 45 Files build has no New Window command. The installed check found that the shortcut did not open another browser, as expected. The current-folder design in iteration 2 is still awaiting review.
+- 2026-12-28T11:27Z unblocked: Iteration 2 approved. Connecting the command to the focused Files window and checking both windows through the shared launcher.
+- 2026-12-28T11:27Z The owner, 28 December 2026 at 10:02 UTC, on iteration 2
+  - “Yes that's good. But just to be clear: that file menu won't be there.”
+- 2026-12-28T11:27Z assigned: apps-coordinator
+- 2026-12-28T11:30Z The preview menu beside Search stays out of the app. Building the new command on kit/t1709-integration with the existing File menu and shortcut system. Kit T2369 tracks displaying the focused app’s menu on the desktop.
+  - T1509, T1713, T1715 and T1841 are on main. Check each browser’s own selection and the reply to a delayed Open or Show. Keep the folder cache, transfer queue and database alive when either window closes.
+- 2026-12-28T11:36Z The Kit event test restored a second folder into a live session, selected a file there, sent New Window to that browser and closed the new one. The other two kept their own folder and selection. All 13 table tests passed.
+  - Two launcher regressions on obsolete saved keys surfaced during the change. Both pass after the fix. The launcher suite passed 94 tests with ten Linux cases skipped locally. Linux checks and the installed trial are still to come.
+- 2026-12-28T11:40Z Pushed 3db51dd30 on kit/t1709-integration for Linux checks on both architectures. The local Files run passed 715 with 100 skipped. The last focused run passed 168 with 19 skipped. The updated checks include simultaneous restore offers and a Show request while another window is being used.
+  - The compositor test now moves the first window, opens a second with the shortcut, navigates it up a folder, restarts and checks both selections on screen. It then closes the front window. The installed desktop trial remains separate.
+- 2026-12-28T11:40Z The short run 52287293522 started on 3db51dd30. The last launcher cleanup widened a reserved UUID to a string. The focused test run passed, but the typecheck caught it after the push. Corrected the type locally and verified it with the Files typecheck. Waiting for both Linux desktop runs to report before pushing again.
+- 2026-12-28T11:43Z Checked the logs of both apps-screens jobs in 52287293522. The headless desktops on arm64 and x86_64 both passed all ten files-restore checks. After restarting, both window positions, the two folder selections and the focused window matched. Closing the front browser left the other selected file visible.
+- 2026-12-28T11:43Z checked: Review the New Window command with the owner. Check that a new browser has a new identity, follows the last used view per T786 once available and can navigate without changing its neighbor. Keep commands with the focused window.

@@ -8,7 +8,7 @@
 //! and is never given the keyboard: what would bring it forward brings the
 //! dialog (`front_of`). What was begun before ends as it began.
 //!
-//! Six rules, each in one place:
+//! Seven rules, each in one place:
 //!
 //! 1. **The keyboard** (activation.rs, `opens_in_front`). A new window takes it
 //!    from a window that it is a dialog of, never from one that only has the
@@ -36,9 +36,12 @@
 //!    that its window was last asked to have.
 //! 6. **A group is what stands together.** Where a window of another group is
 //!    between, what is under that one does not count (`slot`, `stand_together`).
+//! 7. **A size its app takes** (`dialog_sized`, T2309): a dialog that takes
+//!    another size keeps its top edge and its horizontal middle, as a save
+//!    panel does that opens out.
 
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::HashMap,
     iter::{once, successors},
     ops::Range,
@@ -46,6 +49,7 @@ use std::{
 
 use smithay::{
     desktop::{PopupManager, Window},
+    input::pointer::PointerHandle,
     reexports::wayland_server::{backend::ObjectId, protocol::wl_surface::WlSurface},
     utils::{Logical, Point, Rectangle, Size},
     wayland::{
@@ -59,6 +63,7 @@ use smithay::{
 
 use crate::{
     activation::{InFront, Refusal},
+    grabs::MoveGrab,
     mode::{Mode, mode_of},
     state::{Comp, WinData, client_id, win_id},
 };
@@ -77,6 +82,9 @@ pub struct Over {
     window: Window,
     /// The use of a handle that put it there (foreign.rs); none: its own app.
     through: Option<ObjectId>,
+    /// Its content's size as last committed, and whether it was in `Normal`
+    /// then (rule 7).
+    drawn: Cell<Option<(Size<i32, Logical>, bool)>>,
 }
 
 fn surface_of(w: &Window) -> Option<&WlSurface> {
@@ -394,7 +402,7 @@ impl Comp {
     pub fn parent_asked(&mut self, toplevel: &ToplevelSurface) {
         let Some(w) = self.window_for_surface(toplevel.wl_surface()) else { return };
         let parent = with_states(toplevel.wl_surface(), |s| s.data_map.get::<XdgToplevelSurfaceData>().and_then(|d| d.lock().unwrap().parent.clone()));
-        let over = parent.and_then(|p| self.window_for_surface(&p)).map(|window| Over { window, through: None });
+        let over = parent.and_then(|p| self.window_for_surface(&p)).map(|window| Over { window, through: None, drawn: Cell::new(None) });
         self.put_over(&w, over);
     }
 
@@ -407,7 +415,7 @@ impl Comp {
             tracing::debug!("window {}: a handle would put it above itself: nothing changes", win_id(w));
             return;
         }
-        self.put_over(w, Some(Over { window, through: Some(through) }));
+        self.put_over(w, Some(Over { window, through: Some(through), drawn: Cell::new(None) }));
     }
 
     /// Every window put above another through this use of a handle is let go.
@@ -465,6 +473,8 @@ impl Comp {
         let Some(root) = surface_of(&held).cloned() else { return };
         self.ping_window(dialog);
         self.put_inside(dialog);
+        // A finished menu goes too: it is off `client_grab` (finished.rs).
+        self.finished_goes();
         let menu = self.client_grab.as_ref().filter(|g| g.popup_root.as_ref() == Some(&root)).and_then(|g| Some((g.serial, g.popup.clone()?)));
         if let Some((serial, grab)) = menu {
             let to = if takes {
@@ -545,6 +555,47 @@ impl Comp {
         let n = (0..STEPS).find(|n| !others.iter().any(|f| f.loc == centered(over, f.size, *n, area))).unwrap_or(0);
         let at = centered(over, frame, n, area);
         Some((at.x, at.y.saturating_add(bar)).into())
+    }
+
+    /// A dialog committed (rule 7). Where its app took another size, its top
+    /// edge and horizontal middle stay, and it is put whole into the usable
+    /// area if it was whole there before: one that the person pushed half off
+    /// stays half off. Not for a size that was asked of it, nor while the
+    /// person holds it in a move or a resize.
+    pub fn dialog_sized(&mut self, w: &Window, was_asked: bool) {
+        let now = crate::shape::geometry(w).size;
+        let normal = mode_of(w) == Mode::Normal;
+        let Some(before) = data(w).and_then(|d| d.borrow().over.as_ref().map(|o| o.drawn.replace(Some((now, normal))))) else { return };
+        let Some((old, true)) = before else { return };
+        let Some(toplevel) = w.toplevel() else { return };
+        if !normal || old == now || was_asked || toplevel.with_pending_state(|s| s.size) == Some(now) {
+            return;
+        }
+        let is_moved = |p: &PointerHandle<Comp>| {
+            p.with_grab(|_, g| g.downcast_ref::<MoveGrab>().is_some_and(|m| m.window == *w || parents(w).any(|over| over == m.window)))
+        };
+        if crate::grabs::is_resizing(toplevel.wl_surface()) || self.seat.get_pointer().as_ref().and_then(is_moved) == Some(true) {
+            return;
+        }
+        let Some(at) = self.space.element_location(w) else { return };
+        let (bar, area) = (Self::bar_of(w), self.place_area(self.window_screen(w)));
+        let was = Rectangle::new((at.x, at.y.saturating_sub(bar)).into(), (old.w, old.h.saturating_add(bar)).into());
+        let mut to = Point::<i32, Logical>::from((at.x.saturating_add((old.w - now.w) / 2), at.y));
+        if area.contains_rect(was) {
+            to.x = clamp(to.x as i64, area.loc.x, area.size.w, now.w);
+            to.y = clamp((to.y - bar) as i64, area.loc.y, area.size.h, now.h.saturating_add(bar)).saturating_add(bar);
+        }
+        // Still where the compositor put it, as far as anyone moved it.
+        if let Some(mut d) = data(w).map(RefCell::borrow_mut)
+            && !d.touched
+            && d.placed_size == Some(old)
+        {
+            d.placed_size = Some(now);
+        }
+        self.space.relocate_element(w, to);
+        self.pointer_moved = true;
+        self.schedule_redraw();
+        self.dialogs_again(w);
     }
 
     /// A window took another place or size by its mode or its bar: its modal

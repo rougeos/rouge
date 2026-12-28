@@ -56,6 +56,34 @@ input's; for storage the one on its watch and timer, which the service's renewal
 
 ## The families
 
+### `keyboard`
+
+One source, `keyboard.settings`: which key is for shortcuts, `~/config/desktop/keyboard.json`,
+`{"shortcutKey": "command"}` or `"control"`. Not set is Command. The portal service tells apps and the
+compositor reads the file. The value, the writes and what becomes of a file that cannot be taken are as
+in `appearance` below.
+
+### `screen`
+
+One source, `screen.settings`: how long with no input until the screen locks and goes dark,
+`~/config/desktop/screen.json`, `{"lockAfter": 600}` (30 to 86400 seconds) or `"never"`. Not set, and
+anything else, is ten minutes. The compositor reads the file. The value, the writes and what becomes of
+a file that cannot be taken are as in `appearance` below.
+
+### `network`
+
+One source, `network.settings`: whether the desktop looks for a sign-in page after it joins a network,
+`~/config/desktop/network.json`, `{"isSignInCheckOn": true}` or `false`. It is the person's choice,
+not what the network service says. The writes are as in `appearance` below, and so is what a write does
+with a file that cannot be taken. What is read is not:
+
+- **No file, or no such key:** `{"state":"value","value":{}}`, nothing chosen, which readers take as on.
+- **A file that is there and cannot be taken or read, a value that is not true or false, or a file
+  where a folder of its path should be:** `{"state":"unknown"}`, also after a choice that was known.
+  Nobody is to take that for on. The next file that can be taken is a value again.
+- **A write** over a broken file puts it aside, and the person's new choice holds. A file that cannot
+  be read is left, and the write is `unavailable`.
+
 ### `appearance`
 
 One source, `appearance.settings`: what the person has set in `~/config/desktop/appearance.json` (Dark Mode,
@@ -517,6 +545,23 @@ manager it means the unit of whoever asks, the app's own.
 
 An app that no longer reads its pipe and does not close it holds its helper in the middle of a line, as in every
 family: what it asked for then waits too.
+
+### `session`
+
+What the desktop asks before and at the end of a session (T2200), of the login service.
+
+- `session.unfinishedWork`, served only while it is watched:
+  `{"apps":[{"app":ID,"summaries":[TEXT]}],"hasOthers":false}`, the lines of `ListInhibitors` of this
+  person, of the kind `shutdown` and the mode `block` or `block-weak` (spec 34 section 5). The app is
+  found from the line's process and its unit below the person's `app.slice`, never from the name in the
+  line. The text of a line of a program that is no app is not passed on: it only sets `hasOthers`. The
+  list is read twice, around the look at the processes, and a line that is not in both is left out. 32
+  apps at most, 4 lines of 120 characters each.
+- The login service says nothing when one of several lines goes, so the list is read every second
+  while it is watched. That is this family's one poll; unwatched it reads nothing.
+- The write `session.sleep` calls `Suspend`, with no question for a password. Where that is refused,
+  the value of `session.sleep` comes first: what holds a sleep, in the form above, another account's
+  lines counted in `hasOthers`.
 
 ### `computer`
 

@@ -22,6 +22,7 @@
 use crate::check;
 use crate::own;
 use crate::signin::{self, Password};
+use crate::terminal;
 use crate::tries::{self, Refused, Said};
 use crate::turns::hung_up;
 use crate::util;
@@ -47,6 +48,8 @@ const TRIES: &str = "/run/rouge/accounts";
 /// the screen.
 const READY: Duration = Duration::from_secs(20);
 const FRAME: Duration = Duration::from_secs(3);
+/// How long the sign-in screen is asked forward again after a try that failed.
+const BACK: Duration = Duration::from_secs(5);
 /// How long a session that is ending is waited for before another is started.
 const ENDING: Duration = Duration::from_secs(20);
 /// How long the permission to open holds after it is written: past any start
@@ -96,6 +99,8 @@ pub trait World {
     /// Whether the person's session unit runs or starts, once it is not on its
     /// way out; None if it stays on its way out or nobody can say.
     fn runs(&mut self, user: &str) -> Option<bool>;
+    /// Choose the session its terminal.
+    fn terminal(&mut self, user: &str) -> bool;
     /// Leave the permission to open for the unit's next start.
     fn permit(&mut self, user: &str) -> bool;
     fn withdraw(&mut self, user: &str) -> bool;
@@ -143,7 +148,7 @@ fn undo_left(w: &mut dyn World) -> Vec<Try> {
         if w.signins(&t.user) != t.signins {
             return !w.forget(&t.user);
         }
-        eprintln!("greet: a sign-in of {} had not ended; taking it back", t.user);
+        rouge_peer::log!("greet: a sign-in of {} had not ended; taking it back", t.user);
         !undo(w, t)
     });
     stand
@@ -196,7 +201,8 @@ pub fn attempt(w: &mut dyn World, user: &str, password: Password, gone: &dyn Fn(
             w.locked(user, &mut |w| {
                 if w.stands(user) {
                     t.started = true;
-                    begun = w.note(&t) && w.permit(user) && w.start(user);
+                    // The permission last: its time runs from here.
+                    begun = w.note(&t) && w.terminal(user) && w.permit(user) && w.start(user);
                 }
             });
             if !begun {
@@ -253,11 +259,11 @@ fn systemctl(args: &[&str]) -> Option<String> {
     match util::run("systemctl", args, &[], Duration::from_secs(10)) {
         Ok(o) if o.code == 0 => Some(o.stdout.trim().to_string()),
         Ok(o) => {
-            eprintln!("greet: systemctl {args:?}: {}", o.text());
+            rouge_peer::log!("greet: systemctl {args:?}: {}", o.text());
             None
         }
         Err(e) => {
-            eprintln!("greet: systemctl {args:?}: {e}");
+            rouge_peer::log!("greet: systemctl {args:?}: {e}");
             None
         }
     }
@@ -333,7 +339,7 @@ impl World for System<'_> {
         let (new, path) = (format!("{TRIES}/try.new"), format!("{TRIES}/try-{}", t.user));
         let text = json!({"user": t.user, "open": t.open, "started": t.started, "signins": t.signins}).to_string();
         let done = std::fs::write(&new, text).and_then(|()| std::fs::rename(&new, &path));
-        done.map_err(|e| eprintln!("greet: {path}: {e}")).is_ok()
+        done.map_err(|e| rouge_peer::log!("greet: {path}: {e}")).is_ok()
     }
 
     fn forget(&mut self, user: &str) -> bool {
@@ -350,7 +356,7 @@ impl World for System<'_> {
                 // All it says for sure is that a try was under way: the folder
                 // is closed, unless a session of theirs runs or may.
                 _ => {
-                    eprintln!("greet: the note of a sign-in of {user} cannot be read");
+                    rouge_peer::log!("greet: the note of a sign-in of {user} cannot be read");
                     if self.runs(user) == Some(false) {
                         let signins = self.signins(user);
                         left.push(Try { user: user.to_string(), open: false, started: false, signins });
@@ -370,7 +376,7 @@ impl World for System<'_> {
         // The account's count of wrong tries (tries.rs), with the lock
         // screen's.
         let gone = || self.caller.is_some_and(|c| hung_up(c.as_raw_fd()));
-        let ticket = match tries::shared().enter(user, password.bytes(), &gone) {
+        let ticket = match tries::shared().enter(user, password.bytes(), Instant::now() + tries::WAIT, &gone) {
             Ok(t) => t,
             Err(Refused::Early(s)) => return json!({"answer": "early", "seconds": s}),
             Err(Refused::Busy) => return json!({"answer": "busy"}),
@@ -409,7 +415,11 @@ impl World for System<'_> {
             state = systemctl(&["show", "-P", "ActiveState", &unit]);
             (state.as_deref() != Some("deactivating")).then_some(true)
         });
-        state.filter(|s| s != "deactivating").map(|s| matches!(s.as_str(), "active" | "activating" | "reloading"))
+        state.filter(|s| s != "deactivating").map(|s| matches!(s.as_str(), "active" | "activating" | "reloading" | "refreshing" | "maintenance"))
+    }
+
+    fn terminal(&mut self, user: &str) -> bool {
+        terminal::give(user)
     }
 
     fn permit(&mut self, user: &str) -> bool {
@@ -422,7 +432,7 @@ impl World for System<'_> {
         let path = format!("{}/{user}.permit", own::SESSION_RUN);
         std::fs::create_dir_all(own::SESSION_RUN)
             .and_then(|()| std::fs::write(&path, until.as_micros().to_string()))
-            .map_err(|e| eprintln!("greet: {path}: {e}"))
+            .map_err(|e| rouge_peer::log!("greet: {path}: {e}"))
             .is_ok()
     }
 
@@ -466,8 +476,9 @@ impl World for System<'_> {
     }
 
     fn back(&mut self, user: &str) {
-        if may_cover(user, loginctl) {
-            activate_unit(self.screen);
+        // Where it does not come forward, the screen rules say what does.
+        if may_cover(user, loginctl) && !until(BACK, || activate_unit(self.screen).then_some(true)) {
+            ask_rules();
         }
     }
 
@@ -480,7 +491,7 @@ impl World for System<'_> {
 fn remove(path: &str) -> bool {
     match std::fs::remove_file(path) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => {
-            eprintln!("greet: {path}: {e}");
+            rouge_peer::log!("greet: {path}: {e}");
             false
         }
         _ => true,
@@ -491,6 +502,22 @@ fn remove(path: &str) -> bool {
 /// service answers anything, so that no request acts on their folders first.
 pub fn recover() {
     undo_left(&mut System { caller: None, screen: GREETER_UNIT });
+    ask_where_the_screen_is(|| property(GREETER_UNIT, "ActiveState"), ask_rules);
+}
+
+/// A try that had already shown its session leaves the sign-in screen behind
+/// it, which the screen rules stop: they are asked where that screen's unit
+/// runs or starts, and only there. At the start of the computer it does not,
+/// and rules run before a graphics card is there would not run again when it
+/// comes (rouge-screen.service stays active).
+fn ask_where_the_screen_is(state: impl Fn() -> String, ask: impl FnOnce()) {
+    if runs_or_starts(&state()) {
+        ask();
+    }
+}
+
+fn runs_or_starts(state: &str) -> bool {
+    matches!(state, "active" | "activating")
 }
 
 /// A try as its note says it.
@@ -617,11 +644,11 @@ pub(crate) fn answered(s: &UnixStream, leader: RawFd, screen: &'static str, user
         }
     });
     let Some(answer) = answer else {
-        eprintln!("greet: the try from {screen} was given up: its caller has gone");
+        rouge_peer::log!("greet: the try from {screen} was given up: its caller has gone");
         return false;
     };
     if answer["answer"] != "done" {
-        eprintln!("greet: the try from {screen} ended: {} {}", answer["answer"], answer["at"]);
+        rouge_peer::log!("greet: the try from {screen} ended: {} {}", answer["answer"], answer["at"]);
     }
     if !check::ended(leader) {
         send(&mut to, &answer);
@@ -652,7 +679,7 @@ pub(crate) fn leave_screen(screen: &str) {
 /// `leave_screen` only where that screen runs or starts: elsewhere, as on the
 /// installer's stick, nothing is done.
 pub(crate) fn end_screen(screen: &str) {
-    if matches!(property(screen, "ActiveState").as_str(), "active" | "activating") {
+    if runs_or_starts(&property(screen, "ActiveState")) {
         leave_screen(screen);
     }
 }
@@ -667,7 +694,7 @@ pub(crate) fn uid_of(name: &std::ffi::CStr) -> Option<u32> {
     // size, for its texts, all of them this call's own.
     let r = unsafe { libc::getpwnam_r(name.as_ptr(), entry.as_mut_ptr(), texts.as_mut_ptr().cast(), texts.len(), &mut found) };
     if r != 0 {
-        eprintln!("the user {name:?}: {}", io::Error::from_raw_os_error(r));
+        rouge_peer::log!("the user {name:?}: {}", io::Error::from_raw_os_error(r));
     }
     // SAFETY: not null: `entry`, filled in.
     (r == 0 && !found.is_null()).then(|| unsafe { (*found).pw_uid })
@@ -767,6 +794,10 @@ mod tests {
         fn runs(&mut self, _: &str) -> Option<bool> {
             self.running
         }
+        fn terminal(&mut self, _: &str) -> bool {
+            assert!(self.held);
+            self.does("terminal")
+        }
         fn permit(&mut self, _: &str) -> bool {
             assert!(self.held);
             self.does("permit")
@@ -861,7 +892,7 @@ mod tests {
     fn a_sign_in_starts_the_session_and_shows_it() {
         let (a, w, steps) = run(fake(done(false), false, ""), &HERE);
         assert_eq!(a.unwrap()["answer"], "done");
-        assert_eq!(w.did, ["permit", "start", "ready", "front", "frame", "signed in"]);
+        assert_eq!(w.did, ["terminal", "permit", "start", "ready", "front", "frame", "signed in"]);
         assert_eq!(w.counted, 0, "a unit just started: its first frame counts");
         assert_eq!(steps, ["checking", "starting", "showing"]);
         // Noted before the folder is opened.
@@ -941,7 +972,7 @@ mod tests {
             let (answer, w, steps) = run(fake(done(false), false, fails), &leaves());
             assert_eq!(answer, None, "{fails}");
             assert_eq!(steps, ["checking", "starting"]);
-            assert_eq!(w.did, ["permit", "start", "ready", "withdraw", "stop", "signout"], "{fails}");
+            assert_eq!(w.did, ["terminal", "permit", "start", "ready", "withdraw", "stop", "signout"], "{fails}");
         }
         // A session that ran before the try stays as it is, behind.
         let (answer, w, _) = run(fake(done(true), true, ""), &leaves());
@@ -951,17 +982,27 @@ mod tests {
         let asked = std::cell::Cell::new(0);
         let (answer, w, _) = run(fake(done(false), false, ""), &move || asked.replace(asked.get() + 1) > 1);
         assert_eq!(answer.unwrap()["answer"], "done");
-        assert_eq!(w.did, ["permit", "start", "ready", "front", "frame", "signed in"]);
+        assert_eq!(w.did, ["terminal", "permit", "start", "ready", "front", "frame", "signed in"]);
+    }
+
+    #[test]
+    fn a_start_of_the_service_asks_the_screen_rules_only_where_the_sign_in_screen_is() {
+        for (state, asks) in [("active", true), ("activating", true), ("inactive", false), ("failed", false), ("", false)] {
+            let mut asked = false;
+            ask_where_the_screen_is(|| state.to_string(), || asked = true);
+            assert_eq!(asked, asks, "{state}");
+        }
     }
 
     #[test]
     fn a_failure_brings_the_screen_back_and_then_undoes_what_the_try_did() {
         for (fails, at, before) in [
-            ("permit", "start", &["permit"][..]),
-            ("start", "start", &["permit", "start"]),
-            ("ready", "ready", &["permit", "start", "ready"]),
-            ("front", "front", &["permit", "start", "ready", "front"]),
-            ("frame", "frame", &["permit", "start", "ready", "front", "frame"]),
+            ("terminal", "start", &["terminal"][..]),
+            ("permit", "start", &["terminal", "permit"]),
+            ("start", "start", &["terminal", "permit", "start"]),
+            ("ready", "ready", &["terminal", "permit", "start", "ready"]),
+            ("front", "front", &["terminal", "permit", "start", "ready", "front"]),
+            ("frame", "frame", &["terminal", "permit", "start", "ready", "front", "frame"]),
         ] {
             let (a, w, _) = run(fake(done(false), false, fails), &HERE);
             assert_eq!(a.unwrap(), json!({"answer": "failed", "at": at}), "{fails}");
@@ -1023,7 +1064,7 @@ mod tests {
         let mut w = fake(done(false), false, "ready");
         w.signs_in_at = "start";
         let (_, w, _) = run(w, &HERE);
-        assert_eq!(w.did, ["permit", "start", "ready", "back", "withdraw", "stop"]);
+        assert_eq!(w.did, ["terminal", "permit", "start", "ready", "back", "withdraw", "stop"]);
     }
 
     #[test]
@@ -1033,7 +1074,7 @@ mod tests {
         (w.fails, w.was_open, w.reply) = ("ready", false, done(false));
         w.did.clear();
         let (_, w, _) = run(w, &HERE);
-        assert_eq!(w.did, ["signout", "permit", "start", "ready", "back", "withdraw", "stop", "signout"]);
+        assert_eq!(w.did, ["signout", "terminal", "permit", "start", "ready", "back", "withdraw", "stop", "signout"]);
         // And where it does not close again, this try still owes it.
         let (_, mut w, _) = run(fake(done(false), false, "signout"), &|| true);
         (w.was_open, w.reply) = (true, done(true));

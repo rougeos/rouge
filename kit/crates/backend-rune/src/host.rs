@@ -41,6 +41,8 @@ pub struct Program {
     pub dark_override: Cell<Option<bool>>,
     /// Test stand-in for the system's reduced-motion setting (inspect `reduced_motion`).
     pub reduced_motion_override: Cell<Option<bool>>,
+    /// The elements that move on a spring of their own, as last drawn (motion_reduced.rs).
+    pub(crate) moving: RefCell<HashMap<NodeId, crate::motion_reduced::Seen>>,
     /// What each state that draws a root has to do and has not done yet, by its slot.
     pub(crate) shares: RefCell<HashMap<Slot, Share>>,
     /// Batches whose presentation the app waits for, applied while no surface was there to show
@@ -105,11 +107,13 @@ impl Share {
 pub(crate) struct Landing {
     /// The pointer input it answers, for the drags (drags.rs, draggable.rs).
     pub input: Option<u64>,
+    /// Its number (busy.rs, `batch_submitted`).
+    pub batch: u64,
 }
 
 impl Drop for Landing {
     fn drop(&mut self) {
-        crate::busy::batch_applied();
+        crate::busy::batch_applied(self.batch);
         if let Some(n) = self.input {
             crate::drags::applied(n);
             // What is dragged is drawn from the app's new placement on, in this frame.
@@ -285,6 +289,8 @@ pub struct Host {
     /// The input with the focus, for the edits asked of it from outside it (field_edits.rs).
     pub(crate) field_edits: FieldEdits,
     pub(crate) built: Cell<u64>,
+    /// What it keeps for Reduce Motion (motion_reduced.rs).
+    pub(crate) motion: crate::motion_reduced::State,
     /// The window is not the active one, for `inactive:` (activation.rs).
     pub window_inactive: bool,
     /// The display server's own word on whether the window is the active one, once it has given
@@ -418,6 +424,9 @@ impl Host {
 
     /// Does what the batches left this state to do. Whether its view must run again.
     pub(crate) fn take_share(&mut self, tx: &mut Tx) -> bool {
+        if self.is_share_held() {
+            return false;
+        }
         let Some(share) = self.program.shares.borrow_mut().remove(&self.slot) else { return false };
         if let Some(to) = share.gives_inputs_to {
             self.give_inputs_to(to);
@@ -458,6 +467,7 @@ impl Host {
         // (motion.rs). Unmarked batches stay instant, as Rune treats them.
         if share.is_animated {
             tx.animated();
+            self.motion.was_asked.set(true);
         }
         for presenting in share.presenting {
             tx.after_presented(move |_h: &mut Host, outcome, _tx: &mut Tx| {
@@ -468,6 +478,17 @@ impl Host {
         }
         let is_drawn_again = !crate::shell::active() && crate::windows::heed(self, tx);
         share.is_changed || is_drawn_again || is_awaited
+    }
+
+    /// In the behaviour checks' build only: while the file that KIT_TEST_HOLD_SHARES names is there, no
+    /// further window takes its share, and nothing waits for it to: what a batch left for that window is
+    /// late, and the other windows go on. The first batch after the file is gone takes it all.
+    fn is_share_held(&self) -> bool {
+        #[cfg(feature = "test-hooks")]
+        if self.slot != OWN_WINDOW && std::env::var_os("KIT_TEST_HOLD_SHARES").is_some_and(|file| std::path::Path::new(&file).exists()) {
+            return true;
+        }
+        false
     }
 
     /// Puts the texts the app inserts at their inputs' carets, in order: each as a paste, one undo
@@ -534,10 +555,12 @@ impl Host {
     /// nodes', not the tables' size.
     fn forget_deleted(&self, gone: &[NodeId]) {
         let t0 = Instant::now();
+        crate::arc::forget_deleted(gone);
         crate::template::forget_deleted(gone);
         crate::rows::forget_deleted(gone);
         crate::draggable::forget_deleted(gone);
         crate::display_scale::forget_deleted(gone);
+        crate::motion_reduced::forget_deleted(&mut self.program.moving.borrow_mut(), gone);
         let mut sh = shared();
         for id in gone {
             sh.scrolls.remove(id);
@@ -576,8 +599,13 @@ impl Host {
             crate::closing::tree_emptied();
         }
         let (programs, effects) = self.program.take_effects();
+        let mut handed = Vec::new();
         for effect in programs {
-            self.effect(effect, tx);
+            match effect {
+                // Asked of the surfaces once each has its share.
+                Effect::Handed(ask) => handed.push(ask),
+                effect => self.effect(effect, tx),
+            }
         }
         let touched = self.program.tree.borrow_mut().take_touched();
         let left = Left { effects, touched, is_animated: b.animate, landing: landing.clone(), presenting: b.notify.then(|| Rc::new(Presenting::new(b.seq))) };
@@ -588,6 +616,7 @@ impl Host {
             crate::shell::after_batch(&self.program, left);
             false
         };
+        handed.into_iter().for_each(crate::shell::tell_once_handed);
         let us = t0.elapsed().as_secs_f64() * 1e6;
         let mut s = STATS.lock().unwrap();
         s.batches += 1;
@@ -616,7 +645,13 @@ impl Host {
         // rule (T094).
         let mut asks_focus: Option<NodeId> = None;
         let mut moves_focus = false;
+        // What has the keyboard keeps it when this batch switched it off (field_edits.rs). A move of
+        // the focus that the batch asks for comes after, and takes it away as any move does.
+        self.keeps_keyboard(tx.focused());
         for fx in effects {
+            // What is for a node in a popup of its own is done there (popups.rs).
+            #[cfg(feature = "overlay-surfaces")]
+            let Some(fx) = crate::popups::route(self, fx) else { continue };
             match &fx {
                 Effect::InputCreated(id) | Effect::AutoFocusCreated(id)
                     if asks_focus.is_none() && self.tree().nodes.get(id).is_some_and(|n| n.props.autofocus) && !self.ignores_autofocus(*id) =>
@@ -833,6 +868,8 @@ impl Host {
             }
             // Taken above, with the batch's other askers.
             Effect::AutoFocusCreated(_) => {}
+            // Asked once each surface has its share (`apply_batch`).
+            Effect::Handed(_) => {}
             // What is bound to the value follows in this frame, laid out again with no view run
             // (a table's column widths during a resize, bound by every row).
             Effect::Value(name, v) => shared().set_value(&name, v, true),

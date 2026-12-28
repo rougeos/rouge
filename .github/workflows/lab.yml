@@ -70,54 +70,11 @@ jobs:
       env:
         LAB_DB_KEY: ${{ secrets.LAB_DB_KEY }}
         LAB_MODULE_KEY: ${{ secrets.LAB_MODULE_KEY }}
-      run: |
-        k="$RUNNER_TEMP/lab-keys"
-        if [ -z "$LAB_DB_KEY" ] || [ -z "$LAB_MODULE_KEY" ]; then
-          echo "the lab-signing secrets are empty here (the caller must pass secrets: inherit)"; exit 1
-        fi
-        install -d -m 700 "$k"
-        cp lab/keys/db.crt lab/keys/db-trust-next.crt lab/keys/module.crt lab/keys/module.der lab/keys/module-trust-next.der lab/keys/guid "$k/"
-        ( umask 077
-          printf '%s\n' "$LAB_DB_KEY" > "$k/db.key"
-          printf '%s\n' "$LAB_MODULE_KEY" > "$k/module.key" )
-        # Each private key must match its committed certificate (compared by
-        # the hash of the public key; nothing secret is printed).
-        for n in db module; do
-          a=$(openssl x509 -in "$k/$n.crt" -noout -pubkey | sha256sum | cut -d' ' -f1)
-          b=$(openssl pkey -in "$k/$n.key" -pubout 2>/dev/null | sha256sum | cut -d' ' -f1)
-          [ "$a" = "$b" ] || { echo "the $n key does not match lab/keys/$n.crt"; exit 1; }
-          echo "$n: key matches lab/keys/$n.crt ($(openssl x509 -in "$k/$n.crt" -noout -fingerprint -sha256 | cut -d= -f2))"
-        done | tee out/lab-key-fingerprints.txt
-    - name: Seal the test image with the lab key, twice
-      run: |
-        k="$RUNNER_TEMP/lab-keys"
-        sudo SEAL_VERSION="${{ inputs.version }}" SEAL_OUT=out/seal-lab os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:lab "$k" 2>&1 | tee out/seal-lab.log
-        # Sealing must be deterministic for a fixed key: the same input
-        # sealed again gives the same digest and the same signed files, and
-        # with the same version the same config and manifest (image.txt).
-        sudo SEAL_VERSION="${{ inputs.version }}" SEAL_OUT=out/seal-lab-again os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:lab-again "$k" 2>&1 | tee out/seal-lab-again.log
-        sudo podman rmi localhost/rouge-test:lab-again >/dev/null
-        sudo chown -R "$(id -u)" out
-        if diff out/seal-lab/seal-summary.txt out/seal-lab-again/seal-summary.txt && diff out/seal-lab/image.txt out/seal-lab-again/image.txt; then
-          echo "sealing with the lab key is deterministic: same digest and same signed files" | tee out/seal-determinism.txt
-          cat out/seal-lab/image.txt | tee -a out/seal-determinism.txt
-        else
-          echo "sealing twice with the lab key gave DIFFERENT results" | tee out/seal-determinism.txt
-        fi
-    - name: The sealed image holds no lab private key
-      run: |
-        # The image is published (ghcr.io/rougeos/rouge-lab). Search its
-        # files for a line of each private key (file names are printed,
-        # never the key), and list any file holding a private key at all.
-        k="$RUNNER_TEMP/lab-keys"
-        m=$(sudo podman image mount localhost/rouge-test:lab)
-        hits=$(sudo grep -rlF -e "$(sudo sed -n 2p "$k/db.key")" -e "$(sudo sed -n 2p "$k/module.key")" "$m" 2>/dev/null || true)
-        sudo grep -rl -E -e '-----BEGIN ([A-Z]+ )?PRIVATE KEY-----' "$m" 2>/dev/null | sed "s|^$m||" > out/image-private-key-files.txt || true
-        sudo podman image unmount localhost/rouge-test:lab >/dev/null
-        echo "files holding any private key (expected: none of ours): $(wc -l < out/image-private-key-files.txt)"
-        cat out/image-private-key-files.txt
-        if [ -n "$hits" ]; then echo "a lab private key is inside the image"; exit 1; fi
-        echo "no lab private key in the image"
+      run: os/tools/lab-keys "$RUNNER_TEMP/lab-keys" | tee out/lab-key-fingerprints.txt
+    # Both scripts are a branch's rehearsal's too, with throwaway keys
+    # (dev.yml, task T2108).
+    - name: Seal the test image with the lab key, twice; no private key in it
+      run: os/tools/lab-seal /var/tmp/seal-tools "${{ inputs.version }}" "$RUNNER_TEMP/lab-keys"
     - name: Delete the private keys
       if: always()
       run: |

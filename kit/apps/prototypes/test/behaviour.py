@@ -2302,7 +2302,7 @@ def standard(name):
     """A standard motion's seconds, as its class declares them (packages/style/utilities.css): each
     is a spring with no bounce (D229), which is what `edge_verdict` judges."""
     src = open(os.path.join(KIT, "packages", "style", "utilities.css")).read()
-    seconds, bounce = re.search(r"@utility %s \{ --ui-spring: ([0-9.]+) ([0-9.]+); \}" % re.escape(name), src).groups()
+    seconds, bounce = re.search(r"@utility %s \{ --ui-spring: ([0-9.]+) ([0-9.]+)(?: travel)?; \}" % re.escape(name), src).groups()
     assert float(bounce) == 0, f"{name} has a bounce of {bounce}: this verdict judges a spring with none (T553)"
     return float(seconds)
 
