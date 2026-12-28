@@ -216,6 +216,8 @@ def step(hc, renderer, target, work):
         v = [s for _, s in looks]
         say(v == sorted(v) and hc.LOCKING_S - 0.05 <= took <= hc.LOCKING_S + hc.LATE_S and not jumps(looks), f"locking takes {took:.2f} s and only goes on, the window drawing ({drew}): {v[::max(1, len(v) // 8)]}, jumps {jumps(looks)}")
         say(drew[:1] == ["done"] and int(drew[1]) >= 10, f"the window draws on behind it: {drew}")
+        # (From a frame with the whole cover: the last one of the way there is a hair less.)
+        assert wait_for(lambda: state(c)["lock"]["shown"], 3)
         looks, took = runs((0, "unlock"), until="open")
         v = [s for _, s in looks]
         say(v == sorted(v, reverse=True) and hc.OPENING_S - 0.05 <= took <= hc.OPENING_S + hc.LATE_S and not jumps(looks), f"opening takes {took:.2f} s and only goes on: {v[::max(1, len(v) // 8)]}, jumps {jumps(looks)}")
