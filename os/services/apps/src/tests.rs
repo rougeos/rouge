@@ -972,6 +972,22 @@ fn a_sign_in_with_a_fault_in_the_order_leaves_the_others() {
     assert_eq!((ends(), entry(&apps).contains("xa.nodeps=true"), sources::of_image(&apps.folders).len()), (Some(0), true, 2));
 }
 
+/// The sign-in and the service agree on what a source's name may be.
+#[test]
+fn the_sign_in_knows_a_name_as_the_service_does() {
+    let apps = account("http://127.0.0.1:1/x");
+    let (longest, over) = ("n".repeat(255), "n".repeat(256));
+    let names = [
+        ("flathub", true), ("our_source-2", true), ("a.b", true), ("_x", true), ("9", true), ("X.", true), (longest.as_str(), true),
+        (over.as_str(), false), (".x", false), ("-x", false), ("../x", false), ("a/b", false), ("a b", false), ("a\"]", false), ("a*", false), ("\u{e9}", false), ("a\t", false),
+    ];
+    for (name, may) in names {
+        order(&apps.folders, &format!("{name}\n"));
+        let signs_in = run(&apps.account, &script(&apps)).status.success();
+        assert_eq!((signs_in, crate::wire::is_source_name(name)), (may, may), "{name:?}");
+    }
+}
+
 /// To publish an app with a part of its own, and what apps share.
 const PARTS: &str = r#"
 part() { # APP PART [RUNTIME]: the app, and a part that it declares

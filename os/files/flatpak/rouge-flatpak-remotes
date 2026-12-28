@@ -43,12 +43,14 @@ say() { echo "rouge-flatpak-remotes: $*" >&2; }
 option() { ostree --repo="$repo" config get --group="remote \"$1\"" "$2" 2>/dev/null; }
 
 # Whether the order can be read as rouge-apps reads it: its first line, then of
-# each source its name, once, and none but the two words.
+# each source its name, once, and none but the two words. What a name may be is
+# is_source_name (os/services/apps/src/wire.rs), 255 characters at most; a test
+# there holds the two together.
 in_order() {
   [ "$(sed -n 1p "$order")" = 'rouge-sources 1' ] || return 1
   lines=$(sed '1d; /^#/d; /^$/d' "$order") || return 1
   [ -n "$lines" ] || return 0
-  ! printf '%s\n' "$lines" | LC_ALL=C grep -qvE '^[A-Za-z0-9_][A-Za-z0-9_.-]*( (confirmed|apps-only))*$' &&
+  ! printf '%s\n' "$lines" | LC_ALL=C grep -qvE '^[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}( (confirmed|apps-only))*$' &&
   [ -z "$(printf '%s\n' "$lines" | sed 's/ .*//' | sort | uniq -d)" ]
 }
 
