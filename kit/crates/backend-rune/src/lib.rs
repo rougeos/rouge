@@ -256,9 +256,6 @@ pub(crate) fn emit(e: Event) {
     let e = template::translate(e);
     rows::note_event(&e);
     probe_log::sent(&e);
-    if shell::active() {
-        shell::note_used(&e);
-    }
     let s = SINK.lock().unwrap().clone();
     if let Some(s) = s {
         let counted = busy::sent(&e);
