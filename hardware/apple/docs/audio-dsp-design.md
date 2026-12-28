@@ -27,7 +27,7 @@ Under the `macaudio` v2 `"Speaker Protection"` lease (`rouge-apple-7.4.0-rev2`, 
 
 ### 1.3 Virtual Speaker Sink Boundary (`snd-aloop`, `P1`–`P5`, `C4`)
 
-- `options snd-aloop enable=1 id=RougeSpkLoop pcm_substreams=1 timer_source=hrtimer` in `50-rouge-apple.conf` (and `CONFIG_SND_ALOOP=m` pinned in `defconfig-fragment`).
+- `options snd-aloop enable=1 id=RougeSpkLoop pcm_substreams=1 timer_source=hrtimer` in `50-rouge-apple.conf` (with `CONFIG_SND_ALOOP=m` provided by freedesktop-sdk's `fdsdk-config.sh` and retained by `pruned-configs`).
 - Loopback node permissions (`C4`): `RougeSpkLoop` keeps `controlC*` at `OWNER:="root", GROUP:="rouge-audio-dsp", MODE:="0660", TAG+="uaccess"` (matching `macaudio` `controlC*`) so `alsa-lib` can resolve `hw:RougeSpkLoop,0` and issue `SNDRV_CTL_IOCTL_PCM_PREFER_SUBDEVICE`, while `pcmC*D1c`, `pcmC*D0c`, and `pcmC*D1p` remain strictly `TAG-="uaccess"` (`EACCES` for seat users). At startup, `rouge-audio-dsp` takes `SNDRV_CTL_IOCTL_ELEM_LOCK` on both `"PCM Notify"` and `"PCM Rate Shift 100000"` **before** resetting them (`0` and `100000`), preventing seat users from tampering with loopback rate shift.
 - PipeWire & WirePlumber audio routing (`C4`, `C5` Option 1): PipeWire's `alsa-udev` skips an entire ALSA card when any of its `pcmC<N>D*` nodes returns `EACCES`. To keep raw speaker (`AppleJ313` `D1p`/`D2c`) and loopback capture (`RougeSpkLoop` `D1c`/`D0c`/`D1p`) nodes strictly inaccessible to seat users without patching PipeWire:
   - `/usr/share/pipewire/pipewire.conf.d/50-rouge-apple.conf` registers a static `api.alsa.pcm.sink` (`rouge_apple_speakers`, `"Built-in Speakers"`, `hw:RougeSpkLoop,0`, `latency.internal.rate = 1536` = `32.0 ms` at `48 kHz`, `flags = [ nofail ]`).

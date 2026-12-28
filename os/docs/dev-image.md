@@ -6,7 +6,7 @@ What it gives: a machine or VM that an agent or a person reaches over SSH from i
 
 ## The TEST image is the development image
 
-There is no new image. The TEST image (`oci/test/image.bst`, artifact `rouge-test`, published as `ghcr.io/rougeos/rouge-dev` for both architectures and as the lab's `ghcr.io/rougeos/rouge-lab:lab`) carries the door, through one element, `test/dev.bst`. Why:
+There is no new image. The TEST image (`oci/test/image.bst`, artifact `rouge-test`, published as `ghcr.io/rougeos/rouge-dev` for both architectures and as the lab's `ghcr.io/rougeos/rouge-lab:<commit>`) carries the door, through one element, `test/dev.bst`. Why:
 
 - A variant would be one more image to compose, export, seal and test in every run, for a difference of five small files.
 - The TEST image already logs root in on every console; whoever can reach a dev machine's console is root already. The door adds no power that the TEST image does not already hand to anyone at the machine.
@@ -37,7 +37,7 @@ Is a plain file on the ESP acceptable for a dev image? Yes. It is public keys on
 
 "Baked-in public keys", the alternative the owner named: a list of keys built into the image. Costs: anyone who wants in needs their own image build; the published lab image would carry the lab's access with it; and a key list would have to come from somewhere other than a tracked file (the repository is public, and a key's comment often names a person). Kept instead, for the lab's disk only: `lab.yml` writes the public keys in the `lab-signing` environment's variable `LAB_SSH_AUTHORIZED_KEYS` (type and key, comments dropped) to the ESP of the published lab disk. That variable does not exist yet; with none, the disk carries no key and `lab/ssh.sh install-key` puts one there once.
 
-The sign-in screen (task T1306) is off: the text login comes as before. It is turned on by the credential `rouge.test.greeter`, for a real machine as a file of any content, `loader/credentials/rouge.test.greeter.cred` on the ESP, from the next start on (in a VM also through SMBIOS).
+The sign-in screen (task T1306) is off: the text login comes as before. It is turned on by the credential `rouge.test.greeter`, for a real machine as a file of any content, `loader/credentials/rouge.test.greeter.cred` on the ESP, from the next start on (in a VM also through SMBIOS). The first start's setup of a new computer comes on with it ([setup.md](setup.md)), but not on a machine given a developer's key.
 
 ## The host key
 
@@ -48,6 +48,8 @@ How a client learns it: the console shows `rouge-dev: SSH host key SHA256:... (E
 ## The test account
 
 `dev`, password `rouge-dev` (it is written here on purpose), an administrator, display name "Developer (TEST/dev image)". On a machine given a developer key, `rouge-dev-user.service` makes it at the first start if it is missing, signs it in at every start (its folder is opened at `/home/dev`), and starts its user manager (`loginctl enable-linger dev`). So, as root over SSH:
+
+At the screen, `dev` can bring any terminal forward, with Ctrl+Alt+F1 to F12 for one. Elsewhere which session is in front is changed by root alone, and the text console's own switch keys are off (task T1980). Both are given back when the account is made, by a polkit rule (`/etc/polkit-1/rules.d/05-rouge-dev-front.rules`) and the image's default console keymap.
 
 - `systemd-run -M dev@ --user --wait -P CMD` runs a command in dev's user manager;
 - T208's `rouge-session start dev` starts the graphical session (it needs only `/home/dev` open), with our compositor (`/usr/libexec/rouge-compositor`, since T301); `rouge-session start dev --compositor anvil` runs the TEST compositor instead, for that session; `rouge-session stop dev` ends it.
@@ -60,6 +62,7 @@ Plainly: the folder's encryption protects nothing on a dev machine. The password
 
 - The product image has no SSH server running: `sshd.service` is off by our preset (`disable *`), and systemd's SSH generator is masked in every image (`/etc/systemd/system-generators/systemd-ssh-generator -> /dev/null`, `rouge/presets.bst`). Unmasked, it bound a socket-activated sshd at every boot on `/run/ssh-unix-local/socket` and, in a VM with vsock, on vsock port 22, and took more listening addresses (TCP included, credential `ssh.listen`) and keys for every user (`ssh.ephemeral-authorized_keys-all`). On the product it could not complete a login (no host keys), but it was a root daemon listening for nothing we use.
 - The lint job (`base.yml`) fails if a product image has the dev element's units, script or sshd settings, an enable link for sshd, or the generator unmasked, and lists them in the TEST image.
+- It also fails if a product image holds a path of `os/files/product-absent`, or a unit, drop-in, environment file or script with a test option (`os/tools/product-absent image`, task T1915).
 - Integrity test PD boots the sealed product image with key A given every way above (the ESP file; SMBIOS as `rouge.dev.authorized_keys`, `ssh.authorized_keys.root` and `ssh.ephemeral-authorized_keys-all`; and `ssh.listen=22`) and passes only if no SSH login succeeds and nobody is logged in automatically.
 
 ## Using it

@@ -6,7 +6,7 @@ date: 2026-12-21
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D196, D199, D408]
+refined_by: [D196, D199, D408, D414, D439, D441, D442, D451]
 refines: [D184]
 specs:
   - specs/03-app-model.md
@@ -43,7 +43,7 @@ Counts are of Flathub's apps as the audit counted them (3,434 apps). Where a sen
 
 Not ruled, and therefore blocked, as D184's default says:
 
-- **32-bit code** (part of G8): not mentioned in the answer. It stays blocked. Games that ship 32-bit programs need it; it is asked again when games are worked on.
+- **32-bit code** (part of G8): not mentioned in the answer. It stays blocked. Games that ship 32-bit programs need it. Since 2026-12-27 other ways to run them are looked for before anybody is asked ([D441](D441-games-a-game-mode-and-no-exception-for-anti-cheat.md)).
 - **Virtual machines, Bluetooth and raw USB devices** (part of G7): the answer names input devices and storage only. They stay blocked.
 - **The portals that ask each time they are used** (camera, location, screenshot, screen recording, running in the background, USB): the answer does not mention them. The coordinator's reading is that they keep asking, which is the careful side; moving a file to the trash is asked again with the rest.
 

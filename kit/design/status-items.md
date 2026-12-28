@@ -79,7 +79,7 @@ With Option held: under the joined network, its addresses, router, channel and s
 
 **Base system.**
 
-- A network daemon with a D-Bus interface the shell can read and command: devices, their states, access points with signal and security, scan requests, connect and disconnect, the radio on and off, VPN profiles up and down, the connectivity check that detects a sign-in page. **The image today has systemd-networkd and wpa_supplicant, not NetworkManager** (checked `system.bst`: `vm/config/networkd.bst`, `components/wpa-supplicant.bst`), while spec 04 section 3.3 designs shared Wi-Fi profiles (D35) and per-user VPNs on NetworkManager. NetworkManager and ModemManager are elements of freedesktop-sdk. Choosing and adding the daemon is the OS coordinator's.
+- A network daemon with a D-Bus interface the shell can read and command: devices, their states, access points with signal and security, scan requests, connect and disconnect, the radio on and off, VPN profiles up and down, the connectivity check that detects a sign-in page. **In the image since 2026-12-27:** NetworkManager behind a service of our own ([D411](../../decisions/D411-networkmanager-now-our-own-later.md)). The desktop speaks only to that service; what it can do is in `os/services/network/com.rougeos.Network.varlink`. VPNs are not in it.
 - A **secret agent**: the shell must answer the daemon's password requests with the system's dialog (NetworkManager's `SecretAgent` interface, if that is the daemon).
 - Which VPN kinds are built in (WireGuard is in NetworkManager itself; OpenVPN and others are plugins, none in freedesktop-sdk by name: not checked further).
 - The radio switch for airplane mode (rfkill), shared with Bluetooth.
@@ -150,12 +150,12 @@ Icon states: off, `bluetoothOff`; on with nothing connected, `bluetooth`; someth
 | --- | --- |
 | "Bluetooth" with a switch | M2 |
 | Heading "Devices", then each paired device: its kind's icon, its name, a second line "Connected" or nothing, its battery level at the end; a press connects or disconnects | group heading, M3 |
-| Separator, "Bluetooth Settings…" (pairing happens there) | exists |
+| Separator, "Add Device…" (pairing happens in a small window of its own: [bluetooth.md](../docs/proposals/bluetooth.md)) | exists |
 
 **Base system.**
 
-- BlueZ: **in freedesktop-sdk, not in the image** (`components/bluez.bst`). Spec 04 section 3.3 already plans one bluetoothd with its state in the shared area (D35). The shell reads adapters, devices, connection state and battery levels, and commands power, connect and disconnect.
-- A pairing agent: the shell answers BlueZ's pairing requests (confirm a code, type a PIN) with the system's dialog.
+- BlueZ: in the image, with its pairings kept in the shared area (T896, D35).
+- A service of the base's between the desktop and BlueZ, which holds the pairing agent: to be built. What the desktop needs of it is in [bluetooth.md](../docs/proposals/bluetooth.md) (T2224).
 - PipeWire's BlueZ plugin for audio (in the image already, spec 32 section 4.1).
 - rfkill for the radio, shared with airplane mode.
 
@@ -204,7 +204,7 @@ Icon states: the current source as two or three letters ("US", "FR", "あ"), as 
 **Base system.**
 
 - Keyboard layouts are the compositor's (xkbcommon and xkeyboard-config, the latter in freedesktop-sdk).
-- Input methods for Chinese, Japanese, Korean and the like need an input-method daemon: **neither fcitx5 nor IBus's daemon is in freedesktop-sdk or the image** (only client pieces: `fcitx5-gtk`, `libibus`; spec 02 section 11 says the same). A choice and an element for the OS coordinator, and the compositor's input-method protocol for kit.
+- Input methods for Chinese, Japanese, Korean and the like need an input-method daemon: fcitx5, decided on 2026-12-28 ([D263](../../decisions/D263-chinese-and-korean-are-typed-with-fcitx5-in-our-look.md)), with Control-Space to switch. **It is not in freedesktop-sdk or the image** (only client pieces: `fcitx5-gtk`, `libibus`; spec 02 section 11 says the same). An element for the OS coordinator, and the compositor's input-method protocol for kit.
 
 ### 4.7 The clock, the calendar, notifications and Do Not Disturb
 
@@ -419,12 +419,12 @@ To be asked by the kit coordinator, not by this document's author.
 
 | Item | Service it reads and commands | In the image today? |
 | --- | --- | --- |
-| Network | A network daemon over D-Bus (spec 04 assumes NetworkManager), its secret agent answered by the shell, VPN plugins, connectivity check, rfkill | **No:** the image runs systemd-networkd and wpa_supplicant; NetworkManager and ModemManager are in freedesktop-sdk |
+| Network | Our network service, with NetworkManager behind it; VPN plugins later | Yes, without VPNs |
 | Sound | PipeWire, WirePlumber (default devices, volume, mute), pipewire-pulse | Yes |
 | Battery | UPower | Yes |
 | Power mode | A power-mode service and its policy (D119, D132) | **No**, and not in freedesktop-sdk |
 | Per-app energy | Per-app processor and GPU time from app scopes (spec 32 section 1) | No service; to design |
-| Bluetooth | BlueZ (bluetoothd, its pairing agent answered by the shell), rfkill | **No:** in freedesktop-sdk |
+| Bluetooth | BlueZ, through a service of the base's that is to be built (T2224); rfkill | BlueZ yes; the service no |
 | Brightness | logind `SetBrightness` (ASSUMED in 261.5), `/sys/class/backlight`; DDC/CI for external displays | logind yes; DDC/CI **no**, not in freedesktop-sdk |
 | Auto-brightness | iio-sensor-proxy | Yes |
 | Night light schedule, automatic time zone, location | geoclue | **No:** library only; the service is in freedesktop-sdk |

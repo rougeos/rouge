@@ -72,12 +72,21 @@ pub struct Entry {
     /// None: its app names no window.
     pub name: Option<Name>,
     pub place: Place,
+    /// Which desktop of its row it was on, the first one being 0 (T629). Nothing reads it yet. It is
+    /// written only of a window on another than the first, so that for who has one desktop the file
+    /// is as it was, and a version of before can read it.
+    #[serde(default, skip_serializing_if = "is_first")]
+    pub desktop: usize,
     pub had_keyboard: bool,
     /// Since when it is set aside, in seconds since 1970.
     pub aside: Option<u64>,
     /// It was, and the person took the offer: it comes back like any other.
     #[serde(skip)]
     pub is_taken: bool,
+}
+
+fn is_first(desktop: &usize) -> bool {
+    *desktop == 0
 }
 
 impl Entry {
@@ -469,6 +478,7 @@ pub fn longest() -> Vec<Entry> {
         app: k.app.0.clone().unwrap(),
         name: Some(Name { session: k.session.clone(), name: k.name.clone() }),
         place: k.place.clone(),
+        desktop: usize::MAX,
         had_keyboard: false,
         aside: Some(u64::MAX),
         is_taken: false,
@@ -498,7 +508,7 @@ mod tests {
     /// `app/window`, with a star behind it: it had the keyboard.
     fn entry(of: &str) -> Entry {
         let (app, window) = of.trim_end_matches('*').split_once('/').unwrap();
-        Entry { app: app.into(), name: Some(name(window)), place: place(), had_keyboard: of.ends_with('*'), aside: None, is_taken: false }
+        Entry { app: app.into(), name: Some(name(window)), place: place(), desktop: 0, had_keyboard: of.ends_with('*'), aside: None, is_taken: false }
     }
 
     fn all(of: &[&str]) -> Vec<Entry> {

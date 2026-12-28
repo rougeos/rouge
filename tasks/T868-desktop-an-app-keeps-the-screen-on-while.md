@@ -1,11 +1,11 @@
 ---
 id: T868
 title: Desktop: an app keeps the screen on while its window is seen, and the menu bar says which
-status: in-progress
+status: queued
 owner: t868-tile
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T01:44Z
+updated: 2026-12-28T02:39Z
 preview: canvas kit/t868-sign: Control Center: screen kept on (to try); Control Center: screen kept on
 ---
 
@@ -61,9 +61,9 @@ A closed lid, or choosing Sleep, always wins.
 ## Done when
 
 - [ ] A covered, minimized or locked-away window does not hold the screen; the checks see each of them, and see the time start again when it is covered
-- [ ] The session knows which app holds it, and can stop that app alone
-- [ ] The sign in the menu bar, seen by the owner in a design round, then checked
-- [ ] The portal's request follows the same rule
+- [x] The session knows which app holds it, and can stop that app alone
+- [x] The Control Center's Keep Awake tile names the app that keeps the screen on, as the owner chose in the design round in place of a sign in the menu bar (D241), and is checked
+- [x] The portal's request follows the same rule
 - [ ] A browser playing a video, tried on the laptop: the screen stays on, and turns off after the video is stopped or stopped by the person
 
 ## Log
@@ -177,3 +177,16 @@ A closed lid, or choosing Sleep, always wins.
 - 2026-12-27T01:36Z The coordinator's order: the tile is built now on the Control Center that is on main, with the hour in the same landing. D241 has the owner's choice as a refinement.
 - 2026-12-27T01:36Z t868-tile starts the tile for the real desktop on kit/t868-tile (from origin/main d5cee99cd): the Keep Awake tile over the compositor's awake list, and "For 1 hour" kept by the compositor.
 - 2026-12-27T01:44Z Both halves written on kit/t868-tile (c00b81735): the compositor keeps the person's hour and no log line names an app; the tile over the feed. A first hosted job is running: gh-52039710680.
+- 2026-12-27T02:47Z The tile and the hour are on kit/t868-tile, head 74fed1e99, and wait for the thirty-seventh build.
+  - Compositor faults: 5 of 5 seen by the check meant for them (gh-52040438627).
+  - Column check: 0 failures, then 7 of 7 faults seen (gh-52043583553).
+  - Pictures taken (gh-52045538770). No right-to-left language exists yet, so the mirrored layout was not looked at.
+  - Apps of ours cannot ask to keep the screen on yet: the framework has no call for it.
+- 2026-12-27T02:57Z A tile's menu now ends where the tile ends (54abeea63, gh-52046671489: column check 0 failures, the fault seen). The head waits for the thirty-sixth build to be on main.
+- 2026-12-27T03:41Z main (2446c6049) merged into kit/t868-tile, head 0f46ddbbd; post-merge checks pass (gh-52050958349). Handed in for the thirty-seventh build.
+- 2026-12-27T06:07Z checked: The session knows which app holds it, and can stop that app alone
+- 2026-12-27T06:07Z checked: The portal's request follows the same rule
+- 2026-12-27T06:07Z reworded item 3 of 'Done when'; it was: The sign in the menu bar, seen by the owner in a design round, then checked
+- 2026-12-27T06:07Z checked: The Control Center's Keep Awake tile names the app that keeps the screen on, as the owner chose in the design round in place of a sign in the menu bar (D241), and is checked
+- 2026-12-27T06:07Z On main since the thirty-seventh (4f569dfb7), both types green (52063484842, 52063482435). Open: the check for a minimized window and one behind the lock, and a browser's video on the laptop.
+- 2026-12-28T02:39Z Back in the queue: nobody works on it. Left are the check for a minimized and a locked-away window, and a browser's video on the laptop.

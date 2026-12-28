@@ -18,6 +18,15 @@ sources:
 - kind: cargo-vendor
   manifest: services/idle-guard/Cargo.toml
   ref: 3e573498626039b047837f459d5c97a6882da39f8f004bc00dbb2bbbd898d4da
+- kind: local
+  path: files/license-texts/collect
+  directory: license-texts
+- kind: local
+  path: files/license-texts/texts
+  directory: license-texts/texts
+- kind: local
+  path: files/license-texts/index.d/idle-guard
+  directory: license-texts
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-rust.bst
@@ -57,6 +66,7 @@ config:
   - install -Dm644 -t "%{install-root}%{indep-libdir}/udev/rules.d" files/82-rouge-idle-guard.rules
   - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/logind.conf.d" files/50-rouge-idle-sleep.conf
   - install -Dm644 -t "%{install-root}%{indep-libdir}/rouge/idle-times.d" files/50-rouge.conf
+  - install -Dm644 -t "%{install-root}%{indep-libdir}/tmpfiles.d" files/rouge-idle-guard.conf
   # The licence of every crate in Cargo.lock, as rouge/power-modes.bst does.
   - install -Dm644 services/idle-guard/LICENSE "%{install-root}%{licensedir}/LICENSE"
   - |
@@ -102,3 +112,12 @@ config:
       n=$((n + 1))
     done
     echo "licences: $have vendored crates, $want packages of the lock file besides ours, $n folders"
+  # A crate that is built and brings no license text is given one by its line
+  # in files/license-texts/index.d/idle-guard, or stops the build (T1730).
+  - |
+    set -eu
+    # To a file first: in a pipe, a failed cargo tree would leave an empty
+    # list and a check that passes.
+    cargo tree --frozen --offline --manifest-path services/idle-guard/Cargo.toml -e normal,build \
+      --prefix none --format '{p}|{l}' > compiled.raw
+    bash license-texts/collect - compiled.raw services/idle-guard/Cargo.lock .cargo-home/vendor "%{install-root}%{licensedir}"

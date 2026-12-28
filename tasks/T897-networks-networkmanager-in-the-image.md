@@ -1,11 +1,11 @@
 ---
 id: T897
 title: Networks: NetworkManager in the image, with its saved networks in the machine's area
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T01:59Z
+updated: 2026-12-27T14:12Z
 parent: T197
 ---
 
@@ -88,3 +88,57 @@ The lab machine and every dev image are reached over the network, so a start wit
 - 2026-12-27T01:59Z Local checks pass: the elements' list and graph (no networkd element left), the units, the test groups, the installer's and the locks check's own tests, the harness, and the computer's answers on Linux.
   - G16 also asks wpa_supplicant as the person, and G22 compares the locks of both network services with their processes.
   - Not run on an image yet: the full run waits for the coordinator's word.
+- 2026-12-27T02:28Z Only the system changes the networks until the service is there: done on the branch, commit 57c71a34c, signed, not pushed.
+  - On the bus: one file of ours in the place of the two that came with NetworkManager and wpa_supplicant. Root alone calls them and hears them.
+  - In polkit: one rule that refuses each of NetworkManager's 17 rights to everyone, with no question. Root is not asked.
+  - Who used them as a person: only readers, the portal and the apps' service. Both go on as on today's image, and the apps' service is refused in 7 ms.
+  - Tried in containers with a real NetworkManager and polkit, and with our image's own polkit and portal; no virtual machine, no build.
+  - With our files the person and an administrator are refused at once; with the shipped files G16 fails, as it should.
+  - The portal says 'online' while there is a way out, with the bus closed.
+  - G16 is written anew for this, and asks the portal from a sandboxed app too. It has not run on an image yet: that comes with the full run.
+- 2026-12-27T02:29Z Read by the coordinator: only the system changes the networks until the service is there, by one rule and one bus file.
+  - Pushed for its full run when the eighth joint branch is on main and its images are stored.
+- 2026-12-27T02:44Z A question from the network service's work, settled: while only the system may ask about networks, the apps service does not hear that data costs money.
+  - That is as today: no image knows it now, and without the service nobody can join a Wi-Fi network or a phone's hotspot either.
+  - The service tells it in its file, and the apps service reads it there (T898). The service goes into the images for people before any Wi-Fi does.
+- 2026-12-27T05:21Z Pushed for the full run, commit dbb78e72d, with main merged in (the eighth joint branch is in it; the ninth is not).
+  - One comment corrected: only the system reads and changes the networks until the service is there.
+  - The first job's checks pass locally on the merged tree, and the build graph loads.
+  - Next: the run's own results of G16 and NW1 to NW3, and anything red.
+- 2026-12-27T06:12Z The full run 52061972046 has four red tests, read by the coordinator:
+  - SV13: the test does not fill the network's new folder in the machine area. The test's gap.
+  - G16: every check about the networks passed; the test compares with a right that the login service gives to whoever sits at the computer. The test's gap.
+  - F23 (an app's own secret, two people): not understood yet.
+  - M1 (answers under memory pressure): one delay of 518 ms with a limit of 500, 14 to 140 in seven earlier runs. It is run again; the limit stays.
+  - It does not land before the last two are understood.
+- 2026-12-27T06:19Z Run 52061972046, the four red tests: three are understood, all three the tests' own.
+  - SV13: the list of folders to fill comes from the limits themselves now.
+  - G16: another right is asked for as the control, one that no other right brings with it. Every check about the networks had passed.
+  - F23: the apps test before it takes the default routes away and puts them back as "ip" printed them. A route with a time left is printed in words that "ip" does not take back.
+  - So on main the machine had no way out from there on, and the look for Flathub's name failed at once. With NetworkManager the route went back, and the look waited 60 s, four times.
+  - The second person's session, which stays for 60 s, was gone by then. The routes are now put back and checked, and F23 installs with Flathub off.
+  - M1: runs again on the same commit, the first of three (run 52067344992).
+- 2026-12-27T06:30Z M1, the memory group again on the same commit and image: 16 ms in the first of three (run 52067344992), all its tests pass.
+  - The second is running (52069162386).
+  - F23's cause, tried with the real NetworkManager beside a router: its route is printed with no time left, stays away when it is taken away, and goes back as printed. One with a time left is refused by "ip".
+  - The tests' repairs are committed and wait for the repeats, which need the branch where it is.
+- 2026-12-27T06:47Z Pushed 5d1956ffe, the repairs of the four tests' own code, with the words for G7's machine (G16) and the accounts tests: run 52070926658.
+  - No full run: that is decided when the results are read.
+  - M1, the second of three on the same commit and image as the red run: 15 ms (run 52069162386). The third is running (52070857919).
+- 2026-12-27T06:54Z Asked by the coordinator: M1's evidence now says what the probe's worst wake was made of. Pushed with no run of its own.
+  - In it: how late the wake was, how long its read took, the time stolen from the machine, the time a task waited for a processor, the time the probe itself waited, and the serial shell's nearest answer.
+  - No limit and no verdict is changed. One reading takes 3 microseconds.
+  - Tried in a container on one processor: alone, beside busy loops and beside a filler; the fields that machine does not have were tried on files.
+  - Not tried yet: in the test's own machine. The next image build has it.
+- 2026-12-27T07:26Z Run 52070926658 on 5d1956ffe: SV13, G16 and F23 pass, and all accounts parts but one.
+  - F14 (the apps service) is red with all its checks held: the new check that the routes are back made them 74, and its verdict compares with 73. The slip is in the test's repair. Corrected in d53a5e474, which is committed and not pushed.
+  - On top of the tenth joint branch the number is 79, since that has 78.
+  - M1, the third of three on the red run's commit and image: 12 ms (run 52070857919). So 16, 15 and 12 after the 518, which stays open.
+- 2026-12-27T07:28Z The run of the repairs is read: 201 pass, 2 recorded, 1 red. The red one is F14, whose 74 checks all held while its verdict still counted 73; the number is corrected.
+  - Committed as one change on the eleventh joint branch, with specs 04, 24 and the plan brought up to it.
+- 2026-12-27T11:34Z The eleventh joint branch's full run started at 11:34Z on 022977caf (run 52102315716).
+- 2026-12-27T14:12Z done
+
+## Result
+
+NetworkManager is in the image, behind our own service, on main since 2026-12-27 (90c7e62ba). A network is joined again after a restart with nobody signed in, and no account can read a saved password.

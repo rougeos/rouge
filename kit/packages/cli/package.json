@@ -11,6 +11,7 @@
   "exports": {
     "./launch": "./node/launch.mjs",
     "./build": "./node/build.mjs",
+    "./catalogs": "./node/catalogs.mjs",
     "./fonts": "./node/fonts.mjs",
     "./declaration": "./node/declaration.mjs",
     "./interface-line": "./node/interface-line.mjs",

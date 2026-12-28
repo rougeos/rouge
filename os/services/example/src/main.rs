@@ -112,7 +112,7 @@ impl Service {
                 Ok(())
             }
             Err(SaveError::NotSaved(e)) => {
-                eprintln!("rouge-example: not saved: {e}");
+                rouge_peer::log!("rouge-example: not saved: {e}");
                 Err(Answer::Reply(error("Failed")))
             }
             Err(e @ SaveError::Unsure(_)) => {
@@ -144,31 +144,31 @@ impl Service {
         match call.method.as_str() {
             "org.rouge.Example.Count" => {
                 if !(c.is_user_unsandboxed() || *c.kind() == Kind::Root) {
-                    eprintln!("rouge-example: {}: Count refused", who(c));
+                    rouge_peer::log!("rouge-example: {}: Count refused", who(c));
                     return Answer::Reply(error("NotAllowed"));
                 }
                 let n = match self.count(c.uid()) {
                     Ok(n) => n,
                     Err(a) => return a,
                 };
-                eprintln!("rouge-example: {}: Count {n}", who(c));
+                rouge_peer::log!("rouge-example: {}: Count {n}", who(c));
                 let mac = mac(&self.secret, &mac_text(c.uid(), n));
                 let r = CountReply { parameters: Counted { uid: c.uid(), count: n, class: c.class().into(), mac } };
                 Answer::Reply(serde_json::to_string(&r).expect("plain fields"))
             }
             "org.rouge.Example.Reset" => {
                 if *c.kind() != Kind::Root {
-                    eprintln!("rouge-example: {}: Reset refused", who(c));
+                    rouge_peer::log!("rouge-example: {}: Reset refused", who(c));
                     return Answer::Reply(error("NotAllowed"));
                 }
                 if let Err(a) = self.reset() {
                     return a;
                 }
-                eprintln!("rouge-example: {}: Reset", who(c));
+                rouge_peer::log!("rouge-example: {}: Reset", who(c));
                 Answer::Reply(serde_json::to_string(&EmptyReply { parameters: NoParameters {} }).expect("empty"))
             }
             _ => {
-                eprintln!("rouge-example: {}: no such method", who(c));
+                rouge_peer::log!("rouge-example: {}: no such method", who(c));
                 Answer::Reply(serde_json::to_string(&ErrorReply { error: "org.varlink.service.MethodNotFound".into(), parameters: NoParameters {} }).expect("strings"))
             }
         }
@@ -186,7 +186,7 @@ fn handle(svc: &Service, mut s: UnixStream, c: Caller) {
             static N: AtomicU64 = AtomicU64::new(0);
             let n = N.fetch_add(1, Ordering::Relaxed);
             if n % 1000 == 0 {
-                eprintln!("rouge-example: {}: no message ({e:?}; {} so far)", who(&c), n + 1);
+                rouge_peer::log!("rouge-example: {}: no message ({e:?}; {} so far)", who(&c), n + 1);
             }
             return;
         }
@@ -194,7 +194,7 @@ fn handle(svc: &Service, mut s: UnixStream, c: Caller) {
     let answer = match serde_json::from_slice::<Call>(&b) {
         Ok(call) => svc.call(&c, &call),
         Err(_) => {
-            eprintln!("rouge-example: {}: bad request", who(&c));
+            rouge_peer::log!("rouge-example: {}: bad request", who(&c));
             Answer::Reply(error("BadRequest"))
         }
     };
@@ -203,14 +203,14 @@ fn handle(svc: &Service, mut s: UnixStream, c: Caller) {
             let _ = write_message(&mut s, r.as_bytes(), WRITE_TIME);
         }
         Answer::Restart(why) => {
-            eprintln!("rouge-example: {why}; stopping, to start again from the disk");
+            rouge_peer::log!("rouge-example: {why}; stopping, to start again from the disk");
             std::process::exit(1);
         }
     }
 }
 
 fn die(what: &str, e: impl std::fmt::Display) -> ! {
-    eprintln!("rouge-example: {what}: {e}");
+    rouge_peer::log!("rouge-example: {what}: {e}");
     std::process::exit(1)
 }
 
@@ -225,7 +225,7 @@ fn main() {
     };
     let svc = Arc::new(Service { dir, secret, counts: Mutex::new(Counters { map: counts, broken: None }), save: state::save });
     let slots = Slots::new(PER_UID, TOTAL);
-    eprintln!("rouge-example: ready");
+    rouge_peer::log!("rouge-example: ready");
     let e = rouge_peer::serve(&l, &slots, error("NotAllowed").into_bytes(), move |s, c| handle(&svc, s, c));
     die("accepting; stopping", e)
 }

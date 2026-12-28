@@ -4,6 +4,7 @@ its own, drawing with this machine's card; no screen, session or setting is touc
 
     python3 -I run.py [--seconds 8] [--windows card|shm] [--only TEXT]
     python3 -I run.py --sharing        the blurs' shared steps against each blur on its own
+    python3 -I run.py --motion         a window that comes and goes
 
 Everything goes to out/ beside the pack: report.txt (also printed), all.json and the pictures.
 """
@@ -43,6 +44,10 @@ FENCES = ("6w-1blur-2560", 6, 0, 1, SMALL)
 # `--sharing`: one window that draws every picture, and this many translucent blurred strips over
 # it, side by side.
 SHARING = [(f"sharing-{n}blur-{size[0]}", 1, 0, 0, size, n) for size in (SMALL, LARGE) for n in (1, 3, 8)]
+# `--motion`: a window that draws every picture and two still ones under the one that comes and goes.
+MOTION = [(f"motion-{size[0]}", 1, 2, 1, size) for size in (SMALL, LARGE)]
+# Where a window on its way is held, in ms: about halfway there, and halfway gone.
+HELD = {"entering": 67, "leaving": 53}
 TICKS = os.sysconf("SC_CLK_TCK")
 REPORT = []
 
@@ -115,7 +120,7 @@ def layer(shell, name, w, h, color, place, material):
 class Desktop:
     """One compositor with a scene's bar, dock and windows. The first `still` windows drew once."""
 
-    def __init__(self, scene, kind, fences=True):
+    def __init__(self, scene, kind, fences=True, more=None):
         _, self.drawing, still, blur, size = scene[:5]
         self.kind = kind
         hc.SIZE = size
@@ -128,11 +133,11 @@ class Desktop:
         self.listener.listen(4)
         probe = os.path.join(TARGET, "examples", "probe-client")
         env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_FLIPS": "1", "ROUGE_COMPOSITOR_TEST_REFRESH": "120",
-               "ROUGE_COMPOSITOR_LOG": "warn,smithay::backend::renderer::gles=info"}
+               "ROUGE_COMPOSITOR_LOG": "warn,smithay::backend::renderer::gles=info", **(more or {})}
         if fences:
             env["ROUGE_COMPOSITOR_TEST_FENCES"] = "1"
         self.apps, self.logs, self.told = [], [], ""
-        self.comp, self.ctl, cenv, self.log = hc.start("gles", TARGET, rt, "wayland-pack", env,
+        self.comp, self.ctl, self.cenv, self.log = hc.start("gles", TARGET, rt, "wayland-pack", env,
                                                        ("--no-shell-folders", "--scale", "2", "--shell", f"{probe} --connect {path}"))
         try:
             shell = self.shell = hc.ShellProbe(self.listener)
@@ -141,7 +146,7 @@ class Desktop:
             w, h = points[0] * 25 // 32, points[1] * 7 // 8
             for k in range(still + self.drawing):
                 before = {x["id"] for x in asked(self.ctl, cmd="windows")["windows"]}
-                app = hc.Probe(TARGET, cenv)
+                app = hc.Probe(TARGET, self.cenv)
                 self.apps.append(app)
                 self.logs.append(os.path.join(rt, f"app{k}.log"))
                 said(app(f"toplevel {w} {h} {COLORS[k]}"), "a window")
@@ -181,6 +186,23 @@ class Desktop:
             left, top = window["x"] + i % 4 * (w + gap), window["y"] + i // 4 * (h + gap)
             # The margin is counted from under the bar (28 points).
             layer(self.shell, f"blurred{i}", w, h, "10ffffff", f"anchor=tl margin={top - 28},0,0,{left}", True)
+
+    def comer(self):
+        """The window that comes and goes, in front of the others: its place among the windows. It
+        draws once each time it comes. Our own windows' material is at its left."""
+        w, h = hc.SIZE[0] // 2 * 25 // 32, hc.SIZE[1] // 2 * 7 // 8
+        app = hc.Probe(TARGET, self.cenv)
+        self.apps.append(app)
+        self.logs.append(os.path.join(self.rt, f"app{len(self.logs)}.log"))
+        said(app(f"toplevel {w} {h} dfe6ee"), "the window that comes")
+        app("shape radius 18")
+        app("shape commit")
+        said(app(f"material win rects 0 0 200 {h} 0"), "its material")
+        said(app("material win commit"), "its material")
+        if self.kind == "card" and not (answer := app("card")).startswith("ok"):
+            raise RuntimeError(f"THE CARD'S WAY COULD NOT BE HAD: {answer}")
+        self.once(len(self.apps) - 1)
+        return len(self.apps) - 1
 
     def once(self, k):
         """Window `k` draws one picture more."""
@@ -390,6 +412,124 @@ def sharing(scene, kind, seconds, clocks):
     return {"scene": scene[0], "runs": runs}
 
 
+def motion(scene, kind, seconds, clocks):
+    """A window that comes and goes over others (T1116). First held halfway: each picture's cost on
+    the way in and on the way out against the window at rest, by turns. Then at its own pace, twelve
+    times: the slowest picture of each time, and the refreshes that got none, against as long with
+    nothing coming or going. A window under it draws at every refresh, so each has a picture."""
+    d = Desktop(scene, kind, more={"ROUGE_COMPOSITOR_TEST_ENTERING": "1"})
+    on_way = lambda what: asked(d.ctl, cmd=what)[what]
+    hold = lambda what, ms: asked(d.ctl, cmd=f"hold_{what}", ms=ms)
+
+    def goes():
+        said(d.apps[k]("unmap"), "the window goes")
+
+    def ready():
+        """All but its picture: that comes when it is drawn. A press asked for it, as when the person
+        opens an app: else it comes behind the window in front."""
+        said(d.apps[k]("remap bare"), "the window comes")
+        said(d.apps[k](f"activate {asked(d.ctl, cmd='test_token')['token']}"), "its token")
+
+    def comes():
+        ready()
+        d.once(k)
+
+    def in_front():
+        """Whether it is, whole, where it was first."""
+        last = [w for w in asked(d.ctl, cmd="windows")["windows"] if w["mapped"]][-1]
+        return (last["x"], last["y"], last["width"], last["height"], last["id"]) == place
+
+    def turn(name):
+        got = {w: [round(x["strength"], 2) for x in on_way(w)["windows"]] for w in HELD}
+        # Else the turn is not of what it says it is.
+        if any(bool(got[w]) != (w == name) or any(not 0.2 < x < 0.8 for x in got[w]) for w in HELD) or in_front() != (name != "leaving"):
+            say(f"  THE WINDOW IS NOT AS MEANT IN THE TURN BELOW: {got}, in front: {in_front()}")
+        blurs = lambda: asked(d.ctl, cmd="material")["stats"]["blurs"]
+        b0, f0 = blurs(), asked(d.ctl, cmd="frames")["frames"]["drawn"]
+        run = watch(d, seconds)
+        # What the turn drew, so that two turns that should be the same are seen to be.
+        run["blurs"] = (blurs() - b0) / max(1, asked(d.ctl, cmd="frames")["frames"]["drawn"] - f0)
+        run["places"] = [(w["x"], w["y"], w["width"], w["height"]) for w in asked(d.ctl, cmd="windows")["windows"] if w["mapped"]]
+        with open(os.path.join(OUT, f"{scene[0]}-turn{len(runs) + 1}-{name.replace(' ', '-')}.png"), "wb") as f:
+            f.write(hc.ask(d.ctl, {"cmd": "picture"}, timeout=60)["png"])
+        asked(d.ctl, cmd="card_times", mode="one")
+        time.sleep(3)
+        times = asked(d.ctl, cmd="card_times")["times"]
+        # (This forgets what was read.)
+        asked(d.ctl, cmd="card_times", mode="off")
+        time.sleep(0.3)
+        if len(run["passes"]) < 20:
+            raise RuntimeError(f"only {len(run['passes'])} passes: not measured")
+        c = times["card"]["one"]
+        run.update(turn=name, held=got, card=c)
+        card = "  ".join(f"{c[x]:6.2f}" for x in ("median", "p95", "p99", "max")) if c else f"not told ({times['why']})"
+        say(f"  held: {name}, {len(run['passes'])} passes, {run['blurs']:.1f} blurs in each; the windows, back to front, at {run['places']}")
+        say(f"    the pass, the compositor's own  {four(p['ms'] for p in run['passes'])}   CPU ms a pass {run['cpu_ms'] / len(run['passes']):.2f}")
+        say(f"    to the card's fence             {four(p['whole'] for p in run['passes'])}")
+        say(f"    the desktop's work on the card  {card}")
+        return run
+
+    def after(what):
+        """The slowest pass of the 0.4 s after `what`, the slowest to the fence, and the refreshes
+        with no picture."""
+        since = asked(d.ctl, cmd="frames")["uptime_ms"]
+        what()
+        time.sleep(max(0, 0.4 - (asked(d.ctl, cmd="frames")["uptime_ms"] - since) / 1000))
+        f = asked(d.ctl, cmd="frames")["frames"]
+        passes = sorted((t - us / 1000, us / 1000) for t, us in f["recent"] if t > since)
+        whole = [us / 1000 for t, us in f["whole"] if t > since]
+        starts = [s for s, _ in passes]
+        missed = sum(max(0, round((b - a) * 120 / 1000) - 1) for a, b in zip(starts, starts[1:]))
+        return {"ms": max((ms for _, ms in passes), default=None), "whole": max(whole, default=None), "missed": missed, "passes": len(passes)}
+
+    try:
+        k = d.comer()
+        time.sleep(1)
+        place = next((w["x"], w["y"], w["width"], w["height"], w["id"]) for w in reversed(asked(d.ctl, cmd="windows")["windows"]) if w["mapped"])
+        say(f"\n== {scene[0]}: a window that comes and goes; ms, the 50th, 95th, 99th of 100 and the longest")
+        runs = []
+        for name in ("at rest", "entering", "leaving", "leaving", "entering", "at rest"):
+            if name in HELD:
+                hold(name, HELD[name])
+                goes()
+                if name == "entering":
+                    time.sleep(1)
+                    comes()
+            time.sleep(1)
+            runs.append(turn(name))
+            if name in HELD:
+                hold(name, None)
+                time.sleep(1)
+                if name == "leaving":
+                    comes()
+                    time.sleep(1)
+        took = {"comes": [], "goes": [], "nothing": []}
+        was = {w: on_way(w) for w in HELD}
+        behind = 0
+        for _ in range(12):
+            for name, what in (("goes", goes), ("comes", lambda: d.once(k)), ("nothing", lambda: None)):
+                if name == "comes":
+                    ready()
+                took[name].append(after(what))
+                time.sleep(0.3)
+            behind += not in_front()
+        now = {w: on_way(w) for w in HELD}
+        entered = now["entering"]["stats"]["entered"] - was["entering"]["stats"]["entered"]
+        left = now["leaving"]["window_stats"]["made"] - was["leaving"]["window_stats"]["made"]
+        run = {"commits": d.commits(0), "told": f"{d.told}; {d.layouts()}", "times": took, "picture_ms": now["leaving"]["window_stats"]["last_ms"]}
+    finally:
+        d.close()
+    runs[0]["told"] = run["told"]
+    say("  at its own pace, 12 times: the slowest picture of each time; refreshes at 120 Hz with no picture, of all")
+    if (entered, left, behind) != (12, 12, 0):
+        say(f"  THE WINDOW DID NOT COME AND GO AS MEANT: {entered} entrances and {left} exits seen, of 12; not in front after {behind}")
+    for name, all_ in took.items():
+        pictures = sum(x["passes"] for x in all_)
+        say(f"    {name:8} the pass {four(x['ms'] for x in all_)}   to the fence {four(x['whole'] for x in all_)}   without {sum(x['missed'] for x in all_)} of {pictures + sum(x['missed'] for x in all_)}")
+    say(f"    the last picture of a window that goes, made in {run['picture_ms']:.2f} ms of the compositor's own")
+    return {"scene": scene[0], "runs": runs, "pace": run}
+
+
 def rest(scene, kind, seconds, clocks):
     """Windows that drew once: what is done while nothing changes, and the first pictures after."""
     d = Desktop(scene, kind)
@@ -433,6 +573,7 @@ def main():
     ap.add_argument("--windows", choices=("card", "shm"), default="card", help="how the windows' pictures are made")
     ap.add_argument("--only", default="", help="only the scenes whose name holds this")
     ap.add_argument("--sharing", action="store_true", help="the blurs' shared steps against each on its own")
+    ap.add_argument("--motion", action="store_true", help="a window that comes and goes")
     a = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
     start = time.monotonic()
@@ -448,6 +589,9 @@ def main():
     if a.sharing:
         say("each blur on its own is today's compositor with the sharing off, not the build from before it")
         wanted = [(sharing, s) for s in SHARING]
+        a.seconds = min(a.seconds, 4.0)
+    elif a.motion:
+        wanted = [(motion, s) for s in MOTION]
         a.seconds = min(a.seconds, 4.0)
     else:
         wanted = [(scene_run, s) for s in SCENES] + [(scene_run, STILL), (rest, REST), (fences, FENCES)]
@@ -473,10 +617,10 @@ def main():
                 say("THIS IS NO CARD: the software painter. The times say nothing of a machine.")
     clocks.stop.set()
     say(f"\nTHE END after {time.monotonic() - start:.0f} s; {len(everything)} of {len(wanted)} scenes measured, {failed} not")
-    name = "sharing" if a.sharing else "report"
+    name = "sharing" if a.sharing else "motion" if a.motion else "report"
     with open(os.path.join(OUT, f"{name}.txt"), "w") as f:
         f.write("\n".join(REPORT) + "\n")
-    with open(os.path.join(OUT, f"{name if a.sharing else 'all'}.json"), "w") as f:
+    with open(os.path.join(OUT, f"{'all' if name == 'report' else name}.json"), "w") as f:
         json.dump(everything, f)
     return 1 if failed or not wanted else 0
 

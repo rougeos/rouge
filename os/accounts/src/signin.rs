@@ -22,6 +22,16 @@ pub struct Password {
 }
 
 impl Password {
+    /// Made of the first `length` bytes of `block`. None where they are none or
+    /// not UTF-8.
+    pub(crate) fn formed(mut block: Block, length: usize) -> Option<Password> {
+        let (raw, out) = block.parts();
+        let text = std::str::from_utf8(&raw[..length]).ok().filter(|t| !t.is_empty())?;
+        let len = form::write(text, out)?;
+        util::zero_bytes(raw);
+        Some(Password { block, len })
+    }
+
     pub fn bytes(&mut self) -> &[u8] {
         &self.block.parts().1[..self.len]
     }
@@ -31,15 +41,17 @@ impl Password {
 /// range, text that is not UTF-8, a caller that does not send them in time, or
 /// no memory to lock.
 pub fn password(s: &mut UnixStream, length: usize) -> Option<Password> {
+    password_by(s, length, Instant::now() + ARRIVE)
+}
+
+/// As `password`, all of it there by `end`.
+pub(crate) fn password_by(s: &mut UnixStream, length: usize, end: Instant) -> Option<Password> {
     if !(1..=form::MAX).contains(&length) {
         return None;
     }
-    let mut block = Block::new().map_err(|e| eprintln!("signin: the password's memory: {e}")).ok()?;
-    let (raw, out) = block.parts();
-    check::read_by(s, &mut raw[..length], Instant::now() + ARRIVE)?;
-    let len = form::write(std::str::from_utf8(&raw[..length]).ok()?, out)?;
-    util::zero_bytes(raw);
-    Some(Password { block, len })
+    let mut block = Block::new().map_err(|e| rouge_peer::log!("signin: the password's memory: {e}")).ok()?;
+    check::read_by(s, &mut block.parts().0[..length], end)?;
+    Password::formed(block, length)
 }
 
 /// A sign-in that did not get as far as its password.

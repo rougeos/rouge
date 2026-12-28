@@ -1,12 +1,44 @@
 //! Our style properties as Rune builder calls.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use kit_core::style::{
     AlignItems, AlignSelf, BlurFade, BorderStyle, ColorValue, CornerCurve, Edge, Inherited, Insets, Justify, Length, LoopKind, Style, TextAlign, TextStyle, Truncate,
     Transition,
 };
 use kit_core::motion::Presence;
 use kit_core::theme;
-use rune::{Anim, Easing, El, LoopSpec, Spring};
+use rune::{Anim, Beat, Easing, El, LoopSpec, Sequence, Spring};
+
+/// Whether the view being built reduces motion: [`apply`] is not handed the context that says so.
+static REDUCED: AtomicBool = AtomicBool::new(false);
+
+/// Told by the view before it builds.
+pub fn set_reduced_motion(on: bool) {
+    REDUCED.store(on, Ordering::Relaxed);
+}
+
+pub fn is_motion_reduced() -> bool {
+    REDUCED.load(Ordering::Relaxed)
+}
+
+/// `loop-blink` (a chosen menu row, T1592): unseen, and at 50 ms seen, in one step; it holds there.
+const BLINK: &[Beat] = &[
+    Beat::new(0.0).opacity(0.0),
+    Beat::new(0.0499).opacity(0.0),
+    Beat::new(0.05).opacity(1.0).easing(Easing::LINEAR),
+    Beat::new(0.1).opacity(1.0),
+];
+
+/// A turn every `period` seconds; with reduced motion, a fade to a third and back every two
+/// seconds, which the renderer is told to keep playing.
+pub fn turn(period: f64) -> LoopSpec {
+    if is_motion_reduced() {
+        LoopSpec::opacity(2.0, 0.0, 0.35, 1.0).essential(true)
+    } else {
+        LoopSpec::rotation(period)
+    }
+}
 
 pub fn color(c: kit_core::style::Color) -> rune::Color {
     rune::Color::srgba_u8(c.r, c.g, c.b, c.a)
@@ -29,7 +61,7 @@ pub fn caret_style(c: &theme::Caret, t: &TextStyle) -> rune::CaretStyle {
     // "Selection"). Its `selection_follows`, a highlight as tall as a caret shorter than the
     // line (T181), was dropped: the caret is the line box (T207, T042). Over several lines
     // it is one shape, as AppKit draws it: every line the selection runs past the end of goes
-    // to the text's edge (T207). Its corners are square ([`selection_look`]).
+    // to the text's edge (T207). Its corners are square ([`text_look`]).
     rune::CaretStyle::new()
         .selection_one_shape()
         .width(c.width)
@@ -39,10 +71,12 @@ pub fn caret_style(c: &theme::Caret, t: &TextStyle) -> rune::CaretStyle {
 }
 
 /// The corners of every selection highlight the renderer draws, in a field and in selectable
-/// text: square (`theme::SELECTION_RADIUS`, T207). The renderer holds it for the whole process,
-/// so it is set before the first frame, by each way a runtime is made.
-pub fn selection_look() {
+/// text: square (`theme::SELECTION_RADIUS`, T207). And emoji larger than small text, as the Mac draws
+/// them (T131). The renderer holds both for the whole process, so they are set before the first
+/// frame, by each way a runtime is made.
+pub fn text_look() {
     rune::SelectionStyle::set_corner_radius(kit_core::theme::SELECTION_RADIUS);
+    rune::text::set_emoji_by_text_size(true);
 }
 
 pub fn spring((d, b): (f32, f32)) -> Spring {
@@ -459,7 +493,10 @@ pub fn apply_border(mut e: El, s: &Style, dark: bool, border_room: bool) -> El {
     if let Some(l) = &s.loop_ {
         let spec = match l.kind {
             LoopKind::Spin => LoopSpec::rotation(l.period),
+            LoopKind::Turn => turn(l.period),
             LoopKind::Pulse => LoopSpec::opacity(l.period, 0.0, 0.5, 1.0),
+            // Counted from the frame that adds it, as no `Cycle` is.
+            LoopKind::Blink => LoopSpec::sequence(Sequence::new(BLINK)).essential(true),
             LoopKind::Ping => LoopSpec::scale(l.period, 0.0, 1.0, 1.25),
             // Rune's slide travel is in fractions of the element's own size, as ours is.
             LoopKind::Bounce => LoopSpec::slide(l.period, [0.0, 0.0], [0.0, -0.25]),
@@ -614,8 +651,9 @@ pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
 
 #[cfg(test)]
 mod tests {
-    use super::press_shade;
+    use super::{press_shade, set_reduced_motion, turn};
     use kit_core::style::Color;
+    use rune::LoopSpec;
 
     const fn c(r: u8, g: u8, b: u8, a: u8) -> Color {
         Color { r, g, b, a }
@@ -636,6 +674,16 @@ mod tests {
         let on_white = |c: [f32; 4]| [0, 1, 2].map(|i| (c[i] * c[3] + (1.0 - c[3])) * 255.0);
         let w = on_white([f(want.r), f(want.g), f(want.b), f(want.a)]);
         on_white(over(o, rest)).iter().zip(w).all(|(a, b)| (a - b).abs() <= levels)
+    }
+
+    // One test for both, as the flag it sets is the module's.
+    #[test]
+    fn a_turning_loop_fades_in_place_where_motion_is_reduced() {
+        set_reduced_motion(true);
+        let still = turn(0.96);
+        set_reduced_motion(false);
+        assert_eq!(turn(0.96), LoopSpec::rotation(0.96));
+        assert_eq!(still, LoopSpec::opacity(2.0, 0.0, 0.35, 1.0).essential(true));
     }
 
     #[test]

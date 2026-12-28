@@ -1,0 +1,313 @@
+{
+  "language": "fr",
+  "messages": {
+    "7rM91dac": {
+      "source": "Battery {$level}%, charging",
+      "where": [
+        "src/batteryStatus.tsx:22"
+      ],
+      "state": "draft",
+      "translation": "Batterie {$level} %, en charge"
+    },
+    "3p1k0obZ": {
+      "source": "Battery {$level}%",
+      "where": [
+        "src/batteryStatus.tsx:23"
+      ],
+      "state": "draft",
+      "translation": "Batterie {$level} %"
+    },
+    "P9EkMFNh": {
+      "source": "Battery {$level}%, on power",
+      "where": [
+        "src/batteryStatus.tsx:24"
+      ],
+      "state": "draft",
+      "translation": "Batterie {$level} %, sur secteur"
+    },
+    "O_44acap": {
+      "source": "{$date}  {$time}",
+      "where": [
+        "src/clock.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "{$date}  {$time}"
+    },
+    "YtWZv3Sq": {
+      "source": "Do Not Disturb is on",
+      "where": [
+        "src/clock.tsx:74"
+      ],
+      "state": "draft",
+      "translation": "Ne pas déranger est activé"
+    },
+    "1dPuqti2": {
+      "source": "Controls and Notifications",
+      "where": [
+        "src/clock.tsx:76"
+      ],
+      "state": "draft",
+      "translation": "Commandes et notifications"
+    },
+    "FmVxc3hk": {
+      "source": "{$words}, new notifications",
+      "where": [
+        "src/clock.tsx:76"
+      ],
+      "state": "draft",
+      "translation": "{$words}, nouvelles notifications"
+    },
+    "tTyiKHRC": {
+      "source": "Desktops",
+      "where": [
+        "src/desktopDots.tsx:47"
+      ],
+      "state": "draft",
+      "translation": "Bureaux"
+    },
+    "SCW6HAK_": {
+      "source": "Desktop {$number}",
+      "where": [
+        "src/desktopDots.tsx:53"
+      ],
+      "state": "draft",
+      "translation": "Bureau {$number}"
+    },
+    "FvwIfE9k": {
+      "source": "Now Playing: {$title}",
+      "where": [
+        "src/nowPlayingItem.tsx:189"
+      ],
+      "state": "draft",
+      "translation": "En lecture : {$title}"
+    },
+    "sByrEMuB": {
+      "source": "Paused: {$title}",
+      "where": [
+        "src/nowPlayingItem.tsx:190"
+      ],
+      "state": "draft",
+      "translation": "En pause : {$title}"
+    },
+    "Gu5uIcWB": {
+      "source": "Now Playing: {$title}, {$artist}",
+      "where": [
+        "src/nowPlayingItem.tsx:192"
+      ],
+      "state": "draft",
+      "translation": "En lecture : {$title}, {$artist}"
+    },
+    "Tc7bn52J": {
+      "source": "Paused: {$title}, {$artist}",
+      "where": [
+        "src/nowPlayingItem.tsx:193"
+      ],
+      "state": "draft",
+      "translation": "En pause : {$title}, {$artist}"
+    },
+    "pipqSeXx": {
+      "source": "Now Playing",
+      "where": [
+        "src/nowPlayingPanel.tsx:86"
+      ],
+      "state": "draft",
+      "translation": "En lecture"
+    },
+    "DHhJ7smD": {
+      "source": "Previous",
+      "where": [
+        "src/nowPlayingPanel.tsx:101"
+      ],
+      "state": "draft",
+      "unsure": "One text for the previous or next track and for the previous or next item in Quick Look.",
+      "translation": "Précédent"
+    },
+    "IgrLD_jF": {
+      "source": "Pause",
+      "where": [
+        "src/nowPlayingPanel.tsx:112"
+      ],
+      "state": "draft",
+      "translation": "Pause"
+    },
+    "T91vKp9a": {
+      "source": "Play",
+      "where": [
+        "src/nowPlayingPanel.tsx:112"
+      ],
+      "state": "draft",
+      "translation": "Lire"
+    },
+    "hXzOVomn": {
+      "source": "Next",
+      "where": [
+        "src/nowPlayingPanel.tsx:123"
+      ],
+      "state": "draft",
+      "unsure": "One text for the previous or next track and for the previous or next item in Quick Look.",
+      "translation": "Suivant"
+    },
+    "r6Rj5KMQ": {
+      "source": "Position, {$time} of {$total}",
+      "where": [
+        "src/nowPlayingPosition.tsx:179"
+      ],
+      "state": "draft",
+      "translation": "Position, {$time} sur {$total}"
+    },
+    "p_78dYRA": {
+      "source": "Position",
+      "where": [
+        "src/nowPlayingPosition.tsx:189"
+      ],
+      "state": "draft",
+      "translation": "Position"
+    },
+    "mIEQ-ji1": {
+      "source": "Volume, muted",
+      "where": [
+        "src/overlayContent.tsx:156"
+      ],
+      "state": "draft",
+      "translation": "Volume, son coupé"
+    },
+    "q6SvszMX": {
+      "source": "Volume, {$percent}%",
+      "where": [
+        "src/overlayContent.tsx:156"
+      ],
+      "state": "draft",
+      "translation": "Volume, {$percent} %"
+    },
+    "GbS-k3GI": {
+      "source": "Brightness, {$percent}%",
+      "where": [
+        "src/overlayContent.tsx:159"
+      ],
+      "state": "draft",
+      "translation": "Luminosité, {$percent} %"
+    },
+    "_S-zNpkV": {
+      "source": "Keyboard light, {$percent}%",
+      "where": [
+        "src/overlayContent.tsx:162"
+      ],
+      "state": "draft",
+      "translation": "Rétroéclairage du clavier, {$percent} %"
+    },
+    "rq_V3c57": {
+      "source": "Caps Lock on",
+      "where": [
+        "src/overlayContent.tsx:165"
+      ],
+      "state": "draft",
+      "translation": "Verrouillage des majuscules activé"
+    },
+    "Ef97VJK8": {
+      "source": "Caps Lock off",
+      "where": [
+        "src/overlayContent.tsx:165"
+      ],
+      "state": "draft",
+      "translation": "Verrouillage des majuscules désactivé"
+    },
+    "BIH8X5Vt": {
+      "source": "Caps Lock On",
+      "where": [
+        "src/overlayContent.tsx:182"
+      ],
+      "state": "draft",
+      "unsure": "Shortened for a small pill in the bar.",
+      "translation": "Verr. maj. activé"
+    },
+    "801z_1cg": {
+      "source": "Caps Lock Off",
+      "where": [
+        "src/overlayContent.tsx:182"
+      ],
+      "state": "draft",
+      "unsure": "Shortened for a small pill in the bar.",
+      "translation": "Verr. maj. désactivé"
+    },
+    "oull3baR": {
+      "source": "System menu",
+      "where": [
+        "src/systemMenu.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "Menu système"
+    },
+    "H09FjAtE": {
+      "source": "Menu bar",
+      "where": [
+        "src/topBar.tsx:89"
+      ],
+      "state": "draft",
+      "translation": "Barre des menus"
+    },
+    "uAQUqIoZ": {
+      "source": "Status",
+      "where": [
+        "src/topBar.tsx:96"
+      ],
+      "state": "draft",
+      "translation": "État"
+    },
+    "v05deFvr": {
+      "source": "Network: connected by cable",
+      "where": [
+        "src/wifiStatus.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "Réseau : connecté par câble"
+    },
+    "sOfJHcSj": {
+      "source": "Wi-Fi off",
+      "where": [
+        "src/wifiStatus.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi désactivé"
+    },
+    "8iyPGIh2": {
+      "source": "Wi-Fi, not connected",
+      "where": [
+        "src/wifiStatus.tsx:71"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi, non connecté"
+    },
+    "bJdN6Lfs": {
+      "source": "Wi-Fi, connecting to {$name}",
+      "where": [
+        "src/wifiStatus.tsx:72"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi, connexion à {$name}"
+    },
+    "EpsxGw6j": {
+      "source": "Wi-Fi {$name}, no internet connection",
+      "where": [
+        "src/wifiStatus.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi {$name}, aucune connexion à Internet"
+    },
+    "LumNVG5h": {
+      "source": "Wi-Fi {$name}, sign in required",
+      "where": [
+        "src/wifiStatus.tsx:74"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi {$name}, connexion requise"
+    },
+    "GDOlnowZ": {
+      "source": "Wi-Fi {$name}",
+      "where": [
+        "src/wifiStatus.tsx:75"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi {$name}"
+    }
+  }
+}

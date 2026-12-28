@@ -258,11 +258,24 @@ class Person:
         os.rename(self.at("program.pid.new"), self.at("program.pid"))
         return pid
 
-    def open_apps(self, apps):
-        """The person opens these, the last one in front."""
+    def open_apps(self, apps, are_in_sight=True):
+        """The person opens these, the last one in front. Each is waited for until its window has been
+        in sight, since only such a one comes back; but for one that opens wholly behind another."""
         for app in apps:
             subprocess.Popen(["/usr/bin/env", "python3", self.at("app.py"), app], start_new_session=True)
             assert wait_for(lambda: self.seen("shown", app), 60, 0.05), (app, self.events, self.d.text()[-2000:])
+            if are_in_sight:
+                assert wait_for(lambda: self.window(app)["seen"], 10, 0.05), (app, self.window(app))
+
+    def window(self, app):
+        return next(w for w in ask(self.d.ctl, {"cmd": "windows"})["windows"] if w["app_id"] == app and w["mapped"])
+
+    def bring_forward(self, app):
+        """The person clicks the edge of its window, if another has the keyboard."""
+        w = self.window(app)
+        if not w["focused"]:
+            ask_ok(self.d.ctl, {"cmd": "test_click", "x": w["x"] + 4, "y": w["y"] + w["height"] / 2})
+        assert wait_for(lambda: self.window(app)["focused"], 5, 0.02), (app, w)
 
     def restore(self):
         return ask(self.d.ctl, {"cmd": "test_places"})["restore"]
@@ -445,9 +458,11 @@ def opened_by_hand(person):
     its own asking, and the program's call comes to it afterwards."""
     apps = [B, RITA]
     person.sign_in(apps)
-    # The one opened first keeps the keyboard here, and is started first: the one that stops the
-    # program, so that Rita is named to it only afterwards.
-    person.open_apps([B, RITA])
+    # Ben has the keyboard at the end, and is started first: the one that stops the program, so that
+    # Rita is named to it only afterwards. (Rita before Ben: her small window would open wholly behind
+    # his, and one that nobody has seen does not come back.)
+    person.open_apps([RITA, B])
+    person.bring_forward(B)
     order = person.stacked()
     person.sign_out()
     person.behaves(B, "stop")
@@ -457,7 +472,7 @@ def opened_by_hand(person):
     is_named = bool(wait_for(lambda: RITA in [e for e in person.restore()["told"]["start"]] and person.open_ids() == [B], 40, 0.05))
     named = person.restore()
     try:
-        person.open_apps([RITA])
+        person.open_apps([RITA], are_in_sight=False)
         is_given = bool(wait_for(lambda: not person.restore()["coming"], 15, 0.05))
         time.sleep(1)
         stacked, heard = person.stacked(), person.launches()

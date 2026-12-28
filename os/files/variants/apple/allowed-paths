@@ -32,11 +32,14 @@ usr/lib/rouge/variants/apple/fwextract/apfs.py
 usr/lib/rouge/variants/apple/fwextract/img4.py
 usr/lib/rouge/variants/apple/fwextract/fwextract.py
 usr/lib/sysusers.d/rouge-apple-fwextract.conf
+usr/lib/rouge/area.d/rouge-apple-fwextract.conf
 usr/lib/systemd/system/rouge-apple-fwextract.service
 usr/lib/systemd/system/rouge-apple-fwextract-isp.service
+usr/lib/systemd/system/rouge-apple-fwextract-als.service
 usr/lib/systemd/system/rouge-apple-wireless-load.service
 usr/lib/systemd/system/multi-user.target.wants/rouge-apple-fwextract.service
 usr/lib/systemd/system/multi-user.target.wants/rouge-apple-fwextract-isp.service
+usr/lib/systemd/system/multi-user.target.wants/rouge-apple-fwextract-als.service
 usr/lib/systemd/system/multi-user.target.wants/rouge-apple-wireless-load.service
 usr/share/licenses/rouge-fwextract-apple/LICENSE
 
@@ -58,3 +61,8 @@ usr/lib/firmware/apple/avd-fw-v5-t0.bin
 usr/lib/firmware/apple/avd-fw-v5-t1.bin
 usr/lib/firmware/apple/avd-fw-v5-t2.bin
 usr/share/licenses/rouge-avd-fw-apple/LICENSE
+
+# Apple Silicon Stage-2 UEFI boot bundle and T261 ESP manifest (T261, T1874).
+usr/lib/rouge/variants/apple/esp/manifest.toml
+usr/lib/rouge/variants/apple/esp/bundle.bin
+usr/share/licenses/rouge-esp-bundle-apple/**

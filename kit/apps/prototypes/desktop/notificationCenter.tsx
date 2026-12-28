@@ -299,7 +299,7 @@ const Empty = tiwi(Column)`
 
 const EmptyText = tiwi.text`
   text-sm
-  text-tertiary
+  text-secondary
 `;
 
 const Footer = tiwi(Row)`
@@ -422,7 +422,7 @@ const DayText = tiwi.text`
   ${{
     look: {
       weekday: `
-        text-tertiary
+        text-secondary
       `,
       day: `
         text-primary

@@ -7,8 +7,8 @@
 # and their files overlap. The run-time dependencies here are a copy of its
 # (freedesktop-sdk tag freedesktop-sdk-26.08.6, MIT License, Copyright the
 # Freedesktop-SDK Developers) with only that one changed. The portal itself is
-# freedesktop-sdk's artifact, from its public cache
-# (rouge/xdg-desktop-portal-files.bst), unchanged but for one line.
+# built by us at a newer release (rouge/xdg-desktop-portal-files.bst), and one
+# line of one of its files is changed here.
 #
 # That line is Requisite=graphical-session.target in its user unit (T341).
 # With it, a question asked while the session is not up (before it, or while
@@ -60,12 +60,3 @@ config:
       exit 1
     }
     install -m644 unit "%{install-root}%{unit}"
-
-# Its licence files, which another filter of the same element also carries
-# (freedesktop-sdk's own list; the path is spelled out because
-# project_licensedir would name our project here, not freedesktop-sdk).
-public:
-  bst:
-    overlap-whitelist:
-    - "%{licensedir}/freedesktop-sdk/xdg-desktop-portal"
-    - "%{licensedir}/freedesktop-sdk/xdg-desktop-portal/**"

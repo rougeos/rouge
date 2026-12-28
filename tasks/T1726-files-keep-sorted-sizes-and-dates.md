@@ -1,12 +1,11 @@
 ---
 id: T1726
 title: Files — Keep sorted sizes and dates current while a folder changes
-status: in-progress
+status: done
 owner: Files listing agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T17:22Z
-blocked: Keep this private until the T1133 List design is settled. Connect the visible sort, decide how to show incomplete readings and verify the integrated change on both Linux architectures then.
+updated: 2026-12-27T18:48Z
 parent: T1133
 ---
 
@@ -41,3 +40,26 @@ Prepare the shared folder reading List needs for date and size order. Use T1479 
 - 2026-12-26T17:22Z I applied the four files independently to a3b50701b. Strict types and 49 folder checks passed, with 17 platform skips. In 17 trials on 12,000 files the two readers agreed with fresh measurements after 81, 130 and 114 ms for single, burst and steady edits. The controls missed 1, 8 and 1 changes.
   - One delivered name updated both hard links to 16 bytes. A group of 25 stopped without issuing repairs. A watch that delivers no event can still leave a stale reading.
 - 2026-12-26T17:22Z blocked: Keep this private until the T1133 List design is settled. Connect the visible sort, decide how to show incomplete readings and verify the integrated change on both Linux architectures then.
+- 2026-12-27T12:59Z unblocked: T1133 approved on 27 December. Bring the folder reader and the approved list together.
+- 2026-12-27T12:59Z T1133, T1479 and T1726 now need a common integration branch. Start from the current launcher and shared Table. Keep the sample branch unchanged.
+- 2026-12-27T13:05Z started: Connecting the shared folder reader to List. Checking how a delayed or interrupted reading affects the active heading, selection and visible rows.
+- 2026-12-27T13:07Z Reapplied the bounded reader to the current Files cache, keeping its newer handling of folders that are still opening. The reader is shared by windows showing the same listing.
+- 2026-12-27T13:12Z The integrated Files type check passed. The first folder, reader, navigation and table run passed 92 checks with 20 platform skips. I added a live table replay with a delayed lookup, a missed value, an edit and an unnamed change.
+- 2026-12-27T13:18Z The integrated reader passed the two-window, hard-link, interruption, replacement, retry and bounded repair cases on the Mac. A pending replacement now withdraws the old cell before its next lookup completes. A completely missed watch event still cannot trigger repair.
+  - The separate directory limit and queue refinements stay in T1999 and T2012.
+- 2026-12-27T13:22Z Checking how pending and incomplete results look with the approved table widths. Using generated readings in an offscreen drawing.
+- 2026-12-27T13:25Z In offscreen renders the three pending rows kept their names and showed ellipses. The indicator stayed on Name while waiting and after an interruption. Both status messages fit at 680 pt.
+  - One failed archive moved last after the other details arrived. The indicator moved to Modified or Size and both missing cells read Unknown. The selected map remained highlighted.
+- 2026-12-27T13:27Z Repeated the three integrated examples with only the saved window and folder cache supplied. Files ran its own visible detail and sorting hooks. All 12 PNGs matched the integrated examples byte for byte across both themes and scales.
+  - The generated cache controls timing. This comparison does not exercise Linux folder notifications.
+- 2026-12-27T14:11Z The shared reader and its Files tests are in signed 8976cc914 with T1133. My combined replay with T2076 passed. Verify both Linux targets in the joint run before landing.
+- 2026-12-27T14:11Z blocked: Waiting for the joint run with T1133 and T2076, then verify the shared reader on main.
+- 2026-12-27T15:47Z blocked: The first Kit 42 run caught missing dates and sizes on the first frames. Waiting for the corrected List, both Linux targets and the shared reader on main.
+- 2026-12-27T18:41Z On main with 993d12960 (the framework's forty-third version). The whole run 52149312574 was read job by job on both processor types and macOS. Apps' coordinator verifies and closes.
+- 2026-12-27T18:48Z unblocked
+- 2026-12-27T18:48Z The shared reader landed in 8b628d1f8. Checked the complete Files tree at 993d12960 against the reviewed one. Both Linux unit logs in 52149312574 pass both widths through changes, retries, stops and selection. First frames also passed with T2076.
+- 2026-12-27T18:48Z done
+
+## Result
+
+Readers now share the sort work and withdraw stale results on edits. Both Linux targets passed with the current Files tree and thumbnail cache. Landed in 8b628d1f8.

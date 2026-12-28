@@ -2,7 +2,7 @@
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
-use std::os::fd::{AsRawFd, RawFd};
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::time::Duration;
 
 /// Keep all of the service's memory resident: when it pauses there is none
@@ -10,7 +10,7 @@ use std::time::Duration;
 pub fn lock_memory() {
     // SAFETY: no pointers.
     if unsafe { libc::mlockall(libc::MCL_CURRENT | libc::MCL_FUTURE) } != 0 {
-        eprintln!("the service's memory could not be locked: {}", io::Error::last_os_error());
+        rouge_peer::log!("the service's memory could not be locked: {}", io::Error::last_os_error());
     }
 }
 
@@ -29,6 +29,30 @@ pub fn pressure_trigger() -> io::Result<File> {
     let mut f = OpenOptions::new().read(true).write(true).open("/proc/pressure/memory")?;
     f.write_all(b"some 200000 2000000\0")?;
     Ok(f)
+}
+
+/// What another thread wakes the loop with.
+pub fn event() -> io::Result<OwnedFd> {
+    // SAFETY: no pointers.
+    let fd = unsafe { libc::eventfd(0, libc::EFD_CLOEXEC | libc::EFD_NONBLOCK) };
+    if fd < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: a new descriptor that we own.
+    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+}
+
+pub fn wake(event: &OwnedFd) {
+    let one: u64 = 1;
+    // SAFETY: eight bytes of ours. It can only fail when the count is full,
+    // and then the loop is woken already.
+    unsafe { libc::write(event.as_raw_fd(), (&one as *const u64).cast(), 8) };
+}
+
+pub fn woken(event: &OwnedFd) {
+    let mut count: u64 = 0;
+    // SAFETY: eight bytes of ours; it does not block.
+    unsafe { libc::read(event.as_raw_fd(), (&mut count as *mut u64).cast(), 8) };
 }
 
 pub fn pollfd(fd: &impl AsRawFd, events: i16) -> libc::pollfd {

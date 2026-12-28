@@ -1,11 +1,11 @@
 ---
 id: T869
 title: Installed apps: each app's icon beside its name, from the same reader (apps.names)
-status: in-progress
+status: queued
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T12:35Z
+updated: 2026-12-28T02:39Z
 ---
 
 ## Goal
@@ -90,3 +90,4 @@ Waits for T613 to land. A short note of the design comes before the code:
   - desktop-file-validate accepts Files' entry with its Icon= line, and refuses an entry broken on purpose (hosted run 51923793290).
   - Not run: x86_64 and macOS, which the workflow leaves out as nothing of theirs changed; the element's build and G8 on an image, which come with the pin.
 - 2026-12-26T12:35Z Step 1 is on main in 6db3698b0: the framework writes an app's icon and its line in the entry, for an app built into the image as for an installed one. The image takes it with its next pin.
+- 2026-12-28T02:39Z Back in the queue: nobody works on it. Step 1 is on main; the one reader for the launcher, the dock and the bar is left.

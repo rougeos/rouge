@@ -1,0 +1,4 @@
+# The lines of os/elements/rouge/xwayland-satellite.bst alone, in the form of ../../index, so that a line
+# for another program does not build this one again (T1730).
+crate|hecs-macros|0.10.0|Apache-2.0|Copyright 2019 Google LLC
+below|regex-syntax|src/unicode_tables/LICENSE-UNICODE

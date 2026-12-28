@@ -2,12 +2,12 @@
 // stand-in (`startFakeAnswers`), and both held to the service's interface file. Run with Node's type
 // stripping.
 import { test } from "node:test";
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
-import { answersServiceAt } from "../src/answersService.ts";
+import { answersAt } from "../src/answersService.ts";
 import { callService } from "../src/serviceCall.ts";
 import { fakeAnswers, startFakeAnswers } from "../src/testing.ts";
 import { readInterface } from "./interfaceFile.mjs";
@@ -148,7 +148,7 @@ test("the stand-in: a switch in Settings without a revision is a bad request, as
 
 test("no service at all: never a no", async (t) => {
   const fake = await standIn(t);
-  const service = answersServiceAt(`${fake.path}-that-is-not-there`);
+  const { service } = answersAt(`${fake.path}-that-is-not-there`, `${fake.folder}-that-is-not-there`);
   assert.deepEqual(await service.read(), fakeAnswers.noService);
   assert.deepEqual(await service.save(MAPS, ON, { revision: 41 }), { kind: "refused", reason: "noService" });
 });
@@ -237,12 +237,26 @@ test("a revision is a whole number up to 2^53 - 1, or the answer is not taken", 
 // The trial that runs against the real program on a built system (answersTrial.mjs), here against
 // the stand-in. `ANSWERS_TRIAL` names the file bundled from it, which is what goes to the system.
 const TRIAL = process.env.ANSWERS_TRIAL ?? fileURLToPath(new URL("answersTrial.mjs", import.meta.url));
-const trial = (...args) => promisify(execFile)(process.execPath, [TRIAL, ...args]);
+/** Runs a half of it, and does to the stand-in what it asks to have done to the service. */
+async function trial(fake, mode) {
+  const run = spawn(process.execPath, [TRIAL, mode, "--at", fake.path, "--folder", fake.folder], { stdio: ["pipe", "pipe", "inherit"] });
+  run.stdin.on("error", () => {});
+  const status = new Promise((resolve) => run.on("close", resolve));
+  let said = "";
+  for await (const line of createInterface({ input: run.stdout })) {
+    said += `${line}\n`;
+    if (line === "RESTART") fake.restart();
+    if (line === "RESTART" || line === "STOP") run.stdin.write("done\n");
+  }
+  assert.equal(await status, 0, said);
+  assert.match(said, /^PASS: 0 failed$/m);
+  return said;
+}
 
 test("the trial passes against the stand-in, in a session and outside one, and takes its answers away", async (t) => {
   const fake = await standIn(t);
-  assert.match((await trial("--person", "--at", fake.path)).stdout, /^PASS: 0 failed$/m);
+  assert.match(await trial(fake, "--person"), /^PASS follows: the service started again/m);
   assert.deepEqual((await fake.service.read()).apps, []);
   const refusing = await standIn(t, {}, (call) => call.fail("NotAllowed"));
-  assert.match((await trial("--outside", "--at", refusing.path)).stdout, /^PASS: 0 failed$/m);
+  await trial(refusing, "--outside");
 });

@@ -1,0 +1,72 @@
+---
+id: T1940
+title: Sessions: several people signed in at once, one in front
+status: in-progress
+owner: t1940-trial
+area: os
+created: 2026-12-27
+updated: 2026-12-28T08:01Z
+blocked: The trial is done and its results are in the page. Left here: the change of who is in front by the account service alone. It waits for the desktop's word that a session is opened (the fifth piece of T1939).
+parent: T1939
+---
+
+## Goal
+
+A second person signs in to a desktop of their own while the first one's stays open and locked behind it (D252, the owner's answer to T1276). This is the base system's part. The page that comes first is Kit's T1939.
+
+What is there already: several people's folders can be open at once (test HC7), and a restart names the others who are signed in (D422).
+
+What is missing:
+
+- Each session gets a virtual terminal of its own. Today it is fixed at 8 (spec 34).
+- The sign-in screen may come over a locked session of somebody else. Today it comes only over nothing, a session that is no person's, or the same person's own.
+- A sign-in while another session runs, and the way back to a session that is open and locked, always with its person's password.
+- What belongs to the session in front alone: the screen, the keyboard, the camera, the microphone, the sound. What the login service and the sound server do about it by themselves is read on an image first.
+- When memory runs out, apps of the people behind are paused before those of the person in front (T1308).
+- The sleep times, updates and the space on the disk with several people signed in.
+
+## Done when
+
+- [ ] The page (T1939) is agreed, with what belongs to the base system in spec 34 and spec 26
+- [ ] Two people signed in on an image: each comes to the front with their own password only, and neither sees the other's screen
+- [ ] The camera, the microphone and the sound follow the session in front, seen in a test
+- [ ] The time from one person's locked screen to the other's desktop has a limit in the tests
+
+## Log
+
+- 2026-12-27T03:37Z The desktop's coordinator has our part and what we would like the page to settle first:
+  - what a session behind may go on doing
+  - one way only between two people, always with a password
+  - what the desktop behind costs, and that a refusal comes before the password when memory is short
+- 2026-12-27T03:58Z The page's draft (T1939) is read and agreed for the base system's part. What is settled for us:
+  - A password goes only into the person's own locked screen, or into the sign-in screen when they have no session. So the sign-in screen comes for somebody who is not signed in, and when the session in front ends.
+  - Camera, microphone and speakers go one way: a sandboxed app reaches them only through its person's own sound server, so that server lets go of them when its session leaves the front, and takes them again when the session is opened, not when its locked screen comes.
+  - Read on the test PC: each output of a sound card can be opened by one program at a time. If the sound of a desktop behind is to go on, the whole computer needs one common sound server. The page says so in the owner's question.
+  - Before anything is built: a trial on an image with two people signed in, for what an app keeps that has a device open, sticks, security keys, drawing with the card from behind, the memory of a second desktop, and what a program of one person can read about another's.
+- 2026-12-27T04:16Z started
+- 2026-12-27T04:16Z assigned: t1940-trial
+- 2026-12-27T04:16Z Trial started: an image test (G27) with two people signed in, on branch base/two-people.
+- 2026-12-27T04:22Z The test G27 is written and passes its local checks; it waits for main's image run to end before its first push.
+- 2026-12-27T04:38Z Kit's readers of the page for several people (T1939) are back. Agreed between OS and Kit:
+  - The account service alone changes who is in front, one change at a time. Only where it does not answer may the start screen of the computer come forward without it.
+  - The right to change sessions closes with piece 3, and Kit's piece 5 lands before our piece 4.
+  - Room for the sign-in screen, one password check and one change is kept free from the second sign-in on.
+  - A desktop opens by a word of the service on the compositor's own connection. The file that says it today goes when both sides have the word.
+- 2026-12-27T04:39Z G27 now also asks what the readers of the design raised (devices at a locked screen, sound release, a crash behind, paused apps, weights).
+- 2026-12-27T05:23Z G27 pushed to base/two-people after main's image jobs passed; the run is under way.
+- 2026-12-27T05:58Z First G27 run passed (run 52062318271): keys and pictures hold with two people. Second run pushed to fix four faults of the test's own measurements.
+- 2026-12-27T06:32Z Two rounds of G27 green (runs 52062318271 and 52065862138, branch base/two-people at a86def2b0). Facts are with the OS coordinator. Not tried: camera, headphones (no such device in the VM).
+- 2026-12-27T06:34Z The trial with two people is read by the coordinator, and its answers are with the desktop's side for the page (T1939). What it says for the base system:
+  - Sound goes over to the person in front within 0.1 s, by itself.
+  - When the one in front signs out and another stays, the screen stays black today. The first piece repairs that.
+  - A smaller share of the processor for those behind works on a whole person, not on their apps alone. It is raised again before a change begins.
+  - A second desktop takes 350 to 400 MB, about 540 with its first apps.
+  - Not tried: a camera, Bluetooth headphones, real hardware.
+  - The trial's test (G27) stays on its branch and grows into the tests of the pieces.
+- 2026-12-27T08:14Z blocked: The trial is done and its results are in the page. The next step here, the change of who is in front by the account service alone, waits for T1980 (a terminal for each session, in review) and for the desktop's own word that a session is opened (Kit, T1939).
+- 2026-12-28T01:57Z blocked: The trial is done and its results are in the page. Left here: the change of who is in front by the account service alone. It waits for the desktop's word that a session is opened (the fifth piece of T1939).
+- 2026-12-28T06:13Z The owner answered T1939: the sound of a desktop behind stops, and an administrator may sign somebody out (T2307). The base's order does not change.
+- 2026-12-28T06:57Z Kit's pieces are tasks now: T2313 (the desktop says that it is locked), T2314, T2315 (the compositor's half of the change, piece 5), T2316 and T2317. Piece 4 here waits for T2315.
+- 2026-12-28T07:55Z Piece 4 started: reading Kit's lines between the compositor and the account service, design only.
+- 2026-12-28T07:59Z Piece 4: the design is with the OS coordinator. No code.
+- 2026-12-28T08:01Z The design of piece 4, changing between two people, is accepted and with Kit (its T2315). Before it, the password check's socket is opened to our own sessions alone; that is at work on a branch of its own.

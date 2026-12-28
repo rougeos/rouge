@@ -140,6 +140,7 @@ export const MenuBar: FC<MenuBarProps> = props => {
             );
           })}
           onPick={(v) => { setOpen(null); onAction(v); }}
+          onSwitch={onAction}
           onClose={() => setOpen(null)}
           onSide={step}
         />

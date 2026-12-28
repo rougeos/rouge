@@ -5,8 +5,11 @@ status: in-progress
 owner: t224-icons
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T02:14Z
+updated: 2026-12-28T06:24Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T1128
+preview: canvas kit/t1907-folder-icons: Folder icons: 1 Front tab; Folder icons: 1 Front tab, a color for each kind; Folder icons: 1 Front tab, green; Folder icons: 2 Pocket
 ---
 
 ## Goal
@@ -20,6 +23,38 @@ The owner, 2026-12-27, on the dock's second look (T780): "I don't like the folde
 - The kinds of file (text, picture, archive and the others) stay as T1128 has them.
 
 The dock has two stand-ins until then.
+
+## Choice
+
+The new folder icon you asked for is drawn, in the style of the app icons, with its own versions for Documents, Downloads and Projects. It has been ready since yesterday, but it stood here without a question, so you could not know.
+
+Open Preview shows four pages. Each has the dock over every wallpaper, a list, large icons and every size.
+
+- 1, front tab: the front of the folder carries the tab, and a sheet of paper shows behind it. It is there in sky blue, in green, and with a color for each kind (Documents orange, Downloads green, Projects violet).
+- 2, pocket: the page, the arrow or the hammer stands inside, behind a low front.
+
+I would take the front tab, in one color for all. The mark already tells the kind, and you may one day want to give a folder a color of your own.
+
+Once you choose, it goes into the dock and into Files.
+
+1. Front tab, all in sky blue
+2. Front tab, a color for each kind
+3. Front tab, all in green
+4. Pocket
+5. Not yet, see my note
+
+Lean: 1
+
+## Thread
+
+- 2026-12-27T02:29Z agent, iteration 1: The folder in the style of the app icons, plain and for Documents, Downloads and Projects, drawn with Astra (Open Preview).
+  - Four pages to switch between, each with the dock over every wallpaper, a list, the large icons and every size
+  - 1 Front tab: the front carries the tab, and a sheet of paper shows behind it. It is there in sky blue, with a color for each kind, and in green
+  - 2 Pocket: the page, the arrow or the hammer stands inside, behind a low front
+  - not final: the gray file icons beside the folders, and the marks at the smallest size (16)
+  - your turn, two questions. Which shape? I would take 1
+  - and one color for all, or one for each kind? I would take one color: the mark already tells the kind, and a person may one day want to give a folder a color of their own
+- 2026-12-28T06:24Z agent: Open Preview is up to date today: the same four pages and the same drawings, in the newest canvas.
 
 ## Done when
 
@@ -42,3 +77,29 @@ The dock has two stand-ins until then.
   - strongest so far: a folder whose front cover forms the tab, with white paper seen behind it; then two slabs of color with a raised white mark
   - weak so far: a white front reads as a picture frame, and the hammer for Projects is lumpy; three building blocks read better
   - the round's entry is written (dock over every wallpaper, list at 16, grid, all sizes) on kit/t1907-folder-icons, not pushed yet
+- 2026-12-27T02:27Z Three ideas are drawn and with the coordinator, each with the plain folder, Documents, Downloads and Projects. Nothing is before the owner yet.
+  - 1, front tab: the front cover carries the tab, with a white sheet behind its shoulder. Astra's idea, redrawn; the icons agent and Astra both pick it
+  - 2, two slabs: a deep back and a whole front before it
+  - 3, pocket: a low front, with the page, the arrow or the hammer standing in it
+  - left out of Astra's five: a white front, which reads as a picture frame, and a slab with cuts, which is fussy
+  - the straight edges are on a grid that falls on whole pixels at 16, 48, 64 and 96, so the outline is sharp at scale 1
+  - at 16 the four are told apart in all three, on white, black, yellow and blue; the page and the hammer name themselves from 40 on
+  - color: sky blue, compared with five other hues of our table; it holds on both selections and repeats no app beside it. Blue folders are common elsewhere, which is raised with the coordinator
+  - looked at off screen: the dock's material over six wallpapers, a list, a grid and all sizes, light and dark. Not looked at: Linux, the live dock, the real Files
+- 2026-12-27T02:27Z blocked: the coordinator's look at the three ideas, before they go to the owner
+- 2026-12-27T02:29Z preview: canvas kit/t1907-folder-icons: Folder icons: 1 Front tab; Folder icons: 1 Front tab, a color for each kind; Folder icons: 1 Front tab, green; Folder icons: 2 Pocket
+- 2026-12-27T02:29Z unblocked
+- 2026-12-27T02:29Z The coordinator looked at the three ideas, and the owner has them now as iteration 1, with the coordinator's changes.
+  - two slabs is left out: in blue it comes closest to a known system's folder, and it says the least
+  - the color is shown as a choice: front tab in sky blue, with a hue for each kind (Documents orange, Downloads green, Projects violet), and in green
+  - a page for each look on kit/t1907-folder-icons (842ea90f6), set as this task's preview
+  - looked at off screen, each page in light and dark; types check. Not looked at: the preview's own window, Linux, the live dock, the real Files
+  - the files go to the dock's round after the owner's answer on the shape
+- 2026-12-27T03:31Z The owner knows that a richer folder is coming (T775's thread, 2026-12-27T03:30Z): "The 1 line folder is the best for now. We have another agent working on a richer icon."
+  - that is no answer to iteration 1 here: the shape and the color are still open
+- 2026-12-28T06:22Z asked: The new folder icon you asked for is drawn, in the style of the app icons, with its own versions for Documents, Downloads and Projects. It has been ready since yesterday, but it stood here without a question, so you could not know. Open Preview shows four pages. Each has the dock over every wallpaper, a list, large icons and every size. - 1, front tab: the front of the folder carries the tab, and a sheet of paper shows behind it. It is there in sky blue, in green, and with a color for each kind (Documents orange, Downloads green, Projects violet). - 2, pocket: the page, the arrow or the hammer stands inside, behind a low front. I would take the front tab, in one color for all. The mark already tells the kind, and you may one day want to give a folder a color of your own. Once you choose, it goes into the dock and into Files. (1: Front tab, all in sky blue; 2: Front tab, a color for each kind; 3: Front tab, all in green; 4: Pocket; 5: Not yet, see my note)
+- 2026-12-28T06:24Z preview: canvas kit/t1907-folder-icons: Folder icons: 1 Front tab; Folder icons: 1 Front tab, a color for each kind; Folder icons: 1 Front tab, green; Folder icons: 2 Pocket
+- 2026-12-28T06:24Z Main is merged into kit/t1907-folder-icons (d1b9b4846), so that Open Preview has today's canvas: with four pages it needed main's menu of pages (T1616).
+  - the four pages draw off screen in light and dark, looked at one by one; the drawings are unchanged; types check
+  - main's native module fits, so Open Preview compiles nothing
+  - not looked at: the preview's own window

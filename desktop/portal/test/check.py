@@ -9,7 +9,7 @@ Needs dbus-daemon and GLib's Python module (python3-gi); no display and no sessi
 makes is in a folder of its own that it removes. A machine without the front end is a failure
 unless --no-front-end says that it is known.
 """
-import argparse, contextlib, json, os, re, shutil, signal, statistics, subprocess, sys, tempfile, threading, time, warnings
+import argparse, contextlib, json, os, re, shutil, signal, socket, statistics, subprocess, sys, tempfile, threading, time, warnings
 from pathlib import Path
 
 from gi.repository import Gio, GLib
@@ -26,12 +26,14 @@ FRONT_ENDS = ("/usr/libexec/xdg-desktop-portal", "/usr/lib/xdg-desktop-portal")
 APPEARANCE = "org.freedesktop.appearance"
 INTERFACE = "org.gnome.desktop.interface"
 WINDOWS = "org.gnome.desktop.wm.preferences"
+KEYBOARD = "com.rougeos.desktop.keyboard"
 YELLOW = (0xF0 / 255, 0xB1 / 255, 0.0)
 DEFAULTS = {
     APPEARANCE: {"color-scheme": 0, "accent-color": YELLOW, "contrast": 0, "reduced-motion": 0},
     INTERFACE: {"enable-animations": True, "font-name": "Inter Variable 9.75", "document-font-name": "Inter Variable 9.75", "monospace-font-name": "Fira Code 9",
                 "text-scaling-factor": 1.0, "font-antialiasing": "grayscale", "font-rendering": "manual", "font-hinting": "none", "icon-theme": "Adwaita", "cursor-theme": "rouge"},
     WINDOWS: {"button-layout": "close,minimize,maximize:"},
+    KEYBOARD: {"shortcut-key": "command"},
 }
 CHOSEN = 5  # what the person's file sets; the rest is fixed
 ALL = {(namespace, key) for namespace, keys in DEFAULTS.items() for key in keys}
@@ -60,12 +62,14 @@ class Bus:
     def __init__(self, work, program, front_end, interfaces=(SETTINGS,), others={}):
         self.work, self.config = work, work / "home/config"
         self.folder, self.file = self.config / "desktop", self.config / "desktop/appearance.json"
-        for folder in (self.config, work / "services", work / "portals", work / "run"):
+        # Of the external disks: the base system makes the first folder, rouge-disks the person's in it.
+        self.disks = work / "disks/1000"
+        for folder in (self.config, work / "services", work / "portals", work / "run", work / "disks"):
             folder.mkdir(parents=True)
         (work / "run").chmod(0o700)
         self.log = work / "log"
         # A shell between the bus and each program, for its log and its peak of memory.
-        self.service(NAME, f"exec {program} --folder {self.folder}")
+        self.service(NAME, f"exec {program} --folder {self.folder} --disks {self.disks}")
         for name, command in others.items():
             self.service(name, command)
         if front_end:
@@ -101,14 +105,34 @@ class Bus:
 
     def document_portal(self):
         """The front end asks the document portal for its folder as it starts, and does not start
-        without it. The real one mounts a file system; this answers that one question."""
-        node = Gio.DBusNodeInfo.new_for_xml('<node><interface name="org.freedesktop.portal.Documents"><method name="GetMountPoint">'
-                                            '<arg type="ay" direction="out"/></method><property name="version" type="u" access="read"/></interface></node>')
+        without it. The real one mounts a file system; this answers that one question, and has the
+        files (`documents`: by their number, the path and each app's rights) that the program asks for
+        when a disk is closing. It notes what is granted, and with `is_portal_stuck` answers no more."""
+        self.documents, self.granted, self.is_portal_stuck = {}, [], False
+        method = lambda name, *arguments: f'<method name="{name}">' + "".join(f'<arg type="{kind}" direction="{way}"/>' for way, kind in arguments) + "</method>"
+        node = Gio.DBusNodeInfo.new_for_xml('<node><interface name="org.freedesktop.portal.Documents">' + method("GetMountPoint", ("out", "ay"))
+                                            + method("List", ("in", "s"), ("out", "a{say}")) + method("Info", ("in", "s"), ("out", "ay"), ("out", "a{sas}"))
+                                            + method("GrantPermissions", ("in", "s"), ("in", "s"), ("in", "as"))
+                                            + '<property name="version" type="u" access="read"/></interface></node>')
+        def answer(*call):
+            name, arguments, asked = call[4], call[5].unpack(), call[-1]
+            if name == "GetMountPoint":
+                asked.return_value(GLib.Variant("(ay)", (b"/nowhere\0",)))
+            elif self.is_portal_stuck:
+                pass
+            elif name == "List":
+                asked.return_value(GLib.Variant("(a{say})", ({number: path.encode() + b"\0" for number, (path, _) in self.documents.items()},)))
+            elif name == "Info":
+                path, apps = self.documents[arguments[0]]
+                asked.return_value(GLib.Variant("(aya{sas})", (path.encode() + b"\0", apps)))
+            else:
+                self.granted.append(arguments)
+                asked.return_value(None)
         connection, loop = self.connect(), GLib.MainContext()
         def serve():
             loop.push_thread_default()
             connection.register_object("/org/freedesktop/portal/documents", node.interfaces[0],
-                                       lambda *call: call[-1].return_value(GLib.Variant("(ay)", (b"/nowhere\0",))),
+                                       answer,
                                        lambda *_: GLib.Variant("u", 5), None)
             while True:
                 loop.iteration(True)
@@ -271,6 +295,14 @@ def follows(bus):
         shutil.rmtree(bus.config / "old")
         bus.file.unlink()
         check("the file deleted: the default", (seen := heard.take(1)) == {(APPEARANCE, "color-scheme"): 0}, seen)
+        keys = bus.folder / "keyboard.json"
+        keys.write_text('{"shortcutKey":"control"}')
+        check("the file of the keys is followed too", (seen := heard.take(1)) == {(KEYBOARD, "shortcut-key"): "control"}, seen)
+        check("and the answer is control", bus.read(KEYBOARD, "shortcut-key") == "control")
+        keys.write_text("{")
+        check("cut short: what was understood stays", (seen := heard.take(0, 0.3)) == {} and bus.read(KEYBOARD, "shortcut-key") == "control", seen)
+        keys.unlink()
+        check("deleted: command", (seen := heard.take(1)) == {(KEYBOARD, "shortcut-key"): "command"}, seen)
 
 
 def damaged(bus):
@@ -448,7 +480,7 @@ def rests(bus):
     before = wakes()
     time.sleep(5)
     after = wakes()
-    check("nothing asked for 5 s: it does not wake", after == before and len(before) == 2, f"{sum(after.values()) - sum(before.values())} wakeups, {len(before)} threads, then {len(after)}")
+    check("nothing asked for 5 s: it does not wake", after == before and len(before) == 3, f"{sum(after.values()) - sum(before.values())} wakeups, {len(before)} threads, then {len(after)}")
     descriptors = len(os.listdir(f"/proc/{pid}/fd"))
     for number in range(30):
         bus.put({"colorScheme": "dark" if number % 2 else "light"})
@@ -489,6 +521,20 @@ def front_end(bus):
         check("the program ended: the next question starts it again", one("color-scheme") == 2)
         seen = heard.take(len(ALL))
         check("and the front end passes on what it then signals", set(seen) == ALL, seen)
+        # The front end ended while the program runs on: what changes meanwhile is heard when a new one comes.
+        front = bus.pid(FRONT)
+        os.kill(front, signal.SIGKILL)
+        owned = lambda: bus.call("org.freedesktop.DBus", "org.freedesktop.DBus", "NameHasOwner", GLib.Variant("(s)", (FRONT,)), path="/org/freedesktop/DBus")[0]
+        until(lambda: not owned())
+        program = bus.pid()
+        bus.put({"colorScheme": "dark"})
+        until(lambda: bus.read(APPEARANCE, "color-scheme") == 1)
+        bus.call("org.freedesktop.DBus", "org.freedesktop.DBus", "StartServiceByName", GLib.Variant("(su)", (FRONT, 0)), path="/org/freedesktop/DBus", timeout=30000)
+        seen = heard.take(len(ALL), within=2)
+        check("the front end ended, the file changed, a new one comes: the app hears every value, from the same program",
+              set(seen) == ALL and isinstance(seen, dict) and seen[APPEARANCE, "color-scheme"] == 1 and bus.pid() == program, seen)
+        bus.put({"colorScheme": "light"})
+        check("and the next change", (seen := heard.take(1)) == {(APPEARANCE, "color-scheme"): 2}, seen)
     seen = refused(lambda: one("secret-word"))
     check("a key that is not there: not found", seen is not None and seen[0].endswith("NotFound"), seen)
     # What the front end does not cut, the program refuses; the app gets an empty answer.
@@ -516,6 +562,95 @@ def unheard(bus):
     program.wait()
 
 
+def watched(bus):
+    """The signs of life that the service manager waits for. test/unit.py has the manager itself."""
+    bus.clear()
+    bus.stop()
+    environment = {"DBUS_SESSION_BUS_ADDRESS": bus.address, "PATH": "/usr/bin:/bin", "HOME": str(bus.work / "home"), "NOTIFY_SOCKET": str(bus.work / "run/notify")}
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as manager, open(bus.log, "a") as log:
+        manager.bind(environment["NOTIFY_SOCKET"])
+        manager.setblocking(False)
+
+        def signs(seconds):
+            until(lambda: False, seconds)
+            heard = []
+            with contextlib.suppress(BlockingIOError):
+                while True:
+                    heard.append(manager.recv(100))
+            return heard
+
+        start = lambda **more: subprocess.Popen([bus.program, "--folder", str(bus.folder)], stderr=log, env={**environment, **more})
+        program = start(WATCHDOG_USEC="400000")
+        until(bus.is_running)
+        signs(0)
+        seen = signs(1.0)
+        check("watched: two signs of life in the time allowed", set(seen) == {b"WATCHDOG=1"} and 4 <= len(seen) <= 6, f"{len(seen)} in 1 s, of 0.4 s allowed")
+        os.kill(program.pid, signal.SIGSTOP)
+        signs(0.05)
+        check("it stands still: none", (seen := signs(1.0)) == [], len(seen))
+        os.kill(program.pid, signal.SIGCONT)
+        check("it goes on: again", len(seen := signs(1.0)) >= 4, len(seen))
+        # Nobody reads them, and it still answers.
+        until(lambda: False, 4)
+        seconds = timed(bus.read_all)
+        check("signs that nobody reads hold nothing up", seconds < AT_ONCE and program.poll() is None, f"{seconds * 1000:.1f} ms")
+        bus.stop()
+        program.wait()
+        signs(0)
+        program = start()
+        until(bus.is_running)
+        check("not watched: none", (seen := signs(0.6)) == [] and bus.is_running(), len(seen))
+        bus.stop()
+        program.wait()
+
+
+def disks(bus):
+    """An external disk is to be taken out: the grants for its files are given again as they are."""
+    volume, other = "/run/media/ann/3f9a1c2b-41-p1-417", "/run/media/ann/3f9a1c2b-42-p1-418"
+    bus.documents.update({"a1": (f"{volume}/report.txt", {"org.example.One": ["read"], "org.example.Two": ["read", "write"]}), "b2": (f"{volume}/in/deep", {"org.example.One": ["read"]}),
+                          "c3": (f"{other}/report.txt", {"org.example.One": ["read"]}), "d4": ("/home/ann/user/x", {"org.example.One": ["read"]})})
+    ours = sorted([("a1", "org.example.One", []), ("a1", "org.example.Two", []), ("b2", "org.example.One", [])])
+
+    def write(eject=None, state="open", folder=volume):
+        disk = {"attachment": "3f9a1c2b-41", "volumes": [{"volume": "3f9a1c2b-41-p1", "state": state, "folder": folder}]} | ({"closing": {"eject": eject}} if eject else {})
+        (bus.disks / ".new").write_text(json.dumps({"version": 1, "written": time.monotonic_ns(), "disks": [disk], "ejected": [], "vanished": []}))
+        (bus.disks / ".new").rename(bus.disks / "state.json")
+
+    def granted(count):
+        """What was granted since the last look, once there is that much, and a moment later still."""
+        until(lambda: len(bus.granted) >= count)
+        time.sleep(0.3)
+        seen, bus.granted = sorted(bus.granted), []
+        return seen
+
+    bus.read_all()
+    bus.disks.mkdir()
+    write()
+    check("a disk is open: nothing is granted", (seen := granted(0)) == [], seen)
+    seconds = timed(lambda: (write(7, "closing"), until(lambda: len(bus.granted) == len(ours))))
+    check("it is closing: each app's grant for each of its files is given again, with no right added", (seen := granted(len(ours))) == ours, seen)
+    check("and soon enough: the service waits about a second", seconds < 0.5, f"{seconds * 1000:.0f} ms")
+    write(7, "closing")
+    check("the file written again during the same eject: nothing more", (seen := granted(0)) == [], seen)
+    write()
+    write(9, "closing")
+    check("the next eject: once more", (seen := granted(len(ours))) == ours, seen)
+    bus.stop()
+    bus.read_all()
+    check("the program started again while a disk is closing: once more", (seen := granted(len(ours))) == ours, seen)
+    bus.is_portal_stuck = True
+    write(11, "closing")
+    time.sleep(0.2)
+    seconds = timed(bus.read_all)
+    check("the document portal answers no more: other questions do not wait for it", seconds < AT_ONCE, f"{seconds * 1000:.0f} ms")
+    bus.is_portal_stuck = False
+    write(13, "closing", other)
+    until(lambda: bus.granted, 7)
+    check("and the next disk has its turn after it", (seen := granted(1)) == [("c3", "org.example.One", [])], seen)
+    shutil.rmtree(bus.disks)
+    bus.documents.clear()
+
+
 def bus_ends(bus):
     """The last step: the bus is gone after it."""
     bus.read_all()
@@ -525,7 +660,7 @@ def bus_ends(bus):
     check("and it says why", "the session bus went away" in bus.log.read_text())
 
 
-STEPS = [starts, follows, damaged, rewritten, asked, flooded, rests, restarted, unheard, front_end, bus_ends]
+STEPS = [starts, follows, damaged, rewritten, asked, flooded, rests, restarted, unheard, watched, disks, front_end, bus_ends]
 
 
 def main():

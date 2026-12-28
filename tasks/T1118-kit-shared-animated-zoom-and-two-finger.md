@@ -2,11 +2,11 @@
 id: T1118
 title: Kit — Shared animated zoom and two-finger pan for Preview
 status: in-progress
-owner: t369-scroll
+owner: t1118-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T13:44Z
-blocked: Waits for the owner's trial with real fingers, in T643's round (6b1856a6b).
+updated: 2026-12-27T07:05Z
+blocked: Waits for the next round on T643 (kit/t1118-zoom-view 67cd5bdde): the owner's trial with real fingers, of the fast pinch out and of the stop at 100%. The head and the module were given to the coordinator.
 parent: T643
 preview: canvas kit/t1118-zoom-view: Zoom view: a large picture; Zoom view: a page; Zoom view: a small picture
 ---
@@ -154,3 +154,32 @@ Give apps a shared Kit primitive using T1025 and T134. Keep zoom about the gestu
   - the known limit looked at once more: fingers held down and moving while a command goes between two scales that both scroll
   - a proposal for the renderer to offer what the new direct dependency is needed for, so that it can go
   - It does not go into the twenty-eighth build. The coordinator has read the drawing side of the branch and has nothing against it; the core's side is read then.
+- 2026-12-27T04:07Z Owner, 2026-12-27 UTC in T643
+  - “- Still bugs when zooming out quickly where the image ends up out of screen. It resets to the center after a while.
+  - Let's have some snapping around 100% zoom so that it's easy to find it when zooming on trackpad, and a little harder to exit it.”
+- 2026-12-27T04:08Z assigned: t1118-zoom
+- 2026-12-27T04:08Z unblocked
+- 2026-12-27T04:08Z The owner's second report goes to a new agent, t1118-zoom, on the same branch: a fast pinch out that loses the picture, then the stop at 100%. The last one knew only commands during a glide; no trial has had a real pinch on macOS.
+- 2026-12-27T04:08Z started: The owner tried it: a fast zoom out still sends the picture out of view, and 100% needs a stop that is easy to find and a little harder to leave. The fault first.
+- 2026-12-27T04:23Z Read the branch and the renderer. Main is merged (local, c2eb55254). Two causes suspected from reading, neither reproduced yet:
+  - the end of a pinch that reaches the screen in one frame with its moves leaves the place made for an offset correction that has just been zeroed;
+  - a pinch keeps how far out of bounds it took the picture, also once the picture is small.
+  - The plan is with the coordinator.
+- 2026-12-27T04:32Z Both causes reproduced on the unrepaired head (hosted arm64, run gh-52056533414, synthetic pinch, every drawn frame judged).
+  - Gestures drawn as they go: 6 of 6 cases right.
+  - The whole pinch with no frame drawn in between: the picture jumps as far as 2553 points out of the view, by exactly the offset correction it had, then springs back. 5 of 6 cases wrong.
+  - A pinch that takes the picture past an edge (rubber band, glide): it stays up to 298 points aside while it gets small. 3 cases wrong, and the new core test fails.
+  - The real trackpad is still untried: that a quick pinch there lands in one frame is an inference.
+- 2026-12-27T04:41Z A third way to lose the picture, and the likely one on a real trackpad (seen in run gh-52057239283): when the last move of a fast pinch and its end reach the screen in one frame, the picture took its small size at once while its place still sprang from where the large one was. It stays off view for the spring's length. The trial's pinches drawn move by move hit it too (one frame, 11 points). Repaired: at a pinch's end both spring together.
+- 2026-12-27T04:52Z The stop at 100% is built (local branch, not yet on the zoom view's). In hosted Linux trials with a synthetic pinch it holds for 8 frames on a slow way through, up and down, ends at exactly 100% on whole pixels, is passed by a fast pinch and by commands. Three more jobs run: the repaired code, the unrepaired one under the same judge, and one repair taken out.
+- 2026-12-27T05:06Z Linux arm64, synthetic pinch, every drawn frame judged; three jobs on one check.
+  - Repaired code (gh-52059189407): 25 of 26 cases right, core 24 of 24. The one line left is one frame right after a rubber band of 354 points, which the scroller itself drew before the fingers pinched.
+  - The old code (gh-52059201374): 14 of 26 wrong, up to 2553 points out for hundreds of frames.
+  - Only the offset-correction repair taken out (gh-52059211294): quick pinches wrong again, 386 points out.
+  - Core faults each turned their own test red: no wear, no stop, fast held like slow, stop beside Fit, rounding worn off, leaving from where the fingers are.
+  - On the spring after a pinch, a side that comes to fit can still be off center while it moves toward the center (from a far corner, up to about 125 points for a few frames).
+- 2026-12-27T05:16Z The repairs and the stop are on kit/t1118-zoom-view, main merged in (67cd5bdde). The macOS trial (module for the next round, posted strokes, the three entries drawn) runs on kit/t1118-stop-mac-trial. No pinch can be tried on macOS.
+- 2026-12-27T05:25Z Ready for the next round on T643: kit/t1118-zoom-view at 67cd5bdde, module of the macOS run 52061667195 (artifact kit-mac-trial-module; its stamp matches that head).
+  - macOS: 40 lines right, none wrong: commands, posted strokes, glides into both edges, the canvas opening; the three entries drawn in light and dark.
+  - No pinch was tried on macOS, and nothing with real fingers. x86_64, the documents and the permanent check wait for the owner's word.
+- 2026-12-27T07:05Z blocked: Waits for the next round on T643 (kit/t1118-zoom-view 67cd5bdde): the owner's trial with real fingers, of the fast pinch out and of the stop at 100%. The head and the module were given to the coordinator.

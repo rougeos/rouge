@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T14:19Z
+updated: 2026-12-27T23:09Z
 blocked: Waiting for Kit’s shared editor (T791) and sidebar rows (T1593) before the next Notes comparison.
 parent: T118
 preview: canvas kit/t496-app: Apps/Notes/Local library; Apps/Notes/Long note; Apps/Notes/Unsaved changes at minimum size
@@ -95,3 +95,8 @@ Start with durable notes in one local library. Preserve library identity so a se
   - This exercised Kit’s JavaScript dispatch with a modeled native host. The preview is unchanged and live integration remains open.
 - 2026-12-26T14:19Z started: The owner wants the first paragraph to serve as the title in a single editor, plus Search and a New Note icon in the sidebar.
 - 2026-12-26T14:19Z blocked: Waiting for Kit’s shared editor (T791) and sidebar rows (T1593) before the next Notes comparison.
+- 2026-12-27T03:05Z T791 now offers readDocument on the editor branch, including the actual number typed for a list. I asked for a conversion from plain title and body that preserves literal text, including list markers and blank lines.
+  - The editor preview and our current two-string storage are unchanged.
+- 2026-12-27T03:13Z T791 has plainDocument on its branch at 98d674a59. Use it once for legacy plain text and keep subsequent editor values as written. A newline inside a title would become a space. The prototype uses a single-line field, but check legacy values before converting them.
+- 2026-12-27T23:09Z T2241 tried 18 generated notes with the library and T791 conversion helpers. A literal marker and a checked task could have identical stored bytes. Converting only known plain text preserved the literal lines. The trial left three multiline titles untouched.
+  - A checkbox change left the words identical. The original stored value check protected the competing change on Retry. Preserve the full editor value when checking for conflicts and derive the preview separately. The format signal and treatment of old multiline titles remain open.

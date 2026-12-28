@@ -5,8 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T13:09Z
-blocked: stage 4 of localization (T165): there are no translations yet
+updated: 2026-12-27T21:40Z
 parent: T165
 ---
 
@@ -28,3 +27,5 @@ Once stage 4 translation catalogs land under T165, this option lets T1653 regene
 
 - 2026-12-26T13:09Z assigned: kit-coordinator
 - 2026-12-26T13:09Z blocked: stage 4 of localization (T165): there are no translations yet
+- 2026-12-27T21:40Z unblocked
+- 2026-12-27T21:40Z Can go on: there are translations now (T1921). Left: `--locale` for the snapshot command.

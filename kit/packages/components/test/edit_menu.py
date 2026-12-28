@@ -19,6 +19,9 @@ rows, as the person sees them.
 - `focus-moved`: a command that moves the focus leaves it there, and the edits go to that field;
 - `windows` (Linux): with two windows open, of the same ids, Edit's items are those of the field in its
   own window, and an edit goes to that field and never to the other window's;
+- `pointer-leaves` (our compositor): Copy pressed in the menu bar's menu and the pointer moved off
+  the menu at once: the text is pasted in the app's other window. The menu carries the Copy out only
+  once it has gone, by when its surface has no pointer (T2293);
 - `another-app` (our compositor): what one app copies is pasted in another, by the keys, from the menu
   bar and from a context menu, and in a secure field: the compositor gives an app what is copied right
   after a press in it alone (T781).
@@ -95,7 +98,7 @@ class SwayHand:
 class OursHand:
     """Our compositor's test input, at the points of the window at `corner`."""
     # Evdev's codes.
-    KEYS = {"a": 30, "b": 48, "c": 46, "e": 18, "f": 33, "h": 35, "n": 49, "o": 24, "r": 19, "t": 20, "u": 22, "v": 47, "w": 17, "x": 45}
+    KEYS = {"a": 30, "b": 48, "c": 46, "e": 18, "f": 33, "h": 35, "l": 38, "n": 49, "p": 25, " ": 57, "o": 24, "r": 19, "t": 20, "u": 22, "v": 47, "w": 17, "x": 45}
     ESCAPE, CTRL, LOGO, RIGHT = 1, 29, 125, 0x111
 
     def __init__(self, ask, corner):
@@ -425,8 +428,14 @@ def windows(app, side):
     a, b = (Person(OneOf(app, name[-1]), hand) for name, hand in zip(names, side.apart(app, names)))
     texts = lambda want: a.until(lambda: [a.text("first"), b.text("first")], want)
 
+    # The press that brings a window forward puts no caret in its field (D213): the field takes the
+    # focus from the next one.
+    b.do("press", "first")
+    b.app.inspect.idle(5)
     b.focus("first")
     b.hand.type("two")
+    a.do("press", "first")
+    a.app.inspect.idle(5)
     a.focus("first")
     a.hand.type("one")
     got = [texts(["one", "two"])]
@@ -482,6 +491,40 @@ def started(place, size, env):
     app.wait_first_frame(30)
     app.wait_sockets()
     return app
+
+
+def pointer_leaves(place, request):
+    """What `pointer-leaves` sees, and what it must."""
+    names = ("Window a", "Window b")
+    app = started(place, None, {"EDIT_MENU_WINDOWS": "a,b"})
+    try:
+        a, b = (Person(OneOf(app, name[-1]), hand) for name, hand in zip(names, place.apart(app, names)))
+        # As in `windows`: the press that brings a window forward puts no caret in its field (D213).
+        for p, text in ((b, "two"), (a, "one")):
+            p.do("press", "first")
+            p.app.inspect.idle(5)
+            p.focus("first")
+            p.hand.type(text)
+        got = [a.until(lambda: [a.text("first"), b.text("first")], ["one", "two"])]
+        a.edit("selectAll")
+        menu = a.open("bar-edit")
+        x, y, w, h = a.node(f"{menu}-edit.copy")["bounds"]
+        # A point of the window that the menu does not cover.
+        width, height = place.all(app, 2)["Window a"]["size"]
+        away = (width - 30, height - 30)
+        mx, my, mw, mh = a.node(menu)["bounds"]
+        assert not (mx <= away[0] <= mx + mw and my <= away[1] <= my + mh), (away, (mx, my, mw, mh))
+        a.hand.press(x + w / 2, y + h / 2)
+        a.hand.over(*away)
+        a.closed(menu)
+        b.pick(b.open("bar-edit"), "paste")
+        got.append(b.until(lambda: b.text("first"), "twoone"))
+        # What the app says of a copy that was not made (field_edits.rs).
+        with open(app.err_path, errors="replace") as said:
+            got.append(sum("was not put on the clipboard" in line for line in said))
+        return got, [["one", "two"], "twoone", 0]
+    finally:
+        app.stop()
 
 
 def another_app(place, request):
@@ -552,6 +595,11 @@ def linux():
             place = Place(side, "surface", "1", lambda corner: OursHand(asked, corner))
             try:
                 judged(place)
+                try:
+                    got, want = pointer_leaves(place, asked)
+                    check("edit-menu.surface.pointer-leaves", got == want, {"got": got, "want": want} if got != want else got)
+                except Stuck as e:
+                    check("edit-menu.surface.pointer-leaves", False, {"stopped": str(e)})
                 try:
                     got, want = another_app(place, asked)
                     check("edit-menu.surface.another-app", got == want, {"got": got, "want": want} if got != want else got)

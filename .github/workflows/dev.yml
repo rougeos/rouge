@@ -114,13 +114,24 @@ jobs:
         zstd -d -c in/seal-tools-$ARCH.tar.zst | sudo tar -C /var/tmp/seal-tools -xf -
         sudo os/tools/load-image in/rouge-test-$ARCH.oci.tar.zst localhost/rouge-test:unsigned
         rm -rf in
-        os/tools/test-keys "$RUNNER_TEMP/keys" | tee out/test-key-fingerprints.txt
         t0=$(date +%s)
-        sudo SEAL_VERSION="$VERSION" SEAL_OUT=out/seal os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-dev:sealed "$RUNNER_TEMP/keys" > out/seal.log 2>&1 \
-          || { tail -40 out/seal.log; exit 1; }
+        if [ "$ARCH" = x86_64 ]; then
+          # The lab job's own seal and checks (lab.yml), which run on main
+          # only, with throwaway keys under the lab's certificates' subjects
+          # (task T2108).
+          os/tools/lab-keys "$RUNNER_TEMP/keys" --throwaway | tee out/test-key-fingerprints.txt
+          os/tools/lab-seal /var/tmp/seal-tools "$VERSION" "$RUNNER_TEMP/keys" > out/seal.log 2>&1 \
+            || { tail -40 out/seal.log; exit 1; }
+          grep -q '^sealing with the lab key is deterministic' out/seal-determinism.txt || { cat out/seal-determinism.txt; exit 1; }
+          sudo podman tag localhost/rouge-test:lab localhost/rouge-dev:sealed
+        else
+          os/tools/test-keys "$RUNNER_TEMP/keys" | tee out/test-key-fingerprints.txt
+          sudo SEAL_VERSION="$VERSION" SEAL_OUT=out/seal os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-dev:sealed "$RUNNER_TEMP/keys" > out/seal.log 2>&1 \
+            || { tail -40 out/seal.log; exit 1; }
+        fi
         echo "seal_minutes=$(( ($(date +%s) - t0 + 30) / 60 ))" | tee -a out/timing.txt
         if [ "$ARCH" = x86_64 ]; then
-          echo "sealed: THROWAWAY TEST keys, standing in for the lab job's image (a rehearsal: the lab job runs on main only)" | tee out/sealed-by.txt
+          echo "sealed: as the lab job seals, with throwaway keys (a rehearsal: the lab job runs on main only)" | tee out/sealed-by.txt
         else
           echo "sealed: THROWAWAY TEST keys made in this job" | tee out/sealed-by.txt
         fi
@@ -135,7 +146,8 @@ jobs:
           || { tail -40 out/seal2.log; exit 1; }
         sudo rm -rf "$RUNNER_TEMP/keys2"
         for t in sealed sealed2; do
-          sudo skopeo copy -q --dest-tls-verify=false containers-storage:localhost/rouge-dev:$t docker://localhost:5000/cost:$t
+          # As published (zstd): a gzip blob left in this registry would be taken for the push below.
+          sudo skopeo copy -q --dest-tls-verify=false --dest-compress-format zstd --dest-compress-level 9 containers-storage:localhost/rouge-dev:$t docker://localhost:5000/cost:$t
           skopeo inspect --raw --tls-verify=false docker://localhost:5000/cost:$t > out/cost-$t.json
         done
         python3 - out/cost-sealed.json out/cost-sealed2.json <<'EOF' | tee out/key-cost.txt
@@ -254,6 +266,8 @@ jobs:
           out/*.log
           out/*.json
           out/seal/*.txt
+          out/seal-lab/*.txt
+          out/seal-lab-again/*.txt
         retention-days: 14
 
   # The Release's aarch64 file: the same disk compressed at level 19, beside

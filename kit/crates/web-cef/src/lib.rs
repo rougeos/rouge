@@ -20,16 +20,18 @@
 mod keys;
 #[cfg(target_os = "macos")]
 mod mac;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod program;
 mod pump;
 mod view;
 
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 use cef::*;
-use kit_core::surface::SurfaceHost;
+use kit_core::surface::{SurfaceClient, SurfaceHost};
 use kit_web::{EngineConfig, Events, ViewOptions, WebEngine, WebView};
 
 pub use view::CefView;
@@ -42,6 +44,10 @@ pub struct CefEngine {
 }
 
 static ENGINE: OnceLock<Arc<CefEngine>> = OnceLock::new();
+
+/// Whether the framework can be called at all. On macOS its library is loaded by the start, and until
+/// then every one of its functions is a null pointer.
+pub(crate) static IS_LOADED: AtomicBool = AtomicBool::new(cfg!(not(target_os = "macos")));
 
 /// Start-up marks, for measurements: when the engine was asked to start, when Chromium's
 /// context was ready.
@@ -100,7 +106,11 @@ wrap_app! {
     impl App {
         fn on_before_command_line_processing(&self, _process_type: Option<&CefString>, command_line: Option<&mut CommandLine>) {
             let Some(cl) = command_line else { return };
-            for s in ["no-startup-window", "noerrdialogs", "use-mock-keychain", "disable-features=MacAppCodeSignClone"] {
+            // The engine reads only the last `disable-features`, so there is one, with one value a system. On
+            // Linux: a page has no window that could tell a scale, and with this feature on the engine asks one
+            // anyway and draws at 1, whatever we answer (`screen_info` in view.rs).
+            let off = if cfg!(target_os = "macos") { "disable-features=MacAppCodeSignClone" } else { "disable-features=WaylandFractionalScaleV1" };
+            for s in ["no-startup-window", "noerrdialogs", "use-mock-keychain", off] {
                 match s.split_once('=') {
                     Some((k, v)) => cl.append_switch_with_value(Some(&k.into()), Some(&v.into())),
                     None => cl.append_switch(Some(&s.into())),
@@ -140,12 +150,7 @@ fn start(config: &EngineConfig) -> Result<(), String> {
     let helper = env("KIT_WEB_HELPER")?;
     #[cfg(target_os = "macos")]
     {
-        let lib = format!("{dir}/Chromium Embedded Framework.framework/Chromium Embedded Framework");
-        let c = std::ffi::CString::new(lib.clone()).map_err(|e| e.to_string())?;
-        // SAFETY: a NUL-terminated path.
-        if unsafe { load_library(Some(&*c.as_ptr().cast())) } != 1 {
-            return Err(format!("cannot load the Embedded Framework at {lib}"));
-        }
+        mac::load(&format!("{dir}/Chromium Embedded Framework.framework"))?;
         mac::install_app_protocol();
     }
     let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
@@ -181,9 +186,12 @@ impl WebEngine for CefEngine {
     fn create(&self, host: Arc<dyn SurfaceHost>, options: ViewOptions, events: Events) -> Result<Arc<dyn WebView>, String> {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let me = ENGINE.get().cloned().ok_or("no engine")?;
-        let view = Arc::new(CefView::new(id, me.clone(), host.clone(), events));
+        let view = Arc::new(CefView::new(id, me.clone(), host.size(), events));
         view::VIEWS.add(&view);
-        host.attach(Some(view.clone()));
+        view.draws_on(host.clone().attach(view.clone()));
+        if let Some(size) = host.size() {
+            view.resized(size);
+        }
         let v = view.clone();
         self.post(move || {
             if let Err(e) = me.start() {

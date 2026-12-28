@@ -21,6 +21,7 @@ mod halves;
 mod hold;
 mod jobs;
 mod landlock;
+mod languages;
 mod lock;
 mod names;
 mod open;
@@ -28,6 +29,7 @@ mod permissions;
 mod refresh;
 mod reserved;
 mod rules;
+mod settings;
 mod sources;
 #[cfg(test)]
 mod tests;
@@ -80,7 +82,7 @@ struct Service {
 fn sparingly(count: &AtomicU64, what: &str) {
     let n = count.fetch_add(1, Ordering::Relaxed);
     if n.is_multiple_of(100) {
-        eprintln!("rouge-apps: {what} ({} so far)", n + 1);
+        rouge_peer::log!("rouge-apps: {what} ({} so far)", n + 1);
     }
 }
 
@@ -184,7 +186,7 @@ impl Service {
                 _ => Err(Reason::Failed),
             };
             self.refreshes.join(&source, work).map_err(|e| {
-                eprintln!("rouge-apps: Refresh {source}: {e}");
+                rouge_peer::log!("rouge-apps: Refresh {source}: {e}");
                 Reason::Failed
             })
         });
@@ -224,7 +226,7 @@ fn has_left(s: &UnixStream) -> bool {
 }
 
 fn die(what: &str, e: impl std::fmt::Display) -> ! {
-    eprintln!("rouge-apps: {what}: {e}");
+    rouge_peer::log!("rouge-apps: {what}: {e}");
     std::process::exit(1)
 }
 
@@ -233,7 +235,7 @@ fn main() {
         let folder = std::env::var_os(variable).map(PathBuf::from).filter(|p| p.is_absolute());
         folder.unwrap_or_else(|| die(variable, "it does not name a folder"))
     };
-    let of_account = || Apps::of_account(folder("FLATPAK_USER_DIR"), folder("XDG_RUNTIME_DIR").join("rouge-apps/rules"));
+    let of_account = || Apps::of_account(folder("FLATPAK_USER_DIR"), &folder("XDG_RUNTIME_DIR").join("rouge-apps"));
     let uid = std::fs::metadata("/proc/self").unwrap_or_else(|e| die("/proc/self", e)).uid();
     match std::env::args().nth(1).as_deref() {
         Some("--answer") => return worker::work().unwrap_or_else(|e| die("a worker", e)),
@@ -262,7 +264,7 @@ fn main() {
     // A first half may download some gigabytes over a slow line.
     let halves = Halves { pull: sockets.join("pull"), place: sockets.join("place"), limits: Limits { silence: s(300), total: s(12 * 3600) }, place_time: s(3700) };
     let jobs = Arc::new(Jobs::new(worker.clone(), halves, sockets.join("bus"), state));
-    jobs.begin().unwrap_or_else(|e| die("its threads", e));
+    jobs.begin(uid).unwrap_or_else(|e| die("its threads", e));
     let service = Service { worker, refreshes: Arc::default(), jobs, watches: AtomicUsize::new(0), marks: Marks::of_session(), sources, uid, repeat: REPEAT };
     let e = rouge_peer::serve(&listener, &Slots::new(CONNECTIONS, CONNECTIONS), wire::error(wire::INTERFACE, Reason::NotAllowed), move |s, c| service.handle(s, c));
     die("accepting; stopping", e)

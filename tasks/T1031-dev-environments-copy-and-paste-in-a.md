@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: os
 created: 2026-12-23
-updated: 2026-12-27T02:20Z
+updated: 2026-12-27T02:24Z
 blocked: The choice is made (D435) and the page is written. The other two items wait for the environments' helper (T826) and for Terminal. Nothing to build here until then.
 ---
 
@@ -113,3 +113,4 @@ Lean: 1
 - 2026-12-27T02:20Z A correction to the entry before the last: I called that way of setting up Neovim common. How many people use it was not looked at. It is clipboard=unnamedplus with OSC 52 chosen by hand.
 - 2026-12-27T02:20Z A row of D435 is corrected: an editor in the terminal gets back what it keeps itself, not what it sent to the clipboard. Tried with Neovim 0.13.
   - Open, for Terminal's design and then for the owner: whether Terminal gives a session back the last text that a program in that same session copied.
+- 2026-12-27T02:24Z The page is on main: a program in an environment may copy, and never reads what was copied by asking for it. The one open point, an editor that puts back its own copy, is put to the owner with Terminal's design.

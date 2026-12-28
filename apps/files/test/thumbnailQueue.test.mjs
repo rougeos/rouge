@@ -390,6 +390,7 @@ test("a pending same-snapshot signal cannot revive a retired row or an already u
     if (action === "replace") show(queue, listing(replacement));
     if (action === "rename") show(queue, listing(photo, "Renamed"));
     await settle();
+    assert.equal(calls[0].signal.aborted, action !== "declined", action);
     pending.resolve(action !== "declined");
     await settle();
     const newRequest = action === "replace" || action === "rename";

@@ -25,6 +25,45 @@ if (process.argv[2] === "area") {
   // Before any line: nothing is known of the compositor, so nothing is said to it.
   sayMotion(true);
   askForDesktopEdge(392);
+} else if (process.argv[2] === "lock") {
+  globalThis.__kitShellFeed = 3;
+  const { askForLock, watchCanLock } = await import("../src/index.ts");
+  const say = (...what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
+  // Before any line: nothing is ordered.
+  say("sent", askForLock());
+  say("at first", watchCanLock((canLock) => {
+    say("canLock", canLock);
+    say("sent", askForLock());
+  }).now ?? null);
+} else if (process.argv[2] === "desktops") {
+  globalThis.__kitShellFeed = 3;
+  const { askForDesktop, watchDesktops } = await import("../src/index.ts");
+  const say = (...what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
+  say("at first", watchDesktops((row) => {
+    say(row ?? null);
+    if (row?.all.length === 2) {
+      askForDesktop(row.all[0]);
+    }
+  }).now ?? null);
+  // Before any line: nothing is said.
+  askForDesktop(1);
+} else if (process.argv[2] === "awake") {
+  globalThis.__kitShellFeed = 3;
+  const { askToStayAwake, sayOfAwakeApp, watchAwake } = await import("../src/index.ts");
+  const say = (...what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
+  let isAsked = false;
+  say("at first", watchAwake((awake) => {
+    say("awake", awake ?? null);
+    if (awake?.apps.length && !isAsked) {
+      isAsked = true;
+      sayOfAwakeApp("stop", "org.example.Film");
+      sayOfAwakeApp("allow", "org.example.Film");
+      askToStayAwake(3600);
+      askToStayAwake(0);
+    }
+  }).now ?? null);
+  // Before any line: nothing is known of the compositor, so nothing is said to it.
+  askToStayAwake(3600);
 } else if (process.argv[2] === "program") {
   globalThis.__kitShellFeed = 3;
   const { askForLauncher, launcherOpening, watchCapsLock, watchFocus, watchLauncher, watchSystemKeys } = await import("../src/index.ts");
@@ -73,6 +112,7 @@ if (process.argv[2] === "area") {
       // The same state again, for something else that changed: nothing became of the panel.
       { focus: { app_id: "com.example.Notes", title: "Notes" }, capsLock: true, launcher: "opened", launcherOpenings: 1 },
       { key: "play", repeat: false },
+      { key: "unheardOf", repeat: false },
       { key: "brightnessUp", repeat: false },
       { key: "brightnessDown", repeat: true },
       { key: "keyboardLightUp", repeat: false },
@@ -93,6 +133,7 @@ if (process.argv[2] === "area") {
       ["launcher", "wanted"],
       ["launcher", "opened"],
       ["capsLock", true],
+      ["key", "play", false],
       ["key", "brightnessUp", false],
       ["key", "brightnessDown", true],
       ["key", "keyboardLightUp", false],
@@ -107,8 +148,54 @@ if (process.argv[2] === "area") {
     ]);
   });
 
+  test("what keeps the screen on is told as the compositor says it, and only a compositor that says it is told anything (T868)", async () => {
+    const without = await seen(['{"feed":1}\n{"focus":null}\n'], "awake");
+    assert.deepEqual(without, { saw: [["at first", null]], back: "" });
+    const lines = [
+      { feed: 1 },
+      { focus: null, awake: [] },
+      { focus: null, awake: [{ id: "org.example.Film", stopped: false }], awakeUntil: 1767040860000 },
+      // The same again, for something else that changed: said once.
+      { focus: null, capsLock: true, awake: [{ id: "org.example.Film", stopped: false }], awakeUntil: 1767040860000 },
+      { focus: null, awake: [{ id: "org.example.Film", stopped: true }] },
+    ].map((l) => `${JSON.stringify(l)}\n`);
+    const { saw, back } = await seen(lines, "awake");
+    const film = (isStopped) => [{ id: "org.example.Film", isStopped }];
+    assert.deepEqual(saw, [
+      ["at first", null],
+      ["awake", { apps: [] }],
+      ["awake", { apps: film(false), until: 1767040860000 }],
+      ["awake", { apps: film(true) }],
+      ["awake", null],
+    ]);
+    assert.equal(back, '{"awake":"stop","id":"org.example.Film"}\n{"awake":"allow","id":"org.example.Film"}\n{"awake":"hold","seconds":3600}\n{"awake":"hold","seconds":0}\n');
+  });
+
+  test("the screen is ordered locked only while the compositor says it can be (T2200)", async () => {
+    const lines = [{ feed: 1 }, { focus: null }, { focus: null, canLock: true }, { focus: null, canLock: false }].map((l) => `${JSON.stringify(l)}\n`);
+    const { saw, back } = await seen(lines, "lock");
+    assert.deepEqual(saw, [["sent", false], ["at first", null], ["canLock", false], ["sent", false], ["canLock", true], ["sent", true], ["canLock", false], ["sent", false]]);
+    assert.equal(back, '{"lock":"now"}\n');
+  });
+
   test("a feed of another version is not read", async () => {
     assert.deepEqual(await seen(['{"feed":2}\n{"launcher":"opened"}\n']), { saw: [["at first", null]], back: "" });
+  });
+
+  test("the bar's desktops are told as the compositor says them, and one is asked for by its number (T629)", async () => {
+    const lines = [
+      { feed: 1 },
+      { focus: null, area: { end: 0, backs: 0 }, desktops: { all: [1], inSight: 1 } },
+      { focus: null, capsLock: true, area: { end: 0, backs: 0 }, desktops: { all: [1], inSight: 1 } },
+      { focus: null, area: { end: 0, backs: 0 }, desktops: { all: [1, 7], inSight: 7 } },
+      { focus: null, area: { end: 0, backs: 0 }, desktops: { all: [1, 7], inSight: 9 } },
+    ].map((l) => `${JSON.stringify(l)}\n`);
+    assert.deepEqual(await seen(lines, "desktops"), {
+      // (One that is not understood shows none, as does the feed's end.)
+      saw: [["at first", null], [{ all: [1], inSight: 1 }], [{ all: [1, 7], inSight: 7 }], [null]],
+      back: '{"desktop":1}\n',
+    });
+    assert.deepEqual(await seen(['{"feed":1}\n{"focus":null}\n'], "desktops"), { saw: [["at first", null]], back: "" }, "a compositor that has one is asked for none");
   });
 
   test("the desktop's edge is told as the compositor says it, and only a compositor that says it is told anything (T1732)", async () => {

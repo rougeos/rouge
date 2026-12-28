@@ -64,7 +64,7 @@ const CodeInput = tiwi(BaseInput)`
   font-mono
   text-sm
   text-primary
-  placeholder:text-placeholder
+  placeholder:text-secondary
   transition-colors
   hover:border-line-2
 

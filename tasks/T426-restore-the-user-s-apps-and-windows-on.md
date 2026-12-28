@@ -5,8 +5,8 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-26T23:08Z
-blocked: Step 3 is built and accepted; it lands after the second outside reading, which waits for T1487 (or 26 December). Steps 4 and 5 follow it. The pictures (step 6) wait for the answer on T1139.
+updated: 2026-12-27T21:40Z
+blocked: Steps 3 and 4 are on main. Step 6 waits for T1139's answer and the drawing's round; the return after a restart is still to be shown on the image.
 ---
 
 ## Goal
@@ -321,3 +321,68 @@ Lean: 1
 - 2026-12-26T22:03Z On the test PC with the thirtieth build: a Files window comes back over a sign-out at its moved place and in its folder, three times of three. A session ended by a command within a minute of a restore counts as an end nobody told, as designed; then the windows are only offered, and nothing on the screen shows the offer yet.
 - 2026-12-26T22:15Z Correction to the test PC's reading: Files starts with every session by its own unit, and then asks for its windows. So the trial shows that a window comes back at its place and in its folder when its app starts. That the desktop starts the apps of the last session is not built yet; Kit has a task for it.
 - 2026-12-26T23:08Z For the trial on an image, from the apps' review of T1806: Files as the base starts it, already running when the desktop reads its list; Files opened by hand at the very start of the session; Shift held with Files running. In each: no window twice, none raised over what the person does, none at Home that was not asked for.
+- 2026-12-27T03:20Z The owner's answer on the pictures has reached step 6 (T1139, 2026-12-27; the page is changed in 884d2c4c8). Steps 1 to 5 are not touched by it.
+  - Pictures only as the computer shuts down or restarts, in the person's cache folder, read and emptied at the next sign-in. Browsers and password managers have the frame alone.
+  - To measure before anything else of step 6: the copy of all windows out of the graphics card, since it has to fit into the end's one second.
+  - Found by T1139's agent: Firefox 162 names its private window and never asks for it back, so a frame would stand in its place for up to 60 s.
+  - Proposed for that, not built: 10 s after the start, where the page has the frame go behind the open windows, it goes altogether if its app has brought back another window by then. The entry stays for its 60 s, so a window that comes late is still at its place, in its order, and raises nothing.
+- 2026-12-27T03:21Z The coordinator's word on step 6 (#12700): the rule for a frame that its app does not ask back goes on the page as proposed; the measurement starts now, as a trial with nothing for main; then taking and emptying; the drawing waits for its design round. A sign-out stays without pictures. The setting, the box and the offer of step 5: not now.
+- 2026-12-27T03:28Z Step 6's measurement: the program and its pack are written (kit/t426-picture-cost, a trial, nothing for main) and work on a hosted runner (gh-52050251874), which has no graphics card.
+  - It times the copy, the packing and the writing with its sync apart, for 1, 5 and 20 windows, the copies all at once and one after the other, and then all of it as it would be built.
+  - Both packs are being made, for x86_64 and arm64. The figures that count come from the test PC and a Mac, by message.
+  - The page has the rule for a frame that its app does not ask back, and that a sign-out leaves no pictures: kit/t426-frame-page (c7f72f64d), for the coordinator to take.
+- 2026-12-27T03:34Z Step 6's measurement: both packs are made and tried (gh-52050663581 for x86_64, gh-52050655950 for arm64): each runs to its end in two minutes and leaves nothing behind. They are with the coordinator, who asks for the runs on the real machines.
+  - Already seen: 20 windows full of photographs, the worst case, are 92 MB to write; 20 windows of text are 3 MB.
+- 2026-12-27T03:40Z Step 6: PNG beside zstd 1, on both hosted types (gh-52051440788, gh-52051446970).
+  - A photograph's half-size window: PNG with the filter up 2.76 MB in 7 to 9 ms, zstd 4.57 MB in 7 to 9 ms.
+  - A window of text: PNG 0.67 MB in 2 ms, zstd 0.14 MB in 3 to 4 ms.
+  - Taken: PNG, fast, filter up. The worst case is the smaller one, and it needs no new dependency (the library is here already).
+  - Now: the module that empties the folder at the start, on kit/t426-pictures.
+- 2026-12-27T03:47Z Step 6: the module that empties and reads the pictures' file is written (kit/t426-pictures), with unit tests and five cases in windows_come_back.
+  - One file for all pictures, as the figures of a real disk say. It is unlinked before it is read, and before any app is started.
+  - Its first hosted run is under way (gh-52052614940), with 15 faults put in one at a time.
+- 2026-12-27T04:00Z Step 6, on kit/t426-pictures (nothing for main before the pictures are drawn):
+  - Telling a shutdown from a sign-out is written, and the taking too: the open windows at half size, copied at once, packed on four threads, one file with one sync.
+  - gh-52053294553: it builds, 43 unit tests pass, windows_come_back had 84 passed before a slip in the check itself stopped it. The new step windows_pictured had its windows name no app; repaired, running again as gh-52053868018.
+  - gh-52052614940 (the emptying, with its faults) runs still.
+- 2026-12-27T04:22Z Step 6, the pictures without their drawing (kit/t426-pictures): the first hosted run of all three parts was red (gh-52053868018), the next is green (gh-52054770984).
+  - The red one was the check's own slip: its first window had the keyboard, so the one opened after it stood behind it and not in front; and its fill needs the material's version 2. The sources did not change between the two.
+  - Green: 43 unit tests, windows_come_back 126 of 126, windows_pictured 11 of 11 on each painter, clippy clean.
+  - Now running: the 39 faults of the emptying, the kind of end and the taking, in two hosted jobs (gh-52056192232, gh-52056201563).
+- 2026-12-27T04:50Z Step 6, the faults: 37 of 39 are found by a check (gh-52056192232, gh-52056201563). The two that were not are weak checks, repaired now:
+  - The longest side of a picture: the unit test took its number from the source. It names it now.
+  - The end of the wait: with two pictures on a slow disk the writing was over before the bound of the check. There are three now.
+  - The packing goes by the number of windows, as the coordinator asked: one thread for one or two, four for more.
+  - The first two of the three commits were built and checked each by itself, green (gh-52056316358).
+  - Now running: the whole check again on the changed tree, with those faults and one for the threads.
+- 2026-12-27T05:12Z Step 6 without its drawing is built, on kit/t426-pictures (016846fcb, three commits). Not for main before the drawing is there.
+  - The commits: the emptying at the start (583574a35), a shutdown told from a sign-out (343c97e6f), the taking and writing (016846fcb).
+  - Checked on the last tree: 44 unit tests, windows_pictured four times on each painter, clippy clean (gh-52060041157). windows_come_back passed 126 of 126 one small change earlier (gh-52059026189).
+  - All 39 faults and two new ones are found by a check.
+  - One run on gles was red by the check's own slow disk, which went on for pictures that were called off. Repaired, with a fault of its own.
+  - Not checked: a real card, a real shutdown, and x86_64. Nothing draws a picture, and the desktop's program does not yet say which apps may be pictured.
+- 2026-12-27T05:17Z Step 6 is accepted by the coordinator with the page's changes; the branch waits for the drawing. The drawing's design round comes after the owner's answer on T1139.
+  - An app known only by its unit can have pictures. A check is being added that a window which calls itself another app is judged by where its program runs (gh-52061790790).
+  - Next is the desktop program's side: which apps may be pictured. The plan is with the coordinator: the helper that reads the launcher files marks the apps, with a list of ours beside it, and the desktop's program sends the word for each.
+- 2026-12-27T05:33Z Step 6, which apps may be pictured: written on kit/t426-pictures, first hosted jobs running.
+  - The helper reads it from the launcher files and our list (18 ids, counted again in Flathub's public list of 2026-12-27; the page names each).
+  - The desktop's program tells the compositor on or off for each app, and only a compositor that says it keeps pictures.
+  - The check for 'where a program runs, not what its window says' is repaired: it used the record of the part before it.
+- 2026-12-27T05:41Z Step 6: which apps may be pictured is on kit/t426-pictures (5534eb4f3, 208bd9e91), not for main before the drawing.
+  - Green on hosted arm64: the compositor's checks with their two faults, the helper's 69 lines, the package, the feed and the desktop's program with nine faults.
+  - Running: the helper's faults, and the whole program under the compositor.
+- 2026-12-27T05:55Z Step 6: main is merged into kit/t426-pictures (cc8f577e6).
+  - The helper's 13 faults are all red, clippy clean (gh-52064161091).
+  - The whole program under the compositor was not judged: its job had no native module. It is built in the job now, and the merged tree is checked beside it (gh-52065509025, gh-52065517420).
+- 2026-12-27T06:09Z Step 6: which apps may be pictured is built and checked, kit/t426-pictures at cc8f577e6, main merged; not for main before the drawing.
+  - Hosted arm64, all green: the compositor's checks, the helper's, the package's, and the whole program under the compositor (gh-52065517420, gh-52065509025). 25 faults, all red.
+  - Not checked: x86_64, a real card, a real shutdown, the whole workflows.
+  - With the coordinator: whether apps that hold digital money go on our list too. Then it waits for the owner's answer on the mark (T1139) and the drawing's design round.
+- 2026-12-27T06:09Z Step 6: accepted as built by the coordinator, kept off main until the drawing.
+  - Apps that hold digital money stay off the list for now; the coordinator asks the owner with the drawing's round. Apps that only make passwords stay off.
+  - Waiting for the owner's answer on the mark (T1139). When the next joint landing is on main, main is merged into kit/t426-pictures once, with no run.
+- 2026-12-27T07:09Z Step 6: main with the 38th desktop version (0a4ee3a16) is merged into kit/t426-pictures, no run, as asked.
+  - Two small conflicts beside T629's row of desktops: the comment on the list of open windows, and the list of the compositor's checks. Both sides are kept.
+  - The merged tree is not compiled or checked yet; that comes with the next work on the branch.
+  - By reading: the pictures go through the same list of windows as the record, so windows on every desktop are pictured, those in sight first. No check covers a second desktop yet.
+- 2026-12-27T21:40Z blocked: Steps 3 and 4 are on main. Step 6 waits for T1139's answer and the drawing's round; the return after a restart is still to be shown on the image.

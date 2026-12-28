@@ -209,7 +209,7 @@ const StageView = tiwi.view`
 
 const Note = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
   w-[520px]
 `;
@@ -535,7 +535,7 @@ export const Dropdowns = entry("Dropdowns", () => (
 
 export const MenuEntryOpen = entry("Menu", () => (
   <Stage>
-    <Note>Rows of 24 pt, a regular control's height and text (13 / 18), in every menu, context menu, submenu and menu bar menu; an icon, label, shortcut and an end column for a check or a submenu's chevron; a separator, a group label, a disabled row and a destructive one. Shortcuts in the tertiary text tone, lighter than the label. The highlight follows the pointer and the arrow keys; typing a label's first letters moves to it; Return or Space chooses; Escape, Tab or a press outside closes.</Note>
+    <Note>Rows of 24 pt, a regular control's height and text (13 / 18), in every menu, context menu, submenu and menu bar menu; an icon, label, shortcut and an end column for a check or a submenu's chevron; a separator, a group label, a disabled row and a destructive one. Shortcuts in the secondary text tone, lighter than the label; a disabled row fades whole. The highlight follows the pointer and the arrow keys; typing a label's first letters moves to it; Return or Space chooses; Escape, Tab or a press outside closes.</Note>
     <Line4>
       <Menu label="File" entries={FILE} onAction={() => {}} isInitiallyOpen testID="file"
         trigger={<Button>File</Button>} />
@@ -632,7 +632,7 @@ export const DialogDestructive = entry("Dialog: destructive", () => <DialogDemo 
 
 export const DialogGuidelines = entry("Dialog: large controls, a fixed title", () => (
   <Stage>
-    <Note>The owner, 2026-12-21: “in dialogs (not small popovers), let's use the large controls. Also, let's have the title stay on one line (fixed), and let's have the variable part (e.g. file name) be in the description.” A control in a dialog that is given no size is large (28 pt, 14 pt text), the dialog's own buttons too; the same form in a popover keeps the regular size (24 pt). The title is a short fixed phrase on one line, cut at its end if an app passes one too long; the file's name is in the description.</Note>
+    <Note>The owner, 2026-12-21: “in dialogs (not small popovers), let's use the large controls. Also, let's have the title stay on one line (fixed), and let's have the variable part (e.g. file name) be in the description.” A control in a dialog that is given no size is large (28 pt, 13 pt text), the dialog's own buttons too; the same form in a popover keeps the regular size (24 pt). The title is a short fixed phrase on one line, cut at its end if an app passes one too long; the file's name is in the description.</Note>
     <JudgeRow>
       <JudgeDialogStage>
         <Dialog title="Delete File?" description="“Quarterly Report, Final Version, Reviewed by Finance and Legal.pdf” will be deleted. You can't undo this." confirmLabel="Delete" isDestructive onConfirm={() => {}} onCancel={() => {}} testID="guide-delete" />

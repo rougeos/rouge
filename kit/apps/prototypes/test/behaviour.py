@@ -2302,7 +2302,7 @@ def standard(name):
     """A standard motion's seconds, as its class declares them (packages/style/utilities.css): each
     is a spring with no bounce (D229), which is what `edge_verdict` judges."""
     src = open(os.path.join(KIT, "packages", "style", "utilities.css")).read()
-    seconds, bounce = re.search(r"@utility %s \{ --ui-spring: ([0-9.]+) ([0-9.]+); \}" % re.escape(name), src).groups()
+    seconds, bounce = re.search(r"@utility %s \{ --ui-spring: ([0-9.]+) ([0-9.]+)(?: travel)?; \}" % re.escape(name), src).groups()
     assert float(bounce) == 0, f"{name} has a bounce of {bounce}: this verdict judges a spring with none (T553)"
     return float(seconds)
 
@@ -3142,14 +3142,47 @@ def now_playing_checks(a):
     wait_for(lambda: not node(a, "np-expanded-panel"))
 
 
+def now_playing_change_checks(a):
+    """A new track, frame by frame (T338; the owner, 2026-12-26: "The width of the element should
+    animate. Right now the other elements around it jump, which is not what we want."): the item's
+    width and its start (where the artwork is), the artist and the level each move to their new
+    places over several frames. No step between two drawn frames is more than half of the way, and
+    at least 4 frames show the part under way (between 5 and 95 % of it). A spring of 0.3 s goes at
+    most an eighth of its way in a frame of 60 Hz, so half leaves room for a session that drops
+    frames; a width taken at once is one step of the whole way, with no frame under way. Judged where
+    a part has 8 pt to go or more, which each has in two changes at least."""
+    parts = {"width": ("np-item", 2), "start": ("np-item", 0), "artist": ("np-text-artist", 0), "level": ("np-level", 0)}
+    seen = {name: [] for name in parts}
+    for _ in range(4):
+        a.inspect.idle(5)
+        a.inspect.call("lists", record=True)
+        a.inspect.present()  # the frame before the change
+        a.inspect.act("np-next", "press")
+        time.sleep(1.0)
+        a.inspect.idle(5)
+        drawn = [f.get("nodes") or {} for f in a.inspect.call("lists", record=False).get("drawn") or []]
+        for name, (id, side) in parts.items():
+            v = [n[id]["rect"][side] for n in drawn if (n.get(id) or {}).get("rect")]
+            way = v[-1] - v[0] if v else 0
+            if abs(way) < 8:
+                continue
+            under_way = sum(0.05 < (x - v[0]) / way < 0.95 for x in v)
+            seen[name].append({"way (pt)": round(way, 1), "largest step": round(max(abs(q - p) for p, q in zip(v, v[1:])) / abs(way), 2), "frames under way": under_way})
+    for name, changes in seen.items():
+        ok = len(changes) >= 2 and all(c["largest step"] <= 0.5 and c["frames under way"] >= 4 for c in changes)
+        check(f"np.change.{name}-moves", ok, changes)
+
+
 def now_playing():
-    a = App(bundle=os.path.join(HERE, "app", "dist", "nowPlaying.mjs"), size="1000x400", env={"KIT_WATCH_DRAWN": "np-expanded-shape"})
+    a = App(bundle=os.path.join(HERE, "app", "dist", "nowPlaying.mjs"), size="1000x400",
+            env={"KIT_WATCH_DRAWN": "np-expanded-shape,np-item,np-text-artist,np-level"})
     try:
         a.wait_first_frame()
         a.wait_sockets()
         a.inspect.idle(5)
         time.sleep(0.3)
         now_playing_checks(a)
+        now_playing_change_checks(a)
     finally:
         a.stop()
 

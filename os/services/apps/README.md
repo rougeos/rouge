@@ -11,7 +11,7 @@ It runs as the person, in their own service manager. It is there from the sign-i
 | `src/main.rs` | the socket, who may call, and the answers to a `Refresh` |
 | `src/worker.rs` | the process of its own that answers each call, and its time limits |
 | `src/wire.rs` | the calls and answers, held to the interface file by a test |
-| `src/apps.rs` | List, Look, Access and Refresh |
+| `src/apps.rs` | List, Look, Access, About and Refresh |
 | `src/open.rs` | which apps are open, and the mark of it that `List` and `Watch` carry |
 | `src/changed.rs` | the marks of the sources and their catalogues, and which source supplied each |
 | `src/flatpak.rs` | the thirty or so functions of Flatpak's library it uses, and all the `unsafe` code that goes with them |
@@ -21,14 +21,18 @@ It runs as the person, in their own service manager. It is there from the sign-i
 | `src/permissions.rs` | what an app gets and what it is refused, one by one, from what the library says |
 | `src/rules.rs` | the question of what an app gets, asked of a second unit: both ends |
 | `src/jobs.rs` | the jobs, one after the other, what is written down of them, and the service's own updates |
+| `src/languages.rs` | the person's languages in their account, that of their formats too, and the moment they change |
 | `src/halves.rs` | an install and an update in two halves, a removal and the cleaning: both ends |
 | `src/framework.rs` | whether an app and its framework fit |
 | `src/reserved.rs` | the ids that are kept for the system's own apps |
+| `src/settings.rs` | what a first install puts in an app's settings |
 | `src/bus.rs` | five errands on the buses and to `rouge-answers`: both ends |
 | `src/hold.rs` | when the computer's idle sleep waits for an update |
 | `src/landlock.rs` | how the units without mounts close the person's files to themselves |
 | `src/lock.rs` | Flatpak's own locks, taken as it takes them |
 | `src/names.rs`, `src/bin/names.rs` | an app's name and version out of a source's catalogue, read in a process of its own |
+
+**A first install writes a few settings into the app's own folder** (D446), from the list `/usr/share/rouge/flatpak/settings` ([os/files/flatpak/settings](../../files/flatpak/settings)): only a file that is not there, never an existing one, and no link is followed. An update writes nothing. An app installed with the `flatpak` command gets nothing.
 
 **Each call is answered in a process of its own**: the same program, started for one call and ended after it. Flatpak's library looks at a request to stop only when bytes come, so a call to a silent source cannot be stopped from inside: it tries six times, a minute each (`common/flatpak-utils-http.c`). A process can be ended on time. The service itself only checks callers, reads calls and sends answers.
 
@@ -40,7 +44,7 @@ It runs as the person, in their own service manager. It is there from the sign-i
 - The first holds Flatpak's `repo-lock` from before it shuts itself in. Flatpak takes the file away when nobody holds it, and a Landlock rule is for the file it was made with.
 - What nobody put in place is taken away at the end of the job, never between the halves. Flatpak's repository is then pointed at the builds that are in place again, so that the next update is a small one.
 
-**The bus is a third unit's**, `rouge-apps-bus`, with five errands: the session's bus reads its service files again, is this connection one that costs, does the login service say that nobody uses the computer, and the two below.
+**The bus is a third unit's**, `rouge-apps-bus`, with five errands: the session's bus reads its service files again, does the login service say that nobody uses the computer, and the two below. Whether the connection is one that costs is in the file of `rouge-network` ([os/services/network](../network/README.md)), which the service reads itself.
 
 **The hold on sleep is a fourth unit's**, `rouge-apps-hold`: `systemd-inhibit` with fixed words, there as long as the service's connection to it and five minutes at the most. It takes a block on idle only, which any of the person's programs may take anyway.
 
@@ -61,6 +65,7 @@ Flatpak's functions are declared by hand. The published bindings (`libflatpak` 0
 - **What a caller controls.** One message of at most 4,096 bytes, parsed straight into its type. An app's id and a source's name are held to Flatpak's own rules before they are used, and a source must be one the image names. No address, path or option can be given. A build is 64 digits, a job and an installation are 64 characters at the most.
 - **What the service itself reads of an open app.** While someone watches, it reads Flatpak's notes of each start once a second, with its own code and not the library's (`src/open.rs`): `pid`, and `info`, which holds what the app says of itself (its metadata, the maker's text). Both must be plain files, of at most 64 bytes and 256 KiB, opened without waiting, and of at most 512 starts; else, or where the note of an open app cannot be understood, what is open is said as not known. `info` is parsed by GLib's key file reader. An install or update of an app that says more than 64 KiB of itself is refused.
 - **What the service itself reads of the sources.** While someone watches, once a second: the account's `config` and each image source's keys, plain files of at most 256 KiB and 1 MiB, and where its catalogue's `active` link leads (`src/changed.rs`). What leaves is SHA-256 of them, and of an address without its sign-in and its query.
+- **What the service itself reads of the person's account.** Its own row in the list that `rouge-accounts` writes (root's file, at most 1 MiB): the languages and the formats, each up to its first `_`, `.` or `@`. They go into Flatpak's setting for this account and nowhere else.
 - **What a source controls.**
   - Its list and its catalogue. Both are signed, and Flatpak's library checks them. The service asks only a source whose checks are still on in the account; for one of ours, only at the image's address and with the image's keys (D406).
   - What Flatpak's library reads before a signature is checked: the answers of its server, over HTTPS.

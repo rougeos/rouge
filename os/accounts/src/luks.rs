@@ -921,13 +921,13 @@ mod tests {
         let dev = Device::open_path(&path).unwrap();
         let key = |slot, kind: &str| Key { slot, kind: kind.into(), fp: dev.fingerprint(slot).unwrap() };
         area.write_record(&Record {
-            user_name: "u1".into(), uid: 1000, gid: 1000, real_name: "U".into(), admin: true, language: None, layout: None, variant: None, luks_uuid: dev.uuid(),
+            user_name: "u1".into(), uid: 1000, gid: 1000, real_name: "U".into(), admin: true, app_data_changes: false, language: None, more_languages: Vec::new(), formats: None, layout: None, variant: None, luks_uuid: dev.uuid(),
             vk_check: vk_check(&dev.uuid(), &VolumeKey::new(vk.clone())), keys: vec![key(0, KIND_PASSWORD), key(1, KIND_RECOVERY)],
             generation: 1, provisional: false,
         }).unwrap();
         drop(dev);
         let images = OneImage(path.clone());
-        let ctx = Ctx { area: &area, images: &images, hook: &NoHook, key: area.key().unwrap() };
+        let ctx = Ctx { area: &area, images: &images, hook: &NoHook, key: area.key().unwrap(), ended: &|_, _| () };
         let record = || area.read_record("u1").unwrap().unwrap();
         let signs_in = |secret: &[u8]| {
             let dev = Device::open_path(&path).unwrap();

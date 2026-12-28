@@ -5,7 +5,7 @@ status: in-progress
 owner: t-family-research
 area: os
 created: 2026-12-27
-updated: 2026-12-27T01:59Z
+updated: 2026-12-27T03:09Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -63,3 +63,12 @@ Lean: 1
   - Permission to install and time to use are two things.
   - An age rating can be unknown. Groups go by fixed categories, not by the text the Store shows.
   - A waiting request survives a restart and is not sent twice.
+- 2026-12-27T03:09Z Kit has read spec 41 for the desktop's part. For the text, once the owner has answered:
+  - Counting an app's time is a new reader of what is in front, so it needs a sentence in a decision: for a child's account only, an app's name and seconds, no titles, and the child sees the same.
+  - An app that is not allowed now keeps its place in the launcher, marked, and says why when pressed.
+  - Warnings before the end come through Do Not Disturb and over a full screen app.
+  - A parent's yes in the permission dialog is the administrator's question of D422 with another sentence; the dialog's design leaves room for it (T1734).
+  - For the owner's word before anything is built:
+  - What counts: the app with the keyboard, or every window in sight. Homework beside a playing video would count as homework.
+  - A covered game still runs, plays sound and talks to its server, so covering goes with silencing it, and perhaps with pausing it.
+  - "Time is up" is not the lock: the child's own password must not open it, and somebody else's may. It is the same question as a second person's password at a locked screen (T1276).

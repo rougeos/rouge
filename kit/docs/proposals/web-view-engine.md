@@ -393,6 +393,8 @@ By when an answer holds up work. Step 1, the rest of the sandbox trial, needs no
 
 ### Before step 2, the engine in a program of its own
 
+Answered on 2026-12-27: yes ([D255](../../../decisions/D255-web-pages-inside-apps.md)).
+
 | # | Question | I recommend | What it costs |
 | --- | --- | --- | --- |
 | 1 | Is 220 to 310 MB for each app with an open page acceptable? | Yes, with the engine ended soon after its last page closes | About 1 GB more than one shared engine, with five such apps open. The shared one would hold every app's sign-ins in one process, stop all of them in one crash, and have permissions that are no longer each app's own |

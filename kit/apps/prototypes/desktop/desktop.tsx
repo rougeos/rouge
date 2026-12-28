@@ -32,7 +32,7 @@ import { strings as messages } from "../messages/strings.ts";
 import { strings } from "./strings.ts";
 import type { BarFrame } from "./screen-corners.ts";
 import { useCameLater } from "./useCameLater.ts";
-import { Frost } from "../frost.ts";
+import { Frost } from "@rouge-kit/lock-look";
 
 //
 // Types.
@@ -692,7 +692,7 @@ export const Desktop: FC<DesktopProps> = props => {
   const areaStyle = { radius: f?.area, mr: c ? (c.isOpen ? c.width : 0) : undefined, mt: barHidden, ...moveStyle };
   const below = (node: ReactNode) => (isBlack ? (
     <RoundedArea role="none" testID={`${testID}-area`} style={areaStyle} $moves={c ? (c.isOpen ? "in" : "out") : undefined}>
-      {wallpaper ? <WallpaperLayer role="none" style={{ top: -(f?.h ?? 0) - barHidden, ...moveStyle }}>{wallpaper}</WallpaperLayer> : null}
+      {wallpaper ? <WallpaperLayer role="none" style={moveStyle}>{wallpaper}</WallpaperLayer> : null}
       {c ? <AreaContent role="none" style={{ w: c.screenWidth }}>{node}</AreaContent> : node}
       {c?.isOpen ? (
         <CropShield role="button" aria-label={strings.notifications.closeColumn} focusable={false} testID={`${testID}-shield`} onPress={c.onDesktopPress} />

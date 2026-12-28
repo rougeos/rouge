@@ -1,0 +1,19 @@
+# The lines of os/elements/rouge/bootc.bst alone, in the form of ../../index, so that a line
+# for another program does not build this one again (T1730).
+crate|bcvk-qemu|0.20.0|MIT OR Apache-2.0|
+crate|comma|1.0.0|MIT|Copyright (c) 2019 Ethan McTague
+crate|composefs|0.10.0|MIT OR Apache-2.0|Copyright contributors to composefs, established as composefs a Series of LF Projects, LLC.
+crate|composefs-boot|0.10.0|MIT OR Apache-2.0|Copyright contributors to composefs, established as composefs a Series of LF Projects, LLC.
+crate|composefs-ctl|0.10.0|MIT OR Apache-2.0|Copyright contributors to composefs, established as composefs a Series of LF Projects, LLC.
+crate|composefs-fuse|0.10.0|MIT OR Apache-2.0|Copyright contributors to composefs, established as composefs a Series of LF Projects, LLC.
+crate|composefs-ioctls|0.10.0|MIT OR Apache-2.0|Copyright contributors to composefs, established as composefs a Series of LF Projects, LLC.
+crate|composefs-oci|0.10.0|MIT OR Apache-2.0|Copyright contributors to composefs, established as composefs a Series of LF Projects, LLC.
+crate|composefs-splitdirfdstream|0.10.0|MIT OR Apache-2.0|Copyright contributors to composefs, established as composefs a Series of LF Projects, LLC.
+crate|composefs-storage|0.10.0|MIT OR Apache-2.0|Copyright contributors to composefs, established as composefs a Series of LF Projects, LLC.
+crate|gvariant|0.5.1|MIT OR Apache-2.0|
+crate|gvariant-macro|0.5.1|MIT OR Apache-2.0|
+crate|tini|1.3.0|BSD-3-Clause|Copyright (c) 2016-2021, pinecrew
+crate|xshell-macros|0.2.7|MIT OR Apache-2.0|
+crate|zlink-idl|0.8.0|MIT|Copyright (c) 2025 Zeeshan Ali Khan
+below|regex-syntax|src/unicode_tables/LICENSE-UNICODE
+below|tracing-core|src/spin/LICENSE

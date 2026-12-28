@@ -1,11 +1,11 @@
 ---
 id: T131
 title: A system emoji font: existing sets compared beside Apple's, then use one or redraw
-status: in-progress
+status: done
 owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-27T02:14Z
+updated: 2026-12-27T14:01Z
 preview: canvas kit/t131-emoji-render: Emoji: old, new and the Mac's size, in text fields
 ---
 
@@ -97,8 +97,8 @@ Lean: 1
 
 ## Done when
 
-- [ ] A private review page comparing the open sets beside Apple's, with licence, coverage, format and rendering at text sizes
-- [ ] The owner's choice recorded as a decision; if a set is used, its licence checked against the project's (Q71)
+- [x] A private review page comparing the open sets beside Apple's, with licence, coverage, format and rendering at text sizes
+- [x] The owner's choice recorded as a decision; if a set is used, its licence checked against the project's (Q71)
 
 ## Log
 
@@ -318,3 +318,84 @@ Lean: 1
   - The check: seven text sizes, line height, caret and selection unchanged, monospace text left out, an emoji made of several signs keeps one width, a line that ends in an emoji breaks where it should.
   - The font at 84% and the rule go into the same image, never the font alone.
   - Started: the patch.
+- 2026-12-27T02:24Z The renderer's rule is written, with its check; one hosted job runs it with and without the patch.
+  - The patch: kit/patches/rune/proposed/emoji-by-text-size.patch on kit/t131-emoji-rule, against the present pin 918b033e. The sharper filter's patch applies to the same pin, on top of it.
+  - What it changes: only the picture of an emoji and its width. The run keeps the text's own measures, so the line, the caret, a selection and an underline have nothing to follow.
+  - Why so: enlarging the emoji's whole run, as my note proposed, would have moved the caret's foot, since the caret takes the taller of the line and its letters.
+  - It is off unless the framework turns it on, with one line. So the patch can be in a pin before the font at 84% is in the image, and the line lands with the font.
+  - The check, behaviour emoji-size: seven sizes, the line, monospace, emoji of several characters, the caret, a selection, and a line that ends in an emoji.
+- 2026-12-27T02:38Z First job (gh-52044099270): the patch builds and does what it says; my check was wrong in three places, and is corrected.
+  - Measured at scale 2, text of 14 points: an emoji 12.25 high, 10.5 to the next, as wanted. The caret, fields, inline text, cut text, highlights and the two earlier emoji checks had no failure with both patches in.
+  - The check drew all its sizes at 14 points (a size named by a bare number is ignored), compared letters at different parts of a pixel, and looked for a highlight in the accent color.
+  - Found on the way, not caused by the rule: a line with an emoji is one device pixel taller than one without, at most text sizes, and so is its caret. It is so today.
+  - The cause is the emoji font's own ascent and descent, a little different from the interface font's. We make that font, so two numbers in it end the fault: I propose that to the coordinator.
+  - Second job: without the patch, with it at three scales, and with a simpler rule put in on purpose that must fail.
+- 2026-12-27T02:58Z Second job (gh-52045525758): the rule is right at scales 1, 1.5 and 2, and a simpler rule fails the check where it should.
+  - Emoji heights at 12, 13, 14, 16, 20, 24 and 28 points are the Mac's to the hundredth of a point. The line, the letter beside, the caret and the selection are the same with an emoji and without.
+  - A line that ends in an emoji breaks one point below the width it asks for, and not before. An emoji of several characters is one emoji wide.
+  - With the emoji's whole range enlarged instead, on purpose, the line grew by 1 to 3 pixels and the caret by 4: the check fails there, on the line, the caret, the selection and the break.
+  - Caret, field, inline text, cut text, fallback font, highlight and the two earlier emoji checks pass with both patches in, none unjudged.
+  - Three faults were left in the check, all its own; a third job runs it as corrected, at 1, 1.25, 1.5 and 2.
+- 2026-12-27T03:06Z The size rule and its check are ready for the next pin: the third hosted job is green (gh-52047483969, branch kit/t131-emoji-rule at 26b8ad691).
+  - Without the patch the check fails where it should: the five text sizes below 24 pt, and the line that ends in an emoji.
+  - With both emoji patches all 25 checks pass at each of the scales 1, 1.25, 1.5 and 2: the Mac's size at seven text sizes, the line, the letters, the caret and the selection unchanged, code text left out, a joined emoji one emoji wide, the wrap where it should be.
+  - The two patches give the same source in either order at the present pin, and the branch merges with main without a conflict.
+  - The rule is off until the framework turns it on, so the pin can move first. The line that turns it on, the check and the font at 84% land together.
+  - Found on the way, and there before this change: a line with an emoji is one device pixel taller than a line without at some text sizes. Our emoji font's ascent and descent differ from the interface font's; a fix in the font's build is proposed to the coordinator.
+  - Not checked: our real emoji font together with the rule, web views, other toolkits, macOS.
+- 2026-12-27T03:07Z The coordinator takes both patches into the pin after the next, and agrees to give our emoji font the interface font's ascent and descent.
+  - Now: the font's change on a branch of its own for OS, proved on the built font at seven sizes and four scales, with a look at clipping at the top and bottom, and at one GTK and one Qt program if that can be done on this machine.
+- 2026-12-27T03:19Z Both patches for the renderer are read by the coordinator and accepted for the build after next: the size by the text's own size, and the sharper scaling down.
+- 2026-12-27T03:28Z The font's change is ready on a branch of its own for the base system (kit/t131-emoji-font at 77de795dd, no workflow run).
+  - Two faults of the published Noto 3D came out when it was drawn in other programs, and our font now avoids both: GTK 4 cut off the lower two fifths of each emoji, and Qt 6 made a line of 12 px text 176 px high.
+  - With the real font, 12 to 28 pt, at the scales 1, 1.25, 1.5 and 2: in our own text the line, the letters, the caret and the selection are the same with and without an emoji. In GTK 4 and Qt 6 the line is the same too, and emoji are whole.
+  - Left as it is: in Chromium, where a page sets no line height, such a line is one device pixel taller at 9 of 28 combinations of size and scale (1 with today's font).
+  - Left as it is: in our apps, a text of 12 to 16 pt that is cut to its box loses one device pixel at the top of the tallest emoji at some scales.
+  - Not checked: a build of the element, an image, x86_64, Firefox, GTK 3, our web view, a sandboxed app.
+  - Next: it lands with the renderer's pin after the next, in the same image as the line that turns the size rule on.
+- 2026-12-27T03:44Z The coordinator accepted the font's branch as it is. The license question is answered: the published font names no Reserved Font Name.
+  - Read at the pinned tag: the font's license text, the project's own license, its README and AUTHORS, and the names inside the font.
+  - A separate fact, told to the coordinator: the font says that Noto is a trademark of Google Inc. The notice we install repeats that and says that Google did not make this version.
+  - Next: when the thirty-seventh build of the desktop is on main, the rule's branch is brought to it. The pin with the two renderer patches comes after that.
+- 2026-12-27T05:45Z The size rule's branch is brought to main with the desktop's thirty-seventh build (kit/t131-emoji-rule at 433ec456b, no workflow run).
+  - One conflict, in the list of renderer patches: both sides had added notes at its end, and both are kept.
+  - The check's test page broke a rule that main now has for test pages, one utility a line. It is corrected; types and the library's 199 plain tests pass.
+  - The two renderer patches still apply on the present pin, in either order.
+  - Not run: the size check itself on the merged branch. It needs the next pin, and runs once against it when the coordinator names it.
+- 2026-12-27T05:59Z The size rule is in the renderer's new pin (pin-2026-12-27w) and in the desktop's thirty-eighth build, turned on there. That build's whole run is under way.
+  - Running now, in one hosted job on the joint branch (gh-52065979290): the emoji size check at the scales 1.25, 1.5 and 2, and once with the rule turned off, where it must fail.
+- 2026-12-27T06:09Z The emoji size check passes on the desktop's thirty-eighth build, and fails without the rule (hosted job gh-52065979290, arm64, joint branch at d5226417a, renderer pin fe146d9d).
+  - With the rule: 25 of 25 at each of the scales 1.25, 1.5 and 2. Scale 1 is in that build's whole run.
+  - With the rule's one line taken out and the module built again, at scale 1: 19 pass and 6 fail. The six are the ones expected: text of 12, 13, 14, 16 and 20 pt, and the line that ends in an emoji.
+  - The pictures of the page with the rule at scale 2, and without it, were looked at: they show the same.
+  - Next: the font goes to the base system when the thirty-eighth is on main, for the first image that has that build.
+- 2026-12-27T07:09Z The size rule is on main with the desktop's thirty-eighth build (6c6f47353, 696cdd40c). The font's element was handed to the base system today, for the first image that has that build: over the font of today the rule would draw emoji too large.
+  - Left: the font on an image, then the decision's record.
+- 2026-12-27T07:18Z checked: The owner's choice recorded as a decision; if a set is used, its licence checked against the project's (Q71)
+- 2026-12-27T07:18Z checked: A private review page comparing the open sets beside Apple's, with licence, coverage, format and rendering at text sizes
+- 2026-12-27T07:18Z The owner's choice is recorded: D253 (Noto 3D, 48 and 96 px, under the OFL 1.1, as large as on a Mac). The license is checked against the project's: data in the image alone, with its notice. Left: the font seen on an image.
+- 2026-12-27T08:58Z The work asked for is done; the task now waits for the desktop's thirty-eighth build to be on main
+  - The renderer's rule, its switch and the check of the sizes are in that build, whose whole run the coordinator reads.
+  - The font waits on its own branch, and the coordinator hands it to the base system once that build is on main, so that both reach the same image.
+  - Still not checked: the font built as an element, an image with it, x86_64.
+- 2026-12-27T08:59Z Correction of the entry above (08:58Z): the thirty-eighth build is on main already, as the entry of 07:09Z says
+  - Read on main just now: the renderer's pin fe146d9d, the switch in text_look and the check of the sizes are there.
+  - The font is not on main yet. It is on its own branch at 77de795dd, handed to the base system for the first image that has that build.
+  - Left: the font built as an element and seen on an image, on both architectures.
+- 2026-12-27T08:59Z The font's way into the image is T1991 (area os), and it is further than the entry above says
+  - By that task's log, its first run (52073866289) built the image with the font: the picture shows the emoji whole and as high as the text in Files.
+  - Its second run (52081710318) repeats the check of a sandboxed app, whose test was at fault, and takes a GTK program's own picture.
+  - This task waits for T1991; nothing is asked of its agent now.
+- 2026-12-27T10:39Z Seen by the base team on an image with the font and the thirty-ninth: emoji are whole in Files and in a GTK 3 app, and the line is no taller.
+- 2026-12-27T10:39Z blocked: the font on main's image: it comes with the base team's eleventh joint branch (T1991)
+- 2026-12-27T10:39Z The font is on an image and checked there, by T1991's log; it lands on main with the base system's eleventh joint branch
+  - Run 52081710318, green: the image's emoji font is ours (version 200147), a sandboxed app is given it, and the line with an emoji in Files is no taller.
+  - Run 52088767782, green: a GTK program's picture shows the emoji whole and its line no taller.
+  - Left: that branch's full run and its landing, which are the OS coordinator's.
+- 2026-12-27T10:39Z blocked: The font is in the base system's eleventh joint branch (T1991); its full run and the landing on main are the OS coordinator's.
+- 2026-12-27T14:01Z unblocked
+- 2026-12-27T14:01Z done
+
+## Result
+
+The emoji font is our own build of Google's open Noto set, drawn at the Mac's size (D253), and it is in the image on main since 2026-12-27 (90c7e62ba, T1991). A sandboxed app gets it too, and a line with an emoji is no taller.

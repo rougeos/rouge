@@ -80,11 +80,10 @@ class Machine(unittest.TestCase):
         host = {"before": 0.4, "after": 0.8, "steal": 3.5}
         slow = [{"part": "X", "boot": 1, "t": 1, "op": "signin", "user": "u1", "ok": True, "seconds": 40.0, "error": ""}]
         bad, lines = request_times.judge(slow, host=host)
-        said = "the machine's fixed computing took 0.40 s before and 0.80 s after, 3.5 % of its time taken away"
+        said = f"the machine's fixed computing took {0.8 / request_times.USUAL:.1f} times its usual time, 3.5 % of its time taken away"
         self.assertEqual(len(bad), 1)
         self.assertIn(said, bad[0])
         self.assertEqual(lines[-1], said)
-        self.assertEqual(request_times.speed(host, usual=0.2), "the machine was 4.0 times slower than usual, 3.5 % of its time taken away")
         # The machine's speed changes no verdict.
         fast = [dict(slow[0], seconds=1.0)]
         self.assertEqual(request_times.judge(fast, host=host)[0], [])
@@ -103,6 +102,59 @@ class Machine(unittest.TestCase):
                 f.write("cpu  10 0 10 70 0 0 0 10 5 0\ncpu0 1\n")
             self.assertEqual(request_times.ticks(stat), (10, 100))
             self.assertIsNone(request_times.ticks(stat + "-none"))
+
+    def probe(self, writes, fault=None):
+        """A probe that has made `writes`, (began, seconds): no thread."""
+        disk = request_times.Disk("/nowhere")
+        disk.writes, disk.fault = writes, fault
+        return disk
+
+    def test_a_time_over_its_limit_says_what_the_disk_did(self):
+        slow = [{"part": "X", "boot": 1, "t": 1, "op": "signin", "user": "u1", "ok": True, "seconds": 40.0, "error": "",
+                 "at": 1000.0}]
+        # The second of the four stood still from just before the request into
+        # it; the first and the last are outside its seconds.
+        disk = self.probe([(980.0, 9.0), (996.5, 12.3), (1020.0, 0.004), (1041.0, 8.0)])
+        bad, lines = request_times.judge(slow, disk=disk)
+        self.assertEqual(len(bad), 1)
+        self.assertIn("the slowest of 2 small writes to the disk in those seconds and 3 s before took 12.300 s", bad[0])
+        self.assertEqual(lines[-1], "the disk under the test machines: 4 small writes, the middle one 9.000 s, the slowest 12.300 s")
+        # What the disk did changes no verdict, either way.
+        self.assertEqual(request_times.judge([dict(slow[0], seconds=1.0)], disk=disk)[0], [])
+        self.assertEqual(len(request_times.judge(slow, disk=self.probe([(1001.0, 0.003)]))[0]), 1)
+
+    def test_a_disk_that_was_not_read_is_said(self):
+        r = {"at": 1000.0, "seconds": 40.0}
+        self.assertIn("not known, no small write was made in those seconds (No space left)",
+                      self.probe([], "No space left").beside(r))
+        self.assertIn("not matched", self.probe([]).beside({"seconds": 40.0}))
+        self.assertEqual(self.probe([]).summary(), "the disk under the test machines: not known")
+
+    def test_a_write_that_the_disk_still_holds_counts(self):
+        disk = self.probe([])
+        now = request_times.time.time()
+        disk.busy = (now - 20, request_times.time.monotonic() - 20)
+        self.assertRegex(disk.beside({"at": now - 15, "seconds": 14.0}), r"of 1 small writes .* took over 2\d\.\d{3} s")
+
+    def test_the_probe_writes_beside_the_disks_and_never_raises(self):
+        with tempfile.TemporaryDirectory() as d:
+            disk = request_times.Disk(d, every=0.01).start()
+            end = request_times.time.monotonic() + 10
+            while len(disk.seen()) < 3 and request_times.time.monotonic() < end:
+                request_times.time.sleep(0.01)
+            disk.stop()
+            self.assertGreaterEqual(len(disk.writes), 3)
+            self.assertIsNone(disk.fault)
+            self.assertEqual(os.path.getsize(os.path.join(d, "disk-probe")), 4096)
+            gone = request_times.Disk(os.path.join(d, "none")).start()
+            gone.stop()
+            self.assertIn("No such file", gone.summary())
+
+    def test_a_request_is_placed_on_the_runners_clock(self):
+        self.write(log((5_000_000_000, "signin", "u1", 40.0)))
+        res = {**guest.cmd_requests(self.box.next), "unsaid": [], "now": 50_000_000_000}
+        self.box.add(res, read=1000.0)
+        self.assertEqual(self.box.requests[0]["at"], 955.0)
 
     def test_a_slow_request_is_named_with_its_longest_step(self):
         self.write(log((1, "signin", "u1", 40.0)))

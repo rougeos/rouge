@@ -4,7 +4,7 @@ import type { ClosingReason, WindowSize } from "@rouge-kit/react";
 import { isNameKey } from "./byteNames.ts";
 import type { FolderCache, FolderSnapshot } from "./folderCache.ts";
 import { confirmedSelection, selectionProof, type ObserveSelection } from "./selectionProof.ts";
-import { writeFilesDb } from "./writeFilesDb.ts";
+import { requireFilesVersion, writeFilesDb } from "./writeFilesDb.ts";
 
 export type FilesView = "icons" | "list" | "columns";
 
@@ -142,8 +142,8 @@ export class FilesWindows {
           INSERT INTO last_active_window VALUES (1, NULL, 'list', 200);
           PRAGMA user_version = 7;
         `);
-      } else if (version !== 7) {
-        throw new Error("Unsupported Files database version");
+      } else {
+        requireFilesVersion(version);
       }
     });
   }
@@ -154,7 +154,7 @@ export class FilesWindows {
 
   // Bind once at startup, outside a write transaction. Only an explicit key
   // restores an existing window. A fresh launch never borrows another key.
-  open(key = this.create(), observe?: ObserveSelection) {
+  open(key = this.create(), observe?: ObserveSelection, folders?: Pick<FolderCache, "deferUntilReadable">) {
     const id = this.placement(key);
     if (id === undefined) throw new Error("Unknown Files window");
     const entry = this.db.entry(READ, [key], TABLES);
@@ -187,7 +187,13 @@ export class FilesWindows {
     };
     // Keep the entry live through async preload, before React subscribes.
     const listeners = new Set<() => void>();
-    let revision = 0;
+    const subscribe = (notify: () => void) => {
+      listeners.add(notify);
+      return () => { listeners.delete(notify); };
+    };
+    // A completed identity check updates the screen without superseding
+    // an Open or Show already preparing a new visit.
+    let revision = Symbol();
     // A visit away and back can leave identical values in SQLite. Observe
     // each committed change while following the result of a file operation.
     let following: { readonly row: WindowRow; readonly controller: AbortController } | undefined;
@@ -197,7 +203,7 @@ export class FilesWindows {
       previous?.controller.abort();
     };
     const stop = this.db.subscribe(entry, () => {
-      revision++;
+      revision = Symbol();
       try {
         if (following) {
           // A failed read may hide a visit away. Keep following only after
@@ -236,14 +242,21 @@ export class FilesWindows {
       return layout;
     };
     let pending = new AbortController();
-    const restore = async (signal: AbortSignal) => {
-      if (!visible || !observe) return;
+    const restore = async (signal: AbortSignal, originalProof?: string) => {
+      if (!visible || !observe || signal.aborted) return;
       try {
         const row = this.db.get<{ selection_proof: string | null }>(
           "SELECT selection_proof FROM open_windows WHERE window_key = ?", [key],
         );
         const proof = row?.selection_proof;
-        if (!proof) return;
+        if (!proof || (originalProof !== undefined && proof !== originalProof)) return;
+        // Only a failed first listing defers the original check. A missing
+        // identity or a mismatch on a readable listing is final.
+        if (originalProof === undefined && folders?.deferUntilReadable(
+          initial.path, signal, () => { void restore(signal, proof); },
+        )) {
+          return;
+        }
         const confirmed = await confirmedSelection(initial, proof, observe, signal);
         if (signal.aborted || !confirmed.length || !sameSelection(saved()) || !this.db.get(
           "SELECT 1 FROM open_windows WHERE window_key = ? AND selection_proof = ?", [key, proof],
@@ -288,7 +301,10 @@ export class FilesWindows {
       prior.abort();
       // Saving the same hidden names may change only the view. Check for
       // a notification instead of reading a possibly failed refresh.
-      if (masked && beforeWrite === revision) tellReaders(listeners);
+      if (masked && beforeWrite === revision) {
+        revision = Symbol();
+        tellReaders(listeners);
+      }
       if (capture.aborted || !observe || !marker) return;
       const remember = async () => {
         const current = saved();
@@ -370,14 +386,22 @@ export class FilesWindows {
         maskedSelection = saved();
         visible = retained;
         shown = undefined;
+        revision = Symbol();
         tellReaders(listeners);
       },
       cancelRestore() {
         if (visible) pending.abort();
       },
-      subscribe(notify: () => void) {
-        listeners.add(notify);
-        return () => { listeners.delete(notify); };
+      subscribe,
+      get visit() { return revision; },
+      subscribeVisit(notify: () => void) {
+        let seen = revision;
+        return subscribe(() => {
+          if (seen !== revision) {
+            seen = revision;
+            notify();
+          }
+        });
       },
       update: (change: Partial<WindowState>) => update(change),
       // Save exactly what was matched. Looking up the same name a second

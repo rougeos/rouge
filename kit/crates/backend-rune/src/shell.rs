@@ -16,8 +16,8 @@
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use kit_core::NodeId;
 use kit_core::protocol::Event;
@@ -66,7 +66,7 @@ struct Surface {
     is_ever_shown: bool,
     /// Its content was laid out larger than its thickness, which has been said.
     is_said_taller: bool,
-    /// The display it names is not there: it is on the main one.
+    /// The display it names is not there: it is on the main one, or waits for it (`needs_display`).
     is_elsewhere: bool,
 }
 
@@ -118,7 +118,8 @@ impl Surface {
     fn look_for_display(&mut self) {
         let missing = self.asked.display.as_deref().filter(|name| named_display(name).is_none());
         if let Some(name) = missing {
-            eprintln!("kit: shell surface {}: there is no display {name:?}; it is on the main display", self.asked.name);
+            let place = if self.asked.needs_display { "it is not shown until there is" } else { "it is on the main display" };
+            eprintln!("kit: shell surface {}: there is no display {name:?}; {place}", self.asked.name);
         }
         self.is_elsewhere = missing.is_some();
     }
@@ -217,8 +218,13 @@ pub(crate) fn slots() -> Vec<Slot> {
 /// Notes the element the person used, when an event says so: a press, a key or text it took.
 pub(crate) fn note_used(e: &Event) {
     if let Event::Press { id, .. } | Event::DoublePress { id, .. } | Event::Row { id, .. } | Event::KeyDown { id, .. } | Event::Input { id, .. } | Event::Submit { id, .. } = e {
-        table().used.node = Some(*id);
+        note_used_node(*id);
     }
+}
+
+/// The person used an element.
+pub(crate) fn note_used_node(id: NodeId) {
+    table().used.node = Some(id);
 }
 
 /// The person used a surface: a press in it, or the keyboard it was given.
@@ -357,13 +363,20 @@ fn display(s: &ShellSurface) -> DisplayTarget {
     s.display.as_deref().and_then(named_display).unwrap_or(DisplayTarget::Primary)
 }
 
-/// A display came, went or changed: a surface that names one that was not there goes to it. One
-/// whose display went is hidden by the renderer, and its app told ([`taken_away`]).
+/// A display came, went or changed: a surface that names one that was not there goes to it, and is
+/// shown now if it waited for it. One whose display went is hidden by the renderer, and its app told
+/// ([`taken_away`]).
 pub(crate) fn displays_changed(_e: &rune::DisplayEvent, _displays: &[rune::Display]) {
-    for s in table().surfaces.iter_mut().filter(|s| s.is_elsewhere) {
+    let mut table = table();
+    let Table { surfaces, shows, .. } = &mut *table;
+    for s in surfaces.iter_mut().filter(|s| s.is_elsewhere) {
         if let Some(target) = s.asked.display.as_deref().and_then(named_display) {
             s.is_elsewhere = false;
             s.handle.set_display(target);
+            if s.asked.needs_display && !s.is_requested() {
+                *shows += 1;
+                show(s, *shows);
+            }
         }
     }
 }
@@ -446,6 +459,8 @@ fn show(s: &mut Surface, show: u32) {
             s.trace(&format!("first frame presented after the show: {p:?}"));
             if p.is_presented() {
                 s.step(PhaseEvent::FramePresented { show });
+                #[cfg(target_os = "linux")]
+                crate::hung::shown();
             }
             s.handle.clone()
         });
@@ -489,7 +504,7 @@ fn trace() -> bool {
 
 /// Keys reaching the surface (the view's own handler), traced with KIT_SHELL_TRACE.
 fn on_key(h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx) -> bool {
-    if trace() {
+    if trace() && !crate::password::has_keyboard(h) {
         eprintln!("kit: shell surface key: {k:?}");
     }
     crate::view::on_key(h, k, tx)
@@ -638,6 +653,37 @@ pub(crate) fn after_batch(program: &Rc<Program>, batch: Left) {
     unanswered(undrawn);
 }
 
+/// The app waits until each surface has given the display server its picture (`Op::Handed`). Told
+/// once: when the last of them has said whether it did, or is gone.
+struct Handed {
+    ask: u64,
+    /// Those that have not.
+    left: AtomicUsize,
+}
+
+impl Drop for Handed {
+    fn drop(&mut self) {
+        emit(Event::Handed { ask: self.ask, handed: *self.left.get_mut() == 0 });
+    }
+}
+
+/// Answers `ask` once every surface that is to be shown has committed its picture as the last batch
+/// left it: also one that the display server shows nothing of, for which nobody says that it was
+/// presented (`after_presented`). On the drawing thread, after [`after_batch`].
+pub(crate) fn tell_once_handed(ask: u64) {
+    let surfaces: Vec<_> = table().surfaces.iter().filter(|s| s.is_requested()).map(|s| s.handle.clone()).collect();
+    // With none there is nothing that was handed over.
+    let handed = Arc::new(Handed { ask, left: AtomicUsize::new(surfaces.len().max(1)) });
+    for s in surfaces {
+        let handed = handed.clone();
+        s.after_committed(move |_h: &mut Host, outcome, _tx: &mut Tx| {
+            if outcome.is_committed() {
+                handed.left.fetch_sub(1, Ordering::Relaxed);
+            }
+        });
+    }
+}
+
 impl Table {
     /// A surface for element `node`, not shown yet.
     fn make(&mut self, program: &Rc<Program>, node: NodeId, asked: ShellSurface) -> Slot {
@@ -697,7 +743,8 @@ impl Table {
             }
             s.look_for_display();
         }
-        if !was_requested {
+        let is_shown = !was_requested && !(s.asked.needs_display && s.is_elsewhere);
+        if is_shown {
             show(s, number);
         }
         if wants_keys && !had_keys {
@@ -705,7 +752,7 @@ impl Table {
         } else if !wants_keys && had_keys {
             s.handle.release_keys();
         }
-        if !was_requested {
+        if is_shown {
             self.shows = number;
         }
         is_new_root

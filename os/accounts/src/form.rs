@@ -78,8 +78,9 @@ fn recovery_key(out: &mut [u8], n: usize) -> Option<usize> {
 }
 
 fn one_form(text: &str, out: &mut [u8]) -> Option<usize> {
-    // ASCII is its own form: copied, never taken apart.
-    if text.is_ascii() {
+    // ASCII is its own form: copied, never taken apart. Looked at byte by byte:
+    // `str::is_ascii`, where it is not optimized, leaves the text on the stack.
+    if text.bytes().all(|b| b.is_ascii()) {
         out.get_mut(..text.len())?.copy_from_slice(text.as_bytes());
         return Some(text.len());
     }

@@ -135,7 +135,7 @@ where
     match e {
         OutElems::Material(_) => "material",
         OutElems::Fill(_) => "fill",
-        OutElems::Leaving(_) => "leaving popup",
+        OutElems::Leaving(_) => "what comes or goes",
         OutElems::Solid(_) | OutElems::SnappedSolid(_) => "color",
         OutElems::Full(_) => "whole picture",
         OutElems::Black(_) => "black beside the desktop",
