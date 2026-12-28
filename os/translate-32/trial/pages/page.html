@@ -1,0 +1,14 @@
+<body style="font: 16px sans-serif"><div id="list"></div><script>
+const {ipcRenderer} = require('electron')
+setTimeout(() => {
+  let t = performance.now(), x = 0
+  for (let i = 0; i < 3000; i++) x = ipcRenderer.sendSync('ping', x)
+  const talk = Math.round(performance.now() - t)
+  t = performance.now()
+  for (let round = 0; round < 40; round++) { list.innerHTML = Array.from({length: 300}, (_, i) => `<p style="margin:${(i + round) % 5}px"><b>Game ${i}</b> a line of text that wraps, ${round}</p>`).join(''); list.offsetHeight }
+  const layout = Math.round(performance.now() - t)
+  let frames = 0; const begin = performance.now()
+  const frame = () => { frames++; scrollTo(0, frames * 20 % 4000); performance.now() - begin < 3000 ? requestAnimationFrame(frame) : ipcRenderer.send('told', {talk, layout, frames, x}) }
+  requestAnimationFrame(frame)
+}, 500)
+</script></body>
