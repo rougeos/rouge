@@ -3,7 +3,7 @@
 import { bluetooth, bluetoothConnected, bluetoothOff, gamepad, headphones, keyboard, laptop, mouse, smartphone, speaker, type Icon } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import type { MenuEntry } from "@rouge-kit/components";
-import { deviceName, quotedDeviceName, type BluetoothDevice, type DeviceKind } from "@rouge-kit/system/bluetooth";
+import { deviceName, type BluetoothDevice, type DeviceKind } from "@rouge-kit/system/bluetooth";
 import { connectedDevices, lostInput, type LostInput } from "./bluetoothModel.ts";
 import { menuNote } from "./menuNote.ts";
 import type { BluetoothController } from "./useBluetooth.ts";
@@ -34,10 +34,13 @@ export function lostWords(lost: LostInput): string {
   }
 }
 
-/** The faint words at a row's end: what is under way or went wrong, else the battery. */
-function detailOf(device: BluetoothDevice): string | undefined {
+/** The faint words at a row's end: what is under way or went wrong, else the battery. A connection
+ *  that failed and a press that was refused say it the same way. */
+function detailOf(device: BluetoothDevice, failure: BluetoothController["failure"]): string | undefined {
   if (device.link === "connecting") return t.string`Connecting…`;
-  if (device.hasFailed) return t.string`Couldn’t Connect`;
+  const refused = failure && failure.kind !== "switch" && failure.device.device === device.device ? failure.kind : undefined;
+  if (refused === "disconnect") return t.string`Couldn’t Disconnect`;
+  if (refused === "connect" || device.hasFailed) return t.string`Couldn’t Connect`;
   if (device.battery === undefined) return undefined;
   const percent = device.battery;
   return t.string`${percent}%`;
@@ -45,9 +48,9 @@ function detailOf(device: BluetoothDevice): string | undefined {
 
 const mayToggle = (device: BluetoothDevice) => device.may.includes(device.link === "connected" ? "disconnect" : "connect");
 
-function rowOf(device: BluetoothDevice, i: number): MenuEntry {
+function rowOf(device: BluetoothDevice, i: number, failure: BluetoothController["failure"]): MenuEntry {
   const name = String(deviceName(device));
-  const row = { value: `device:${i}`, label: name, icon: KINDS[device.kind], detail: detailOf(device) };
+  const row = { value: `device:${i}`, label: name, icon: KINDS[device.kind], detail: detailOf(device, failure) };
   const lost = device.link === "connected" ? lostInput(device.isLastKeyboard, device.isLastPointer) : undefined;
   // A press closes a menu, so the last keyboard or pointer is disconnected from a submenu that says
   // first what that does.
@@ -55,7 +58,7 @@ function rowOf(device: BluetoothDevice, i: number): MenuEntry {
     return {
       ...row,
       isChecked: true,
-      submenu: [menuNote(`lost:${i}`, lostWords(lost)), { value: `drop:${i}`, label: t.string`Disconnect Anyway` }],
+      submenu: [{ ...menuNote(`lost:${i}`, lostWords(lost)), isWarning: true }, { value: `drop:${i}`, label: t.string`Disconnect Anyway` }],
     };
   }
   return { ...row, isChecked: device.link === "connected", isDisabled: !mayToggle(device) };
@@ -73,13 +76,10 @@ export function bluetoothEntries(controller: BluetoothController): MenuEntry[] {
   if (details?.power === "noAdapter") notes.push(menuNote("no-adapter", t.string`No Bluetooth Adapter`));
   if (details?.power === "onForKeyboard") notes.push(menuNote("for-keyboard", t.string`On Because No Other Keyboard Is Connected`));
   if (leaving) {
-    notes.push(menuNote("leaving", lostWords(leaving)), { value: "off", label: t.string`Turn Off Anyway` });
+    notes.push({ ...menuNote("leaving", lostWords(leaving)), isWarning: true }, { value: "off", label: t.string`Turn Off Anyway` });
   }
   if (failure?.kind === "switch") {
     notes.push(menuNote("failure", failure.isOn ? t.string`Couldn’t Turn Bluetooth On` : t.string`Couldn’t Turn Bluetooth Off`));
-  } else if (failure) {
-    const name = quotedDeviceName(failure.device);
-    notes.push(menuNote("failure", failure.kind === "connect" ? t.string`Couldn’t Connect ${name}` : t.string`Couldn’t Disconnect ${name}`));
   }
   if (isOn && details && details.devices.length === 0) notes.push(menuNote("none", t.string`No Paired Devices`));
   // Before the devices are known nothing can be said of what switching off leaves.
@@ -89,7 +89,7 @@ export function bluetoothEntries(controller: BluetoothController): MenuEntry[] {
     ...notes,
     ...(rows.length > 0 ? [{ separator: true } as const, { group: t.string`Devices` }] : []),
     // A row's place stands for it: nothing of a device's name is in an id.
-    ...rows.map(rowOf),
+    ...rows.map((device, i) => rowOf(device, i, failure)),
   ];
 }
 

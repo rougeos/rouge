@@ -28,18 +28,18 @@
     "7bkZieFi": {
       "source": "Bluetooth",
       "where": [
-        "src/bluetoothStatus.tsx:33"
+        "src/bluetoothStatus.tsx:35"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Bluetooth"
     },
     "Q6nuVTSd": {
       "source": "Bluetooth off",
       "where": [
-        "src/bluetoothStatus.tsx:33"
+        "src/bluetoothStatus.tsx:35"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Bluetooth 꺼짐"
     },
     "O_44acap": {
       "source": "{$date}  {$time}",
@@ -272,56 +272,56 @@
       "where": [
         "src/wifiStatus.tsx:42"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "네트워크: 케이블로 연결됨"
     },
     "sOfJHcSj": {
       "source": "Wi-Fi off",
       "where": [
         "src/wifiStatus.tsx:43"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Wi-Fi 꺼짐"
     },
     "8iyPGIh2": {
       "source": "Wi-Fi, not connected",
       "where": [
         "src/wifiStatus.tsx:44"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Wi-Fi, 연결 안 됨"
     },
     "bJdN6Lfs": {
       "source": "Wi-Fi, connecting to {$name}",
       "where": [
         "src/wifiStatus.tsx:45"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Wi-Fi, {$name}에 연결 중"
     },
     "EpsxGw6j": {
       "source": "Wi-Fi {$name}, no internet connection",
       "where": [
         "src/wifiStatus.tsx:46"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Wi-Fi {$name}, 인터넷에 연결되지 않음"
     },
     "LumNVG5h": {
       "source": "Wi-Fi {$name}, sign in required",
       "where": [
         "src/wifiStatus.tsx:47"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Wi-Fi {$name}, 로그인 필요"
     },
     "GDOlnowZ": {
       "source": "Wi-Fi {$name}",
       "where": [
         "src/wifiStatus.tsx:48"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Wi-Fi {$name}"
     }
   }
 }

@@ -23,7 +23,7 @@ export function bluetoothFixture(
       offLeavesNoKeyboard: isOn && devices.some((device) => device.kind === "keyboard" && device.link === "connected"),
       offLeavesNoPointer: false, devices,
     },
-    rows: isOn ? devices : [], isBusy: false, leaving: undefined, failure: undefined, setOn: () => undefined, toggle: () => undefined,
+    rows: isOn ? devices : [], isBusy: false, leaving: undefined, failure: undefined, setOn: () => undefined, warn: () => undefined, toggle: () => undefined,
     ...more,
   };
 }

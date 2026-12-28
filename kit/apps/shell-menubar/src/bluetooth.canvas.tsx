@@ -39,6 +39,7 @@ function useTurnable(given: BluetoothController): BluetoothController {
     isOn,
     rows: isOn ? given.details?.devices ?? [] : [],
     leaving: isOn && isLeaving ? "keyboard" : undefined,
+    warn: () => setLeaving(true),
     setOn: (next) => {
       if (!next && losesKeyboard && !isLeaving) return setLeaving(true);
       setLeaving(false);
@@ -53,6 +54,8 @@ function useTurnable(given: BluetoothController): BluetoothController {
 
 interface CaseProps {
   readonly controller: BluetoothController;
+  /** The row whose submenu the bar's menu shows. */
+  readonly submenu?: string;
 }
 
 //
@@ -93,13 +96,13 @@ const Column = tiwi.view`
 //
 
 const Case: FC<CaseProps> = props => {
-  const { controller } = props;
+  const { controller, submenu } = props;
   return (
     <Preview>
       <Fakes fakes={[fake(useBluetooth, () => useTurnable(controller))]}>
         <Page role="none">
           <Bar role="none">
-            <BluetoothStatus isMenuInitiallyOpen />
+            <BluetoothStatus isMenuInitiallyOpen initialSubmenu={submenu} />
           </Bar>
           <Column appearance="dark">
             <BluetoothTile toggleRef={() => undefined} isMenuInitiallyOpen testID="bluetooth-tile" />
@@ -137,6 +140,8 @@ export const HeldOff = entry("Off by a switch", () => <Case controller={bluetoot
 export const ForKeyboard = entry("On for the keyboard", () => <Case controller={bluetoothFixture(ONLY_KEYBOARD, {}, "onForKeyboard")} />, OPTIONS);
 
 export const LeavingOnlyKeyboard = entry("Switching off the only keyboard", () => <Case controller={bluetoothFixture(ONLY_KEYBOARD, { leaving: "keyboard" })} />, OPTIONS);
+
+export const DisconnectingOnlyKeyboard = entry("Disconnecting the only keyboard", () => <Case controller={bluetoothFixture(ONLY_KEYBOARD)} submenu="device:0" />, OPTIONS);
 
 export const LeavingTwoKeyboards = entry("Switching off two keyboards", () => <Case controller={bluetoothFixture(TWO_KEYBOARDS, { leaving: "keyboard" })} />, OPTIONS);
 

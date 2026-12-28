@@ -31,7 +31,7 @@
       "source": "Off",
       "where": [
         "src/accessibilityTile.tsx:36",
-        "src/bluetoothTile.tsx:43",
+        "src/bluetoothTile.tsx:44",
         "src/darkModeTile.tsx:32",
         "src/doNotDisturbTile.tsx:30",
         "src/keepAwakeTile.tsx:56",
@@ -116,7 +116,7 @@
       "source": "{$percent}%",
       "where": [
         "src/batteryTile.tsx:38",
-        "src/bluetoothMenu.ts:43"
+        "src/bluetoothMenu.ts:46"
       ],
       "state": "draft",
       "translation": "{$percent}%"
@@ -142,212 +142,180 @@
       "where": [
         "src/bluetoothMenu.ts:29"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Seu teclado vai parar de funcionar."
     },
     "p9KI9Dld": {
       "source": "Your mouse or trackpad will stop working.",
       "where": [
         "src/bluetoothMenu.ts:31"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Seu mouse ou trackpad vai parar de funcionar."
     },
     "x9SYE_R8": {
       "source": "Your keyboard and mouse will stop working.",
       "where": [
         "src/bluetoothMenu.ts:33"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Seu teclado e seu mouse vão parar de funcionar."
     },
     "JrFTcrSk": {
       "source": "Connecting…",
       "where": [
-        "src/bluetoothMenu.ts:39",
-        "src/bluetoothTile.tsx:47",
+        "src/bluetoothMenu.ts:40",
+        "src/bluetoothTile.tsx:45",
         "src/wifiTile.tsx:39"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Conectando…"
+    },
+    "IjNjaIBl": {
+      "source": "Couldn’t Disconnect",
+      "where": [
+        "src/bluetoothMenu.ts:42"
+      ],
+      "state": "draft",
+      "translation": "Falha ao desconectar"
     },
     "PFeGF0O0": {
       "source": "Couldn’t Connect",
       "where": [
-        "src/bluetoothMenu.ts:40"
+        "src/bluetoothMenu.ts:43"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Falha ao conectar"
     },
     "HHWXBp8n": {
       "source": "Disconnect Anyway",
       "where": [
-        "src/bluetoothMenu.ts:58"
+        "src/bluetoothMenu.ts:61"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Desconectar mesmo assim"
     },
     "EFs1Xrfa": {
       "source": "Bluetooth Status Not Available",
       "where": [
-        "src/bluetoothMenu.ts:67"
+        "src/bluetoothMenu.ts:70"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Status do Bluetooth indisponível"
     },
     "cs4OtVPt": {
       "source": "Turned Off by a Switch",
       "where": [
-        "src/bluetoothMenu.ts:72",
+        "src/bluetoothMenu.ts:75",
         "src/wifiMenu.ts:31"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Desativado por um botão físico"
     },
     "QyltAcXO": {
       "source": "No Bluetooth Adapter",
       "where": [
-        "src/bluetoothMenu.ts:73"
+        "src/bluetoothMenu.ts:76"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Nenhum adaptador Bluetooth"
     },
     "eo8cztWb": {
       "source": "On Because No Other Keyboard Is Connected",
       "where": [
-        "src/bluetoothMenu.ts:74"
+        "src/bluetoothMenu.ts:77"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Ativado porque não há outro teclado conectado"
     },
     "tesqq5al": {
       "source": "Turn Off Anyway",
       "where": [
-        "src/bluetoothMenu.ts:76"
+        "src/bluetoothMenu.ts:79"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Desativar mesmo assim"
     },
     "GDzINfKd": {
       "source": "Couldn’t Turn Bluetooth On",
       "where": [
-        "src/bluetoothMenu.ts:79"
+        "src/bluetoothMenu.ts:82"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Não foi possível ativar o Bluetooth"
     },
     "pmq0z-ri": {
       "source": "Couldn’t Turn Bluetooth Off",
       "where": [
-        "src/bluetoothMenu.ts:79"
-      ],
-      "state": "new",
-      "translation": ""
-    },
-    "5WvEb-xT": {
-      "source": "Couldn’t Connect {$name}",
-      "where": [
         "src/bluetoothMenu.ts:82"
       ],
-      "state": "new",
-      "translation": ""
-    },
-    "40ShAICx": {
-      "source": "Couldn’t Disconnect {$name}",
-      "where": [
-        "src/bluetoothMenu.ts:82"
-      ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Não foi possível desativar o Bluetooth"
     },
     "nqE4kXa2": {
       "source": "No Paired Devices",
       "where": [
         "src/bluetoothMenu.ts:84"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Nenhum dispositivo pareado"
     },
     "7bkZieFi": {
       "source": "Bluetooth",
       "where": [
         "src/bluetoothMenu.ts:88",
-        "src/bluetoothTile.tsx:54"
+        "src/bluetoothTile.tsx:52"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Bluetooth"
     },
     "qavm0BuY": {
       "source": "Devices",
       "where": [
         "src/bluetoothMenu.ts:90"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Dispositivos"
     },
     "wFXhCE7J": {
       "source": "Not Available",
       "where": [
-        "src/bluetoothTile.tsx:41",
+        "src/bluetoothTile.tsx:42",
         "src/wifiTile.tsx:36"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Indisponível"
     },
     "LbA4S7T-": {
       "source": "Off by a Switch",
       "where": [
-        "src/bluetoothTile.tsx:42",
+        "src/bluetoothTile.tsx:43",
         "src/wifiTile.tsx:37"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Desligado por botão"
     },
     "Pf3Hup2m": {
       "source": "Turning On…",
       "where": [
-        "src/bluetoothTile.tsx:43",
+        "src/bluetoothTile.tsx:44",
         "src/wifiTile.tsx:38"
       ],
-      "state": "new",
-      "translation": ""
-    },
-    "pJ2ktpRa": {
-      "source": "Press Again: No Keyboard",
-      "where": [
-        "src/bluetoothTile.tsx:44"
-      ],
-      "state": "new",
-      "translation": ""
-    },
-    "emgKowj3": {
-      "source": "Press Again: No Mouse",
-      "where": [
-        "src/bluetoothTile.tsx:45"
-      ],
-      "state": "new",
-      "translation": ""
-    },
-    "EDbgOpOt": {
-      "source": "Press Again: No Input",
-      "where": [
-        "src/bluetoothTile.tsx:46"
-      ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Ativando…"
     },
     "pOIrSJ8-": {
       "source": "{$count} Connected",
       "where": [
-        "src/bluetoothTile.tsx:49"
+        "src/bluetoothTile.tsx:47"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "{$count} conectados"
     },
     "Z5HWHdEf": {
       "source": "On",
       "where": [
-        "src/bluetoothTile.tsx:50",
+        "src/bluetoothTile.tsx:48",
         "src/darkModeTile.tsx:32",
         "src/doNotDisturbTile.tsx:30"
       ],
@@ -357,10 +325,10 @@
     "CPLh3I5D": {
       "source": "Bluetooth Options",
       "where": [
-        "src/bluetoothTile.tsx:58"
+        "src/bluetoothTile.tsx:56"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Opções de Bluetooth"
     },
     "w0C2AZ1P": {
       "source": "Brightness",
@@ -460,7 +428,7 @@
     "r9_VLNpQ": {
       "source": "{$label}, {$status}",
       "where": [
-        "src/quickTile.tsx:235"
+        "src/quickTile.tsx:237"
       ],
       "state": "draft",
       "translation": "{$label}, {$status}"
@@ -478,40 +446,40 @@
       "where": [
         "src/wifiMenu.ts:27"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Status da rede indisponível"
     },
     "ZaDIp0z1": {
       "source": "Couldn’t Join {$name}",
       "where": [
         "src/wifiMenu.ts:34"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Não foi possível entrar em {$name}"
     },
     "DuOzhpvQ": {
       "source": "Couldn’t Turn Wi-Fi On",
       "where": [
         "src/wifiMenu.ts:36"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Não foi possível ativar o Wi-Fi"
     },
     "8uMQpwAh": {
       "source": "Couldn’t Turn Wi-Fi Off",
       "where": [
         "src/wifiMenu.ts:36"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Não foi possível desativar o Wi-Fi"
     },
     "1PjTeR8p": {
       "source": "No Internet Connection",
       "where": [
         "src/wifiMenu.ts:39"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Sem conexão com a internet"
     },
     "9kh4cNLY": {
       "source": "Sign In Required",
@@ -519,8 +487,8 @@
         "src/wifiMenu.ts:39",
         "src/wifiTile.tsx:42"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "É preciso fazer login"
     },
     "Z1Sf1UJI": {
       "source": "Wi-Fi",
@@ -528,32 +496,32 @@
         "src/wifiMenu.ts:42",
         "src/wifiTile.tsx:47"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Wi-Fi"
     },
     "KnidLU7G": {
       "source": "Not Connected",
       "where": [
         "src/wifiTile.tsx:40"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Não conectado"
     },
     "sjGern1m": {
       "source": "No Internet",
       "where": [
         "src/wifiTile.tsx:41"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Sem internet"
     },
     "OG6ZtAL2": {
       "source": "Wi-Fi Options",
       "where": [
         "src/wifiTile.tsx:52"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "Opções de Wi-Fi"
     }
   }
 }

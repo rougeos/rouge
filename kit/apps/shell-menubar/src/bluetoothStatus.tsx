@@ -16,6 +16,8 @@ import { StatusItem } from "./statusItem.tsx";
 interface BluetoothStatusProps {
   /** Previews only: the menu open. */
   readonly isMenuInitiallyOpen?: boolean;
+  /** Previews only: this row's submenu showing. */
+  readonly initialSubmenu?: string;
 }
 
 //
@@ -23,7 +25,7 @@ interface BluetoothStatusProps {
 //
 
 export const BluetoothStatus: FC<BluetoothStatusProps> = props => {
-  const { isMenuInitiallyOpen } = props;
+  const { isMenuInitiallyOpen, initialSubmenu } = props;
   const [isMenuOpen, setIsMenuOpen] = useState(!!isMenuInitiallyOpen);
   const controller = useBluetooth(isMenuOpen, isMenuOpen);
   const { shown, isOn } = controller;
@@ -38,6 +40,7 @@ export const BluetoothStatus: FC<BluetoothStatusProps> = props => {
       entries={bluetoothEntries(controller)}
       align="end"
       isInitiallyOpen={isMenuInitiallyOpen}
+      defaultSubmenu={initialSubmenu}
       testID="menu-bar-bluetooth"
       trigger={<StatusItem label={label} icon={isOn ? bluetooth : bluetoothOff} isFaint={false} testID="menu-bar-bluetooth-item" />}
       onAction={bluetoothPick(controller)}

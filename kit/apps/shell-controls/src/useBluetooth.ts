@@ -31,6 +31,8 @@ export interface BluetoothController {
   readonly leaving: LostInput | undefined;
   readonly failure: BluetoothFailure | undefined;
   readonly setOn: (isOn: boolean) => void;
+  /** Says what switching off would leave the computer without, and switches nothing. */
+  readonly warn: () => void;
   /** Connects a device that is not connected, and disconnects one that is. */
   readonly toggle: (device: BluetoothDevice) => void;
 }
@@ -86,6 +88,8 @@ export const useBluetooth = controller(function useBluetooth(isMenuOpen: boolean
     });
   }, [details, isLeaving]);
 
+  const warn = useCallback(() => setLeaving(true), []);
+
   const toggle = useCallback((device: BluetoothDevice) => {
     const kind = device.link === "connected" ? "disconnect" : "connect";
     const press = ++latest.current;
@@ -107,6 +111,7 @@ export const useBluetooth = controller(function useBluetooth(isMenuOpen: boolean
     leaving,
     failure,
     setOn,
+    warn,
     toggle,
   };
 });

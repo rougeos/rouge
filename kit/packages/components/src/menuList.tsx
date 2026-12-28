@@ -229,6 +229,7 @@ const Row = tiwi.view`
       normal: "",
       danger: "text-danger",
     },
+    isWarning: "disabled:opacity-100",
   }}
 `;
 
@@ -625,6 +626,7 @@ export const MenuList: FC<MenuListProps> = props => {
               <Row
                 key={e.value}
                 $tone={e.isDestructive ? "danger" : "normal"}
+                $isWarning={!!e.isWarning}
                 role={isSwitch(e) ? "switch" : role === "menu" ? "menuitem" : "option"}
                 aria-label={e.label}
                 aria-description={e.detail ?? headings.get(e.value)}

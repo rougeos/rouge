@@ -28,18 +28,18 @@
     "7bkZieFi": {
       "source": "Bluetooth",
       "where": [
-        "src/bluetoothStatus.tsx:33"
+        "src/bluetoothStatus.tsx:35"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "蓝牙"
     },
     "Q6nuVTSd": {
       "source": "Bluetooth off",
       "where": [
-        "src/bluetoothStatus.tsx:33"
+        "src/bluetoothStatus.tsx:35"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "蓝牙已关闭"
     },
     "O_44acap": {
       "source": "{$date}  {$time}",
@@ -274,56 +274,56 @@
       "where": [
         "src/wifiStatus.tsx:42"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "网络：已通过网线连接"
     },
     "sOfJHcSj": {
       "source": "Wi-Fi off",
       "where": [
         "src/wifiStatus.tsx:43"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "无线局域网已关闭"
     },
     "8iyPGIh2": {
       "source": "Wi-Fi, not connected",
       "where": [
         "src/wifiStatus.tsx:44"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "无线局域网，未连接"
     },
     "bJdN6Lfs": {
       "source": "Wi-Fi, connecting to {$name}",
       "where": [
         "src/wifiStatus.tsx:45"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "无线局域网，正在连接 {$name}"
     },
     "EpsxGw6j": {
       "source": "Wi-Fi {$name}, no internet connection",
       "where": [
         "src/wifiStatus.tsx:46"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "无线局域网 {$name}，无互联网连接"
     },
     "LumNVG5h": {
       "source": "Wi-Fi {$name}, sign in required",
       "where": [
         "src/wifiStatus.tsx:47"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "无线局域网 {$name}，需要登录"
     },
     "GDOlnowZ": {
       "source": "Wi-Fi {$name}",
       "where": [
         "src/wifiStatus.tsx:48"
       ],
-      "state": "new",
-      "translation": ""
+      "state": "draft",
+      "translation": "无线局域网 {$name}"
     }
   }
 }
