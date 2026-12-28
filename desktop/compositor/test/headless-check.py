@@ -26392,10 +26392,14 @@ def lock_line(renderer, target, work):
         for state in ("press", "release"):
             button(c, state, button=0x111)
         aside(c)
-        say(wait_for(lambda: buttons(d) == was + 2, 2), f"a button held as it died is not held for the next one: {was} to {buttons(d)}")
+        say(wait_for(lambda: buttons(d) == was + 2, 2), f"a click after that is the next one's: {was} to {buttons(d)}")
         c.type(right[4:])
         press(c.ctl, ENTER)
         say(until(d, lambda t: t["stage"] == "open", 4), "the password typed through it all opens the screen")
+        n = c.win("pointer").split()[3]
+        for state in ("press", "release"):
+            button(c, state, at=mid)
+        say(wait_for(lambda: c.win("pointer").split()[3] != n, 2), f"a button held as it died is held no more: a click there is the window's: {n} to {c.win('pointer')}, {buttons(d)}")
 
         # It hangs.
         lock(c, d)
