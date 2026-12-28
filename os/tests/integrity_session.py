@@ -955,6 +955,8 @@ except (ValueError, KeyError, TypeError):
         rc2, out2 = rcrun(f"PASSWORD='{pw}' rouge-accounts signin {user}", lines=3)
         rc3, _ = v.run(f"mountpoint -q /home/{user}")
         checks["created and signed in"] = rc1 == 0 and rc2 == 0 and rc3 == 0
+        # A group of the person's beside their own, for the session to keep.
+        v.run(f"echo 'g3-other:x:4242:{user}' >> /etc/group", check=True)
         ev.append(f"--- create (rc {rc1})\n{out1}\n--- sign-in (rc {rc2})\n{out2}")
         _, ids = v.run(f"id -u {user}; id -g {user}")
         uid, gid = ids.split()[:2]
@@ -1061,15 +1063,29 @@ except (ValueError, KeyError, TypeError):
         # in their service manager cannot connect.
         sock = "/run/rouge/accounts-check"
         connect = f"import socket; socket.socket(socket.AF_UNIX).connect('{sock}'); print('connected')"
-        _, out, c = facts(
-            f"echo socket=$(stat -c %a:%U:%G {sock}); "
-            f"echo held=$(grep '^Groups:' /proc/{f.get('comp_pid') or 0}/status | grep -cw \"$(getent group rouge-lock | cut -d: -f3)\"); "
-            f"echo answered=$(journalctl -b _UID={uid} -o cat --no-pager | grep -c 'the password can be checked'); "
+        _, _, c = facts(
+            f"g=$(getent group rouge-lock | cut -d: -f3); pid={f.get('comp_pid') or 0}; echo socket=$(stat -c %a:%U:%G {sock}); "
+            f"echo held=$([ -n \"$g\" ] && grep '^Groups:' /proc/$pid/status | grep -cw \"$g\"); "
+            # The person's own groups, one of them the test's: kept beside it.
+            f"echo own=$(id -G {user}); "
+            f"echo missing=$(for i in $(id -G {user}); do grep -E '^(Gid|Groups):' /proc/$pid/status | grep -qw $i || echo $i; done); "
+            f"echo answered=$(journalctl -b _PID=$pid -o cat --no-pager | grep -c 'the password can be checked'); "
             f"echo theirs=$({mgr} systemd-run --user --pipe --wait --collect -q python3 -I -c \"{connect}\" 2>&1 | tail -n 1)")
         checks["the password check's socket is opened to our own sessions alone"] = (
             c.get("socket") == "660:root:rouge-lock" and c.get("held") == "1" and int(c.get("answered") or 0) >= 1
             and c.get("theirs") == "PermissionError: [Errno 13] Permission denied")
-        ev.append(f"--- the password check's socket\n{out}")
+        checks["the compositor keeps the person's own groups"] = "4242" in c.get("own", "").split() and c.get("missing") == ""
+        ev.append(f"--- the password check's socket\n{c.out}")
+        # A service that was killed and came back answers the same compositor,
+        # on a new connection.
+        _, _, c = facts(
+            f"pid={f.get('comp_pid') or 0}; n() {{ journalctl -b _PID=$pid -o cat --no-pager | grep -c 'the password can be checked'; }}; "
+            f"echo before=$(n); systemctl kill --signal=KILL rouge-accounts.service; echo killed=$?; "
+            f"for i in $(seq 90); do [ $(n) -gt 1 ] && break; sleep 1; done; echo after=$(n); "
+            f"echo service=$(systemctl is-active rouge-accounts.service)", timeout=180)
+        checks["the compositor is answered again after the account service was killed"] = (
+            c.get("killed") == "0" and c.get("service") == "active" and int(c.get("after") or 0) > int(c.get("before") or 0) >= 1)
+        ev.append(f"--- after the account service was killed\n{c.out}")
         checks["session target and socket"] = (f.get("target") == "active" and f.get("compositor") == "active"
                                                 and bool(f.get("manager_wayland"))
                                                 and f.get("manager_wayland", "-") in f.get("sockets", ""))
@@ -1629,6 +1645,9 @@ except (ValueError, KeyError, TypeError):
               f"mount --bind /run/g3/fail {ours}", check=True)
         rc, out = rcrun(f"rouge-session start {user}", timeout=150, lines=6)
         _, stage = v.run(f"{lock_stage} /run/user/{uid}", timeout=60)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lock-group-guest.py"), "/run/g3/lock-group.py")
+        _, o = v.run(f"python3 -I /run/g3/lock-group.py {user}", timeout=120)
+        ev.append(f"--- the session's group\n{o}")
         rcrun(f"rouge-session stop {user}", timeout=120, lines=3)
         v.run(f"umount {ours}")
         rc2, so = rcrun(f"rouge-accounts signout {user}", timeout=120, lines=3)
