@@ -798,6 +798,41 @@ fn all(length: usize, whats: &[What], settings: &[Setting], (part, parts): (usiz
     (number, wrong)
 }
 
+/// Longer ones that were wrong once. Each after the first opening, in every setting.
+const FOUND: [&[Step]; 14] = [
+    &[(Changes, BeforeOpen), (Loses, AfterOpen), (Closes, AfterOpen)],
+    &[(Changes, BeforeOpen), (Loses, AfterOpen), (Ejects, AfterOpen)],
+    &[(Changes, BeforeOpen), (Ejects, AfterOpen), (Loses, AfterOpen)],
+    &[(Changes, BeforeOpen), (Loses, AfterOpen), (Opens, AfterOpen)],
+    &[(Changes, BeforeOpen), (Opens, AfterOpen), (Loses, AfterOpen)],
+    &[(Changes, BeforeOpen), (Loses, AfterOpen), (SignsOut, AfterOpen)],
+    &[(Changes, BeforeOpen), (SignsOut, BeforeOpen), (Loses, AfterOpen)],
+    &[(SignsOut, BeforeOpen), (Changes, BeforeOpen), (Loses, AfterOpen)],
+    &[(Changes, BeforeOpen), (Misses, BeforeLook), (Opens, BeforeLook)],
+    &[(Changes, BeforeOpen), (Opens, AfterOpen), (Misses, BeforeLook)],
+    &[(Changes, BeforeOpen), (Opens, BeforeLook), (Misses, BeforeLook)],
+    &[(Changes, BeforeOpen), (Opens, BeforeOpen), (Misses, AfterOpen)],
+    &[(Changes, BeforeOpen), (Opens, BeforeOpen), (Misses, BeforeLook)],
+    &[(SignsOut, BeforeOpen), (Loses, AfterOpen), (Misses, AfterClose)],
+];
+
+#[test]
+fn no_order_that_was_found_is_wrong_again() {
+    let mut wrong = Vec::new();
+    let mut number = 0;
+    for (steps, setting) in FOUND.iter().flat_map(|steps| settings().into_iter().map(move |setting| (steps, setting))) {
+        let steps: Vec<Step> = std::iter::once((Opens, Quiet)).chain(steps.iter().copied()).collect();
+        for ejects in [true, false] {
+            match how(setting, &steps, ejects) {
+                How::Never => {}
+                How::Well => number += 1,
+                How::Wrong(why) => wrong.push(format!("{steps:?} {setting:?}: {why}")),
+            }
+        }
+    }
+    assert!(wrong.is_empty() && number > 100, "{number} are well; {wrong:#?}");
+}
+
 #[test]
 fn no_order_hides_a_loss() {
     let told = |name| std::env::var(name).unwrap_or_default();
@@ -816,10 +851,9 @@ fn no_order_hides_a_loss() {
     for (length, whats, settings) in runs {
         let began = std::time::Instant::now();
         let (number, some) = all(length, whats, &settings, part);
-        println!("{number} orders of up to {length} steps in {:?}, {} wrong", began.elapsed(), some.len());
+        log!("{number} orders of up to {length} steps in {:?}, {} wrong", began.elapsed(), some.len());
         assert!(number > 100);
         wrong.extend(some);
     }
-    wrong.iter().take(20000).for_each(|w| println!("{w}"));
-    assert!(wrong.is_empty(), "{} orders are wrong", wrong.len());
+    assert!(wrong.is_empty(), "{} orders are wrong:\n{}", wrong.len(), wrong.join("\n"));
 }

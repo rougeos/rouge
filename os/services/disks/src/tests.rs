@@ -2484,6 +2484,21 @@ fn a_card_that_is_changed_just_before_it_is_opened() {
             assert!(is_done(&t.eject(ANN, "boot-42").await), "{is_missed}: nothing was lost");
         }
     });
+    // What the new card has lost before anybody looked at it is no old error. A reader that had
+    // counted one before it costs one `failed`, and the next opening settles that.
+    trial(|| async {
+        let card = |seq| base::Disk { kind: Kind::Card, switch: None, ..stick(seq, "sda", &["HOLIDAY"]) };
+        let t = Trial::new(vec![card(41)]);
+        t.change(|w| w.opening = [("sda1".into(), Duration::from_secs(10))].into()).await;
+        let first = t.open_later(ANN, "boot-41-p1").await;
+        t.change(|w| (w.disks[0], w.errors, w.opening) = (card(42), 1, BTreeMap::new())).await;
+        assert!(has_failed(&t.eject(ANN, "boot-42").await));
+        assert_eq!(first.await.unwrap(), Reply::Refused(Refused::Gone));
+        opened(t.open(ANN, "boot-42-p1").await);
+        t.eject(ANN, "boot-42").await;
+        opened(t.open(ANN, "boot-42-p1").await);
+        assert!(is_done(&t.eject(ANN, "boot-42").await));
+    });
 }
 
 /// The system can stop the writing to a volume before anybody has looked at it.

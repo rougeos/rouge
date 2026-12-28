@@ -354,9 +354,12 @@ struct Inner {
     records: Records,
     /// The devices of which something is being opened. udisks opens what has the name by then.
     opens: Vec<String>,
-    /// The folders that callers were given since the first of these began. (A look can miss the
-    /// disk, and nothing else is left of it then.)
-    given: BTreeSet<String>,
+    /// The volumes that callers were given since the first of these began: the disk's `seq` and
+    /// the place. (A look can miss the disk, and nothing else is left of it then.)
+    given: BTreeSet<(u64, u32)>,
+    /// The volumes that are being closed again after an opening that failed, in the same way.
+    /// Nobody is given one.
+    taken_back: BTreeSet<(u64, u32)>,
     /// As they were kept last.
     remembered: Option<Records>,
 }
@@ -497,6 +500,7 @@ impl<B: Base> Disks<B> {
             records: remembered.clone().map_or_else(Records::not_known, Records::taken_over),
             opens: Vec::new(),
             given: BTreeSet::new(),
+            taken_back: BTreeSet::new(),
             remembered,
         };
         Rc::new(Disks { base, boot, inner: RefCell::new(inner), looking: Mutex::new(()), moved: Notify::new() })
@@ -673,9 +677,16 @@ impl<B: Base> Disks<B> {
             if at.volumes.iter().any(is_only_read) && !is_known_so {
                 inner.records.is_lost(at.seq);
             }
-            // It has a name by which udisks is opening something, and that can be this one.
+            // It has a name by which udisks is opening something, and that can be this one. It
+            // may have lost something before this look, so what counts is what it had when it
+            // came: nothing. (A reader goes on counting with its next card. If it had counted
+            // something by then, an eject says `failed` once too often.)
             if inner.opens.contains(&at.device) {
-                inner.records.opens(at.seq, at.volumes.iter().any(base::Volume::can_be_written), self.base.errors(&at));
+                let first = match self.base.errors(&at) {
+                    Count::Errors(..) => Count::Errors(0, 0),
+                    other => other,
+                };
+                inner.records.opens(at.seq, at.volumes.iter().any(base::Volume::can_be_written), first);
             }
             inner.disks.push(Disk {
                 attachment: format!("{}-{}", self.boot, at.seq),
@@ -897,6 +908,7 @@ impl<B: Base> Disks<B> {
         if let Some((disk, place)) = found
             && is_mine(disk)
             && disk.closing(people).is_none()
+            && !inner.taken_back.contains(&(disk.at.seq, place))
             && let Some(reply) = disk.opened(place)
         {
             let is_tried = disk.resting.as_ref().is_some_and(|r| r.place == place);
@@ -987,7 +999,7 @@ impl<B: Base> Disks<B> {
                     if let (Ok(is_for_writing), Some(open)) = (&end, disks[i].open.get_mut(&place)) {
                         open.was_writable |= is_for_writing;
                         open.rests = rests;
-                        given.insert(open.folder.clone());
+                        given.insert((at.seq, place));
                     }
                 }
             }
@@ -1072,8 +1084,8 @@ impl<B: Base> Disks<B> {
         let now = self.base.seq(&disk.device);
         let is_given = || {
             let inner = self.inner();
-            let of = inner.disks.iter().filter(is_other).filter(|d| Some(d.at.seq) == now);
-            of.into_iter().any(|d| d.opening == Some(volume.place) || d.open.get(&volume.place).is_some_and(|o| inner.given.contains(&o.folder)))
+            let is_opening = |d: &Disk| Some(d.at.seq) == now && d.opening == Some(volume.place);
+            now.is_some_and(|seq| inner.given.contains(&(seq, volume.place))) || inner.disks.iter().filter(is_other).any(is_opening)
         };
         if is_given() {
             return;
@@ -1086,6 +1098,7 @@ impl<B: Base> Disks<B> {
                 inner.records.is_lost(seq);
             }
             // Nor is it given to anybody from now on.
+            inner.taken_back.extend(now.map(|seq| (seq, volume.place)));
             inner.disks.iter_mut().filter(|d| is_other(&&**d)).for_each(|d| {
                 d.failed.insert(volume.place);
             });
@@ -1095,7 +1108,11 @@ impl<B: Base> Disks<B> {
         let is_it = move |base: &B| base.seq(&disk.device) == now && !is_given();
         self.clone().close_one(attachment.to_owned(), volume.clone(), Instant::now(), is_it).await;
         self.look().await;
-        self.inner_mut().disks.iter_mut().filter(|d| is_other(&&**d) && !d.open.contains_key(&volume.place)).for_each(|d| {
+        let mut inner = self.inner_mut();
+        if let Some(seq) = now {
+            inner.taken_back.remove(&(seq, volume.place));
+        }
+        inner.disks.iter_mut().filter(|d| is_other(&&**d) && !d.open.contains_key(&volume.place)).for_each(|d| {
             d.failed.remove(&volume.place);
         });
     }
@@ -1107,10 +1124,10 @@ impl<B: Base> Disks<B> {
         {
             let mut inner = self.inner_mut();
             let Inner { disks, opens, given, .. } = &mut *inner;
-            let found = disks.iter_mut().find_map(|d| d.place(volume).and_then(|p| d.open.get_mut(&p)));
-            if let Some(open) = found {
+            let found = disks.iter_mut().find_map(|d| d.place(volume).and_then(|p| Some((d.at.seq, p, d.open.get_mut(&p)?))));
+            if let Some((seq, place, open)) = found {
                 open.rests &= rests;
-                given.extend((!opens.is_empty()).then(|| open.folder.clone()));
+                given.extend((!opens.is_empty()).then_some((seq, place)));
                 if open.soon.take().is_some() {
                     (open.rest_at, open.given_up) = (Instant::now() + open.quiet, 0);
                 }

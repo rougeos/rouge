@@ -63,7 +63,8 @@ An opening:
 
 udisks takes a name for the volume and not the disk's number. So a card that is changed at that very moment is opened in place of the one that was meant:
 
-- A disk that comes under the name of one that is being opened is `closing` from the first, and not `clean`.
+- Everything that is known hangs on the number that the kernel gives each medium (`diskseq`), never on the drive or its name.
+- A disk that comes under the name of one that is being opened is `closing` from the first, and not `clean`, with a count of zero: it may have lost something before anybody looked.
 - What was opened by mistake is closed again at once. The disk that has the name by then is `lost`: its next eject says so.
 - If somebody has opened that volume of the new card meanwhile, it is theirs, and stays open.
 
