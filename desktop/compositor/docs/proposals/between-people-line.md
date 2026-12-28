@@ -1,8 +1,9 @@
 # The line between two people: what the compositor and the account service say
 
 A proposal of T2315 for [several-people.md](several-people.md), section 3 (its piece 5; piece 4 is the base's, which has
-agreed to it). Nothing of it is built. **(R)** is read in today's source. When it is settled, the lines move to spec 26,
-section 18.4. Mei is in front, locked; Tom is behind, or not signed in. The **service** is the account service.
+agreed to it). The compositor's half is built (T2315, `src/between.rs`), the service's is not. **(R)** is read in the
+source of before. When it is settled, the lines move to spec 26, section 18.4. Mei is in front, locked; Tom is behind, or
+not signed in. The **service** is the account service.
 
 ## One connection, as today
 

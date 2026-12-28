@@ -375,7 +375,7 @@ that takes is not known. The check has to be seen failing first.
 
 ### Sentences of the lock page that change
 
-The last three when "open" is on `main` on both sides, the others once this page is agreed.
+The last three when "open" is on `main` on both sides. The others are changed (T2315).
 
 | Section | Today | Then |
 | --- | --- | --- |
