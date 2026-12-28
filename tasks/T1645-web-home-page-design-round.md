@@ -5,7 +5,8 @@ status: in-progress
 owner: branding-coordinator
 area: branding
 created: 2026-12-26
-updated: 2026-12-28T11:44Z
+updated: 2026-12-28T11:54Z
+waiting: the owner
 preview: web branding/t1645-directions: /
 ---
 
@@ -38,6 +39,9 @@ Cover the product vision from specs/00-vision.md, core pillars, honest pre-relea
 - 2026-12-28T11:13Z owner: I won't lie, just like with the Cosmos page, this is a total catastrophe. I don't know where the problem is, but we need to fully go back to the drawing board.
   - The copy is terrible, the angle chosen to showcase the product is terrible, the web design is terrible. There's nothing worth keeping here, this needs a total rethink.
 - 2026-12-28T11:17Z agent, state: I’m starting over on the homepage. I’ll put different ways to introduce the OS side by side before building out a whole site.
+- 2026-12-28T11:54Z agent, iteration 3: Open Preview to compare three new homepage openings side by side. A starts with the desktop, B follows an AI agent finding a photo for a book cover, and C lets the reader choose a story.
+  - Open any one, then try bringing a window forward or restoring the first poster in Rewind. Compare takes you back. The desktop combines real app captures with illustrative artwork.
+  - your turn: Which opening would you keep, and where does the page lose your interest?
 
 ## Done when
 
@@ -85,3 +89,4 @@ Cover the product vision from specs/00-vision.md, core pillars, honest pre-relea
 - 2026-12-28T11:43Z preview: web branding/t1645-directions: /
 - 2026-12-28T11:44Z Checked the comparison and stories from 320 to 1440 px in both appearances, including the laptop windows, Peek, agent focus, audience links and restoring a poster.
   - TypeScript passed. A fresh launch with the Tasks app’s Vite runner loaded all three pages on branch commit 610fb5871. Adding a shared icon study after the latest feedback.
+- 2026-12-28T11:53Z Added the shared Rewind, Peek and Workbench icons from T2374 to the tour. The comparison links to the full feature set. Checked desktop, tablet and phone layouts and the feature links.
