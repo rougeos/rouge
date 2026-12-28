@@ -22,6 +22,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import sys
 import time
 import traceback
@@ -122,7 +123,24 @@ def start(u):
         time.sleep(1)
     note("what the app says of its page", said)
     note("its journal", u.direct("journalctl", "--user", "-u", UNIT, "-o", "cat", "--no-pager", "-n", "30")[1])
+    if "firstFrameMs" not in said:
+        diagnose(u)
     return said
+
+
+def diagnose(u):
+    """What nobody sees from outside when no page came."""
+    note("open sandboxes", u("flatpak ps --columns=application,pid,child-pid 2>&1")[1])
+    note("processes of the app's and the engine's", sh("ps -eo pid,stat,etimes,args | grep -E '/app/|flatpak|bwrap|type=' | grep -v grep | cut -c1-200")[1])
+    note("its unit", u.direct("systemctl", "--user", "status", UNIT, "--no-pager", "-n", "0")[1])
+    note("the system's log", sh("journalctl -b -o cat --no-pager | grep -iE 'segfault|trap |dumped core|kit-web|libcef|TestWeb|oom|denied' | tail -20")[1])
+    listed = ("for f in /app/lib/web-engine/kit-web-engine /app/lib/web-engine/libcef.so; do echo \"== $f\"; "
+              "ld=/lib64/ld-linux-x86-64.so.2; [ -e $ld ] || ld=/lib/ld-linux-aarch64.so.1; $ld --list $f 2>&1 | grep -E 'not found|error'; done")
+    note("libraries the engine lacks in the sandbox", u(f"flatpak run --user --command=bash {APP} -c {shlex.quote(listed)} 2>&1")[1])
+    note("the engine started by hand", u(f"timeout 20 flatpak run --user --command=/app/lib/web-engine/kit-web-engine {APP} 2>&1; echo rc=$?")[1])
+    u(f"flatpak kill {APP}; true")
+    note("the app run in the foreground", u(f"timeout 40 flatpak run --user --env=KIT_WEB_DEBUG=1 {APP} 2>&1 | tail -30; echo rc=$?")[1])
+    u(f"flatpak kill {APP}; true")
 
 
 def stop(u):
@@ -163,7 +181,7 @@ def sizes(*users):
     for name in users:
         u = base.User(name)
         note(f"disk of {name} in MB: the installation, the engine's checkouts, what waits to be removed",
-             u(f'cd "$FLATPAK_USER_DIR" && du -sm . runtime/{ENGINE} .removed 2>/dev/null')[1])
+             u(f'cd "$FLATPAK_USER_DIR" && du -sm . && du -sm runtime/{ENGINE}; du -sm .removed 2>/dev/null')[1])
 
 
 def removed(u):

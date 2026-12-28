@@ -538,7 +538,9 @@ def t_web_delivery():
             c, e = phase(f"{step} {user}", 1800)
             checks.update(c)
             ev += f"\n=== {step}\n{e}"
-        # Last, so that its session is in front of nobody's: a second account, with an engine of its own.
+        # Last, the first person's session ended (one is at the screen at a time): a second account, with an
+        # engine of its own.
+        checks["the first person's session ends"] = v.run(f"rouge-session stop {user} > /run/dl.cmd 2>&1", timeout=300)[0] == 0
         c, e = person(other)
         checks.update(c)
         c2, e2 = phase(f"install {other}", 1800)
