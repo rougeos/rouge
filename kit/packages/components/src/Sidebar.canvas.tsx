@@ -117,7 +117,8 @@ const LISTED_COLUMNS: readonly TableColumn<Listed>[] = [
   // The icons as Files' own list has them.
   { id: "name", title: "Name", value: one => one.name, isIconFilled: true, icon: one => one.name.endsWith(".txt") ? fileText : folder,
     iconTone: one => one.name.endsWith(".txt") ? "secondary" : "accent" },
-  { id: "modified", title: "Date Modified", value: one => one.modified },
+  // A width of its own: a share of the window's lands its name on half a point (table-heading).
+  { id: "modified", title: "Date Modified", value: one => one.modified, width: 200 },
 ];
 const listedKey = (one: Listed) => one.id;
 

@@ -195,12 +195,12 @@ for (const mode of apps ? ["light", "dark"] : []) {
       `selected, the text's contrast ${dist(there.text, there.fill)} there and ${dist(one.text, one.fill)} absent, whose icon is ${rgb(one.icon)} beside text ${rgb(one.text)}`);
   }
   // A point of the picture's flat part, 5 pt above its middle and clear of its symbol, against the same
-  // point of it whole. The picture is 16 pt, 18 pt inside the row.
+  // point of it whole. The picture is 16 pt, 8 pt inside the row.
   const point = (id, dx = 0, dy = -5) => {
     const row = apps.byId.get(id);
     if (!row) return void check(`${name}.${id}.${mode}`, false, `no row #${id}`);
     const [x, y, , h] = apps.local(row.bounds);
-    return at(pic, Math.floor((x + 26 + dx) * scale), Math.floor((y + h / 2 + dy) * scale));
+    return at(pic, Math.floor((x + 19 + dx) * scale), Math.floor((y + h / 2 + dy) * scale));
   };
   // Its picture is at half strength in all three: the same color of its own, halfway to each row's
   // ground.
@@ -215,7 +215,7 @@ for (const mode of apps ? ["light", "dark"] : []) {
   }
   for (const id of ["tab-rest-mail", "tab-focused-mail"]) {
     const row = read(id);
-    const edges = [[-7.9, 0], [7.9, 0], [0, -7.9], [0, 7.9]].map(([dx, dy]) => point(id, dx, dy));
+    const edges = [[-10.9, 0], [4.9, 0], [-3, -7.9], [-3, 7.9]].map(([dx, dy]) => point(id, dx, dy));
     if (row && edges.every(Boolean)) check(`${name}.no-line.${id}.${mode}`, edges.every((c) => dist(c, row.fill) <= 2), `at the edges of the icon's place ${edges.map(rgb).join(" ")}: wanted the row's ground ${rgb(row.fill)}`);
   }
   // The icon's own violet there is known: blue leads red by 66, and by half of it faded.
@@ -236,7 +236,7 @@ for (const mode of drawn ? ["light", "dark"] : []) {
       if (!row) return void check(`${name}.${id}.${look}.${mode}`, false, "no row");
       const [x, y, w, h] = drawn.local(row.bounds);
       // Low and to the start in the folder's body, clear of its emblem.
-      return { color: at(pic, Math.floor((x + 22) * scale), Math.floor((y + h / 2 + 4) * scale)), fill: read(`${mode}-back-${at_}-${id}`)?.fill };
+      return { color: at(pic, Math.floor((x + 12) * scale), Math.floor((y + h / 2 + 4) * scale)), fill: read(`${mode}-back-${at_}-${id}`)?.fill };
     });
     if (!there?.fill || !absent?.fill) continue;
     const half = there.color.slice(0, 3).map((v, i) => Math.round((v + there.fill[i]) / 2));
