@@ -93,6 +93,9 @@ pub struct Field {
     pub leaves_accents: bool,
 }
 
+/// The caret on the desktop, if its app says where it is, and the window that it is in.
+pub type Place = (Option<Rectangle<i32, Logical>>, Rectangle<i32, Logical>);
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Kind {
     /// A password or a PIN, or its text is hidden.
@@ -293,8 +296,8 @@ impl Comp {
         Some(Field { number: kept.number, kind: kept.kind, caret, leaves_accents: toolkit::leaves_accents(surface) })
     }
 
-    /// The caret of that field on the desktop, if its app says where it is, and the window that it is in.
-    pub fn text_place(&self) -> Option<(Option<Rectangle<i32, Logical>>, Rectangle<i32, Logical>)> {
+    /// Where that field is.
+    pub fn text_place(&self) -> Option<Place> {
         let (surface, _) = self.text.on.as_ref()?;
         let (window, corner) = self.text_window(surface)?;
         Some((self.text_field()?.caret.map(|c| Rectangle::new(c.loc + corner, c.size)), window))

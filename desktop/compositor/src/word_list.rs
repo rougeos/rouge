@@ -42,6 +42,7 @@ use crate::{
     screens::ScreenId,
     shape::sane_rect,
     state::Comp,
+    text_input::Place,
     typing::Words,
 };
 
@@ -188,7 +189,7 @@ impl Comp {
     }
 
     /// The word's caret, on the desktop, and its window.
-    fn word_list_by(&self) -> Option<(Option<Rect>, Rect)> {
+    fn word_list_by(&self) -> Option<Place> {
         let (_, window) = self.text_place()?;
         Some((self.word_list.caret.map(|c| Rectangle::new(c.loc + window.loc, c.size)), window))
     }
@@ -263,7 +264,7 @@ mod tests {
         assert_eq!(place(size, Some(rect(150, 200, 1, 20)), window, rect(0, 28, 1000, 380), false), ((150, 108).into(), false));
         assert_eq!(place(size, None, window, rect(0, 28, 150, 100), false), ((0, 28).into(), false));
         let far = i32::MAX;
-        assert_eq!(place(size, Some(rect(far, far, 1, 1)), window, room, false), ((800, 428).into(), false));
+        assert_eq!(place(size, Some(rect(far, far, 1, 1)), window, room, false), ((800, 428).into(), true));
     }
 
     #[test]

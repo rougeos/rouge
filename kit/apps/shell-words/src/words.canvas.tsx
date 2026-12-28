@@ -17,7 +17,7 @@ const SENTENCE = ["今天天气很好我们出去走走吧", "今天天气", "�
 // Props.
 //
 
-interface Shown {
+interface CaseProps {
   /** The line that is being typed, with what is unfinished in it. */
   readonly line: string;
   readonly rows: readonly string[];
@@ -25,10 +25,6 @@ interface Shown {
   readonly text: string | undefined;
   readonly hasBefore: boolean;
   readonly hasAfter: boolean;
-}
-
-interface CaseProps {
-  readonly shown: Shown;
 }
 
 //
@@ -56,7 +52,7 @@ const Line = tiwi.text`
 //
 
 const Case: FC<CaseProps> = props => {
-  const { line, rows, marked, text, hasBefore, hasAfter } = props.shown;
+  const { line, rows, marked, text, hasBefore, hasAfter } = props;
 
   return (
     <Page role="none">
@@ -70,10 +66,10 @@ const Case: FC<CaseProps> = props => {
 // Entries.
 //
 
-const show = (title: string, shown: Shown) => entry(`Words: ${title}`, () => <Case shown={shown} />, { group: "Desktop/Typing", size: "content" });
+const show = (title: string, shown: FC) => entry(`Words: ${title}`, shown, { group: "Desktop/Typing", size: "content" });
 
-export const First = show("the first page", { line: "ni", rows: NI, marked: 0, text: undefined, hasBefore: false, hasAfter: true });
-export const Later = show("a later page, the third marked", { line: "ni", rows: NI, marked: 2, text: undefined, hasBefore: true, hasAfter: true });
-export const Few = show("three, and no more", { line: "nv", rows: ["女", "钕", "恧"], marked: 0, text: undefined, hasBefore: false, hasAfter: false });
-export const Sentence = show("a sentence", { line: "jin tian tian qi hen hao", rows: SENTENCE, marked: 0, text: undefined, hasBefore: false, hasAfter: true });
-export const Typed = show("in an app that does not show what is typed", { line: "", rows: NI, marked: 0, text: "ni", hasBefore: false, hasAfter: true });
+export const First = show("the first page", () => <Case line="ni" rows={NI} marked={0} text={undefined} hasBefore={false} hasAfter />);
+export const Later = show("a later page, the third marked", () => <Case line="ni" rows={NI} marked={2} text={undefined} hasBefore hasAfter />);
+export const Few = show("three, and no more", () => <Case line="nv" rows={["女", "钕", "恧"]} marked={0} text={undefined} hasBefore={false} hasAfter={false} />);
+export const Sentence = show("a sentence", () => <Case line="jin tian tian qi hen hao" rows={SENTENCE} marked={0} text={undefined} hasBefore={false} hasAfter />);
+export const Typed = show("in an app that does not show what is typed", () => <Case line="" rows={NI} marked={0} text="ni" hasBefore={false} hasAfter />);
