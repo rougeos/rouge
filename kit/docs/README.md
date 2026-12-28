@@ -120,6 +120,7 @@ reference; the parts dated in their text are records.
 
 | Document | Open question |
 | --- | --- |
+| [proposals/shares.md](proposals/shares.md) | Files on a share (T2381): calls that never hold up an app when the server is gone. A small process for each connection, how a call and a save end, when further calls are refused, an app in a sandbox, the cost, what the base's state file must say (a plan, nothing is built, 2026-12-28) |
 | [proposals/first-account.md](proposals/first-account.md) | The first account of a new computer, for the setup program (T1817; built, not tried on the image yet): one operation from the password to the signed-in person, its states and their moves, every way it can end, where the password and the recovery key are held, the stand-in for Apps, the checks, and what OS and Apps agreed to |
 | [proposals/command-key.md](proposals/command-key.md) | Command as the key for shortcuts on our desktop (T1796): which key it is on a PC's keyboard, what our apps do (being built), what apps of other makers get, what was tried |
 | [proposals/localization.md](proposals/localization.md) | The localization interface a developer writes (`<Tr>`, `tr`, `tr!`), the tooling and the catalog files, with a survey of the leading libraries; for the owner's review (Q86, T165, 2026-12-18) |
