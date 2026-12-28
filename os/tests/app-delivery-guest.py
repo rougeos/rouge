@@ -329,7 +329,10 @@ def setup(repo, tool, option=None):
     # of its own (T515). These tests install theirs from a source, with a
     # stand-in for the Platform: Flatpak is not told of the image's here.
     if os.path.exists(IMAGE_INSTALLATION):
-        sh(f"mount --bind /dev/null {IMAGE_INSTALLATION}", check=True)
+        # An empty file, not /dev/null: Flatpak takes the folder's entry for a
+        # file and then refuses to read a device ("Not a regular file").
+        sh(f": > {WORK}/no-installation && chmod 644 {WORK}/no-installation && "
+           f"mount --bind {WORK}/no-installation {IMAGE_INSTALLATION}", check=True)
     sh(f"cp -a {repo} {WORK}/built", check=True)
     _, refs = sh(f"ostree --repo={WORK}/built refs", check=True)
     framework = next(r for r in refs.splitlines() if r.startswith("runtime/"))
