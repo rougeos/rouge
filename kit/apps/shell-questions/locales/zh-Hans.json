@@ -58,6 +58,15 @@
       "state": "draft",
       "translation": "“{$reason}”"
     },
+    "4M97H7Gj": {
+      "source": "Go to it with Tab, then press Space.",
+      "where": [
+        "src/memoryQuestion.tsx:34",
+        "src/questions.tsx:53"
+      ],
+      "state": "draft",
+      "translation": "请用 Tab 键移到该项，然后按空格键。"
+    },
     "rgmciOxW": {
       "source": "Everything is paused, and nothing is lost. Only the other people who are signed in can quit what takes up the memory.",
       "where": [
@@ -399,18 +408,10 @@
       "state": "draft",
       "translation": "允许"
     },
-    "4M97H7Gj": {
-      "source": "Go to it with Tab, then press Space.",
-      "where": [
-        "src/questions.tsx:71"
-      ],
-      "state": "draft",
-      "translation": "请用 Tab 键移到该项，然后按空格键。"
-    },
     "MFSInBWJ": {
       "source": "Only a click answers this.",
       "where": [
-        "src/questions.tsx:71"
+        "src/questions.tsx:53"
       ],
       "state": "draft",
       "translation": "只能点按来回答。"
@@ -418,7 +419,7 @@
     "2uq3pJ7c": {
       "source": "A question is waiting.",
       "where": [
-        "src/questions.tsx:76"
+        "src/questions.tsx:58"
       ],
       "state": "draft",
       "translation": "有一个问题等待回答。"
