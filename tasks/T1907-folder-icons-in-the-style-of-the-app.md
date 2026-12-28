@@ -5,9 +5,11 @@ status: in-progress
 owner: t224-icons
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T12:56Z
+updated: 2026-12-28T13:10Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T1128
-preview: canvas kit/t1907-folder-icons: Folder icons: 1 Front tab; Folder icons: 1 Front tab, a color for each kind; Folder icons: 1 Front tab, green; Folder icons: 2 Pocket; Folder icons: a download under way
+preview: canvas kit/t1907-folder-icons: Folder icons: 1 Pressed in; Folder icons: 2 Cut out; Folder icons: 3 Small, in the corner; Folder icons: a download under way; Folder icons: the height beside app icons; Folder icons: every accent
 ---
 
 ## Goal
@@ -24,30 +26,20 @@ The dock has two stand-ins until then.
 
 ## Choice
 
-Which folder icon do you want, and which bar for a download on it?
+Which style of sign do you want on the folder icons?
 
-The folder is drawn in the style of the app icons, with its own versions for Documents, Downloads and Projects. Open Preview has four pages of it: the dock over every wallpaper, a list, large icons and every size.
+The folder is now almost as tall as an app icon and takes the accent color, our yellow. Documents, Downloads and Projects each carry a plain sign: lines of text, an arrow, angle brackets. Open Preview shows them in the dock, in a list and as large icons.
 
-- Front tab: the front of the folder carries the tab, and a sheet of paper shows behind it. In sky blue, in green, or with a color for each kind (Documents orange, Downloads green, Projects violet).
-- Pocket: the page, the arrow or the hammer stands inside, behind a low front.
+The three versions differ only in how the sign is drawn. I would take the first: it is the quietest, and the easiest to read in a list.
 
-I would take the front tab, in one color for all. The mark already tells the kind, and you may one day want to give a folder a color of your own.
+While something downloads, the bar now sits higher, under the arrow. The page "a download under way" also shows it in place of the arrow. If you prefer that, add a note to your choice.
 
-New, from what you said in the dock's task: a fifth page with the bar of a download, today's beside three others. I would take the first, On the front. It goes in with the folder you choose, unless your note names another.
-
-Once you choose, both go into the dock, and the folder into Files.
-
-1. Front tab, all in sky blue
-2. Front tab, a color for each kind
-3. Front tab, all in green
-4. Pocket
-5. Not yet, see my note
+1. Pressed into the folder
+2. Cut out, white
+3. Small, in the corner
+4. Not yet, see my note
 
 Lean: 1
-
-## Answer
-
-- 2026-12-28T12:38Z option 5: Not yet, see my note
 
 ## Thread
 
@@ -73,6 +65,10 @@ Lean: 1
   - Height might be too low vs app icons.
   - Placement of the download bar is bad (too low vs folder) Maybe helped if the folder is taller.
 - 2026-12-28T12:56Z agent, state: read your answer; drawing a taller front-tab folder in the accent, with quieter marks and the download bar placed anew
+- 2026-12-28T13:08Z agent, state: the next iteration is drawn; the coordinator looks at it first
+- 2026-12-28T13:10Z agent, iteration 3: The folder is taller, in the accent, with quieter signs, and the download bar now sits higher, inside the folder.
+  - Look at pages 1 to 3 for the signs, then at "a download under way" for the bar
+  - In dark mode the folder keeps the same yellow: the accent's darker dark-mode shade made it brown
 
 ## Done when
 
@@ -133,3 +129,19 @@ Lean: 1
 - 2026-12-28T10:09Z preview: canvas kit/t1907-folder-icons: Folder icons: 1 Front tab; Folder icons: 1 Front tab, a color for each kind; Folder icons: 1 Front tab, green; Folder icons: 2 Pocket; Folder icons: a download under way
 - 2026-12-28T10:09Z reworded: Which folder icon do you want, and which bar for a download on it? The folder is drawn in the style of the app icons, with its own versions for Documents, Downloads and Projects. Open Preview has four pages of it: the dock over every wallpaper, a list, large icons and every size. - Front tab: the front of the folder carries the tab, and a sheet of paper shows behind it. In sky blue, in green, or with a color for each kind (Documents orange, Downloads green, Projects violet). - Pocket: the page, the arrow or the hammer stands inside, behind a low front. I would take the front tab, in one color for all. The mark already tells the kind, and you may one day want to give a folder a color of your own. New, from what you said in the dock's task: a fifth page with the bar of a download, today's beside three others. I would take the first, On the front. It goes in with the folder you choose, unless your note names another. Once you choose, both go into the dock, and the folder into Files. (1: Front tab, all in sky blue; 2: Front tab, a color for each kind; 3: Front tab, all in green; 4: Pocket; 5: Not yet, see my note)
 - 2026-12-28T12:38Z answered: option 5 (Not yet, see my note)
+- 2026-12-28T13:08Z preview: canvas kit/t1907-folder-icons: Folder icons: 1 Pressed in; Folder icons: 2 Cut out; Folder icons: 3 Small, in the corner; Folder icons: a download under way; Folder icons: the height beside app icons; Folder icons: every accent
+- 2026-12-28T13:08Z Settled by the owner on 2026-12-28 (12:38Z): "Front tab design works." The rest of that answer is open again, and the next iteration is drawn from it.
+  - the owner's other remarks: "Not sure I love the blue. Let's try with the accent."; "The specialized icons are childish, we need something more mature."; "Height might be too low vs app icons."; "Placement of the download bar is bad (too low vs folder) Maybe helped if the folder is taller."
+  - the pocket, the green, a color for each kind and the old bars are gone from the branch; they stay in its history
+- 2026-12-28T13:08Z The third iteration is drawn: kit/t1907-folder-icons at 45d7ed453, six pages. With the coordinator for a look first; not posted to the owner.
+  - taller: 14 of the app tile's 16 rows, where it was 12. Measured on the drawn pixels at 16, 40, 48, 64 and 96: 87 to 89% of an app icon's height, before 75%; 88% of its area, before 75%
+  - in the accent: every tone is made from the accent by one rule. Tried with our yellow and eight other hues
+  - the marks are plain signs with one stroke: lines of text, an arrow, angle brackets. Three ways: pressed in (my pick), cut out, small in the corner
+  - the bar is a groove in the front, as far from the folder's foot as from its sides; under the arrow (my pick) or in the arrow's place
+  - types pass, and the pages draw off screen in light and dark. Not seen: the preview's own window, the live dock, the real Files, Linux
+- 2026-12-28T13:08Z blocked: the coordinator's look at the third iteration, before it goes to the owner
+- 2026-12-28T13:10Z unblocked: The coordinator looked at the third iteration and said yes to posting it
+- 2026-12-28T13:10Z asked: Which style of sign do you want on the folder icons? The folder is now almost as tall as an app icon and takes the accent color, our yellow. Documents, Downloads and Projects each carry a plain sign: lines of text, an arrow, angle brackets. Open Preview shows them in the dock, in a list and as large icons. The three versions differ only in how the sign is drawn. I would take the first: it is the quietest, and the easiest to read in a list. While something downloads, the bar now sits higher, under the arrow. The page "a download under way" also shows it in place of the arrow. If you prefer that, add a note to your choice. (1: Pressed into the folder; 2: Cut out, white; 3: Small, in the corner; 4: Not yet, see my note)
+- 2026-12-28T13:10Z Iteration 3 is with the owner, with the coordinator's yes and its wording: which sign, with the bar under the arrow.
+  - open before the final drawing: the folder compared with public folder icons (rule 12 of kit/design/app-icons.md)
+  - the eight accents besides our yellow are trial values; which ones a person is offered is open (T1530)
