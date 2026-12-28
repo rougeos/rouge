@@ -307,7 +307,8 @@ pub struct Lock {
     /// Our line on that sleep, and the end of the time it is held.
     held: Option<OwnedFd>,
     held_clock: Option<RegistrationToken>,
-    /// Until then the program that draws the screen has to be at rest.
+    /// Until then the program that draws the screen has to be at rest, for that
+    /// sleep or for the dark (unused.rs).
     settle_clock: Option<RegistrationToken>,
     /// A sleep was told and no line for the next one is held yet; and the right
     /// password that waits for that.
@@ -781,14 +782,22 @@ impl Comp {
             if self.lock.held_clock.is_none() {
                 self.lock.held = None;
             }
-            // (With no timer the line is held until that one.)
-            self.lock.settle_clock = self.after(SETTLES, |state| {
-                state.lock.settle_clock = None;
-                if state.lock.held.is_some() {
-                    state.lock_program_settles();
-                }
-            });
+            self.lock_settles_soon();
         }
+    }
+
+    /// The program that draws the screen has `SETTLES` to come to rest. (With no
+    /// timer the sleep, or the dark, waits as long as it does for the cover.)
+    pub fn lock_settles_soon(&mut self) {
+        if let Some(t) = self.lock.settle_clock.take() {
+            self.handle.remove(t);
+        }
+        self.lock.settle_clock = self.after(SETTLES, |state| {
+            state.lock.settle_clock = None;
+            if state.lock.held.is_some() || state.unused.is_due() {
+                state.lock_program_settles();
+            }
+        });
     }
 
     /// The machine is awake again, or its sleep was called off.

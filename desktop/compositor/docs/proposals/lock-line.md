@@ -68,6 +68,10 @@ the cover is.
   screen that takes no frame stays as it is.
 - So the picture that a sleep leaves, which is the first thing seen at the wake, never has an old
   time on it.
+- **The screens go dark** (T2205) the same way: the program is told to rest as it is due, and it is
+  dark once what is on each screen may stay there, or after 0.3 s with the cover. It rests while they
+  are dark, so a sleep that comes then waits for nothing. It is told again as they are lit.
+- The click that lights them is not the program's. A key that does is typed, as at the cover.
 
 ## When it fails
 

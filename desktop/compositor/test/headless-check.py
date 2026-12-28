@@ -27038,6 +27038,51 @@ def screen_unused(renderer, target, work):
             none = c.win("scrolled")
             told_to(c.ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120})
             say(none == n and c.win("scrolled") != n, f"nor any of the fingers' scroll up to their lift: {n!r}, {none!r}")
+
+        # With the program that draws the locked screen (T2218): the dark waits for its picture without the time.
+        lines = len(bus.sleep_lines)
+        with lock_draws(renderer, target, rt, "wayland-unused-draws", "right", dict(env)) as (c, born):
+            screen, seen, move, touch, until = tools(c)
+            its = lambda: close(seen(), (32, 64, 160))
+            wait_for(lambda: len(bus.sleep_lines) > lines, 5)
+            d = born()
+            assert wait_for(lambda: d.answers().get("stage") == "open", 5), d.told()
+            d.up()
+
+            def due():
+                """It is told to rest, a minute after the last input; when that was."""
+                touch()
+                assert wait_for(lambda: d.told()["rests"], 9, 0.01), d.told()
+                return time.monotonic()
+
+            t0 = touch()
+            took = until(lambda s: s["is_off"], t0)
+            t = d.answers()
+            say(took is not None and 2.9 <= took <= 4.5 and its() and (t["stage"], t["rests"]) == ("locked", True),
+                f"at the person's time it is dark with the lock program's resting picture on it: {took}, {seen()}, {t}")
+            t0 = time.monotonic()
+            bus.sleeps(True)
+            gone, took = bool(select.select([bus.sleep_lines[-1]], [], [], 1.0)[0]), time.monotonic() - t0
+            say(gone and took < 0.2 and screen()["is_off"], f"dark, the line on a sleep waits for nothing: {gone}, {took:.2f} s")
+            bus.sleeps(False)
+            ok = bool(wait_for(lambda: not d.answers()["rests"], 3))
+            say(ok and not screen()["is_off"], f"lit, the program is told so: {d.told()}, {screen()}")
+
+            due()
+            early = screen()["is_off"]
+            d.answers()
+            say(not early and wait_for(lambda: screen()["is_off"], 0.25, 0.01) and its(), f"locked, the dark waits for the picture without the time: {early}, {screen()}, {seen()}")
+            n = d.p("pointer").split()[3]
+            for state in ("press", "release"):
+                told_to(c.ctl, {"cmd": "test_button", "x": SIZE[0] // 2, "y": SIZE[1] // 2, "state": state})
+            ok = bool(wait_for(lambda: not d.answers()["rests"], 3))
+            say(ok and not screen()["is_off"] and d.p("pointer").split()[3] == n, f"the click that lights it is not the program's: {n}, {d.p('pointer')}")
+
+            took = until(lambda s: s["is_off"], due(), 3)
+            say(took is not None and 0.2 <= took <= 0.8 and close(seen(), (15, 15, 18), 6), f"which does not come: dark after {took} s with the cover: {seen()}")
+            told_to(c.ctl, {"cmd": "test_key", "code": KEYS["a"]})
+            ok = bool(wait_for(lambda: (t := d.answers())["typed"] == 1 and not t["rests"], 3))
+            say(ok and wait_for(its, 2) and not screen()["is_off"], f"the key that lights it is typed, and the program is there again: {d.told()}, {seen()}")
     finally:
         with contextlib.suppress(Exception):
             bus.goes()
@@ -32197,7 +32242,7 @@ STEP_SECONDS = {
     "pasted": (10, 10), "row_carries": (10, 10), "screens": (10, 10), "stage1": (10, 10), "window_align": (20, 0),
     "desktops_row": (9, 9), "launcher_edges": (9, 9), "named_app": (8, 9), "run": (8, 9), "focus_after_menu": (8, 8),
     "focus_feed": (8, 8), "screens_own": (8, 8), "touchpad_replay": (8, 8), "buffers_held": (7, 7),
-    "lock_table": (14, 0), "lock_sleep": (50, 0), "screen_unused": (60, 0), "lock_line": (43, 11), "scales": (7, 7), "pointer_lookup": (12, 0), "popup_grabs": (6, 6), "pinches": (5, 6),
+    "lock_table": (14, 0), "lock_sleep": (50, 0), "screen_unused": (85, 0), "lock_line": (43, 11), "scales": (7, 7), "pointer_lookup": (12, 0), "popup_grabs": (6, 6), "pinches": (5, 6),
     "asked_unread": (5, 5), "connections": (5, 5), "desktops_long": (10, 0), "fill_wallpaper": (5, 5),
     "first_place": (5, 5), "holds": (5, 5), "key_release": (8, 0), "material_shared": (0, 8), "outermost": (4, 4),
     "pieces": (4, 4), "keyboard_lock_key": (6, 0), "sandboxed": (3, 3), "scrolling": (3, 3), "lock_starts": (5, 0),

@@ -3373,6 +3373,7 @@ impl Comp {
         if !drawn {
             self.screens[screen].pace.drew_nothing();
             self.lock.unchanged(screen);
+            self.unused_shown();
         } else {
             self.hold_speed();
         }

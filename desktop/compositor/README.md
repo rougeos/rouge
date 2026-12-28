@@ -563,7 +563,8 @@ shares no build with the renderer.
     - It is told the lock's state and how many characters are typed, 13 at most, and never which. It has no keyboard and
       no word that opens the screen. Return and a menu's keys it gets only after a press on it, once for each.
     - What it may not say ends it, as a window of its does, and 5 s without an answer. It is started again as any piece.
-    - Before a sleep its picture without the time has to be on the screen, or the cover, which it is after 0.3 s.
+    - Before a sleep, and before the screens go dark, its picture without the time has to be on the screen, or the
+      cover, which it is after 0.3 s.
     - It is offered fewer globals than any other piece (`OF_LOCK` in `src/globals.rs`).
   - **Several people signed in at once** (T1939, D252): designed, nothing of it built.
     [docs/proposals/several-people.md](docs/proposals/several-people.md) has the change from one to another, what a
@@ -606,7 +607,7 @@ shares no build with the renderer.
     stays open. An app that keeps the screen on (below) holds the dim and the lock.
   - A locked screen, however it was locked, goes dark one minute after the last input.
   - **Dark** is each screen's CRTC inactive, with its mode, connector and picture kept, once the cover
-    is what is on it. Nothing is drawn meanwhile. Making a CRTC inactive and active again was tried
+    is what is on it, or the lock program's picture without the time. Nothing is drawn meanwhile. Making a CRTC inactive and active again was tried
     on one card with one HDMI screen (T2205).
   - **The first input on a dark screen only lights it**: a button or a touchpad's scroll or gesture
     reaches nobody, the pointer stays. A key reaches no app either; on a locked screen it is typed

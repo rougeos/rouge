@@ -17,9 +17,9 @@
 //!   the third count after a press that it was sent, one for each press (`PRESS_LIFE`). It has no
 //!   word that opens the screen. Anything else that it says ends it.
 //! - **At rest** (`rests`: the screen is open, the computer goes to sleep, another session is in
-//!   front, no screen is lit) it is to draw its finished picture without the time, and nothing after
-//!   that. So the first frame of a lock is its picture, already there, and what a sleep leaves on the
-//!   screen, which is seen again at the wake before any frame of ours, never has an old time on it.
+//!   front, no screen is lit or they are about to go dark) it is to draw its finished picture without the time, and nothing after
+//!   that. So the first frame of a lock is its picture, already there, and what a sleep or the dark leaves
+//!   on the screen, which is seen again before any new frame of its, never has an old time on it.
 //! - **It is seen** (`LockProgram::shown`) while the cover is, as strong as that, once it has drawn a
 //!   state told since the screen was open last. Not while it is late, and not after Escape three
 //!   times in a row, until the next lock.
@@ -75,7 +75,7 @@ const VERSION: u32 = 1;
 const LATE: Duration = Duration::from_secs(1);
 const HANGS: Duration = Duration::from_secs(5);
 const STARTS: Duration = Duration::from_secs(30);
-/// How long a sleep waits for the picture without the time. Then it has the cover.
+/// How long a sleep, or the dark, waits for the picture without the time. Then it has the cover.
 pub const SETTLES: Duration = Duration::from_millis(300);
 /// How long after a press, or its release, something may be asked for with it.
 const PRESS_LIFE: Duration = Duration::from_secs(1);
@@ -460,7 +460,7 @@ impl Comp {
             Some(Sign::Cannot) => "cannot",
         };
         let is_caps = self.seat.get_keyboard().unwrap().modifier_state().caps_lock;
-        Told { stage, rests: self.lock.rests(), screens, typed, is_caps, layout, check, until: self.lock.until }
+        Told { stage, rests: self.lock.rests() || self.unused.rests(), screens, typed, is_caps, layout, check, until: self.lock.until }
     }
 
     fn lock_program_unwatch(&mut self) {
@@ -492,11 +492,11 @@ impl Comp {
         self.lock_program_watch(until - waited);
     }
 
-    /// The computer goes to sleep, and what is on a screen may still have the
-    /// time on it.
+    /// The computer goes to sleep, or the screens go dark, and what is on one may
+    /// still have the time on it.
     pub fn lock_program_settles(&mut self) {
         if !self.lock.is_calm() {
-            tracing::warn!("the program that draws the locked screen does not come to rest: the computer sleeps with the cover");
+            tracing::warn!("the program that draws the locked screen does not come to rest: the cover is shown");
             self.lock_program.is_late = true;
         }
     }
