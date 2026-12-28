@@ -896,11 +896,6 @@ export const List: FC<ListProps> = props => {
         onCancel={editing.onCancel}
         onShow={showEdit}
         leaveRef={leaveEdit}
-        onFocusLost={() => {
-          if (s.wrapRef.current) {
-            native.focus(s.wrapRef.current);
-          }
-        }}
       />
     )),
   } : undefined;

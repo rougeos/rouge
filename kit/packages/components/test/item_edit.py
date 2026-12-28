@@ -37,7 +37,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 import caret as C  # noqa: E402
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, wait_for  # noqa: E402
-from icon_grid import DOWN, END, LETTERS, PAGEDOWN, RIGHT, TAB, UP, Person  # noqa: E402
+from icon_grid import DOWN, END, LETTERS, LOGO, PAGEDOWN, RIGHT, SHIFT, TAB, UP, Person  # noqa: E402
 from kitapp import App, find  # noqa: E402
 from reading import bounds, focused, out, walk  # noqa: E402
 
@@ -175,8 +175,8 @@ def by_keys(e, view):
     e.typed(" item 9")
     s = e.state()
     e.check("typing.selects-nothing-and-runs-nothing", e.keeps("report item 9.txt") and s["selected"] == "n02" and s["looks"] == "0" and s["renames"] == "1", e.seen())
-    for code in (UP, DOWN, PAGEDOWN):
-        e.p.key(code)
+    for code, held in ((UP, None), (DOWN, None), (PAGEDOWN, None), (DOWN, SHIFT), (DOWN, LOGO), (UP, LOGO)):
+        e.p.key(code, held)
     e.check("typing.moving-keys-stay-in-the-field", e.keeps("report item 9.txt") and e.state()["selected"] == "n02", e.seen())
     e.end()
     s = e.state()

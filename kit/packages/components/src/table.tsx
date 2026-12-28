@@ -1461,11 +1461,6 @@ export function Table<T>(props: TableProps<T>) {
           onCancel={editing.onCancel}
           onShow={showEdit}
           leaveRef={leaveEdit}
-          onFocusLost={() => {
-            if (s.wrapRef.current) {
-              native.focus(s.wrapRef.current);
-            }
-          }}
         />
       ),
     }),

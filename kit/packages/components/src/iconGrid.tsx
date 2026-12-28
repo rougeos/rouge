@@ -656,11 +656,6 @@ export function IconGrid<T>(props: IconGridProps<T>) {
           onCancel={editing.onCancel}
           onShow={showEdit}
           leaveRef={leaveEdit}
-          onFocusLost={() => {
-            if (s.wrapRef.current) {
-              native.focus(s.wrapRef.current);
-            }
-          }}
         />
       ),
     }),

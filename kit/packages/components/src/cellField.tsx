@@ -86,8 +86,6 @@ export interface CellFieldProps extends FieldEdit {
   readonly onShow: () => void;
   /** The field sets here what leaves it, for a leave that it cannot hear (useEditedRow.ts). */
   readonly leaveRef: RefObject<(() => void) | undefined>;
-  /** The field is gone, and it had the focus. */
-  readonly onFocusLost: () => void;
 }
 
 //
@@ -122,15 +120,13 @@ const Field = tiwi.input`
 //
 
 export const CellField: FC<CellFieldProps> = props => {
-  const { label, text, initialSelection, error, reasonAlign, isAway, isPreview, metrics, height, testID, onChange, onCommit, onCancel, onShow, leaveRef, onFocusLost } = props;
+  const { label, text, initialSelection, error, reasonAlign, isAway, isPreview, metrics, height, testID, onChange, onCommit, onCancel, onShow, leaveRef } = props;
   const field = useRef<HostNode>(null);
   const draft = useRef(text);
   const hasFocus = useRef(false);
   const isLeft = useRef(false);
   const [tries, setTries] = useState(0);
   const isInvalid = error !== undefined;
-  const lost = useRef(onFocusLost);
-  lost.current = onFocusLost;
 
   // Left by a press elsewhere, or by Tab: said once, whether the field hears it or is told.
   const leave = () => {
@@ -145,16 +141,14 @@ export const CellField: FC<CellFieldProps> = props => {
 
   // The table has the focus when an edit starts, so the field takes it by code: `focusFirst`, which
   // waits for a row that is still to be brought into view. When the field goes,
-  // it is given back, unless a press elsewhere has taken it.
+  // the core gives it back to the control around it.
   useLayoutEffect(() => {
     if (field.current && !isPreview) {
       void native.focusFirst(field.current);
     }
+    // A field that is gone is not left: the focus that the control gets back commits nothing.
     return () => {
       leaveRef.current = undefined;
-      if (hasFocus.current) {
-        lost.current();
-      }
     };
   }, []);
 
