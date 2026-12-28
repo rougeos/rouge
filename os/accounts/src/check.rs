@@ -936,7 +936,8 @@ mod tests {
     #[test]
     fn a_word_that_was_begun_before_its_leader_ended_is_not_heard() {
         let sessions = Arc::new(Sessions::default());
-        let (n, answers) = sessions.begin(["1", "2"]).unwrap();
+        let making = sessions.begin("1").unwrap();
+        let (n, answers) = (making.change, making.heard.clone());
         let mut child = std::process::Command::new("sleep").arg("60").spawn().unwrap();
         let (leader, theirs) = (pidfd(child.id()), sessions.clone());
         let (near, far) = UnixStream::pair().unwrap();
@@ -947,7 +948,7 @@ mod tests {
         told_ready(&near);
         let word = format!("{{\"op\":\"drawn\",\"change\":{n}}}\n");
         (&near).write_all(format!("{{\"op\":\"people\",\"version\":1,\"shown\":true}}\n{word}{{").as_bytes()).unwrap();
-        assert_eq!(answers.next(Instant::now() + ARRIVE), Some(("1".into(), Word::Drawn)));
+        assert_eq!(answers.next(Instant::now() + ARRIVE), Some(Word::Drawn));
         std::thread::sleep(Duration::from_millis(200));
         child.kill().unwrap();
         child.wait().unwrap();

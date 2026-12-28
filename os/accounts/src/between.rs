@@ -6,8 +6,8 @@
 //!   thread says it.
 //! - A connection that has said `people` may be said words to; [`Sessions`]
 //!   knows it by its session.
-//! - An answer to a change is heard from the two sessions the change is
-//!   between, under its number; any other is dropped.
+//! - An answer to a change is heard from the session that is brought forward,
+//!   under the change's number; any other is dropped.
 //!
 //! The change between two people who are signed in: the compositor of the one
 //! in front says `change`. The other's is told `get_ready`, and once it has
@@ -110,43 +110,28 @@ impl Out {
 
 /// The answers to a change that wait to be taken, in the order they came. A
 /// word that waits already is not taken twice, so a compositor that says one
-/// again and again fills nothing: at most one of each word from each session.
+/// again and again fills nothing: at most one of each word.
 #[derive(Default)]
 pub struct Answers {
-    waiting: Mutex<VecDeque<(String, Word)>>,
+    waiting: Mutex<VecDeque<Word>>,
     came: Condvar,
 }
 
 impl Answers {
-    fn waiting(&self) -> MutexGuard<'_, VecDeque<(String, Word)>> {
+    fn waiting(&self) -> MutexGuard<'_, VecDeque<Word>> {
         self.waiting.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn put(&self, session: &str, word: Word) {
+    fn put(&self, word: Word) {
         let mut waiting = self.waiting();
-        if !waiting.iter().any(|(s, w)| s == session && *w == word) {
-            waiting.push_back((session.into(), word));
+        if !waiting.contains(&word) {
+            waiting.push_back(word);
             self.came.notify_all();
         }
     }
 
-    /// What `session` has said and nobody has taken.
-    fn forget(&self, session: &str) {
-        self.waiting().retain(|(s, _)| s != session);
-    }
-
-    /// The next word of `session`; those of others are passed over.
-    fn from(&self, session: &str, end: Instant) -> Option<Word> {
-        loop {
-            let (id, word) = self.next(end)?;
-            if id == session {
-                return Some(word);
-            }
-        }
-    }
-
-    /// The next answer: its session and word. None once `end` has passed.
-    pub fn next(&self, end: Instant) -> Option<(String, Word)> {
+    /// The next answer. None once `end` has passed.
+    pub fn next(&self, end: Instant) -> Option<Word> {
         let mut waiting = self.waiting();
         loop {
             if let Some(answer) = waiting.pop_front() {
@@ -247,11 +232,11 @@ pub struct Spoke {
     pub out: Arc<Out>,
 }
 
-/// The change under way: its number, the sessions it is between, and where
-/// their answers go.
+/// The change under way: its number, the session it brings forward, and where
+/// that one's answers go.
 struct Running {
     change: u64,
-    sessions: [String; 2],
+    to: String,
     heard: Arc<Answers>,
 }
 
@@ -291,20 +276,25 @@ pub struct Sessions {
 }
 
 /// A session's one `change`, until this is dropped.
-struct Pending<'a>(&'a Sessions, String);
+struct Pending(Arc<Sessions>, String);
 
-impl Drop for Pending<'_> {
+impl Drop for Pending {
     fn drop(&mut self) {
         self.0.state().pending.retain(|s| *s != self.1);
     }
 }
 
-/// The one change's place, until this is dropped.
-struct Making<'a>(&'a Sessions);
+/// The one change's place, until this is dropped: its number, and where the
+/// answers come.
+pub struct Making<'a> {
+    sessions: &'a Sessions,
+    pub change: u64,
+    pub heard: Arc<Answers>,
+}
 
 impl Drop for Making<'_> {
     fn drop(&mut self) {
-        self.0.end();
+        self.sessions.state().running = None;
     }
 }
 
@@ -389,8 +379,8 @@ impl Sessions {
             state.owed.retain(|o| (o.session.as_str(), o.change) != (session, change));
         }
         if let Some(r) = &state.running {
-            if r.change == change && r.sessions.iter().any(|s| s == session) {
-                r.heard.put(session, word);
+            if (r.change, r.to.as_str()) == (change, session) {
+                r.heard.put(word);
             }
         }
     }
@@ -415,21 +405,26 @@ impl Sessions {
         self.say(&to.session, &lock_line(change));
     }
 
-    /// A change between these two sessions begins: its number, and where their
-    /// answers go. None while another runs.
-    pub fn begin(&self, sessions: [&str; 2]) -> Option<(u64, Arc<Answers>)> {
+    /// A change that brings the session `to` forward begins. None while another
+    /// runs.
+    pub fn begin(&self, to: &str) -> Option<Making<'_>> {
         let mut state = self.state();
         if state.running.is_some() {
             return None;
         }
         state.last = since_start().max(state.last + 1);
         let (change, heard) = (state.last, Arc::new(Answers::default()));
-        state.running = Some(Running { change, sessions: sessions.map(String::from), heard: heard.clone() });
-        Some((change, heard))
+        state.running = Some(Running { change, to: to.into(), heard: heard.clone() });
+        Some(Making { sessions: self, change, heard })
     }
 
-    fn end(&self) {
-        self.state().running = None;
+    /// The place of `session`'s one `change`. None while it has one.
+    fn pends(self: &Arc<Self>, session: &str) -> Option<Pending> {
+        let mut state = self.state();
+        (!state.pending.iter().any(|s| s == session)).then(|| {
+            state.pending.push(session.into());
+            Pending(self.clone(), session.into())
+        })
     }
 
     /// The compositor of `from` asks for `user`. Nothing is waited for here,
@@ -440,25 +435,17 @@ impl Sessions {
             from.out.say(&unavailable(reason));
         };
         // The greeter, and one who is not signed in: not made yet.
-        let (Some(changes), Some(user)) = (&self.changes, user) else { return refused("error") };
+        let (true, Some(user)) = (self.makes_changes(), user) else { return refused("error") };
         if user == from.name || !util::valid_name(user) {
             return refused("account");
         }
-        let asked = Instant::now();
-        let limits = changes.limits;
-        {
-            let mut state = self.state();
-            if state.pending.contains(&from.session) {
-                drop(state);
-                from.out.say(BUSY);
-                return;
-            }
-            state.pending.push(from.session.clone());
-        }
-        let (sessions, asker, session, user) = (self.clone(), from.out.clone(), from.session.clone(), user.to_string());
+        let Some(pending) = self.pends(&from.session) else {
+            from.out.say(BUSY);
+            return;
+        };
+        let (asked, asker, user) = (Instant::now(), from.out.clone(), user.to_string());
         let started = std::thread::Builder::new().name("change".into()).spawn(move || {
-            let pending = Pending(&sessions, from.session.clone());
-            let answer = sessions.run(&from, &user, asked, limits);
+            let answer = pending.0.run(&from, &user, asked);
             // Over before the word: a new press is not "busy".
             drop(pending);
             if let Some(answer) = answer {
@@ -466,54 +453,45 @@ impl Sessions {
             }
         });
         if started.is_err() {
-            self.state().pending.retain(|s| *s != session);
             asker.say(&unavailable("error"));
         }
     }
 
     /// A change, from the question who is in front on: what the one who asked
     /// hears of its end, if anything.
-    fn run(&self, from: &Spoke, user: &str, asked: Instant, limits: Limits) -> Option<String> {
-        let Some(Changes { screens, turn, .. }) = &self.changes else { return None };
+    fn run(&self, from: &Spoke, user: &str, asked: Instant) -> Option<String> {
+        let Some(Changes { screens, limits, turn }) = &self.changes else { return None };
         let end = asked + limits.before;
         // Only the one in front may ask, and no other takes the one place.
         if screens.front(end.min(asked + limits.asking)).as_deref() != Some(&from.session) {
             std::thread::sleep((asked + limits.asking).saturating_duration_since(Instant::now()));
             return Some(unavailable("error"));
         }
-        let Some((change, heard)) = self.begin([&from.session, ""]) else { return Some(BUSY.into()) };
-        let _making = Making(self);
-        let Some(_turn) = greet::turn(turn, Duration::ZERO, || false) else { return Some(BUSY.into()) };
         if screens.closing(user) {
             return Some(unavailable("closing"));
         }
-        if self.of_name(user).is_none() {
-            return Some(unavailable("error"));
-        }
+        // As it is now, after that question: it may have come again meanwhile.
+        let Some(to) = self.of_name(user) else { return Some(unavailable("error")) };
+        let Some(making) = self.begin(&to.session) else { return Some(BUSY.into()) };
+        let Some(_turn) = greet::turn(turn, Duration::ZERO, || false) else { return Some(BUSY.into()) };
+        let change = making.change;
         // One who has gone hears nothing, and nobody is told to get ready.
         if !from.out.say(&json!({"step": "changing", "change": change}).to_string()) {
             return None;
         }
-        let back = |reason: &str| Some(json!({"answer": "back", "change": change, "reason": reason}).to_string());
-        // As it is now: it may have come again meanwhile.
-        let Some(to) = self.of_name(user) else { return back("error") };
-        if let Some(r) = self.state().running.as_mut() {
-            r.sessions[1] = to.session.clone();
+        let ready = self.gets_ready(from, &to, &making, end);
+        let is_asked_for = ready.is_ok();
+        let Err(reason) = ready.and_then(|()| self.shows(&to, &making.heard, end)) else {
+            return Some(json!({"answer": "done", "change": change}).to_string());
+        };
+        // First, so that what `get_ready` gave does not stand while the one who
+        // asked comes back.
+        self.lock(&to, change);
+        if is_asked_for {
+            self.bring_back(&from.session, &to);
         }
-        let mut switched = false;
-        match self.made(from, &to, change, &heard, end, &mut switched) {
-            Ok(()) => Some(json!({"answer": "done", "change": change}).to_string()),
-            Err(reason) => {
-                // First, so that what `get_ready` gave does not stand while the
-                // one who asked comes back.
-                self.lock(&to, change);
-                if switched {
-                    self.bring_back(&from.session, &to);
-                }
-                rouge_peer::log!("between people: a change was given up: {reason}");
-                back(reason)
-            }
-        }
+        rouge_peer::log!("between people: a change was given up: {reason}");
+        Some(json!({"answer": "back", "change": change, "reason": reason}).to_string())
     }
 
     /// `to` was asked for and is not to stay: `from` is brought forward, also
@@ -548,18 +526,17 @@ impl Sessions {
         }
     }
 
-    /// The steps of a change. Err: why it is given up. `switched`: the other was
-    /// asked to be brought forward, whatever came of it.
-    fn made(&self, from: &Spoke, to: &Spoke, change: u64, heard: &Answers, end: Instant, switched: &mut bool) -> Result<(), &'static str> {
+    /// Before the switch: `to` gets ready. Err: why the change is given up.
+    fn gets_ready(&self, from: &Spoke, to: &Spoke, making: &Making, end: Instant) -> Result<(), &'static str> {
         let Some(Changes { screens, limits, .. }) = &self.changes else { return Err("error") };
         // What `get_ready` gives takes the place of an owed lock.
         self.state().owed.retain(|o| o.session != to.session);
-        if !to.out.say(&json!({"say": "get_ready", "change": change, "picked": true}).to_string()) {
+        if !to.out.say(&json!({"say": "get_ready", "change": making.change, "picked": true}).to_string()) {
             return Err("error");
         }
         let drawn = end.min(Instant::now() + limits.drawn);
         loop {
-            match heard.from(&to.session, drawn) {
+            match making.heard.next(drawn) {
                 Some(Word::Drawn) => break,
                 Some(Word::No) => return Err("error"),
                 Some(_) => {}
@@ -571,19 +548,22 @@ impl Sessions {
         if screens.front(end).as_deref() != Some(&from.session) || from.out.gone() {
             return Err("error");
         }
-        if Instant::now() >= end {
-            return Err("silent");
-        }
+        if Instant::now() >= end { Err("silent") } else { Ok(()) }
+    }
+
+    /// The switch, and until `to` is on the screen. Err: why the change is given
+    /// up; `to` was asked for, whatever came of it.
+    fn shows(&self, to: &Spoke, heard: &Answers, end: Instant) -> Result<(), &'static str> {
+        let Some(Changes { screens, limits, .. }) = &self.changes else { return Err("error") };
         // What it said before it was asked for counts for nothing.
-        heard.forget(&to.session);
-        *switched = true;
+        heard.waiting().clear();
         if !screens.activate(&to.session, end) {
             return Err("error");
         }
         let all = Instant::now() + limits.after;
         let mut next = Instant::now() + limits.brought;
         loop {
-            match heard.from(&to.session, next.min(all)) {
+            match heard.next(next.min(all)) {
                 // Not with somebody else in front. A question with no answer names
                 // nobody, and sends no one back who is on the screen.
                 Some(Word::Shown) => {
@@ -610,37 +590,36 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_answer_counts_from_the_changes_own_two_sessions_under_its_number() {
+    fn an_answer_counts_from_the_one_that_is_brought_forward_under_the_changes_number() {
         let sessions = Sessions::default();
         // Before any change, and with another's number: nothing to hear it.
-        sessions.heard("1", 7, Word::Drawn);
-        let (n, answers) = sessions.begin(["1", "2"]).unwrap();
-        assert!(sessions.begin(["1", "2"]).is_none(), "one at a time");
-        sessions.heard("3", n, Word::Drawn);
-        sessions.heard("1", n - 1, Word::Locked);
-        sessions.heard("1", n + 1, Word::Locked);
+        sessions.heard("2", 7, Word::Drawn);
+        let making = sessions.begin("2").unwrap();
+        let n = making.change;
+        assert!(sessions.begin("2").is_none(), "one at a time");
+        for (session, change) in [("3", n), ("1", n), ("2", n - 1), ("2", n + 1)] {
+            sessions.heard(session, change, Word::Shown);
+        }
         sessions.heard("2", n, Word::Drawn);
-        sessions.heard("1", n, Word::Locked);
         let now = Instant::now();
-        assert_eq!(std::iter::from_fn(|| answers.next(now)).collect::<Vec<_>>(), [("2".into(), Word::Drawn), ("1".into(), Word::Locked)]);
+        assert_eq!(std::iter::from_fn(|| making.heard.next(now)).collect::<Vec<_>>(), [Word::Drawn]);
+        drop(making);
+        assert!(sessions.begin("2").is_some_and(|m| m.change > n));
     }
 
     #[test]
-    fn a_word_said_again_and_again_fills_nothing_and_keeps_no_other_out() {
+    fn a_word_said_again_and_again_fills_nothing() {
         let sessions = Sessions::default();
-        let (n, answers) = sessions.begin(["1", "2"]).unwrap();
+        let making = sessions.begin("2").unwrap();
         for _ in 0..10_000 {
-            sessions.heard("1", n, Word::SettingUp);
+            sessions.heard("2", making.change, Word::SettingUp);
         }
-        sessions.heard("2", n, Word::Drawn);
-        assert_eq!(answers.waiting().len(), 2);
-        let now = Instant::now();
-        assert_eq!(answers.next(now), Some(("1".into(), Word::SettingUp)));
-        assert_eq!(answers.next(now), Some(("2".into(), Word::Drawn)));
-        assert_eq!(answers.next(now), None);
+        sessions.heard("2", making.change, Word::Shown);
+        assert_eq!(*making.heard.waiting(), [Word::SettingUp, Word::Shown]);
         // Taken, it counts again: each new try of a screen says it.
-        sessions.heard("1", n, Word::SettingUp);
-        assert_eq!(answers.next(now), Some(("1".into(), Word::SettingUp)));
+        assert_eq!(making.heard.next(Instant::now()), Some(Word::SettingUp));
+        sessions.heard("2", making.change, Word::SettingUp);
+        assert_eq!(*making.heard.waiting(), [Word::Shown, Word::SettingUp]);
     }
 
     // --- the change ------------------------------------------------------------
