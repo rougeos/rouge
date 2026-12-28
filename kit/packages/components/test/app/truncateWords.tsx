@@ -1,6 +1,6 @@
 // A long name over two lines (test/truncate_middle.py, T1603): the first line is the whole name's
 // own, broken at its words, and the cut is on the second. Each name is drawn with line-clamp-2 and
-// truncate-middle, 96 pt wide, beside what it is to be made of.
+// truncate-middle, 96 pt wide, at 13 pt (one at the launcher's 12 pt), beside what it is to be made of.
 //   tmw-NAME        the name, cut.
 //   tmw-NAME-whole  the name with line-clamp-2 alone: its first line is the one to have.
 //   tmw-NAME-first  that line written out.
@@ -16,11 +16,11 @@ import { tiwi } from "@rouge-kit/style";
 
 // `first` is the line that line-clamp-2 alone draws first; `skipped` the letters between the lines.
 const WORDS = {
-  rental: { name: "Rental agreement, signed copy.pdf", first: "Rental", skipped: 1 },
-  remote: { name: "Remote Connection Manager", first: "Remote", skipped: 1 },
-  korean: { name: "계약서 사본 최종 검토 rev 12.pdf", first: "계약서 사본", skipped: 1 },
-  chinese: { name: "季度销售报告最终审核版本内容汇总 rev 12.pdf", first: "季度销售报告最", skipped: 0 },
-  long: { name: "Electroencephalographyresultsarchive.pdf", first: "Electroenceph", skipped: 0 },
+  rental: { name: "Rental agreement, signed copy.pdf", first: "Rental", skipped: 1, isSmall: false },
+  remote: { name: "Remote Connection Manager", first: "Remote", skipped: 1, isSmall: true },
+  korean: { name: "계약서 사본 최종 검토 rev 12.pdf", first: "계약서 사본 최종", skipped: 1, isSmall: false },
+  chinese: { name: "季度销售报告最终审核版本内容汇总 rev 12.pdf", first: "季度销售报告", skipped: 0, isSmall: false },
+  long: { name: "Electroencephalographyresultsarchive.pdf", first: "Electroenceph", skipped: 0, isSmall: false },
 } as const;
 type Word = keyof typeof WORDS;
 const KEYS = Object.keys(WORDS) as Word[];
@@ -71,11 +71,15 @@ const Box = tiwi.view`
   py-1
   shrink-0
   overflow-hidden
+  text-sm
+`;
+
+const SmallBox = tiwi(Box)`
+  text-xs
 `;
 
 const Cut = tiwi.text`
   w-full
-  text-sm
   text-primary
   line-clamp-2
   truncate-middle
@@ -83,14 +87,12 @@ const Cut = tiwi.text`
 
 const Whole = tiwi.text`
   w-full
-  text-sm
   text-primary
   line-clamp-2
 `;
 
 const Plain = tiwi.text`
   w-full
-  text-sm
   text-primary
 `;
 
@@ -110,23 +112,32 @@ const OwnWidth = tiwi.text`
   text-secondary
 `;
 
+const SmallOwnWidth = tiwi.text`
+  absolute
+  top-0
+  start-0
+  text-xs
+  text-secondary
+`;
+
 //
 // Component.
 //
 
 const Cuts: FC<CutsProps> = props => {
   const { word } = props;
-  const { name, first } = WORDS[word];
+  const { name, first, isSmall } = WORDS[word];
+  const Sized = isSmall ? SmallBox : Box;
 
   return (
     <Column>
-      <Box testID={`tmw-${word}`}><Cut>{name}</Cut></Box>
-      <Box testID={`tmw-${word}-whole`}><Whole>{name}</Whole></Box>
-      <Box testID={`tmw-${word}-first`}><Plain>{first}</Plain></Box>
+      <Sized testID={`tmw-${word}`}><Cut>{name}</Cut></Sized>
+      <Sized testID={`tmw-${word}-whole`}><Whole>{name}</Whole></Sized>
+      <Sized testID={`tmw-${word}-first`}><Plain>{first}</Plain></Sized>
       {KEPT.map(kept => (
-        <Box key={kept} testID={`tmw-${word}-${kept}`}>
+        <Sized key={kept} testID={`tmw-${word}-${kept}`}>
           <Plain>{secondLine(word, kept)}</Plain>
-        </Box>
+        </Sized>
       ))}
     </Column>
   );
@@ -137,9 +148,10 @@ const App: FC = () => {
     <Page>
       {KEYS.map(word => <Cuts key={word} word={word} />)}
       <Widths>
-        {KEYS.flatMap(word => KEPT.map(kept => (
-          <OwnWidth key={`${word}-${kept}`} testID={`tmw-${word}-${kept}-w`}>{secondLine(word, kept)}</OwnWidth>
-        )))}
+        {KEYS.flatMap(word => KEPT.map(kept => {
+          const Width = WORDS[word].isSmall ? SmallOwnWidth : OwnWidth;
+          return <Width key={`${word}-${kept}`} testID={`tmw-${word}-${kept}-w`}>{secondLine(word, kept)}</Width>;
+        }))}
       </Widths>
     </Page>
   );
