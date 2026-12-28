@@ -155,7 +155,15 @@ def step(hc, renderer, target, work):
         late = heard().count("Save") - before
         say((early, late) == (0, 1), f"what it learned is written down a while after a word, once for all of them: {early}, then {late}")
         pid = lines("starts")[-1]["pid"]
-        gone = lambda: hc.wait_for(lambda: not os.path.exists(f"/proc/{pid}") or open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()[0] == "Z", 3, 0.005)
+
+        def is_over():
+            try:
+                with open(f"/proc/{pid}/stat") as f:
+                    return f.read().rsplit(")", 1)[1].split()[0] == "Z"
+            except OSError:
+                return True
+
+        gone = lambda: hc.wait_for(is_over, 3, 0.005)
         t = time.monotonic()
         method(list=[])
         is_gone = gone()
