@@ -726,6 +726,9 @@ def is_told_away(d, client, x):
     first = drawn(2)
     d.over(x / 2, 100)
     is_away = wait_for(lambda: picture() == without, 5, 0.05)
+    # (Its program is told that it left as the movement ends, which is after the last of it was seen, and draws
+    # for that within a second.)
+    time.sleep(2.5)
     again = drawn(2)
     sets(1)
     one = drawn(1)
