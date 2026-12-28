@@ -47,6 +47,7 @@ mod held_screens;
 mod idle;
 mod launched;
 mod launcher;
+mod menu_key;
 mod light;
 mod layout;
 mod login;
@@ -520,6 +521,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         if let Some(ms) = test_hooks::parsed(Hook::LauncherMs) {
             state.launcher.patience = std::time::Duration::from_millis(ms);
             state.launcher.given_up = std::time::Duration::from_millis(5 * ms);
+        }
+        // How long the bar has to open its menu at the key (menu_key.rs, PATIENCE), longer for the check.
+        if let Some(ms) = test_hooks::parsed(Hook::MenuKeyMs) {
+            state.menu_key.patience = Some(std::time::Duration::from_millis(ms));
         }
         // How long the program that draws the locked screen has to start (lock_program.rs, STARTS), shorter for the check.
         if let Some(ms) = test_hooks::parsed(Hook::LockStartsMs) {
