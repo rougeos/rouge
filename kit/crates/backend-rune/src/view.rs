@@ -636,6 +636,17 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if p.press_selects && p.selected {
         e = e.a11y_actions(&[])
     }
+    // Asked for here, answered by the element around that refuses, which says why.
+    if p.focusable() == Some(true) && tree.refuses_assistive(id) {
+        e = e.a11y_actions(&[rune::a11y::Action::Click, rune::a11y::Action::Focus])
+    }
+    if let Some(words) = p.assistive_refusal.clone() {
+        e = e.on_a11y_action(move |_: &mut Host, _, _, tx: &mut Tx| {
+            tx.announce(words.clone(), rune::LiveRegion::Assertive);
+            tx.live_only();
+            true
+        });
+    }
     for (n, name) in p.actions.iter().enumerate().filter_map(|(n, name)| Some((n, name.as_ref()?))) {
         e = e.a11y_action(n.to_string(), name.clone(), move |h: &mut Host, tx: &mut Tx| {
             emit(Event::Action { id, n, early: crate::signals::early(h, tx, 0) });

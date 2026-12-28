@@ -57,6 +57,10 @@ export interface BaseProps {
   "aria-label"?: HostText;
   /** The accessible description: a longer text that assistive technology offers after the name. */
   "aria-description"?: HostText;
+  /** Assistive technology presses nothing inside and moves the focus to nothing inside: what it asks
+   *  leaves all as it is, and this is said. For what only a key or a pointer may answer, as the
+   *  system's question. Given from the element's first commit on. */
+  assistiveRefusal?: HostText;
   /** `"mixed"`: neither on nor off (reported as mixed; selects `checked:` styles). */
   "aria-checked"?: boolean | "mixed";
   "aria-disabled"?: boolean;

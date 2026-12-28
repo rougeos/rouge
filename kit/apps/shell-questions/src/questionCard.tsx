@@ -170,10 +170,12 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
   const isUpdate = kind === "update";
   const [name, source] = [plain(givenName), plain(givenSource)];
   const publisher = givenPublisher === undefined ? undefined : plain(givenPublisher);
+  // For who hears the card: a screen reader leaves out short texts, as the app's name and its source are.
+  const about = givenSource === "" ? name : t`${name}, from ${source}`;
   const title = isUpdate ? t`This App Asks for More` : t`Open This App?`;
 
   return (
-    <Panel role="dialog" aria-label={title} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}>
+    <Panel role="dialog" aria-label={title} aria-description={about} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}>
       {isAsked ? <Stop role="none" focusable onFocus={() => void (last.current && native.focusFirst(last.current))} /> : undefined}
       <Inside ref={inside} role="none">
         <Title role="heading">{title}</Title>

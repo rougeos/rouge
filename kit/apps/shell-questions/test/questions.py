@@ -11,6 +11,9 @@ for com.rougeos.Permissions:
 - Return answers only where nothing is warned of; Escape closes and keeps nothing;
 - nothing is shown, and the service is told nothing, while the screen is locked;
 - the time a press began is said only of a device's press, and one without it does nothing;
+- what assistive technology asks of the card, a press or the focus, leaves all as it is, and a sentence
+  says which key does it; the next key goes where the person's own focus was;
+- a screen reader is told whose question it is, and of each control as it gets the keyboard;
 - one thing asked alone takes no keyboard, and Don't Allow is a no that is sent;
 - the card goes when the service takes the question back, also while an answer is under way;
 - a Shown that is refused leaves the card to the next word of the watch; an answer with no reply says
@@ -422,10 +425,22 @@ def no_device():
         q.d.key(ENTER)
         time.sleep(0.3)
         was, said = q.states("question-notifications-switch"), {}
-        for name, role in (("Send you notifications", 62), ("Open", 43), ("Don\u2019t Open", 43)):
-            at = reader.find(name, role)
-            said[name] = at and reader.call(at["path"], "org.a11y.atspi.Action.DoAction", "0")
-            time.sleep(1.2)
+        controls = {name: reader.find(name, role) for name, role in (("Send you notifications", 62), ("Open", 43), ("Don\u2019t Open", 43))}
+        q.d.key(TAB)
+        on = lambda: [id for id in ("question-files-switch", "question-notifications-switch", "question-close", "question-answer") if "focused" in q.states(id)]
+        mine = wait_for(on, 3)
+        with reader.events() as e:
+            for name, at in controls.items():
+                said[name] = at and reader.call(at["path"], "org.a11y.atspi.Action.DoAction", "0")
+                time.sleep(1.2)
+            pressed, after = len([l for l in e.lines if "Announcement" in l]), on()
+            for name, at in controls.items():
+                at and reader.call(at["path"], "org.a11y.atspi.Component.GrabFocus")
+                time.sleep(1.2)
+        told = [l for l in e.lines if "Announcement" in l]
+        check("questions.what-an-aid-asks-moves-no-focus", bool(mine) and mine == after == on(), {"before": mine, "after the presses": after, "after the focus": on()})
+        check("questions.what-an-aid-asks-is-answered-with-the-key", pressed == 3 and len(told) == 6 and all("Go to it with Tab, then press Space." in l for l in told),
+              {"after the presses": pressed, "told": told})
         now = q.states("question-notifications-switch")
         ends = [c[:2] for c in q.service.calls if c[0] in ("Answer", "Close")]
         check("questions.a-press-with-no-time-does-nothing",
@@ -441,6 +456,40 @@ def no_device():
         check("questions.then-a-key-answers", answered, {"ends": [c[:2] for c in q.service.calls if c[0] in ("Answer", "Close")], "focused": q.focused()})
     finally:
         q.stop("questions-no-device")
+        assistive(False)
+
+
+def heard():
+    """What an assistive client is told as the card comes, and at each Tab."""
+    assistive(True)
+    q = Questions("rouge-flatpak-ceiling 1\nask files\nask notifications\n")
+    try:
+        up = bool(wait_for(lambda: q.d.node("menu-bar-clock"), 30)) and bool(wait_for(lambda: q.service.watcher, 10))
+        reader = Client(q.d.pid())
+
+        def told(does, last):
+            """The names of what the client was told has the focus since `does`, once `last` is the last of them."""
+            now = lambda: [reader.node(l.split(":")[0].strip())["name"] for l in e.lines if "StateChanged ('focused', 1" in l]
+            with reader.events() as e:
+                does()
+                wait_for(lambda: now()[-1:] == [last], 5)
+            return now()
+
+        controls = ["See and change files in your folders", "Send you notifications", "Don\u2019t Open", "Open"]
+        token = q.token()
+        opens = told(lambda: q.service.ask(question("1", token)), controls[0])
+        check("questions.heard.the-first-control-as-it-comes", up and opens[-1:] == controls[:1], {"told": opens})
+        moves = [told(lambda: q.d.key(TAB), name) for name in controls[1:]]
+        check("questions.heard.each-control-at-tab", [m[-1:] for m in moves] == [[name] for name in controls[1:]], {"told": moves})
+        nodes = reader.walk()
+        dialog = next((n for n in nodes if n["name"] == "Open This App?" and n["role"] == "16"), None)
+        about = dialog and reader.prop(dialog["path"], "Accessible", "Description")
+        surfaces = [n["name"] for n in nodes if n["depth"] == 1]
+        check("questions.heard.whose-question-it-is", bool(about) and "Mail, from Flathub" in about and bool(surfaces) and set(surfaces) == {"Desktop"}, {"description": about, "surfaces": surfaces})
+    except (LookupError, RuntimeError) as e:
+        check("questions.heard.run", False, {"error": str(e)})
+    finally:
+        q.stop("questions-heard")
         assistive(False)
 
 
@@ -478,6 +527,7 @@ def main():
         switched_off()
         switched_on()
         no_device()
+        heard()
         long_texts()
     print(f"{len(failures)} failures", flush=True)
     return len(failures)
