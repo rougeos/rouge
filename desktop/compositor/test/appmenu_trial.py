@@ -220,8 +220,12 @@ class Trial:
             s.settimeout(10)
             s.connect(self.ctl)
             s.sendall(b'{"cmd": "picture"}\n')
-            line, _, png = b"".join(iter(lambda: s.recv(65536), b"")).partition(b"\n")
-        assert json.loads(line)["ok"], line
+            buf = b""
+            while b"\n" not in buf:
+                buf += s.recv(65536) or sys.exit("no picture")
+            line, _, png = buf.partition(b"\n")
+            while len(png) < json.loads(line)["bytes"]:
+                png += s.recv(65536) or sys.exit("half a picture")
         open(os.path.join(os.environ["KIT_JOB_FILES"], name + ".png"), "wb").write(png)
 
     def second_round(self, label, app_pid, calls, item, out):
