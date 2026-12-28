@@ -234,6 +234,7 @@ pub struct Comp {
     pub contexts: crate::sandbox::Contexts,
     /// Who is told that nobody is using the machine (idle.rs).
     pub idle: crate::idle::Idle,
+    pub alive: crate::alive::Alive,
     pub away: crate::away::Away,
     pub layouts: crate::layout::Layouts,
     pub shortcut_key: crate::shortcut_key::ShortcutKey,
@@ -616,6 +617,7 @@ impl Comp {
             peers: crate::clients::Peers::new(0),
             contexts,
             idle,
+            alive: Default::default(),
             away: crate::away::Away::new(),
             layouts: Default::default(),
             shortcut_key: Default::default(),

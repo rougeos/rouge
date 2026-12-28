@@ -13,12 +13,8 @@
 //!   What tells them apart is the clock that goes on in a sleep: an input that is read
 //!   before the word that the machine woke counts as well.
 //! - **A compositor that hangs** could not take its word back, and the machine would
-//!   sleep under somebody's hands. So while it says that nobody is there, and only
-//!   then, its unit is watched (`WATCHED`): the service manager ends it and starts it
-//!   anew, and the first thing that is said is that someone is there. One that hangs
-//!   at another time keeps the machine awake. (Our unit has no watch of its own. One for
-//!   the whole time, D173, would take this one's place: we switch it off when somebody
-//!   comes.)
+//!   sleep under somebody's hands. It is ended and started anew (alive.rs), and the
+//!   first thing that is said is that someone is there.
 //! - **Only in a session** (login.rs).
 
 use std::{
@@ -33,30 +29,18 @@ use std::{
     time::Duration,
 };
 
-use smithay::reexports::calloop::{
-    Interest, Mode, PostAction, RegistrationToken,
-    generic::Generic,
-    timer::{TimeoutAction, Timer},
-};
+use smithay::reexports::calloop::{Interest, Mode, PostAction, generic::Generic};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::{lock::since_boot, login::Say, state::Comp};
 
 const FILE: &str = "/run/rouge/sleep/idle-after";
-/// How long our unit waits for a sign of life while nobody is there, and how often it gets one.
-/// Its end takes every window along, so there is room for a machine that is slow to come out of a
-/// sleep: programs are held up around it, and the service manager's clock goes on.
-const WATCHED: Duration = Duration::from_secs(300);
-const ALIVE: Duration = Duration::from_secs(60);
 /// Shorter than this it was no sleep.
 const SLEPT: Duration = Duration::from_millis(100);
 
 pub struct Away {
     /// To the login service (login.rs): whether nobody is there.
     login: Option<UnboundedSender<Say>>,
-    /// The next sign of life, and the time between two (shorter for the check).
-    alive: Option<RegistrationToken>,
-    pub alive_every: Duration,
     /// How long the machine had slept at the last input.
     slept: Duration,
     /// As if it had slept that much longer (the check's).
@@ -65,7 +49,7 @@ pub struct Away {
 
 impl Away {
     pub fn new() -> Self {
-        Away { login: None, alive: None, alive_every: ALIVE, slept: Duration::ZERO, test_slept: Duration::ZERO }
+        Away { login: None, slept: Duration::ZERO, test_slept: Duration::ZERO }
     }
 
     /// How long the machine has slept, from any fixed beginning. `now`: since our start.
@@ -188,32 +172,18 @@ impl Comp {
         }
     }
 
-    /// The login service is told whether nobody is there. Our unit is watched before
-    /// that is said, and until after it is taken back. (If the service manager takes no
-    /// word just then, it is as soon as it does: session.rs, `Manager`.)
+    /// The login service is told whether nobody is there. Our unit has the longer time (alive.rs)
+    /// before that is said, and until after it is taken back.
     pub fn away_say(&mut self, is_nobody: bool) {
         let Some(login) = self.away.login.clone() else {
             return;
         };
         if is_nobody {
-            self.unit_says(&[("WATCHDOG", "1"), ("WATCHDOG_USEC", &WATCHED.as_micros().to_string())]);
-            let timer = Timer::from_duration(self.away.alive_every);
-            match self.handle.insert_source(timer, |_, _, state| {
-                state.unit_says(&[("WATCHDOG", "1")]);
-                TimeoutAction::ToDuration(state.away.alive_every)
-            }) {
-                Ok(token) => self.away.alive = Some(token),
-                // It would be ended for nothing.
-                Err(e) => {
-                    tracing::error!("no timer for the signs of life ({e}): the unit is not watched");
-                    self.unit_says(&[("WATCHDOG_USEC", "0")]);
-                }
-            }
+            self.alive_nobody(true);
         }
         _ = login.send(Say::Nobody(is_nobody));
-        if !is_nobody && let Some(token) = self.away.alive.take() {
-            self.handle.remove(token);
-            self.unit_says(&[("WATCHDOG_USEC", "0")]);
+        if !is_nobody {
+            self.alive_nobody(false);
         }
     }
 }
