@@ -2,7 +2,7 @@
 // the life of the process from its first use: how an app ended is told only to who listens then.
 import { askApps, endProgram, watchApps, type ToldApps } from "@rouge-kit/shell-feed";
 import { watchFailedStarts } from "@rouge-kit/shell-launcher/starts";
-import { apps, current, forceQuit, watch } from "@rouge-kit/system";
+import { apps, current, forceQuit, ownAppStartsKeeper, watch } from "@rouge-kit/system";
 import { appStatesJoiner, type AppState, type AppStates } from "./joinAppStates.ts";
 
 const joiner = appStatesJoiner();
@@ -29,6 +29,23 @@ function joinAgain(): void {
   listeners.forEach((listener) => listener(states));
 }
 
+/** What Task Manager is told of a start later (`apps.copies`): kept from the desktop's own start. */
+function keepStarts(): void {
+  const keeper = ownAppStartsKeeper();
+  const runsTold = () => {
+    const runs = runsNow();
+    if (runs) keeper.runs(runs.runs);
+  };
+  const namesTold = () => {
+    const names = current(apps.names);
+    if (names.kind === "value") keeper.names(names.value.names);
+  };
+  watch(apps.runs, runsTold);
+  watch(apps.names, namesTold);
+  namesTold();
+  runsTold();
+}
+
 /** How each app is now, and at each change; returns the way to stop. */
 export function watchAppStates(listener: (states: AppStates) => void): { readonly now: AppStates; readonly stop: () => void } {
   if (!isWatching) {
@@ -38,6 +55,7 @@ export function watchAppStates(listener: (states: AppStates) => void): { readonl
       joiner.notStarted(appId, now());
       joinAgain();
     });
+    keepStarts();
     told = watchApps((apps) => {
       told = apps;
       joinAgain();
