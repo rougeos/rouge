@@ -316,11 +316,12 @@ shares no build with the renderer.
       meets the content and its pieces meet each other, a popup meets the window where it does in
       points, and the window is the same picture wherever it sits (T352). A subsurface is placed by
       Smithay's own rule (its offset and its size rounded apart), which can leave its far edge a
-      pixel off a part of the frame at a fractional scale. Two
-      windows side by side may overlap by a pixel at 1.5 (never a gap), and overlap or leave a gap
-      of a pixel at 1.25 and 1.75: a window's place is in whole points. Places held in device
-      pixels would close that; they are not built on purpose until a feature places windows edge
-      to edge (the proposal's 6.4, with a worked example).
+      pixel off a part of the frame at a fractional scale. Two windows side by side meet with no
+      pixel shared and none between them, and the point that a drag leaves between two (`gap`, "A
+      dragged window resists where it lines up") is the same number of pixels everywhere: a
+      window's place is in whole points, and beside it the compositor keeps the pixels it is drawn
+      from there, none but where it meets another (`src/meet.rs`, T361; the proposal's 6.4, with a
+      worked example and what this leaves).
     - *Shrink* (the macOS way, the proposal's (b1)): every surface is told the next whole number
       above the scale (2 for any scale between 1 and 2), the scene is composed at that number into a
       picture of its own (an OpenGL ES texture, or a pixman image over memory kept by the

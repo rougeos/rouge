@@ -348,7 +348,8 @@ on 2026-12-23. Where one changes section 4, this section wins.
    usable-area edge (a bar on one output) still counts. There is one output today, so this is
    unit-tested only.
 4. **Scale**: everything is in logical points (the hold, the gap, the speed, the places), so scale 2
-   and fractional scales change nothing. The check runs one case at scale 2.
+   and fractional scales change nothing. The check runs one case at scale 2. How many pixels the
+   gap is at a fractional scale is `src/meet.rs`'s: as many everywhere (T361).
 5. **Touchpad**: the same rule on the pointer's travel after acceleration, with the speed from the
    events' own times. Nothing is specific to a touchpad.
 6. **Maximized and fullscreen windows** are never lines (their edges are the area's anyway), but they

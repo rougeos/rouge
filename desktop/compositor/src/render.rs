@@ -2446,7 +2446,7 @@ where
         let own = out.len();
         // Its surfaces at its app's factor (app_scale.rs).
         let corner = crate::shape::sane_rect(w.geometry()).loc;
-        let at = Placed::new(loc + frame.map(|f| f.offset).unwrap_or_default(), corner, out_geo.loc, scale, crate::app_scale::of_window(w));
+        let at = Placed::new(loc + frame.map(|f| f.offset).unwrap_or_default(), corner, out_geo.loc, scale, crate::app_scale::of_window(w), s.space.rest(w, scale));
         // A window with a material and no frame of ours is drawn the framed
         // way, with nothing of a frame, so that its material has its place;
         // so is one that a popup is leaving from.

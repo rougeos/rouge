@@ -13154,19 +13154,18 @@ def scale_ways(renderer, target, work):
             b = byid(ctl, b["id"]) or b
         at = (a["x"] + a["width"], a["y"]) if a else None
         check(a and b and (b["x"], b["y"]) == at, f"{name}: the second window is placed at the first's right edge, {at}: {b and (b['x'], b['y'])} (neighbours 1.5, placed)")
-        meet = round_half_up(at[0] * 1.5) if at else 0
+        # The first window's buffer is round(151.5) = 152 pixels from
+        # round(523.5) = 524: the second begins where that ends (T361).
+        bwa = round_half_up(101 * 1.5)
+        meet = round_half_up(a["x"] * 1.5) + bwa if at else 0
         top = round_half_up(a["y"] * 1.5) if a else 0
         rows = stable(ctl)
         if rows and a and b:
-            bwa = round_half_up(101 * 1.5)
             left = [pixel(rows, meet - 1, top + j) for j in range(0, 60, 7)]
             right = [pixel(rows, meet, top + j) for j in range(0, 60, 7)]
-            # The first window's buffer is round(151.5) = 152 pixels from
-            # round(523.5) = 524: its last column may sit under the
-            # second's first (an overlap of one pixel, never a gap).
-            want_l = [[((bwa - k) & 255, j & 255, 0x33) for j in range(0, 60, 7)] for k in (1, 2)]
+            want_l = [((bwa - 1) & 255, j & 255, 0x33) for j in range(0, 60, 7)]
             want_r = [(0, j & 255, 0x55) for j in range(0, 60, 7)]
-            ok = left in want_l and right == want_r
+            ok = left == want_l and right == want_r
         else:
             ok, left, right = False, None, None
         check(ok, f"{name}: at 1.5, two fractional windows side by side meet at pixel {meet}: the first's last column and the second's first, unblended, no gap: {left and left[:3]} | {right and right[:3]} (neighbours 1.5, no gap or blur)")

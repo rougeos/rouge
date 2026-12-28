@@ -882,7 +882,7 @@ Then the scales between 1 and 2 (`scale_ways`), on a 1200x900 output: at 1.25, 1
 nudged (to 5/3) the exact way, a fractional-scale client is told the exact scale and its buffer is
 shown one for one, a whole-scale client is told 2, and a frame's 1 pt line is the nearest whole
 number of pixels, unbroken across the bar, the content on the next row; at 1.5, two windows side by
-side at odd points meet with no gap and no blended column; in the shrink way at each scale every
+side at odd points meet with no gap, no column shared and none blended; in the shrink way at each scale every
 client is told 2, the picture is the screen's size and a window is where it is; fresh starts at 1.5
 each way give different pictures, and switching the way at run time gives each fresh start's
 picture pixel for pixel; an unknown way is refused. Then what the outside reading of the scale
@@ -917,7 +917,11 @@ resized by its client while fitted keeps that size and is not put back; 900x700 
 width and fits its height, fits at 1.5, is as it was at 1.25 again, and is home at 1; a maximized
 or fullscreen window taken out at 1.5 is fitted and is home at 1, and one taken out at 1 is home;
 a reserving piece added at 1.5 and gone leaves the home, and one that stays gives the window its
-size back in the room left. Then where a window lies at 2 under a bar of the shell (T956), after the
+size back in the room left. Two windows side by side have a step of their own (`side_by_side`, T361;
+`test/steps/side_by_side.py`), on 840x630 at 1.25, 1.5 and 1.75: a window with four others dragged to its sides, 0
+points from it and 1, from four places each, one of them with a bar of ours, has as many pixels to each; the pointer
+on the first pixel of one and on the last but one of the other is told so; the same again after another scale and back, and
+while an edge is dragged; one that goes is seen going from where it was. Then where a window lies at 2 under a bar of the shell (T956), after the
 change, once its client has chosen its size again (a configure that asks for none) and back at 1:
 one whose smallest height is more than the room, not moved and moved, and one whose smallest width
 is; one as wide as the room, and one a little narrower; one the person hung over a corner; one taken out of maximized, with a size of

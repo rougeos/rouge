@@ -41,8 +41,9 @@ struct Key {
     grips: Grips,
     /// The scale the scene is composed at (`f64::to_bits`).
     scale: u64,
-    /// The output's origin, in points (the pieces are placed from it).
-    origin: Point<i32, Logical>,
+    /// The output's origin, in points (the pieces are placed from it), less the window's rest
+    /// (meet.rs).
+    origin: Point<f64, Logical>,
 }
 
 /// One window's tint: up to four strips along its edges, each in the
@@ -77,7 +78,7 @@ impl Comp {
             let Some(outline) = self.outline(w) else { continue };
             let id = crate::state::win_id(w);
             seen.push(id);
-            let key = Key { outline, buttons: self.buttons(w), grips: self.grips, scale: scale.to_bits(), origin };
+            let key = Key { outline, buttons: self.buttons(w), grips: self.grips, scale: scale.to_bits(), origin: origin.to_f64() - self.space.rest_points(w) };
             if self.screens[screen].grip_tints.get(&id).is_some_and(|t| t.key == key) {
                 continue;
             }
@@ -121,7 +122,7 @@ fn strips(k: &Key) -> Vec<(Rectangle<i32, Physical>, Vec<u8>)> {
         return Vec::new();
     }
     let s = f64::from_bits(k.scale);
-    let (ox, oy) = (k.origin.x as f64, k.origin.y as f64);
+    let (ox, oy) = (k.origin.x, k.origin.y);
     // The first pixel whose centre is at or past `v` (points).
     let first = |v: f64, o: f64| ((v - o) * s - 0.5).ceil() as i32;
     let (x0, y0) = (o.rect.loc.x as f64, o.rect.loc.y as f64);
@@ -206,7 +207,7 @@ mod tests {
             buttons: [None; 3],
             grips: Grips::DEFAULT,
             scale: scale.to_bits(),
-            origin: (0, 0).into(),
+            origin: (0.0, 0.0).into(),
         }
     }
 

@@ -19,8 +19,8 @@ reviewers; what they found is fixed and checked (the README's `scale_review`), a
 way's picture now kept between frames with its own damage, and bounded by the renderer's own
 largest texture. What is left for the owner is to compare the two ways on a real screen. After a change of
 scale, a window fitted to the smaller room goes back to its place and size when the room allows
-(T361, the README's "Display scale"); two windows side by side at a fractional scale can still
-overlap or leave a gap by a pixel, on purpose for now (6.4).
+(T361, the README's "Display scale"), and two windows side by side meet at a fractional scale too
+(6.4).
 
 It is written for a reader who has not seen the conversations behind it. Sources were read in
 December 2026. Claims are marked **(D)** when documented by the vendor (release notes, protocol
@@ -391,12 +391,12 @@ and enlarged (clearly blurry).
   device pixel, so that its content is never resampled by half a pixel. Its point position is
   then the pixel position divided by the scale, which needs `xx_fractional_scale_v2` to tell the
   client exactly. Until then, positions in whole points at 1.5 land on whole pixels only for
-  even points, so the compositor rounds them. What is built is that rounding; the next part says
-  what it leaves between two windows, and why places in pixels are not built yet.
+  even points, so the compositor rounds them. What is built is that rounding, and a rest beside
+  the place where a window meets another; the next part says why, and what it leaves.
 
-#### Two windows side by side at a fractional scale (not built on purpose, T361)
+#### Two windows side by side at a fractional scale (T361)
 
-What is built: a window's place is a whole number of points. Its content is drawn from that
+A window's place is a whole number of points. Its content is drawn from that
 place rounded to a pixel (half up), and is as many pixels as the client's buffer. A client that
 draws at the exact scale makes its buffer its width in points times the scale, rounded. The two
 roundings are made apart, so a window's right edge in pixels is not always where its right edge
@@ -410,27 +410,43 @@ A worked example at 1.5:
 - Window B is placed at A's right edge in points, x = 450. That is 675 pixels exactly, so B is
   drawn from 675.
 - Column 675 is drawn by both: B covers A's last column, an overlap of one pixel.
-- B cannot be put at 676 either. A place in whole points lands at 1.5 on a pixel 3k (an even
+- No place in whole points puts B at 676. One lands at 1.5 on a pixel 3k (an even
   point) or 3k + 2 (an odd point, rounded up), never on 3k + 1, and 676 is 3 × 225 + 1.
 
 At 1.5 every rounding is of a whole or a half, so the mismatch is an overlap, never a gap. At
 1.25 and 1.75 the fractions are quarters, and the two roundings can also fall short of the one
 made on the sum: a gap of one pixel as well as an overlap.
 
-What closing it would take: a window's place held in device pixels at a fractional scale, its
-place in points being those pixels over the scale (a fraction). A drag moves it by pixels, so
-any pixel, 676 included, can be its left edge. Then a window whose left edge is a whole pixel
-has its right edge exactly where its right edge in points rounds to, and a neighbour placed
-there meets it. No protocol change is needed: xdg-shell never tells a toplevel its place, and a
-popup is placed relative to its parent. But every hit test, part of the frame, resize band,
-damage rectangle, popup and pointer position on a surface would then start from that fractional
-place, and Smithay's space holds places in whole points, so the compositor would keep its own
-place in pixels beside it. The cascade, the modes' places and a change of scale would choose
-pixels too.
+The point that a drag leaves between two windows (T451) had the same fault: 1 pixel in one place
+and 2 in another.
 
-It is not built on purpose: nothing places two windows edge to edge today (no snapping, no
-tiling, no zoom to half the screen). It waits for the first feature that needs windows to meet,
-and is designed with it.
+**What is built** (`src/meet.rs`). The place stays in whole points, and beside it the compositor
+keeps a rest: the pixels a window is drawn from where its place alone would have it. It is none,
+but for a window 0 points from another one's facing edge, or the gap of a drag. Then it is what
+makes that distance the same number of pixels everywhere: in the example B has a rest of one
+pixel, and is drawn from 676. One function sets it, before a frame, for each window that has
+moved or taken another size, or whose screen has taken another scale. Everything drawn of a
+window goes by it, and so does what is under the pointer. No client is told and nothing is
+written, as xdg-shell never tells a window its place.
+
+**What it leaves:**
+
+- A drag still goes by whole points, so at 1.5 by one pixel and by two in turn.
+- A window between two others that leave it a pixel too much or too little meets the one to its
+  left, or above it.
+- A window meets the others where they are when it is moved. One that has its place already
+  does not follow another that takes a new size beside it: the one that changed meets it.
+- In a row of several each adds what it is off by, so the last is drawn a few pixels from its
+  place in points. The pointer counts from where it is drawn.
+- A window's size in pixels is still its points, rounded. Where that is up, the middle of its last
+  pixel can be past its end in points, and a press there is not the window's, as for any window
+  before this.
+
+**The full way, not taken**: every place held in device pixels, in points those pixels over the
+scale. A drag would go by pixels. But some 70 readers of a window's place in 15 files would start
+from a fraction, and Smithay's space holds whole points, so the compositor would keep its own
+places beside it; the cascade, the modes' places and a change of scale would choose pixels too.
+What a person sees of it, beyond the edges that meet, is a drag that goes by even steps.
 
 ### 6.5 Scale changed while running
 

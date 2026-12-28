@@ -356,6 +356,7 @@ struct ShownWindow {
     screen: ScreenId,
     id: u64,
     loc: Point<i32, Logical>,
+    rest: Point<i32, Physical>,
     scale: f64,
     /// Its frame there, with more than one screen: `Comp::frame_draws` is the last pass's, whichever
     /// screen that was of.
@@ -601,7 +602,7 @@ impl Comp {
             {
                 let id = win_id(w);
                 let frame = if self.screens.is_one() { None } else { self.frame_draws.get(&id).cloned() };
-                windows.push(ShownWindow { screen, id, loc, scale, frame });
+                windows.push(ShownWindow { screen, id, loc, rest: self.space.rest(w, scale), scale, frame });
             }
             if crate::app_scale::of_window(w) != 1.0 {
                 continue;
@@ -610,10 +611,8 @@ impl Comp {
             let Some(loc) = self.space.element_location(w).filter(|_| !popups.is_empty()) else { continue };
             // Its window's surface in the scene (render.rs, `content` and `window_framed`).
             let offset = self.frame_draws.get(&win_id(w)).map(|f| f.offset).unwrap_or_default();
-            let geo = crate::shape::geometry(w).loc;
-            let along = |loc: i32, geo: i32, offset: i32, area: i32| loc.saturating_sub(geo).saturating_add(offset).saturating_sub(area);
-            let base: Point<i32, Logical> = (along(loc.x, geo.x, offset.x, area.loc.x), along(loc.y, geo.y, offset.y, area.loc.y)).into();
-            let base: Point<i32, Physical> = base.to_physical_precise_round(scale);
+            let corner = crate::shape::sane_rect(w.geometry()).loc;
+            let base = Placed::new(loc + offset, corner, area.loc, scale, 1.0, self.space.rest(w, scale)).surfaces;
             for (kind, offset) in popups {
                 let from = popup_from(w, &kind, offset);
                 let PopupKind::Xdg(popup) = kind else { continue };
@@ -782,10 +781,10 @@ impl Comp {
         if self.screens[self.window_screen(w)].row.is_moving() {
             return Err("its screen's desktops move".into());
         }
-        let Some(ShownWindow { screen, loc, scale, frame, .. }) = self.leaving.windows_shown.iter().find(|s| s.id == id) else {
+        let Some(ShownWindow { screen, loc, rest, scale, frame, .. }) = self.leaving.windows_shown.iter().find(|s| s.id == id) else {
             return Err("the last frame did not show it".into());
         };
-        let (screen, loc, scale) = (*screen, *loc, *scale);
+        let (screen, loc, rest, scale) = (*screen, *loc, *rest, *scale);
         if !self.backend.is_active() || scale != self.draw_scale(screen) {
             return Err("the screen is not as it was".into());
         }
@@ -806,7 +805,7 @@ impl Comp {
         let bare = Frame::default();
         let frame = frame.as_ref().or_else(|| self.frame_draws.get(&id)).unwrap_or(&bare);
         // As render.rs's `content` places it.
-        let at = Placed::new(loc + frame.offset, crate::shape::sane_rect(w.geometry()).loc, area.loc, scale, crate::app_scale::of_window(w));
+        let at = Placed::new(loc + frame.offset, crate::shape::sane_rect(w.geometry()).loc, area.loc, scale, crate::app_scale::of_window(w), rest);
         let what = What::Window { window: w, frame, at, gone: &self.leaving.gone, within };
         let material = self.material_global.drawn || self.material_global.off_for_failure;
         let last = Last { what, scale, out, tint: self.tint, material, room, max_side: self.max_texture };

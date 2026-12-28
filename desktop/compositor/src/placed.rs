@@ -12,16 +12,19 @@
 //! as the library's own. What is below is the only way to change it, and changes
 //! the kept place with it. A window out of sight has its place kept too, and is
 //! moved and stacked as any other: who does it need not know where it is.
+//!
+//! Beside its place a window has what is left of a pixel to it, where it meets
+//! another (meet.rs). Whatever places it takes that away.
 
 use std::cell::Cell;
 
 use smithay::{
     desktop::{Space, Window},
     output::Output,
-    utils::{IsAlive, Logical, Point, Rectangle},
+    utils::{IsAlive, Logical, Physical, Point, Rectangle},
 };
 
-use crate::desktops::DesktopId;
+use crate::{desktops::DesktopId, meet::Rest};
 
 /// The library's list of windows, and each one's place kept on it.
 #[derive(Debug, Default)]
@@ -41,6 +44,8 @@ struct Place {
     at: Cell<Option<Point<i32, Logical>>>,
     /// The desktop out of sight that it is on; none: it is in sight.
     away: Cell<Option<DesktopId>>,
+    /// None: its place alone says where it is drawn.
+    rest: Cell<Option<Rest>>,
 }
 
 impl std::ops::Deref for PlacedWindows {
@@ -61,6 +66,27 @@ impl PlacedWindows {
     /// The same, with its size.
     pub fn element_geometry(&self, w: &Window) -> Option<Rectangle<i32, Logical>> {
         Some(Rectangle::new(self.element_location(w)?, w.geometry().size))
+    }
+
+    /// The pixels that a pass at `scale` draws a window from where its place alone would have it.
+    pub fn rest(&self, w: &Window, scale: f64) -> Point<i32, Physical> {
+        self.kept_rest(w).filter(|r| r.scale == scale).map_or_else(Default::default, |r| r.px)
+    }
+
+    /// The same in points, for the pointer.
+    pub fn rest_points(&self, w: &Window) -> Point<f64, Logical> {
+        self.kept_rest(w).map_or_else(Default::default, |r| r.points())
+    }
+
+    pub fn kept_rest(&self, w: &Window) -> Option<Rest> {
+        w.user_data().get::<Place>()?.rest.get()
+    }
+
+    /// For `windows_meet` alone.
+    pub fn keep_rest(&self, w: &Window, rest: Option<Rest>) {
+        if let Some(place) = w.user_data().get::<Place>() {
+            place.rest.set(rest);
+        }
     }
 
     /// The desktop out of sight that a window is on.
@@ -213,5 +239,6 @@ fn keep(w: &Window, at: Option<Point<i32, Logical>>, away: Option<DesktopId>) {
     if let Some(place) = w.user_data().get::<Place>() {
         place.at.set(at);
         place.away.set(away);
+        place.rest.set(None);
     }
 }

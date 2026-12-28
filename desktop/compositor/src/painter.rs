@@ -715,6 +715,7 @@ impl Comp {
         let painter = &mut self.painter;
         painter.test_bufs.retain(|(k, _, _)| shown.iter().any(|(s, _)| s == k));
         painter.test_shown = shown;
+        self.windows_meet();
         self.frames_prepare(screen, scale);
         self.grips_show_prepare(screen, scale);
         // What every screen's last frame wanted is wanted still: a pass prepares one screen's.
