@@ -15,7 +15,8 @@ this program; this one holds the program:
 - while nobody sees it (another session in front here; a sleep is the same to it) the time is gone from the
   picture, and it is back after that;
 - killed in the middle of a password, and stopped in the middle of one: the cover has the dots, nothing
-  typed is lost, the program is started again, and the password opens.
+  typed is lost, the program is started again, and the password opens;
+- an error that nothing catches, in a render or from a timer, ends the program, and it is started again.
 
 The password service is a stand-in, with the words of os/accounts/src/check.rs. Our compositor's binary
 as for the painter's check (packages/components/test/painter.py): KIT_COMPOSITOR, or
@@ -35,7 +36,9 @@ from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from pixels import near, pixel, png_rows  # noqa: E402
 
-BUNDLE = os.path.join(APP, "dist", "app.mjs")
+BUILT = os.path.join(APP, "dist", "app.mjs")
+BUNDLE = os.path.join(APP, "dist", "check.mjs")  # a copy, which gets an error planted in it
+MESSAGE = "Caps Lock is on"
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 W, H = 1200, 800
 PASSWORD = "zaymaxqw"
@@ -84,8 +87,8 @@ def pid_of_program():
 
 
 def main():
-    if not os.path.exists(BUNDLE):
-        check("lock.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (behaviour.sh builds it)")
+    if not os.path.exists(BUILT):
+        check("lock.app", False, f"no bundle at {os.path.relpath(BUILT, KIT)} (behaviour.sh builds it)")
         return
     if not os.access(COMPOSITOR, os.X_OK):
         where = os.path.relpath(COMPOSITOR, KIT)
@@ -95,9 +98,11 @@ def main():
             print(f"UNJUDGED lock: SKIPPED, no compositor at {where} (KIT_COMPOSITOR; the kit workflow builds it with every run of kit's jobs, T437)", flush=True)
         return
     work = tempfile.mkdtemp(prefix="kit-lock-", dir="/tmp")
+    shutil.copy(BUILT, BUNDLE)
     try:
         run(work)
     finally:
+        os.remove(BUNDLE)
         saved = os.path.join(KIT, "tests", "results", "lock")
         os.makedirs(saved, exist_ok=True)
         for name in os.listdir(work):
@@ -297,6 +302,26 @@ def run(work):
             opened = wait_for(lambda: lock()["stage"] == "open", 5)
             check(f"lock.{how}-in-the-middle-of-a-password", 6 in dots and bool(again) and bool(opened) and accounts.asked[n:] == [PASSWORD],
                   {"pictures": len(shots), "the cover's dots": dots, "started again": bool(again), "opened": bool(opened), "asked": len(accounts.asked) - n})
+
+        # An error that nothing catches, planted where the line for Caps Lock is made.
+        built = open(BUILT).read()
+        places = re.findall(f"([\"`]){MESSAGE}\\1", built)
+        for how, error in (("a-render", '(()=>{throw Error("planted")})()'), ("a-timer", f'(setTimeout(()=>{{throw Error("planted")}},100),"{MESSAGE}")')):
+            if lock()["stage"] == "open":
+                told(cmd="lock")
+                wait_for(lambda: lock()["stage"] == "locked" and is_seen(), SOON)
+            with open(BUNDLE, "w") as f:
+                f.write(re.sub(f"([\"`]){MESSAGE}\\1", lambda m: error if m[1] == '"' else f"`${{{error}}}`", built))
+            was = pid_of_program()
+            os.kill(was, signal.SIGKILL)
+            faulty = wait_for(lambda: is_seen() and pid_of_program() not in (None, was) and pid_of_program(), SOON)
+            told(cmd="test_key", code=CAPS)
+            # (Well before the compositor ends one that does not answer.)
+            ended = wait_for(lambda: pid_of_program() != faulty, 3, 0.005)
+            shutil.copy(BUILT, BUNDLE)
+            told(cmd="test_key", code=CAPS)
+            back = wait_for(is_seen, SOON)
+            check(f"lock.an-error-in-{how}-ends-it", len(places) == 1 and bool(faulty) and bool(ended) and bool(back), {"places": len(places), "began": bool(faulty), "ended": bool(ended), "back": bool(back)})
 
         # Nothing of the lock is in the log but that it was locked and opened.
         said = open(log_path, errors="replace").read()

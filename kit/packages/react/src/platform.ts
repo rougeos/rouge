@@ -156,6 +156,8 @@ export interface NativeHost {
   /** An error that nothing caught took the app's whole tree down. Ends the process, saying `error`,
    *  when no window of the app is on screen; else returns (absent from older modules). */
   appFailed?(error: string, hasDrawn: boolean): void;
+  /** Ends the process at once, from any thread, with nothing run after it. */
+  exitNow?(status: number): void;
   /** Marks a descriptor close-on-exec; false when it is not open (absent from older modules). */
   closeOnExec?(fd: number): boolean;
   /** The app has reached the backend's `ping` numbered `seq` (absent from older modules). */
@@ -426,6 +428,13 @@ export function shellFeed(): number | undefined {
 export function shellLock(): number | undefined {
   const given = isMainThread ? (globalThis as any).__kitShellLock : (workerData as { shellLock?: unknown } | null)?.shellLock;
   return typeof given === "number" ? given : undefined;
+}
+
+/** An error that nothing caught ends the program that draws the locked screen, once it is in the log.
+ *  Its last picture would stay there else, with a time that grows old: the compositor shows its cover
+ *  instead, and starts the program again. No other program ends here. */
+export function endLockAfterError(): void {
+  if (shellLock() !== undefined) loadHost().exitNow?.(1);
 }
 
 /**

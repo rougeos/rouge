@@ -127,6 +127,7 @@
     "isCommandLogo": "isCommandLogo?(): boolean",
     "closingDone": "closingDone?(): void",
     "appFailed": "appFailed?(error: string, hasDrawn: boolean): void",
+    "exitNow": "exitNow?(status: number): void",
     "closeOnExec": "closeOnExec?(fd: number): boolean",
     "pong": "pong?(seq: number): void",
     "now": "now?(): number",

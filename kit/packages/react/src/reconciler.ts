@@ -5,7 +5,7 @@ import { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority, Continuous
 import { createContext, createElement, type ReactNode, type RefObject } from "react";
 // intl depends on nothing of ours (only on react): keep it so, or this import makes a cycle.
 import { onLanguageChange, t, textEngineTag } from "@rouge-kit/intl";
-import { commandLogoChanged, inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
+import { commandLogoChanged, endLockAfterError, inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
 import type { AccessibleAction, FocusPlace, Glyph, ScrollPlace, TextCaret } from "./elements.ts";
 import { answerCutText, askCutText } from "./cutText.ts";
 import { answerHeldWindows, knowWindow } from "./forgottenWindows.ts";
@@ -1981,6 +1981,7 @@ function outOfStep(message: string) {
 // app anew. Once for each reload, so that an app that throws at every mount is not mounted for ever.
 function onUncaught(e: unknown) {
   log("uncaught", (e as Error)?.stack ?? e);
+  endLockAfterError();
   const mounted = thread.mounted;
   if (!(globalThis as any).__kitDevMode) {
     if (!goesOnAfterErrors()) host.appFailed?.(String(e), thread.hasDrawn);
@@ -2054,6 +2055,7 @@ function reportThreadEnd() {
   process.on("uncaughtExceptionMonitor", (e, origin) => {
     if (goesOnAfterErrors()) return; // the thread does not end, and errors.ts writes the error
     log(JSON.stringify({ event: "app-error", origin, error: String((e as Error)?.stack ?? e) }));
+    endLockAfterError();
   });
   process.on("exit", (code) => {
     if (!thread.windowClosed) log(JSON.stringify({ event: "app-exit", code }));

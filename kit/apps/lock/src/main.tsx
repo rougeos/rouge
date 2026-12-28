@@ -3,7 +3,8 @@
 // how the lock stands (lockLine.ts) and shows it only while it answers. It never has the password, and
 // nothing about the lock depends on it: when it ends, hangs or draws nothing, the cover is what is seen.
 //
-// So an error is not caught here, unlike in the desktop's program: this one ends, and is started again.
+// So an error is not caught here, unlike in the desktop's program: the framework ends this one on it, and
+// the compositor starts it again.
 import { render } from "@rouge-kit/react";
 import { accounts, network, watch, type Source } from "@rouge-kit/system";
 import { LockProgram } from "./lockProgram.tsx";

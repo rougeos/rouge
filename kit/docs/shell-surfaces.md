@@ -409,6 +409,10 @@ of all that was rendered before the call, seen or not. `presentedIn` waits for a
 screen, which one under the cover never is, so it would never answer here. `isHanded` is false when a
 surface is closed or cannot be drawn: then say nothing.
 
+An error that nothing catches, in a render or from a timer, ends this piece's process at once
+(`endLockAfterError`): its last picture would stay on the screen else, with a time that grows old. The
+cover is seen meanwhile, and the compositor starts the piece again.
+
 The launcher closes this piece to the person's other programs before the app starts
 (`PR_SET_DUMPABLE`, the native `closeToOthers`), and does not start it where that fails.
 
