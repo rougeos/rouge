@@ -4,7 +4,7 @@ import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { t } from "@rouge-kit/intl";
 import { Pressable } from "@rouge-kit/components";
-import { SCREEN_W } from "../dock/dock-geometry.ts";
+import { BAR_H, SCREEN_W } from "../dock/dock-geometry.ts";
 import { WallpaperField } from "../materials/wallpaperField.tsx";
 import { WALLPAPERS } from "../materials/wallpaper-tint.ts";
 import { ROW_HEAD } from "./overviewLayout.ts";
@@ -105,7 +105,7 @@ export const OverviewDesktop: FC<OverviewDesktopProps> = props => {
         <>
           <Picture label={name} $current={isCurrent ? "yes" : "no"} testID={`overview-desktop-${index}`} style={{ w, h }} onPress={onPress}>
             <WallpaperField wallpaper={WALLPAPERS.cold} w={w} h={h} />
-            {windows.map(one => <Small key={one.id} role="none" style={{ abs: [one.rect[0] * scale, one.rect[1] * scale], w: one.rect[2] * scale, h: one.rect[3] * scale }} />)}
+            {windows.map(one => <Small key={one.id} role="none" style={{ abs: [one.rect[0] * scale, (one.rect[1] - BAR_H) * scale], w: one.rect[2] * scale, h: one.rect[3] * scale }} />)}
           </Picture>
           <Name $form="picture" $current={isCurrent} style={{ lh: 22 }}>{name}</Name>
         </>

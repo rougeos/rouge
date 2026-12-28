@@ -76,12 +76,15 @@ const LINES: Record<SetId, readonly Line[]> = { few: FEW, many: MANY, one: ONE, 
 //
 
 export function worldOf(set: SetId): World {
-  const windows = LINES[set].map(([app, title, rect, desktop], i): OpenWindow => ({ id: `${set}-${i}`, app, title, rect, desktop: desktop ?? 0 }));
+  const lines = LINES[set];
+  const windows = lines.map(([app, title, rect, desktop], i): OpenWindow => ({
+    id: `${set}-${i}`, app, title, rect, desktop: desktop ?? 0, variant: lines.slice(0, i).filter(line => line[0] === app).length,
+  }));
   return { ...windows.reduce(withWindow, EMPTY), desktop: 0 };
 }
 
 /** The app's next window, on the desktop in sight: `number` counts those opened by hand. */
 export function nextWindow(world: World, app: AppId, name: Text, number: number): OpenWindow {
   const step = (number * 137) % 5;
-  return { id: `opened-${number}`, app, title: t`${name}, New ${number}`, desktop: world.desktop, rect: [120 + step * 90, 60 + step * 34, 760, 540] };
+  return { id: `opened-${number}`, app, title: t`${name}, New ${number}`, desktop: world.desktop, rect: [120 + step * 90, 60 + step * 34, 760, 540], variant: number + 3 };
 }

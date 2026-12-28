@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cellOf, freeSeat, gridAt, settled, stepFor } from "../overview/seats.ts";
-import { APPS_ROOM, APP_STEPS, COLUMN_STEPS, EMPTY, PLACE_STEPS, appStep, highest, inFront, reopened, roomOf, withWindow, withoutWindow } from "../overview/world.ts";
+import { APP_STEPS, COLUMN_STEPS, EMPTY, PLACE_STEPS, TALL_STEPS, appStep, inFront, reopened, takenSeats, withWindow, withoutWindow } from "../overview/world.ts";
 import { compared, placed } from "../overview/overviewLayout.ts";
 
 const APPS = ["files", "browser", "mail", "messages", "calendar", "notes", "music", "terminal", "settings", "agents"];
@@ -18,17 +18,21 @@ function numbers(seed) {
   };
 }
 
-const newWindow = (next, id, desktops = 1) => {
+/** `lean` is the share of all windows that are of the first two apps, as a browser and a file manager
+ *  have several. */
+const newWindow = (next, id, desktops = 1, lean = 0.5) => {
   const w = 480 + Math.round(next() * 700), h = 320 + Math.round(next() * 420);
-  // Half of all windows are of the first two apps, as a browser and a file manager have several.
-  const app = next() < 0.5 ? APPS[Math.floor(next() * 2)] : APPS[Math.floor(next() * APPS.length)];
-  return { id: `w${id}`, app, title: `Window ${id}`, desktop: Math.floor(next() * desktops), rect: [Math.round(next() * (1440 - w)), 28 + Math.round(next() * Math.max(0, 780 - h)), w, h] };
+  const app = next() < lean ? APPS[Math.floor(next() * 2)] : APPS[Math.floor(next() * APPS.length)];
+  return { id: `w${id}`, app, title: `Window ${id}`, desktop: Math.floor(next() * desktops), variant: id, rect: [Math.round(next() * (1440 - w)), 28 + Math.round(next() * Math.max(0, 780 - h)), w, h] };
 };
 
-const worldOf = (next, count, desktops) => Array.from({ length: count }, (_, i) => newWindow(next, i, desktops)).reduce(withWindow, EMPTY);
+/** A window of a named app, on the first desktop. */
+const at = (app, id) => ({ id, app, title: id, desktop: 0, variant: 0, rect: [0, 28, 600, 400] });
+
+const worldOf = (next, count, desktops, lean) => Array.from({ length: count }, (_, i) => newWindow(next, i, desktops, lean)).reduce(withWindow, EMPTY);
 
 test("a seat has the same column and row in every grid that has it, and no two share one", () => {
-  for (const steps of [APP_STEPS, PLACE_STEPS, COLUMN_STEPS, [[1, 4], [2, 4], [2, 5]]]) {
+  for (const steps of [APP_STEPS, PLACE_STEPS, TALL_STEPS, COLUMN_STEPS, [[1, 4], [2, 4], [2, 5]]]) {
     const seen = new Set();
     for (let seat = 0; seat < 60; seat++) {
       const [column, row] = cellOf(steps, seat);
@@ -49,42 +53,70 @@ test("a smaller grid moves only those outside it, into the free seats", () => {
 });
 
 test("an app that closes and opens again has its seat back, unless another took it", () => {
-  const at = (app, id) => ({ id, app, title: id, desktop: 0, rect: [0, 28, 600, 400] });
   let world = [at("files", "f"), at("browser", "b"), at("mail", "m")].reduce(withWindow, EMPTY);
   world = withoutWindow(world, "b");
-  assert.equal(withWindow(world, at("browser", "b2")).seats.browser, 1);
+  assert.equal(withWindow(world, at("browser", "b2")).seats.places.browser, 1);
   const taken = withWindow(world, at("notes", "n"));
-  assert.equal(taken.seats.notes, 1);
-  assert.equal(withWindow(taken, at("browser", "b2")).seats.browser, 3);
+  assert.equal(taken.seats.places.notes, 1);
+  assert.equal(withWindow(taken, at("browser", "b2")).seats.places.browser, 3);
+});
+
+test("an app's fifth window takes the free place under it, and gives it back only when the grid is full", () => {
+  let world = [at("browser", "b0"), at("files", "f"), ...[1, 2, 3].map(n => at("browser", `b${n}`))].reduce(withWindow, EMPTY);
+  assert.deepEqual(world.tall, [], "four fit in one place");
+  const four = placed("places", world);
+  world = withWindow(world, at("browser", "b4"));
+  assert.deepEqual(world.tall, ["browser/0"]);
+  const five = placed("places", world);
+  assert.deepEqual(compared(four, five).moved.filter(id => id === "f"), [], "Files stays");
+  assert.ok(five.groups.find(g => g.app === "browser").rect[3] > 2 * five.groups.find(g => g.app === "files").rect[3]);
+  for (const app of ["mail", "notes", "music"]) {
+    const next = withWindow(world, at(app, app));
+    assert.deepEqual(compared(placed("places", world), placed("places", next)).moved, [], `${app} takes a place that nobody reaches over`);
+    world = next;
+  }
+  assert.deepEqual(takenSeats(world, "places"), { browser: 0, files: 1, mail: 2, notes: 4, music: 5 });
+  const full = withWindow(world, at("calendar", "c"));
+  assert.equal(full.seats.places.calendar, 3);
+  assert.deepEqual(full.tall, []);
+  assert.deepEqual(compared(placed("places", world), placed("places", full)).moved.filter(id => !id.startsWith("b")), [], "only the browser's own move");
+  // The app under it closes: the place is not taken at once, but at the next opening.
+  const closed = withoutWindow(full, "c");
+  assert.deepEqual(compared(placed("places", full), placed("places", closed)).moved, []);
+  assert.deepEqual(reopened(closed).tall, ["browser/0"]);
 });
 
 for (const layout of ["places", "columns"]) {
-  test(`${layout}: opening a window moves no other app's, unless the grid of apps grows`, () => {
-    let grew = 0, opened = 0;
-    for (let seed = 1; seed <= 400; seed++) {
-      const next = numbers(seed), desktops = 1 + (seed % 3);
-      let world = worldOf(next, 1 + Math.floor(next() * 16), desktops);
-      world = { ...world, desktops };
-      const window = { ...newWindow(next, 99, desktops) };
-      const steps = layout === "places" ? APP_STEPS : COLUMN_STEPS;
+  test(`${layout}: opening a window moves no other app's, unless the grid of apps grows or a place is given back`, () => {
+    let grew = 0, gave = 0, reach = 0;
+    const SESSIONS = 2000;
+    for (let seed = 1; seed <= SESSIONS; seed++) {
+      // From a few windows to many, of many apps or mostly of two, on one to three desktops.
+      const next = numbers(seed), desktops = 1 + (seed % 3), lean = (seed % 7) / 8;
+      let world = worldOf(next, 1 + Math.floor(next() * 24), desktops, lean);
+      world = { ...world, desktops, desktop: seed % desktops };
+      const window = newWindow(next, 99, desktops, lean);
       const after = withWindow(world, window);
       const { moved } = compared(placed(layout, world), placed(layout, after));
-      opened++;
-      if (appStep(after, steps) !== appStep(world, steps)) {
+      reach += world.tall.length > 0 ? 1 : 0;
+      if (appStep(after, layout) !== appStep(world, layout)) {
         grew++;
         continue;
       }
-      const others = moved.filter(id => world.windows.find(w => w.id === id).app !== window.app);
-      assert.deepEqual(others, [], `seed ${seed}`);
+      const others = moved.map(id => world.windows.find(w => w.id === id).app).filter(app => app !== window.app);
+      const givers = layout === "places" ? world.tall.filter(room => !after.tall.includes(room)).map(room => room.split("/")[0]) : [];
+      gave += givers.length > 0 ? 1 : 0;
+      assert.deepEqual(others.filter(app => !givers.includes(app)), [], `seed ${seed}`);
     }
-    console.log(`# ${layout}: the grid of apps grew in ${grew} of ${opened}`);
-    assert.ok(grew < opened / 4);
+    console.log(`# ${layout}: of ${SESSIONS} sessions a plate reached down in ${reach}; one more window made the grid of apps grow in ${grew} and a place be given back in ${gave}`);
+    assert.ok(grew > 0 && (layout === "columns" || (reach > 0 && gave > 0)), "each of the rules was tried");
+    assert.ok(grew + gave < SESSIONS / 10);
   });
 
   test(`${layout}: closing windows moves nobody, however many close; going to one moves nobody`, () => {
     for (let seed = 1; seed <= 400; seed++) {
       const next = numbers(seed), desktops = 1 + (seed % 3);
-      let world = worldOf(next, 2 + Math.floor(next() * 16), desktops);
+      let world = worldOf(next, 2 + Math.floor(next() * 22), desktops, (seed % 7) / 8);
       const first = placed(layout, world);
       while (world.windows.length > 1) {
         world = withoutWindow(world, world.windows[Math.floor(next() * world.windows.length)].id);
@@ -99,7 +131,7 @@ for (const layout of ["places", "columns"]) {
   test(`${layout}: opened again with nothing changed, all are where they were; pictures never overlap or leave the screen`, () => {
     for (let seed = 1; seed <= 200; seed++) {
       const next = numbers(seed), desktops = 1 + (seed % 3);
-      const world = reopened(worldOf(next, 1 + Math.floor(next() * 18), desktops));
+      const world = reopened(worldOf(next, 1 + Math.floor(next() * 24), desktops, (seed % 7) / 8));
       const at = placed(layout, world);
       assert.deepEqual(compared(at, placed(layout, reopened(world))).moved, []);
       const all = Object.values(at.pictures);

@@ -15,8 +15,6 @@ interface OverviewWindowProps {
   readonly window: OpenWindow;
   /** Its picture's place in the overview; undefined for a window on its desktop. */
   readonly picture: Rect | undefined;
-  /** Which of its app's windows it is. */
-  readonly variant: number;
   readonly isActive: boolean;
   /** It opened just now, and not with the prototype. */
   readonly isNew: boolean;
@@ -48,8 +46,8 @@ const Cover = tiwi.view`
 //
 
 export const OverviewWindow: FC<OverviewWindowProps> = props => {
-  const { window, picture, variant, isActive, isNew, onPress } = props;
-  const { id, app, title, rect } = window;
+  const { window, picture, isActive, isNew, onPress } = props;
+  const { id, app, title, rect, variant } = window;
   const [isEntering] = useState(isNew);
   const [x, y, w, h] = rect;
   const isPicture = picture !== undefined;

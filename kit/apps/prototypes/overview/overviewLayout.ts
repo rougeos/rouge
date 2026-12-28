@@ -8,7 +8,7 @@
 import type { AppId } from "../dock/dock-apps.ts";
 import { AREA_H, BAR_H, METRICS, SCREEN_H, SCREEN_W } from "../dock/dock-geometry.ts";
 import { cellOf, gridAt, stepFor, type Grid } from "./seats.ts";
-import { APP_STEPS, COLUMN_STEPS, PLACE_STEPS, appStep, highest, openApps, roomOf, takenSeats, type OpenWindow, type Rect, type World } from "./world.ts";
+import { APP_STEPS, COLUMN_STEPS, PLACE_STEPS, TALL_STEPS, appStep, highest, openApps, roomOf, takenSeats, type OpenWindow, type Rect, type World } from "./world.ts";
 
 //
 // Types.
@@ -24,6 +24,8 @@ export interface Group {
 export interface Placed {
   /** Each window's picture. A window that is not here is not in sight. */
   readonly pictures: Readonly<Record<string, Rect>>;
+  /** Each picture's title, under it: as wide as there is room, which is often wider than the picture. */
+  readonly titles: Readonly<Record<string, Rect>>;
   /** Each app's plate, or the foot of its column. */
   readonly groups: readonly Group[];
   /** Each desktop's row, top to bottom. */
@@ -41,7 +43,9 @@ const EDGE = 40, GAP = 16;
 export const HEAD = 34;
 const INSET = 14;
 /** Under each picture, its title. */
-export const TITLE = 20;
+const TITLE = 24;
+/** The title's own line, at the end of that room. */
+const TITLE_LINE = 18;
 /** No picture is larger than this share of its window. */
 const LARGEST = 0.7;
 
@@ -68,6 +72,9 @@ function fitted(size: readonly [number, number], room: Rect): Rect {
   return [room[0] + (room[2] - w * scale) / 2, room[1] + (room[3] - TITLE - h * scale) / 2, w * scale, h * scale];
 }
 
+/** A picture's title, in the middle under it and as wide as `width`. */
+const titled = (picture: Rect, width: number): Rect => [picture[0] + (picture[2] - width) / 2, picture[1] + picture[3] + TITLE - TITLE_LINE, width, TITLE_LINE];
+
 /** One cell of a grid that fills `room`. */
 function cellIn(room: Rect, grid: Grid, cell: readonly [number, number], gap: number): Rect {
   const w = (room[2] - (grid[0] - 1) * gap) / grid[0], h = (room[3] - (grid[1] - 1) * gap) / grid[1];
@@ -83,24 +90,30 @@ function stripOf(world: World): readonly Rect[] {
 
 function places(world: World): Placed {
   const room: Rect = [EDGE, UNDER_STRIP, SCREEN_W - 2 * EDGE, BOTTOM - UNDER_STRIP];
-  const grid = gridAt(APP_STEPS, appStep(world, APP_STEPS));
-  const pictures: Record<string, Rect> = {};
+  const grid = gridAt(APP_STEPS, appStep(world, "places"));
+  const pictures: Record<string, Rect> = {}, titles: Record<string, Rect> = {};
   const groups: Group[] = [];
-  for (const [app, seat] of Object.entries(takenSeats(world)) as [AppId, number][]) {
-    const slots = world.slots[roomOf(app, world.desktop)] ?? {};
+  for (const [app, seat] of Object.entries(takenSeats(world, "places")) as [AppId, number][]) {
+    const own = roomOf(app, world.desktop);
+    const slots = world.slots[own] ?? {};
     const windows = world.windows.filter(w => w.app === app && w.desktop === world.desktop);
     if (windows.length === 0) {
       continue;
     }
-    const plate = cellIn(room, grid, cellOf(APP_STEPS, seat), GAP);
+    const one = cellIn(room, grid, cellOf(APP_STEPS, seat), GAP);
+    const isTall = world.tall.includes(own);
+    const plate: Rect = isTall ? [one[0], one[1], one[2], 2 * one[3] + GAP] : one;
     groups.push({ app, rect: plate });
     const inside: Rect = [plate[0] + INSET, plate[1] + HEAD, plate[2] - 2 * INSET, plate[3] - HEAD - 6];
-    const own = gridAt(PLACE_STEPS, stepFor(PLACE_STEPS, highest(world, roomOf(app, world.desktop))));
+    const steps = isTall ? TALL_STEPS : PLACE_STEPS;
+    const inner = gridAt(steps, stepFor(steps, highest(world, own)));
     for (const w of windows) {
-      pictures[w.id] = fitted(sizeOf(w), cellIn(inside, own, cellOf(PLACE_STEPS, slots[w.id]!), 10));
+      const cell = cellIn(inside, inner, cellOf(steps, slots[w.id]!), 10);
+      pictures[w.id] = fitted(sizeOf(w), cell);
+      titles[w.id] = titled(pictures[w.id]!, cell[2]);
     }
   }
-  return { pictures, groups, rows: [], strip: stripOf(world) };
+  return { pictures, titles, groups, rows: [], strip: stripOf(world) };
 }
 
 /** A column gives a window a cell of its own height or more, then takes a second one beside it. */
@@ -110,12 +123,12 @@ function columnSteps(height: number): readonly Grid[] {
 }
 
 function columns(world: World): Placed {
-  const across = gridAt(COLUMN_STEPS, appStep(world, COLUMN_STEPS))[0];
+  const across = gridAt(COLUMN_STEPS, appStep(world, "columns"))[0];
   const height = (BOTTOM - FOOT - TOP - (world.desktops - 1) * 10) / world.desktops;
   const rows = Array.from({ length: world.desktops }, (_, i) => [EDGE - 16, TOP + i * (height + 10), SCREEN_W - 2 * (EDGE - 16), height] as const);
-  const seats = takenSeats(world);
+  const seats = takenSeats(world, "columns");
   const columnOf = (app: string, top: number, h: number) => cellIn([EDGE, top, SCREEN_W - 2 * EDGE, h], [across, 1], [seats[app]!, 0], GAP);
-  const pictures: Record<string, Rect> = {};
+  const pictures: Record<string, Rect> = {}, titles: Record<string, Rect> = {};
   for (const w of world.windows) {
     const row = rows[w.desktop]!;
     const inside = columnOf(w.app, row[1] + ROW_HEAD, row[3] - ROW_HEAD - 6);
@@ -124,9 +137,11 @@ function columns(world: World): Placed {
     const grid = gridAt(steps, stepFor(steps, highest(world, room)));
     const [column, up] = cellOf(steps, world.slots[room]![w.id]!);
     // From the foot up: a column grows as a pile does.
-    pictures[w.id] = fitted(sizeOf(w), cellIn(inside, grid, [column, grid[1] - 1 - up], 8));
+    const cell = cellIn(inside, grid, [column, grid[1] - 1 - up], 8);
+    pictures[w.id] = fitted(sizeOf(w), cell);
+    titles[w.id] = titled(pictures[w.id]!, cell[2]);
   }
-  return { pictures, groups: openApps(world).map(app => ({ app, rect: columnOf(app, BOTTOM - FOOT + 4, FOOT - 4) })), rows, strip: [] };
+  return { pictures, titles, groups: openApps(world).map(app => ({ app, rect: columnOf(app, BOTTOM - FOOT + 4, FOOT - 4) })), rows, strip: [] };
 }
 
 function anew(world: World): Placed {
@@ -156,17 +171,18 @@ function anew(world: World): Placed {
   const { scale, rows } = best;
   const heights = rows.map(row => Math.max(...row.map(w => w.rect[3] * scale)) + TITLE + 8);
   let top = room[1] + (room[3] - heights.reduce((sum, h) => sum + h, 0)) / 2;
-  const pictures: Record<string, Rect> = {};
+  const pictures: Record<string, Rect> = {}, titles: Record<string, Rect> = {};
   rows.forEach((row, i) => {
     let start = room[0] + (room[2] - row.reduce((sum, w) => sum + w.rect[2] * scale, 0) - (row.length - 1) * gap) / 2;
     for (const w of row) {
       const h = w.rect[3] * scale;
       pictures[w.id] = [start, top + (heights[i]! - TITLE - 8 - h) / 2, w.rect[2] * scale, h];
+      titles[w.id] = titled(pictures[w.id]!, w.rect[2] * scale);
       start += w.rect[2] * scale + gap;
     }
     top += heights[i]!;
   });
-  return { pictures, groups: [], rows: [], strip: stripOf(world) };
+  return { pictures, titles, groups: [], rows: [], strip: stripOf(world) };
 }
 
 export function placed(layout: LayoutId, world: World): Placed {

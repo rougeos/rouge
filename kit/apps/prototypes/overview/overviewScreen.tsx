@@ -106,7 +106,6 @@ export const OverviewScreen: FC<OverviewScreenProps> = props => {
           ))}
           {at.groups.map(group => <OverviewGroup key={group.app} app={group.app} rect={group.rect} form={layout === "columns" ? "foot" : "plate"} />)}
           {(change?.outlines ?? []).map((rect, i) => <Outline key={i} role="none" style={{ abs: [rect[0], rect[1]], w: rect[2], h: rect[3] }} />)}
-          {drawn.map(w => <OverviewTitle key={w.id} window={w} picture={at.pictures[w.id]!} hasIcon={layout === "anew"} />)}
         </Sheet>
       ) : null}
       {drawn.map(w => (
@@ -114,12 +113,12 @@ export const OverviewScreen: FC<OverviewScreenProps> = props => {
           key={w.id}
           window={w}
           picture={isOpen ? at.pictures[w.id] : undefined}
-          variant={world.windows.filter(one => one.app === w.app).indexOf(w)}
           isActive={w.id === active}
           isNew={w.id.startsWith("opened-")}
           onPress={() => (isOpen && pressDoes === "closes" ? overview.onClose(w.id) : overview.onGoTo(w.id))}
         />
       ))}
+      {isOpen ? drawn.map(w => <OverviewTitle key={w.id} window={w} rect={at.titles[w.id]!} hasIcon={layout === "anew"} />) : null}
       <OverviewDock material={MATERIAL} onOpenWindow={overview.onOpenWindow} />
     </Screen>
   );
