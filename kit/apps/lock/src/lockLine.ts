@@ -4,10 +4,11 @@
 // which person was. There is no word that opens the screen, here or there.
 //
 // A line that is not understood is left out, and nothing is drawn for it: the compositor then has no
-// answer, and shows its cover. What the line says is never written to a log.
-import { writeSync } from "node:fs";
+// answer, and shows its cover. Of several that come together the newest state alone is read. What the line
+// says is never written to a log.
 import { Socket } from "node:net";
 import { log, shellLock } from "@rouge-kit/react/platform";
+import { cleaned } from "@rouge-kit/system";
 
 //
 // Types.
@@ -15,6 +16,9 @@ import { log, shellLock } from "@rouge-kit/react/platform";
 
 const STAGES = ["open", "locking", "locked", "opening"] as const;
 const CHECKS = ["ready", "checking", "wrong", "wait", "cannot"] as const;
+const STEPS = ["checking", "starting", "showing", null];
+/** What a state has at the sign-in screen alone. (`why` may be on every screen.) */
+const SIGN_IN = ["people", "chosen", "step"];
 
 export type LockStage = (typeof STAGES)[number];
 
@@ -26,8 +30,10 @@ export type LockCheck = (typeof CHECKS)[number];
 export interface SignInPerson {
   /** The sign-in name. */
   readonly user: string;
-  /** The full name, or the sign-in name where the service has none. */
+  /** The full name, or the sign-in name where the service has none that can be seen. */
   readonly name: string;
+  /** Another of them has the same name, for whoever reads it. */
+  readonly isNameShared: boolean;
   readonly isSignedIn: boolean;
   /** Their last session is still being ended. */
   readonly isSigningOut: boolean;
@@ -43,6 +49,8 @@ export interface SignIn {
   readonly chosen: string | undefined;
   /** Somebody can sign in, so there is a field. */
   readonly hasField: boolean;
+  /** With no field: Return brings the chosen person's own locked screen, as they are signed in. */
+  readonly canContinue: boolean;
   /** The password was right, and the desktop starts. */
   readonly isStarting: boolean;
   /** The service's word for why the last try came to nothing, beside `cannot` and `wait`; `desktop`: it did
@@ -60,6 +68,9 @@ export interface LockState {
   /** The displays, by name: the main one first, which has the time and the person. */
   readonly screens: readonly string[];
   readonly typed: number;
+  /** How many states so far had something typed, those that were left out too: a letter that is gone again
+   *  before it is drawn has been typed all the same. */
+  readonly typings: number;
   readonly isCapsLockOn: boolean;
   /** What the keyboard types with, by its name in the keyboard's data: "English (US)". */
   readonly layout: string;
@@ -76,6 +87,10 @@ export interface LockState {
 //
 
 const VERSION = 1;
+/** The compositor tells of no more characters. */
+const TYPED_MOST = 13;
+/** In a state's text. (In a name the quotes would be escaped.) */
+const IS_TYPED = /"typed":[1-9]/;
 
 //
 // The line.
@@ -83,30 +98,49 @@ const VERSION = 1;
 
 const listeners = new Set<(state: LockState) => void>();
 let state: LockState | undefined;
-let isOpened = false;
+let typings = 0;
+let socket: Socket | undefined;
 
 const isCount = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 
 const isTextOrNull = (v: unknown): v is string | null => v === null || typeof v === "string";
 
+/** A person's full name as it is shown: on one line, and the sign-in name where nothing of it can be seen. */
+export function nameOf(full: string | null | undefined, user: string): string {
+  const name = cleaned(full ?? "").trim();
+  return /[^\p{Z}\p{C}\p{DI}]/u.test(name) ? name : user;
+}
+
+/** The same for two names that are read as one: in letters of either case or width, whatever cannot be seen in them. */
+const readAs = (name: string): string => name.normalize("NFKC").replace(/\p{DI}/gu, "").replace(/\s+/g, " ").toLowerCase();
+
 function personOf(v: unknown): SignInPerson | undefined {
   const { user, name, state: session, unsaved } = (v ?? {}) as Record<string, unknown>;
+  // (The service may say more of a session than the two that count here.)
   return typeof user === "string" && isTextOrNull(name) && typeof session === "string" && typeof unsaved === "boolean"
-    ? { user, name: name ?? user, isSignedIn: session === "active", isSigningOut: session === "closing", hasUnsaved: unsaved }
+    ? { user, name: nameOf(name, user), isNameShared: false, isSignedIn: session === "active", isSigningOut: session === "closing", hasUnsaved: unsaved }
     : undefined;
 }
 
 /** What a line tells of the sign-in screen; undefined where it does not tell it whole. */
-function signInOf({ people: all, chosen, step, why, check, field }: Record<string, unknown>): SignIn | undefined {
+function signInOf({ people: all, chosen, step, why, check, field, change }: Record<string, unknown>): SignIn | undefined {
   const people = Array.isArray(all) ? all.map(personOf) : [undefined];
-  if (!people.every(p => p !== undefined) || !isTextOrNull(chosen) || !isTextOrNull(step) || !isTextOrNull(why)) {
+  if (!people.every(p => p !== undefined) || !isTextOrNull(chosen) || !STEPS.some(s => s === step) || !isTextOrNull(why)) {
     return undefined;
   }
+  const person = people.find(p => p.user === chosen);
+  if (new Set(people.map(p => p.user)).size < people.length || (chosen !== null && !person)) {
+    return undefined;
+  }
+  const names = new Map<string, number>();
+  const read = people.map(p => readAs(p.name));
+  read.forEach(name => names.set(name, (names.get(name) ?? 0) + 1));
   return {
-    people,
+    people: people.map((p, i) => ({ ...p, isNameShared: names.get(read[i]!)! > 1 })),
     chosen: chosen ?? undefined,
     // As the compositor counts it for its own field (greet.rs, `has_field`), which a `field` of false takes away.
     hasField: field !== false && (check === "checking" || (chosen !== null && people.some(p => !p.isSigningOut))),
+    canContinue: field === false && change !== true && person?.isSignedIn === true,
     isStarting: step === "starting" || step === "showing",
     why: why ?? undefined,
   };
@@ -116,50 +150,59 @@ function signInOf({ people: all, chosen, step, why, check, field }: Record<strin
 function stateOf(line: Record<string, unknown>): LockState | undefined {
   const { n, stage, rests, screens, typed, caps, layout, check, until } = line;
   const isStage = STAGES.find(s => s === stage);
-  const signIn = "people" in line ? signInOf(line) : undefined;
+  const signIn = signInOf(line);
   const isCheck = CHECKS.find(c => c === check);
   const isWhole = isCount(n) && isStage !== undefined && isCheck !== undefined && typeof rests === "boolean" && typeof caps === "boolean" && typeof layout === "string"
-    && isCount(typed) && (until === null || isCount(until)) && Array.isArray(screens) && screens.length > 0 && screens.every(s => typeof s === "string")
-    && "people" in line === (signIn !== undefined);
-  return isWhole ? { number: n, stage: isStage, isResting: rests, screens, typed, isCapsLockOn: caps, layout, check: isCheck, until: until ?? undefined, signIn } : undefined;
+    && isCount(typed) && typed <= TYPED_MOST && (until === null || isCount(until))
+    && Array.isArray(screens) && screens.length > 0 && screens.every(s => typeof s === "string") && new Set(screens).size === screens.length
+    // The sign-in screen says who there is in each state, and nobody else in any: once told, it is that for good.
+    && (signIn !== undefined || !(state?.signIn || SIGN_IN.some(word => word in line)));
+  return isWhole ? { number: n, stage: isStage, isResting: rests, screens, typed, typings, isCapsLockOn: caps, layout, check: isCheck, until: until ?? undefined, signIn } : undefined;
+}
+
+/** What a line says; undefined where it is no object. */
+function wordsOf(text: string): Record<string, unknown> | undefined {
+  try {
+    const line: unknown = JSON.parse(text);
+    return line !== null && typeof line === "object" ? line as Record<string, unknown> : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function openLine(): void {
   const fd = shellLock();
-  if (isOpened || fd === undefined) {
+  if (socket || fd === undefined) {
     return;
   }
-  isOpened = true;
-  const socket = new Socket({ fd, readable: true, writable: false });
+  socket = new Socket({ fd, readable: true, writable: true });
   let pending = "";
-  let isKnown = false;
-  const read = (text: string) => {
-    let line: unknown;
-    try {
-      line = JSON.parse(text);
-    } catch {
-      return;
-    }
-    if (line === null || typeof line !== "object") {
-      return;
-    }
-    if ("lock" in line) {
-      isKnown = line.lock === VERSION;
-      if (!isKnown) {
-        log(`[lock] the compositor's line is of another version than ${VERSION}: nothing is drawn, and it shows its cover`);
-      }
-    }
-    const next = isKnown ? stateOf(line as Record<string, unknown>) : undefined;
-    if (next) {
-      state = next;
-      listeners.forEach(listener => listener(next));
-    }
-  };
+  let version: unknown;
   socket.setEncoding("utf8");
   socket.on("data", (chunk: string) => {
     const lines = (pending + chunk).split("\n");
     pending = lines.pop()!;
-    lines.forEach(read);
+    // The version is the first line.
+    if (version === undefined && lines.length > 0) {
+      version = wordsOf(lines.shift()!)?.lock ?? null;
+      if (version !== VERSION) {
+        log(`[lock] the compositor's line is of another version than ${VERSION}: nothing is drawn, and it shows its cover`);
+      }
+    }
+    if (version !== VERSION) {
+      return;
+    }
+    typings += lines.filter(text => IS_TYPED.test(text)).length;
+    let next: LockState | undefined;
+    while (next === undefined && lines.length > 0) {
+      const line = wordsOf(lines.pop()!);
+      next = line && stateOf(line);
+    }
+    if (next) {
+      const told = next;
+      state = told;
+      listeners.forEach(listener => listener(told));
+    }
   });
   // The compositor ends this program, or is gone itself.
   socket.on("error", () => {});
@@ -172,17 +215,7 @@ export function watchLock(listener: (state: LockState) => void): { readonly now:
   return { now: state, stop: () => listeners.delete(listener) };
 }
 
-function say(line: object): void {
-  const fd = shellLock();
-  if (fd === undefined) {
-    return;
-  }
-  try {
-    writeSync(fd, `${JSON.stringify(line)}\n`);
-  } catch (e) {
-    log(`[lock] the compositor could not be told: ${(e as Error).message}`);
-  }
-}
+const say = (line: object): void => void socket?.write(`${JSON.stringify(line)}\n`);
 
 /** The pictures of a state are with the compositor, on every display. */
 export const sayDrawn = (number: number): void => say({ drawn: number });

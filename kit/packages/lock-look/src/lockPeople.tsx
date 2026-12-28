@@ -6,6 +6,8 @@
 //
 // Each picture is a button named by the person, which chooses them. They take no keyboard focus: Left and
 // Right in the field choose, through everyone in order. Nothing changes on hover; a press is not animated.
+// Each picture hears the pointer, and nothing between them. There can be a thousand people, so only those
+// with a picture are asked for a name and a color.
 import type { FC, ReactNode } from "react";
 import { Pressable, Row } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
@@ -17,7 +19,6 @@ import { Avatar } from "./avatar.tsx";
 //
 
 export interface LockPeopleEntry {
-  readonly id: string;
   readonly name: string;
   /** `#rrggbb`. */
   readonly color: string;
@@ -39,11 +40,13 @@ const AVATAR = { d: 24, text: 10, line: 12 } as const;
 
 interface LockPeopleProps {
   readonly label: Text;
-  readonly people: readonly LockPeopleEntry[];
+  /** Everybody's id, in order. */
+  readonly people: readonly string[];
+  readonly entryOf: (id: string) => LockPeopleEntry;
   /** The id of the person ringed in the accent's color. Undefined: nobody is chosen. */
   readonly chosen: string | undefined;
   /** Draws what stands for those who have no picture here, 32 pt tall as the pictures are. */
-  readonly more: (rest: readonly LockPeopleEntry[]) => ReactNode;
+  readonly more: (rest: readonly string[]) => ReactNode;
   readonly onChoose: (id: string) => void;
 }
 
@@ -55,6 +58,8 @@ const Layout = tiwi(Row)`
   items-center
   gap-1.5
 `;
+
+const Hears = tiwi.view``;
 
 // 32 pt, the bar's height: a 2 pt ring, 2 pt of space, a 24 pt picture.
 const Person = tiwi(Pressable)`
@@ -79,22 +84,27 @@ const Person = tiwi(Pressable)`
 //
 
 export const LockPeople: FC<LockPeopleProps> = props => {
-  const { label, people, chosen, more, onChoose } = props;
-  const at = people.findIndex(p => p.id === chosen);
+  const { label, people, entryOf, chosen, more, onChoose } = props;
+  const at = people.findIndex(id => id === chosen);
   // Beyond five: the first four, or the first three and the chosen person when they are further.
   const shown = people.length <= SHOWN ? people : at < SHOWN - 1 ? people.slice(0, SHOWN - 1) : [...people.slice(0, SHOWN - 2), people[at]!];
-  const rest = people.filter(p => !shown.includes(p));
+  const rest = people.filter(id => !shown.includes(id));
 
   if (people.length === 0 || (people.length === 1 && at === 0)) {
     return undefined;
   }
   return (
-    <Layout takesPointer role="group" aria-label={label} testID="lock-others">
-      {shown.map(p => (
-        <Person key={p.id} label={p.label} isSelected={p.id === chosen} isFocusable={false} testID={`lock-other-${p.id}`} $chosen={p.id === chosen ? "yes" : "no"} onPress={() => onChoose(p.id)}>
-          <Avatar name={p.name} color={p.color} size={AVATAR} />
-        </Person>
-      ))}
+    <Layout role="group" aria-label={label} testID="lock-others">
+      {shown.map(id => {
+        const entry = entryOf(id);
+        return (
+          <Hears key={id} takesPointer role="none">
+            <Person label={entry.label} isSelected={id === chosen} isFocusable={false} testID={`lock-other-${id}`} $chosen={id === chosen ? "yes" : "no"} onPress={() => onChoose(id)}>
+              <Avatar name={entry.name} color={entry.color} size={AVATAR} />
+            </Person>
+          </Hears>
+        );
+      })}
       {rest.length > 0 ? more(rest) : undefined}
     </Layout>
   );

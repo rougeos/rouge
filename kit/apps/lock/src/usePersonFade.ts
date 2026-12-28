@@ -1,6 +1,7 @@
 // How the large person gives way to the next one. A fade crosses one change. Another change while it runs
 // takes the arriving one's place at once, and a letter ends the fade: a name that is still drawn is then
-// never another's than the field's.
+// never another's than the field's. That does not ask the clock whether the fade is over, as it is drawn a
+// little after it is asked for: the first letter after a change draws the person at rest.
 import { useLayoutEffect, useRef } from "react";
 import { controller } from "@rouge-kit/react";
 
@@ -18,7 +19,9 @@ export interface PersonFadeController {
 // Written once a render is committed, so that one React throws away changes nothing.
 interface Drawn extends PersonFadeController {
   readonly user: string;
-  readonly fadedAt: number;
+  readonly typings: number;
+  /** When the last fade was asked for; undefined: the person has been drawn at rest since. */
+  readonly fadedAt: number | undefined;
 }
 
 //
@@ -31,16 +34,17 @@ export const PERSON_FADE_MS = 300;
 // Controller.
 //
 
-export const usePersonFade = controller(function usePersonFade(user: string, typed: number): PersonFadeController {
+/** `typings`: rises as something is typed (`LockState`). */
+export const usePersonFade = controller(function usePersonFade(user: string, typings: number): PersonFadeController {
   const drawn = useRef<Drawn>(undefined);
-  const last = drawn.current ?? { user, restKey: 0, fadeKey: 0, fadedAt: -Infinity };
+  const last = drawn.current ?? { user, typings, restKey: 0, fadeKey: 0, fadedAt: undefined };
   const now = performance.now();
-  const isFading = now - last.fadedAt < PERSON_FADE_MS;
+  const isFading = last.fadedAt !== undefined && now - last.fadedAt < PERSON_FADE_MS;
   const isOther = user !== last.user;
 
-  const next = typed > 0 && (isFading || isOther) ? { user, restKey: last.restKey + 1, fadeKey: last.fadeKey, fadedAt: -Infinity }
-    : isOther && !isFading ? { user, restKey: last.restKey, fadeKey: last.fadeKey + 1, fadedAt: now }
-    : { ...last, user };
+  const next = typings !== last.typings && (last.fadedAt !== undefined || isOther) ? { user, typings, restKey: last.restKey + 1, fadeKey: last.fadeKey, fadedAt: undefined }
+    : isOther && !isFading ? { user, typings, restKey: last.restKey, fadeKey: last.fadeKey + 1, fadedAt: now }
+    : { ...last, user, typings };
 
   useLayoutEffect(() => {
     drawn.current = next;

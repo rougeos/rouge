@@ -1,6 +1,15 @@
 {
   "language": "zh-Hans",
   "messages": {
+    "26QYbduO": {
+      "source": "{$name} ({$user})",
+      "note": "Two people have the same name: their sign-in name follows it",
+      "where": [
+        "src/calledName.ts:6"
+      ],
+      "state": "draft",
+      "translation": "{$name}（{$user}）"
+    },
     "-6Au6Kbx": {
       "source": {
         "match": [
@@ -10,7 +19,7 @@
         "other": "Too many attempts. Try again in {$seconds} seconds."
       },
       "where": [
-        "src/lockPassword.tsx:21"
+        "src/lockPassword.tsx:23"
       ],
       "state": "draft",
       "translation": {
@@ -29,7 +38,7 @@
         "other": "Too many attempts. Try again in {$minutes} minutes."
       },
       "where": [
-        "src/lockPassword.tsx:27"
+        "src/lockPassword.tsx:29"
       ],
       "state": "draft",
       "translation": {
@@ -48,7 +57,7 @@
         "other": "Too many attempts. Try again in {$hours} hours."
       },
       "where": [
-        "src/lockPassword.tsx:30"
+        "src/lockPassword.tsx:32"
       ],
       "state": "draft",
       "translation": {
@@ -70,7 +79,7 @@
         "other other": "Too many attempts. Try again in {$hours} hours {$minutes} minutes."
       },
       "where": [
-        "src/lockPassword.tsx:31"
+        "src/lockPassword.tsx:33"
       ],
       "state": "draft",
       "translation": {
@@ -81,18 +90,34 @@
         "other other": "尝试次数过多。请在 {$hours} 小时 {$minutes} 分钟后重试。"
       }
     },
+    "ZT0hPz5Y": {
+      "source": "The password cannot be checked now.",
+      "where": [
+        "src/lockPassword.tsx:40"
+      ],
+      "state": "draft",
+      "translation": "现在无法验证密码。"
+    },
     "1-nV0gvL": {
       "source": "There is not enough memory to open another desktop.",
       "where": [
-        "src/lockPassword.tsx:38"
+        "src/lockPassword.tsx:41"
       ],
       "state": "draft",
       "translation": "内存不足，无法打开另一个桌面。"
     },
+    "52fokL0o": {
+      "source": "There is not enough memory to open the desktop.",
+      "where": [
+        "src/lockPassword.tsx:41"
+      ],
+      "state": "draft",
+      "translation": "内存不足，无法打开桌面。"
+    },
     "YpD3_tUF": {
       "source": "There is not enough room to open this account.",
       "where": [
-        "src/lockPassword.tsx:39"
+        "src/lockPassword.tsx:42"
       ],
       "state": "draft",
       "translation": "空间不足，无法打开此账户。"
@@ -100,7 +125,7 @@
     "x7d_RaIV": {
       "source": "This account cannot be opened ({$why}).",
       "where": [
-        "src/lockPassword.tsx:43"
+        "src/lockPassword.tsx:46"
       ],
       "state": "draft",
       "translation": "无法打开此账户（{$why}）。"
@@ -108,23 +133,23 @@
     "ahxZPaXV": {
       "source": "The desktop did not start.",
       "where": [
-        "src/lockPassword.tsx:44"
+        "src/lockPassword.tsx:47"
       ],
       "state": "draft",
       "translation": "桌面未能启动。"
     },
-    "ZT0hPz5Y": {
-      "source": "The password cannot be checked now.",
+    "mVmvIafM": {
+      "source": "Signing in did not work.",
       "where": [
-        "src/lockPassword.tsx:45"
+        "src/lockPassword.tsx:48"
       ],
       "state": "draft",
-      "translation": "现在无法验证密码。"
+      "translation": "登录未成功。"
     },
     "tFI3Lphi": {
       "source": "Signing out…",
       "where": [
-        "src/lockPassword.tsx:51"
+        "src/lockPassword.tsx:54"
       ],
       "state": "draft",
       "translation": "正在退出登录…"
@@ -132,7 +157,7 @@
     "7ZDgr9U3": {
       "source": "Not everything was saved at the last sign-out.",
       "where": [
-        "src/lockPassword.tsx:52"
+        "src/lockPassword.tsx:55"
       ],
       "state": "draft",
       "translation": "上次退出登录时未能全部存储。"
@@ -140,7 +165,7 @@
     "q2v4sGiH": {
       "source": "Signed in",
       "where": [
-        "src/lockPassword.tsx:53"
+        "src/lockPassword.tsx:56"
       ],
       "state": "draft",
       "translation": "已登录"
@@ -148,7 +173,7 @@
     "mRv0caRZ": {
       "source": "Signing in…",
       "where": [
-        "src/lockPassword.tsx:91"
+        "src/lockPassword.tsx:105"
       ],
       "state": "draft",
       "translation": "正在登录…"
@@ -156,7 +181,7 @@
     "J-8Selsv": {
       "source": "Still checking. This takes longer than usual.",
       "where": [
-        "src/lockPassword.tsx:92"
+        "src/lockPassword.tsx:106"
       ],
       "state": "draft",
       "translation": "仍在验证。用时比平常长。"
@@ -164,15 +189,23 @@
     "RLe7VkF6": {
       "source": "Checking…",
       "where": [
-        "src/lockPassword.tsx:92"
+        "src/lockPassword.tsx:106"
       ],
       "state": "draft",
       "translation": "正在验证…"
     },
+    "7QjEsVrl": {
+      "source": "Too many attempts. Try again later.",
+      "where": [
+        "src/lockPassword.tsx:109"
+      ],
+      "state": "draft",
+      "translation": "尝试次数过多。请稍后重试。"
+    },
     "WuBkjp8i": {
       "source": "Caps Lock is on",
       "where": [
-        "src/lockPassword.tsx:94"
+        "src/lockPassword.tsx:110"
       ],
       "state": "draft",
       "translation": "大写锁定已开启"
@@ -180,7 +213,7 @@
     "cJRvVHHV": {
       "source": "Incorrect password. Try again.",
       "where": [
-        "src/lockPassword.tsx:96"
+        "src/lockPassword.tsx:111"
       ],
       "state": "draft",
       "translation": "密码不正确。请重试。"
@@ -188,23 +221,31 @@
     "yaKYxzT9": {
       "source": "Still signing out. Try again in a moment.",
       "where": [
-        "src/lockPassword.tsx:97"
+        "src/lockPassword.tsx:112"
       ],
       "state": "draft",
       "translation": "仍在退出登录。请稍后重试。"
     },
-    "ja7jOIL2": {
-      "source": "Still checking. Try again in a moment.",
+    "Fk8kqqt0": {
+      "source": "Another check is going on. Try again in a moment.",
       "where": [
-        "src/lockPassword.tsx:98"
+        "src/lockPassword.tsx:113"
       ],
       "state": "draft",
-      "translation": "仍在验证。请稍后重试。"
+      "translation": "正在进行另一项验证。请稍后重试。"
+    },
+    "bvvLORw0": {
+      "source": "Continue as {$name}",
+      "where": [
+        "src/lockPassword.tsx:129"
+      ],
+      "state": "draft",
+      "translation": "以{$name}的身份继续"
     },
     "NKoWUdA0": {
       "source": "Password for {$name}",
       "where": [
-        "src/lockPassword.tsx:113"
+        "src/lockPassword.tsx:133"
       ],
       "state": "draft",
       "translation": "{$name}的密码"
@@ -212,7 +253,7 @@
     "8ZsakTZc": {
       "source": "Password",
       "where": [
-        "src/lockPassword.tsx:114"
+        "src/lockPassword.tsx:134"
       ],
       "state": "draft",
       "translation": "密码"
@@ -220,7 +261,7 @@
     "n1ekoWaL": {
       "source": "Sign In",
       "where": [
-        "src/lockPassword.tsx:115",
+        "src/lockPassword.tsx:135",
         "src/lockScreen.tsx:66"
       ],
       "state": "draft",
@@ -330,21 +371,21 @@
       "state": "draft",
       "translation": "{$day}{$weekday}"
     },
-    "1wdjme1f": {
-      "source": "People",
-      "where": [
-        "src/signInPeople.tsx:42"
-      ],
-      "state": "draft",
-      "translation": "用户"
-    },
     "KM8RflEI": {
       "source": "{$name}, signed in",
       "where": [
-        "src/signInPeople.tsx:43"
+        "src/signInPeople.tsx:41"
       ],
       "state": "draft",
       "translation": "{$name}，已登录"
+    },
+    "1wdjme1f": {
+      "source": "People",
+      "where": [
+        "src/signInPeople.tsx:48"
+      ],
+      "state": "draft",
+      "translation": "用户"
     },
     "YY34cunh": {
       "source": {
@@ -355,7 +396,7 @@
         "other": "{$count} more people"
       },
       "where": [
-        "src/signInPeople.tsx:46"
+        "src/signInPeople.tsx:53"
       ],
       "state": "draft",
       "translation": {

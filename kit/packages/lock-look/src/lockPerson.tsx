@@ -1,6 +1,6 @@
 // The person the field is for, drawn large over it (T205): the picture and the name, with a line
 // under it if there is something to say. Not a control: the field's name says whose password it
-// takes, so this is hidden from assistive technology.
+// takes, so this is hidden from assistive technology, but for the name where there is no field.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Column } from "@rouge-kit/components";
@@ -12,12 +12,17 @@ import { Avatar, type AvatarMeasure } from "./avatar.tsx";
 //
 
 interface LockPersonProps {
+  /** The full name, which has the picture's letters. */
   readonly name: string;
+  /** What stands under the picture, where that is more than the name: what tells two of one name apart. */
+  readonly called?: string;
   /** The picture's, `#rrggbb`. */
   readonly color: string;
   readonly size: AvatarMeasure;
   /** Under the name. The settled screen says it under the field instead (lockPrompt.tsx). */
   readonly note?: Text;
+  /** There is no field to say who it is: assistive technology has the name. */
+  readonly isNameSaid?: boolean;
 }
 
 //
@@ -49,12 +54,12 @@ const Note = tiwi.text`
 //
 
 export const LockPerson: FC<LockPersonProps> = props => {
-  const { name, color, size, note } = props;
+  const { name, called = name, color, size, note, isNameSaid } = props;
 
   return (
     <Layout role="none" testID="lock-chosen">
       <Avatar name={name} color={color} size={size} />
-      <Name role="none">{name}</Name>
+      <Name role={isNameSaid ? undefined : "none"}>{called}</Name>
       {note ? <Note role="none">{note}</Note> : null}
     </Layout>
   );

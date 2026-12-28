@@ -11,13 +11,20 @@ account service and that a choice of the program's counts only after a press; th
 - each step of a sign-in and each reason for one that came to nothing has its sentence, also a reason that
   is not known here;
 - while everybody is being signed out there is no field;
-- the longest name there can be, of characters that take two units of a text, stays on its line;
-- the arrows and a press on a picture choose; a press beside one, or on the number of the others, does not;
-- another choice while the large name crosses takes the arriving one's place, and a letter ends the crossing;
+- the longest name there can be, of characters that take two units of a text, stays on its line; two people of
+  one name have their sign-in names beside it;
+- the arrows and a press on a picture choose, and the round button is Return; the pointer is the program's over
+  those alone, and over the button only while something is typed; a press is for whom it began on, also where the
+  list changes before it is let go;
+- another choice while the large name crosses takes the arriving one's place, and a letter ends the crossing; what
+  is said under the field of the one before goes at once;
+- a wait is counted, also with Caps Lock on, and ends by itself;
+- assistive technology hears the line under the field, and the person's name where there is no field;
 - a thousand people are drawn, also while somebody types; the longest list that the service can make is more
   than the program's socket takes, and has the cover (lock-line.md): signing in works there too;
-- it needs no session bus and nothing in the home folder; it leaves nothing there but the caches of what draws,
-  and no name and nothing typed comes into those or into the log.
+- it needs no session bus and nothing in the home folder; it leaves nothing there but the caches of what draws, and
+  neither those nor the log, once all of it has ended, have a name of the check's people, its password or the first
+  six letters of that, as they are written here. (No other form of them is looked for, and no other place.)
 
 The account service is a stand-in, with the words of os/accounts/src/greet.rs. Our compositor's binary as for
 the locked screen's check (lock.py). Linux:
@@ -41,7 +48,7 @@ CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 W, H = 1200, 800
 PASSWORD = "zaymaxqw"
 KEYS = dict(zip("qwertyuiopasdfghjklzxcvbnm", (*range(16, 26), *range(30, 39), *range(44, 51))))
-ESCAPE, ENTER, LEFT, RIGHT = 1, 28, 105, 106
+ESCAPE, ENTER, CAPS, LEFT, RIGHT = 1, 28, 58, 105, 106
 COVER = (15, 15, 18)  # desktop/compositor/src/lock.rs, COLOR
 # The field on the program's picture (packages/lock-look/src/places.ts): its middle.
 FIELD_Y = H - round(H * 0.1) - 212 + 156 + 14
@@ -50,7 +57,7 @@ SOON = 20
 # Names that are in no other word of a log.
 ANN, MEI, TOM = "annwyl", "meifang", "tomasz"
 DAMAGED = "This account cannot be opened ({}).".format
-GENERAL = "The password cannot be checked now."
+GENERAL = "Signing in did not work."
 
 
 def someone(user, state="inactive", unsaved=False):
@@ -66,7 +73,7 @@ class Accounts:
     def __init__(self, path):
         self.people, self.last, self.tries = [], None, []
         self.says = {"answer": "done"}
-        self.holds = None  # the step that a sign-in stays at
+        self.holds = self.at = None  # the step that a sign-in stays at, and the last one that was said
         self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.listener.bind(path)
         self.listener.listen(16)
@@ -95,16 +102,19 @@ class Accounts:
             says = self.says
             for step in {"done": ("checking", "starting", "showing"), "failed": ("checking", "starting")}.get(says["answer"], ("checking",)):
                 say({"step": step})
+                self.at = step
                 while self.holds == step:
                     time.sleep(0.01)
             say(says)
 
 
-def pid_of_program():
+def child_that_draws(parent):
+    """The program that this compositor has started, by its own number."""
     for p in filter(str.isdigit, os.listdir("/proc")):
         with contextlib.suppress(OSError):
             args = open(f"/proc/{p}/cmdline").read().split("\0")
-            if args[0].endswith("node") and CLI in args and BUNDLE in args:
+            above = int(open(f"/proc/{p}/stat").read().rsplit(")", 1)[1].split()[1])
+            if above == parent and args[0].endswith("node") and CLI in args and BUNDLE in args:
                 return int(p)
     return None
 
@@ -157,6 +167,7 @@ def run(work):
         return answer
 
     program = lambda: told(cmd="lock_state")["program"]
+    pid_of_program = lambda: child_that_draws(comp.pid)
 
     def keys(*codes):
         for code in codes:
@@ -195,51 +206,65 @@ def run(work):
         own = [node["text"]] if is_in and isinstance(node.get("text"), str) and node["text"] else []
         return own + [t for v in node.values() if isinstance(v, (dict, list)) for t in texts(v, None if is_in else inside)]
 
+    def heard(name):
+        """Whether assistive technology has that text, beside the row of pictures."""
+        def is_in(node):
+            here = name in (node.get("label"), node.get("value"))
+            return here or any(is_in(n) for n in node.get("children", []) if n.get("id") != "lock-others")
+        return is_in(inspect.tree())
+
+    # What was seen in the line under the field, and heard as something else.
+    unheard = []
+
     def look():
         """What the screen says, by what assistive technology hears of it and by its texts."""
         tree, nodes = inspect.tree(), inspect.call("nodes")
-        field, row, more = (find(tree, n) or {} for n in ("lock-field", "lock-others", "lock-others-more"))
+        field, row, more, message = (find(tree, n) or {} for n in ("lock-field", "lock-others", "lock-others-more", "lock-message"))
         there = [n for n in row.get("children", []) if (n.get("id") or "").startswith("lock-other-")]
         return {
-            "field": field.get("label"), "line": "".join(texts(nodes, "lock-message")), "person": texts(nodes, "lock-chosen"), "more": more.get("label"),
+            "field": field.get("label"), "line": "".join(texts(nodes, "lock-message")), "heard": message.get("label") or "", "person": texts(nodes, "lock-chosen"), "more": more.get("label"),
             "row": [n.get("label") for n in there], "chosen": [n["id"][len("lock-other-"):] for n in there if "selected" in (n.get("states") or [])],
         }
 
     def says(within=5, **want):
-        """What the screen says once it says all of `want`, or in the end; and whether it does."""
+        """What the screen says once it says all of `want` (a value, or what is true of it), or in the end; and whether it does."""
         last = {}
 
         def look_again():
             nonlocal last
             with contextlib.suppress(OSError, InspectError):
                 last = look() if is_seen() else {"not seen": program()}
-                return all(k in last and last[k] == v for k, v in want.items())
-        return bool(wait_for(look_again, within, 0.03)), last
+                return all(k in last and (v(last[k]) if callable(v) else last[k] == v) for k, v in want.items())
+        done = bool(wait_for(look_again, within, 0.03))
+        if done and last["heard"] != last["line"]:
+            unheard.append((last["line"], last["heard"]))
+        return done, last
 
     def crossings():
         """How often the large person has crossed to another since they were last drawn at rest (crossFade.tsx numbers its layers)."""
         return int(re.search(r'"lock-person-([0-9]+)"', json.dumps(inspect.call("nodes")))[1])
 
     def leaving():
-        """Whether one who is not chosen any more is still drawn large."""
-        return any(e.get("exiting") and str(e["id"]).startswith("lock-person-") for e in inspect.call("unsettled"))
+        """What is still drawn and goes: the large person who is not chosen any more, and anything else."""
+        ids = [str(e["id"]) for e in inspect.call("unsettled") if e.get("exiting")]
+        return [any(i.startswith("lock-person-") for i in ids), [i for i in ids if not i.startswith("lock-person-")]]
 
-    def while_it_crosses(code, back):
-        """An arrow, and once that is drawn the key `code`: how many crossings there were before and in the end, and whether
-        somebody was still leaving after the key. Only a try that was shorter than the fade says anything; `back` undoes one."""
+    def while_it_crosses(codes, back):
+        """These keys, each once the one before is drawn: how many crossings there were before and in the end, and as the last
+        one is drawn what goes and who is there. Only a try that was shorter than the fade says anything; `back` undoes one."""
         took = []
         for _ in range(10):
             time.sleep(0.4)
             was, t0 = crossings(), time.monotonic()
-            for key in (RIGHT, code):
-                keys(key)
+            for code in codes:
+                keys(code)
                 wait_for(is_seen, 5, 0.002)
-            seen = leaving()
+            goes, large = leaving(), texts(inspect.call("nodes"), "lock-chosen")
             took.append(round(time.monotonic() - t0, 3))
             # (0.3 s, and the renderer lets go of what leaves a little before: too faint to see.)
             if took[-1] < 0.25:
                 time.sleep(0.4)
-                return {"crossings": [was, crossings()], "leaving": seen, "took": took}
+                return {"crossings": [was, crossings()], "somebody goes": goes[0], "else goes": goes[1], "large": large, "took": took}
             keys(*back)
         return {"took": took}
 
@@ -248,13 +273,20 @@ def run(work):
         assert w >= 8 and h >= 8 and x >= 0 and y >= 0 and x + w <= W and y + h <= H, f"{id} is not on the screen: {x, y, w, h}"
         return x, y, w, h
 
+    def button(state, x, y):
+        told(cmd="test_button", x=round(x), y=round(y), state=state)
+
+    def middle(id):
+        x, y, w, h = box(id)
+        return x + w / 2, y + h / 2
+
     def click(x, y):
         for state in ("press", "release"):
-            told(cmd="test_button", x=round(x), y=round(y), state=state)
+            button(state, x, y)
 
-    def press(id):
-        x, y, w, h = box(id)
-        click(x + w / 2, y + h / 2)
+    press = lambda id: click(*middle(id))
+    # Whether the pointer is the program's at a place.
+    hears = lambda x, y: told(cmd="test_motion", x=round(x), y=round(y))["client"]
 
     def tries(text=PASSWORD, says=None):
         """A password and Return: what the service was asked meanwhile."""
@@ -263,6 +295,7 @@ def run(work):
         wait_for(lambda: len(accounts.tries) > n, 5, 0.01)
         return accounts.tries[n:]
 
+    has_run = False
     try:
         # Not there yet. Its first answer has 30 s.
         if not wait_for(lambda: os.path.exists(ctl), 15):
@@ -303,7 +336,8 @@ def run(work):
         keys(ESCAPE)
 
         # The longest name (greeter.py), of characters that are two units of a JavaScript text each.
-        longest = " ".join(["\U0001F600" * 3] * 64)
+        longest = " ".join(["\U0001F600" * 3] * 64) + "\U0001F600"
+        assert len(longest) == 256
         tall = lambda: inspect.drawn("lock-chosen")["bounds"]
         usual = tall()
         accounts.people = [dict(someone(ANN), name=longest)]
@@ -314,6 +348,12 @@ def run(work):
         beside = sum(1 for y in range(H - 184, H - 158) for x in (*range(4, W // 2 - 244), *range(W // 2 + 244, W - 4)) if max(pixel(rows, x, y)) > 100)
         # (The pictures' font makes its line a point taller. A second line would be 26.)
         check("sign-in.the-longest-name-stays-on-its-line", ok and long[3] - usual[3] < 6 and long[2] < W / 2 and beside == 0, {"it says it": ok, "drawn beside its box": beside, "initials": saw.get("person", [None])[0], "usual": usual, "long": long})
+
+        # Two who read the same.
+        accounts.people = [dict(someone(ANN), name="Alex Smith"), dict(someone(MEI, "active"), name="ALEX\u200b\nSmith"), EVERYONE[2]]
+        both = says(row=["Alex Smith (annwyl)", "ALEX\u200b Smith (meifang), signed in", TOM], person=["AS", "Alex Smith (annwyl)"], field="Password for Alex Smith (annwyl)")
+        picture("two-of-one-name")
+        check("sign-in.two-of-one-name-are-told-apart", *both)
 
         # Several, in light and in dark.
         accounts.people = EVERYONE
@@ -344,17 +384,22 @@ def run(work):
         check("sign-in.the-arrows-choose", mei[0] and tom[0] and ann[0], {"right": mei[1], "right again": tom[1], "back": ann[1]})
         check("sign-in.says-that-not-everything-was-saved", *unsaved)
 
-        # Two choices in one fade (usePersonFade.ts), and a letter in one.
-        two = while_it_crosses(RIGHT, (LEFT, LEFT))
+        # Two choices in one fade (usePersonFade.ts), a letter in one, and what is said under the field.
+        two = while_it_crosses((RIGHT, RIGHT), (LEFT, LEFT))
         ok, saw = says(chosen=[TOM], person=[TOM[0].upper(), TOM])
         keys(LEFT, LEFT)
-        letter = while_it_crosses(KEYS["a"], (ESCAPE, LEFT))
-        if "crossings" in two and "crossings" in letter:
-            check("sign-in.a-choice-and-a-letter-while-the-name-crosses", ok and two["crossings"][1] == two["crossings"][0] + 1 and two["leaving"] and letter["crossings"][1] == 0 and not letter["leaving"],
-                  {"two choices": two, "a letter": letter, "says": saw})
-        else:
-            print(f"UNJUDGED sign-in.a-choice-and-a-letter-while-the-name-crosses: no try was shorter than the fade: {two, letter}", flush=True)
-        keys(ESCAPE, LEFT)
+        letter = while_it_crosses((RIGHT, KEYS["a"]), (ESCAPE, LEFT))
+        crossed = "crossings" in two and "crossings" in letter
+        check("sign-in.a-choice-and-a-letter-while-the-name-crosses",
+              crossed and ok and two["crossings"][1] == two["crossings"][0] + 1 and two["somebody goes"] and TOM in two["large"] and "Meifang Ordinary" not in two["large"]
+              and letter["crossings"][1] == 0 and not letter["somebody goes"] and letter["large"] == ["MO", "Meifang Ordinary"],
+              {"two choices": two, "a letter": letter, "says": saw})
+        keys(ESCAPE)
+        says(chosen=[MEI], line="Signed in")
+        note = while_it_crosses((RIGHT,), (LEFT,))
+        gone = says(chosen=[TOM], line="")
+        check("sign-in.the-line-of-the-one-before-goes-at-once", gone[0] and note.get("somebody goes") is True and note["else goes"] == [], note)
+        keys(LEFT, LEFT)
         says(chosen=[ANN], line="")
 
         # A press on a person, with something typed; and presses that are on nobody.
@@ -369,18 +414,50 @@ def run(work):
         typed("c")
         keys(ESCAPE)
         x, y, w, h = box(f"lock-other-{ANN}")
-        click(x + w + 3, y + h / 2)  # between two of them
+        between = x + w + 3, y + h / 2
+        click(*between)
         click(W / 2, H / 2)
         time.sleep(0.5)
-        check("sign-in.a-press-beside-them-chooses-nobody", *says(chosen=[TOM]))
+        beside = says(chosen=[TOM])
+        # (With nothing typed the button for Return is nothing to press.)
+        its = {"on each": [hears(*middle(f"lock-other-{u}")) for u in (ANN, MEI, TOM)], "between them": hears(*between), "the button, empty": hears(*middle("lock-submit"))}
+        typed("c")
+        wait_for(is_seen, 5, 0.01)
+        its["the button"] = bool(wait_for(lambda: hears(*middle("lock-submit")), 2, 0.05))
+        keys(ESCAPE)
+        check("sign-in.a-press-beside-them-chooses-nobody", *beside)
+        check("sign-in.the-pointer-is-its-own-only-where-it-can-press", its == {"on each": [True] * 3, "between them": False, "the button, empty": False, "the button": True}, its)
+
+        # The list changes between a press and its release: the same picture under the pointer, and then another's.
+        at = middle(f"lock-other-{MEI}")
+        button("press", *at)
+        accounts.people = [*EVERYONE[:2], dict(EVERYONE[2], unsaved=True)]
+        changed = says(line="Not everything was saved at the last sign-out.")
+        button("release", *at)
+        kept = says(chosen=[MEI])
+        button("press", *middle(f"lock-other-{ANN}"))
+        accounts.people = [EVERYONE[2], EVERYONE[0], EVERYONE[1]]
+        moved = says(row=[TOM, "Annwyl Ordinary", "Meifang Ordinary, signed in"])
+        button("release", *middle(f"lock-other-{TOM}"))
+        time.sleep(0.5)
+        other = says(chosen=[MEI])
+        accounts.people = EVERYONE
+        check("sign-in.a-press-is-for-whom-it-began-on", changed[0] and kept[0] and moved[0] and other[0], {"the same place": kept[1].get("chosen"), "another there": other[1].get("chosen")})
+        says(row=row)
+        press(f"lock-other-{TOM}")
+        says(chosen=[TOM], line="")
 
         # Each step of a sign-in.
         steps = {}
         for step, sentence in (("checking", "Checking…"), ("starting", "Signing in…"), ("showing", "Signing in…")):
+            n = program()["told"]
             accounts.holds = step
             if step == "checking":
                 asked = tries()
+            # (The sentence may be the one that is there already: it counts once the program is told of the step.)
+            came = wait_for(lambda: accounts.at == step and program()["told"] > n, 5, 0.01)
             steps[step] = says(line=sentence)
+            steps[step] = bool(came) and steps[step][0], steps[step][1]
             picture(f"step-{step}")
         accounts.holds = None
         over = says(line="")
@@ -395,10 +472,37 @@ def run(work):
         accounts.holds = None
         check("sign-in.a-press-gives-up-the-one-that-runs", running[0] and other[0], other[1])
 
+        # Return by the pointer.
+        n = len(accounts.tries)
+        accounts.says = {"answer": "done"}
+        typed(PASSWORD)
+        wait_for(is_seen, 5, 0.01)
+        press("lock-submit")
+        wait_for(lambda: len(accounts.tries) > n, 5, 0.01)
+        check("sign-in.the-round-button-is-return", accounts.tries[n:] == [(ANN, PASSWORD)], {"asked for": [u for u, _ in accounts.tries[n:]]})
+        says(line="", field="Password for Annwyl Ordinary")
+
+        # A wait, and Caps Lock.
+        many = "Too many attempts. Try again in {}.".format
+        tries("c", {"answer": "wrong", "seconds": 8})
+        waits = says(line=lambda l: re.fullmatch(re.escape(many("SOME")).replace("SOME", "[2-8] seconds"), l) is not None)
+        picture("waits")
+        keys(CAPS)
+        typed("c")
+        keys(ESCAPE)
+        with_caps = says(line=lambda l: l.startswith("Too many attempts."))
+        last = says(10, line=many("1 second"))
+        caps = says(line="Caps Lock is on")
+        picture("caps-lock")
+        keys(CAPS)
+        none = says(line="")
+        check("sign-in.a-wait-is-counted-and-goes-before-caps-lock", waits[0] and with_caps[0] and last[0] and caps[0] and none[0],
+              {"waits": waits[1].get("line"), "with Caps Lock": with_caps[1].get("line"), "the last second": last[1].get("line"), "over": caps[1].get("line"), "Caps Lock off": none[1].get("line")})
+
         # Each reason for one that came to nothing.
         refused = lambda reason: {"answer": "unavailable", "reason": reason}
         reasons = [
-            ({"answer": "wrong", "seconds": 0}, "Incorrect password. Try again."), ({"answer": "busy"}, "Still checking. Try again in a moment."),
+            ({"answer": "wrong", "seconds": 0}, "Incorrect password. Try again."), ({"answer": "busy"}, "Another check is going on. Try again in a moment."),
             (refused("closing"), "Still signing out. Try again in a moment."),
             (refused("memory"), "There is not enough memory to open another desktop."), (refused("space"), "There is not enough room to open this account."),
             *((refused(why), DAMAGED(why)) for why in ("image", "repair", "account")), ({"answer": "failed", "at": "frame"}, "The desktop did not start."),
@@ -418,6 +522,18 @@ def run(work):
             keys(ESCAPE)
         check("sign-in.each-refusal-has-its-sentence", not wrong, {"sentences": len(reasons), "wrong": wrong})
 
+        # With nobody signed in, no other desktop has the memory.
+        accounts.people = [EVERYONE[0]]
+        tries("c", refused("memory"))
+        alone = says(line="There is not enough memory to open the desktop.", row=[])
+        check("sign-in.says-what-memory-is-short-for", *alone)
+        typed("c")
+        keys(ESCAPE)
+        with_field = heard("Annwyl Ordinary")
+        accounts.people = [dict(EVERYONE[0], state="closing")]
+        no_field = says(field=None, line="Signing out…")[0] and heard("Annwyl Ordinary")
+        check("sign-in.the-name-is-heard-where-no-field-says-it", no_field and not with_field, {"with a field": with_field, "with none": no_field})
+
         # Everybody is being signed out, and then not.
         accounts.people = [dict(p, state="closing") for p in EVERYONE]
         closing = says(field=None, line="Signing out…", person=["AO", "Annwyl Ordinary"])
@@ -434,7 +550,8 @@ def run(work):
         picture("many")
         press("lock-others-more")
         time.sleep(0.5)
-        check("sign-in.more-than-five-and-a-press-on-the-rest-does-nothing", ok and says(chosen=["personc"])[0], saw)
+        still, is_its = says(chosen=["personc"])[0], hears(*middle("lock-others-more"))
+        check("sign-in.more-than-five-and-a-press-on-the-rest-does-nothing", ok and still and not is_its, {**saw, "the pointer is the program's there": is_its})
         keys(*[LEFT] * 5)
         says(chosen=[ANN])
         was, t0 = pid_of_program(), time.monotonic()
@@ -463,7 +580,7 @@ def run(work):
             os.remove(held)
             again = wait_for(lambda: is_seen() and pid_of_program() not in (None, was), 40)
             ok, saw = says(SOON, row=row, line="")
-            check(f"sign-in.{how}-in-the-middle-of-a-password", bool(covered) and len(accounts.tries) == whose + 1 and [p for _, p in asked] == [PASSWORD] and bool(again) and ok,
+            check(f"sign-in.{how}-in-the-middle-of-a-password", bool(covered) and len(accounts.tries) == whose + 1 and asked == [(ANN, PASSWORD)] and bool(again) and ok,
                   {"cover": bool(covered), "asked": len(asked), "started again": bool(again), "says": saw})
 
         # The longest list (greeter.py).
@@ -471,16 +588,18 @@ def run(work):
         covered = wait_for(lambda: program()["shown"] == 0 and is_cover(picture("the-longest-list")), 10)
         asked = tries()
         check("sign-in.the-longest-list-has-the-cover-and-works", bool(covered) and asked == [(ANN, PASSWORD)], {"cover": bool(covered), "asked": len(asked)})
-
-        # Nothing of anybody is left behind.
+        check("sign-in.what-stands-under-the-field-is-heard", not unheard, {"seen, and heard": unheard[:5]})
+        has_run = True
+    finally:
+        stop(comp, log, log_path, "sign-in.log")
+    if has_run:
+        # Nothing of anybody is left behind, now that all of it has ended.
         files = {os.path.relpath(os.path.join(d, n), home): open(os.path.join(d, n), "rb").read().lower() for d, _, fs in os.walk(home) for n in fs}
         others = [n for n in files if not n.startswith(".cache/")]
         said = open(log_path, "rb").read().lower()
         told_of = lambda text: [w for w in (ANN, MEI, TOM, "ordinary", "person-", PASSWORD, PASSWORD[:6]) if w.encode() in text]
         check("sign-in.leaves-nothing-of-anybody", not others and not any(map(told_of, files.values())) and not told_of(said),
               {"files that are no cache": others, "caches": len(files), "their bytes": sum(map(len, files.values())), "names in the log": len(told_of(said)), "its lines": said.count(b"\n")})
-    finally:
-        stop(comp, log, log_path, "sign-in.log")
 
 
 if __name__ == "__main__":

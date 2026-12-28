@@ -23,14 +23,16 @@ const W = 1440;
 const H = 900;
 
 const READY: LockState = {
-  number: 1, stage: "locked", isResting: false, screens: ["eDP-1"], typed: 0, isCapsLockOn: false, layout: "English (US)", check: "ready", until: undefined,
+  number: 1, stage: "locked", isResting: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "English (US)", check: "ready", until: undefined,
   signIn: undefined,
 };
 
-const person = (user: string, name: string): SignInPerson => ({ user, name, isSignedIn: false, isSigningOut: false, hasUnsaved: false });
+const person = (user: string, name: string): SignInPerson => ({ user, name, isNameShared: false, isSignedIn: false, isSigningOut: false, hasUnsaved: false });
 const ADA = person("ada", "Ada Brennan");
 const PEOPLE = [ADA, { ...person("mei", "Mei Tanaka"), isSignedIn: true }, person("tom", "Tom Okafor")];
 const MANY = [...PEOPLE, person("ines", "Inês Duarte"), person("jonas", "Jonas Weber"), person("lea", "Léa Martin"), person("sam", "Sam Whitfield")];
+
+const SAME = [ADA, { ...person("tom", "Tom Okafor"), isNameShared: true }, { ...person("tom2", "Tom Okafor"), isNameShared: true }];
 
 const noop = () => undefined;
 
@@ -39,7 +41,7 @@ const fakes = [
   fake(useNetwork, () => ({ connection: { kind: "wifi" as const, bars: 3 as const } })),
   fake(useLockTime, (isShown: boolean) => (isShown ? lockTimeAt(new Date(2026, 2, 3, 10, 24)) : undefined)),
   fake(useSceneMotion, () => ({ isMoving: !isSnapshot() })),
-  fake(useWait, (until: number | undefined) => ({ left: until })),
+  fake(useWait, (until: number | undefined) => ({ left: until, isUnknown: false })),
   fake(useSlowCheck, () => ({ isSlow: false })),
 ];
 
@@ -63,7 +65,7 @@ const Screen: FC<ScreenProps> = props => {
   const { people = PEOPLE, first = "ada", state, signIn } = props;
   const [chosen, setChosen] = useState(first);
   const isChosen = people.some(p => p.user === chosen);
-  const whole: SignIn = { people, chosen: isChosen ? chosen : undefined, hasField: isChosen, isStarting: false, why: undefined, ...signIn };
+  const whole: SignIn = { people, chosen: isChosen ? chosen : undefined, hasField: isChosen, canContinue: false, isStarting: false, why: undefined, ...signIn };
 
   return (
     <Fakes fakes={fakes}>
@@ -83,6 +85,8 @@ export const Several = entry("Several people", () => <Screen />, OPTIONS);
 export const Many = entry("More people than pictures", () => <Screen people={MANY} first="lea" />, OPTIONS);
 export const Nobody = entry("Nobody chosen", () => <Screen first="nobody" />, OPTIONS);
 export const SignedIn = entry("Somebody who is signed in", () => <Screen first="mei" />, OPTIONS);
+export const Continue = entry("Somebody whose own locked screen can be brought", () => <Screen first="mei" signIn={{ hasField: false, canContinue: true }} />, OPTIONS);
+export const SameName = entry("Two people of the same name", () => <Screen people={SAME} first="tom2" />, OPTIONS);
 export const SigningOut = entry("Being signed out", () => <Screen people={[{ ...ADA, isSignedIn: false, isSigningOut: true }]} signIn={{ hasField: false }} />, OPTIONS);
 export const Unsaved = entry("Not everything was saved", () => <Screen people={[{ ...ADA, hasUnsaved: true }]} />, OPTIONS);
 export const Typed = entry("Typed", () => <Screen state={{ typed: 7 }} />, OPTIONS);
