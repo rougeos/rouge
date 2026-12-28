@@ -33,6 +33,11 @@ build-depends:
 # The ids that only the image's apps may use, which our Flatpak reads: without
 # the list it refuses everything, the Platform too.
 - rouge/flatpak-config.bst
+# The ceiling of the image this installation goes into, which is the TEST/dev
+# image's: our Flatpak applies it when it writes what an app exports, and with
+# none it drops every D-Bus service file an app carries, the app's own id's
+# too. A product image that takes this element names its own ceiling here.
+- test/flatpak-ceiling.bst
 - filename: delivery/core-files.bst
   config:
     location: /delivery/core-files
@@ -65,6 +70,7 @@ config:
     mkdir -p "$HOME"
     cp -a /delivery/core-files/. .
     test ! -e "%{core}"
+    test -s /usr/share/rouge/flatpak/ceiling || { echo "no ceiling in this build: every app's service file would be dropped"; exit 1; }
     # The framework and the apps as delivery/repo.bst wrote them, with the
     # Platform's three pieces beside them and the list Flatpak installs from.
     cp -a /delivery/repo/repo source
@@ -89,6 +95,18 @@ config:
     $framework
     $apps"
     ./make-installation "%{core}" "$PWD/source" %{arch} $refs
+    # Every service file an app carries is exported: it is what starts the app by
+    # its name. (Our packaged apps carry none today.)
+    for r in $apps; do
+      ostree --repo=source ls -R "$r" > listing
+      while read -r _ _ _ _ path; do
+        case "$path" in
+          /export/share/dbus-1/services/*.service)
+            test -f "%{core}/exports/${path#/export/}" || { echo "$r: ${path##*/} is not exported"; exit 1; }
+            echo "exported: ${path##*/}" ;;
+        esac
+      done < listing
+    done
     echo "$framework" | cut -d/ -f4 > framework-branch
     python3 -I check-rights.py rights "%{core}" %{arch} "$(cat framework-branch)" %{platform-branch}
     # The check refuses, too: one line more in an app's metadata stops it.
