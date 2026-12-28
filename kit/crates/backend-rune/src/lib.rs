@@ -110,6 +110,8 @@ mod view;
 mod view_size;
 mod window;
 mod window_names;
+#[cfg(target_os = "linux")]
+mod window_pictures;
 mod windows;
 #[cfg(target_os = "linux")]
 mod work_line;

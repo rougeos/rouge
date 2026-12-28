@@ -251,6 +251,34 @@ export const Launcher: FC = () => (
 How it is asked, and what is the compositor's to paint, is in [protocol.md](protocol.md), "The window's
 material".
 
+## A minimized window's picture
+
+The dock shows a small picture of each minimized window (T2393). The compositor makes it as the window goes,
+keeps it and draws it: no program gets it, the dock's neither. What the dock is told of it, on its feed, is its
+size in pixels (`ToldWindow.picture`), and what the dock says is where it belongs:
+
+```tsx
+import { WindowPicturePlace } from "@rouge-kit/react/window-picture";
+
+<WindowPicturePlace window={12} front={[28, 14, 20, 20, 5]} style={{ w: 48, h: 30, radius: 3 }} />
+```
+
+- **The picture fills the element**, over all that the surface draws there and under its menus, cut to the
+  element's corners (`corner-continuous`, one radius). A border of the element's own is under it: a line round
+  the picture is another element's, round this one.
+- **`front`** is the part of the element where what the surface draws stays in front of the picture, with the
+  radius of its corners last: the app's icon at its corner. It is as close round what is meant as it can be: a bar
+  that paints its own background there, as it does while it grows, is in front of the picture too.
+- **`shade`** (0 to 1) is how strong the black over the picture is: a press darkens the tile, and what the tile
+  draws is under the picture.
+- Only the surface that the piece's file names as the dock has any drawn. In every other, in a window and with
+  another compositor the element is empty.
+- An element that moves on a curve has its picture one frame behind it, as the material is.
+- It is for the desktop's dock and no app's: it has an entry of its own in the package, and is not among the
+  properties of a `view`. The property under it is `window_picture` ([protocol.md](protocol.md)).
+- The inspect interface's `window` request has, in `windowPictures`, what was last told of each surface that has
+  some, as the protocol has it (`desktop/compositor/protocols/rouge-window-pictures-v1.xml`).
+
 ## Where no shell surface can be had
 
 A shell surface is made only where the display server offers one to this process: our compositor
@@ -358,6 +386,13 @@ T1516) has `"canLock"` in its state line: `true` while a person's order to lock 
 each press, so it is sent as the menu's line is chosen, not later. A screen reader's action is no such
 press yet. What is typed at the lock is never on the feed, and Caps Lock is told once the screen opens.
 
+The one piece that declares `showsAppMenus` (the launcher; `app_menus = yes` in its piece file, T741) has more in `focus`:
+the window's number, whether it is the app's only one, whose it is, and where its menus are. An item that the person chose
+is handed over first: `{"app_menu":"press","window":12,"n":5}`, with a press as the lock's order. The compositor
+answers `"now"` once that window has the keyboard and its app answers, and `"refused"` if another window is in front by
+then. In `@rouge-kit/shell-feed`: `watchFrontWindow`, `handOverTo`. A part takes the menus themselves from
+`@rouge-kit/shell-app-menus` (`readFrontMenus`, `chooseInAppMenu`), and what an app calls its items goes into no log.
+
 The one piece that declares `ordersSessionEnd` (the menu bar; `ends = yes`, T933) has `"canEnd":true`
 in its state line. Before a sign-out, a restart or a shutdown it says `{"end":"begins"}`, with a press
 as the lock's order: the compositor asks the other apps' windows to close and, while the order stands,
@@ -370,7 +405,11 @@ That piece also does what a person starts at the locked screen (T2219): `{"leave
 `"sleep"` or `"shutDown"`, and `"back"` once nobody waits for it any more. There `begins` needs no press
 but the order's number, `{"end":"begins","n":4}`, and so does its `back`. If it comes to nothing the piece
 says one word of why, with no name: `{"leaves":"work","n":4}`, `"people"` or `"failed"`. In the package:
-`watchLeave`, `sayLeaves`.
+`watchLeave`, `sayLeaves`. A saved network that is chosen there comes the same way, `{"join":"<id>","n":5}`, and is
+answered `{"joins":"done","n":5}` or `"failed"` (`watchJoin`, `sayJoins`; `apps/shell/src/joinAtLock.ts`).
+Each order but `"back"` has `"by"` too, when it has to have begun (5 s from the press, in milliseconds of
+`process.hrtime`): the package answers a late `leave` with `"failed"` itself, and a join has `isLate()`, to be asked
+right before the network service is.
 
 The parts of the desktop's one program (`apps/shell`) read the feed through one package,
 `@rouge-kit/shell-feed` (`apps/shell-feed`), which opens it once for the process: `watchFocus`,
@@ -626,9 +665,13 @@ the display's whole size. What is to be pressed there says `takesPointer`, as ev
 `pointer="regions"`: the bar, the question, and the whole display while a menu is open, so that its rows
 take a press, and one beside them closes it and does nothing else.
 
-What is started there, Sleep, Restart and Shut Down and nothing else, it asks the compositor for (`askToStart`), and
-the state says what became of it (`state.leave`). The desktop's program does it (`watchLeave` and `sayLeaves` of
-`@rouge-kit/shell-feed`; `isAtLock` in `apps/shell-menubar/src/sessionEnd.ts`).
+What is started there, Sleep, Restart, Shut Down and a saved network and nothing else, it asks the compositor for
+(`askToStart`, `askToJoin`), and the state says what became of it (`state.leave`, `state.join`). The names of the
+networks are read while their menu is open and no longer (`useKnownNetworks`); the bar's sign needs none
+(`network.connection`). Which are offered, and why one with no password is not always: the compositor's
+`docs/proposals/lock-and-sign-in.md`, section 8. The desktop's program does it (`watchLeave` and `sayLeaves` of
+`@rouge-kit/shell-feed`; `isAtLock` in `apps/shell-menubar/src/sessionEnd.ts`). At rest the screen draws no menu,
+whatever is pressed late.
 
 `surfacesHanded()` answers when every surface of the program has given the display server the picture
 of all that was rendered before the call, seen or not. `presentedIn` waits for a picture to be on the
@@ -769,6 +812,8 @@ Declared once, in the `kit` section of the app's `package.json`:
 - **`ordersSessionEnd`**: with `readsShellFeed`, `true` for the one piece that asks the other windows
   to close before a session ends (the menu bar; above). `kit-react shell-piece` writes `ends = yes`. The
   first piece in start order that asks has it. The default is `false`.
+- **`showsAppMenus`**: with `readsShellFeed`, `true` for the one piece told where the menus of the
+  window in front are (the launcher; above). `kit-react shell-piece` writes `app_menus = yes`. The default is `false`.
 - **`restoresApps`**: with `readsShellFeed`, `true` for the one piece that starts the apps of the
   last session again ([restoring-apps.md](proposals/restoring-apps.md)). `kit-react shell-piece`
   writes `restores = yes`. The default is `false`.

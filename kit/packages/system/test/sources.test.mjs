@@ -123,9 +123,10 @@ test("the apps installed, by their ids, whatever the id", () => {
 });
 
 test("the sound devices, read as the helper writes them, and a choice", () => {
-  const speakers = { id: 29, name: "Speakers", isDefault: true };
-  assert.deepEqual(sound.devices.read({ outputs: [speakers, { id: 30, name: null, isDefault: "yes" }, { name: "no id" }, null], inputs: 7 }, 0), {
-    outputs: [speakers, { id: 30, name: undefined, isDefault: false }],
+  const speakers = { id: 29, name: "Speakers 2", kind: "speakers", number: 2, isDefault: true };
+  const nameless = { id: 30, name: undefined, kind: undefined, number: undefined, isDefault: false };
+  assert.deepEqual(sound.devices.read({ outputs: [speakers, { id: 30, name: null, kind: 7, number: "2", isDefault: "yes" }, { name: "no id" }, null], inputs: 7 }, 0), {
+    outputs: [speakers, nameless],
     inputs: [],
   });
   assert.deepEqual(sound.devices.read(null, 0), { outputs: [], inputs: [] });

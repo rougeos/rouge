@@ -367,22 +367,24 @@ def main():
     args.add_argument("--only", help="one of the parts, by its name")
     a = args.parse_args()
     target = os.path.abspath(a.target)
+    parts = {
+        "sign-in": lambda r: sign_in(target, r, image, odd),
+        "setup": lambda r: setup(target, r, image, "layer all overlay 0 0 30a060 anchor=tlbr" if r == "pixman" else "toplevel 640 480 30a060"),
+        "program": lambda r: drawn_by_program(target, r, image),
+        "no-picture": lambda r: r == "pixman" and no_picture(target, r, image),
+        "ready": lambda r: r == "pixman" and ready(target, r, image),
+    }
+    if a.only:
+        hc.only_known([a.only], list(parts), "part")
     if subprocess.run(["sudo", "-n", "test", "-d", sc.CONFIG]).returncode != 0:
         print("UNJUDGED early: no virtual card can be made here, nothing was checked")
         return 0
     with tempfile.TemporaryDirectory() as d:
         os.chmod(d, 0o755)
         image, odd = pictures(d)
-        parts = {
-            "sign-in": lambda r: sign_in(target, r, image, odd),
-            "setup": lambda r: setup(target, r, image, "layer all overlay 0 0 30a060 anchor=tlbr" if r == "pixman" else "toplevel 640 480 30a060"),
-            "program": lambda r: drawn_by_program(target, r, image),
-            "no-picture": lambda r: r == "pixman" and no_picture(target, r, image),
-            "ready": lambda r: r == "pixman" and ready(target, r, image),
-        }
         for name, part in parts.items():
             for renderer in ("pixman", "gles"):
-                if a.only in (None, name):
+                if not a.only or a.only == name:
                     try:
                         part(renderer)
                     except Exception as e:
