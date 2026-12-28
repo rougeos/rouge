@@ -5,7 +5,7 @@ status: in-progress
 owner: t826-dev-env
 area: os
 created: 2026-12-23
-updated: 2026-12-28T08:57Z
+updated: 2026-12-28T09:48Z
 ---
 
 ## Goal
@@ -62,7 +62,7 @@ Lean: 1
 - [ ] Taking a link away says what happens to a connection that is already open
 - [ ] What the person sees is agreed with the apps coordinator: where a link is made, its entry in the apps menu, how a window and a terminal show their environment
 - [ ] A link follows the environment through a rename and a restart
-- [ ] The permission the person gives is written for the ceiling, and goes to the owner as D190 asks
+- [x] The permission the person gives is written for the ceiling, and goes to the owner as D190 asks
 
 ## Log
 
@@ -131,3 +131,15 @@ Lean: 1
   - Handing them in is not enough: an LC_ variable that names a locale the container lacks turns whole programs to plain English. The locale has to be in the container too.
 - 2026-12-28T08:55Z answered: option 1 (All three as recommended); I don't fully understand what "see your terminals in that environment mean"... What does it "see"? What API does it use?
 - 2026-12-28T08:57Z The owner's answer (all three as recommended) is read. Next: the design updated, the effect of one network per person (T2143), the session keeper trial, and task texts for the build pieces.
+- 2026-12-28T09:24Z The design says what one network per person (T2143) changes: no forwarding of ports of our own; the engine starts inside the person's network. The keeper trial is running; its first pass is being repeated after two faults in the test itself.
+- 2026-12-28T09:43Z Session keeper trial done, in a container, against tmux, cell by cell with history.
+  - A small keeper of ours on the vt100 library loses curly underline, blink, strike-through, links and line drawing, and a fixed status line breaks after attaching again.
+  - zmx kept nearly everything, with three small faults.
+  - So the design now says zmx, if its Zig build passes the look at the compiled seed.
+- 2026-12-28T09:43Z The owner's answers (D457) and the effect of one network per person (T2143) are in the design. Task texts for the eight build pieces are written for the coordinator. Nothing else is built.
+- 2026-12-28T09:43Z Design and task texts are with the coordinator. Nothing left running.
+- 2026-12-28T09:48Z checked: The permission the person gives is written for the ceiling, and goes to the owner as D190 asks
+- 2026-12-28T09:48Z The program that keeps an environment's terminals running is chosen by a trial: zmx, on one condition.
+  - It kept nearly everything that was on the screen; a small program of our own lost more.
+  - It uses the same engine as the owner's candidate for our Terminal.
+  - The condition: it needs the Zig compiler in the build, whose own first step has to be looked at (D179). A page on that comes next.

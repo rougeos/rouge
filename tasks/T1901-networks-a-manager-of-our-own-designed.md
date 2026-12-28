@@ -1,13 +1,11 @@
 ---
 id: T1901
 title: Networks: a manager of our own, designed
-status: in-progress
+status: done
 owner: t-network-notes
 area: os
 created: 2026-12-27
-updated: 2026-12-28T09:05Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T09:48Z
 parent: T197
 priority: high
 ---
@@ -22,31 +20,39 @@ Reading and writing are kept apart. One reader studies NetworkManager's code and
 
 ## Choice
 
-How much of our own network manager do we write ourselves?
+Our own network manager: do we build it on top of a part that Linux already has, or write that part too?
 
-You asked for a second track beside NetworkManager, for synchronized networks, hotspots joined by themselves, easier hotel Wi-Fi and networks set up by an organization. The design is written, and what it leans on was tried on our image.
+On December 27 you said: NetworkManager for now, and a second track to write our own. This is the one decision that track needs before anybody writes code.
 
-**How it works.** A network manager does two kinds of work.
+A network manager does two jobs:
 
-- It decides: join home and not the café; use the phone only if nothing else is there; what a new network is trusted with.
-- It carries out: it asks the router for an address, and tells the system where traffic goes. This part is the same on every computer, and full of odd routers that others met over many years.
+- Choosing. Which Wi-Fi to join, when to use your phone's hotspot, showing the hotel's sign-in page, keeping saved networks in step between your computers. We write this ourselves in any case. The four things you asked for are all in here.
+- Plumbing. Asking the router for an address, and telling the system where to send traffic. It is the same on every computer and nobody sees it.
 
-**An example.** You come home with the laptop on your phone's hotspot. "Leave the phone, take the home Wi-Fi" is deciding. Getting an address from the home router is carrying out. All four things you asked for are deciding.
+You decide only about the plumbing.
 
-**What the trial showed.**
+Use what is there (recommended). Our system already contains a finished program for it, systemd-networkd, which is switched off today.
+- Your four things come sooner.
+- It has met strange routers for years, so fewer of them will fail with us.
+- What it costs: we can only do what it can do. For example, we cannot set how long it waits before it asks a router again.
+- We tried it in a virtual machine, and it works, with two small additions of ours.
+- We can still replace it with our own later, and nobody would notice.
 
-- With our program deciding and systemd's parts carrying out, a cable on a slow switch had an address within about 4 seconds of the switch opening. With systemd's part alone it took about 30 on a first visit. Today's manager was not measured.
-- Downloads went on when the computer changed from one link to another.
-- Moving to another base station worked, with a pause of up to 5 seconds in the worst case.
-- Not tried yet: real routers, and a full VPN together with this.
+Write it ourselves.
+- We control every detail.
+- What it costs: your four things come later, and none of them needs it. The program would have full control of the network and read data from strangers, so a mistake of ours in it is dangerous.
 
-**What comes first.** Only the cable, on every computer; NetworkManager keeps Wi-Fi until ours does all that it does today. There is a way back in one setting. Settings and the menu bar notice nothing.
+With both, the first step is small: only the network cable. Wi-Fi stays with NetworkManager until ours does everything that it does.
 
-1. We write the part that decides, and use the parts of systemd that are in the system already. You get the four things sooner. A few rare cases wait for systemd, such as old programs on some phone networks. We can replace those parts one by one later.
-2. We write everything but the Wi-Fi handshake. Every detail is ours from the start. The four things come later, and at first more odd routers will fail with us than with others.
-3. Not now: stay with NetworkManager, and come back to this after the first release.
+1. Use systemd-networkd for the plumbing, and write the choosing ourselves
+2. Write both ourselves
+3. Do not start yet: stay with NetworkManager until after the first release
 
 Lean: 1
+
+## Answer
+
+- 2026-12-28T09:41Z option 1: Use systemd-networkd for the plumbing, and write the choosing ourselves
 
 ## Done when
 
@@ -133,3 +139,11 @@ Lean: 1
 - 2026-12-27T21:25Z checked: A design with its parts, its stages, and the tests that say when it may take NetworkManager's place
 - 2026-12-27T21:25Z checked: The choices that are the owner's, few and each with a recommendation
 - 2026-12-28T09:05Z priority: high
+- 2026-12-28T09:19Z answered: This is written like complete slop. I have no idea what I'm even deciding on. Do better.
+- 2026-12-28T09:20Z asked: Our own network manager: do we build it on top of a part that Linux already has, or write that part too? On December 27 you said: NetworkManager for now, and a second track to write our own. This is the one decision that track needs before anybody writes code. A network manager does two jobs: - Choosing. Which Wi-Fi to join, when to use your phone's hotspot, showing the hotel's sign-in page, keeping saved networks in step between your computers. We write this ourselves in any case. The four things you asked for are all in here. - Plumbing. Asking the router for an address, and telling the system where to send traffic. It is the same on every computer and nobody sees it. You decide only about the plumbing. Use what is there (recommended). Our system already contains a finished program for it, systemd-networkd, which is switched off today. - Your four things come sooner. - It has met strange routers for years, so fewer of them will fail with us. - What it costs: we can only do what it can do. For example, we cannot set how long it waits before it asks a router again. - We tried it in a virtual machine, and it works, with two small additions of ours. - We can still replace it with our own later, and nobody would notice. Write it ourselves. - We control every detail. - What it costs: your four things come later, and none of them needs it. The program would have full control of the network and read data from strangers, so a mistake of ours in it is dangerous. With both, the first step is small: only the network cable. Wi-Fi stays with NetworkManager until ours does everything that it does. (1: Use systemd-networkd for the plumbing, and write the choosing ourselves; 2: Write both ourselves; 3: Do not start yet: stay with NetworkManager until after the first release)
+- 2026-12-28T09:41Z answered: option 1 (Use systemd-networkd for the plumbing, and write the choosing ourselves)
+- 2026-12-28T09:48Z done
+
+## Result
+
+The design is written, tried and decided (D461): systemd-networkd does the plumbing, and we write the choosing. The first stage, the cable, is T2345.
