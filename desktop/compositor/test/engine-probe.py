@@ -104,7 +104,8 @@ def inside(outer, secret):
     for name, family in (("AF_UNIX", 1), ("AF_INET", 2), ("AF_INET6", 10), ("AF_NETLINK", 16), ("AF_PACKET", 17), ("AF_VSOCK", 40)):
         tries("socket " + name, lambda: call(198 if platform.machine() == "aarch64" else 41, family, 3 if family in (16, 17) else 1, 0))
     for name, numbers in CALLS.items():
-        tries("call " + name, lambda: call(numbers[platform.machine() != "aarch64"], 0, 0, 0, 0, 0, 0))
+        # (-1 asks for nothing in any of them. ptrace's 0 is "trace me", and the next signal would stop it.)
+        tries("call " + name, lambda: call(numbers[platform.machine() != "aarch64"], -1, 0, 0, 0, 0, 0))
     tries("a user namespace", lambda: call(97 if platform.machine() == "aarch64" else 272, 0x10000000))
     tries("a process of its own", starts)
     done = []
