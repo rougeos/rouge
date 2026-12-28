@@ -20,10 +20,7 @@ const NAME_WITHIN: Duration = Duration::from_secs(2);
 const MAX_TOLD: usize = 32;
 
 /// Who has the service's name, followed on the app's own connection.
-pub(super) struct Service {
-    changes: SubscriptionId,
-    owner: Mutex<Option<String>>,
-}
+pub(super) struct Service(Owner);
 
 impl Service {
     /// For Files outside a sandbox, and none for any other app. Asked for before the app's name is, so that no
@@ -32,38 +29,19 @@ impl Service {
         if id != FILES || !matches!(sandbox, Sandbox::None) {
             return None;
         }
-        let rule = MatchRule::signal().sender(BUS).path(BUS_PATH).interface(BUS).member("NameOwnerChanged").arg(0, SERVICE);
-        // The changes first, so that none is missed after the answer.
-        let followed = conn.subscribe(rule, SETUP_WITHIN).and_then(|changes| {
-            let owner = match conn.call::<_, String>(Some(BUS), BUS_PATH, Some(BUS), "GetNameOwner", &(SERVICE,), SETUP_WITHIN) {
-                Ok(owner) => Some(owner),
-                Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => None,
-                Err(e) => return Err(e),
-            };
-            Ok(Arc::new(Service { changes, owner: Mutex::new(owner) }))
-        });
+        let followed = Owner::follow(conn, SERVICE).map(|owner| Arc::new(Service(owner)));
         followed.map_err(|e| eprintln!("kit: {id} cannot follow the desktop's portal service ({}): it shows no dialogs for other apps", launch::printable(&e.to_string()))).ok()
     }
 
     /// Reads what changed. The requests of a service that is gone end.
     pub(super) fn read(&self, conn: &Connection) {
-        while let Some(change) = conn.try_next_signal(self.changes) {
-            // The sender a rule names is checked here too.
-            if change.header.sender.as_deref() != Some(BUS) {
-                continue;
-            }
-            let Ok((_, _, owner)) = change.decode_body::<(String, String, String)>() else { continue };
-            let owner = Some(owner).filter(|owner| !owner.is_empty());
-            // Let go before the requests end: their answers are sent.
-            let is_other = std::mem::replace(&mut *held(&self.owner), owner.clone()) != owner;
-            if is_other {
-                requests().service_gone();
-            }
+        if self.0.read(conn) {
+            requests().service_gone();
         }
     }
 
     fn is(&self, unique: &str) -> bool {
-        held(&self.owner).as_deref() == Some(unique)
+        self.0.is(unique)
     }
 }
 

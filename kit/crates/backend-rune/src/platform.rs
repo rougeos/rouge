@@ -91,7 +91,10 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior, slot: Slot) -> App<
             crate::shape::frame_drawn(slot);
             crate::material::frame_drawn(slot);
             #[cfg(target_os = "linux")]
-            crate::window_names::frame_drawn(slot);
+            {
+                crate::window_names::frame_drawn(slot);
+                crate::menu_address::frame_drawn(slot);
+            }
         }
     });
     // Just before a frame is handed over: the window's shape as that frame draws it (shape.rs), for

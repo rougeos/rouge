@@ -618,6 +618,8 @@ impl Host {
         let left = Left { effects, touched, is_animated, landing: landing.clone(), presenting: b.notify.then(|| Rc::new(Presenting::new(b.seq))) };
         let is_drawn_again = if let Some(moves) = moves {
             crate::windows::after_batch(self, left, moves);
+            #[cfg(target_os = "linux")]
+            crate::menu_address::after_batch(self);
             self.take_share(tx)
         } else {
             crate::shell::after_batch(&self.program, left);

@@ -42,6 +42,11 @@ impl Item {
         Item { id: BAR, says: menu_says(None), items: items(&doc["menus"], of_mod) }
     }
 
+    /// Whether it is an item that can be chosen, now or at another time.
+    pub fn is_command(&self) -> bool {
+        !self.says.contains_key("type") && !self.says.contains_key("children-display")
+    }
+
     /// The item with this number, itself or in it.
     pub fn find(&self, id: i32) -> Option<&Item> {
         if self.id == id { Some(self) } else { self.items.iter().find_map(|item| item.find(id)) }

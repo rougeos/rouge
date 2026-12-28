@@ -206,7 +206,9 @@ pub struct Tree {
     pub arrangements: HashMap<NodeId, crate::paragraph::Arrangement>,
     /// The commands of each window as last published, by its node ([`ROOT`]: the app's one window,
     /// with no node; `Op::Commands`, `docs/commands.md`).
-    commands: HashMap<NodeId, Value>,
+    commands: HashMap<NodeId, Arc<Value>>,
+    /// The roots that have published them since they were last taken ([`Tree::take_published`]).
+    published: Vec<NodeId>,
 }
 
 /// How a node changed: by a batch that moves, or by one that lands at once ([`crate::motion`]). The last
@@ -403,7 +405,9 @@ impl Tree {
             self.row_keys.borrow_mut().remove(&id);
             self.lists.remove(&id);
             self.arrangements.remove(&id);
-            self.commands.remove(&id);
+            if self.commands.remove(&id).is_some() {
+                self.published.retain(|root| *root != id);
+            }
             for c in n.children {
                 self.delete(c, root, gone)
             }
@@ -707,7 +711,10 @@ impl Tree {
             }
             Op::Commands { root, doc } => {
                 if root == ROOT || self.nodes.contains_key(&root) {
-                    self.commands.insert(root, doc);
+                    self.commands.insert(root, Arc::new(doc));
+                    if !self.published.contains(&root) {
+                        self.published.push(root);
+                    }
                 }
                 Ok(false)
             }
@@ -851,7 +858,18 @@ impl Tree {
     /// The commands that the window of `root` has published, or else those published in no window;
     /// `Null` before there are any.
     pub fn commands_in(&self, root: NodeId) -> &Value {
-        self.commands.get(&root).or_else(|| self.commands.get(&ROOT)).unwrap_or(&Value::Null)
+        self.commands.get(&root).or_else(|| self.commands.get(&ROOT)).map_or(&Value::Null, |doc| &**doc)
+    }
+
+    /// Those of `root` itself; `Null` where it has published none.
+    pub fn commands_of(&self, root: NodeId) -> &Value {
+        self.commands.get(&root).map_or(&Value::Null, |doc| &**doc)
+    }
+
+    /// The commands of each window that has published some since the last call, by its root.
+    pub fn take_published(&mut self) -> Vec<(NodeId, Arc<Value>)> {
+        let published = std::mem::take(&mut self.published);
+        published.into_iter().filter_map(|root| Some((root, self.commands.get(&root)?.clone()))).collect()
     }
 
     /// Whether `root` has something to draw: the node of a window, or of a surface, is nothing alone.
