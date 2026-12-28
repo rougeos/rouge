@@ -202,6 +202,8 @@ mod tests {
         apply(&mut tree, r#"["u",2,{"overlay":{"anchor":"n1"}}]"#);
         tree.take_changes(|_, _| true);
         let mut told_of = |ops: &str| {
+            // As each batch says for itself (host.rs).
+            tree.animate(false);
             apply(&mut tree, ops);
             let changes = tree.take_changes(|_, _| true);
             let mut told: Vec<_> = told(&tree, &changes).into_iter().collect();
