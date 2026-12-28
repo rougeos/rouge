@@ -1,0 +1,210 @@
+"""What becomes of the keys while a typing method is on (T1922, piece 1b; src/typing.rs), with a method
+small enough to foretell (src/small_method.rs): it shows letters as unfinished capitals, a third one
+finishes the two before it, and any key that is no letter finishes the word and is not taken."""
+import json
+import os
+import time
+
+SECONDS = (6, 7)  # pixman and gles on a hosted runner, as the check prints them
+
+A, B, C, D, ONE, SPACE, RETURN, BACKSPACE, CTRL, SHIFT = 30, 48, 46, 32, 2, 57, 28, 14, 29, 42
+NORMAL, PASSWORD = 0, 8
+
+
+def step(hc, renderer, target, work):
+    rt = os.path.join(work, f"{renderer}-typing")
+    os.mkdir(rt, 0o700)
+    say = lambda ok, what: hc.check(ok, f"{renderer}: typing: {what}")
+    comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-typing", {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_TEXT_INPUT": "1"})
+    a = hc.Probe(target, cenv)
+
+    def ask(cmd, **q):
+        r = hc.ask(ctl, {"cmd": cmd, **q})
+        assert r.get("ok"), (cmd, q, r)
+        return r
+
+    method = lambda **q: ask("test_typing", **q)
+    key = lambda code, *state: ask("test_key", code=code, **({"state": state[0]} if state else {}))
+
+    def heard():
+        """What the app was told, in one row: "[A]" is unfinished text, "AB[C]" finished and unfinished
+        in one change, "[]" neither; "+30 -30" a key, "press release" a button, "gone here" the keyboard."""
+        row, finished, unfinished = [], "", ""
+        for what in json.loads(a("t heard")):
+            part = what.split(":")
+            if part[0] != "0":
+                row.append(what)
+            elif part[1] == "finished":
+                finished = part[2]
+            elif part[1] == "unfinished":
+                unfinished = part[2]
+            elif part[1] == "done":
+                row.append(finished + (f"[{unfinished}]" if unfinished or not finished else ""))
+                finished = unfinished = ""
+        return row
+
+    def settled():
+        """`heard` once every question so far has its answer and nothing waits."""
+        hc.wait_for(lambda: not method()["is_busy"], 5, 0.005)
+        return heard()
+
+    def types(*codes):
+        for code in codes:
+            key(code)
+        return settled()
+
+    try:
+        a("toplevel 300 200 3355aa")
+        win = hc.window(ctl)
+        a("t new 1")
+        inside = dict(x=win["x"] + 50, y=win["y"] + 50)
+        ask("test_motion", **inside)
+
+        a("t 0 enable commit")
+        heard()
+        r = types(A)
+        say(r == ["+30", "-30"] and method()["asked"] == 0, f"no method is on: a letter is the app's: {r}")
+        r = method(on=True)
+        a("t 0 enable commit")
+        heard()
+        say(r["on"] and r["starts"] == 1, f"one is turned on: {r}")
+
+        # The method's keys, and those it leaves.
+        r = types(A, B, C)
+        say(r == ["[A]", "[AB]", "AB[C]"], f"letters it takes are unfinished text, then finished, and no keys: {r}")
+        r = types(SPACE, A, ONE)
+        say(r == ["C ", "[A]", "A1"], f"a character that it does not take is text too, in one change with the word: {r}")
+        r = types(A, RETURN)
+        say(r == ["[A]", "A", "+28", "-28"], f"Return is a key, after the word: {r}")
+        r = types(A, BACKSPACE, BACKSPACE)
+        say(r == ["[A]", "[]", "+14", "-14"], f"Backspace is the method's in a word, and the app's else: {r}")
+
+        # What waits, waits in order.
+        method(how={"answers_after": 150})
+        t = time.monotonic()
+        for code in (A, B, SPACE, C, RETURN):
+            key(code)
+        ask("test_button", state="press", **inside)
+        ask("test_button", state="release", **inside)
+        key(D)
+        waits, took = method()["waiting"], time.monotonic() - t
+        r = settled()
+        say(waits >= 12 and r == ["[A]", "[AB]", "AB ", "[C]", "C", "+28", "-28", "press", "release", "[D]"],
+            f"keys and a click that come while a question is open ({waits} of them within {took * 1000:.0f} ms) are done after it, in order: {r}")
+        method(how="answers")
+
+        # What finishes the word.
+        key(CTRL, "press")
+        r = types(C)
+        key(CTRL, "release")
+        r += heard()
+        say(r == ["+29", "D", "+46", "-46", "-29"], f"a shortcut finishes the word, then goes to the app: {r}")
+        r = types(A)
+        ask("test_button", state="press", **inside)
+        ask("test_button", state="release", **inside)
+        r += settled()
+        say(r == ["[A]", "A", "press", "release"], f"so does a press of the pointer: {r}")
+        r = types(A)
+        a("d open two 200 100 aa5533")
+        r += heard()
+        say(r[:3] == ["[A]", "A", "gone"], f"and another window, while the first still has the keyboard: {r}")
+        a("d close two")
+        hc.wait_for(lambda: a("kfocus") == "kfocus main", 5)
+        a("t 0 enable commit")
+        heard()
+        r, before = types(A), method()["asked"]
+        ask("lock")
+        key(B)
+        r += heard()
+        now = method()["asked"]
+        say(r[:3] == ["[A]", "A", "gone"] and "+48" not in r and now == before, f"and the lock, under which nothing is asked: {r}, {now - before} asked")
+        ask("unlock")
+        hc.wait_for(lambda: a("kfocus") == "kfocus main", 5)
+
+        # Where nothing is asked.
+        heard()
+        before = method()["asked"]
+        r = types(A)
+        a(f"t 0 enable kind=0,{PASSWORD} commit")
+        r += types(B)
+        say(r == ["+30", "-30", "+48", "-48"] and method()["asked"] == before, f"with no field, and in a password's, the keys are the app's and nothing is asked: {r}")
+        a("t 0 enable commit")
+        heard()
+        r = types(A)
+        a(f"t 0 kind=0,{PASSWORD} commit")
+        r += types(B)
+        a("t 0 enable commit")
+        r += types(C)
+        say(r == ["[A]", "+48", "-48", "[C]"], f"a field that turns into a password's in the middle of a word gets keys, and the word is over: {r}")
+        a("t 0 enable commit")
+        r = types(D)
+        say(r == ["[D]"], f"and so it is in a field enabled anew: {r}")
+        types(SPACE)
+
+        # A key that is held.
+        key(A, "press")
+        many = []
+
+        def more(n):
+            many.extend(heard())
+            return len(many) >= n
+        hc.wait_for(lambda: more(5), 5)
+        key(A, "release")
+        more(0)
+        time.sleep(0.15)  # three more, if it went on
+        rests = heard()
+        say(many[:5] == ["[A]", "[AA]", "AA[A]", "[AA]", "AA[A]"] and rests == [], f"a letter that is held comes again until its release: {len(many)} times, then {rests}")
+        types(SPACE)
+        types(A, B)
+        key(BACKSPACE, "press")
+        many = []
+        hc.wait_for(lambda: more(3), 5)
+        key(BACKSPACE, "release")
+        more(0)
+        say(many == ["[A]", "[]", "+14", "-14"], f"Backspace held through the word is the app's from there on: {many}")
+
+        # A method that does not answer.
+        r = types(A)
+        method(how="is_silent")
+        starts, t = method()["starts"], time.monotonic()
+        for code in (B, C, SPACE, RETURN):
+            key(code)
+        hc.wait_for(lambda: method()["waiting"] == 0, 5, 0.01)
+        took = time.monotonic() - t
+        r += heard()
+        say(r == ["[A]", "Ab", "c", " ", "+28", "-28"] and 0.24 < took < 1.5 and method()["starts"] == starts,
+            f"with no answer the word stays as it is shown, and the keys that waited follow as they are: {r}, after {took * 1000:.0f} ms")
+        r = types(D)
+        say(r == ["d"], f"so do the next ones, with nothing to wait for: {r}")
+        new = hc.wait_for(lambda: method()["starts"] == starts + 1, 5, 0.02)
+        took = time.monotonic() - t
+        r = types(A)
+        say(new and took > 1.9 and r == ["[A]"], f"after 2 s it is started again, and the next letter is its own: {took:.1f} s, {r}")
+        types(SPACE)
+        method(how={"answers_after": 400})
+        key(A)
+        hc.wait_for(lambda: method()["is_late"], 5, 0.01)
+        r = heard()
+        hc.wait_for(lambda: not method()["is_late"], 5, 0.01)
+        r += heard()
+        method(how="answers")
+        r += types(B)
+        say(r == ["a", "[B]"] and method()["starts"] == starts + 1, f"an answer that comes too late is dropped, and its word forgotten: {r}")
+
+        # One that ends.
+        types(SPACE)
+        r = types(A)
+        method(how="ends")
+        r += types(B)
+        now = method()
+        r += types(C)
+        say(r == ["[A]", "Ab", "[C]"] and now["starts"] == starts + 2, f"one that ends in the middle of a word is started again at once: {r}")
+        method(how="ends")
+        r = types(D)
+        now = method()
+        r += types(A)
+        say(r == ["Cd", "+30", "-30"] and not now["on"] and now["starts"] == starts + 2, f"the third end within a minute is the last, and the keys are the app's: {r}, {now}")
+        say(comp.poll() is None, "the compositor has run through all of it")
+    finally:
+        a.close()
+        hc.stop(comp, log)
