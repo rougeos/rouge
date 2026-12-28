@@ -1294,7 +1294,7 @@ fn late_leave(h: &Host, at: Slot, s: &State, notes: Vec<PopupNotification>) -> V
     let (leaves, mut now): (Vec<_>, Vec<_>) = notes.into_iter().partition(|n| left(n).is_some());
     LATE.with_borrow_mut(|late| {
         late.extend(leaves.into_iter().map(|n| (at, n)));
-        let (due, rest): (Vec<_>, Vec<_>) = std::mem::take(late).into_iter().partition(|(slot, n)| *slot == at && left(n).is_some_and(|p| is_due(p)));
+        let (due, rest): (Vec<_>, Vec<_>) = std::mem::take(late).into_iter().partition(|(slot, n)| *slot == at && left(n).is_some_and(&is_due));
         *late = rest;
         now.extend(due.into_iter().map(|(_, n)| n));
     });
