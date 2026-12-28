@@ -74,7 +74,8 @@ class Shortcuts(Commands):
         return self.is_closed() and bool(wait_for(lambda: self.text_in("launcher") == "", 5, 0.01))
 
     def presses(self, id):
-        node, panel = self.node(id), self.node(self.shown())
+        # (`launcher` is the surface, which has the room for the shadow too.)
+        node, panel = self.node(id), self.node("launcher")
         (x, y, width, height), size = node["bounds"], panel["bounds"]
         at = {"x": (SCREEN[0] - size[2]) / 2 + x + width / 2, "y": (SCREEN[1] - size[3]) / 2 + y + height / 2}
         ask(self.ctl, {"cmd": "test_motion", **at})
