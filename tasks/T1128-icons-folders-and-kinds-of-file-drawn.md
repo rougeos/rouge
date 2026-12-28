@@ -5,9 +5,11 @@ status: in-progress
 owner: t224-icons
 area: kit
 created: 2026-12-24
-updated: 2026-12-28T13:22Z
+updated: 2026-12-28T14:25Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T775
-preview: canvas kit/t1128-folders: Folder icon: four options
+preview: canvas kit/t1128-file-icons: File icons: 1 Gray signs; File icons: 2 Signs in the accent; File icons: 3 A color for each kind
 ---
 
 ## Goal
@@ -25,11 +27,17 @@ Apps puts them in Files' real views and judges them there (T1126). The round wit
 
 ## Choice
 
-Which of the four folder drawings? Withdrawn as it is asked: the owner answered it on the dock's task (T780), so it is written down here and closed.
+Which color should the signs on the new file icons have?
 
-## Answer
+The icons are white sheets of paper with one sign for the kind of file, made to stand beside the new folders. Open Preview shows all three.
 
-- 2026-12-27T02:13Z wrote: Said by the owner on T780, 2026-12-27, and copied here by the coordinator: "I don't like the folder icon itself. Get the Astra agent that worked on app icons to work on a folder icon to use in dock and in Files app (with special versions for documents, downloads, projects)." None of the four, then: the folder comes with T1907.
+I would take gray: the folders stay the only color in the window, and the signs still tell the files apart.
+
+1. Gray
+2. The folder's color
+3. A color for each kind
+
+Lean: 1
 
 ## Thread
 
@@ -41,6 +49,15 @@ Which of the four folder drawings? Withdrawn as it is asked: the owner answered 
   - I would take 4: it has the most detail, and it keeps its parts when selected
   - your turn: which one, or what to change
 - 2026-12-27T02:03Z agent: No need to choose here any more: the folder now comes with T1907, in the style of our app icons, and the kinds of file stay as they are. Thank you!
+- 2026-12-28T13:41Z agent, iteration 2: Icons for ten kinds of file, made to stand beside the new folders: a white sheet of paper with one pressed-in sign.
+  - Open Preview has three pages. The sheets are the same on all three; only the color of the signs differs.
+  - 1, Gray signs: the folders stay the only color in the window. My pick.
+  - 2, Signs in the accent: the signs have the folder's own color.
+  - 3, A color for each kind: red for PDF, green for a spreadsheet, and so on. The quickest to scan, and the most colorful.
+  - Each page shows a small list, large icons, and every size beside two app icons and a folder. A press selects another file.
+  - Look at the small list first. At that size PDF is only a band across the sheet, since the letters do not fit.
+  - Seen in pictures, light and dark, with made-up files; not yet in the Files app.
+  - Your turn: which color for the signs, or what to change in the drawings?
 
 ## Done when
 
@@ -133,3 +150,26 @@ Which of the four folder drawings? Withdrawn as it is asked: the owner answered 
   - This replaces what was said on 2026-12-27, that the kinds of file stay as they are.
 - 2026-12-28T13:22Z unblocked
 - 2026-12-28T13:22Z started
+- 2026-12-28T13:38Z First round of the file icons is drawn, at cf24679bd on kit/t1128-file-icons. The sheet goes to the coordinator before the owner sees it.
+  - Ten kinds: plain, text, PDF, image, video, audio, sheet, slides, code, archive. One sheet of paper on the folder's grid, with one pressed-in sign.
+  - Three versions, which differ only in the sign's color: 1 gray, 2 the folder's accent, 3 a calm hue for each kind.
+  - Each is drawn in a list and a grid like those of Files, and at 96, 64, 48, 40 and 16 beside two app icons and the folder, light and dark.
+  - At 16 the two most alike are the archive and the plain sheet: 22 of 256 pixels differ clearly. Text and PDF differ in 27.
+  - Compared with six public sets: a white sheet with a folded corner is common to several, and none that I saw has gray pressed-in signs.
+- 2026-12-28T13:41Z preview: canvas kit/t1128-file-icons: File icons: 1 Gray signs; File icons: 2 Signs in the accent; File icons: 3 A color for each kind
+- 2026-12-28T13:41Z asked: Which color should the signs on the new file icons have? The icons are white sheets of paper with one sign for the kind of file, made to stand beside the new folders. Open Preview shows all three. I would take gray: the folders stay the only color in the window, and the signs still tell the files apart. (1: Gray; 2: The folder's color; 3: A color for each kind)
+- 2026-12-28T13:41Z The coordinator has seen the first round and said yes to showing it; it is posted, with the lean on 1, gray.
+  - Our choice, for the owner to change: on a selected row the paper stays white with its own sign, and does not take the row's ink as the goal says.
+  - 'app' is not a kind of its own, since an app has its own icon. A kind that has no drawing gets the plain sheet.
+  - Meanwhile version 1 is built into the library's drawn icons, with the signs' color in one place, so that Files can show it (T2386).
+- 2026-12-28T13:45Z Version 1 is in the library's drawn icons, at c206a677b on kit/t1128-file-icon-set, on top of the folder's branch.
+  - Ten new names beside the folders: file (for any other), text, pdf, image, video, audio, sheet, slides, code, archive. The signs' color is one constant.
+  - The folders' drawings are byte for byte the same as before. The files match the round's version 1: equal at 16, and at most 3 of 255 apart at 192 points.
+  - 221 of 221 plain tests of the package pass; the four new ones each failed on a fault put back.
+  - Looked at off screen, light and dark, at scale 2: right. The hosted job on Linux arm64 is started (run 52307815588).
+  - The rules are in kit/design/file-icons.md, with the color of the signs written down as open.
+- 2026-12-28T13:49Z The library's set (c206a677b) is in the 61st build, by the coordinator. The hosted job of its own still runs.
+- 2026-12-28T13:52Z The hosted job is green at c206a677b (run 52307815588, Linux arm64): every package's tests, the four new ones among them, and the page at scale 1 and 2.
+  - I looked at two of its four pictures, light at scale 1 and dark at scale 2: the same as on the Mac.
+  - Now waiting for the owner's choice of the signs' color, and for the rows that show the icons (T2386).
+- 2026-12-28T14:25Z Kit coordinator: on main in the 61st build (9b130f5b7): the kinds of file. The question of the color stays open for the owner; what is on main is the choice the task leans to.

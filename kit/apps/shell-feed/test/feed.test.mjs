@@ -265,7 +265,7 @@ if (process.argv[2] === "area") {
   });
 
   test("the person's windows come at each change, one is brought by its number, and no title is logged (T2390)", async () => {
-    const mail = { window: 4, id: "com.example.Mail", title: "A private title" };
+    const mail = { window: 4, id: "com.example.Mail", title: "A private title", minimized: true };
     const loose = { window: 9, program: 3, title: "Another private title", front: true };
     const lines = [
       { feed: 1 },
@@ -279,7 +279,7 @@ if (process.argv[2] === "area") {
     ].map((l) => `${JSON.stringify(l)}\n`);
     // A line cut short, as by a fault: it is said that there was one, and nothing of what was in it.
     const { saw, back } = await seen([...lines, `${lines[2].slice(0, -20)}\n`, "x".repeat(300_000)], "windows");
-    const told = [{ window: 9, app: { program: 3 }, title: "Another private title", isInFront: true }, { window: 4, app: { id: "com.example.Mail" }, title: "A private title", isInFront: false }];
+    const told = [{ window: 9, app: { program: 3 }, title: "Another private title", isInFront: true, isMinimized: false }, { window: 4, app: { id: "com.example.Mail" }, title: "A private title", isInFront: false, isMinimized: true }];
     assert.deepEqual(saw, [[], told, null, [told[1]], null]);
     assert.equal(back, '{"bring":4}\n');
     assert.match(logged, /not JSON.*\n[^]*no line end/);

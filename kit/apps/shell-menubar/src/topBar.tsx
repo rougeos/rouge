@@ -16,6 +16,7 @@ import { addKeyListener, SurfaceContext } from "@rouge-kit/react";
 import { useDesktopEdge } from "@rouge-kit/shell-controls/edge";
 import { useDoNotDisturb, useHasNewNotices } from "@rouge-kit/shell-notices";
 import { tiwi } from "@rouge-kit/style";
+import { AppStatusItems } from "./appStatusItems.tsx";
 import { PLAIN_BAR, type BarShape } from "./barShape.ts";
 import { BatteryStatus } from "./batteryStatus.tsx";
 import { BluetoothStatus } from "./bluetoothStatus.tsx";
@@ -113,6 +114,7 @@ export const TopBar: FC<TopBarProps> = props => {
       <DesktopDots />
       <End role="group" aria-label={t`Status`}>
         {status}
+        <AppStatusItems />
         <TypingStatus />
         <BluetoothStatus />
         <WifiStatus />

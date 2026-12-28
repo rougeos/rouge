@@ -13,7 +13,8 @@ opens in a surface of its own.
 - `shell-menus.title`: a press on the open menu's title closes it; `shell-menus.bar`: so does one on
   the bar where nothing is; `shell-menus.desktop`: and one on the desktop;
 - `shell-menus.slide`: with a menu open, the pointer on the next title opens that one's menu in its
-  place, with no press, and the keyboard is in it (Down, Return);
+  place, with no press, and the keyboard is in it (Down, Return); `shell-menus.slide-on`: so does the
+  title after it, however long that menu was open;
 - `shell-menus.side`: Right goes to the next title's menu, its first row highlighted (Return);
 - `shell-menus.alone`: a menu that is not a menu bar's opens, picks and closes the same way;
 - `shell-menus.second`: a menu out of the program's other surface, at the bottom of the screen, opens
@@ -312,6 +313,19 @@ def main():
         shut, back = closed(), keyboard()
         check("shell-menus.slide", p and moved and p2 and p2[0] > p[0] + 40 and got == ["edit-one"] and shut and back,
               {"from": p, "to": p2, "picked": got, "closed": shut, "keyboard": back})
+
+        # Longer than the compositor lets a popup follow a menu that closed (T2389).
+        opened()
+        opens = []
+        for frm, to in ((a, b), (b, a)):
+            before = menus()
+            glide(ctl, frm, to)
+            opens.append(bool(wait_for(lambda: menus() and menus() != before, 3, 0.02)))
+            time.sleep(1.2)
+        got = picked(down_return)
+        shut, back = closed(), keyboard()
+        check("shell-menus.slide-on", opens == [True, True] and got == ["file-one"] and shut and back,
+              {"opened": opens, "picked": got, "closed": shut, "keyboard": back})
 
         p = opened()
         first = menus()

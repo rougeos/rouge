@@ -1259,6 +1259,11 @@ impl Comp {
         }
     }
 
+    /// Whether piece `i` is told of the person's windows now.
+    pub fn feed_has_dock(&self, i: usize) -> bool {
+        self.feed.conns.get(&i).is_some_and(|c| c.dock)
+    }
+
     /// The list of the person's windows is to be made again now (dock.rs, which says when).
     pub fn feed_dock(&mut self) {
         if self.feed.conns.values().any(|c| c.dock) {
