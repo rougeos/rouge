@@ -107,6 +107,7 @@ TESTS["G27"] = t_two_people  # two people signed in at once (task T1980)
 TESTS["G28"] = t_app_view  # what an app of one person can learn about another's programs (task T1983)
 TESTS["G33"] = t_start_places  # the places a sign-in starts things from (task T2150)
 TESTS["G38"] = t_first_question  # the question at an app's first start, on the desktop (task T1733)
+TESTS["G37"] = t_typing  # what the image holds of fcitx5, and Korean typed with it (task T2308)
 TESTS["IW1"] = t_idle_wakes  # services that look for a missing folder every 4 s (task T2279)
 TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591), G11 (the picture helper, T675), G12 (what an app of the image starts, T657), G14 (the picture of the song that plays, T882) G21 (what the compositor offers, T611) G22 (our services' locks, T1692) and G34 (the image's own apps, T515)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2

@@ -58,6 +58,9 @@ GROUPS = {
         # The places a sign-in starts things from, against the list (T2150): one
         # start and one account.
         "G33",
+        # What the image holds of fcitx5, and Korean typed with it in the
+        # desktop's limits (T2308): one start and one account.
+        "G37",
     ],
     # Split from boot (T1491): 393 s of tests in base run 51564142537.
     "sleep": [

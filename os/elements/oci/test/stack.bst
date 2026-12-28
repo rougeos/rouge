@@ -32,6 +32,9 @@ depends:
 # Inter and Fira Code, the desktop's own fonts, in the folder that every
 # program and every sandboxed app reads (tasks T341, T381).
 - rouge/desktop-fonts.bst
+# fcitx5 and its Korean engine (task T2308), which the compositor will start:
+# TEST/dev image only, with the compositor (os/files/product-absent).
+- rouge/typing.bst
 # Our own compositor, rouge-compositor (task T240): the build with the checks'
 # hooks (T1915, T1995), at the path of the one for people. In no product image
 # (the lint job checks).
