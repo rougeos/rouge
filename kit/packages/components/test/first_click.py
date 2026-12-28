@@ -413,24 +413,34 @@ def late_steps(desk):
         typed.append(desk.value("first"))
     judge("late.caret", typed == ["ab" + "c" * n for n in range(1, len(tries) + 1)], typed)
 
-    deleted = [desk.out("deleted")]
+    before = desk.out("deleted")
     for held in tries:
         desk.behind()
         desk.late("delete", held)
-        deleted.append(desk.out("deleted"))
-    judge("late.destructive", len(set(deleted)) == 1, deleted)
+    # Nothing shows that the app has taken a press that did nothing. So one more, with the window in front,
+    # which runs: the app takes its events in order, and the count then holds every press before it.
+    time.sleep(0.8)
+    desk.press("delete")
+    wait_for(lambda: desk.out("deleted") != before, 3, 0.05)
+    desk.rest()
+    judge("late.destructive", desk.out("deleted") == str(int(before) + 1), [before, desk.out("deleted")])
 
     before = desk.out("tracked")
     for held in tries:
         desk.behind()
         desk.late("act", held)
-    judge("late.plain", desk.out("tracked") == before + "1" * len(tries), [before, desk.out("tracked")])
+    marked = before + "1" * len(tries)
+    wait_for(lambda: desk.out("tracked") == marked, 3, 0.05)
+    judge("late.plain", desk.out("tracked") == marked, [before, desk.out("tracked")])
 
     before = desk.out("deleted")
     for held in (True, False):
         desk.behind()
         desk.late("delete", held, first={"cmd": "test_focus", "id": desk.window("a")["id"]})
-    judge("late.after-key", desk.out("deleted") == str(int(before) + 2), [before, desk.out("deleted")])
+    # The count comes a moment after the press that a running app is still taking.
+    ran = str(int(before) + 2)
+    wait_for(lambda: desk.out("deleted") == ran, 3, 0.05)
+    judge("late.after-key", desk.out("deleted") == ran, [before, desk.out("deleted")])
 
 
 def linux():
