@@ -471,6 +471,11 @@ fn each_surface(c: &Comp, mut f: impl FnMut(&WlSurface, &SurfaceData, f64)) {
         let drawn = c.draw_scale(c.main_screen());
         l.with_surfaces(|s, d| f(s, d, drawn));
     }
+    // The row of apps', while it is off the screen (row.rs).
+    if let Some(l) = c.row.kept() {
+        let drawn = c.draw_scale(c.main_screen());
+        l.with_surfaces(|s, d| f(s, d, drawn));
+    }
     // The locked screen's, drawn in the output's own pixels as the cover is (lock_program.rs).
     for screen in c.screens.ids() {
         for l in c.lock_program.on(&c.screens[screen].output) {
@@ -708,6 +713,7 @@ impl Comp {
         // maximized and fullscreen windows fitted to it (one configure each,
         // bounds included).
         self.launcher_lay();
+        self.row_lay();
         self.lock_program_lay();
         layer_map_for_output(&self.screens[screen].output).arrange();
         let windows: Vec<Window> = self.windows().chain(self.unmapped.iter()).cloned().collect();

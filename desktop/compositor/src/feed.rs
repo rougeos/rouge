@@ -352,6 +352,8 @@ struct Conn {
     may_lock: bool,
     /// Its file gives a `launcher`.
     launcher: bool,
+    /// Its file gives a `switcher`.
+    switcher: bool,
     /// Its file gives an `area`.
     area: bool,
     /// What it says is read; the line not yet whole.
@@ -368,11 +370,11 @@ struct Conn {
 /// keys), what keeps the screen on, how the launcher's panel stands, which apps
 /// come back, whether the screen can be locked, where the desktop's area ends, and
 /// how each app is.
-type Kind = (bool, bool, bool, bool, bool, bool, bool);
+type Kind = (bool, bool, bool, bool, bool, bool, bool, bool);
 
 impl Conn {
     fn kind(&self) -> Kind {
-        (self.keys, self.awake, self.launcher, self.restores, self.may_lock, self.area, self.apps)
+        (self.keys, self.awake, self.launcher, self.restores, self.may_lock, self.area, self.apps, self.switcher)
     }
 
     /// What the piece said, a turn's at most. Err: it is not heard any more,
@@ -386,6 +388,7 @@ impl Conn {
                 let is_its = |s: &Said| match s {
                     Said::Awake(_) => self.awake,
                     Said::Launcher(_) => self.launcher,
+                    Said::Switcher(_) => self.switcher,
                     Said::Apps(_) => self.apps,
                     Said::Restore(_) => self.restores,
                     Said::Lock(_) => self.may_lock,
@@ -582,6 +585,8 @@ enum Said {
     Awake(Say),
     /// Of the piece that has the launcher (launcher.rs).
     Launcher(Ask),
+    /// Of the piece that shows the apps while one is chosen (row.rs).
+    Switcher(RowSaid),
     /// Of a piece with `apps = yes` (apps.rs).
     Apps(apps::Say),
     /// Of a piece with `restores = yes` (restore.rs).
@@ -621,6 +626,22 @@ struct Order {
 #[serde(rename_all = "lowercase")]
 enum Now {
     Now,
+}
+
+/// `{"switcher":"drawn","n":N}` and `{"switcher":"choose","n":N,"at":I}` (row.rs).
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RowSaid {
+    switcher: RowWord,
+    n: u64,
+    at: Option<usize>,
+}
+
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum RowWord {
+    Drawn,
+    Choose,
 }
 
 /// `{"launcher":"open","opening":N}`: its panel is asked for again, for an app
@@ -731,14 +752,14 @@ impl Comp {
     pub fn feed_attach(&mut self, i: usize, generation: u64, stream: UnixStream) {
         self.feed_detach(i);
         let p = &self.shell[i];
-        let (keys, awake, launcher, restores, may_lock, area, apps) = (p.keys, p.awake, p.launcher.is_some(), p.restores, p.may_lock, p.area.is_some(), p.apps);
+        let (keys, awake, launcher, restores, may_lock, area, apps, switcher) = (p.keys, p.awake, p.launcher.is_some(), p.restores, p.may_lock, p.area.is_some(), p.apps, p.switcher.is_some());
         if apps {
             self.launches_look();
         }
-        let queue = Queue::new(self.feed_line((keys, awake, launcher, restores, may_lock, area, apps)));
-        let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, restores, may_lock, area, apps, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None };
+        let queue = Queue::new(self.feed_line((keys, awake, launcher, restores, may_lock, area, apps, switcher)));
+        let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, restores, may_lock, area, apps, switcher, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None };
         self.feed.conns.insert(i, conn);
-        if awake || launcher || restores || may_lock || area || apps {
+        if awake || launcher || restores || may_lock || area || apps || switcher {
             self.feed_listen(i);
         }
         self.feed_flush(i);
@@ -775,6 +796,10 @@ impl Comp {
                     match s {
                         Said::Awake(s) => awake.push(s),
                         Said::Launcher(a) => self.launcher_asked(a.opening),
+                        Said::Switcher(RowSaid { switcher: RowWord::Drawn, n, at: None }) => self.row_drawn(n),
+                        Said::Switcher(RowSaid { switcher: RowWord::Choose, n, at: Some(at) }) => self.row_chosen(n, at),
+                        // (A word with what it does not take says nothing.)
+                        Said::Switcher(_) => {}
                         Said::Apps(s) => _ = apps.insert(s),
                         Said::Restore(s) => restore.push(s),
                         Said::Lock(_) => locks = true,
@@ -909,7 +934,7 @@ impl Comp {
         for s in said {
             match s {
                 Said::Awake(s) => awake.push(s),
-                Said::Launcher(_) | Said::Area(_) | Said::Desktop(_) => {}
+                Said::Launcher(_) | Said::Switcher(_) | Said::Area(_) | Said::Desktop(_) => {}
                 Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
                 Said::Apps(s) => _ = apps.insert(s),
                 Said::Restore(s) => restore.push(s),
@@ -1032,6 +1057,13 @@ impl Comp {
     /// that has it.
     pub fn feed_launcher(&mut self) {
         if self.feed.conns.values().any(|c| c.launcher) {
+            self.feed_update();
+        }
+    }
+
+    /// The choice of an app began, changed or ended (row.rs).
+    pub fn feed_switcher(&mut self) {
+        if self.feed.conns.values().any(|c| c.switcher) {
             self.feed_update();
         }
     }
@@ -1238,7 +1270,7 @@ impl Comp {
     }
 
     /// The state line of a piece of that kind.
-    fn feed_line(&self, (keys, awake, launcher, restores, may_lock, area, apps): Kind) -> String {
+    fn feed_line(&self, (keys, awake, launcher, restores, may_lock, area, apps, switcher): Kind) -> String {
         let mut v = match self.feed_focused() {
             Some(s) => serde_json::json!({"focus": {"app_id": app_told(s).unwrap_or_default(), "title": claims(s).1}}),
             None => serde_json::json!({"focus": null}),
@@ -1267,6 +1299,9 @@ impl Comp {
         if launcher {
             let (now, openings) = self.launcher.told();
             (v["launcher"], v["launcherOpenings"]) = (now.into(), openings.into());
+        }
+        if switcher {
+            v["switcher"] = self.row.told();
         }
         if restores {
             v["restore"] = self.restore_told();
@@ -1416,7 +1451,7 @@ mod tests {
                 let (stream, theirs) = pair(true).unwrap();
                 UnixStream::from(theirs).write_all(&[b"{\"apps\":\"ask\"}\n", line].concat()).unwrap();
                 let queue = Queue::new(String::new());
-                let mut c = Conn { stream, queue, watch: None, generation: 0, keys: true, awake: true, apps: true, restores: true, may_lock, launcher: true, area, is_heard: true, heard: Vec::new(), is_current: false, unread_since: None };
+                let mut c = Conn { stream, queue, watch: None, generation: 0, keys: true, awake: true, apps: true, restores: true, may_lock, launcher: true, switcher: true, area, is_heard: true, heard: Vec::new(), is_current: false, unread_since: None };
                 assert_eq!(c.hear().map(|said| said.len()), if is_its { Ok(2) } else { Err(NOT_KNOWN) });
             }
         }

@@ -226,6 +226,8 @@ pub struct ShellProc {
     /// (`launcher` in its piece file, which needs `feed = yes`; a `--shell`
     /// command never has one): launcher.rs, T972.
     pub launcher: Option<String>,
+    /// The namespace of the one that shows the apps while one is chosen (row.rs).
+    pub switcher: Option<String>,
     /// The namespace of the layer surface of its that lies beside the desktop's
     /// area (`area` in its piece file, by the same rules): edge.rs, T1731.
     pub area: Option<String>,
@@ -245,7 +247,7 @@ impl ShellProc {
 
     /// A piece from a folder: a program and its arguments, run with no shell.
     pub fn piece(name: String, d: crate::pieces::Decl) -> Self {
-        Self { launcher: d.launcher, area: d.area, apps: d.apps, restores: d.restores, may_lock: d.may_lock, lock: d.lock, shows: d.shows && !d.lock, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
+        Self { launcher: d.launcher, switcher: d.switcher, area: d.area, apps: d.apps, restores: d.restores, may_lock: d.may_lock, lock: d.lock, shows: d.shows && !d.lock, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
     }
 
     /// Its process runs now (not between two starts, not stopped).
@@ -284,6 +286,7 @@ impl ShellProc {
             ends: 0,
             stopped: false,
             launcher: None,
+            switcher: None,
             area: None,
             lock: false,
             drew: None,
@@ -317,7 +320,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     let feed = match state.shell[i].feed {
         true => {
             let p = &state.shell[i];
-            let (ours, theirs) = crate::feed::pair(p.awake || p.apps || p.restores || p.may_lock || p.launcher.is_some() || p.area.is_some())?;
+            let (ours, theirs) = crate::feed::pair(p.awake || p.apps || p.restores || p.may_lock || p.launcher.is_some() || p.switcher.is_some() || p.area.is_some())?;
             Some((ours, above_stdio(theirs)?))
         }
         false => None,
@@ -585,6 +588,7 @@ fn died(state: &mut Comp, i: usize, end: std::io::Result<ExitStatus>) {
     p.stderr = None;
     p.drew = None;
     state.launcher_died(i);
+    state.row_died(i);
     if state.shell[i].lock {
         state.lock_program_gone();
     }

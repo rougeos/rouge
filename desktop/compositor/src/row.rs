@@ -1,299 +1,318 @@
-//! A screen's row of desktops while it moves (T629; docs/proposals/several-desktops.md, sections 5
-//! and 6).
+//! The row of apps that the desktop's program draws while an app is being chosen (T2208, D264;
+//! switcher.rs has the key, the order and the choice). Without it, or while it is late, the key
+//! does the same unseen.
 //!
-//! **What moves** is each desktop as a card: its windows, what lies under them and the wallpaper, in
-//! the area under the bar, with the desktop's round corners. Two cards are `GAP` points apart, with
-//! black between them. **What stays** is over them: the bar, the dock, the overlay, the shell's pieces
-//! and what is dragged.
-//!
-//! **How a card is drawn:** into a picture of its own (`Card`), which is then drawn at its place. The
-//! picture keeps its damage, so while only the row moves nothing in it is drawn again. At most two are
-//! seen at once, and they are kept only while the row moves. At rest there is no picture: the desktop is
-//! drawn as it always was.
-//!
-//! **How it moves.** The desktop is chosen first (desktops.rs): from then on it is the one in sight, with
-//! the keyboard. Then the row goes there from where it stands, by the standard Follow
-//! (kit/docs/motion.md): a spring with no bounce, with a step a refresh. Chosen again on the way, it goes
-//! on from its place and its speed, however many desktops it is by then. With reduced motion nothing
-//! travels: the desktop that was in sight fades over the one that is.
-//!
-//! **What reaches it:** a key goes to the desktop that is chosen. The pointer finds nothing on a desktop
-//! that moves, for nothing is where it is seen; a press or a scroll puts the row at rest first, and goes
-//! to what is under the pointer then.
+//! - **Which surface**: the one whose namespace the piece's file gives (`switcher = NAMESPACE`,
+//!   pieces.rs), made by that piece's process that runs now. None is kept between two choices: the
+//!   piece makes it as the feed tells it of one, and lets it go after.
+//! - **What it is told** (feed.rs): `"switcher":{"n":7,"at":1,"apps":[{"id":"…","stuck":false,
+//!   "asks":false}]}` while one chooses, the apps in the order of the steps, `APPS_MAX` at most;
+//!   else `"switcher":null`. `n` is new at each change of the rest, and never used again.
+//! - **It says** `{"switcher":"drawn","n":7}` once its picture of that is committed, and
+//!   `{"switcher":"choose","n":7,"at":2}` for a press on an app.
+//! - **It is seen** `AFTER` the first key at the soonest, and not before it has drawn the newest
+//!   state: never an empty or an old picture. It is on the main screen, in the middle, over all
+//!   windows, and never has the keyboard. Once seen it stays until the choice is over.
+//! - **The pointer**: a press on it is its own; one beside it ends the choice and does nothing
+//!   else. Before it is seen a press is as without it (switcher.rs).
+//! - Nothing of the list is written to the log, or told to anyone else.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use serde_json::{Value, json};
 use smithay::{
-    backend::renderer::{gles::GlesTexture, pixman::PixmanTexture},
-    desktop::Window,
+    desktop::{LayerSurface, layer_map_for_output},
+    reexports::{
+        calloop::{
+            RegistrationToken,
+            timer::{TimeoutAction, Timer},
+        },
+        wayland_server::{Resource, protocol::wl_surface::WlSurface},
+    },
+    utils::{IsAlive, Logical, Point, Size},
+    wayland::{
+        compositor::with_states,
+        shell::wlr_layer::{KeyboardInteractivity, LayerSurfaceCachedState},
+    },
 };
 
 use crate::{
-    desktops::{DesktopId, Row},
-    render::Picture,
-    screens::ScreenId,
-    spring::{Spring, counted_from},
-    state::Comp,
+    apps::Which,
+    launcher::{call_off_screen, fitted, in_the_middle, is_configured, is_of, tell_size},
+    state::{Comp, has_buffer},
 };
 
-/// Between two desktops, in points: the design's (the page, section 5).
-pub const GAP: f64 = 24.0;
-/// How long it goes: the standard Follow (kit/docs/motion.md).
-const FOLLOW: f64 = 0.3;
+/// How long a key is held before the row is there: a tap shows nothing.
+pub const AFTER: Duration = Duration::from_millis(150);
+/// The apps it is told of, at most.
+pub const APPS_MAX: usize = 64;
 
-/// How a screen comes to show another desktop.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Going {
-    /// The next frame has it.
-    AtOnce,
-    /// The row is seen to go there.
-    Seen,
-}
-
-/// The desktop that was in sight, as it fades.
-#[derive(Clone, Copy, Debug)]
-pub struct Fade {
-    from: DesktopId,
-    /// The refresh it began at, in microseconds, once it has.
-    since: Option<u64>,
-    strength: f64,
-}
-
-impl Fade {
-    /// Its step at the refresh of `now`, `frame` after the last; none: nothing of it is left. (It is
-    /// whole in its first picture alone, which may be late.)
-    fn step(self, now: u64, frame: Duration) -> Option<Fade> {
-        let since = self.since.map_or(now, |since| counted_from(Some(since), self.strength == 1.0, now, frame));
-        let strength = crate::leaving::faded(Duration::from_micros(now.saturating_sub(since)).as_secs_f64());
-        (strength > 0.0).then_some(Fade { since: Some(since), strength, ..self })
-    }
-}
-
-/// A desktop seen while the row moves.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct CardAt {
-    pub desktop: DesktopId,
-    /// Where its windows are kept: none for the desktop in sight (placed.rs).
-    pub away: Option<DesktopId>,
-    /// How far from its place at rest, in points.
-    pub x: f64,
-    /// 1: nothing is seen through it.
-    pub strength: f32,
-}
-
-/// A desktop's picture, and the materials' in it.
-pub struct Card {
-    pub desktop: DesktopId,
-    pub picture: Picture,
-    /// The filter it was last drawn with (render.rs, `Filters`).
-    pub sharp: Option<bool>,
-    pub blur_gles: crate::blur::Cache<GlesTexture>,
-    pub blur_pixman: crate::blur::Cache<PixmanTexture>,
-}
-
-/// The picture of that desktop, made if there is none. `gles`, `pixman`: the screen's own materials,
-/// whose switches hold for the card's too.
-pub fn card<'a>(cards: &'a mut Vec<Card>, desktop: DesktopId, gles: &crate::blur::Cache<GlesTexture>, pixman: &crate::blur::Cache<PixmanTexture>) -> &'a mut Card {
-    let i = cards.iter().position(|c| c.desktop == desktop).unwrap_or_else(|| {
-        cards.push(Card { desktop, picture: Picture::default(), sharp: None, blur_gles: gles.another(), blur_pixman: pixman.another() });
-        cards.len() - 1
-    });
-    &mut cards[i]
+#[derive(Default)]
+pub struct Row {
+    surface: Option<LayerSurface>,
+    /// It is on the screen, in the output's layer map.
+    is_shown: bool,
+    /// What the piece is told of the choice, without its number. None: nobody chooses.
+    told: Option<Value>,
+    /// The number of that; the newest the piece says it has drawn, and the newest that counts,
+    /// as the commits before it are here.
+    number: u64,
+    said: u64,
+    drawn: u64,
+    /// `AFTER` is over, for this choice; and the timer that says so.
+    is_due: bool,
+    due: Option<RegistrationToken>,
+    /// A button was pressed on it, in this choice: a word of a choice by the pointer counts.
+    is_pressed: bool,
+    asked: Size<i32, Logical>,
+    had_buffer: bool,
+    /// As launcher.rs, for the frame callbacks while it is off the screen.
+    called: Option<Duration>,
+    tick: Option<RegistrationToken>,
 }
 
 impl Row {
-    /// Its desktops are not where they are at rest.
-    pub fn is_moving(&self) -> bool {
-        self.stands.is_some() || self.fades.is_some()
+    /// Its surface, while it is off the screen: what goes to every surface of the output goes to
+    /// it too.
+    pub fn kept(&self) -> Option<&LayerSurface> {
+        self.surface.as_ref().filter(|_| !self.is_shown)
     }
 
-    /// It has a next step to make.
-    pub fn goes(&self) -> bool {
-        self.way.is_some() || self.fades.is_some()
-    }
-
-    /// Where it is, in desktops from the first.
-    pub fn place(&self) -> f64 {
-        self.stands.unwrap_or_else(|| self.rest())
-    }
-
-    /// Where it is at rest.
-    pub fn rest(&self) -> f64 {
-        self.position(self.in_sight()).unwrap_or(0) as f64
-    }
-
-    /// The cards of a screen `width` points wide, front to back; none at rest.
-    pub fn cards(&self, width: f64) -> Vec<CardAt> {
-        let card = |desktop: DesktopId, x: f64, strength: f64| CardAt { desktop, away: Some(desktop).filter(|d| *d != self.in_sight()), x, strength: strength as f32 };
-        if let Some(f) = self.fades.filter(|f| f.from != self.in_sight() && self.position(f.from).is_some()) {
-            return vec![card(f.from, 0.0, f.strength), card(self.in_sight(), 0.0, 1.0)];
+    /// The feed's `switcher`.
+    pub fn told(&self) -> Value {
+        let mut told = self.told.clone().unwrap_or_default();
+        if told.is_object() {
+            told["n"] = self.number.into();
         }
-        let Some(at) = self.stands else { return Vec::new() };
-        let x = |i: usize| (i as f64 - at) * (width + GAP);
-        self.desktops().iter().enumerate().filter(|(i, _)| x(*i).abs() < width).map(|(i, d)| card(*d, x(i), 1.0)).collect()
+        told
     }
 }
 
 impl Comp {
-    /// The cards that a screen shows; none at rest.
-    pub fn cards(&self, screen: ScreenId) -> Vec<CardAt> {
-        self.screens[screen].row.cards(f64::from(self.output_rect(screen).size.w))
+    fn row_piece(&self) -> Option<usize> {
+        self.shell.iter().position(|p| p.switcher.is_some())
     }
 
-    /// The desktops out of sight that are seen on their way.
-    fn passing(&self, screen: ScreenId) -> Vec<DesktopId> {
-        self.cards(screen).iter().filter_map(|c| c.away).collect()
+    /// The control socket's `switcher`.
+    pub fn row_report(&self) -> Value {
+        let r = &self.row;
+        json!({"surface": r.surface.is_some(), "shown": r.is_shown, "number": r.number, "drawn": r.drawn, "choosing": r.told.is_some()})
     }
 
-    /// The windows that a pass of `screen` may have: those in sight, and while its row moves those of
-    /// the other desktops seen. Back to front, the ones in sight last.
-    pub fn windows_seen(&self, screen: ScreenId) -> impl DoubleEndedIterator<Item = &Window> {
-        self.passing(screen).into_iter().flat_map(|d| self.space.of(Some(d))).chain(self.windows_in_sight())
-    }
-
-    /// The row of `screen` is changed. The windows of a desktop that is seen no more are in no pass of
-    /// it from now on. While it moves, no window of the screen enters or leaves (entering.rs).
-    fn row_is(&mut self, screen: ScreenId, change: impl FnOnce(&mut Row)) {
-        let before = self.passing(screen);
-        change(&mut self.screens[screen].row);
-        let now = self.passing(screen);
-        for w in before.iter().filter(|d| !now.contains(d)).flat_map(|d| self.space.of(Some(*d))) {
-            self.forget_window(w);
-        }
-        if self.screens[screen].row.is_moving() {
-            self.windows_stand(screen);
-        }
-        self.pointer_recheck = true;
-        self.drag_passed = self.drag.is_some();
-    }
-
-    /// From one desktop to the next, in points.
-    pub fn pitch(&self, screen: ScreenId) -> f64 {
-        f64::from(self.output_rect(screen).size.w) + GAP
-    }
-
-    /// The row of `screen` stays where it is on its way. Where that is.
-    pub fn row_held(&mut self, screen: ScreenId) -> f64 {
-        self.row_is(screen, |row| {
-            row.stands = row.way.take().and(row.stands);
-            row.fades = None;
-        });
-        self.screens[screen].row.place()
-    }
-
-    /// The row of `screen` is under the fingers, and they have it `at` that place.
-    pub fn row_follows(&mut self, screen: ScreenId, at: f64) {
-        self.row_is(screen, |row| row.stands = Some(at));
-        self.schedule_redraw_on(screen.bit());
-    }
-
-    /// The fingers on the row of `screen` have it no more (swipe.rs).
-    fn row_taken(&mut self, screen: ScreenId) {
-        self.swipe.take_if(|s| s.screen == screen);
-    }
-
-    /// The row of `screen`, which was at `was` with `from` in sight, goes to the desktop that is in
-    /// sight now.
-    pub fn row_goes(&mut self, screen: ScreenId, was: f64, from: DesktopId) {
-        self.row_taken(screen);
-        let (pitch, is_reduced) = (self.pitch(screen), self.reduced_motion);
-        self.row_is(screen, |row| {
-            if is_reduced {
-                (row.stands, row.way) = (None, None);
-                row.fades = Some(Fade { from, since: None, strength: 1.0 });
-            } else {
-                row.way = Some(Spring::new((was - row.rest()) * pitch, FOLLOW, row.way));
-                (row.stands, row.fades) = (Some(was), None);
+    /// At the end of each turn of the loop, when what came in it is done: its commits before what
+    /// the piece says of them, and all of a change in one state.
+    pub fn row_turn(&mut self) {
+        let Some(i) = self.row_piece() else { return };
+        let now = self.switcher_told();
+        if now != self.row.told {
+            let had = std::mem::replace(&mut self.row.told, now).is_some();
+            self.row.number += 1;
+            if self.row.told.is_none() {
+                self.row_ends();
+            } else if !had {
+                self.row_begins();
             }
-        });
-        self.schedule_redraw_on(screen.bit());
+            self.feed_switcher();
+        }
+        let is_held = self.shell[i].client.as_ref().is_some_and(|c| self.held.has(c));
+        if !is_held {
+            self.row.drawn = self.row.said;
+        }
+        self.row_show();
     }
 
-    /// A frame of `screen` begins: its row's next step.
-    pub fn row_frame(&mut self, screen: ScreenId) {
-        if !self.screens[screen].row.goes() {
+    fn row_begins(&mut self) {
+        (self.row.is_due, self.row.is_pressed) = (false, false);
+        let timer = self.handle.insert_source(Timer::from_duration(AFTER), |_, _, state: &mut Comp| {
+            (state.row.due, state.row.is_due) = (None, true);
+            TimeoutAction::Drop
+        });
+        match timer {
+            Ok(t) => self.row.due = Some(t),
+            // Better at once than never.
+            Err(_) => self.row.is_due = true,
+        }
+    }
+
+    fn row_ends(&mut self) {
+        if let Some(t) = self.row.due.take() {
+            self.handle.remove(t);
+        }
+        (self.row.is_due, self.row.is_pressed) = (false, false);
+        self.row_hide();
+    }
+
+    /// On the screen, if it may be now.
+    fn row_show(&mut self) {
+        let r = &self.row;
+        if r.is_shown || !r.is_due || r.told.is_none() || r.drawn != r.number {
             return;
         }
-        let (now, frame, pitch) = (self.refresh_us(screen), self.frame_duration(screen), self.pitch(screen));
-        self.row_is(screen, |row| {
-            row.way = row.way.and_then(|w| w.step(now, frame));
-            row.stands = row.way.map(|w| row.rest() + w.left / pitch);
-            row.fades = row.fades.and_then(|f| f.step(now, frame));
-        });
-        if !self.screens[screen].row.goes() {
-            self.tidy_desktops();
+        let Some(l) = r.surface.clone().filter(|l| l.alive() && has_buffer(l.wl_surface())) else { return };
+        self.row_place(l.wl_surface());
+        let output = self.screens[self.main_screen()].output.clone();
+        if let Err(e) = layer_map_for_output(&output).map_layer(&l) {
+            tracing::warn!("the row of apps does not come: {e}");
+            return;
         }
+        self.row.is_shown = true;
+        self.layers_changed();
     }
 
-    /// The row of `screen` is at rest, now. Whether it was not.
-    pub fn row_rests(&mut self, screen: ScreenId) -> bool {
-        self.row_taken(screen);
-        if !self.screens[screen].row.is_moving() {
-            return false;
+    fn row_hide(&mut self) {
+        let Some(l) = self.row.surface.clone().filter(|_| self.row.is_shown) else { return };
+        self.row.is_shown = false;
+        let output = self.screens[self.main_screen()].output.clone();
+        layer_map_for_output(&output).unmap_layer(&l);
+        self.layers_changed();
+    }
+
+    /// In the middle, and with no keyboard whatever it asks for: that is nobody's while one
+    /// chooses.
+    fn row_place(&self, surface: &WlSurface) {
+        in_the_middle(surface, self.row_size());
+        with_states(surface, |states| states.cached_state.get::<LayerSurfaceCachedState>().current().keyboard_interactivity = KeyboardInteractivity::None);
+    }
+
+    fn row_size(&self) -> Size<i32, Logical> {
+        fitted(self.row.asked, self.output_rect(self.main_screen()).size)
+    }
+
+    /// A layer surface was made: whether it is the row's, which is then not put on the screen yet.
+    pub fn row_made(&mut self, layer: &LayerSurface) -> bool {
+        let Some(i) = self.row_piece() else { return false };
+        match is_of(self, layer, i, self.shell[i].switcher.as_deref()) {
+            None => return false,
+            // Of a process that ended: not taken.
+            Some(false) => return true,
+            Some(true) => {}
         }
-        self.row_is(screen, |row| (row.stands, row.way, row.fades) = (None, None, None));
-        self.tidy_desktops();
-        self.schedule_redraw_on(screen.bit());
+        self.row_hide();
+        if let Some(before) = self.row.surface.replace(layer.clone()) {
+            before.layer_surface().send_close();
+        }
+        (self.row.asked, self.row.had_buffer, self.row.called) = (Size::default(), false, None);
         true
     }
 
-    /// The same of every screen's. Whether one was not at rest.
-    pub fn rows_rest(&mut self) -> bool {
-        let screens: Vec<ScreenId> = self.screens.ids().collect();
-        screens.into_iter().fold(false, |any, s| self.row_rests(s) | any)
+    /// A layer surface goes, or the surface under one.
+    pub fn row_gone(&mut self, is_it: impl FnOnce(&LayerSurface) -> bool) {
+        if self.row.surface.as_ref().is_some_and(is_it) {
+            self.row_hide();
+            self.row.surface = None;
+        }
     }
 
-    /// The check's: the row of `screen` stands at `at`, in desktops from the first; none: at rest.
-    pub fn row_stands(&mut self, screen: ScreenId, at: Option<f64>) -> Result<(), &'static str> {
-        let Some(at) = at else {
-            self.row_rests(screen);
-            return Ok(());
-        };
-        if !(-1.0..=self.screens[screen].row.desktops().len() as f64).contains(&at) {
-            return Err("no such place in the row");
+    /// Shell process `i` ended: its row with it.
+    pub fn row_died(&mut self, i: usize) {
+        if self.row_piece() == Some(i) {
+            self.row_gone(|_| true);
+            (self.row.said, self.row.drawn) = (0, 0);
         }
-        self.row_is(screen, |row| (row.stands, row.way, row.fades) = (Some(at), None, None));
-        self.schedule_redraw_on(screen.bit());
-        Ok(())
+    }
+
+    /// A surface committed. True if it is the row's and off the screen: nothing more is to be done
+    /// for it.
+    pub fn row_commit(&mut self, surface: &WlSurface) -> bool {
+        let Some(l) = self.row.surface.clone() else { return false };
+        if l.wl_surface() != surface {
+            return false;
+        }
+        let has = has_buffer(surface);
+        let had = std::mem::replace(&mut self.row.had_buffer, has);
+        self.row.asked = l.cached_state().size;
+        if self.row.is_shown {
+            if has {
+                self.row_place(surface);
+                return false;
+            }
+            self.row_hide();
+        }
+        // As the launcher's: the commit that takes its picture away begins it anew.
+        let is_unmapped = had && !has;
+        let first = !is_unmapped && !is_configured(surface);
+        if !is_unmapped {
+            let answers = self.take_size_asked(l.layer_surface());
+            tell_size(&l, self.row_size(), answers);
+        }
+        if let Some(i) = self.row_piece() {
+            crate::shell::layer_committed(self, i, first, has, None);
+        }
+        self.row_call();
+        true
+    }
+
+    /// The screen changed: it is told the size that it may have now.
+    pub fn row_lay(&mut self) {
+        let Some(l) = self.row.surface.clone().filter(IsAlive::alive) else { return };
+        if self.row.is_shown {
+            self.row_place(l.wl_surface());
+        } else if is_configured(l.wl_surface()) {
+            tell_size(&l, self.row_size(), false);
+        }
+    }
+
+    /// What it is owed while it is off the screen (launcher.rs, `launcher_call`).
+    fn row_call(&mut self) {
+        let Some(l) = self.row.kept().cloned() else { return };
+        let time = self.start.elapsed();
+        let due = self.row.called.map_or(Duration::ZERO, |c| c + self.frame_duration(self.main_screen()));
+        let output = self.screens[self.main_screen()].output.clone();
+        let (sent, owed) = call_off_screen(&l, &output, time, due);
+        if sent {
+            self.row.called = Some(time);
+        }
+        if owed && self.row.tick.is_none() {
+            let timer = self.handle.insert_source(Timer::from_duration(due.saturating_sub(time)), |_, _, state| {
+                state.row.tick = None;
+                state.row_call();
+                TimeoutAction::Drop
+            });
+            self.row.tick = timer.ok();
+        }
+    }
+
+    /// The piece says that it has drawn the state `n`.
+    pub fn row_drawn(&mut self, n: u64) {
+        if n <= self.row.number {
+            self.row.said = n;
+        }
+    }
+
+    /// The piece says that the app at `at` of the state `n` was pressed on.
+    pub fn row_chosen(&mut self, n: u64, at: usize) {
+        if self.row.is_shown && self.row.is_pressed && n == self.row.number {
+            self.switcher_choose_at(at);
+        }
+    }
+
+    /// A button goes down at `pos`, while one chooses. True: it was beside the row, ends the choice
+    /// and is nobody's. A press on the row, or with no row seen, is left to the caller.
+    pub fn row_press(&mut self, pos: Point<f64, Logical>) -> bool {
+        if !self.row.is_shown {
+            self.switcher_cancel();
+            return false;
+        }
+        let under = self.surface_under(pos).map(|(s, _)| s);
+        let mut is_on = false;
+        if let (Some(l), Some(under)) = (&self.row.surface, under) {
+            l.with_surfaces(|s, _| is_on |= *s == under);
+        }
+        if is_on {
+            self.row.is_pressed = true;
+            return false;
+        }
+        let was = self.switching().is_some();
+        self.switcher_cancel();
+        was
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn at_most_two_cards_are_seen() {
-        let mut row = Row::default();
-        let first = row.in_sight();
-        let (second, third) = (row.add(), row.add());
-        assert_eq!(row.cards(1000.0), [], "at rest there is none");
-        let at = |row: &mut Row, at: f64| {
-            row.stands = Some(at);
-            row.cards(1000.0)
-        };
-        let card = |desktop, away, x| CardAt { desktop, away, x, strength: 1.0 };
-        assert_eq!(at(&mut row, 0.0), [card(first, None, 0.0)]);
-        assert_eq!(at(&mut row, 1.5), [card(second, Some(second), -512.0), card(third, Some(third), 512.0)]);
-        assert_eq!(at(&mut row, -0.25), [card(first, None, 256.0)], "past the end there is nothing");
-        // 1000 of 1024: only the gap is left of the first one's way.
-        assert_eq!(at(&mut row, 1000.0 / 1024.0).len(), 1);
-    }
-
-    #[test]
-    fn a_desktop_fades_over_the_next_and_is_gone() {
-        let mut row = Row::default();
-        let (first, second) = (row.in_sight(), row.add());
-        const FRAME: Duration = Duration::from_micros(10_000);
-        let begun = Fade { from: second, since: None, strength: 1.0 }.step(1_000_000, FRAME).unwrap();
-        let next = begun.step(1_010_000, FRAME).unwrap();
-        // (Its first picture was late: it goes on from there.)
-        assert_eq!(begun.step(1_050_000, FRAME).unwrap().strength, next.strength);
-        let half = next.step(1_090_000, FRAME).unwrap();
-        row.fades = Some(half);
-        let cards = row.cards(1000.0);
-        assert_eq!(cards.iter().map(|c| (c.desktop, c.away, c.x)).collect::<Vec<_>>(), [(second, Some(second), 0.0), (first, None, 0.0)]);
-        assert!(begun.strength == 1.0 && (half.strength - 0.5).abs() < 0.01 && cards[1].strength == 1.0);
-        assert!(half.step(1_180_000, FRAME).is_none() && row.is_moving() && row.goes());
+/// Who an app is, as the piece is told it: its id, or what its window says of itself (a claim,
+/// shown and never trusted).
+pub fn id_of_app(app: &Which, claim: impl FnOnce() -> String) -> String {
+    match app {
+        Which::App(id) => id.clone(),
+        Which::Program(_) => claim(),
     }
 }
