@@ -1,6 +1,6 @@
 import type { FC } from 'react'
 import tiwi from 'tiwi'
-import { useTranslations } from '../../i18n'
+import { useHelpTranslations } from '../../i18n/messages/help'
 
 //
 // Props.
@@ -88,7 +88,7 @@ const ActionLink = tiwi.a`
 
 export const ScreenOverviewGrid: FC<ScreenOverviewGridProps> = props => {
   const { heading, helpPath } = props
-  const t = useTranslations()
+  const t = useHelpTranslations()
 
   return (
     <Wrapper>

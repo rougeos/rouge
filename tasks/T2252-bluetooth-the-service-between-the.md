@@ -2,10 +2,10 @@
 id: T2252
 title: Bluetooth: the service between the desktop and BlueZ
 status: in-progress
-owner: os-coordinator
+owner: t2252-bluetooth
 area: os
 created: 2026-12-27
-updated: 2026-12-28T12:50Z
+updated: 2026-12-28T14:10Z
 parent: T193
 ---
 
@@ -73,3 +73,10 @@ The interface file and its examples come first. Kit reads them before anything i
 - 2026-12-28T12:31Z Who paired a device is kept, and only that person or an administrator may forget it (D465). Read and accepted; its image run is under way. The new lines of the interface are with Kit.
 - 2026-12-28T12:50Z Pushed fc2d85800 (the element now brings the shared file): run 52298445629.
   - The session restarts; the next steps are in build/t2246/handoff.md.
+- 2026-12-28T13:09Z assigned: t2252-bluetooth
+- 2026-12-28T13:26Z Run 52298445629 (fc2d85800) read: BS1-BS4 and BS6-BS13 all ran and passed, 56 checks, none NOT OK; BS13 ran for the first time (10 checks). BS5 is not part of this group.
+- 2026-12-28T13:27Z BS1 is green on an image (run 52298445629). Next: its rows are read, and the test is seen red once with a deliberate fault.
+- 2026-12-28T13:57Z Review points of the change on who may forget a device are repaired and committed locally; waiting for the coordinator's reading before the push.
+- 2026-12-28T14:06Z Review points repaired (4b753e8ba): 37 unit tests and clippy green on a hosted x86_64 runner. BlueZ 5.88 loads the paired devices in the same step that registers an adapter. A test line in BS13 (531ae34af) waits for the coordinator's reading; it has not run on an image.
+- 2026-12-28T14:06Z Review points repaired (4b753e8ba); unit tests and clippy are green on a hosted runner. It joins the next landing. A run of the Bluetooth tests on an image with the repairs comes first.
+- 2026-12-28T14:10Z The repairs' tests were seen red against the old code on a hosted runner: the 4 new ones and the 2 changed ones fail, 31 pass. The fault for BS8 and BS13 compiles on top of the repairs (hosted), not pushed. Image run of the repaired service: 52311436235.

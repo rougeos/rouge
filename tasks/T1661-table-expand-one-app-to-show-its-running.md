@@ -5,7 +5,7 @@ status: in-progress
 owner: t1661-expand
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T12:46Z
+updated: 2026-12-28T13:22Z
 waiting: the owner
 parent: T506
 preview: canvas kit/t1661-expand: Table: rows that open
@@ -64,3 +64,7 @@ For example, a row with two copies expands into two indented rows with their own
 - 2026-12-28T11:56Z checked: Keyboard and assistive technology can identify and change expansion. Collapsing a selected child keeps focus in the table. Cover the two-copy and single-copy example and document the public interface.
 - 2026-12-28T12:12Z Accepted by kit-coordinator at 75afd1cbf1, goes with the 57th. To do at the next merge of main, not before the landing: a check that focus stays in the table when the chevron closes over a selected child.
 - 2026-12-28T12:46Z Handoff: kit/t1661-expand at 75afd1cbf1, accepted, not on main yet. Left: the focus-on-close check at the next merge of main.
+- 2026-12-28T13:05Z On main with the 57th build (f2a40ee49). Apps is told.
+  - Left before this closes: a check that focus stays in the table when the chevron closes over a selected child.
+- 2026-12-28T13:20Z started
+- 2026-12-28T13:22Z Focus-on-close check written on kit/t1661-focus (74c1badc0), hosted job gh-52303846285. The waiting state can't be cleared by tools/task here: only the owner's thread message, an answered Choice, or done removes it, and none of the first two is mine to make. Marking it done clears it.

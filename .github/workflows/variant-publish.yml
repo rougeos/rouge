@@ -7,8 +7,9 @@
 # maker (D186, os/tools/mac-firmware-check) before anything is pushed,
 # installed on a disk and started in a virtual machine.
 #
-# On main it pushes rouge-dev:SHA-apple and nothing else: base.yml's job
-# dev-sign signs it, and its job variant-tag moves `apple` and apple-VERSION.
+# The variant has an image name of its own, rouge-VARIANT-dev (D449). On main
+# it pushes rouge-apple-dev:SHA and nothing else: base.yml's job dev-sign signs
+# it, and its job variant-tag moves `latest` and writes VERSION.
 # This workflow names no environment and reads no secret. Anywhere else it is
 # the rehearsal: the same steps against a registry on the runner, the
 # signature with a key made here, and the tags' rule on that registry.
@@ -21,7 +22,7 @@ on:
       variant: {type: string, required: true}
       version: {type: string, required: true}
     outputs:
-      # The digest of rouge-dev:SHA-VARIANT as this call pushed it: dev-sign
+      # The digest of rouge-VARIANT-dev:SHA as this call pushed it: dev-sign
       # signs that and nothing else.
       digest:
         value: ${{ jobs.disk.outputs.digest }}
@@ -37,7 +38,7 @@ defaults:
 env:
   PUBLISH: ${{ github.ref == 'refs/heads/main' }}
   # What a computer installed from this image follows.
-  FOLLOW: ghcr.io/rougeos/rouge-dev:${{ inputs.variant }}
+  FOLLOW: ghcr.io/rougeos/rouge-${{ inputs.variant }}-dev:latest
   # The rehearsal's registry: distribution's registry 2.8.3, by digest.
   REGISTRY_IMAGE: docker.io/library/registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
 
@@ -123,18 +124,18 @@ jobs:
         sudo podman image unmount localhost/rouge-dev:sealed > /dev/null
         cat out/firmware-check.txt >> "$GITHUB_STEP_SUMMARY"
         [ "$ok" -eq 0 ]
-    - name: Push rouge-dev:${{ github.sha }}-${{ inputs.variant }}
+    - name: Push rouge-${{ inputs.variant }}-dev:${{ github.sha }}
       id: push
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
         set -o pipefail
-        sudo -E os/tools/dev-publish push containers-storage:localhost/rouge-dev:sealed "$REG/rouge-dev:$SHA-$VARIANT" | tee out/push.txt
+        sudo -E os/tools/dev-publish push containers-storage:localhost/rouge-dev:sealed "$REG/rouge-$VARIANT-dev:$SHA" | tee out/push.txt
         d=$(sed -n 's/.* @ //p' out/push.txt | tail -1)
         echo "digest=$d" >> "$GITHUB_OUTPUT"
         echo "DIGEST=$d" >> "$GITHUB_ENV"
-        echo "pushed: $REG/rouge-dev:$SHA-$VARIANT @ $d" >> "$GITHUB_STEP_SUMMARY"
-        sudo -E os/tools/dev-publish pull "$REG/rouge-dev@$d" containers-storage:localhost/rouge-dev:published
+        echo "pushed: $REG/rouge-$VARIANT-dev:$SHA @ $d" >> "$GITHUB_STEP_SUMMARY"
+        sudo -E os/tools/dev-publish pull "$REG/rouge-$VARIANT-dev@$d" containers-storage:localhost/rouge-dev:published
     # The start in a virtual machine says that the image starts, and nothing
     # about Apple's hardware.
     - name: Install it on a disk and start it in a virtual machine
@@ -150,25 +151,51 @@ jobs:
         rm -f out/disk.raw
     - name: Sign, read back and tag (rehearsal)
       if: env.PUBLISH != 'true'
+      env:
+        REFUSED_IDENTITY: is not accepted
       run: |
         set -o pipefail
         k="$RUNNER_TEMP/dev-sign"; install -d -m 700 "$k/private" "$k/public"
         : > "$k/private/passphrase"
         skopeo generate-sigstore-key --output-prefix "$k/private/key" --passphrase-file "$k/private/passphrase" > /dev/null
         cp "$k/private/key.pub" "$k/public/"
-        verify() { sudo -E os/tools/dev-publish verify localhost:5000/rouge-dev "$DIGEST" --keys "$k/public"; }
-        if verify > out/unsigned.txt 2>&1; then echo "an unsigned image was taken"; cat out/unsigned.txt; exit 1; fi
+        own="localhost:5000/rouge-$VARIANT-dev"
+        verify() { sudo -E os/tools/dev-publish verify "$1" "$DIGEST" --keys "$k/public"; }
+        if verify "$own" > out/unsigned.txt 2>&1; then echo "an unsigned image was taken"; cat out/unsigned.txt; exit 1; fi
         grep -q 'A signature was required' out/unsigned.txt || { cat out/unsigned.txt; exit 1; }
-        os/tools/dev-publish sign localhost:5000/rouge-dev "$SHA-$VARIANT" "$k/private/key.private" "$k/private/passphrase" "$DIGEST" | tee out/sign.txt
+        sign() { os/tools/dev-publish sign "$1" "$SHA" "$k/private/key.private" "$k/private/passphrase" "$DIGEST"; }
+        sign "$own" | tee out/sign.txt
+        verify "$own" | tee -a out/sign.txt
+        # A computer refuses the other kind's image (D449): signed by the same
+        # key under one name, asked for under the other. Both ways round, with
+        # the signature carried along.
+        mkdir -p "$k/attach"
+        printf 'docker:\n  localhost:5000:\n    use-sigstore-attachments: true\n' > "$k/attach/all.yaml"
+        carry() {
+          skopeo --registries.d "$k/attach" copy -q --all --preserve-digests --src-tls-verify=false --dest-tls-verify=false \
+            "docker://$1" "docker://$2"
+        }
+        refused() {
+          if verify "$1" > out/other.txt 2>&1; then echo "$2 was taken"; cat out/other.txt; exit 1; fi
+          grep -q "$REFUSED_IDENTITY" out/other.txt || { echo "$2: refused for another reason"; cat out/other.txt; exit 1; }
+          echo "refused: $2" | tee -a out/sign.txt
+        }
+        carry "$own:$SHA" "localhost:5000/cross/rouge-dev:$SHA"
+        refused localhost:5000/cross/rouge-dev "an image signed for rouge-$VARIANT-dev, asked for as rouge-dev"
+        skopeo copy -q --preserve-digests --src-tls-verify=false --dest-tls-verify=false "docker://$own@$DIGEST" \
+          "docker://localhost:5000/other/rouge-dev:$SHA"
+        sign localhost:5000/other/rouge-dev | tee -a out/sign.txt
+        carry "localhost:5000/other/rouge-dev:$SHA" "localhost:5000/other/rouge-$VARIANT-dev:$SHA"
+        refused "localhost:5000/other/rouge-$VARIANT-dev" "an image signed for rouge-dev, asked for as rouge-$VARIANT-dev"
         rm -rf "$k/private"
-        verify | tee -a out/sign.txt
-        os/tools/dev-publish variant-steps localhost:5000/rouge-dev "$VARIANT" | tee -a out/sign.txt
+        os/tools/dev-publish variant-steps "$own" "$VARIANT" | tee -a out/sign.txt
+        os/tools/dev-publish public "$own@$DIGEST" | tee -a out/sign.txt
         for i in 1 2; do
-          LAB_TAG_REF=localhost:5000/rouge-dev os/tools/lab-tag --profile "$VARIANT" rehearse "$SHA" "$DIGEST" "$VERSION" | tee -a out/tag.txt
+          LAB_TAG_REF="$own" os/tools/lab-tag --profile "$VARIANT" rehearse "$SHA" "$DIGEST" "$VERSION" | tee -a out/tag.txt
         done
-        for t in "$VARIANT" "$VARIANT-$VERSION"; do
-          got=$(skopeo inspect --raw --tls-verify=false "docker://localhost:5000/rouge-dev:$t" | sha256sum | cut -d' ' -f1)
-          echo "localhost:5000/rouge-dev:$t @ sha256:$got" | tee -a out/tag.txt
+        for t in latest "$VERSION"; do
+          got=$(skopeo inspect --raw --tls-verify=false "docker://$own:$t" | sha256sum | cut -d' ' -f1)
+          echo "$own:$t @ sha256:$got" | tee -a out/tag.txt
           [ "sha256:$got" = "$DIGEST" ]
         done
         cat out/sign.txt out/tag.txt >> "$GITHUB_STEP_SUMMARY"

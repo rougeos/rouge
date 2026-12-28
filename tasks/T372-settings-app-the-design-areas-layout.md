@@ -5,7 +5,7 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-28T10:04Z
+updated: 2026-12-28T13:18Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: Appearance; Settings: Wallpaper; Settings: Agents; Settings: Agents, Access and Work; Settings: Screen A, one page; Settings: Screen B, a tab for each screen; Settings: Screen C, a list of screens; Settings: Screen B and C, one of three screens; Settings: names for System & Updates (compare); Settings: the languages you type in (compare); Settings: no shortcuts, or a marked link (compare)
@@ -401,3 +401,4 @@ Lean: 1
 - 2026-12-28T09:32Z The kit run of kit/t372-section-rows passed at 714666fca, every arm64 job (run 52263946022). It merges cleanly with main; the coordinator has it for the next landing.
   - The design itself waits for the owner's answer to iteration 9.
 - 2026-12-28T10:04Z priority: high
+- 2026-12-28T13:18Z In the 59th build (kit/joint-59a); both whole runs started.
