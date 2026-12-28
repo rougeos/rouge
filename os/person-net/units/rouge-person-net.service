@@ -4,16 +4,23 @@
 [Unit]
 Description=The network of this person's apps and containers
 ConditionUser=!@system
+Requires=rouge-person-net.socket
+After=rouge-person-net.socket
 StartLimitIntervalSec=0
 
 [Service]
+Type=notify
 ExecStart=/usr/libexec/rouge-person-net/rouge-person-net hold
 Restart=always
 RestartSec=1
+# The namespaces stay with the manager while this unit is down, so that it
+# comes back with the same network: running apps and containers keep theirs.
+FileDescriptorStoreMax=16
+FileDescriptorStorePreserve=yes
 # With the session's own services: an app's memory limits and the memory
 # guard's pauses are not for what every app's network hangs on.
 Slice=session.slice
 
 [Install]
-# Enabled by the image's user preset (rouge/presets.bst).
+# Started with the person's manager, ahead of the first app.
 WantedBy=default.target

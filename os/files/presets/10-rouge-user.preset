@@ -28,6 +28,7 @@ enable rouge-flatpak-remotes.service
 enable xdg-desktop-portal-rewrite-launchers.service
 # The network of the person's apps and containers (rouge/person-net.bst,
 # T2143).
+enable rouge-person-net.socket
 enable rouge-person-net.service
 # Rootless podman's API on demand: each person's containers (D400).
 enable podman.socket

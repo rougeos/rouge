@@ -3,6 +3,7 @@ the app's own data folder, and the sandbox's python3 runs it as `WORD ARGS`.
 Prints one JSON value, or for `serve` and `watch` one a line."""
 import base64
 import errno
+import hashlib
 import json
 import os
 import socket
@@ -33,17 +34,96 @@ def udp(address, port):
 
 
 def many(address, port):
-    """One datagram to many, with broadcast asked for. Says whether it left."""
+    """One datagram, with broadcast asked for. Says whether it left."""
     s = socket.socket(socket.AF_INET6 if ":" in address else socket.AF_INET, socket.SOCK_DGRAM)
     s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
     try:
         to = (address, int(port))
         if ":" in address:
-            to += (0, socket.if_nametoindex("eth0"))
+            to = socket.getaddrinfo(address, int(port), type=socket.SOCK_DGRAM)[0][4]
+            if address.startswith("ff"):
+                to = (address, int(port), 0, socket.if_nametoindex("eth0"))
         s.sendto(address.encode(), to)
         return "sent"
     except OSError as e:
         return type(e).__name__
+
+
+def ask(name, over):
+    """The address that the forwarder itself answers for NAME, over udp or tcp."""
+    question = struct.pack(">6H", 0x2143, 0x0100, 1, 0, 0, 0)
+    question += b"".join(bytes([len(x)]) + x.encode() for x in name.split(".")) + b"\0" + struct.pack(">2H", 1, 1)
+    try:
+        if over == "udp":
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.settimeout(8)
+            s.sendto(question, ("127.0.0.53", 53))
+            answer = s.recv(512)
+        else:
+            s = socket.create_connection(("127.0.0.53", 53), timeout=8)
+            s.sendall(struct.pack(">H", len(question)) + question)
+            with s.makefile("rb") as f:
+                answer = f.read(struct.unpack(">H", f.read(2))[0])
+    except (OSError, struct.error) as e:
+        return type(e).__name__
+    # One name, one record of four bytes at the end.
+    return socket.inet_ntoa(answer[-4:]) if answer[6:8] != b"\0\0" else "no record"
+
+
+def ping(address):
+    """One echo through a ping socket: "here" when it is answered."""
+    try:
+        to = socket.getaddrinfo(address, 0, type=socket.SOCK_DGRAM)[0]
+        six = to[0] == socket.AF_INET6
+        s = socket.socket(to[0], socket.SOCK_DGRAM, socket.IPPROTO_ICMPV6 if six else socket.IPPROTO_ICMP)
+        s.settimeout(2)
+        s.sendto(struct.pack(">BBHHH", 128 if six else 8, 0, 0, 0, 1) + b"g35", to[4])
+        s.recv(100)
+        return "here"
+    except OSError as e:
+        return type(e).__name__
+
+
+def shoot(port, *targets):
+    """At each target, one datagram with broadcast asked for and, unless it is
+    one for many, a TCP connection and an echo."""
+    said = {}
+    for t in targets:
+        for_many = t.startswith(("224.", "239.", "ff")) or t.endswith(".255")
+        said[t] = {"udp": many(t, port)}
+        if not for_many:
+            said[t].update(tcp=tcp(t, port, 2)[0], ping=ping(t))
+    return said
+
+
+def transfer(address, port):
+    """One long transfer, a line at its start and one with its SHA-256."""
+    h, got = hashlib.sha256(), 0
+    with socket.create_connection((address, int(port)), timeout=60) as s:
+        while True:
+            d = s.recv(65536)
+            if not d:
+                break
+            if not got:
+                print(json.dumps("started"), flush=True)
+            h.update(d)
+            got += len(d)
+    return [got, h.hexdigest()]
+
+
+def across(address, port, big):
+    """One app for as long as the network comes, goes and changes: a line for a
+    connection every half second, and in between one long transfer."""
+    end = time.time() + 240
+    moved = False
+    while time.time() < end:
+        state = tcp(address, port, 1)[0]
+        print(json.dumps([time.time(), state]), flush=True)
+        if state == "ok" and not moved:
+            print(json.dumps(["whole", *transfer(address, big)]), flush=True)
+            moved = True
+        time.sleep(0.5)
+    return "done"
 
 
 def resolve(name):
@@ -150,5 +230,5 @@ def watch(address, port, seconds):
 
 if __name__ == "__main__":
     word, args = sys.argv[1], sys.argv[2:]
-    print(json.dumps({"tcp": tcp, "udp": udp, "many": many, "resolve": resolve, "look": look, "change": change, "child": child,
+    print(json.dumps({"ping": ping, "tcp": tcp, "udp": udp, "shoot": shoot, "ask": ask, "across": across, "resolve": resolve, "look": look, "change": change, "child": child,
                       "spawned": lambda f: spawned(int(f)), "serve": serve, "watch": watch}[word](*args)), flush=True)

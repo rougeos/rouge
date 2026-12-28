@@ -1,9 +1,9 @@
 # Joins the network of one person's apps (rouge-person-net.service) to the
-# computer's: pasta, as that person, started with their service manager.
+# computer's: pasta, as that person, started beside their service manager.
 [Unit]
 Description=Network of the apps of user %i
-PartOf=user@%i.service
-After=user@%i.service
+BindsTo=user@%i.service
+After=user-runtime-dir@%i.service
 StartLimitIntervalSec=0
 
 [Service]
@@ -17,8 +17,13 @@ RestartSec=1
 # The program looks that this holds at each start, and else gives no network.
 RestrictNetworkInterfaces=~lo
 # Nor multicast and broadcast, which come back to who listens on this computer
-# by the interface they are sent on. No search of the home network from an app.
+# by the interface they are sent on.
 IPAddressDeny=224.0.0.0/4 255.255.255.255 ff00::/8
+# What one person's traffic may take (os/person-net/README.md).
+MemoryHigh=384M
+MemoryMax=512M
+TasksMax=64
+LimitNOFILE=16384
 # Beside everything of every person's: it weighs as much as all of one's.
 Slice=rougenet.slice
 NoNewPrivileges=yes
