@@ -91,7 +91,8 @@ const Name = tiwi.text`
 export const OverviewDesktop: FC<OverviewDesktopProps> = props => {
   const { index, rect, form, windows, isCurrent, onPress } = props;
   const [x, y, w, h] = rect;
-  const name = t`Desktop ${index + 1}`;
+  const number = index + 1;
+  const name = t`Desktop ${number}`;
   const scale = w / SCREEN_W;
 
   return (
