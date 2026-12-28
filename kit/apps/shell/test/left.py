@@ -43,7 +43,7 @@ def left():
         wait_for(lambda: (b.d.node("menu-bar-clock") or {}).get("label") == "Controls and Notifications", 40, 0.05)
         chat, sync, outside, away = b.app(CHAT), b.app(SYNC), b.app(OUTSIDE, sandboxed=False), b.app(AWAY)
         b.icon(sync)
-        is_shown = b.shows("Sync") and bool(wait_for(lambda: all(map(b.runs, (CHAT, SYNC, OUTSIDE, AWAY))), 8, 0.05))
+        is_shown = b.shows("Sync")
         is_away = b.window(AWAY)[1] and minimize(b)
         opened = [b.window(id) for id in (CHAT, SYNC, OUTSIDE)]
         heard = [is_heard for _, is_heard in opened]

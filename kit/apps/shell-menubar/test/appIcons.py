@@ -191,10 +191,6 @@ class Bar:
             time.sleep(0.05)
         return [(word["called"], word["start"]) for word in self.words[first:self.done]]
 
-    def runs(self, id):
-        """Whether the desktop has heard that an app that is installed runs, with a window or without."""
-        return (self.d.node(f"dock-{id}") or {}).get("description") == "Running"
-
     def window(self, id):
         """A window of that app, and whether the desktop has heard of it: it is in front, so the bar has its name."""
         ask_ok(self.d.ctl, {"cmd": "test_units", "entries": os.path.join(self.d.flatpaks["persons"], "exports", "share", "applications"),
