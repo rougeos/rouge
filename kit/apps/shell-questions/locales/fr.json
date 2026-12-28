@@ -1,13 +1,13 @@
 {
   "language": "fr",
   "messages": {
-    "UKB_kyuR": {
-      "source": "See and change your Documents, Downloads and other folders",
+    "ptREeJcr": {
+      "source": "See and change files in your folders",
       "where": [
         "src/askedList.tsx:42"
       ],
       "state": "draft",
-      "translation": "Voir et modifier vos dossiers Documents, Téléchargements et les autres"
+      "translation": "Modifier les fichiers de vos dossiers"
     },
     "xsjaRO2G": {
       "source": "Record video with the camera",
@@ -49,43 +49,19 @@
       "state": "draft",
       "translation": "Continuer après la fermeture"
     },
-    "hlKLeZV1": {
-      "source": "Not what other apps keep for themselves",
-      "where": [
-        "src/askedList.tsx:51"
-      ],
-      "state": "draft",
-      "translation": "Pas ce que les autres apps gardent pour elles"
-    },
     "E_3lt8CF": {
       "source": "“{$reason}”",
       "where": [
-        "src/askedList.tsx:57",
-        "src/questionCard.tsx:186"
+        "src/askedList.tsx:54",
+        "src/questionNotice.tsx:100"
       ],
       "state": "draft",
       "translation": "« {$reason} »"
     },
-    "gvAbNgDS": {
-      "source": "Allow the Microphone?",
-      "where": [
-        "src/questionCard.tsx:161"
-      ],
-      "state": "draft",
-      "translation": "Autoriser le microphone ?"
-    },
-    "Dz8owKBD": {
-      "source": "Allow This?",
-      "where": [
-        "src/questionCard.tsx:161"
-      ],
-      "state": "draft",
-      "translation": "Autoriser ?"
-    },
     "vPGvwLVU": {
       "source": "This App Asks for More",
       "where": [
-        "src/questionCard.tsx:161"
+        "src/questionCard.tsx:169"
       ],
       "state": "draft",
       "translation": "Cette app demande davantage"
@@ -93,7 +69,7 @@
     "C4M6g0p9": {
       "source": "Open This App?",
       "where": [
-        "src/questionCard.tsx:161"
+        "src/questionCard.tsx:169"
       ],
       "state": "draft",
       "translation": "Ouvrir cette app ?"
@@ -101,7 +77,7 @@
     "EdYkfkUc": {
       "source": "From {$source}",
       "where": [
-        "src/questionCard.tsx:173"
+        "src/questionCard.tsx:181"
       ],
       "state": "draft",
       "translation": "Depuis {$source}"
@@ -109,7 +85,7 @@
     "n5SCNUEL": {
       "source": "Published by {$publisher}, confirmed",
       "where": [
-        "src/questionCard.tsx:174"
+        "src/questionCard.tsx:182"
       ],
       "state": "draft",
       "translation": "Publiée par {$publisher}, confirmé"
@@ -117,7 +93,7 @@
     "VFaTveGF": {
       "source": "Publisher confirmed",
       "where": [
-        "src/questionCard.tsx:175"
+        "src/questionCard.tsx:183"
       ],
       "state": "draft",
       "translation": "Éditeur confirmé"
@@ -125,7 +101,8 @@
     "WD58TDgr": {
       "source": "The publisher of this app isn’t confirmed.",
       "where": [
-        "src/questionCard.tsx:181"
+        "src/questionCard.tsx:189",
+        "src/questionNotice.tsx:103"
       ],
       "state": "draft",
       "translation": "L’éditeur de cette app n’est pas confirmé."
@@ -133,7 +110,8 @@
     "2yk6-W5K": {
       "source": "Where this app comes from isn’t known.",
       "where": [
-        "src/questionCard.tsx:182"
+        "src/questionCard.tsx:190",
+        "src/questionNotice.tsx:104"
       ],
       "state": "draft",
       "translation": "La provenance de cette app est inconnue."
@@ -141,31 +119,40 @@
     "rdY_lIQX": {
       "source": "Open this app only if you trust it.",
       "where": [
-        "src/questionCard.tsx:183"
+        "src/questionCard.tsx:191"
       ],
       "state": "draft",
       "translation": "N’ouvrez cette app que si vous lui faites confiance."
     },
+    "HXzdwiyU": {
+      "source": "{$name} can use your files the next time you open it.",
+      "where": [
+        "src/questionCard.tsx:197"
+      ],
+      "state": "draft",
+      "translation": "{$name} pourra utiliser vos fichiers à sa prochaine ouverture."
+    },
+    "P2p6E97G": {
+      "source": "Asks for no permissions",
+      "where": [
+        "src/questionCard.tsx:199"
+      ],
+      "state": "draft",
+      "translation": "Ne demande aucune autorisation"
+    },
     "qbBDg1Zo": {
       "source": "Not saved. Try again.",
       "where": [
-        "src/questionCard.tsx:193"
+        "src/questionCard.tsx:201",
+        "src/questionNotice.tsx:108"
       ],
       "state": "draft",
       "translation": "Non enregistré. Réessayez."
     },
-    "OaGi8B66": {
-      "source": "Don’t Allow",
-      "where": [
-        "src/questionCard.tsx:194"
-      ],
-      "state": "draft",
-      "translation": "Refuser"
-    },
     "3_XRacQ5": {
       "source": "Not Now",
       "where": [
-        "src/questionCard.tsx:194"
+        "src/questionCard.tsx:203"
       ],
       "state": "draft",
       "translation": "Plus tard"
@@ -173,23 +160,15 @@
     "DoPI_oIz": {
       "source": "Don’t Open",
       "where": [
-        "src/questionCard.tsx:194"
+        "src/questionCard.tsx:203"
       ],
       "state": "draft",
       "translation": "Ne pas ouvrir"
     },
-    "h7peZQWL": {
-      "source": "Allow",
-      "where": [
-        "src/questionCard.tsx:198"
-      ],
-      "state": "draft",
-      "translation": "Autoriser"
-    },
     "DPfwMqDW": {
       "source": "Done",
       "where": [
-        "src/questionCard.tsx:198"
+        "src/questionCard.tsx:207"
       ],
       "state": "draft",
       "translation": "Terminé"
@@ -197,10 +176,50 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/questionCard.tsx:198"
+        "src/questionCard.tsx:207"
       ],
       "state": "draft",
       "translation": "Ouvrir"
+    },
+    "8Cmm9mQB": {
+      "source": "{$name} wants to record sound with the microphone",
+      "where": [
+        "src/questionNotice.tsx:92"
+      ],
+      "state": "draft",
+      "translation": "{$name} souhaite enregistrer du son avec le micro"
+    },
+    "y_yMWMdq": {
+      "source": "{$name} asks for more",
+      "where": [
+        "src/questionNotice.tsx:92"
+      ],
+      "state": "draft",
+      "translation": "{$name} en demande plus"
+    },
+    "BpXBll0o": {
+      "source": "Allow this only if you trust the app.",
+      "where": [
+        "src/questionNotice.tsx:105"
+      ],
+      "state": "draft",
+      "translation": "N’autorisez que si vous faites confiance à l’app."
+    },
+    "OaGi8B66": {
+      "source": "Don’t Allow",
+      "where": [
+        "src/questionNotice.tsx:110"
+      ],
+      "state": "draft",
+      "translation": "Refuser"
+    },
+    "h7peZQWL": {
+      "source": "Allow",
+      "where": [
+        "src/questionNotice.tsx:111"
+      ],
+      "state": "draft",
+      "translation": "Autoriser"
     }
   }
 }

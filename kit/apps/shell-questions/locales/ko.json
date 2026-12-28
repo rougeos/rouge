@@ -1,13 +1,13 @@
 {
   "language": "ko",
   "messages": {
-    "UKB_kyuR": {
-      "source": "See and change your Documents, Downloads and other folders",
+    "ptREeJcr": {
+      "source": "See and change files in your folders",
       "where": [
         "src/askedList.tsx:42"
       ],
       "state": "draft",
-      "translation": "문서, 다운로드 및 기타 폴더 보기 및 변경"
+      "translation": "내 폴더의 파일 보기 및 변경"
     },
     "xsjaRO2G": {
       "source": "Record video with the camera",
@@ -49,43 +49,19 @@
       "state": "draft",
       "translation": "닫은 뒤에도 계속 실행"
     },
-    "hlKLeZV1": {
-      "source": "Not what other apps keep for themselves",
-      "where": [
-        "src/askedList.tsx:51"
-      ],
-      "state": "draft",
-      "translation": "다른 앱이 자체적으로 보관하는 항목은 제외"
-    },
     "E_3lt8CF": {
       "source": "“{$reason}”",
       "where": [
-        "src/askedList.tsx:57",
-        "src/questionCard.tsx:186"
+        "src/askedList.tsx:54",
+        "src/questionNotice.tsx:100"
       ],
       "state": "draft",
       "translation": "“{$reason}”"
     },
-    "gvAbNgDS": {
-      "source": "Allow the Microphone?",
-      "where": [
-        "src/questionCard.tsx:161"
-      ],
-      "state": "draft",
-      "translation": "마이크를 허용할까요?"
-    },
-    "Dz8owKBD": {
-      "source": "Allow This?",
-      "where": [
-        "src/questionCard.tsx:161"
-      ],
-      "state": "draft",
-      "translation": "허용할까요?"
-    },
     "vPGvwLVU": {
       "source": "This App Asks for More",
       "where": [
-        "src/questionCard.tsx:161"
+        "src/questionCard.tsx:169"
       ],
       "state": "draft",
       "translation": "이 앱이 더 많은 권한을 요청합니다"
@@ -93,7 +69,7 @@
     "C4M6g0p9": {
       "source": "Open This App?",
       "where": [
-        "src/questionCard.tsx:161"
+        "src/questionCard.tsx:169"
       ],
       "state": "draft",
       "translation": "이 앱을 열까요?"
@@ -101,7 +77,7 @@
     "EdYkfkUc": {
       "source": "From {$source}",
       "where": [
-        "src/questionCard.tsx:173"
+        "src/questionCard.tsx:181"
       ],
       "state": "draft",
       "translation": "출처: {$source}"
@@ -109,7 +85,7 @@
     "n5SCNUEL": {
       "source": "Published by {$publisher}, confirmed",
       "where": [
-        "src/questionCard.tsx:174"
+        "src/questionCard.tsx:182"
       ],
       "state": "draft",
       "translation": "게시자: {$publisher}(확인됨)"
@@ -117,7 +93,7 @@
     "VFaTveGF": {
       "source": "Publisher confirmed",
       "where": [
-        "src/questionCard.tsx:175"
+        "src/questionCard.tsx:183"
       ],
       "state": "draft",
       "translation": "확인된 게시자"
@@ -125,7 +101,8 @@
     "WD58TDgr": {
       "source": "The publisher of this app isn’t confirmed.",
       "where": [
-        "src/questionCard.tsx:181"
+        "src/questionCard.tsx:189",
+        "src/questionNotice.tsx:103"
       ],
       "state": "draft",
       "translation": "이 앱의 게시자는 확인되지 않았습니다."
@@ -133,7 +110,8 @@
     "2yk6-W5K": {
       "source": "Where this app comes from isn’t known.",
       "where": [
-        "src/questionCard.tsx:182"
+        "src/questionCard.tsx:190",
+        "src/questionNotice.tsx:104"
       ],
       "state": "draft",
       "translation": "이 앱의 출처를 알 수 없습니다."
@@ -141,31 +119,40 @@
     "rdY_lIQX": {
       "source": "Open this app only if you trust it.",
       "where": [
-        "src/questionCard.tsx:183"
+        "src/questionCard.tsx:191"
       ],
       "state": "draft",
       "translation": "신뢰하는 경우에만 이 앱을 여세요."
     },
+    "HXzdwiyU": {
+      "source": "{$name} can use your files the next time you open it.",
+      "where": [
+        "src/questionCard.tsx:197"
+      ],
+      "state": "draft",
+      "translation": "다음에 열면 {$name}에서 내 파일을 사용할 수 있습니다."
+    },
+    "P2p6E97G": {
+      "source": "Asks for no permissions",
+      "where": [
+        "src/questionCard.tsx:199"
+      ],
+      "state": "draft",
+      "translation": "요청하는 권한이 없음"
+    },
     "qbBDg1Zo": {
       "source": "Not saved. Try again.",
       "where": [
-        "src/questionCard.tsx:193"
+        "src/questionCard.tsx:201",
+        "src/questionNotice.tsx:108"
       ],
       "state": "draft",
       "translation": "저장되지 않았습니다. 다시 시도하세요."
     },
-    "OaGi8B66": {
-      "source": "Don’t Allow",
-      "where": [
-        "src/questionCard.tsx:194"
-      ],
-      "state": "draft",
-      "translation": "허용 안 함"
-    },
     "3_XRacQ5": {
       "source": "Not Now",
       "where": [
-        "src/questionCard.tsx:194"
+        "src/questionCard.tsx:203"
       ],
       "state": "draft",
       "translation": "나중에"
@@ -173,23 +160,15 @@
     "DoPI_oIz": {
       "source": "Don’t Open",
       "where": [
-        "src/questionCard.tsx:194"
+        "src/questionCard.tsx:203"
       ],
       "state": "draft",
       "translation": "열지 않기"
     },
-    "h7peZQWL": {
-      "source": "Allow",
-      "where": [
-        "src/questionCard.tsx:198"
-      ],
-      "state": "draft",
-      "translation": "허용"
-    },
     "DPfwMqDW": {
       "source": "Done",
       "where": [
-        "src/questionCard.tsx:198"
+        "src/questionCard.tsx:207"
       ],
       "state": "draft",
       "translation": "완료"
@@ -197,10 +176,50 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/questionCard.tsx:198"
+        "src/questionCard.tsx:207"
       ],
       "state": "draft",
       "translation": "열기"
+    },
+    "8Cmm9mQB": {
+      "source": "{$name} wants to record sound with the microphone",
+      "where": [
+        "src/questionNotice.tsx:92"
+      ],
+      "state": "draft",
+      "translation": "{$name}에서 마이크로 소리를 녹음하려고 합니다"
+    },
+    "y_yMWMdq": {
+      "source": "{$name} asks for more",
+      "where": [
+        "src/questionNotice.tsx:92"
+      ],
+      "state": "draft",
+      "translation": "{$name}에서 추가 권한을 요청합니다"
+    },
+    "BpXBll0o": {
+      "source": "Allow this only if you trust the app.",
+      "where": [
+        "src/questionNotice.tsx:105"
+      ],
+      "state": "draft",
+      "translation": "앱을 신뢰하는 경우에만 허용하세요."
+    },
+    "OaGi8B66": {
+      "source": "Don’t Allow",
+      "where": [
+        "src/questionNotice.tsx:110"
+      ],
+      "state": "draft",
+      "translation": "허용 안 함"
+    },
+    "h7peZQWL": {
+      "source": "Allow",
+      "where": [
+        "src/questionNotice.tsx:111"
+      ],
+      "state": "draft",
+      "translation": "허용"
     }
   }
 }

@@ -270,6 +270,8 @@ def switched_on():
         came, shown = q.comes(), q.shown("6")
         time.sleep(0.8)
         kept = q.focused() == had
+        x, y, w, h = (q.d.node("question-card") or {"bounds": [0, 0, 0, 0]})["bounds"]
+        check("questions.one-thing-alone-is-in-the-corner", w > 0 and x + w == WIDTH - 12 and y == 40, {"card": [x, y, w, h]})
         q.press("question-close")
         answers = bool(wait_for(lambda: q.service.of("Answer", "6"), 5))
         check("questions.one-thing-alone", came and shown and bool(had) and kept and answers and q.service.of("Answer", "6")[0][0]["answers"] == [{"word": "microphone", "yes": False}],

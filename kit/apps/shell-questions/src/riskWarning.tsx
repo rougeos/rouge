@@ -9,6 +9,8 @@ import { tiwi } from "@rouge-kit/style";
 //
 
 interface RiskWarningProps {
+  /** Inset from the edges of the card it stands in. */
+  readonly isInset: boolean;
   readonly children: ReactNode;
 }
 
@@ -20,7 +22,10 @@ const Layout = tiwi(Row)`
   items-start
   gap-1.5
   shrink-0
-  mx-5
+
+  ${{
+    inset: "mx-5",
+  }}
 `;
 
 // As tall as the sentence's first line, so that the triangle is centred on it.
@@ -45,10 +50,10 @@ const Words = tiwi.text`
 //
 
 export const RiskWarning: FC<RiskWarningProps> = props => {
-  const { children } = props;
+  const { isInset, children } = props;
 
   return (
-    <Layout role="none" testID="question-warning">
+    <Layout role="none" $inset={isInset} testID="question-warning">
       <Mark role="none"><Icon icon={triangleAlert} size={14} /></Mark>
       <Words>{children}</Words>
     </Layout>

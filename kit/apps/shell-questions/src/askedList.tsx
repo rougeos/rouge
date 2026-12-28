@@ -39,7 +39,7 @@ const Glyph = tiwi.view`
 export const AskedList: FC<AskedListProps> = props => {
   const { permissions, allowed, onChange } = props;
   const words: Readonly<Record<string, Msg>> = {
-    files: t`See and change your Documents, Downloads and other folders`,
+    files: t`See and change files in your folders`,
     camera: t`Record video with the camera`,
     microphone: t`Record sound with the microphone`,
     location: t`Know where you are`,
@@ -47,14 +47,11 @@ export const AskedList: FC<AskedListProps> = props => {
     background: t`Keep running when closed`,
   };
 
-  // What a yes to files does not give (os/docs/flatpak-ceiling.md).
-  const notes: Readonly<Record<string, string>> = { files: t.string`Not what other apps keep for themselves` };
-
   return (
     <Section testID="question-list">
       {permissions.filter(p => DRAWN_WORDS.includes(p.word)).map(({ word, reason }) => (
         <SectionRow key={word} label={words[word]!} isLabelOfControl
-          detail={[reason === undefined ? undefined : t.string`“${reason}”`, notes[word]].filter(Boolean).join("\n") || undefined}
+          detail={reason === undefined ? undefined : t.string`“${reason}”`}
           picture={<Glyph role="none"><Icon icon={GLYPH[word]!} size={16} stroke={1.75} /></Glyph>} testID={`question-${word}`}>
           <Switch label={words[word]!} isChecked={allowed.has(word)} testID={`question-${word}-switch`} onChange={isAllowed => onChange(word, isAllowed)} />
         </SectionRow>

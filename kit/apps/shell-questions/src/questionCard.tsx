@@ -1,6 +1,6 @@
-// The card of one question: who asks, what there is to warn of, the switches and the two buttons.
-// NOT FINAL (questions.tsx). It is a copy of the library's Dialog with what Dialog lacks: an icon, no
-// default button, and not taking the keyboard by itself. The library's part comes with the final look.
+// The card of an app's first start, and of a new build that asks for more: who asks, what there is to
+// warn of, the switches and the two buttons. It is the library's Dialog with what Dialog lacks: an
+// icon, no default button, and not taking the keyboard by itself.
 import { useEffect, useRef, type FC } from "react";
 import { AppIcon, Button, Column, Icon, Row } from "@rouge-kit/components";
 import { appWindow } from "@rouge-kit/icons";
@@ -89,7 +89,7 @@ const Fact = tiwi.text`
   whitespace-normal
 `;
 
-const Said = tiwi.text`
+const Nothing = tiwi.text`
   shrink-0
   mx-5
   text-xs
@@ -104,10 +104,12 @@ const Middle = tiwi.scroll`
   shrink
   min-h-0
   px-5
+  gap-2
   scroll-fade
   scroll-fade-min-0
 `;
 
+// What failed stands left of the buttons, or on a line of its own above them when it does not fit.
 const Actions = tiwi(Row)`
   flex-wrap
   items-center
@@ -115,14 +117,24 @@ const Actions = tiwi(Row)`
   shrink-0
   gap-2
   mx-5
+
+  ${{
+    failed: "justify-start",
+  }}
 `;
 
 const Failed = tiwi.text`
-  grow
   min-w-0
+  max-w-full
   text-xs
   text-danger
   whitespace-normal
+`;
+
+const Pair = tiwi(Row)`
+  justify-end
+  grow
+  gap-2
 `;
 
 // The answer's own box, for the focus to be sent to.
@@ -144,7 +156,7 @@ const Stop = tiwi.view`
 export const QuestionCard: FC<QuestionCardProps> = props => {
   const { view, onChange, onAnswer, onRefuse, onClose } = props;
   const { question, isAsked, isDefault, allowed, isFailed } = view;
-  const { id, name, nameFrom, source, maker, publisher, risks, kind, permissions } = question;
+  const { id, name, nameFrom, source, maker, publisher, risks, kind, isRunning, permissions } = question;
   const installed = useSystemValue(apps.names);
   const inside = useRef<HostNode>(null);
   const last = useRef<HostNode>(null);
@@ -154,11 +166,7 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
     }
   }, [isAsked]);
   const isUpdate = kind === "update";
-  // One thing the app wants now: two buttons and no switch.
-  const isAlone = kind === "alone";
-  const word = permissions[0]?.word;
-  const reason = permissions[0]?.reason;
-  const title = isAlone ? (word === "microphone" ? t`Allow the Microphone?` : t`Allow This?`) : isUpdate ? t`This App Asks for More` : t`Open This App?`;
+  const title = isUpdate ? t`This App Asks for More` : t`Open This App?`;
 
   return (
     <Panel role="dialog" aria-label={title} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}>
@@ -177,27 +185,29 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
           </Names>
         </Identity>
         {risks.length ? (
-          <RiskWarning>
+          <RiskWarning isInset>
             {risks.includes("maker-not-confirmed") ? <Tr>The publisher of this app isn’t confirmed.</Tr>
               : risks.includes("unknown-source") ? <Tr>Where this app comes from isn’t known.</Tr>
               : <Tr>Open this app only if you trust it.</Tr>}
           </RiskWarning>
         ) : undefined}
-        {isAlone && reason !== undefined ? <Said><Tr>“{reason}”</Tr></Said> : undefined}
-        {!isAlone && permissions.length ? (
+        {permissions.length ? (
           <Middle testID="question-middle">
             <AskedList permissions={permissions} allowed={allowed} onChange={onChange} />
+            {isRunning && allowed.has("files") ? <Fact><Tr>{name} can use your files the next time you open it.</Tr></Fact> : undefined}
           </Middle>
-        ) : undefined}
-        <Actions role="none">
+        ) : <Nothing><Tr>Asks for no permissions</Tr></Nothing>}
+        <Actions role="none" $failed={isFailed}>
           {isFailed ? <Failed role="alert"><Tr>Not saved. Try again.</Tr></Failed> : undefined}
-          <Button size="large" testID="question-close" onPress={onRefuse}>{isAlone ? t`Don’t Allow` : isUpdate ? t`Not Now` : t`Don’t Open`}</Button>
-          {/* With something to warn of neither button is the default, and neither is louder. */}
-          <Last ref={last} role="none">
-            <Button size="large" variant={isDefault ? "primary" : "base"} isDefault={isDefault} testID="question-answer" onPress={onAnswer}>
-              {isAlone ? t`Allow` : isUpdate ? t`Done` : t`Open`}
-            </Button>
-          </Last>
+          <Pair role="none">
+            <Button size="large" testID="question-close" onPress={onRefuse}>{isUpdate ? t`Not Now` : t`Don’t Open`}</Button>
+            {/* With something to warn of neither button is the default, and neither is louder. */}
+            <Last ref={last} role="none">
+              <Button size="large" variant={isDefault ? "primary" : "base"} isDefault={isDefault} testID="question-answer" onPress={onAnswer}>
+                {isUpdate ? t`Done` : t`Open`}
+              </Button>
+            </Last>
+          </Pair>
         </Actions>
       </Inside>
       {isAsked ? <Stop role="none" focusable onFocus={() => void (inside.current && native.focusFirst(inside.current))} /> : undefined}
