@@ -5,11 +5,12 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T04:15Z
-blocked: Waiting for the owner to review the shared rename tooltip in iteration 9.
+updated: 2026-12-28T09:45Z
+blocked: Waiting for the owner to review the warning for Map.png.jpg in iteration 10. The default for showing extensions is still open.
 waiting: the owner
 parent: T117
 preview: canvas kit/t634-tip: Apps/Files/New folder and rename; Apps/Files/Rename with hidden extensions
+priority: high
 ---
 
 ## Goal
@@ -72,6 +73,15 @@ The design preview must work with sample items only. The actual operations are a
 - 2026-12-27T04:14Z agent, iteration 9: Reopen New folder and rename. Select Lake at dusk, press Return, type Lake/1 and press Return again. The slash warning appears next to the field. Try Map.pdf for the same feedback on a name already in use. Editing clears the warning and Escape cancels.
   - The extension dialog keeps the two choices you liked, plus Cancel. These are sample files.
 - 2026-12-27T04:15Z agent, state: To see the duplicate-name tooltip, type Map over the selected stem and leave .jpg in place. If you type Map.pdf over the stem, you’ll also get the extension choice because Map.pdf.jpg is still available.
+- 2026-12-28T09:08Z owner: That looks good overall. I don't understand why some files show their extensions and some don't for the same extension.
+- 2026-12-28T09:17Z agent: I hid the ending in the sample when the short name was unambiguous. Lake at dusk.jpg can appear as “Lake at dusk”. But Map.jpg and Map.pdf would both read “Map”, so I kept both endings visible. That comparison includes the whole folder, even when you filter it.
+  - There’s a second rule in the sample. Any extra dot keeps the whole name visible, so both Trail.png.jpg and Sunset.edit.jpg show .jpg. That lets you see the actual ending of Trail.png.jpg, but it also catches an ordinary dot in Sunset.edit.jpg.
+  - Both previews use those same list labels. They differ when you press Return. The first shows the full name for editing, and the second keeps a hidden ending hidden. The default for Files is still open.
+- 2026-12-28T09:42Z owner: Ok but for some reason I don't always get the warning. When I rename Map.jpg into Map.png.jpg, it goes forward without asking me anything.
+- 2026-12-28T09:43Z agent, state: I found why Map.jpg slipped through. Because Map.pdf is also in the folder, the list shows .jpg. The preview only checked for a second extension when the list hid the first one. It saw .jpg at the end of Map.png.jpg and accepted it.
+  - I’ll make both previews offer Use “.png” or Keep “.png.jpg” in this case. Cancel will return to the draft.
+- 2026-12-28T09:45Z agent, iteration 10: Does the warning now appear when you rename Map.jpg to Map.png.jpg? In either preview, select Map.jpg, press Return, type Map.png over the highlighted Map and press Return again.
+  - Use “.png” gives Map.png. Keep “.png.jpg” gives Map.png.jpg. Cancel takes you back to the draft. I checked all three with the sample files.
 
 ## Done when
 
@@ -184,3 +194,16 @@ The design preview must work with sample items only. The actual operations are a
   - TypeScript passed. I rendered all three Files entries in light and dark and five additional states with sample files. I compared the slash and collision tooltips beside the field and the two extension choices in the dialog. No real file operations or live input.
 - 2026-12-27T04:14Z preview: canvas kit/t634-tip: Apps/Files/New folder and rename; Apps/Files/Rename with hidden extensions
 - 2026-12-27T04:14Z blocked: Waiting for the owner to review the shared rename tooltip in iteration 9.
+- 2026-12-28T09:04Z priority: high
+- 2026-12-28T09:17Z The owner, 28 December 2026 UTC, on iteration 9
+  - “That looks good overall. I don't understand why some files show their extensions and some don't for the same extension.”
+  - Checked the sample on kit/t634-tip at d645206e5. The list shortens a single .jpg, .pdf, .txt or .png only if the shorter label stays unique in that folder. A second dot keeps the whole filename visible. The rule belongs to the example. The default remains open.
+- 2026-12-28T09:17Z blocked: Waiting for the owner’s choice about extension display in the list and during rename. The tooltip and extension buttons remain in iteration 9.
+- 2026-12-28T09:42Z unblocked: Investigating the missing warning when the owner changes Map.jpg to Map.png.jpg in the sample.
+- 2026-12-28T09:43Z The owner, 28 December 2026 UTC, on iteration 9
+  - “Ok but for some reason I don't always get the warning. When I rename Map.jpg into Map.png.jpg, it goes forward without asking me anything.”
+  - In d645206e5 the preview only checked a second extension when it hid the original in the list. Map.jpg and Map.pdf both show their extensions. The final .jpg matched, so the preview accepted Map.png.jpg. Preparing the same choice in both editors.
+- 2026-12-28T09:44Z Reproduced the reported case with the iteration 9 source in an offscreen copy. Running the editor’s commit handler with Map.png.jpg renamed the selected row immediately. The other Map then appeared simply as Map. Synced the preview to the current canvas from T1616.
+- 2026-12-28T09:45Z Local preview 0b6d71d1b offers Map.png and Map.png.jpg in either editor. The preview recognizes the sample file types. A normal dot in Map.edit.jpg and a change from Trail.png.jpg to Ridge.png.jpg still go through inline.
+  - The Files type check passed. All three entries and twelve focused samples drew in light and dark. I inspected the results of calling the rename and dialog handlers offscreen. Use gives Map.png, Keep gives Map.png.jpg and Cancel restores the field with png selected. Checked the duplicate and slash warnings, case and pasting over the selected stem. No real files or live input.
+- 2026-12-28T09:45Z blocked: Waiting for the owner to review the warning for Map.png.jpg in iteration 10. The default for showing extensions is still open.
