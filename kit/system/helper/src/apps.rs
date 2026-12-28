@@ -453,7 +453,7 @@ mod tests {
         assert_eq!(told(&[], &[None, None, second]), pairs(&[("both", "Second folder"), ("gone", "Not here"), ("late", "By its file")]));
         assert_eq!(told(&[], &[image.clone(), None]).len(), 4);
         // And the names say so, or its apps would be taken for removed.
-        let is_whole = |folders: &[_]| names_of(&[], folders).line()["value"]["isWhole"] == json!(true);
+        let is_whole = |folders: &[_]| names_of(&[], folders, 1).line()["value"]["isWhole"] == json!(true);
         assert_eq!([is_whole(&[image.clone(), None]), is_whole(&[image, folder(&[])])], [false, true]);
     }
 
@@ -477,7 +477,7 @@ mod tests {
         let entries = (0..2 * MAX_APPS).map(|i| (id(i), Said::App(Entry { name: "\"".repeat(MAX_NAME), window_class: None, icon: None, is_unlisted: false }))).collect();
         // And every icon in a folder of its own, each as long as a path can be.
         let icons = (0..2 * MAX_APPS).map(|i| (id(i), icon(&format!("/{i}{}", "\\".repeat(4000)), "x.svg"))).collect();
-        let names = names_of(&[], &[None, Some(Arc::new(Found { entries, icons, is_cut: false }))]);
+        let names = names_of(&[], &[None, Some(Arc::new(Found { entries, icons, is_cut: false }))], 1);
         let drawn = names.all.values().filter(|row| row.icon.is_some()).count();
         assert!(names.is_full && names.all.len() == MAX_APPS && 0 < drawn && drawn < MAX_APPS);
         let line = names.line().to_string();
