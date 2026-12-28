@@ -18,7 +18,7 @@ in front of it, apart from it, before each step. Linux's names begin `first-clic
 - `.front`: a press in the window that is already in front waits for nothing.
 - `.surface.*`, with the checks' build of the native module, whose producer says what it gets: a surface
   (a web view's) gets no press and no release of a press that brings the window forward, `.press` held
-  and moved, `.secondary`; `.focus`: nor does that press give it the keyboard; `.double`: the press after it is a first one and the third a second;
+  and moved, `.secondary` (on macOS, where it brings none forward, a right press reaches the surface); `.focus`: nor does that press give it the keyboard; `.double`: the press after it is a first one and the third a second;
   `.behind`: the pointer's place (and on our compositor the wheel) reach it in the window behind.
 - `.late.*` (our compositor): a press and release on a window behind that the compositor sends at once,
   to an app held still or running, so that the app may hear of the keyboard before it judges the press, still takes that press for the one that brought
@@ -496,7 +496,10 @@ def surface_steps(desk):
     run = new()
     judge("surface.double", run == one + ["down Primary 2", "up Primary 2"], run)
 
+    # On macOS a right press brings no window forward, so each one reaches the page. There the system counts
+    # it into a run by itself.
     right = desk.secondary if IS_MAC else desk.right_click
+    one_right = ["down Secondary 1", "up Secondary 1"]
     desk.behind()
     new()
     right("page")
@@ -504,7 +507,7 @@ def surface_steps(desk):
     time.sleep(0.8)
     right("page")
     after = new()
-    judge("surface.secondary", [held, after] == [[], ["down Secondary 1", "up Secondary 1"]], [held, after])
+    judge("surface.secondary", [held, after] == [one_right if IS_MAC else [], one_right], [held, after])
 
     desk.behind()
     new()

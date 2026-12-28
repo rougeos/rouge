@@ -83,7 +83,8 @@ scrolls itself. Tab is the page's while it has focus; when the page gives focus 
 (`focus_next`), focus moves to our next or previous element, unless it is somewhere else by then. The page's
 cursor is shown over the element. The caret rectangle for input methods is placed where the page says, within the element.
 
-The press that brings a window forward does nothing in the page, with either button (D213): the producer hears no
+The press that brings a window forward does nothing in the page, with either button (D213; on macOS a right press brings
+no window forward and reaches the page): the producer hears no
 press, drag or release of it, and the next press is the first of its run. The pointer's place and the wheel reach a
 page in a window behind as before.
 

@@ -942,8 +942,8 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
     // drag or release of it. The renderer keeps a primary one from the drag below (`view.rs`), and still
     // counts it as the first of its run.
     let s9 = s.clone();
-    e = e.on_any_press(move |_h: &mut Host, _: rune::PointerButton, p: rune::PointerEvent, tx: &mut Tx| {
-        if is_to_front(tx) && (0.0..p.w).contains(&p.x) && (0.0..p.h).contains(&p.y) {
+    e = e.on_any_press(move |_h: &mut Host, button: rune::PointerButton, p: rune::PointerEvent, tx: &mut Tx| {
+        if is_to_front(button, tx) && (0.0..p.w).contains(&p.x) && (0.0..p.h).contains(&p.y) {
             s9.state.lock().unwrap().is_after_activation = true;
         }
         tx.live_only();
@@ -958,7 +958,7 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
         let m = mods(tx.mods());
         let (x, y) = (d.x, d.y);
         // A secondary one comes here, all of it marked.
-        if is_to_front(tx) {
+        if is_to_front(tx.button(), tx) {
             return tx.live_only();
         }
         let clicks = {
@@ -1021,9 +1021,12 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
     e
 }
 
-/// Whether this press is the one that brought its window forward. A shell surface has no window to bring.
-fn is_to_front(tx: &Tx) -> bool {
-    crate::signals::is_activating(tx) && !crate::shell::active()
+/// Whether this press is the one that brought its window forward. A shell surface has no window to bring,
+/// and on macOS a right press brings none: every one in a window behind is marked as activating, so to keep
+/// them would be to keep the page's menu from that window until a left press.
+fn is_to_front(button: rune::PointerButton, tx: &Tx) -> bool {
+    let brings_none = cfg!(target_os = "macos") && button == rune::PointerButton::Secondary;
+    crate::signals::is_activating(tx) && !crate::shell::active() && !brings_none
 }
 
 /// A place moved into a surface of this size, by its nearest edge. It is at least a point wide.
