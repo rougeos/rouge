@@ -470,8 +470,6 @@ export class TransferQueue {
       }
       return;
     }
-    this.waiting.delete(job);
-    if (!this.waiting.size) this.clearClaimWait();
     this.finish(job, { kind: "canceled" });
   }
 
@@ -688,6 +686,8 @@ export class TransferQueue {
   }
 
   private record(job: Job, result: TransferResult) {
+    const canceledWaiter = result.kind === "canceled" && this.waiting.delete(job);
+    if (canceledWaiter && !this.waiting.size) this.clearClaimWait();
     clearAnswerSave(job);
     const previous = job.result;
     job.row = undefined;
@@ -717,9 +717,10 @@ export class TransferQueue {
           this.answerWrites--;
         }
       };
-      // The same writer can block both jobs. Give each live claim one more
-      // chance to save its own answer, without repeating the operation.
-      if (save() === "busy" && job.isClaimed && !this.isStopping) {
+      // One more write for a live claim or an individually canceled copy.
+      // The canceled copy has already left the queue and cannot start.
+      const canSaveAgain = job.isClaimed || (canceledWaiter && job.request.operation === "copy");
+      if (save() === "busy" && canSaveAgain && !this.isStopping) {
         const timer = setTimeout(() => {
           if (job.answerSave !== timer) {
             return;
