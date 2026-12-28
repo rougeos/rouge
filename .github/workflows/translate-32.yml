@@ -32,12 +32,34 @@ jobs:
           "$GITHUB_WORKSPACE/os/tools/ci-apt-install" --no-install-recommends xvfb xdotool xauth
           cargo build --locked --release
           sudo install -D target/release/rouge-translate-32 /usr/libexec/rouge-translate-32
-          trial/setup.sh "$RUNNER_TEMP/trial"
-      - name: By the kernel and through the translator, five times each
+          bash trial/setup.sh "$RUNNER_TEMP/trial"
+      - name: By the kernel and through the translator, in turn
         run: sudo python3 trial/measure.py "$RUNNER_TEMP/trial" /usr/libexec/rouge-translate-32
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: pictures
+          name: pictures-speed
+          path: ${{ runner.temp }}/trial/pictures
+          retention-days: 7
+
+  wine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: What the trial needs
+        run: |
+          "$GITHUB_WORKSPACE/os/tools/ci-apt-install" --no-install-recommends xvfb xdotool xauth
+          cargo build --locked --release
+          sudo install -D target/release/rouge-translate-32 /usr/libexec/rouge-translate-32
+          bash trial/setup-wine.sh "$RUNNER_TEMP/trial"
+      - name: By the kernel and through the translator, in turn
+        run: sudo ROUNDS=3 python3 trial/wine.py "$RUNNER_TEMP/trial" /usr/libexec/rouge-translate-32
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures-wine
           path: ${{ runner.temp }}/trial/pictures
           retention-days: 7
