@@ -9,6 +9,7 @@ The owner chose Files as the first app in T118 on 2026-12-22. The first read-onl
 - **Its keyboard shortcuts follow Finder's** (D63; compared on the macOS test VM in task T081).
 - **Requests from other apps ([D504](../decisions/D504-files-refused-folder-requests.md), T594).** When another app asks Files to show a folder outside Home, return an error so the requesting app can explain the refusal. Leave the Files view unchanged and open no new window. Kit and Files enforce this on `main` (T630, T632). T631 checks the result in the installed image.
 - **It may run with no window open, unseen (owner, 2026-12-17).** "The "nothing runs unseen" rule doesn't apply to our own system apps, especially the Files app, as its such a core part of the DE." So the folder cache of D91 can be kept by the Files app itself or by a service of the desktop, with no indicator (D85's refinement).
+- **Cloud file adapters and app file providers (owner, 2026-12-28).** Files will support adapters for cloud storage in the same way Mail and Calendar support adapters ([19-adapters.md](19-adapters.md)). A cloud file adapter may come from a configured system account (such as Apple or Google), or be exposed directly by an installed app, in the manner of macOS File Provider extensions. Design and delivery remain future work under Q209.
 
 Decided elsewhere and binding here: the file manager shows a user's `user` folder as Home (`04-state-model.md`); a selected file can be seen at once without opening an app (Quick Look, D168, task T102); earlier versions of a file or folder are shown from snapshots and backups (`09-agent-safety-snapshots.md`, `20-backup.md`).
 
@@ -83,7 +84,11 @@ Refresh the reason a disk is busy even when `since` stays the same. Recent write
 
 An open document can need the drive between reads. Preview reopens a PDF for each page. A sandboxed app with a document grant can close its file and save a minute later. Keep a separate folder handle for each active copy or document so retiring an idle listing cannot cancel that work.
 
-In the OS trial, a delayed save failed after the kernel dropped cached data. A file granted but never read could lose its mount even without memory pressure. Keep automatic closing off until the portal itself holds the volume from the first grant to a running app. Check two recipients. Closing one app must leave the other protected until it too exits.
+In the OS trial, a delayed save failed after the kernel dropped cached data. A file granted but never read could lose its mount even without memory pressure. The desktop portal must hold the volume from the first grant to a running app. Closing one of two recipients must leave the other protected until it too exits.
+
+For each `soon` attempt, the service needs confirmation from every desktop that has the volume open. Each desktop portal checks grants afresh with the documents portal. If nothing is held, it sends `MayRest(volume, written)` for that reading. Files never sends it. A missing, late or stale confirmation keeps the volume open. A file handed over after confirmation must still prevent the unmount.
+
+Keep automatic closing off until the service and portal pass a joint trial. Hand a file to an app through Open With, wait through the idle warning before the first read, then read and save it. Repeat with the portal delayed and again after a portal restart. After a refused eject, save on the same opening. In Preview, turn the page after the idle warning and check that closing the document releases the volume.
 
 Check a drive still mounted in a development environment after the desktop closes its view. A second mount blocks “Safe to unplug” even after an explicit eject. If the service cannot account for every view, the status stays unknown. On a slow drive, measure copy progress and the final wait for writes separately (T2323).
 
@@ -576,7 +581,7 @@ Apply the [folder sort](#folder-sort-options) within each group. Save only the s
   - Evicting older Columns pictures first kept all 480 grid pictures and took 244 ms on the last return. The cost appeared on an immediate revisit in Columns. Only 31 of 240 pictures could be reused there, down from 170. After reading both listings again, either rule retained 31. These are three-run medians on arm64 in temporary memory-backed storage with simulated scrolling. Which view gets priority remains open.
 - **Dragging between disks (T1931, Q541).** Should a drop always copy, or should a modifier request a move? The [verification rules](#copy-and-move-progress) apply whenever Move is offered.
 
-- **Cloud storage (Q209).** The owner included Files in the [adapter discussion](19-adapters.md) on 2026-12-21. How other apps open a cloud item, offline access and the scope of backups remain open.
+- **Cloud storage (Q209).** Files will support cloud file adapters both from system accounts (such as Apple and Google) and exposed directly by installed apps, like macOS File Provider extensions (owner, 2026-12-28; [19-adapters.md](19-adapters.md)). The provider contract, how other apps open a cloud item, offline access and the scope of backups remain open.
 - **Q205:** what "nothing hidden" means for programs that write dot-files to a home, in and out of containers, and whether it covers the other places files are shown.
 - **Q206:** the folder cache: heuristics, budget, what is cached, where it lives and what keeps it with no window open (within D86; D85 does not apply to our own system apps), and how "instant" is measured.
 - **Q31** (the OS coordinator's): whether `apps` and `config` show in the file manager. D90 bears on it: nothing is hidden where the Files app shows a folder.

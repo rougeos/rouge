@@ -5,7 +5,7 @@ status: in-progress
 owner: t2054-engine-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T06:30Z
+updated: 2026-12-28T08:36Z
 ---
 
 ## Goal
@@ -167,3 +167,16 @@ Nothing of Chromium is compiled here. If pictures or keys arrive clearly later t
   - The helper is repaired and tried by itself; the 22 run again on the branch as pushed, 847b25659.
 - 2026-12-28T06:30Z The other 22 older faults are seen, none missed (gh-52237459623). With gh-52224522392 that is 44 of 44, and 16 of 16 new ones (gh-52216687952).
   - The whole run of both systems is started on 847b25659.
+- 2026-12-28T07:16Z The macOS half is ready to be read: kit/t2054-mac-engine at 298031f5e.
+  - The whole run passed on both systems, 52239875047 on 847b25659: arm64, x86_64, macOS 15 and 27. The commit after it is Markdown only (the entry for app authors as a file of its own).
+  - All faults put back were seen: 44 older and 16 new on macOS, 10 on Linux.
+- 2026-12-28T07:28Z The macOS half is accepted and goes into the next joint build.
+  - Piece (g) begins: the way that ran the engine inside the app is taken out, on kit/t2054-in-process-out, from 298031f5e.
+- 2026-12-28T08:02Z Taking out the in-process way: the code and the pages are written, on kit/t2054-in-process-out. First results with the real engine and one way left:
+  - Linux (gh-52250305262): the probe's check 13 of 13, scales 34 of 34, states 13 of 13, and the pack's reading runs. macOS (gh-52250309625): the demo's three checks pass.
+  - That Linux job is red all the same: the probe is linted now and had a constant that nothing used (removed), and my script counted processes that had already ended. Both run again.
+- 2026-12-28T08:11Z On main with 4646f0429: on macOS too, the engine is a program of its own. What is left is the old way inside the app's process, being taken out.
+- 2026-12-28T08:36Z The in-process way is out, on kit/t2054-in-process-out with main merged. Seen with the real engine:
+  - Linux (gh-52252943746): lints, the tests of kit-web, the probe's check, scales, states and the pack's reading. macOS (gh-52252948285): states, latency, pages, show.
+  - Found on the way and repaired in a commit of its own: text from an input method never reached a page of the real engine. The probe has a check for it, red without the repair (gh-52254856132).
+  - What web-probe can no longer compare: the engine in the app's process against the engine in a program of its own. That was a moving page's hand-over, start of drawing and submit; a move and a key on a page at rest; the memory of the two; the engine's start marks. Each is still measured for the one way there is, except the start marks. No measurement we still need had the old way as its only control, so the probe does not keep it.

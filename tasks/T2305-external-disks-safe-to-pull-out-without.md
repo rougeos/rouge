@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T08:28Z
+updated: 2026-12-28T09:20Z
 parent: T2034
 ---
 
@@ -95,3 +95,19 @@ First a design with a trial, at most one page: when a drive at rest can honestly
   - The eject dialog names a running app that was given a file, before anything is asked of the service. It warns and does not refuse; Cancel leaves everything as it was.
   - The look comes to the owner in Kit's round (T111).
 - 2026-12-28T08:28Z The owner said yes on 2026-12-28 to two people using a disk together (D456). It is built after the drive at rest, and before a second sign-in is offered.
+- 2026-12-28T08:30Z Agreed with Apps for two people at one disk: when an eject is refused because another person still uses the disk, the desktop names that person, leaves their work alone, and offers nothing that would end their apps.
+- 2026-12-28T08:40Z An idle drive is closed only after the person's desktop has said, for that very moment, that no running app was given a file on it (a new call, MayRest). Silence keeps the drive open. Kit's side is asked; Apps asked for the same thing on its own.
+  - The joint trial of both halves gets three more cases from Apps, each with an actual save at the end: a file handed over through Open With and not read yet; the desktop's part answering too late, or starting anew; and, on an installed image, a save on the same opening after a refused eject.
+  - Both outside readings of the first piece are judged. Their repairs are written and go through the trial and the image test next.
+- 2026-12-28T08:42Z Kit agrees to the call MayRest as it is written. Kit builds its half on the branch kit/t2325-portal-holds.
+  - One more condition before idle drives are closed: an app of ours that shows a document without keeping it open, as Preview does between pages, has to hold it too. That is Kit's piece 3.
+- 2026-12-28T08:45Z The words for a volume at rest have one call more, MayRest: the desktop says that it holds what has to stay open, and without that word nothing is closed. They are on base/disks-rest-words (f6844d662), for both sides to build on.
+  - Trials: a document saved after 60 s and after ten minutes arrives when the desktop keeps a handle of its own on each file that it gave to an app. A file handed over at the very moment of the closing: 150 rounds, never closed under it.
+  - btrfs on two sticks is not offered any more: the kernel writes to both, and an eject is of one.
+  - The repairs to the first piece are committed. They are pushed when the run of the commit before has ended.
+- 2026-12-28T09:20Z The service's half of the rest is written, on base/disks-rest-words (not on yet: no program asks for it)
+  - A volume that nobody has used for 5 s is closed, only at the desktop's word and only if nothing holds it. Then the disk is `safe`, if all of it is written
+  - 85 of 85 unit tests. A new case of the image test fails on a build that does not wait for the word, and passes on ours
+  - Tried together with Kit's half in a virtual machine: a save 30 s after the app has let go of its document reached the stick in every case (also with the desktop's part stopped, killed 7 times, with a second app that ended, and after an eject that was refused)
+  - When the last app has ended, the stick is safe 7 s later
+  - Still being tried: a file that is handed to an app in the very second before the closing

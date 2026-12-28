@@ -5,7 +5,7 @@ status: in-progress
 owner: t-network-service
 area: os
 created: 2026-12-23
-updated: 2026-12-28T08:23Z
+updated: 2026-12-28T09:02Z
 ---
 
 ## Goal
@@ -102,3 +102,17 @@ Lean: 1
 - 2026-12-28T08:23Z Piece 1 is pushed (base/setup-check): the setup of a new computer may ask while it is at the screen; the sign-in screen and a setup behind another screen may not.
   - 60 unit tests pass; the test for this fails when either half of the rule is taken away. The image run with NW19 to NW23 is on its way.
   - For the question to a server: a throwaway trial with the system's own TLS library was measured on the build machine; the note goes to the coordinator before any code.
+- 2026-12-28T08:30Z Stage 2, the question to a server: the interface's lines are settled (sign_in_open), the code is being written on base/online-server
+  - Asked over HTTPS first; the plain question goes beside it after 0.7 s
+  - A caught plain question waits for an HTTPS connection that has come about already
+  - The servers' file has a last day; after it the computer does as in stage 1
+- 2026-12-28T08:51Z The setup of a new computer may ask too (D453): run 52255996680 is green, NW19 to NW23 pass
+  - With the sign-in screen in front, it and the setup behind it are refused and nobody is asked
+  - With the setup at the screen its call is one question
+  - Branch base/setup-check, commit 66c84464c; the last run before a merge is still to be a full one
+- 2026-12-28T08:51Z The setup's part is read, and green on an image (run 52255996680, NW19 to NW23): the setup of a new computer may have the network asked while it is at the screen, the sign-in screen never. It goes into the eighteenth. The question to a server of ours is written against a server that the test makes; on a network that drops secure connections without a word, the sign-in page is found after 0.75 s.
+- 2026-12-28T09:02Z The question to a server is written: base/online-server, commit 1110b24e8, run 52261908808 is going
+  - No server is named in the image, so a computer asks nobody's address as before
+  - Unit tests: 23 of rouge-online, 62 of rouge-network, against servers that the tests make
+  - The interface has sign_in_open, with three example lines for the desktop
+  - New record NW25: a server of the test's own on the image
