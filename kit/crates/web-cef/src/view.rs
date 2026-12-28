@@ -232,11 +232,15 @@ wrap_render_handler! {
         }
         fn on_accelerated_paint(&self, _browser: Option<&mut Browser>, type_: PaintElementType, _dirty: Option<&[Rect]>, info: Option<&AcceleratedPaintInfo>) {
             let Some(info) = info else { return };
+            static SAID: std::sync::Once = std::sync::Once::new();
+            SAID.call_once(|| eprintln!("kit: web trial: the first picture came as a shared texture"));
             let layer = if type_ == PaintElementType::POPUP { Layer::Popup } else { Layer::Main };
             self.view.present(layer, info);
         }
         fn on_paint(&self, _browser: Option<&mut Browser>, type_: PaintElementType, _dirty: Option<&[Rect]>, buffer: *const u8, width: ::std::os::raw::c_int, height: ::std::os::raw::c_int) {
             // The software path, when the engine has no GPU (or shared textures are off).
+            static SAID: std::sync::Once = std::sync::Once::new();
+            SAID.call_once(|| eprintln!("kit: web trial: the first picture came as memory"));
             if buffer.is_null() || width <= 0 || height <= 0 {
                 return;
             }
