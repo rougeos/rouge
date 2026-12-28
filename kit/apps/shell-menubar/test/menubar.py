@@ -159,8 +159,10 @@ def start_bar(feed, zone, n, system_bus, sound, image, home=None):
     env = {"TZ": zone, "KIT_SYSTEM_HELPER": HELPER or HELPERS[-1], "KIT_SYSTEM_TOOLS": STANDIN, "FAKE_SOUND": sound,
            "KIT_SYSTEM_IMAGE": image, "FLATPAK_SYSTEM_DIR": os.path.join(image, "flatpak"),
            "DBUS_SYSTEM_BUS_ADDRESS": system_bus or "unix:path=/nonexistent",
-           # Where Settings is looked for when it is asked for a page (the test build of the module).
-           "KIT_TEST_IMAGE_SHARE": os.path.join(image, "share")}
+           # Where Settings is looked for when it is asked for a page, its unit too, and no check of which
+           # process holds its name (all for the test build of the module).
+           "KIT_TEST_IMAGE_SHARE": os.path.join(image, "share"), "KIT_TEST_IMAGE_UNITS": os.path.join(image, "units"),
+           "KIT_TEST_OWNER_UNCHECKED": "1"}
     if home is not None:
         env["HOME"] = home
     if feed is not None:
@@ -763,13 +765,16 @@ def battery_checks(bar, utc, upower, image):
     case("battery-no-estimate", {"State": 2, "Percentage": 57}, "Battery 57%", menu("57%", on_battery))
 
     # Settings, installed while the menu is open: the row comes. A press asks it for its battery's page, on
-    # the bus, as its entry says it is reached; the call is heard there.
+    # the bus, as its entry says it is reached. A stand-in holds its name and answers; the call is heard.
     calls = os.path.join(image, "settings-calls")
     with open(calls, "w") as heard:
-        monitor = subprocess.Popen(["dbus-monitor", "--session", "destination='com.rougeos.Settings'"], stdout=heard)
+        monitor = subprocess.Popen(["dbus-monitor", "--session", "interface='org.freedesktop.Application'"], stdout=heard)
+    standin = subprocess.Popen(["dbus-test-tool", "echo", "--session", "--name=com.rougeos.Settings"])
+    os.makedirs(os.path.join(image, "units"))
+    open(os.path.join(image, "units", "app-com.rougeos.Settings.service"), "w").close()
     entry(image, "com.rougeos.Settings", "Settings", "Exec=true\nDBusActivatable=true\nMimeType=x-scheme-handler/rouge-settings;\n")
     want = menu("57%", on_battery, settings=("Battery Settings…", None))
-    try:  # the monitor left running would hold the whole run open
+    try:  # either of the two left running would hold the whole run open
         got = rows_once(want)
         if "settings" in got:
             bar.inspect.act(find(bar.tree(), "menu-bar-battery-menu-settings")["id"], surface="menu-bar")
@@ -777,8 +782,9 @@ def battery_checks(bar, utc, upower, image):
         while "rouge-settings:battery" not in open(calls).read() and time.time() < end:
             time.sleep(0.1)
     finally:
-        monitor.kill()
-        monitor.wait()
+        for process in (monitor, standin):
+            process.kill()
+            process.wait()
     asked = open(calls).read()
     closed = rows_once({})
     check("menubar.battery-settings", got == want and "rouge-settings:battery" in asked and closed == {},
