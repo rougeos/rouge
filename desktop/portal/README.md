@@ -1,10 +1,14 @@
 # The desktop's portal backend
 
-`rouge-portal` is the one session service behind the portals that show or hold something of the desktop's (T340). An app, sandboxed or not, asks the portal's front end (`xdg-desktop-portal`, in the image); the front end asks this program. Three interfaces are in it: the settings portal, an app's Open and Save dialogs, and an app's word that it keeps the screen on. Notifications and the app chooser come later, as modules of the same program.
+`rouge-portal` is the one session service behind the portals that show or hold something of the desktop's (T340). An app, sandboxed or not, asks the portal's front end (`xdg-desktop-portal`, in the image); the front end asks this program. Three interfaces are in it: the settings portal, an app's Open and Save dialogs, and an app's word that it keeps the screen on. The app chooser comes later, as a module of the same program.
 
 **The dialogs are not offered yet.** This program's half is built and checked with a stand-in for Files (T935); `rouge.portal` names them once Files shows them. All about them is in [docs/file-dialogs.md](docs/file-dialogs.md): the messages, the limits, the threats and the checks. The rest of this page is about the program, and the settings portal.
 
 **Keeping the screen on** (T1119, D241) has its own page too, [docs/screen-on.md](docs/screen-on.md). This program only says which apps ask; the compositor has the rule and the list.
+
+**Notifications** are a second program's, `rouge-portal-notices` (T1832), with a unit and a bus name of its own, so that what apps write and how much of it cannot touch the rest: [docs/notifications.md](docs/notifications.md). It is not offered to apps yet, and nothing starts it.
+
+**Files on external disks** (T2034, T2325): while an app runs that was given a file on such a drive, this program keeps the volume from being closed for a rest, and at an eject it lets go ("Files on external disks" below). No portal of ours is behind that, and no app sees anything of it.
 
 It is a Cargo workspace of its own, a member of neither `kit/`'s nor the compositor's.
 
@@ -21,12 +25,17 @@ The bus name is `org.freedesktop.impl.portal.desktop.rouge` on the session bus, 
 | `org.gnome.desktop.interface` | `enable-animations` | the opposite of `reduced-motion`, for GTK 3 and GTK 4 before 4.20 |
 | | `font-name`, `document-font-name`, `monospace-font-name`, `text-scaling-factor`, `font-antialiasing`, `font-rendering`, `font-hinting`, `icon-theme`, `cursor-theme` | fixed: our font and size (D223) |
 | `org.gnome.desktop.wm.preferences` | `button-layout` | fixed: `close,minimize,maximize:`, our side and order (D223) |
+| `com.rougeos.desktop.keyboard` | `shortcut-key` | `command` or `control`: the key for shortcuts (D257). Ours; the front end passes it on to apps, in a sandbox too |
 
 **`font-rendering` "manual" and `font-hinting` "none" belong together, and stay** (T761). Left to its own choice, which is "slight", GTK 4 cuts the top row off the words in its buttons at some sizes, and `test/letters.py` fails. Other values were not tried. Firefox reads the second one too, and draws its letters with slightly softer top and bottom edges, as our own apps do. That was measured and accepted.
 
 The fixed values are not decoration. Once the portal answers a single value, GTK 4 takes all of its settings from the portal, and has values of its own for what is missing. With the four appearance keys alone, a GTK 4 window's text grew from 10 to 11 pt and its minimize and maximize buttons went (seen, GTK 4.22.5).
 
 ## Where the setting lives
+
+The key for shortcuts is in `keyboard.json`, beside the file below, `{"shortcutKey": "command"}` or
+`"control"`, written by `kit-system keyboard`. Not there or not said is `command`. It is read by the
+same rules as the appearance's file.
 
 `~/config/desktop/appearance.json`, in the folder [specs/04-state-model.md](../../specs/04-state-model.md) (9.3) gives the desktop's own settings. Settings and the desktop's program write it, through the framework's helper (`kit-system appearance`, [kit/system](../../kit/system/README.md)): a new file renamed over the old, under a lock on the folder. This program only reads it, and is its only reader but for that writer; our own apps and the shell ask the portal like any other app.
 
@@ -50,6 +59,10 @@ What happens when the file is not as it should be:
 
 The log never quotes the file. The program never repairs or replaces it.
 
+Apps hear a change through the front end, which keeps no values of its own. So every value is signaled as this program starts, for what changed while it was away, and again when a front end takes its name, for what changed while there was none.
+
+Two cases are left to the reader. An app of ours whose first reads are answered that there is no portal at all stops listening, and follows nothing until it starts again; in a session the first question starts the portal, so this is a session without one. A first read that takes more than 10 s is given up: the app keeps listening, and takes the value at its next change or at the next front end.
+
 The folder above it, `~/config`, has to be there: it is where the folder's coming is seen. Without it the program looks again every 30 s. The base system makes `~/config/desktop` at each sign-in.
 
 ## How it is made
@@ -57,16 +70,20 @@ The folder above it, `~/config`, has to be there: it is where the folder's comin
 - `main.rs`: starts the rest, takes the name, and ends when the bus does.
 - `appearance.rs`: the file's text to values, and the values to the portal's keys. No input or output.
 - `store.rs`: reads and watches the file, on a thread of its own. At rest nothing wakes.
-- `bus.rs`: the connection to the bus. It reads past what is too long before it is kept, and hands to each module what concerns it, in the bus's order.
-- `dialogs.rs`: the requests' life, in one task. `dialogs/request.rs`: what an app asks, into what Files is told. `dialogs/look.rs`: the last look at the chosen files and folders, and which folders no app is given. `dialogs/entry.rs`: what an app's installed entry says of its right to save. The last two run on threads of their own, for a disk may never answer.
+- `lib.rs`: what `rouge-portal-notices` shares. `bus.rs` is the connection to the bus, which reads past what is too long before it is kept. `app.rs` is the form of an app's id.
+- `ways.rs`: hands to each module what concerns it, in the bus's order.
+- `dialogs.rs`: the requests' life, in one task. `dialogs/request.rs`: what an app asks, into what Files is told. `dialogs/look.rs`: the last look at the chosen files and folders, and which folders no app is given. `dialogs/entry.rs`: what an app's installed entry says of its right to save. Where an id has an entry in several folders, the image's counts first, then an installed app's, then one of the person's own folder (T2164). The last two run on threads of their own, for a disk may never answer.
 - `awake.rs`: the requests to keep the screen on, in one task. `awake/compositor.rs`: what the compositor is told of them, and the few messages of Wayland that takes.
+- `disks.rs`: follows the file of `rouge-disks`, on a thread of its own; holds volumes for apps and renews the grants at an eject, in one task. `disks/holds.rs`: what is held, for whom. `disks/running.rs`: which apps run.
 - `settings.rs`: the settings interface, and its signals. What readers are given is the state whose signals have begun, never a newer one of the file: so an app is told of every change to what it has read.
 
 **An answer waits for nothing.** The front end calls this program and waits: once as it starts itself, and once for each read by an app. GTK 4 then waits for the front end with no limit of time. So whatever holds up an answer here holds up the start of apps. The one wait is at the program's own start: half a second at most, for the first read of the file.
 
 **It does not stay up half working.** When the bus is gone, a signal cannot be sent, or the file's thread has ended, the program ends with an error, and the service manager starts it again. It then signals every value once.
 
-**A second program**, `rouge-gtk-style` (`src/bin/`), shares the crate and nothing else: it raises the text of GTK apps at the session's start and ends ([docs/gtk-style.md](docs/gtk-style.md)).
+**It says that it is alive** (`alive.rs`), twice in the 30 seconds that the unit allows, from the one thread that answers. When it stands still, the service manager ends it and starts it again.
+
+**A third program**, `rouge-gtk-style` (`src/bin/`), shares the crate and nothing else: it raises the text of GTK apps at the session's start and ends ([docs/gtk-style.md](docs/gtk-style.md)).
 
 **A new interface** is a module with its own state and its own task, served beside the others in `main.rs`:
 
@@ -74,23 +91,53 @@ The folder above it, `~/config`, has to be there: it is where the folder's comin
 - What asks another program or a person has, from its first version, a limit on the requests under way and a time after which the caller gets an error. That is what the owner's choice in T692 rests on: a stalled Files ends in an error for the app, never in a wait.
 - What a caller sends is bounded as it is read. Its words go neither into the replies of our methods nor into the log. (The bus library answers a question about a property that is not there by itself, and names the property.)
 
+## Files on external disks
+
+The disk service (`rouge-disks`) closes a volume that nobody uses, so that the drive can be pulled out (T2305). An app in a sandbox that has read a file and saves it a minute later has nothing open, and the document portal keeps its own hold only while the kernel remembers the file. So this program holds (T2325), in `disks.rs` and `disks/`.
+
+**The hold** is one handle on the root of a volume (`O_PATH`: nothing is asked of the drive), however many files and apps. The kernel does not unmount what a handle is on (tried: `kit/tests/ci/disks-hold.sh`). It is there while an app runs that was given a file of the volume, or a folder on it, whether or not the app still shows it.
+
+**When it is taken:**
+
+- At once, for what our own file dialog gives.
+- At each change of the volume in the disks' file, for each running app: the document portal is asked what that app was given (`List`). A volume that was just opened and one that is about to be closed for a rest (`soon`) are such changes. Nothing has to be remembered, so a new start of this program loses nothing.
+
+**`soon` is the net under the first and not the way, but some grants only the net catches**, so it must stay: a file that was dragged to an app, one that an app was asked to open ("open with", a file forwarded at its start), and, until our dialogs are offered, everything that another desktop's dialog gives. The portal has about a second then.
+
+**Nothing rests without this program's word** (`MayRest` on the disk service's socket). It is said for a `soon`, with the number of the file that says it, after the document portal has answered anew and while nothing is held on the volume; and once more when the last hold on a volume ends, so that the service tries again soon. So a volume with only a grant the net catches stays open when this program is not running, is stuck or late, or cannot tell which apps run or what they were given.
+
+It does not cover an app of ours that shows a document and holds no handle on it (T2325): the service's rest stays off until that is answered.
+
+**Which apps run** (`disks/running.rs`): those with processes in a scope `app-flatpak-ID-N.scope` under the person's `app.slice`, window or not, and those that Flatpak lists in `$XDG_RUNTIME_DIR/.flatpak` with a process that has not ended. The end of either is told by the kernel; nothing is polled.
+
+**For the desktop**, which finds this program as the user of the drive: `$XDG_RUNTIME_DIR/rouge-portal/holds.json`, only the person's to read and out of a sandbox's reach, replaced whole: `{"version":1,"written":N,"holds":[{"volume":"...","apps":["..."]}]}`. `written` is the number of the disks' file that was read last.
+
+**At an eject** (`closing`) the hold is let go first. When the eject is refused or given up, the volume is held again. Then, as before (T2034):
+
+- The document portal keeps hold of a file that an app has looked at, after the app has let go. It lets go when the app's grant for that file is given again.
+- For each file of a volume that is `closing`, each app's grant is given again with an empty list of rights. The portal adds what it is given to what is there, so no app gains or loses a right, and one that was taken back meanwhile stays so.
+- The document portal is not started for any of this. All files of a disk have five seconds together for the renewing, and the question of who was given what has one. What fails is said in the log, with no name of a file or an app.
+- An app that has a file open keeps the disk busy all the same, and is meant to.
+- The file is watched before the program answers anybody. On a computer without `rouge-disks` nothing is followed, and there is no thread for it.
+
 ## Threats
 
 Who can reach it: every program of the person, directly; every sandboxed app, through the front end only (the image's permission ceiling keeps the `org.freedesktop.impl.portal` names from sandboxes).
 
 - **What it can do that its caller cannot:** nothing. It runs as the person, answers everyone the same and holds nothing private: how the desktop looks. It checks no caller because no answer depends on one.
 - **What a caller controls:** the list of namespaces of `ReadAll`, which the front end passes on uncut, and the two names of `Read`. The list is refused past 64 names or 255 bytes a name, and nothing of it is kept.
-- **A flood:** a message is measured by its first bytes. Past 511 KB of arguments it is read past and not kept, and its sender gets an error. (The bus library alone would hold up to 128 MB for one, and did: 259 MB at most in a flood of the largest.)
+- **A flood:** a message is measured by its first bytes. Past 511 KB, its header counted, it is read past and not kept, and its sender gets an error. (The bus library alone would hold up to 128 MB for one, and did: 259 MB at most in a flood of the largest.)
   - Now it holds 11 MB at most in a flood of messages just under that length, and less with longer ones. The longest answer of the file dialogs, 1,000 files with 11 MB of addresses, takes it to 32 MB for a moment. Other callers were answered within 1 ms in the median, and after some 0.2 s at the longest (hosted machines, both architectures).
   - Should it ever pass the unit's limit, the kernel ends it. The calls under way get an error, and the next call starts it again, however often that happens.
   - A program of the person's that never stops can keep the others waiting. It could as well end this program itself.
 - **What the person's programs control:** the file, and everything else the person owns. The table above is what bad content can do. A sandboxed app cannot reach the file. A link in the folder's own path is followed, and another file system may be mounted there: only the person's own programs can do either, and an answer still comes from memory.
+- **The file of the external disks** is written by a system service, and only that service and root can. Whatever it said, the worst is that grants are given again as they are.
 - **When it cannot tell:** the defaults, or what it last understood.
 - **A panic:** the lints forbid what panics (`unwrap`, `expect`, indexing, unchecked arithmetic), and `unsafe` is forbidden. One that happened all the same in a call would end that call: its caller gets an error or no answer, the others are served. In the signals or the file's thread it would end the program, which is started again.
 
 ## In the image
 
-`units/` holds what the base system installs: the user unit, the bus's service file, and `rouge.portal`, what this program implements. It names an interface only once it is there: on the image that line alone offers it to apps, for the base system's `rouge-portals.conf` (`os/files/services/portal/`) takes each portal from the first service that lists it. The `rouge-portals.conf` here is for trials without the image.
+`units/` holds what the base system installs: the user units, the bus's service files, and `rouge.portal`, what this program implements. (Those of `rouge-portal-notices` are not installed yet.) It names an interface only once it is there: on the image that line alone offers it to apps, for the base system's `rouge-portals.conf` (`os/files/services/portal/`) takes each portal from the first service that lists it. The `rouge-portals.conf` here is for trials without the image.
 
 The unit may read the person's folder and write nowhere, and has no network and no devices. The whole of `test/check.py` passes with the program confined by these lines.
 
@@ -101,8 +148,9 @@ cargo test --locked --profile checked
 python3 -I test/check.py --program target/checked/rouge-portal
 python3 -I test/dialogs.py --program target/checked/rouge-portal
 python3 -I test/awake.py --program target/checked/rouge-portal
-python3 test/unit.py --program target/checked/rouge-portal
+python3 test/unit.py --program target/checked/rouge-portal --notices target/checked/rouge-portal-notices
 python3 test/style.py --program target/checked/rouge-gtk-style
+python3 -I test/lists.py --program target/checked/rouge-gtk-style
 python3 test/toolkits.py --program target/checked/rouge-portal
 ```
 
@@ -110,11 +158,13 @@ python3 test/toolkits.py --program target/checked/rouge-portal
 - `test/dialogs.py` checks the file dialogs, with a stand-in for Files that hangs, ends and answers wrongly as it is told, and `test/disk.py`, a disk that stops answering. Its steps run side by side; two and a quarter minutes in all, for one of them leaves a dialog open that long. The same job runs it.
   - With `--files "COMMAND"` it runs two steps more, `framework` and `framework_before`: this program with the framework's own half of the dialogs, which COMMAND starts without a display (`node ../../kit/packages/apps/test/files.mjs`, with the native module in `KIT_ADDON`). The second has an app that knows neither folders nor the choice between reading only and saving. It is run by hand until that half is on `main`.
 - `test/awake.py` checks the requests to keep the screen on, with a stand-in for the compositor that goes, hangs and comes late. It sits between the program and its bus and holds a message back where the order of two things matters. Its last step has the real front end, and an app in a sandbox made with bubblewrap. The same job runs it.
-- `test/unit.py` starts it from `units/` with the person's own service manager and bus, ends it twelve times in a row, and sees it come back each time. It is run by hand: the workflow's machines have no such manager.
+- `test/notices.py` checks `rouge-portal-notices`, between stand-ins for the front end, for `rouge-answers` and for the desktop's program. Its last step has the real front end. The program lets in only programs of a login session, which the workflow's machines do not have, so it is built once more for this check, with the feature `any-caller`. The build without it is shown to refuse them: `cp target/checked/rouge-portal-notices as-shipped`, then build with `--features any-caller`, then `python3 -I test/notices.py --program target/checked/rouge-portal-notices --as-shipped as-shipped`. The same job runs it; one step takes a minute, for a limit is a count a minute.
+- `test/unit.py` starts both from `units/` with the person's own service manager and bus. It stops `rouge-portal` where it stands, then ends it twelve times in a row, and sees it come back each time. It sees `rouge-portal-notices` started by the bus and by its socket, a program of the person's let in, and what ends one that dies at every start. It is run by hand: the workflow's machines have no such manager.
 - `test/style.py` does the same for `rouge-gtk-style` ([docs/gtk-style.md](docs/gtk-style.md)). It is run by hand too.
+- `test/lists.py` asks a real GTK 3 how high its drop-down lists are with the file that `rouge-gtk-style` writes, and whether one at a fixed height shows its words. The same job runs it.
 - `test/letters.py` sees that GTK 4 draws our font whole with the values served: no row of a letter's pixels outside the box GTK reckons for its text. With GTK's own choice (hinting "slight") it fails at 13 px at a scale of 2 and at 17.33 px at 1.5: the words in GTK 4's buttons had lost their top row there (T761). It is run by hand, at each new GTK 4: the workflow's machines have an older one.
 - `test/toolkits.py` starts a GTK 4, a libadwaita, a GTK 3 and a Qt 6 app behind the front end, reading their settings as in a sandbox, and changes the file under them. It is run by hand, where those toolkits are.
 
 ## Crates
 
-`zbus` (MIT), `tokio` (MIT), `serde` and `serde_json` (MIT or Apache 2.0), `rustix` (MIT, or Apache 2.0 with or without the LLVM exception). All five, and everything they bring, were already in `kit/system`'s lock file at the same versions. The interface is written from its public description; no code of another backend is in it.
+`zbus` (MIT), `tokio` (MIT), `serde` and `serde_json` (MIT or Apache 2.0), `rustix` (MIT, or Apache 2.0 with or without the LLVM exception). All five, and everything they bring, were already in `kit/system`'s lock file at the same versions. `rouge-peer` (MIT) is ours (`os/peer`), by its path; it needs only `libc`, which was there already. The interface is written from its public description; no code of another backend is in it.

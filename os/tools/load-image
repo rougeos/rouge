@@ -10,6 +10,9 @@
 #
 # Environment: LAYERKEEP_REPORT, a file to copy the archive's
 # layerkeep/report.json to (spec 29); its absence is then an error.
+# PACKED_MANIFEST, a file to write the image's manifest to with its layers
+# compressed as they are published (zstd, level 9: os/tools/dev-publish), for
+# os/tools/image-size-check (task T2110). The compressed copy is not kept.
 #
 # Needs root, zstd, tar and skopeo. Prints the image's id.
 set -euo pipefail
@@ -20,6 +23,12 @@ zstd -q -d -c "${archive}" | tar -C "${dir}" -xf -
 rm -f "${archive}"
 if [ -n "${LAYERKEEP_REPORT:-}" ]; then
   cp "${dir}/layerkeep/report.json" "${LAYERKEEP_REPORT}"
+fi
+if [ -n "${PACKED_MANIFEST:-}" ]; then
+  skopeo copy -q --dest-compress-format zstd --dest-compress-level 9 "oci:${dir}" "oci:${dir}/packed"
+  d=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["manifests"][0]["digest"].split(":")[1])' "${dir}/packed/index.json")
+  cp "${dir}/packed/blobs/sha256/${d}" "${PACKED_MANIFEST}"
+  rm -rf "${dir}/packed"
 fi
 skopeo copy -q "oci:${dir}" "containers-storage:${ref}"
 podman image inspect "${ref}" --format '{{.Id}}'

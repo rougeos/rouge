@@ -7,6 +7,7 @@
 import type { Key, ReactNode, Ref } from "react";
 import type { DecodedImage } from "./decodedImage.ts";
 import type { DragEvent, DraggableSpec } from "./drag.ts";
+import type { Password } from "./password.ts";
 import type { HostNode } from "./reconciler.ts";
 import type { WindowProps } from "./window.tsx";
 
@@ -110,6 +111,9 @@ export interface BaseProps {
   onKeyDown?: (e: KeyDownEvent) => void;
   /** Paint as if in these interaction states, whatever input does: previews and snapshots only. */
   forceState?: ("press" | "focus")[];
+  /** The shortest time, in seconds, this element is drawn pressed: a click or a key press over
+   *  sooner still shows. `onPress` runs when it always did. */
+  pressHold?: number;
   disabled?: boolean;
   focusable?: boolean;
   /** Takes the keyboard focus as it appears when nothing in the window has it: a field (T353),
@@ -172,7 +176,10 @@ export interface BaseProps {
   /** An overlay asks to close: Escape, unless what is over it or the focused field uses that, and for a
    *  modal one a press outside it. Remove it to close it. */
   onDismiss?: () => void;
-  /** A secondary press (right-click, Control-click) over the element, at a point in the window. */
+  /** A secondary press (right-click, Control-click) over the element, at a point in the window. Of
+   *  nested elements that listen, the innermost is called; a disabled one is passed over. The menu key
+   *  and Shift F10 call it too, at the bottom of the focused element inside, where no `keys` claim
+   *  `ContextMenu`. */
   onContextMenu?: (at: { x: number; y: number }) => void;
   /** A range control's value and bounds, for assistive technology (a slider's). */
   range?: { v: number; min: number; max: number; step?: number };
@@ -212,6 +219,11 @@ export interface BaseProps {
    *  they are, and takes no room when the window has none over its content (a title bar of the
    *  platform's, full screen, a platform where the request changes nothing). */
   windowControls?: { start: number; center: number };
+  /** The element takes room only while the window has controls of its own over its content, so
+   *  that where it has none (full screen, the platform's title bar) an app sees its window's title
+   *  centered. The components' `WindowTitleRow` says it for the room that balances the controls;
+   *  an app does not. */
+  needsWindowControls?: boolean;
   /** In a window opened without its title bar: the window's corners are this round, in points,
    *  where the platform rounds and shades the window for the app. Elsewhere it does nothing. */
   windowRadius?: number;
@@ -225,6 +237,14 @@ export interface BaseProps {
    *  in an app's own window; of one inside another, the inner counts. With none, the content is
    *  the whole window. */
   isWindowContent?: boolean;
+  /** This element is what a window takes its height from, when its `<Window size>` says
+   *  `height: "content"`: it is laid out at its own height. The components' `WindowFit` says it. */
+  isWindowFit?: boolean;
+  /** The room that one is given, around it: what the window draws outside it is added to its height. */
+  isWindowFitRoom?: boolean;
+  /** A press on it destroys something: the press that brings its window forward does nothing on
+   *  it or inside it. The library's buttons and `Pressable` take `isDestructive` and set this. */
+  isDestructive?: boolean;
 }
 
 /** A range control asked to change its value (protocol event `adjust`): exactly one field is set. */
@@ -251,6 +271,9 @@ export interface TrackEvent {
    *  window by its title bar) goes to its place at the press plus the travel. */
   dx: number;
   dy: number;
+  /** On `down` and `up`: the press is the one that brought its window forward
+   *  ({@link PressEvent.isActivating}). */
+  isActivating: boolean;
   /** On `up`: the gesture was taken away (Escape, focus lost); put back what it moved. */
   canceled: boolean;
 }
@@ -271,6 +294,9 @@ export interface OverlaySpec {
   margin?: number;
   /** At most as long as the room on its side; a long list inside scrolls. */
   fit?: boolean;
+  /** The key (`testID`) of an element it stays inside, by `margin`, instead of the window: with
+   *  `fit`, no longer than that either. It follows that element in the same frame. */
+  within?: string;
   /** Focus moves inside and stays; what is below is inert; outside presses and Escape dismiss. */
   modal?: boolean;
   /** With `modal`: whether a press outside dismisses (default true). */
@@ -315,6 +341,10 @@ export interface PressEvent {
   /** The press's place in a run of quick presses by the pointer: 2 for the second press of a
    *  double press, 3 for a triple; 1 for a single press, a key or assistive technology. */
   count: number;
+  /** The pointer's press that brought its window forward. It acts as any other, except on text
+   *  and on what is marked destructive; `false` for a touch, a key or assistive technology, and
+   *  on a shell surface. */
+  isActivating: boolean;
 }
 
 /** A key named in `keys`, pressed while the element or a descendant had focus. */
@@ -373,6 +403,12 @@ export interface InputProps extends BaseProps {
   defaultValue?: string;
   placeholder?: HostText;
   secure?: boolean;
+  /** The field asks for this password (`usePassword`), which the app never has: no `onChangeText`,
+   *  and an `onSubmit` with an empty text. It is secure and of one line, whatever else it is given,
+   *  and takes no `value`. One field for one password, and for good: it keeps the first one it is given, so
+   *  a field for another password, or an ordinary one in its place, is another element, with a `key` of
+   *  its own. */
+  password?: Password;
   multiline?: boolean;
   /** A multi-line field where Return submits and Shift+Return or Option+Return starts a new line. */
   returnSubmits?: boolean;
@@ -434,8 +470,6 @@ export interface Zoomable {
   readonly inset: number;
   readonly starts: "center" | "top";
   readonly place?: { readonly zoom: Zoom; readonly center: readonly [x: number, y: number] };
-  /** A scale at which a pinch stops, and the share of it that the fingers go further to leave. */
-  readonly stop?: readonly [scale: number, share: number];
 }
 
 /** What a zoomable area shows, at rest. Places are the content's own points. */
@@ -468,7 +502,8 @@ export interface ScrollProps extends BaseProps {
   zoomable?: Zoomable;
   /** A `zoomable` area came to rest and shows something else than last told. */
   onZoomSettled?: (shown: ZoomShown) => void;
-  /** Where it shows from when it is built, before its first frame is drawn. */
+  /** Where it shows from when it is built, before its first frame is drawn. Without it, one built
+   *  under the `testID` another just had starts where that one was left (docs/lists.md). */
   initialScroll?: ScrollPlace;
 
   /** `false`: no scroll bar. Every scrolling element draws the theme's overlay scroll bar by default. */
@@ -508,7 +543,7 @@ export interface TListProps extends BaseProps {
   /** `false`: no scroll bar. */
   scrollBar?: boolean;
   onRange?: (first: number, last: number) => void;
-  onRowAction?: (key: string, action: number, mods: { shift: boolean; cmd: boolean; alt: boolean; count: number }) => void;
+  onRowAction?: (key: string, action: number, mods: { shift: boolean; cmd: boolean; alt: boolean; count: number; isActivating: boolean }, at?: { x: number; y: number }) => void;
 }
 
 /** A picture another producer draws and replaces over time (a web view's page): `source` names it. */
@@ -547,7 +582,7 @@ export interface ShellSurfaceElementProps extends BaseProps {
 /** A window of the app (window.tsx): at the top of the tree. `window` is what the app says of it, as
  *  `<Window>` has it. */
 export interface WindowElementProps extends BaseProps {
-  window?: Partial<Pick<WindowProps, "id" | "title" | "isClosable" | "isMinimizable" | "isLoading" | "initialSize" | "initialContentSize" | "minSize" | "parent" | "isModal" | "isRestorable">>;
+  window?: Partial<Pick<WindowProps, "id" | "title" | "isClosable" | "isMinimizable" | "isLoading" | "initialSize" | "size" | "initialContentSize" | "minSize" | "parent" | "isModal" | "isRestorable">>;
 }
 
 /** A picture fitted to its box (image.tsx): `image` on the wire as docs/protocol.md gives it,

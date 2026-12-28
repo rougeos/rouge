@@ -54,7 +54,7 @@ use std::{
 };
 
 use smithay::{
-    input::keyboard::{SerializedMods, xkb},
+    input::keyboard::{KeysymHandle, SerializedMods, xkb},
     reexports::calloop::{
         Interest, LoopHandle, Mode, PostAction,
         channel::{Event, Sender, channel},
@@ -64,6 +64,7 @@ use smithay::{
 use zbus::{Connection, MatchRule, Message, MessageStream, export::futures_core::Stream, message::Type, zvariant::OwnedValue};
 
 use crate::state::Comp;
+use crate::test_hooks::{self, Hook};
 
 /// How long the bus and the service have for an answer.
 const LIMIT: Duration = Duration::from_secs(10);
@@ -104,8 +105,9 @@ pub struct Layouts {
     person: Option<String>,
     /// What was last found in the person's file.
     found: Option<Result<Chosen, ()>>,
-    /// The seat's now.
+    /// The seat's now, and what the keyboard's data calls its layout ("English (US)").
     has: String,
+    pub name: String,
     said: Vec<&'static str>,
     /// The check's: while this file is there, the seat takes no keymap.
     refuse: Option<PathBuf>,
@@ -155,7 +157,7 @@ fn chosen(file: &Path) -> Option<Result<Chosen, ()>> {
 
 /// Watches `folder`, or while it is not there the nearest one above it that is, so
 /// that its making is told. `above`: those watched for that, until it is there.
-fn watch(inotify: &OwnedFd, folder: &Path, above: &mut Vec<libc::c_int>) -> io::Result<()> {
+pub(crate) fn watch(inotify: &OwnedFd, folder: &Path, above: &mut Vec<libc::c_int>) -> io::Result<()> {
     // (The folder's own going is told too, so that the one above is watched again.)
     const CHANGES: u32 = libc::IN_CREATE | libc::IN_MOVED_TO | libc::IN_CLOSE_WRITE | libc::IN_DELETE | libc::IN_DELETE_SELF | libc::IN_MOVE_SELF;
     let add = |dir: &Path| -> io::Result<libc::c_int> {
@@ -192,12 +194,20 @@ pub fn start(state: &mut Comp, folder: Option<OsString>) -> Result<(), String> {
     let keyboard = state.seat.get_keyboard().unwrap();
     state.layouts.seats = keyboard.with_xkb_state(state, |xkb| xkb.xkb().lock().unwrap().keymap_as_string());
     state.layouts.has = state.layouts.seats.clone();
-    state.layouts.refuse = std::env::var_os("ROUGE_KEYBOARD_REFUSE").filter(|_| state.test_input).map(PathBuf::from);
+    state.layouts.refuse = test_hooks::var_os(Hook::KeyboardRefuse).filter(|_| state.test_input).map(PathBuf::from);
     if let Err(e) = person_start(state, folder.map_or_else(|| FOLDER.into(), PathBuf::from)) {
         tracing::warn!("the folder of the person's keyboard layout is not watched: {e}");
     }
     let handle = state.handle.clone();
     computer_start(&handle)
+}
+
+/// Notes the name of the layout that is typed with: at the start, and at each other keymap.
+pub fn name(state: &mut Comp) {
+    state.layouts.name = state.seat.get_keyboard().unwrap().with_xkb_state(state, |xkb| {
+        let xkb = xkb.xkb().lock().unwrap();
+        xkb.layout_name(xkb.active_layout()).to_owned()
+    });
 }
 
 /// The person's file, read now, before any key is taken, and from then on as its
@@ -415,6 +425,31 @@ fn keymap_of(layouts: &str, variants: &str) -> Result<String, &'static str> {
     keymap.map(|k| k.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1)).ok_or(UNKNOWN)
 }
 
+/// The American layout's three rows of letters, each from its first key's code.
+const AMERICAN: [(u32, &str); 3] = [(24, "qwertyuiop"), (38, "asdfghjkl"), (52, "zxcvbnm")];
+
+/// The Latin letter that the key `code` stands for in `layout` of `keymap`: the
+/// one it types with no modifier. Where no key of the layout types the letter
+/// that the American layout has in this key's place, the key stands for that
+/// one, by its place: no two keys stand for one letter so.
+pub fn latin_letter(keymap: &xkb::Keymap, layout: xkb::LayoutIndex, code: xkb::Keycode) -> Option<char> {
+    let types = |code| match keymap.key_get_syms_by_level(code, layout, 0) {
+        [sym] => sym.key_char().filter(char::is_ascii_lowercase),
+        _ => None,
+    };
+    let american = AMERICAN.iter().find_map(|(first, row)| row.chars().nth(code.raw().checked_sub(*first)? as usize));
+    let (min, max) = (keymap.min_keycode().raw(), keymap.max_keycode().raw());
+    american.filter(|&letter| !(min..=max).any(|c| types(c.into()) == Some(letter))).or_else(|| types(code))
+}
+
+/// `latin_letter` of a key of the seat's, in the layout it types with.
+pub fn letter_of(key: &KeysymHandle) -> Option<char> {
+    let xkb = key.xkb().lock().unwrap();
+    // SAFETY: neither is kept.
+    let (keymap, state) = unsafe { (xkb.keymap(), xkb.state()) };
+    latin_letter(keymap, state.key_get_layout(key.raw_code()), key.raw_code())
+}
+
 impl Comp {
     fn person_look(&mut self, file: &Path) {
         let found = chosen(file);
@@ -457,12 +492,15 @@ impl Comp {
         self.layouts.has = keymap;
         let now = keyboard.modifier_state().serialized;
         keyboard.with_xkb_state(self, |mut xkb| xkb.set_modifier_mask(now.depressed, now.latched, locked & REAL, 0));
+        name(self);
         tracing::info!("the keyboard's layout has changed");
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use smithay::input::keyboard::ModifiersState;
+
     use super::*;
 
     #[test]
@@ -486,6 +524,44 @@ mod tests {
         long.push(b' ');
         assert_eq!(names(&long), None);
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// Every layout and variant that the system offers (evdev.lst): one key
+    /// locks, and it is not one that types another Latin letter, unless it is
+    /// the key that types q with AltGr (Sinhala (US) has d there).
+    #[test]
+    fn one_key_locks_on_every_layout() {
+        let list = std::fs::read_to_string(Path::new(XKB).join("rules/evdev.lst")).unwrap();
+        let (mut section, mut names) = ("", Vec::new());
+        for line in list.lines() {
+            if let Some(name) = line.strip_prefix("! ") {
+                section = name.trim();
+                continue;
+            }
+            let mut words = line.split_whitespace();
+            match (section, words.next(), words.next()) {
+                ("layout", Some(layout), _) if layout != "custom" => names.push((layout, "")),
+                ("variant", Some(variant), Some(layout)) => names.push((layout.trim_end_matches(':'), variant)),
+                _ => {}
+            }
+        }
+        assert!(names.len() > 300, "{} names", names.len());
+        let held = ModifiersState { ctrl: true, logo: true, ..ModifiersState::default() };
+        let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+        let mut wrong = Vec::new();
+        for (layout, variant) in &names {
+            let text = keymap_of(layout, variant).unwrap_or_else(|e| panic!("{layout}({variant}): {e}"));
+            let keymap = xkb::Keymap::new_from_string(&context, text, xkb::KEYMAP_FORMAT_TEXT_V1, xkb::KEYMAP_COMPILE_NO_FLAGS).unwrap();
+            let codes = keymap.min_keycode().raw()..=keymap.max_keycode().raw();
+            let locks: Vec<_> = codes.filter(|&c| crate::lock::is_key(|| latin_letter(&keymap, 0, c.into()), &held)).collect();
+            let is_other = |&c: &u32| keymap.key_get_syms_by_level(c.into(), 0, 0).iter().any(|s| s.key_char().is_some_and(|c| c.is_ascii_alphabetic() && c != 'q'));
+            let has_q = |&c: &u32| (0..keymap.num_levels_for_key(c.into(), 0)).any(|l| keymap.key_get_syms_by_level(c.into(), 0, l).iter().any(|s| s.key_char() == Some('q')));
+            if locks.len() != 1 || locks.iter().any(|c| is_other(c) && !has_q(c)) {
+                wrong.push(format!("{layout}({variant}): {locks:?}"));
+            }
+        }
+        println!("{} layouts and variants", names.len());
+        assert!(wrong.is_empty(), "{} of {}: {wrong:#?}", wrong.len(), names.len());
     }
 
     #[test]

@@ -11,7 +11,7 @@
 //!
 //! Every change keeps the rule at every instant, in this order only:
 //! - growing: allocate (in pieces, `STEP`), fsync the image, then grow the
-//!   file system (`btrfs filesystem resize`, which commits);
+//!   file system (`resize`, which commits);
 //! - shrinking: shrink the file system (which commits), commit again, then
 //!   punch the image from the first multiple of `STEP` beyond the new end.
 //! A kill or a power cut between two steps leaves either space allocated
@@ -38,6 +38,7 @@
 //! of a shrink at sign-out or during a rebalance), `ROUGE_ACCOUNTS_TICK_MS`
 //! (how often the partition is looked at).
 
+use crate::resizer;
 use crate::slow::timed;
 use crate::steps::Res;
 use std::collections::BTreeMap;
@@ -344,6 +345,31 @@ pub fn signin_growth(want: u64, need: u64, rooms: (i64, i64)) -> u64 {
     want.min(rooms.0.max(0) as u64).max(need.min(rooms.1.max(0) as u64))
 }
 
+/// A folder gives back only what both plans ask of it (`other`: the same
+/// pass planned another way).
+fn shrinks_of_both(d: &mut [i64], other: &[i64]) {
+    for (d, other) in d.iter_mut().zip(other).filter(|(d, _)| **d < 0) {
+        *d = (*other).max(*d).min(0);
+    }
+}
+
+/// A rebalance's plan over the folders, `None` for one that was not measured
+/// (its lock held, or unreadable): that one counts as `NO_HAVE`, which the plan
+/// asks nothing of (no capacity, nothing free). It still counts as an empty
+/// one, which lowers every other folder's share: nothing is taken
+/// back that a plan without it would not take too (T354).
+fn pass_plan_measured(fl: &Floor, free: i64, have: &[Option<Have>], band: u64) -> (Vec<i64>, i64) {
+    let all: Vec<Have> = have.iter().map(|h| h.unwrap_or(NO_HAVE)).collect();
+    let (mut d, line) = pass_plan(fl, free, &all, band);
+    let known: Vec<Have> = have.iter().flatten().copied().collect();
+    if known.len() < have.len() {
+        let mut without = pass_plan(fl, free, &known, band).0.into_iter();
+        let without: Vec<i64> = have.iter().map(|h| h.and_then(|_| without.next()).unwrap_or(0)).collect();
+        shrinks_of_both(&mut d, &without);
+    }
+    (d, line)
+}
+
 /// A rebalance's plan, and the line its growth starts above (G1, G2): each
 /// folder keeps `min_free` (a hold changes nothing there), and growth comes
 /// only from above the reserve or the floor held, not from where free space
@@ -506,7 +532,10 @@ fn take_back_shrink(u: &str, id: u64, to: u64, keep: u64, budget: &dyn Fn() -> D
     let r = with_folder(u, id, |o| {
         let t0 = Instant::now();
         let budget = budget();
-        let size = dev_info(&o.dir).map(|d| d.0).unwrap_or(u64::MAX);
+        if strays(u) > 0 {
+            return Err(EARLIER.into());
+        }
+        let size = dev_info(&o.dir)?.0;
         let r = shrink_watched(u, o, to, keep, budget, &|| false).map(|n| n.unwrap_or(size));
         if let Ok(n) = r {
             cut = shrink_was_cut(size, n, o.is_leaving() || o.has_failed(), t0.elapsed(), budget);
@@ -517,12 +546,14 @@ fn take_back_shrink(u: &str, id: u64, to: u64, keep: u64, budget: &dyn Fn() -> D
 }
 
 /// Busy or Failed, for a shrink's error (H2): a folder being closed, a
-/// program cut at its budget, or an exclusive operation of btrfs under way
-/// is not a storage error.
+/// resize cancelled or still ending, or an exclusive operation of btrfs under
+/// way is not a storage error. A resize ended by a signal is one.
 pub fn shrink_error_kind(e: &str) -> &'static str {
-    if e.contains("still not ended") {
+    if e.contains("ended by a signal") {
         "Failed"
-    } else if e.contains("stopped: the folder is being closed") || e.contains("no answer after") || e.contains("is under way on the folder") {
+    } else if e.contains("stopped: ") || e.contains("no answer after") || e.contains("is under way on the folder")
+        || e.contains("cancelled") || e.contains("not ended")
+    {
         "Busy"
     } else {
         "Failed"
@@ -681,7 +712,7 @@ pub fn hold_room(bytes: u64, want: u64) -> Result<(Hold, serde_json::Value), ser
             let kept = now.min(want);
             hold.set(kept);
             waits(false);
-            eprintln!("space: {kept} bytes held free for an update ({bytes} needed, {want} wanted, {now} free; {:?})", p.taken);
+            rouge_peer::log!("space: {kept} bytes held free for an update ({bytes} needed, {want} wanted, {now} free; {:?})", p.taken);
             Ok((hold, json!({"held": kept, "needed": bytes, "wanted": want, "partition_free": now, "taken_back": p.taken, "headroom": head,
                              "seconds": t0.elapsed().as_secs_f64()})))
         }
@@ -1314,7 +1345,7 @@ pub fn statfs_path(p: &str) -> Res<(u64, u64)> {
 /// none. Read before every resize, commit and punch, and by `adopt` (review
 /// 5, C3): unlike anything kept in memory, it holds across a restart of
 /// the service, and it shows a `btrfs` program of ours that outlived its
-/// kill, or an administrator's.
+/// being told to stop, or an administrator's.
 pub fn exclusive_op(dir: &File) -> Res<String> {
     const BTRFS_IOC_FS_INFO: libc::c_ulong = 0x8400_941F;
     let mut b = vec![0u8; 1024];
@@ -1372,23 +1403,28 @@ pub fn fake_op_at(point: Option<&str>) {
 
 /// Resize the mounted file system that `dir` (a directory of a read-write
 /// mount) is on to `size`, only while nothing exclusive is under way on it
-/// (`quiet`), given up after `budget` or as soon as `stop` says so: the
-/// `btrfs` program is killed, and a shrink killed while it moves data stops
-/// and keeps the old size (measured on kernel 7.2, spec 26 section 10; the
-/// relocation checks for a fatal signal). The program reaches the file
-/// system through this process's descriptor (`/proc/PID/fd/N`), never by a
-/// path that could name another mount (review 3, F7). The size afterwards
-/// is read back by the caller, never assumed. A killed program is waited
-/// for at most `kill_wait()`; one that has not ended by then (storage that
-/// has stopped) stays owned in `STRAYS` until it is reaped (review 5, F4),
-/// and counts in `strays(user)`. No thread is made: the program's error
-/// output (a line or two) is read once it has ended, without waiting.
+/// (`quiet`), given up after `budget` or as soon as `stop` says so. The work
+/// is done by a program of the service's own, `rouge-accounts resize`
+/// (resizer.rs), with `dir` as its standard input, so that it has this folder
+/// and no other from its first moment. **A resize is never sent a signal that
+/// ends it.** SIGTERM asks the program to stop: it cancels a shrink with the
+/// kernel's own cancel, which lets go at its next safe point, the old size
+/// comes back and the program ends by itself. A fatal signal instead ends
+/// whatever wait the relocation is in with EINTR, which btrfs can take for a
+/// fault of the file system: it turns read-only and what was not committed is
+/// lost (spec 26 section 10). A growth moves nothing and is waited for. The
+/// size afterwards is read back by the caller, never assumed. A program told
+/// to stop is waited for at most `kill_wait()`; one that has not ended by then
+/// (a slow disk, or storage that has stopped) is left to itself, stays owned
+/// in `STRAYS` until it is reaped (review 5, F4), and counts in
+/// `strays(user)`. No thread is made: the program's error output (a line or
+/// two) is read once it has ended, without waiting.
 pub fn resize(user: &str, dir: &File, size: u64, budget: Duration, stop: &dyn Fn() -> bool) -> Res<()> {
-    match resize_for(user, dir, size, budget, &|| stop().then_some(Stop::Closing)) {
+    match resize_for(user, dir, size, budget, None, &|| stop().then_some(Stop::Closing)) {
         Resized::Done => Ok(()),
         // Never for a request: `stop` asks for none.
         Resized::ForRequest => Err("stopped for a request".into()),
-        Resized::Failed(e) => Err(e),
+        Resized::NoRoom(e) | Resized::Failed(e) => Err(e),
     }
 }
 
@@ -1407,36 +1443,49 @@ pub enum Resized {
     Done,
     /// Stopped for a request: the kernel was not heard to say what it did.
     ForRequest,
+    /// Refused: what the folder holds does not fit.
+    NoRoom(String),
     /// Failed, the folder's closing and the end of the budget among it.
     Failed(String),
 }
 
-/// `resize`, with why it stopped.
-fn resize_for(user: &str, dir: &File, size: u64, budget: Duration, stop: &dyn Fn() -> Option<Stop>) -> Resized {
-    let args = ["filesystem", "resize", &format!("1:{size}")];
-    timed("resizing a folder", || btrfs(user, dir, &args, &format!("resize to {} MiB", size >> 20), budget, stop))
+/// `resize`, with why it stopped; `by`: the wait for a program told to stop
+/// does not go past it (a sign-out's own deadline).
+fn resize_for(user: &str, dir: &File, size: u64, budget: Duration, by: Option<Instant>, stop: &dyn Fn() -> Option<Stop>) -> Resized {
+    let what = format!("resize to {} MiB", size >> 20);
+    let t0 = Instant::now();
+    let run = |left: Duration| timed("resizing a folder", || resizer_run(user, dir, size, &what, left, by, stop));
+    if let Some(r) = run(budget) {
+        return r;
+    }
+    // Cancelled, and not by this call: the kernel keeps a request that came
+    // as the resize before was ending, and gives it to the next one, once.
+    // The folder is busy, not failing: asked again, if there is time for it.
+    let left = budget.saturating_sub(t0.elapsed());
+    let again = match stop() {
+        Some(Stop::Request) => return Resized::ForRequest,
+        None if left >= Duration::from_millis(100) => run(left),
+        _ => None,
+    };
+    again.unwrap_or_else(|| Resized::Failed(format!("{what}: cancelled, not by the service")))
 }
 
-/// The `btrfs` program with `args` and then the file system (as `resize`
-/// says), `what` naming it in errors.
-fn btrfs(user: &str, dir: &File, args: &[&str], what: &str, budget: Duration, stop: &dyn Fn() -> Option<Stop>) -> Resized {
+/// One run of the resizer, `what` naming it in errors. None: it was cancelled
+/// without this call having asked for that.
+fn resizer_run(user: &str, dir: &File, size: u64, what: &str, budget: Duration, by: Option<Instant>,
+               stop: &dyn Fn() -> Option<Stop>) -> Option<Resized> {
     use std::io::Read;
-    use std::process::{Command, Stdio};
     let start = || -> Res<std::process::Child> {
+        // Never beside an earlier one of this folder that was told to stop.
+        if strays(user) > 0 {
+            return Err("an earlier resize of the folder, told to stop, has not ended".into());
+        }
         quiet_at(dir, "resize")?;
-        let at = format!("/proc/{}/fd/{}", std::process::id(), dir.as_raw_fd());
-        Command::new(crate::util::program("btrfs")?)
-            .args(args)
-            .arg(&at)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| e.to_string())
+        resizer_start(dir, size)
     };
     let mut child = match start() {
         Ok(c) => c,
-        Err(e) => return Resized::Failed(format!("{NOT_STARTED}{e}")),
+        Err(e) => return Some(Resized::Failed(format!("{NOT_STARTED}{e}"))),
     };
     let mut se = child.stderr.take();
     if let Some(p) = &se {
@@ -1444,64 +1493,191 @@ fn btrfs(user: &str, dir: &File, args: &[&str], what: &str, budget: Duration, st
         unsafe { libc::fcntl(p.as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK) };
     }
     let t0 = Instant::now();
-    let mut for_request = false;
-    let mut error = move || {
+    let mut said = move || {
         let mut b = vec![0u8; 4096];
         let n = se.as_mut().and_then(|p| p.read(&mut b).ok()).unwrap_or(0);
-        Resized::Failed(format!("{what}: {}", String::from_utf8_lossy(&b[..n]).trim()))
+        String::from_utf8_lossy(&b[..n]).trim().to_string()
     };
-    let why = loop {
+    // Why it was told to stop and when, once it is.
+    let mut told: Option<(String, Instant)> = None;
+    let mut for_request = false;
+    let status = loop {
         match child.try_wait() {
-            Ok(Some(st)) => {
-                if st.success() {
-                    return Resized::Done;
-                }
-                return error();
-            }
+            Ok(Some(st)) => break st,
             Ok(None) => {}
-            Err(e) => break format!("waiting for btrfs: {e}"),
+            Err(e) if told.is_none() => told = Some(stop_resizer(&child, format!("waiting for the resize: {e}"))),
+            Err(_) => {}
         }
-        match stop() {
-            Some(Stop::Closing) => break "stopped: the folder is being closed".to_string(),
-            Some(Stop::Request) => {
-                for_request = true;
-                break "stopped for a request".to_string();
+        match &told {
+            None => {
+                let why = match stop() {
+                    Some(Stop::Closing) => Some("stopped: the folder is being closed".to_string()),
+                    Some(Stop::Request) => {
+                        for_request = true;
+                        Some("stopped for a request".to_string())
+                    }
+                    // A slow start does not carry it past `by`.
+                    None if t0.elapsed() >= budget || by.is_some_and(|t| Instant::now() >= t) => Some(format!("no answer after {:.0} s", budget.as_secs_f64())),
+                    None => None,
+                };
+                match why {
+                    Some(why) => told = Some(stop_resizer(&child, why)),
+                    None => std::thread::sleep(Duration::from_millis(20)),
+                }
             }
-            None if t0.elapsed() >= budget => break format!("no answer after {:.0} s", budget.as_secs_f64()),
-            None => std::thread::sleep(Duration::from_millis(20)),
+            Some((why, at)) => {
+                if at.elapsed() >= kill_wait() || by.is_some_and(|t| Instant::now() >= t) {
+                    // Still in the kernel: a step of the relocation that takes
+                    // this long, or storage that has stopped. Kept, and reaped
+                    // by `strays`.
+                    let e = format!("{what}: {why}; told to stop, and still not ended {:.0} s later (the storage under it has stopped?)",
+                                    at.elapsed().as_secs_f64());
+                    keep(user, child);
+                    rouge_peer::log!("{user:?}: {e}");
+                    return Some(Resized::Failed(e));
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
         }
     };
-    let _ = child.kill();
-    let t1 = Instant::now();
-    while t1.elapsed() < kill_wait() {
-        if let Ok(Some(st)) = child.try_wait() {
-            // With a status of its own it had ended before the kill
-            // reached it: done, or a failure with its error as any other.
-            return match st.code() {
-                Some(0) => Resized::Done,
-                Some(_) => error(),
-                None if for_request => Resized::ForRequest,
-                None => Resized::Failed(format!("{what}: {why}; killed")),
-            };
+    let why = told.as_ref().map(|t| t.0.as_str());
+    // With a success it was done before the cancel reached it. After a stop of
+    // ours "no room" counts as stopped too: the kernel forgets a request to
+    // cancel as a chunk ends, whatever the chunk answered, so a shrink asked
+    // to stop can still end that way.
+    let ended = match (status.code(), why) {
+        (Some(resizer::DONE), _) => Some(Resized::Done),
+        (Some(resizer::CANCELLED), None) => None,
+        (Some(resizer::CANCELLED | resizer::NOT_STARTED | resizer::NO_ROOM), Some(_)) if for_request => Some(Resized::ForRequest),
+        (Some(resizer::CANCELLED), Some(why)) => Some(Resized::Failed(format!("{what}: {why}; cancelled"))),
+        (Some(resizer::NO_ROOM), Some(why)) => Some(Resized::Failed(format!("{what}: {why}; no room"))),
+        (Some(resizer::NOT_STARTED), why) => {
+            let why = why.map(str::to_string).unwrap_or_else(&mut said);
+            Some(Resized::Failed(format!("{NOT_STARTED}{what}: {why}")))
         }
-        std::thread::sleep(Duration::from_millis(20));
+        (Some(resizer::NO_ROOM), None) => Some(Resized::NoRoom(format!("{what}: no room for what the folder holds"))),
+        (Some(_), _) => Some(Resized::Failed(format!("{what}: {}", said()))),
+        (None, why) => Some(Resized::Failed(format!("{what}: {}; ended by a signal", why.unwrap_or("not told to stop")))),
+    };
+    if let Some((why, at)) = &told {
+        // What the kernel said, which is not always "cancelled".
+        let said = match status.code() {
+            Some(resizer::DONE) => "done".to_string(),
+            Some(resizer::CANCELLED) => "cancelled".to_string(),
+            Some(resizer::NO_ROOM) => "no room".to_string(),
+            Some(resizer::NOT_STARTED) => "not started".to_string(),
+            _ => format!("{ended:?}"),
+        };
+        rouge_peer::log!("{user:?}: {what}: told to stop ({why}), ended {:.3} s later: {said}", at.elapsed().as_secs_f64());
     }
-    // Not ended within the wait after its kill: its ioctl is still in the
-    // kernel, on storage that is not moving. Kept, and reaped by `strays`.
+    ended
+}
+
+/// Asks the resizer to stop. It is not yet reaped, so the number is its own.
+fn stop_resizer(child: &std::process::Child, why: String) -> (String, Instant) {
+    // SAFETY: a signal to a child of this process that has not been waited for.
+    unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGTERM) };
+    (why, Instant::now())
+}
+
+/// The resizer started on the folder of `dir`, the signals that stop it
+/// blocked from before it is a program at all (`resizer::block`): neither the
+/// service's SIGTERM nor systemd's at a stop of the service ever reaches its
+/// wait in the kernel. What is left to end it is SIGKILL, which systemd sends
+/// only after the unit's TimeoutStopSec.
+fn resizer_start(dir: &File, size: u64) -> Res<std::process::Child> {
+    use std::os::unix::process::CommandExt;
+    use std::process::Stdio;
+    let mut c = resizer_command(size);
+    let dir = dir.try_clone().map_err(|e| e.to_string())?;
+    c.stdin(Stdio::from(dir)).stdout(Stdio::null()).stderr(Stdio::piped());
+    // SAFETY: sigprocmask alone, which may be called between fork and exec.
+    unsafe { c.pre_exec(resizer::block) };
+    c.spawn().map_err(|e| format!("starting the resize: {e}"))
+}
+
+#[cfg(not(test))]
+fn resizer_command(size: u64) -> std::process::Command {
+    use std::os::unix::process::CommandExt;
+    // This very program, also if its file was replaced since it started.
+    let mut c = std::process::Command::new("/proc/self/exe");
+    c.arg0("rouge-accounts").arg("resize").arg(size.to_string());
+    c
+}
+
+/// In the tests: the test's stand-in, else the resizer inside the test
+/// program itself (`root::the_resizer`).
+#[cfg(test)]
+fn resizer_command(size: u64) -> std::process::Command {
+    if let Some(p) = STAND_IN.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        let mut c = std::process::Command::new(p);
+        c.arg(size.to_string());
+        return c;
+    }
+    let mut c = std::process::Command::new(std::env::current_exe().expect("the test program"));
+    c.args(["space::root::the_resizer", "--exact", "--ignored", "--nocapture"]).env("ROUGE_TEST_RESIZE", size.to_string());
+    if STOP_AT_START.load(std::sync::atomic::Ordering::SeqCst) {
+        c.env("ROUGE_TEST_RESIZE_STOP", "1");
+    }
+    c
+}
+
+/// The resizer stops itself before it does anything, until it is continued.
+#[cfg(test)]
+static STOP_AT_START: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(test)]
+static STAND_IN: Mutex<Option<std::path::PathBuf>> = Mutex::new(None);
+
+/// How many sign-outs of everyone are under way (the unit's stop, before its
+/// SIGTERM).
+static ALL_OUT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// While it lives, a sign-in's resize of its folder is told to stop, the grow
+/// as much as the shrink to the set-aside size: everyone is being signed out,
+/// so the person would be put out again at once, and the resize has no budget
+/// to end it. The sign-in is answered `Busy`.
+pub struct SigningAllOut;
+
+/// Whether everyone is being signed out.
+pub fn signing_all_out() -> bool {
+    ALL_OUT.load(std::sync::atomic::Ordering::SeqCst) > 0
+}
+
+impl SigningAllOut {
+    pub fn begin() -> SigningAllOut {
+        ALL_OUT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        SigningAllOut
+    }
+}
+
+impl SigningAllOut {
+    /// The unit's stop: everyone stays signed out until the service ends.
+    pub fn for_good() {
+        std::mem::forget(SigningAllOut::begin());
+    }
+}
+
+impl Drop for SigningAllOut {
+    fn drop(&mut self) {
+        ALL_OUT.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+fn keep(user: &str, child: std::process::Child) {
     STRAYS.lock().unwrap_or_else(|e| e.into_inner()).push((user.to_string(), child));
-    Resized::Failed(format!("{what}: {why}; killed, and still not ended {} s later (the storage under it has stopped?)", kill_wait().as_secs()))
 }
 
 /// How an error of `resize` begins when the program was never started: the
 /// file system was asked nothing, so it refused nothing and did not change.
-const NOT_STARTED: &str = "btrfs was not started: ";
+const NOT_STARTED: &str = "no resize was started: ";
 
 fn never_started(e: &str) -> bool {
     e.starts_with(NOT_STARTED)
 }
 
-/// How long a killed `btrfs` program is waited for (20 s; the root tests
-/// set a shorter one).
+/// How long a resizer told to stop is waited for (20 s; the root
+/// tests set a shorter one).
 pub fn kill_wait() -> Duration {
     Duration::from_millis(KILL_WAIT_MS.load(std::sync::atomic::Ordering::SeqCst))
 }
@@ -1513,15 +1689,16 @@ pub fn set_kill_wait(d: Duration) {
     KILL_WAIT_MS.store(d.as_millis() as u64, std::sync::atomic::Ordering::SeqCst);
 }
 
-/// `btrfs` programs killed and not yet reaped, with their users.
+/// Resizers told to stop and not yet ended, with their users.
 static STRAYS: Mutex<Vec<(String, std::process::Child)>> = Mutex::new(Vec::new());
 
-/// How many of the service's `btrfs` programs on `user`'s folder were
-/// killed and have not ended: each one may still be on the folder's mount.
+/// How many of the service's resizers on `user`'s folder were told
+/// to stop and have not ended: each one may still be on the folder's mount.
 /// Those that have ended are reaped here.
 pub fn strays(user: &str) -> usize {
     let mut v = STRAYS.lock().unwrap_or_else(|e| e.into_inner());
-    v.retain_mut(|(_, c)| matches!(c.try_wait(), Ok(None)));
+    // Only an end that was read takes one out: an error says nothing.
+    v.retain_mut(|(_, c)| !matches!(c.try_wait(), Ok(Some(_))));
     v.iter().filter(|(u, _)| u == user).count()
 }
 
@@ -1687,7 +1864,7 @@ impl Refusal {
         }
         let cause = match self.at {
             Some(_) => "btrfs refused to shrink it",
-            None => "btrfs may have refused to shrink it before it was watched again",
+            None => "btrfs may have refused to shrink it (a shrink was stopped, or it was watched again)",
         };
         Some(format!("{u}: new files may be refused although its folder has room, until it grows or {u} signs in again: \
                       {cause}, and it could not grow by a piece since ({why})"))
@@ -1715,7 +1892,7 @@ impl Open {
     /// After a step's error: an image sync that failed marks the folder.
     fn note(&self, user: &str, e: &str) {
         if e.contains("fsync the image") && !self.failed.swap(true, std::sync::atomic::Ordering::SeqCst) {
-            eprintln!("space: THE STORAGE OF {user:?} IS FAILING ({e}); its folder is no longer resized");
+            rouge_peer::log!("space: THE STORAGE OF {user:?} IS FAILING ({e}); its folder is no longer resized");
             crate::util::log_line("ops.log", &serde_json::json!({"t": crate::util::now_ns().to_string(), "event": "storage_failed",
                 "user": user, "error": e}).to_string());
         }
@@ -1971,8 +2148,14 @@ fn image_of(user: &str, id: u64) -> Option<Arc<File>> {
 /// that commit is made (measured: a punch, and an allocation, were not
 /// seen by statfs until then).
 pub fn partition() -> Res<(u64, u64)> {
-    commit_partition();
-    statfs_path(crate::folder::IMAGES)
+    read_committed(crate::folder::IMAGES)
+}
+
+/// The figures of `dir`'s file system, or why its commit failed: they would
+/// not be the ones asked for.
+fn read_committed(dir: &str) -> Res<(u64, u64)> {
+    commit_at(dir)?;
+    statfs_path(dir)
 }
 
 /// The partition as it reads without a commit, but for one after the
@@ -1981,16 +2164,17 @@ pub fn partition() -> Res<(u64, u64)> {
 /// itself (every 30 s at most); before the pass acts on what it sees, it
 /// commits and looks again.
 pub fn partition_seen() -> Res<(u64, u64)> {
-    commit_changes();
+    commit_changes()?;
     statfs_path(crate::folder::IMAGES)
 }
 
 /// Commit, where the partition's free space does not yet show all of the
 /// service's changes.
-pub fn commit_changes() {
+pub fn commit_changes() -> Res<()> {
     if uncommitted() {
-        commit_partition();
+        commit_at(crate::folder::IMAGES)?;
     }
+    Ok(())
 }
 
 /// `partition_seen` without the commit, for a caller that must not wait for
@@ -2004,14 +2188,19 @@ pub fn partition_as_is() -> (bool, Res<(u64, u64)>) {
 
 /// Commit the partition's running transaction and wait for it
 /// (`commit`): metadata only, no data flushed.
-pub fn commit_partition() {
+fn commit_at(dir: &str) -> Res<()> {
     #[cfg(test)]
     COMMITS.set(COMMITS.get() + 1);
     // Read before the commit: a change made during it asks for another one.
     let made = CHANGES.load(std::sync::atomic::Ordering::SeqCst);
-    if File::open(crate::folder::IMAGES).map_err(|e| e.to_string()).and_then(|d| commit(&d)).is_ok() {
-        COMMITTED.fetch_max(made, std::sync::atomic::Ordering::SeqCst);
-    }
+    let committed = File::open(dir).map_err(|e| format!("{dir}: {e}")).and_then(|d| commit(&d));
+    // Some root tests make folders with the images' directory on the
+    // machine's own disk, which need not be btrfs: there is nothing to commit.
+    #[cfg(test)]
+    let committed = committed.or_else(|e| if dir == crate::folder::IMAGES && e.ends_with("(os error 25)") { Ok(()) } else { Err(e) });
+    committed?;
+    COMMITTED.fetch_max(made, std::sync::atomic::Ordering::SeqCst);
+    Ok(())
 }
 
 // --- planning (pure, unit-tested) --------------------------------------------
@@ -2101,7 +2290,7 @@ fn grow_open(user: &str, o: &Open, by: u64) -> Res<u64> {
 /// growth asked for would be a shrink.
 fn grow_within(user: &str, o: &Open, by: u64, budget: Duration, gives_way: &dyn Fn() -> bool) -> Res<u64> {
     if strays(user) > 0 {
-        return Err("Busy: a btrfs program on the folder, killed, has not ended".into());
+        return Err(EARLIER.into());
     }
     quiet(&o.dir)?;
     let stop = || o.is_leaving() || o.has_failed();
@@ -2129,7 +2318,7 @@ fn grow_within(user: &str, o: &Open, by: u64, budget: Duration, gives_way: &dyn 
         (f.mark, f.told) = (false, false);
     }
     r?;
-    eprintln!("{user:?}: grown from {} to {} MiB", size >> 20, now >> 20);
+    rouge_peer::log!("{user:?}: grown from {} to {} MiB", size >> 20, now >> 20);
     Ok(now)
 }
 
@@ -2175,7 +2364,7 @@ fn empty_chunks(dir: &File, until: Instant, stop: &dyn Fn() -> bool) {
 /// that succeeded, then the commit, then the size read back, and only
 /// while nothing exclusive is under way on the file system (checked before
 /// each resize, before the commit and before the punch). `stop` is read
-/// before each try, during the program (killed at once) and before the
+/// before each try, during the program (cancelled at once) and before the
 /// commit and the punch: once it says so, nothing is punched. Returns the
 /// size it ended at; a shrink refused for room at every target, stopped or
 /// out of its time is not an error (the size is returned unchanged, nothing
@@ -2188,6 +2377,10 @@ pub fn shrink_open(user: &str, o: &Open, to: u64, budget: Duration, stop: &dyn F
     shrink_giving(user, o, to, budget, stop, &|| false)?.ok_or_else(|| "stopped for a request".to_string())
 }
 
+/// What is said of a folder whose earlier resize was told to stop and has not
+/// ended: nothing is asked of it, and its size is not taken as its own.
+const EARLIER: &str = "Busy: a resize of the folder, told to stop, has not ended";
+
 /// How long the program has to say that the folder has the size it has.
 const ASKED_AGAIN_FOR: Duration = Duration::from_secs(2);
 
@@ -2199,6 +2392,11 @@ fn shrink_giving(user: &str, o: &Open, to: u64, budget: Duration, stop: &dyn Fn(
                  gives_way: &dyn Fn() -> bool) -> Res<Option<u64>> {
     let t0 = Instant::now();
     let dir = &o.dir;
+    // Before the size is read: the kernel already shows the new size while an
+    // earlier shrink still moves, and that size may come back.
+    if strays(user) > 0 {
+        return Err(EARLIER.into());
+    }
     let (size, _) = dev_info(dir)?;
     let to = round_up(to.max(MIN_FS));
     if to >= size {
@@ -2229,8 +2427,12 @@ fn shrink_giving(user: &str, o: &Open, to: u64, budget: Duration, stop: &dyn Fn(
             o.refusal().refused(std::mem::take(&mut first));
         }
     };
-    let mut for_request = false;
-    let wait_before = o.refusal().wait;
+    // `cut_short`: a resize was under way when the request came.
+    let (mut for_request, mut cut_short) = (false, false);
+    let (mark_before, wait_before) = {
+        let f = o.refusal();
+        (f.mark, f.wait)
+    };
     for k in 0..64 {
         let t = if k == 0 { to } else { round_up(to.saturating_add(CLIMB << (k - 1).min(40))) };
         if t >= size || left() < Duration::from_millis(100) {
@@ -2244,24 +2446,25 @@ fn shrink_giving(user: &str, o: &Open, to: u64, budget: Duration, stop: &dyn Fn(
             Some(Stop::Closing) => break,
             None => {}
         }
-        match resize_for(user, dir, t, left(), &ask) {
+        match resize_for(user, dir, t, left(), None, &ask) {
             Resized::Done => {
                 done = Some(t);
                 break;
             }
             Resized::ForRequest => {
-                for_request = true;
+                (for_request, cut_short) = (true, true);
                 break;
             }
+            // Only a refusal for room is worth another target.
+            Resized::NoRoom(e) => {
+                refused(&e);
+                rouge_peer::log!("{user:?}: shrink to {} MiB: {e}", t >> 20);
+            }
+            // Any other failure is the caller's to know (H2).
             Resized::Failed(e) => {
                 refused(&e);
-                eprintln!("{user:?}: shrink to {} MiB: {e}", t >> 20);
-                // Only a refusal for room is worth another target (the
-                // program's own message for ENOSPC); any other failure is
-                // the caller's to know (H2).
-                if !e.contains("No space left on device") {
-                    return Err(e);
-                }
+                rouge_peer::log!("{user:?}: shrink to {} MiB: {e}", t >> 20);
+                return Err(e);
             }
         }
         // Refused for room, once: chunks left empty by deleted files, which
@@ -2283,21 +2486,23 @@ fn shrink_giving(user: &str, o: &Open, to: u64, budget: Duration, stop: &dyn Fn(
                 Some(Stop::Closing) => break,
                 None => {}
             }
-            match resize_for(user, dir, t, left(), &ask) {
+            match resize_for(user, dir, t, left(), None, &ask) {
                 Resized::Done => {
                     done = Some(t);
                     break;
                 }
                 Resized::ForRequest => {
-                    for_request = true;
+                    (for_request, cut_short) = (true, true);
                     break;
+                }
+                Resized::NoRoom(e) => {
+                    refused(&e);
+                    rouge_peer::log!("{user:?}: shrink to {} MiB after removing empty chunks: {e}", t >> 20);
                 }
                 Resized::Failed(e) => {
                     refused(&e);
-                    eprintln!("{user:?}: shrink to {} MiB after removing empty chunks: {e}", t >> 20);
-                    if !e.contains("No space left on device") {
-                        return Err(e);
-                    }
+                    rouge_peer::log!("{user:?}: shrink to {} MiB after removing empty chunks: {e}", t >> 20);
+                    return Err(e);
                 }
             }
         }
@@ -2309,6 +2514,9 @@ fn shrink_giving(user: &str, o: &Open, to: u64, budget: Duration, stop: &dyn Fn(
         // Cut short for someone else's sake: what was refused before it
         // does not keep the passes away any longer than before.
         o.refusal().wait = wait_before;
+        // A cancelled shrink may have left btrfs its mark: the folder is
+        // grown by a piece at a pass, as after a refusal.
+        o.refusal().mark |= cut_short;
         // Once it is quiet, a size that is smaller says that the resize was
         // done. Nothing is punched without the program's own word for it:
         // asked for that very size, it has nothing to move.
@@ -2318,13 +2526,15 @@ fn shrink_giving(user: &str, o: &Open, to: u64, budget: Duration, stop: &dyn Fn(
         };
         let t1 = Instant::now();
         let closing = || stop().then_some(Stop::Closing);
-        let again = resize_for(user, dir, now, ASKED_AGAIN_FOR, &closing);
-        eprintln!("{user:?}: stopped for a request at {} MiB; asked for that size: {again:?} after {:.3} s", now >> 20,
+        let again = resize_for(user, dir, now, ASKED_AGAIN_FOR, None, &closing);
+        rouge_peer::log!("{user:?}: stopped for a request at {} MiB; asked for that size: {again:?} after {:.3} s", now >> 20,
                   t1.elapsed().as_secs_f64());
         if !matches!(again, Resized::Done) {
             return Ok(Some(now));
         }
         done = Some(now);
+        // The shrink was done, not cancelled: no mark of its doing.
+        o.refusal().mark = mark_before;
     }
     let Some(t) = done else { return Ok(Some(size)) };
     // It gives room again: the next refusal counts as the first of a row.
@@ -2332,7 +2542,7 @@ fn shrink_giving(user: &str, o: &Open, to: u64, budget: Duration, stop: &dyn Fn(
     f.wait = f.wait.min(if first { Duration::ZERO } else { ASK_AGAIN });
     drop(f);
     let now = punch_beyond(o, t, stop)?;
-    eprintln!("{user:?}: shrunk from {} to {} MiB in {:.2} s", size >> 20, now >> 20, t0.elapsed().as_secs_f64());
+    rouge_peer::log!("{user:?}: shrunk from {} to {} MiB in {:.2} s", size >> 20, now >> 20, t0.elapsed().as_secs_f64());
     Ok(Some(now))
 }
 
@@ -2386,7 +2596,7 @@ pub fn rebalance() -> Vec<String> {
 /// for longer than those who wait for it take to ask again (`try_lock_for`);
 /// had by one of them, the rest is left for the next pass. One growth takes
 /// some hundredths of a second. It has 10 s, and `kill_wait` (20 s) once more
-/// if its program does not end after its kill; the partition's commit and the
+/// if its program does not end once told to; the partition's commit and the
 /// image's sync before it have no bound of their own. A sign-in that waits
 /// longer than `FOLDER_WAIT` answers Busy, to be tried again. Once 5 s are
 /// spent the other folders are left for the next pass, which begins one folder
@@ -2514,6 +2724,9 @@ const NO_HAVE: Have = Have { size: 0, free: 0, max: 0 };
 /// writing at the same moment can still be faster, and btrfs itself never
 /// shrinks below the data.
 fn shrink_watched(u: &str, o: &Open, to: u64, keep: u64, budget: Duration, gives_way: &dyn Fn() -> bool) -> Res<Option<u64>> {
+    if strays(u) > 0 {
+        return Err(EARLIER.into());
+    }
     let (size, _) = dev_info(&o.dir)?;
     let (_, free) = statfs(&o.dir)?;
     let to = clamp_shrink(to, size, free, keep);
@@ -2536,7 +2749,7 @@ fn shrink_watched(u: &str, o: &Open, to: u64, keep: u64, budget: Duration, gives
     }
     match grow_open(u, o, by) {
         Ok(m) => {
-            eprintln!("{u:?}: {} MiB free after its shrink to {} MiB, under the {} MiB it keeps: grown back to {} MiB",
+            rouge_peer::log!("{u:?}: {} MiB free after its shrink to {} MiB, under the {} MiB it keeps: grown back to {} MiB",
                       now_free >> 20, n >> 20, keep >> 20, m >> 20);
             Ok(Some(m))
         }
@@ -2564,25 +2777,26 @@ fn rebalance_pass() -> Vec<String> {
     }
     let open = listed(None);
     let growth = |d: i64, free: i64, line: i64| round_down((d.max(0) as u64).min((free - line).max(0) as u64));
+    let acts = |d: &[i64], free: i64, line: i64| d.iter().any(|d| *d < 0 || growth(*d, free, line) >= PIECE);
     let look = |p: Res<(u64, u64)>| {
         let (psize, pfree) = p.ok()?;
-        let (have, refused): (Vec<Have>, Vec<bool>) =
-            open.iter().map(|(u, id)| with_folder(u, *id, |o| (have_of(o), o.refused_lately())).unwrap_or((NO_HAVE, false))).unzip();
+        let (have, refused): (Vec<Option<Have>>, Vec<bool>) =
+            open.iter().map(|(u, id)| with_folder(u, *id, |o| (try_have_of(o).ok(), o.refused_lately())).unwrap_or((None, false))).unzip();
         // Each folder keeps min_free, hold or not (G1); grows only from
         // above the reserve or the floor held (G2).
-        let free = pfree as i64;
-        let (mut d, line) = pass_plan(&Floor::now(psize), free, &have, band(psize));
+        let free = short_in_test(pfree) as i64;
+        let (mut d, line) = pass_plan_measured(&Floor::now(psize), free, &have, band(psize));
+        let have: Vec<Have> = have.into_iter().map(|h| h.unwrap_or(NO_HAVE)).collect();
         // Not a folder that refused it lately.
         for (d, _) in d.iter_mut().zip(refused).filter(|(d, r)| **d < 0 && *r) {
             *d = 0;
         }
-        let acts = d.iter().any(|d| *d < 0 || growth(*d, free, line) >= PIECE);
-        Some((have, d, line, acts))
+        Some((have, d, line, free))
     };
     // Committed at once after changes of the service's own.
     let fresh = uncommitted();
     let Some(mut seen) = look(if fresh { partition() } else { partition_seen() }) else { return done };
-    if seen.3 && !fresh {
+    if acts(&seen.1, seen.3, seen.2) && !fresh {
         // Something to do, on numbers up to 30 s old: read again, committed.
         if somebody_waits() {
             return done;
@@ -2590,8 +2804,32 @@ fn rebalance_pass() -> Vec<String> {
         let Some(now) = look(partition()) else { return done };
         seen = now;
     }
-    let (have, d, line, acts) = seen;
-    if !acts {
+    let (have, mut d, line, free) = seen;
+    if d.iter().any(|d| *d < 0) {
+        // For a moment after btrfs has removed an empty chunk, the partition
+        // reads up to that much short (T922). Nobody waits for this pass: a
+        // folder gives back only what a second reading a little later asks
+        // for too.
+        let until = Instant::now() + SECOND_LOOK;
+        while Instant::now() < until {
+            if somebody_waits() {
+                return done;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        #[cfg(test)]
+        if COMES.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            WAITING.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        if somebody_waits() {
+            return done;
+        }
+        #[cfg(test)]
+        SECOND_LOOKS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let Some(again) = look(partition_seen()) else { return done };
+        shrinks_of_both(&mut d, &again.1);
+    }
+    if !acts(&d, free, line) {
         if !somebody_waits() {
             levels();
         }
@@ -2637,6 +2875,32 @@ fn rebalance_pass() -> Vec<String> {
     }
     done
 }
+
+/// How long after the first a shrink's second reading of the partition is.
+const SECOND_LOOK: Duration = Duration::from_secs(1);
+
+/// The partition's free space as the pass reads it; the root tests make it
+/// read short for a moment (bytes, until when).
+fn short_in_test(free: u64) -> u64 {
+    #[cfg(test)]
+    if let Some((by, until)) = *SHORT.lock().unwrap_or_else(|e| e.into_inner()) {
+        if Instant::now() < until {
+            return free.saturating_sub(by);
+        }
+    }
+    free
+}
+
+/// The root tests have somebody come in the last sleep before a shrink's
+/// second look.
+#[cfg(test)]
+static COMES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(test)]
+static SECOND_LOOKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+#[cfg(test)]
+static SHORT: Mutex<Option<(u64, Instant)>> = Mutex::new(None);
 
 /// The least free space a sign-in must give a folder whose file system can
 /// be at most `max`: the setting, or a quarter of a small folder.
@@ -2687,7 +2951,7 @@ pub fn before_mount(user: &str, image: &File, dev: &str) -> Res<Plan> {
     // this map saw, unless something outside the service writes it.
     let g = decided_gap(image, DATA_OFFSET, DATA_OFFSET + sb.size)?;
     if g.pending > 0 {
-        eprintln!("{user:?}: not opened: {} bytes of its closed image still pending after {} write-backs (first at image byte {:?}); \
+        rouge_peer::log!("{user:?}: not opened: {} bytes of its closed image still pending after {} write-backs (first at image byte {:?}); \
                    {} bytes with no extent", g.pending, g.writebacks, g.first_pending, g.holes);
         return Err(format!("Busy: the folder of {user} is still being written to disk; try again"));
     }
@@ -2731,73 +2995,101 @@ pub fn before_mount(user: &str, image: &File, dev: &str) -> Res<Plan> {
     }
     let rooms = signin_rooms(&fl, pfree as i64 - holes_now as i64);
     let mut plan_ = Plan { found: sb.size, shrink_to: None, grow_to: sb.size, taken_back, allocated: 0, seconds: 0.0 };
-    // Setting aside the folder's own file system, as it was at its last
-    // sign-out, and what it needs to be usable may draw on up to half the
-    // reserve: a user whose folder is full must still be able to sign in and
-    // delete files. Growth beyond that comes only from above the reserve, or
-    // the floor held for an update. (Our choice; spec 26 section 15.)
-    if holes_now == 0 || pfree as i64 - (fl.reserve / 2) as i64 >= holes_now as i64 {
-        let grow = signin_grow(want, need, rooms, max.saturating_sub(sb.size));
-        if my_free.saturating_add(grow) < min_free {
-            eprintln!("{user:?}: signed in with {} MiB free, less than {} MiB: the partition has no more to give",
-                      my_free.saturating_add(grow) >> 20, min_free >> 20);
+    // What this attempt sets aside is given back if it ends here (T178):
+    // exactly what was a hole before it. Nothing is mounted, so nothing can
+    // have written there since. From the mount on, nothing is given back.
+    let before = holes(image, DATA_OFFSET, file_len(image)?)?;
+    let set_aside = (|| -> Res<()> {
+        // Setting aside the folder's own file system, as it was at its last
+        // sign-out, and what it needs to be usable may draw on up to half the
+        // reserve: a user whose folder is full must still be able to sign in and
+        // delete files. Growth beyond that comes only from above the reserve, or
+        // the floor held for an update. (Our choice; spec 26 section 15.)
+        if holes_now == 0 || pfree as i64 - (fl.reserve / 2) as i64 >= holes_now as i64 {
+            let grow = signin_grow(want, need, rooms, max.saturating_sub(sb.size));
+            if my_free.saturating_add(grow) < min_free {
+                rouge_peer::log!("{user:?}: signed in with {} MiB free, less than {} MiB: the partition has no more to give",
+                          my_free.saturating_add(grow) >> 20, min_free >> 20);
+            }
+            if my_free.saturating_add(grow) < min_free.min(FULL) {
+                return Err(format!("NoDiskSpace: the folder of {user} would have {} MiB free \
+                                    (the partition has {} MiB free; its reserve is {} MiB)",
+                                   my_free.saturating_add(grow) >> 20, pfree >> 20, fl.reserve >> 20));
+            }
+            plan_.allocated = allocate(image, DATA_OFFSET, DATA_OFFSET + sb.size).map_err(|e| format!("NoDiskSpace: {e}"))?;
+            let (more, reached) = allocate_upto(image, DATA_OFFSET + sb.size, DATA_OFFSET + sb.size + grow)?;
+            plan_.allocated += more;
+            plan_.grow_to = round_down(reached - DATA_OFFSET).max(sb.size);
+            // Checked again with what was really allocated: the partition may
+            // have filled meanwhile (G3).
+            let got = plan_.grow_to - sb.size;
+            if my_free.saturating_add(got) < min_free.min(FULL) || filled_meanwhile() {
+                return Err(format!("NoDiskSpace: the folder of {user} would have {} MiB free; the partition filled meanwhile",
+                                   my_free.saturating_add(got) >> 20));
+            }
+        } else {
+            // The file system is larger than what can be set aside: set aside
+            // as much of its start as there is room for, then shrink it to that
+            // once mounted, before the user can write (spec 26 section 10, the
+            // upgrade path).
+            let room = pfree.saturating_sub(fl.reserve);
+            // The longest start of the range that `room` can complete: what is
+            // already allocated costs nothing, each hole its length.
+            let mut n = DATA_OFFSET + sb.size;
+            let mut left = room;
+            for (a, b) in holes(image, DATA_OFFSET, DATA_OFFSET + sb.size)? {
+                if b - a > left {
+                    n = a + left;
+                    break;
+                }
+                left -= b - a;
+            }
+            let n = round_down(n.saturating_sub(DATA_OFFSET).min(sb.size.saturating_sub(PIECE)));
+            let floor = sb.used.saturating_add(min_free).max(MIN_FS);
+            rouge_peer::log!("{user:?}: the file system ({} MiB, {} MiB in chunks, {} MiB used) is larger than what can be set aside; \
+                       set aside {} MiB, to shrink it to once mounted \
+                       ({} MiB free on the partition, reserve {} MiB, {} MiB of holes in its range)", sb.size >> 20, sb.chunks >> 20, sb.used >> 20, n >> 20,
+                      pfree >> 20, fl.reserve >> 20, holes_now >> 20);
+            if n < floor {
+                let need = hole_bytes(image, DATA_OFFSET, DATA_OFFSET + floor.min(sb.size))?;
+                return Err(format!("NoDiskSpace: the folder of {user} needs {} MiB more set aside and the partition has {} MiB free; its reserve is {} MiB",
+                                   need >> 20, pfree >> 20, fl.reserve >> 20));
+            }
+            let (more, reached) = allocate_upto(image, DATA_OFFSET, DATA_OFFSET + n)?;
+            let n = round_down(reached - DATA_OFFSET);
+            if n < floor {
+                return Err(format!("NoDiskSpace: the folder of {user} needs {} MiB set aside; the partition filled meanwhile", floor >> 20));
+            }
+            plan_.allocated = more;
+            plan_.shrink_to = Some(n);
+            plan_.grow_to = n;
         }
-        if my_free.saturating_add(grow) < min_free.min(FULL) {
-            return Err(format!("NoDiskSpace: the folder of {user} would have {} MiB free \
-                                (the partition has {} MiB free; its reserve is {} MiB)",
-                               my_free.saturating_add(grow) >> 20, pfree >> 20, fl.reserve >> 20));
-        }
-        plan_.allocated = allocate(image, DATA_OFFSET, DATA_OFFSET + sb.size).map_err(|e| format!("NoDiskSpace: {e}"))?;
-        let (more, reached) = allocate_upto(image, DATA_OFFSET + sb.size, DATA_OFFSET + sb.size + grow)?;
-        plan_.allocated += more;
-        plan_.grow_to = round_down(reached - DATA_OFFSET).max(sb.size);
-        // Checked again with what was really allocated: the partition may
-        // have filled meanwhile (G3).
-        let got = plan_.grow_to - sb.size;
-        if my_free.saturating_add(got) < min_free.min(FULL) {
-            return Err(format!("NoDiskSpace: the folder of {user} would have {} MiB free; the partition filled meanwhile",
-                               my_free.saturating_add(got) >> 20));
-        }
-    } else {
-        // The file system is larger than what can be set aside: set aside
-        // as much of its start as there is room for, then shrink it to that
-        // once mounted, before the user can write (spec 26 section 10, the
-        // upgrade path).
-        let room = pfree.saturating_sub(fl.reserve);
-        // The longest start of the range that `room` can complete: what is
-        // already allocated costs nothing, each hole its length.
-        let mut n = DATA_OFFSET + sb.size;
-        let mut left = room;
-        for (a, b) in holes(image, DATA_OFFSET, DATA_OFFSET + sb.size)? {
-            if b - a > left {
-                n = a + left;
+        Ok(())
+    })();
+    if let Err(e) = set_aside {
+        for (from, to) in before {
+            if let Err(p) = punch(image, from, to) {
+                rouge_peer::log!("{user:?}: what this sign-in had set aside was not given back: {p}");
                 break;
             }
-            left -= b - a;
         }
-        let n = round_down(n.saturating_sub(DATA_OFFSET).min(sb.size.saturating_sub(PIECE)));
-        let floor = sb.used.saturating_add(min_free).max(MIN_FS);
-        eprintln!("{user:?}: the file system ({} MiB, {} MiB in chunks, {} MiB used) is larger than what can be set aside; \
-                   set aside {} MiB, to shrink it to once mounted \
-                   ({} MiB free on the partition, reserve {} MiB, {} MiB of holes in its range)", sb.size >> 20, sb.chunks >> 20, sb.used >> 20, n >> 20,
-                  pfree >> 20, fl.reserve >> 20, holes_now >> 20);
-        if n < floor {
-            let need = hole_bytes(image, DATA_OFFSET, DATA_OFFSET + floor.min(sb.size))?;
-            return Err(format!("NoDiskSpace: the folder of {user} needs {} MiB more set aside and the partition has {} MiB free; its reserve is {} MiB",
-                               need >> 20, pfree >> 20, fl.reserve >> 20));
-        }
-        let (more, reached) = allocate_upto(image, DATA_OFFSET, DATA_OFFSET + n)?;
-        let n = round_down(reached - DATA_OFFSET);
-        if n < floor {
-            return Err(format!("NoDiskSpace: the folder of {user} needs {} MiB set aside; the partition filled meanwhile", floor >> 20));
-        }
-        plan_.allocated = more;
-        plan_.shrink_to = Some(n);
-        plan_.grow_to = n;
+        return Err(e);
     }
     plan_.seconds = t0.elapsed().as_secs_f64();
     Ok(plan_)
 }
+
+/// The root tests make the partition read as filled between a sign-in's plan
+/// and its allocation.
+fn filled_meanwhile() -> bool {
+    #[cfg(test)]
+    return FILLED.swap(false, std::sync::atomic::Ordering::SeqCst);
+    #[cfg(not(test))]
+    false
+}
+
+#[cfg(test)]
+static FILLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// A sign-in's second half, the file system mounted read-write at `path`:
 /// the shrink, if planned (no time limit: until it is done, the folder is
@@ -2806,8 +3098,8 @@ pub fn after_mount(user: &str, plan: &Plan, image: &File, path: &str) -> Res<u64
     let dir = File::open(path).map_err(|e| format!("{path}: {e}"))?;
     if let Some(n) = plan.shrink_to {
         let t0 = Instant::now();
-        resize(user, &dir, n, Duration::from_secs(3600), &|| false)
-            .map_err(|e| format!("NoDiskSpace: the folder of {user} could not be brought down to the {} MiB set aside for it: {e}", n >> 20))?;
+        let what = format!("brought down to the {} MiB set aside for it", n >> 20);
+        resize_at_sign_in(user, &dir, n, Duration::from_secs(3600), &what)?;
         quiet_at(&dir, "commit")?;
         crate::sys::syncfs(dir.as_raw_fd()).map_err(|e| format!("sync after the shrink: {e}"))?;
         let (now, _) = dev_info(&dir)?;
@@ -2817,11 +3109,11 @@ pub fn after_mount(user: &str, plan: &Plan, image: &File, path: &str) -> Res<u64
         }
         quiet_at(&dir, "punch")?;
         punch(image, punch_from(DATA_OFFSET + now), file_len(image)?)?;
-        eprintln!("{user:?}: brought from {} MiB under the rule at {} MiB in {:.1} s", plan.found >> 20, now >> 20, t0.elapsed().as_secs_f64());
+        rouge_peer::log!("{user:?}: brought from {} MiB under the rule at {} MiB in {:.1} s", plan.found >> 20, now >> 20, t0.elapsed().as_secs_f64());
     }
     let (size, _) = dev_info(&dir)?;
     if plan.shrink_to.is_none() && plan.grow_to > size {
-        resize(user, &dir, plan.grow_to, Duration::from_secs(60), &|| false)?;
+        resize_at_sign_in(user, &dir, plan.grow_to, Duration::from_secs(60), "grown")?;
         crate::sys::syncfs(dir.as_raw_fd()).map_err(|e| format!("sync after the growth: {e}"))?;
     }
     // The rule, checked before the folder is given to its user (review 2,
@@ -2831,13 +3123,28 @@ pub fn after_mount(user: &str, plan: &Plan, image: &File, path: &str) -> Res<u64
     Ok(size)
 }
 
+/// A sign-in's resize: told to stop if everyone is being signed out. Only a
+/// refusal for room is `NoDiskSpace`: a person told that deletes files, which
+/// does nothing for a disk that fails or a resize that was killed.
+fn resize_at_sign_in(user: &str, dir: &File, to: u64, budget: Duration, what: &str) -> Res<()> {
+    let all_out = || signing_all_out().then_some(Stop::Closing);
+    match resize_for(user, dir, to, budget, None, &all_out) {
+        Resized::Done => Ok(()),
+        Resized::NoRoom(e) => Err(format!("NoDiskSpace: the folder of {user} could not be {what}: {e}")),
+        // (Never for a request: none is asked for.)
+        Resized::ForRequest => Err(format!("Busy: the folder of {user} was not {what}: stopped for a request")),
+        Resized::Failed(e) if shrink_error_kind(&e) == "Busy" => Err(format!("Busy: the folder of {user} was not {what}: {e}")),
+        Resized::Failed(e) => Err(e),
+    }
+}
+
 /// The sign-in's last check: every byte of a file system of `size` set
 /// aside in the image (`decided_gap`, T227), or `NoDiskSpace`. A refusal
 /// logs what was seen, unrounded, so that a report can be read.
 fn check_rule(user: &str, image: &File, size: u64) -> Res<()> {
     let g = decided_gap(image, DATA_OFFSET, DATA_OFFSET + size)?;
     if g.bytes() > 0 {
-        eprintln!("{user:?}: not opened: {} bytes with no extent (first at image byte {:?}), {} bytes still pending after {} write-backs \
+        rouge_peer::log!("{user:?}: not opened: {} bytes with no extent (first at image byte {:?}), {} bytes still pending after {} write-backs \
                    (first at image byte {:?}), of a file system of {} bytes", g.holes, g.first_hole, g.pending, g.writebacks, g.first_pending, size);
         return Err(format!("NoDiskSpace: {} MiB of the folder of {user} ({} MiB) are not set aside on the partition; it is not opened",
                            g.bytes().div_ceil(PIECE), size >> 20));
@@ -2849,8 +3156,8 @@ fn check_rule(user: &str, image: &File, size: u64) -> Res<()> {
 /// 26 sections 6.6 and 10, "The cut"), in this order and on this thread:
 /// 1. the folder is forgotten (the state mutex only), which sets its
 ///    leaving mark: a step of the space manager on it returns within one
-///    sub-step, killing its `btrfs` program;
-/// 2. its lock, and the end of any of its killed programs, are waited for
+///    sub-step, cancelling a shrink under way;
+/// 2. its lock, and the end of any of its programs told to stop, are waited for
 ///    up to the ceiling (120 s from here). Not had by then: the sign-out
 ///    fails (`folder::OWN_STEP`) and nothing is unmounted;
 /// 3. the close (`folder::close_with`, the one close protocol): its flush,
@@ -2899,20 +3206,20 @@ pub fn sign_out(user: &str, budget: Duration, before_unmount: impl FnOnce() -> R
         }
         let o = o.expect("watched");
         let t1 = Instant::now();
-        if let Err(e) = give_back(user, &o, left, &mut v) {
+        if let Err(e) = give_back(user, &o, left, deadline, &mut v) {
             // A sync of the image that failed is its storage failing.
             o.note(user, &e);
             v["error"] = e.into();
         }
         v["seconds"] = t1.elapsed().as_secs_f64().into();
-        eprintln!("{user:?}: given back at sign-out: {v}");
+        rouge_peer::log!("{user:?}: given back at sign-out: {v}");
         // The service's descriptor on the mount, dropped before the unmount.
         drop(o);
-        // A killed program of its own still on the mount: waited for up to
+        // A program of its own told to stop and still on the mount: waited for up to
         // the ceiling; past it, the sign-out fails with nothing unmounted.
         while strays(user) > 0 {
             if Instant::now() >= deadline {
-                return Err(format!("{} (a btrfs program of the service, killed and not ended)", crate::folder::OWN_STEP));
+                return Err(format!("{} (a resize of the service's, told to stop and not ended)", crate::folder::OWN_STEP));
             }
             std::thread::sleep(Duration::from_millis(50));
         }
@@ -2940,25 +3247,32 @@ pub const OUT_OF_TIME: &str = "out of time";
 /// `v` gets what was done, and in `stopped` why it did not go on. An error: the
 /// file system could not be read, or a step after a resize that worked did not;
 /// then nothing more is asked.
-fn give_back(user: &str, o: &Open, budget: Duration, v: &mut serde_json::Value) -> Res<()> {
+fn give_back(user: &str, o: &Open, budget: Duration, deadline: Instant, v: &mut serde_json::Value) -> Res<()> {
     let t0 = Instant::now();
     let (dir, never) = (&o.dir, || false);
     // One cut to `to`, never a growth, if there is still `needs` for it with
-    // `keep` left over. None: made, and given back. Some: why it was not.
-    let cut = |to: u64, keep: Duration, needs: Duration| -> Res<Option<String>> {
+    // `keep` left over. None: made, and given back. Some: why it was not, and
+    // whether the file system is as it was.
+    let cut = |to: u64, keep: Duration, needs: Duration| -> Res<Option<(String, bool)>> {
         let (size, _) = dev_info(dir)?;
         if to > size {
             return Err(format!("a cut to {} MiB of a file system of {} MiB: not made", to >> 20, size >> 20));
         }
         let left = budget.saturating_sub(t0.elapsed() + keep);
-        // A program started with less would be killed at once, and waited for
-        // (`kill_wait`).
+        // A program started with less would be cancelled at once, and waited
+        // for (`kill_wait`).
         if left < needs.max(Duration::from_millis(100)) {
-            return Ok(Some(OUT_OF_TIME.into()));
+            return Ok(Some((OUT_OF_TIME.into(), true)));
         }
-        match resize(user, dir, to, left, &never) {
-            Ok(()) => punch_beyond(o, to, &never).map(|_| None),
-            Err(e) => Ok(Some(e)),
+        match resize_for(user, dir, to, left, Some(deadline), &|| None) {
+            Resized::Done => punch_beyond(o, to, &never).map(|_| None),
+            Resized::ForRequest => Ok(Some(("stopped for a request".into(), false))),
+            Resized::NoRoom(e) => Ok(Some((e, true))),
+            Resized::Failed(e) => {
+                // Not started: nothing was asked of the file system.
+                let as_it_was = never_started(&e);
+                Ok(Some((e, as_it_was)))
+            }
         }
     };
     let used = || -> Res<u64> { Ok(dev_info(dir)?.0.saturating_sub(statfs(dir)?.1)) };
@@ -2978,7 +3292,7 @@ fn give_back(user: &str, o: &Open, budget: Duration, v: &mut serde_json::Value) 
     // Asked for even when it changes nothing: what a growth cut short left
     // set aside beyond the end is given back.
     let mut size = cut_to(from, used()?, lay.top);
-    if let Some(why) = cut(size, Duration::ZERO, Duration::ZERO)? {
+    if let Some((why, _)) = cut(size, Duration::ZERO, Duration::ZERO)? {
         v["stopped"] = why.into();
         return Ok(());
     }
@@ -2988,10 +3302,9 @@ fn give_back(user: &str, o: &Open, budget: Duration, v: &mut serde_json::Value) 
         let t = Instant::now();
         // A tenth of the time is kept for the last cut. Not begun if it may
         // not end in time: a chunk half moved gives nothing back.
-        if let Some(why) = cut(to, budget / 10, longest)? {
+        if let Some((why, as_it_was)) = cut(to, budget / 10, longest)? {
             // Not started, or refused for room: the file system is as it was.
-            // After anything else (a kill) its size is not known: no more.
-            let as_it_was = why == OUT_OF_TIME || why.contains("No space left on device");
+            // After anything else (a cancel) its size is not known: no more.
             v["stopped"] = why.into();
             if as_it_was {
                 break;
@@ -3008,7 +3321,7 @@ fn give_back(user: &str, o: &Open, budget: Duration, v: &mut serde_json::Value) 
     if moved > 0 && end < size && dev_info(dir)?.0 == size {
         match cut(end, Duration::ZERO, Duration::ZERO)? {
             None => v["to"] = end.into(),
-            Some(why) => v["stopped"] = why.into(),
+            Some((why, _)) => v["stopped"] = why.into(),
         }
     }
     Ok(())
@@ -3239,7 +3552,7 @@ pub fn adopt(user: &str, image: File) -> Res<u64> {
     // around it, which a full partition can refuse.
     let g = decided_gap(&image, DATA_OFFSET, DATA_OFFSET + size)?;
     if g.pending > 0 {
-        eprintln!("{user:?}: adopted with {} bytes still being written (first at image byte {:?})", g.pending, g.first_pending);
+        rouge_peer::log!("{user:?}: adopted with {} bytes still being written (first at image byte {:?})", g.pending, g.first_pending);
     }
     let n = if g.holes == 0 { 0 } else { allocate(&image, DATA_OFFSET, DATA_OFFSET + size)? };
     watch_again(user, image, dir);
@@ -3250,7 +3563,7 @@ fn shared_check() {
     let found: Vec<(String, u64)> =
         listed(None).iter().filter_map(|(u, id)| image_of(u, *id).and_then(|img| first_shared(&img).ok().flatten()).map(|at| (u.clone(), at))).collect();
     for (u, at) in found {
-        eprintln!("space: THE IMAGE OF {u:?} IS SHARED from {} MiB (a snapshot of the images' subvolume, or a reflink): \
+        rouge_peer::log!("space: THE IMAGE OF {u:?} IS SHARED from {} MiB (a snapshot of the images' subvolume, or a reflink): \
                    its writes may need space that is not set aside; delete the snapshot or copy", at >> 20);
         crate::util::log_line("ops.log", &serde_json::json!({"t": crate::util::now_ns().to_string(), "event": "image_shared",
             "user": u, "at": at}).to_string());
@@ -3389,7 +3702,7 @@ fn levels() {
     }
     drop(s);
     for (u, l, v) in changes {
-        eprintln!("space: {} is now {l} ({v} bytes)", if u.is_empty() { "the machine".to_string() } else { format!("{u:?}") });
+        rouge_peer::log!("space: {} is now {l} ({v} bytes)", if u.is_empty() { "the machine".to_string() } else { format!("{u:?}") });
         crate::util::log_line("ops.log", &serde_json::json!({"t": crate::util::now_ns().to_string(), "event": "space_level",
             "user": u, "level": l, "bytes": v}).to_string());
     }
@@ -3406,6 +3719,8 @@ pub fn start_loop(again: fn(&str, bool) -> Res<bool>, after: fn()) {
     let spawned = std::thread::Builder::new().name("space".into()).spawn(move || for n in 0u64.. {
         std::thread::park_timeout(settings().tick);
         watch_pending(again);
+        // Resizers that were told to stop and have ended since are reaped.
+        strays("");
         // About once a minute: has anything shared an open folder's image
         // (a snapshot of @homes, a reflink)? Then the rule no longer holds
         // for it; nothing the service can do makes it hold again while it
@@ -3415,7 +3730,7 @@ pub fn start_loop(again: fn(&str, bool) -> Res<bool>, after: fn()) {
         }
         let done = rebalance();
         if !done.is_empty() {
-            eprintln!("space: rebalanced: {done:?}");
+            rouge_peer::log!("space: rebalanced: {done:?}");
             crate::util::log_line("ops.log", &serde_json::json!({"t": crate::util::now_ns().to_string(), "event": "rebalance",
                 "result": done}).to_string());
         }
@@ -3444,7 +3759,7 @@ fn watch_pending(again: impl Fn(&str, bool) -> Res<bool>) {
                 state().rewatch.remove(&u);
             }
             Ok(false) => {}
-            Err(e) => eprintln!("space: {u:?} not watched again yet: {e}"),
+            Err(e) => rouge_peer::log!("space: {u:?} not watched again yet: {e}"),
         }
     }
 }
@@ -3457,6 +3772,31 @@ mod tests {
 
     fn h(size: u64, free: u64) -> Have {
         Have { size, free, max: 1000 * G }
+    }
+
+    // Task T354: what a plan asks of folders one of which was not measured.
+    #[test]
+    fn a_folder_not_measured_is_asked_nothing_and_lowers_no_share() {
+        let p = 100 * G;
+        let fl = Floor::with(p, 0);
+        let (a, c) = (h(40 * G, 30 * G), h(20 * G, G));
+        for free in [50 * G as i64, fl.reserve as i64 + G as i64, fl.reserve as i64 / 2, -(G as i64)] {
+            let (d, _) = pass_plan_measured(&fl, free, &[Some(a), None, Some(c)], band(p));
+            let (without, _) = pass_plan(&fl, free, &[a, c], band(p));
+            assert_eq!(d[1], 0, "free {free}");
+            for (d, without) in [(d[0], without[0]), (d[2], without[1])] {
+                assert!(d >= without.min(0), "free {free}: {d} asked, {without} without it");
+            }
+        }
+    }
+
+    // Task T178: no figure is read after a commit that failed. `/proc` can be
+    // opened and read, and cannot be committed.
+    #[test]
+    fn a_commit_that_fails_gives_no_figures() {
+        assert!(statfs_path("/proc").is_ok());
+        let e = read_committed("/proc").unwrap_err();
+        assert!(!e.is_empty(), "{e}");
     }
 
     /// Tests that hold or read the floors held run one at a time (the
@@ -3569,7 +3909,7 @@ mod tests {
         let mut seen = Refusal::default();
         seen.refused(true);
         let mut again = Refusal { mark: true, ..Refusal::default() };
-        for (f, says) in [(&mut seen, "btrfs refused to shrink it, and"), (&mut again, "btrfs may have refused to shrink it before it was watched again, and")] {
+        for (f, says) in [(&mut seen, "btrfs refused to shrink it, and"), (&mut again, "btrfs may have refused to shrink it (a shrink was stopped, or it was watched again), and")] {
             let l = f.line("u", "why").unwrap();
             assert!(l.contains(says) && l.contains("new files may be refused") && l.ends_with("(why)"), "{l}");
             assert_eq!(f.line("u", "why"), None, "said twice");
@@ -3581,7 +3921,7 @@ mod tests {
         // Not a btrfs: whether something is under way on it cannot be read.
         let e = resize("u", &File::open("/proc").unwrap(), G, Duration::from_secs(1), &|| false).unwrap_err();
         assert!(never_started(&e), "{e}");
-        for e in ["resize to 512 MiB: ERROR: unable to resize '/x': No space left on device", "resize to 512 MiB: no answer after 10 s; killed"] {
+        for e in ["resize to 512 MiB: ERROR: unable to resize '/x': No space left on device", "resize to 512 MiB: no answer after 10 s; cancelled"] {
             assert!(!never_started(e));
         }
     }
@@ -3590,7 +3930,7 @@ mod tests {
     fn a_growth_is_seen_only_if_its_program_ran() {
         let not_run = Err(format!("{NOT_STARTED}an exclusive operation (resize) is under way on the folder's file system"));
         assert!(!grew(G, 2 * G, &not_run), "another's shrink that ended was taken for a growth");
-        assert!(grew(G, 2 * G, &Ok(())) && grew(G, G + PIECE, &Err("resize to 1025 MiB: no answer after 10 s; killed".into())));
+        assert!(grew(G, 2 * G, &Ok(())) && grew(G, G + PIECE, &Err("resize to 1025 MiB: no answer after 10 s; cancelled".into())));
         assert!(!grew(G, G, &Ok(())) && !grew(2 * G, G, &Ok(())));
     }
 
@@ -3957,8 +4297,8 @@ mod tests {
     #[test]
     fn h2_a_folder_being_closed_or_out_of_time_is_busy_not_failed() {
         assert_eq!(shrink_error_kind("stopped: the folder is being closed; nothing punched"), "Busy");
-        assert_eq!(shrink_error_kind("resize to 900 MiB: stopped: the folder is being closed; killed"), "Busy");
-        assert_eq!(shrink_error_kind("resize to 900 MiB: no answer after 10 s; killed"), "Busy");
+        assert_eq!(shrink_error_kind("resize to 900 MiB: stopped: the folder is being closed; cancelled"), "Busy");
+        assert_eq!(shrink_error_kind("resize to 900 MiB: no answer after 10 s; cancelled"), "Busy");
         assert_eq!(shrink_error_kind("resize to 900 MiB: ERROR: unable to resize: Input/output error"), "Failed");
     }
 
@@ -4136,7 +4476,7 @@ mod tests {
         f.set_len(64 * M).unwrap();
         if let Err(e) = hole_bytes(&f, 0, M) {
             // tmpfs has no FIEMAP: run with TMPDIR on a disk file system.
-            eprintln!("skipped: {e}");
+            rouge_peer::log!("skipped: {e}");
             return;
         }
         assert_eq!(hole_bytes(&f, 0, 64 * M).unwrap(), 64 * M);
@@ -4271,7 +4611,8 @@ mod root {
             }
             sh(&format!("dmsetup remove {n} 2>/dev/null"));
         }
-        sh("umount /usr/bin/btrfs /usr/sbin/btrfs 2>/dev/null");
+        *STAND_IN.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        STOP_AT_START.store(false, std::sync::atomic::Ordering::SeqCst);
         sh(&format!("umount -l {} {} /run/rouge/accounts", folder::IMAGES, folder::HOMES));
         let _ = std::fs::remove_dir_all(base);
     }
@@ -4328,7 +4669,7 @@ mod root {
     /// rebalance after it.
     fn sign_out(user: &str) -> folder::Closed {
         let (v, c) = super::sign_out(user, Duration::from_secs(10), || Ok(()));
-        eprintln!("{user}: signed out: {v}");
+        rouge_peer::log!("{user}: signed out: {v}");
         let c = c.unwrap();
         rebalance();
         c
@@ -4355,19 +4696,49 @@ mod root {
         assert_eq!(h, 0, "{user}: {} MiB of its {} MiB file system are not allocated", h >> 20, size >> 20);
     }
 
-    /// The service's `btrfs` (in this private mount namespace only)
-    /// replaced by one that, once the returned flag file exists, removes it
-    /// and does `what` (shell; `$at` is the path it was given to the file
-    /// system) before the real resize. Undone by the teardown.
-    fn slow_btrfs_with(base: &std::path::Path, what: &str) -> PathBuf {
-        let real = base.join("btrfs.real");
+    /// A stand-in for the resizer that, once the returned flag file exists,
+    /// removes it and does `what` before the real resize.
+    fn slow_resize(base: &std::path::Path, what: &str) -> PathBuf {
         let flag = base.join("slow");
-        let w = base.join("btrfs.slow");
-        assert!(sh(&format!("cp /usr/sbin/btrfs {}", real.display())));
-        std::fs::write(&w, format!("#!/bin/sh\nfor at; do :; done\nif [ -e {f} ]; then rm -f {f}; {what}\nfi\nexec {r} \"$@\"\n",
-                                   f = flag.display(), r = real.display())).unwrap();
-        assert!(sh(&format!("chmod 755 {w}; for p in /usr/bin/btrfs /usr/sbin/btrfs; do [ -e $p ] && mount --bind {w} $p; done; true", w = w.display())));
+        stand_in(base, "resizer.slow", &format!("if [ -e {f} ]; then rm -f {f}; {what}\nfi", f = flag.display()));
         flag
+    }
+
+    /// Puts a shell script in the resizer's place (teardown takes it out):
+    /// its first argument is the size, standard input the folder. `what`
+    /// runs first, then the real resizer. SIGTERM ends the script with the
+    /// status of a cancel; `real BYTES` is the real resizer as a step of it,
+    /// `hang SECONDS` a wait that SIGTERM ends.
+    fn stand_in(base: &std::path::Path, name: &str, what: &str) {
+        use std::os::unix::fs::PermissionsExt;
+        let w = base.join(name);
+        let real = format!("ROUGE_TEST_RESIZE=$n {{exec}} env --block-signal=TERM,INT,HUP {t} space::root::the_resizer \
+                            --exact --ignored --nocapture >/dev/null", t = std::env::current_exe().unwrap().display());
+        std::fs::write(&w, format!(
+            "#!/bin/sh\n\
+             [ -n \"$UNBLOCKED\" ] || exec env --default-signal=TERM,INT,HUP UNBLOCKED=1 /bin/sh \"$0\" \"$@\"\n\
+             trap 'exit {c}' TERM\n\
+             at=/proc/$$/fd/0\n\
+             real() {{ n=$1; {step}; }}\n\
+             hang() {{ sleep $1 >/dev/null 2>&1 & s=$!; trap 'kill $s 2>/dev/null; exit {c}' TERM; wait $s; trap 'exit {c}' TERM; }}\n\
+             {what}\n\
+             n=$1; {last}\n",
+            c = resizer::CANCELLED, step = real.replace("{exec}", ""), last = real.replace("{exec}", "exec"))).unwrap();
+        std::fs::set_permissions(&w, std::fs::Permissions::from_mode(0o755)).unwrap();
+        *STAND_IN.lock().unwrap_or_else(|e| e.into_inner()) = Some(w);
+    }
+
+    /// The resizer itself, run by the tests as the program the service starts
+    /// (`resizer_command`). Run with the other tests, it does nothing.
+    #[test]
+    #[ignore = "a program of the tests, not a test"]
+    fn the_resizer() {
+        let Ok(size) = std::env::var("ROUGE_TEST_RESIZE") else { return };
+        if std::env::var_os("ROUGE_TEST_RESIZE_STOP").is_some() {
+            // SAFETY: stops this process until it is continued.
+            unsafe { libc::raise(libc::SIGSTOP) };
+        }
+        std::process::exit(resizer::main(Some(&size)));
     }
 
     fn fill_partition() {
@@ -4392,7 +4763,7 @@ mod root {
             }
             last = f;
         }
-        eprintln!("unfilled: {} MiB free after {:.0} s", last >> 20, t0.elapsed().as_secs_f64());
+        rouge_peer::log!("unfilled: {} MiB free after {:.0} s", last >> 20, t0.elapsed().as_secs_f64());
     }
 
     /// Writes `path` until ENOSPC (or `max`), fsyncing every 16 MiB.
@@ -4455,7 +4826,7 @@ mod root {
             longest = longest.max(t0.elapsed());
             assert!(longest < Duration::from_secs(15), "a commit took {longest:?}");
         }
-        eprintln!("{lost} of 50 commits were asked for again; the longest took {longest:?}");
+        rouge_peer::log!("{lost} of 50 commits were asked for again; the longest took {longest:?}");
         assert!(lost > 0, "no commit was asked for again: this test shows nothing");
     }
 
@@ -4498,7 +4869,7 @@ mod root {
                 sign_in(&user, &vk).unwrap();
                 let all = t0.elapsed();
                 at_work.store(false, SeqCst);
-                eprintln!("round {rounds}: made in {made:?}, signed in after {all:?}");
+                rouge_peer::log!("round {rounds}: made in {made:?}, signed in after {all:?}");
                 // One commit that is not heard takes longer than this by itself.
                 assert!(all < Duration::from_secs(30), "round {rounds}: made in {made:?}, signed in after {all:?}");
                 plain(&sign_out(&user));
@@ -4509,7 +4880,7 @@ mod root {
             rounds
         });
         let lost = lost.load(SeqCst);
-        eprintln!("{rounds} rounds; the passes beside them asked {lost} times again");
+        rouge_peer::log!("{rounds} rounds; the passes beside them asked {lost} times again");
         assert!(lost > 0, "no pass beside {rounds} creations and sign-ins had to ask again: this test shows nothing");
     }
 
@@ -4543,7 +4914,7 @@ mod root {
         let k0 = kernel_errors();
         let vk = create("pa", 3 << 30);
         let p = sign_in("pa", &vk).unwrap();
-        eprintln!("signed in: {p:?}");
+        rouge_peer::log!("signed in: {p:?}");
         rule_holds("pa");
         let (_, pfree) = partition().unwrap();
         let (psize, _) = partition().unwrap();
@@ -4552,7 +4923,7 @@ mod root {
         std::fs::write(format!("{home}/user/known"), b"known").unwrap();
         fill_partition();
         let (n, err) = write_until_full(&format!("{home}/user/big"), 8 << 30);
-        eprintln!("wrote {} MiB, stopped by {err:?}", n >> 20);
+        rouge_peer::log!("wrote {} MiB, stopped by {err:?}", n >> 20);
         assert_eq!(err, Some(libc::ENOSPC), "the write did not stop with ENOSPC");
         let d = File::open(format!("{home}/user")).unwrap();
         crate::sys::syncfs(d.as_raw_fd()).expect("syncfs after the folder filled");
@@ -4586,7 +4957,7 @@ mod root {
         rebalance();
         let a0 = dev_info(&opened("ta").dir).unwrap().0;
         let p = sign_in("tb", &vb).unwrap();
-        eprintln!("b signed in: {p:?}");
+        rouge_peer::log!("b signed in: {p:?}");
         // The equal share is the pass's (T1557).
         rebalance();
         rule_holds("ta");
@@ -4594,12 +4965,12 @@ mod root {
         let a1 = dev_info(&opened("ta").dir).unwrap().0;
         let fa = statfs(&opened("ta").dir).unwrap().1;
         let fb = statfs(&opened("tb").dir).unwrap().1;
-        eprintln!("a: {} -> {} MiB; free a {} MiB, b {} MiB", a0 >> 20, a1 >> 20, fa >> 20, fb >> 20);
+        rouge_peer::log!("a: {} -> {} MiB; free a {} MiB, b {} MiB", a0 >> 20, a1 >> 20, fa >> 20, fb >> 20);
         assert!(fa.abs_diff(fb) <= 3 * band(4 << 30), "not shared equally: a {} MiB free, b {} MiB", fa >> 20, fb >> 20);
         fill_partition();
         let (na, ea) = write_until_full(&format!("{}/user/a", folder::home_of("ta")), 8 << 30);
         let (nb, eb) = write_until_full(&format!("{}/user/b", folder::home_of("tb")), 8 << 30);
-        eprintln!("a wrote {} MiB ({ea:?}), b {} MiB ({eb:?})", na >> 20, nb >> 20);
+        rouge_peer::log!("a wrote {} MiB ({ea:?}), b {} MiB ({eb:?})", na >> 20, nb >> 20);
         assert_eq!((ea, eb), (Some(libc::ENOSPC), Some(libc::ENOSPC)));
         assert!(nb > 64 * M && na > 64 * M);
         unfill();
@@ -4651,13 +5022,13 @@ mod root {
         folder::close("oa").unwrap();
         let img = disk().image("oa").unwrap();
         let old_alloc = allocated_bytes(&img);
-        eprintln!("old format: file system {} MiB (was {} MiB), image holds {} MiB", size >> 20, s0 >> 20, old_alloc >> 20);
+        rouge_peer::log!("old format: file system {} MiB (was {} MiB), image holds {} MiB", size >> 20, s0 >> 20, old_alloc >> 20);
         assert!(size >= (6 << 30) - DATA_OFFSET - 64 * M);
         // Most of the partition taken, so the whole cannot be set aside.
         assert!(sh(&format!("mkdir -p {i}/.fill && fallocate -l 3G {i}/.fill/big && sync", i = folder::IMAGES)));
         let t0 = Instant::now();
         let p = sign_in("oa", &vk).unwrap();
-        eprintln!("upgraded in {:.2} s: {p:?}", t0.elapsed().as_secs_f64());
+        rouge_peer::log!("upgraded in {:.2} s: {p:?}", t0.elapsed().as_secs_f64());
         assert!(p.shrink_to.is_some());
         rule_holds("oa");
         assert!(std::fs::read(format!("{home}/user/known")).unwrap() == known, "the known file changed");
@@ -4693,7 +5064,7 @@ mod root {
         let t0 = Instant::now();
         let (v, c) = super::sign_out("la", Duration::from_secs(10), || Ok(()));
         let took = t0.elapsed();
-        eprintln!("signed out in {:.1} s with the space lock held elsewhere: {v}", took.as_secs_f64());
+        rouge_peer::log!("signed out in {:.1} s with the space lock held elsewhere: {v}", took.as_secs_f64());
         assert!(took < Duration::from_secs(30), "the sign-out waited {:.1} s for the space lock", took.as_secs_f64());
         assert!(v["to"].as_u64().unwrap() < v["from"].as_u64().unwrap(), "not shrunk: {v}");
         plain(&c.unwrap());
@@ -4732,7 +5103,7 @@ mod root {
                 tx.send(()).unwrap();
                 // Stopped by the sign-out's leaving mark, or done first.
                 let r = shrink_watched("ra", &o, size0 - (256 << 20), 0, settings().shrink_budget, &|| false).map(Option::unwrap);
-                eprintln!("the other resize: {r:?}");
+                rouge_peer::log!("the other resize: {r:?}");
                 dev_info(&o.dir).unwrap().0
             };
             std::thread::sleep(Duration::from_secs(4));
@@ -4741,7 +5112,7 @@ mod root {
         rx.recv().unwrap();
         let (v, c) = super::sign_out("ra", Duration::from_secs(10), || Ok(()));
         let n = resizer.join().unwrap();
-        eprintln!("the other resize ended at {} MiB; the sign-out: {v}", n >> 20);
+        rouge_peer::log!("the other resize ended at {} MiB; the sign-out: {v}", n >> 20);
         assert!(v["lock_seconds"].as_f64().unwrap() >= 3.5, "the sign-out did not wait for the resize in progress: {v}");
         assert_eq!(v["from"].as_u64(), Some(n), "the sign-out read a size other than the one the resize ended at: {v}");
         plain(&c.unwrap());
@@ -4769,12 +5140,12 @@ mod root {
         let home = folder::home_of("sa");
         let known: Vec<u8> = (0..32u32 << 20).map(|i| (i.wrapping_mul(2654435761) >> 7) as u8).collect();
         std::fs::write(format!("{home}/user/known"), &known).unwrap();
-        let flag = slow_btrfs_with(&base, "sleep 40 </dev/null >/dev/null 2>&1");
+        let flag = slow_resize(&base, "hang 40");
         std::fs::write(&flag, b"").unwrap();
         let t0 = Instant::now();
         let (v, c) = super::sign_out("sa", Duration::from_secs(10), || Ok(()));
         let took = t0.elapsed();
-        eprintln!("signed out in {:.1} s: {v}", took.as_secs_f64());
+        rouge_peer::log!("signed out in {:.1} s: {v}", took.as_secs_f64());
         assert!(!flag.exists(), "the slow program was not run: {v}");
         // Killed at the budget (review 4: the program's time is bounded).
         assert!(took >= Duration::from_secs(9) && took < Duration::from_secs(30), "the shrink was not cut at its budget: {v}");
@@ -4801,7 +5172,7 @@ mod root {
         let vb = create("kb", 4 << 30);
         sign_in("kb", &vb).unwrap();
         std::fs::write(format!("{}/user/known", folder::home_of("kb")), b"known").unwrap();
-        let flag = slow_btrfs_with(&base, "sleep 40 </dev/null >/dev/null 2>&1");
+        let flag = slow_resize(&base, "hang 40");
         std::fs::write(&flag, b"").unwrap();
         // Room for something as large as the partition: both folders are
         // to give back what they can, "ka" first.
@@ -4816,11 +5187,11 @@ mod root {
         assert!(!flag.exists(), "the pass did not start its first shrink");
         std::thread::sleep(Duration::from_secs(2));
         let (v, c) = super::sign_out("kb", Duration::from_secs(10), || Ok(()));
-        eprintln!("kb signed out while the pass shrank ka: {v}");
+        rouge_peer::log!("kb signed out while the pass shrank ka: {v}");
         assert!(!pass.is_finished(), "the pass ended before the sign-out: the test proves nothing");
         plain(&c.unwrap());
         let done = pass.join().unwrap();
-        eprintln!("the pass: {done:?}");
+        rouge_peer::log!("the pass: {done:?}");
         sign_in("kb", &vb).unwrap();
         assert_eq!(std::fs::read(format!("{}/user/known", folder::home_of("kb"))).unwrap(), b"known");
         sign_out("kb");
@@ -4918,8 +5289,9 @@ mod root {
         let known: Vec<u8> = (0..32u32 << 20).map(|i| (i.wrapping_mul(2654435761) >> 7) as u8).collect();
         std::fs::write(format!("{home}/user/known"), &known).unwrap();
         assert!(sh(&format!("rm -rf {}/.fill; sync", folder::IMAGES)));
-        commit_partition();
-        let flag = slow_btrfs_with(&base, r#"exec 3<"$at"; sleep 50 3<&- </dev/null; (sleep 30) &"#);
+        partition().unwrap();
+        // A growth told to stop goes on, as the resizer's does.
+        let flag = slow_resize(&base, r#"trap '' TERM; exec 3<"$at"; sleep 8"#);
         std::fs::write(&flag, b"").unwrap();
         let pass = std::thread::spawn(rebalance);
         let t0 = Instant::now();
@@ -4931,14 +5303,14 @@ mod root {
         let t1 = Instant::now();
         let (v, c) = super::sign_out("ga", Duration::from_secs(10), || Ok(()));
         let took = t1.elapsed();
-        eprintln!("signed out in {:.1} s during the step: {v}", took.as_secs_f64());
+        rouge_peer::log!("signed out in {:.1} s during the step: {v}", took.as_secs_f64());
         let c = c.unwrap();
-        eprintln!("the close: {c:?}");
+        rouge_peer::log!("the close: {c:?}");
         assert!(!pass.is_finished() || took < Duration::from_secs(30), "the step ended by itself: the test proves nothing");
         assert_eq!(v["lock"], serde_json::json!(true), "{v}");
         plain(&c);
         let done = pass.join().unwrap();
-        eprintln!("the pass: {done:?}");
+        rouge_peer::log!("the pass: {done:?}");
         assert!(took < Duration::from_secs(30), "the sign-out waited {:.1} s for the step", took.as_secs_f64());
         sign_in("ga", &vk).unwrap();
         rule_holds("ga");
@@ -4970,7 +5342,7 @@ mod root {
         folder::set_flush_ceiling(Duration::from_millis(100));
         let t0 = Instant::now();
         let (v, c) = super::sign_out("wa", Duration::from_secs(10), || Ok(()));
-        eprintln!("signed out after {:.1} s: {v}; {c:?}", t0.elapsed().as_secs_f64());
+        rouge_peer::log!("signed out after {:.1} s: {v}; {c:?}", t0.elapsed().as_secs_f64());
         assert!(c.as_ref().is_err_and(|e| e.contains("its flush")), "{c:?}");
         assert!(t0.elapsed() < Duration::from_secs(3));
         assert!(mounts::is_mounted(&home) && !folder::is_closing("wa").unwrap());
@@ -5063,12 +5435,12 @@ mod root {
         let t0 = Instant::now();
         let ((v, c), waits) = waits_of(|| super::sign_out("na", Duration::from_secs(10), || Ok(())));
         let all = t0.elapsed().as_secs_f64();
-        eprintln!("signed out after {all:.1} s: {v}; {c:?}");
+        rouge_peer::log!("signed out after {all:.1} s: {v}; {c:?}");
         let (flush, device) = c.as_ref().map_or((0.0, 0.0), |c| (c.flush_seconds, c.device_seconds));
         let shrink = v["seconds"].as_f64().unwrap_or(0.0);
-        eprintln!("held sign-out: {all:.1} s in all: flush {flush:.1}, shrink {shrink:.1}, mapping {device:.1}, the rest of the close {:.1}", all - flush - shrink - device);
+        rouge_peer::log!("held sign-out: {all:.1} s in all: flush {flush:.1}, shrink {shrink:.1}, mapping {device:.1}, the rest of the close {:.1}", all - flush - shrink - device);
         for (at, n) in waits {
-            eprintln!("held sign-out: about {:.1} s in {at}", n as f64 / 10.0);
+            rouge_peer::log!("held sign-out: about {:.1} s in {at}", n as f64 / 10.0);
         }
         let _ = holder.kill();
         let _ = holder.wait();
@@ -5104,7 +5476,7 @@ mod root {
         assert!(sh(&format!("sync -f {home}/user && rm {home}/user/gone && sync -f {home}/user && btrfs filesystem sync {home}/user")));
         let before = allocated_bytes(&opened("ta").image);
         let out = std::process::Command::new("fstrim").args(["-v", &format!("{home}/user")]).output().unwrap();
-        eprintln!("fstrim: {:?} {} {}", out.status, String::from_utf8_lossy(&out.stdout).trim(), String::from_utf8_lossy(&out.stderr).trim());
+        rouge_peer::log!("fstrim: {:?} {} {}", out.status, String::from_utf8_lossy(&out.stdout).trim(), String::from_utf8_lossy(&out.stderr).trim());
         rule_holds("ta");
         assert_eq!(allocated_bytes(&opened("ta").image), before, "a trim reached the image");
         plain(&sign_out("ta"));
@@ -5128,7 +5500,7 @@ mod root {
             fake_op_at(Some(point));
             let r = shrink_open("ra", &o, size / 2, Duration::from_secs(20), &|| false);
             fake_op_at(None);
-            eprintln!("{point}: {r:?}");
+            rouge_peer::log!("{point}: {r:?}");
             assert_eq!(allocated_bytes(&o.image), before, "punched past the check before the {point}");
             if point == "resize" {
                 // Not a refusal for room: said, as Busy (T262, H2).
@@ -5166,7 +5538,7 @@ mod root {
         std::fs::write("/run/rouge/accounts/closing/xa", b"").unwrap();
         assert!(folder::is_closing("xa").unwrap());
         let r = adopt("xa", disk().image("xa").unwrap());
-        eprintln!("adopt under the closing mark: {r:?}");
+        rouge_peer::log!("adopt under the closing mark: {r:?}");
         assert!(r.is_err() && !is_registered("xa"), "a folder under its closing mark was watched again");
         // The next sign-in finishes the close, then opens it afresh.
         folder::clear_stale("xa").unwrap();
@@ -5199,10 +5571,10 @@ mod root {
         let (v, c) = super::sign_out("fa", Duration::from_secs(10), || {
             let (size, _) = dev_info(&File::open(&p2).unwrap()).unwrap();
             let gap = decided_gap(&disk().image("fa").unwrap(), DATA_OFFSET, DATA_OFFSET + size).unwrap().bytes();
-            eprintln!("before the unmount: {} MiB of its {} MiB not allocated", gap >> 20, size >> 20);
+            rouge_peer::log!("before the unmount: {} MiB of its {} MiB not allocated", gap >> 20, size >> 20);
             if gap == 0 { Err("stopped here".into()) } else { Err(format!("HOLES: {gap}")) }
         });
-        eprintln!("the failed sign-out: {v} {c:?}");
+        rouge_peer::log!("the failed sign-out: {v} {c:?}");
         assert_eq!(c.unwrap_err(), "stopped here", "the open folder had holes before its unmount");
         assert!(v["to"].as_u64() < v["from"].as_u64(), "no shrink: the test proves nothing: {v}");
         assert!(!is_registered("fa") && !folder::is_closing("fa").unwrap() && mounts::is_mounted(&home));
@@ -5238,7 +5610,7 @@ mod root {
             sign_out("ca");
             let img = allocated_bytes(&disk().image("ca").unwrap());
             let u = used();
-            eprintln!("cycle {i}: partition used {} MiB, image {} MiB", u >> 20, img >> 20);
+            rouge_peer::log!("cycle {i}: partition used {} MiB, image {} MiB", u >> 20, img >> 20);
             let gap = u as i64 - img as i64;
             first.get_or_insert(gap);
             assert!(gap - first.unwrap() < 64 * M as i64, "the partition's use grew {} MiB beyond the image's", (gap - first.unwrap()) >> 20);
@@ -5280,7 +5652,7 @@ mod root {
             let t0 = Instant::now();
             let r = if which == "sign-out" { super::sign_out("la", Duration::from_secs(10), || Ok(())).1 } else { folder::close("la") };
             let took = t0.elapsed();
-            eprintln!("{which} under our own step: {r:?} after {:.1} s", took.as_secs_f64());
+            rouge_peer::log!("{which} under our own step: {r:?} after {:.1} s", took.as_secs_f64());
             assert!(r.as_ref().is_err_and(|e| e.starts_with("Busy: the service's own step")), "{which}: {r:?}");
             assert!(took < Duration::from_secs(3), "{which} waited {took:?}");
             assert!(mounts::is_mounted(&home) && !folder::is_closing("la").unwrap(), "{which} left the folder half closed");
@@ -5312,7 +5684,7 @@ mod root {
         let lo = out(&format!("truncate -s 16M {s} && losetup -f --show {s}", s = stuck.display()));
         assert!(sh(&format!("dmsetup create acc-stuck --table '0 32768 linear {} 0'", lo.trim())));
         suspend("acc-stuck", true);
-        let flag = slow_btrfs_with(&base, "exec dd if=/dev/mapper/acc-stuck of=/dev/null bs=4096 count=1 iflag=direct 2>/dev/null");
+        let flag = slow_resize(&base, "trap '' TERM; exec dd if=/dev/mapper/acc-stuck of=/dev/null bs=4096 count=1 iflag=direct 2>/dev/null");
         std::fs::write(&flag, b"").unwrap();
         set_kill_wait(Duration::from_secs(1));
         folder::set_flush_ceiling(Duration::from_secs(2));
@@ -5321,11 +5693,20 @@ mod root {
             let (size, _) = dev_info(&o.dir).unwrap();
             let id = state().open["ua"].0;
             let r = with_folder("ua", id, |o| resize("ua", &o.dir, size, Duration::from_secs(1), &|| false)).unwrap();
-            eprintln!("the stuck resize: {r:?}");
-            assert!(r.is_err() && strays("ua") == 1);
+            rouge_peer::log!("the stuck resize: {r:?}");
+            assert!(r.as_ref().is_err_and(|e| shrink_error_kind(e) == "Busy") && strays("ua") == 1, "{r:?}");
+            // No other resize of the folder beside it.
+            let e = with_folder("ua", id, |o| resize("ua", &o.dir, size, Duration::from_secs(1), &|| false)).unwrap().unwrap_err();
+            assert!(never_started(&e) && shrink_error_kind(&e) == "Busy" && strays("ua") == 1, "{e}");
+            // Nor a shrink to a size the folder seems to be under already:
+            // the size may be an earlier shrink's, which can come back.
+            let e = with_folder("ua", id, |o| shrink_open("ua", o, size + (64 << 20), Duration::from_secs(1), &|| false)).unwrap();
+            assert!(e.as_ref().is_err_and(|e| shrink_error_kind(e) == "Busy"), "{e:?}");
+            let r = take_back_shrink("ua", id, size + (64 << 20), 0, &|| Duration::from_secs(1));
+            assert!(matches!(r, Shrunk::Busy(_)), "counted as given");
         }
         let (v, c) = super::sign_out("ua", Duration::from_secs(10), || Ok(()));
-        eprintln!("sign-out with an unreaped program: {v} {c:?}");
+        rouge_peer::log!("sign-out with an unreaped program: {v} {c:?}");
         assert!(c.as_ref().is_err_and(|e| e.contains("not ended")), "{c:?}");
         assert!(mounts::is_mounted(&home) && !folder::is_closing("ua").unwrap());
         suspend("acc-stuck", false);
@@ -5385,10 +5766,10 @@ mod root {
         }
         let op = exclusive_op(&o.dir).unwrap();
         let (mid, _) = dev_info(&o.dir).unwrap();
-        eprintln!("under way: {op}; the file system reads {} MiB (was {} MiB)", mid >> 20, size >> 20);
+        rouge_peer::log!("under way: {op}; the file system reads {} MiB (was {} MiB)", mid >> 20, size >> 20);
         assert_ne!(op, "none", "the outside shrink was not seen under way");
         let a = adopt("ea", disk().image("ea").unwrap());
-        eprintln!("adopt under it: {a:?}");
+        rouge_peer::log!("adopt under it: {a:?}");
         assert!(a.is_err() && !is_registered("ea"), "a folder was adopted with an operation under way");
         let o2 = o.clone();
         let (tx, rx) = std::sync::mpsc::channel();
@@ -5404,7 +5785,7 @@ mod root {
         let r = shr.join().unwrap();
         let (now, _) = dev_info(&o.dir).unwrap();
         let gap = decided_gap(&o.image, DATA_OFFSET, DATA_OFFSET + now).unwrap().bytes();
-        eprintln!("our shrink: {r:?} (returned while the other was under way: {quick}); now {} MiB, {} MiB not allocated, image {} -> {} MiB",
+        rouge_peer::log!("our shrink: {r:?} (returned while the other was under way: {quick}); now {} MiB, {} MiB not allocated, image {} -> {} MiB",
                   now >> 20, gap >> 20, before >> 20, allocated_bytes(&o.image) >> 20);
         assert!(quick, "our shrink waited on the other one");
         assert_eq!(gap, 0, "a punch under an operation under way left the file system with holes");
@@ -5443,7 +5824,7 @@ mod root {
         let random = crate::store::random(M as usize).unwrap();
         write_and_hand_on(&format!("{home}/user/told"), N, &random);
         let arrived = (sectors() - before) * 512;
-        eprintln!("MEASURE told: {} MiB of {} on the disk", arrived >> 20, N >> 20);
+        rouge_peer::log!("MEASURE told: {} MiB of {} on the disk", arrived >> 20, N >> 20);
         assert!(arrived >= N, "told as written, {} MiB of {} on the disk", arrived >> 20, N >> 20);
         // Data that compresses (half of each 4 KiB block is zeros): the
         // answer may come while the last of it is still being compressed.
@@ -5455,7 +5836,7 @@ mod root {
         let arrived = (sectors() - before) * 512;
         assert!(sh("sync"));
         let all = (sectors() - before) * 512;
-        eprintln!("MEASURE told, compressible: {} MiB of {} on the disk", arrived >> 20, all >> 20);
+        rouge_peer::log!("MEASURE told, compressible: {} MiB of {} on the disk", arrived >> 20, all >> 20);
         assert!(all >= N / 4 && arrived + 16 * M >= all, "told as written, {} MiB of {} on the disk", arrived >> 20, all >> 20);
         sign_out("da");
     }
@@ -5583,7 +5964,7 @@ mod root {
                 break;
             }
         }
-        eprintln!("unsynced: {seen:?}; counted by the old check: {old}");
+        rouge_peer::log!("unsynced: {seen:?}; counted by the old check: {old}");
         assert_eq!((seen.holes, seen.pending, seen.first_pending, seen.writebacks), (0, 4096, Some(at), 0), "the case is not reproduced");
         assert_eq!(old, 4096, "the old check counted the pending page as a hole");
         check_rule("t227", &f, size).unwrap();
@@ -5615,7 +5996,7 @@ mod root {
         let n = std::sync::atomic::AtomicU64::new(0);
         let stop = || n.fetch_add(1, std::sync::atomic::Ordering::SeqCst) >= 3;
         let (got, reached) = allocate_while(&f, 0, 8 * STEP, &stop).unwrap();
-        eprintln!("stopped: {} MiB allocated, reached {} MiB", got >> 20, reached >> 20);
+        rouge_peer::log!("stopped: {} MiB allocated, reached {} MiB", got >> 20, reached >> 20);
         assert_eq!((got, reached), (3 * STEP, 3 * STEP));
         assert_eq!(hole_bytes(&f, 0, 8 * STEP).unwrap(), 5 * STEP);
     }
@@ -5649,7 +6030,7 @@ mod root {
                     flaps.push(r);
                 }
             }
-            eprintln!("MEASURE round {round}: sign-in {took:.2} s (space {:.2} s), fs {} MiB, image {} MiB, {} extents; \
+            rouge_peer::log!("MEASURE round {round}: sign-in {took:.2} s (space {:.2} s), fs {} MiB, image {} MiB, {} extents; \
                        machine {}, partition free {} MiB, reserve {} MiB; rebalances after: {flaps:?}",
                       p.seconds, size >> 20, allocated_bytes(&img) >> 20, out(&format!("filefrag {}/lg.home", folder::IMAGES)).trim(),
                       rep["machine_level"], rep["partition_free"].as_u64().unwrap_or(0) >> 20, rep["reserve"].as_u64().unwrap_or(0) >> 20);
@@ -5672,7 +6053,7 @@ mod root {
             let after = rebalance();
             let reb = t2.elapsed().as_secs_f64();
             let closed = allocated_bytes(&img);
-            eprintln!("MEASURE round {round}: sign-out {close:.2} s ({v}), then the rebalance {reb:.2} s ({after:?}); \
+            rouge_peer::log!("MEASURE round {round}: sign-out {close:.2} s ({v}), then the rebalance {reb:.2} s ({after:?}); \
                        used {} MiB, closed image {} MiB", used >> 20, closed >> 20);
             // What a closed folder holds (T188, round two): its data, plus a
             // data chunk btrfs made while the folder was large (1 GiB) that
@@ -5710,25 +6091,19 @@ mod root {
             assert!(sh("sync"));
             let img = disk().image("mt").unwrap();
             let (size, _) = dev_info(&opened("mt").dir).unwrap();
-            eprintln!("MEASURE round {round}: signed in, fs {} MiB, image allocated {} MiB", size >> 20, allocated_bytes(&img) >> 20);
+            rouge_peer::log!("MEASURE round {round}: signed in, fs {} MiB, image allocated {} MiB", size >> 20, allocated_bytes(&img) >> 20);
             let (v, c) = super::sign_out("mt", Duration::from_secs(10), || Ok(()));
             c.unwrap();
-            eprintln!("MEASURE round {round}: after sign-out {v}; image allocated {} MiB", allocated_bytes(&img) >> 20);
+            rouge_peer::log!("MEASURE round {round}: after sign-out {v}; image allocated {} MiB", allocated_bytes(&img) >> 20);
         }
     }
 
     // --- review round 2 (T262), on the real kernel: each written before
     // its fix and seen to fail on the branch as it was.
 
-    /// A `btrfs` that, for every resize, does `what` first (shell; `$at`
-    /// is the file system's path): undone by the teardown.
-    fn btrfs_resize_does(base: &std::path::Path, what: &str) {
-        let real = base.join("btrfs.real.always");
-        let w = base.join("btrfs.always");
-        assert!(sh(&format!("cp /usr/sbin/btrfs {}", real.display())));
-        std::fs::write(&w, format!("#!/bin/sh\nfor at; do :; done\nif [ \"$1 $2\" = \"filesystem resize\" ]; then {what}\nfi\nexec {r} \"$@\"\n",
-                                   r = real.display())).unwrap();
-        assert!(sh(&format!("chmod 755 {w}; for p in /usr/bin/btrfs /usr/sbin/btrfs; do [ -e $p ] && mount --bind {w} $p; done; true", w = w.display())));
+    /// A stand-in for the resizer that does `what` first, every time.
+    fn resize_does(base: &std::path::Path, what: &str) {
+        stand_in(base, "resizer.always", what);
     }
 
     fn statfs_free(user: &str) -> u64 {
@@ -5746,14 +6121,15 @@ mod root {
         let _torn = Torn(base.clone());
         let (slow, slowing) = (base.join("slow"), base.join("slowing"));
         // The first resize after `slow` is made does not answer.
-        btrfs_resize_does(&base, &format!("if rm {} 2>/dev/null; then touch {}; exec sleep 60 2>/dev/null; fi", slow.display(), slowing.display()));
+        resize_does(&base, &format!("if rm {} 2>/dev/null; then touch {}; hang 60; fi", slow.display(), slowing.display()));
         let other = create("wb", 1 << 30);
         let vk = create("wa", 6 << 30);
         sign_in("wa", &vk).unwrap();
-        let unmarked = || {
+        // Nothing of a refusal: the passes do not leave the folder alone.
+        let unrefused = |what: &str| {
             let o = opened("wa");
             let f = o.refusal();
-            assert!(!f.mark && f.wait == Duration::ZERO, "a shrink stopped for a request was taken as refused");
+            assert!(f.at.is_none() && f.wait == Duration::ZERO, "{what}: a shrink stopped for a request was taken as refused");
         };
         // The pass, with a shrink of wa's folder due, once it is in it.
         let pass = || {
@@ -5778,12 +6154,18 @@ mod root {
             request();
             let took = t.elapsed().as_secs_f64();
             let (done, passed) = pass.join().unwrap();
-            eprintln!("MEASURE {what}: {took:.2} s beside a pass of {passed:.2} s: {done:?}");
-            assert_eq!(done, ["wa: shrink stopped for a request that waits"], "{what}");
-            unmarked();
+            rouge_peer::log!("MEASURE {what}: {took:.2} s beside a pass of {passed:.2} s: {done:?}");
+            // And, the partition being full, the line about the mark.
+            assert_eq!(done.first().map(String::as_str), Some("wa: shrink stopped for a request that waits"), "{what}");
+            assert!(done[1..].iter().all(|l| l.starts_with("wa: new files may be refused")), "{what}: {done:?}");
+            unrefused(what);
             (what.to_string(), took, limit)
         };
         let mut results = vec![timed("sign-in", 5.0, pass(), &mut || drop(sign_in("wb", &other).unwrap()))];
+        // Marked, so that a pass grows it by a piece: the partition is full,
+        // so none has yet. (A creation takes room back, and the pass it stopped
+        // may then have grown the folder already, which ends the mark.)
+        assert!(opened("wa").refusal().mark, "a shrink stopped for a request left no mark");
         sign_out("wb");
         results.push(timed("creation", 7.0, pass(), &mut || drop(create("wc", 1 << 30))));
         // With no pass under way, and the partition a little above its
@@ -5800,7 +6182,7 @@ mod root {
             let t = Instant::now();
             request();
             let took = t.elapsed().as_secs_f64();
-            eprintln!("MEASURE {what}: {took:.2} s");
+            rouge_peer::log!("MEASURE {what}: {took:.2} s");
             results.push((what.to_string(), took, limit));
             assert_eq!(size_of_wa(), size, "{what} resized another person's folder");
         }
@@ -5808,6 +6190,131 @@ mod root {
         assert!(late.is_empty(), "over their limits: {late:?}");
         sign_out("wb");
         sign_out("wa");
+    }
+
+    // Tasks T354 and T922: a folder gives nothing back for another that is only
+    // busy, nor for a reading of the partition that is short for a moment.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs, a few GiB"]
+    fn a_pass_takes_nothing_back_for_a_busy_folder_or_a_short_reading() {
+        let base = setup("t922", "8G");
+        let _torn = Torn(base.clone());
+        let (a, b) = (create("pa", 6 << 30), create("pb", 1 << 30));
+        sign_in("pa", &a).unwrap();
+        sign_in("pb", &b).unwrap();
+        fill_nearly_all();
+        rebalance();
+        rebalance();
+        let size = |u: &str| dev_info(&opened(u).dir).unwrap().0;
+        let was = (size("pa"), size("pb"));
+        rouge_peer::log!("MEASURE settled: pa {} MiB, pb {} MiB", was.0 >> 20, was.1 >> 20);
+        for busy in ["pa", "pb"] {
+            let fl = folder_lock(busy);
+            let _held = fl.lock().unwrap();
+            let done = rebalance();
+            rouge_peer::log!("MEASURE with {busy} busy: {done:?}");
+            assert!(size("pa") >= was.0 && size("pb") >= was.1, "a folder gave back room for one that was busy: {done:?}");
+        }
+        rebalance();
+        let was = (size("pa"), size("pb"));
+        *SHORT.lock().unwrap() = Some((1 << 30, Instant::now() + Duration::from_millis(500)));
+        let done = rebalance();
+        *SHORT.lock().unwrap() = None;
+        rouge_peer::log!("MEASURE short for a moment: {done:?}");
+        assert_eq!((size("pa"), size("pb")), was, "a folder was asked for room on a reading that was short for a moment");
+        // Somebody who comes in the wait before the second look is served
+        // first: nothing is read again, and nothing asked.
+        *SHORT.lock().unwrap() = Some((1 << 30, Instant::now() + Duration::from_secs(30)));
+        COMES.store(true, std::sync::atomic::Ordering::SeqCst);
+        let looks = SECOND_LOOKS.load(std::sync::atomic::Ordering::SeqCst);
+        let done = rebalance();
+        assert_eq!(SECOND_LOOKS.load(std::sync::atomic::Ordering::SeqCst), looks, "read again with somebody waiting");
+        assert!(!COMES.load(std::sync::atomic::Ordering::SeqCst), "the pass did not wait for a second look");
+        WAITING.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+        *SHORT.lock().unwrap() = None;
+        assert!(done.is_empty() && (size("pa"), size("pb")) == was, "{done:?}");
+        // Short for longer than that, it is believed.
+        *SHORT.lock().unwrap() = Some((1 << 30, Instant::now() + Duration::from_secs(30)));
+        let done = rebalance();
+        *SHORT.lock().unwrap() = None;
+        rouge_peer::log!("MEASURE short and stays so: {done:?}");
+        assert!(size("pa") + size("pb") < was.0 + was.1, "no folder gave back");
+        sign_out("pa");
+        sign_out("pb");
+    }
+
+    // Task T354: a folder that is not measured is asked nothing, and a pass with
+    // one does not commit for it every time.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs, a few GiB"]
+    fn a_pass_with_a_folder_it_cannot_measure_does_not_commit_each_time() {
+        let base = setup("t354", "8G");
+        let _torn = Torn(base.clone());
+        let keys = [("qa", 6u64 << 30), ("qb", 1 << 30), ("qc", 1 << 30)].map(|(u, max)| (u, create(u, max)));
+        for (u, vk) in &keys {
+            sign_in(u, vk).unwrap();
+        }
+        let size = |u: &str| dev_info(&opened(u).dir).unwrap().0;
+        for below in [false, true] {
+            if below {
+                leave_free(reserve(partition().unwrap().0) / 2);
+            }
+            for _ in 0..3 {
+                rebalance();
+            }
+            let was = ["qa", "qb", "qc"].map(size);
+            let fl = folder_lock("qb");
+            let _held = fl.lock().unwrap();
+            rebalance();
+            let commits = COMMITS.get();
+            for _ in 0..3 {
+                assert_eq!(rebalance(), Vec::<String>::new());
+            }
+            assert_eq!(COMMITS.get(), commits, "below its reserve: {below}");
+            assert_eq!(["qa", "qb", "qc"].map(size), was, "below its reserve: {below}");
+        }
+        unfill();
+        for (u, _) in &keys {
+            sign_out(u);
+        }
+    }
+
+    // Task T178: a sign-in that fails after it has set room aside leaves the
+    // holes the image had, and one that is refused leaves the image alone.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs, a few GiB"]
+    fn a_sign_in_that_fails_gives_back_the_room_it_set_aside() {
+        let base = setup("t178-back", "8G");
+        let _torn = Torn(base.clone());
+        let vk = create("fa", 6 << 30);
+        let img = format!("{}/fa.home", folder::IMAGES);
+        let sums = || out(&format!("cd {}/user && sha256sum t178-*", folder::home_of("fa")));
+        sign_in("fa", &vk).unwrap();
+        assert!(sh(&format!("cd {}/user && head -c 40M /dev/urandom > t178-a && head -c 1M /dev/urandom > t178-b && sync -f .",
+                            folder::home_of("fa"))));
+        let whole = sums();
+        assert!(whole.contains("t178-b"), "{whole}");
+        sign_out("fa");
+        let file = disk().image("fa").unwrap();
+        let map = || holes(&file, 0, file_len(&file).unwrap()).unwrap();
+        let (was, held) = (map(), allocated_bytes(&file));
+        FILLED.store(true, std::sync::atomic::Ordering::SeqCst);
+        let e = sign_in("fa", &vk).unwrap_err();
+        assert!(e.contains("filled meanwhile"), "{e}");
+        rouge_peer::log!("MEASURE filled meanwhile: {} -> {} MiB set aside", held >> 20, allocated_bytes(&file) >> 20);
+        assert_eq!(map(), was);
+        // Refused before anything is set aside: not written to at all.
+        assert!(sh(&format!("touch {0}.copy && chattr +C {0}.copy && cp --reflink=always {0} {0}.copy && sync", img)));
+        let written = std::fs::metadata(&img).unwrap().modified().unwrap();
+        let e = sign_in("fa", &vk).unwrap_err();
+        assert!(e.starts_with(IMAGE_UNSAFE), "{e}");
+        assert_eq!((map(), std::fs::metadata(&img).unwrap().modified().unwrap()), (was, written));
+        std::fs::remove_file(format!("{}.copy", img)).unwrap();
+        assert!(sh("sync"));
+        sign_in("fa", &vk).unwrap();
+        assert_eq!(sums(), whole);
+        rule_holds("fa");
+        sign_out("fa");
     }
 
     /// A growth that a request stops while its room is being set aside grows
@@ -5827,7 +6334,7 @@ mod root {
             asked.get() > 3
         })
         .unwrap();
-        eprintln!("ga: {} -> {} MiB, asked {} times", shrunk_to >> 20, now >> 20, asked.get());
+        rouge_peer::log!("ga: {} -> {} MiB, asked {} times", shrunk_to >> 20, now >> 20, asked.get());
         assert!(now > shrunk_to && now < shrunk_to + (1 << 30), "not stopped part of the way: {} MiB", now >> 20);
         assert_eq!(dev_info(&o.dir).unwrap().0, now);
         rule_holds("ga");
@@ -5848,24 +6355,370 @@ mod root {
         let vk = create("da", 4 << 30);
         sign_in("da", &vk).unwrap();
         let done = base.join("done");
-        let flag = slow_btrfs_with(&base, &format!("{} \"$@\"; touch {}; exec sleep 60 >/dev/null 2>&1", base.join("btrfs.real").display(), done.display()));
+        let flag = slow_resize(&base, &format!("real $1; touch {}; hang 60", done.display()));
         let o = opened("da");
         let (size, held) = (dev_info(&o.dir).unwrap().0, allocated_bytes(&o.image));
         let free = partition().unwrap().1;
         std::fs::write(&flag, b"").unwrap();
         let r = shrink_giving("da", &o, size - (512 << 20), Duration::from_secs(30), &|| false, &|| done.exists()).unwrap();
         let now = dev_info(&o.dir).unwrap().0;
-        eprintln!("da: {} -> {} MiB, told {r:?}", size >> 20, now >> 20);
+        rouge_peer::log!("da: {} -> {} MiB, told {r:?}", size >> 20, now >> 20);
         assert!(now < size && r == Some(now));
         // Punched from the next multiple of 64 MiB above the new end.
         sh("sync");
         let (after, free1) = (allocated_bytes(&o.image), partition().unwrap().1);
-        eprintln!("da: {} -> {} MiB allocated, partition free {} -> {} MiB", held >> 20, after >> 20, free >> 20, free1 >> 20);
+        rouge_peer::log!("da: {} -> {} MiB allocated, partition free {} -> {} MiB", held >> 20, after >> 20, free >> 20, free1 >> 20);
         assert!(held - after >= 448 * M && free1 >= free + 384 * M, "what the shrink freed is still set aside");
         assert!(!o.refusal().mark);
         rule_holds("da");
         drop(o);
         sign_out("da");
+    }
+
+    // Task T178: a resize that has to stop, by the budget, a request that
+    // waits or a close, is asked to with SIGTERM and ends by itself; one
+    // ended by a signal is a failure; a cancel left over from the resize
+    // before does not fail the next.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs"]
+    fn a_resize_told_to_stop_ends_by_itself() {
+        let base = setup("t178-stops", "4G");
+        let _torn = Torn(base.clone());
+        let vk = create("na", 3 << 30);
+        sign_in("na", &vk).unwrap();
+        let (runs, ends, stale, killed) = (base.join("runs"), base.join("ends"), base.join("stale"), base.join("killed"));
+        // Every resize notes that it began and, only if it was not killed,
+        // that it ended.
+        resize_does(&base, &format!(
+            "if rm {s} 2>/dev/null; then exit {c}; fi; if rm {k} 2>/dev/null; then kill -KILL $$; fi; \
+             echo $$ >> {r}; trap 'echo $$ >> {e}' EXIT; hang 30",
+            s = stale.display(), c = resizer::CANCELLED, k = killed.display(), r = runs.display(), e = ends.display()));
+        let o = opened("na");
+        let (size, _) = dev_info(&o.dir).unwrap();
+        let to = size - (64 << 20);
+        let lines = |p: &std::path::Path| std::fs::read_to_string(p).unwrap_or_default().lines().count();
+        let t0 = Instant::now();
+        let after = |d: Duration| {
+            let t = Instant::now();
+            move || t.elapsed() >= d
+        };
+        // The budget.
+        let r = resize("na", &o.dir, to, Duration::from_millis(500), &|| false);
+        assert!(r.as_ref().is_err_and(|e| e.contains("no answer after") && e.ends_with("; cancelled")), "{r:?}");
+        assert_eq!(shrink_error_kind(&r.unwrap_err()), "Busy");
+        // The folder is being closed.
+        let r = resize("na", &o.dir, to, Duration::from_secs(30), &after(Duration::from_millis(500)));
+        assert!(r.as_ref().is_err_and(|e| e.contains("being closed") && e.ends_with("; cancelled")), "{r:?}");
+        // A request that waits.
+        let waits = after(Duration::from_millis(500));
+        let r = resize_for("na", &o.dir, to, Duration::from_secs(30), None, &|| waits().then_some(Stop::Request));
+        assert!(matches!(r, Resized::ForRequest), "{r:?}");
+        assert_eq!((lines(&runs), lines(&ends)), (3, 3), "a resize did not end by itself");
+        assert_eq!(strays("na"), 0);
+        assert!(t0.elapsed() < Duration::from_secs(20), "a resize waited out its stand-in");
+        // Cancelled by nobody here: asked again, once.
+        std::fs::write(&stale, b"").unwrap();
+        let r = resize("na", &o.dir, to, Duration::from_secs(1), &|| false);
+        assert!(!stale.exists() && r.as_ref().is_err_and(|e| e.contains("no answer after")), "{r:?}");
+        assert_eq!(lines(&runs), 4);
+        // Ended by a signal: not the service's, and a failure.
+        std::fs::write(&killed, b"").unwrap();
+        let r = resize("na", &o.dir, to, Duration::from_secs(30), &|| false);
+        assert!(r.as_ref().is_err_and(|e| shrink_error_kind(e) == "Failed"), "{r:?}");
+        drop(o);
+        sign_out("na");
+    }
+
+    /// A resizer of this test's that has stopped itself.
+    fn stopped_resizer() -> Option<libc::pid_t> {
+        std::fs::read_dir("/proc").unwrap().flatten().find_map(|e| {
+            let pid: libc::pid_t = e.file_name().to_str()?.parse().ok()?;
+            let stat = std::fs::read_to_string(e.path().join("stat")).ok()?;
+            let mut after = stat.rsplit_once(") ")?.1.split(' ');
+            let (state, parent) = (after.next()?, after.next()?);
+            (state == "T" && parent == std::process::id().to_string()).then_some(pid)
+        })
+    }
+
+    /// Ends a stopped resizer that a failed test would leave, and whoever
+    /// waits for it.
+    struct EndStopped;
+
+    impl Drop for EndStopped {
+        fn drop(&mut self) {
+            if std::thread::panicking() {
+                STOP_AT_START.store(false, std::sync::atomic::Ordering::SeqCst);
+                while let Some(p) = stopped_resizer() {
+                    // SAFETY: a stopped child of this process.
+                    unsafe {
+                        libc::kill(p, libc::SIGKILL);
+                        libc::kill(p, libc::SIGCONT);
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+            }
+        }
+    }
+
+    // Task T178: the resizer has its folder from its first moment, as its
+    // standard input: the service may close its own descriptor and the number
+    // may be another folder's before the resizer has done anything.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs"]
+    fn a_resize_keeps_its_folder_when_the_number_is_given_to_another() {
+        let base = setup("t178-number", "4G");
+        let _torn = Torn(base.clone());
+        for u in ["xa", "xb"] {
+            let vk = create(u, 1 << 30);
+            sign_in(u, &vk).unwrap();
+        }
+        let (a, b) = (opened("xa"), opened("xb"));
+        let (size_a, size_b) = (dev_info(&a.dir).unwrap().0, dev_info(&b.dir).unwrap().0);
+        let to = size_a - (64 << 20);
+        let n = a.dir.as_raw_fd();
+        // SAFETY: a copy of a descriptor this test holds open.
+        let kept = unsafe { libc::dup(n) };
+        assert!(kept >= 0);
+        STOP_AT_START.store(true, std::sync::atomic::Ordering::SeqCst);
+        let r = std::thread::scope(|sc| {
+            let _end = EndStopped;
+            let resizing = sc.spawn(|| resize("xa", &a.dir, to, Duration::from_secs(60), &|| false));
+            let t = Instant::now();
+            let pid = loop {
+                if let Some(p) = stopped_resizer() {
+                    break p;
+                }
+                assert!(t.elapsed() < Duration::from_secs(10) && !resizing.is_finished(), "no resizer stopped");
+                std::thread::sleep(Duration::from_millis(10));
+            };
+            // SAFETY: the number of the first folder's descriptor now names
+            // the second's; then the resizer goes on.
+            unsafe {
+                assert_eq!(libc::dup2(b.dir.as_raw_fd(), n), n);
+                libc::kill(pid, libc::SIGCONT);
+            }
+            resizing.join().unwrap()
+        });
+        STOP_AT_START.store(false, std::sync::atomic::Ordering::SeqCst);
+        // SAFETY: the number names the first folder again.
+        unsafe {
+            assert_eq!(libc::dup2(kept, n), n);
+            libc::close(kept);
+        }
+        r.unwrap();
+        assert_eq!((dev_info(&a.dir).unwrap().0, dev_info(&b.dir).unwrap().0), (to, size_b), "another folder was resized");
+        drop((a, b));
+        sign_out("xb");
+        // One that does not end when told: the sign-out is refused, nothing
+        // unmounted, and succeeds once it has ended.
+        set_kill_wait(Duration::from_secs(1));
+        folder::set_flush_ceiling(Duration::from_secs(2));
+        {
+            let _end = EndStopped;
+            STOP_AT_START.store(true, std::sync::atomic::Ordering::SeqCst);
+            let id = state().open["xa"].0;
+            let r = with_folder("xa", id, |o| resize("xa", &o.dir, to - (1 << 20), Duration::from_secs(1), &|| false)).unwrap();
+            STOP_AT_START.store(false, std::sync::atomic::Ordering::SeqCst);
+            assert!(r.as_ref().is_err_and(|e| e.contains("still not ended")) && strays("xa") == 1, "{r:?}");
+            let (v, c) = super::sign_out("xa", Duration::from_secs(10), || Ok(()));
+            assert!(c.as_ref().is_err_and(|e| e.starts_with("Busy") && e.contains("not ended")), "{v} {c:?}");
+            assert!(mounts::is_mounted(&folder::home_of("xa")));
+            // SAFETY: the resizer of this test, not yet reaped.
+            unsafe { libc::kill(stopped_resizer().expect("still stopped"), libc::SIGCONT) };
+            let t = Instant::now();
+            while strays("xa") > 0 {
+                assert!(t.elapsed() < Duration::from_secs(10), "it did not end once continued");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+        folder::set_flush_ceiling(folder::FLUSH_CEILING);
+        assert_eq!(adopt("xa", disk().image("xa").unwrap()), Ok(0));
+        plain(&sign_out("xa"));
+    }
+
+    // Task T178, on the real kernel: shrinks that move data, cancelled after
+    // different times, leave the folder writable, at its size and whole.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs, a few GiB"]
+    fn a_cancelled_shrink_leaves_the_folder_writable() {
+        let base = setup("t178-cancel", "8G");
+        let _torn = Torn(base.clone());
+        let vk = create("ce", 6 << 30);
+        sign_in("ce", &vk).unwrap();
+        let home = folder::home_of("ce");
+        assert!(sh(&format!("cd {home}/user && for i in $(seq 1 32); do head -c 128M /dev/urandom > f$i; sync -f .; done && \
+                             rm $(seq -f f%g 1 16) && sync -f . && btrfs filesystem sync . >/dev/null")));
+        let whole = sums("ce");
+        let o = opened("ce");
+        let (size, _) = dev_info(&o.dir).unwrap();
+        let to = 3072 * M;
+        // 24 shrinks cut short at various points, then 24 more while a
+        // person writes beside them.
+        for beside in [false, true] {
+            let over = std::sync::atomic::AtomicBool::new(false);
+            let (stopped, cancelled, wrote) = std::thread::scope(|sc| {
+                // A failure in here ends the writer too.
+                let _over = Over(&over);
+                let writer = beside.then(|| {
+                    sc.spawn(|| {
+                        let mut wrote = vec![None; 32];
+                        for k in 0u64.. {
+                            if over.load(std::sync::atomic::Ordering::SeqCst) {
+                                break;
+                            }
+                            let at = (k % 32) as usize;
+                            let mut f = File::create(format!("{home}/user/w{at}")).unwrap();
+                            f.write_all(&vec![k as u8; 4 << 20]).unwrap();
+                            f.sync_data().unwrap();
+                            wrote[at] = Some(k as u8);
+                            std::thread::sleep(Duration::from_millis(20));
+                        }
+                        wrote
+                    })
+                });
+                let (mut cancelled, mut no_room, mut unstarted, mut refused, mut done, mut back) = (0, 0, 0, 0, 0, Vec::new());
+                for i in 0..24 {
+                    let budget = Duration::from_millis([20, 50, 100, 200][i % 4]);
+                    let t0 = Instant::now();
+                    match resize("ce", &o.dir, to, budget, &|| false) {
+                        Ok(()) => {
+                            done += 1;
+                            resize("ce", &o.dir, size, Duration::from_secs(30), &|| false).unwrap();
+                        }
+                        Err(e) => {
+                            // Told to stop, as the kernel named it: cancelled,
+                            // "no room" (it forgot the cancel), or stopped
+                            // before it began. Beside a writer it may also be
+                            // refused for room before it is told anything.
+                            if e.ends_with("; cancelled") {
+                                cancelled += 1;
+                            } else if e.ends_with("; no room") {
+                                no_room += 1;
+                            } else if never_started(&e) {
+                                unstarted += 1;
+                            } else {
+                                assert!(beside && e.ends_with("no room for what the folder holds"), "{e}");
+                                refused += 1;
+                            }
+                            if !e.ends_with("folder holds") {
+                                back.push(t0.elapsed().saturating_sub(budget).as_secs_f64());
+                            }
+                            assert_eq!(dev_info(&o.dir).unwrap().0, size, "after {e}");
+                        }
+                    }
+                    assert!(sh(&format!("head -c 4M /dev/urandom > {home}/user/still && sync -f {home}/user")), "not writable after try {i}");
+                    assert_eq!(strays("ce"), 0);
+                }
+                over.store(true, std::sync::atomic::Ordering::SeqCst);
+                back.sort_by(f64::total_cmp);
+                rouge_peer::log!("MEASURE shrinks beside a writer: {beside}: {cancelled} cancelled, {no_room} no room, {unstarted} not started, {refused} refused for room on their own, {done} done; \
+                           back after the budget: median {:.3} s, longest {:.3} s",
+                          back.get(back.len() / 2).copied().unwrap_or(0.0), back.last().copied().unwrap_or(0.0));
+                (cancelled + no_room + unstarted, cancelled, writer.map(|w| w.join().unwrap()))
+            });
+            if beside {
+                assert!(stopped >= 8, "{stopped} of 24 stopped without having shrunk: the test proves little");
+            } else {
+                assert!(cancelled >= 8, "{cancelled} cancelled of 24: the test proves little");
+            }
+            assert!(sh("sync; echo 3 > /proc/sys/vm/drop_caches"));
+            assert_eq!(out(&format!("cd {home}/user && sha256sum f*")), whole, "a file changed");
+            for (at, k) in wrote.into_iter().flatten().enumerate() {
+                if let Some(k) = k {
+                    assert!(std::fs::read(format!("{home}/user/w{at}")).unwrap() == vec![k; 4 << 20], "w{at} changed");
+                }
+            }
+        }
+        drop(o);
+        sign_out("ce");
+    }
+
+    /// Sets the flag when dropped.
+    struct Over<'a>(&'a std::sync::atomic::AtomicBool);
+
+    impl Drop for Over<'_> {
+        fn drop(&mut self) {
+            self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    // Task T178: "no room" after a stop of ours is a stop: busy, no next
+    // target, the folder marked. Without a stop of ours it is a refusal for
+    // room.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs"]
+    fn no_room_after_a_stop_is_a_stop() {
+        let base = setup("t178-noroom", "4G");
+        let _torn = Torn(base.clone());
+        let vk = create("nr", 3 << 30);
+        sign_in("nr", &vk).unwrap();
+        let tries = base.join("tries");
+        let count = || std::fs::read_to_string(&tries).map_or(0, |t| t.lines().count());
+        // Answers "no room" once it is told to stop.
+        resize_does(&base, &format!("echo x >> {}; sleep 30 >/dev/null 2>&1 & s=$!; trap 'kill $s; exit {}' TERM; wait $s",
+                                    tries.display(), resizer::NO_ROOM));
+        let o = opened("nr");
+        let (size, _) = dev_info(&o.dir).unwrap();
+        let to = size - (512 << 20);
+        let e = resize("nr", &o.dir, to, Duration::from_millis(500), &|| false).unwrap_err();
+        assert!(e.ends_with("; no room") && shrink_error_kind(&e) == "Busy", "{e}");
+        // A stop only once the stand-in has set its trap.
+        let t = Instant::now();
+        let r = resize_for("nr", &o.dir, to, Duration::from_secs(30), None,
+                           &|| (t.elapsed() >= Duration::from_millis(500)).then_some(Stop::Request));
+        assert!(matches!(r, Resized::ForRequest), "{r:?}");
+        // The ladder: one target, and the mark.
+        let before = count();
+        let e = shrink_open("nr", &o, to, Duration::from_millis(500), &|| false).unwrap_err();
+        assert!(shrink_error_kind(&e) == "Busy" && count() == before + 1, "{e}: {} tries", count() - before);
+        assert!(o.refusal().mark);
+        // Not told to stop: a refusal for room, and the next targets.
+        resize_does(&base, &format!("echo x >> {}; exit {}", tries.display(), resizer::NO_ROOM));
+        let r = resize_for("nr", &o.dir, to, Duration::from_secs(30), None, &|| None);
+        assert!(matches!(r, Resized::NoRoom(_)), "{r:?}");
+        let before = count();
+        assert_eq!(shrink_open("nr", &o, to, Duration::from_secs(30), &|| false), Ok(size));
+        assert!(count() > before + 1, "no next target after a refusal for room");
+        drop(o);
+        sign_out("nr");
+    }
+
+    // Task T178: a sign-in whose resize is stopped because everyone is signed
+    // out is busy, not out of space; one refused for room is out of space.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs"]
+    fn a_sign_in_stopped_by_the_sign_out_of_everyone_is_busy() {
+        let base = setup("t178-allout", "4G");
+        let _torn = Torn(base.clone());
+        let vk = create("ao", 3 << 30);
+        sign_in("ao", &vk).unwrap();
+        let (size, _) = dev_info(&opened("ao").dir).unwrap();
+        let path = format!("{}/user", folder::home_of("ao"));
+        let image = disk().image("ao").unwrap();
+        let plan = Plan { found: size, shrink_to: Some(size - (512 << 20)), grow_to: size, taken_back: Vec::new(), allocated: 0, seconds: 0.0 };
+        let began = base.join("began");
+        resize_does(&base, &format!("touch {}; hang 30", began.display()));
+        let r = std::thread::scope(|sc| {
+            let signing_in = sc.spawn(|| after_mount("ao", &plan, &image, &path));
+            let t = Instant::now();
+            while !began.exists() {
+                assert!(t.elapsed() < Duration::from_secs(10) && !signing_in.is_finished(), "no resize began");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            // The stand-in has its trap by now.
+            std::thread::sleep(Duration::from_millis(200));
+            let _all = SigningAllOut::begin();
+            signing_in.join().unwrap()
+        });
+        assert!(r.as_ref().is_err_and(|e| e.starts_with("Busy")), "{r:?}");
+        resize_does(&base, &format!("exit {}", resizer::NO_ROOM));
+        let r = after_mount("ao", &plan, &image, &path);
+        assert!(r.as_ref().is_err_and(|e| e.starts_with("NoDiskSpace")), "{r:?}");
+        // A resize that fails is not a full disk.
+        resize_does(&base, &format!("exit {}", resizer::FAILED));
+        let r = after_mount("ao", &plan, &image, &path);
+        assert!(r.as_ref().is_err_and(|e| !e.starts_with("NoDiskSpace") && !e.starts_with("Busy")), "{r:?}");
+        sign_out("ao");
     }
 
     /// An account made at the smallest size on a partition as full as it may
@@ -5886,7 +6739,7 @@ mod root {
         leave_free(reserve(p) / 2);
         let plan = sign_in("fb", &vk).unwrap();
         let free = statfs_free("fb");
-        eprintln!("fb: {plan:?}; {} MiB free", free >> 20);
+        rouge_peer::log!("fb: {plan:?}; {} MiB free", free >> 20);
         assert_eq!(plan.found, MIN_FS, "{plan:?}");
         assert!(plan.taken_back.iter().any(|t| t.starts_with("fa:")), "{plan:?}");
         // What it lacks is read from its superblock, which says more free than
@@ -5931,7 +6784,7 @@ mod root {
         let size = dev_info(&opened("ce").dir).unwrap().0;
         begin("cf").unwrap();
         let now = dev_info(&opened("ce").dir).unwrap().0;
-        eprintln!("ce gave: {} -> {} MiB", size >> 20, now >> 20);
+        rouge_peer::log!("ce gave: {} -> {} MiB", size >> 20, now >> 20);
         assert!(now < size);
         let _ = disk().remove_unfinished("cf");
         sign_out("ce");
@@ -5969,7 +6822,7 @@ mod root {
         let ask = pfree + (256 << 20);
         let r = hold_room(ask, ask).map(|(_, v)| v);
         let took = t0.elapsed();
-        eprintln!("H1: answered in {:.1} s: {r:?}", took.as_secs_f64());
+        rouge_peer::log!("H1: answered in {:.1} s: {r:?}", took.as_secs_f64());
         holder.join().unwrap();
         let e = r.err().expect("a busy folder gave room");
         assert!(e["error"].as_str().unwrap().starts_with("Busy"), "{e}");
@@ -5986,7 +6839,7 @@ mod root {
         let _torn = Torn(base.clone());
         let vk = create("hb", 3 << 30);
         sign_in("hb", &vk).unwrap();
-        let flag = slow_btrfs_with(&base, "echo 'ERROR: unable to resize: Input/output error' >&2; exit 1");
+        let flag = slow_resize(&base, "echo 'unable to resize: Input/output error' >&2; exit 13");
         std::fs::write(&flag, b"").unwrap();
         let r = {
             let fl = folder_lock("hb");
@@ -5995,7 +6848,7 @@ mod root {
             let (size, _) = dev_info(&o.dir).unwrap();
             shrink_open("hb", &o, size - (512 << 20), Duration::from_secs(10), &|| false)
         };
-        eprintln!("H2: {r:?}");
+        rouge_peer::log!("H2: {r:?}");
         let e = r.expect_err("a failed resize read as nothing to do");
         assert_eq!(shrink_error_kind(&e), "Failed", "{e}");
         sign_out("hb");
@@ -6011,11 +6864,11 @@ mod root {
         let _torn = Torn(base.clone());
         let vk = create("hc", 3 << 30);
         sign_in("hc", &vk).unwrap();
-        btrfs_resize_does(&base, "echo 'ERROR: unable to resize: No space left on device' >&2; exit 1");
+        resize_does(&base, "exit 11");
         let (_, pfree) = partition().unwrap();
         let ask = pfree + (512 << 20);
         let r = hold_room(ask, ask).map(|(_, v)| v);
-        eprintln!("H2: {r:?}");
+        rouge_peer::log!("H2: {r:?}");
         let e = r.err().expect("room made by a folder that cannot shrink");
         assert!(e["error"].as_str().unwrap().starts_with("NoRoom"), "{e}");
         let n = &e["numbers"];
@@ -6036,7 +6889,7 @@ mod root {
         sign_in("hd", &vk).unwrap();
         let keep: u64 = 512 << 20;
         // Random data: the folders are mounted compressed (zeros take no room).
-        let flag = slow_btrfs_with(&base, "dd if=/dev/urandom of=$at/h3 bs=1M count=256 conv=fsync 2>/dev/null");
+        let flag = slow_resize(&base, "dd if=/dev/urandom of=$at/h3 bs=1M count=256 conv=fsync 2>/dev/null");
         let (before, after, n, size0) = {
             let fl = folder_lock("hd");
             let _f = fl.lock().unwrap();
@@ -6048,7 +6901,7 @@ mod root {
             let n = shrink_watched("hd", &o, size - (free - keep), keep, Duration::from_secs(20), &|| false).map(Option::unwrap);
             (free, statfs(&o.dir).unwrap().1, n, size)
         };
-        eprintln!("H3: {} MiB free, shrunk to {n:?}, then {} MiB free (to keep {} MiB)", before >> 20, after >> 20, keep >> 20);
+        rouge_peer::log!("H3: {} MiB free, shrunk to {n:?}, then {} MiB free (to keep {} MiB)", before >> 20, after >> 20, keep >> 20);
         assert!(!flag.exists(), "the write did not run");
         assert!(after + (16 << 20) >= keep, "{} MiB free after the shrink, {} MiB to keep", after >> 20, keep >> 20);
         // R1: never grown past its size before the shrink.
@@ -6070,7 +6923,7 @@ mod root {
         let (bytes, want) = (pfree + (128 << 20), pfree + (640 << 20));
         let (hold, v) = hold_room(bytes, want).map_err(|e| e.to_string()).unwrap();
         let (_, now) = partition().unwrap();
-        eprintln!("H5: {v}; {} MiB free now", now >> 20);
+        rouge_peer::log!("H5: {v}; {} MiB free now", now >> 20);
         assert!(now >= want, "{} MiB free, {} MiB wanted", now >> 20, want >> 20);
         assert_eq!(held(), now.min(want));
         drop(hold);
@@ -6096,7 +6949,7 @@ mod root {
         let hb = folder::home_of("gb");
         assert!(sh(&format!("i=0; while fallocate -l 64M {hb}/user/f$i 2>/dev/null; do i=$((i+1)); done; \
                              while fallocate -l 1M {hb}/user/m$i 2>/dev/null; do i=$((i+1)); done; sync -f {hb}/user")));
-        eprintln!("G3: gb filled, {} MiB free", statfs_free("gb") >> 20);
+        rouge_peer::log!("G3: gb filled, {} MiB free", statfs_free("gb") >> 20);
         sign_out("gb");
         // Its largest size raised (the image's length, sparse), so that it
         // may grow: at its largest, no rule can give it room.
@@ -6110,7 +6963,7 @@ mod root {
         let ha = folder::home_of("ga");
         let fa = statfs_free("ga");
         assert!(sh(&format!("fallocate -l {} {ha}/user/big && sync -f {ha}/user", fa - (7 << 28))));
-        eprintln!("G3: ga open, {} MiB free", statfs_free("ga") >> 20);
+        rouge_peer::log!("G3: ga open, {} MiB free", statfs_free("ga") >> 20);
         // The partition filled, then 3840 MiB freed: below its reserve.
         fill_partition();
         assert!(sh(&format!("rm -f {}/.fill/b[0-9] {i}/.fill/b[1-2][0-9]; sync", folder::IMAGES, i = folder::IMAGES)));
@@ -6126,13 +6979,13 @@ mod root {
             pfree = f;
         }
         let r = reserve(p);
-        eprintln!("G3: the partition has {} MiB free, its reserve is {} MiB", pfree >> 20, r >> 20);
+        rouge_peer::log!("G3: the partition has {} MiB free, its reserve is {} MiB", pfree >> 20, r >> 20);
         assert!(pfree < r / 2 && pfree + band(p) > r / 2, "the case is not set up");
         let plan = sign_in("gb", &vkb);
-        eprintln!("G3: {plan:?}");
+        rouge_peer::log!("G3: {plan:?}");
         let plan = plan.expect("a full folder was refused");
         let fb = statfs_free("gb");
-        eprintln!("G3: gb signed in with {} MiB free; ga has {} MiB", fb >> 20, statfs_free("ga") >> 20);
+        rouge_peer::log!("G3: gb signed in with {} MiB free; ga has {} MiB", fb >> 20, statfs_free("ga") >> 20);
         // What the folder needs is read from its superblock, which says more
         // free than the mounted file system does (seen: 119 MiB against 0);
         // that is an older fault, for a task of its own. So the test asks for
@@ -6200,7 +7053,7 @@ mod root {
         let (room, free) = (in_no_chunk(user), statfs_free(user) >> 20);
         let p = format!("{}/user/new", folder::home_of(user));
         let (n, e) = write_random(&p, free + 256);
-        eprintln!("{user}: {room} MiB in no chunk, {n} MiB written until {e:?}, {} MiB in no chunk then", in_no_chunk(user));
+        rouge_peer::log!("{user}: {room} MiB in no chunk, {n} MiB written until {e:?}, {} MiB in no chunk then", in_no_chunk(user));
         assert!(room >= 1024, "only {room} MiB in no chunk: the test proves nothing");
         assert!(n + 64 >= room, "{n} MiB written of {room} in no chunk: {e:?}");
         std::fs::remove_file(p).unwrap();
@@ -6214,8 +7067,8 @@ mod root {
     fn refuses_to_shrink(base: &std::path::Path, user: &str, size: u64) -> PathBuf {
         let tries = base.join("tries");
         std::fs::write(&tries, "").unwrap();
-        btrfs_resize_does(base, &format!("n=${{3#1:}}; case $(readlink $at) in *{}*) [ $n -lt {} ] && {{ echo x >> {}; exec {} filesystem resize 1:{} $at; }};; esac",
-                                         folder::home_of(user), size - PIECE, tries.display(), base.join("btrfs.real.always").display(), (size - statfs_free(user)) / 2));
+        resize_does(base, &format!("case $(readlink $at) in *{}*) [ $1 -lt {} ] && {{ echo x >> {}; real {}; exit $?; }};; esac",
+                                   folder::home_of(user), size - PIECE, tries.display(), (size - statfs_free(user)) / 2));
         tries
     }
 
@@ -6246,7 +7099,7 @@ mod root {
         let tries = refuses_to_shrink(&base, "ma", size);
         let r = shrink_watched("ma", &o, 0, 0, Duration::from_secs(60), &|| false).map(Option::unwrap);
         let n = lines(&tries);
-        eprintln!("the shrink: {r:?}, {n} tries, all refused");
+        rouge_peer::log!("the shrink: {r:?}, {n} tries, all refused");
         assert!(r == Ok(size) && n > 0, "not refused: the test proves nothing");
         let done = rebalance();
         assert_eq!((lines(&tries), &done), (n, &Vec::<String>::new()), "the pass had a plan of its own: the test proves nothing");
@@ -6275,7 +7128,7 @@ mod root {
             let (size, before) = (dev_info(&opened("mb").dir).unwrap().0, lines(&tries));
             let (v, c) = super::sign_out("mb", Duration::from_secs(60), || Err("taken back".into()));
             let n = lines(&tries);
-            eprintln!("the sign-out: {v}; {c:?}; {} tries", n - before);
+            rouge_peer::log!("the sign-out: {v}; {c:?}; {} tries", n - before);
             assert!(c.is_err() && mounts::is_mounted(&folder::home_of("mb")));
             // Refused at every try, or cut short at the end of its time on a
             // slow machine: the folder may be marked either way.
@@ -6284,7 +7137,7 @@ mod root {
             assert_eq!(rewatch("mb", disk().image("mb").unwrap(), FOLDER_WAIT), Ok(()));
             let done = rebalance();
             let own = lines(&tries) - n;
-            eprintln!("taken back, attempt {attempt} of 3: the pass did {done:?}, with {own} shrinks asked of the folder");
+            rouge_peer::log!("taken back, attempt {attempt} of 3: the pass did {done:?}, with {own} shrinks asked of the folder");
             done.is_empty() && own == 0
         });
         assert!(quiet, "each pass had a plan of its own: the test proves nothing");
@@ -6333,20 +7186,20 @@ mod root {
             said += done.iter().filter(|l| l.contains("new files may be refused")).count();
         }
         let (size1, blocks1) = (dev_info(&o.dir).unwrap().0, allocated_bytes(&o.image));
-        eprintln!("mc: asked {asked} times in 20 passes, {} tries, all refused; {} -> {} MiB, {} -> {} KiB allocated, {said} lines",
+        rouge_peer::log!("mc: asked {asked} times in 20 passes, {} tries, all refused; {} -> {} MiB, {} -> {} KiB allocated, {said} lines",
                   lines(&tries), size >> 20, size1 >> 20, blocks >> 10, blocks1 >> 10);
         assert_eq!((asked, said, o.refusal().wait), (4, 0, 8 * ASK_AGAIN));
         assert!((size..=size + asked * PIECE).contains(&size1) && blocks1 <= blocks + asked * PIECE);
         let n = lines(&tries);
         let r = sign_in("md", &vk).unwrap();
-        eprintln!("md's sign-in: {r:?}, {} tries", lines(&tries) - n);
+        rouge_peer::log!("md's sign-in: {r:?}, {} tries", lines(&tries) - n);
         assert_eq!(lines(&tries), n, "the sign-in asked, and waited for, a folder it could do without");
         sign_out("md");
         // Under half the reserve: what "mf" lacks is asked of "mc", which
         // refused lately.
         leave_free(400 * M);
         let rf = sign_in("mf", &vkf).unwrap();
-        eprintln!("mf's sign-in: {rf:?}");
+        rouge_peer::log!("mf's sign-in: {rf:?}");
         assert!(rf.taken_back.iter().any(|t| t.starts_with("mc:")), "the sign-in did not ask the only donor");
         sign_out("mf");
         leave_free(700 * M);
@@ -6467,7 +7320,7 @@ mod root {
         plain(&c.unwrap());
         let n = std::fs::read_to_string(&runs).unwrap_or_default().lines().count();
         let held = allocated_bytes(&disk().image(user).unwrap());
-        eprintln!("MEASURE sign-out in {:.2} s: {v}; {n} resizes, {} MiB written, {} MiB held", t0.elapsed().as_secs_f64(), (w1 - w0) >> 20, held >> 20);
+        rouge_peer::log!("MEASURE sign-out in {:.2} s: {v}; {n} resizes, {} MiB written, {} MiB held", t0.elapsed().as_secs_f64(), (w1 - w0) >> 20, held >> 20);
         (v, n, w1 - w0)
     }
 
@@ -6479,7 +7332,7 @@ mod root {
     fn a_sign_out_alone_on_the_machine_moves_nothing() {
         let base = setup("t617-cut", "8G");
         let _torn = Torn(base.clone());
-        btrfs_resize_does(&base, &format!("echo x >> {}", base.join("runs").display()));
+        resize_does(&base, &format!("echo x >> {}", base.join("runs").display()));
         let vk = create("qc", 8 << 30);
         sign_in("qc", &vk).unwrap();
         // The files written last are kept: the last chunks are full, most of
@@ -6515,7 +7368,7 @@ mod root {
     fn a_sign_out_gives_back_what_an_emptied_folder_holds() {
         let base = setup("t617-given", "8G");
         let _torn = Torn(base.clone());
-        btrfs_resize_does(&base, &format!("echo x >> {}", base.join("runs").display()));
+        resize_does(&base, &format!("echo x >> {}", base.join("runs").display()));
         create("other", 1 << 30);
         let vk = create("sa", 8 << 30);
         sign_in("sa", &vk).unwrap();
@@ -6574,9 +7427,9 @@ mod root {
         let base = setup("t617-stale", "8G");
         let _torn = Torn(base.clone());
         let (runs, late) = (base.join("runs"), base.join("late"));
-        btrfs_resize_does(&base, &format!(
-            "to=${{3#1:}}; echo $to >> {r}; if [ -e {l} ] && [ $(($(tail -n 2 {r} | head -n 1) - to)) -gt {far} ]; then {real} \"$@\"; exec sleep 20; fi",
-            r = runs.display(), l = late.display(), real = base.join("btrfs.real.always").display()));
+        resize_does(&base, &format!(
+            "to=$1; echo $to >> {r}; if [ -e {l} ] && [ $(($(tail -n 2 {r} | head -n 1) - to)) -gt {far} ]; then real $to; hang 20; fi",
+            r = runs.display(), l = late.display()));
         // What the partition before this one took down is gone before a new
         // mapping is made (see `sign_in`).
         sh("udevadm settle -t 10");
@@ -6604,7 +7457,7 @@ mod root {
         let _ = std::fs::remove_file(&late);
         *SYNC_FAILS.lock().unwrap() = None;
         let asked: Vec<u64> = std::fs::read_to_string(&runs).unwrap().lines().map(|l| l.parse().unwrap()).collect();
-        eprintln!("MEASURE killed {killed}, layout {attempt}: {v}; asked for {:?} MiB, ends at {} MiB, {} MiB not set aside",
+        rouge_peer::log!("MEASURE killed {killed}, layout {attempt}: {v}; asked for {:?} MiB, ends at {} MiB, {} MiB not set aside",
                   asked.iter().map(|a| a >> 20).collect::<Vec<_>>(), size >> 20, holes >> 20);
         plain(&c.unwrap());
         assert_eq!(holes, 0, "{} MiB of the file system are not set aside", holes >> 20);
@@ -6645,7 +7498,7 @@ mod root {
             assert!(rebalance().is_empty());
         }
         let c1 = commits();
-        eprintln!("MEASURE commits: {} in 10 passes with nothing to do", c1 - c0);
+        rouge_peer::log!("MEASURE commits: {} in 10 passes with nothing to do", c1 - c0);
         assert!(c1 - c0 <= 1, "{} commits in 10 passes with nothing to do", c1 - c0);
         // Space taken, then given back by someone else: the pass acts, and
         // what it did is committed (its next one plans on true numbers).
@@ -6668,7 +7521,7 @@ mod root {
             assert!(rebalance().is_empty());
         }
         let c1 = commits();
-        eprintln!("MEASURE commits: {} in 10 passes with a folder to repair and no room", c1 - c0);
+        rouge_peer::log!("MEASURE commits: {} in 10 passes with a folder to repair and no room", c1 - c0);
         assert!(opened("qd").refusal().mark && c1 - c0 <= 1, "{} commits in 10 passes with a folder to repair and no room", c1 - c0);
         sign_out("qd");
     }
@@ -6699,7 +7552,7 @@ mod root {
         drop(held);
         let (v, c) = out_.join().unwrap();
         plain(&c.unwrap());
-        eprintln!("during the sign-out: {on_its_way:?}, {r:?}; the sign-out: {v}");
+        rouge_peer::log!("during the sign-out: {on_its_way:?}, {r:?}; the sign-out: {v}");
         assert_eq!((on_its_way, word()), ("closing", "inactive"));
         let e = r.err().expect("room made by a folder that had given nothing yet");
         assert!(e["error"].as_str().unwrap().starts_with("Busy"), "{e}");

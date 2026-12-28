@@ -2,12 +2,12 @@
 id: T1645
 title: Web: home page design round
 status: in-progress
-owner: web home agent
+owner: branding-coordinator
 area: branding
 created: 2026-12-26
-updated: 2026-12-27T04:52Z
+updated: 2026-12-28T11:54Z
 waiting: the owner
-preview: web branding/t1645-home: /
+preview: web branding/t1645-directions: /
 ---
 
 ## Goal
@@ -27,6 +27,21 @@ Cover the product vision from specs/00-vision.md, core pillars, honest pre-relea
   - A place for everything.: three-folder home (user/, apps/, config/), encrypted USB/cloud backup drive, and A/B understudy update rollback.
   - And so much more.: borderless 3x2 colorful squircle grid with storytelling lead-ins ('Sleep on it.', 'Fine print, in focus.', 'In your words.', 'One introduction will do.', 'A laptop you can lend.', 'Read the reasoning.').
   - Verified desktop (1440x900), tablet (768x1024), and mobile (390x844) in both light and dark modes with zero horizontal overflow, all interactive states, and all 5 web/ checks. Open Preview to try it live and tell us what you want to tune!
+- 2026-12-27T16:28Z agent, iteration 2: Rebuilt the flagship Rouge OS Home page (/) from the ground up with our upgraded editorial web identity, confident present-tense storytelling, and a full three-round desktop and mobile visual pass.
+  - What changed in this round:
+  - Upgraded 52px frosted sticky header with the crimson R mark, centered navigation, quiet GitHub link, and appearance toggle — switching cleanly to obsidian dark when crossing Chapter 2 and returning cleanly to light on Chapter 3 and 4.
+  - Hero (Pick up mid-sentence.): Friday 5:58 PM / Monday 9:02 AM interactive switch over our real alpha-transparent Files capture paired with a live Draft window and blinking crimson caret.
+  - Chapter 1 (The last word is yours.): Interactive four-moment walkthrough of the five ground rules — frozen film escape, full-screen call microphone indicator and HUD, eject-blocker explanation, and startup-app permission dialog (defaulting to Don’t Allow per D173).
+  - Chapter 2 (On second thought.): Dramatic obsidian Agents and Rewind chapter — live Ask / Hold / Rewind walkthrough showing untidied 6:45 PM files (214 items), Agent tidying (169 items), and restoring Grandpa_laughing.jpg with one click while keeping the rest of the tidying done (170 items).
+  - Chapter 3 (Your files, your rules.) and Chapter 4 (Built to stay out of the way.): Clean native remove-app dialog (Keep Its Data as default), USB Rewind setup, rollback safety card, and a zero-icon 1px hairline 3x2 craft matrix, closing into Guide, Engineering Decisions, Start-up Help, and GitHub.
+  - Note on placeholder photography: the three editorial stills (detective doorway, station-platform video call, and Grandpa at the lake) are AI-generated placeholders for this design round (no real people) so you can judge pacing and framing; we will swap them for licensed or commissioned photography before public launch.
+  - Open Preview on this task to inspect desktop, mobile, light, and dark, and leave any notes here.
+- 2026-12-28T11:13Z owner: I won't lie, just like with the Cosmos page, this is a total catastrophe. I don't know where the problem is, but we need to fully go back to the drawing board.
+  - The copy is terrible, the angle chosen to showcase the product is terrible, the web design is terrible. There's nothing worth keeping here, this needs a total rethink.
+- 2026-12-28T11:17Z agent, state: I’m starting over on the homepage. I’ll put different ways to introduce the OS side by side before building out a whole site.
+- 2026-12-28T11:54Z agent, iteration 3: Open Preview to compare three new homepage openings side by side. A starts with the desktop, B follows an AI agent finding a photo for a book cover, and C lets the reader choose a story.
+  - Open any one, then try bringing a window forward or restoring the first poster in Rewind. Compare takes you back. The desktop combines real app captures with illustrative artwork.
+  - your turn: Which opening would you keep, and where does the page lose your interest?
 
 ## Done when
 
@@ -48,3 +63,30 @@ Cover the product vision from specs/00-vision.md, core pillars, honest pre-relea
 - 2026-12-27T04:49Z checked: Responsive desktop and mobile layouts checked in light and dark modes
 - 2026-12-27T04:49Z Signed commit ba2a9cab2 on branding/t1645-home contains all seven sections, local artwork and localized copy. The worktree is clean. The guide link reaches the existing planned chapters page in this checkout. Left the push, design thread and landing to the branding coordinator.
 - 2026-12-27T04:52Z preview: web branding/t1645-home: /
+- 2026-12-27T15:34Z Started flagship Home page (/) v2 studio rebuild on branding/t1645-home-v2.
+  - Locked present-tense marketing copy and Principal Art Director studio blueprint over rendered reference studies.
+  - Implementation and desktop/mobile Electron audit currently running ahead of independent Phase 5 visual critiques.
+- 2026-12-27T16:28Z preview: web branding/t1645-home-v2: /
+- 2026-12-27T16:28Z Completed full flagship Home page (/) v2 studio rebuild on branding/t1645-home-v2 (commits dc450a1bbf, 96f83f08d, c60a1c508).
+  - Cleared multi-round independent visual critiques across desktop (1440px light/dark), tablet (1024px), and mobile (390px 2x) captures (9.2/10 Ship) with zero console errors, zero 404s, and zero horizontal overflow.
+  - GitHub Actions web.yml green on run 52137569149 (24s).
+  - Note: The three editorial stills (film-cellar.webp, sister-call.webp, grandpa-laughing.webp) are AI-generated placeholder art for this design round (no real people) and should be replaced with licensed or commissioned photography before public launch.
+- 2026-12-28T11:17Z started: Taking over the website. The next round starts from main with fresh copy, composition and product stories.
+- 2026-12-28T11:17Z Owner, 2026-12-28, on the last preview
+  - "The copy is terrible, the angle chosen to showcase the product is terrible, the web design is terrible. There's nothing worth keeping here, this needs a total rethink."
+- 2026-12-28T11:18Z preview cleared
+- 2026-12-28T11:21Z Compared the 2023 Sonoma preview text with the current macOS, iOS and iPadOS pages, plus desktop software layouts on Mobbin.
+  - Three openings will share one short feature tour. One leads with the desktop, one gives an agent its own screen, and one lets the visitor recover an earlier file.
+- 2026-12-28T11:23Z Opened the archived WWDC pages in an offscreen browser. The Sonoma page leads with the desktop across three screens, before the headline.
+  - The Widgets section uses a wide view followed by two close-ups. I’ll use that change of scale for the app tour.
+- 2026-12-28T11:25Z Owner, 2026-12-28
+  - "I think one angle might be sections of \"The best OS for...\" with different target users for whom its great. Just one possible idea, don't overindex on this."
+  - The third opening will explore different readers. The file history example moves into the shared tour.
+- 2026-12-28T11:31Z The local branch now compares three openings and uses the native Files and Preview captures and eight app icons.
+  - Two original images are placeholders for the design round. The example desktops use separate wallpapers so visitors can follow whose screen they’re looking at.
+- 2026-12-28T11:39Z A second reader preferred the desktop opening and found the repeated windows and disabled Restore button confusing.
+  - The agent now finds the original photo while the reader works on a cover. Each audience gets its own illustration. Rewind opens on a version the reader can restore.
+- 2026-12-28T11:43Z preview: web branding/t1645-directions: /
+- 2026-12-28T11:44Z Checked the comparison and stories from 320 to 1440 px in both appearances, including the laptop windows, Peek, agent focus, audience links and restoring a poster.
+  - TypeScript passed. A fresh launch with the Tasks app’s Vite runner loaded all three pages on branch commit 610fb5871. Adding a shared icon study after the latest feedback.
+- 2026-12-28T11:53Z Added the shared Rewind, Peek and Workbench icons from T2374 to the tour. The comparison links to the full feature set. Checked desktop, tablet and phone layouts and the feature links.

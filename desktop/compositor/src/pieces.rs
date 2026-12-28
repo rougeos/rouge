@@ -108,11 +108,22 @@ pub struct Decl {
     /// surface of its that is kept off the screen and shown at the launcher's
     /// key (launcher.rs; T972). Needs `feed = yes`.
     pub launcher: Option<String>,
+    /// `switcher = com.example.Shell.switcher`: the namespace of the layer surface of its that
+    /// shows the apps while one is chosen (switcher_row.rs; T2208). Needs `feed = yes`.
+    pub switcher: Option<String>,
     /// `area = com.example.Shell.column`: the piece may have the end edge of the
     /// desktop's area moved in, on its feed, and this is the namespace of the layer
     /// surface of its that lies beside it (edge.rs; T1731). It also says there
     /// whether motion is reduced. Needs `feed = yes`.
     pub area: Option<String>,
+    /// `menu = com.example.Shell.menu-bar`: the namespace of the layer surface
+    /// of its that is given the keyboard at the menu's key, to open its menu
+    /// with (menu_key.rs; T2200).
+    pub menu: Option<String>,
+    /// `lock = yes`: the piece draws the locked screen, on a line of its own
+    /// (lock_program.rs; T2218). It has nothing else to do with the desktop: no
+    /// feed, no space of it, and nothing that says so.
+    pub lock: bool,
 }
 
 /// Whether `value` can be a layer surface's namespace, as `key` gives it.
@@ -129,8 +140,8 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
     if text.chars().all(|c| is_blank(c) || c == '\n') {
         return Ok(None);
     }
-    let (mut command, mut order, mut reserves, mut shows, mut feed, mut keys, mut awake, mut apps, mut restores, mut may_lock, mut launcher, mut area) =
-        (None, None, None, None, None, None, None, None, None, None, None, None);
+    let (mut command, mut order, mut reserves, mut shows, mut feed, mut keys, mut awake, mut apps, mut restores, mut may_lock, mut launcher, mut switcher, mut area, mut menu, mut lock) =
+        (None, None, None, None, None, None, None, None, None, None, None, None, None, None, None);
     for (n, line) in text.split('\n').enumerate() {
         let line = line.trim_matches(is_blank);
         if line.is_empty() || line.starts_with('#') {
@@ -152,7 +163,10 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
             "restores" => &mut restores,
             "may_lock" => &mut may_lock,
             "launcher" => &mut launcher,
+            "switcher" => &mut switcher,
             "area" => &mut area,
+            "menu" => &mut menu,
+            "lock" => &mut lock,
             _ => return Err(format!("line {}: unknown key `{key}`", n + 1)),
         };
         if slot.is_some() {
@@ -239,6 +253,18 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
     if launcher.is_some() && !shows {
         return Err("`launcher` is a surface of the piece's, so it cannot be `shows = no`".into());
     }
+    if let Some(s) = &switcher {
+        check_namespace("switcher", s)?;
+        if !feed {
+            return Err("`switcher` is told on the feed, so it needs `feed = yes`".into());
+        }
+        if !shows {
+            return Err("`switcher` is a surface of the piece's, so it cannot be `shows = no`".into());
+        }
+        if switcher == launcher || switcher == area {
+            return Err("`switcher`, `area` and `launcher` are surfaces of their own, so they need names of their own".into());
+        }
+    }
     if let Some(a) = &area {
         check_namespace("area", a)?;
         if !feed {
@@ -251,7 +277,25 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
             return Err("`area` and `launcher` are two surfaces, so they need two names".into());
         }
     }
-    Ok(Some(Decl { order, argv, reserves, shows, feed, keys, awake, apps, restores, may_lock, launcher, area }))
+    let lock = match lock.as_deref() {
+        None | Some("no") => false,
+        Some("yes") => true,
+        Some(l) => return Err(format!("`lock` must be `yes` or `no`, not `{l}`")),
+    };
+    // (All else that a piece may ask for needs the feed.)
+    if lock && (feed || reserves || !shows) {
+        return Err("`lock = yes` draws the locked screen and is told of nothing else, so it cannot be with `feed`, `reserves` or `shows = no`".into());
+    }
+    if let Some(m) = &menu {
+        check_namespace("menu", m)?;
+        if !shows {
+            return Err("`menu` names a surface of the piece's, so it cannot be `shows = no`".into());
+        }
+        if menu == launcher || menu == area || menu == switcher {
+            return Err("`menu`, `launcher`, `switcher` and `area` are different surfaces, so they need different names".into());
+        }
+    }
+    Ok(Some(Decl { order, argv, reserves, shows, feed, keys, awake, apps, restores, may_lock, launcher, switcher, area, menu, lock }))
 }
 
 /// The program, resolved and checked; the resolved path is what runs.
@@ -366,8 +410,8 @@ fn read_file(dir: &OwnedFd, name: &[u8], strict: bool) -> Result<Option<Decl>, S
 
 /// The system keys go to one piece (T555), and so do what keeps the screen on
 /// (T868), the launcher (T972), the last session's apps (T426), the order to
-/// lock (T1516) and the desktop's area (T1731): the first, in the order they
-/// start, that asks (`asked`). The others that ask start without; their names
+/// lock (T1516), the desktop's area (T1731) and the locked screen (T2218): the
+/// first, in the order they start, that asks (`asked`). The others that ask start without; their names
 /// are returned, for the log.
 fn one_with<T: Default + PartialEq>(asked: fn(&mut Decl) -> &mut T, list: &mut [(u32, String, Decl)]) -> Vec<String> {
     let asking = list.iter_mut().filter_map(|(_, name, d)| Some(asked(d)).filter(|a| **a != T::default()).map(|a| (name, a)));
@@ -461,8 +505,19 @@ pub fn read(folders: &[PathBuf], strict: bool) -> Vec<ShellProc> {
     for name in one_with(|d| &mut d.launcher, &mut list) {
         tracing::warn!("shell piece `{name}`: `launcher` refused, an earlier piece has it; it starts without");
     }
+    for name in one_with(|d| &mut d.menu, &mut list) {
+        tracing::warn!("shell piece `{name}`: `menu` refused, an earlier piece has it; it starts without");
+    }
+    for name in one_with(|d| &mut d.switcher, &mut list) {
+        tracing::warn!("shell piece `{name}`: `switcher` refused, an earlier piece has it; it starts without");
+    }
     for name in one_with(|d| &mut d.area, &mut list) {
         tracing::warn!("shell piece `{name}`: `area` refused, an earlier piece has it; it starts without");
+    }
+    // Without the lock it would lay its locked screen over the desktop.
+    for refused in one_with(|d| &mut d.lock, &mut list) {
+        tracing::warn!("shell piece `{refused}`: `lock = yes` refused, an earlier piece has it; it is not started");
+        list.retain(|(_, name, _)| *name != refused);
     }
     list.into_iter().map(|(_, name, d)| ShellProc::piece(name, d)).collect()
 }
@@ -498,7 +553,7 @@ mod tests {
     }
 
     fn decl(order: u32, argv: &[&str]) -> Option<Decl> {
-        Some(Decl { order, argv: argv.iter().map(|a| a.to_string()).collect(), reserves: false, shows: true, feed: false, keys: false, awake: false, apps: false, restores: false, may_lock: false, launcher: None, area: None })
+        Some(Decl { order, argv: argv.iter().map(|a| a.to_string()).collect(), reserves: false, shows: true, feed: false, keys: false, awake: false, apps: false, restores: false, may_lock: false, launcher: None, switcher: None, area: None, menu: None, lock: false })
     }
 
     #[test]
@@ -609,8 +664,23 @@ mod tests {
     }
 
     #[test]
+    fn the_piece_of_the_locked_screen_is_told_of_nothing_else() {
+        // T2218.
+        assert!(parse_text("command = /a\nlock = yes\n").unwrap().unwrap().lock);
+        assert!(!parse_text("command = /a\nlock = no\n").unwrap().unwrap().lock);
+        assert!(!parse_text("command = /a\n").unwrap().unwrap().lock);
+        for bad in ["true", "", "YES"] {
+            assert!(parse_text(&format!("command = /a\nlock = {bad}\n")).is_err(), "{bad}");
+        }
+        for with in ["feed = yes", "feed = yes\nkeys = system", "feed = yes\nmay_lock = yes", "reserves = yes", "shows = no"] {
+            assert!(parse_text(&format!("command = /a\nlock = yes\n{with}\n")).unwrap_err().starts_with("`lock = yes` draws"), "{with}");
+        }
+        assert_eq!(parse_text("command = /a\nlock = yes\nlock = yes\n").unwrap_err(), "line 3: `lock` given twice");
+    }
+
+    #[test]
     fn only_the_first_piece_that_asks_has_the_keys() {
-        let keyed = |order| Decl { order, argv: vec!["/a".into()], reserves: false, shows: true, feed: true, keys: true, awake: order != 10, apps: order != 20, restores: order != 10, may_lock: order > 20, launcher: (order > 20).then(|| "a.b".into()), area: (order != 10).then(|| "a.c".into()) };
+        let keyed = |order| Decl { order, argv: vec!["/a".into()], reserves: false, shows: true, feed: true, keys: true, awake: order != 10, apps: order != 20, restores: order != 10, may_lock: order > 20, launcher: (order > 20).then(|| "a.b".into()), switcher: None, area: (order != 10).then(|| "a.c".into()), menu: None, lock: order > 10 };
         let mut list = vec![(10, "bar".to_string(), keyed(10)), (20, "plain".to_string(), Decl { keys: false, ..keyed(20) }), (30, "late".to_string(), keyed(30)), (40, "later".to_string(), keyed(40))];
         assert_eq!(one_with(|d| &mut d.keys, &mut list), ["late", "later"]);
         assert_eq!(list.iter().map(|(_, _, d)| d.keys).collect::<Vec<_>>(), [true, false, false, false]);
@@ -632,6 +702,9 @@ mod tests {
         // T1731: and the desktop's area.
         assert_eq!(one_with(|d| &mut d.area, &mut list), ["late", "later"]);
         assert_eq!(list.iter().map(|(_, _, d)| d.area.is_some()).collect::<Vec<_>>(), [false, true, false, false]);
+        // T2218: and the locked screen.
+        assert_eq!(one_with(|d| &mut d.lock, &mut list), ["late", "later"]);
+        assert_eq!(list.iter().map(|(_, _, d)| d.lock).collect::<Vec<_>>(), [false, true, false, false]);
         // The refused keep their feed.
         assert!(list.iter().all(|(_, _, d)| d.feed));
     }

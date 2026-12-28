@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-27
-updated: 2026-12-27T03:58Z
+updated: 2026-12-28T05:43Z
 ---
 
 ## Goal
@@ -23,7 +23,7 @@ Build and verify the Apple Silicon on-disk UEFI boot chain and dual-boot NVMe in
 
 - [x] Package reproducible Apple stage-2 ESP bundle + manifest.toml + rouge/esp-pieces.bst in os/elements/variants/apple/ and pass CI variant-check + seal-image
 - [ ] Implement and unit-test T261 stage-1 selector (versioned bundle selection, SHA-256 verification, PMU error-count skip, /chosen/rouge,stage2-seq & rouge,stage2-skipped DT handoff) and verify both bundle/kernel crossings on real hardware
-- [ ] Agree 4096-byte-sector + given-partition dual-boot install path with os-coordinator and document the M1 laptop dual-boot install + one-time macOS ALS calibration capture steps
+- [x] Agree 4096-byte-sector + given-partition dual-boot install path with os-coordinator and document the M1 laptop dual-boot install + one-time macOS ALS calibration capture steps
 - [ ] Install and boot Rouge from the M1 laptop internal NVMe alongside macOS, verifying UEFI boot, rouge-update + rollback, deep-sleep, T601 auto-brightness, boot-kbd-internal, and stub-272
 
 ## Log
@@ -51,3 +51,14 @@ Build and verify the Apple Silicon on-disk UEFI boot chain and dual-boot NVMe in
 - 2026-12-27T02:11Z The start-up bundle for the Mac (20f5f6ee9) is read and accepted by the OS coordinator. It lands together with the eighth joint branch.
 - 2026-12-27T02:11Z os-coordinator (#12492) read and accepted mac/esp-bundle (20f5f6ee9) for merge onto main alongside base/joint-8. Noted T261 rule: any future change to kernel DTBs, aura, or u-boot changes bundle.bin and must be flagged in hand-over for os/files/update/steps until 1.0. T1876 is running 4096-byte virtual disk trials now.
 - 2026-12-27T03:58Z mac/esp-bundle (20f5f6ee9) landed on main in ac4e2031b (CI run 52047068637); removed merged worktree and branch. Standing by for T1876 (4096-byte sectors + given-partition rouge-install).
+- 2026-12-27T05:21Z OS T1876 (base/install-parts 3eb3c8b8b, run 52059647869, test I15) passed green on 4096-byte sectors beside another OS's partitions (table never written, m1n1/vendorfw preserved across power cuts + update + rollback). Landing in joint-10, followed by T1877 (signed Apple image from main).
+  - Plan caveats carried forward: full arm64 4096-byte virtual-disk rehearsal first, re-resolve disk path after each reboot, keep a raw ESP backup before the first live try, and obtain explicit owner yes in Tasks inbox before touching the M1 internal NVMe.
+- 2026-12-27T10:09Z checked: Agree 4096-byte-sector + given-partition dual-boot install path with os-coordinator and document the M1 laptop dual-boot install + one-time macOS ALS calibration capture steps
+- 2026-12-27T10:09Z Completed arm64 4096-byte logical-sector virtual-disk rehearsal of T1876 and documented the Apple Silicon dual-boot NVMe procedure (hardware/apple/docs/dual-boot-nvme.md):
+  - Built bare Stage-1 aura binary from rougeos/aura tag rouge-aura-t261-rev1 (835,584 bytes, verified logos) and verified fill_stage1_config.py (--stage2-path m1n1).
+  - Rehearsed rouge-install --follow ghcr.io/rougeos/rouge-dev:apple --from-self --into-esp --into-root --into-swap on a 4096-byte-sector arm64 NVMe virtual disk under Apple Silicon HVF mimicking the M1 layout (Apple ISC, macOS APFS, APFS boot stub, 1 GiB FAT32 ESP pre-seeded with m1n1/boot-1-*.bin + vendorfw/firmware.cpio, 23 GiB arm64 root, 1 GiB D426 swap placeholder, Apple RecoveryOS) using main run 52084267186 image-aarch64:
+  - Whole-disk-name confirmation refused (non-zero exit, 0 bytes changed).
+  - Confirmed root-partition install succeeded; 100% of bytes outside ESP/root (GPT tables, ISC, APFS, stub, D426 swap, RecoveryOS) and both seeded ESP files stayed bit-for-bit identical.
+  - Standalone UEFI boot from the installed 4096-byte NVMe disk with fresh efivars (zero NVRAM BootOrder) and fresh swtpm reached multi-user with 0 failed units, composefs verity active, /boot mounted on the ESP, rouge-machine-area active, zram0-only swap (D426 placeholder untouched), and 100% of non-Rouge disk bytes + seeded ESP files still bit-for-bit identical.
+  - Ready to send the owner Tasks inbox confirmation once T1877 lands and publishes the first signed ghcr.io/rougeos/rouge-dev:apple image from main.
+- 2026-12-28T05:43Z Owner answered T2074 (D449 on main): dedicated image names per hardware kind, with ghcr.io/rougeos/rouge-apple-dev first (tags latest and plain version). os-coordinator (#14939) is wiring it into the seventeenth joint branch (including lines 202/249 of hardware/apple/docs/dual-boot-nvme.md) and will publish the first signed rouge-apple-dev image (T1877) right after.

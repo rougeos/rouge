@@ -41,6 +41,8 @@ pub struct Program {
     pub dark_override: Cell<Option<bool>>,
     /// Test stand-in for the system's reduced-motion setting (inspect `reduced_motion`).
     pub reduced_motion_override: Cell<Option<bool>>,
+    /// The elements that move on a spring of their own, as last drawn (motion_reduced.rs).
+    pub(crate) moving: RefCell<HashMap<NodeId, crate::motion_reduced::Seen>>,
     /// What each state that draws a root has to do and has not done yet, by its slot.
     pub(crate) shares: RefCell<HashMap<Slot, Share>>,
     /// Batches whose presentation the app waits for, applied while no surface was there to show
@@ -105,11 +107,13 @@ impl Share {
 pub(crate) struct Landing {
     /// The pointer input it answers, for the drags (drags.rs, draggable.rs).
     pub input: Option<u64>,
+    /// Its number (busy.rs, `batch_submitted`).
+    pub batch: u64,
 }
 
 impl Drop for Landing {
     fn drop(&mut self) {
-        crate::busy::batch_applied();
+        crate::busy::batch_applied(self.batch);
         if let Some(n) = self.input {
             crate::drags::applied(n);
             // What is dragged is drawn from the app's new placement on, in this frame.
@@ -200,7 +204,7 @@ impl Program {
     }
 
     /// Applies a batch's operations to the tree, once, whichever roots they touch.
-    fn apply(&self, ops: Vec<Op>) {
+    pub(crate) fn apply(&self, ops: Vec<Op>) {
         let mut tree = self.tree.borrow_mut();
         let mut problems = Vec::new();
         let mut created = Vec::new();
@@ -285,6 +289,8 @@ pub struct Host {
     /// The input with the focus, for the edits asked of it from outside it (field_edits.rs).
     pub(crate) field_edits: FieldEdits,
     pub(crate) built: Cell<u64>,
+    /// What it keeps for Reduce Motion (motion_reduced.rs).
+    pub(crate) motion: crate::motion_reduced::State,
     /// The window is not the active one, for `inactive:` (activation.rs).
     pub window_inactive: bool,
     /// The display server's own word on whether the window is the active one, once it has given
@@ -312,6 +318,16 @@ pub(crate) struct Inputs {
     initial_selections: HashSet<NodeId>,
     carets: HashMap<NodeId, (usize, usize, u64)>,
     waiting_inserts: Vec<(NodeId, String)>,
+}
+
+impl Drop for Inputs {
+    /// A password that no state took is wiped with its editor, wherever that was left: nothing is held of it
+    /// any more.
+    fn drop(&mut self) {
+        for (id, _) in self.editors.iter().filter(|(_, e)| !e.text.is_empty()) {
+            crate::password::let_go(*id);
+        }
+    }
 }
 
 impl Host {
@@ -379,43 +395,51 @@ impl Host {
         }
     }
 
+    /// Leaves them to the surface `to`. One that is gone would never take them.
+    pub(crate) fn give_inputs_to(&mut self, to: Slot) {
+        let given = Share { inputs: vec![self.give_inputs()], is_changed: true, ..Share::default() };
+        if let Some(d) = drawers::of_slot(to) {
+            self.program.shares.borrow_mut().entry(to).or_default().add(given);
+            drawers::take_share(&d);
+        }
+    }
+
     /// Takes what another state kept of the inputs that this one now draws.
-    pub(crate) fn take_inputs(&mut self, inputs: Inputs) {
-        let is_ours = |h: &Host, id: &NodeId| h.editors.contains_key(id);
-        for (id, edit) in inputs.editors {
-            // Spent there: not for the field's first focus here.
-            if !inputs.initial_selections.contains(&id) {
-                self.initial_selections.remove(&id);
-            }
-            // The app may have given it another text meanwhile, which the new editor has.
-            if is_ours(self, &id) && self.tree().inputs.get(&id).is_some_and(|i| i.value == edit.text) {
-                self.editors.insert(id, edit);
-            }
-        }
-        for (id, at) in inputs.carets {
-            if is_ours(self, &id) {
-                self.carets.get_mut().insert(id, at);
-            }
-        }
-        let theirs = inputs.waiting_inserts.into_iter().filter(|(id, _)| self.editors.contains_key(id));
-        self.waiting_inserts.splice(0..0, theirs.collect::<Vec<_>>());
+    pub(crate) fn take_inputs(&mut self, mut inputs: Inputs) {
+        // Spent there: not for the field's first focus here.
+        self.initial_selections.retain(|id| !inputs.editors.contains_key(id) || inputs.initial_selections.contains(id));
+        // The app may have given it another text meanwhile, which the new editor has, or emptied a
+        // password, which is not held then.
+        let is_as_it_was = |id: &NodeId, edit: &TextEdit| match self.tree().inputs.get(id) {
+            Some(i) if i.password.is_some() => crate::password::is_held(*id),
+            Some(i) => i.value == edit.text,
+            None => false,
+        };
+        let taken: Vec<_> = inputs.editors.extract_if(|id, edit| self.editors.contains_key(id) && is_as_it_was(id, edit)).collect();
+        self.editors.extend(taken);
+        let is_ours = |id: &NodeId| self.editors.contains_key(id);
+        self.carets.borrow_mut().extend(inputs.carets.drain().filter(|(id, _)| is_ours(id)));
+        self.waiting_inserts.splice(0..0, inputs.waiting_inserts.drain(..).filter(|(id, _)| is_ours(id)));
     }
 
     /// Does what the batches left this state to do. Whether its view must run again.
     pub(crate) fn take_share(&mut self, tx: &mut Tx) -> bool {
+        if self.is_share_held() {
+            return false;
+        }
         let Some(share) = self.program.shares.borrow_mut().remove(&self.slot) else { return false };
         if let Some(to) = share.gives_inputs_to {
-            let given = Share { inputs: vec![self.give_inputs()], is_changed: true, ..Share::default() };
-            self.program.shares.borrow_mut().entry(to).or_default().add(given);
-            if let Some(d) = drawers::of_slot(to) {
-                drawers::take_share(&d);
-            }
+            self.give_inputs_to(to);
         }
         if let Some(root) = share.root {
             self.draw(root);
         }
+        let draws_others = share.root.is_some() || !share.inputs.is_empty();
         for inputs in share.inputs {
             self.take_inputs(inputs);
+        }
+        if draws_others {
+            crate::password::tell(self, None, false);
         }
         // Drawn even if nothing in it changed: it is waited for.
         let is_awaited = share.effects.iter().any(|e| matches!(e, Effect::PresentedIn(..)));
@@ -443,6 +467,7 @@ impl Host {
         // (motion.rs). Unmarked batches stay instant, as Rune treats them.
         if share.is_animated {
             tx.animated();
+            self.motion.was_asked.set(true);
         }
         for presenting in share.presenting {
             tx.after_presented(move |_h: &mut Host, outcome, _tx: &mut Tx| {
@@ -453,6 +478,17 @@ impl Host {
         }
         let is_drawn_again = !crate::shell::active() && crate::windows::heed(self, tx);
         share.is_changed || is_drawn_again || is_awaited
+    }
+
+    /// In the behaviour checks' build only: while the file that KIT_TEST_HOLD_SHARES names is there, no
+    /// further window takes its share, and nothing waits for it to: what a batch left for that window is
+    /// late, and the other windows go on. The first batch after the file is gone takes it all.
+    fn is_share_held(&self) -> bool {
+        #[cfg(feature = "test-hooks")]
+        if self.slot != OWN_WINDOW && std::env::var_os("KIT_TEST_HOLD_SHARES").is_some_and(|file| std::path::Path::new(&file).exists()) {
+            return true;
+        }
+        false
     }
 
     /// Puts the texts the app inserts at their inputs' carets, in order: each as a paste, one undo
@@ -487,7 +523,10 @@ impl Host {
     }
 
     /// Tells the app an input's text, which its editor has just changed.
-    pub(crate) fn tell_text(&self, id: NodeId) {
+    pub(crate) fn tell_text(&mut self, id: NodeId) {
+        if self.is_password(id) {
+            return crate::password::edited(self, id);
+        }
         let Some(v) = self.editors.get(&id).map(|e| e.text.clone()) else { return };
         let seq = self.tree_mut().input_edited(id, &v);
         if let Some(seq) = seq {
@@ -516,11 +555,13 @@ impl Host {
     /// nodes', not the tables' size.
     fn forget_deleted(&self, gone: &[NodeId]) {
         let t0 = Instant::now();
+        crate::arc::forget_deleted(gone);
         crate::template::forget_deleted(gone);
         crate::rows::forget_deleted(gone);
         crate::draggable::forget_deleted(gone);
         crate::zoom_view::forget_deleted(gone);
         crate::display_scale::forget_deleted(gone);
+        crate::motion_reduced::forget_deleted(&mut self.program.moving.borrow_mut(), gone);
         let mut sh = shared();
         for id in gone {
             sh.scrolls.remove(id);
@@ -559,8 +600,13 @@ impl Host {
             crate::closing::tree_emptied();
         }
         let (programs, effects) = self.program.take_effects();
+        let mut handed = Vec::new();
         for effect in programs {
-            self.effect(effect, tx);
+            match effect {
+                // Asked of the surfaces once each has its share.
+                Effect::Handed(ask) => handed.push(ask),
+                effect => self.effect(effect, tx),
+            }
         }
         let touched = self.program.tree.borrow_mut().take_touched();
         let left = Left { effects, touched, is_animated: b.animate, landing: landing.clone(), presenting: b.notify.then(|| Rc::new(Presenting::new(b.seq))) };
@@ -571,6 +617,7 @@ impl Host {
             crate::shell::after_batch(&self.program, left);
             false
         };
+        handed.into_iter().for_each(crate::shell::tell_once_handed);
         let us = t0.elapsed().as_secs_f64() * 1e6;
         let mut s = STATS.lock().unwrap();
         s.batches += 1;
@@ -599,7 +646,13 @@ impl Host {
         // rule (T094).
         let mut asks_focus: Option<NodeId> = None;
         let mut moves_focus = false;
+        // What has the keyboard keeps it when this batch switched it off (field_edits.rs). A move of
+        // the focus that the batch asks for comes after, and takes it away as any move does.
+        self.keeps_keyboard(tx.focused());
         for fx in effects {
+            // What is for a node in a popup of its own is done there (popups.rs).
+            #[cfg(feature = "overlay-surfaces")]
+            let Some(fx) = crate::popups::route(self, fx) else { continue };
             match &fx {
                 Effect::InputCreated(id) | Effect::AutoFocusCreated(id)
                     if asks_focus.is_none() && self.tree().nodes.get(id).is_some_and(|n| n.props.autofocus) && !self.ignores_autofocus(*id) =>
@@ -672,6 +725,10 @@ impl Host {
         self.tree().nodes.get(&id).is_some_and(|n| n.kind == Kind::Scroll && n.props.horizontal && !n.props.vertical)
     }
 
+    pub(crate) fn is_password(&self, id: NodeId) -> bool {
+        self.tree().inputs.get(&id).is_some_and(|i| i.password.is_some())
+    }
+
     /// An editor for a text input, with its text and its initial selection.
     fn make_editor(&mut self, id: NodeId) {
         if let Some(i) = self.program.tree().inputs.get(&id) {
@@ -703,6 +760,7 @@ impl Host {
         sh.caret_rects.remove(&id);
         drop(sh);
         self.drop_editor(id);
+        crate::password::gone(self, id);
     }
 
     /// The window this state drew has gone before the app took its content away: no batch will tell it
@@ -728,6 +786,9 @@ impl Host {
                 self.insert_waiting();
             }
             Effect::Edit(id, edit) => self.edit_field(id, edit, tx),
+            Effect::ClearPassword(id) => {
+                crate::password::clear(self, id, false);
+            }
             // A scroll asked for by the app jumps, as it did before batches could be animated
             // (`tx.scroll_to` glides in an animated commit).
             Effect::ScrollTo(key, id, x, y) => tx.scroll_to_with(self.scroller(key, id), x, y, Spring::NONE),
@@ -809,6 +870,8 @@ impl Host {
             }
             // Taken above, with the batch's other askers.
             Effect::AutoFocusCreated(_) => {}
+            // Asked once each surface has its share (`apply_batch`).
+            Effect::Handed(_) => {}
             // What is bound to the value follows in this frame, laid out again with no view run
             // (a table's column widths during a resize, bound by every row).
             Effect::Value(name, v) => shared().set_value(&name, v, true),

@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""TEST IMAGE ONLY (task T1757): a stand-in for the first start's setup, in the
+real program's place (os/docs/setup.md). No window. It says where it runs and
+what was suggested, and then, only when the credential rouge.test.setup tells
+it what to enter, keeps the four settings, makes the account and signs in."""
+import json
+import os
+import signal
+import socket
+import subprocess
+import time
+
+SOCKET = "/run/rouge/first-account"
+SUGGESTIONS = "/run/rouge/setup/suggestions.json"
+CREDENTIAL = "/run/credentials/rouge-setup-first.service/rouge.test.setup"
+
+
+def log(text):
+    print(f"setup-standin: {text}", flush=True)
+
+
+def wait():
+    """A setup that has nothing to do waits for its person."""
+    while True:
+        time.sleep(3600)
+
+
+class Service:
+    def __init__(self):
+        # The account service makes this socket a moment after the one the
+        # screen rules asked it on.
+        for again in range(50, -1, -1):
+            self.s = socket.socket(socket.AF_UNIX)
+            try:
+                self.s.connect(SOCKET)
+                break
+            except OSError:
+                if not again:
+                    raise
+                time.sleep(0.2)
+        self.lines = self.s.makefile("rb")
+        ready = self.read()
+        if ready != {"answer": "ready"}:
+            raise SystemExit(f"setup-standin: not ready: {ready}")
+
+    def read(self):
+        line = self.lines.readline()
+        return json.loads(line) if line else None
+
+    def send(self, request, secret=b""):
+        self.s.sendall(json.dumps(request).encode() + b"\n" + secret)
+
+
+def keep(args):
+    r = subprocess.run(args[:1] + ["--no-ask-password"] + args[1:], capture_output=True, text=True, timeout=60)
+    log(f"{' '.join(args)}: status {r.returncode} {r.stderr.strip()}")
+
+
+def main():
+    log(f"ROUGE_SETUP={os.environ.get('ROUGE_SETUP')} ROUGE_SETUP_PROGRESS={os.environ.get('ROUGE_SETUP_PROGRESS')}")
+    try:
+        with open(SUGGESTIONS, encoding="utf-8") as f:
+            log(f"suggested: {f.read()}")
+    except OSError as e:
+        log(f"no suggestions: {e}")
+    # By its whole path: the compositor takes CREDENTIALS_DIRECTORY out of
+    # what it starts.
+    try:
+        with open(CREDENTIAL, encoding="utf-8") as f:
+            said = json.load(f)
+    except FileNotFoundError:
+        log("nothing to enter; waiting")
+        wait()
+    # With no answer behind a creation under way: asked again.
+    while True:
+        one = Service()
+        one.send({"op": "state"})
+        if state := one.read():
+            break
+    log(f"state: {state}")
+    with open(os.path.join(os.environ["ROUGE_SETUP_PROGRESS"], "progress.json"), "w", encoding="utf-8") as f:
+        json.dump({"step": "settings"}, f)
+    keep(["localectl", "set-locale", f"LANG={said['language']}"])
+    keep(["localectl", "set-x11-keymap", said["layout"], "", said["variant"]])
+    keep(["timedatectl", "set-timezone", said["timeZone"]])
+    keep(["hostnamectl", "hostname", "--static", said["hostname"]])
+    password = said["password"].encode()
+    # "busy" while what was not confirmed is being undone.
+    for again in range(30, -1, -1):
+        two = Service()
+        two.send({"op": "create", "user": said["user"], "name": said["name"], "language": said["language"],
+                  "layout": said["layout"], "variant": said["variant"], "length": len(password)}, password)
+        answer = two.read() or {}
+        if answer.get("answer") != "busy" or not again:
+            break
+        time.sleep(1)
+    log(f"create: {answer.get('answer')} {answer.get('reason', '')}")
+    if answer.get("answer") != "key":
+        wait()
+    if said.get("stop") == "key":
+        log("the recovery key is on the screen; waiting")
+        # As long as the service holds it. Then it ends and is started again,
+        # to ask the state.
+        two.lines.readline()
+        log("the connection closed")
+        return
+    two.send({"op": "confirm"})
+    answer = two.read()
+    log(f"confirm: {answer}")
+    if answer != {"answer": "done"}:
+        wait()
+    password = said.get("signin_password", said["password"]).encode()
+    # What comes of the try is said as the screen is being closed: read on.
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    two.send({"op": "signin", "length": len(password)}, password)
+    while answer := two.read():
+        log(f"signin: {answer}")
+    wait()
+
+
+if __name__ == "__main__":
+    main()

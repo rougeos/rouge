@@ -1,44 +1,25 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { after, test } from "node:test";
-import { pathToFileURL } from "node:url";
-import { build } from "esbuild";
+import { test } from "node:test";
 import { createElement } from "react";
 import { act, create } from "react-test-renderer";
+import { bundleControllers } from "./bundleControllers.mjs";
 
-const app = join(import.meta.dirname, "..");
-const scratch = join(app, "../../build");
-mkdirSync(scratch, { recursive: true });
-const folder = mkdtempSync(join(scratch, "store-index-"));
-after(() => rmSync(folder, { recursive: true, force: true }));
-const bundle = join(folder, "controller.mjs");
-await build({
-  stdin: {
-    contents: `
-      export { LiveDb, setDb } from "@rouge-kit/live-query";
-      export { appsService } from "@rouge-kit/system";
-      export { catalogKey, createStoreIndex, useStoreIndex } from "./src/useStoreIndex.ts";
-      export { prepareListings, prepareSearch, resolveListings, searchKeys } from "./src/listings.ts";
-      export { storeJobs } from "./src/useStoreJobs.ts";
-      export { useStoreActions } from "./src/useStoreActions.ts";
-      export { useStoreInventory } from "./src/useStoreInventory.ts";
-      export { useStoreCatalogs } from "./src/useStoreCatalogs.ts";
-      export { storeRefreshes, useStoreRefresh } from "./src/useStoreRefresh.ts";
-      export { useStoreIcons } from "./src/useStoreIcons.ts";
-    `,
-    resolveDir: app,
-  },
-  outfile: bundle,
-  platform: "node",
-  format: "esm",
-  bundle: true,
-  external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
-  banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
-});
+const { folder, controllers } = await bundleControllers("index", `
+  export { LiveDb, setDb } from "@rouge-kit/live-query";
+  export { appsService } from "@rouge-kit/system";
+  export { catalogKey, createStoreIndex, useStoreIndex } from "./src/useStoreIndex.ts";
+  export { prepareListings, prepareSearch, resolveListings, searchKeys } from "./src/listings.ts";
+  export { storeJobs } from "./src/useStoreJobs.ts";
+  export { useStoreActions } from "./src/useStoreActions.ts";
+  export { useStoreInventory } from "./src/useStoreInventory.ts";
+  export { useStoreCatalogs } from "./src/useStoreCatalogs.ts";
+  export { storeRefreshes, useStoreRefresh } from "./src/useStoreRefresh.ts";
+  export { useStoreIcons } from "./src/useStoreIcons.ts";
+`);
 const { LiveDb, setDb, appsService, catalogKey, createStoreIndex, useStoreIndex, prepareListings, prepareSearch,
   resolveListings, searchKeys, storeJobs, useStoreActions, useStoreInventory, useStoreIcons,
-  storeRefreshes, useStoreRefresh, useStoreCatalogs } = await import(pathToFileURL(bundle).href);
+  storeRefreshes, useStoreRefresh, useStoreCatalogs } = controllers;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const main = { name: "main", title: "Store", ours: true, state: "on", branch: "stable", mark: "one",
@@ -244,6 +225,93 @@ test("use Store search order and locale for every query and retire previous visi
     assert.equal(before.selectionFor(before.matches[0]), undefined);
   });
   s.check(0, []);
+});
+
+test("indexed icons follow overlapping results while presses stay with the original view", async t => {
+  const images = [];
+  const s = await session(t, "overlap.db", [main], async (row, variant, size) => {
+    const image = { size, releases: 0, release() { this.releases++; } };
+    images.push(image);
+    return image;
+  });
+  const entries = Array.from({ length: 36 }, (_, i) => ({
+    ...item("Item " + i, "stable", id + i),
+    artwork: [64, 128].map(size => ({ type: "cached", name: i + ".png", width: size, height: size })),
+  }));
+  await act(() => publish(s.db, main, entries));
+  const selection = s.page.selectionFor(s.page.matches[0]);
+  await s.render({ selection });
+  await s.answer(appsService.look, { id: selection.id, source: "main", commit: "fresh", branch: "stable",
+    name: "Item 0", can: "yes", disk: 4, download: 3, brings: [] });
+  const page = s.icons.page;
+  assert.equal(page.size, 128);
+  assert.equal(images.length, 25);
+
+  for (const [query, position] of [["", 12], ["item", 0]]) {
+    const previous = s.page;
+    const row = previous.matches[position];
+    const image = s.icons.results.get(row);
+    await s.render({ selection, offset: 12, query });
+    const fresh = s.page.matches[0];
+    assert.equal(fresh.id, row.id);
+    assert.notEqual(fresh, row);
+    assert.equal(previous.selectionFor(row), undefined);
+    assert.equal(s.page.selectionFor(row), undefined);
+    assert.equal(s.page.selectionFor(fresh).id, row.id);
+    assert.equal(s.icons.results.has(row), false);
+    assert.equal(s.icons.results.get(fresh), image);
+    assert.equal(image.releases, 0);
+    assert.equal(s.icons.results.size, 24);
+    assert.equal(s.icons.page, page);
+    assert.equal(images.length, 37);
+    assert.equal(images.filter(image => image.releases === 1).length, 12);
+  }
+  await s.close();
+  assert.ok(images.every(image => image.releases === 1));
+});
+
+test("indexed icons retire a pending read, changed artwork and the previous catalog", async t => {
+  const calls = [];
+  const s = await session(t, "changed-icons.db", [main], (row, variant, size, signal) => {
+    const { promise, resolve } = Promise.withResolvers();
+    const image = { releases: 0, release() { this.releases++; } };
+    calls.push({ signal, image, answer: () => act(async () => resolve(image)) });
+    return promise;
+  });
+  const entry = { ...item("Studio"), artwork: [
+    { type: "cached", width: 64, height: 64, name: "studio.png" },
+    { type: "cached", width: 128, height: 128, name: "alternate.png" },
+  ] };
+  await act(() => publish(s.db, main, [entry]));
+  await s.render({ query: "studio" });
+  assert.equal(calls[0].signal.aborted, true);
+  await calls[0].answer();
+  assert.equal(calls[0].image.releases, 1);
+  assert.equal(s.icons.results.size, 0);
+  await calls[1].answer();
+  assert.equal(s.icons.results.get(s.page.matches[0]), calls[1].image);
+
+  // The chosen file still matches, but the full set of variants changed.
+  const changed = { ...entry, artwork: entry.artwork.slice(0, 1) };
+  await act(() => publish(s.db, main, [changed]));
+  assert.equal(calls[1].image.releases, 1);
+  assert.equal(s.icons.results.size, 0);
+  await calls[2].answer();
+  await act(() => publish(s.db, main, [changed], "en-US"));
+  await s.render({ query: "studio", locale: "en-US" });
+  assert.equal(calls[2].image.releases, 1);
+  assert.equal(s.icons.results.size, 0);
+  await calls[3].answer();
+  const old = s.page.matches[0];
+  await s.reread([main]);
+  assert.notEqual(s.page.matches[0].origin, old.origin);
+  assert.equal(calls[3].image.releases, 1);
+  assert.equal(s.icons.results.size, 0);
+  await s.close();
+  assert.equal(calls[4].signal.aborted, true);
+  await calls[4].answer();
+  assert.equal(calls.length, 5);
+  assert.ok(calls.every(call => call.image.releases === 1));
 });
 
 test("only a fresh Look selects the exact branch for artwork, and a retired icon cannot reappear", async t => {
@@ -575,8 +643,12 @@ test("shared Store withdraws Install when an earlier read contradicts a later on
   assert.equal(s.all(appsService.install).length, 0);
 });
 
-test("shared Store keeps Done separate from a disputed source confirmation", async t => {
-  const s = await windows(t, "receipt.db");
+const account = { id, branch: "stable", commit: "v1", source: "main", place: "account",
+  disk: 100, in_image: false, running: false, update: false, others: [] };
+const unidentified = { ...account, installation_missing: "not-recorded" };
+
+async function completedInstall(t, name) {
+  const s = await windows(t, name);
   await s.show(0);
   await s.show(1);
   await act(() => s.live.forEach(w => w.actions.install()));
@@ -585,22 +657,96 @@ test("shared Store keeps Done separate from a disputed source confirmation", asy
   await s.answer(appsService.install, 0, { job: job.job });
   await s.watch([job]);
   await s.watch([{ ...job, step: "done", changed: true, restart: false }]);
-  const apps = [{ id, branch: "stable", commit: "v1", source: "main", place: "account", installation: "new",
-    disk: 100, in_image: false, running: false, update: false, others: [] }];
+  const done = s.live[0].actions.job;
+  assert.equal(done.step, "done");
+  t.after(() => {
+    assert.equal(s.all(appsService.install).length, 1);
+    assert.equal(s.all(appsService.look).length, 2);
+    for (const method of [appsService.cancel, appsService.remove, appsService.update]) {
+      assert.equal(s.all(method).length, 0);
+    }
+  });
+  return {
+    ...s,
+    async both(source, apps, mark) {
+      for (const win of [0, 1]) {
+        await s.list(win, source, apps, mark);
+      }
+    },
+    check(expected) {
+      for (const { actions } of s.live) {
+        assert.equal(actions.job, done);
+        assert.equal(actions.request.isPending, false);
+        assert.equal(actions.installSource, expected);
+      }
+    },
+  };
+}
+
+test("shared Store keeps Done separate from a disputed source confirmation", async t => {
+  const s = await completedInstall(t, "receipt.db");
+  const apps = [{ ...account, installation: "new" }];
   await s.list(1, main, apps);
   await s.list(0, moved, apps);
-  const results = s.live.map(w => w.actions.job);
-  for (const result of results) assert.equal(result.step, "done");
-  assert.deepEqual(s.live.map(w => w.actions.installSource), ["unknown", "unknown"]);
+  s.check("unknown");
   for (const [mark, source, expected] of [["next", fetched, "changed"], ["back", main, "verified"]]) {
     await s.watch([], mark);
-    for (const win of [0, 1]) await s.list(win, source, apps, mark);
-    for (const [win, { actions }] of s.live.entries()) {
-      assert.equal(actions.job, results[win]);
-      assert.equal(actions.request.isPending, false);
-      assert.equal(actions.installSource, expected);
-    }
+    await s.both(source, apps, mark);
+    s.check(expected);
   }
-  assert.equal(s.all(appsService.install).length, 1);
-  assert.equal(s.all(appsService.look).length, 2);
+});
+
+for (const first of ["absent", "unidentified"]) {
+  test(`shared Store never confirms a reinstall after a gap, first copy ${first}`, async t => {
+    const s = await completedInstall(t, first + ".db");
+    if (first === "unidentified") {
+      await s.both(main, [unidentified]);
+      s.check("verified");
+      await s.watch([], "gone");
+    }
+    await s.both(main, [], first === "absent" ? undefined : "gone");
+    s.check("unknown");
+
+    for (const source of [main, fetched]) {
+      await s.watch([], source.mark);
+      await s.both(source, [{ ...account, installation: "replacement" }], source.mark);
+      s.check("unknown");
+      assert.equal(s.live[0].actions.request.completed.installation, undefined);
+    }
+  });
+}
+
+test("shared Store rechecks an empty List superseded by Watch before giving up the build", async t => {
+  const s = await completedInstall(t, "superseded.db");
+  await s.watch([], "current");
+  await s.both(main, [], "older");
+  await s.both(main, [], "older");
+  s.check("unknown");
+  await act(() => s.live.forEach(w => w.store.rereadLocal()));
+  await s.both(main, [unidentified], "current");
+  s.check("verified");
+});
+
+test("shared Store ignores failed and older empty readings when matching an install", async t => {
+  const s = await completedInstall(t, "delayed.db");
+  for (const win of [0, 1]) {
+    await s.answer(appsService.list, win);
+  }
+  s.check("unknown");
+
+  await act(() => s.live.forEach(w => w.store.rereadLocal()));
+  const [older, newer] = s.all(appsService.list).slice(-2);
+  await s.list(newer.win, main, [unidentified]);
+  await s.list(older.win, main);
+  s.check("verified");
+
+  for (const [mark, source, installation, expected] of [
+    ["first", main, "original", "verified"],
+    ["moved", fetched, "original", "changed"],
+    ["again", main, "replacement", "unknown"],
+  ]) {
+    await s.watch([], mark);
+    await s.both(source, [{ ...account, installation }], mark);
+    s.check(expected);
+  }
 });

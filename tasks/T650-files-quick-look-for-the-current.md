@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T05:07Z
+updated: 2026-12-27T05:18Z
 blocked: Waiting for feedback on the neutral close control and the picture surround in iteration 11.
 waiting: the owner
 parent: T102
@@ -329,3 +329,4 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
   - The scoped types passed. Drew both entries and all eight open examples at standard and narrow sizes in light and dark, plus a slow first picture. I have not tried a press or the motion in a live window.
 - 2026-12-27T05:07Z preview: canvas kit/t650-neutral: Apps/Files/Quick Look Inset; Apps/Files/Quick Look
 - 2026-12-27T05:07Z blocked: Waiting for feedback on the neutral close control and the picture surround in iteration 11.
+- 2026-12-27T05:18Z I compared the existing inactive control again with Kit. The pressed and resting fills are identical and the dark bar would keep the black symbol. Asked for the shared option to preserve contrast and press feedback if the owner approves the preview.

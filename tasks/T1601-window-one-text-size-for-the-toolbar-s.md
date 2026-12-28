@@ -1,11 +1,11 @@
 ---
 id: T1601
 title: Window: one text size for the toolbar's controls and the sidebar's rows
-status: in-progress
+status: done
 owner: t1601-text-size
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T02:35Z
+updated: 2026-12-27T05:42Z
 preview: canvas kit/t1601-text-size: Window: text sizes (compare); Window: text sizes (compare): buttons and a select; Window: text sizes (compare): Messages; Window: text sizes (compare): a dialog; Window: text sizes (compare): German
 ---
 
@@ -60,10 +60,10 @@ Lean: 1
 
 ## Done when
 
-- [ ] The options side by side in whole windows of ours, light and dark, in a preview; the coordinator has looked at them
-- [ ] The owner has chosen one
-- [ ] The choice is in the library's one table of sizes, with its checks changed on purpose and green on both architectures and on macOS; every place that shows large controls (dialogs too) has been looked at
-- [ ] An entry in kit/docs/changes.md, and the apps' coordinator told
+- [x] The options side by side in whole windows of ours, light and dark, in a preview; the coordinator has looked at them
+- [x] The owner has chosen one
+- [x] The choice is in the library's one table of sizes, with its checks changed on purpose and green on both architectures and on macOS; every place that shows large controls (dialogs too) has been looked at
+- [x] An entry in kit/docs/changes.md, and the apps' coordinator told
 
 ## Log
 
@@ -90,3 +90,20 @@ Lean: 1
 - 2026-12-27T02:22Z First hosted round (337faa1f50): behaviour parts 1152 PASS 0 FAIL 5 UNJUDGED (arm64), 1153 PASS 0 FAIL 4 UNJUDGED (x86_64), the UNJUDGED all the onblack menubar timing; unit and picture lines 1295 PASS 0 FAIL, but cap centring did not run (my job script stopped the session first).
   - Cap centring run alone: large at scale 1 read 0.4 pt, as regular does with the same 13 pt line; added to the check's known readings (9cfd0132e). Types, unit, pictures and cap centring running again on both architectures.
 - 2026-12-27T02:35Z Hosted, not a check, both architectures: types, unit tests, component pictures and cap centring 1322 PASS 0 FAIL (52043828794, 52043835541; cap centring 54 measured, 0 failures); behaviour parts 0 FAIL (at 337faa1f50). Head 9cfd0132e. Waiting for the coordinator's word to merge main (after T862) before the whole run.
+- 2026-12-27T03:31Z Merged main with the thirty-sixth (8a1052d86); one conflict in design/components.md, kept both changes (T862's placeholder color, the 13 pt). Hosted jobs on both architectures: 52050956983, 52050964130, 52050971295, 52050979128.
+- 2026-12-27T03:59Z Handed in 8a1052d86. Hosted, not a check, arm64 and x86_64: types, unit, pictures, cap centring 1330 PASS 0 FAIL each; behaviour parts 1156/0 (5 UNJUDGED) and 1157/0 (4 UNJUDGED), the UNJUDGED all onblack menubar timing.
+- 2026-12-27T05:42Z checked: The options side by side in whole windows of ours, light and dark, in a preview; the coordinator has looked at them
+- 2026-12-27T05:42Z checked: The owner has chosen one
+- 2026-12-27T05:42Z checked: The choice is in the library's one table of sizes, with its checks changed on purpose and green on both architectures and on macOS; every place that shows large controls (dialogs too) has been looked at
+- 2026-12-27T05:42Z checked: An entry in kit/docs/changes.md, and the apps' coordinator told
+- 2026-12-27T05:42Z done
+
+## Result
+
+On main with the thirty-seventh build (96affd929, D251).
+
+Large controls write at 13 pt, as regular ones, in toolbars, dialogs, large lists and menus. A dialog's sentence does too.
+
+- Green on both types of processor and on macOS.
+- Not looked at by hand: the caret and the selection in a large field on a Mac.
+- The line height of a dialog's sentence is T1612, with the owner.

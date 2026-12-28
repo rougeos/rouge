@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T10:48Z
+updated: 2026-12-28T07:01Z
 ---
 
 ## Goal
@@ -144,3 +144,4 @@ Lean: 1
   - The fourth point is taken as a yes to Unicode's lists with their notice, and starts an inventory of notices, as a task of its own.
 - 2026-12-26T08:45Z The keys: the Globe key arrives as a key of its own, so it can open the picker. It opens as the key is let go, and only if no other key, click or scroll came while it was held, since the same key also changes the function and arrow keys. A PC keyboard with an emoji key of its own opens it too.
 - 2026-12-26T10:48Z assigned: kit-coordinator
+- 2026-12-28T07:01Z How text reaches another maker's app is now written by T1922's first piece (text input in the compositor), which the emoji picker uses too. What the picker may hand to such an app is the question in T332.

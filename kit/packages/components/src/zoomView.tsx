@@ -39,15 +39,6 @@ export interface ZoomViewHandle {
   readonly target: () => { readonly zoom: Zoom; readonly scale: number };
 }
 
-export type ZoomStopStrength = "light" | "medium" | "strong";
-
-//
-// Constants.
-//
-
-/** How much further the fingers spread or close to leave the stop, as a share of the scale. */
-const STOP_SHARES: Record<ZoomStopStrength, number> = { light: 0.06, medium: 0.12, strong: 0.2 };
-
 //
 // Props.
 //
@@ -63,12 +54,6 @@ export interface ZoomViewProps {
   /** The limits of a pinch and of a command. Fit can be reached outside them. */
   readonly minZoom: number;
   readonly maxZoom: number;
-  /** The scale at which a pinch stops for a little of the fingers' way, so that it is easy to find:
-   *  100% unless said otherwise. There is none where "fit" comes to within a few percent of it, and
-   *  commands pass it. */
-  readonly stopAt?: number;
-  /** How hard the stop is to leave. */
-  readonly stopStrength?: ZoomStopStrength;
   /** Room kept around the content at every zoom, in points of the view. */
   readonly insets?: number;
   /** Where content taller than the view begins: at its center, unless said otherwise. */
@@ -100,7 +85,7 @@ const Viewport = tiwi.scroll`
 //
 
 export const ZoomView: FC<ZoomViewProps> = props => {
-  const { children, contentSize, zoom, minZoom, maxZoom, stopAt = 1, stopStrength = "medium", insets = 0, startsAt = "center", initialPlace, className, testID, ref, onSettled } = props;
+  const { children, contentSize, zoom, minZoom, maxZoom, insets = 0, startsAt = "center", initialPlace, className, testID, ref, onSettled } = props;
   const viewport = useRef<HostNode>(null);
   // Commands sent, and the last of them: one that the view has not taken up yet is where it is going.
   const sent = useRef<{ count: number; zoom: Zoom }>({ count: 0, zoom });
@@ -139,7 +124,6 @@ export const ZoomView: FC<ZoomViewProps> = props => {
         inset: insets,
         starts: startsAt,
         place: place && { zoom: place.zoom, center: [place.center.x, place.center.y] },
-        stop: [stopAt, STOP_SHARES[stopStrength]],
       }}
       onZoomSettled={({ zoom, scale, visible: [x, y, width, height], center }) => onSettled?.({
         zoom,

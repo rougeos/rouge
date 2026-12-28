@@ -130,6 +130,8 @@ pub enum Op {
     ZoomTo { id: NodeId, zoom: crate::zoom_view::Zoom, about: Option<[f32; 2]> },
     /// Do an edit in a text input, as the edit's key does there ([`Event::Edits`]).
     Edit { id: NodeId, edit: FieldEdit },
+    /// Empty a password field ([`crate::props::Password`]).
+    ClearPassword { id: NodeId },
     /// Bring a node into view by the smallest move, in the nearest scroll areas around it (one
     /// up and down, one sideways), at once, in the frame that draws this batch.
     Reveal { id: NodeId },
@@ -144,6 +146,10 @@ pub enum Op {
     /// Ask to be told once the window of this node shows a frame that holds this batch, by
     /// [`Event::PresentedIn`] with the same `ask`. No other window's frame answers it.
     PresentedIn { id: NodeId, ask: u64 },
+    /// Ask to be told once every shell surface that is shown has given the display server its picture
+    /// with this batch, by [`Event::Handed`] with the same `ask`. The display server may show it later,
+    /// or not at all.
+    Handed { ask: u64 },
     /// Replace `delete` records of a template list from `start` with `records` (a splice), which
     /// name their icons among `drawings` ([`StyleTable::expand_records`]).
     Records { id: NodeId, start: usize, delete: usize, records: Vec<Record>, drawings: Vec<Arc<Drawing>> },
@@ -463,10 +469,12 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
                 id: id_at(a, 1)?,
                 edit: serde_json::from_value(a.get(2).cloned().unwrap_or(Value::Null)).map_err(|e| format!("edit: {e}"))?,
             },
+            "cp" => Op::ClearPassword { id: id_at(a, 1)? },
             "rv" => Op::Reveal { id: id_at(a, 1)? },
             "ff" => Op::FocusFirst { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "fp" => Op::FocusPlace { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "pi" => Op::PresentedIn { id: id_at(a, 1)?, ask: u64_at(a, 2) },
+            "hd" => Op::Handed { ask: u64_at(a, 1) },
             "rd" => {
                 let mut records = records.take().ok_or("rd: records must be an array")?;
                 let drawings = styles.expand_records(&mut records);
@@ -511,10 +519,12 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::ZoomTo { id, zoom, about } => json!(["zt", id, zoom, about]),
             Op::InsertText { id, text } => json!(["it", id, text]),
             Op::Edit { id, edit } => json!(["ed", id, edit]),
+            Op::ClearPassword { id } => json!(["cp", id]),
             Op::Reveal { id } => json!(["rv", id]),
             Op::FocusFirst { id, ask } => json!(["ff", id, ask]),
             Op::FocusPlace { id, ask } => json!(["fp", id, ask]),
             Op::PresentedIn { id, ask } => json!(["pi", id, ask]),
+            Op::Handed { ask } => json!(["hd", ask]),
             Op::Records { id, start, delete, records, .. } => json!(["rd", id, start, delete, records]),
             Op::SetValue { name, value } => json!(["sv", name, value]),
             Op::Commands { root: ROOT, doc } => json!(["cm", doc]),
@@ -561,7 +571,8 @@ pub fn encode_batch(b: &Batch) -> String {
 /// only when held. `cmd` is the platform's shortcut modifier (Command on macOS, Control
 /// elsewhere). `count` is the press's place in a run of quick presses by the pointer (2 for the
 /// second press of a double press, 3 for a triple), sent only when above 1, counted against the
-/// platform's double-press interval. `early`: [`Event::DoublePress`]'s.
+/// platform's double-press interval. `early`: [`Event::DoublePress`]'s. `activating`: the press
+/// is the one that brought its window forward (D213); sent only then.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct PressMods {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -574,6 +585,8 @@ pub struct PressMods {
     pub count: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub early: Option<&'static str>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub activating: bool,
 }
 
 fn single(n: &u32) -> bool {
@@ -620,9 +633,22 @@ pub enum Event {
         #[serde(skip_serializing_if = "Option::is_none")]
         early: Option<&'static str>,
     },
-    /// The user edited a text input. `seq` counts the user's edits of this field.
+    /// The user edited a text input. `seq` counts the user's edits of this field. Never of a
+    /// password field: [`Event::Password`].
     #[serde(rename = "input")]
     Input { id: NodeId, v: String, seq: u64 },
+    /// What the interface may know of a password field ([`crate::props::Password`]), when it
+    /// changes: whether it is `empty`, whether it is the `same` as the one it repeats (never while
+    /// empty), and that it was emptied because nobody had touched it for its time (`expired`).
+    /// Its `submit` carries no text.
+    #[serde(rename = "password")]
+    Password {
+        id: NodeId,
+        empty: bool,
+        same: bool,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        expired: bool,
+    },
     #[serde(rename = "submit")]
     Submit {
         id: NodeId,
@@ -687,7 +713,8 @@ pub enum Event {
     #[serde(rename = "rows")]
     Rows { id: NodeId, first: usize, last: usize, req: u64 },
     /// A row of a template list was acted on: `key` is its record's key, `action` the number the
-    /// template gave the handler (`docs/lists.md`).
+    /// template gave the handler (`docs/lists.md`). `at`: for a secondary press, where it was, in
+    /// window points.
     #[serde(rename = "row")]
     Row {
         id: NodeId,
@@ -695,6 +722,8 @@ pub enum Event {
         action: u32,
         #[serde(flatten)]
         mods: PressMods,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        at: Option<[f32; 2]>,
     },
     /// The answer to [`Op::FocusFirst`] `ask`: whether something in the node can take the focus,
     /// and so was given it.
@@ -718,6 +747,10 @@ pub enum Event {
     /// `shown`: it went before it had.
     #[serde(rename = "presentedin")]
     PresentedIn { ask: u64, shown: bool },
+    /// The answer to [`Op::Handed`] `ask`: whether each of them has. Not `handed`: one went or was
+    /// hidden before it had, or none is shown.
+    #[serde(rename = "handed")]
+    Handed { ask: u64, handed: bool },
     #[serde(rename = "error")]
     Error { message: String },
     /// Asks the app to call `pong(seq)` as soon as it reaches this event: every event sent
@@ -802,6 +835,9 @@ pub enum Event {
         launch: crate::launch::Launch,
         #[serde(skip_serializing_if = "Option::is_none")]
         ask: Option<u64>,
+        /// Of an `activate`: it came with a press's activation token, so a person asked for it (T2075).
+        #[serde(rename = "isByPress", skip_serializing_if = "std::ops::Not::not")]
+        is_by_press: bool,
     },
     /// The answer to [`Request::ActivationToken`], once for each: the variables that the started
     /// program is given ([`crate::launch::token_environment`]), none where the desktop gives no
@@ -834,6 +870,10 @@ pub enum Event {
     /// start or a power cut.
     #[serde(rename = "closing")]
     Closing { reason: ClosingReason },
+    /// The person's key for shortcuts changed (D257): what the app asked of the module's
+    /// `isCommandLogo` has another answer now, and what shows a shortcut is drawn again.
+    #[serde(rename = "commandkey")]
+    CommandKey,
     /// The scale of the display the app's window (or its shell surface) is on, in pixels a point,
     /// 1.5 included: sent when it changes, and as the app connects when it is known already and
     /// not 1, which is what an app takes it to be until told. `root`: the surface it is of, by its
@@ -844,6 +884,10 @@ pub enum Event {
         #[serde(skip_serializing_if = "Option::is_none")]
         root: Option<NodeId>,
     },
+    /// Whether the person has Reduce Motion on: sent when it changes, and as the app connects when
+    /// it is known already and on, as an app takes it to be off until told.
+    #[serde(rename = "motionreduced")]
+    MotionReduced { on: bool },
     /// The person resized the window by an edge or a corner, and has let go: its size now, in
     /// points. Never for a size the app, the framework or the display server chose, nor for a
     /// window that is maximized, tiled or full screen. `root`: the window, by its node.
@@ -924,6 +968,9 @@ pub enum Event {
         input: u64,
         #[serde(skip_serializing_if = "Option::is_none")]
         early: Option<&'static str>,
+        /// [`PressMods::activating`], of the press that is followed: on `down` and `up`.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        activating: bool,
     },
     /// The user drags a `draggable` node, by itself or by its handle ([`crate::drag`]): `phase` is
     /// `down`, `move` or `up`; `placed` is the place its constraints gave, its start edge and top

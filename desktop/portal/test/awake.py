@@ -607,24 +607,27 @@ for line in sys.stdin:
 """
 
 
+def sandboxed(bus, id, instance, script):
+    """An app in a sandbox, as the front end sees one. Its program is `script`, which gets the bus's address."""
+    # A root of its own, for only there may the file below be made, with all of this one's folders in it.
+    root = [word for path in sorted(Path("/").iterdir()) for word in (["--symlink", os.readlink(path), str(path)] if path.is_symlink() else ["--dev-bind", str(path), str(path)] if path.is_dir() else [])]
+    # What the front end reads of an app in a Flatpak sandbox: this file at the top of its files, and what
+    # bubblewrap itself says of it.
+    info, said = bus.work / f"info-{id}", bus.work / "run/.flatpak" / str(instance) / "bwrapinfo.json"
+    info.write_text(INFO.format(app=id, instance=instance))
+    said.parent.mkdir(parents=True)
+    said = open(said, "w")
+    return subprocess.Popen(["bwrap", "--die-with-parent", *root, "--info-fd", str(said.fileno()), "--ro-bind", str(info), "/.flatpak-info", sys.executable, str(script), bus.address],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(bus.log, "a"), text=True, bufsize=1, pass_fds=[said.fileno()])
+
+
 def through(desk):
     """An app in a sandbox, and the real front end."""
     (desk.work / "inside.py").write_text(INSIDE)
-    # A root of its own, for only there may the file below be made, with all of this one's folders in it.
-    root = [word for path in sorted(Path("/").iterdir()) for word in (["--symlink", os.readlink(path), str(path)] if path.is_symlink() else ["--dev-bind", str(path), str(path)] if path.is_dir() else [])]
-    def app(id, instance):
-        # What the front end reads of an app in a Flatpak sandbox: this file at the top of its files, and what
-        # bubblewrap itself says of it.
-        info, said = desk.work / f"info-{id}", desk.work / "run/.flatpak" / str(instance) / "bwrapinfo.json"
-        info.write_text(INFO.format(app=id, instance=instance))
-        said.parent.mkdir(parents=True)
-        said = open(said, "w")
-        return subprocess.Popen(["bwrap", "--die-with-parent", *root, "--info-fd", str(said.fileno()), "--ro-bind", str(info), "/.flatpak-info", sys.executable, str(desk.work / "inside.py"), desk.bus.address],
-                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(desk.bus.log, "a"), text=True, bufsize=1, pass_fds=[said.fileno()])
     def say(process, line):
         process.stdin.write(line + "\n")
         return process.stdout.readline().strip()
-    film, talk = app(FILM, 1), app(TALK, 2)
+    film, talk = [sandboxed(desk.bus, id, instance, desk.work / "inside.py") for id, instance in ((FILM, 1), (TALK, 2))]
     try:
         seen = say(film, f"ask {IDLE} a")
         check("an app in a sandbox asks the portal, and the compositor is told its id", desk.are(FILM), (seen, desk.compositor.apps()))

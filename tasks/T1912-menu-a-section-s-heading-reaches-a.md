@@ -1,11 +1,11 @@
 ---
 id: T1912
 title: Menu: a section's heading reaches a screen reader
-status: in-progress
+status: done
 owner: t430-menubar
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T02:53Z
+updated: 2026-12-27T05:42Z
 ---
 
 ## Goal
@@ -49,3 +49,8 @@ T662's item isn't shipped with two apps in it before this is done.
   - Not done: a real screen reader has not been heard, on either system. Only arm64 was run; the change is not specific to an architecture.
   - It merges with main at 0021555bb without a conflict. Ready for the coordinator's review and landing.
 - 2026-12-27T02:53Z The coordinator read the change and the run: accepted. It lands with the thirty-seventh build.
+- 2026-12-27T05:42Z done
+
+## Result
+
+On main with the thirty-seventh build (3c5b82efa): a screen reader hears a section's heading with each row under it. Checked on Linux on both types of processor and on macOS. Not tried with a person's own screen reader.

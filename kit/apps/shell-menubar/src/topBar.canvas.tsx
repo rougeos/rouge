@@ -6,27 +6,44 @@
 //
 // The design was settled with the owner in T430's thread on 2026-12-22 ("Ok that's good. Ship it.
 // Icon size 16."): the status icons at 16 pt, the asterisk as the system menu's placeholder, the
-// battery drawn to its level (the icon set's batteryLevel). Wi-Fi and sound can be put beside the battery,
-// as the owner judged the icons' scale with them: those two are the canvas's only, as the bar has
-// no network or sound item yet. Sound is the set's filled twin; Wi-Fi is our own drawing, shaped
-// by the owner over several rounds here and now the set's (T676).
-import type { FC } from "react";
+// battery drawn to its level (the icon set's batteryLevel). Sound can be put beside the battery, as
+// the owner judged the icons' scale with it: it is the canvas's only, as the bar has no sound item
+// yet. It is the set's filled twin; Wi-Fi's glyph is our own drawing, shaped by the owner over
+// several rounds here and now the set's (T676), and the bar's own item (T1897).
+import { useEffect, useRef, useState, type FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
-import { volume2, wifi } from "@rouge-kit/icons";
-import { Icon, SegmentedControl } from "@rouge-kit/components";
+import { volume2 } from "@rouge-kit/icons";
+import { Button, Icon, SegmentedControl } from "@rouge-kit/components";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { BarCenter } from "./barCenter.tsx";
+import { PLAIN_BAR, type BarShape } from "./barShape.ts";
 import { BatteryStatus } from "./batteryStatus.tsx";
 import { Clock } from "./clock.tsx";
-import { BAR_SURFACE_HEIGHT, VOLUME_STEPS, type SystemChange } from "./overlay.ts";
+import { BAR_SURFACE_HEIGHT, VOLUME_STEPS, overlayBoxes, type SystemChange } from "./overlay.ts";
 import { TopBar } from "./topBar.tsx";
 import { useDoNotDisturb, useHasNewNotices } from "@rouge-kit/shell-notices";
 import { useAppName } from "./useAppName.ts";
 import { useBarCenter } from "./useBarCenter.ts";
-import { useBattery, type Battery } from "./useBattery.ts";
+import { useBattery, type BatteryCharge } from "@rouge-kit/system/battery";
+import { useCenterRules } from "./useCenterRules.ts";
 import { useClock } from "./useClock.ts";
+import { useDesktops } from "./useDesktops.ts";
 import { useFocusedApp, type FocusedApp } from "./useFocusedApp.ts";
+import { useWifi } from "@rouge-kit/shell-controls/useWifi";
+import { useNowPlaying, type NowPlayingController } from "./useNowPlaying.ts";
+import { useNowPlayingLevels } from "./useNowPlayingLevels.ts";
+import { NowPlayingArtwork } from "./nowPlayingArtwork.tsx";
+import { NowPlayingExpanded } from "./nowPlayingExpanded.tsx";
+import { NowPlayingPanel } from "./nowPlayingPanel.tsx";
+import { NowPlayingPosition } from "./nowPlayingPosition.tsx";
+import { NowPlayingSource } from "./nowPlayingSource.tsx";
+import { OverlayContent } from "./overlayContent.tsx";
+import { NOW_PLAYING_COVERS, NOW_PLAYING_PANEL, nowPlayingElapsed, nowPlayingPanelBox, type NowPlaying } from "./nowPlaying.ts";
+// The prototype's own item and panel, beside the bar's in the entry that compares them (T555).
+import { NowPlayingIndicator as PrototypeItem } from "../../prototypes/desktop/nowPlayingIndicator.tsx";
+import { NowPlayingPanel as PrototypePanel } from "../../prototypes/desktop/nowPlayingPanel.tsx";
+import { NOW_PLAYING_GROW as PROTOTYPE_GROW, NOW_PLAYING_TRACKS, type NowPlayingTrack } from "../../prototypes/desktop/nowPlaying.ts";
 
 //
 // Types.
@@ -36,11 +53,14 @@ type Case = "tasks" | "none" | "long" | "marks" | "charging" | "full" | "low" | 
 type Wallpaper = "dark" | "light";
 type Extras = "shown" | "hidden";
 type Center = "rest" | "capsOn" | "capsOff" | "volume" | "volumeMuted" | "volumeFull" | "volumeSilent" | "brightness" | "keyboardLight";
+type Display = "housing" | "plain";
+type Visualizer = "quiet" | "middle" | "loud";
+type Playing = "none" | "playing" | "paused" | "noArtist" | "long" | "stream" | "firstTrack";
 
 interface State {
   readonly label: string;
   readonly app: FocusedApp | undefined;
-  readonly battery: Battery | undefined;
+  readonly battery: BatteryCharge | undefined;
 }
 
 //
@@ -49,6 +69,29 @@ interface State {
 
 const GROUP = "Desktop/Menu bar";
 const SCREEN: [number, number] = [1463, 915];
+
+/** A bar around a camera housing, and the housing's height: made up, as T606's. */
+const HOUSING_H = 34;
+const HOUSING_BAR: BarShape = { height: HOUSING_H, housing: 220 };
+const DISPLAYS: { value: Display; label: string }[] = [
+  { value: "housing", label: "With a Camera Housing" },
+  { value: "plain", label: "Plain" },
+];
+/** The level of what plays, held still: made up, to see its place and look. */
+const VISUALIZERS: Readonly<Record<Visualizer, readonly number[]>> = {
+  quiet: [0.1, 0.3, 0.2, 0.1],
+  middle: [0.35, 0.8, 0.55, 0.25],
+  loud: [0.75, 1, 0.65, 0.9],
+};
+const VISUALIZER_OPTIONS: { value: Visualizer; label: string }[] = [
+  { value: "quiet", label: "Quiet" },
+  { value: "middle", label: "Middle" },
+  { value: "loud", label: "Loud" },
+];
+const OUTLINES = [
+  { value: "on", label: "Outlined" },
+  { value: "off", label: "As It Is Seen" },
+];
 
 /** Thursday, January 15, 2026, 4:40 PM in UTC: the prototype's fixed clock. */
 const NOW = Date.UTC(2026, 0, 15, 16, 40);
@@ -114,16 +157,68 @@ const CENTER_CHANGES: Readonly<Record<Exclude<Center, "rest">, SystemChange>> = 
   keyboardLight: { kind: "keyboard", level: 0.375 },
 };
 
+/** The prototype's first track, as the system would give it (the compare's), and the cases of what
+ *  plays. Made up: no real artist, album or player. Still (rate 0), so that a picture is steady. */
+const TRACK: NowPlayingTrack = NOW_PLAYING_TRACKS[0];
+const AT = 72;
+const PLAYING: NowPlaying = {
+  title: TRACK.title,
+  artist: TRACK.artist,
+  source: TRACK.app,
+  isPlaying: true,
+  canPlay: true,
+  canPause: true,
+  canGoNext: true,
+  canGoPrevious: true,
+  canSeek: true,
+  length: TRACK.length,
+  position: { seconds: AT, at: 0, rate: 0 },
+};
+const PLAYINGS: Readonly<Record<Playing, NowPlaying | undefined>> = {
+  none: undefined,
+  playing: PLAYING,
+  paused: { ...PLAYING, isPlaying: false },
+  noArtist: { ...PLAYING, title: "Morning Field Recording", artist: undefined },
+  long: {
+    ...PLAYING,
+    title: "An Unreasonably Long Song About Trains, Rivers and the Towns Between Them (Live at the Harbor Hall)",
+    artist: "Ensemble Nord and the Quiet Orchestra",
+  },
+  stream: { ...PLAYING, title: "Harbor Radio", artist: "Evening Tide", canSeek: false, length: undefined, position: undefined },
+  firstTrack: { ...PLAYING, canGoPrevious: false },
+};
+const PLAYING_ORDER: readonly Playing[] = ["none", "playing", "paused", "noArtist", "long", "stream", "firstTrack"];
+const PLAYING_LABELS: Readonly<Record<Playing, string>> = {
+  none: "Nothing",
+  playing: "Playing",
+  paused: "Paused",
+  noArtist: "No artist",
+  long: "A long title",
+  stream: "A stream (no length)",
+  firstTrack: "First track (no previous)",
+};
+
 /** The fakes that make a case: the clock fixed in UTC, the app and the battery as the case says,
- *  and the middle of the bar at rest or showing a change. */
-const fakesOf = (state: State, center: Center): readonly Fake[] => [
+ *  what plays, the desktops, and the middle of the bar at rest or showing a change. */
+const fakesOf = (state: State, center: Center, player: NowPlayingController, desktops = 1, inSight = 1, levels: readonly number[] = VISUALIZERS.middle): readonly Fake[] => [
+  fake(useDesktops, () => ({ row: { all: Array.from({ length: desktops }, (_, i) => i + 1), inSight }, go: () => undefined })),
   fake(useFocusedApp, () => ({ app: state.app })),
   fake(useAppName, (appId) => ({ name: appId && (INSTALLED.get(appId) ?? appId) })),
   fake(useClock, () => ({ now: NOW, offset: 0 })),
   fake(useBattery, () => ({ battery: state.battery })),
+  fake(useWifi, () => ({
+    shown: { kind: "joined", name: "Home", bars: 3, internet: "usual" }, isOn: true, rows: [], isBusy: false,
+    failure: undefined, setOn: () => undefined, join: () => undefined,
+  })),
   fake(useDoNotDisturb, () => ({ isOn: false, set: () => undefined })),
   fake(useHasNewNotices, () => false),
-  fake(useBarCenter, () => (center === "rest" ? { change: undefined, isOverlayShown: false } : { change: CENTER_CHANGES[center], isOverlayShown: true })),
+  fake(useBarCenter, () =>
+    center === "rest"
+      ? { change: undefined, isOverlayShown: false, isPanelBlocked: false, replacement: undefined }
+      : { change: CENTER_CHANGES[center], isOverlayShown: true, isPanelBlocked: true, replacement: undefined },
+  ),
+  fake(useNowPlaying, () => player),
+  fake(useNowPlayingLevels, (isPlaying) => (isPlaying ? levels : [0, 0, 0, 0])),
 ];
 
 //
@@ -135,10 +230,15 @@ interface ScreenProps {
   readonly wallpaper: Wallpaper;
   /** The screen's height, in points: the whole screen, or a strip of its top. */
   readonly height: number;
-  /** Puts Wi-Fi and sound beside the battery, to judge the scale (the canvas's only). */
+  /** Puts sound beside the battery, to judge the scale (the canvas's only). */
   readonly hasExtras: boolean;
   /** What the middle of the bar holds. */
   readonly center: Center;
+  /** What plays. */
+  readonly playing: Playing;
+  /** How many desktops there are, one if not said, and the one shown, from 1. */
+  readonly desktops?: number;
+  readonly inSight?: number;
 }
 
 //
@@ -226,6 +326,91 @@ const CellLabel = tiwi.text`
   text-white/60
 `;
 
+// A panel as it rests under the bar: the black shape with its 22 pt continuous corners.
+const PanelBox = tiwi.view`
+  flex
+  items-center
+  justify-center
+  w-[320px]
+  h-[90px]
+  overflow-hidden
+  bg-black
+  rounded-[22px]
+  corner-continuous
+  corner-smoothing-bar-pill
+`;
+
+const Panels = tiwi.view`
+  flex
+  flex-row
+  flex-wrap
+  gap-4
+  p-4
+  bg-black
+`;
+
+const PanelCell = tiwi.view`
+  flex
+  flex-col
+  gap-2
+`;
+
+// The twelve gradients at the panel's size, then at the bar's.
+const Covers = tiwi.view`
+  flex
+  flex-row
+  flex-wrap
+  items-center
+  gap-2
+  w-[280px]
+`;
+
+const PanelLabel = tiwi.text`
+  text-[10px]
+  text-white/60
+`;
+
+// The prototype's item, in a strip of the bar's black as wide as the screen.
+const BarStrip = tiwi.view`
+  relative
+  w-[1463px]
+  h-[28px]
+  bg-black
+`;
+
+// A strip of the screen's middle, as wide as shows the panel, the bar over the dark wallpaper.
+const Strip = tiwi.view`
+  relative
+  w-[420px]
+  h-[140px]
+  overflow-hidden
+  bg-black
+`;
+
+// The camera housing covers whatever passes under it, as a real one does.
+const HousingPlace = tiwi.view`
+  absolute
+  top-0
+  inset-x-0
+  flex
+  flex-row
+  justify-center
+`;
+
+const Housing = tiwi.view`
+  bg-black
+  rounded-b-[10px]
+  corner-continuous
+
+  ${{
+    outlined: `
+      border-x
+      border-b
+      border-white/30
+    `,
+  }}
+`;
+
 const Controls = tiwi.view`
   flex
   flex-row
@@ -258,20 +443,43 @@ const Note = tiwi.text`
 //
 
 const Screen: FC<ScreenProps> = props => {
-  const { state, wallpaper, height, hasExtras, center } = props;
+  const { state, wallpaper, height, hasExtras, center, playing, desktops, inSight } = props;
+  // The player's buttons work on the fake: next and previous go through the prototype's songs,
+  // from the case's own.
+  const [step, setStep] = useState(0);
+  const [isToggled, setToggled] = useState(false);
+  const [place, setPlace] = useState(AT);
+  useEffect(() => {
+    setStep(0);
+    setToggled(false);
+    setPlace(AT);
+  }, [playing]);
+  const first = PLAYINGS[playing];
+  const song = NOW_PLAYING_TRACKS[Math.abs(step) % NOW_PLAYING_TRACKS.length] ?? TRACK;
+  const player: NowPlayingController = {
+    nowPlaying: first && {
+      ...first,
+      ...(step === 0 ? {} : { title: song.title, artist: song.artist }),
+      isPlaying: first.isPlaying !== isToggled,
+      position: first.position && { seconds: place, at: 0, rate: 0 },
+    },
+    onPlayPause: () => setToggled(!isToggled),
+    onNext: () => setStep(step + 1),
+    onPrevious: () => setStep(step - 1),
+    onSeek: setPlace,
+  };
   const extras = hasExtras ? (
     <>
-      <Icon icon={wifi} label="Wi-Fi" />
       <Icon icon={volume2} isFilled label="Sound" />
     </>
   ) : undefined;
 
   return (
     <ScreenBox role="none" style={{ h: height }}>
-      <Fakes fakes={fakesOf(state, center)}>
-        <TopBar status={extras} />
+      <Fakes fakes={fakesOf(state, center, player, desktops, inSight)}>
+        <TopBar shape={PLAIN_BAR} status={extras} />
         <Area role="none" $wallpaper={wallpaper} />
-        <BarCenter />
+        <BarCenter shape={PLAIN_BAR} />
       </Fakes>
     </ScreenBox>
   );
@@ -287,6 +495,7 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
     wallpaper: knob<Wallpaper>("dark", ["dark", "light"]),
     extras: knob<Extras>("hidden", ["hidden", "shown"]),
     center: knob<Center>("rest", CENTER_ORDER),
+    playing: knob<Playing>("none", PLAYING_ORDER),
   });
   return (
     <Page>
@@ -296,6 +505,7 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
         height={SCREEN[1]}
         hasExtras={k.extras === "shown"}
         center={k.center}
+        playing={k.playing}
       />
       <Controls>
         <Control>
@@ -323,9 +533,9 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
       </Controls>
       <Controls>
         <Control>
-          <Label>Wi-Fi and sound</Label>
+          <Label>Sound</Label>
           <SegmentedControl
-            label="Wi-Fi and sound"
+            label="Sound"
             options={[{ value: "hidden", label: "Hidden" }, { value: "shown", label: "Shown" }]}
             value={k.extras}
             size="small"
@@ -344,9 +554,20 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
             onChange={(v) => setKnobs({ center: v })}
           />
         </Control>
+        <Control>
+          <Label>Now playing</Label>
+          <SegmentedControl
+            label="Now playing"
+            options={PLAYING_ORDER.map((c) => ({ value: c, label: PLAYING_LABELS[c] }))}
+            value={k.playing}
+            size="small"
+            testID="menu-bar-playing"
+            onChange={(v) => setKnobs({ playing: v })}
+          />
+        </Control>
       </Controls>
       <Note>
-        The early menu bar: the system menu's mark and the focused app's name at its start, the battery and the clock at its end, on the black band of the Desktop prototype. Wi-Fi and sound are here only to judge the icons' scale: the bar has no such items yet. The system menu opens nothing yet, and the app's menus come later, in the room left for them. The corners under the bar are drawn here as the compositor will draw them on the laptop. The middle shows the overlay of a system change, as settled in the Desktop prototype: Caps Lock, which the compositor's feed tells the bar, and the volume, read from the sound output and set by the volume keys, and the brightness of the display and of the keyboard's light, as the power service answers their keys; it grows out of the bar at a change (a change from the canvas's switch shows it at rest).
+        The early menu bar: the system menu's mark and the focused app's name at its start, Wi-Fi, the battery and the clock at its end, on the black band of the Desktop prototype. Sound is here only to judge the icons' scale: the bar has no such item yet. The system menu opens nothing yet, and the app's menus come later, in the room left for them. The corners under the bar are drawn here as the compositor will draw them on the laptop. The middle shows the overlay of a system change, as settled in the Desktop prototype: Caps Lock, which the compositor's feed tells the bar, and the volume, read from the sound output and set by the volume keys, and the brightness of the display and of the keyboard's light, as the power service answers their keys; it grows out of the bar at a change (a change from the canvas's switch shows it at rest).
       </Note>
     </Page>
   );
@@ -356,18 +577,30 @@ export const States = entry("Menu bar: every case", () => (
   <Page>
     {EVERY_CASE.flatMap((c) => [
       <Label key={`${c}-label`}>{CASES[c].label}</Label>,
-      <Screen key={`${c}-dark`} state={CASES[c]} wallpaper="dark" height={64} hasExtras={false} center="rest" />,
-      <Screen key={`${c}-light`} state={CASES[c]} wallpaper="light" height={64} hasExtras={false} center="rest" />,
+      <Screen key={`${c}-dark`} state={CASES[c]} wallpaper="dark" height={64} hasExtras={false} center="rest" playing="none" />,
+      <Screen key={`${c}-light`} state={CASES[c]} wallpaper="light" height={64} hasExtras={false} center="rest" playing="none" />,
     ])}
   </Page>
 ), { group: GROUP, size: [SCREEN[0] + 48, EVERY_CASE.length * (18 + 2 * 64 + 3 * 12) + 48], padding: 24, background: "sunken" });
+
+/** One desktop, which shows nothing; then the first, a middle one and the last of several. */
+const ROWS: readonly (readonly [desktops: number, inSight: number])[] = [[1, 1], [2, 1], [3, 2], [8, 8]];
+
+export const SeveralDesktops = entry("Menu bar: several desktops", () => (
+  <Page>
+    {ROWS.flatMap(([desktops, inSight]) => [
+      <Label key={`${desktops}-label`}>{`Desktop ${inSight} of ${desktops}`}</Label>,
+      <Screen key={`${desktops}-screen`} state={CASES.tasks} wallpaper="dark" height={64} hasExtras={false} center="rest" desktops={desktops} inSight={inSight} playing="none" />,
+    ])}
+  </Page>
+), { group: GROUP, size: [SCREEN[0] + 48, ROWS.length * (18 + 64 + 2 * 12) + 48], padding: 24, background: "sunken" });
 
 export const CapsLock = entry("Menu bar: Caps Lock overlay", () => (
   <Page>
     {(["capsOn", "capsOff"] as const).flatMap((center) => [
       <Label key={`${center}-label`}>{CENTER_LABELS[center]}</Label>,
-      <Screen key={`${center}-dark`} state={CASES.tasks} wallpaper="dark" height={BAR_SURFACE_HEIGHT} hasExtras={false} center={center} />,
-      <Screen key={`${center}-light`} state={CASES.tasks} wallpaper="light" height={BAR_SURFACE_HEIGHT} hasExtras={false} center={center} />,
+      <Screen key={`${center}-dark`} state={CASES.tasks} wallpaper="dark" height={BAR_SURFACE_HEIGHT} hasExtras={false} center={center} playing="none" />,
+      <Screen key={`${center}-light`} state={CASES.tasks} wallpaper="light" height={BAR_SURFACE_HEIGHT} hasExtras={false} center={center} playing="none" />,
     ])}
   </Page>
 ), { group: GROUP, size: [SCREEN[0] + 48, 2 * (18 + 2 * BAR_SURFACE_HEIGHT + 3 * 12) + 48], padding: 24, background: "sunken" });
@@ -379,8 +612,8 @@ export const Volume = entry("Menu bar: volume overlay", () => (
   <Page>
     {VOLUME_ORDER.flatMap((center) => [
       <Label key={`${center}-label`}>{CENTER_LABELS[center]}</Label>,
-      <Screen key={`${center}-dark`} state={CASES.tasks} wallpaper="dark" height={BAR_SURFACE_HEIGHT} hasExtras={false} center={center} />,
-      <Screen key={`${center}-light`} state={CASES.tasks} wallpaper="light" height={BAR_SURFACE_HEIGHT} hasExtras={false} center={center} />,
+      <Screen key={`${center}-dark`} state={CASES.tasks} wallpaper="dark" height={BAR_SURFACE_HEIGHT} hasExtras={false} center={center} playing="none" />,
+      <Screen key={`${center}-light`} state={CASES.tasks} wallpaper="light" height={BAR_SURFACE_HEIGHT} hasExtras={false} center={center} playing="none" />,
     ])}
   </Page>
 ), { group: GROUP, size: [SCREEN[0] + 48, VOLUME_ORDER.length * (18 + 2 * BAR_SURFACE_HEIGHT + 3 * 12) + 48], padding: 24, background: "sunken" });
@@ -389,8 +622,8 @@ export const Lights = entry("Menu bar: brightness and keyboard light overlays", 
   <Page>
     {(["brightness", "keyboardLight"] as const).flatMap((center) => [
       <Label key={`${center}-label`}>{CENTER_LABELS[center]}</Label>,
-      <Screen key={`${center}-dark`} state={CASES.tasks} wallpaper="dark" height={BAR_SURFACE_HEIGHT} hasExtras={false} center={center} />,
-      <Screen key={`${center}-light`} state={CASES.tasks} wallpaper="light" height={BAR_SURFACE_HEIGHT} hasExtras={false} center={center} />,
+      <Screen key={`${center}-dark`} state={CASES.tasks} wallpaper="dark" height={BAR_SURFACE_HEIGHT} hasExtras={false} center={center} playing="none" />,
+      <Screen key={`${center}-light`} state={CASES.tasks} wallpaper="light" height={BAR_SURFACE_HEIGHT} hasExtras={false} center={center} playing="none" />,
     ])}
   </Page>
 ), { group: GROUP, size: [SCREEN[0] + 48, 2 * (18 + 2 * BAR_SURFACE_HEIGHT + 3 * 12) + 48], padding: 24, background: "sunken" });
@@ -409,6 +642,277 @@ export const BatteryLevels = entry("Menu bar: battery levels", () => (
     </Levels>
   </Page>
 ), { group: GROUP, size: [10 * 64 + 9 * 8 + 48, 48 + 48], padding: 24, background: "sunken" });
+
+/** The now-playing item in the bar, each case on the dark and the light wallpaper. */
+const ITEM_ORDER: readonly Playing[] = ["playing", "paused", "noArtist", "long", "stream"];
+
+export const NowPlayingInTheBar = entry("Menu bar: now playing", () => (
+  <Page>
+    {ITEM_ORDER.flatMap((playing) => [
+      <Label key={`${playing}-label`}>{PLAYING_LABELS[playing]}</Label>,
+      <Screen key={`${playing}-dark`} state={CASES.tasks} wallpaper="dark" height={64} hasExtras={false} center="rest" playing={playing} />,
+      <Screen key={`${playing}-light`} state={CASES.tasks} wallpaper="light" height={64} hasExtras={false} center="rest" playing={playing} />,
+    ])}
+    <Label>Playing, with the volume's pill (the item stays)</Label>
+    <Screen state={CASES.tasks} wallpaper="dark" height={BAR_SURFACE_HEIGHT} hasExtras={false} center="volume" playing="playing" />
+  </Page>
+), { group: GROUP, size: [SCREEN[0] + 48, ITEM_ORDER.length * (18 + 2 * 64 + 3 * 12) + 18 + BAR_SURFACE_HEIGHT + 2 * 12 + 48], padding: 24, background: "sunken" });
+
+/** The panel's lower row for a case: the position where it is known, the player's name where not. */
+const footerOf = (n: NowPlaying) =>
+  n.length !== undefined && n.position !== undefined ? <NowPlayingPosition nowPlaying={n} testID="panel-position" onSeek={() => {}} onHoldChange={() => {}} /> : <NowPlayingSource source={n.source} />;
+
+/** The panel's cases, as it rests under the bar. */
+const PANEL_ORDER: readonly Playing[] = ["playing", "paused", "noArtist", "long", "stream", "firstTrack"];
+
+export const NowPlayingPanels = entry("Menu bar: now playing panel", () => (
+  <Panels>
+    {PANEL_ORDER.map((playing) => {
+      const n = PLAYINGS[playing] ?? PLAYING;
+      return (
+        <PanelCell key={playing}>
+          <PanelLabel>{PLAYING_LABELS[playing]}</PanelLabel>
+          <PanelBox>
+            <NowPlayingPanel nowPlaying={n} footer={footerOf(n)} testID={`panel-${playing}`} onPrevious={() => {}} onPlayPause={() => {}} onNext={() => {}} />
+          </PanelBox>
+        </PanelCell>
+      );
+    })}
+    <PanelCell>
+      <PanelLabel>The gradients a song can have, by a hash of its title and artist</PanelLabel>
+      <Covers>
+        {NOW_PLAYING_COVERS.map((cover) => <NowPlayingArtwork key={cover} cover={cover} size={40} />)}
+        {NOW_PLAYING_COVERS.map((cover) => <NowPlayingArtwork key={`${cover}-small`} cover={cover} size={16} />)}
+      </Covers>
+    </PanelCell>
+  </Panels>
+), { group: GROUP, size: [3 * 320 + 4 * 16, 3 * (90 + 8 + 12) + 22 + 4 * 16], padding: 0, background: "sunken" });
+
+/** What the owner tries (T555): the bar's own rules and components over a player and a volume made up
+ *  here. The changes come a moment after the press, so that the pointer can be over the bar or the
+ *  panel by then. */
+export const NowPlayingToTry = entry("Menu bar: try now playing", () => {
+  const k = useKnobs({
+    display: knob<Display>("housing", ["housing", "plain"]),
+    outline: knob<string>("on", ["on", "off"]),
+    visualizer: knob<Visualizer>("middle", ["quiet", "middle", "loud"]),
+  });
+  const shape = k.display === "housing" ? HOUSING_BAR : PLAIN_BAR;
+  const [song, setSong] = useState(0);
+  const [isPlaying, setPlaying] = useState(true);
+  const [position, setPosition] = useState(() => ({ seconds: AT, at: performance.now(), rate: 1 }));
+  const level = useRef(9);
+  const isCapsOn = useRef(false);
+  const listeners = useRef(new Set<(change: SystemChange) => void>()).current;
+  const track = NOW_PLAYING_TRACKS[song % NOW_PLAYING_TRACKS.length] ?? TRACK;
+  const nowPlaying: NowPlaying = { ...PLAYING, title: track.title, artist: track.artist, length: track.length, isPlaying, position };
+  const moveTo = (seconds: number, isMoving: boolean) => setPosition({ seconds, at: performance.now(), rate: isMoving ? 1 : 0 });
+  const go = (by: number) => {
+    setSong((song + by + NOW_PLAYING_TRACKS.length) % NOW_PLAYING_TRACKS.length);
+    moveTo(0, isPlaying);
+  };
+
+  const latestGo = useRef(go);
+  latestGo.current = go;
+
+  const tell = (change: SystemChange) => listeners.forEach(l => l(change));
+  const volume = (steps: number) => {
+    level.current = Math.min(VOLUME_STEPS, Math.max(0, level.current + steps));
+    tell({ kind: "volume", level: level.current / VOLUME_STEPS, isMuted: false });
+  };
+  const later = (act: () => void, ms = 0) => void setTimeout(act, 2000 + ms);
+
+  const fakes = [
+    ...fakesOf(CASES.tasks, "rest", {
+      nowPlaying,
+      onPlayPause: () => {
+        moveTo(nowPlayingElapsed(nowPlaying, performance.now()) ?? 0, !isPlaying);
+        setPlaying(!isPlaying);
+      },
+      onNext: () => go(1),
+      onPrevious: () => go(-1),
+      onSeek: seconds => moveTo(seconds, isPlaying),
+    }, 1, 1, VISUALIZERS[k.visualizer]),
+    // The rules are the bar's own; only what tells them is made up.
+    fake(useBarCenter, (hasNowPlaying, isPanelWanted) => {
+      const { show, ...center } = useCenterRules(hasNowPlaying, isPanelWanted);
+      const latest = useRef(show);
+      latest.current = show;
+      useEffect(() => {
+        const hear = (change: SystemChange) => latest.current(change);
+        listeners.add(hear);
+        return () => void listeners.delete(hear);
+      }, []);
+      return center;
+    }),
+  ];
+
+  return (
+    <Page>
+      <ScreenBox role="none" style={{ h: 420 }}>
+        <Fakes fakes={fakes}>
+          <TopBar shape={shape} />
+          <Area role="none" $wallpaper="dark" />
+          <BarCenter shape={shape} />
+        </Fakes>
+        {shape.housing === undefined ? null : (
+          <HousingPlace role="none">
+            <Housing role="none" $outlined={k.outline === "on"} style={{ w: shape.housing, h: HOUSING_H }} />
+          </HousingPlace>
+        )}
+      </ScreenBox>
+      <Controls>
+        <Control>
+          <Label>Bar</Label>
+          <SegmentedControl label="Bar" options={DISPLAYS} value={k.display} size="small" testID="try-display" onChange={display => setKnobs({ display })} />
+        </Control>
+        <Control>
+          <Label>Visualizer</Label>
+          <SegmentedControl label="Visualizer" options={VISUALIZER_OPTIONS} value={k.visualizer} size="small" testID="try-visualizer" onChange={visualizer => setKnobs({ visualizer })} />
+        </Control>
+        {k.display === "housing" ? (
+          <Control>
+            <Label>Housing</Label>
+            <SegmentedControl label="Housing" options={OUTLINES} value={k.outline} size="small" testID="try-outline" onChange={outline => setKnobs({ outline })} />
+          </Control>
+        ) : null}
+      </Controls>
+      <Controls>
+        <Label>In 2 seconds, so that the pointer can be over the bar by then:</Label>
+        <Button size="small" testID="try-volume" onPress={() => later(() => volume(1))}>Volume up</Button>
+        <Button
+          size="small"
+          testID="try-volume-held"
+          onPress={() => Array.from({ length: 8 }, (_, i) => later(() => volume(i === 0 && level.current > 8 ? 1 - level.current : 1), i * 60))}
+        >
+          Volume up, held
+        </Button>
+        <Button
+          size="small"
+          testID="try-caps"
+          onPress={() => later(() => {
+            isCapsOn.current = !isCapsOn.current;
+            tell({ kind: "capsLock", isOn: isCapsOn.current });
+          })}
+        >
+          Caps Lock
+        </Button>
+        <Button
+          size="small"
+          testID="try-volume-caps"
+          onPress={() => {
+            later(() => volume(-1));
+            later(() => {
+              isCapsOn.current = !isCapsOn.current;
+              tell({ kind: "capsLock", isOn: isCapsOn.current });
+            }, 700);
+          }}
+        >
+          Volume, then Caps Lock
+        </Button>
+        <Button size="small" testID="try-next" onPress={() => later(() => latestGo.current(1))}>Next song</Button>
+      </Controls>
+      <Note>
+        The bar&apos;s own rules and components, over a made-up player and volume. Rest the pointer on the song in the bar: its panel comes out. Press Volume up and go back there within two seconds: the volume takes the panel&apos;s place, and the panel comes back after it if the pointer is still over the bar or where the panel was. Press or drag the line under the song to go to another place in it. With a camera housing, the artwork is before it, and a new song&apos;s title shows under it for a moment while the panel is not out. The housing&apos;s size is made up.
+      </Note>
+    </Page>
+  );
+}, { group: GROUP, size: [SCREEN[0] + 48, 420 + 160], padding: 24, background: "sunken" });
+
+/** The three moments at rest when the volume changes while the panel is out: the shape is the same
+ *  one, its place under the bar the surface's middle. */
+export const VolumeInThePanelsPlace = entry("Menu bar: the volume in the panel's place", () => {
+  const width = 420;
+  const { rest, start } = overlayBoxes(width, PLAIN_BAR.height);
+  const to = nowPlayingPanelBox(width, PLAIN_BAR.height);
+  const moments = [
+    { label: "The panel is out", overlay: undefined },
+    { label: "The volume changes: the pill in its place, 1.5 s", overlay: CENTER_CHANGES.volume },
+    { label: "Caps Lock during it: the same pill", overlay: CENTER_CHANGES.capsOn },
+  ];
+  return (
+    <Panels>
+      {moments.map(({ label, overlay }) => (
+        <PanelCell key={label}>
+          <PanelLabel>{label}</PanelLabel>
+          <Strip>
+            <Area role="none" $wallpaper="dark" style={{ mt: 28 }} />
+            <NowPlayingExpanded
+              from={{ x: 86, y: 0, w: 248, h: 28 }}
+              to={to}
+              overlayRest={rest}
+              overlayStart={start}
+              isShown
+              overlay={overlay && <OverlayContent change={overlay} testID="moment-change" />}
+              testID="moment"
+              onHoverChange={() => {}}
+            >
+              <NowPlayingPanel nowPlaying={PLAYING} footer={footerOf(PLAYING)} testID="moment-panel" onPrevious={() => {}} onPlayPause={() => {}} onNext={() => {}} />
+            </NowPlayingExpanded>
+          </Strip>
+        </PanelCell>
+      ))}
+    </Panels>
+  );
+}, { group: GROUP, size: [3 * 420 + 4 * 16, 140 + 8 + 12 + 2 * 16], padding: 0, background: "sunken" });
+
+export const NowPlayingRealData = entry("Menu bar: now playing, real data", () => (
+  <Page>
+    <Label>The prototype's item, as the owner settled it (artwork, and the live level after the title)</Label>
+    <BarStrip>
+      <PrototypeItem
+        state="playing"
+        track={TRACK}
+        elapsed={AT}
+        screenWidth={SCREEN[0]}
+        isAnimated={false}
+        rate={20}
+        grow={PROTOTYPE_GROW}
+        testID="compare-prototype-item"
+        onPrevious={() => {}}
+        onPlayPause={() => {}}
+        onNext={() => {}}
+      />
+    </BarStrip>
+    <Label>The running bar's item, from the system's value: the song's gradient, no level until the spectrum (step 4)</Label>
+    <Screen state={CASES.tasks} wallpaper="dark" height={28} hasExtras={false} center="rest" playing="playing" />
+    <Panels>
+      <PanelCell>
+        <PanelLabel>The prototype's panel</PanelLabel>
+        <PanelBox>
+          <PrototypePanel track={TRACK} isPlaying elapsed={AT} testID="compare-prototype-panel" onPrevious={() => {}} onPlayPause={() => {}} onNext={() => {}} />
+        </PanelBox>
+      </PanelCell>
+      <PanelCell>
+        <PanelLabel>The running bar's panel, the same track</PanelLabel>
+        <PanelBox>
+          <NowPlayingPanel nowPlaying={PLAYING} footer={footerOf(PLAYING)} testID="compare-panel" onPrevious={() => {}} onPlayPause={() => {}} onNext={() => {}} />
+        </PanelBox>
+      </PanelCell>
+      <PanelCell>
+        <PanelLabel>New: no length or position (a stream): the player's name</PanelLabel>
+        <PanelBox>
+          <NowPlayingPanel nowPlaying={PLAYINGS.stream ?? PLAYING} footer={footerOf(PLAYINGS.stream ?? PLAYING)} testID="compare-stream" onPrevious={() => {}} onPlayPause={() => {}} onNext={() => {}} />
+        </PanelBox>
+      </PanelCell>
+      <PanelCell>
+        <PanelLabel>New: no artist, the title alone</PanelLabel>
+        <PanelBox>
+          <NowPlayingPanel nowPlaying={PLAYINGS.noArtist ?? PLAYING} footer={footerOf(PLAYINGS.noArtist ?? PLAYING)} testID="compare-no-artist" onPrevious={() => {}} onPlayPause={() => {}} onNext={() => {}} />
+        </PanelBox>
+      </PanelCell>
+      <PanelCell>
+        <PanelLabel>New: a button the player cannot use (no previous)</PanelLabel>
+        <PanelBox>
+          <NowPlayingPanel nowPlaying={PLAYINGS.firstTrack ?? PLAYING} footer={footerOf(PLAYINGS.firstTrack ?? PLAYING)} testID="compare-first-track" onPrevious={() => {}} onPlayPause={() => {}} onNext={() => {}} />
+        </PanelBox>
+      </PanelCell>
+    </Panels>
+    <Note>
+      The same made-up track, drawn by the prototype the owner settled (T194) and by the running bar from the system's value of the player shown. The artwork is a gradient picked by a hash of the title and the artist, as it will be for a song with no picture; players' own pictures are not read yet. The buttons are the library's round icon buttons. The tiny level comes with the spectrum (step 4). The position row is the prototype's, advanced by the bar from the system's position (T610); where the length or the position is not known, the row says the player's name. With no artist, the title stands alone; a button the player says it cannot use is the library's disabled button.
+    </Note>
+  </Page>
+), { group: GROUP, size: [SCREEN[0] + 48, 18 + 28 + 18 + 28 + 2 * (90 + 8 + 12) + 4 * 16 + 80 + 6 * 12 + 48], padding: 24, background: "sunken" });
 
 /** The clock's states: text, as the bar has it today, then the control, closed and open, and the Do
  *  Not Disturb glyph before it. The bar uses none but the first until T203 says what opens. */

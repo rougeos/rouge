@@ -205,6 +205,23 @@ class Hangs(Fresh):
                 m.stopped(True, "", 700)
                 self.assertIn("did not come back to a login", P.FAULTS[0])
 
+    def test_a_machine_still_on_its_way_is_asked_what_it_waits_for(self):
+        m = self.booted()
+        m.ordered("off", 100)
+        self.assertIsNone(m.overdue(129))
+        self.assertEqual(m.overdue(131), 31)
+        self.assertIsNone(m.overdue(150))
+        self.assertEqual(m.overdue(201), 101)
+        self.assertIsNone(m.overdue(900))
+        m.stopped(True, "", 220)
+        self.assertIn("asked at 31 and 101 s", P.FAULTS[0])
+
+    def test_a_machine_that_went_down_is_not_asked(self):
+        m = self.booted()
+        m.ordered("restart", 100)
+        self.say(m, 103, DOWN)
+        self.assertIsNone(m.overdue(900))
+
     def test_a_forced_end_with_no_order_and_no_reason(self):
         m = self.booted()
         m.stopped(True, LOGIN, 30)
@@ -229,6 +246,16 @@ class Hangs(Fresh):
         self.say(m, 101, FIRMWARE, KERNEL)
         self.say(m, 150, LOGIN)
         self.assertEqual([op for op, _ in self.times()], [P.START, P.OUR_START, P.OUR_START])
+
+    def test_a_prompt_with_a_line_of_the_kernels_in_its_middle_is_timed_all_the_same(self):
+        m = self.machine()
+        self.say(m, 3, FIRMWARE, KERNEL)
+        self.say(m, 15, "host-3d1e logi[    8.374343] clocksource: Watchdog remote CPU 3 read timed out\n", "n: root (automatic login)\n")
+        self.assertEqual([op for op, _ in self.times()], [P.START, P.OUR_START])
+        m.ordered("off", 20)
+        m.feed(b"", 21)
+        m.stopped(False, "n: root (automatic login)", 21)
+        self.assertEqual(P.FAULTS, [])
 
     def test_a_login_that_was_not_timed(self):
         m = self.machine()
@@ -273,6 +300,38 @@ class Judged(Fresh):
                 bad = P.judge()[0]
                 self.assertEqual(len(bad), 1)
                 self.assertIn(f"over its limit of {limit} s", bad[0])
+
+    def test_a_slow_start_says_where_it_stood_still(self):
+        m = self.machine()
+        self.say(m, 3, FIRMWARE)
+        self.say(m, 4, KERNEL)
+        self.say(m, 9.5, "\x1b[0;32m[    5.8] systemd[1]: attached\x1b[0m\r\n")
+        self.say(m, 17.6, "\r\n", "[   13.9] systemd[1]: Stopped Switch Root.\r\n")
+        self.say(m, 40, LOGIN)
+        start, ours = P.judge()[0]
+        self.assertIn('3.0 s between "power on" and "BdsDxe', start)
+        self.assertNotIn("power on", ours)
+        self.assertIn('8.1 s between "[    5.8] systemd[1]: attached" and "[   13.9] systemd[1]: Stopped Switch Root."', ours)
+        self.assertNotIn("\x1b", start + ours)
+
+    def test_a_slow_start_that_never_stood_still_says_so(self):
+        m = self.machine()
+        for t in range(0, 80):
+            self.say(m, t / 2, KERNEL if t == 2 else "a line\r\n")
+        self.say(m, 40, LOGIN)
+        self.assertIn("the console said nothing for no 1 s together", P.judge()[0][1])
+
+    def test_a_slow_start_says_what_the_disk_did(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.addCleanup(setattr, P, "DISK", None)
+            P.disk(d)
+            while not P.DISK.seen():
+                time.sleep(0.01)
+            self.machine().add(P.OUR_START, 100)
+            passed, evidence = P.report(d)
+        self.assertFalse(passed)
+        self.assertIn("small writes to the disk in those seconds", evidence.splitlines()[0])
+        self.assertTrue(P.DISK.over.is_set())
 
     def test_the_times_file_holds_the_machines_speed(self):
         host = {"before": 0.4, "after": 0.5, "steal": None}

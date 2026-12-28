@@ -1,12 +1,15 @@
 ---
 id: T1953
 title: List — Leave space below a row scrolled into view
-status: queued
-owner: kit coordinator
+status: in-progress
+owner: t1953-list-room
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T04:44Z
+updated: 2026-12-27T05:42Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T644
+preview: canvas kit/t1953-list-room: List: a row at the edge
 ---
 
 ## Goal
@@ -19,7 +22,37 @@ Owner, 26 December 2026 in T644
 
 In Files’ Open With sample on kit/t644-open-choice, select a partly visible row in the long list. AppChoiceList uses TemplateList and native.show with the chosen key. Check the standard List and its shared selection code separately.
 
+## Choice
+
+Is 3 pt, the list's own padding, the right room for a row scrolled into view?
+
+1. 3 pt, the list's own padding
+2. 8 pt
+
+## Thread
+
+- 2026-12-27T05:42Z agent, iteration 1: Press a row that is half out of view, at the bottom or the top. The list moves so that the whole row is in sight, with a little room to the edge. 3 pt is the list's own padding; at 8 pt the tops of the next row's letters show under it.
+  - Before, a click did not move the list at all; only the arrow keys did. The move is instant, as with the keys.
+  - your turn: is 3 pt right?
+
 ## Done when
 
 - [ ] Offer an isolated preview with enough rows to select a partly visible row by click or keyboard. Let the owner compare the space with the list’s bottom padding.
 - [ ] After the design is approved, check a middle row, the final row and a fully visible row that should stay put. Tell Apps how the Open With list can use the result.
+
+## Log
+
+- 2026-12-27T05:17Z assigned: t1953-list-room
+- 2026-12-27T05:17Z started
+- 2026-12-27T05:18Z Read the code on main: a row moved to by keys already stops the list's own padding from the edge (T1628, on main since 2026-12-26).
+  - kit/t644-open-choice, where the owner saw it flush, does not have that commit.
+  - List and Table do not scroll on a click at all, by the code (not yet seen running).
+  - Plan sent to kit-coordinator.
+- 2026-12-27T05:29Z kit/t1953-list-room e7ac72c4c: a click on a partly hidden row brings it into view (List, Table).
+  - Canvas entry "List: a row at the edge": the list with 0, 3 and 8 pt of padding, and Files' chooser.
+  - Hosted trial gh-52062951151 running (types, stills, clicks and arrow keys).
+- 2026-12-27T05:35Z kit/t1953-list-room 50e030b5a: the entry is ready for kit-coordinator to look at.
+  - Hosted trial gh-52063270027: types ok; 18 PASS, 0 FAIL (click and arrow keys at 0, 3 and 8 pt).
+  - Not yet posted as a round.
+- 2026-12-27T05:42Z preview: canvas kit/t1953-list-room: List: a row at the edge
+- 2026-12-27T05:42Z asked: Is 3 pt, the list's own padding, the right room for a row scrolled into view? (1: 3 pt, the list's own padding; 2: 8 pt)

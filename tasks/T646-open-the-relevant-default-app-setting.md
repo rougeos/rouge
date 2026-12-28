@@ -1,12 +1,11 @@
 ---
 id: T646
 title: Open the relevant default-app setting from a requesting app
-status: in-progress
-owner: t625-default-apps
+status: queued
+owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:58Z
-blocked: Waits for the entry point for files to land (T625): the same agent builds it next, on that code. The owner has answered; nothing is asked of them.
+updated: 2026-12-27T23:20Z
 parent: T572
 ---
 
@@ -105,3 +104,7 @@ Lean: 1
 - 2026-12-23T20:00Z x86_64 read in the joint tree (kit run 51407557066): the links' checks pass there too, in the package, the command line and the launches part. The 4 checks that need namespaces of their own are not judged on those runners.
   - Item 1 stays open: no Settings app is on main, so no invitation has reached a real one, cold or running.
 - 2026-12-23T23:58Z The Settings design's areas were renamed in its sixth iteration (T372; not agreed by the owner yet). Checked against the invitation: nothing changes. Its page names are a public list of their own and name no area; the one so far, apps.defaults, stands for the Default Apps group wherever it is. Told T372 that the group needs one place a link can open.
+- 2026-12-27T21:40Z unblocked
+- 2026-12-27T21:40Z Can go on: the call that opens a file for the person (`openFile` in @rouge-kit/apps) is on main.
+- 2026-12-27T23:20Z assigned: kit-coordinator
+- 2026-12-27T23:20Z Back in the queue: it can go on since today, and nobody is at work on it yet.

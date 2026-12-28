@@ -1,4 +1,4 @@
-//! The app's own `data` folder, ~/apps/<id>/data (D513, T757), for what the framework itself keeps of
+//! The app's own folders, ~/apps/<id>/{data,cache} (D513, T757), for what the framework itself keeps of
 //! an app. The app's code has the same from `appFolders()` (packages/system/src/appFolders.ts), which
 //! says why a folder counts only if its place says whose it is: the two are one rule, and change together.
 
@@ -11,6 +11,13 @@ pub fn data(id: &str) -> Option<PathBuf> {
     // SAFETY: it reads the process's own user, and cannot fail.
     let person = unsafe { libc::getuid() };
     own(id, "data", &std::env::var_os("XDG_DATA_HOME").map(PathBuf::from)?, person)
+}
+
+/// Its `cache` folder, for what can be made again: in no history and no backup.
+#[cfg(unix)]
+pub fn cache(id: &str) -> Option<PathBuf> {
+    let person = unsafe { libc::getuid() };
+    own(id, "cache", &std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from)?, person)
 }
 
 /// `path`, if it is that app's folder of that name: there, no link, and the person's own.

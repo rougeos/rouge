@@ -93,6 +93,10 @@ jobs:
         sudo install -d -o "$(id -u)" /var/tmp/accounts-root /var/tmp/accounts-root/tmp
         cargo test --locked --features test-hook --no-run
         cp "$(cargo test --locked --features test-hook --no-run --message-format=json | jq -r 'select(.executable != null and .profile.test) | .executable' | head -1)" /var/tmp/accounts-root/this
+        # The program itself, built as the image builds it (a panic ends it),
+        # for the test of its log (task T1988).
+        cargo build --locked --release
+        cp target/release/rouge-accounts /var/tmp/accounts-root/
     - name: The tests of this part
       env:
         PART: ${{ matrix.part }}

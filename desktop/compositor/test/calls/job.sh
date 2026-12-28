@@ -12,7 +12,7 @@ changed="Cargo.toml Cargo.lock src/backend.rs"
 git diff --quiet -- $changed || { echo "commit or set aside what is changed in $changed first"; exit 1; }
 trap 'git -C "$C" checkout -q -- $changed' EXIT
 python3 -I test/calls/patch.py "$src" "$T"
-CARGO_TARGET_DIR=$W/target CARGO_PROFILE_RELEASE_DEBUG=1 cargo build --release --bins --examples >"$W/build.log" 2>&1 \
+CARGO_TARGET_DIR=$W/target CARGO_PROFILE_RELEASE_DEBUG=1 cargo build --release --features test-hooks --bins --examples >"$W/build.log" 2>&1 \
   || { grep -vE '^ *(Compiling|Downloaded)' "$W/build.log" | tail -60; exit 1; }
 grep -E '^error|probe:|Finished' "$W/build.log"
 python3 -I test/calls/count.py --target "$W/target/release" --out "$W/count.json" ${NODE:+--node "$NODE"}

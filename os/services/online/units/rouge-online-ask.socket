@@ -1,0 +1,24 @@
+# The question whether the network wants a sign-in page (rouge-online,
+# os/services/online/README.md). rouge-network alone may ask it.
+[Unit]
+Description=Whether a network wants a sign-in page (socket)
+
+[Socket]
+ListenStream=/run/rouge-online/socket
+SocketUser=rouge-network
+SocketMode=0600
+DirectoryMode=0755
+# A process for each question, gone with its answer. rouge-network asks one at
+# a time, at most once in three seconds; the rest is for those that it has
+# given up and that are on their way out.
+Accept=yes
+MaxConnections=4
+# A burst makes the socket wait, a second at most, and never breaks it.
+# systemd's other limit, 200 starts in two seconds, would close it until the
+# next start of the machine. Refused connections count in both.
+PollLimitIntervalSec=1s
+PollLimitBurst=20
+TriggerLimitIntervalSec=0
+
+[Install]
+WantedBy=sockets.target

@@ -306,7 +306,7 @@ On `main` since 2026-12-26 (T217). How it works in detail and how it is checked:
    - black (and maybe no signal) at about 4.0 s;
    - no text on screen. Text stays on the serial line and in the journal.
 6. Way back:
-   - `lab/update.sh` with no argument returns to the `lab` tag.
+   - `lab/update.sh` with no argument returns to `rouge-dev:latest`.
    - If the new entry does not start, update.sh's fallback does it.
    - The changes are only in the UKI and its command line. The previous deployment carries neither.
 

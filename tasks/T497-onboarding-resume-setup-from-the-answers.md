@@ -2,10 +2,10 @@
 id: T497
 title: Onboarding — Resume setup from the answers already saved
 status: in-progress
-owner: apps-t497
+owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T04:48Z
+updated: 2026-12-28T11:13Z
 blocked: Waiting for the owner to compare the top bars and shorter setup flow in iteration 4.
 waiting: the owner
 parent: T118
@@ -56,6 +56,7 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-27T03:53Z agent, state: I’ll simplify first run, show networks right away and use a searchable city list. I’ll keep language and keyboard on the first pass only, leave personal setup to appearance, and work with Kit on reusing the lock screen bar and desktop transition.
 - 2026-12-27T04:14Z agent, iteration 4: Reopen Welcome to Rouge and compare the top bar with Welcome to Rouge (soft controls). Try going offline or picking a network, then search for a city. The city list comes from the time zone database. The network suggestion and sign-in are simulated.
   - Personal setup goes straight to appearance. Pick a wallpaper to see the background and accent swatch change, then try Go to Desktop. Which bar do you prefer?
+- 2026-12-27T04:50Z agent: I’d pick the standard bar. On the brightest wallpaper, its background keeps the network and accessibility icons easier to see. Both versions are still in the preview.
 
 ## Done when
 
@@ -230,3 +231,28 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-27T04:29Z Kit reviewed the shared lock screen code in 080dc7a7f and agreed to the two alternatives for comparison. I prepared a private rendering with the bright backdrop to check the softer control bar.
   - Before landing, keep one bar style, move Frost into the package, name its exports and dependencies, and use logical padding and alignment. Keep the comparison controls in the prototype. Use the current text colors and the production desktop and system data in the app.
 - 2026-12-27T04:48Z Compared both bars over the lock screen’s bright sample in light and dark. The standard bar separates the controls from the background more clearly. The soft white network and accessibility icons lose contrast over the pale area. This was a private visual comparison, with no change to the two examples or owner choice.
+- 2026-12-27T07:30Z OS T898 confirmed the distinction already in Kit T1897. Omit the network part when the service is absent. If the service exists but the reading is missing, keep watching. A missing reading does not establish that a person is offline.
+  - The OS measured about 20 seconds before a join by name reached the next step while already connected. Keep looking until a reply. Joining and saving a network can have different outcomes. The preview still uses samples.
+- 2026-12-27T09:15Z Kit T1817 on the combined branch keeps an empty key-shown file in the setup progress folder. When clearing saved answers, remove only the program’s own record. Leave the marker for the system. It holds no recovery key.
+  - After a restart the first ready state can already report an undone attempt. The T1850 trial reads the preceding outcome on every ready state. Kit’s example uses fakeFirstAccount({ isKeyShownBefore: true }). Check this restart and the system cleanup on the image with T1757. The current design preview uses sample data.
+- 2026-12-27T15:30Z The published image 90c7e62ba includes the network service for signed-in users (OS T898). Check access from personal setup on that image. A missing reading still needs a later observation. The preview continues to use samples.
+- 2026-12-27T15:39Z T2112 found that the sample needs a workspace manifest and lock entries before installation. Separate the canvas scenery from live controls and use public Kit imports when adopting the design.
+- 2026-12-27T22:02Z T2216 prepared private workspace and lock entries. The shared bar, bar items, background and transition imports require the named exports in T1945. Keep the prototype scenery separate when integrating.
+- 2026-12-27T22:36Z Kit starts T2218 with the shared lock screen package from the local T497 draft at 080dc7a7f. Keep the branch intact through that landing. Then use the shared package from main and carry only the appearance changes still under review here.
+- 2026-12-27T23:18Z OS T2185 proposed a stop before installing when another disk has a Windows drive whose protection is active or uncertain. T2242 checks the installer simulator on that branch. Only the installer screens are affected. No change yet on main.
+  - Keep confirmation with the current plan. Recheck the final Windows reminder even on an early exit and follow the matching Watch after Start. Keep this separate from creating the first local account.
+- 2026-12-27T23:23Z OS confirmed the installer should ask once about every affected disk in that plan. A fresh plan requires a fresh confirmation. The proposed change in T2185 will put the disk identifier in each warning. Even two unnamed disks of the same size can be told apart in the disk list.
+  - The screens still need a check with the updated simulator before the interface lands.
+- 2026-12-27T23:26Z T2242 recovered all five simulated lost replies by matching the plan ID in Watch. A new paused disk can change the reminder on that same plan. For a refusal before starting or backing out, keep the computer’s reminder. After Start read the matching final result.
+  - OS T2185 still needs the disk identifier in the warning. Check both warnings and the case where only the second of two unnamed disks is affected.
+- 2026-12-27T23:32Z The OS draft dc347a933 now includes a disk ID for every Windows warning. T2245 checks the two generated 256 GB disks and a stale list. If the list lacks an ID, refresh it once and keep the plan. If it is still missing, ask for a new plan and review it again.
+- 2026-12-27T23:36Z The T2244 private import patch works with the Kit T2218 package at d5ebc960d. The standard bar uses the shared controls. Five imports still belong to the example. Keep soft controls in the comparison until the owner chooses. Check appearance and motion after review.
+  - The T2245 trial matched the installer warnings to the two unnamed drives or just the second. A fresh list resolved a single change without losing the plan. A second replacement required another plan and confirmation. These were simulator results.
+- 2026-12-27T23:58Z Kit expects to land @rouge-kit/lock-look in the next joint group. Its exports differ from the T2244 draft. At integration, check the landed index before replacing the local styling.
+  - Kit’s Bluetooth proposal covers initial setup without a wired keyboard or pointer. Keep it for review when the base service is available. No pairing behavior is decided here.
+- 2026-12-28T01:15Z T2264 confirmed the T2244 draft works unchanged against the landed public appearance exports. The five remaining sample imports supply demonstration content and scenery. The soft bar remains a design option. No preview changed.
+- 2026-12-28T02:51Z assigned: apps-coordinator
+- 2026-12-28T08:14Z D453 allows setup to call CheckInternet once after the person chooses a network. Use Kit’s sign-in window (T2161) if required. Asked Kit to include the setup caller. Check the image for T751 first.
+  - A connection alone cannot establish internet access. Wait for a confirmed result before showing Online. Sign-in on an already configured computer makes no check.
+- 2026-12-28T08:44Z Kit confirmed in T2161 that the desktop sign-in window will also work during setup without the menu bar. The window handles sign_in_open and its fallback. Setup only needs to request the check and open that shared window when the result requires sign-in.
+- 2026-12-28T11:13Z The owner’s T2056 answer adds a location choice during setup (D467). With permission, the system can ask its cloud service for an approximate location. When off, a person can type a place. The current comparison is still open. Wait for the service disclosure before revising the wording.

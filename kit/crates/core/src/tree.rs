@@ -14,7 +14,8 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value};
 
-use crate::props::{Props, WindowProps};
+use crate::password_calls::Field;
+use crate::props::{Password, Props, WindowProps};
 use crate::protocol::{FieldEdit, Kind, Op};
 use crate::role::Role;
 use crate::row_keys::{RowKey, RowKeys};
@@ -62,6 +63,23 @@ pub struct InputState {
     pub seq: u64,
     pub secure: bool,
     pub multiline: bool,
+    /// It asks for a password: `value` is then always empty.
+    pub password: Option<Password>,
+    /// What the interface was last told of the password.
+    pub told: PasswordTold,
+}
+
+/// What the interface knows of a password field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PasswordTold {
+    pub empty: bool,
+    pub same: bool,
+}
+
+impl Default for PasswordTold {
+    fn default() -> Self {
+        PasswordTold { empty: true, same: false }
+    }
 }
 
 /// Work for the backend that an op asked for.
@@ -81,6 +99,8 @@ pub enum Effect {
     ZoomTo(NodeId, crate::zoom_view::Zoom, Option<[f32; 2]>),
     /// Do this edit in an input, as its key does.
     Edit(NodeId, FieldEdit),
+    /// Empty this password field.
+    ClearPassword(NodeId),
     /// Bring the node with this key into view, by the smallest move on each axis.
     Reveal(String),
     /// Focus this node or the first thing in it that can take the focus, bring the node into
@@ -90,6 +110,8 @@ pub enum Effect {
     FocusPlace(NodeId, u64),
     /// Answer the ask once the window that draws this node has shown it as it is now.
     PresentedIn(NodeId, u64),
+    /// Answer the ask once each shell surface has given the display server its picture as it is now.
+    Handed(u64),
     /// The records of a template list that follows its end changed: if it was at its end, the
     /// backend keeps it there in the frame that draws the change.
     Follow(String, NodeId),
@@ -193,7 +215,11 @@ impl Tree {
     }
 
     fn or_the_rest(&mut self, kind: Kind, raw: &mut Map<String, Value>, read: Result<Props, String>) -> Props {
-        let props = read.unwrap_or_else(|_| self.decode_the_rest(kind, raw));
+        let mut props = read.unwrap_or_else(|_| self.decode_the_rest(kind, raw));
+        if props.password.is_some() {
+            props.secure = true;
+            props.multiline = false;
+        }
         self.window_relative |= props.uses_window();
         props
     }
@@ -363,7 +389,7 @@ impl Tree {
                 }
                 let key = key_for(id, &props);
                 if kind == Kind::Input {
-                    let state = InputState { value: String::new(), seq: 0, secure: props.secure, multiline: props.multiline };
+                    let state = InputState { secure: props.secure, multiline: props.multiline, password: props.password, ..InputState::default() };
                     self.inputs.insert(id, state);
                     self.ask(id, Effect::InputCreated(id));
                 } else if props.autofocus {
@@ -416,6 +442,14 @@ impl Tree {
                 }
                 let read = Props::decode_again(&raw, &was, is_changed);
                 let mut props = self.or_the_rest(kind, &mut raw, read);
+                // An input keeps the first password it is given, for good: what is typed in it, and what is
+                // on its way to the interface, is that one's.
+                if let Some(first) = was.password.filter(|_| props.password != was.password) {
+                    raw.insert("password".into(), serde_json::json!({"key": first.key, "repeats": first.repeats}));
+                    props.rare_mut().password = Some(first);
+                    (props.secure, props.multiline) = (true, false);
+                    self.warnings.push(format!("input {id}: it keeps the password it was given first; another password, or an ordinary field, is another element, with a `key` of its own"));
+                }
                 if let Some(list) = &classes {
                     self.with_classes(kind, &mut props, list);
                 }
@@ -430,10 +464,16 @@ impl Tree {
                 n.classes = classes;
                 if n.kind == Kind::Input
                     && let Some(i) = self.inputs.get_mut(&id)
-                    && (i.secure != props.secure || i.multiline != props.multiline)
+                    && (i.secure != props.secure || i.multiline != props.multiline || i.password != props.password)
                 {
+                    // An ordinary input from here on asks for one: what is in it is none.
+                    if i.password != props.password {
+                        self.effects.push((About::Node(id), Effect::ClearPassword(id)));
+                        i.value.clear();
+                    }
                     i.secure = props.secure;
                     i.multiline = props.multiline;
+                    i.password = props.password;
                     self.effects.push((About::Node(id), Effect::InputConfigured(id)));
                 }
                 if was.draggable != props.draggable {
@@ -467,8 +507,9 @@ impl Tree {
             }
             Op::Value { id, value, ack } => {
                 let i = self.inputs.get_mut(&id).ok_or_else(|| format!("value: not an input {id}"))?;
-                // The user typed after the interface's render started: its value is stale.
-                if ack < i.seq || i.value == value {
+                // The user typed after the interface's render started: its value is stale. A password
+                // field takes none.
+                if ack < i.seq || i.value == value || i.password.is_some() {
                     return Ok(false);
                 }
                 i.value = value;
@@ -552,6 +593,14 @@ impl Tree {
                 }
                 Ok(is_zoomable)
             }
+            Op::ClearPassword { id } => {
+                let clears = self.inputs.get(&id).is_some_and(|i| i.password.is_some());
+                if clears {
+                    self.ask(id, Effect::ClearPassword(id));
+                    self.bump(id);
+                }
+                Ok(clears)
+            }
             Op::Edit { id, edit } => {
                 let takes = self.takes_edits(id);
                 if takes {
@@ -585,6 +634,10 @@ impl Tree {
             }
             Op::PresentedIn { id, ask } => {
                 self.ask(id, Effect::PresentedIn(id, ask));
+                Ok(false)
+            }
+            Op::Handed { ask } => {
+                self.effects.push((About::Program, Effect::Handed(ask)));
                 Ok(false)
             }
             Op::SetValue { name, value } => {
@@ -775,9 +828,37 @@ impl Tree {
         Some(seq)
     }
 
+    /// The password field `id` was edited, or what it repeats was: `now` is what the interface may
+    /// know of it. Whether that is news.
+    pub fn password_is(&mut self, id: NodeId, now: PasswordTold) -> bool {
+        let Some(i) = self.inputs.get_mut(&id).filter(|i| i.password.is_some()) else { return false };
+        let is_news = std::mem::replace(&mut i.told, now) != now;
+        self.bump(id);
+        is_news
+    }
+
+    /// The input that asks for the password `key`: the newest, should the app give two the same.
+    pub fn password_field(&self, key: u64) -> Option<NodeId> {
+        self.inputs.iter().filter(|(_, i)| i.password.is_some_and(|p| p.key == key)).map(|(id, _)| *id).max()
+    }
+
+    /// The input that password field `id` repeats.
+    pub fn repeated_by(&self, id: NodeId) -> Option<NodeId> {
+        self.password_field(self.inputs.get(&id)?.password?.repeats?)
+    }
+
+    /// Every field that has to hold the same as password field `id`, itself among them: those of the password
+    /// that it repeats, or of its own, and those of the passwords that repeat that one.
+    pub fn alike(&self, id: NodeId) -> Vec<Field> {
+        let Some(asked) = self.inputs.get(&id).and_then(|i| i.password) else { return vec![] };
+        let first = asked.repeats.unwrap_or(asked.key);
+        let is_alike = |p: &Password| p.key == first || p.repeats == Some(first);
+        self.inputs.iter().filter_map(|(&id, i)| i.password.filter(is_alike).map(|p| Field { id, key: p.key })).collect()
+    }
+
     /// Whether this node takes the person's edits: an input, not one that is disabled.
     pub fn takes_edits(&self, id: NodeId) -> bool {
-        self.nodes.get(&id).is_some_and(|n| n.kind == Kind::Input && !n.props.disabled)
+        self.nodes.get(&id).is_some_and(|n| n.kind == Kind::Input) && !self.is_disabled_within(id)
     }
 
     /// Whether the app may insert text in this node: one that takes edits, and not a secure one,
@@ -939,6 +1020,11 @@ impl Tree {
     /// Whether node `id` is a menu or inside one.
     pub fn is_in_menu(&self, id: NodeId) -> bool {
         std::iter::successors(self.nodes.get(&id), |n| self.nodes.get(&n.parent)).any(|n| n.props.role == Some(Role::Menu))
+    }
+
+    /// Whether node `id` is switched off, by itself or by what it is in.
+    pub fn is_disabled_within(&self, id: NodeId) -> bool {
+        std::iter::successors(self.nodes.get(&id), |n| self.nodes.get(&n.parent)).any(|n| n.props.disabled)
     }
 
     /// The node with this key that is drawn for `root`.

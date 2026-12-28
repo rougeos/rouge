@@ -9,11 +9,11 @@
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { CrossFade } from "@rouge-kit/components";
+import { GoldBackground, type BackgroundDensity, type GoldLight } from "@rouge-kit/lock-look";
 import { Poster } from "../materials/poster.tsx";
-import { BandsBackground, type BackgroundDensity } from "./bandsBackground.tsx";
+import { BandsBackground } from "./bandsBackground.tsx";
 import { DunesBackground } from "./dunesBackground.tsx";
 import { DustBackground } from "./dustBackground.tsx";
-import { GoldBackground, type GoldLight } from "./goldBackground.tsx";
 import { PersonWallpaper } from "./personWallpaper.tsx";
 import type { LockUser } from "./users.ts";
 

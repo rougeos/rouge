@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Housekeeping of the repository's GitHub Actions cache (task T084).
 
-The cache holds 10 GB without cost; past that GitHub either evicts or, with
+The cache has a limit (50 GB since 2026-12-22; os/docs/ci.md, "The cache's
+limit"); past it GitHub either evicts or, with
 a spending budget reached, makes the whole cache read only, and then no run
 saves anything (seen on 2026-12-17). So the workflows keep it small and say
 so loudly when a save is refused. Uses the gh command with GH_TOKEN and
@@ -21,6 +22,13 @@ GITHUB_REPOSITORY, as on a runner; deleting needs `actions: write`.
         also deletes the first entries named with the plain key, once a
         newer one (KEY-run-...) exists, and the fdsdk-all entry that a run
         on main saved again supersedes (task T138).
+    gh-cache one PREFIX KEY
+        For the entries of our elements (PREFIX own-ARCH-KERNEL-).
+        On a branch, keep the entry KEY, which this run restored or saved
+        (else the newest: KEY's save was refused), and delete at once those
+        older than it, never a newer one. Nothing without a KEY. On main,
+        as prune with the two newest.
+    gh-cache self-test
     gh-cache sweep [--dry-run]
         Delete the entries of branches that no longer exist or are merged
         into main, and of pull requests that are closed; on a live branch,
@@ -106,6 +114,22 @@ def prune(prefix, keep):
     print(f"prune {prefix} on {ref}: {len(mine)} entries, kept the newest {keep} and those under {RECENT}")
 
 
+def one(prefix, key):
+    ref = os.environ["GITHUB_REF"]
+    if not key:
+        print(f"one {prefix} on {ref}: no key, nothing deleted")
+        return
+    if ref == "refs/heads/main":
+        return prune(prefix, 2)
+    mine = sorted((c for c in caches(key=prefix, ref=ref) if c["key"].startswith(prefix)),
+                  key=lambda c: c["created_at"], reverse=True)
+    kept = next((c for c in mine if c["key"] == key), mine[0] if mine else None)
+    for c in mine:
+        if kept and c is not kept and c["created_at"] < kept["created_at"]:
+            delete(c, False)
+    print(f"one {prefix} on {ref}: {len(mine)} entries, kept {kept['key'] if kept else 'none'}")
+
+
 def superseded(c, entries):
     """Whether an entry is no longer useful: on main, see below; on a live
     branch:
@@ -135,6 +159,28 @@ def superseded(c, entries):
     return False
 
 
+def is_gone(ref):
+    """Whether an entry's ref is deleted, merged or closed. Only GitHub's "not
+    found" means that a branch is gone; any other failure keeps its entries."""
+    try:
+        if ref.startswith("refs/heads/"):
+            b = ref[len("refs/heads/"):]
+            if b == "main":
+                return False
+            r = api(f"repos/{REPO}/branches/{b}", check=False)
+            if r.returncode != 0:
+                if "404" in r.stderr or "Not Found" in r.stderr:
+                    return True
+                raise RuntimeError(r.stderr.strip())
+            # Nothing on it that main lacks.
+            return json.loads(api(f"repos/{REPO}/compare/main...{b}").stdout)["ahead_by"] == 0
+        if ref.startswith("refs/pull/"):
+            return json.loads(api(f"repos/{REPO}/pulls/{ref.split('/')[2]}").stdout)["state"] != "open"
+    except (RuntimeError, ValueError, KeyError) as e:
+        print(f"{ref}: not known, its entries are kept: {e}")
+    return False
+
+
 def sweep(dry):
     gone = {}
     entries = caches()
@@ -144,33 +190,82 @@ def sweep(dry):
             continue
         ref = c["ref"]
         if ref not in gone:
-            if ref.startswith("refs/heads/"):
-                b = ref[len("refs/heads/"):]
-                if b == "main":
-                    gone[ref] = False
-                elif api(f"repos/{REPO}/branches/{b}", check=False).returncode != 0:
-                    gone[ref] = True          # the branch no longer exists
-                else:
-                    cmp = json.loads(api(f"repos/{REPO}/compare/main...{b}").stdout)
-                    gone[ref] = cmp["ahead_by"] == 0   # nothing on it that main lacks
-            elif ref.startswith("refs/pull/"):
-                n = ref.split("/")[2]
-                gone[ref] = json.loads(api(f"repos/{REPO}/pulls/{n}").stdout)["state"] != "open"
-            else:
-                gone[ref] = False
+            gone[ref] = is_gone(ref)
         if gone[ref] and age(c) > RECENT:
             delete(c, dry)
     print("refs swept: " + (", ".join(r for r, g in gone.items() if g) or "none"))
 
 
+def self_test():
+    global caches, delete, api
+    failed = 0
+
+    def entry(n, key, ref="refs/heads/base/a"):
+        return {"id": n, "key": key, "ref": ref, "created_at": f"2026-01-01T00:00:{n:02}Z", "size_in_bytes": 1}
+
+    el, other = "own-x86_64-rouge-", "own-x86_64-kernel-"
+    old, new, last = el + "a" * 20, el + "b" * 20, el + "c" * 20
+    listed = [entry(1, old), entry(2, new), entry(3, last), entry(4, other + "d" * 20), entry(5, other + "e" * 20),
+              entry(6, other + "f" * 20), entry(7, old, "refs/heads/main"), entry(8, new, "refs/heads/main"),
+              entry(9, last, "refs/heads/main")]
+    gone = []
+    caches = lambda **q: [c for c in listed if q.get("ref", c["ref"]) == c["ref"] and c["key"].startswith(q.get("key", ""))]
+    delete = lambda c, dry: gone.append(c["id"])
+
+    def expect(what, got, want):
+        nonlocal failed
+        ok = got == want
+        failed += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} {what}" + ("" if ok else f": {got}, wanted {want}"))
+        gone.clear()
+
+    os.environ["GITHUB_REF"] = "refs/heads/base/a"
+    one(el, last)
+    expect("a branch keeps the newest entry, this run's", sorted(gone), [1, 2])
+    one(el, new)
+    expect("never a newer one than the entry kept", sorted(gone), [1])
+    one(el, el + "9" * 20)
+    expect("and the newest when its key has none", sorted(gone), [1, 2])
+    one(el, "")
+    expect("nothing without a key", sorted(gone), [])
+    os.environ["GITHUB_REF"] = "refs/heads/main"
+    one(el, old)
+    expect("main keeps two, as before", sorted(gone), [7])
+    expect("the sweep keeps two of a branch's family", sorted(c["id"] for c in listed if superseded(c, listed)), [1, 4])
+
+    class Said:
+        def __init__(self, code, out="", err=""):
+            self.returncode, self.stdout, self.stderr = code, out, err
+
+    for what, said, want in (("a branch GitHub does not find is gone", Said(1, err="gh: Branch not found (HTTP 404)"), True),
+                             ("one it cannot tell about is kept", Said(1, err="HTTP 502"), False),
+                             ("a merged branch is gone", Said(0, '{"ahead_by": 0}'), True),
+                             ("a live one is kept", Said(0, '{"ahead_by": 2}'), False)):
+        api = lambda path, method="GET", check=True, said=said: said
+        expect(what, is_gone("refs/heads/base/a"), want)
+
+    def failing(path, method="GET", check=True):
+        if "compare" in path:
+            raise RuntimeError("HTTP 502")
+        return Said(0, "{}")
+    api = failing
+    expect("a comparison that fails keeps them", is_gone("refs/heads/base/a"), False)
+    print("self-test: " + (f"{failed} FAILED" if failed else "all passed"))
+    return 1 if failed else 0
+
+
 def main():
     a = sys.argv[1:]
+    if a == ["self-test"]:
+        sys.exit(self_test())
     if a[:1] == ["usage"]:
         usage()
     elif a[:1] == ["check"] and len(a) >= 2:
         check(a[1], a[2] if len(a) > 2 else "cache")
     elif a[:1] == ["prune"] and len(a) >= 2:
         prune(a[1], int(a[2]) if len(a) > 2 else 2)
+    elif a[:1] == ["one"] and len(a) == 3:
+        one(a[1], a[2])
     elif a[:1] == ["sweep"]:
         sweep("--dry-run" in a)
     else:

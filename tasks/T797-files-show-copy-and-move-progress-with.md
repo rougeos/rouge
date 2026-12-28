@@ -2,11 +2,11 @@
 id: T797
 title: Files — Show copy and move progress with transfer speeds
 status: in-progress
-owner: Files transfers agent
+owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T03:53Z
-blocked: Waiting for the owner’s review of the single transfer window, sidebar and bar motion in iteration 8.
+updated: 2026-12-28T12:06Z
+blocked: Waiting for the owner’s review of the Stop button and sidebar in iteration 9.
 waiting: the owner
 parent: T117
 preview: canvas kit/t797-single: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder
@@ -66,6 +66,11 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-27T03:53Z agent, iteration 8: Reopen Open Preview for the new version. Close tucks all transfers into the sidebar. In Sidebar, a second copy joins after four seconds. Use the larger arrow to bring both back together.
   - The window is shorter. Stop lines up with the bar, and finishing a copy keeps its row in place. In Last browser closed, Close is disabled and the moving bar runs while the total is unknown. In Folder, try Stop on Sound checks and Show in Files.
   - These are simulated transfers. How do the spacing and the two progress animations feel?
+- 2026-12-28T10:09Z owner: Are you kidding me with that button? Have you LOOKED AT IT?
+- 2026-12-28T11:59Z agent, state: I missed your reply. I’ll look at the actual buttons in both the transfer window and the sidebar at normal size before putting another version up.
+- 2026-12-28T12:06Z agent, iteration 9: I replaced the tiny × above the speed with a labeled Stop button beside the progress bar. It stops just that transfer.
+  - Close tucks all transfers into the sidebar. Click anywhere on the transfer summary at the bottom of the sidebar to bring them back. I replaced the pop-out icon there with an upward chevron. The preview uses simulated transfers.
+  - your turn: Does this fix the button you meant? If I missed it, please point me to the one you saw.
 
 ## Done when
 
@@ -198,3 +203,18 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-27T03:53Z In a private offscreen replay with the sample clock running, 26 frames over five seconds showed the unknown-size segment continuing through the middle. After the first one-second report the measured fill grew from 151 to 240 px with movement in every 200 ms sample. No live input, native window checks or workflow.
 - 2026-12-27T03:53Z preview: canvas kit/t797-single: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder
 - 2026-12-27T03:53Z blocked: Waiting for the owner’s review of the single transfer window, sidebar and bar motion in iteration 8.
+- 2026-12-28T02:43Z Keep the related transfer work in this review and one implementation. T1410 and T1416 show a completed move or copy whose destination needs checking. T1421 keeps results until explicit close. T1480 shows a single copy stopping. T1481 distinguishes an explicit Skip from Stop. Keep the active preview unchanged until the design is agreed. Verify these together on the real queue and in native windows before landing.
+- 2026-12-28T10:04Z priority: high
+- 2026-12-28T11:04Z priority: cleared
+- 2026-12-28T11:59Z unblocked: The owner flagged a button in iteration 8. Inspect both the transfer window and the collapsed sidebar at actual size.
+- 2026-12-28T11:59Z started: Rechecking the transfer window and sidebar buttons against the rendered controls in iteration 8.
+- 2026-12-28T11:59Z The owner, 28 December 2026 at 10:09 UTC, on iteration 8
+  - “Are you kidding me with that button? Have you LOOKED AT IT?”
+- 2026-12-28T12:02Z The regular Kit button accepts a short visible Stop label and a spoken name that identifies the file and operation.
+  - The preview now reserves a 56 pt column across phases. The bar and speed end together. The sidebar keeps one press target with an upward chevron. Visual review is pending.
+- 2026-12-28T12:03Z At 1×, the old × looked like a second Close directly above the speed. The sidebar arrow looked like an external link. The reply didn’t name the button, so I’m reviewing both.
+  - The first draft shows a 44 pt Stop label in the 56 pt column. I’m comparing a button that fills that space and a larger sidebar chevron.
+- 2026-12-28T12:05Z Compared both drafts offscreen and kept the wider Stop button in local preview 000aadd4c. It measures 56 × 24 pt in English, centered beside the bar and speed with 12 pt of space. The accessible name includes the action and filename, even when the title is shortened.
+  - Rendered all four examples at 1× and 2× in light and dark, plus thirteen additional states at 1×. The one-, two- and three-transfer windows stayed 90, 182 and 254 pt tall. The sidebar summary stayed 180 × 74 pt with the larger chevron, including when another transfer joined.
+  - Files type checking passed. Simulated data only. No live input, real transfers, workflow run or change to installed Files.
+- 2026-12-28T12:06Z blocked: Waiting for the owner’s review of the Stop button and sidebar in iteration 9.

@@ -5,7 +5,8 @@ status: in-progress
 owner: t1865-copy-open-file
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T02:33Z
+updated: 2026-12-27T03:45Z
+blocked: Waits for an image with the thirty-sixth or a later desktop, to see it in a real Turkish session.
 parent: T645
 ---
 
@@ -19,7 +20,7 @@ Identify the supported source of the session language for a caller, or the small
 
 ## Done when
 
-- [ ] Explain how Settings can determine the locale for the labels Kit supplies, including how to handle missing language information. Cover a session whose language has no matching interface translation.
+- [x] Explain how Settings can determine the locale for the labels Kit supplies, including how to handle missing language information. Cover a session whose language has no matching interface translation.
 - [ ] Demonstrate with a Turkish session and English interface, plus a fallback case. Tell Apps where to read the value and how it tracks changes. Check the image’s session and the public caller separately.
 
 ## Log
@@ -33,3 +34,6 @@ Identify the supported source of the session language for a caller, or the small
 - 2026-12-27T01:43Z Hosted gh-52038491537 style rerun green: kit-core all pass (411 in the library), clippy, apps results 9 of 9, typecheck, interface; four faults seen red. A kit run with x86_64 and macOS started for d646c0999.
 - 2026-12-27T01:44Z Correction of the entry above: the green rerun is job gh-52039020638, not gh-52038491537 (a number written wrongly).
 - 2026-12-27T02:33Z Kit run 52039761943 on d646c0999 passed, x86_64, macOS 15 and macOS 27 included; the three new or changed checks ran on both architectures. Ready for the coordinator to read.
+- 2026-12-27T03:45Z checked: Explain how Settings can determine the locale for the labels Kit supplies, including how to handle missing language information. Cover a session whose language has no matching interface translation.
+- 2026-12-27T03:45Z On main in bff540715 (the thirty-sixth): each name of a kind of file comes with the language it was found in, or none where the file did not say. Apps knows. What is left is the look at it on an image, in a Turkish session with an English interface.
+- 2026-12-27T03:45Z blocked: Waits for an image with the thirty-sixth or a later desktop, to see it in a real Turkish session.

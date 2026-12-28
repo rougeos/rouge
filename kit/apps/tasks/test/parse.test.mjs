@@ -38,6 +38,13 @@ test("a title with a colon, CRLF line endings", () => {
   assert.equal(p.task.title, "Choose: A or B");
 });
 
+test("priority: high flags a task until it is done (T2285)", () => {
+  assert.equal(parseTask(NAME, file(GOOD)).task.isPriority, false);
+  assert.equal(parseTask(NAME, file([...GOOD, "priority: high"])).task.isPriority, true);
+  assert.equal(parseTask(NAME, file([...GOOD, "priority: low"])).task.isPriority, false);
+  assert.equal(parseTask(NAME, file([...replace("status", "done"), "priority: high"])).task.isPriority, false);
+});
+
 test("done: finished at its last done line, else when it was updated", () => {
   const body = "\n## Log\n\n- 2026-12-10T09:00Z done\n- 2026-12-11T10:00Z unblocked\n- 2026-12-12T08:30Z done\n";
   const p = parseTask(NAME, file(replace("status", "done"), body));

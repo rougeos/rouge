@@ -11,6 +11,12 @@ A shut-down that hangs fails: a machine that is stopped while a shut-down or
 a restart is still on its way, and one that reached a shell and is stopped
 with no shut-down ordered, unless the test says why (`cut`).
 
+Beside a start over its limit the result says where it stood still (task
+T2089): each stretch of a second or more in which the console said nothing,
+with the line before it and the line after it, and, where the test runs the
+disk's probe (`disk`), what the disk under the machines did meanwhile. It
+changes no limit and no verdict.
+
 Judged and printed by request_times.py, with the limits below. Tests without
 a machine: test_person_times.py.
 """
@@ -20,6 +26,7 @@ import re
 import socket
 import sys
 import tempfile
+import threading
 import time
 import zlib
 
@@ -48,6 +55,11 @@ LIMITS = {
     (SIGNOUT, ""): (5, "0.5 s, by the account service's own time"),
 }
 
+# A start's console that says nothing for this many seconds stood still.
+STILL = 1
+# What the console sends besides words: colours, and systemd's own marks.
+ESCAPES = re.compile(r"\x1b(?:\[[0-9;?=]*[A-Za-z]|[P\]].*?(?:\x1b\\|\x07))")
+
 # Seconds between two readings of the screen.
 SCREEN_EVERY = 0.2
 # A screen that has not changed after this long never will.
@@ -70,6 +82,14 @@ SAID = re.compile(r"person-times: order (off|restart)")
 # What has not been judged yet, and every time of the job so far.
 RECORDS, FAULTS, TIMES = [], [], []
 SEEN = {"machines": 0}
+# The probe of the disk under the machines, where the test runs one.
+DISK = None
+
+
+# Seconds after an order at which a machine that is still on its way is asked
+# what its tasks wait for (VM.what_waits). The first is before the service
+# manager's 90 s limit on a stop, which ends what hangs; the second after it.
+ASK_AT = {"off": (30, 100), "restart": (60, 130)}
 
 
 class Machine:
@@ -79,6 +99,7 @@ class Machine:
         self.name, self.cpu, self.boots = name, "", 0
         self.line = ""
         self.ending = self.gone = False
+        self.asked = []
         self.begin(power_on=now)
 
     def begin(self, power_on=None):
@@ -87,19 +108,54 @@ class Machine:
         self.power_on, self.kernel = power_on, None
         self.made = False       # the test account, in this boot
         self.prompt = self.shell = False
+        # (from, to, the line before, the line after) of every stretch in
+        # which the console stood still, up to the login; the last line.
+        self.still, self.last = [], None if power_on is None else (power_on, "power on")
         self.cut, self.why_slow = None, None
         if power_on is not None:
             self.order = None
 
-    def add(self, kind, seconds, out=None):
+    def heard(self, line, now):
+        """A line of a start's console, at `now`."""
+        words = ESCAPES.sub("", line).strip()[:120]
+        if self.prompt or not words:
+            return
+        if self.last and now - self.last[0] >= STILL:
+            self.still.append((self.last[0], now, self.last[1], words))
+        self.last = (now, words)
+
+    def stood(self, since):
+        """Where the start stood still from `since` on, in words."""
+        found = [f"{b - a:.1f} s between \"{before}\" and \"{after}\""
+                 for a, b, before, after in self.still if a >= since]
+        return "the console said nothing for " + (", ".join(found) if found else f"no {STILL} s together")
+
+    def add(self, kind, seconds, out=None, beside=None):
         RECORDS.append({"part": self.cpu or "processor not seen", "boot": self.boots, "t": 0, "op": kind,
                         "user": self.name, "ok": True, "seconds": round(seconds, 2), "error": "",
+                        # The host's clock when the wait began, for the disk's probe.
+                        "at": time.time() - seconds, **({"beside": beside} if beside else {}),
                         **({"out": out} if out else {})})
 
     def ordered(self, kind, now):
         """`kind`: "off" or "restart"."""
         if not self.cut:
-            self.order = {"kind": kind, "t": now, "down": False}
+            self.order = {"kind": kind, "t": now, "down": False, "asked": 0}
+            self.asked = []
+
+    def overdue(self, now):
+        """The seconds a stop has been on its way, when it is time to ask the
+        machine what it waits for; None otherwise. Not once it went down: what
+        is typed then would reach the firmware or the boot menu."""
+        o = self.order
+        if not o or o["down"]:
+            return None
+        at = ASK_AT[o["kind"]]
+        if o["asked"] >= len(at) or now - o["t"] < at[o["asked"]]:
+            return None
+        o["asked"] += 1
+        self.asked.append(round(now - o["t"]))
+        return now - o["t"]
 
     def feed(self, data, now):
         """What the console said, at `now`; nothing, when QEMU has ended."""
@@ -121,11 +177,14 @@ class Machine:
             self.cpu = m.group(1).strip()
         if FIRMWARE.search(line) and self.kernel is not None:
             self.begin()  # a reset, with no word of it before
+        self.heard(line, now)
         if self.kernel is None and not self.prompt and KERNEL.search(line):
             self.kernel = now
         if not self.prompt:
             self.made = self.made or bool(MADE.search(line))
-        if not self.prompt and PROMPT.search(line):
+        # A line of the kernel's can stand in the middle of the prompt's words
+        # (run 52200953157); the login that follows at once says it as well.
+        if not self.prompt and (PROMPT.search(line) or SHELL.search(line)):
             self.prompt = True
             self.logged_in(now)
         if SHELL.search(line):
@@ -137,9 +196,10 @@ class Machine:
 
     def logged_in(self, now):
         if self.power_on is not None:
-            self.add(START, now - self.power_on, self.why_slow)
+            self.add(START, now - self.power_on, self.why_slow, self.stood(self.power_on))
         if self.kernel is not None:
-            self.add(FIRST_START if self.made else OUR_START, now - self.kernel, self.why_slow)
+            self.add(FIRST_START if self.made else OUR_START, now - self.kernel, self.why_slow,
+                     self.stood(self.kernel))
         if self.order and self.order["kind"] == "restart":
             self.add(RESTART, now - self.order["t"])
             self.order = None
@@ -171,8 +231,22 @@ class Machine:
         elif not self.prompt and "(automatic login)" in console and self.power_on is not None:
             fault = "its console shows a login that was not timed"
         if fault:
+            if self.asked:
+                fault += (f" (what its tasks waited for was asked at {' and '.join(map(str, self.asked))} s: "
+                          "\"sysrq: Show\" in its serial log)")
             tail = "\n".join([l for l in console.replace("\r", "").splitlines() if l.strip()][-15:])
             FAULTS.append(f"{self.name}, boot {self.boots}: {fault}; the console ends:\n{tail}")
+
+
+def watch(v, machine, every=1.0):
+    """Until QEMU ends, ask a machine that is overdue what it waits for."""
+    while v.alive():
+        time.sleep(every)
+        if machine.overdue(time.monotonic()) is not None:
+            try:
+                v.what_waits()
+            except Exception as e:
+                print(f"{machine.name}: could not ask what it waits for: {e!r}", flush=True)
 
 
 # -- what a test says -----------------------------------------------------------
@@ -352,6 +426,7 @@ def install(vmtest):
         self.person = Machine(name, time.monotonic())
         SEEN["machines"] += 1
         self.sock = Tap(self.sock, self.person)
+        threading.Thread(target=watch, args=(self, self.person), daemon=True).start()
         reader(self)
 
     def timed_send(self, s):
@@ -392,16 +467,24 @@ def install(vmtest):
     VM.stop, VM.power_cut, VM.__exit__ = timed_stop, timed_power_cut, timed_exit
 
 
+def disk(folder):
+    """The disk of the machines, which lies in `folder`, is probed from here to
+    the job's report (request_times.Disk)."""
+    global DISK
+    DISK = request_times.Disk(folder).start()
+
+
 # -- the judgement ---------------------------------------------------------------
 
-def judge(host=None):
+def judge(host=None, disk=None):
     """(what is wrong, the table's lines, the times), of the machines since
-    the last call. `host`: how fast the machine was (request_times.host_end)."""
+    the last call. `host`: how fast the machine was (request_times.host_end).
+    `disk`: the probe of the machines' disk."""
     records, faults = list(RECORDS), list(FAULTS)
     RECORDS.clear()
     FAULTS.clear()
     machines, SEEN["machines"] = SEEN["machines"], 0
-    bad, lines = request_times.judge(records, faults, limits=LIMITS, host=host)
+    bad, lines = request_times.judge(records, faults, limits=LIMITS, host=host, disk=disk)
     if host:
         for r in records:
             r["host"] = host
@@ -420,11 +503,15 @@ CRITERION = ("the slowest of each wait is within its limit (os/tests/person_time
              "reached a shell was stopped without one and without a reason")
 
 
-def report(folder, host=None):
+def report(folder, host=None, disk=None):
     """Judge, and write every time so far to FOLDER/person-times.json.
     `host`: the caller's reading of the machine; without one, the reading
-    since `install`. Returns (passed, evidence)."""
-    bad, lines, records = judge(host or request_times.host_end())
+    since `install`. `disk`: the caller's probe, or the one that `disk` began.
+    Returns (passed, evidence)."""
+    disk = disk or DISK
+    bad, lines, records = judge(host or request_times.host_end(), disk)
+    if disk:
+        disk.stop()
     TIMES.extend(records)
     with open(os.path.join(folder, "person-times.json"), "w") as f:
         json.dump(TIMES, f)

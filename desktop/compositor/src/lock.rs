@@ -9,6 +9,9 @@
 //!   `covered`), so that nothing of it can be seen through anything.
 //! - **"Locked" is said** once a frame with the cover alone was on the screen
 //!   (`Lock::is_said`), or with no screen of ours to show one on.
+//! - **The login service is told** (`Lock::hint`; login.rs) as it is said, and
+//!   it is taken back as the lock opens, before the first frame of the desktop
+//!   is made. Nothing waits for the bus, so the word may arrive after that frame.
 //! - **Every start is a locked one**, after a crash too, with nothing written
 //!   down about it. The first may open once: the sign-in leaves a permission
 //!   for it (`Permit`).
@@ -17,9 +20,16 @@
 //!
 //! - **The password** is typed on the cover, into a field that shows a dot for
 //!   each character and a sign for how it stands (`Sign`). It is kept by
-//!   password.rs, and checked by the account service (check.rs).
+//!   password.rs, and checked by the account service (check.rs; at the sign-in
+//!   screen greet.rs).
 //! - **A person's order needs a check** (`Comp::lock_order`): the screen is not
 //!   locked by hand where nothing could open it again.
+//! - **A sleep** (`Comp::sleep_coming`; login.rs) locks at once. Our line on it
+//!   is let go when nothing of the desktop is on a screen (`Lock::is_said`), and
+//!   after `HELD` all the same: by then it is locked, and only the cover is drawn.
+//!   With the line gone and the cover seen, nothing is drawn until the machine is
+//!   awake or somebody does something. What a program draws over the cover
+//!   (lock_program.rs) is to be at rest before that (`Lock::is_calm`).
 //!
 //! Nothing here opens the lock but `Event::Right`: the service's answer to a
 //! check of this very stretch, or the test tool where there is no other way
@@ -55,8 +65,12 @@ use smithay::{
     },
     utils::{Physical, Point, Rectangle, SERIAL_COUNTER, Size, Transform},
 };
+use tokio::sync::mpsc::UnboundedSender;
+use zbus::zvariant::OwnedFd;
 
 use crate::{
+    lock_program::SETTLES,
+    login::Say,
     password::Did,
     screens::{SCREENS_MAX, ScreenId},
     state::{Comp, KeyFate},
@@ -88,6 +102,12 @@ const DOTS_MAX: usize = 13;
 /// How long what was typed is kept with no key after it.
 pub const TYPED_LIFE: Duration = Duration::from_secs(60);
 
+/// How long the line on a sleep is held for the locked screen: the login
+/// service gives 5 s for all lines together.
+const HELD: Duration = Duration::from_secs(2);
+/// How long a right password waits, after a sleep, for the next line.
+const OPENS_AFTER: Duration = Duration::from_secs(1);
+
 /// A permission further ahead than this is a mistake of whoever wrote it.
 const PERMIT_MAX: Duration = Duration::from_secs(60);
 
@@ -107,8 +127,10 @@ pub enum Stage {
 pub enum Event {
     /// Somebody asks for the lock.
     Order,
-    /// The machine is about to sleep. (Only the check says so yet: step 6 of the page.)
+    /// The machine is about to sleep.
     Sleep,
+    /// Nobody used it for the person's time (unused.rs).
+    Unused,
     /// Another session comes to the front.
     Away,
     /// Ours comes to the front, at its start or again: the next frame is the
@@ -129,7 +151,7 @@ impl Stage {
             // No move back: the cover is there at once.
             (Opening, Order) => Locked,
             (Locking | Locked, Order) => self,
-            (_, Sleep | Away) => Locked,
+            (_, Sleep | Away | Unused) => Locked,
             // The screen's first frame is the cover.
             (Locking, Front) => Locked,
             (Open | Locked | Opening, Front) => self,
@@ -162,10 +184,11 @@ pub enum Sign {
     Cannot,
 }
 
-/// The key that locks: Control-Command-Q. `sym` is what the key gives by itself,
-/// in Latin letters.
-pub fn is_key(sym: Option<Keysym>, held: &ModifiersState) -> bool {
-    sym.is_some_and(|s| s.raw() == keysyms::KEY_q) && held.ctrl && held.logo && !(held.alt || held.shift)
+/// The key that locks: Control-Command-Q. `letter` is the Latin letter that the
+/// key stands for (layout.rs), asked only with those held: it reads the whole
+/// keymap.
+pub fn is_key(letter: impl FnOnce() -> Option<char>, held: &ModifiersState) -> bool {
+    held.ctrl && held.logo && !(held.alt || held.shift) && letter() == Some('q')
 }
 
 /// How the compositor starts (`--start`).
@@ -173,8 +196,8 @@ pub fn is_key(sym: Option<Keysym>, held: &ModifiersState) -> bool {
 pub enum Start {
     /// Locked, but for the permission. The rule on a screen.
     Locked,
-    /// Open, and locked by an order alone: not by a sleep, nor by another
-    /// session in front. For the checks, and for a session that nobody signed in
+    /// Open, and locked by an order, or by a sleep where the password can be
+    /// checked then: never by another session in front. For the checks, and for a session that nobody signed in
     /// to: nothing writes the permission yet (T1306), so a locked start would
     /// ask for a password at once.
     Open,
@@ -263,25 +286,76 @@ pub struct Lock {
     is_in_front: bool,
     /// The end of the move.
     clock: Option<RegistrationToken>,
-    /// Whether a frame has the cover and nothing else: the scene made last, the
-    /// one handed to a screen, and the one that is seen. The last two, and the
-    /// screens there are, are a bit for each screen (`ScreenId::bit`).
-    made: bool,
+    /// The screens there are, a bit for each (`ScreenId::bit`).
     there: u8,
-    queued: u8,
-    seen: u8,
+    /// Those of them that have left and are kept (held_screens.rs).
+    away: u8,
+    /// Whether a frame has the whole cover, and nothing of the desktop.
+    covered: Frames,
+    /// Whether what is over the cover in it may stay on the screen while nobody
+    /// draws (lock_program.rs).
+    calm: Frames,
     /// Whether the log has it that this lock was seen.
     was_said: bool,
+    /// Whether the login service is to think that we are locked, and who tells
+    /// it. None: nobody is told.
+    is_hinted: bool,
+    tell: Option<UnboundedSender<Say>>,
     cover: Cover,
     /// What the password's field shows.
     field: Field,
     /// The last answer's sign, until something is typed.
-    said: Option<Sign>,
+    pub said: Option<Sign>,
+    /// When it takes the next password, if it said so (`since_boot`, in seconds).
+    pub until: Option<u64>,
     /// The session is the sign-in screen's (main.rs).
     pub is_greeter: bool,
     /// `TYPED_LIFE`, or the check's (main.rs), and its end.
     pub typed_life: Duration,
     typed_clock: Option<RegistrationToken>,
+    /// A sleep was told, and neither that the machine is awake nor anything of
+    /// the person's since.
+    is_sleeping: bool,
+    /// From the word of a sleep to the word that it is over, whatever the person does between.
+    pub is_sleep_near: bool,
+    /// Our line on that sleep, and the end of the time it is held.
+    held: Option<OwnedFd>,
+    held_clock: Option<RegistrationToken>,
+    /// Until then the program that draws the screen has to be at rest, for that
+    /// sleep or for the dark (unused.rs).
+    settle_clock: Option<RegistrationToken>,
+    /// A sleep was told and no line for the next one is held yet; and the right
+    /// password that waits for that.
+    is_unheld: bool,
+    opens: Option<RegistrationToken>,
+}
+
+/// Whether something is so of a frame: of the scene made last, of the one handed
+/// to a screen, and of the one that is seen, the last two a bit for each screen.
+#[derive(Clone, Copy, Default)]
+struct Frames {
+    made: bool,
+    queued: u8,
+    seen: u8,
+}
+
+impl Frames {
+    /// The scene made last is handed to a screen. One of which it is not so ends
+    /// what was seen there now.
+    fn queued(&mut self, screen: ScreenId) {
+        self.queued = (self.queued & !screen.bit()) | if self.made { screen.bit() } else { 0 };
+        self.seen &= self.queued | !screen.bit();
+    }
+
+    /// The frame handed over last is on the screen.
+    fn on_screen(&mut self, screen: ScreenId) {
+        self.seen = (self.seen & !screen.bit()) | (self.queued & screen.bit());
+    }
+
+    fn forgets(&mut self, screens: u8) {
+        self.queued &= !screens;
+        self.seen &= !screens;
+    }
 }
 
 /// What the password's field shows: so many characters, and the sign; or that
@@ -307,6 +381,7 @@ struct Cover {
 }
 
 /// The cover over a pass, for the scene (render.rs).
+#[derive(Clone)]
 pub struct CoverDraw<'a> {
     pub id: &'a Id,
     pub commit: CommitCounter,
@@ -351,17 +426,27 @@ impl Lock {
             was_in_front: false,
             is_in_front: false,
             clock: None,
-            made: false,
             there: ScreenId::FIRST.bit(),
-            queued: 0,
-            seen: 0,
+            away: 0,
+            covered: Frames::default(),
+            calm: Frames::default(),
             was_said: false,
+            is_hinted: false,
+            tell: None,
             cover: Cover { id: Id::new(), commit: CommitCounter::default(), strength: 0.0, padlocks: Vec::new(), fields: Vec::new() },
             field: Field::default(),
             said: None,
+            until: None,
             is_greeter: false,
             typed_life: TYPED_LIFE,
             typed_clock: None,
+            is_sleeping: false,
+            is_sleep_near: false,
+            held: None,
+            held_clock: None,
+            settle_clock: None,
+            is_unheld: false,
+            opens: None,
         }
     }
 
@@ -371,9 +456,35 @@ impl Lock {
         matches!(self.stage, Stage::Locking | Stage::Locked)
     }
 
+    pub fn stage(&self) -> Stage {
+        self.stage
+    }
+
+    /// Whether nobody sees it, or nothing on it may move or grow old: open, a
+    /// sleep that comes, another session in front, or no screen.
+    pub fn rests(&self) -> bool {
+        self.stage == Stage::Open || self.is_sleep_near || !self.is_in_front || self.there == 0
+    }
+
+    /// Whether the screens are this session's now.
+    pub fn is_in_front(&self) -> bool {
+        self.is_in_front
+    }
+
+    /// How many characters the field shows, and its sign.
+    pub fn typed(&self) -> (usize, Option<Sign>) {
+        (self.field.dots, self.field.sign)
+    }
+
     /// Whether the next frame differs from this one by the cover.
     pub fn moves(&self) -> bool {
         matches!(self.stage, Stage::Locking | Stage::Opening)
+    }
+
+    /// Whether nothing is to be drawn: the machine may be asleep, and what is
+    /// on the screens stays as it is.
+    pub fn is_quiet(&self) -> bool {
+        self.is_sleeping && self.held.is_none() && self.is_said() && self.is_calm()
     }
 
     /// Whether it may be said that the screen is locked: nothing of the desktop
@@ -383,22 +494,35 @@ impl Lock {
     }
 
     fn is_seen(&self) -> bool {
-        self.seen & self.there == self.there
+        self.covered.seen & self.there == self.there
+    }
+
+    /// Whether what is on the screens may stay there through a sleep. (One that is away shows nothing,
+    /// and its card may refuse every frame.)
+    pub fn is_calm(&self) -> bool {
+        let there = self.there & !self.away;
+        self.calm.seen & there == there || !self.is_in_front
+    }
+
+    /// The screens that are away now, a bit for each.
+    pub fn screens_away(&mut self, away: u8) {
+        self.away = away;
+        self.say();
     }
 
     /// A screen is gone, or dark: there is nothing on it to wait for.
     pub fn screen_goes(&mut self, screen: ScreenId) {
         self.there &= !screen.bit();
-        self.queued &= !screen.bit();
-        self.seen &= !screen.bit();
+        self.covered.forgets(screen.bit());
+        self.calm.forgets(screen.bit());
         self.say();
     }
 
     /// A screen is added: it has shown nothing yet.
     pub fn screen_comes(&mut self, screen: ScreenId) {
         self.there |= screen.bit();
-        self.queued &= !screen.bit();
-        self.seen &= !screen.bit();
+        self.covered.forgets(screen.bit());
+        self.calm.forgets(screen.bit());
     }
 
     /// Whether the test tool may open it: only where nothing else could.
@@ -412,13 +536,12 @@ impl Lock {
         // Another session in front counts once ours has been there: one that
         // starts behind the sign-in screen keeps its permission.
         let counts = match event {
-            Event::Sleep => self.start == Start::Locked,
             Event::Away => self.start == Start::Locked && self.was_in_front,
             _ => true,
         };
         let mut may_open = false;
         match event {
-            Event::Order | Event::Sleep => self.permit = None,
+            Event::Order | Event::Sleep | Event::Unused => self.permit = None,
             Event::Front => {
                 may_open = !self.was_in_front && self.permit.take().is_some_and(|p| p.is_good(boot));
                 (self.was_in_front, self.is_in_front) = (true, true);
@@ -445,6 +568,9 @@ impl Lock {
         if is != Stage::Locked {
             self.was_said = false;
         }
+        if !self.is_shut() {
+            self.hint(false);
+        }
         (was, is)
     }
 
@@ -463,7 +589,8 @@ impl Lock {
     }
 
     /// The scene is made: the cover as it is now, for `scale` pixels to a point.
-    pub fn prepare(&mut self, scale: f64) {
+    /// `is_calm`: what is over it may stay on the screen while nobody draws.
+    pub fn prepare(&mut self, scale: f64, is_calm: bool) {
         let strength = self.strength(Instant::now()) as f32;
         let c = &mut self.cover;
         if c.strength != strength {
@@ -486,7 +613,8 @@ impl Lock {
             }
             c.fields.push((shows, field(scale, self.field)));
         }
-        self.made = strength >= 1.0;
+        self.covered.made = strength >= 1.0;
+        self.calm.made = self.covered.made && is_calm;
     }
 
     pub fn cover(&self, scale: f64) -> Option<CoverDraw<'_>> {
@@ -504,29 +632,62 @@ impl Lock {
     /// anything of the desktop ends what was seen there now: an order that comes
     /// before it is on the screen is not yet a locked screen.
     pub fn queued(&mut self, screen: ScreenId) {
-        if self.made {
-            self.queued |= screen.bit();
-        } else {
-            self.queued &= !screen.bit();
-            self.seen &= !screen.bit();
-        }
+        self.covered.queued(screen);
+        self.calm.queued(screen);
+    }
+
+    /// The scene made last is what `screen` shows already. A frame before it may
+    /// still be on its way: for these few milliseconds what is seen can have an
+    /// older time on it, and nothing of the desktop.
+    pub fn unchanged(&mut self, screen: ScreenId) {
+        self.calm.queued(screen);
+        self.calm.on_screen(screen);
+        self.say();
     }
 
     /// The frame handed over last to `screen` is on it.
     pub fn on_screen(&mut self, screen: ScreenId) {
-        self.seen = (self.seen & !screen.bit()) | (self.queued & screen.bit());
+        self.covered.on_screen(screen);
+        self.calm.on_screen(screen);
         self.say();
     }
 
     /// The screens are not ours any more.
     fn off_screen(&mut self) {
-        (self.queued, self.seen) = (0, 0);
+        self.covered.forgets(u8::MAX);
+        self.calm.forgets(u8::MAX);
     }
 
-    /// The log's line, once for each lock.
+    /// The log's line, once for each lock; and the line on a sleep is let go.
     fn say(&mut self) {
-        if self.is_said() && !std::mem::replace(&mut self.was_said, true) {
+        if !self.is_said() {
+            return;
+        }
+        self.hint(true);
+        if !std::mem::replace(&mut self.was_said, true) {
             tracing::info!("locked: {}", if self.is_seen() { "the cover is on the screen" } else { "the session has no screen now" });
+        }
+        if self.is_calm() && self.held.take().is_some() {
+            tracing::info!("the computer may sleep: nothing of the desktop is on a screen");
+        }
+    }
+
+    /// From now on the login service is told, and first what holds now.
+    pub fn tells(&mut self, login: UnboundedSender<Say>) {
+        // (A session that starts behind is locked, and nothing has happened to it yet.)
+        self.is_hinted |= self.is_said();
+        _ = login.send(Say::Locked(self.is_hinted));
+        self.tell = Some(login);
+    }
+
+    /// What the login service is to think of us. A screen that comes while it is
+    /// locked changes nothing: its first frame is the cover.
+    fn hint(&mut self, is_locked: bool) {
+        if std::mem::replace(&mut self.is_hinted, is_locked) != is_locked
+            && let Some(login) = &self.tell
+        {
+            // (Its thread has ended, and said why in the log.)
+            _ = login.send(Say::Locked(is_locked));
         }
     }
 
@@ -545,11 +706,10 @@ impl Comp {
         self.password.is_there() && self.check.is_ready()
     }
 
-    /// A sign-in screen that could never take a password shows the padlock
-    /// alone: a field that nothing checks would read as a fault. Once there has
-    /// been a check, it is a lock like any other.
+    /// A sign-in screen where nobody could sign in shows the padlock alone: a field
+    /// that nothing checks would read as a fault.
     fn has_no_field(&self) -> bool {
-        self.lock.is_greeter && !self.check.was_ready()
+        self.lock.is_greeter && !self.check.greet.has_field()
     }
 
     /// A person's order to lock, by the key or the menu. Err: it is refused, as
@@ -572,36 +732,176 @@ impl Comp {
     /// Something happens to the lock. Never from inside a grab, or while a key is
     /// looked at (state.rs, `key_input`).
     pub fn lock_on(&mut self, event: Event, by: &str) {
+        // A session that started open locks at a sleep where it could be opened again.
+        if event == Event::Sleep && self.lock.start == Start::Open && !self.lock.is_shut() && !self.can_lock() {
+            tracing::warn!("the screen stays open at a sleep: the password cannot be checked now, so nothing could open it again");
+            return;
+        }
+        // After a sleep it opens once the next one cannot pass it by.
+        if event == Event::Right && self.lock.is_unheld && self.lock.is_shut() {
+            if self.lock.opens.is_none() {
+                self.lock.opens = self.after(OPENS_AFTER, |state| {
+                    state.lock.opens = None;
+                    state.lock.is_unheld = false;
+                    tracing::warn!("opened with no line for the next sleep");
+                    state.lock_on(Event::Right, "the right password");
+                });
+                if self.lock.opens.is_some() {
+                    return;
+                }
+            } else {
+                return;
+            }
+        }
+        if matches!(event, Event::Sleep | Event::Away)
+            && let Some(t) = self.lock.opens.take()
+        {
+            self.handle.remove(t);
+        }
         // Before anything is taken: who has the keyboard now has it again after.
         let had = self.keyboard_had();
         let (was_shut, since) = (self.lock.is_shut(), self.lock.since);
         let (was, is) = self.lock.on(event, Instant::now(), since_boot());
-        if event == Event::Away {
-            self.lock.off_screen();
+        match event {
+            Event::Away => self.lock.off_screen(),
+            Event::Front => self.lock_program_rested(),
+            _ => {}
         }
         if was != is {
             tracing::info!("the lock: {} to {} ({by})", was.name(), is.name());
+            if is == Stage::Open {
+                self.lock_program_opened();
+            }
         }
         // Also for a move that starts again.
         if self.lock.since != since {
             self.lock_clock();
         }
         match (was_shut, self.lock.is_shut()) {
-            (false, true) => self.take_from_all(had),
+            (false, true) => {
+                self.lock_program_shuts();
+                self.take_from_all(had);
+            }
             (true, false) => self.give_back_to_all(),
             _ => {}
         }
         // What was typed, and a check of it, belong to one stretch of the lock.
         // It ends as the screen opens, and each of these begins another.
         if matches!(event, Event::Sleep | Event::Away) || (was_shut && !self.lock.is_shut()) {
-            self.check_ends(by);
+            // A sign-in that the service has goes on behind the session it brings.
+            if event != Event::Away || !self.check.greet.is_asked() {
+                self.check_ends(by);
+            }
             self.password.wipe();
             self.lock.said = None;
             self.lock_field();
         }
         self.lock.say();
+        if was_shut != self.lock.is_shut() {
+            self.unused_lock_moved();
+        }
         if was != is || self.lock.moves() {
             self.schedule_redraw();
+        }
+    }
+
+    /// `work` once, `after` from now. None: there is no such timer.
+    pub fn after(&mut self, after: Duration, work: fn(&mut Comp)) -> Option<RegistrationToken> {
+        let timer = self.handle.insert_source(Timer::from_duration(after), move |_, _, state| {
+            work(state);
+            TimeoutAction::Drop
+        });
+        timer.inspect_err(|e| tracing::warn!("no timer for the lock: {e}")).ok()
+    }
+
+    /// The clocks of the last sleep, which are not for the next one.
+    fn sleep_clocks_stop(&mut self) {
+        for t in [self.lock.held_clock.take(), self.lock.settle_clock.take()].into_iter().flatten() {
+            self.handle.remove(t);
+        }
+    }
+
+    /// The machine is about to sleep, and `line` holds it up.
+    pub fn sleep_coming(&mut self, line: Option<OwnedFd>) {
+        self.sleep_clocks_stop();
+        (self.lock.is_sleeping, self.lock.is_sleep_near, self.lock.is_unheld, self.lock.held) = (true, true, true, line);
+        self.lock_on(Event::Sleep, "the computer is about to sleep");
+        // Where it stays open there is nothing to wait for.
+        if !self.lock.is_shut() {
+            self.lock.held = None;
+        }
+        if self.lock.held.is_some() {
+            self.lock.held_clock = self.after(HELD, |state| {
+                state.lock.held_clock = None;
+                if state.lock.held.take().is_some() {
+                    tracing::warn!("the computer may sleep, though the locked screen has not been shown: it is drawn as soon as it can be");
+                }
+            });
+            if self.lock.held_clock.is_none() {
+                self.lock.held = None;
+            }
+            self.lock_settles_soon();
+        }
+    }
+
+    /// The program that draws the screen has `SETTLES` to come to rest. (With no
+    /// timer the sleep, or the dark, waits as long as it does for the cover.)
+    pub fn lock_settles_soon(&mut self) {
+        if let Some(t) = self.lock.settle_clock.take() {
+            self.handle.remove(t);
+        }
+        self.lock.settle_clock = self.after(SETTLES, |state| {
+            state.lock.settle_clock = None;
+            if state.lock.held.is_some() || state.unused.is_due() {
+                state.lock_program_settles();
+            }
+        });
+    }
+
+    /// The machine is awake again, or its sleep was called off.
+    pub fn sleep_over(&mut self) {
+        self.sleep_ends();
+        self.unused_wake();
+        self.away_woke();
+    }
+
+    /// The login service is heard no more. A sleep that was coming is taken to be over: no word of that
+    /// comes. (Dark screens stay so.)
+    pub fn sleep_unheard(&mut self) {
+        if self.lock.is_sleep_near {
+            self.sleep_ends();
+            self.lock_program_is_back();
+        }
+    }
+
+    fn sleep_ends(&mut self) {
+        // (The timer stood still in the sleep, and is for that one.)
+        self.sleep_clocks_stop();
+        self.lock.held = None;
+        // Also where the person's input ended the quiet before: what was drawn
+        // then may be gone from the card after the sleep.
+        (self.lock.is_sleeping, self.lock.is_sleep_near) = (false, false);
+        self.lock_program_rested();
+        self.backend.redraw_all();
+        self.schedule_redraw();
+    }
+
+    /// Drawing again, if a sleep was coming, at the first thing the person does:
+    /// it may come before the word that the machine is awake (`sleep_over`). So
+    /// a sleep that was called off leaves no still picture.
+    pub fn sleep_draws(&mut self) {
+        if std::mem::take(&mut self.lock.is_sleeping) {
+            self.backend.redraw_all();
+            self.schedule_redraw();
+        }
+    }
+
+    /// A line for the next sleep is held.
+    pub fn sleep_held(&mut self) {
+        self.lock.is_unheld = false;
+        if let Some(t) = self.lock.opens.take() {
+            self.handle.remove(t);
+            self.lock_on(Event::Right, "the right password");
         }
     }
 
@@ -609,6 +909,14 @@ impl Comp {
     /// `key_input`; `lock_typed` follows): `syms`, as a rule one. While a check
     /// runs, only Escape is taken.
     pub fn lock_key(&mut self, syms: &[Keysym], held: &ModifiersState) -> Did {
+        if self.lock_program.key(syms, held) {
+            return Did::Nothing;
+        }
+        if self.lock.is_greeter
+            && let Some(way) = self.greet_key(syms, held)
+        {
+            return Did::Chooses(way);
+        }
         // With no field nothing typed is kept.
         if self.has_no_field() {
             return Did::Nothing;
@@ -616,7 +924,9 @@ impl Comp {
         if self.check.runs() && syms != [Keysym::new(keysyms::KEY_Escape)] {
             return Did::Nothing;
         }
-        self.password.key(syms, held)
+        let did = self.password.key(syms, held);
+        self.lock_program.typed(&did);
+        did
     }
 
     /// And what follows from it.
@@ -624,12 +934,15 @@ impl Comp {
         if did == Did::Nothing {
             return;
         }
+        if let Did::Chooses(way) = did {
+            return self.greet_choose(way);
+        }
         self.lock.said = None;
         if self.typed_clock() {
             match did {
                 Did::Emptied => self.check_ends("Escape"),
                 Did::Ask => self.check_ask(),
-                Did::Changed | Did::Nothing => {}
+                Did::Changed | Did::Chooses(_) | Did::Nothing => {}
             }
         }
         self.lock_field();
@@ -713,10 +1026,13 @@ impl Comp {
     /// here gives it to nobody.
     fn take_from_all(&mut self, had: Option<WlSurface>) {
         let by = "the screen is locked";
+        self.switcher_cancel();
+        self.copy_late_ends();
         self.opening_ends();
         self.launcher_forget();
         self.launcher_close(by);
         self.edge_back(crate::edge::Why::Lock);
+        self.rows_rest();
         // The keyboard's part of a menu before the pointer's, whose own end
         // would put the keyboard on the menu's window (`end_menus`).
         if let Some((serial, grab)) = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?))) {
@@ -737,6 +1053,7 @@ impl Comp {
         self.recent_input.clear();
         self.activation.forget();
         self.leaving.forget();
+        self.entering.forget();
         // The keyboard and the pointer.
         self.keyboard_to_nobody();
         self.focus_return = had;
@@ -745,9 +1062,11 @@ impl Comp {
         self.feed_sync();
         // (The column's piece is told of the lock itself.)
         self.feed_area();
-        self.refresh_pointer_focus();
+        self.pointer_to_nobody();
         self.held_ends();
         self.cursor_status = CursorImageStatus::default_named();
+        // (The program that draws the locked screen may have it at once.)
+        self.refresh_pointer_focus();
     }
 
     /// What is held down as the screen is locked is let go now, for nobody,
@@ -774,6 +1093,7 @@ impl Comp {
     /// It is open: the keyboard to the surface that takes it exclusively, else
     /// to the window that had it, and the pointer to what is under it.
     fn give_back_to_all(&mut self) {
+        self.lock_program_leaves();
         if let Some(l) = self.exclusive_layer() {
             self.focus_layer(&l);
         } else {
@@ -931,9 +1251,13 @@ mod tests {
     #[test]
     fn started_open_it_is_locked_by_an_order_alone() {
         let mut l = Lock::new(Start::Open, None);
-        for e in [Event::Front, Event::Away, Event::Front, Event::Sleep] {
+        for e in [Event::Front, Event::Away, Event::Front] {
             assert_eq!(l.on(e, Instant::now(), SEC).1, Stage::Open, "{e:?}");
         }
+        // (A sleep that nothing could open it from never gets here: `lock_on`.)
+        assert_eq!(l.on(Event::Sleep, Instant::now(), SEC).1, Stage::Locked);
+        l.on(Event::Right, Instant::now(), SEC);
+        l.on(Event::MoveOver, Instant::now(), SEC);
         assert_eq!(l.on(Event::Order, Instant::now(), SEC).1, Stage::Locking);
         assert!(l.opens_by_tool());
         assert!(!Lock::new(Start::Locked, None).opens_by_tool());
@@ -983,12 +1307,12 @@ mod tests {
     fn locked_is_said_once_the_cover_was_seen() {
         let mut l = at(Stage::Open, Start::Locked);
         // A frame of the desktop is on the screen.
-        l.prepare(1.0);
+        l.prepare(1.0, true);
         l.queued(ScreenId::FIRST);
         l.on_screen(ScreenId::FIRST);
         l.on(Event::Sleep, Instant::now(), SEC);
         assert!(!l.is_said());
-        l.prepare(1.0);
+        l.prepare(1.0, true);
         assert!(!l.is_said(), "it is only made");
         l.queued(ScreenId::FIRST);
         assert!(!l.is_said(), "it is only on its way");
@@ -1008,7 +1332,7 @@ mod tests {
             let mut l = at(Stage::Open, Start::Locked);
             let t0 = Instant::now();
             l.on(Event::Sleep, t0, SEC);
-            l.prepare(1.0);
+            l.prepare(1.0, true);
             l.queued(ScreenId::FIRST);
             l.on_screen(ScreenId::FIRST);
             assert!(l.is_said());
@@ -1016,13 +1340,13 @@ mod tests {
             // half its time ago: the cover is not whole.)
             l.on(Event::Right, t0, SEC);
             l.since = t0.checked_sub(OPENING / 2).unwrap();
-            l.prepare(1.0);
+            l.prepare(1.0, true);
             l.queued(ScreenId::FIRST);
             l.on(event, Instant::now(), SEC);
             assert!(!l.is_said(), "that frame is still to come: {event:?}");
             l.on_screen(ScreenId::FIRST);
             assert!(!l.is_said(), "and it is on the screen: {event:?}");
-            l.prepare(1.0);
+            l.prepare(1.0, true);
             l.queued(ScreenId::FIRST);
             assert!(!l.is_said(), "{event:?}");
             l.on_screen(ScreenId::FIRST);
@@ -1035,14 +1359,14 @@ mod tests {
         let (first, second) = (ScreenId::FIRST, ScreenId::SECOND);
         let mut l = at(Stage::Open, Start::Locked);
         l.on(Event::Sleep, Instant::now(), SEC);
-        l.prepare(1.0);
+        l.prepare(1.0, true);
         l.queued(first);
         l.on_screen(first);
         assert!(l.is_said());
         // One that comes while locked has shown nothing yet.
         l.screen_comes(second);
         assert!(!l.is_said());
-        l.prepare(2.0);
+        l.prepare(2.0, true);
         l.queued(second);
         assert!(!l.is_said(), "it is only on its way");
         l.on_screen(second);
@@ -1052,14 +1376,27 @@ mod tests {
         l.off_screen();
         l.on(Event::Front, Instant::now(), SEC);
         l.on(Event::Sleep, Instant::now(), SEC);
-        l.prepare(2.0);
+        l.prepare(2.0, true);
         l.queued(second);
         l.on_screen(second);
         assert!(!l.is_said(), "the first has not");
-        l.prepare(1.0);
+        l.prepare(1.0, true);
         l.queued(first);
         l.on_screen(first);
         assert!(l.is_said());
+    }
+
+    #[test]
+    fn a_session_that_starts_behind_is_said_to_be_locked_from_the_first() {
+        let told = |l: &mut Lock| {
+            let (login, mut heard) = tokio::sync::mpsc::unbounded_channel();
+            l.tells(login);
+            matches!(heard.try_recv(), Ok(Say::Locked(true)))
+        };
+        // (`at` is in front; a new one has not been.)
+        assert!(told(&mut Lock::new(Start::Locked, None)));
+        assert!(!told(&mut at(Stage::Locked, Start::Locked)), "in front, and nothing is shown yet");
+        assert!(!told(&mut Lock::new(Start::Open, None)));
     }
 
     #[test]
@@ -1068,7 +1405,7 @@ mod tests {
         let mut l = at(Stage::Open, Start::Locked);
         l.screen_comes(second);
         l.on(Event::Sleep, Instant::now(), SEC);
-        l.prepare(1.0);
+        l.prepare(1.0, true);
         l.queued(first);
         l.on_screen(first);
         assert!(!l.is_said(), "the second has not shown it");
@@ -1081,6 +1418,25 @@ mod tests {
         l.screen_goes(second);
         l.screen_goes(first);
         assert!(l.is_said());
+    }
+
+    #[test]
+    fn a_screen_that_is_away_is_not_waited_for_to_come_to_rest() {
+        let (first, second) = (ScreenId::FIRST, ScreenId::SECOND);
+        let mut l = at(Stage::Open, Start::Locked);
+        l.screen_comes(second);
+        l.on(Event::Sleep, Instant::now(), SEC);
+        for (screen, is_calm) in [(first, false), (second, false), (first, true)] {
+            l.prepare(1.0, is_calm);
+            l.queued(screen);
+            l.on_screen(screen);
+        }
+        l.held = Some(std::os::fd::OwnedFd::from(std::fs::File::open("/dev/null").unwrap()).into());
+        assert!(l.is_said() && !l.is_calm(), "the second is not at rest");
+        l.screens_away(second.bit());
+        assert!(l.is_calm() && l.held.is_none(), "away, it holds no sleep up");
+        l.screens_away(0);
+        assert!(!l.is_calm(), "and back it is waited for again");
     }
 
     #[test]
@@ -1121,11 +1477,11 @@ mod tests {
     #[test]
     fn the_key_that_locks() {
         let held = |ctrl, logo, alt, shift| ModifiersState { ctrl, logo, alt, shift, ..Default::default() };
-        let q = Some(Keysym::new(keysyms::KEY_q));
-        assert!(is_key(q, &held(true, true, false, false)));
+        let q = Some('q');
+        assert!(is_key(|| q, &held(true, true, false, false)));
         for not in [held(true, false, false, false), held(false, true, false, false), held(true, true, true, false), held(true, true, false, true)] {
-            assert!(!is_key(q, &not));
+            assert!(!is_key(|| q, &not));
         }
-        assert!(!is_key(Some(Keysym::new(keysyms::KEY_w)), &held(true, true, false, false)) && !is_key(None, &held(true, true, false, false)));
+        assert!(!is_key(|| Some('w'), &held(true, true, false, false)) && !is_key(|| None, &held(true, true, false, false)));
     }
 }

@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and two for emoji, meant for one pin: their size by their text's (`emoji-by-text-size.patch`) and a sharper filter (`emoji-sharper-downscale.patch`), both against `918b033e`, their notes at the end.
 
 ## Building with a proposed patch
 
@@ -17,7 +17,7 @@ the patch applied, on the remote build machine (`docs/remote.md`), with nothing 
 ```sh
 set -e
 R=$PWD/../build/rune-proposed
-PIN=pin-2026-12-26u   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
+PIN=pin-2026-12-28a   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
 [ -d $R/.git ] || git clone -q --depth 1 --branch $PIN https://github.com/rougeos/rune $R
 git -C $R fetch -q --depth 1 origin tag $PIN
 git -C $R checkout -q -f $PIN
@@ -394,6 +394,23 @@ Patches added after this base, with the checks their authors named (not reverted
 | The software painter's layer blurs narrower than its pyramid's first step are drawn narrow (`cpu-small-layer-blurs.patch`, `ed9fbb93`, in the pin from `ed9fbb93`) | pictures: `small-blurs.*` (`apps/canvas/test/small-blurs.mjs`, on the canvas entry "Small blurs, at rest"): text blurred by 0.1, 0.25 and 0.5 points against 1 point and none, which fails without the patch | T1714, T1791 |
 | Off macOS a character pressed with the logo key is never typed (`logo-never-types.patch`, `9b4d3aa8`, in the pin from `918b033e`) | behaviour `command-key.*.a-letter-with-the-logo-key-types-nothing` | T1796 |
 | A program can make the logo key its Command key (`command-is-logo.patch`, `918b033e`, in the pin from `918b033e`) | behaviour `command-key.ours.*`: copy, paste, undo, a command and a click that adds a row by the logo key, Control doing none of it, Alt typing nothing and AltGr typing | T1796 |
+| An element can ask for a shortest time for its pressed look (`press-hold.patch`, `e3ccc6ce`, in the pin from `4edb758c`) | behaviour `press-hold.tap.*`, `.key.*`, `.action`, `.cancel` and `.replaced.*`: a click over in one turn is drawn pressed for 80 ms | T1592 |
+| What a pipe read leaves behind is wiped (`wipe-pipe-reads.patch`, `533db788`, in the pin from `4edb758c`) | no check | T1825 |
+| A clipboard read that nobody takes is wiped (`wipe-unread-clipboard.patch`, `cf11e801`, in the pin from `4edb758c`) | no check | T1825 |
+| A secure field's paste reads the text alone (`secure-paste-text-alone.patch`, `4edb758c`, in the pin from `4edb758c`) | no check | T1825 |
+| A stroke splits its curves a bounded number of times (`svg-stroke-splits.patch`, `a2769a0f`, in the pin from `fe146d9d`) | unit test `renderer_limits::a_stroke_has_a_limit_on_its_pieces` | T1950 |
+| Limits on what one font may make a program hold (`font-limits.patch`, `f41c5a6b`, in the pin from `fe146d9d`) | unit tests `renderer_limits::*`, the other four | T1950 |
+| A rule that names its sender takes that sender's signals (`signal-senders.patch`, `065b1f0b`, in the pin from `fe146d9d`) | unit tests `renderer_signals::*` and `bus::dialogs::sender_tests`, on a bus of their own | T1950 |
+| A surface's frame pushed as the window settles is drawn (`surface-late-frame.patch`, `1100cb8e`, in the pin from `fe146d9d`) | by hand, `surface-late-frame.check.rs`: the fault is a race that no part reaches | T1950 |
+| A font that arrives asks for one frame, not one a turn (`font-arrival-asks-once.patch`, `fe146d9d`, in the pin from `fe146d9d`) | unit test `renderer_faults::a_new_face_asks_for_a_frame_once` | T1950 |
+| A popup can give up its grab and stay shown (`popup-release-grab.patch`, `c31c8b74`, in the pin from `f20061c2`): `PopupHost::release_grab` | behaviour `shell-menus`, whose `reader.focus` failed now and then without it; a check of its own, `at-once`, is below | T1592 |
+| Control with a letter reaches a popup and a layer surface where the logo key is Command (`control-letter-on-surfaces.patch`, `f20061c2`, in the pin from `f20061c2`) | behaviour `command-key`, its two lines of the shell's piece | T1796 |
+| The Command key's switch goes both ways while a program runs (`command-switches.patch`, `904cb592`, in the pin from `904cb592`) | by hand on both processor types, until the framework follows the person's choice | T1796 |
+| A press is judged against the view as it is (`press-on-the-view-as-it-is.patch`, `9171de1b`, in the pin from `9171de1b`): the window or surface pressed takes what is queued, and builds a changed view, before the press is read | behaviour `shell-menus.at-once`, which failed now and then without it; the measure is presses timed to the menu's close (none of 840 lost, 10 of 840 without it) | T1592 |
+| A popup's fields are focused as its runtime says (`popup-field-focus.patch`, `af924499`, in the pin from `af924499`): in a runtime that borrows its state, the focus sync writes the runtime's focus over the fields' `focused` flags before it reads them | behaviour `overlay-surfaces`, `os.surface.field` (`secret`, `row`, `tab`, `plain`), red without it | T2043 |
+| A press that activates its window waits where an element says so (`activating-press-waits.patch`, `cd21028d`, with `activating-press-counts.patch`, `3ebe321e`, and `activating-press-order.patch`, `0c146d16`, in the pin from `0c146d16`): `El::waits_on_activating_press`; on such an element no focus, caret, selection, arming or pressed look follows that press, and a link under it still acts | behaviour `first-click` (`first-click.*`), macOS `os.mac.activating-press.*`. Without the patch kit does not build (`view.rs`) | T2210 |
+| A line of Korean breaks at its spaces (`hangul-breaks-at-spaces.patch`, `72a15706`, in the pin from `72a15706`): a Hangul letter breaks as a Latin letter does, so a line is broken inside a word only where the word alone is wider than it and the text may be cut anywhere | behaviour `korean-lines` (`korean-lines.words`, `.latin`, `.area-words` and more), red without it; `.chinese`, `.chinese-comma` and `.japanese` hold without and with it | T2236 |
+| A copy keeps the serial of a press the pointer has left (`copy-after-leave.patch`, `d4f2f2dd`, in the pin from `d4f2f2dd`): a copy written after the pointer or the keyboard left the surface of the last press is not dropped | behaviour `edit-menu.surface.pointer-leaves`, red without it | T2293 |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`, in the pin from `f17fb003`): a press held still is told on time with nothing else moving | behaviour `long-press`, on both painters | T872 |
 | A press under a text area's last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`, in the pin from `f17fb003`) | behaviour `text-foot.*` | T901 |
@@ -403,6 +420,8 @@ Patches added after this base, with the checks their authors named (not reverted
 | Highlights of neighboring lines touch between whole scales (`selection-lines-touch.patch`, `7f0b72c3`, in the pin from `f17fb003`) | `caret_height.py --between`, at 1.25, 1.5 and 1.75: no bare row, none painted twice | T909 |
 | The nine single-character emoji of Unicode 18.0 (`emoji-18-presentation.patch`, `8d541a85`, in the pin from `f17fb003`, tag `pin-2026-12-23e`) draw from the emoji font | behaviour `new-emoji` | T652 |
 | Vector color glyphs keep their color at soft edges (`colr-straight-alpha.patch`, `f847c17c`, in the pin from `ebdc7cf0`, tag `pin-2026-12-23f`): no dark rim where a layer is partly see-through | behaviour `emoji-layers`, which fails without it | T945 |
+| Emoji are larger than small text, as the Mac draws them (`emoji-by-text-size.patch`, `35f3c26c`, in the pin from `fe146d9d`): `set_emoji_by_text_size` | behaviour `emoji-size`, which fails without it | T131 |
+| Emoji pictures are scaled down with a sharper filter (`emoji-sharper-downscale.patch`, `3c1284a5`, in the pin from `fe146d9d`) | none of kit's own: its tests are the renderer's, not run here | T131 |
 | A fitted popup is measured at its overlay's current scale (`popup-fitted-scale.patch`, `5121fdc7`, in the pin from `ebdc7cf0`) | behaviour `shell-menus`: a menu's height after a change of scale | T879 |
 | A held window laid out and sized before its release (`held-present-fitted.patch`, `28064a12`, in the pin from `ebdc7cf0`): `AppHandle::fit_held_present`, so that content made at the size it is shown can be in the first frame | behaviour `first-size` | T865 |
 | A view reads whether the person is resizing its window (`window-being-resized.patch`, `d5a9ccbb`, in the pin from `ebdc7cf0`): `Cx::is_being_resized` | behaviour `kept-size` | T565 |
@@ -503,6 +522,23 @@ This is the renderer's part of the running list of patches that their own projec
 | The software painter's layer blurs narrower than its pyramid's first step are drawn narrow (`cpu-small-layer-blurs.patch`, `ed9fbb93`) | yes | a plain fault: an entrance with a blur snaps sharp at its end |
 | Off macOS a character pressed with the logo key is never typed (`logo-never-types.patch`, `9b4d3aa8`) | yes | a plain fault: such a press replaces the selected text with its letter |
 | A program can make the logo key its Command key (`command-is-logo.patch`, `918b033e`) | perhaps | opt-in, but only a desktop with a Command key of its own has a use for it |
+| An element can ask for a shortest time for its pressed look (`press-hold.patch`, `e3ccc6ce`) | perhaps | opt-in, and nothing changes without the call; how short a click may look is a taste |
+| What a pipe read leaves behind is wiped (`wipe-pipe-reads.patch`, `533db788`) | yes | a password pasted into a secure field could stay in freed memory |
+| A clipboard read that nobody takes is wiped (`wipe-unread-clipboard.patch`, `cf11e801`) | yes | the same, for an answer that came too late |
+| A secure field's paste reads the text alone (`secure-paste-text-alone.patch`, `4edb758c`) | yes | the other forms were read for nothing |
+| A stroke splits its curves a bounded number of times (`svg-stroke-splits.patch`, `a2769a0f`) | yes | nothing ordinary changes |
+| Limits on what one font may make a program hold (`font-limits.patch`, `f41c5a6b`) | yes | the numbers are ours; real fonts stay far below them |
+| A rule that names its sender takes that sender's signals (`signal-senders.patch`, `065b1f0b`) | yes | what the rule says already |
+| A surface's frame pushed as the window settles is drawn (`surface-late-frame.patch`, `1100cb8e`) | reported there, with this repair | |
+| A font that arrives asks for one frame, not one a turn (`font-arrival-asks-once.patch`, `fe146d9d`) | reported there, with this repair | |
+| A popup can give up its grab and stay shown (`popup-release-grab.patch`, `c31c8b74`) | perhaps | nothing changes without the call; it is of use only with a compositor that ends a popup's grab and goes on showing it |
+| Control with a letter reaches a popup and a layer surface where the logo key is Command (`control-letter-on-surfaces.patch`, `f20061c2`) | yes | a window's host reads the key so already; nothing changes where Control is the primary key |
+| The Command key's switch goes both ways while a program runs (`command-switches.patch`, `904cb592`) | with `command-is-logo` | the switch has no other user today |
+| A press is judged against the view as it is (`press-on-the-view-as-it-is.patch`, `9171de1b`) | yes | a press could be taken by what a change not yet drawn had already taken away; no change of interface |
+| A popup's fields are focused as its runtime says (`popup-field-focus.patch`, `af924499`) | yes | a popup whose element is applied again as built takes focus back from a moved field, or drops it; `AppDriver` gains one method with a default |
+| A press that activates its window waits where an element says so (`activating-press-waits.patch`, `cd21028d`, with `activating-press-counts.patch`, `3ebe321e`, and `activating-press-order.patch`, `0c146d16`) | yes | an option, off by default: any app that would not move a caret or delete something with the click that brings its window forward needs the renderer to hold that press back |
+| A line of Korean breaks at its spaces (`hangul-breaks-at-spaces.patch`, `72a15706`) | yes | what Korean readers expect of any app; a tailoring UAX #14 names |
+| A copy keeps the serial of a press the pointer has left (`copy-after-leave.patch`, `d4f2f2dd`) | yes | a plain fault: a menu's Copy loses what was copied when the pointer leaves the menu at once |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`) | yes | a search that takes for granted what does not hold; no change of interface |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`) | yes | a plain fault: a hold or a key sequence's timeout does not fire in a window at rest |
 | The caret stays in view when its viewport gets shorter (`caret-in-view-when-shorter.patch`, `da108480`) | yes | a case its own rule leaves out |
@@ -513,6 +549,8 @@ This is the renderer's part of the running list of patches that their own projec
 | Highlights of neighboring lines touch between whole scales (`selection-lines-touch.patch`, `7f0b72c3`) | yes | a plain fault at 1.25, 1.5 and 1.75; nothing changes at whole scales |
 | The nine single-character emoji of Unicode 18.0 (`emoji-18-presentation.patch`, `8d541a85`) | no | upstream will move its tables to 18.0 as a whole |
 | Vector color glyphs keep their color at soft edges (`colr-straight-alpha.patch`, `f847c17c`) | yes | a plain fault: the alpha is applied twice |
+| Emoji are larger than small text (`emoji-by-text-size.patch`, `35f3c26c`) | perhaps | opt-in; on macOS it is what every other app shows |
+| Emoji pictures are scaled down with a sharper filter (`emoji-sharper-downscale.patch`, `3c1284a5`) | yes | every bitmap emoji font gains by it at text sizes |
 | A fitted popup is measured at its overlay's current scale (`popup-fitted-scale.patch`, `5121fdc7`) | yes, with the popups of an overlay | a plain fault, reached only through them |
 | A held window laid out and sized before its release (`held-present-fitted.patch`, `28064a12`) | yes, with the hold it follows | opt-in |
 | A view reads whether the person is resizing its window (`window-being-resized.patch`, `d5a9ccbb`) | yes | the state is read from the compositor and dropped today |
@@ -2151,7 +2189,7 @@ that fades or moves", below, is its successor, written anew (T1123).
   everywhere: within one line and over several, in fields and in selectable text. The radius was a
   constant; a process-wide setting is the framework's one look, not an element's choice, so it
   is not a prop and not a field of `CaretStyle` (which our backend sets only on fields).
-- **Used by**: `kit-backend-rune`, `paint::selection_look`, called where a window's `App` is made
+- **Used by**: `kit-backend-rune`, `paint::text_look`, called where a window's `App` is made
   (`lib.rs`) and where the picture runtime is made (`picture.rs`), with the core's constant
   `theme::SELECTION_RADIUS` (0, square).
 - **Defaults**: `SelectionStyle::DEFAULT_CORNER_RADIUS`, 2 pt, the drawing before the patch: an
@@ -2162,7 +2200,7 @@ that fades or moves", below, is its successor, written anew (T1123).
   ends and its joins), and of each of two shapes that do not meet is over 90% the highlight's
   colour. At the pin before it (main's, de03c1af), all 16 cases failed at scale 1 and all 16
   at scale 2, each on its corners alone (remote run 20261222-091241-ab86).
-- **To drop it**: take `paint::selection_look` out of the backend; the renderer's default is the
+- **To drop it**: take `paint::text_look` out of the backend; the renderer's default is the
   earlier drawing.
 - **Upstream**: opt-in, default unchanged; a small general setting, worth offering.
 - **In the pin** since 2026-12-22: 9944ebd3 (tag pin-2026-12-22g), on 28df50bc.
@@ -3188,7 +3226,7 @@ size.
 
 - **What**: two patches. `logo-never-types.patch`: off macOS a character pressed with the logo key is a
   chord, as one with Control is, and is never typed. `command-is-logo.patch`: a program that calls
-  `keys::set_command_is_logo` before its first window has the logo key as Command. `Mods::cmd` follows
+  `keys::set_command_is_logo` has the logo key as Command (both ways, at any time, since `command-switches`). `Mods::cmd` follows
   it, Control is a key of its own, `KeyPlatform::current` is `Mac`, and shortcuts are read and written
   as a Mac's. `keys::mac_keys` answers every place that asks about keys; what asks about the system
   goes on asking for the target.
@@ -3203,3 +3241,211 @@ size.
   German layout; the Option lines are red without the second patch's rule for Alt.
 - **Upstream**: the first is a candidate; the second has no other user today.
 - **In the pin** since 2026-12-26: `9b4d3aa8` on `ed9fbb93`, and `918b033e` (tag `pin-2026-12-26u`) on it.
+
+### A short click is seen (T1592)
+
+- **What**: `press-hold.patch`. `El::press_hold(seconds)`: an element that asks is drawn pressed until
+  that long after its press began, however soon the pointer, Space or Return is over; one frame is then
+  woken to draw it at rest. `on_pressing_change(false)` waits with the look.
+- **Why**: a click whose press and release land in one turn showed nothing, and a key press on a button
+  showed nothing at all. It is in the renderer because the thread that paints knows when the press
+  began; the app's thread answers a frame or more later.
+- **Unchanged**: `on_press` runs where it did; an element that does not ask; a press cancelled or let go
+  outside; a press longer than the time.
+- **In the framework**: a prop, `pressHold`, which the library's buttons and `Pressable` set (80 ms).
+- **Tests**: none in the renderer. Behaviour `press-hold.*`.
+- **Upstream**: not offered yet.
+- **In the pin** since 2026-12-26: `e3ccc6ce` on `918b033e` (tag `pin-2026-12-26v`, its head `4edb758c`).
+
+### What is pasted into a secure field is wiped (T1825)
+
+- **What**: three patches. `wipe-pipe-reads.patch`: a clipboard, primary selection or drop read is wiped
+  on every way out, and its buffer grows by hand so that the allocation it leaves is wiped too.
+  `wipe-unread-clipboard.patch`: a Wayland clipboard answer is wiped wherever it is dropped.
+  `secure-paste-text-alone.patch`: a secure field's paste asks for the text alone.
+- **Why**: a secure field wipes its own text, so a password pasted into it could outlive the field in
+  these copies.
+- **Measured**: on Wayland only; X11 and macOS are not measured.
+- **Tests**: none in the renderer, and no check in the framework: what they change was measured once,
+  by hand. The password check pastes into the field and passes with and without them.
+- **In the pin** since 2026-12-26: `533db788`, `cf11e801` and `4edb758c` (tag `pin-2026-12-26v`), on
+  `e3ccc6ce`.
+
+### Text: emoji larger than small text, as the Mac draws them (T131)
+
+- **What**: `emoji-by-text-size.patch`. `rune::text::set_emoji_by_text_size`, off by default, makes an emoji 1.25 em up to 16 pt, half a point larger for each point of text above
+  that, and one em again from 24 pt. The shaper scales the glyphs of an emoji's run and moves them down,
+  so that their middle stays 0.375 em above the baseline.
+- **Why**: the owner chose the Mac's size at every text size. A font alone matches it at one end only
+  (`docs/proposals/emoji-size.md`).
+- **Unchanged**: the line, the caret, selections, underlines and highlights. They read the run's own
+  measures, which stay the text's. Monospace text keeps one em.
+- **With the font**: the rule starts from our emoji font at 84%. One line turns it on
+  (`paint::text_look`, beside the selection's corners): an image has both or neither.
+- **Tests**: the size alone, in the renderer. Behaviour `emoji-size`, with a font made as it runs.
+- **Upstream**: perhaps, as it is opt-in.
+- **In the pin** since 2026-12-27: `35f3c26c` on `4edb758c` (tag `pin-2026-12-27w`, its head `fe146d9d`).
+
+### Text: emoji pictures are scaled down with a sharper filter (T131)
+
+- **What**: `emoji-sharper-downscale.patch`. A bitmap emoji drawn below its
+  picture's size is resampled with a three-lobe Lanczos filter in linear light, where it was averaged.
+- **Why**: averaging turned eyes and mouths gray at text sizes. Edges now keep 100% of the contrast
+  of a picture made at that size, where they kept 88 to 90%.
+- **Cost**: the first drawing of each emoji, about 170 us instead of 110. Later ones do not change.
+- **Tests**: the renderer's own (`raster/lanczos_tests.rs`), not run here.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-27: `3c1284a5` (tag `pin-2026-12-27w`).
+
+### Limits on what one file may make a program hold (T1950)
+
+- **What**: two patches. `svg-stroke-splits.patch`: a stroke splits its curves 4,096 times at most, and 64
+  more for each verb of its path; past that it is not drawn. `font-limits.patch`: a collection holds 1,024
+  faces at most, a font declares 64 variation axes at most, the kerning lookups its features name are
+  65,536 at most before they are made unique, and a color glyph holds 16 layers above its own at once and
+  asks for 256 in all, else it is not drawn.
+- **Unchanged**: ordinary strokes, which need a few splits a curve. Every real font we know of is far under
+  each limit; that is not measured over a large collection.
+- **Tests**: `crates/backend-rune/src/renderer_limits.rs`, five.
+- **Upstream**: candidates.
+- **In the pin** since 2026-12-27: `a2769a0f` and `f41c5a6b` (tag `pin-2026-12-27w`).
+
+### A rule that names its sender takes that sender's signals (T1950)
+
+- **What**: `signal-senders.patch`. On a bus, a subscription whose sender is a well-known name asks who owns
+  it, follows `NameOwnerChanged`, and passes that owner's signals. Before the answer, and while nobody owns
+  the name, it passes nothing. A rule that names the bus takes the bus's. The sender a rule names is checked
+  here too.
+- **Unchanged**: rules with a unique name or none, and connections without a bus.
+- **Cost**: a subscribe with a well-known name makes two more calls. A signal that arrives while the owner is
+  not known yet is dropped.
+- **Tests**: `crates/backend-rune/src/renderer_signals.rs`, three, and `sender_tests` in `bus/dialogs.rs`; each
+  starts a `dbus-daemon` of its own.
+- **In the pin** since 2026-12-27: `065b1f0b` (tag `pin-2026-12-27w`).
+
+### A frame pushed as a window finishes drawing is drawn (T1950)
+
+- **What**: `surface-late-frame.patch`. After a window records what it has shown, it looks once more whether a
+  native surface has a newer frame; if so the record is dropped. The repair proposed in upstream's report
+  #12056.
+- **Why**: a frame pushed between that look and the record was taken for shown, and stayed off the screen
+  until the next push. A video that pauses there shows the older picture.
+- **Tests**: `surface-late-frame.check.rs`, a program that pushes 3,000 pairs of frames and counts the second
+  ones never drawn. It runs by hand on a headless `sway`, not in the framework's suite: the fault is a race in
+  the window host, which no test of ours reaches. On a hosted arm64 runner (`gh-52059141691`), three runs
+  each: 30, 27 and 13 lost without the patch, none with it. macOS is not tried.
+- **Upstream**: reported there, with this repair.
+- **In the pin** since 2026-12-27: `1100cb8e` (tag `pin-2026-12-27w`).
+
+### A font that arrives asks for one frame (T1950)
+
+- **What**: `font-arrival-asks-once.patch`. A runtime whose text is behind asks for a frame once for each
+  change of the fonts, not at every turn of the loop. The repair proposed in upstream's report #12008.
+- **Why**: a covered window commits nothing, so it asked again at every turn: one processor at full load on
+  macOS until the window was uncovered.
+- **Tests**: `crates/backend-rune/src/renderer_faults.rs`, which fails without it. A covered window on macOS
+  itself is not tried; the test calls the runtime.
+- **Upstream**: reported there, with this repair.
+- **In the pin** since 2026-12-27: `fe146d9d` (tag `pin-2026-12-27w`).
+
+### A popup can give up its grab and stay shown (T1592)
+
+- **What**: `popup-release-grab.patch`. `PopupHost::release_grab` takes a popup, and those it is nested in, out
+  of the grab stack and routes the keyboard again; their surfaces stay. Wayland only.
+- **Why**: our compositor ends a finished menu's grab and goes on showing it (the chosen row's blink). The
+  renderer still gave the window's keys to it for that time, and refused the grab to a popup opened next.
+- **Tests**: `packages/components/test/menu_blink.py` and `shell_menus.py`.
+- **Upstream**: not reported.
+- **In the pin** since 2026-12-27: `f20061c2` (tag `pin-2026-12-27x`).
+
+### Control with a letter reaches a popup and a layer surface in Command mode too (T1796)
+
+- **What**: `control-letter-on-surfaces.patch`. Where the logo key is Command, a key with Control held is the
+  letter of its keysym on a popup and a layer surface too, as a window's host has it.
+- **Why**: xkb gives a control byte as such a key's text; it was dropped, and no key was delivered. The text
+  field's own Control chords, and an app's, did nothing in the shell's pieces.
+- **Tests**: `packages/components/test/command_key.py`, the two lines of the shell's piece.
+- **Upstream**: not reported.
+- **In the pin** since 2026-12-27: `f20061c2` (tag `pin-2026-12-27x`).
+
+### The Command key's switch goes both ways (T1796)
+
+- **What**: `command-switches.patch`. `set_command_is_logo(bool)`, at any time. A runtime that was given no
+  set of keys of its own reads the platform's each time it asks, so every window, popup and layer surface
+  follows. A `Mods` made before the call keeps its `cmd` until the next key event or change of the modifiers.
+- **Why**: the person chooses Command or Control for the whole desktop (D257), also while apps run.
+- **Unchanged**: macOS, and every program that does not make the call.
+- **Tests**: none in the renderer. A trial on both processor types (windows, popups, layer surfaces, held keys).
+- **Upstream**: with `command-is-logo`, which has no other user today.
+- **In the pin** since 2026-12-27: `904cb592` (tag `pin-2026-12-27y`).
+
+### A press is judged against the view as it is (T1592)
+
+- **What**: `press-on-the-view-as-it-is.patch`. Before a button or a finger goes down, the window or layer
+  surface pressed takes what is queued for it and, where its view has changed since it was built, builds and
+  lays it out, drawing nothing. A window's presses come through the event loop, a layer surface's from its own
+  connection (`OverlayCore::surface_input`). Keys, moves, the wheel and releases are as before.
+- **Why**: a press was read against what was drawn last. In the shell, the cover a bar lays over itself while
+  another surface's menu is open stayed until the bar's next frame and took the press after a choice.
+- **Unchanged**: a change the program has not yet made known to the surface: that press is for what was seen.
+- **Tests**: none in the renderer. `packages/components/test/shell_menus.py`, `shell-menus.at-once`.
+- **Upstream**: not reported.
+- **In the pin** since 2026-12-27: `9171de1b` (tag `pin-2026-12-27z`).
+
+### A popup's fields are focused as its runtime says (T2043)
+
+- **What**: `popup-field-focus.patch`. In a runtime that borrows its state (a popup's), the focus sync writes
+  the runtime's own focus over the `focused` flag of each field, those of rows not drawn too, before it reads
+  any of them.
+- **Why**: a popup's element is built for its parent window and applied again as it was, so a field's flag says
+  where focus was then. A stale true took focus back from where Tab or a press had moved it; a stale false left
+  the focused field unable to keep it at every redraw.
+- **Unchanged**: a window. In a popup, focus asked for, Tab, a press, autofocus and a modal's first focus. An
+  app can no longer move a popup's focus by setting a field's flag, which the kit never does.
+- **Tests**: none in the renderer. `packages/components/test/overlay_surfaces.py`, `os.surface.field`.
+- **Upstream**: not reported.
+- **In the pin** since 2026-12-28: `af924499` (tag `pin-2026-12-28a`).
+
+### A press that activates its window can wait (T2210)
+
+- **What**: `activating-press-waits.patch`, `activating-press-counts.patch` and `activating-press-order.patch`. `El::waits_on_activating_press(true)`: a mouse press that the
+  renderer classifies as activating does nothing on that element or inside it. It moves no focus and no
+  caret, drops no selection, arms no press or drag and draws no pressed look. It counts as the first of a run
+  of quick presses, a link under it acts, and a control that holds such a text keeps its own press. On Wayland
+  a left press is activating when the keyboard came to the surface after it, in the order the compositor sent
+  them, whatever order the program hears them in.
+- **Why**: the click that brings a window forward acts in a window as on a Mac (D213), but should not move a
+  caret, drop a selection or destroy something.
+- **Unchanged**: every element that does not ask; touches, keys, secondary presses, hover and the wheel.
+- **Tests**: none in the renderer. `packages/components/test/first_click.py`, `first-click.*`.
+- **Upstream**: not reported.
+- **In the pin** since 2026-12-28: `0c146d16`, under `72a15706` (tag `pin-2026-12-28b`).
+
+### A line of Korean breaks at its spaces (T2236)
+
+- **What**: `hangul-breaks-at-spaces.patch`, in `rune-unicode`'s line breaking. A Hangul letter (a
+  syllable, a jamo, a compatibility jamo) takes UAX #14's class AL, a Latin letter's, and counts as not
+  East Asian where the rules ask.
+- **Why**: Korean writes spaces between words. A line was broken between any two syllables, as in Chinese.
+- **So**: a word stays whole with the Latin letters, digits and ASCII punctuation that touch it. A word
+  wider than its line is cut as before, where the text may be cut anywhere.
+- **Unchanged**: text with no Hangul, so Chinese and Japanese. A boundary between a Chinese character and a
+  Hangul letter may still be a break, a particle after hanja included.
+- **Tests**: none in the renderer. `packages/components/test/korean_lines.py`.
+- **Upstream**: not reported.
+- **In the pin** since 2026-12-28: `72a15706` (tag `pin-2026-12-28b`).
+
+### A copy keeps the serial of a press the pointer has left (T2293)
+
+- **What**: `copy-after-leave.patch`, in `rune-host`'s Wayland clipboard. Both writes ask with
+  `latest_copy_input`: the live serial, or else the last press's or key's, which the serial tracker keeps
+  past a leave for launches.
+- **Why**: the tracker forgets its one "last input" when the pointer or the keyboard leaves that surface,
+  or the surface goes. A copy written after that was dropped with no word. A menu carries out its Copy row
+  after it has gone, so moving the pointer off the menu at once lost the copy.
+- **So**: a compositor that checks the serial may refuse an old one, which is the loss there was. Ours
+  does not look at it: who may copy is decided by who has the keyboard.
+- **Unchanged**: popups, activation and launches; a copy with a live serial.
+- **Tests**: none in the renderer. `packages/components/test/edit_menu.py`, `pointer-leaves`.
+- **Upstream**: not reported.
+- **In the pin** since 2026-12-28: `d4f2f2dd` (tag `pin-2026-12-28c`).

@@ -196,7 +196,13 @@ impl Resolver {
                 let parts = split_space(v);
                 let f = |i: usize, d: f64| parts.get(i).and_then(|x| x.parse::<f64>().ok()).unwrap_or(d);
                 match p.as_str() {
-                    "--ui-spring" => out.push(Set("motion", json!({"d": f(0, 0.5), "b": f(1, 0.0)}))),
+                    "--ui-spring" => {
+                        let mut motion = json!({"d": f(0, 0.5), "b": f(1, 0.0)});
+                        if parts.get(2).is_some_and(|p| *p == "travel") {
+                            motion["travel"] = json!(true);
+                        }
+                        out.push(Set("motion", motion))
+                    }
                     "--ui-enter" => out.push(Set("enter", json!(v))),
                     "--ui-exit" => out.push(Set("exit", json!(v))),
                     "--ui-child-exit" => out.push(Set("child_exit", json!(v))),
@@ -374,6 +380,13 @@ impl Resolver {
                 None => v.parse::<u32>().ok().filter(|ms| ms.to_string() == v).map(|ms| f64::from(ms) / 1000.0),
             };
             return s.map(|s| vec![Set("enter_delay", n(s))]).ok_or_else(bad);
+        }
+        if let Some(v) = after("exit-delay-") {
+            let s = match arbitrary(v) {
+                Some(a) => eval_num(&a).filter(|x| (x.unit == "s" || x.n == 0.0) && x.n >= 0.0).map(|x| x.n),
+                None => v.parse::<u32>().ok().filter(|ms| ms.to_string() == v).map(|ms| f64::from(ms) / 1000.0),
+            };
+            return s.map(|s| vec![Set("exit_delay", n(s))]).ok_or_else(bad);
         }
         // A pill's longer, smoother end (utilities.css): a theme value only (corner-smoothing-bar-pill).
         if let Some(v) = after("corner-smoothing-") {

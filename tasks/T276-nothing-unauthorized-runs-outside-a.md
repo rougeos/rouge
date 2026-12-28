@@ -5,7 +5,8 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-27T04:42Z
+updated: 2026-12-28T04:08Z
+blocked: On main; it only writes down. Next: what it writes on the test PC over real use, then a question to the owner before anything is refused.
 ---
 
 ## Goal
@@ -124,3 +125,20 @@ Lean: 1
   - Only writing down: nothing was written from the start of the computer through a sign-in and a desktop with our apps open.
   - Set to refuse, in the test: every way tried to run a program from outside the system was stopped, and a Flatpak app and a container worked as before.
   - It is in the ninth joint branch, whose full run also covers updates and the rest of the tests. After that it only writes down on the test PC too, over days of real use.
+- 2026-12-27T05:17Z In the ninth joint branch, pushed; full run 52061671260 is under way.
+- 2026-12-27T06:26Z unchecked: Measured on our image, as a signed-in person:
+- 2026-12-27T06:26Z One repair before it lands: in the ninth joint branch's full run, the check that compares a unit's locks with its process found the journal's writer without three of the locks it asks for.
+  - Most likely it starts before the places it is locked out of are mounted. It has no need to start that early.
+  - Its agent proves the cause and moves the start. The joint branch then runs in full again, with the pieces of the tenth that are ready.
+- 2026-12-27T06:26Z checked: Measured on our image, as a signed-in person:
+- 2026-12-27T06:54Z The journal's writer starts once the places it is locked out of are there (after multi-user.target). Committed on base/system-programs, not pushed. In a VM on the joint run's image, with the change given at start: the locks check has no difference, SP1, SP5 and SP6 pass, and a line made while the writer was stopped is written when it starts.
+- 2026-12-27T07:02Z In the tenth joint branch (1b3937a52), whose full run 52072405472 has begun. It lands on main when that run is read and green.
+- 2026-12-27T07:02Z The journal's writer now starts at the end of the start, once the places it is locked out of are there. Tried in a VM before and after: the three differences are gone.
+- 2026-12-27T08:42Z The full run of the tenth joint branch has ended with SP1 to SP6 green. It lands as soon as five installer parts, cancelled by mistake, have run again.
+- 2026-12-27T08:42Z blocked: Lands on main with the tenth joint branch, which waits for run 52081250835. Then it only writes down on the test PC, over real use, before anything is refused.
+- 2026-12-27T08:56Z blocked: On main; it only writes down. Next: what it writes on the test PC over real use, then a question to the owner before anything is refused.
+- 2026-12-27T13:02Z First reading on a real computer: the test PC with its Nvidia card, image 1.20261227.6703, half an hour of use with the desktop, Files, Chromium and LibreOffice.
+  - The rule wrote nine lines, all of one kind: the Nvidia graphics driver makes a piece of code in memory and loads it, in the compositor and in our own apps.
+  - Nothing else: no program of the system was written down by mistake, and the apps in their sandbox do not appear.
+  - So refusing would stop the desktop on an Nvidia card. The driver's case needs an answer before the rule refuses anything, beside the readings on the other computers.
+- 2026-12-28T04:08Z Second reading on the test PC, image 1.20261228.7514: 75 lines in 35 minutes, with many apps started and ended for other trials. All of the same kind as before: the Nvidia driver's code made in memory, in the desktop and in our own apps. No program of the system and no app from the store was written down.

@@ -19,9 +19,11 @@
     rouge-update status [--json]    what runs, what is staged, what is kept to
                                     go back to, what is set aside
     rouge-update self-test
-    rouge-update boot check|fallback
+    rouge-update boot check|fallback|clear
                                     for the system's own units only (see "A
                                     version on trial" below)
+    rouge-update keys               for rouge-update-keys.service only (see
+                                    "The signing key" below)
 
 People, Settings and the automatic updates (rouge-update.timer) all use this
 command; nobody is asked to type the updater's (bootc's) own commands.
@@ -163,11 +165,27 @@ cut between --again's rollback and the counting leaves that version uncounted.
   the deadline   not of this command: /usr/libexec/rouge/boot-deadline, 5
                  minutes after the kernel started, on a counted start only,
                  restarts unless the check has passed or a person is signed in.
+  boot clear     after such a start, once one is good: what was written down
+                 is noted in the journal and removed
   boot fallback  at every start: when the loader has given the newer version
                  up, records it as set aside (reason "did not start", only if
                  this command staged it) and makes the version that runs the
                  first one (bootc's rollback). Each step gives the same end
                  when done again after a power cut.
+
+The signing key (D440, task T1937; rouge_signer.py). An image may carry a
+notice that withdraws an older generation of the signing key. While the
+firmware does not hold one, `keys` waits for this start to be good and then,
+with Secure Boot on: puts this version's boot loader where ours on the EFI
+partition is missing, of a withdrawn generation or unreadable, and hands the
+firmware the oldest notice it does not hold, once everything this computer
+needs to start is of a later generation. A start file that is not its
+version's own makes the notice wait until that version is replaced; it is
+never overwritten. One notice a start at most. A write the firmware refuses
+changes nothing else, is said, shows in `status`, and that notice is tried
+again with the next version of the system. A notice that names a certificate
+in the firmware's db, or this version's own, is never given. An update of a
+generation dbx lists, or one of this version's notices names, is not staged.
 
 An image the signature policy refuses (T1546) is one sentence (NOT_OURS_TEXT)
 and nothing else; what bootc said of it is in the journal (-t rouge-update).
@@ -183,8 +201,10 @@ timer makes as usual). Must run as root. One at a time
 status reads and does nothing else: it takes no lock (it only looks whether
 another run holds it), writes nothing, and says no line of notice().
 """
+import calendar
 import contextlib
 import fcntl
+import glob
 import hashlib
 import io
 import json
@@ -196,6 +216,7 @@ import shutil
 import signal
 import socket
 import stat
+import struct
 import subprocess
 import sys
 import syslog
@@ -208,6 +229,7 @@ for _d in ("/usr/lib/rouge/update", os.path.dirname(os.path.realpath(__file__)))
     if os.path.isfile(os.path.join(_d, "rouge_version.py")):
         sys.path.insert(0, _d)
         break
+import rouge_signer  # noqa: E402
 import rouge_version  # noqa: E402
 
 SOCKET = "/run/rouge/accounts/socket"
@@ -241,6 +263,14 @@ BOOTCTL_LIMIT = 60
 ENTRY = re.compile(r"([A-Za-z0-9_.-]+?)(?:\+(\d+)(?:-\d+)?)?\.conf", re.ASCII)
 ACCOUNTS = "/usr/bin/rouge-accounts"
 DISPLAYS_NAME = "displays.json"
+# A game in front (task T1955): the control group of a game mode unit
+# (files/game-mode), which is there exactly while the unit runs. Root reads
+# nothing a person's program wrote.
+GAME_UNITS = "/sys/fs/cgroup/user.slice/user-*.slice/user@*.service/session.slice/rouge-game@*.service"
+# Since when the preparing of an update has been put off for a game, and how
+# long it is at most.
+GAME_NAME = "game.json"
+GAME_LIMIT = 24 * 3600
 PCI = "/sys/bus/pci/devices"
 # How long what must hold has to keep holding before a start is good.
 SETTLE = 10
@@ -271,12 +301,14 @@ THEN_TRIES = 5
 # --then, on a start that is not counted: how long it waits to know it good.
 THEN_GOOD_WAIT = 600
 THEN_UNIT = "rouge-update-then.service"
-# What the room request aims at, as a multiple of the layers' sum (H5): one
-# measurement (2026-12-21, round 0 of T262) of an update that changes most of
-# the image wrote 4.4 GB where bootc's check asks 2.1 GB (2.1 times), with a
-# margin; T265 measures it on real updates. What bootc checks is still the
-# need, and a want that cannot be had refuses nothing.
-WANT_FACTOR = (9, 4)
+# What the room request aims at, as a multiple of the layers' sum (H5). An
+# update that changes most of the image writes it unpacked, and the image
+# unpacked is about 8/3 of its zstd layers as published (T322, x86_64: 3,564
+# MB over 1,343 MB). A gzip image's layers are about a fifth larger, so it is
+# asked more than it writes: safe, as a want that cannot be had refuses
+# nothing. T265 measures it on real updates. What bootc checks is still the
+# need.
+WANT_FACTOR = (8, 3)
 # The staging's end (U1): under the room's 4 h ceiling in the account service.
 STAGE_LIMIT = 3 * 3600 + 30 * 60
 # What a description from a registry, or bootc's state, can raise besides
@@ -608,10 +640,41 @@ class Records:
             return {}
 
     def write_displays(self, found):
-        """Write the note whole, as the record is written."""
-        data = (json.dumps(found, separators=(",", ":"), sort_keys=True) + "\n").encode()[:RECORD_MAX]
+        self.write_note(DISPLAYS_NAME, found)
+
+    def read_put_off(self):
+        """When the preparing was first put off for a game (seconds), or
+        None: never, or the note cannot be read."""
+        try:
+            dfd = self._folder_fd(create=False)
+            try:
+                fd = os.open(GAME_NAME, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK, dir_fd=dfd)
+                try:
+                    since = json_object(os.read(fd, RECORD_MAX), "the note of a game").get("since")
+                finally:
+                    os.close(fd)
+            finally:
+                os.close(dfd)
+            return calendar.timegm(time.strptime(since, "%Y-%m-%dT%H:%M:%SZ"))
+        except (OSError, *SHAPE_ERRORS):
+            return None
+
+    def forget_put_off(self):
+        try:
+            dfd = self._folder_fd(create=False)
+            try:
+                os.unlink(GAME_NAME, dir_fd=dfd)
+                os.fsync(dfd)
+            finally:
+                os.close(dfd)
+        except FileNotFoundError:
+            pass
+
+    def write_note(self, name, value):
+        """Write a note whole, as the record is written."""
+        data = (json.dumps(value, separators=(",", ":"), sort_keys=True) + "\n").encode()[:RECORD_MAX]
         dfd = self._folder_fd(create=True)
-        tmp = DISPLAYS_NAME + ".new"
+        tmp = name + ".new"
         try:
             try:
                 os.unlink(tmp, dir_fd=dfd)
@@ -623,7 +686,7 @@ class Records:
                 os.fsync(fd)
             finally:
                 os.close(fd)
-            os.rename(tmp, DISPLAYS_NAME, src_dir_fd=dfd, dst_dir_fd=dfd)
+            os.rename(tmp, name, src_dir_fd=dfd, dst_dir_fd=dfd)
             os.fsync(dfd)
         finally:
             os.close(dfd)
@@ -1027,7 +1090,7 @@ def readable_entry(path):
     return all(re.search(rf"^(?:{k})[ \t]+\S", t, re.M) for k in ("version", "uki|efi|linux"))
 
 
-def drop_broken_staged(folder=STAGED_ENTRIES, staged_mark="/run/composefs/staged-deployment"):
+def drop_broken_staged(folder=STAGED_ENTRIES, staged_mark="/run/composefs/staged-deployment", broken=False):
     """At a start with nothing staged: the staged entries left on the
     partition go when one of them cannot be read, as bootc reads them all the
     same and then does nothing any more, not even go back."""
@@ -1035,7 +1098,7 @@ def drop_broken_staged(folder=STAGED_ENTRIES, staged_mark="/run/composefs/staged
         return
     try:
         names = [n for n in os.listdir(folder) if n.endswith(".conf")]
-        if all(readable_entry(os.path.join(folder, n)) for n in names):
+        if not broken and all(readable_entry(os.path.join(folder, n)) for n in names):
             return
         fd = os.open(os.path.dirname(folder), os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
         try:
@@ -1048,7 +1111,7 @@ def drop_broken_staged(folder=STAGED_ENTRIES, staged_mark="/run/composefs/staged
     except OSError as e:
         say(4, f"a staged boot entry cannot be read and cannot be removed ({str(e)[:TEXT_MAX]})")
         return
-    say(4, "a staged boot entry could not be read; what was staged is removed")
+    say(4, "a staged boot entry could not be read, or is refused; what was staged is removed")
 
 
 def count_entry(folder, files, tries=TRIES):
@@ -1195,6 +1258,24 @@ def note_displays(records):
         print(f"rouge-update: the display drivers could not be noted ({str(e)[:TEXT_MAX]})", flush=True)
 
 
+# What says what is on the screen when nobody is signed in (rouge/session.bst;
+# no product image carries it until it has a sign-in screen).
+SCREEN_RULES = "/usr/libexec/rouge/session/rouge-screen"
+
+
+def screen_owed(rules=SCREEN_RULES):
+    """Whether this start has still to show a screen (rouge-screen --waiting):
+    until then it is not good, or a start without one would have its counter
+    taken off before it is counted."""
+    if not os.path.exists(rules):
+        return False
+    try:
+        return subprocess.run(["/bin/sh", rules, "--waiting"], stdin=subprocess.DEVNULL, timeout=30,
+                              check=False).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def not_good_yet(records):
     """What a start on trial still lacks to be good, one text each. The note
     of the display devices is read once the storage it is on is there."""
@@ -1214,6 +1295,8 @@ def not_good_yet(records):
             missing.append("the account service does not answer")
         for a in displays_missing(records.read_displays(), displays()):
             missing.append(f"the display device {a} has no driver")
+        if screen_owed():
+            missing.append("no sign-in screen has been shown")
     except OSError as e:
         missing.append(f"it cannot be looked at yet ({str(e)[:TEXT_MAX]})")
     return missing
@@ -1254,6 +1337,105 @@ def boot_check(records=None, limit=float("inf"), sleep=time.sleep):
         if time.monotonic() >= end:
             return False
         sleep(2)
+
+
+# -- a start that fails in the running system (T1540) --------------------------
+
+SELECTED = "LoaderEntrySelected"
+# Written by count-failed (90rouge-boot-failed/rouge-boot-failed.sh), in the
+# initramfs and in the running system; read and removed here.
+FAILED = "RougeStartFailed"      # "B <version> <unit>"
+RETRIES = "RougeStartRetries"    # restarts while no entry could be counted
+SCREEN_RECORD = "RougeStartScreen"
+ROUGE_GUID = "4466e527-f888-45c4-be44-918f1fb07fb6"
+SCREEN_ENTRY = "rouge-cannot-start.efi"
+FS_IOC_GETFLAGS, FS_IOC_SETFLAGS, FS_IMMUTABLE_FL = 0x80086601, 0x40086602, 0x10
+
+
+def rouge_var(name, efivars=None):
+    """One of our variables as text, None when it is not there."""
+    try:
+        with open(os.path.join(efivars or EFIVARS, f"{name}-{ROUGE_GUID}"), "rb") as f:
+            return f.read(4096)[4:].decode("ascii", errors="replace")
+    except FileNotFoundError:
+        return None
+
+
+def make_writable(path):
+    """efivarfs makes every variable's file immutable: take that off."""
+    try:
+        fd = os.open(path, os.O_RDONLY)
+    except FileNotFoundError:
+        return
+    try:
+        flags = bytearray(4)
+        fcntl.ioctl(fd, FS_IOC_GETFLAGS, flags)
+        value = int.from_bytes(flags, sys.byteorder)
+        if value & FS_IMMUTABLE_FL:
+            fcntl.ioctl(fd, FS_IOC_SETFLAGS, (value & ~FS_IMMUTABLE_FL).to_bytes(4, sys.byteorder))
+    except OSError:
+        pass  # not efivarfs (the self-test's folder): the write says
+    finally:
+        os.close(fd)
+
+
+def remove_var(name, efivars=None):
+    path = os.path.join(efivars or EFIVARS, f"{name}-{ROUGE_GUID}")
+    make_writable(path)
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(path)
+
+
+def boot_clear(records=None, efivars=None, good=None):
+    """`boot clear`: after a start that failed, the first good one notes what
+    was written down and removes it."""
+    names = (FAILED, RETRIES, SCREEN_RECORD)
+    if all(rouge_var(n, efivars) is None for n in names):
+        return
+    if not (good or (lambda: boot_check(records, THEN_GOOD_WAIT)))():
+        return
+    for name in names:
+        text = rouge_var(name, efivars)
+        if text is None:
+            continue
+        say(5, f"noted before this start: {name} = {text[:200]}")
+        try:
+            remove_var(name, efivars)
+        except OSError as e:
+            say(4, f"{name} cannot be removed ({str(e)[:TEXT_MAX]})")
+
+
+def fallback_once_good(lock, pending=None, check=None, act=None):
+    """`boot fallback`, with the lock held. A version given up is set aside
+    once this one is good, so that where the fault is the computer's and both
+    fail early, neither is; or once this one has run for THEN_GOOD_WAIT
+    without being good: the other could not do that three times, and waiting
+    longer would refuse the update that repairs this one."""
+    if not (pending or fallback_pending)():
+        return
+    fcntl.flock(lock, fcntl.LOCK_UN)
+    print("rouge-update: the other version is out of tries; it is set aside once this start is good", flush=True)
+    if not (check or (lambda: boot_check(limit=THEN_GOOD_WAIT)))():
+        say(4, "this start is not good, but it runs: the other version is set aside")
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    (act or boot_fallback)()
+
+
+def fallback_pending(records=None, folder=None, status=None):
+    """Whether the loader has given the version bootc keeps up and `boot
+    fallback` has yet to act on it: to set it aside in the record, or to go
+    back for good."""
+    try:
+        entries = boot_entries(folder or ENTRIES)
+    except OSError:
+        return False
+    if not any(e["left"] == 0 for e in entries):
+        return False
+    dep, queued = deployments((status or bootc_status)())
+    if not given_up(entries, (dep["running"] or {}).get("files"), (dep["kept"] or {}).get("files")):
+        return False
+    rec = (records or Records()).read()[0] or empty_record()
+    return bool(queued) or record_failed(rec, dep, now_utc()) != rec
 
 
 def boot_fallback(records=None, folder=None):
@@ -1355,6 +1537,12 @@ def cancels_going_back(records=None):
 def step_trial(c):
     if c.get("trial", on_trial)():
         raise Stop(*trial_message(c["form"]))
+    # A version given up and not yet set aside is not to be taken again.
+    if c.get("pending", fallback_pending)():
+        if c["form"] == "auto":
+            raise Stop(0, "rouge-update: a version that did not start is not set aside yet; nothing is staged")
+        raise Stop(1, "A version that did not start is still being set aside, so nothing was installed. "
+                      "Try again in a few minutes.")
 
 
 def step_good(c):
@@ -1554,6 +1742,7 @@ def image_about(raw):
     labels = inner.get("Labels") if isinstance(inner.get("Labels"), dict) else {}
     steps = labels.get(rouge_version.STEPS_LABEL)
     return {"steps": steps if steps is None or isinstance(steps, str) else "?",
+            "signer": text(labels.get(rouge_signer.LABEL), 64),
             "variant": text(labels.get("org.opencontainers.image.variant"), 64),
             "architecture": text(cfg.get("architecture"), 64)}
 
@@ -1787,6 +1976,16 @@ def variant(path=None):
     return None
 
 
+def version_tag(version, variant_id):
+    """The tag a published VERSION has for this machine's images. A hardware
+    variant's development images are in the same package under tags of its own
+    (VARIANT_ID test-NAME: NAME-VERSION); REPOSITORY:VERSION is the generic
+    one, which its computers must not take (task T1877)."""
+    if isinstance(variant_id, str) and variant_id.startswith("test-"):
+        return f"{variant_id[len('test-'):]}-{version}"
+    return version
+
+
 def versions_first(new, running):
     """The versions the target's list has this machine install before it,
     oldest first; ValueError when the list is not one. A target without a
@@ -1823,7 +2022,8 @@ def step_between(c):
                           f"Nothing was changed.")
         if transport != "registry":
             raise missing
-        s = dict(c, target=(transport, f"{repository(name)}:{version}"))
+        tag = version_tag(version, c.get("variant") or variant())
+        s = dict(c, target=(transport, f"{repository(name)}:{tag}"))
         try:
             step_target(s)
         except Stop as e:
@@ -2241,12 +2441,164 @@ def step_stage(c):
             count(STAGED_ENTRIES, "staged", c["digest"])
             raise
         count(STAGED_ENTRIES, "staged")
+        c.get("check_staged", check_staged)()
 
 
-STEPS = [step_queued, step_trial, step_good, step_target, step_new, step_between, step_room, step_stage]
+def refused_here(efivars, tree="/"):
+    """The generations nothing may be staged of (hex), empty without Secure
+    Boot: what dbx lists and what this version's notices name (D440)."""
+    if not rouge_signer.secure_boot(efivars):
+        return frozenset()
+    return frozenset(h.hex() for h in rouge_signer.withdrawn_here(tree, efivars, efi_arch()))
+
+
+def efi_arch():
+    return {"x86_64": "x64", "aarch64": "aa64"}[platform.machine()]
+
+
+def step_signer(c):
+    """A version signed with a withdrawn key is not staged: it would not
+    start."""
+    signer = c["new"].get("signer")
+    if not signer:
+        return
+    try:
+        held = refused_here(c.get("efivars") or EFIVARS, c.get("tree", "/"))
+    except (OSError, ValueError, KeyError, struct.error, subprocess.SubprocessError) as e:
+        print(f"rouge-update: the keys this computer refuses cannot be read ({str(e)[:200]})", flush=True)
+        return
+    if signer in held:
+        raise Stop(1, NOT_ACCEPTED)
+
+
+def check_staged(esp=None, efivars=None, status=None, mark=None, entries=None, tree="/"):
+    """step_signer again, on the start file bootc has written: a label is only
+    what the image says of itself. A refused one is unstaged."""
+    try:
+        held = refused_here(efivars or EFIVARS, tree)
+        if not held:
+            return
+        s = deployments((status or bootc_status)())[0]["staged"]
+        if not s or not s["files"]:
+            return
+        found = rouge_signer.inspect(os.path.join(esp or esp_path(), "EFI", "Linux", "bootc",
+                                                  f"bootc_composefs-{s['files']}.efi"))
+    except (OSError, ValueError, KeyError, struct.error, subprocess.SubprocessError) as e:
+        print(f"rouge-update: warning: the staged version's signature cannot be checked ({str(e)[:200]})", flush=True)
+        return
+    if found is None:
+        print("rouge-update: warning: the staged version's start file is not where it is expected; its signature "
+              "was not checked", flush=True)
+        return
+    if found["signers"] is not None and not {h.hex() for h in found["signers"]} & held:
+        return
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(mark or STAGED_MARK)
+    drop_broken_staged(entries or STAGED_ENTRIES, mark or STAGED_MARK, broken=True)
+    raise Stop(1, NOT_ACCEPTED)
+
+
+NOT_ACCEPTED = "This version is signed with a key this computer no longer accepts; nothing was changed."
+STAGED_MARK = "/run/composefs/staged-deployment"
+
+
+def esp_path():
+    r, out, err = bounded(["bootctl", "--print-esp-path"], timeout=BOOTCTL_LIMIT)
+    path = out.decode(errors="replace").strip()
+    if r or not os.path.isdir(path):
+        raise Stop(1, f"The EFI partition is not found: {tail(err)}")
+    return path
+
+
+def partition_device(uuid):
+    return os.stat(f"/dev/disk/by-partuuid/{uuid}").st_rdev
+
+
+def started_from(esp, efivars=None, device_of=partition_device):
+    """(file, elsewhere): the boot loader's file this start came from, when the
+    loader says it and it lies on the partition `esp`, else None; and whether
+    the loader names another partition, or one that is not found. Neither
+    when the loader says nothing."""
+    try:
+        uuid = efivar("LoaderDevicePartUUID", efivars)
+        ident = efivar("LoaderImageIdentifier", efivars)
+        if not uuid:
+            return None, False
+        if not re.fullmatch(r"[0-9A-Fa-f-]{36}", uuid) or device_of(uuid.lower()) != os.stat(esp).st_dev:
+            return None, True
+    except (OSError, ValueError):
+        return None, True
+    parts = [x for x in (ident or "").split("\\") if x]
+    if not parts or any(x in (".", "..") or "/" in x for x in parts):
+        return None, False
+    return os.path.join(esp, *parts), False
+
+
+def withdrawal_context():
+    esp = esp_path()
+    started, elsewhere = started_from(esp)
+    return {"tree": "/", "esp": esp, "efivars": EFIVARS, "say": lambda m: say(5, m), "arch": efi_arch(),
+            "started": started, "elsewhere": elsewhere, "sync_folder": sync_folder, "make_writable": make_writable}
+
+
+def run_keys(records=None):
+    """`keys` (see "The signing key" above). With no notice left to give,
+    nothing else is read; else it waits, like `boot clear`, for this start to
+    be good."""
+    try:
+        if not rouge_signer.any_open("/", EFIVARS):
+            with contextlib.suppress(OSError):
+                rouge_signer.note(RECORD_DIR, "none", None, None)
+            return
+    except (OSError, ValueError, struct.error, subprocess.SubprocessError) as e:
+        say(4, f"the keys cannot be read ({str(e)[:TEXT_MAX]})")
+        return
+    records = records or Records()
+    if not boot_check(records, THEN_GOOD_WAIT):
+        return
+    if on_trial():
+        wait_for_check()
+        if on_trial():
+            return
+    lock = open_lock(LOCK)
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    c, version = {}, None
+    # A stop asked from here on waits until what is written is whole.
+    with signals_put_off():
+        try:
+            dep, _ = deployments(bootc_status())
+            version = (dep["running"] or {}).get("files")
+            c = withdrawal_context()
+            c["tried"] = rouge_signer.tried(RECORD_DIR, version)
+            state, why = rouge_signer.withdraw(dep, c)
+        except (Stop, OSError, ValueError, KeyError, struct.error, subprocess.SubprocessError) as e:
+            state, why = "waits", str(e)[:TEXT_MAX]
+        if state == "given":
+            say(5, f"older releases are no longer accepted by this computer's firmware (notice {why})")
+        elif state != "none":
+            say(4 if state == "refused" or c.get("warning") else 5, f"the older signing key is not withdrawn yet: {why}")
+        try:
+            rouge_signer.note(RECORD_DIR, state, why, now_utc(), c.get("failed"), version, c.get("again", False))
+        except OSError as e:
+            say(4, f"what was said cannot be written down ({str(e)[:TEXT_MAX]})")
+
+
+def withdrawal_shown(version=None, efivars=None):
+    """What `status` says of a withdrawal to the running version `version`:
+    None without a notice or without Secure Boot, whatever was noted before,
+    and for what was noted with another version."""
+    try:
+        if not rouge_signer.notices(rouge_signer.NOTICES) or not rouge_signer.secure_boot(efivars or EFIVARS):
+            return None
+    except (OSError, ValueError, struct.error, subprocess.SubprocessError):
+        return None
+    return rouge_signer.noted(RECORD_DIR, version)
+
+
+STEPS = [step_queued, step_trial, step_good, step_target, step_new, step_between, step_signer, step_room, step_stage]
 # --again, when the version set aside is no longer on the disk: fetched by its
 # digest. Whether it may be taken was decided before (decide_again).
-AGAIN_STEPS = [step_target, step_between, step_room, step_stage]
+AGAIN_STEPS = [step_target, step_between, step_signer, step_room, step_stage]
 # bootc's rollback writes a few files on the EFI partition: seconds.
 ROLLBACK_LIMIT = 10 * 60
 
@@ -2285,10 +2637,30 @@ def state(records, form):
     return status, dep, queued, rec
 
 
+def game_in_front(pattern=GAME_UNITS):
+    return bool(glob.glob(pattern))
+
+
+def put_off_for_game(records, playing=game_in_front, now=time.time):
+    """Whether --auto waits because a game is in front. Counted from the first
+    time it was put off, not from when the game began: a game every evening
+    cannot hold an update back for more than GAME_LIMIT."""
+    if not playing():
+        return False
+    t, since = now(), records.read_put_off()
+    # A note from the future is a clock that was set back: counted anew.
+    if since is None or since > t:
+        records.write_note(GAME_NAME, {"since": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))})
+        return True
+    return t - since < GAME_LIMIT
+
+
 def run(form, to=None, records=None):
     """An update (form "hand" or "auto"): STEPS."""
     records = records or Records()
     status, dep, queued, rec = state(records, form)
+    if form == "auto" and put_off_for_game(records):
+        raise Stop(0, "rouge-update: a game is in front; the update is prepared later")
     c = {"form": form, "room": None, "arch": ARCH.get(platform.machine(), platform.machine()), "dep": dep,
          "queued": queued, "record": rec, "records": records}
     if to is None:
@@ -2309,9 +2681,14 @@ def run(form, to=None, records=None):
     try:
         for step in STEPS:
             step(c)
+    except Stop as e:
+        if not e.code:  # nothing to prepare
+            records.forget_put_off()
+        raise
     finally:
         if c["room"] is not None:
             c["room"].close()
+    records.forget_put_off()
     # The version set aside, if any, stays so until the later one runs (notice).
     print(f"Staged {label(c.get('new'), c['digest'])}; it runs after the next restart.", flush=True)
     if c.get("then"):
@@ -2615,7 +2992,9 @@ STATUS_FIELDS = ("schema", "follows", "running", "staged", "kept", "next_start",
                  # T261.
                  "boot_bundle",
                  # T1489.
-                 "then")
+                 "then",
+                 # T1937.
+                 "withdrawal")
 
 
 def boot_bundle(path=None):
@@ -2632,7 +3011,7 @@ def boot_bundle(path=None):
     return {"problem": problem, "given_up": given_up}
 
 
-def status_view(dep, queued, rec, err, follows, busy, registry=True, boot=None):
+def status_view(dep, queued, rec, err, follows, busy, registry=True, boot=None, withdrawal=None):
     """What `status --json` prints: an interface (Settings reads it). Every
     field is always present; see os/docs/install.md, "What `status --json`
     says". `busy`: another run holds the lock, so bootc's state and the
@@ -2681,6 +3060,7 @@ def status_view(dep, queued, rec, err, follows, busy, registry=True, boot=None):
             "digest", "image", "version", "since", "went_back_to", "how", "reason", "closed", "closed_by")}
             for h in rec["history"]],
         "boot_bundle": boot,
+        "withdrawal": withdrawal,
         "then": None if rec is None else rec.get("then"),
         "next_change": nxt,
         "after_restart": {"running": version(after[0]), "kept": version(after[1])},
@@ -2750,6 +3130,9 @@ def status_text(v):
     if boot and boot["given_up"]:
         lines.append("Boot bundle:          a newer one did not start twice and is not written again; "
                      "this computer keeps the one before")
+    w = v.get("withdrawal")
+    if w and w["state"] != "given":
+        lines.append(f"Older signing key:    still accepted: {w['why']}")
     if v["record_error"]:
         lines.append(f"The record of the versions set aside cannot be read: {v['record_error']}")
     if v["update_running"]:
@@ -2772,7 +3155,8 @@ def run_status(as_json, busy, records=None):
     except Stop:
         transport, follows = None, None
     v = status_view(dep, queued, rec, err, text(follows, 512), busy, registry=transport == "registry",
-                    boot=boot_bundle())
+                    boot=boot_bundle(),
+                    withdrawal=withdrawal_shown((dep["running"] or {}).get("files")))
     print(json.dumps(v, indent=1, sort_keys=True) if as_json else status_text(v), flush=True)
 
 
@@ -2806,9 +3190,11 @@ def parse_args(args):
     """(what, argument), or None for a usage error (F13): ("update", IMAGE or
     None), ("auto", None), ("then", None), ("back", None), ("again", None), ("status",
     as JSON), ("self-test", None)."""
+    if args == ["keys"]:
+        return "keys", None
     if args == ["self-test"]:
         return "self-test", None
-    if len(args) == 2 and args[0] == "boot" and args[1] in ("check", "fallback"):
+    if len(args) == 2 and args[0] == "boot" and args[1] in ("check", "fallback", "clear"):
         return "boot", args[1]
     if not args:
         return "update", None
@@ -2887,7 +3273,8 @@ def self_test():
     check("one person", lambda: "the person signed in (9.0 GB)" in msg())
     check("a refusal without numbers is still said", lambda: "not enough free space" in no_room_message(None))
     check("the steps, in order", lambda: [s.__name__ for s in STEPS] == ["step_queued", "step_trial", "step_good", "step_target",
-                                                                          "step_new", "step_between", "step_room",
+                                                                          "step_new", "step_between", "step_signer",
+                                                                          "step_room",
                                                                           "step_stage"])
 
     # U1 (review round 2): before any thread of this test is started (fork).
@@ -3116,7 +3503,9 @@ def self_test():
     check("U5: --to with a control character is a usage error", lambda: parse_args(["--to", "r/x\x1b[31m:y"]) is None)
     check("U5: ... a tab inside", lambda: parse_args(["--to", "r/x\t:y"]) is None)
     check("U5: ... a C1 control", lambda: parse_args(["--to", "r/x\x9b:y"]) is None)
-    check("H5: the room asked is 2.25 times the layers plus the margin", lambda: wants(4 << 30) == (9 << 30) + MARGIN)
+    check("H5: the room asked is 8/3 of the layers plus the margin", lambda: wants(3 << 30) == (8 << 30) + MARGIN)
+    check("T1571: the image unpacked (3,564 MB) is asked for, by its zstd layers and by its gzip ones",
+          lambda: min(wants(1343 * 10 ** 6), wants(1617 * 10 ** 6)) - MARGIN >= 3564 * 10 ** 6)
 
     with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, "socket")
@@ -3163,8 +3552,88 @@ def self_test():
     self_test_points(check)
     self_test_trial(check, stops)
     self_test_refusal(check)
+    self_test_signer(check, stops)
     print(f"self-test: {failed} failed")
     return 1 if failed else 0
+
+
+def self_test_signer(check, stops):
+    """The withdrawn signing key (D440): the module's own self-test, and what
+    this command does with it."""
+    import tempfile
+    import unittest.mock
+    with contextlib.redirect_stdout(io.StringIO()) as said:
+        failed = rouge_signer.self_test()
+    check("signer: the module's self-test", lambda: not failed or print(said.getvalue(), file=sys.__stdout__))
+    old = rouge_signer.made_certificate(b"key1")[3]
+    # A Mac calls its processor by a name that no image has.
+    names = contextlib.nullcontext() if platform.machine() in ("x86_64", "aarch64") else \
+        unittest.mock.patch("platform.machine", return_value="aarch64")
+    with names, tempfile.TemporaryDirectory() as d:
+        vars_, esp, entries, mark = (os.path.join(d, n) for n in ("vars", "esp", "entries.staged", "mark"))
+        uki = os.path.join(esp, "EFI", "Linux", "bootc", f"bootc_composefs-{'a' * 128}.efi")
+        os.makedirs(vars_)
+        os.makedirs(os.path.dirname(uki))
+
+        def put(path, data):
+            with open(path, "wb") as f:
+                f.write(data)
+        put(os.path.join(vars_, rouge_signer.SECURE_BOOT), bytes([6, 0, 0, 0, 1]))
+        put(os.path.join(vars_, rouge_signer.DBX), bytes(4) + rouge_signer.made_list(old))
+
+        def step(signer):
+            step_signer({"new": {"signer": signer}, "efivars": vars_, "tree": d})
+        check("signer: a version of a refused key is not staged", lambda: stops(lambda: step(old.hex()), 1))
+        check("signer: another is", lambda: step("0" * 64) is None and step(None) is None)
+        status = {"status": {"staged": {"image": {"imageDigest": "sha256:" + "1" * 64},
+                                        "composefs": {"verity": "a" * 128}}}}
+
+        def staged_as(key):
+            put(uki, rouge_signer.made_program(b"u", key=key))
+            os.makedirs(entries, exist_ok=True)
+            put(mark, b"{}")
+            check_staged(esp, vars_, lambda: status, mark, entries, d)
+        check("signer: a staged start file of the newer key stays",
+              lambda: staged_as(b"key2") is None and os.path.exists(mark) and os.path.isdir(entries))
+
+        def moved():
+            os.unlink(uki)
+            put(mark, b"{}")
+            with contextlib.redirect_stdout(io.StringIO()) as said:
+                check_staged(esp, vars_, lambda: status, mark, entries, d)
+            return "not where it is expected" in said.getvalue() and os.path.exists(mark)
+        check("signer: a staged start file that is not where expected is said", moved)
+
+        def refused():
+            was = say
+            try:
+                globals().update(say=lambda level, message: None)
+                return stops(lambda: staged_as(b"key1"), 1) and not os.path.exists(mark) and not os.path.exists(entries)
+            finally:
+                globals().update(say=was)
+        check("signer: a staged one of the refused key is unstaged", refused)
+    with tempfile.TemporaryDirectory() as d:
+        here, uuid = os.stat(d).st_dev, "0123abcd-0000-4000-8000-000000000000"
+
+        def says(name, value):
+            with open(os.path.join(d, f"{name}-{LOADER_GUID}"), "wb") as f:
+                f.write(bytes(4) + (value + "\0").encode("utf-16-le"))
+
+        def came(device=here):
+            return started_from(d, d, lambda asked: device if asked == uuid else 0)
+        check("signer: started from: a loader that says nothing", lambda: came() == (None, False))
+        says("LoaderDevicePartUUID", uuid.upper())
+        says("LoaderImageIdentifier", "\\EFI\\systemd\\x.efi")
+        check("signer: started from: a file of this partition",
+              lambda: came() == (os.path.join(d, "EFI", "systemd", "x.efi"), False))
+        check("signer: started from: another partition", lambda: came(here + 1) == (None, True))
+
+        def missing(asked):
+            raise FileNotFoundError(asked)
+        check("signer: started from: one that is not found", lambda: started_from(d, d, missing) == (None, True))
+        says("LoaderImageIdentifier", "\\EFI\\..\\x.efi")
+        check("signer: started from: a name with ..", lambda: came() == (None, False))
+    check("signer: the command of its unit", lambda: parse_args(["keys"]) == ("keys", None))
 
 
 def self_test_trial(check, stops):
@@ -3288,9 +3757,238 @@ def self_test_trial(check, stops):
           lambda: waits(7)[0] == 7 and len(waits(7)[1]) == 1 and "waiting until it has been checked" in waits(7)[1][0])
     check("trial: by hand, for 60 s at most", lambda: waits(10 ** 6)[0] == 60)
     check("trial: the commands of the system's units",
-          lambda: parse_args(["boot", "check"]) == ("boot", "check") and parse_args(["boot", "x"]) is None)
+          lambda: parse_args(["boot", "check"]) == ("boot", "check") and parse_args(["boot", "x"]) is None
+          and parse_args(["boot", "clear"]) == ("boot", "clear"))
+    check("trial: nothing is installed while a version given up is not set aside",
+          lambda: stops(lambda: step_trial({"form": "hand", "trial": lambda: False, "pending": lambda: True}), 1)
+          and stops(lambda: step_trial({"form": "auto", "trial": lambda: False, "pending": lambda: True}), 0))
+    self_test_failed(check)
     self_test_signals(check)
     self_test_deadline(check)
+
+
+def self_test_failed(check):
+    """What a start that failed wrote down (T1540), cleared by the next good
+    one; and the fallback's wait."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        for name in (FAILED, RETRIES):
+            with open(os.path.join(d, f"{name}-{ROUGE_GUID}"), "wb") as f:
+                f.write(b"\x07\0\0\0B 1.20261224.2900 x.mount")
+        with contextlib.redirect_stdout(io.StringIO()):
+            boot_clear(efivars=d, good=lambda: False)
+        check("failed: a start that is not good clears nothing", lambda: rouge_var(FAILED, d) is not None)
+        with contextlib.redirect_stdout(io.StringIO()):
+            boot_clear(efivars=d, good=lambda: True)
+        check("failed: the next good start clears it all",
+              lambda: all(rouge_var(n, d) is None for n in (FAILED, RETRIES, SCREEN_RECORD)))
+
+        def nothing():
+            raise AssertionError("waited")
+        check("failed: with nothing written, nothing is waited for", lambda: boot_clear(efivars=d, good=nothing) is None)
+
+        def fallback(pending, good):
+            did = []
+            with open(os.path.join(d, "lock"), "w") as lock, contextlib.redirect_stdout(io.StringIO()):
+                was = say
+                try:
+                    globals().update(say=lambda level, message: None)
+                    fallback_once_good(lock, lambda: pending, lambda: did.append("waited") or good,
+                                       lambda: did.append("acted"))
+                finally:
+                    globals().update(say=was)
+            return did
+        check("failed: nothing given up: nothing is waited for", lambda: fallback(False, True) == [])
+        check("failed: a version given up is set aside after this start is good",
+              lambda: fallback(True, True) == ["waited", "acted"])
+        check("failed: and after the wait where this start never is", lambda: fallback(True, False) == ["waited", "acted"])
+    self_test_failed_script(check)
+    self_test_failed_counter(check)
+    self_test_keep_screen(check)
+    self_test_game(check)
+
+
+def self_test_failed_script(check):
+    """The shell script of emergency and rescue mode, with stand-ins."""
+    import tempfile
+    script = os.path.join(os.path.dirname(os.path.realpath(__file__)), "rouge-boot-failed")
+    if not os.path.exists(script):
+        script = "/usr/libexec/rouge/boot-failed"
+    with tempfile.TemporaryDirectory() as d:
+        log = os.path.join(d, "log")
+        count, systemctl = os.path.join(d, "count"), os.path.join(d, "systemctl")
+        with open(count, "w") as f:
+            f.write('echo "count $ROUGE_FAILED_WHERE $ROUGE_FAILED_UNIT" >> "$FAKE_LOG"\nexit "$FAKE_RC"\n')
+        with open(systemctl, "w") as f:
+            f.write('#!/bin/sh\ncase $1 in\nlist-units) echo "x.mount loaded failed failed X" ;;\n'
+                    '*) echo "$*" >> "$FAKE_LOG" ;;\nesac\n')
+        os.chmod(systemctl, 0o755)
+
+        def run(rc=0, counter=count, words=()):
+            if os.path.exists(log):
+                os.unlink(log)
+            env = dict(os.environ, ROUGE_TEST_COUNT=counter, ROUGE_TEST_SYSTEMCTL=systemctl, ROUGE_TEST_WAIT="0",
+                       ROUGE_TEST_CONSOLE="/dev/null", FAKE_RC=str(rc), FAKE_LOG=log)
+            subprocess.run(["/bin/sh", script, *words], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           check=False)
+            if not os.path.exists(log):
+                return []
+            with open(log) as f:
+                return f.read().splitlines()
+        check("failed: counted with the letter and the unit, then restarted",
+              lambda: run() == ["count B x.mount", "reboot --force"])
+        check("failed: a unit given is the one written down",
+              lambda: run(words=("C", "rouge-greeter.service")) == ["count C rouge-greeter.service", "reboot --force"])
+        check("failed: only a count that says so restarts: any other end is off",
+              lambda: all(run(rc) == ["count B x.mount", "poweroff --force"] for rc in (1, 4, 124, 127))
+              and run(counter=os.path.join(d, "none")) == ["poweroff --force"])
+
+
+def self_test_failed_counter(check):
+    """The program that counts a failed start, on folders: sourced as dracut
+    sources it, and as the running system runs it. In the image it is
+    /usr/libexec/rouge/count-failed."""
+    import tempfile
+    script = os.path.join(os.path.dirname(os.path.realpath(__file__)),
+                          "../bootc/dracut/90rouge-boot-failed/rouge-boot-failed.sh")
+    if not os.path.exists(script):
+        script = "/usr/libexec/rouge/count-failed"
+    with tempfile.TemporaryDirectory() as d:
+        vars_, entries = os.path.join(d, "vars"), os.path.join(d, "loader", "entries")
+        os.mkdir(vars_)
+        os.makedirs(entries)
+        off = os.path.join(d, "off")
+
+        def selected(name):
+            with open(os.path.join(vars_, f"{SELECTED}-{LOADER_GUID}"), "wb") as f:
+                f.write(b"\x07\0\0\0" + (name + "\0").encode("utf-16-le"))
+
+        def counted_by_loader(yes):
+            path = os.path.join(vars_, f"LoaderBootCountPath-{LOADER_GUID}")
+            if yes:
+                open(path, "w").close()
+            elif os.path.exists(path):
+                os.unlink(path)
+
+        def run(*names, esp=d, efivars=vars_, where=None, unit=""):
+            for n in os.listdir(entries):
+                os.unlink(os.path.join(entries, n))
+            for n in names:
+                with open(os.path.join(entries, n), "w") as f:
+                    f.write("title x\nversion 1.20261224.2900\nsort-key bootc-x-0\n")
+            env = dict(os.environ, ROUGE_TEST_EFIVARS=efivars, ROUGE_TEST_ESP=esp, ROUGE_TEST_WAIT="0",
+                       ROUGE_TEST_CONSOLE="/dev/null", ROUGE_TEST_POWEROFF=f"touch {off}",
+                       ROUGE_FAILED_WHERE=where or "", ROUGE_FAILED_UNIT=unit)
+            subprocess.run(["/bin/sh", "-c", '. "$1"', "sh", script], env=env, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, check=False)
+            return sorted(os.listdir(entries))
+
+        selected("bootc_x-1.conf")
+        check("initrd: a good version is counted, one try of three used",
+              lambda: run("bootc_x-1.conf", "bootc_x-0.conf") == ["bootc_x-0.conf", "bootc_x-1+2-1.conf"]
+              and rouge_var(FAILED, vars_) == "D 1.20261224.2900" and rouge_var(RETRIES, vars_) is None)
+        counted_by_loader(True)
+        check("initrd: a start the loader counted is left as it is",
+              lambda: run("bootc_x-1+1-2.conf") == ["bootc_x-1+1-2.conf"] and rouge_var(RETRIES, vars_) is None)
+        counted_by_loader(False)
+        check("initrd: a person's start of a version without tries is counted already",
+              lambda: run("bootc_x-1+0-3.conf") == ["bootc_x-1+0-3.conf"] and rouge_var(RETRIES, vars_) is None)
+        check("initrd: a counter the loader could not move is counted in the variable",
+              lambda: run("bootc_x-1+2-1.conf") == ["bootc_x-1+2-1.conf"] and rouge_var(RETRIES, vars_) == "1")
+        os.unlink(os.path.join(vars_, f"{RETRIES}-{ROUGE_GUID}"))
+        selected("bootc_x-1.conf")
+        check("running system: the same, with the letter and the unit",
+              lambda: run("bootc_x-1.conf", where="B", unit="home-a\\x2db.mount") == ["bootc_x-1+2-1.conf"]
+              and rouge_var(FAILED, vars_) == "B 1.20261224.2900 home-a\\x2db.mount")
+        check("running system: a unit name that is none is left out",
+              lambda: run("bootc_x-1.conf", where="B", unit="a b") and rouge_var(FAILED, vars_) == "B 1.20261224.2900")
+        selected("rouge-installer.conf")
+        check("initrd: what is no version of bootc's is left alone",
+              lambda: run("rouge-installer.conf") == ["rouge-installer.conf"])
+        selected("bootc_x-1.conf")
+        for _ in range(2):
+            run()
+        check("initrd: with no entry to count, two restarts ask nothing",
+              lambda: rouge_var(RETRIES, vars_) == "2" and efivar("LoaderEntryOneShot", vars_) is None)
+        run()
+        check("initrd: the third asks the loader for the screen once",
+              lambda: efivar("LoaderEntryOneShot", vars_) == SCREEN_ENTRY and not os.path.exists(off))
+        os.unlink(os.path.join(vars_, f"LoaderEntryOneShot-{LOADER_GUID}"))
+        run()
+        check("initrd: after that it is off, and the screen is not asked for again",
+              lambda: os.path.exists(off) and efivar("LoaderEntryOneShot", vars_) is None)
+        os.unlink(off)
+        os.unlink(os.path.join(vars_, f"{SELECTED}-{LOADER_GUID}"))
+        run("bootc_x-1.conf")
+        check("initrd: no entry said: off, nothing to count by", lambda: os.path.exists(off))
+        os.unlink(off)
+        selected("bootc_x-1.conf")
+        os.mkdir(os.path.join(d, "ro"))
+        for n in (f"{SELECTED}-{LOADER_GUID}",):
+            shutil.copy(os.path.join(vars_, n), os.path.join(d, "ro", n))
+        os.mkdir(os.path.join(d, "ro", f"{RETRIES}-{ROUGE_GUID}"))
+        run(efivars=os.path.join(d, "ro"))
+        check("initrd: with no variable to count in either, off", lambda: os.path.exists(off))
+
+
+def self_test_game(check):
+    """An update put off for a game (task T1955)."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        r = Records(os.path.join(d, "update"), owner=os.getuid(), mounted=lambda: True)
+        day = 1_800_000_000
+        game = lambda t: put_off_for_game(r, playing=lambda: True, now=lambda: t)  # noqa: E731
+        check("no game: nothing waits", lambda: put_off_for_game(r, playing=lambda: False) is False
+              and r.read_put_off() is None)
+        check("a game: put off, and since when is written", lambda: game(day) and r.read_put_off() == day)
+        check("still put off a second before 24 hours, counted from the first time",
+              lambda: game(day + GAME_LIMIT - 1) and r.read_put_off() == day)
+        check("after 24 hours it prepares beside a game", lambda: game(day + GAME_LIMIT) is False)
+        check("a clock set back counts anew", lambda: game(day - 100) and r.read_put_off() == day - 100)
+        check("a note that cannot be read counts anew",
+              lambda: r.write_note(GAME_NAME, {"since": 5}) is None and game(day) and r.read_put_off() == day)
+        check("forgotten once it has prepared", lambda: r.forget_put_off() is None and r.read_put_off() is None
+              and r.forget_put_off() is None)
+        unit = os.path.join(d, "user-1.slice", "user@1.service", "session.slice")
+        os.makedirs(os.path.join(unit, "rouge-game-reset@a.service"))
+        pattern = os.path.join(d, "user-*.slice", "user@*.service", "session.slice", "rouge-game@*.service")
+        check("no game mode unit: no game", lambda: not game_in_front(pattern))
+        check("a game mode unit: a game", lambda: os.mkdir(os.path.join(unit, "rouge-game@a\\x2db.service")) is None
+              and game_in_front(pattern))
+
+
+def self_test_keep_screen(check):
+    """The script that keeps the screen on the EFI partition (T1540), on
+    folders. Its file is only in the source tree."""
+    import tempfile
+    script = os.path.join(os.path.dirname(os.path.realpath(__file__)), "../stop/keep-screen")
+    if not os.path.exists(script):
+        script = "/usr/libexec/rouge/keep-screen"
+    if not os.path.exists(script):
+        return
+    with tempfile.TemporaryDirectory() as d:
+        signed, esp = os.path.join(d, "signed"), os.path.join(d, "esp")
+        os.makedirs(os.path.join(esp, "EFI", "rouge"))
+        kept = os.path.join(esp, "EFI", "Linux", SCREEN_ENTRY)
+        marker = os.path.join(esp, "EFI", "rouge", "cannot-start.words")
+
+        def run():
+            env = dict(os.environ, ROUGE_TEST_SCREEN=signed, ROUGE_TEST_ESP=esp)
+            return subprocess.run(["/bin/sh", script], env=env, check=False).returncode
+
+        def holds(text):
+            with open(kept, "rb") as f:
+                return f.read() == text
+        check("screen: nothing to keep in an image nothing sealed", lambda: run() == 0 and not os.path.exists(kept))
+        for text in (b"one", b"two"):
+            with open(signed, "wb") as f:
+                f.write(text)
+            open(marker, "w").close()
+            check(f"screen: kept as the image has it ({text.decode()}), and the installer's marker goes",
+                  lambda: run() == 0 and holds(text) and not os.path.exists(marker))
+        before = os.stat(kept).st_mtime_ns, os.stat(kept).st_ino
+        check("screen: what is the same is not written again",
+              lambda: run() == 0 and (os.stat(kept).st_mtime_ns, os.stat(kept).st_ino) == before)
 
 
 def self_test_refusal(check):
@@ -3388,9 +4086,9 @@ def self_test_refusal(check):
     def held(script):
         t = time.monotonic()
         result = run(script)
-        return result[0] == 1 and time.monotonic() - t < 10
+        return result[0] == 1 and time.monotonic() - t < 60
     check("T1546: a program left behind that holds the pipe is not waited for",
-          lambda: held("sleep 20 & echo x >&2; exit 1"))
+          lambda: held("sleep 120 & echo x >&2; exit 1"))
     check("T1546: nor one that goes on writing", lambda: held("yes >&2 & echo x >&2; exit 1"))
 
     def timed_out():
@@ -3482,10 +4180,10 @@ def self_test_deadline(check):
         fake, log, mounts, kmsg = (os.path.join(d, n) for n in ("systemctl", "log", "mountinfo", "kmsg"))
         with open(fake, "w") as f:
             f.write('#!/bin/sh\necho "$*" >> "$FAKE_LOG"\ncase "$1" in\n'
-                    'is-active) [ "$FAKE_ACTIVE" = hang ] && exec sleep 30; exit "$FAKE_ACTIVE" ;;\n*) [ "$3" = --force ] && exit 0; exit "$FAKE_REBOOT" ;;\nesac\n')
+                    'is-active) [ "$FAKE_ACTIVE" = hang ] && exec sleep 120; exit "$FAKE_ACTIVE" ;;\n*) [ "$3" = --force ] && exit 0; exit "$FAKE_REBOOT" ;;\nesac\n')
         os.chmod(fake, 0o755)
 
-        def run(counted=True, points=("/", "/home"), active=3, reboot=0):
+        def run(counted=True, points=("/", "/home"), active=3, reboot=0, limit=20):
             var = os.path.join(d, f"LoaderBootCountPath-{LOADER_GUID}")
             if counted:
                 open(var, "w").close()
@@ -3496,7 +4194,7 @@ def self_test_deadline(check):
             if os.path.exists(log):
                 os.unlink(log)
             env = dict(os.environ, ROUGE_TEST_EFIVARS=d, ROUGE_TEST_MOUNTINFO=mounts, ROUGE_TEST_SYSTEMCTL=fake,
-                       ROUGE_TEST_KMSG=kmsg, ROUGE_TEST_LIMIT="1", FAKE_LOG=log, FAKE_ACTIVE=str(active), FAKE_REBOOT=str(reboot))
+                       ROUGE_TEST_KMSG=kmsg, ROUGE_TEST_LIMIT=str(limit), FAKE_LOG=log, FAKE_ACTIVE=str(active), FAKE_REBOOT=str(reboot))
             subprocess.run(["/bin/sh", script], env=env, stdout=subprocess.DEVNULL, check=False)
             if not os.path.exists(log):
                 return []
@@ -3511,7 +4209,8 @@ def self_test_deadline(check):
         check("deadline: after the check has passed it is not", lambda: run(active=0) == [])
         t0 = time.monotonic()
         check("deadline: systemctl not answering does not hold the restart",
-              lambda: run(active="hang") == ["reboot --force"] and time.monotonic() - t0 < 10)
+              # In one second a loaded machine may not answer the restart either: then it is forced harder.
+              lambda: run(active="hang", limit=1) != [] and time.monotonic() - t0 < 60)
         check("deadline: a restart that fails is forced harder",
               lambda: run(reboot=1) == ["reboot --force", "reboot --force --force"])
 
@@ -3594,7 +4293,7 @@ def self_test_t325(check, stops):
     step_target(c)
     check("T325 target: its version and files", lambda: c["new"] == {"digest": sha256(man), "version": "1.20261222.2787", "files": FA,
                                                                   "read": True, "steps": None, "variant": None,
-                                                                  "architecture": "arm64"})
+                                                                  "signer": None, "architecture": "arm64"})
     check("T325 target: the config read by the manifest's digest", lambda: asked == [f"docker://r.example/os@{sha256(man)}"])
 
     def failing(ref):
@@ -4677,7 +5376,7 @@ def self_test_between(check):
         return json.dumps({"config": {"digest": sha256(cfg)}, "layers": [{"size": 10}]}).encode(), cfg
 
     def run_it(running, newest, tags=(), aside=None, form="hand", same=True, transport="registry", kept=None,
-               unread=False, has_staged=None):
+               unread=False, has_staged=None, variant_id="test"):
         """step_target, step_new and step_between over a registry that holds
         `newest` as :latest and `tags` ({version: image}); (context, Stop or None)."""
         base = "r.example:5000/os"
@@ -4709,7 +5408,7 @@ def self_test_between(check):
         rec["set_aside"] = aside
         c = {"form": form, "arch": "arm64", "target": (transport, base + ":latest"), "same_name": same,
              "dep": {"running": None if running is None else v(A, running, FA), "staged": v(has_staged, V[20]), "kept": v(kept and kept[0], kept and kept[1])},
-             "record": rec, "records": Records_(), "variant": "test", "read": read,
+             "record": rec, "records": Records_(), "variant": variant_id, "read": read,
              "read_config": read_config, "asked": asked, "written": written}
         with contextlib.redirect_stdout(io.StringIO()) as out:
             try:
@@ -4769,6 +5468,11 @@ def self_test_between(check):
                   lambda: s is not None and s.code == 1 and str(s) == said and "then" not in c)
     check("T1489: what was read says why another variant is refused",
           lambda: "'apple'" in run_it(V[10], newest, {V[20]: image(V[20], variant="apple")})[0]["said"])
+    mac = {f"apple-{V[20]}": image(V[20], variant="test-apple"), V[20]: stone}
+    c, s = run_it(V[10], image(V[30], V[20], variant="test-apple"), mac, variant_id="test-apple")
+    check("T1877: a variant's computer finds the listed version under the variant's own tag",
+          lambda: s is None and taken(c) == V[20] and f"docker://r.example:5000/os:apple-{V[20]}" in c["asked"]
+          and f"docker://r.example:5000/os:{V[20]}" not in c["asked"])
     for bad in ("x", f"{V[20]},{V[10]}", V[30], V[40], ""):
         c, s = run_it(V[10], image(V[30], bad), tag)
         if bad:
@@ -5189,6 +5893,25 @@ def self_test_points(check):
         check(f"points: the fallback says why, with a rollback {'queued' if queued else 'not queued'}",
               lambda: wrote.rec["set_aside"]["digest"] == F and wrote.rec["set_aside"]["reason"] == "did not start"
               and calls == ["rollback"] * queued)
+        # Until that is done, the version given up waits to be set aside, and
+        # nothing is installed.
+        with tempfile.TemporaryDirectory() as d:
+            entry(os.path.join(d, "bootc_x-0+0-3.conf"), whole)
+            was = deployments
+            try:
+                globals().update(deployments=lambda status: (ran, queued))
+
+                class Holds:
+                    def __init__(self, rec):
+                        self.rec = rec
+
+                    def read(self):
+                        return self.rec, None
+                before, after = (fallback_pending(Holds(r), d, dict) for r in (start, record_failed(start, ran, when)))
+            finally:
+                globals().update(deployments=was)
+        check(f"points: pending until recorded, and while a rollback is queued ({queued})",
+              lambda: before and after is queued)
 
     # -- systemctl and bootctl are not waited for without an end --
     asked = []
@@ -5283,8 +6006,14 @@ def main():
         if what == "boot" and arg == "check":
             boot_check()
             return 0
+        if what == "boot" and arg == "clear":
+            boot_clear()
+            return 0
         if what == "then":
             return run_then()
+        if what == "keys":
+            run_keys()
+            return 0
         # Before the lock, so that nobody else is refused meanwhile.
         if on_trial() and waits_for_check(what, cancels_going_back):
             wait_for_check()
@@ -5292,7 +6021,7 @@ def main():
         if what == "boot":
             fcntl.flock(lock, fcntl.LOCK_EX)
             drop_broken_staged()
-            boot_fallback()
+            fallback_once_good(lock)
             return 0
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

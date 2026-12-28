@@ -9,12 +9,17 @@
     "id": "com.rougeos.Shell",
     "name": "Desktop",
     "hasWindow": false,
+    "endsWhenHung": true,
     "readsShellFeed": true,
     "takesSystemKeys": true,
     "locksScreen": true,
     "restoresApps": true,
+    "showsAwakeApps": true,
     "launcherSurface": "launcher",
-    "areaSurface": "column"
+    "areaSurface": "column",
+    "menuSurface": "menu-bar",
+    "switcherSurface": "switcher",
+    "languages": ["en", "de", "es", "fr", "it", "ko", "pt-BR", "zh-Hans"]
   },
   "scripts": {
     "build": "kit-react build --entry src/main.tsx --out dist/app.mjs --css src/app.css",
@@ -29,6 +34,7 @@
     "@rouge-kit/shell-launcher": "*",
     "@rouge-kit/shell-menubar": "*",
     "@rouge-kit/shell-notices": "*",
+    "@rouge-kit/shell-switcher": "*",
     "@rouge-kit/style": "*",
     "@rouge-kit/system": "*"
   },

@@ -94,9 +94,10 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior, slot: Slot) -> App<
         }
     });
     // Just before a frame is handed over: the window's shape as that frame draws it (shape.rs), for
-    // every window on Linux, as above.
+    // every window on Linux, as above. And when each drawing began, for a surface's timings.
     if cfg!(target_os = "linux") {
         app = app.on_frame_stage(move |e: &rune::FrameStageEvent| {
+            crate::surface::frame_stage(e);
             if e.stage() == rune::FrameStage::Present && e.boundary() == rune::StageBoundary::Begin {
                 crate::shape::frame_ready(slot);
             }

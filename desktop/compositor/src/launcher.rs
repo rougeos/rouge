@@ -66,6 +66,7 @@ use std::{
 use smithay::{
     backend::{input::InputTime, renderer::element::RenderElementStates},
     desktop::{LayerSurface, PopupManager, layer_map_for_output},
+    output::Output,
     input::keyboard::{ModifiersState, keysyms},
     reexports::{
         calloop::{
@@ -142,14 +143,26 @@ pub fn is_of(state: &Comp, layer: &LayerSurface, i: usize, namespace: Option<&st
 }
 
 /// A layer surface had its first configure.
-fn is_configured(surface: &WlSurface) -> bool {
+pub fn is_configured(surface: &WlSurface) -> bool {
     with_states(surface, |states| states.data_map.get::<LayerSurfaceData>().is_some_and(|d| d.lock().unwrap().initial_configure_sent))
+}
+
+/// A layer surface that is kept out of the output's layer map is told its size,
+/// if that is another or it has none yet, and in any case where it `answers` a
+/// size it asked for.
+pub fn tell_size(l: &LayerSurface, size: Size<i32, Logical>, answers: bool) {
+    l.layer_surface().with_pending_state(|s| s.size = Some(size));
+    if answers {
+        l.layer_surface().send_configure();
+    } else {
+        l.layer_surface().send_pending_configure();
+    }
 }
 
 /// The panel stands in the middle of the output: with no edge and no margin, a
 /// layer surface is centered, at the size given here. Each commit brings back
 /// what it asked for.
-fn in_the_middle(surface: &WlSurface, size: Size<i32, Logical>) {
+pub fn in_the_middle(surface: &WlSurface, size: Size<i32, Logical>) {
     with_states(surface, |states| {
         let mut state = states.cached_state.get::<LayerSurfaceCachedState>();
         let state = state.current();
@@ -157,9 +170,32 @@ fn in_the_middle(surface: &WlSurface, size: Size<i32, Logical>) {
     });
 }
 
+/// What a layer surface that is off the screen is owed: (frame callbacks went out, some wait for
+/// `due`). Its surfaces are told that they are on the output, and feedback is `discarded`.
+pub fn call_off_screen(l: &LayerSurface, output: &Output, time: Duration, due: Duration) -> (bool, bool) {
+    let (mut sent, mut owed) = (false, false);
+    l.with_surfaces(|s, states| {
+        output.enter(s);
+        let mut feedback = states.cached_state.get::<PresentationFeedbackCachedState>();
+        feedback.current().callbacks.drain(..).for_each(|f| f.discarded());
+        let mut attrs = states.cached_state.get::<SurfaceAttributes>();
+        let pending = &mut attrs.current().frame_callbacks;
+        if pending.is_empty() {
+            return;
+        }
+        if time >= due {
+            pending.drain(..).for_each(|cb| cb.done(time.as_millis() as u32));
+            sent = true;
+        } else {
+            owed = true;
+        }
+    });
+    (sent, owed)
+}
+
 /// The panel's size: what it asked for, as far as the output has it, and the
 /// output's where it asked for 0.
-fn fitted(asked: Size<i32, Logical>, output: Size<i32, Logical>) -> Size<i32, Logical> {
+pub fn fitted(asked: Size<i32, Logical>, output: Size<i32, Logical>) -> Size<i32, Logical> {
     let one = |asked: i32, all: i32| if asked == 0 { all } else { asked.min(all) };
     (one(asked.w, output.w), one(asked.h, output.h)).into()
 }
@@ -371,7 +407,7 @@ impl Comp {
         let first = !is_unmapped && !is_configured(surface);
         if !is_unmapped {
             let answers = self.take_size_asked(l.layer_surface());
-            self.launcher_tell_size(&l, answers);
+            tell_size(&l, self.launcher_size(), answers);
         }
         if let Some(i) = self.launcher_piece() {
             // No zone: a panel reserves nothing.
@@ -438,18 +474,6 @@ impl Comp {
         fitted(self.launcher.asked, self.output_rect(self.main_screen()).size)
     }
 
-    /// The kept panel is told its size, if that is another or it has none yet,
-    /// and in any case where it `answers` a size it asked for.
-    fn launcher_tell_size(&self, l: &LayerSurface, answers: bool) {
-        let size = self.launcher_size();
-        l.layer_surface().with_pending_state(|s| s.size = Some(size));
-        if answers {
-            l.layer_surface().send_configure();
-        } else {
-            l.layer_surface().send_pending_configure();
-        }
-    }
-
     /// The output changed: the kept panel is told its size on it, once it has
     /// had its first; the open one has its own when the layer map is arranged,
     /// which is next.
@@ -458,7 +482,7 @@ impl Comp {
         if self.launcher.is_open {
             in_the_middle(l.wl_surface(), self.launcher_size());
         } else if is_configured(l.wl_surface()) {
-            self.launcher_tell_size(&l, false);
+            tell_size(&l, self.launcher_size(), false);
         }
     }
 
@@ -470,24 +494,8 @@ impl Comp {
         let Some(l) = self.launcher.kept().cloned() else { return };
         let time = self.start.elapsed();
         let due = self.launcher.called.map_or(Duration::ZERO, |c| c + self.frame_duration(self.main_screen()));
-        let (mut sent, mut owed) = (false, false);
         let output = self.screens[self.main_screen()].output.clone();
-        l.with_surfaces(|s, states| {
-            output.enter(s);
-            let mut feedback = states.cached_state.get::<PresentationFeedbackCachedState>();
-            feedback.current().callbacks.drain(..).for_each(|f| f.discarded());
-            let mut attrs = states.cached_state.get::<SurfaceAttributes>();
-            let pending = &mut attrs.current().frame_callbacks;
-            if pending.is_empty() {
-                return;
-            }
-            if time >= due {
-                pending.drain(..).for_each(|cb| cb.done(time.as_millis() as u32));
-                sent = true;
-            } else {
-                owed = true;
-            }
-        });
+        let (sent, owed) = call_off_screen(&l, &output, time, due);
         if sent {
             self.launcher.called = Some(time);
         }

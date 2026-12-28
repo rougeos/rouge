@@ -9,8 +9,7 @@ import { tiwi } from "@rouge-kit/style";
 import { Button } from "./button.tsx";
 import { Column } from "./column.tsx";
 import { Row } from "./row.tsx";
-import { SegmentedControl } from "./segmentedControl.tsx";
-import { ZoomView, type ZoomStopStrength, type ZoomViewHandle, type ZoomViewState } from "./zoomView.tsx";
+import { ZoomView, type ZoomViewHandle, type ZoomViewState } from "./zoomView.tsx";
 
 //
 // Constants.
@@ -95,7 +94,6 @@ const ZoomedPicture: FC<ZoomedPictureProps> = props => {
   const { width, height, source } = PICTURES[picture];
   const view = useRef<ZoomViewHandle>(null);
   const [shown, setShown] = useState<ZoomViewState>();
-  const [strength, setStrength] = useState<ZoomStopStrength>("medium");
 
   const step = (by: 1 | -1) => {
     const from = view.current?.target().scale ?? 1;
@@ -114,7 +112,6 @@ const ZoomedPicture: FC<ZoomedPictureProps> = props => {
           zoom={shown?.zoom ?? defaultZoom}
           minZoom={MIN_ZOOM}
           maxZoom={MAX_ZOOM}
-          stopStrength={strength}
           insets={isPage ? 20 : 0}
           startsAt={isPage ? "top" : "center"}
           testID={testID}
@@ -129,19 +126,6 @@ const ZoomedPicture: FC<ZoomedPictureProps> = props => {
         <Button testID={`${testID}-fit`} onPress={() => view.current?.zoomTo("fit")}>{t`Fit`}</Button>
         <Button testID={`${testID}-actual`} onPress={() => view.current?.zoomTo(1)}>{t`Actual Size`}</Button>
         <Told testID={`${testID}-told`}>{shown ? `${shown.zoom === "fit" ? "Fit, " : ""}${percent}% (${part})` : ""}</Told>
-      </Bar>
-      <Bar>
-        <SegmentedControl<ZoomStopStrength>
-          label={t`Stop at 100%`}
-          options={[
-            { value: "medium", label: t`Stop at 100%: 12%` },
-            { value: "light", label: t`6%` },
-            { value: "strong", label: t`20%` },
-          ]}
-          value={strength}
-          onChange={setStrength}
-          testID={`${testID}-stop`}
-        />
       </Bar>
     </Layout>
   );

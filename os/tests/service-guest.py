@@ -21,7 +21,7 @@ part SV, on the TEST image, which carries rouge-example.
 
 Prints one JSON object on its last line: {"results": [[id, passed, evidence],
 ...], "carry": {...}}. A result passes only when every one of its mandatory
-checks ran and held (Verdicts, as in os/tests/integrity.py): a check not
+checks ran and held (Verdicts, os/tests/guest_lib.py): a check not
 reached, a command that failed, or an exception fails it. A result whose
 positive control failed fails too.
 """
@@ -38,6 +38,10 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import guest_lib  # noqa: E402
+from guest_lib import Verdicts, _owner  # noqa: E402
+
 SOCKET = "/run/rouge-example/socket"
 UNIT = "rouge-example.service"
 UUNIT = "rouge-example-user.service"
@@ -47,39 +51,6 @@ ME = os.path.abspath(__file__)
 UID = 850
 NA = "org.rouge.Example.NotAllowed"
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
-
-
-class Verdicts:
-    """Mandatory checks per result: a result passes only if each was noted
-    and held."""
-
-    def __init__(self, required):
-        self.required = required
-        self.done = {tid: {} for tid in required}
-        self.ev = {tid: [] for tid in required}
-
-    def note(self, tid, key, good, line):
-        good = bool(good)
-        self.done[tid][key] = self.done[tid].get(key, True) and good
-        self.ev[tid].append(("" if good else "FAIL: ") + f"[{key}] " + str(line))
-        return good
-
-    def passed(self, tid):
-        missing = [k for k in self.required[tid] if k not in self.done[tid]]
-        if missing:
-            self.ev[tid].append(f"FAIL: checks not reached: {missing}")
-        return not missing and all(self.done[tid].values())
-
-    def results(self, order, needs=None):
-        out, ok = [], {}
-        for tid in order:
-            ok[tid] = self.passed(tid)
-            for dep in (needs or {}).get(tid, []):
-                if not ok.get(dep, False):
-                    ok[tid] = False
-                    self.ev[tid].append(f"FAIL: its control {dep} failed")
-            out.append([tid, ok[tid], "\n".join(self.ev[tid])])
-        return out
 
 
 def call(method, path=SOCKET):
@@ -665,13 +636,6 @@ def churn(seconds):
     print(json.dumps({"connections": total}))
 
 
-def _owner(pid):
-    try:
-        return os.stat(f"/proc/{pid}").st_uid
-    except OSError:
-        return None
-
-
 APP = "org.rouge.Test.Hy-Phen"
 
 
@@ -941,7 +905,7 @@ def sv15(V):
 # T916): the folder, and its limit in bytes. Parents before what is in them.
 MIB = 1024 * 1024
 LIMITS = {"shared": 4 * MIB, "crash": 6 * MIB, "services": 6 * MIB,
-          "shared/bluetooth": 2 * MIB, "services/rouge-example": MIB}
+          "shared/bluetooth": 2 * MIB, "shared/networkmanager": MIB, "services/rouge-example": MIB}
 AREA_SCRIPT = "/usr/libexec/rouge/machine-area"
 
 
@@ -995,13 +959,14 @@ def sv13(V):
     got, read = limits_now()
     V.note("SV13", "limits", got == LIMITS, f"wanted {LIMITS}, read {read}")
     fills = []
-    # The service's own folder, by its own user; then the parents and the
-    # rest, by root, so that every byte the limits allow is taken.
-    for name, user in (("services/rouge-example", UID), ("services", None), ("shared/bluetooth", None),
-                       ("shared", None), ("crash", None)):
+    # The service's own folder first, by its own user; then every other one,
+    # by root, what is in a folder before the folder, so that every byte the
+    # limits allow is taken.
+    own = "services/rouge-example"
+    for name in [own] + [n for n in reversed(list(LIMITS)) if n != own]:
         path = f"{AREA}/{name}/sv13-fill"
         fills.append(path)
-        n, why = fill(path, user)
+        n, why = fill(path, UID if name == own else None)
         # What the parent holds already (its children's files) is in its room.
         V.note("SV13", f"full-{name}", why == "EDQUOT" and 0 <= n <= LIMITS[name], f"{name}: {n} bytes, then {why}")
     V.note("SV13", "own-limit", os.path.getsize(fills[0]) > LIMITS["services/rouge-example"] // 2,
@@ -1077,7 +1042,7 @@ def sv14(V):
     that start is killed once with a copy made and once just after the
     exchange."""
     rc, _, err = sh(f"systemctl stop rouge-example.socket {UNIT} rouge-accounts.service bluetooth.service "
-                    "rouge-crash-logs.service upower.service", 120)
+                    "NetworkManager.service rouge-crash-logs.service upower.service", 120)
     V.note("SV14", "stopped", rc == 0, f"rc={rc} {err[-200:]}")
     with open(f"{AREA}/shared/sv14-marker", "w") as f:
         f.write("sv14\n")
@@ -1149,9 +1114,9 @@ def sv11(V, control):
     # hand would make its state folder on the in-memory /var as it ends.
     _, goes, _ = sh("systemctl show -p RequiredBy -p ConsistsOf --value rouge-machine-area.service")
     rc, _, err = sh(f"systemctl stop rouge-example.socket {UNIT} {' '.join(sorted(set(goes.split())))} "
-                    "rouge-accounts.service systemd-homed.service 'user@*.service'", 120)
+                    "rouge-accounts.service NetworkManager.service 'user@*.service'", 120)
     um = []
-    for m in ("/var/lib/systemd/home", "/var/cache/systemd/home", AREA):
+    for m in (AREA,):
         if os.path.ismount(m):
             um.append((m, sh(f"umount {m}")[0]))
     after = os.path.ismount(AREA)
@@ -1242,12 +1207,16 @@ def boxed(method):
     os.execv("/usr/bin/bwrap", [
         "bwrap", "--tmpfs", "/", "--ro-bind", "/usr", "/usr", "--ro-bind", "/etc", "/etc", "--ro-bind", "/run", "/run",
         "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
-        "--proc", "/proc", "--dev", "/dev", "--ro-bind", ME, "/service-guest.py", "--ro-bind-data", str(r), "/.flatpak-info",
+        "--proc", "/proc", "--dev", "/dev", "--ro-bind", ME, "/service-guest.py", "--ro-bind", guest_lib.__file__, "/guest_lib.py",
+        "--ro-bind-data", str(r), "/.flatpak-info",
         "/usr/bin/python3", "-I", "/service-guest.py", "in-box", method])
 
 
 def main():
     cmd = sys.argv[1]
+    # The two phases change the machine; the other calls are a caller's, one of them from a sandbox with no /sys.
+    if cmd in ("before", "after"):
+        guest_lib.test_machine_only()
     if cmd == "client":
         try:
             print(json.dumps(call(sys.argv[2])))

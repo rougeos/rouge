@@ -5,10 +5,11 @@ status: in-progress
 owner: t054-fallback
 area: os
 created: 2026-12-25
-updated: 2026-12-27T03:06Z
-blocked: the eighth joint branch on main, then it lands with the ninth
+updated: 2026-12-28T11:17Z
+blocked: waiting for the owner's answer
 waiting: the owner
 parent: T054
+priority: high
 ---
 
 ## Goal
@@ -24,21 +25,27 @@ It is settled before the sign-in screen goes into the product image (T1306).
 
 ## Choice
 
-Is this the screen for a computer that cannot start, and which web address does it name for help?
+Two things about the screen for a computer that cannot start: does it look right, and which web address should it show for help?
 
-The picture is build/t1540/pictures/cannot-start-1920x1080.png in the project's folder, with the other sizes and the installation's screen beside it. It is drawn by a small signed program that runs before the system. It is the screen you chose, with the pointer to help you asked for.
+What it is: when no version of the system starts any more, a person sees one screen that says so, with three choices: try again, try the earlier version, turn off. You chose its words on 26 December and asked for a way to get help from us.
 
-What changed since your answer:
-- The words are drawn in our own font, in the middle of the screen, and grow with it. On a 4K screen the first form was too small to read.
-- A square code for a phone's camera stands at the right. It opens the help address and hands over the code of the failure.
-- The code is said once, in the sentence about help, and no longer on a line of its own.
+The picture: build/t1540/pictures/cannot-start-1920x1080.png in the project's folder.
 
-When an installation is cut off, the same screen says: The installation did not finish. This computer has no system on it yet. Put the USB stick in and restart to install again.
+What is new in it since you chose the words:
+- The text stands in the middle of the screen, in our own font, and is large enough to read on a 4K screen.
+- At the right is a square code. The computer itself has no internet at that moment, so you point your phone's camera at it, and the phone opens the help page. The code holds the web address and a short number for the kind of failure and the version, nothing about you.
 
-What is missing is the address. It is built into the signed program, so it has to stay good for years: short, on a domain of ours, readable on a phone without scripts. The picture shows a stand-in, example.invalid.
+a) The look.
+- Recommended: as in the picture.
 
-1. The screen is right; the address is /help on the project's own domain, which I name here
-2. The screen is right; I choose the address later
+b) The address.
+Example: if our domain were example.com, the screen would say example.com/help.
+This screen is a part of the system that an old computer keeps for years, without updates. So the address can never change once it is out there: the domain has to be ours, and be paid for, for as long as such computers exist. Short is good, because some people will type it.
+- Recommended: /help on the project's own domain. I only need to know which domain that is.
+- The other way: you choose it later. Nothing waits for it now, but no version for people can have this screen before that.
+
+1. The screen is right. The address is /help on the project's own domain, which I name here
+2. The screen is right. I choose the address later
 3. I want something changed
 
 Lean: 1
@@ -130,3 +137,16 @@ Lean: 1
   - The updates part G was 28 minutes long and is two parts now: 15 and 20 minutes, both green.
   - Left as it is: the login service writes several times that the screen's file is not a system image. The screen is listed and starts all the same.
 - 2026-12-27T03:06Z blocked: the eighth joint branch on main, then it lands with the ninth
+- 2026-12-27T05:17Z blocked: In the ninth joint branch; its full run 52061671260 is under way. Then it is merged.
+- 2026-12-27T08:51Z blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835).
+- 2026-12-27T08:56Z On main (cea48e6ac): the screen, its codes A to E and the entry in the start menu. The owner's look at the picture and the address is still asked.
+- 2026-12-27T08:56Z blocked: The owner's answer on the picture and on the address for help.
+- 2026-12-27T10:11Z On main the lab's image was refused (run 52084267186): the check that no release shows the placeholder address took the lab's test key for a real one, so no new development image was published.
+  - It now goes by what every test key says of itself, and its test uses the lab's own certificate. No branch could see this, since only main signs with that key.
+  - The next landing publishes.
+- 2026-12-28T02:10Z Two more English lines belong to the same answer. They are written on the text console when a start fails, before the screen:
+  - "This computer could not finish starting. Trying again."
+  - "This computer could not start. It turns itself off in 5 minutes."
+  - All of these texts in the first release's eight languages would make the program that draws the screens about 350 KB, from 60 KB today (T172).
+- 2026-12-28T11:04Z priority: high
+- 2026-12-28T11:17Z reworded: Two things about the screen for a computer that cannot start: does it look right, and which web address should it show for help? What it is: when no version of the system starts any more, a person sees one screen that says so, with three choices: try again, try the earlier version, turn off. You chose its words on 26 December and asked for a way to get help from us. The picture: build/t1540/pictures/cannot-start-1920x1080.png in the project's folder. What is new in it since you chose the words: - The text stands in the middle of the screen, in our own font, and is large enough to read on a 4K screen. - At the right is a square code. The computer itself has no internet at that moment, so you point your phone's camera at it, and the phone opens the help page. The code holds the web address and a short number for the kind of failure and the version, nothing about you. a) The look. - Recommended: as in the picture. b) The address. Example: if our domain were example.com, the screen would say example.com/help. This screen is a part of the system that an old computer keeps for years, without updates. So the address can never change once it is out there: the domain has to be ours, and be paid for, for as long as such computers exist. Short is good, because some people will type it. - Recommended: /help on the project's own domain. I only need to know which domain that is. - The other way: you choose it later. Nothing waits for it now, but no version for people can have this screen before that. (1: The screen is right. The address is /help on the project's own domain, which I name here; 2: The screen is right. I choose the address later; 3: I want something changed)

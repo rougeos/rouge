@@ -1,11 +1,11 @@
 ---
 id: T1138
 title: Apps that need a second name on the bus: LibreOffice does not start
-status: in-progress
+status: done
 owner: t1138-app-names
 area: os
 created: 2026-12-24
-updated: 2026-12-27T04:12Z
+updated: 2026-12-27T13:01Z
 parent: T277
 ---
 
@@ -55,7 +55,7 @@ Lean: 1
 - [x] Each of the about 90 names is sorted by what it is for: one copy only, a service others call, a status item, a device, another program's name
 - [x] The most used of these apps are tried on the image with the name refused and with it given: starts, works, or loses something, and what
 - [x] The ways are compared (names a package declares, less a protected list; names of the same maker; a list in the image), with what each lets one app do to another
-- [ ] The owner has one question with a recommendation, and LibreOffice starts once it is answered
+- [x] The owner has one question with a recommendation, and LibreOffice starts once it is answered
 
 ## Log
 
@@ -99,3 +99,20 @@ Lean: 1
 - 2026-12-27T03:34Z Built and pushed (007959921 on base/app-names): the rule and the list in patch 0003, lint, TEST list, docs, F9 checks. Tried on the Linux machine with the built Flatpak: every expected name given or refused. Run 52051210399 started. Left: the run, LibreOffice by hand.
 - 2026-12-27T03:45Z LibreOffice 26.8 from Flathub with the built Flatpak and a strict ceiling, headless on the Linux machine: first start stays up and holds its name, a second start with a document hands over and ends well; with the name taken away it ends at once (rc 1), as recorded before. A windowed start on our image is still to do.
 - 2026-12-27T04:12Z Run 52051210399: F25 passed, F9 red by the test's own fault (the test apps' names lay under the installed org.rouge.Test, so the rule refused them as it should). Reproduced, test apps renamed, committed. Review points repaired, committed. Waiting for main's images before one push.
+- 2026-12-27T05:26Z Merged main and pushed once (16b2cc8f0, run 52062606156, [image] [accounts]), with T1916 and T1958.
+- 2026-12-27T07:02Z In the tenth joint branch (1b3937a52), whose full run 52072405472 has begun. It lands on main when that run is read and green.
+- 2026-12-27T07:11Z Run 52062606156: F9 passed (with F25 and F26). Red: F12 (expected list lacked the new mount point; test fixed, committed, not pushed) and S-C in the accounts stress part, which this branch does not touch.
+- 2026-12-27T07:17Z Accepted by the coordinator; lands with the tenth joint branch.
+- 2026-12-27T08:51Z blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835).
+- 2026-12-27T08:56Z blocked: On main. Left: LibreOffice with a window, on the published image on the test PC.
+- 2026-12-27T13:01Z checked: The owner has one question with a recommendation, and LibreOffice starts once it is answered
+- 2026-12-27T13:01Z done
+
+## Result
+
+An app may use the names that begin with its own id; any other name only from our list (D414).
+On the published image 1.20261227.6703, on the test PC, with LibreOffice from Flathub:
+- The first start opens its window and holds its name.
+- A second start with a document hands it to the running program and ends well in under a second.
+- The document was changed, saved as Word and read from outside the app: whole, with the change in it.
+- After closing, no process and no name is left.

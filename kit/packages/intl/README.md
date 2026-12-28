@@ -3,8 +3,9 @@
 Text written in English where it is shown, as messages that can be translated. The design is
 [docs/proposals/localization.md](../../docs/proposals/localization.md); what is decided of it is
 D95 (the names `Tr`, `t` and `t!`, and an implementation of our own) and D217 (MessageFormat 2,
-ids made from the English, named values only, and a message value from `t`). This is stage 1 of
-its build plan (section 9.2): English, and a pseudo-language made from the English.
+ids made from the English, named values only, and a message value from `t`). Of its build plan
+(section 9.2) these are stages 1 and 4: English, the translations an app starts with, and a
+pseudo-language made from the English.
 
 ```tsx
 <Title><Tr>Welcome back</Tr></Title>
@@ -22,19 +23,55 @@ clipboard.write(t.string`Copied from ${source}`);
 - `id`, `context` and `note` (`<Tr context="verb">`, `` t({ context: "verb" })`Open` ``): an id
   of your own, a context that tells two equal English texts apart (part of the id), a note for
   the translator (not part of the id).
-- `useLocale()` gives the language and the direction. In stage 1 the language is chosen when the
-  app starts: `KIT_LANG=pseudo-long` shows every message accented, lengthened and bracketed,
+- `useLocale()` gives the language and the direction. The language is chosen when the app
+  starts ("Translations", below): `KIT_LANG=pseudo-long` shows every message accented, lengthened and bracketed,
   `⟦Šåvé····⟧`, so that text that was never wrapped is the text without brackets.
-- The text is drawn in the app's language too. The renderer gives it to the text engine before the
-  first commit and on each change (`onLanguageChange`; the protocol's `language` request). The
-  engine shapes and falls back in it: Han takes the forms of that language (Japanese, Simplified
-  or Traditional Chinese, Korean), and its fonts.
-  - What this does not yet cover: the interface's language is the only one. A person whose
-    interface is in English but who reads Japanese gets the default Han forms. That needs the list
-    of preferred languages from the system's settings, a need of the Language screen of Settings.
+- The text engine is told a language too: the renderer sends it before the first commit and again
+  on each change (`onLanguageChange`; the protocol's `language` request). It shapes and falls back
+  in it: Han takes the forms of that language (Japanese, Simplified or Traditional Chinese,
+  Korean), and its fonts. It is the app's language if that is Japanese, Chinese or Korean; else the
+  first of those the person has, so that their own files and names keep their forms in an app that
+  is not translated; else the app's language. The field menu's words stay the app's.
+- Two settings, each for one thing. The words follow `LANGUAGE`, else the locale. The shapes follow
+  `PANGO_LANGUAGE`, the list of all the languages the person reads, which the base system sets and GTK
+  apps read too; where it is not set, they follow the words' setting. So an English desktop can draw
+  the characters of a file's name as Japanese writes them.
 
 The build turns each `<Tr>` and `t` into a message value with its id and named values; where the
 build did not run, they draw the English as written.
+
+## Dates and times
+
+`formatDate(date, { weekday: "short", month: "short", day: "numeric" })` and `formatTime(date)` give
+text, in the session's time zone or the one passed. The words and their order are the app's
+language's; the region and the 12- or 24-hour clock are those of the person's formats (`LC_ALL`,
+`LC_TIME`, `LANG`), so English with German formats reads "Thu 15 Jan" and "16:40". English is written
+without commas. No table of names and no "AM" or "PM" is written in an app's own code.
+
+## Translations
+
+How a language is added to a package is in [making-an-app.md](../../docs/making-an-app.md),
+"Languages". At run time:
+
+- The language is chosen at the first message: `KIT_LANG`, else the session's, and the session's
+  only from those the app declares. The bundle reads one file, `app.locales/<language>.json`.
+- Plurals and numbers of a translation are that language's (the platform's `Intl`; the image's
+  Node has ICU's full data). A text with no translation is English, with English's rules.
+- A file or an entry that is wrong (not JSON, too large, not a message, naming a value or a tag
+  the English does not have) is English, and the app goes on.
+
+**Messages are formatted in JavaScript,** not by `kit-intl` through the native module (T1921),
+until the core formats them (stage 5); every one goes through `Msg.parts()`, so no call site
+changes then. Measured on an Apple M5 under load, Node 26, 2026-12-27:
+
+| What | Time |
+| --- | --- |
+| 10,000 messages with a plural | 10 ms |
+| 10,000 messages with one value | 2 ms |
+| A second language's `Intl` objects, after English's | 0.1 ms |
+| Reading a catalog of 600 messages (36 KB), once | 0.3 ms |
+
+The native side was not measured: `kit-intl` has no call from JavaScript yet.
 
 ## The part of MessageFormat 2 that is supported
 
@@ -61,7 +98,7 @@ Messages are Unicode MessageFormat 2 (MF2). Developers do not write it: the buil
 - The canonical form, from which ids are made: a plain pattern as it is (quoted only when it
   would read as a declaration); otherwise `.input` lines, a `.match` line and one line per
   variant, each separated by one space.
-- English's plural rules and number formatting (CLDR's, through the platform's `Intl`), and the
+- A language's plural rules and number formatting (CLDR's, through the platform's `Intl`), and the
   pseudo-language.
 - Values are inert: a text is put in as it is, never read as a message or a tag. The characters that
   open or close a direction are taken out of it, and where right-to-left text is involved each of
@@ -79,4 +116,4 @@ Messages are Unicode MessageFormat 2 (MF2). Developers do not write it: the buil
   then not followed.
 - An option whose value is a variable (`{$n :number select=$kind}`).
 - Options on markup, and attributes (`@name=value`) anywhere.
-- Other languages' rules and catalogs (stage 4).
+- Dates, lists and the rest in a translation (with formatting in the core).

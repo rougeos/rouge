@@ -1,5 +1,5 @@
 # The crates of os/accounts/Cargo.lock, each pinned by its checksum, for
-# rouge/accounts.bst and rouge/accounts-homed.bst.
+# rouge/accounts.bst and test/accounts-test-hook.bst.
 sources:
 - kind: local
   path: accounts
