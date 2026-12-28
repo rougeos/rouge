@@ -521,7 +521,11 @@ export function checkFolder(dir) {
         if ((n.states ?? []).includes("expanded")) continue;
         // Text buttons and segments: a label (wider than tall); icon buttons: square.
         const square = Math.abs(box[2] - box[3]) < 0.5;
-        if (n.role === "button" && !square && box[3] <= 32) {
+        // A table row's chevron (T1661) is an icon button too, 20 pt wide and the row's height: read
+        // as a label, only a sliver of its middle was measured, which for one that points down is its
+        // point alone.
+        const isChevron = !!n.id?.endsWith("-disclosure");
+        if (n.role === "button" && !square && !isChevron && box[3] <= 32) {
           // After a leading icon, only the label is measured (textPart), as in a field.
           // A popup's trigger (collapsed or expanded) ends in a chevron, measured apart.
           const part = textPart(pic, box, (n.states ?? []).includes("collapsed"));
@@ -574,11 +578,13 @@ export function checkFolder(dir) {
             if (Math.abs(c.dy) > TOL.centre) failures.push(`${what}: knob ${c.dy} pt off the track's centre line`);
             if (c.rows !== 4 * scale) failures.push(`${what}: track ${c.rows / scale} pt thick, not 4`);
           }
-        } else if (n.role === "button" && square) {
+        } else if (n.role === "button" && (square || isChevron)) {
           const c = glyphCentring(pic, box);
           if (c) {
             row.glyph = c;
             if (SYMMETRIC.has(n.label) && (Math.abs(c.dx) > TOL.centre || Math.abs(c.dy) > TOL.centre)) failures.push(`${what}: icon off centre by ${c.dx}, ${c.dy} pt`);
+            // A chevron is symmetric about the axis it points along, and centred on both.
+            if (isChevron && (Math.abs(c.dx) > TOL.sides || Math.abs(c.dy) > TOL.sides)) failures.push(`${what}: chevron off centre by ${c.dx}, ${c.dy} pt`);
           }
         }
         // A slider knob's half-transparent ring lies over the knob's own drop shadow (below) and

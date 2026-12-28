@@ -156,7 +156,7 @@ export function useSelectable(o: SelectableOptions) {
   live.current = pressRow;
 
   return {
-    state: st, focused, setFocused, listRef, bodyRef, wrapRef, onKey, keep, live,
+    state: st, focused, setFocused, listRef, bodyRef, wrapRef, onKey, live, commit, keep,
     clear: () => commit(EMPTY),
   };
 }
