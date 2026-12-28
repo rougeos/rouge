@@ -5,7 +5,8 @@ import sys
 TI, TY = "src/text_input.rs", "src/typing.rs"
 # Name: what is replaced in which file, and a part of the line it is to turn red.
 FAULTS = {
-    "r1": ([(TY, "field.filter(|f| self.typing_field() == Some(*f))", "field.and(self.typing_field())")], "a password's field for a moment"),
+    "r1": ([(TY, "field.filter(|f| self.typing_field() == Some(*f))", "self.typing_field()")], "a password's field for a moment"),
+    "r13": ([(TY, "field.filter(|f| self.typing_field() == Some(*f))", "field.and(self.typing_field())")], "nor is what was typed in the field before"),
     "r2": ([(TI, "if was.is_secret != field.kind.is_secret {", "if false && was.is_secret != field.kind.is_secret {")], "a word does not go on after it"),
     "r3": ([(TY, "is_put && (is_taken || letter.is_some())", "is_taken || (is_put && letter.is_some())")], "the app's after all"),
     "r4": ([(TY, " && !(held.ctrl || held.alt || held.logo)", "")], "is not repeated under Control"),
