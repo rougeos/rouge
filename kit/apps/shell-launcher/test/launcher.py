@@ -38,7 +38,7 @@ Each check prints PASS or FAIL with what it saw; the exit status is the number o
 import glob, json, os, shutil, signal, statistics, subprocess, sys, tempfile, time
 
 # In the picture helper's place (os/docs/picture-helper.md, protocol 1): the file says of which color its
-# picture is. Each reading is noted: the file's name, the side, when it began and when it ended.
+# picture is. Its first pixel is clear, so that it is not taken for a full square and drawn in a tile. Each reading is noted: the file's name, the side, when it began and when it ended.
 STAND_IN = """#!{python}
 import json, os, sys, time
 began = time.time()
@@ -46,7 +46,7 @@ icon = json.loads(os.pread(0, 4096, 0))
 side = int(sys.argv[sys.argv.index("--fit") + 1].split("x")[0])
 time.sleep(0.1)
 head = {{"protocol": 1, "kind": "png", "original": {{"width": 128, "height": 128, "unit": "pixels"}}, "pages": 1, "page": 1, "width": side, "height": side, "color": "srgb"}}
-sys.stdout.buffer.write(json.dumps(head, separators=(",", ":")).encode() + b"\\n" + bytes([*icon["color"], 255]) * side * side)
+sys.stdout.buffer.write(json.dumps(head, separators=(",", ":")).encode() + b"\\n" + bytes(4) + bytes([*icon["color"], 255]) * (side * side - 1))
 sys.stdout.buffer.flush()
 os.write(os.open({noted!r}, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600), (json.dumps([icon["name"], side, began, time.time()]) + "\\n").encode())
 """
