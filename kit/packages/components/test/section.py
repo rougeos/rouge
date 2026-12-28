@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
-from kitapp import App, RUN, find, pointer, window_rect  # noqa: E402
+from kitapp import App, InspectError, RUN, find, pointer, window_rect  # noqa: E402
 from checks import check, failures  # noqa: E402
 from description import linux_reader, until  # noqa: E402
 from driving import key, wait_for  # noqa: E402
@@ -36,10 +36,18 @@ def drawn(a, id):
     return a.inspect.drawn(id)["bounds"]
 
 
+def line(a, row):
+    """The height of the line above a row, 0 where nothing of that name is drawn. The tree does not
+    have it: it is what assistive technology reads, and a line says nothing there."""
+    try:
+        return drawn(a, f"{row}-line")[3]
+    except InspectError:
+        return 0
+
+
 def lines(a, rows):
-    """The height of the line above each row, 0 where there is none, and of the row beyond its 40 pt."""
-    tree = a.tree()
-    return {r: round((drawn(a, f"{r}-line")[3] if find(tree, f"{r}-line") else 0) + drawn(a, r)[3] - drawn(a, f"{r}-content")[3], 2) for r in rows}
+    """The height of the line above each row, and of what the row has beyond its 40 pt of content."""
+    return {r: round(line(a, r) + drawn(a, r)[3] - drawn(a, f"{r}-content")[3], 2) for r in rows}
 
 
 def picture(a, rect, name):
