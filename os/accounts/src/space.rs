@@ -3168,13 +3168,19 @@ fn top_up(user: &str, image: &File, dir: &File) -> Res<()> {
     let Some(_space) = lock_within(FOLDER_WAIT) else { return Ok(()) };
     let (psize, pfree) = partition()?;
     let by = short.min(pfree.saturating_sub(reserve(psize) / 2)).min(max - size);
-    let (_, reached) = allocate_upto(image, DATA_OFFSET + size, DATA_OFFSET + size + by)?;
-    let to = round_down(reached - DATA_OFFSET);
-    if to > size {
-        resize_at_sign_in(user, dir, to, Duration::from_secs(60), "grown")?;
-        crate::sys::syncfs(dir.as_raw_fd()).map_err(|e| format!("sync after the growth: {e}"))?;
+    let grown = allocate_upto(image, DATA_OFFSET + size, DATA_OFFSET + size + by).and_then(|(_, reached)| {
+        match round_down(reached - DATA_OFFSET) {
+            to if to > size => resize_at_sign_in(user, dir, to, Duration::from_secs(60), "grown"),
+            _ => Ok(()),
+        }
+    });
+    match grown {
+        // Everyone is being signed out: this sign-in ends with them.
+        Err(e) if signing_all_out() => return Err(e),
+        Err(e) => rouge_peer::log!("{user:?}: opens with less than its minimum free: {e}"),
+        Ok(()) => {}
     }
-    Ok(())
+    crate::sys::syncfs(dir.as_raw_fd()).map_err(|e| format!("sync after the growth: {e}"))
 }
 
 /// A sign-in's resize: told to stop if everyone is being signed out. Only a
@@ -6446,6 +6452,33 @@ mod root {
         rule_holds("ma");
         unfill();
         sign_out("ma");
+    }
+
+    // Task T354: a top-up that cannot grow the folder refuses nobody.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs, a few GiB"]
+    fn a_sign_in_whose_top_up_fails_opens_the_folder() {
+        let base = setup("t354-top", "8G");
+        let _torn = Torn(base.clone());
+        let vk = create("mb", 4 << 30);
+        fill_nearly_all();
+        sign_in("mb", &vk).unwrap();
+        sh(&format!("cd {}/user && dd if=/dev/urandom of=big bs=1M 2>/dev/null; sync -f .", folder::home_of("mb")));
+        folder::close("mb").unwrap();
+        // The plan's own growth runs; the top-up's, the second, fails.
+        let (first, failed) = (base.join("first"), base.join("failed"));
+        resize_does(&base, &format!("if [ -e {f} ] && [ ! -e {d} ]; then touch {d}; exit 1; fi; touch {f}",
+                                    f = first.display(), d = failed.display()));
+        sign_in("mb", &vk).unwrap();
+        let o = opened("mb");
+        let (free, size) = (statfs(&o.dir).unwrap().1, dev_info(&o.dir).unwrap().0);
+        drop(o);
+        assert!(failed.exists() && free < min_free_for(4 << 30) - 8 * M, "{} MiB free", free >> 20);
+        rule_holds("mb");
+        unfill();
+        sign_out("mb");
+        let held = allocated_bytes(&disk().image("mb").unwrap());
+        assert!(held <= DATA_OFFSET + size + STEP, "{} MiB set aside for a file system of {} MiB", held >> 20, size >> 20);
     }
 
     // Task T178: and one that fails after its folder was mounted and grown.
