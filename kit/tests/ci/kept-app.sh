@@ -35,6 +35,7 @@ cat >/usr/local/lib/kept/launcher <<'LAUNCHER'
 #!/bin/bash
 dir=$XDG_RUNTIME_DIR/kept
 [ "$1" != start ] || exec python3 /src/kit/tests/ci/kept-app.py stand-in
+echo "${SERVICE_RESULT:-}:${EXIT_CODE:-}:${EXIT_STATUS:-}" >>"$dir/stops"
 if [ -e "$dir/gate" ]; then
   touch "$dir/held"
   for _ in $(seq 80); do [ -e "$dir/gate" ] || break; sleep 0.05; done

@@ -19,6 +19,7 @@ UNIT = f"app-{ID}.service"
 DIR = os.path.join(os.environ["XDG_RUNTIME_DIR"], "kept")
 FAULT = os.environ.get("KEPT_FAULT", "")
 NOT_STARTED = "com.rougeos.Launch.DidNotStart"
+NO_REPLY = "org.freedesktop.DBus.Error.NoReply"
 
 
 def path(name):
@@ -171,7 +172,7 @@ def judge():
 def reset(dies=0, slow=0):
     """The unit stopped and forgotten, its helper over, and the app's next runs as said."""
     write("mode", "0")
-    for name in ("gate", "held"):
+    for name in ("gate", "held", "stops"):
         if os.path.exists(path(name)):
             os.remove(path(name))
     ctl("stop", UNIT)
@@ -221,15 +222,15 @@ class Press:
             self.answer = "started"
         except GLib.Error as e:
             name = Gio.DBusError.get_remote_error(e)
-            self.answer = "did-not-start" if name == NOT_STARTED else name or e.message
+            self.answer = {NOT_STARTED: "did-not-start", NO_REPLY: "no-reply"}.get(name, name or e.message)
 
     def __str__(self):
         return f"{self.answer} in {self.ms:.0f} ms" if self.ms is not None else "no answer"
 
 
-def answered(*presses):
+def answered(*presses, also=()):
     pump(lambda: all(p.answer for p in presses), 10)
-    return all(p.answer in ("started", "did-not-start") and p.ms < 5000 for p in presses)
+    return all(p.answer in ("started", "did-not-start", *also) and p.ms < 5000 for p in presses)
 
 
 def in_long_wait():
@@ -258,7 +259,7 @@ def press_in_long_wait(name, count):
 
 
 def crash():
-    ctl("kill", "-s", "KILL", UNIT)
+    ctl("kill", "--kill-whom=main", "-s", "KILL", UNIT)
     pump(lambda: not owner(), 5)
 
 
@@ -312,6 +313,8 @@ def cases():
     if held:
         os.remove(path("gate"))
     check("gate.answered", answered(one, two), f"{one}; {two}")
+    # Once the helper has gone: a call in its last moment is told that there is no answer.
+    pump(lambda: not owner(), 5)
     three = Press()
     check("gate.press-after", answered(three) and three.answer == "started", str(three))
 
@@ -330,6 +333,7 @@ def cases():
     ok = answered(press)
     check("gate.had-name", held and ok and press.answer == "started" and len(runs()) == 2 and not helper_takes(),
           f"{'held' if held else 'the helper was not held'}, {press}, {len(runs())} runs, {show('SubState')}, "
+          f"stops {read('stops').split()}, "
           f"the helper had the name {len(helper_takes())} times")
 
     # And at moments of no one's choosing.
@@ -344,7 +348,9 @@ def cases():
         if chance.random() < 0.5:
             write("mode", "0")
         two = Press()
-        if not answered(one, two):
+        # `no-reply`: the call reached the helper as it was ending, the app's answer not known
+        # (app-lifetime.md, section 4). No run here dies with a call in hand.
+        if not answered(one, two, also=("no-reply",)):
             bad.append(f"round {i}: {one}; {two}")
         for p in (one, two):
             tally[p.answer] = tally.get(p.answer, 0) + 1
