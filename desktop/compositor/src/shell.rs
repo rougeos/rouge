@@ -611,7 +611,7 @@ fn died(state: &mut Comp, i: usize, end: std::io::Result<ExitStatus>) {
     p.stderr = None;
     p.drew = None;
     state.launcher_died(i);
-    state.switcher_row_died(i);
+    state.kept_died(i);
     if state.shell[i].lock {
         state.lock_program_gone();
     }
