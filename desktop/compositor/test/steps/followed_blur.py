@@ -8,7 +8,7 @@ import os
 import socket
 import time
 
-SECONDS = (4, 4)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (7, 4)  # pixman and gles on a hosted runner, as the check prints them
 
 W, H, X, Y = 300, 200, 40, 30
 TINT = 0xD6
@@ -80,6 +80,31 @@ def step(hc, renderer, target, work):
         do(f"layer-draw glass {W} {H} d6ffffff")
         got = apart(screen(), rest)
         say(got[0] <= 1 and blurs() == before, f"and at rest again it is as before, with no blur made for any of it: {got}, {blurs() - before} blurs")
+        if renderer == "pixman":
+            # Where a blur takes long, which the check says, for a hosted computer may be fast. The window
+            # behind draws the same picture again each time.
+            mode = lambda freeze: hc.ask(ctl, {"cmd": "set_material", "on": True, "freeze": freeze})
+            sharp = [[tuple(TINT + (255 - TINT) * v / 255 for v in bare[y][x]) for x in range(W)] for y in range(H)]
+            mode("on")
+            for _ in range(3):
+                app("damages 1 700x460 1")
+                time.sleep(0.25)
+            got = apart(screen(), rest)
+            say(got[0] <= 1, f"a slow one stays over what changes now and then: {got}")
+            mode("off")
+            app.p.stdin.write("damages 1 700x460 1 100000\n")
+            app.p.stdin.flush()
+            time.sleep(0.5)
+            got = apart(screen(), rest)
+            say(got[0] <= 1, f"a fast one stays over something that plays: {got}")
+            mode("on")
+            got, before = apart(screen(), sharp), blurs()
+            time.sleep(0.3)
+            say(got[0] <= 2 and blurs() == before, f"a slow one goes there, and the tint alone is left: {got}, {blurs() - before} blurs after")
+            mode("off")
+            got = apart(screen(), sharp)
+            say(got[0] <= 2 and blurs() == before, f"and it does not come and go: {got}")
+            mode("auto")
         do("material layer:glass tint 0", "material layer:glass commit", f"layer-draw glass {W} {H} 20ffffff")
         got = apart(screen(), between(lambda x, y: 0x20 / TINT))
         say(got[0] > 40, f"told no tint, the blur is whole wherever it is told: {got}")
