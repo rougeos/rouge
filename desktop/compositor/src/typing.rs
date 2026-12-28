@@ -110,7 +110,7 @@ impl Answer {
 const LISTED: usize = 16;
 
 /// What turns the keys into text.
-#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Method {
     /// The checks' own.
@@ -195,6 +195,8 @@ pub struct Typing {
     /// Who is asked. It runs from the time that a method is in the list, on or not, so that a switch waits for
     /// nothing. None while one is on: it has just ended, or this session is not the one in front.
     pub asked_of: Option<AskedOf>,
+    /// The method that it was started for.
+    is_for: Option<Method>,
     /// It has ended too often, and is started again only as the person switches.
     is_given_up: bool,
     /// The sequences of dead keys and Compose, which come before the method.
@@ -244,6 +246,11 @@ impl Typing {
 
     pub fn is_on(&self) -> bool {
         self.on.is_some()
+    }
+
+    /// The method that is on (for the check).
+    pub fn on(&self) -> Option<Method> {
+        self.on
     }
 
     /// Whether the keys that switch are the desktop's. Without a choice they are the app's.
@@ -364,9 +371,10 @@ impl Comp {
     /// person who is away runs beside the next one's. (Without a list a check has turned it on.)
     pub fn typing_runs(&mut self) {
         let is_wanted = if self.typing.has_choice() { self.lock.is_in_front() && !self.typing.is_given_up } else { self.typing.is_on() };
-        if !is_wanted {
+        if !is_wanted || self.typing.on.is_some_and(|on| self.typing.is_for != Some(on)) {
             self.typing_stops();
-        } else if self.typing.asked_of.is_none() {
+        }
+        if is_wanted && self.typing.asked_of.is_none() {
             self.typing.ends.clear();
             self.typing_starts();
         }
@@ -383,6 +391,7 @@ impl Comp {
     fn typing_starts(&mut self) {
         let Some(on) = self.typing.on.or(self.typing.methods.first().copied()) else { return };
         self.typing.starts += 1;
+        self.typing.is_for = Some(on);
         let started = match on {
             Method::Small => Ok(AskedOf::Small(Small::default())),
             Method::Korean => Engine::start(&self.handle, self.typing.starts, "hangul").map(|engine| AskedOf::Engine(Box::new(engine))),
