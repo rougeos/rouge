@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
 import { CommandScope, CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
-import { Column, Dialog, Row, Sidebar, WindowContent, WindowFrame, type SidebarSection, type TableEdit } from "@rouge-kit/components";
+import { Column, Dialog, Sidebar, SplitView, WindowFrame, type SidebarSection, type SplitViewPane, type TableEdit } from "@rouge-kit/components";
 import { download, fileText, house, monitor } from "@rouge-kit/icons";
 import { plural, t, type Text } from "@rouge-kit/intl";
 import { native, type HostNode } from "@rouge-kit/react";
@@ -18,6 +18,7 @@ import { useFolder } from "./useFolder.ts";
 import { useFolderView } from "./useFolderView.ts";
 import { useListSort } from "./useListSort.ts";
 import { useNavigation, type VisitHandler } from "./useNavigation.ts";
+import { useSidebar } from "./useSidebar.ts";
 import { useWindowState } from "./useWindowState.ts";
 import { visibleSelection } from "./windowState.ts";
 
@@ -25,6 +26,8 @@ import { visibleSelection } from "./windowState.ts";
 // Constants.
 //
 
+const MIN_SIDEBAR_WIDTH = 160;
+const MAX_SIDEBAR_WIDTH = 320;
 const FAVORITES = new Map([
   ["Desktop", monitor],
   ["Documents", fileText],
@@ -66,18 +69,6 @@ export interface FilesProps {
 // Style.
 //
 
-const Body = tiwi(Row)`
-  w-full
-  h-full
-  min-h-0
-`;
-
-const SidePane = tiwi(Column)`
-  w-[200px]
-  shrink-0
-  h-full
-`;
-
 const FolderPane = tiwi(Column)`
   grow
   min-h-0
@@ -97,6 +88,7 @@ export const Files: FC<FilesProps> = props => {
   const { isAppWindow, initialColumn, width = 980, testID, onNewWindow, onVisit, onSearch } = props;
   const registry = useCommandRegistry(FILES_KEYMAP, isAppWindow ? BROWSER_MENUS : undefined);
   const browser = useWindowState();
+  const sidebar = useSidebar();
   const { state } = browser;
   const { view, changeView } = useFolderView();
   const { path } = state;
@@ -254,6 +246,107 @@ export const Files: FC<FilesProps> = props => {
     : selectedCount ? t`${plural(selectedCount, { one: "# item selected", other: "# items selected" })}`
     : t`${plural(count, { one: "# item", other: "# items" })}`;
 
+  const panes: SplitViewPane[] = [
+    {
+      id: "sidebar",
+      label: t`Sidebar`,
+      width: Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, sidebar.width)),
+      minWidth: MIN_SIDEBAR_WIDTH,
+      maxWidth: MAX_SIDEBAR_WIDTH,
+      isSidebar: true,
+      isCollapsible: true,
+      isCollapsed: sidebar.isCollapsed,
+      content: (
+        <CommandScope name="sidebar" isFocusScope className="grow">
+          <Sidebar
+            label={t`Places`}
+            sections={sections}
+            selected={path || "/"}
+            testID={`${testID}-sidebar`}
+            onSelect={id => {
+              if (!holdEdit) go(id === "/" ? "" : id);
+            }}
+          />
+        </CommandScope>
+      ),
+    },
+    {
+      id: "content",
+      label: t`Files`,
+      minWidth: 480,
+      focusTarget: column,
+      content: (
+        <FolderPane ref={pane} role="none" testID={`${testID}-table-pane`}>
+          <CommandScope name="table" isFocusScope className="grow">
+            {displayed === "icons" ? (
+              <FilesIcons
+                path={path}
+                contentKey={contentKey}
+                title={folder}
+                snapshot={snapshot}
+                rows={rows}
+                byName={byName}
+                selected={shown}
+                sort={sort}
+                isBusy={holdEdit}
+                emptyText={emptyText}
+                testID={`${testID}-icons`}
+                onSelect={selectRows}
+                onOpen={open}
+              />
+            ) : displayed === "columns" ? (
+              <FilesColumns
+                path={path}
+                contentKey={contentKey}
+                title={folder}
+                snapshot={snapshot}
+                rows={rows}
+                byName={byName}
+                selected={shown}
+                entry={single}
+                sort={sort}
+                isBusy={holdEdit}
+                emptyText={emptyText}
+                activePaneRef={column}
+                testID={`${testID}-columns`}
+                onSelect={selectRows}
+                onOpen={open}
+                onVisit={(target, keys) => {
+                  if (!holdEdit) {
+                    go(target, keys);
+                  }
+                }}
+              />
+            ) : (
+              <FilesTable
+                path={path}
+                contentKey={contentKey}
+                title={folder}
+                snapshot={snapshot}
+                rows={rows}
+                details={details}
+                byName={byName}
+                selected={shown}
+                sort={sort}
+                edit={edit}
+                isBusy={holdEdit}
+                emptyText={emptyText}
+                testID={`${testID}-table`}
+                onSelect={selectRows}
+                onSort={next => {
+                  if (!holdEdit) {
+                    changeSort(next);
+                  }
+                }}
+                onOpen={open}
+              />
+            )}
+          </CommandScope>
+        </FolderPane>
+      ),
+    },
+  ];
+
   return (
     <CommandWindow registry={registry}>
       <WindowFrame
@@ -271,8 +364,10 @@ export const Files: FC<FilesProps> = props => {
             hasParent={!holdEdit && hasParent}
             actions={{
               view: displayed,
+              isSidebarVisible: !sidebar.isCollapsed,
               canCreate: edits.canCreate,
               canRename: edits.canRename,
+              onToggleSidebar: () => sidebar.setCollapsed(!sidebar.isCollapsed),
               onChangeView: editing || holdEdit ? undefined : changeView,
               onNewWindow: holdEdit ? undefined : onNewWindow,
               onNewFolder: edits.beginCreate,
@@ -289,90 +384,12 @@ export const Files: FC<FilesProps> = props => {
         layout="unified"
         testID={testID}
       >
-        <Body role="none">
-          <SidePane role="none">
-            <CommandScope name="sidebar" isFocusScope className="grow">
-              <Sidebar
-                label={t`Places`}
-                sections={sections}
-                selected={path || "/"}
-                testID={`${testID}-sidebar`}
-                onSelect={id => {
-                  if (!holdEdit) go(id === "/" ? "" : id);
-                }}
-              />
-            </CommandScope>
-          </SidePane>
-          <WindowContent testID={`${testID}-content`}>
-            <FolderPane ref={pane} role="none" testID={`${testID}-table-pane`}>
-              <CommandScope name="table" isFocusScope className="grow">
-                {displayed === "icons" ? (
-                  <FilesIcons
-                    path={path}
-                    contentKey={contentKey}
-                    title={folder}
-                    snapshot={snapshot}
-                    rows={rows}
-                    byName={byName}
-                    selected={shown}
-                    sort={sort}
-                    isBusy={holdEdit}
-                    emptyText={emptyText}
-                    testID={`${testID}-icons`}
-                    onSelect={selectRows}
-                    onOpen={open}
-                  />
-                ) : displayed === "columns" ? (
-                  <FilesColumns
-                    path={path}
-                    contentKey={contentKey}
-                    title={folder}
-                    snapshot={snapshot}
-                    rows={rows}
-                    byName={byName}
-                    selected={shown}
-                    entry={single}
-                    sort={sort}
-                    isBusy={holdEdit}
-                    emptyText={emptyText}
-                    activePaneRef={column}
-                    testID={`${testID}-columns`}
-                    onSelect={selectRows}
-                    onOpen={open}
-                    onVisit={(target, keys) => {
-                      if (!holdEdit) {
-                        go(target, keys);
-                      }
-                    }}
-                  />
-                ) : (
-                  <FilesTable
-                    path={path}
-                    contentKey={contentKey}
-                    title={folder}
-                    snapshot={snapshot}
-                    rows={rows}
-                    details={details}
-                    byName={byName}
-                    selected={shown}
-                    sort={sort}
-                    edit={edit}
-                    isBusy={holdEdit}
-                    emptyText={emptyText}
-                    testID={`${testID}-table`}
-                    onSelect={selectRows}
-                    onSort={next => {
-                      if (!holdEdit) {
-                        changeSort(next);
-                      }
-                    }}
-                    onOpen={open}
-                  />
-                )}
-              </CommandScope>
-            </FolderPane>
-          </WindowContent>
-        </Body>
+        <SplitView
+          panes={panes}
+          testID={`${testID}-split`}
+          onResize={(_, next) => sidebar.resize(next)}
+          onCollapsedChange={(_, isCollapsed) => sidebar.setCollapsed(isCollapsed)}
+        />
         {isConfirming && renaming ? (
           <CommandScope name="extension" isModal>
             <Dialog
