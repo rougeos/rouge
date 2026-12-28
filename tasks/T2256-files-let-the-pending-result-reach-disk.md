@@ -1,11 +1,11 @@
 ---
 id: T2256
 title: Files — Let the pending result reach disk before Finish quits
-status: in-progress
+status: done
 owner: apps-transfer-finish
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T00:34Z
+updated: 2026-12-28T00:38Z
 parent: T856
 ---
 
@@ -35,3 +35,8 @@ Use a private queue change with a recording host and disposable database. Preser
 - 2026-12-28T00:34Z Ready for review in build/t2256 with a guarded replay and patch. Eight original and 27 draft databases reopened without replay. The draft recorded 54 producer starts and 19 Quit calls, including thrown calls. The two additional nested end controls preserved the waiting cancellation.
   - 83 tests passed excluding filesystem process-exit cases. The host and copy answers were generated. No desktop shutdown, screen or policy change.
 - 2026-12-28T00:34Z checked: Report the smallest viable correction, a limit on waiting and what survives reopening. Run the relevant queue regressions and count any replay. Keep real desktop shutdown separate.
+- 2026-12-28T00:38Z done
+
+## Result
+
+Finish could clear the work notice and quit before a scheduled result save. The trial let the existing callback return first. It kept both answers when the lock cleared in time and never repeated a transfer. A second refusal still leaves uncertainty. T2258 carries the proposed change.

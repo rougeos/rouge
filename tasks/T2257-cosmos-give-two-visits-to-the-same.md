@@ -1,11 +1,11 @@
 ---
 id: T2257
 title: Cosmos — Give two visits to the same article different Back histories
-status: in-progress
+status: done
 owner: apps-cosmos-pair
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T00:36Z
+updated: 2026-12-28T00:38Z
 parent: T503
 ---
 
@@ -34,3 +34,8 @@ Use only the two local pages and public component in a temporary hosted Linux fi
   - After closing the right view the left page still went back and followed the link again. All seven readings passed. The server received two initial requests and two link clicks. History navigation and removal made none. Preparation took 50 seconds and the command took 317 seconds.
 - 2026-12-28T00:36Z checked: Reach the same article with two different Back states. Check both titles, addresses, Back and Forward availability and link targeting. Record the requests.
 - 2026-12-28T00:36Z checked: Close one view. Check that the remaining view can still navigate. Report the precise scope or first failure to Kit and separate mounted views from persistent tabs and profiles.
+- 2026-12-28T00:38Z done
+
+## Result
+
+Two live views on Linux arm64 had separate histories for the same article. Closing one left the other able to go back and follow a link. This checks two mounted views. The browser still needs independent page lifetime and real profile storage.
