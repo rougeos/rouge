@@ -25,6 +25,10 @@ if [ "$mode" = faults ]; then
   python3 -I "$here/faults.py" "$step" "$@"; exit
 fi
 if [ "$mode" = apps ]; then
+  # With this word: everybody is offered it, whether a method was added or not.
+  if [ "${1:-}" = offered-to-all ]; then
+    python3 -c 'p = "src/globals.rs"; s = open(p).read(); o = "is_some_and(|c| c.takes_text)"; assert s.count(o) == 1; open(p, "w").write(s.replace(o, "is_some()"))' || exit 9
+  fi
   cargo build --locked --release --features test-hooks --bin rouge-compositor || exit 9
   cd "$T" || exit 9
   TOOLKITS_EXTRA=sdl2-compat sh desktop/compositor/test/toolkits/fetch.sh build/toolkits || exit 9
@@ -34,7 +38,7 @@ if [ "$mode" = apps ]; then
     python3 -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall("app")' "$Z" && chmod +x app/electron app/chrome_crashpad_handler) || exit 9
   cp "$here/trial.tsx" kit/apps/template/src/trial.tsx
   (cd kit/apps/template && node ../../packages/cli/node/cli.mjs build --entry src/trial.tsx --out dist/trial.mjs --css src/app.css) || exit 9
-  python3 -B "$here/apps.py" --root build/toolkits/root --compositor desktop/compositor/target/release/rouge-compositor --electron "$E/app/electron" ${step:+--only "$step"}; exit
+  python3 -B "$here/apps.py" --root build/toolkits/root --compositor desktop/compositor/target/release/rouge-compositor --electron "$E/app/electron" ${step:+--only "$step"} ${1:+--none-only}; exit
 fi
 failed=0
 says() { local what=$1; shift; "$@"; local s=$?; echo "== $what: exit $s"; [ $s = 0 ] || failed=1; }

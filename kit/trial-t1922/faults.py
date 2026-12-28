@@ -6,7 +6,7 @@ TI, TY, ST, TK = "src/text_input.rs", "src/typing.rs", "src/state.rs", "src/tool
 # Name: what is replaced in which file, and a part of the line it is to turn red.
 FAULTS = {
     "before-commit": ([(TI, "        if !is_commit {\n            return;\n        }\n", "")], "a field counts from its commit"),
-    "password": ([(TI, " && !now.kind.is_secret", "")], "a field that becomes a password's"),
+    "password": ([(TI, "(put.is_typed || !now.kind.is_secret) && ", "")], "a field that becomes a password's"),
     "caret-not-cut": ([(TI, "cut(app_scale::rect_holding(caret, shape::sane_rect(w.geometry()).loc, k), shape::geometry(&w))",
                         "app_scale::rect_holding(caret, shape::sane_rect(w.geometry()).loc, k)")], "a caret outside the window"),
     "goes-unseen": ([("src/state.rs", "        if is_going {\n            self.text_moves();\n        }\n", "")], "as the screen locks"),
@@ -28,8 +28,8 @@ FAULTS = {
     "shortcut-in-word": ([(ST, "                if modifier == Some(false) {\n                    data.typing_word_ends();\n                }\n", "")], "a shortcut finishes the word"),
     "click-in-word": ([(ST, "            self.glide_end();\n            self.typing_word_ends();\n", "            self.glide_end();\n")], "so does a press of the pointer"),
     "window-in-word": ([(ST, "            self.typing_word_ends();\n        }\n        let is_going", "        }\n        let is_going")], "and another window"),
-    "password-asks": ([(TY, "        (!field.kind.is_secret).then_some(field.number)\n", "        Some(field.number)\n")], "in a password's, the keys are the app's"),
-    "word-of-another-field": ([(TY, "            self.typing.forgets();\n            self.typing.field = field;\n", "            self.typing.field = field;\n")], "in a field enabled anew"),
+    "password-asks": ([(TY, "(self.typing.is_on && !field.kind.is_secret)", "self.typing.is_on")], "in a password's, the keys are the app's"),
+    "word-of-another-field": ([(TY, "            self.typing.forgets();\n            self.typing.accents.forgets();\n            self.typing.field = field;\n", "            self.typing.accents.forgets();\n            self.typing.field = field;\n")], "in a field enabled anew"),
     "no-repeat": ([(ST, "            self.key_repeat_start(code, Repeats::Typed(key));\n", "")], "a letter that is held"),
     "repeats-on": ([(ST, "        Some(KeyFate::System(_) | KeyFate::Typed) => (true, repeating == Some(code)),", "        Some(KeyFate::Typed) => (true, false),\n        Some(KeyFate::System(_)) => (true, repeating == Some(code)),"),
                     (ST, "                || !matches!(state.key_fates.get(&code), Some(KeyFate::System(_) | KeyFate::Typed))\n", "")], "a letter that is held"),
@@ -38,15 +38,22 @@ FAULTS = {
     "never-ended": ([(TY, "            state.typing_ended(\"it did not answer\");\n", "")], "after 2 s it is started again"),
     "late-answer": ([(TY, "        let Some(key) = self.typing.question.take() else { return };\n",
                       "        let Some(key) = self.typing.question.take() else {\n            return self.typing_writes(answer.finished, answer.unfinished, answer.marked, None);\n        };\n")], "an answer that comes too late"),
-    "word-not-forgotten": ([(TY, "        self.typing.forgets();\n        self.typing_writes(shown,", "        self.typing_writes(shown,")], "an answer that comes too late|a shortcut|lock"),
+    "word-not-forgotten": ([(TY, "        self.typing.forgets();\n        self.typing_writes(Put { finished: &shown,", "        self.typing_writes(Put { finished: &shown,")], "an answer that comes too late|a shortcut|lock"),
     "ends-for-ever": ([(TY, "ENDS: usize = 3", "ENDS: usize = 99")], "the third end within a minute"),
     # text_offer.py
     "offered-to-all": ([("src/globals.rs", "client.get_data::<ClientState>().is_some_and(|c| c.takes_text)", "client.get_data::<ClientState>().is_some()")], "nobody has added a method"),
-    "gtk4-offered": ([(TK, "is_tried && !self.gtk4 && !self.own_drawing", "is_tried && !self.own_drawing")], "libgtk-4.so.1') is not offered"),
-    "sdl-offered": ([(TK, "is_tried && !self.gtk4 && !self.own_drawing", "is_tried && !self.gtk4")], "libSDL3.so.0') is not offered"),
+    "sdl-offered": ([(TK, "is_tried && !self.own_drawing", "is_tried")], "libSDL3.so.0') is not offered"),
     "waits-for-ever": ([(TK, "                    state.comes_unread(n);\n                    TimeoutAction::Drop\n", "                    let _ = (n, state);\n                    TimeoutAction::Drop\n")], "is let in without it"),
     "read-in-the-loop": ([(TK, "        let key = crate::clients::key_of(&data);\n        match", "        let key = crate::clients::key_of(&data);\n        std::thread::sleep(self.toolkits.slow);\n        match")], "and nobody waits for it"),
     "late-counts": ([(TK, "            && let Some(coming) = coming.take()\n        {\n", "            && let Some(mut coming) = coming.take()\n        {\n            coming.1.takes_text = true;\n")], "is let in without it"),
+    # 1d, in typing.py
+    "accents-unmade": ([("src/accents.rs", "        let Some(state) = &mut self.0 else { return Made::Nothing };\n        if sym", "        return Made::Nothing;\n        #[allow(unreachable_code)]\n        let Some(state) = &mut self.0 else { return Made::Nothing };\n        if sym")], "an accent is text, after the word"),
+    "backspace-breaks": ([("src/accents.rs", "sym == Keysym::BackSpace && state", "false && state")], "takes back the dead key alone"),
+    "sequence-goes-on": ([(TY, "        self.typing.accents.forgets();\n        let key = self.typing.question.take();", "        let key = self.typing.question.take();")], "a shortcut ends a sequence"),
+    "dead-key-repeats": ([(TY, "Made::Part => return self.key_repeat_stop(),", "Made::Part => return,")], "a dead key that is held is one"),
+    "gtk4-not-asked": ([(TI, "self.text.asks || toolkit::leaves_accents(s)", "self.text.asks")], "a GTK 4 app has its accents from here"),
+    "gtk4-password-left": ([(TY, "(field.leaves_accents || (self.typing.is_on && !field.kind.is_secret))", "(!field.kind.is_secret && (field.leaves_accents || self.typing.is_on))")], "in its password's field too"),
+    "gtk4-password-asks": ([(TY, "!self.typing.owes && !is_secret", "!self.typing.owes && (!is_secret || true)")], "in its password's field too"),
 }
 
 

@@ -9,10 +9,11 @@ import toolkits  # noqa: E402
 ap = argparse.ArgumentParser()
 for a in ("--root", "--compositor", "--electron"): ap.add_argument(a, required=True)
 ap.add_argument("--only", default="gtk3,gtk4,qt6,firefox,chromium,electron,ours,sdl")
+ap.add_argument("--none-only", action="store_true")
 A = ap.parse_args()
 ROOT = os.path.abspath(A.root); LIB = os.path.join(ROOT, "usr/lib64")
 WORK = tempfile.mkdtemp(prefix="t1922-"); FILES = os.environ.get("KIT_JOB_FILES", WORK)
-os.environ.update(LC_ALL="C.UTF-8", LANG="C.UTF-8")
+os.environ.update(LC_ALL="C.UTF-8", LANG="C.UTF-8", XKB_DEFAULT_LAYOUT="us", XKB_DEFAULT_VARIANT="intl", XKB_DEFAULT_OPTIONS="compose:menu")
 RETURN, TAB, KEY_A, BACK, CTRL = 28, 15, 30, 14, 29
 BROWSERS = ("firefox", "chromium", "electron")
 
@@ -75,11 +76,11 @@ class Web(toolkits.PageHandler):
 
 
 class App:
-    def __init__(self, name):
+    def __init__(self, name, added=True):
         self.name, self.now, self.log_of = name, {"text": "", "shown": "", "password": ""}, []
-        self.dir = os.path.join(WORK, name); os.makedirs(self.dir)
+        self.dir = os.path.join(WORK, name + ("" if added else "-none")); os.makedirs(self.dir)
         self.comp, self.rt, self.ctl = toolkits.start_compositor(os.path.abspath(A.compositor), self.dir, 1)
-        self.ask(cmd="test_typing", added=True); self.text(ask=True)
+        self.ask(cmd="test_typing", added=added); self.text(ask=added)
         env = toolkits.client_env(ROOT, self.rt, ["WAYLAND_DEBUG=client"])
         for k in ("GTK_IM_MODULE", "QT_IM_MODULE", "XMODIFIERS"): env.pop(k, None)
         self.log = os.path.join(FILES, name + "-client.log"); err = open(self.log, "w")
@@ -175,6 +176,38 @@ def typed(app, gap, words, ret):
     app.put(open_)
 
 
+ACUTE, COMPOSE = 40, 127
+ACCENTS = (ACUTE, 18, 20, ACUTE, 18, 31, 30, COMPOSE, 24, 46, 48, 57)
+
+
+def accents(app, row, when, want):
+    for gap in (0.04, 0.005, 0):
+        wrong = []
+        for _ in range(8):
+            app.clear()
+            for k in ACCENTS: app.key(k); time.sleep(gap)
+            got = app.settle()["text"]
+            if got != want: wrong.append(got)
+        row(f"8 times accents among letters, {when}, {gap * 1000:.0f} ms apart", not wrong, wrong=len(wrong), first=wrong[:2])
+
+
+def none_added(name):
+    """What a person without a typing method has: nothing is offered, and accents are the app's own."""
+    rows = {}
+    def row(what, ok, **more):
+        rows["none: " + what] = ok
+        print(f"{'OK ' if ok else 'NO '} {name}, no method added: {what}: " + json.dumps(more, ensure_ascii=False), flush=True)
+    app = App(name, added=False)
+    try:
+        inputs = app.text()["inputs"]
+        row("is offered nothing", inputs == 0 and app.field() is None, inputs=inputs)
+        accents(app, row, "its own", "\u00e9t\u00e9sa\u00a9b ")
+        app.key(TAB); [app.key(k) for k in (ACUTE, 18, 48)]; a = app.settle()
+        row("its password field takes an accent", a["password"] == "\u00e9b", seen=a["password"])
+    finally: app.stop()
+    return rows
+
+
 def trial(name):
     rows = {}
     def row(what, ok, **more):
@@ -182,7 +215,7 @@ def trial(name):
         print(f"{'OK ' if ok else 'NO '} {name}: {what}: " + json.dumps(more, ensure_ascii=False), flush=True)
     app = App(name)
     try:
-        if name in ("sdl", "gtk4"):
+        if name == "sdl":
             inputs = app.text()["inputs"]; app.key(KEY_A); a = app.settle()
             row("is offered nothing, and types as ever", inputs == 0 and app.field() is None and a["text"] == "a", inputs=inputs, seen=a, says=app.log_of[-3:])
             return rows
@@ -230,7 +263,10 @@ def trial(name):
         row("a shortcut in the middle of a word: select all, then typed over", a["text"] == "B ", seen=a)
         app.clear(); app.key(codes["a"], "press"); time.sleep(0.9); app.key(codes["a"], "release"); app.key(codes[" "]); a = app.settle()
         row("a letter held for 0.9 s", 5 <= len(a["text"]) <= 12 and set(a["text"].strip()) == {"A"}, seen=a)
-        app.ask(cmd="test_typing", on=False); app.text(ask=True); app.until(app.field)
+        accents(app, row, "with a method on", "\u00e9T\u00e9SA\u00a9B ")
+        app.ask(cmd="test_typing", on=False); time.sleep(0.3)
+        accents(app, row, "with one added and off", "\u00e9t\u00e9sa\u00a9b ")
+        app.text(ask=True); app.until(app.field)
         app.clear()
         app.text(ask=False); time.sleep(0.2); app.text(ask=True); t = time.monotonic(); back = app.until(app.field)
         row("asked no more and asked again, it answers", bool(back), ms=round((time.monotonic() - t) * 1000, 1))
@@ -240,6 +276,10 @@ def trial(name):
         app.key(TAB); p = app.until(lambda: (lambda f: f or "no field" if not f or f["secret"] else None)(app.field()))
         is_put = app.put(finished="한"); app.key(KEY_A); a = app.settle()
         row("its password field says so, gets nothing, and takes the keyboard", bool(p) and not is_put and a["password"] == "a", field=p, seen=a["password"])
+        app.text(ask=False); time.sleep(0.3); [app.key(k) for k in (ACUTE, 18, 48)]; a = app.settle()
+        app.ask(cmd="test_typing", on=True); time.sleep(0.3); asked = app.ask(cmd="test_typing")["asked"]
+        [app.key(k) for k in (ACUTE, 18, 48)]; b = app.settle(); now = app.ask(cmd="test_typing")["asked"]
+        row("its password field takes an accent, with a method off and on, and nothing is asked", (a["password"], b["password"]) == ("a\u00e9b", "a\u00e9b\u00e9b") and now == asked, seen=[a["password"], b["password"]], asked=now - asked)
     finally:
         app.stop()
     return rows
@@ -247,7 +287,9 @@ def trial(name):
 
 ends = {}
 for name in A.only.split(","):
-    try: ends[name] = trial(name)
+    try:
+        ends[name] = {} if A.none_only else trial(name)
+        if name != "sdl": ends[name] = {**ends[name], **none_added(name)}
     except Exception as e: ends[name] = None; print(f"NO  {name}: broke: {type(e).__name__}: {e}", flush=True)
 print("== " + "; ".join(f"{n}: " + ("broke" if r is None else f"{sum(r.values())} of {len(r)}") for n, r in ends.items()))
 sys.exit(any(r is None or not all(r.values()) for r in ends.values()))
