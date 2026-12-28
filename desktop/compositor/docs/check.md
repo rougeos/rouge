@@ -405,6 +405,11 @@ seen, a press and a key are its own. What it draws anew on the way is seen. Clos
 from there. A full-screen window comes at once, and so do two of six that open together. With
 `--pictures`, a window entering at five moments, and at rest.
 
+And of a large window at scale 2, on pixman (`large_window`; T2439): on its way to the dock and back, held at
+53 and 100 ms, a column and a row of the screen's pixels are those of a small window at that moment, its
+picture holds a quarter of its pixels, and each pass draws no more than the window's place again. Of two such
+windows the second goes at once.
+
 And the two with a screen's desktops that move (`row_windows`; T629). The same is done with and without
 the animation, and once the row moves the pictures are the same, within 2, half way and at rest again: a
 window opened and one closed, then the row, by the check's order and by the key; and the row, then a
