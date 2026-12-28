@@ -14,7 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import column  # noqa: E402 (it sets the paths to the rest)
 from column import BAR_HEIGHT, SCREEN_WIDTH, WIDTH, Column, ask, ask_ok, check, failures, find_words, wait_for  # noqa: E402
-from launcher import A, C, CTRL, LOGO, TAB, V  # noqa: E402
+from launcher import A, C, CTRL, LOGO, RIGHT, TAB, V  # noqa: E402
 
 
 class Traced(column.Desktop):
@@ -89,7 +89,10 @@ def run(place):
         time.sleep(0.3)
         c.d.hold(held, A)
         c.d.hold(held, C)
-        time.sleep(0.3)
+        # The app pastes it itself: it has copied, which it must before the keyboard leaves it.
+        c.d.key(RIGHT)
+        c.d.hold(held, V)
+        time.sleep(0.5)
 
     def field():
         def walk(node):

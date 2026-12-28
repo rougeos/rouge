@@ -1,4 +1,4 @@
-From bcee12f68aa82b9180a48736a06ff39364ba4ef4 Mon Sep 17 00:00:00 2001
+From 735e3093e4b253a8c53f6171795b4d3492e2bbd2 Mon Sep 17 00:00:00 2001
 From: kit <kit@invalid>
 Date: Mon, 28 Dec 2026 08:28:53 -0800
 Subject: [PATCH] wayland: a layer surface holds the display's data device, so
@@ -10,12 +10,12 @@ copy and could copy, but every read ended unasked: no field of a shell piece pas
 overlay now holds it too, woken by its own waker; the hold goes with the overlay.
 ---
  crates/rune-host/src/overlay.rs                      |  4 ++++
- crates/rune-host/src/overlay/any_host.rs             |  7 +++++++
+ crates/rune-host/src/overlay/any_host.rs             |  5 +++++
  crates/rune-host/src/overlay/init.rs                 |  2 ++
  crates/rune-host/src/platform/wayland/drop.rs        |  1 +
  crates/rune-host/src/platform/wayland/drop/wire.rs   |  2 +-
  .../src/platform/wayland/drop/wire/clipboard.rs      | 12 ++++++++++++
- 6 files changed, 27 insertions(+), 1 deletion(-)
+ 6 files changed, 25 insertions(+), 1 deletion(-)
 
 diff --git a/crates/rune-host/src/overlay.rs b/crates/rune-host/src/overlay.rs
 index 2b5c044..25146ff 100644
@@ -33,23 +33,21 @@ index 2b5c044..25146ff 100644
      /// `system_screen_reader_active()` only after an actual accessibility wake or attach.
      #[doc(hidden)] pub a11y_woken: Option<Arc<AtomicBool>>,
 diff --git a/crates/rune-host/src/overlay/any_host.rs b/crates/rune-host/src/overlay/any_host.rs
-index 523f876..dffedf9 100644
+index 523f876..59ffe8a 100644
 --- a/crates/rune-host/src/overlay/any_host.rs
 +++ b/crates/rune-host/src/overlay/any_host.rs
-@@ -537,6 +537,13 @@ impl AnyHost for OverlayHost {
-             core.fn_key(app);
-             core.media_keys(app);
+@@ -643,6 +643,11 @@ impl AnyHost for OverlayHost {
+         if core.presence.shown() && crate::window::is_wayland(_event_loop) {
+             crate::platform::wayland::primary_selection::wire::ensure_for_event_loop(_event_loop);
+             crate::platform::wayland::drop::ensure_clipboard_for_event_loop(_event_loop);
++            // A read reaches that device only through a hold, which a window takes for itself.
++            if core.clipboard_hold.is_none() {
++                let wake = crate::sync::lock_unpoisoned(&core.shared.wake).clone();
++                core.clipboard_hold = wake.and_then(|wake| crate::platform::wayland::drop::hold_clipboard_for_event_loop(_event_loop, wake));
++            }
          }
-+        // Before anything is drawn, shown or not: a compositor hands what is copied to the data
-+        // devices there are when a surface gets the keyboard, and to none made after.
-+        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
-+        if core.clipboard_hold.is_none() && crate::window::is_wayland(_event_loop) {
-+            let wake = crate::sync::lock_unpoisoned(&core.shared.wake).clone();
-+            core.clipboard_hold = wake.and_then(|wake| crate::platform::wayland::drop::hold_clipboard_for_event_loop(_event_loop, wake));
-+        }
-         // A window switched the font families (`Tx::set_font_families`).
-         core.dirty |= app.rt_mut().follow_font_families();
-         // Pump completed X11 drag-out outcomes and standalone file dialogs whether shown or hidden.
+         core.poll_activation_tokens(crate::time::now());
+         core.apply_cursor(app.rt());
 diff --git a/crates/rune-host/src/overlay/init.rs b/crates/rune-host/src/overlay/init.rs
 index 2d5d6ed..d8a774f 100644
 --- a/crates/rune-host/src/overlay/init.rs

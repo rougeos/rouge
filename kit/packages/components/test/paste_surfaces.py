@@ -99,6 +99,11 @@ def run(desktop, held):
         check(f"paste.{name}.input-arrives", got == "bc", got)
         key(A, held)
         key(C, held)
+        # The app pastes it itself: it has copied, which it must before the keyboard leaves it.
+        key(RIGHT)
+        key(V, held)
+        got = says(theirs, "bcbc")
+        check(f"paste.{name}.the-apps-window-before", got == "bcbc", got)
         click(in_program("layer"))
         key(V, held)
         got = says(layer, "bc")
@@ -115,12 +120,15 @@ def run(desktop, held):
         click(in_app("sh-field"), their_window)
         key(RIGHT)
         key(V, held)
-        got = says(theirs, "bcbcd")
-        check(f"paste.{name}.the-apps-window", got == "bcbcd", got)
+        got = says(theirs, "bcbcbcd")
+        check(f"paste.{name}.the-apps-window", got == "bcbcbcd", got)
 
         click(in_app("sh-field"), their_window)
         key(A, held)
         key(C, held)
+        key(RIGHT)
+        key(V, held)
+        says(theirs, "bcbcbcdbcbcbcd")
         os.kill(app.p.pid, signal.SIGSTOP)
         try:
             click(in_program("layer"))
@@ -138,8 +146,8 @@ def run(desktop, held):
         got = layer()
         check(f"paste.{name}.never-sent.nothing-arrives-late", got == "b", got)
         key(V, held)
-        got = says(layer, "bbcbcd")
-        check(f"paste.{name}.never-sent.the-next-paste-works", got == "bbcbcd", got)
+        got = says(layer, "bbcbcbcd")
+        check(f"paste.{name}.never-sent.the-next-paste-works", got == "bbcbcbcd", got)
     except Exception as error:  # noqa: BLE001: a step that got stuck is a failure of its own
         check(f"paste.{name}.ran-to-its-end", False, f"{type(error).__name__}: {error}")
     finally:

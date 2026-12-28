@@ -3455,7 +3455,7 @@ size.
 
 ### A layer surface pastes (T2429, proposed)
 
-- **What**: `proposed/clipboard-on-surfaces.patch`. Where the compositor has no data-control, each overlay holds the display's `wl_data_device` for the clipboard, as a window does, and lets go of it as it ends. It takes it before anything is drawn, shown or not: the compositor hands what is copied only to the devices there are when a surface gets the keyboard.
+- **What**: `proposed/clipboard-on-surfaces.patch`. Where the compositor has no data-control, each shown overlay holds the display's `wl_data_device` for the clipboard, as a window does, and lets go of it as it ends.
 - **Why**: a read reaches the data device only through the channel such a hold links, and only a winit window took one. A program of layer surfaces only, as the desktop's own, was offered what was copied and never asked for it: nothing could be pasted into the launcher or a Wi-Fi password.
 - **Bounds**: as a window's read: on a thread of the clipboard's own, and ended after 1.5 s where the source sends nothing.
 - **Tests**: behaviour `paste-surfaces`, `launcher` (`launcher.paste.*`) and `wifi-question` (`*.paste.*`), red without it.

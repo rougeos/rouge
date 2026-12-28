@@ -730,6 +730,10 @@ def pasting():
             typed = wait_for(lambda: its() == "from", 5, 0.05)
             d.hold(held, A)
             d.hold(held, C)
+            # The app pastes it itself: it has copied, which it must before the keyboard leaves it.
+            d.key(RIGHT)
+            d.hold(held, V)
+            typed = typed and wait_for(lambda: its() == "fromfrom", 5, 0.05)
             d.chord()
             opened = wait_for(lambda: d.now()["open"] and d.field() == "", 5, 0.05)
             d.hold(held, V)
@@ -747,7 +751,7 @@ def pasting():
             d.is_closed()
             d.key(RIGHT)
             d.hold(held, V)
-            got = wait_for(lambda: its() == "fromfromx", 5, 0.05)
+            got = wait_for(lambda: its() == "fromfromfromx", 5, 0.05)
             check(f"launcher.paste.{name}.an-apps-window-pastes-it", bool(got), {"its_field": its()})
         finally:
             if other is not None:
