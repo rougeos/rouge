@@ -365,14 +365,19 @@ class Shared(unittest.TestCase):
         for i, jobs in (130, arm + x86), (129, arm + [job(5, "compositor (x86_64, part ${{ matrix.part }})", "skipped")]):
             self.write(f"runs_{i}_jobs_per_page_100_page_1", json.dumps({"total_count": len(jobs), "jobs": jobs}))
         self.write("workflows_desktop.yml_runs_branch_kit_none_per_page_1", json.dumps({"total_count": 0, "workflow_runs": []}))
-        ci.RUNS, ci.fail_lines = self.alone(), lambda job_id: [f"FAIL of job {job_id}"]
-        said = io.StringIO()
+        asked = []
+        ci.RUNS, ci.fail_lines = self.alone(), lambda job_id, *what: asked.append(what) or [f"{'UNJUDGED' if what else 'FAIL'} of job {job_id}"]
+        said, more = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(said):
             for branch in "main", "kit/a", "kit/none":
-                ci.report_desktop(branch)
+                ci.report_desktop(branch, False)
+        self.assertEqual(asked, [()], "what no part could judge is asked for only when it is wanted")
+        with contextlib.redirect_stdout(more):
+            ci.report_desktop("kit/a", True)
         self.assertRegex(said.getvalue(), r"desktop: failed: run 130 .*: arm64 4 of 4 parts passed, x86_64 3 of 4 parts passed\n.*\n"
                                           r"  failure      compositor \(x86_64, part 2\)\n      FAIL of job 6\n"
                                           r"desktop: passed: run 129 .*: arm64 4 of 4 parts passed, x86_64 not run\n.*\n$")
+        self.assertRegex(more.getvalue(), r"(  not a pass   compositor \(arm64, part \d\)\n      UNJUDGED of job \d\n){4}$")
 
     def test_every_worktree_has_the_main_checkouts_file(self):
         top = os.path.join(self.stand, "repo"); git = lambda *a: subprocess.run(["git", "-C", top, "-c", "user.name=x", "-c", "user.email=x",

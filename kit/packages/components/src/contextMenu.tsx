@@ -71,6 +71,8 @@ export const ContextMenu: FC<ContextMenuProps> = props => {
   const show = useCallback((menu: OpenMenu) => {
     if (typeof now.current !== "function" || now.current(menu.rows).length > 0) {
       setAsked(menu);
+    } else {
+      menu.onNothingChosen?.();
     }
   }, []);
 
@@ -119,7 +121,10 @@ export const ContextMenu: FC<ContextMenuProps> = props => {
               onAction(v, open.rows);
             }
           }}
-          onClose={close}
+          onClose={() => {
+            open.onNothingChosen?.();
+            close();
+          }}
         />
       ) : undefined}
     </Region>

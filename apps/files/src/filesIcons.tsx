@@ -40,13 +40,6 @@ export interface FilesIconsProps {
 }
 
 //
-// Style.
-//
-
-const tileIcon = (entry: FolderEntry) => fileIcon(entry, ICON_SIZE);
-const iconTone = (entry: FolderEntry) => entry.kind === "directory" ? "accent" : "secondary";
-
-//
 // Component.
 //
 
@@ -70,9 +63,7 @@ export const FilesIcons: FC<FilesIconsProps> = props => {
       items={rows}
       itemKey={itemKey}
       title={itemTitle}
-      icon={tileIcon}
-      isIconFilled
-      iconTone={iconTone}
+      icon={fileIcon}
       picture={picture}
       isOpenable={openable}
       iconSize={ICON_SIZE}

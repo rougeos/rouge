@@ -9,6 +9,7 @@ import { fake, type DecodedImage, type DecodedImageResult, type DecodedPixels } 
 import type { AppIconFile } from "@rouge-kit/system";
 import { decodeAppIcon } from "../src/app-icons.ts";
 import { useAppIcon } from "../src/useAppIcon.ts";
+import { useAppIcons } from "../src/useAppIcons.ts";
 import { APPROVED_ICON_PIXELS } from "./approvedIconPixels.ts";
 
 //
@@ -82,5 +83,12 @@ export function approvedIconFakes(others: Readonly<Record<string, DecodedPixels>
     read.set(pixels, picture);
     return picture;
   };
-  return [fake(useAppIcon, icon => ({ image: pictureOf(icon) }))];
+  const picturesOf = (ids: readonly string[], icons: ReadonlyMap<string, AppIconFile>) => new Map(ids.flatMap(id => {
+    const picture = pictureOf(icons.get(id));
+    return picture ? [[id, picture] as const] : [];
+  }));
+  return [
+    fake(useAppIcon, icon => ({ image: pictureOf(icon) })),
+    fake(useAppIcons, (ids, icons) => ({ pictures: picturesOf(ids, icons) })),
+  ];
 }

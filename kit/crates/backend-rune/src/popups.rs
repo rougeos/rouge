@@ -1277,18 +1277,20 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
 }
 
 /// In the behaviour checks' build only: with KIT_TEST_LATE_LEAVE, that the keyboard left a popup is heard
-/// once another overlay is in the tree, as it is now and then without it.
+/// once another overlay is in the tree (`asked`), or once that one's popup is open (`open`), as it is now
+/// and then without it.
 #[cfg(feature = "test-hooks")]
 fn late_leave(h: &Host, at: Slot, s: &State, notes: Vec<PopupNotification>) -> Vec<PopupNotification> {
     thread_local!(static LATE: RefCell<Vec<(Slot, PopupNotification)>> = const { RefCell::new(Vec::new()) });
-    if std::env::var_os("KIT_TEST_LATE_LEAVE").is_none() {
-        return notes;
-    }
+    let Some(until) = std::env::var_os("KIT_TEST_LATE_LEAVE") else { return notes };
     let left = |n: &PopupNotification| match n {
         PopupNotification::KeyboardFocusChanged { id, focused: false } => Some(*id),
         _ => None,
     };
-    let is_due = |popup: PopupId| crate::overlay::closed_outside(h).iter().any(|(id, _)| s.shown.get(id).is_none_or(|sh| sh.popup != popup));
+    let is_due = |popup: PopupId| {
+        let others = crate::overlay::closed_outside(h);
+        others.iter().any(|(id, _)| s.shown.get(id).map_or(until == "asked", |sh| sh.popup != popup))
+    };
     let (leaves, mut now): (Vec<_>, Vec<_>) = notes.into_iter().partition(|n| left(n).is_some());
     LATE.with_borrow_mut(|late| {
         late.extend(leaves.into_iter().map(|n| (at, n)));

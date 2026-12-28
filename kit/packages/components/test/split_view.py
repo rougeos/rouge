@@ -16,6 +16,9 @@ read from what is drawn. A pane keeps a width or a share, and one takes what is 
 - `split.slide.*`: hidden and shown by the app or a double press, the panes slide together, one way.
 - `split.keys.*`: Tab's order, the arrows, Home and End, Return, what a divider says of itself, and
   where the focus goes when the pane that has it is hidden.
+- `split.focus.*` (T2426): beside two lists, the focus of a pane that hides goes to the list the app
+  names, and Down moves in it; to the first one with no name, an empty ref, or a name that is not in
+  the pane or takes no focus. Hiding a pane without the focus leaves it where it is.
 - `split.room.*`: the sidebar's divider is the 10 points between its items and the panel, whatever the
   sidebar holds; while the scroll bar shows it is the bar's; the wheel scrolls there too.
 - `split.pointer-shape`: the column-resize shape over both dividers, and not beside them.
@@ -383,6 +386,42 @@ def keys_checks():
         check("split.keys.focus-stays-elsewhere", focused(a) == ["items"], focused(a))
 
 
+def focus_checks():
+    def lands(a, list_id):
+        """Whether the focus is on the list `list_id`, and Down then moves in it and in no other."""
+        wait_for(lambda: focused(a) == [list_id], tries=8)
+        got, before = focused(a), len(told(a))
+        key("Down")
+        wait_for(lambda: len(told(a)) > before, tries=8)
+        moved = told(a)[before:]
+        return got == [list_id] and len(moved) == 1 and moved[0].startswith(f"{list_id}:"), {"focus": got, "moved": moved}
+
+    def by_the_divider(a, pane="places"):
+        a.action(f"s-divider-{pane}", "focus")
+        key("Return")
+        time.sleep(SLIDE_S)
+
+    with window("lists", SPLIT_TARGET="second") as a:
+        by_the_divider(a)
+        check("split.focus.to-the-named-list", *lands(a, "second"))
+        toggle(a, "places")
+        a.action("side", "focus")
+        toggle(a, "places")
+        check("split.focus.from-inside-the-pane", *lands(a, "second"))
+        a.action("inside", "focus")
+        toggle(a, "last")
+        check("split.focus.from-the-trailing-pane", *lands(a, "second"))
+        toggle(a, "places")
+        toggle(a, "last")
+        a.action("first", "focus")
+        toggle(a, "places")
+        check("split.focus.hidden-without-it-moves-nothing", *lands(a, "first"))
+    for name, target in (("no-name", None), ("an-empty-ref", "empty"), ("a-name-in-another-pane", "elsewhere"), ("a-name-that-takes-no-focus", "bare")):
+        with window("lists", SPLIT_TARGET=target) as a:
+            by_the_divider(a)
+            check(f"split.focus.{name}", *lands(a, "first"))
+
+
 def sidebar_checks():
     """The window's x of a press, and whether the sidebar follows it 12 points; back by the keys."""
     def follows(a, x):
@@ -441,7 +480,7 @@ def sidebar_checks():
 
 def main():
     only = sys.argv[1:]
-    for run in (room_checks, drag_checks, kept_checks, slide_checks, keys_checks, sidebar_checks):
+    for run in (room_checks, drag_checks, kept_checks, slide_checks, keys_checks, focus_checks, sidebar_checks):
         if not only or run.__name__ in only:
             t = time.time()
             run()
