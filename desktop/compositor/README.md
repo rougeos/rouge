@@ -2006,6 +2006,10 @@ What a client can and cannot do today:
     app too.
   - A window's dialogs stay above it and come forward with it. A modal one opens over its middle and moves
     along with it.
+- **Text that the desktop puts in an app's field** (T1922, `src/text_input.rs`;
+  [docs/proposals/input-methods.md](docs/proposals/input-methods.md)), for typing Chinese and Korean and for
+  the emoji picker: `zwp_text_input_v3` version 2, our own handling and not Smithay's. No app is offered it
+  yet, only the check's clients (`ROUGE_COMPOSITOR_TEST_TEXT_INPUT=1`; step `text_input`).
 - **A window that is opened again is where it was** (T423, `src/sessions.rs`, `src/places.rs`, `src/record.rs`;
   [the design](../../kit/docs/proposals/restoring-apps.md), step 1). An app names its windows with
   `xdg-session-management` v1, every app, and restores one by its name before its first commit.

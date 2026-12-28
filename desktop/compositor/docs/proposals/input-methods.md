@@ -290,6 +290,12 @@ How it is kept so:
 - It leaves no core dump.
 - The text around the caret is dropped as it arrives, as for the emoji picker, and never handed on.
 
+**What an app can cost by what it says of its fields** (`src/text_input.rs`):
+
+- **One that never commits** holds a few numbers for each of its text inputs: what it sent last and what it committed last. At most 32 of them count. It can make more, and those are told nothing.
+- **One that commits without end** has each commit read as it comes, and nothing follows from it: no answer, no frame, and nobody is woken. The field is looked at when a key needs it.
+- **Its words are not kept even until the commit** that would bring them. They are let go as the request that carries them is read.
+
 ## 11. The learned words
 
 Pinyin and zhuyin learn what a person picks. Korean learns nothing [S].
