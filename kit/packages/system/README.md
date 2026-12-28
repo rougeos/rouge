@@ -487,13 +487,13 @@ process, and one watch serves every window.
 
 | Field | |
 | --- | --- |
-| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard`, `hasAdvancedProtection`, `events`, `eventCounts`, `resetWaitsFor` |
+| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard`, `hasAdvancedProtection`, `hasDevMode`, `events`, `eventCounts`, `resetWaitsFor` |
 | `others` | everybody else, by sign-in name, with the fields through `may`, and `needsSignIn` |
 | `isComplete` | false: somebody may be missing, and the screen says so |
 | `canAdd` | whether the reader may add an account |
 
 `may` lists what the reader may do with that account: `change`, `setPassword`, `newRecoveryKey`,
-`remove`, `setAdministrator`, `setAppDataChanges`, `setAdvancedProtection`, `resetPassword`. Offer what is in
+`remove`, `setAdministrator`, `setAppDataChanges`, `setAdvancedProtection`, `setDevMode`, `resetPassword`. Offer what is in
 it and nothing else. A missing `resetPassword` says nothing about that person's advanced protection.
 
 `events`, `eventCounts` and `hasAdvancedProtection` are the reader's own: shown nowhere but on that person's
@@ -1175,6 +1175,12 @@ as `lapsed`. `<RecoveryKeyText of={offer.recoveryKey} />` of
 `confirm`, by `leave`, when the offer lapses, when the part that draws it leaves the tree (a window that closes
 takes it along) and when the app's code is loaded anew. A screen reader is told it, a picture of the screen has
 it, and copies may stay in the renderer's memory until it is used again.
+
+`turnOnDevMode` and `turnOffDevMode` are of one's own account, an administrator's. On takes the password or the
+recovery key; off takes none, and any revision. Offer the switch where `may` has `setDevMode`, and show what
+`hasDevMode` says. Undefined: the account has no dev mode (an older system, or no administrator), so there is no
+switch, and it is not on. **A list that is `unknown` is not "off"**: then begin nothing that needs dev mode and
+end nothing that has it.
 
 For the app data switch, send the account and revision the person saw and the desired value.
 

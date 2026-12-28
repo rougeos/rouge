@@ -67,7 +67,7 @@ const fn network(method: &'static str) -> Listed {
 }
 
 /// Every call that takes a password.
-const CALLS: [Listed; 11] = [
+const CALLS: [Listed; 12] = [
     accounts("SetPassword", &[OWN, new("new_password")]),
     accounts_key("NewRecoveryKey", &[OWN]),
     accounts("RemoveOwn", &[OWN]),
@@ -77,6 +77,8 @@ const CALLS: [Listed; 11] = [
     accounts_key("Protect", &[OWN]),
     accounts("Unprotect", &[OWN]),
     accounts("ResetPassword", &[OWN, new("new_password")]),
+    // To turn it on. Off takes no password, and does not go this way.
+    accounts("SetDevMode", &[OWN]),
     network("Join"),
     network("JoinSaved"),
 ];
@@ -472,9 +474,9 @@ mod tests {
     }
 
     /// Calls of the list that are ahead of the accounts' file on main, until the base's branch is there
-    /// (base/account-reset, T2341). Their examples are the base's, in the package that makes the calls. Once
+    /// (base/account-reset, T2341; base/dev-mode, T2352). Their examples are the base's, in the package that makes the calls. Once
     /// the file has a call, it is held to it like any other.
-    const AHEAD: [&str; 3] = ["Protect", "Unprotect", "ResetPassword"];
+    const AHEAD: [&str; 4] = ["Protect", "Unprotect", "ResetPassword", "SetDevMode"];
     const AHEAD_EXAMPLES: &str = include_str!("../../../packages/system/test/accounts-next-examples.jsonl");
 
     fn is_ahead(file: &str, method: &str) -> bool {

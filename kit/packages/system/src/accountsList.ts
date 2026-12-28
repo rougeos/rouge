@@ -21,6 +21,8 @@ export type AccountAction =
   | "change" | "setPassword" | "newRecoveryKey" | "remove" | "setAdministrator" | "setAppDataChanges"
   /** Of one's own: `protect` or `unprotect`, whichever changes `hasAdvancedProtection`. */
   | "setAdvancedProtection"
+  /** Of one's own: `turnOnDevMode` or `turnOffDevMode`, whichever changes `hasDevMode`. */
+  | "setDevMode"
   /** Of another's: `resetPassword`. Its absence says nothing about their advanced protection. */
   | "resetPassword";
 
@@ -104,6 +106,9 @@ export interface OwnAccount extends Account {
    *  are too. Undefined: the account is an administrator's, which has no such switch, or the system does
    *  not say. */
   readonly hasAdvancedProtection: boolean | undefined;
+  /** Dev mode, in an administrator's account. Undefined: this account has none, as on an older system or where
+   *  it is no administrator's: show no switch. Only a list that is `unknown` leaves open whether it is on. */
+  readonly hasDevMode: boolean | undefined;
   /** The last first. **It is this person's own:** an app shows it, and `eventCounts`, nowhere but on their
    *  own page, and puts neither in a log or in a notice that others see. */
   readonly events: readonly AccountEvent[];
@@ -131,6 +136,7 @@ const MAX_FILE = 1024 * 1024;
 const ACTIONS: Readonly<Record<string, AccountAction>> = {
   change: "change", password: "setPassword", recovery_key: "newRecoveryKey", remove: "remove", administrator: "setAdministrator",
   app_data_changes: "setAppDataChanges", advanced_protection: "setAdvancedProtection", reset_password: "resetPassword",
+  dev_mode: "setDevMode",
 };
 
 const EVENTS: Readonly<Record<string, AccountEventKind>> = {
@@ -233,6 +239,7 @@ export function readAccountList(text: string): AccountList {
       keyboard: optional(own.o.keyboard, readKeyboard),
       ...readKnownToAdministrator(own.o.known_to_administrator),
       hasAdvancedProtection: optional(own.o.advanced_protection, truthOf),
+      hasDevMode: optional(own.o.dev_mode, truthOf),
       events: optional(own.o.events, (value) => listOf(value, readEvent).flat()) ?? [],
       eventCounts: optional(own.o.event_counts, (value) => listOf(value, readEventCount).flat()) ?? [],
       resetWaitsFor: optional(own.o.reset_waits_for, (value) => wordOf(WAITS, value)),
