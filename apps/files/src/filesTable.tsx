@@ -1,7 +1,6 @@
 import { useContext, useMemo, type FC } from "react";
 import { SelectAll, useCommandHandler } from "@rouge-kit/commands";
 import { Table, type TableColumn, type TableEdit, type TableSort } from "@rouge-kit/components";
-import { folder } from "@rouge-kit/icons";
 import { currentLanguage, formatSize, languageTag, t, type Text } from "@rouge-kit/intl";
 import { useDisplayScale } from "@rouge-kit/react";
 import { Open } from "./commands.ts";
@@ -33,10 +32,6 @@ export const FILE_COLUMNS = [
   {
     id: "name", title: t`Name`, value: entry => entry.label ?? entry.name, isSortable: true,
     cut: "middle",
-    isIconFilled: true,
-    iconTone: entry => entry.kind === "directory" ? "accent" : "secondary",
-    // The file dialog keeps Kit’s standard folder. The browser uses the Line drawing.
-    icon: entry => entry.kind === "directory" ? folder : fileIcon(entry),
   },
   {
     id: "modified", title: t`Modified`, width: 123, isSortable: true,
