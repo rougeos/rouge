@@ -90,7 +90,7 @@ test("open: a volume of the file's opening, as an open folder, and no path", { s
   assert.ok(opened.folder.fd >= 0);
   assert.equal(opened.untilClosing().aborted, false);
   await until(() => state().disks[0].volumes[0].opening === opened.opening, "the opening in the state");
-  assert.deepEqual(Object.keys(opened).sort(), ["folder", "kind", "opening", "readOnly", "untilClosing"]);
+  assert.deepEqual(Object.keys(opened).sort(), ["again", "folder", "kind", "opening", "readOnly", "untilClosing", "untilRest"]);
   const again = await openOne(t, disks, `${attachment}-p1`);
   assert.equal(again.opening, opened.opening);
 });

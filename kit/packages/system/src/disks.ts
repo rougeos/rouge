@@ -261,11 +261,12 @@ export function disksAt({ file, socket, isMountRoot = isRootOfMount }: DisksPlac
         if (next !== "soon") stop?.();
         return;
       }
-      const isThere = found !== undefined && !found.disk.closing && !isMissed;
+      const isThere = found !== undefined && !found.disk.closing;
       const isOpen = isThere && found.volume.opening === opening && found.volume.state === "open";
       // Closed for the rest is no end of what is held: nothing was, or it would not have closed.
       const isAtRest = isThere && found.volume.state === "closed" && next !== undefined;
-      if (!isOpen && !isAtRest) letGo();
+      // What was held before a missed eject goes, and the volume that is still open gets new signals.
+      if (isMissed || (!isOpen && !isAtRest)) letGo();
       if (next !== undefined && next !== word) resting.abort();
       word = next;
       if (isOpen && closing.signal.aborted) closing = new AbortController();
