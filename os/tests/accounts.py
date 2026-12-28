@@ -1009,7 +1009,7 @@ def finish(b, part, counts, extra_fail=False, note=""):
            v if v != "pass" else True, line + "\n" + note + "\n" + summarize(evs, crashes), counts=counts)
 
 
-def share(name, job, count):
+def share_of(name, job, count):
     """What the job `job` (from 0) of the part `name` runs, or all of the
     count `count` where the part runs as one."""
     return COUNTS[count] if job is None else FULL_SHARES[name][job]
@@ -1020,7 +1020,7 @@ def job_name(name, job):
 
 
 def part_a(job=None):
-    n = share("A", job, "A")
+    n = share_of("A", job, "A")
     name = job_name("A", job)
     b = new_box(name)
     t0 = time.time()
@@ -1259,7 +1259,7 @@ def refused_by_the_stop(reply):
 
 
 def part_b(kind, job=None):
-    n = B_SHORT_SPLIT[kind] if A.short else share(f"B-{kind}", job, "B")
+    n = B_SHORT_SPLIT[kind] if A.short else share_of(f"B-{kind}", job, "B")
     name = job_name(f"B-{kind}", job)
     b = new_box(name)
     cal = b.ag("calibrate", timeout=900)["result"]
@@ -1413,7 +1413,7 @@ def ts_with_imports(folder, *names):
 
 
 def part_f(job=None):
-    n, n_power = share("F", job, "F"), share("F_power", job, "F_power")
+    n, n_power = share_of("F", job, "F"), share_of("F_power", job, "F_power")
     name = job_name("F", job)
     b = new_box(name)
     t0 = time.time()
@@ -1492,7 +1492,7 @@ def part_p(kind, job=None):
     (fail condition X); the recovery key must still open it; then the usual
     check of every user (files, lock, sign-out)."""
     count = "P_power" if kind == "power" else "P_kill"
-    n = share(f"P-{kind}", job, count)
+    n = share_of(f"P-{kind}", job, count)
     name = job_name(f"P-{kind}", job)
     b = new_box(name)
     cal = b.ag("calibrate", timeout=900)["result"]
@@ -3817,15 +3817,16 @@ TABLE = [
     stressed("F", part_f, "short-9"),
     stressed("B-restart", functools.partial(part_b, "restart"), "short-9", "B-restart"),
     Part("AN", part_an, "short-9", "O2", ids=numbered("AN", 9)),
+    # The full test runs Part C in a job apart from D and E.
+    stressed("CDE-C", functools.partial(part_cde, only=("C",)), full="CDE-C", lines=("C",)),
+    stressed("CDE-DE", functools.partial(part_cde, only=("D", "E")), full="CDE-DE", lines=("D", "E")),
 ]
 # The full test's jobs of the parts that are split.
-for _name, _run in (("A", part_a), ("B-power", functools.partial(part_b, "power")),
-                    ("B-frontend", functools.partial(part_b, "frontend")), ("F", part_f),
-                    ("P-power", functools.partial(part_p, "power")), ("P-kill", functools.partial(part_p, "kill"))):
-    for _j in range(len(FULL_SHARES[_name])):
-        TABLE.append(stressed(f"{_name}-{_j + 1}", functools.partial(_run, job=_j), full=f"{_name}-{_j + 1}"))
-TABLE.append(stressed("CDE-C", functools.partial(part_cde, only=("C",)), full="CDE-C", lines=("C",)))
-TABLE.append(stressed("CDE-DE", functools.partial(part_cde, only=("D", "E")), full="CDE-DE", lines=("D", "E")))
+SPLIT_RUNS = {"A": part_a, "B-power": functools.partial(part_b, "power"),
+              "B-frontend": functools.partial(part_b, "frontend"), "F": part_f,
+              "P-power": functools.partial(part_p, "power"), "P-kill": functools.partial(part_p, "kill")}
+for _name, _j in [(name, j) for name in SPLIT_RUNS for j in range(len(FULL_SHARES[name]))]:
+    TABLE.append(stressed(f"{_name}-{_j + 1}", functools.partial(SPLIT_RUNS[_name], job=_j), full=f"{_name}-{_j + 1}"))
 PARTS = {p.name: p for p in TABLE}
 FULL_ORDER = ("O", "O2", "A-1", "A-2", "B-power-1", "B-power-2", "B-power-3", "B-restart",
               "B-frontend-1", "B-frontend-2", "CDE-C", "CDE-DE", "F-1", "F-2",
