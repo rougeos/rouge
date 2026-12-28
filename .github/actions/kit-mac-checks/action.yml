@@ -138,6 +138,7 @@ runs:
       run: |
         echo "::group::"'A window'\''s first frame on screen holds its content (os.mac, T590)'
         trap 'echo ::endgroup::' EXIT
+        echo "FAIL os.mac.first-content: TRIAL, a fault put in an early check (T2365)"; exit 1
         t=$(date +%s); code=0
         (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry firstContent.tsx --css app.css --out dist/firstContent.mjs) \
           >"$KIT_CI_LOGS/first-content-mac.log" 2>&1 || code=$?

@@ -103,7 +103,7 @@ jobs:
     # On a branch, only when the plan finds something of this workflow's changed against main
     # (T375); every other arm64 job follows it.
     needs: plan
-    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || (needs.plan.outputs.kit == 'true' && needs.plan.outputs.apps_only != 'true')) }}
+    if: false  # TRIAL: the macOS jobs alone
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
     outputs:
@@ -409,7 +409,7 @@ jobs:
   compositor-arm64:
     name: compositor (arm64)
     needs: plan
-    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || (needs.plan.outputs.kit == 'true' && needs.plan.outputs.apps_only != 'true')) }}
+    if: false  # TRIAL: the macOS jobs alone
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps: &compositor-steps
@@ -463,7 +463,7 @@ jobs:
   compositor-x86_64:
     name: compositor (x86_64)
     needs: plan
-    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.x86_64 == 'true') }}
+    if: false  # TRIAL: the macOS jobs alone
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     continue-on-error: true
@@ -482,7 +482,7 @@ jobs:
   autocorrect-arm64:
     name: autocorrect floors (arm64)
     needs: plan
-    if: ${{ !cancelled() && (needs.plan.outputs.autocorrect == 'true' || (github.ref == 'refs/heads/main' && inputs.autocorrect)) }}
+    if: false  # TRIAL: the macOS jobs alone
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
@@ -514,7 +514,7 @@ jobs:
   debug-arm64:
     name: debug check (arm64)
     needs: plan
-    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.debug == 'true') }}
+    if: false  # TRIAL: the macOS jobs alone
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
@@ -543,7 +543,7 @@ jobs:
   build-x86_64:
     name: build (x86_64)
     needs: plan
-    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || (needs.plan.outputs.x86_64 == 'true' && needs.plan.outputs.x86_64_now == 'true')) }}
+    if: false  # TRIAL: the macOS jobs alone
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     # Reports without failing the run until x86_64 is proven.
@@ -562,7 +562,7 @@ jobs:
   build-x86_64-after:
     name: build (x86_64, after arm64)
     needs: [plan, test-arm64, behaviour-arm64]
-    if: ${{ !cancelled() && github.ref != 'refs/heads/main' && needs.plan.outputs.x86_64 == 'true' && needs.plan.outputs.x86_64_now != 'true' && needs.test-arm64.result == 'success' && needs.behaviour-arm64.result == 'success' }}
+    if: false  # TRIAL: the macOS jobs alone
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     continue-on-error: true
@@ -576,7 +576,7 @@ jobs:
     needs: build-arm64
     # An explicit condition, as the other test jobs have: without one, the implied success()
     # also reads the plan job, which is skipped on main, and these suites were skipped there.
-    if: ${{ !cancelled() && needs.build-arm64.result == 'success' }}
+    if: false  # TRIAL: the macOS jobs alone
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     strategy:
@@ -746,7 +746,7 @@ jobs:
     # build-x86_64 counts as a success even when it fails (continue-on-error).
     # !cancelled(): on main the plan job is skipped, and without a status function here GitHub
     # skips every job downstream of a skipped one (found 2026-12-18: main ran no x86_64 test).
-    if: ${{ !cancelled() && needs.build-x86_64.outputs.built == 'success' }}
+    if: false  # TRIAL: the macOS jobs alone
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     continue-on-error: true
@@ -764,7 +764,7 @@ jobs:
     # The compositor job finishes long before the build, and runs whenever the build does; if it
     # fails, the behaviour jobs still run, and the parts that need it fail on arm64.
     needs: [build-arm64, compositor-arm64]
-    if: ${{ !cancelled() && needs.build-arm64.result == 'success' }}
+    if: false  # TRIAL: the macOS jobs alone
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     env:
@@ -781,7 +781,7 @@ jobs:
     needs: [build-x86_64, compositor-x86_64]
     # !cancelled(): on main the plan job is skipped, and without a status function here GitHub
     # skips every job downstream of a skipped one (found 2026-12-18: main ran no x86_64 test).
-    if: ${{ !cancelled() && needs.build-x86_64.outputs.built == 'success' }}
+    if: false  # TRIAL: the macOS jobs alone
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     continue-on-error: true
@@ -798,7 +798,7 @@ jobs:
   test-x86_64-after:
     name: ${{ matrix.suite }} (x86_64)
     needs: build-x86_64-after
-    if: ${{ !cancelled() && needs.build-x86_64-after.outputs.built == 'success' }}
+    if: false  # TRIAL: the macOS jobs alone
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     continue-on-error: true
@@ -811,7 +811,7 @@ jobs:
   behaviour-x86_64-after:
     name: ${{ matrix.suite }} (x86_64)
     needs: [build-x86_64-after, compositor-x86_64]
-    if: ${{ !cancelled() && needs.build-x86_64-after.outputs.built == 'success' }}
+    if: false  # TRIAL: the macOS jobs alone
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     continue-on-error: true
@@ -828,7 +828,7 @@ jobs:
   apps-arm64:
     name: apps ${{ matrix.suite }} (arm64)
     needs: plan
-    if: ${{ !cancelled() && needs.plan.outputs.apps_only == 'true' }}
+    if: false  # TRIAL: the macOS jobs alone
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     env:
@@ -843,7 +843,7 @@ jobs:
   apps-x86_64:
     name: apps ${{ matrix.suite }} (x86_64)
     needs: plan
-    if: ${{ !cancelled() && needs.plan.outputs.apps_only == 'true' }}
+    if: false  # TRIAL: the macOS jobs alone
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -861,7 +861,7 @@ jobs:
   box-image-arm64:
     name: box image (arm64)
     needs: build-arm64
-    if: ${{ !cancelled() && needs.build-arm64.outputs.box == 'installed' && github.event_name != 'pull_request' && github.repository == 'rougeos/rouge' }}
+    if: false  # TRIAL: the macOS jobs alone
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     permissions:
@@ -884,7 +884,7 @@ jobs:
   box-image-x86_64:
     name: box image (x86_64)
     needs: build-x86_64
-    if: ${{ !cancelled() && needs.build-x86_64.outputs.box == 'installed' && github.event_name != 'pull_request' && github.repository == 'rougeos/rouge' }}
+    if: false  # TRIAL: the macOS jobs alone
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -895,7 +895,7 @@ jobs:
   box-image-x86_64-after:
     name: box image (x86_64)
     needs: build-x86_64-after
-    if: ${{ !cancelled() && needs.build-x86_64-after.outputs.box == 'installed' && github.event_name != 'pull_request' && github.repository == 'rougeos/rouge' }}
+    if: false  # TRIAL: the macOS jobs alone
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -910,7 +910,7 @@ jobs:
   behaviour-check-arm64:
     name: behaviour (arm64)
     needs: [build-arm64, behaviour-arm64]
-    if: ${{ !cancelled() && needs.build-arm64.result == 'success' }}
+    if: false  # TRIAL: the macOS jobs alone
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
