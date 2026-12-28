@@ -17,6 +17,7 @@ import { callService, followService, type ServiceAddress, type ServiceMethod } f
 import type { OwnSource } from "./sources.ts";
 import { followStateFile, reread, type FollowedState } from "./stateFile.ts";
 
+export { deviceName, quotedDeviceName, type NamedBluetoothDevice } from "./bluetoothNames.ts";
 export { BluetoothName } from "./bluetoothState.ts";
 export type {
   BluetoothDetails, BluetoothDevice, BluetoothPower, BluetoothState, DeviceAction, DeviceKind, DeviceLink, FoundDevice, Pairing,
@@ -55,7 +56,7 @@ export interface BluetoothPlaces {
   readonly socket: string;
 }
 
-/** The waits that the interface asks for: `CALL_MS`, and longer for a connect. */
+/** The wait that the interface asks for. */
 const CONNECT_MS = 40_000;
 /** The first answer to `Watch` comes at once; the next ones when something changes. */
 const FIRST_WATCH_MS = 10_000;

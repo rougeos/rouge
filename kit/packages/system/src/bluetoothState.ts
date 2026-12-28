@@ -7,19 +7,10 @@
 // not show it. No address is ever here.
 import { countOf, fieldsOf, listOf, textOf, truthOf, type Fields } from "./serviceRead.ts";
 import { wordOf } from "./serviceEnd.ts";
+import { StrangerName } from "./strangerName.ts";
 
 /** What whoever made or named a device wrote: only to show, through `deviceName`. */
-export class BluetoothName {
-  readonly text: string;
-
-  constructor(text: string) {
-    this.text = text;
-  }
-
-  [Symbol.for("nodejs.util.inspect.custom")](): string {
-    return "BluetoothName(…)";
-  }
-}
+export class BluetoothName extends StrangerName {}
 
 export type DeviceKind = "keyboard" | "mouse" | "headphones" | "speaker" | "gamepad" | "phone" | "computer" | "other";
 

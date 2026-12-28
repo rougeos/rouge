@@ -8,7 +8,7 @@ import { inspect } from "node:util";
 import * as React from "react";
 import { act, create as render } from "react-test-renderer";
 import { current, watch } from "../src/family.ts";
-import { bluetoothAt, useAddDevice } from "../src/bluetooth.ts";
+import { BluetoothName, bluetoothAt, deviceName, quotedDeviceName, useAddDevice } from "../src/bluetooth.ts";
 import { fakeBluetooth } from "../src/bluetoothTesting.ts";
 import { startFakeBluetooth, startFakeService } from "../src/testing.ts";
 
@@ -408,4 +408,21 @@ test("a state that is printed shows no device's name", async (t) => {
   const printed = inspect([details.now(), view.now()], { depth: 20 });
   assert.ok(printed.includes("BluetoothName"));
   assert.ok(!printed.includes("Marked") && !printed.includes("Headphones"), "a name is printed");
+});
+
+test("a device's words: its name set apart, the word for its kind, its number", () => {
+  const named = { name: new BluetoothName("Desk\u202E keyboard\u2069"), kind: "keyboard", number: 1 };
+  assert.equal(String(deviceName(named)), "\u2068Desk keyboard\u2069");
+  // In a message the framework isolates a value where right-to-left text is involved.
+  assert.equal(String(quotedDeviceName(named)), "“Desk keyboard”");
+  assert.equal(String(deviceName({ ...named, number: 2 })), "Desk keyboard (2)");
+  assert.equal(String(quotedDeviceName({ ...named, number: 2 })), "“Desk keyboard” (2)");
+  const hebrew = { ...named, name: new BluetoothName("\u05E9\u05DC\u05D5\u05DD\u202E") };
+  for (const words of [deviceName(hebrew), quotedDeviceName(hebrew), deviceName({ ...hebrew, number: 2 })]) {
+    assert.ok(String(words).includes("\u2068\u05E9\u05DC\u05D5\u05DD\u2069"), "a right-to-left name is set apart");
+  }
+  const kinds = ["keyboard", "mouse", "headphones", "speaker", "gamepad", "phone", "computer", "other"];
+  assert.deepEqual(kinds.map((kind) => String(deviceName({ name: undefined, kind, number: 1 }))),
+    ["Keyboard", "Mouse", "Headphones", "Speaker", "Game Controller", "Phone", "Computer", "Device"]);
+  assert.equal(String(quotedDeviceName({ name: undefined, kind: "mouse", number: 2 })), "Mouse (2)");
 });

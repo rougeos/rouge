@@ -606,6 +606,9 @@ The service is not on any image yet.
   asks anew: call it on a press only) and `close`. `onPairingEnd` hears each end of a pairing once.
   Count no time: the service says when a question has ended.
 - Read `may`, `isLastKeyboard` and `isLastPointer`; do not work them out.
+- `deviceName` makes the words for a row: the name set apart, or the word for its kind where it gives
+  none, and its number when that is not 1. `quotedDeviceName` is for inside a sentence, with the name in
+  the language's quotation marks. Put either into a message as a value.
 - A name is a stranger's text: log none. Printing a state does not show them.
 - A canvas entry or a test plays the service with `fakeBluetooth()`
   (`@rouge-kit/system/bluetooth/testing`, no Node module); `startFakeBluetooth()` in
