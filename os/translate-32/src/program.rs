@@ -14,7 +14,6 @@ use crate::border::processor;
 use crate::border::start::{arm, give_up, go, settle, Start, Texts};
 use crate::border::thread::Thread;
 use crate::elf::{self, Head, Plan, MOST_SEGMENTS, PAGE, SEGMENT_SIZE};
-use crate::journal::decimal;
 use crate::layouts::processes::Limit64;
 use crate::numbers as n;
 use crate::own;
@@ -295,17 +294,10 @@ fn load_loader(file: u32, (place, length): (u32, u32)) -> Loaded {
     loaded
 }
 
-/// The file's whole name, as the kernel gives it.
+/// The file's whole name, with a zero behind it.
 fn path_of(file: u32) -> [u8; 4096] {
     let mut path = [0u8; 4096];
-    let mut link = [0u8; 32];
-    const FOLDER: &[u8] = b"/proc/self/fd/";
-    let mut digits = [0; 10];
-    let number = decimal(file, &mut digits);
-    link[..FOLDER.len()].copy_from_slice(FOLDER);
-    link[FOLDER.len()..][..number.len()].copy_from_slice(number);
-    let room = path.len() - 1;
-    let _ = own!(n::READLINK, &link, &mut path, room);
+    process::path_of_open(file, &mut path[..4095]);
     path
 }
 

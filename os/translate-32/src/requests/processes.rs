@@ -14,7 +14,7 @@ use crate::layouts::signals::SignalInfo64;
 use crate::layouts::time::{Usage32, Usage64};
 use crate::numbers as n;
 use crate::process;
-use crate::requests::files::Path;
+use crate::requests::files::{Path, NO_LINK_BELOW};
 use crate::requests::Args;
 use crate::signals::{self, info_for_program, ALL};
 use crate::{ask, own};
@@ -220,7 +220,8 @@ pub fn become_program_in(
 ) -> Answer {
     const PATH_MAY_BE_EMPTY: u32 = 0x1000;
     let ask = |folder: u32, lists: [Arg; 2]| {
-        ask!(thread, n::EXECVEAT, folder, Path::of(path), lists[0], lists[1], flags)
+        let path = Path::or_link(folder, path, flags & NO_LINK_BELOW == 0);
+        ask!(thread, n::EXECVEAT, folder, path, lists[0], lists[1], flags)
     };
     with_lists(thread, arguments, environment, |lists| {
         let answer = ask(folder, lists);

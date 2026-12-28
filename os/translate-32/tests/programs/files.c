@@ -2,6 +2,7 @@
 #include "show.h"
 #include <dirent.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <sys/file.h>
 #include <sys/mount.h>
 #include <sys/sendfile.h>
@@ -258,6 +259,57 @@ static void disks(void)
     close(file);
 }
 
+/* Every way that leads there. Requests that do not follow links are answered of the link itself, which
+   older C libraries' realpath() goes by. */
+static void ways_to_own_file(const char *who)
+{
+    char own[4096], answer[4096], path[96];
+    int length = readlink("/proc/self/exe", own, sizeof own - 1);
+    own[length] = 0;
+    int process = getpid(), thread = syscall(SYS_gettid), before = open(".", O_RDONLY);
+    const char *forms[] = { "/proc/%d/exe", "/proc/self/task/%d/exe", "/proc/thread-self/exe", "/proc/%d/task/%d/exe", "/proc/1/exe/none" };
+    printf("%s\n", who);
+    for (int i = 0; i < 5; i++) {
+        struct stat64 stat;
+        struct statx more;
+        if (i == 3) sprintf(path, forms[i], process, thread);
+        else sprintf(path, forms[i], thread);
+        memset(answer, 0, sizeof answer);
+        printf("way %d: read %s,", i, readlink(path, answer, sizeof answer - 1) < 0 ? strerrorname_np(errno) : strcmp(answer, own) ? "ANOTHER" : "own");
+        printf(" real %s,", !realpath(path, answer) ? strerrorname_np(errno) : strcmp(answer, own) ? "ANOTHER" : "own");
+        printf(" of the link %s", lstat64(path, &stat) ? strerrorname_np(errno) : S_ISLNK(stat.st_mode) ? "a link" : "NOT A LINK");
+        printf(" %s", fstatat64(AT_FDCWD, path, &stat, AT_SYMLINK_NOFOLLOW) ? strerrorname_np(errno) : S_ISLNK(stat.st_mode) ? "a link" : "NOT A LINK");
+        printf(" %s", statx(AT_FDCWD, path, AT_SYMLINK_NOFOLLOW, STATX_MODE, &more) ? strerrorname_np(errno) : S_ISLNK(more.stx_mode) ? "a link" : "NOT A LINK");
+        int file = open(path, O_RDONLY | O_NOFOLLOW);
+        printf(", opened %s\n", file < 0 ? strerrorname_np(errno) : "THOUGH A LINK");
+        close(file);
+    }
+    /* From a folder, and by the link when that is what is open. */
+    int folder = open("/proc/self", O_PATH | O_DIRECTORY), link = openat(folder, "exe", O_PATH | O_NOFOLLOW);
+    memset(answer, 0, sizeof answer);
+    SHOW(readlinkat(folder, "exe", answer, sizeof answer - 1) == length && !strcmp(answer, own));
+    memset(answer, 0, sizeof answer);
+    SHOW(readlinkat(link, "", answer, sizeof answer - 1) == length && !strcmp(answer, own));
+    struct stat64 one, other;
+    SHOW(fstatat64(folder, "exe", &one, 0));
+    stat64(own, &other);
+    HOLDS(one.st_ino == other.st_ino);
+    fchdir(folder);
+    memset(answer, 0, sizeof answer);
+    SHOW(readlink("exe", answer, sizeof answer - 1) == length && !strcmp(answer, own));
+    fchdir(before);
+    SHOW(readlink("exe", answer, 1));
+    close(before);
+    close(folder);
+    close(link);
+}
+
+static void *other_thread(void *nothing)
+{
+    ways_to_own_file("another thread");
+    return nothing;
+}
+
 static void the_programs_own_file(void)
 {
     char by_self[4096], by_number[4096], path[64];
@@ -279,6 +331,10 @@ static void the_programs_own_file(void)
     fstat64(file, &b);
     HOLDS(a.st_ino == b.st_ino);
     close(file);
+    ways_to_own_file("first thread");
+    pthread_t thread;
+    pthread_create(&thread, 0, other_thread, 0);
+    pthread_join(thread, 0);
 }
 
 static void other_requests(void)

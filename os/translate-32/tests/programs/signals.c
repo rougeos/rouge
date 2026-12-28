@@ -245,18 +245,22 @@ static void on_sums(int signal)
 static void sums(void)
 {
     struct itimerval often = { { 0, 1000 }, { 0, 1000 } }, never = { 0 };
-    double sum = 0, again = 0;
+    /* Both rounded to the size they have in memory: a compiler may keep one of them in a longer register. */
+    volatile double expected, came;
+    double sum = 0, again;
     count = 0;
     set(SIGALRM, on_sums, SA_RESTART);
     for (int i = 1; i < 10000; i++)
         sum += sin(i) / i;
+    expected = sum;
     setitimer(ITIMER_REAL, &often, 0);
     int wrong = 0;
     while (count < 30) {
         again = 0;
         for (int i = 1; i < 10000; i++)
             again += sin(i) / i;
-        wrong += again != sum;
+        came = again;
+        wrong += came != expected;
     }
     setitimer(ITIMER_REAL, &never, 0);
     NUMBER("wrong sums", wrong);

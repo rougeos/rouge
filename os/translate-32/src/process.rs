@@ -9,6 +9,7 @@ use crate::border::kernel::Clock;
 use crate::border::lock::{Lock, SetAtStart};
 use crate::border::thread::Thread;
 use crate::errno::Errno;
+use crate::journal::decimal;
 use crate::layouts::processes::LockList32;
 use crate::numbers as n;
 use crate::own;
@@ -29,6 +30,26 @@ pub fn path() -> &'static CStr {
 /// The last part of it.
 pub fn name() -> &'static [u8] {
     path().to_bytes().rsplit(|&byte| byte == b'/').next().unwrap_or_default()
+}
+
+/// The folder that a request means which names none.
+pub const HERE: u32 = -100i32 as u32;
+
+/// The whole name of an open file or folder, as the kernel gives it; empty when it gives none.
+pub fn path_of_open(file: u32, into: &mut [u8]) -> &[u8] {
+    const FOLDER: &[u8] = b"/proc/self/fd/";
+    let mut link = [0u8; 32];
+    if file == HERE {
+        link[..14].copy_from_slice(b"/proc/self/cwd");
+    } else {
+        let mut digits = [0; 10];
+        let number = decimal(file, &mut digits);
+        link[..FOLDER.len()].copy_from_slice(FOLDER);
+        link[FOLDER.len()..][..number.len()].copy_from_slice(number);
+    }
+    let room = into.len();
+    let length = own!(n::READLINK, &link, &mut *into, room).map_or(0, |length| length as usize);
+    &into[..length]
 }
 
 pub fn process_id() -> u32 {

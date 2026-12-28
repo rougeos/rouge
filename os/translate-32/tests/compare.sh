@@ -22,11 +22,12 @@ cd "$work" || exit 2
 failed=0
 limit=${SECONDS_EACH:-60}
 for name; do
-    rm -rf native translated
-    mkdir native translated
-    (cd native && timeout $limit "$programs/$name" >../native.txt 2>&1; echo "exit $?" >>../native.txt)
+    # Both run in a folder of the same name: a program may show how long its path is.
+    rm -rf folder && mkdir folder
+    (cd folder && timeout $limit "$programs/$name" >../native.txt 2>&1; echo "exit $?" >>../native.txt)
+    rm -rf folder && mkdir folder
     register
-    (cd translated && timeout $limit "$programs/refuse32" "$translator" "$programs/$name" >../translated.txt 2>&1; echo "exit $?" >>../translated.txt)
+    (cd folder && timeout $limit "$programs/refuse32" "$translator" "$programs/$name" >../translated.txt 2>&1; echo "exit $?" >>../translated.txt)
     unregister
     if cmp -s native.txt translated.txt; then
         echo "the same: $name ($(wc -l <native.txt) lines)"

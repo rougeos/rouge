@@ -82,6 +82,8 @@ four are the ones worth knowing.
 
 - **Refused:** debuggers (`ptrace`), a program's own filter for requests, `io_uring`, and the
   kernel's asynchronous reading. Programs have ways without the last two.
+- **Another program's file:** `/proc/NUMBER/exe` of another 32-bit process names the translator. A
+  program's own link names its own file, by every way there.
 - **16-bit programs** (Windows 3, under Wine) are not supported and were not tried.
 - **Locks shared between programs:** when a program holds one and is ended with force, or becomes
   another program, the kernel does not let go of it for the others. An orderly end does.

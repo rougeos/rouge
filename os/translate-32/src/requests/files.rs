@@ -11,7 +11,7 @@ use crate::layouts::files::{
     Stat64, Statfs64,
 };
 use crate::numbers as n;
-use crate::process;
+use crate::process::{self, HERE};
 use crate::requests::folders;
 use crate::requests::{wide, Args};
 use crate::{ask, own};
@@ -27,9 +27,22 @@ pub enum Path {
 
 impl Path {
     pub fn of(path: u32) -> Path {
-        match names_own_file(path) {
+        Path::below(HERE, path)
+    }
+
+    pub fn below(folder: u32, path: u32) -> Path {
+        match leads_to_own_file(folder, path) {
             true => Path::OwnFile(process::path()),
             false => Path::Programs(path),
+        }
+    }
+
+    /// For a request that may ask of the link itself, which it does not follow then.
+    pub fn or_link(folder: u32, path: u32, is_followed: bool) -> Path {
+        if is_followed {
+            Path::below(folder, path)
+        } else {
+            Path::Programs(path)
         }
     }
 }
@@ -43,34 +56,59 @@ impl From<Path> for Arg {
     }
 }
 
-/// `/proc/self/exe`, or the same by the process's number.
-fn names_own_file(path: u32) -> bool {
-    const FOLDER: &[u8] = b"/proc/";
-    let mut start = [0u8; FOLDER.len()];
+/// Whether it is the link to the program's file, by its whole path or in its folder.
+fn leads_to_own_file(folder: u32, path: u32) -> bool {
     // Nearly every path is told from it by its first letters.
-    if guest::read_bytes(path, &mut start).is_err() || start != FOLDER {
+    let mut start = [0u8; 4];
+    if guest::read_bytes(path, &mut start).is_err() || process::path().is_empty() {
         return false;
     }
-    let mut rest = [0u8; 32];
-    let Ok(Some(rest)) = guest::read_text(path + FOLDER.len() as u32, &mut rest) else {
-        return false;
-    };
-    let Some(whose) = rest.strip_suffix(b"/exe") else {
-        return false;
-    };
-    let is_own_number = || {
-        let number = core::str::from_utf8(whose).ok().and_then(|text| text.parse::<u32>().ok());
-        number == Some(process::process_id())
-    };
-    !process::path().is_empty() && (whose == b"self" || whose == b"thread-self" || is_own_number())
+    match &start {
+        b"/pro" => {
+            let mut path_text = [0u8; 64];
+            matches!(guest::read_text(path, &mut path_text), Ok(Some(text)) if is_own_link(text))
+        }
+        b"exe\0" => is_own_folder(process::path_of_open(folder, &mut [0; 64])),
+        _ => false,
+    }
 }
 
+fn is_own_link(path: &[u8]) -> bool {
+    path.strip_suffix(b"/exe").is_some_and(is_own_folder)
+}
+
+/// The kernel's folder on this process, or on one of its threads.
+fn is_own_folder(path: &[u8]) -> bool {
+    let is_own = |name: &[u8]| {
+        name == b"self" || {
+            let number = core::str::from_utf8(name).ok().and_then(|text| text.parse::<u32>().ok());
+            // A signal that is none: it only asks whether this thread is one of ours.
+            number.is_some_and(|it| own!(n::TGKILL, process::process_id(), it, 0u32).is_ok())
+        }
+    };
+    let Some(names) = path.strip_prefix(b"/proc/") else {
+        return false;
+    };
+    let mut names = names.split(|&byte| byte == b'/');
+    match (names.next(), names.next(), names.next(), names.next()) {
+        (Some(b"thread-self"), None, ..) => true,
+        (Some(process), None, ..) => is_own(process),
+        (Some(process), Some(b"task"), Some(thread), None) => is_own(process) && is_own(thread),
+        _ => false,
+    }
+}
+
+/// Of requests that open a file: a link at the end of the path is not followed.
+const NO_LINK: u32 = 0x2_0000;
+/// The same, of requests that take a folder and a path.
+pub const NO_LINK_BELOW: u32 = 0x100;
+
 pub fn open(thread: &'static Thread, [path, flags, mode, ..]: Args) -> Answer {
-    ask!(thread, n::OPEN, Path::of(path), flags, mode)
+    ask!(thread, n::OPEN, Path::or_link(HERE, path, flags & NO_LINK == 0), flags, mode)
 }
 
 pub fn open_in(thread: &'static Thread, [folder, path, flags, mode, ..]: Args) -> Answer {
-    ask!(thread, n::OPENAT, folder, Path::of(path), flags, mode)
+    ask!(thread, n::OPENAT, folder, Path::or_link(folder, path, flags & NO_LINK == 0), flags, mode)
 }
 
 pub fn read_link(thread: &'static Thread, [path, into, room, ..]: Args) -> Answer {
@@ -81,8 +119,12 @@ pub fn read_link(thread: &'static Thread, [path, into, room, ..]: Args) -> Answe
 }
 
 pub fn read_link_in(thread: &'static Thread, [folder, path, into, room, ..]: Args) -> Answer {
-    match Path::of(path) {
+    // The open file may be the link itself.
+    let is_open_link =
+        guest::read::<u8>(path) == Ok(0) && is_own_link(process::path_of_open(folder, &mut [0; 64]));
+    match Path::below(folder, path) {
         Path::OwnFile(own) => write_link(own, into, room),
+        _ if is_open_link => write_link(process::path(), into, room),
         path => ask!(thread, n::READLINKAT, folder, path, into, room as i32),
     }
 }
@@ -156,7 +198,7 @@ type Write = fn(u32, &Stat64) -> Answer;
 
 fn stat_path(thread: &Thread, number: u16, path: u32, to: u32, write: Write) -> Answer {
     let mut stat = Stat64::zero();
-    ask!(thread, number, Path::of(path), &mut stat)?;
+    ask!(thread, number, Path::or_link(HERE, path, number != n::LSTAT), &mut stat)?;
     write(to, &stat)
 }
 
@@ -192,12 +234,14 @@ pub fn long_stat_of_open(thread: &'static Thread, [file, to, ..]: Args) -> Answe
 
 pub fn long_stat_in(thread: &'static Thread, [folder, path, to, flags, ..]: Args) -> Answer {
     let mut stat = Stat64::zero();
-    ask!(thread, n::NEWFSTATAT, folder, Path::of(path), &mut stat, flags)?;
+    let path = Path::or_link(folder, path, flags & NO_LINK_BELOW == 0);
+    ask!(thread, n::NEWFSTATAT, folder, path, &mut stat, flags)?;
     write_long(to, &stat)
 }
 
 pub fn extended_stat(thread: &'static Thread, [folder, path, flags, wanted, to, _]: Args) -> Answer {
-    ask!(thread, n::STATX, folder, Path::of(path), flags, wanted, to)
+    let path = Path::or_link(folder, path, flags & NO_LINK_BELOW == 0);
+    ask!(thread, n::STATX, folder, path, flags, wanted, to)
 }
 
 fn write_short_statfs(to: u32, from: &Statfs64) -> Answer {
