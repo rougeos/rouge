@@ -316,7 +316,7 @@ None of these stops an app with network access from reading documents and sendin
 │   │   ├── app.toml                    our record: app id, remote, branch, installed commit,
 │   │   │                                 user-granted permissions, install date (section 4.2)
 │   │   └── data/                       the app's private folder (today ~/.var/app/<id>; section 4.4)
-│   │       ├── config/  data/  cache/  .local/state/
+│   │       ├── config/  data/  home/  cache/  .local/state/
 │   └── org.kde.kate/ …
 ├── config/
 │   ├── flatpak/                        this user's Flatpak installation: re-downloadable, its own subvolume (section 4.1)
