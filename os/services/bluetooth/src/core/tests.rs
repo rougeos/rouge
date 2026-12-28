@@ -105,7 +105,7 @@ impl World {
             let is_no = message.message_type() == Type::Error;
             if self.stranger == Some(serial) {
                 self.said_of_stranger.push(header.error_name().map_or("yes".into(), |e| e.to_string()));
-            } else if self.pairing.as_ref().is_some_and(|p| p.2 == serial) {
+            } else if self.pairing.as_ref().is_some_and(|p| p.2 == serial) && !(is_no && self.is_slow_to_cancel) {
                 let (call, device, _) = self.pairing.take().unwrap();
                 if is_no {
                     server.reply_error(&call.header(), "org.bluez.Error.AuthenticationFailed", &"").await.unwrap();

@@ -740,7 +740,6 @@ impl Core {
         if let Some(message) = under.asked.take().and_then(|a| a.message) {
             self.bus.refuse(&message, ERROR_CANCELED).await;
         }
-        let Some(add) = &mut self.add else { return };
         let path = under.path.clone();
         let end = match end {
             Ok(()) => End::Paired,
