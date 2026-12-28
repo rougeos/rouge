@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T16:23Z
+updated: 2026-12-28T16:34Z
 blocked: Waiting for the installed package and service grant in T2397, T515 and T516. Verify the installed catalog through T2069. Kit 63 failed the launcher picture on both architectures. Follow the T2396 correction in Kit 64.
 parent: T118
 preview: canvas kit/t508-software-design: Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
@@ -434,3 +434,5 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-28T16:23Z Kit 63 main run 52331531446 at 0076a2596 finished red. Both unit jobs passed, as did both Files behavior jobs and desktop 52331537082. Both architectures failed the launcher picture check in shard 7. Kit has a fix under T2396 for build 64.
   - The signed Software package and service grant still need the installed trial. Kit is also moving catalog icons to the standard app drawing in T2330. Keep the service as the only source and release cancelled images.
 - 2026-12-28T16:23Z blocked: Waiting for the installed package and service grant in T2397, T515 and T516. Verify the installed catalog through T2069. Kit 63 failed the launcher picture on both architectures. Follow the T2396 correction in Kit 64.
+- 2026-12-28T16:34Z Reviewed the Software part of T2330 at 3cc963add for Kit 65. Icon data still comes only from the service. Checked cancellation, the two-reader limit and both decode sizes.
+  - The six-app comparison, narrow catalog and missing-icon tile use the shared control. These are sample screens. T2397 still tests the installed package and grant.

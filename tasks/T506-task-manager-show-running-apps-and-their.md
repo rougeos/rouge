@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T16:33Z
+updated: 2026-12-28T16:48Z
+blocked: Waiting for Kit 65 to include 299a272b0 and pass its combined checks. Verify the launcher, resource readings, reopening and the active account’s list after a clean install on main in T853. Quit and Force Quit remain disabled pending T1151 and T662.
 parent: T118
 preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
 ---
@@ -247,3 +248,17 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-28T16:33Z Kit run 52336394829 built the arm64 modules. Its x86_64 compositor passed but the x86_64 build job was skipped. Checking for reusable modules before the second Linux trial.
   - The local icon validator has been waiting about three minutes for the one open slot on the second attempt.
 - 2026-12-28T16:33Z Hosted Linux trials at 299a272b0 are 52337844261 on arm64 and 52337940380 on x86_64. The first reuses the matching build from 52336394829. The second builds the missing module, input tool and helper. They exercise the standalone window in a session without the account service and reopen a saved search.
+- 2026-12-28T16:37Z The first arm64 trial passed 11 tests, the bundle and both sample renders. The standalone window opened in 80 ms without account activity. The driver then tried to type into a disabled Find field.
+  - The next trial keeps the original bundle for the unavailable state. It starts a second, test-only entry with Kit reading two generated app folders to check filtering, sorting and reopening.
+- 2026-12-28T16:40Z Both initial trials passed 11 tests and drew the sample and standalone windows. The x86_64 trial also stopped on the disabled search. Trial 52338524926 verified unavailable, enabled search for two generated apps and sorting by memory. Reopening lost the preference because the test launcher supplied only Data.
+  - The desktop gives each app a separate reserved folder for window state. Trials 52338947399 and 52339054869 now supply both folders and check the saved database. No app code changed.
+- 2026-12-28T16:40Z The second wait for the icon check reached nine minutes on the one heavy slot. The lead coordinator approved using a short job slot for this Python check with prebuilt resvg. Moved just that check to the short queue.
+- 2026-12-28T16:41Z Arm64 run 52338947399 passed at 299a272b0. The unmodified bundle showed unavailable with all actions and Find disabled. A test-only entry used Kit’s real reader over two generated folders, sorted by Memory and filtered by piano. The database existed and the reopened window showed one match with the same sort.
+  - Checked the pictures and tree, including the two readings of 42 MB and dashes for unknown CPU use. Awaiting x86_64 run 52339054869. The actual signed-in apps remain for T853.
+- 2026-12-28T16:44Z Kit confirmed that the battery menu, menu bar icons for installed store apps and the failure notice for an app that exits before its first window are joining build 64. Check a windowless app against the menu bar when the image has both T2301 and Task Manager.
+- 2026-12-28T16:44Z Kit’s icon validator passed the draft at 16, 32, 64 and 128 px at both scales, including layer overlap and centering. The bounding box was 6 units high and the center of mass 14 units low on the 1024 grid, within the limits. The draft remains in the app pending visual review.
+- 2026-12-28T16:46Z The x86_64 rerun has taken six minutes so far. Its predecessor needed 52 seconds of preparation and 148 seconds of commands, including the uncached native build. The hosted tool has no output until it ends.
+- 2026-12-28T16:48Z x86_64 trial 52339054869 passed at 299a272b0. Both Linux architectures passed 11 tests, built the 466 KiB bundle and passed the unavailable, filter, sort, close and reopen checks. The samples matched byte for byte in both appearances.
+  - Four of five window captures were identical. The last caught one CPU reading at different times. One showed a dash before the second sample, the other 0.0% once it measured idle. The search, one match and Memory sort matched across architectures.
+  - Sent only 299a272b0 for Kit 65. The installation check on main is still open.
+- 2026-12-28T16:48Z blocked: Waiting for Kit 65 to include 299a272b0 and pass its combined checks. Verify the launcher, resource readings, reopening and the active account’s list after a clean install on main in T853. Quit and Force Quit remain disabled pending T1151 and T662.
