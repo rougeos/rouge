@@ -1488,8 +1488,27 @@ impl Comp {
                 && on_manager!(&u.card, |m| said_by(m.device(), info)) == head.said
         };
         let live = u.heads.iter().filter(|h| h.screen.is_set_up());
-        let gone: Vec<ScreenId> = live.filter(|h| !connected.iter().any(|i| is_same(h, i))).map(|h| h.id).collect();
-        for id in gone {
+        let (there, gone): (Vec<_>, Vec<_>) = live.map(|h| (h.id, connected.iter().any(|i| is_same(h, i)))).partition(|(_, is_there)| *is_there);
+        for (id, _) in there {
+            // A held one that is back: a full commit again, so that the link is made
+            // with the monitor there. (Dark, the lighting makes it.)
+            if self.held_back(id)
+                && !self.unused.is_off()
+                && let Backend::Udev(u) = &mut self.backend
+                && let Some(head) = u.head_mut(id)
+            {
+                if let Some(Err(e)) = on_output!(&head.screen, |o| o.with_compositor(|c| c.reset_state())) {
+                    tracing::warn!(connector = %head.connector_name, "the screen is not lit: {e}");
+                }
+                self.backend.redraw_all();
+                self.schedule_redraw();
+            }
+        }
+        for (id, _) in gone {
+            // (Held: one that left while dark, held.rs.)
+            if self.held_gone(id) {
+                continue;
+            }
             if let Err(e) = self.remove_screen(id) {
                 tracing::warn!("a screen that is gone stays: {e}");
             }
@@ -1501,7 +1520,9 @@ impl Comp {
         {
             return;
         }
-        for info in &connected {
+        // A new monitor waits while one is held and the screens are dark (held.rs).
+        let is_waiting_lit = self.unused.is_off() && self.is_holding();
+        for info in connected.iter().filter(|_| !is_waiting_lit) {
             let Backend::Udev(u) = &mut self.backend else { return };
             // One at a time: the next when the thread is done with this one.
             if u.worker.is_some() {

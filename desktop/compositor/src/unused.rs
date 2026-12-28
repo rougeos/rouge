@@ -87,6 +87,10 @@ impl Unused {
         }
     }
 
+    pub fn seconds(&self, n: u32) -> Duration {
+        self.second * n
+    }
+
     pub fn is_off(&self) -> bool {
         self.is_off
     }
@@ -227,6 +231,9 @@ impl Comp {
     pub fn unused_lock_moved(&mut self) {
         if self.lock.is_shut() {
             self.undim();
+        } else if self.is_holding() {
+            // What is shown now is for a person to use (held.rs). (After the lock's own work.)
+            self.handle.insert_idle(|state| state.held_over());
         }
         self.unused_times(false);
     }
@@ -266,6 +273,7 @@ impl Comp {
         self.undim();
         self.unused.is_off = true;
         tracing::info!("dark");
+        self.held_dark();
         self.backend.set_screens_on(false);
         self.unused_times(false);
     }
@@ -279,6 +287,7 @@ impl Comp {
         self.backend.set_screens_on(true);
         self.backend.redraw_all();
         self.schedule_redraw();
+        self.held_lit();
     }
 
     /// The person did something (idle.rs, `person_input`).
@@ -305,6 +314,7 @@ impl Comp {
         self.stop_waiting();
         self.unused.is_off = false;
         self.undim();
+        self.held_drop();
     }
 }
 
