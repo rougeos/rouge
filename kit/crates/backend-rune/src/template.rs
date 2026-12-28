@@ -277,7 +277,8 @@ pub(crate) fn draggable_rows(h: &Host, e: El, is_boxed: bool, id: NodeId, inh: &
     // The renderer's claim is of one axis, and a press that first travels along the other is given up
     // for good: a second box around the first takes those that set off sideways.
     let (_, _, viewport, outer) = takes(around, false).wrap_scroll_area((file!(), line!(), column!()));
-    let around = takes(outer.child(viewport), true);
+    // The box between the two gave its share of the height to the outer one, so it takes it again.
+    let around = takes(outer.child(viewport.grow(1.0).min_h(0.0)), true);
     let Some(d) = crate::reorder::drawn(h, id) else { return around };
     let Some(copy) = copy_of(h, id, &d.block, inh, env) else { return around };
     let lift = lift.map(|c| build(h, c, inh, env, None));

@@ -90,6 +90,8 @@ def pixels(a, folder, name):
 
 def moves(a, folder):
     reset(a)
+    # The boxes that take the drag are around the list, and cost it none of its pane's height.
+    check("row-reorder-sidebar.list.fills-its-pane", bounds(a, "sb-list")[3] == 330, bounds(a, "sb-list"))
     take(a, "downloads", at(a, "projects", dy=-10))
     held = state(a)["asked"]
     drop(a)
