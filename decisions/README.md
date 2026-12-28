@@ -434,7 +434,7 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D146](D146-built-in-local-dictation.md) | Dictation is built into the OS and runs on a local model | decided | 2026-12-15 |
 | [D147](D147-systemwide-emoji-picker.md) | A system-wide emoji picker that works in every text field | decided | 2026-12-15 |
 | [D148](D148-autofill-and-password-manager.md) | Autofill: one-time codes from the messaging app, an API for third-party password managers, and our own password manager | decided | 2026-12-15 |
-| [D151](D151-global-menus.md) | Global, macOS-style menus for apps, by supporting the proposed desktop protocol early | decided | 2026-12-15 |
+| [D151](D151-global-menus.md) | Global, macOS-style menus for apps, by supporting the proposed desktop protocol early | refined | 2026-12-15 |
 | [D154](D154-localization.md) | Localization across many languages | decided | 2026-12-15 |
 | [D161](D161-screenshot-and-screen-capture.md) | A screenshot and screen capture tool, as flexible as macOS's; a window capture includes its shadow | decided | 2026-12-17 |
 | [D171](D171-monitors-do-not-flash-on-hotplug.md) | Connected monitors do not flash when another one is plugged in | decided | 2026-12-18 |
@@ -512,3 +512,4 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D273](D273-a-refused-value-says-why-beside-its-field.md) | A refused value has a red border, and says why in a bubble while the field has the keyboard | decided | 2026-12-28 |
 | [D274](D274-the-segmented-controls-selection-moves.md) | The selection of a segmented control moves to the chosen segment | decided | 2026-12-28 |
 | [D275](D275-a-table-row-that-holds-rows-opens-by-its-chevron.md) | A table's row that holds rows opens by its chevron, and its rows are indented | decided | 2026-12-28 |
+| [D276](D276-apps-menus-go-one-common-way.md) | Our apps give their menus to the desktop the way Qt apps do, and no app reads another's | decided | 2026-12-28 |
