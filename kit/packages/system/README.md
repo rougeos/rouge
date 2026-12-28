@@ -94,6 +94,19 @@ A write changes one of them (`set({ contrast: "high" })`), and `undefined` puts 
 An app needs none of this to look right: the settings portal tells it. It is `noService` where there
 is no helper: in a sandbox, and on a Mac.
 
+### `wallpaper.settings`
+
+The picture behind everything, read and written
+([the file and its rules](../../system/README.md#wallpaper)). `picture` is the path of the desktop's own
+copy, to show it with `Image`; `undefined` is the desktop's gradient.
+
+`set({ picture: "/home/ann/Lake.jpg" })` takes a picture, by its path or by the path's bytes
+(`Uint8Array`), and `undefined` goes back to the gradient. It is `done` once the desktop has its copy
+and has drawn it once. `refused` leaves the wallpaper as it was, and its `detail` is a
+`WallpaperRefusal`: `notFound`, `notAFile`, `notReadable`, `noSpace`, `tooLarge`, `unsupported`,
+`damaged` or `outOfTime`. A page has a sentence for each. `noService` where there is no helper: in a
+sandbox, and on a Mac.
+
 ### `power.battery`
 
 The machine's battery, as the power service sums it up (`Battery`):
