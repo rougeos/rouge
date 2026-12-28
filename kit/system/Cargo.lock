@@ -275,6 +275,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "kit-system-fake-menus"
+version = "0.0.1"
+dependencies = [
+ "futures-lite",
+ "kit-system-fake-artwork",
+ "rouge-menus",
+ "serde_json",
+ "tokio",
+ "zbus",
+]
+
+[[package]]
 name = "kit-system-fake-player"
 version = "0.0.1"
 dependencies = [
@@ -401,6 +413,18 @@ name = "r-efi"
 version = "7.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
+
+[[package]]
+name = "rouge-menus"
+version = "0.0.1"
+dependencies = [
+ "futures-lite",
+ "kit-artwork",
+ "kit-system",
+ "serde_json",
+ "tokio",
+ "zbus",
+]
 
 [[package]]
 name = "rustix"
