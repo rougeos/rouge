@@ -53,18 +53,13 @@ enum Answer {
     Unavailable { reason: String },
 }
 
+#[derive(Default)]
 pub struct Checks {
     line: AccountsLine,
     /// The sign-in screen's.
     pub greet: Greet,
     /// For the check: in the place of every limit (main.rs).
     pub test_limit: Option<Duration>,
-}
-
-impl Default for Checks {
-    fn default() -> Self {
-        Checks { line: AccountsLine::default(), greet: Greet::default(), test_limit: None }
-    }
 }
 
 impl Checks {

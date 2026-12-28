@@ -55,6 +55,9 @@ pub struct Holder {
     pub lost: fn(&mut Comp, &dyn Display),
 }
 
+/// What comes of a connection that is made, by its number.
+type Opened = (u64, io::Result<UnixStream>);
+
 #[derive(Default)]
 enum At {
     #[default]
@@ -99,7 +102,7 @@ impl Asked {
 pub struct AccountsLine {
     /// Where to connect, and the way in for the connections that were opened.
     /// None: there is nobody to ask here.
-    service: Option<(PathBuf, Sender<(u64, io::Result<UnixStream>)>)>,
+    service: Option<(PathBuf, Sender<Opened>)>,
     at: At,
     /// The last connection's, made or not.
     number: u64,
