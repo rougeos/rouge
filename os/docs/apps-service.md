@@ -240,7 +240,7 @@ A refresh replaces the folder whole. Read it again after a `Refresh` that says `
 Software is an app of this image and runs in a sandbox as every app does (T516). It reaches this one socket and may call what only reads the machine: `List`, `Watch`, `Text` and `Art`. Any other call gives it `NotAllowed`, as every call does to every other sandboxed app.
 
 - **Which app that is** stands in the image: the id in `/usr/share/rouge/flatpak/software`. It has to be one of the ids that are [kept for the image's own apps](apps.md), so that no app from a source can have it. When either file cannot be read, no sandboxed app is answered.
-- **The app asks for the socket** in its metadata, `xdg-run/rouge-apps/apps:ro`, and the image grants it to that id ([flatpak-ceiling.md](flatpak-ceiling.md)).
+- **The app asks for the socket** in its metadata, `xdg-run/rouge-apps/apps:ro`, and the image grants it to that id and gives it in an override of the app's own, without which the override for every app would take it away ([flatpak-ceiling.md](flatpak-ceiling.md)).
 - **It is judged when it connects**, for as long as that connection lasts.
 - **It has eight calls at once at most**, of which two may be a `Watch`, one a `Text` and three an `Art`, and one more an `Art` for a single picture. One too many gets `Busy`. The other half of the sixteen connections is always left to the person's own programs, which have places of their own for each of these.
 - `List` gives it the same as anyone. The `path` in it leads to a folder that it cannot open: it uses the next two calls.

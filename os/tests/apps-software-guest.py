@@ -5,8 +5,8 @@ its catalogue fetched. Pushed to the guest as software.py.
 No image carries Software yet, so a stand-in with its id is put where the
 image's own apps are installed, as F17 does (flatpak-guest.py, kept()). Its
 platform gets the machine's Python, to talk to the socket with. What it may
-have comes from the image alone: the file that names it, the list of kept ids
-and the grant that the start of the computer copied into place.
+have comes from the image alone: the file that names it, the list of kept ids,
+and the grant and the override that the start of the computer put in place.
 """
 import glob
 import hashlib
@@ -23,8 +23,10 @@ import zlib
 import fg
 
 STORE = "com.rougeos.Store"
-# Another app of the image's installation: it gets nothing by being there.
-OTHER = "org.rouge.Test.Ask.None"
+# Another app of the image: it gets nothing by being there. Its id is one kept
+# for the image, so that it runs with the image's platform as Software does, not
+# with the person's copy.
+OTHER = "com.rougeos.Beside"
 SOCKET = "xdg-run/rouge-apps/apps:ro"
 INSTALLATION = "fg-software"
 CONF = f"/etc/flatpak/installations.d/{INSTALLATION}.conf"
@@ -35,7 +37,7 @@ LARGE = 8 << 20
 # The stand-in in the service's test source: an app that asks for the socket as
 # Software must, with a catalogue entry and its pictures.
 EXPORT = r"""
-dir=$1 repo=$2/repo name=$3 id=com.rougeos.Store arch=$(flatpak --default-arch)
+dir=$1 repo=$2/repo name=$3 id=$4 arch=$(flatpak --default-arch)
 sign=(--gpg-sign="$(gpg --homedir "$2/gnupg" --batch --with-colons --list-secret-keys | awk -F: '/^fpr:/ { print $10; exit }')" --gpg-homedir="$2/gnupg")
 p=org.rouge.Test.Platform/$arch/1
 mkdir -p "$dir/export" "$dir/files/share/app-info/xmls"
@@ -114,7 +116,9 @@ def show(**what):
 
 mode, given = sys.argv[1], [json.loads(a) for a in sys.argv[2:]]
 if mode == "look":
-    show(folder=sorted(os.listdir(FOLDER)) if os.path.isdir(FOLDER) else None)
+    with open("/.flatpak-info") as f:
+        path = next(line.partition("=")[2].strip() for line in f if line.startswith("app-path="))
+    show(folder=sorted(os.listdir(FOLDER)) if os.path.isdir(FOLDER) else None, path=path)
 elif mode == "refused":
     show(list=said(Call("List").next()))
 elif mode == "use":
@@ -163,15 +167,15 @@ def png(side):
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", side, side, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
 
 
-def export(work, repo, icons, name):
+def export(work, repo, icons, name, app=STORE):
     tree = f"{work}/store"
     shutil.rmtree(tree, ignore_errors=True)
     for side, picture in icons.items():
         folder = f"{tree}/files/share/app-info/icons/flatpak/{side}x{side}"
         os.makedirs(folder)
-        with open(f"{folder}/{STORE}.png", "wb") as f:
+        with open(f"{folder}/{app}.png", "wb") as f:
             f.write(picture)
-    return fg.sh(["bash", "-euc", EXPORT, "export", tree, repo, name], timeout=300)
+    return fg.sh(["bash", "-euc", EXPORT, "export", tree, repo, name, app], timeout=300)
 
 
 def give_python(files):
@@ -214,11 +218,13 @@ def sandboxed(s, note, evidence, grant, source, repo, work):
 
     named = fg.sh(f"sed '1d; /^#/d; /^$/d' {fg.CEIL_SHARE}/software; stat -c '%U %a %F' {fg.CEIL_GRANTS}/{STORE} && "
                   f"cmp {fg.CEIL_SHARE}/grants/{STORE} {fg.CEIL_GRANTS}/{STORE} && echo same")
-    note("F31: the image names Software, and the start of the computer put its grant in place",
-         named[1].splitlines() == [STORE, "root 644 regular file", "same"], named)
+    override = fg.sh(f"cat /var/lib/flatpak/overrides/{STORE}")
+    note("F31: the image names Software, and the start of the computer put its grant and its override in place",
+         named[1].splitlines() == [STORE, "root 644 regular file", "same"]
+         and override[1].split() == ["[Context]", f"filesystems={SOCKET};"], (named, override))
 
     icons = {64: png(64), 128: png(128)}
-    made = export(work, repo, icons, "Store stand-in")
+    made = export(work, repo, icons, "Beside", OTHER), export(work, repo, icons, "Store stand-in")
     hashes = {side: hashlib.sha256(picture).hexdigest() for side, picture in icons.items()}
     # A catalogue with the stand-in's entry, fetched as any other.
     fetched = s.one("Refresh", {"source": source})
@@ -238,7 +244,9 @@ def sandboxed(s, note, evidence, grant, source, repo, work):
 
     def command(mode, *given, app=STORE, extra=""):
         args = " ".join(f"'{json.dumps(a)}'" for a in given)
-        return f"flatpak {'' if app == STORE else f'--installation={INSTALLATION} '}run {extra} --command=python3 {app} -I /usr/bin/fg-software.py {mode} {args}"
+        # No --installation: with it the platform may be taken from the
+        # person's own installation, which has no Python.
+        return f"flatpak run {extra} --command=python3 {app} -I /usr/bin/fg-software.py {mode} {args}"
 
     def run(mode, *given, app=STORE, extra=""):
         r = fg.as_user(user, command(mode, *given, app=app, extra=extra), timeout=180)
@@ -320,7 +328,7 @@ def sandboxed(s, note, evidence, grant, source, repo, work):
     given = run("look", app=OTHER, extra=f"--filesystem={SOCKET}"), run("refused", app=OTHER, extra=f"--filesystem={SOCKET}")
     back()
     note("F31: another app of the image does not get the socket, and given it by root is refused",
-         other.get("folder", "?") is None and given[0].get("folder") == ["apps"] and given[1].get("list") == "NotAllowed", (other, given))
+         other.get("path", "").startswith(image) and other.get("folder", "?") is None and given[0].get("folder") == ["apps"] and given[1].get("list") == "NotAllowed", (other, given))
 
     evidence.append(f"--- F31: what it took (recorded, not judged)\nthe text of {LARGE} bytes in ms {[t.get('ms') for t in measured.get('text', [])]}; "
                     f"24 pictures of 64 in ms {measured.get('art')}; of 128 {measured.get('large')}; a picture is {len(icons[64])} and {len(icons[128])} bytes\n"

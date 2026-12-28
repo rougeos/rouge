@@ -40,7 +40,9 @@
 #   by our Flatpak's patch 0007.
 # - Which of them is Software's (T516), for rouge-apps, and that app's grant:
 #   the service's socket. The grants' folder is made at each boot, so the grant
-#   is copied into it then; Flatpak follows no link there.
+#   is copied into it then; Flatpak follows no link there. The socket itself
+#   comes from an override for that app, linked at boot as the others are: the
+#   reset for every app drops what the app's own metadata asks for.
 # License texts: none. Our own files (MIT) and Flathub's repository file, which is configuration and carries no license.
 kind: manual
 
@@ -115,6 +117,21 @@ config:
     printf '%s\n' "# Software's grant (T516)." \
       "C /var/lib/rouge/flatpak/grants/$id 0644 root root - %{datadir}/rouge/flatpak/grants/$id" >> tmpfiles.conf
     tail -n 2 tmpfiles.conf
+    # The grant only raises what the app may have at most, and the override for
+    # every app resets what an app asks for itself. So the image gives the
+    # socket too, in an override of the app's own, from the grant's one line.
+    socket="$(sed -n 's/^filesystem //p' software-grant)"
+    test "$socket" = xdg-run/rouge-apps/apps:ro
+    test ! -e "own-overrides/$id"
+    t="$(mktemp -d)"
+    HOME="$t" FLATPAK_USER_DIR="$t/user" FLATPAK_SYSTEM_DIR="$t/system" FLATPAK_CONFIG_DIR="$t/etc" \
+      flatpak override --user --filesystem="$socket" "$id"
+    cp "$t/user/overrides/$id" "own-overrides/$id"
+    rm -rf "$t"
+    test "$(grep -c . "own-overrides/$id")" = 2
+    grep -qx '\[Context\]' "own-overrides/$id"
+    test "$(sed -n 's/^filesystems=//p' "own-overrides/$id")" = "$socket;"
+    echo "L+ /var/lib/flatpak/overrides/$id - - - - %{datadir}/rouge/flatpak/overrides/$id" >> tmpfiles.conf
 
   - |
     set -eu
