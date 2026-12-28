@@ -4,7 +4,7 @@ of any full screen. So no app's picture of a locked screen stands after it. With
 the key in two places. (keyboard_lock_key has more of them, and a unit test in layout.rs has all.)"""
 import os
 
-SECONDS = (12, 0)
+SECONDS = (7, 0)
 
 
 def step(hc, renderer, target, work):
