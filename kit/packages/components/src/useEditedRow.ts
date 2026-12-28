@@ -22,12 +22,15 @@ export function useEditedRow(listRef: RefObject<HostNode | null>, row: string | 
     look();
   }, []);
   useLayoutEffect(look, [index]);
+  const latest = useRef(row);
+  latest.current = row;
+  const show = useCallback(() => {
+    if (latest.current !== undefined && listRef.current) {
+      native.show(listRef.current, { visible: latest.current });
+    }
+  }, []);
   // The row being edited is in view as its field opens. Not on a change of `row` alone: the grid's
   // row is another when its width changes, which moves the list by its own rule.
-  useLayoutEffect(() => {
-    if (row !== undefined && listRef.current) {
-      native.show(listRef.current, { visible: row });
-    }
-  }, [field]);
-  return { isAway, onRange };
+  useLayoutEffect(show, [field]);
+  return { isAway, onRange, show };
 }

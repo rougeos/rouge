@@ -744,7 +744,7 @@ export const List: FC<ListProps> = props => {
   const editing = editIndex >= 0 ? edit : undefined;
   const isEditing = useRef(false);
   isEditing.current = !!editing;
-  const { isAway: isEditAway, onRange: onEditRange } = useEditedRow(s.listRef, editing?.item, editIndex, editing?.item);
+  const { isAway: isEditAway, onRange: onEditRange, show: showEdit } = useEditedRow(s.listRef, editing?.item, editIndex, editing?.item);
   const isFocused = s.focused || !!editing || !!forced.forceState?.includes("focus") || isPreview;
   const look = useSelectionLook(ownLook, "list");
   const isOnMaterial = useOnMaterial();
@@ -894,6 +894,7 @@ export const List: FC<ListProps> = props => {
         onChange={editing.onChange}
         onCommit={editing.onCommit}
         onCancel={editing.onCancel}
+        onShow={showEdit}
         onFocusLost={() => {
           if (s.wrapRef.current) {
             native.focus(s.wrapRef.current);

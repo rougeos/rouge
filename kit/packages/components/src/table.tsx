@@ -1140,7 +1140,7 @@ export function Table<T>(props: TableProps<T>) {
     reported.current = keys;
     inView.current(keys);
   }, []);
-  const { isAway: isEditAway, onRange: onEditRange } = useEditedRow(s.listRef, editing?.row, editIndex, editing && `${editing.row} ${editing.column}`);
+  const { isAway: isEditAway, onRange: onEditRange, show: showEdit } = useEditedRow(s.listRef, editing?.row, editIndex, editing && `${editing.row} ${editing.column}`);
   const onVisibleRange = useCallback((first: number, last: number) => {
     range.current = [first, last];
     reportInView();
@@ -1425,6 +1425,7 @@ export function Table<T>(props: TableProps<T>) {
           onChange={editing.onChange}
           onCommit={editing.onCommit}
           onCancel={editing.onCancel}
+          onShow={showEdit}
           onFocusLost={() => {
             if (s.wrapRef.current) {
               native.focus(s.wrapRef.current);

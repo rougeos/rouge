@@ -81,6 +81,9 @@ export interface CellFieldProps extends FieldEdit {
   readonly height: number;
   /** Also the key that the reason is placed by. */
   readonly testID: string;
+  /** Brings the field's row back into view: far out of it the field is not drawn, and could not
+   *  take the focus back. */
+  readonly onShow: () => void;
   /** The field is gone, and it had the focus. */
   readonly onFocusLost: () => void;
 }
@@ -117,7 +120,7 @@ const Field = tiwi.input`
 //
 
 export const CellField: FC<CellFieldProps> = props => {
-  const { label, text, initialSelection, error, reasonAlign, isAway, isPreview, metrics, height, testID, onChange, onCommit, onCancel, onFocusLost } = props;
+  const { label, text, initialSelection, error, reasonAlign, isAway, isPreview, metrics, height, testID, onChange, onCommit, onCancel, onShow, onFocusLost } = props;
   const field = useRef<HostNode>(null);
   const draft = useRef(text);
   const hasFocus = useRef(false);
@@ -146,6 +149,7 @@ export const CellField: FC<CellFieldProps> = props => {
     if (isLeft.current && field.current) {
       isLeft.current = false;
       // It may have been left by a press while its row was scrolled away: it comes back into view.
+      onShow();
       void native.focusFirst(field.current);
     }
   });

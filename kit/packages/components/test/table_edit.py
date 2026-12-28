@@ -183,6 +183,22 @@ def main():
         key("Escape")
         wait_for(lambda: value(a) is None)
 
+        # A press on a row far from the edited one, with a name that is refused: the field comes back
+        # into view with the focus.
+        start(a, "r3")
+        typed("taken")
+        n = out(a, "refusals")
+        a.inspect.call("scroll", id="t-list", y=3000)
+        time.sleep(0.6)
+        lb = bounds(a, "t-list")
+        click(a, next(x["id"] for x in walk(a.tree()) if str(x.get("id", "")).startswith("t-r") and x.get("bounds") and lb[1] + 40 < x["bounds"][1] < lb[1] + lb[3] - 40))
+        wait_for(lambda: out(a, "refusals") != n and focused(a) == [FIELD])
+        time.sleep(0.3)
+        s = {"refused": out(a, "refusals") != n, "focused": focused(a), "value": value(a), "in view": in_view(a, "t", "t-r3")[0]}
+        check("table-edit.refused-press-far-away.comes-back", s == {"refused": True, "focused": [FIELD], "value": "taken.txt", "in view": True}, s)
+        key("Escape")
+        wait_for(lambda: value(a) is None)
+
         # The new names are neither first nor last, and neither are the rows the arrows must reach.
         a.inspect.act("do-names")
         wait_for(lambda: node(a, "t-Apple.txt"))

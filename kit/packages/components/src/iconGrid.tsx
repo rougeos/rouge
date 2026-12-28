@@ -473,7 +473,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
     reported.current = keys;
     report.current(keys);
   }, []);
-  const { isAway: isEditAway, onRange: onEditRange } = useEditedRow(s.listRef, editing && keyOfLine(editLine), editLine, editing?.item);
+  const { isAway: isEditAway, onRange: onEditRange, show: showEdit } = useEditedRow(s.listRef, editing && keyOfLine(editLine), editLine, editing?.item);
   const onVisibleRange = useCallback((first: number, last: number) => {
     range.current = [first, last];
     reportInView();
@@ -654,6 +654,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
           onChange={editing.onChange}
           onCommit={editing.onCommit}
           onCancel={editing.onCancel}
+          onShow={showEdit}
           onFocusLost={() => {
             if (s.wrapRef.current) {
               native.focus(s.wrapRef.current);
