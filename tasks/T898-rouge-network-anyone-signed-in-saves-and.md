@@ -5,9 +5,8 @@ status: done
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-28T09:48Z
+updated: 2026-12-28T09:50Z
 parent: T197
-priority: high
 ---
 
 ## Goal
@@ -205,6 +204,7 @@ Lean: 1
 - 2026-12-28T09:04Z priority: high
 - 2026-12-28T09:45Z answered: option 2 (I answer point by point); A. Only administrators. B. We could remember per account. C. Yes. D. Yes.
 - 2026-12-28T09:48Z done
+- 2026-12-28T09:50Z priority: cleared
 
 ## Result
 

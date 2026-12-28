@@ -5,7 +5,7 @@ status: in-progress
 owner: t826-dev-env
 area: os
 created: 2026-12-23
-updated: 2026-12-28T09:48Z
+updated: 2026-12-28T10:06Z
 ---
 
 ## Goal
@@ -143,3 +143,12 @@ Lean: 1
   - It kept nearly everything that was on the screen; a small program of our own lost more.
   - It uses the same engine as the owner's candidate for our Terminal.
   - The condition: it needs the Zig compiler in the build, whose own first step has to be looked at (D179). A page on that comes next.
+- 2026-12-28T09:51Z A page on Zig's compiled seed is written for the coordinator. New from it: Zig wants an LLVM with every target, so it does not build against our base's LLVM as it is. The two parts of the design that changed are sent to Apps and Kit; waiting for their answers.
+- 2026-12-28T09:53Z Apps and Kit agree with the two changed parts of the design. Taken in from them:
+  - Settings and Terminal can read why sessions ended, also after reconnecting.
+  - A link or unlink on an open app says what counts only from its next start.
+  - A terminal's last line gives the reason when the helper ends it.
+  - The interface file passes its check. Done-when 4 is the coordinator's to tick.
+- 2026-12-28T10:04Z Its eight pieces are tasks now: T2352 to T2359, T2357 of them Kit's.
+  - Our Terminal's sessions need a compiler named Zig, and Zig starts from one ready-compiled file. By our rule on building from source that is the owner's to allow (D179). A trial build comes first, so that the question has numbers.
+- 2026-12-28T10:06Z Started the trial build on hosted runners (branch trial/z-a1): Zig without LLVM plus the system's clang, and beside it LLVM 22 with all targets. The shared short-job runner stops at 45 minutes, so the branch carries its own workflow with a five-hour limit.

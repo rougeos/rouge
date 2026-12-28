@@ -5,7 +5,7 @@ status: in-progress
 owner: t-network-service
 area: os
 created: 2026-12-23
-updated: 2026-12-28T09:48Z
+updated: 2026-12-28T09:56Z
 ---
 
 ## Goal
@@ -123,3 +123,6 @@ Lean: 1
 - 2026-12-28T09:48Z Both outside reviews of the second part are read. One fault found: with the first server silent and a sign-in page that holds the secure connection open, the answer was "unknown" instead of "sign-in page".
   - It is being repaired, with small points beside it.
   - The one red check of the last run was the test's own fault, and is repaired.
+- 2026-12-28T09:56Z The points of both outside readings are repaired in one commit, which goes up when the current run has ended
+  - A page that was caught at the second server counts at the end of the round
+  - The build tries the servers' file as the program does

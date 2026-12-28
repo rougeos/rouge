@@ -91,11 +91,13 @@ For each `soon` attempt, the service needs confirmation from every desktop that 
 
 **Handoff before idle close (T2305, T2325).** Keep automatic closing off. In the joint virtual machine trial, saves succeeded once the portal held the volume. Of 50 files handed to an app outside the dialog in the second before idle close, eight apps failed to start and one save failed.
 
-Before delivering a file, wait for confirmation that the volume will stay open for the receiving app. This includes Open, Open With, a selection split between apps, dragging to an app and returning a file from a dialog. Kit is working out where to acquire that hold.
+In the agreed design, Kit’s `host.openFiles` identifies each receiving app, then waits for the desktop portal to hold its volumes before delivery. Open, Open With and dragging to an app use this path. Files makes no separate request for a hold. The portal keeps the hold for the caller until the app is running, then transfers it to the app. A cancellation or failed launch releases the caller’s hold.
 
-Keep the volume’s `opening` number with the selection. Once the hold is confirmed, check that the same attachment and volume are still open with that number. Otherwise discard the old path. If an idle close interrupted a request before delivery, reopen the same volume for that request, find the item by its relative path and verify its identity again. Stop on removal, eject, cancellation or uncertain identity. Never repeat a delivery whose outcome is unknown.
+Keep the volume’s `opening` number with the selection. Once the hold is confirmed, check that the same attachment and volume are still open with that number. Otherwise discard the old path. When Kit confirms that the volume closed before delivery, Files can reopen the same volume for that request, find the item by its relative path and verify its identity again. The file dialog waits for the same hold before replying and handles a close itself using the person’s selection.
 
-Repeat the trial during the last second before idle close. Check that cancelling or failing to start an app releases its hold without affecting other recipients. Wait through the idle warning before the first read, then read and save. Repeat with the portal delayed and again after a portal restart. After a refused eject, save on the same opening. In Preview, turn the page after the idle warning and check that closing the document releases the volume.
+Stop on removal, eject, cancellation or uncertain identity. For a selection split between apps, retry only files Kit confirms were never delivered. Never repeat a delivery whose outcome is unknown. The exact result for a partial delivery is still open.
+
+After the Kit change lands, repeat the trial during the last second before idle close. All 50 handoffs must succeed before automatic closing can be enabled. Check that cancelling or failing to start an app releases its hold without affecting other recipients. Wait through the idle warning before the first read, then read and save. Repeat with the portal delayed and again after a portal restart. After a refused eject, save on the same opening. In Preview, turn the page after the idle warning and check that closing the document releases the volume.
 
 Check a drive still mounted in a development environment after the desktop closes its view. A second mount blocks “Safe to unplug” even after an explicit eject. If the service cannot account for every view, the status stays unknown. On a slow drive, measure copy progress and the final wait for writes separately (T2323).
 
@@ -463,17 +465,17 @@ In T1057 an isolated Quick Look trial used the same reader as Preview to decode 
 
 All 16 replacements under the same name produced a fresh page. None of the 48 interrupted reads or 24 delayed replies published a stale page. The reader gives PDF dimensions in points. The current panel describes image dimensions in pixels.
 
-T634 tries New Folder and Rename with sample items in a design preview. T635 covers creating one folder and renaming one item in the current folder. A conflict must leave the existing entry untouched. T081 records the keyboard shortcuts. After a rename moves the selected row, Up and Down continue from its new position.
+The owner approved New Folder and Rename in T634. Connect that design to the operations in T635 for creating one folder and renaming one item in the current folder. A conflict must leave the existing entry untouched. T081 records the keyboard shortcuts. After a rename moves the selected row, Up and Down continue from its new position.
 
 In T1182, another empty directory took the new folder’s name while Files refreshed the listing. T1177 highlighted the replacement. Comparing the refreshed entry with the directory still open from creation caught the swap on both Btrfs and ext4. T1187 takes that check into New Folder. The result describes the instant of the check. A later operation still has to verify what it will act on.
 
 **Decided ([D527](../decisions/D527-confirm-extension-changes.md)).** Before renaming a file to a different extension, ask for confirmation. Compare the proposed name with the complete original name, even when the list shows a shorter one. If `file.jpg` appears as `file` and the person enters `file.png`, show the change from `.jpg` to `.png`. Changing only the stem needs no such confirmation. Cancelling leaves the file untouched.
 
-When a typed extension could replace a hidden one, show the complete names and offer separate buttons to use the new extension or keep both. Cancel returns to the draft. Show a forbidden character and an existing name in the same tooltip beside the field (T634, T887). Keep the draft and focus in place.
+**Decided ([D560](../decisions/D560-files-rename-visible-name.md), T634).** Start the field with the name shown in the list. If the list shows `Lake` for `Lake.jpg`, select `Lake` and preserve the hidden `.jpg` on an ordinary rename. If two names would both read `Map`, show `Map.jpg` and `Map.pdf` in the list and in the field. Check the whole folder even when a search hides one of them. Select only `Map` when editing starts.
 
-**Under review in T634.** The preview also asks when a new, recognized extension appears just before a visible one. With `Map.jpg` in the editor, typing `Map.png` over the selected `Map` leaves `Map.png.jpg`. Offer **Use “.png”** and **Keep “.png.jpg”**. A dot in `Map.edit.jpg` or a change from `Trail.png.jpg` to `Ridge.png.jpg` still finishes inline.
+When someone adds a new extension, show both complete names. Offer **Use “.png”** and **Keep “.png.jpg”** whether they type `Lake.png` over `Lake` or type `Map.png` over the selected part of `Map.jpg`. Cancel returns to the draft. Show a forbidden character or an existing name in the same tooltip beside the field (T634, T887). Keep the draft and focus in place.
 
-**Open.** Which extensions the list hides by default remains open.
+**Open.** Which extensions to hide by default and how to recognize a new extension. The sample shortens simple names ending in `.jpg`, `.pdf`, `.txt` or `.png`. It also recognizes `.md`, `.sh` and `.zip` when typed. A dot in `Map.edit.jpg` or a change from `Trail.png.jpg` to `Ridge.png.jpg` still finishes inline.
 
 ## Cache trial
 
