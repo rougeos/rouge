@@ -32,6 +32,9 @@ OWN = ["Launcher", "Shortcuts"]
 
 
 class Shortcuts(Commands):
+    # (The panel waits 0.6 s for the picture that it is told of, so what comes sooner was told: launcher.rs, `PICTURE`.)
+    compositor = {**Commands.compositor, "ROUGE_COMPOSITOR_TEST_OPENING_MS": "3000"}
+
     def list_key(self):
         self.key(LOGO, "press")
         self.hold(SHIFT, SLASH)
@@ -64,7 +67,8 @@ class Shortcuts(Commands):
         return wait_for(lambda: next((v for v in ("launcher", "shortcuts") if self.text_in(v) is not None), None), 5, 0.02)
 
     def comes(self, view):
-        return bool(wait_for(lambda: self.text_in(view) is not None, 5, 0.02)) and self.now()["open"]
+        """It is there, and its field has the keyboard: that goes to a new field with its first picture."""
+        return bool(wait_for(lambda: "focused" in ((self.node(f"{view}-field") or {}).get("states") or []), 5, 0.02)) and self.now()["open"]
 
     def away(self):
         """The panel is away, and drawn with the apps again."""
@@ -119,7 +123,8 @@ def pictures(d):
             back.append((frame, differ(first, later)))
             d.away()
         print(f"MEASURE shortcuts: from the key to the list on the screen, ms: {took}", flush=True)
-        is_right = lambda seen: all(n < 20 for frame, n in seen if frame == 1) and sum(frame == 1 for frame, _ in seen) >= 3
+        is_told = max(took) < 400
+        is_right = lambda seen: is_told and all(n < 20 for frame, n in seen if frame == 1) and sum(frame == 1 for frame, _ in seen) >= 3
         check("shortcuts.first-picture", is_right(whole), {"(frame, points that are others later)": whole})
         check("shortcuts.the-apps-again", is_right(back), {"(frame, points that are others later)": back})
     finally:

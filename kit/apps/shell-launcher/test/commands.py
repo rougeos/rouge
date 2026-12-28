@@ -68,6 +68,8 @@ class Writer:
 class Commands(Desktop):
     """The desktop with the reader of the menus, on a bus of its own."""
 
+    compositor = {"XDG_CURRENT_DESKTOP": "Rouge"}
+
     def __init__(self):
         self.stand = tempfile.mkdtemp(prefix="t741-", dir="/tmp")
         # (The program looks for the reader beside the helper.)
@@ -77,7 +79,7 @@ class Commands(Desktop):
         self.bus = int(subprocess.run(["dbus-daemon", "--session", "--fork", "--print-pid=1", f"--address={self.address}"],
                                       capture_output=True, text=True, check=True).stdout.split()[0])
         super().__init__(BUNDLE, {"DBUS_SESSION_BUS_ADDRESS": self.address, "KIT_SYSTEM_HELPER": os.path.join(self.stand, "kit-system")},
-                         prepare=lambda d: (d.install(WRITER, "Writer"), d.install(ONCE, "Once", d.marks(ONCE)[0])), compositor_env={"XDG_CURRENT_DESKTOP": "Rouge"})
+                         prepare=lambda d: (d.install(WRITER, "Writer"), d.install(ONCE, "Once", d.marks(ONCE)[0])), compositor_env=self.compositor)
 
     def stop(self, name):
         super().stop(name)
