@@ -444,6 +444,32 @@ check("keys: the system on the disk that is erased does not count", keys_of(call
 disks["sda"] = disk(1, name="sda", verdict=("not_offered", [], ri.Why("running", "the stick")))
 del disks["sdc"]
 check("keys: nor does the running system's disk", keys_of(call(address, "Plan", {"disk": 7})) == ("can", True))
+# Into given partitions (rouge-install --into-*) the rest of the disk stays,
+# whatever that disk is said to hold.
+disks["sdb"] = disk(7, given={"root": {"name": "sdb3"}})
+got = keys_of(call(address, "Plan", {"disk": 7}))
+check("keys: into given partitions of a disk, another system stays on it", got == ("not_offered", False), got)
+disks["sdb"] = disk(7)
+# A system that comes between the plan and the start.
+for f in ("go", "job"):
+    if os.path.exists(f"{tmp}/{f}"):
+        os.unlink(f"{tmp}/{f}")
+p = call(address, "Plan", {"disk": 7})["parameters"]["plan"]
+check("keys: offered before the other system is there", (p["protection"], p["protect"]) == ("can", True), p)
+disks["sdc"] = disk(8, name="sdc", verdict=("erase_named", ["windows"], None))
+r = call(address, "Start", {"plan": p["plan"]})
+while not os.path.exists(tmp + "/job"):
+    time.sleep(0.02)
+with open(tmp + "/job") as f:
+    job = json.load(f)
+w = watcher()
+said = reply(w)["parameters"]["plan"]
+check("keys: a system that came since the plan: the run writes none, and Watch's plan says so",
+      r == {"parameters": {}} and job["protect"] is False and (said["protection"], said["protect"]) == ("not_offered", False),
+      (r, job["protect"], said))
+go("ok")
+to_end(w)
+del disks["sdc"]
 kept_here, s.system_for_here = s.system_for_here, lambda: ("nvidia", "ghcr.io/x/n:z")
 got = keys_of(call(address, "Plan", {"disk": 7}))
 check("keys: the stick's second system is not offered them", got == ("not_offered", False), got)
