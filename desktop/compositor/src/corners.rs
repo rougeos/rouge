@@ -21,10 +21,11 @@
 //!   surfaces; under the overlay layer, the top layer's surfaces that
 //!   reserve space at the top edge (the bar, and its popups), and the
 //!   pointer. A full-screen front window is drawn whole: no corners then.
-//! - **Off by default** (radius 0): no element at all, today's picture.
-//!   Set on a running session with the control socket's
-//!   `set_desktop_corners`; there is no session configuration for it yet
-//!   (the desktop's settings, when they exist).
+//! - **On by default**, all four, at the windows' radius (`FRAME_RADIUS`;
+//!   the owner, 2026-12-28). A radius of 0 is off: no element at all. Set on
+//!   a running session with the control socket's `set_desktop_corners`;
+//!   there is no session configuration for it yet (the desktop's settings,
+//!   when they exist).
 //! - **Input is unchanged** by a corner: a press in its black reaches what is
 //!   under it.
 //!
@@ -42,13 +43,12 @@ use smithay::{
 
 use smithay::wayland::shell::wlr_layer::{Anchor, ExclusiveZone, LayerSurfaceCachedState};
 
-use crate::{render::RoundClip, screens::ScreenId};
+use crate::{decorations::FRAME_RADIUS, render::RoundClip, screens::ScreenId};
 
 /// The largest radius, in points.
 pub const RADIUS_MAX: u32 = 64;
 
 /// The setting and the pictures made for it.
-#[derive(Default)]
 pub struct DesktopCorners {
     /// The radius in points; 0: off.
     pub radius: u32,
@@ -58,6 +58,12 @@ pub struct DesktopCorners {
     made: RefCell<Option<Made>>,
     /// How many times pictures were made (the checks that they are kept).
     pub makes: std::cell::Cell<u64>,
+}
+
+impl Default for DesktopCorners {
+    fn default() -> DesktopCorners {
+        DesktopCorners { radius: FRAME_RADIUS, top_only: false, made: Default::default(), makes: Default::default() }
+    }
 }
 
 struct Made {
@@ -313,7 +319,7 @@ mod tests {
         assert_eq!(d.makes.get(), 3);
         let top = DesktopCorners { radius: 16, top_only: true, ..Default::default() };
         assert_eq!(top.pieces(area, 1.0).len(), 2);
-        assert!(DesktopCorners::default().pieces(area, 2.0).is_empty());
+        assert!(DesktopCorners { radius: 0, ..Default::default() }.pieces(area, 2.0).is_empty());
     }
 
     #[test]

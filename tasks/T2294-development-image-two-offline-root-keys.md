@@ -5,7 +5,7 @@ status: in-progress
 owner: dev-keys
 area: os
 created: 2026-12-28
-updated: 2026-12-28T13:48Z
+updated: 2026-12-28T14:05Z
 blocked: The script and the move are written, read and accepted. They wait for two runs of the image names (T2074), whose ARM parts are still being built; then the script goes to main with the seventeenth, and the owner gets the one step that is theirs.
 parent: T1546
 ---
@@ -59,3 +59,4 @@ The owner runs one script once, in a terminal without an agent. Agents write it 
 - 2026-12-28T12:10Z The check of the longer keys passed, on throwaway keys of the new lengths: an image signed with the right key is taken and any other is refused, before and after a change of keys, and the start-up keys are never good for an image. Nothing in the script had to change. It lands with the seventeenth image.
 - 2026-12-28T13:01Z The owner's instruction is read as a newcomer would; clearer words are proposed to the coordinator.
 - 2026-12-28T13:48Z The owner's instruction is rewritten for someone new to a terminal. The script's false 'nothing was written' is repaired (3e58dac72, not pushed); its rehearsal passed, also merged with the seventeenth.
+- 2026-12-28T14:05Z main with the seventeenth is merged into base/dev-keys (af514f58b, not pushed); rehearsal and source checks pass on the result.

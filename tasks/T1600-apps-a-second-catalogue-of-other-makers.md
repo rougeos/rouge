@@ -5,7 +5,7 @@ status: in-progress
 owner: t1600-flatport
 area: os
 created: 2026-12-26
-updated: 2026-12-28T13:44Z
+updated: 2026-12-28T14:12Z
 ---
 
 ## Goal
@@ -121,3 +121,4 @@ Lean: 1
 - 2026-12-28T12:50Z FlatPort's own file now writes its name as Flatport. Keys, address and the source's name are as before. To look at before the push: whether our file shows the name the same way.
 - 2026-12-28T13:09Z assigned: t1600-flatport
 - 2026-12-28T13:44Z Mutations 6 to 16 all fail their test; bare and release passed; the title is written Flatport; joint-17 merged in locally. The last local runs wait in the lock's queue behind many other jobs (load over 70).
+- 2026-12-28T14:12Z On the merged tree: 152 and 3 unit tests pass, F30 13 of 13 on a local machine, the interface test of Kit 26 of 26, check-sources clean. Two time-limit rows of the same local run failed with the Mac heavily loaded; the image run judges them. Not pushed: waits for the coordinator to read the title change and the merge.

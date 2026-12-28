@@ -2,14 +2,44 @@
   "name": "@rouge-apps/settings",
   "private": true,
   "version": "0.0.0",
+  "type": "module",
   "license": "MIT",
+  "description": "Manage power and sound",
+  "kit": {
+    "id": "com.rougeos.Settings",
+    "name": "Settings",
+    "summary": "Manage power and sound",
+    "description": "Check battery status, choose when the computer sleeps and adjust sound output.",
+    "icon": "icon.svg",
+    "hasWindow": true,
+    "size": [
+      980,
+      680
+    ],
+    "titleBar": "hidden",
+    "minSize": [
+      720,
+      480
+    ]
+  },
   "scripts": {
-    "test": "node --test test/*.test.mjs"
+    "dev": "kit-react dev",
+    "build": "kit-react build",
+    "test": "node --test test/*.test.mjs",
+    "start": "kit-react start --bundle dist/app.mjs"
   },
   "dependencies": {
     "@rouge-kit/apps": "*",
+    "@rouge-kit/commands": "*",
+    "@rouge-kit/components": "*",
+    "@rouge-kit/icons": "*",
     "@rouge-kit/intl": "*",
+    "@rouge-kit/live-query": "*",
     "@rouge-kit/react": "*",
+    "@rouge-kit/style": "*",
     "@rouge-kit/system": "*"
+  },
+  "devDependencies": {
+    "@rouge-kit/cli": "*"
   }
 }

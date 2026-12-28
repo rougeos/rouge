@@ -37,7 +37,7 @@ const NAMES = new Set([...readFileSync(join(root, "kit/design/theme.css"), "utf8
 
 /** Colors with no name, on purpose: [file, color, why]. */
 const UNNAMED = [
-  ["shell-switcher/src/switcherPicture.tsx", "white", "on the veil over an icon, black in light and dark"],
+  ["components/src/appIconVeil.tsx", "white", "on the black veil over an app's icon"],
   ["shell-menubar/src/clock.tsx", "white/90", "on the wallpaper, white in light and dark"],
   ["shell-menubar/src/focusedAppName.tsx", "white/90", "on the wallpaper, white in light and dark"],
   ["shell-menubar/src/systemMenu.tsx", "white/90", "on the wallpaper, white in light and dark"],
@@ -56,6 +56,7 @@ const UNNAMED = [
   ["shell-menubar/src/nowPlayingSource.tsx", "white/50", "on the black panel"],
   ["shell-controls/src/levelBar.tsx", "black", "on the accent's fill, black in light and dark"],
   ["shell-notices/src/noticeTile.tsx", "white", "on the tile's own color"],
+  ["settings/src/areaTile.tsx", "white", "on the tile's own color, white in light and dark"],
   ["shell-painter/src/cursorPiece.tsx", "white", "the pointer's drawing"],
   ["shell-painter/src/cursorPiece.tsx", "black", "the pointer's drawing"],
   ["shell-painter/src/cursorPiece.tsx", "[#828282]", "the pointer's drawing"],
@@ -68,6 +69,7 @@ const UNNAMED = [
 /** Views that hand the accent to the icon in them: [file, template]. Their words have a color of
  *  their own. */
 const ACCENT_MARKS = [
+  ["components/src/iconGrid.tsx", "IconBox"],
   ["components/src/list.tsx", "IconCell"],
   ["components/src/spinner.tsx", "Box"],
   ["components/src/table.tsx", "CellIcon"],

@@ -1,11 +1,11 @@
 ---
 id: T2074
 title: Images: a name for each kind of computer, or one name with a mark behind it
-status: queued
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-28T13:56Z
+updated: 2026-12-28T14:02Z
 parent: T1877
 ---
 
@@ -75,3 +75,8 @@ Lean: 1
 - 2026-12-28T13:51Z checked: The names are in the publishing, the signature rule, the updater and the documents, before the Mac's first publication
 - 2026-12-28T13:56Z checked: The names are in the publishing, the signature rule, the updater and the documents, before the Mac's first publication
 - 2026-12-28T13:56Z On main with the seventeenth joint branch: the Mac's development image is rouge-apple-dev. Its first publication is T1877.
+- 2026-12-28T14:02Z done
+
+## Result
+
+On main with the seventeenth joint branch (c7099415f). The Mac's development image is rouge-apple-dev, and each computer refuses the other's image by its signed name: both refusals seen in run 52237444918.

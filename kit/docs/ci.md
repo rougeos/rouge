@@ -420,7 +420,7 @@ judged by the jobs that read `apps/`, and nothing is built:
 | Job, on arm64 and on x86_64 at once | What reads `apps/` there |
 | --- | --- |
 | `apps unit` | the whole `unit` suite: the apps' own tests (`npm test`), their types against the framework (`npm run typecheck`, `tsc -p kit`, whose list holds `../apps/*/src`), their translations, the structure rules |
-| `apps apps-screens` | the behaviour part `files-home`, and the conformance group `clean-install` (a fresh copy of the repository, installed, every canvas entry under `kit/` and `apps/` drawn) |
+| `apps apps-screens` | the behaviour parts `files-home` and `settings`, and the conformance group `clean-install` (a fresh copy of the repository, installed, every canvas entry under `kit/` and `apps/` drawn) |
 
 `kit/tests/ci/apps-readers` is the list of what reads `apps/`, and `tests/ci/plan_test.py` is red when
 a file under `kit/` or `tools/` begins to read it and is not there. `apps/` is the repository's

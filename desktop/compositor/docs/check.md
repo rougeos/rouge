@@ -36,8 +36,8 @@ control socket only, it checks:
 
 1. An idle compositor draws its first frame and then none for a second.
 2. A small client's window is listed with its title, app id and size, and has the keyboard.
-3. The picture holds the window's color where the window is listed, and the background around
-   it.
+3. The picture holds the window's color where the window is listed, the background around it, and
+   black in the screen's four corners, which the desktop rounds with nothing asked (T431).
 4. With the window open and idle, no frame is drawn.
 5. The window goes with its client.
 6. A control client that asks for pictures and reads nothing does not stop the desktop: another
@@ -121,7 +121,10 @@ less and not much more, with a warning naming it; with no shell process, with on
 with one left stopped (it exits 69), `READY=1` comes at once. A piece from a folder with
 `shows = no` beside one that shows something does not hold it: `READY=1` waits for the other,
 comes with it and not at the bound, and at the bound only the other is named; alone, `READY=1`
-comes at once. And a strip whose zone comes after
+comes at once. A piece whose file names two surfaces in `zones` (T780), a bar and a dock, holds it
+until both have their zone, whatever a third surface of it reserves, and a tall window opened then lies
+between the two; with one of them without a zone it comes at the bound, and the warning names that
+surface alone. And a strip whose zone comes after
 `READY=1` was sent at the bound (T361, case h): of four windows opened at `READY=1`, the one too tall
 for the room left is fitted with one configure, the one that only overhangs the zone is moved in at
 its size with none, the one the person moved over the zone's place stays, and the one inside gets
@@ -604,7 +607,9 @@ stand-in for libinput's calls).
 Then the desktop's rounded corners (T431, `desktop_corners`), under a bar that reserves the top
 edge, over a background and a strip at the bottom, on both renderers at 1, 1.75 and 2 and at 1.75
 the shrink way:
-- off by default, and set back to 0 or `"default"`, the picture is the one before, byte for byte;
+- with nothing set, all four are round at the windows' 18 points, in the first frame already, and on a
+  screen added later; `"default"` is those 18 points again; set back to 0, the picture is the one
+  without them, byte for byte;
 - on, every pixel of each corner's square is the picture with them off times the curve's coverage
   (a copy of `corners.rs`'s in the check), within 3 of 255 (64 in the shrink way, which smooths;
   there, on pixman, only the top-left corner is judged and the others measured, see the known
@@ -612,7 +617,12 @@ the shrink way:
 - `"top"` rounds the top two only; bad values are refused and change nothing;
 - at 1: a maximized window is cut, and a press in the black reaches it; with them on, the pointer
   moved is not a whole frame (`damaged_px`); the scene drawn in full (`bench`) costs at most
-  1.2 ms more with them on (MEASURE); a full-screen window is whole, and `drawn` says false.
+  1.2 ms more with them on (MEASURE); a full-screen window is whole, and `drawn` says false; the
+  lock's cover is whole, and the desktop it opens onto has them.
+
+The other steps have the corners too, as the desktop does. The ones that judge what a window, a layer or
+the wallpaper itself has in the screen's corners start without them (`start`'s `corners=False`, and
+`no_corners`, which says why): the corners' black lies over just those pixels.
 
 Then the wallpaper (T810, `wallpaper`), on both renderers at 1, at 1.75 and at 1.75 the shrink
 way. The other steps run with `--wallpaper none`, so that one known color is behind their windows.

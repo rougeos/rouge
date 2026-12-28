@@ -514,6 +514,11 @@ impl Request {
         self.state().runs_already = true;
     }
 
+    /// Whether the caller saw that the app runs ([`Request::runs_already`]).
+    pub fn is_of_running(&self) -> bool {
+        self.state().runs_already
+    }
+
     /// Of a start that nobody pressed for: no token goes with it, whatever is given later, and an app
     /// of ours that is there already is given no launch for it.
     pub fn without_press(&self) {

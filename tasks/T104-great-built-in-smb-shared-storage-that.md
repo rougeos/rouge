@@ -5,7 +5,7 @@ status: in-progress
 owner: t104-shares
 area: os
 created: 2026-12-17
-updated: 2026-12-28T13:41Z
+updated: 2026-12-28T14:11Z
 ---
 
 ## Goal
@@ -70,10 +70,11 @@ The work, in the coordinator's reading:
 - 2026-12-28T12:57Z started
 - 2026-12-28T12:57Z Going on: first the page's missing parts and the kernel client's source for the loop, then the smallest case that repeats it when the virtual machine is free.
 - 2026-12-28T13:01Z The desktop team has a task for its part, calls on a share in a process of their own (T2381). It begins when this design is settled.
-- 2026-12-28T13:07Z The kernel client's source was read for the point where it gets stuck. A likely cause is found: after a break, the waiting data is cut into new pieces, and one old piece can stay in the list though its data has already been sent. It is then sent again without end.
-  - A model of that counting shows when it happens; a small virtual machine with the kernel as it is, with a repair and with the newest one is being prepared to prove it.
+- 2026-12-28T13:07Z Why a share can get stuck after a break is being looked for. A small virtual machine for it is being prepared.
 - 2026-12-28T13:09Z assigned: t104-shares
 - 2026-12-28T13:32Z The page is put together: data path, the table of failures, how long a call may wait, sleep, the editor's way, and how a share is known again. The runs that prove the cause wait for the virtual machine.
   - Two points do not meet our own promise yet and are on the page: falling asleep takes 7 s longer with a share connected, and 20 s with a server that is gone.
 - 2026-12-28T13:38Z The page is written. Next, without a new kernel: whether smaller pieces, or no cache, keep a copy from getting stuck after a break.
 - 2026-12-28T13:41Z The runs begin, in our own image: small series of breaks with three settings side by side.
+- 2026-12-28T14:11Z The runs are done, in our own image: with the usual settings 10 of 13 breaks left the share stuck, with a setting of the client that is there today none of 29. Everything was on the server in all cases.
+  - Two points stay open: what that setting costs in speed (the Mac was too busy to measure it), and the time to fall asleep. The page has a proposal for the second.

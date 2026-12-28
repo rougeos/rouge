@@ -5,7 +5,7 @@ status: in-progress
 owner: t2345-cable
 area: os
 created: 2026-12-28
-updated: 2026-12-28T13:34Z
+updated: 2026-12-28T14:10Z
 parent: T1901
 ---
 
@@ -65,3 +65,4 @@ Whoever builds it has not read NetworkManager's code (D411).
 - 2026-12-28T13:10Z Piece 6's four questions are written for the coordinator. The unrun checks (late port, a router that hides its card's address, silence after a kill) and the name a computer says wait for the shared locks.
 - 2026-12-28T13:27Z The cable on an image (run 52298120124): one check is false, a page within the limits on a network with both IPv4 and IPv6. The cause is being looked for.
 - 2026-12-28T13:34Z Run 52298120124 is red in one check (both families): the pages were asked for about 1.4 s after the plug-in, before the IPv6 address was there; the test's far host closes such a connection at once. The check now waits for that address within the same 15 s. A measurement of the two addresses waits for the shared lock.
+- 2026-12-28T14:10Z Measured in a container: IPv4 is there 1.0 to 1.5 s after the plug-in, IPv6 1.7 to 3.0 s. The repaired check passes; the commit is local.
