@@ -1453,9 +1453,9 @@ LK = {
             "in; the image's header, the area, the mapping and loop devices are as they were, with either header copy "
             "damaged too; the service killed during a check leaves no loop device"),
     "LK2": ("Only that leader is answered", "closed with no answer: a child of the leader, a sandbox, a second "
-            "connection, the leader of another PAM service's session, root, the person's other programs; another account's "
-            "leader is told the password is wrong; the leader is answered still"),
-    "LK3": ("A flood and silence do not keep the lock screen out", "1,000 connections of another program are closed with "
+            "connection, the leader of another PAM service's session, root; the person's other programs cannot connect; "
+            "another account's leader is told the password is wrong; the leader is answered still"),
+    "LK3": ("A flood and silence do not keep the lock screen out", "1,000 connections of another program, one that may connect, are closed with "
             "no thread for them; the leader connects and checks during a flood, one from inside its session too; "
             "its silent connection stays; half a "
             "password and silence ends the connection after 10 s"),

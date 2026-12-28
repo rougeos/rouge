@@ -33,6 +33,9 @@ StartLimitIntervalSec=120
 [Service]
 User=%i
 PAMName=rouge-signin
+# The password check's socket is opened to our own sessions alone (spec 26
+# section 18.4).
+SupplementaryGroups=rouge-lock
 # The session's terminal is the account service's choice at the sign-in (task
 # T1980): /run/rouge-session/USER.tty holds XDG_VTNR=N, which pam_systemd is
 # told (below); 8 for a start by hand. There is no TTYPath=, which pam_systemd

@@ -17,9 +17,9 @@ use std::io::{self, Write};
 use std::net::Shutdown;
 use std::os::fd::{AsRawFd, BorrowedFd, OwnedFd, RawFd};
 use std::os::unix::net::UnixStream;
-use std::sync::mpsc::{channel, Receiver, Sender};
-use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::collections::VecDeque;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 /// The longest a line waits for its connection to take it.
 const WRITE: Duration = Duration::from_secs(1);
@@ -81,12 +81,49 @@ impl Out {
     }
 }
 
+/// The answers to a change that wait to be taken, in the order they came. A
+/// word that waits already is not taken twice, so a compositor that says one
+/// again and again fills nothing: at most one of each word from each session.
+#[derive(Default)]
+pub struct Answers {
+    waiting: Mutex<VecDeque<(String, Word)>>,
+    came: Condvar,
+}
+
+impl Answers {
+    fn waiting(&self) -> MutexGuard<'_, VecDeque<(String, Word)>> {
+        self.waiting.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn put(&self, session: &str, word: Word) {
+        let mut waiting = self.waiting();
+        if !waiting.iter().any(|(s, w)| s == session && *w == word) {
+            waiting.push_back((session.into(), word));
+            self.came.notify_all();
+        }
+    }
+
+    /// The next answer: its session and word. None once `end` has passed.
+    // For the change between two people, which is not made yet.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn next(&self, end: Instant) -> Option<(String, Word)> {
+        let mut waiting = self.waiting();
+        loop {
+            if let Some(answer) = waiting.pop_front() {
+                return Some(answer);
+            }
+            let left = end.checked_duration_since(Instant::now()).filter(|d| !d.is_zero())?;
+            waiting = self.came.wait_timeout(waiting, left).unwrap_or_else(|e| e.into_inner()).0;
+        }
+    }
+}
+
 /// The change under way: its number, the sessions it is between, and where
 /// their answers go.
 struct Running {
     change: u64,
     sessions: [String; 2],
-    heard: Sender<(String, Word)>,
+    heard: Arc<Answers>,
 }
 
 #[derive(Default)]
@@ -123,7 +160,7 @@ impl Sessions {
     pub fn heard(&self, session: &str, change: u64, word: Word) {
         if let Some(r) = &self.state().running {
             if r.change == change && r.sessions.iter().any(|s| s == session) {
-                let _ = r.heard.send((session.into(), word));
+                r.heard.put(session, word);
             }
         }
     }
@@ -141,8 +178,9 @@ impl Sessions {
     /// answers come out of what is returned, until another is begun.
     // For the change between two people, which is not made yet.
     #[cfg_attr(not(test), allow(dead_code))]
-    pub fn begin(&self, change: u64, sessions: [&str; 2]) -> Receiver<(String, Word)> {
-        let (heard, answers) = channel();
+    pub fn begin(&self, change: u64, sessions: [&str; 2]) -> Arc<Answers> {
+        let heard = Arc::new(Answers::default());
+        let answers = heard.clone();
         self.state().running = Some(Running { change, sessions: sessions.map(String::from), heard });
         answers
     }
@@ -163,6 +201,25 @@ mod tests {
         sessions.heard("1", 8, Word::Locked);
         sessions.heard("2", 7, Word::Drawn);
         sessions.heard("1", 7, Word::Locked);
-        assert_eq!(answers.try_iter().collect::<Vec<_>>(), [("2".into(), Word::Drawn), ("1".into(), Word::Locked)]);
+        let now = Instant::now();
+        assert_eq!(std::iter::from_fn(|| answers.next(now)).collect::<Vec<_>>(), [("2".into(), Word::Drawn), ("1".into(), Word::Locked)]);
+    }
+
+    #[test]
+    fn a_word_said_again_and_again_fills_nothing_and_keeps_no_other_out() {
+        let sessions = Sessions::default();
+        let answers = sessions.begin(7, ["1", "2"]);
+        for _ in 0..10_000 {
+            sessions.heard("1", 7, Word::SettingUp);
+        }
+        sessions.heard("2", 7, Word::Drawn);
+        assert_eq!(answers.waiting().len(), 2);
+        let now = Instant::now();
+        assert_eq!(answers.next(now), Some(("1".into(), Word::SettingUp)));
+        assert_eq!(answers.next(now), Some(("2".into(), Word::Drawn)));
+        assert_eq!(answers.next(now), None);
+        // Taken, it counts again: each new try of a screen says it.
+        sessions.heard("1", 7, Word::SettingUp);
+        assert_eq!(answers.next(now), Some(("1".into(), Word::SettingUp)));
     }
 }
