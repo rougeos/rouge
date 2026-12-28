@@ -143,7 +143,11 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith(".tree.json"))) {
     const start = (cell, ...roles) => (cell.children ?? []).find((c) => roles.includes(c.role))?.bounds[0];
     const headings = all.filter((m) => m.role === "columnheader").map((c, i) => ({ at: start(c, "text"), inset: i === 0 ? 18 : 8, from: c.bounds[0] }));
     const rows = all.filter((m) => m.role === "row" && cells(m, "gridcell").length);
-    const hasIcons = rows.some((row) => start(cells(row, "gridcell")[0], "image") !== undefined);
+    // A drawn icon is not in the tree either: where no row has an image there and every name is an
+    // icon's place (24 pt) past the first heading, the rows have drawn ones.
+    const named = rows.map((row) => start(cells(row, "gridcell")[0], "text")).filter((x) => x !== undefined);
+    const hasIcons = rows.some((row) => start(cells(row, "gridcell")[0], "image") !== undefined)
+      || (named.length > 0 && named.every((x) => Math.abs(x - headings[0]?.at - 24) < 0.1));
     // Where rows open (T1661), the first heading is over the chevrons: the first column starts one
     // chevron's place (16 pt) after it, and 16 pt more for each level.
     const isTree = rows.some((row) => (row.states ?? []).some((s) => s === "expanded" || s === "collapsed"));
