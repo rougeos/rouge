@@ -28,7 +28,8 @@
 // with the declaration; a folder that fails is removed.
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { APP_ID_NAMESPACE, appIdProblem, helperPath, readDeclaration, refuseUnknownFields } from "./declaration.mjs";
+import { plainText } from "../../intl/src/messageFormat.ts";
+import { APP_ID_NAMESPACE, appIdProblem, helperPath, readDeclaration, reasonId, refuseUnknownFields } from "./declaration.mjs";
 import { iconPath, readIcon } from "./icon.mjs";
 import { firstLine, needed } from "./interface-line.mjs";
 import { mimeTypes, oneLine, opensReadOnly } from "./service-files.mjs";
@@ -68,10 +69,35 @@ const WEB_ENGINE = {
 const WEB_PACKAGE = "@rouge-kit/web";
 const LICENSE_FILE = /^(LICEN[SC]E|COPYING|NOTICE)/i;
 
+/** For each language we write a reason in, what its key is called in Flatpak's metadata (D450): a
+ *  locale as key files and desktop entries write them, one a language. A new one takes a row. */
+export const KEY_LANGUAGES = { de: "de", es: "es", fr: "fr", it: "it", ko: "ko", "pt-BR": "pt_BR", "zh-Hans": "zh_CN", "zh-Hant": "zh_TW" };
+
 const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const xml = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 /** A text as a desktop entry's value holds it: a backslash is written twice. */
 const entryText = (s) => s.replaceAll("\\", "\\\\");
+
+/** A value of a key file: a backslash is written twice, and a space at the start as \s, which
+ *  would be dropped otherwise. */
+const keyValue = (s) => s.replaceAll("\\", "\\\\").replace(/^ +/, (spaces) => "\\s".repeat(spaces.length));
+
+/** The languages other than English that the app says it ships in. */
+const shipped = (app) => [...new Set(app.languages ?? [])].filter((l) => new Intl.Locale(l).language !== "en");
+
+/** The group of ours in `metadata` that says why the app wants each thing (D450), or nothing.
+ *  `catalogs`: for each language, the app's compiled messages by id. The line without a language is
+ *  the English of the declaration. */
+function permissionsGroup(app, catalogs) {
+  const lines = Object.entries(app.permissions ?? {}).flatMap(([word, { reason }]) => [
+    `${word}=${keyValue(reason)}`,
+    ...shipped(app)
+      .filter((language) => catalogs[language]?.[reasonId(word)] !== undefined)
+      .map((language) => `${word}[${KEY_LANGUAGES[language]}]=${keyValue(plainText(catalogs[language][reasonId(word)]))}`)
+      .sort(byName),
+  ]);
+  return lines.length ? `[X-Rouge-Permissions]\n${lines.join("\n")}\n\n` : "";
+}
 
 /** What the base system's framework.json says of the framework's extension, checked. */
 export function readFramework(file) {
@@ -116,12 +142,13 @@ function readApp(dir, trialId) {
   if (decl.id.startsWith(`${APP_ID_NAMESPACE}.`) && decl.id.split(".").length !== 3) {
     throw new Error(`${file}: kit.id ${decl.id}: an id of ours has exactly three parts, ${APP_ID_NAMESPACE}.<Name>: another installed app could take the name of a longer one`);
   }
-  if (pkg.kit.permissions !== undefined) throw new Error(`${file}: kit.permissions: no permission can be declared yet; an app gets its window and the graphics card (D184)`);
   refuseUnknownFields(file, pkg.kit);
   if (decl.hasWindow === false) throw new Error(`${file}: kit.hasWindow is false: a piece of the desktop ships in the image, not as a package`);
   if (decl.links?.length) throw new Error(`${file}: kit.links: a link reaches an app that ships in the image, and not a package`);
   for (const key of ["name", "summary", "description", "icon"]) if (!decl[key]?.trim()) throw new Error(`${file}: kit.${key} is missing`);
   for (const key of ["name", "summary", "description"]) oneLine(`kit.${key}`, decl[key]);
+  const unnamed = Object.keys(decl.permissions ?? {}).length ? shipped(decl).find((language) => !Object.hasOwn(KEY_LANGUAGES, language)) : undefined;
+  if (unnamed) throw new Error(`${file}: kit.languages: ${unnamed} has no name in the package's metadata yet, so a permission's reason cannot be written in it (KEY_LANGUAGES, node/package.mjs)`);
   if (typeof pkg.license !== "string" || !pkg.license) throw new Error(`${file}: license is missing`);
   const app = { ...decl, license: oneLine("license", pkg.license), packageJson: readFileSync(file), hasWebView: pkg.dependencies?.[WEB_PACKAGE] !== undefined };
   if (trialId === undefined) return app;
@@ -182,7 +209,7 @@ autodelete=false
 
 // The last group is ours: Flatpak carries it and gives it no meaning. The base system's apps service
 // reads it before a download, against the framework that will be there (docs/interface-number.md).
-const metadata = (app, framework, arch, needs) => `[Application]
+const metadata = (app, framework, arch, needs, catalogs) => `[Application]
 name=${app.id}
 runtime=org.freedesktop.Platform/${arch}/${framework.platform}
 sdk=org.freedesktop.Sdk/${arch}/${framework.platform}
@@ -193,7 +220,7 @@ sockets=wayland;
 devices=dri;
 
 ${extensions(app, framework).map(extensionGroup).join("\n")}
-[Rouge Framework]
+${permissionsGroup(app, catalogs)}[Rouge Framework]
 needs=${needs}
 `;
 
@@ -231,9 +258,9 @@ const metainfo = (app) => `<?xml version="1.0" encoding="UTF-8"?>
 
 /** The files that follow from the declaration, framework.json, the architecture and the interface
  *  that the bundle needs. */
-function writtenFiles(app, framework, arch, needs) {
+function writtenFiles(app, framework, arch, needs, catalogs) {
   return {
-    metadata: metadata(app, framework, arch, needs),
+    metadata: metadata(app, framework, arch, needs, catalogs),
     branch: `${framework.app_branch}\n`,
     [START]: startScript(framework),
     [`export/share/applications/${app.id}.desktop`]: desktopEntry(app),
@@ -308,7 +335,17 @@ export function checkPackage({ dir, out, framework, arch, id: trialId }) {
   const problems = [];
   const isFile = (path) => !!lstatSync(join(out, path), { throwIfNoEntry: false })?.isFile();
   const said = isFile("metadata") ? /^needs=(.*)$/m.exec(readFileSync(join(out, "metadata"), "utf8"))?.[1] : undefined;
-  const written = writtenFiles(app, framework, arch, said);
+  // The reasons' translations are read back from the catalogs that the package carries.
+  const carried = {};
+  for (const language of Object.keys(app.permissions ?? {}).length ? shipped(app) : []) {
+    try {
+      carried[language] = JSON.parse(readFileSync(join(out, localesPath, `${language}.json`), "utf8")).messages;
+    } catch {}
+    for (const word of Object.keys(app.permissions)) {
+      if (carried[language]?.[reasonId(word)] === undefined) problems.push(`metadata: the reason for ${word} is missing in ${language}: the package's catalog does not have it`);
+    }
+  }
+  const written = writtenFiles(app, framework, arch, said, carried);
   const copied = {
     [`files/${APP_DIR}/package.json`]: app.packageJson,
     [`export/share/${iconPath(app.id)}`]: readIcon(dir, app.icon),
@@ -424,7 +461,7 @@ export async function packageApp({ dir, out, framework: frameworkFile, arch, id,
   if (app.helper && Object.keys(licenses).some((path) => path.startsWith(`${app.helper.name}/`))) throw new Error(`kit.helper.name ${app.helper.name} is the name of a package in the bundle: their licenses would share a folder`);
 
   const files = {
-    ...writtenFiles(app, framework, arch, needed(code.text.split("\n", 1)[0])),
+    ...writtenFiles(app, framework, arch, needed(code.text.split("\n", 1)[0]), Object.fromEntries(Object.entries(built.catalogs).map(([language, c]) => [language, c.messages]))),
     [`files/${APP_DIR}/package.json`]: app.packageJson,
     [`files/${APP_DIR}/dist/app.mjs`]: code.contents,
     [`export/share/${iconPath(app.id)}`]: icon,
