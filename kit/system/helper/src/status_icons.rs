@@ -1,5 +1,5 @@
 //! The statusIcons family (T2301): `statusIcons.items`, the icons that apps ask to have in the bar,
-//! as `org.kde.StatusNotifierWatcher` on the session bus.
+//! as `org.kde.StatusNotifierWatcher` on the session bus. The menu of one is status_menu.rs.
 //!
 //! - **Any app can call it,** so everything here has a bound, and nothing that an app says is written
 //!   to a log. The connection has this one name and no other: whoever may talk to a name reaches
@@ -24,6 +24,7 @@ use futures_lite::{StreamExt, future};
 use kit_artwork::process::Process;
 use serde_json::{Value as Json, json};
 use tokio::sync::mpsc::{Receiver, Sender, channel};
+use tokio::sync::watch;
 use tokio::task::AbortHandle;
 use tokio::time::{Instant, sleep, timeout, timeout_at};
 use zbus::message::{Flags, Message, Type as MessageType};
@@ -33,9 +34,11 @@ use zbus::{Connection, MessageStream};
 
 use crate::bus::{self, Failure, Tries};
 use crate::kept_icons;
-use crate::lines;
+use crate::menus::Address;
 use crate::player::BUS;
 use crate::status_icon::{self, Answer, Look};
+use crate::status_menu::{self, Places};
+use crate::{input, lines};
 
 const SOURCE: &str = "statusIcons.items";
 const NAME: &str = "org.kde.StatusNotifierWatcher";
@@ -75,6 +78,8 @@ const LAST_PAUSE: Duration = Duration::from_secs(64);
 const TO_BE_WHOLE: Duration = Duration::from_secs(10);
 /// The least time between two lines to the bar.
 const LINE_GAP: Duration = Duration::from_millis(100);
+/// The shell's writes that wait.
+const WRITES: usize = 16;
 /// The messages that wait for the loop. Each may be large. (The bus library gives an answer to who
 /// waits for it before it puts it here, so one that waits holds up no answer.)
 const WAITING: usize = 1;
@@ -211,11 +216,15 @@ const INTERFACE: &str = r#"<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Obje
 /// Has the name and tells the icons until the bus goes, which ends the process: the package starts
 /// another. Until the name is had, it is tried again as every family tries a bus.
 pub async fn run(group_of: GroupOf) {
+    let (writes, written) = channel(WRITES);
+    input::spawn(move |line| writes.blocking_send(line).is_ok(), || std::process::exit(0));
+    let (places, seen) = watch::channel(Places::new());
+    tokio::spawn(status_menu::run(written, seen));
     let mut tries = Tries::new("statusIcons");
     let mut last = "";
     loop {
         let served = match bus::connection("session bus", Connection::session()).await {
-            Ok(conn) => serve(conn, group_of).await,
+            Ok(conn) => serve(conn, group_of, &places).await,
             Err(failure) => Some(failure),
         };
         let Some(failure) = served else { return };
@@ -228,7 +237,7 @@ pub async fn run(group_of: GroupOf) {
 }
 
 /// Serves until the bus ends. A failure is one before the name was had.
-async fn serve(mut conn: Connection, group_of: GroupOf) -> Option<Failure> {
+async fn serve(mut conn: Connection, group_of: GroupOf, places: &watch::Sender<Places>) -> Option<Failure> {
     conn.set_max_queued(WAITING);
     let mut heard = MessageStream::from(&conn);
     let (tx, mut ends) = channel(READS);
@@ -244,6 +253,7 @@ async fn serve(mut conn: Connection, group_of: GroupOf) -> Option<Failure> {
         let now = Instant::now();
         desk.read(now);
         desk.keep();
+        desk.place(places);
         let mut until = desk.next();
         match desk.whole_at {
             Some(at) if at > now => until = Some(until.map_or(at, |until| until.min(at))),
@@ -507,6 +517,18 @@ impl Desk {
             Err(error) if self.said.insert("not kept") => eprintln!("kit-system: statusIcons: the icons cannot be kept over a restart: {error} (said once)"),
             Err(_) => {}
         }
+    }
+
+    /// Says where the icons are, if that is another than before.
+    fn place(&self, places: &watch::Sender<Places>) {
+        let is_at = |icon: &Icon, (at, registered): &(Address, u64)| icon.unique == at.name && icon.path == at.path && icon.registered == *registered;
+        places.send_if_modified(|had| {
+            let is_same = had.len() == self.icons.len() && self.icons.iter().all(|(id, icon)| had.get(id).is_some_and(|at| is_at(icon, at)));
+            if !is_same {
+                *had = self.icons.iter().map(|(id, icon)| (*id, (Address { name: icon.unique.clone(), path: icon.path.clone() }, icon.registered))).collect();
+            }
+            !is_same
+        });
     }
 
     fn told(&self) -> Json {
