@@ -26,7 +26,7 @@ from kitapp import App, CLI, Inspect, NODE, PAINTER_ENV, find, inspect_path  # n
 PROGRAM = os.path.join(HERE, "app", "dist", "pasteSurfaces.mjs")
 APP = os.path.join(HERE, "app", "dist", "shell.mjs")
 # The kernel's numbers of the keys.
-CTRL, LOGO, A, B, C, D, V, X, BACKSPACE, RIGHT = 29, 125, 30, 48, 46, 32, 47, 45, 14, 106
+CTRL, LOGO, A, B, C, D, V, X, BACKSPACE, RIGHT, ESC = 29, 125, 30, 48, 46, 32, 47, 45, 14, 106, 1
 
 
 def popover(name, held, key, click, says, in_app, in_program, their_window, theirs):
@@ -34,6 +34,11 @@ def popover(name, held, key, click, says, in_app, in_program, their_window, thei
     popped = lambda: (in_program("popped") or {}).get("value") or ""
 
     def in_the_app():
+        # A press beside an open popover only closes it.
+        if in_program("popped") is not None:
+            key(ESC)
+            if not wait_for(lambda: in_program("popped") is None, 5):
+                raise RuntimeError("the popover did not close")
         click(in_app("sh-field"), their_window)
         key(A, held)
 

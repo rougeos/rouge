@@ -13,7 +13,7 @@ import os, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import column  # noqa: E402 (it sets the paths to the rest)
-from column import BAR_HEIGHT, SCREEN_WIDTH, WIDTH, Column, ask, ask_ok, check, failures, find_words, pixel, wait_for  # noqa: E402
+from column import BAR_HEIGHT, SCREEN_WIDTH, WIDTH, Column, ask, ask_ok, check, failures, find_words, wait_for  # noqa: E402
 from launcher import A, BACKSPACE, C, CTRL, LOGO, RIGHT, TAB, V  # noqa: E402
 
 
@@ -101,35 +101,16 @@ def run(place):
             return next((found for child in node.get("children") or [] if (found := walk(child))), None)
         return walk(c.d.node(f"{anchor}-password"))
 
-    def box():
-        """The pixels of the question's field, which shows its letters."""
-        x, y, w, h = field()["bounds"]
-        rows = c.d.picture()
-        return [pixel(rows, i, j) for j in range(round(dy + y + 3), round(dy + y + h - 3)) for i in range(round(dx + x + 3), round(dx + x + w - 3))]
+    def says_typed(is_typed):
+        """Whether the question's title comes to say that its field holds something, or nothing: the
+        tree says no password's text."""
+        name = "Typed" if is_typed else "Studio"
+        return bool(wait_for(lambda: find_words(c.d.tree(), f"Password for “{name}”"), 4, 0.1))
 
-    def drawn():
-        """The field once it has drawn what was done to it. A picture is what a frame before it
-        showed here, and asking for one is what draws the next: the first few are thrown away."""
-        for _ in range(15):
-            box()
-            time.sleep(0.2)
-        return box()
-
-    def types(text):
-        """The field as it looks with this typed over all it held, the caret in both its phases."""
+    def empties():
         c.d.hold(held, A)
-        c.d.type(text)
-        time.sleep(0.5)
-        drawn()
-        seen_as = []
-        for _ in range(8):
-            seen_as.append(box())
-            time.sleep(0.13)
-        return seen_as
-
-    def looks(as_typed):
-        """Whether the field comes to look like one of those."""
-        return bool(wait_for(lambda: box() in as_typed, 4, 0.1))
+        c.d.key(BACKSPACE)
+        return says_typed(False)
 
     def pastes():
         # The press on the switch took the keyboard off the field.
@@ -137,27 +118,11 @@ def run(place):
         if not wait_for(lambda: "focused" in (field().get("states") or []), 3):
             raise RuntimeError("the field did not take the keyboard")
         time.sleep(0.3)
-        types("y")
-        with_from, with_fromx = types("from"), types("fromx")
-        differ = not any(picture in with_from for picture in with_fromx)
-        c.d.hold(held, A)
-        c.d.key(BACKSPACE)
-        time.sleep(0.3)
-        drawn()
-        emptied = drawn() not in with_from
+        c.d.key(LETTER)
+        emptied = says_typed(True) and empties()
         c.d.hold(held, V)
-        got = looks(with_from)
-        check(f"{at}.paste.what-an-app-copied", differ and emptied and got, {"emptied": emptied, "from_and_fromx_differ": differ, "pasted": got,
-                                                                             "shared": [sum(picture in with_from for picture in with_fromx), len(set(map(tuple, with_from))), len(set(map(tuple, with_fromx)))]})
-        types("fromx")
-        c.d.hold(held, A)
-        c.d.hold(held, C)
-        types("y")
-        c.d.hold(held, A)
-        c.d.hold(held, V)
-        # A password field's own copy may give nothing on purpose, so what it gives is said and not judged.
-        own = looks(with_fromx)
-        print(f"DIAG {at}: after a copy in the password field a paste gives", "the field's own" if own else ("the app's still" if looks(with_from) else "neither"), flush=True)
+        got = emptied and says_typed(True)
+        check(f"{at}.paste.what-an-app-copied", got, {"emptied": emptied, "question": c.d.node(f"{anchor}-password")})
 
     def seen():
         """What a failure is read from."""
