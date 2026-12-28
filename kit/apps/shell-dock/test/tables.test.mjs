@@ -2,10 +2,10 @@
 // one in memory, with the words of the desktop's (@rouge-kit/shell-db, store.ts).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FIRST_KEPT, keptOf, setKept, sizeOf } from "../src/tables.ts";
+import { FIRST_KEPT, foldersOf, isHidingOf, keptOf, removeFolder, setFolderView, setHiding, setKept, sizeOf } from "../src/tables.ts";
 
 function plainStore() {
-  const tables = { dockApps: new Map(), dockSettings: new Map() };
+  const tables = { dockApps: new Map(), dockFolders: new Map(), dockSettings: new Map() };
   let depth = 0;
   const written = [];
   const note = what => written.push([depth, what]);
@@ -18,6 +18,7 @@ function plainStore() {
     together: change => { depth += 1; try { return change(); } finally { depth -= 1; } },
   };
 }
+const folders = store => foldersOf(store.all("dockFolders"), store.all("dockSettings"));
 const kept = store => keptOf(store.all("dockApps"), store.all("dockSettings"));
 
 test("until the person changes them, the kept apps are the first ones, and no row says so", () => {
@@ -51,8 +52,47 @@ test("with every app let go the dock keeps none, and the first ones do not come 
   assert.deepEqual(kept(store), ["org.example.Notes"]);
 });
 
+test("it hides once the person chose that, until they choose again; the rest stays as it was", () => {
+  const store = plainStore();
+  const hides = () => isHidingOf(store.all("dockSettings"));
+  assert.equal(hides(), false);
+  setHiding(store, true);
+  assert.equal(hides(), true);
+  assert.deepEqual(kept(store), FIRST_KEPT);
+  setHiding(store, false);
+  assert.equal(hides(), false);
+  assert.equal(isHidingOf([{ id: "isHiding", value: "sometimes" }]), false);
+});
+
 test("the size is the regular one but for the word small", () => {
   assert.equal(sizeOf([]), "regular");
   assert.equal(sizeOf([{ id: "size", value: "small" }]), "small");
   assert.equal(sizeOf([{ id: "size", value: "huge" }]), "regular");
+});
+
+test("Downloads is in the dock until the person takes it away, and no row says so", () => {
+  const store = plainStore();
+  assert.deepEqual(folders(store), [{ word: "downloads", view: "grid" }]);
+  assert.equal(store.written.length, 0);
+});
+
+test("a folder taken away stays away, and the apps are as they were", () => {
+  const store = plainStore();
+  removeFolder(store, "downloads");
+  assert.deepEqual(folders(store), []);
+  setFolderView(store, "downloads", "list");
+  assert.deepEqual(folders(store), [], "a view does not bring it back");
+  assert.deepEqual(kept(store), FIRST_KEPT);
+  assert.ok(store.written.every(([depth]) => depth === 1), JSON.stringify(store.written));
+});
+
+test("how a folder opens is kept, and a word that this program does not know is the grid", () => {
+  const store = plainStore();
+  setFolderView(store, "downloads", "list");
+  assert.deepEqual(folders(store), [{ word: "downloads", view: "list" }]);
+  setFolderView(store, "downloads", "grid");
+  assert.deepEqual(folders(store), [{ word: "downloads", view: "grid" }]);
+  store.put("dockFolders", { id: "downloads", position: 0, view: "fan" });
+  store.put("dockFolders", { id: "later", position: 1, view: "grid" });
+  assert.deepEqual(folders(store), [{ word: "downloads", view: "grid" }]);
 });

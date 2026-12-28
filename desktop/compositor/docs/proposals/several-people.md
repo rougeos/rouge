@@ -244,11 +244,11 @@ warned: Tom is told nothing of a call.
 | --- | --- | --- |
 | Pictures for the screen | None (R, `render_udev` returns at once) | The same |
 | An agent's hidden desktop | Not built (T1927) | Drawn, and only that |
-| Apps that wait for the word to draw the next picture | None is sent (R) | Once a second, all in one wake-up, as for a covered window |
-| Apps are told that they are not shown | No (R) | Yes, `suspended` of the public window protocol (D) |
-| The desktop's own program: the bar's clock, the dock | Not told | Told. It draws nothing and goes on collecting notifications |
+| Apps that wait for the word to draw the next picture | Once a second, all in one wake-up (R, `src/unseen.rs`, T2314) | The same |
+| Apps are told that they are not shown | Yes, `suspended` of the public window protocol (D; R, T2314) | The same |
+| The desktop's own program: the bar's clock, the dock | Told that the screen is locked, as it is behind (R, T1781), and the same word once a second (R, T2314) | The same. It goes on collecting notifications |
 | The request for a fast processor clock | Given back 0.3 s after the last picture (R, `src/speed.rs`) | The same. Not asked for by a hidden desktop's pictures |
-| "Nobody is there" | Said after the usual wait | Said as it leaves the front |
+| "Nobody is there" | Said as it leaves the front, and taken back as it returns (R, T2314) | The same |
 
 **Why once a second and not never:** some programs do everything in one thread, their downloads too, and stand still
 while they wait for the word. An app that listens to `suspended` does not ask, and costs nothing.
@@ -357,7 +357,7 @@ that takes is not known. The check has to be seen failing first.
 | # | Whose | What | The check | Where |
 | --- | --- | --- | --- | --- |
 | 1 | Ours | `LockedHint`, by section 3's table | Two sessions on a virtual card: the hint comes only after a shown frame; a screen added while locking delays it; a killed compositor leaves none | Hosted |
-| 2 | Ours | A desktop behind costs nothing: `suspended`, one word a second, the desktop's own program told, "nobody is there" at once | Ten test apps behind: no picture, at most one wake-up a second, none once all have stopped asking; a program with one thread goes on | Hosted |
+| 2 | Ours | A desktop behind costs nothing: `suspended`, one word a second, the desktop's own program told, "nobody is there" at once | Ten test apps behind: no picture, one timer of ours a second (the apps' answers wake it too), none once all have stopped asking; a program with one thread goes on | Hosted |
 | 3 | [OS] | A terminal for each session. The greeter comes when the one in front ends for good. The right to change sessions is closed to everybody else, and the terminal's file is not the person's (T1980) | Two people signed in; a change of session by another program is refused; with Mei's desktop open the greeter is refused; Mei signs out and it comes; Tom's killed for good behind her changes nothing on the screen | Image |
 | 4 | [OS] | One place that changes who is in front, and the greeter over somebody else's locked session: the numbers, the three words, the way back, the order at a sleep, "not enough memory" | Two picks at once: the second is told "One moment…"; the service killed, and a sleep, at each step: a screen that takes a password is in front after; Tom's compositor stopped: Mei is back within 4 s; one that sets up its screens for 8 s is not sent back | Image |
 | 5 | Ours | The compositor's half of 4: asks after a press, learns the three words, takes no key on a screen that nobody picked. The covers' way to another person. The lock key, as section 3 has it | Against a stand-in for the service: no press, no request; a late "right" opens nothing; "open" counts once, behind, and not after "lock" or a sleep; with no lock program somebody else signs in; a full-screen window is gone after the lock key, with each layout, with a service and without | Hosted |
