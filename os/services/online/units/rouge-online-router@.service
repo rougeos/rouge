@@ -1,0 +1,67 @@
+# The two tables that say whether the routers answer, read once: one line on the
+# connection, and it is gone (os/services/online/README.md). The lock set of
+# rouge-online-ask@.service, without a socket of any kind.
+[Unit]
+Description=Which routers do not answer
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/libexec/rouge-online/rouge-online router
+# It runs four times a minute: its starts and ends are not for the log.
+LogLevelMax=notice
+# It reads nothing of whoever asks.
+StandardInput=null
+StandardOutput=socket
+StandardError=journal
+# Its own system user, with a fixed number (os/files/services/users), and no
+# capability at all.
+User=rouge-online
+Group=rouge-online
+UMask=0077
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+# It reads two tables of the computer's own network, so it stays in it, and
+# can open no socket and send nothing.
+IPAddressDeny=any
+RestrictAddressFamilies=none
+# The file system: read-only; no users' folders; a /tmp of its own; no
+# devices.
+ProtectSystem=strict
+ReadOnlyPaths=/run
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+# No other IPC, no keyrings of others.
+PrivateIPC=yes
+RemoveIPC=yes
+KeyringMode=private
+# The kernel's knobs, modules, logs, clock, host name, control groups. In the
+# computer's own network the knobs take two lines (os/docs/service.md).
+ProtectKernelTunables=yes
+BindReadOnlyPaths=/sys
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+# Its own process and no other's. It has no caller to check: the socket's mode
+# says who asks.
+ProcSubset=pid
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+# It starts no program and no thread.
+MemoryMax=16M
+MemorySwapMax=0
+TasksMax=1
+RuntimeMaxSec=5

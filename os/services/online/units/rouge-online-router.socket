@@ -1,0 +1,21 @@
+# Which cards have a router that does not answer (os/services/online/README.md).
+# rouge-network alone may ask, and only where the cables are networkd's
+# (specs/42-networks.md).
+[Unit]
+Description=Which routers do not answer (socket)
+ConditionPathExists=/run/rouge/network-cable
+
+[Socket]
+ListenStream=/run/rouge-online/router
+SocketUser=rouge-network
+SocketMode=0600
+DirectoryMode=0755
+# Asked every 15 s; the rest is as for the other socket.
+Accept=yes
+MaxConnections=2
+PollLimitIntervalSec=1s
+PollLimitBurst=5
+TriggerLimitIntervalSec=0
+
+[Install]
+WantedBy=sockets.target

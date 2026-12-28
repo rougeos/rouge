@@ -19,6 +19,7 @@ use tokio::time::Instant;
 use zbus::{Connection, MatchRule, MessageStream};
 
 use crate::cable::{Ask, Cables, Card, SLOTS};
+use crate::online;
 
 /// There while this computer's cables are networkd's (the word `cable`).
 pub const WORD: &str = "/run/rouge/network-cable";
@@ -37,8 +38,11 @@ const SYS: &str = "/sys/class/net";
 const CARDS: usize = 64;
 /// Looked at again though nothing is heard, while a card has a carrier:
 /// networkd says nothing when an address takes the place of one of the same
-/// kind. With no carrier there is nothing that is not told.
-const POLL: Duration = Duration::from_secs(10);
+/// kind. With no carrier there is nothing that is not told. The routers are
+/// asked about as often, at the same wake-up.
+const POLL: Duration = Duration::from_secs(15);
+/// Which routers do not answer (os/services/online).
+const ROUTER: &str = "/run/rouge-online/router";
 /// What happens at once is several messages.
 const GATHER: Duration = Duration::from_millis(200);
 
@@ -155,6 +159,14 @@ pub async fn ask(program: &Path, ask: Ask) -> bool {
     matches!(tokio::time::timeout(TIME, done).await, Ok(Ok(true)))
 }
 
+/// The cards whose router does not answer. None: not known.
+pub async fn silent(socket: &Path) -> Option<HashSet<String>> {
+    let line = online::line::<512>(socket).await?;
+    let mut words = std::str::from_utf8(&line).ok()?.strip_suffix('\n')?.split(' ');
+    (words.next() == Some("silent")).then_some(())?;
+    words.map(|name| is_name(name).then(|| name.to_string())).collect()
+}
+
 /// For as long as the service runs.
 pub async fn run(bus: Connection) {
     let rule = MatchRule::builder().msg_type(zbus::message::Type::Signal).sender(NAME).and_then(|r| r.interface("org.freedesktop.DBus.Properties"));
@@ -165,13 +177,13 @@ pub async fn run(bus: Connection) {
     if heard.is_none() {
         rouge_peer::log!("rouge-network: not told when a cable changes: looked at every {} s", POLL.as_secs());
     }
-    watch(bus, PathBuf::from(FILES), PathBuf::from(PROGRAM), heard).await
+    watch(bus, PathBuf::from(FILES), PathBuf::from(PROGRAM), PathBuf::from(ROUTER), heard).await
 }
 
-async fn watch(bus: Connection, files: PathBuf, program: PathBuf, mut heard: Option<MessageStream>) {
+async fn watch(bus: Connection, files: PathBuf, program: PathBuf, router: PathBuf, mut heard: Option<MessageStream>) {
     let mut cables = Cables::default();
-    // Filled by the watch on the routers, which is not written yet.
-    let silent = HashSet::new();
+    let mut silent_now = HashSet::new();
+    let mut router_due = Instant::now();
     let mut is_told = false;
     loop {
         // None: until something is heard.
@@ -179,13 +191,24 @@ async fn watch(bus: Connection, files: PathBuf, program: PathBuf, mut heard: Opt
         match cards(&bus, Path::new(SYS), std::env::var_os("ROUGE_CABLE_TEST").is_some()).await {
             Some(cards) => {
                 is_told = false;
-                let (asks, at) = cables.step(Instant::now(), &cards, &slots(&files), &silent);
+                // A router is watched only where one can be: IPv4, on a cable that is in.
+                let is_watched = cards.iter().any(|c| c.has_carrier && c.addresses.iter().any(IpAddr::is_ipv4));
+                if !is_watched {
+                    silent_now.clear();
+                } else if Instant::now() >= router_due {
+                    router_due = Instant::now() + POLL;
+                    // Not known: as it was.
+                    if let Some(found) = silent(&router).await {
+                        silent_now = found;
+                    }
+                }
+                let (asks, at) = cables.step(Instant::now(), &cards, &slots(&files), &silent_now);
                 for what in asks {
                     let is_done = ask(&program, what).await;
                     cables.answered(Instant::now(), what, is_done, &cards);
                 }
                 let poll = cards.iter().any(|c| c.has_carrier).then(|| Instant::now() + POLL);
-                wake = [wake, at, poll].into_iter().flatten().min();
+                wake = [wake, at, poll, is_watched.then_some(router_due)].into_iter().flatten().min();
             }
             None => {
                 wake = Some(Instant::now() + POLL);

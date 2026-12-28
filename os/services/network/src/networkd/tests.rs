@@ -149,3 +149,23 @@ fn only_ok_is_done() {
         std::fs::remove_file(path).unwrap();
     }
 }
+
+#[test]
+fn only_a_line_of_silent_cards_is_heard() {
+    let path = std::env::temp_dir().join(format!("rouge-network-router-{}.sock", std::process::id()));
+    let listener = UnixListener::bind(&path).unwrap();
+    let said = ["silent\n", "silent enp1 usb0\n", "silent enp1", "loud\n", "silent  enp1\n", "silent a/b\n", ""];
+    let answers = std::thread::spawn(move || {
+        for line in said {
+            std::io::Write::write_all(&mut listener.accept().unwrap().0, line.as_bytes()).unwrap();
+        }
+    });
+    let set = |names: &[&str]| Some(names.iter().map(|n| n.to_string()).collect::<HashSet<_>>());
+    runtime().block_on(async {
+        for expected in [set(&[]), set(&["enp1", "usb0"]), None, None, None, None, None] {
+            assert_eq!(silent(&path).await, expected);
+        }
+    });
+    answers.join().unwrap();
+    std::fs::remove_file(path).unwrap();
+}

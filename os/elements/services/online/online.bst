@@ -38,8 +38,9 @@ config:
   - cargo test --release --frozen --offline --manifest-path services/online/Cargo.toml --jobs "${MAXJOBS}"
   install-commands:
   - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" services/online/target/release/rouge-online
-  - install -Dm644 -t "%{install-root}%{unitdir}" services/online/units/rouge-online-ask.socket services/online/units/rouge-online-ask@.service
+  - install -Dm644 -t "%{install-root}%{unitdir}" services/online/units/rouge-online-ask.socket services/online/units/rouge-online-ask@.service services/online/units/rouge-online-router.socket services/online/units/rouge-online-router@.service
   - install -d "%{install-root}%{unitdir}/sockets.target.wants"
   - ln -s ../rouge-online-ask.socket "%{install-root}%{unitdir}/sockets.target.wants/rouge-online-ask.socket"
+  - ln -s ../rouge-online-router.socket "%{install-root}%{unitdir}/sockets.target.wants/rouge-online-router.socket"
   - install -Dm644 services/online/sysusers.conf "%{install-root}%{indep-libdir}/sysusers.d/rouge-online.conf"
   - install -Dm644 services/online/LICENSE "%{install-root}%{datadir}/licenses/%{name}/LICENSE"

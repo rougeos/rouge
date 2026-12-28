@@ -3,6 +3,9 @@
 usr/libexec/rouge-online/rouge-online
 usr/lib/systemd/system/rouge-online-ask.socket
 usr/lib/systemd/system/rouge-online-ask@.service
+usr/lib/systemd/system/rouge-online-router.socket
+usr/lib/systemd/system/rouge-online-router@.service
 usr/lib/systemd/system/sockets.target.wants/rouge-online-ask.socket
+usr/lib/systemd/system/sockets.target.wants/rouge-online-router.socket
 usr/lib/sysusers.d/rouge-online.conf
 usr/share/licenses/rouge-online/LICENSE

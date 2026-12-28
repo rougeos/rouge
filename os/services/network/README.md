@@ -50,7 +50,7 @@ The saved networks and their passwords are in NetworkManager's folder in the mac
 
 ## What the cables cost at rest
 
-Only where the cables are networkd's. While a card has a carrier it is looked at every 10 s, since networkd says nothing when an address takes the place of one of the same kind: 360 wake-ups an hour of the service, and on the bus 4 messages a look with one card (1,440 an hour) and 2 more for each further card. With no carrier on any card, none: everything that can change is told. The links of containers are not asked about; what they say still wakes the service when they come and go.
+Only where the cables are networkd's. While a card has a carrier, one wake-up every 15 s: 240 an hour. At each, the cards are looked at, since networkd says nothing when an address takes the place of one of the same kind (on the bus 4 messages with one card, 960 an hour, and 2 more for each further card), and while a card has an IPv4 address too, [rouge-online](../online/README.md#whether-a-router-answers) is asked about the routers: a process started and ended, 240 an hour. With no carrier on any card, no wake-up: everything that can change is told. The links of containers are not asked about; what they say still wakes the service when they come and go.
 
 ## Whose the switch and the networks are
 

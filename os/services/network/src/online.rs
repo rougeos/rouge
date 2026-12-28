@@ -44,15 +44,16 @@ fn parse(line: &[u8]) -> Option<Found> {
     Some(Found { internet, open })
 }
 
-/// None: no answer in time, or none that it may give.
-pub async fn ask(socket: &Path) -> Option<Found> {
+/// What a program of rouge-online writes before it closes. None: not in time,
+/// or more than `LINE` bytes less one.
+pub(crate) async fn line<const LINE: usize>(socket: &Path) -> Option<Vec<u8>> {
     let line = async {
         let stream = UnixStream::connect(socket).await.ok()?;
-        let (mut line, mut read) = ([0; LINE_MAX], 0);
+        let (mut line, mut read) = ([0; LINE], 0);
         while read < line.len() {
             stream.readable().await.ok()?;
             match stream.try_read(&mut line[read..]) {
-                Ok(0) => return parse(&line[..read]),
+                Ok(0) => return Some(line[..read].to_vec()),
                 Ok(n) => read += n,
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
                 Err(_) => return None,
@@ -61,6 +62,11 @@ pub async fn ask(socket: &Path) -> Option<Found> {
         None
     };
     tokio::time::timeout(TIME, line).await.ok().flatten()
+}
+
+/// None: no answer in time, or none that it may give.
+pub async fn ask(socket: &Path) -> Option<Found> {
+    parse(&line::<LINE_MAX>(socket).await?)
 }
 
 #[cfg(test)]

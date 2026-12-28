@@ -68,12 +68,23 @@ One name; one or two addresses; the last day; then the roots that the servers' c
 - **A damaged file.** What the program sees counts as absent too, and the log says so: a line that is missing, unknown, there twice or not to be read, and no root at all (its first line, `-----BEGIN CERTIFICATE-----`, has to be a line of its own). It does not see a root that cannot be read: then no server is ever right, so never `online`. Nor a day that no month has, such as 31 February: it counts as one of the days after. The build excludes both: a test loads the roots of the file as the program does, and looks at the day.
 - **To add it:** put the file here as `server`, install it in [the element](../../elements/services/online/online.bst), list it in [allowed-paths](../../files/services/online/allowed-paths), and add its addresses to `IPAddressAllow=` in the unit. A test holds the unit and the file together, and fails the build where one names an address that the other does not.
 
+## Whether a router answers
+
+Where the cables are networkd's ([specs/42-networks.md](../../../specs/42-networks.md), section 2.2), one connection to `/run/rouge-online/router` brings one line: `silent`, and after it each card whose default router does not answer. `rouge-network` asks every 15 s, while such a card has a carrier and an IPv4 address.
+
+Nothing is sent and no socket is opened (`rouge-online-router@.service`). The kernel's table of neighbours says whether the router's hardware address was found when it was last looked for, and that is all that is read. So it does not see:
+
+- **a router that dies while nothing is sent** to it or through it: the kernel does not look for it;
+- **anything on a network with IPv6 alone:** only the IPv4 tables are read;
+- **a router that answers for its hardware address and passes nothing on.**
+
 ## How it is made
 
 | File | What |
 | --- | --- |
 | `src/main.rs` | The line, and whom this network has a way to. |
 | `src/server.rs` | The file that names our servers. |
+| `src/router.rs` | Which routers do not answer. |
 | `src/round.rs` | Whom to ask when, and what the replies say together. |
 | `src/question.rs` | One question to one address, and what is read of the reply. |
 | `src/tls.rs` | HTTPS with the system's OpenSSL, through the few of its functions that this takes, and all that is unsafe. |

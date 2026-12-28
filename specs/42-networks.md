@@ -54,6 +54,8 @@ networkd offers two commands that matter here:
 
 On the cable it is not used, and `rouge-cable-write` cannot ask for it: a router that was replaced by one with another range is met by reading the files again, which keeps the address until another is given (measured on 28 December 2026, in a container).
 
+A router on a cable counts as gone when the kernel has looked for its hardware address in vain for a minute; then the card asks once. `rouge-online` reads the kernel's tables every 15 s and sends nothing of its own ([its README](../os/services/online/README.md#whether-a-router-answers)). This does not see a router that dies while nothing is sent, nor anything on a network with IPv6 alone.
+
 Two limits belong to the first command:
 
 - It throws away an answer that is on its way. So on a cable it is used every 4 s for 45 s, and after that networkd waits in its own patient way. The price: a server that needs 10 s for each answer is reached about 13 s later than by networkd alone.
