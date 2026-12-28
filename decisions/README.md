@@ -511,3 +511,4 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D272](D272-the-offer-to-open-apps-again-is-a-notification.md) | The offer to open the apps again is a notification | decided | 2026-12-28 |
 | [D273](D273-a-refused-value-says-why-beside-its-field.md) | A refused value has a red border, and says why in a bubble while the field has the keyboard | decided | 2026-12-28 |
 | [D274](D274-the-segmented-controls-selection-moves.md) | The selection of a segmented control moves to the chosen segment | decided | 2026-12-28 |
+| [D275](D275-a-table-row-that-holds-rows-opens-by-its-chevron.md) | A table's row that holds rows opens by its chevron, and its rows are indented | decided | 2026-12-28 |
