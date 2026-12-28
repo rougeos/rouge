@@ -49,8 +49,10 @@ shown() {
 }
 
 # Through a program of its own: a redirection here could make terminal 1 this
-# script's controlling terminal, which its end would then hang up.
-to_tty1() { printf '%b' "$1" | tee /dev/tty1 >/dev/null; }
+# script's controlling terminal, which its end would then hang up. Every call to
+# the console has an end: the next attempt waits behind it.
+console() { timeout -k 1 2 "$@"; }
+to_tty1() { printf '%b' "$1" | console tee /dev/tty1 >/dev/null; }
 
 # The word of a slow start, in the middle of terminal 1, by the kernel's own
 # console: writing it ends the start-up picture. While a compositor holds the
@@ -61,7 +63,7 @@ word="This computer is still starting. It can take a few minutes."
 say_starting() {
   put_word
   for _ in 1 2 3 4 5; do
-    ! setfont -C /dev/tty1 latarcyrheb-sun32 2>/dev/null || break
+    ! console setfont -C /dev/tty1 latarcyrheb-sun32 2>/dev/null || break
     sleep 0.2
   done
   # Again: other letters, other rows and columns.
@@ -70,7 +72,7 @@ say_starting() {
   [ ! -e /run/rouge-screen.shown ] || to_tty1 '\033[2J\033[H'
 }
 put_word() {
-  size=$(stty -F /dev/tty1 size 2>/dev/null) || size='25 80'
+  size=$(console stty -F /dev/tty1 size 2>/dev/null) || size='25 80'
   column=$(((${size#* } - ${#word}) / 2 + 1))
   [ "$column" -gt 0 ] || column=1
   # A line that follows, such as that of a start being counted, goes below.
