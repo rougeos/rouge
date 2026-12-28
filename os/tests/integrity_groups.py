@@ -174,6 +174,7 @@ GROUPS = {
         # A signed-in user's session with ours (spec 34); records G3, G4, G5, G24 and G31.
         # And G32: what the portal's front end set for an app's connection stands
         # (T2057), beside G24's sound servers; about 5 s.
+        # And G36: only the desktop reaches an app's menu (T2367).
         "G3",
         # Anvil in a user's session, by option.
         "G6",

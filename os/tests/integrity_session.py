@@ -729,6 +729,20 @@ def g32_portal_connections(v, user, checks, ev):
         ev.append(f"no result from the guest:\n{o[-3000:]}")
 
 
+def g36_menu_reach(v, user, checks, ev):
+    """G36: os/tests/menu-reach-guest.py, in G3's machine after G32."""
+    t0 = time.time()
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "menu-reach-guest.py"),
+              "/run/g3/menu-reach-guest.py")
+    _, o = v.run(f"python3 -I /run/g3/menu-reach-guest.py {user} 2>&1 | tail -1", timeout=900)
+    try:
+        r = json.loads(o.strip().splitlines()[-1])
+        checks.update({str(k): x is True for k, x in r["checks"].items()})
+        ev.append(f"in {round(time.time() - t0, 1)} s\n" + json.dumps(r["seen"])[:8000])
+    except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+        ev.append(f"no result from the guest:\n{o[-3000:]}")
+
+
 def t_session():
     """G3 and G4 (task T208; spec 34): a signed-in user's graphical session in
     the TEST image, in a VM with a virtio display (software rendering). A
@@ -852,6 +866,18 @@ except (ValueError, KeyError, TypeError):
               "person's yes to the cameras for this app gives the camera to the second connection and nothing to the first; "
               "their no takes it back. Then the sound servers run as the image has them")
     ev32, checks32 = [], {}
+    title36 = "Only the desktop reaches an app's menu"
+    crit36 = ("os/tests/menu-reach-guest.py, as root beside the person's session (task T2367). A sandboxed app answers "
+              "on a connection under its own name and on one with no name, and sends the menu's change signal. The "
+              "desktop, played by the person's own program, reads and presses the menu on both, hears the signal, gets "
+              "from the bus a handle of the peer's process (ProcessFD), and reads through that process the app's id and "
+              "instance id. Another sandboxed app reads and presses nothing: not by the name, not by the connection's "
+              "number, not by trying every number; neither connection is listed to it and no signal reaches it, also "
+              "when it is started asking for the whole bus. With a ceiling of the test's own, which opens the boundary, "
+              "the same calls are answered, so the refusals are the boundary's. No app takes the name under which menus "
+              "are registered, one whose id that name begins with included; an app that asks to own it registers "
+              "with the desktop that holds it and cannot take its place")
+    ev36, checks36 = [], {}
     title24 = "An app gets from the sound server what it needs to play and to record"
     crit24 = ("From inside a Flatpak app with the sound permission alone (org.rouge.Test.Sound): the server answers; "
               "a silent stream plays; a recording from a null source that the test makes gets its bytes; there is no "
@@ -1192,6 +1218,7 @@ except (ValueError, KeyError, TypeError):
         ev24.append(f"--- outside the app\n{o}")
         # G32, beside the same sound servers.
         g32_portal_connections(v, user, checks32, ev32)
+        g36_menu_reach(v, user, checks36, ev36)
         # READY=1 is sent once the shell's pieces that show something are in
         # (T1505); at the bound of 2 s it is a fault.
         _, ready = v.run(f"{comp_log(uid)} --no-pager -o cat | grep -a 'session: READY=1' | cut -c1-300 | head -5",
@@ -1735,6 +1762,8 @@ except (ValueError, KeyError, TypeError):
     record("G5", title5, crit5, ok5, f"checks: {rchecks}\n" + "\n".join(ev5))
     ok32 = verdict(checks32, lost and len(checks32) < 9) if lost else all(checks32.values()) and len(checks32) == 9
     record("G32", title32, crit32, ok32, f"checks: {checks32}\n" + "\n".join(ev32))
+    ok36 = verdict(checks36, lost and len(checks36) < 11) if lost else all(checks36.values()) and len(checks36) == 11
+    record("G36", title36, crit36, ok36, f"checks: {checks36}\n" + "\n".join(ev36))
     ok24 = verdict(checks24, lost and len(checks24) < 10) if lost else all(checks24.values()) and len(checks24) == 10
     record("G24", title24, crit24, ok24, f"checks: {checks24}\n" + "\n".join(ev24))
     ok31 = verdict(checks31, lost and len(checks31) < 13) if lost else all(checks31.values()) and len(checks31) == 13
