@@ -185,13 +185,25 @@ Q541 covers dragging between disks. Trash on other volumes and the folder cache 
 
 In the T104 draft, the server can return two share names that look the same after shortening. Show their numbers and select the exact offer from the service. A valid offer finishes the connection without asking for the password twice. If it expires, refresh the choices. In the example above, the share is Films and the first folder is Cut. A second window choosing another folder keeps its own destination.
 
-**Remember.** Offer separate choices to save the location and remember the login for this account. Files and the file dialogs use the same per-person list from the system. Keep passwords out of addresses, favorites and restored windows. Show the share with its server in the sidebar. Disconnecting leaves the saved location available. Removing a shortcut leaves files on the server alone.
+**Remember.** The first stage starts with a typed address. The second adds discovery, saved places and guest access. Offer separate choices to save the location and remember the login for this account. Files and the file dialogs use the same per-person list from the system. Keep passwords out of addresses, favorites and restored windows.
 
-**Open in an editor.** Give the editor a real path to the selected film or an explicitly chosen project folder. Show the scope before granting access. Tie the handoff to this account and connection. If the connection changes during the choice, verify the destination again before delivering anything. A server with the same display name cannot inherit access.
+Show the share with its server in the sidebar. A guest connection always requires a click to reconnect. Disconnecting leaves the saved location available. Removing a shortcut leaves files on the server alone.
+
+**Open one film.** Choosing a film gives a sandboxed editor that file alone. The first stage could use the document portal if another app can still open a local document promptly while the share is stalled.
+
+Kit will check the file dialog portal with a folder that never answers (T2381). OS will check the shared document portal on the image by cutting the connection to a real share (T104). Until both checks pass, single-file access through the portal remains open. If the document portal stalls, use the direct handoff planned for the third stage.
+
+**Open a project folder.** An editor that saves by writing a new file and renaming it over the original needs access to the folder. This limits the first stage. Try a save with each editor and name those affected.
+
+In the third stage, the editor asks to open a folder in a separate request. The file picker never offers to widen a single-file grant. The folder picker names the app and its button says what the person is granting. For example, choosing Cut makes that folder available at its real path each time the editor starts. Other folders in Films stay private. The person can withdraw access in Settings.
+
+For either choice, tie the handoff to this account and connection. If the connection changes during the choice, verify the destination again before delivering anything. A server with the same display name cannot inherit access.
 
 **During a break in the connection.** Keep Home and the rest of Files usable. Mark an old listing as unavailable and pause edits. Distinguish reconnecting, a required sign-in, lost access and a missing share. On a verified return, refresh the folder, discard late replies from the old connection and restore selection only for the same item.
 
-Draw the sidebar from the system’s report, without reading a folder on the server. A missing report leaves the state unknown. A password request during an interrupted save must keep the pending writes visible. Dismiss the request if the connection it belongs to has ended.
+Draw the sidebar from the system’s report, without reading a folder on the server. A missing report leaves the state unknown. Use `@rouge-kit/fs` for work on the share. Kit will isolate each connection in its own process (T2381) so a stalled read leaves Home and other shares usable.
+
+A password request during an interrupted save must keep the pending writes visible. Dismiss the request if the connection it belongs to has ended. After a crash or power cut, name the affected share and explain which changes may be missing. A successful reconnection alone cannot confirm a save.
 
 For example, if the cable comes out while copying a film, show what finished and which file still needs checking. Count only progress the service can confirm. Keep the original when the destination is full or the result is uncertain. Resume only from verified progress after checking both files for changes. Otherwise let the person inspect the destination before retrying. An editor must confirm its own save.
 
