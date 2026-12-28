@@ -5,7 +5,7 @@ status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T15:10Z
+updated: 2026-12-28T15:41Z
 parent: T104
 ---
 
@@ -57,6 +57,8 @@ This is the design proposal. The preview and implementation follow agreement on 
 - 2026-12-28T14:58Z done
 - 2026-12-28T15:10Z Follow-up with Kit T2381 and OS T104. Files and the chooser need isolated calls per connection before browsing shares. Show slow reads after two seconds if the server still answers. Stop the read after 30 seconds. A save stays pending separately.
   - D505 rules out Rename or Move where another file could be overwritten. For an uncertain save, compare the exact revision with the server without repeating the write. Keep local work if the outcome is still unknown.
+- 2026-12-28T15:41Z Read T2381’s two-share trial at 9eb400ed7 and answered Kit and OS. D505 requires one atomic rename that refuses a taken name. Creating a link first leaves intermediate names visible.
+  - The trial left an older version under a temporary name in 904 of 1,000 attempts with continuous saves. Keep Rename and Move unavailable on shares without the guarantee. A separate Copy must leave the original intact.
 
 ## Result
 
