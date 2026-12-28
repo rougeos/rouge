@@ -2141,6 +2141,7 @@ fn start_as_service(conn: &Connection, manager: &str, id: &str, command: &Comman
     if !handing.may_go() {
         return Ok(Some(Handed::NotHanded));
     }
+    handing.starts_in(&unit);
     let unknown = |why: &str| {
         eprintln!("kit: {} may have started, or not ({unit}): {why}", launch::printable(id));
         Ok(Some(Handed::NoAnswer))
