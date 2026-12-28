@@ -8,7 +8,7 @@ import argparse
 import http.server
 import json
 import os
-import select
+import queue
 import shutil
 import signal
 import subprocess
@@ -93,15 +93,24 @@ def server(page, said):
     return s, f"http://127.0.0.1:{s.server_address[1]}/"
 
 
+ROWS = {}
+"""The running program's rows, so that a run that stops still says what it saw."""
+
+
 class Probe:
     def __init__(self, binary, env):
         self.p = subprocess.Popen([binary], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+        self.lines = queue.Queue()
+        threading.Thread(target=lambda: [self.lines.put(l.strip()) for l in self.p.stdout], daemon=True).start()
 
     def __call__(self, line):
         self.p.stdin.write(line + "\n")
         self.p.stdin.flush()
-        r, _, _ = select.select([self.p.stdout], [], [], 10)
-        return self.p.stdout.readline().strip() if r else "(no answer)"
+        try:
+            return self.lines.get(timeout=15)
+        except queue.Empty:
+            # A later answer would be read as the next command's: the run ends here.
+            raise RuntimeError(f"the probe has not answered `{line}`; rows so far {json.dumps(ROWS)}") from None
 
     def end(self):
         self.p.kill()
@@ -210,7 +219,7 @@ class Desk:
 
 
 def field(desk, said, read):
-    out = {}
+    out = ROWS
 
     def letters(*codes):
         for c in codes:
@@ -253,7 +262,7 @@ def terminal(desk, lines):
         seen.extend(got)
         return got
 
-    seen, out = [], {}
+    seen, out = [], ROWS
     new()
     w = desk.program()
     mid = (w["x"] + w["width"] // 2, w["y"] + w["height"] // 2)
@@ -286,6 +295,7 @@ def terminal(desk, lines):
 
 
 def run(name, args, work):
+    ROWS.clear()
     said = Said()
     env = tk.client_env(args.root, os.path.join(work, "rt"), [])
     log = open(os.path.join(work, f"{name}.log"), "w")
@@ -452,7 +462,7 @@ def main():
             got = run(name, args, work)
         except Exception as e:  # noqa: BLE001
             import traceback
-            got = {"not-run": f"{type(e).__name__}: {e}", "where": traceback.format_exc()[-900:], "windows": args.ctl.ask({"cmd": "windows"})["windows"] if comp else []}
+            got = {"not-run": f"{type(e).__name__}: {e}"[:200], "rows": dict(ROWS), "where": traceback.format_exc()[-900:], "windows": args.ctl.ask({"cmd": "windows"})["windows"] if comp else []}
         finally:
             if comp:
                 comp.send_signal(signal.SIGTERM)
