@@ -2,7 +2,7 @@
 
 **State: the interface file and its examples; nothing built.** [com.rougeos.Bluetooth.varlink](../services/bluetooth/com.rougeos.Bluetooth.varlink) is the truth for names, limits and ends; [examples.jsonl](../services/bluetooth/examples.jsonl) has a line for each. What the desktop needs of it is in [Kit's page](../../kit/docs/proposals/bluetooth.md). It is shaped as [rouge-network](../services/network/README.md) is.
 
-The service stands between the desktop and BlueZ. It holds the one pairing agent, registered from the computer's start, and keeps nothing of its own: pairings are BlueZ's, in the machine area (T896).
+The service stands between the desktop and BlueZ. It holds the one pairing agent, registered from the computer's start, and keeps one bit of its own, that the person switched Bluetooth off: BlueZ does not remember it, and switches every adapter on as it starts. Pairings are BlueZ's, in the machine area (T896).
 
 **Two points are the owner's and are open:** where pairing happens (lean: a small window of the desktop's now, Settings later), and who may forget a device that others use too (lean: whoever is at the screen, with a sentence that says so). Neither is decided by the interface: the calls are the same wherever the window is, and `may` says who can forget.
 
@@ -55,7 +55,7 @@ A `Connect` goes on when its caller leaves.
 
 ## What the service may do
 
-Its own user, `rouge-bluetooth`, number 861. The unit is rouge-network's ([os/docs/service.md](service.md)): no capability, `NoNewPrivileges`, the file system read-only but for `/run/rouge/bluetooth`, no home folders, no devices, no network and no Bluetooth socket (`PrivateNetwork`, `AF_UNIX` alone), the system call filter, `MemoryDenyWriteExecute`, `MemoryMax=64M` with no swap, no core file, no state folder. It reads `/sys/class/input` (which keyboards and pointers there are besides, never a device) and `/sys/class/rfkill` (held off by a switch).
+Its own user, `rouge-bluetooth`, number 861. The unit is rouge-network's ([os/docs/service.md](service.md)): no capability, `NoNewPrivileges`, the file system read-only but for `/run/rouge/bluetooth`, no home folders, no devices, no network and no Bluetooth socket (`PrivateNetwork`, `AF_UNIX` alone), the system call filter, `MemoryDenyWriteExecute`, `MemoryMax=64M` with no swap, no core file, one state folder for that bit (1 MiB at most). With a machine area that does not open it runs all the same, and the bit lasts until the computer starts again. It reads `/sys/class/input` (which keyboards and pointers there are besides, never a device) and `/sys/class/rfkill` (held off by a switch).
 
 It asks of BlueZ, by the bus and nothing else: the list of objects and their signals; registering, making default and removing its agent; on an adapter, starting and stopping a search, its filter, removing a device, and setting `Powered` and `Pairable`; on a device, pairing, cancelling, connecting, disconnecting, and setting `Trusted`. BlueZ calls its agent. Its element adds these lines, under its user alone, beside the bus file of T2246, whose lines for the sound server stay as they are.
 

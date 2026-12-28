@@ -52,10 +52,11 @@ config:
   - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" services/bluetooth/target/release/rouge-bluetooth
   - install -Dm644 -t "%{install-root}%{unitdir}" services/bluetooth/units/rouge-bluetooth.service services/bluetooth/units/rouge-bluetooth.socket
   - install -Dm644 -t "%{install-root}%{datadir}/%{name}" services/bluetooth/com.rougeos.Bluetooth.varlink
-  # The socket and the service are on: the agent is BlueZ's from the start.
-  - install -d "%{install-root}%{unitdir}/sockets.target.wants" "%{install-root}%{unitdir}/multi-user.target.wants"
+  # The socket is on. The base starts the service with the computer.
+  - install -d "%{install-root}%{unitdir}/sockets.target.wants"
   - ln -s ../rouge-bluetooth.socket "%{install-root}%{unitdir}/sockets.target.wants/rouge-bluetooth.socket"
-  - ln -s ../rouge-bluetooth.service "%{install-root}%{unitdir}/multi-user.target.wants/rouge-bluetooth.service"
+  # The size limit of its folder in the machine area (os/docs/service.md).
+  - install -Dm644 services/bluetooth/area.conf "%{install-root}%{indep-libdir}/rouge/area.d/rouge-bluetooth.conf"
   - install -Dm644 services/bluetooth/sysusers.conf "%{install-root}%{indep-libdir}/sysusers.d/rouge-bluetooth.conf"
   # The licence of every crate in Cargo.lock: ours and each vendored one,
   # as services/portal/portal.bst does (writes INDEX and copies every licence

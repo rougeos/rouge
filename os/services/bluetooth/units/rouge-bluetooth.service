@@ -5,13 +5,17 @@
 Description=The computer's Bluetooth
 Requires=rouge-bluetooth.socket
 After=rouge-bluetooth.socket
-# It starts with the computer, so that the one pairing agent is BlueZ's from
-# the start and the state file is there. No order towards bluetooth.service:
+# It starts with the computer (the base's drop-in, os/files/bluetooth-rights),
+# so that the one pairing agent is BlueZ's from the start and the state file is
+# there, also with no adapter. No order towards bluetooth.service:
 # it waits for BlueZ by itself.
-# The one bit that it keeps is in the machine area: no area, no service.
-Requires=rouge-machine-area.service
+# The one bit that it keeps (that the person switched Bluetooth off) is in the
+# machine area. With no area the service runs all the same, as BlueZ does
+# (T896), and the bit lasts until the computer starts again: a computer whose
+# area does not open must not be left without a way to pair a keyboard. So no
+# Requires= and no AssertPathIsMountPoint=.
+Wants=rouge-machine-area.service
 After=rouge-machine-area.service
-AssertPathIsMountPoint=/var/lib/rouge/area
 # Without this line, five quick failures leave the service and its socket
 # down until the next start of the machine.
 StartLimitIntervalSec=0
@@ -81,6 +85,3 @@ MemorySwapMax=0
 TasksMax=48
 Restart=on-failure
 RestartSec=1
-
-[Install]
-WantedBy=multi-user.target

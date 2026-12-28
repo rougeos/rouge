@@ -6,7 +6,7 @@ usr/libexec/rouge-bluetooth/rouge-bluetooth
 usr/lib/systemd/system/rouge-bluetooth.service
 usr/lib/systemd/system/rouge-bluetooth.socket
 usr/lib/systemd/system/sockets.target.wants/rouge-bluetooth.socket
-usr/lib/systemd/system/multi-user.target.wants/rouge-bluetooth.service
+usr/lib/rouge/area.d/rouge-bluetooth.conf
 usr/lib/sysusers.d/rouge-bluetooth.conf
 usr/share/rouge-bluetooth/com.rougeos.Bluetooth.varlink
 usr/share/licenses/rouge-bluetooth/**

@@ -184,7 +184,13 @@ impl Core {
         };
         self.besides = inputs::besides(&self.sys);
         let before = self.adapter().map(str::to_owned);
-        self.picture = self.bus.read().await.ok();
+        // With no adapter bluetoothd does not run: that is known, and is not
+        // "not known".
+        let has_none = || std::fs::read_dir(self.sys.join("class/bluetooth")).map_or(true, |mut d| d.next().is_none());
+        self.picture = match self.bus.read().await {
+            Ok(picture) => Some(picture),
+            Err(_) => has_none().then(Picture::default),
+        };
         if self.adapter() != before.as_deref() {
             self.is_to_be_set = true;
         }
