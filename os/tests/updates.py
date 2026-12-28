@@ -2386,23 +2386,27 @@ sys.exit(E.main(sys.argv[1:], firmware=Cut()))
     subprocess.run([os.path.join(HERE, "..", "tools", "revoke-signer"), retired + ".crt",
                     os.path.join(A.keys, "KEK.key"), os.path.join(A.keys, "KEK.crt"), retired + ".auth"], check=True)
     os.remove(retired + ".key")
-    try:
-        v = m.start()
-        v.login()
-        v.run(f"mkdir -p {keys} {notices}", check=True)
+    def give(v):
+        """What rouge-enroll is run with. /var is new at every start (D102),
+        so each start that runs it is given it again."""
+        v.run(f"mkdir -p {keys} {notices} /var/tmp/esp-ours && cp -r /boot/EFI/Linux /var/tmp/esp-ours/", check=True)
         with open(retired + ".auth", "rb") as f:
             put(v, f.read(), f"{notices}/20000101-retired.auth")
         for name in ("offline-1.crt", "offline-2.crt", "KEK.crt"):
             with open(os.path.join(A.keys, name), "rb") as f:
                 put(v, f.read(), f"{keys}/{name}")
         put(v, cut_at_pk.encode(), "/var/tmp/cut-at-pk.py")
+
+    try:
+        v = m.start()
+        v.login()
+        give(v)
         rc, out = v.run(enroll.format("look"))
         note(rc == 0 and '"state": "setup"' in out, f"look: {out[:600]}")
         loader = "/boot/EFI/BOOT/BOOTX64.EFI"
         bare = "/usr/lib/systemd/boot/efi/systemd-bootx64.efi"
         write = (enroll.format("write") + " --esp /boot --like /usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed "
                  "$(find /var/tmp/esp-ours -iname '*.efi')")
-        v.run("mkdir -p /var/tmp/esp-ours && cp -r /boot/EFI/Linux /var/tmp/esp-ours/", check=True)
         v.run(f"cp {loader} /var/tmp/loader.kept && cp {bare} {loader} && sync", check=True)
         rc, out = v.run(write)
         note(rc == 1 and '"why": "not_ours"' in out and '"wrote": []' in out,
@@ -2414,9 +2418,11 @@ sys.exit(E.main(sys.argv[1:], firmware=Cut()))
         rc, out = v.run(cut, timeout=300)
         note(rc == 7 and "CUT-BEFORE-PK" in out, f"cut before the platform key: status {rc}: {out[-300:]}")
         v.run("sync", check=True)
+        person_times.cut(v, "I10: the power goes between the writes of the keys")
         m.power_cycle()
         v = m.vm
         v.login()
+        give(v)
         rc, out = v.run(enroll.format("look"))
         note(rc == 0 and '"state": "setup"' in out and out.count('"kind": "ours"') == 3
              and '"certificate_hashes": 1' in out,
@@ -2427,13 +2433,15 @@ sys.exit(E.main(sys.argv[1:], firmware=Cut()))
         rc, out = v.run(write, timeout=300)
         note(rc == 0 and '"wrote": ["PK"]' in out and '"setup_mode": false' in out,
              f"write: what was already as wanted is left, the platform key is written: {out[:600]}")
+        # ops.log is the account service's own record, written as it pleases.
         rc, out = v.run("find /var /run /tmp /etc /boot /dev/shm -xdev -type f -newer /var/tmp/mark "
-                        "! -path '*/journal/*' 2>/dev/null; true")
-        note(not out.strip(), f"no file but the journal's was written meanwhile: {out.strip()[:600] or 'none'}")
+                        "! -path '*/journal/*' ! -path /run/rouge/accounts/ops.log 2>/dev/null; true")
+        note(not out.strip(), f"no file but the system's records was written meanwhile: {out.strip()[:600] or 'none'}")
         v.poweroff()
         m.stop()
         v = m.start()
         v.login()
+        give(v)
         rc, out = v.run(enroll.format("check"))
         note(rc == 0 and '"state": "protected"' in out, f"the next start, ours, with Secure Boot on: {out[:600]}")
         for path in (loader, "/boot/EFI/systemd/systemd-bootx64.efi"):

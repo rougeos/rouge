@@ -199,6 +199,95 @@ def put(path, data):
     return path
 
 
+def i10_over_restarts(folder):
+    """I10 itself (os/tests/updates.py), against a machine that only keeps
+    count of files: /var and /run are new at every start (D102), so what
+    rouge-enroll is run with has to be there in each start that runs it, and a
+    power cut has to be said to person_times."""
+    import re
+
+    for more in ("tools", "files/update"):
+        sys.path.insert(0, os.path.join(HERE, "..", more))
+    sys.path.insert(0, HERE)
+    spec = importlib.util.spec_from_file_location("updates", os.path.join(HERE, "updates.py"))
+    U = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(U)
+    there, missing, said = set(), [], []
+    needed = ("enroll-keys/offline-1.crt", "enroll-keys/offline-2.crt", "enroll-keys/KEK.crt",
+              "enroll-notices/20000101-retired.auth")
+
+    class VM:
+        def run(self, command, **kw):
+            used = set(re.findall(r"/var/tmp/[\w./-]+", command))
+            # What the command itself makes.
+            made = set(re.findall(r"(?:: >|>>|touch) (/var/tmp/[\w./-]+)", command))
+            for line in command.split("&&"):
+                words = line.split()
+                if words and words[0] in ("mkdir", "cp", "unpack"):
+                    made |= set(w for w in (words[1:] if words[0] == "mkdir" else words[-1:])
+                                if w.startswith("/var/tmp/"))
+            if "rouge-enroll" in command or "cut-at-pk.py " in command:
+                used |= {f"/var/tmp/{n}" for n in needed}
+            missing.extend(f"start {self.number}: {path}" for path in sorted(used - made - there))
+            there.update(made)
+            return 0, ""
+
+        def login(self):
+            pass
+
+        def poweroff(self):
+            pass
+
+        def wait(self, *a, **kw):
+            return None, ""
+
+        def text(self):
+            return ""
+
+    class Machine:
+        vars = os.path.join(folder, "i10.vars")
+        starts = 0
+
+        def __init__(self, *a):
+            self.vm = None
+
+        def start(self):
+            there.clear()
+            self.vm = VM()
+            Machine.starts += 1
+            self.vm.number = Machine.starts
+            return self.vm
+
+        def power_cycle(self):
+            said.append("cycle")
+            self.start()
+
+        def stop(self):
+            pass
+
+    U.A = type("A", (), {"work": folder, "keys": folder, "out": folder})
+    for name in ("offline-1.crt", "offline-2.crt", "KEK.crt"):
+        open(os.path.join(folder, name), "w").close()
+
+    def revoke(command, **kw):
+        # openssl makes the retired key, revoke-signer the notice.
+        for path in ([command[-1]] if command[0].endswith("revoke-signer") else
+                     [command[command.index(o) + 1] for o in ("-keyout", "-out")]):
+            open(path, "w").close()
+
+    U.subprocess = type("subprocess", (), {"run": staticmethod(revoke)})
+    U.shutil = type("shutil", (), {"copyfile": staticmethod(lambda *a: None)})
+    U.vmtest = type("vmtest", (), {"LOGIN": "login", "firmware_x86": staticmethod(lambda x: ("", "")),
+                                   "packed": staticmethod(lambda raw, dst: ("", f"unpack > /dev/null && unpack {dst}"))})
+    U.person_times = type("person_times", (), {"cut": staticmethod(lambda v, why: said.append("cut"))})
+    U.Machine, U.overlay, U.record = Machine, lambda *a: None, lambda *a: None
+    with redirect_stdout(io.StringIO()) as out:
+        U.t_enroll()
+    check("I10 runs to its end", "harness error" in out.getvalue(), False)
+    check("I10 gives each start what it runs rouge-enroll with", missing, [])
+    check("I10 says the power cut beforehand", said, ["cut", "cycle"])
+
+
 def main(d):
     keys = os.path.join(d, "keys")
     os.makedirs(keys)
@@ -490,6 +579,8 @@ print("locked", int(status["VmLck"].split()[0]) > 1000, ctypes.CDLL(None).prctl(
     # Root may lock; who may not is refused.
     check("memory is locked, or that is said", lock in ("locked True 0", "refused memory")
           and (os.geteuid() != 0 or lock.startswith("locked")), True)
+
+    i10_over_restarts(folder)
 
     print(f"{len(failed)} failed")
     return 1 if failed else 0
