@@ -7329,14 +7329,19 @@ def ac18(say):
 
 def dev_call(user, on, password=None, **more):
     """The call of `user` that sets their own dev mode, as their file has the account
-    now, with their password where it is to go on."""
-    proof = {"password": base64_of(password or S["users"][user]["pw"])} if on else {}
-    return account_call("SetDevMode", **{"revision": list_read(user)["rows"][user]["revision"], "dev_mode": on, **proof, **more})
+    now, with their password where it is to go on. With a `password` it has that one,
+    also to go off; with a `revision` their file is not read, which can be missing."""
+    if on or password:
+        more["password"] = base64_of(password or S["users"][user]["pw"])
+    if "revision" not in more:
+        more["revision"] = list_read(user)["rows"][user]["revision"]
+    return account_call("SetDevMode", dev_mode=on, **more)
 
 
 def dev_said(now):
     """What the file of each reader says of dev mode, and of whom."""
-    return {u: {r["name"]: r["dev_mode"] for r in v["all"].get("accounts", []) if "dev_mode" in r} for u, v in now.items()}
+    return {u: {r["name"]: r["dev_mode"] for r in v["all"]["accounts"] if "dev_mode" in r} if "accounts" in v["all"] else "no file"
+            for u, v in now.items()}
 
 
 DEV = "set-dev-mode"
@@ -7354,7 +7359,7 @@ def ac19(say):
 
     for what, who, call, want in [
         ("on without a password", ACA, account_call("SetDevMode", revision=revision, dev_mode=True), refusal("value", field="password")),
-        ("off with one", ACA, dev_call(ACA, False, password=base64_of("not it")), {"error": CALLS + "BadRequest", "parameters": {}}),
+        ("off with one", ACA, dev_call(ACA, False, "not it", revision=revision), {"error": CALLS + "BadRequest", "parameters": {}}),
         ("an old press", ACA, dev_call(ACA, True, "not it", revision=revision + 1), refusal("changed")),
         ("no administrator, on", ACB, dev_call(ACB, True, "not it"), refusal("not_allowed")),
         ("no administrator, off", ACB, dev_call(ACB, False), refusal("not_allowed")),
@@ -7376,9 +7381,13 @@ def ac19(say):
     say("on already: nothing is changed, whatever was seen, and a wrong password is wrong", [again["reply"], wrong["reply"], changes_logged(log, DEV)],
         again["reply"] == got["reply"] and wrong["reply"] == refusal("wrong", seconds=0) and lists() == now
         and changes_logged(log, DEV) == (1, [(ACA, True, None)]))
+    # The stop signs everybody out, and who is signed out has no file.
     sh(["systemctl", "restart", "rouge-accounts.service"], timeout=300)
+    for user in (ACA, ACB, ACC):
+        account_in(user)
     after = {u: list_until(u, lambda r, u=u: u in r["rows"]) for u in (ACA, ACB, ACC)}
-    say("a restart of the service leaves it as it was", dev_said(after), dev_said(after) == dev_said(now))
+    kept = after[ACA]["rows"].get(ACA, {}).get("revision")
+    say("a restart of the service leaves it as it was", [dev_said(after), kept], dev_said(after) == dev_said(now) and kept == revision + 1)
 
     off, old = asks(ACA, dev_call(ACA, False, revision=revision - 1)), asks(ACA, on)
     say("off without a password and with an old revision, and the old press does not switch it on again", [off, old["reply"]],
@@ -7473,11 +7482,12 @@ def ac20(say):
     t0 = time.time_ns()
     finish = held_call(say, ACC, "update", 1, of_row("SetAdministrator", ACA, ACC, administrator=False), by=ACA)
     late = asks(ACC, dev_call(ACC, True))
-    # Another's change, so that every file is written anew meanwhile.
-    asks(ACB, account_call("Change", revision=own_row(ACB)["revision"], display_name="Ben Between"))
+    # Another's change, so that the files are written anew meanwhile: to a name that
+    # they do not have yet, or nothing is changed and none is written.
+    theirs = asks(ACB, account_call("Change", revision=own_row(ACB)["revision"], display_name="Ben Beside"))["reply"]
     row = own_row(ACC)
-    say("while the right is on its way out: their file has dev mode off, and no word for it", row,
-        [row["administrator"], row["dev_mode"], "dev_mode" in row["may"]] == [True, False, False])
+    say("a file written while the right is on its way out has dev mode off, and no word for it", [theirs, row], changed(theirs)
+        and [row["administrator"], row["dev_mode"], "dev_mode" in row["may"]] == [True, False, False])
     service_killed()
     got = finish()
     note(t0, op="set-administrator", user=ACC, what="held at step 1 of the update, then killed")
