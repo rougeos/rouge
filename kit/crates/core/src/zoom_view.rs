@@ -105,6 +105,15 @@ struct Pinch {
     was_fit: bool,
 }
 
+/// Where a way to where the view is going began.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Way {
+    scale: f32,
+    /// The place there was, held within its bounds, and how far out of them it was.
+    within: [f32; 2],
+    out: [f32; 2],
+}
+
 /// A view: where it is, or is going.
 #[derive(Clone, Debug, PartialEq)]
 pub struct View {
@@ -116,13 +125,14 @@ pub struct View {
     scale: f32,
     at: [f32; 2],
     pinch: Option<Pinch>,
+    way: Option<Way>,
 }
 
 impl View {
     pub fn new(is: Zoomable) -> View {
         let zoom = is.place.map_or(is.zoom, |p| p.zoom);
         let scale = if let Zoom::Scale(s) = zoom { s } else { 1.0 };
-        View { is, port: [0.0; 2], pixel: 1.0, zoom, scale, at: [0.0; 2], pinch: None }
+        View { is, port: [0.0; 2], pixel: 1.0, zoom, scale, at: [0.0; 2], pinch: None, way: None }
     }
 
     pub fn zoom(&self) -> Zoom {
@@ -136,6 +146,29 @@ impl View {
     /// Where the content's top left corner is, from the view's.
     pub fn at(&self) -> [f32; 2] {
         self.at
+    }
+
+    /// It goes to where it is now from `scale` and `at`, as it is drawn.
+    pub fn set_off(&mut self, (scale, at): (f32, [f32; 2])) {
+        let within = self.bounded(scale, at);
+        self.way = Some(Way { scale, within, out: [0, 1].map(|axis| at[axis] - within[axis]) });
+    }
+
+    pub fn arrive(&mut self) {
+        self.way = None;
+    }
+
+    /// The scale and the place to draw, with `left` of the way still to go, from 1 to 0.
+    ///
+    /// The place is held within its bounds for the scale of each frame, and not only at the two
+    /// ends: between a scale that pans and one that fits, the straight line from one to the other
+    /// goes outside. What was outside at the start only gets less.
+    pub fn drawn(&self, left: f32) -> (f32, [f32; 2]) {
+        let Some(way) = self.way.filter(|_| left > 0.0) else { return (self.scale, self.at) };
+        let scale = self.scale + (way.scale - self.scale) * left;
+        let within = self.bounded(self.scale, self.at);
+        let at = self.bounded(scale, [0, 1].map(|axis| within[axis] + (way.within[axis] - within[axis]) * left));
+        (scale, [0, 1].map(|axis| at[axis] + (self.at[axis] - within[axis]) + way.out[axis] * left))
     }
 
     /// The view's size.
@@ -239,6 +272,7 @@ impl View {
         }
         let was = self.is_laid_out().then(|| View::point(self.middle(), self.scale, self.at));
         (self.port, self.pixel) = (port, pixel);
+        self.way = None;
         if was.is_none() || self.zoom == Zoom::FIT {
             self.scale = self.resolve(self.zoom);
         }
@@ -263,7 +297,7 @@ impl View {
         let was = View::point(self.middle(), self.scale, self.at);
         let share = [0, 1].map(|axis| was[axis] / self.is.size[axis].max(SAME) * size[axis]);
         self.is.size = size;
-        self.pinch = None;
+        (self.pinch, self.way) = (None, None);
         if self.is_laid_out() {
             self.scale = self.resolve(self.zoom);
             self.at = self.held(self.scale, View::with_point(share, self.middle(), self.scale));
@@ -311,7 +345,13 @@ impl View {
             };
             at - to
         });
+        let was = self.way.map(|_| self.bounded(self.scale, self.at));
         self.at = [0, 1].map(|axis| self.at[axis] - moved[axis]);
+        // What they pan on the way shows at once.
+        if let (Some(was), Some(within)) = (was, self.way.map(|_| self.bounded(self.scale, self.at))) {
+            let way = self.way.as_mut().unwrap();
+            way.within = [0, 1].map(|axis| way.within[axis] + within[axis] - was[axis]);
+        }
         if let Some(p) = &mut self.pinch {
             p.point = [0, 1].map(|axis| p.point[axis] + moved[axis] / self.scale);
         }
@@ -331,7 +371,7 @@ impl View {
     /// Two fingers took the content at `place` of the view, where it was drawn `scale` large at `at`.
     pub fn pinch(&mut self, place: [f32; 2], scale: f32, at: [f32; 2]) {
         let within = self.bounded(scale, at);
-        (self.scale, self.at) = (scale, at);
+        (self.scale, self.at, self.way) = (scale, at, None);
         self.pinch = Some(Pinch {
             asked: self.asked(scale),
             point: View::point(place, scale, at),
@@ -847,5 +887,216 @@ mod tests {
         t.rested(v.shown());
         assert!(!t.is_echo(Zoom::FIT));
         assert!(!t.is_echo(Zoom::Scale(1.5)), "it has said something of its own since");
+    }
+
+    /// The backend's part, frame by frame: a way is stepped, and each frame is judged by the rule
+    /// of packages/components/test/zoom_jump.py.
+    struct Drawn {
+        view: View,
+        left: f32,
+        /// How far out and, where it fits, how far off center it was in the frame before.
+        was: ([f32; 2], [Option<f32>; 2]),
+        random: u64,
+        did: Vec<String>,
+    }
+
+    impl Drawn {
+        fn new(seed: u64, size: [f32; 2]) -> Drawn {
+            let mut d = Drawn { view: view(size, Zoom::FIT, [648.0, 450.0]), left: 0.0, was: ([0.0; 2], [None; 2]), random: seed, did: Vec::new() };
+            d.was = d.measured();
+            d
+        }
+
+        /// Between `from` and `to` (splitmix64).
+        fn draw(&mut self, from: f32, to: f32) -> f32 {
+            self.random = self.random.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut z = self.random;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            from + (to - from) * ((z ^ (z >> 31)) >> 40) as f32 / (1u64 << 24) as f32
+        }
+
+        fn measured(&self) -> ([f32; 2], [Option<f32>; 2]) {
+            let v = &self.view;
+            let (scale, at) = v.drawn(self.left);
+            let (mut out, mut off) = ([0.0; 2], [None; 2]);
+            for i in 0..2 {
+                let (size, port) = (v.is.size[i] * scale, v.port[i]);
+                if size <= port + 0.5 {
+                    out[i] = (-at[i]).max(at[i] + size - port).max(0.0);
+                    off[i] = Some((at[i] - (port - size) / 2.0).abs());
+                } else {
+                    out[i] = at[i].max(port - at[i] - size).max(0.0);
+                }
+            }
+            (out, off)
+        }
+
+        /// A frame is drawn; the fingers scrolled `pushed` of it past where it was.
+        fn frame(&mut self, pushed: [f32; 2]) {
+            let (out, off) = self.measured();
+            for i in 0..2 {
+                let is_more_out = out[i] > self.was.0[i] + pushed[i] + 1.5;
+                let is_away = matches!((off[i], self.was.1[i]), (Some(now), Some(was)) if now > was + pushed[i] + 1.5);
+                assert!(
+                    !is_more_out && !is_away,
+                    "axis {i}: out {} after {}, off center {:?} after {:?}, drawn {:?} of {:?}, {} left, after {:#?}",
+                    out[i], self.was.0[i], off[i], self.was.1[i], self.view.drawn(self.left), self.view, self.left, self.did
+                );
+            }
+            self.was = (out, off);
+        }
+
+        fn frames(&mut self, many: u32) {
+            for _ in 0..many {
+                if self.left == 0.0 {
+                    return;
+                }
+                self.left *= self.draw(0.3, 0.95);
+                if self.left < 1e-3 {
+                    (self.left, _) = (0.0, self.view.arrive());
+                }
+                self.frame([0.0; 2]);
+            }
+        }
+
+        fn go(&mut self, from: (f32, [f32; 2])) {
+            self.view.set_off(from);
+            self.left = 0.99;
+            self.frame([0.0; 2]);
+        }
+
+        fn command(&mut self, zoom: Zoom, about: Option<[f32; 2]>) {
+            self.did.push(format!("command {zoom:?} {about:?}"));
+            let from = self.view.drawn(self.left);
+            self.view.command(zoom, about);
+            self.go(from);
+        }
+
+        /// NSEvent's magnify: began, changed, and ended or cancelled, each with its magnification;
+        /// ours ignores what the last one carries.
+        fn magnify(&mut self, delta: f32, place: [f32; 2], phase: &str) {
+            self.did.push(format!("magnify {phase} {delta} at {place:?}"));
+            if !self.view.is_pinched() {
+                if phase == "ended" {
+                    return;
+                }
+                let (scale, at) = self.view.drawn(self.left);
+                self.left = 0.0;
+                self.view.pinch(place, scale, at);
+            }
+            if phase != "ended" {
+                self.view.pinched(1.0 + delta, place);
+                self.frame([0.0; 2]);
+            } else {
+                let from = self.view.drawn(0.0);
+                self.view.let_go(place);
+                self.go(from);
+            }
+        }
+
+        /// Two fingers scroll by `went`, past an end by `past`.
+        fn scroll(&mut self, went: [f32; 2], past: [f32; 2]) {
+            self.did.push(format!("scroll {went:?} past {past:?}"));
+            let moved = self.view.scrolled(went, past, false);
+            self.frame(moved.map(f32::abs));
+        }
+
+        fn resize(&mut self, port: [f32; 2]) {
+            self.did.push(format!("resize {port:?}"));
+            if self.view.sized(port, 1.0) {
+                self.left = 0.0;
+                self.frame([0.0; 2]);
+            }
+        }
+
+        fn content(&mut self, size: [f32; 2]) {
+            self.did.push(format!("content {size:?}"));
+            self.view.content_sized(size);
+            self.left = 0.0;
+            self.frame([0.0; 2]);
+        }
+    }
+
+    /// Between a place that pans and one that fits, the straight line leaves the bounds.
+    #[test]
+    fn a_way_to_a_side_that_fits_stays_within_the_view() {
+        let mut d = Drawn::new(1, [900.0, 1200.0]);
+        d.command(Zoom::Scale(3.0), None);
+        d.frames(99);
+        d.scroll([9e3, 9e3], [0.0; 2]);
+        d.command(Zoom::FIT, None);
+        d.frames(99);
+        near(&d.view.drawn(0.0).1, &d.view.at());
+    }
+
+    /// The fingers of a trackpad on macOS: a scroll may begin before the pinch and end in it, and
+    /// an ended or cancelled one of no magnification follows. The system's momentum never comes
+    /// (platform.rs).
+    #[test]
+    fn in_the_order_macos_sends_a_pinch_nothing_jumps() {
+        let mut d = Drawn::new(2, [1440.0, 960.0]);
+        d.command(Zoom::Scale(2.0), None);
+        d.frames(99);
+        d.scroll([-300.0, -200.0], [0.0; 2]);
+        d.magnify(0.0, [600.0, 60.0], "began");
+        d.scroll([14.0, 9.0], [0.0; 2]);
+        for _ in 0..12 {
+            d.magnify(-0.2, [600.0, 60.0], "changed");
+            d.scroll([3.0, -2.0], [0.0; 2]);
+        }
+        d.magnify(-0.05, [600.0, 60.0], "ended");
+        d.frames(2);
+        d.magnify(0.3, [20.0, 440.0], "changed");
+        d.magnify(0.3, [20.0, 440.0], "changed");
+        d.magnify(0.0, [20.0, 440.0], "ended");
+        d.frames(99);
+    }
+
+    /// What fingers, keys and the window do, in any order, from a fixed seed.
+    #[test]
+    fn in_no_order_of_gestures_and_commands_is_a_frame_out_of_bounds() {
+        const SEED: u64 = 2718;
+        for run in 0..3000u64 {
+            let mut d = Drawn::new(SEED + run * 1000, if run % 3 == 0 { [900.0, 1200.0] } else { [1440.0, 960.0] });
+            d.did.push(format!("run {run} of seed {SEED}"));
+            for _ in 0..12 {
+                let place = [d.draw(0.0, 648.0), d.draw(0.0, 450.0)];
+                match d.draw(0.0, 10.0) as u32 {
+                    0..=3 => {
+                        let delta = d.draw(-0.3, 0.45);
+                        for i in 0..d.draw(1.0, 12.0) as u32 {
+                            let place = [(place[0] + d.draw(-20.0, 20.0)).clamp(0.0, 648.0), place[1]];
+                            d.magnify(delta, place, if i == 0 { "began" } else { "changed" });
+                            if d.draw(0.0, 1.0) < 0.2 {
+                                let went = [d.draw(-40.0, 40.0), d.draw(-40.0, 40.0)];
+                                d.scroll(went, [0.0; 2]);
+                            }
+                        }
+                        d.magnify(0.0, place, "ended");
+                    }
+                    4 | 5 => {
+                        let went = [d.draw(-900.0, 900.0), d.draw(-700.0, 700.0)];
+                        let past = if d.draw(0.0, 1.0) < 0.3 { went.map(|w| w.signum() * 80.0) } else { [0.0; 2] };
+                        d.scroll(went, past);
+                    }
+                    6 | 7 => {
+                        let zoom = if d.draw(0.0, 1.0) < 0.4 { Zoom::FIT } else { Zoom::Scale(d.draw(0.1, 3.0)) };
+                        let about = (d.draw(0.0, 1.0) < 0.3).then_some(place);
+                        d.command(zoom, about);
+                    }
+                    8 => {
+                        let port = if d.view.port[0] == 648.0 { [448.0, 350.0] } else { [648.0, 450.0] };
+                        d.resize(port);
+                    }
+                    _ => {
+                        let size = if d.view.is.size[0] == 1440.0 { [900.0, 1200.0] } else { [1440.0, 960.0] };
+                        d.content(size);
+                    }
+                }
+                let many = d.draw(0.0, 8.0) as u32;
+                d.frames(many);
+            }
+        }
     }
 }

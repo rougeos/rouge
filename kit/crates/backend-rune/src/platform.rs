@@ -92,6 +92,8 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior, slot: Slot) -> App<
             #[cfg(target_os = "linux")]
             crate::window_names::frame_drawn(slot);
         }
+        // After the recorder, which tells what was drawn: the next frame of a zoom on its way.
+        crate::zoom_view::step();
     });
     // Just before a frame is handed over: the window's shape as that frame draws it (shape.rs), for
     // every window on Linux, as above. And when each drawing began, for a surface's timings.
