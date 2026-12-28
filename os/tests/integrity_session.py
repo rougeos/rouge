@@ -1939,7 +1939,8 @@ def t_external_disks():
             "written out whole before `done`, and is whole with the disk pulled out at once; a copy to it lasts until it is there, but for 16 MiB; whether the whole disk can be taken out is said "
             "for it in a word, which is taken back before anything on it is opened, and is not `safe` after an eject or an opening that failed, nor while an environment has a mount of its own; a volume that nobody uses is closed when the desktop agrees, "
             "never while something holds it, and the disk is whole when it is pulled out then; a disk that fails to write is never `done`, nor is one "
-            "that counts an error for another reason, and after a sleep the file says that this may be why; "
+            "that counts an error for another reason right after a writing, and after a sleep the file says that this may be why; "
+            "a question that a disk does not know, asked while nothing is written, changes nothing; "
             "one that is pulled out meanwhile is `gone`. A call for a disk that has gone never reaches the next one, also after a sleep. "
             "After a sign-out the disk is closed and the next person can open it. Ended in the middle of an eject, the service starts "
             "again and finds how things are. An app that has looked at a file no longer keeps the disk, because of the desktop's portal. "
@@ -2061,7 +2062,7 @@ def t_external_disks():
         plug("a")
         g("named")
         v.unplug("a")
-        for name, case, kw in (("a", "read-only", {"serial": "ROA01", "read_only": True}), ("odd", "odd", {}), ("plain", "plain", {}),
+        for name, case, kw in (("a", "read-only", {"serial": "ROA01", "read_only": True}), ("odd", "odd", {}), ("plain", "plain", {}), ("plain", "case", {"case": True}),
                                ("disc", "disc", {"read_only": True, "disc": True}), ("bad", "bad", {"bad_sector": (64 << 20) // 512})):
             plug(name, **kw)
             g(case)
@@ -2104,7 +2105,15 @@ def t_external_disks():
         g("rights")
         g("form")
         v.unplug("a")
-        # An error with nothing written, after a sleep and without one.
+        # Questions that a disk does not know, with nothing written, and after a write
+        # that was lost.
+        plug("a")
+        g("asked")
+        v.unplug("a")
+        plug("bad", bad_sector=(64 << 20) // 512)
+        g("asked-bad")
+        v.unplug("bad")
+        # One right after a writing, after a sleep and without one.
         for case in ("word", "no-word"):
             plug("a")
             g(f"error {case}")
@@ -2180,6 +2189,7 @@ def t_external_disks():
         "odd-file": safe + r"p1 \S+ \d+ \S+ not_readable; p2 \S+ \d+ crypto_LUKS encrypted",
         "odd-open-1": r"Refused not_readable .*", "odd-open-2": r"Refused encrypted .*", "odd-eject": off,
         "plain-open": r"ok /run/media/ann/[0-9a-f]{8}-\d+-p0-\d+ .*", "plain-reads": "0: PLN01-1", "plain-eject": off,
+        "case-open": r"ok .*", "case-errors": "0", "case-reads": "0: PLN01-1", "case-eject": off, "case-eject-file": done,
         "disc-file": r"optical, \S.* \d+, safe; p0 FILM \d+ iso9660 closed", "disc-open": r"ok /run/media/\S+ (file_system|switch) .*",
         "disc-reads": "0: DSC01-1", "disc-eject": r"ok on .*", "disc-after": "not listed",
         "two-number": "its own, its own, its own", "disc-number": "its own", "card-number": "its own, its own",
@@ -2218,6 +2228,9 @@ def t_external_disks():
         **{f"{x}-{k}": w for x in ("sleep", "swap") for k, w in {
             "slept": "1", "disk": r"a new attachment; .*", "file": r"was open True, was writing not_known, during a sleep True", "folder": "gone",
             "held": r"who.txt from the held folder: (?!AAA01|BBB01).*", "eject": off}.items()},
+        "asked-errors": r"3, [1-9]\d*", "asked-eject": off, "asked-eject-file": done,
+        "asked-bad-write": "errors", "asked-bad-eject": r"NotEjected failed .*",
+        "asked-bad-eject-file": r"failed, asked by person, power -; " + unsure + r"p1 BAD \d+ exfat closed",
         "word-slept": "over",
         **{f"{x}-{k}": w for x, slept in (("word", ", after a sleep"), ("no-word", "")) for k, w in {
             "errors": "1", "eject": r"NotEjected failed .*", "eject-file": rf"failed{slept}, asked by person, power -; " + unsure + r"p1 SAME \d+ vfat closed",

@@ -1,0 +1,28 @@
+# A hard disk in a USB case keeps the names that it had when it was plugged in (T2321).
+#
+# udev asks such a disk for its name at each event (ata_id, in
+# 60-persistent-storage.rules). If it has no partitions, there is one when it is
+# opened, and one in the middle of its eject. The disk counts the question like a write
+# that was lost, so that eject would always end as failed. udev asks only a disk that
+# has no ID_SERIAL yet. So at a later event it gets the one from udev's own record.
+ACTION!="change", GOTO="rouge_disks_named"
+SUBSYSTEM!="block", GOTO="rouge_disks_named"
+KERNEL!="sd*[!0-9]", GOTO="rouge_disks_named"
+ATTR{removable}!="0", GOTO="rouge_disks_named"
+TEST=="%k1", GOTO="rouge_disks_named"
+SUBSYSTEMS=="usb", IMPORT{db}="ID_SERIAL"
+
+# What the disk itself has told. Of one that did not, usb_id finds the rest again.
+ENV{ID_SERIAL}!="?*", GOTO="rouge_disks_named"
+IMPORT{db}="ID_ATA"
+ENV{ID_ATA}!="1", GOTO="rouge_disks_named"
+IMPORT{db}="ID_BUS"
+IMPORT{db}="ID_TYPE"
+IMPORT{db}="ID_MODEL"
+IMPORT{db}="ID_MODEL_ENC"
+IMPORT{db}="ID_REVISION"
+IMPORT{db}="ID_SERIAL_SHORT"
+IMPORT{db}="ID_WWN"
+IMPORT{db}="ID_WWN_WITH_EXTENSION"
+IMPORT{db}="ID_ATA_ROTATION_RATE_RPM"
+LABEL="rouge_disks_named"

@@ -1028,6 +1028,17 @@ def plain():
     eject("plain-eject", ANN, d, a)
 
 
+def case():
+    """The same as a hard disk in a USB case. Without our rule, udev asks such a disk
+    for its name at each event, also during an eject, and this one does not know that."""
+    d, a = plugged("PLN01", 0)
+    n = errors(d)
+    p = open_it("case-open", ANN, a, 0)
+    say("case-errors", "errors that it counted during the opening", errors(d) - n)
+    say("case-reads", "ann: reads it", person(ANN, "sh", f"cat {p}/who.txt")[1])
+    eject("case-eject", ANN, d, a)
+
+
 def disc():
     """An optical disc: only its tray is opened."""
     # The machine has a drive of its own inside, with nothing in it.
@@ -1296,6 +1307,41 @@ def signout():
     eject("signout-bob-eject", BOB, d, a)
 
 
+def asked():
+    """Questions that the disk does not know, while it is open and nothing is written
+    to it: the test's own, and what the firmware updater asks when it starts."""
+    d, a = plugged("AAA01")
+    p = open_it("asked-open", ANN, a)
+    person(ANN, "big", f"{p}/asked.bin", 5)
+    person(ANN, "sh", f"sync -f {p}")
+    time.sleep(4)
+    n = errors(d)
+    for _ in range(3):
+        refused_question(d)
+        time.sleep(1.5)
+    own = errors(d) - n
+    sh("systemctl restart fwupd.service", timeout=120)
+    time.sleep(4)
+    say("asked-errors", "errors that it counted: for the test's questions, and for the firmware updater's", f"{own}, {errors(d) - n - own}")
+    eject("asked-eject", ANN, d, a)
+
+
+def asked_bad():
+    """The same on a disk that has lost a write before."""
+    d, a = plugged("BAD01")
+    p = open_it("asked-bad-open", ANN, a)
+    person(ANN, "sh", f"rm -f {p}/*.bin; sync -f {p}")
+    person(ANN, "big", f"{p}/bad.bin", 80)
+    n = errors(d)
+    person(ANN, "sh", f"sync -f {p}")
+    say("asked-bad-write", "ann: 80 MB, written out", "errors" if errors(d) > n else "no error")
+    for _ in range(3):
+        time.sleep(1.5)
+        refused_question(d)
+    time.sleep(2)
+    eject("asked-bad-eject", ANN, d, a)
+
+
 def sleep_open(case):
     d, a = plugged("AAA01")
     p = open_it(f"{case}-open", ANN, a)
@@ -1304,11 +1350,10 @@ def sleep_open(case):
 
 
 def error(case):
-    """An error that a disk counts while nothing is written, as some good ones do
-    for a sleep: it cannot be told from a lost write, so it is no `done`. After a
-    sleep the file says that this may be why. The sleep is a stand-in, of which
-    the login service gives its word: over a real one, this machine loses the
-    disk."""
+    """An error that a disk counts right after a writing, as some good ones do for a
+    sleep: it cannot be told from a lost write, so it is no `done`. After a sleep the
+    file says that this may be why. The sleep is a stand-in, of which the login
+    service gives its word: over a real one, this machine loses the disk."""
     d, a = plugged("AAA01")
     p = open_it(f"{case}-open", ANN, a)
     person(ANN, "big", f"{p}/word.bin", 5)
@@ -1325,6 +1370,10 @@ def error(case):
         os.remove(f"{drop}/90-g29.conf")
         sh("systemctl daemon-reload")
     n = errors(d)
+    with open(f"{p}/last.txt", "w") as f:
+        f.write("the last")
+        f.flush()
+        os.fsync(f.fileno())
     refused_question(d)
     say(f"{case}-errors", "errors that the question added", errors(d) - n)
     eject(f"{case}-eject", ANN, d, a)

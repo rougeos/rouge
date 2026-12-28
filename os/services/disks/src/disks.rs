@@ -17,7 +17,7 @@ use tokio::sync::{Mutex, Notify, mpsc::UnboundedReceiver, watch};
 use tokio::task::spawn_local;
 use tokio::time::{Instant, MissedTickBehavior, interval, sleep, sleep_until};
 
-use crate::base::{self, Base, Content, Errors, Fault, Mount, NotOut, People, Records};
+use crate::base::{self, Base, Content, Errors, Fault, Mount, NotOut, People, Records, Still};
 use crate::hub::Order;
 use crate::messages::{AskedBy, Closing, Ended, Power, ReadOnly, Refused, Reply, Safety, Step, TakingOut, Unavailable, Why, Wish, Writing};
 use crate::view::{self, End, File};
@@ -175,6 +175,11 @@ pub struct Disk {
     /// It has gone already, and `close` has still to say how its eject ended.
     is_gone: bool,
     moves: Option<Moves>,
+    /// The last look at what it has counted.
+    still: Option<Still>,
+    /// How much had been written when a flush began that ended well.
+    put_down: Option<[u64; 2]>,
+    is_putting_down: bool,
     /// A volume of it is being closed for a rest, or the last of it written out.
     is_resting: bool,
     /// The volumes that were closed for that.
@@ -259,6 +264,31 @@ impl Disk {
         if moves.written != written {
             (moves.written, moves.written_since, moves.is_written) = (written, now, true);
         }
+    }
+
+    /// A disk counts each question of a program that it does not know, as the firmware
+    /// updater's. If nothing was written to it between two looks, what it has counted
+    /// between them is no writing that was lost, and is left out of its account.
+    ///
+    /// One with a memory of its own can tell of a lost writing later, with an error to
+    /// whatever it is asked next. Not once it has put down everything. Whether that is
+    /// to be asked of it now.
+    fn leave_out(&mut self, now: Option<Still>, records: &mut Records) -> bool {
+        let before = std::mem::replace(&mut self.still, now);
+        let (Some(before), Some(now)) = (before, &self.still) else { return false };
+        // An error that was not left out stays between them for good.
+        if before.ended != now.ended || records.get(self.at.seq) != Some(before.errors) {
+            return false;
+        }
+        if now.has_memory && self.put_down != Some(now.amount) {
+            // A rest that is about to come has it put down too.
+            let is_to_rest = self.open.values().all(|o| o.rests && o.given_up == 0);
+            return before.errors == now.errors && !is_to_rest && !std::mem::replace(&mut self.is_putting_down, true);
+        }
+        if before.errors.are_fewer(now.errors) {
+            records.set(self.at.seq, Some(now.errors));
+        }
+        false
     }
 
     /// Since when nothing has moved.
@@ -605,6 +635,9 @@ impl<B: Base> Disks<B> {
                 taking_out: None,
                 is_gone: false,
                 moves: None,
+                still: None,
+                put_down: None,
+                is_putting_down: false,
                 is_resting: false,
                 rested: BTreeMap::new(),
                 turn: Rc::default(),
@@ -962,12 +995,15 @@ impl<B: Base> Disks<B> {
 
     /// Once a second while something is open: what has moved, and what may rest.
     fn look_for_rest(self: &Rc<Self>) {
-        let mut soon = Vec::new();
+        let (mut soon, mut down) = (Vec::new(), Vec::new());
         {
             let mut inner = self.inner_mut();
-            let Inner { disks, number, people, .. } = &mut *inner;
+            let Inner { disks, number, people, records, .. } = &mut *inner;
             for disk in disks.iter_mut().filter(|d| !d.open.is_empty()) {
                 disk.look(self.base.moved(&disk.at), self.base.written(&disk.at));
+                if disk.leave_out(self.base.still(&disk.at), records) {
+                    down.push((disk.turn.clone(), disk.at.clone(), disk.still.as_ref().map(|s| s.amount)));
+                }
                 if people.is_shutting_down || people.is_sleeping || disk.under.is_some() || disk.opening.is_some() || disk.is_resting {
                     continue;
                 }
@@ -983,6 +1019,20 @@ impl<B: Base> Disks<B> {
         self.say();
         for (turn, place, number) in soon {
             spawn_local(self.clone().put_to_rest(turn, place, number));
+        }
+        for (turn, at, amount) in down {
+            spawn_local(self.clone().put_down(turn, at, amount));
+        }
+    }
+
+    /// `amount`: how much had been written before this.
+    async fn put_down(self: Rc<Self>, turn: Turn, at: base::Disk, amount: Option<[u64; 2]>) {
+        let is_down = self.base.put_down(&at).await;
+        let mut inner = self.inner_mut();
+        let Some(i) = inner.of_turn(&turn) else { return };
+        inner.disks[i].is_putting_down = false;
+        if is_down {
+            inner.disks[i].put_down = amount;
         }
     }
 

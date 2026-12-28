@@ -171,6 +171,19 @@ impl Errors {
     }
 }
 
+/// What a disk had counted at a moment when nothing was on its way to it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Still {
+    pub errors: Errors,
+    /// How many writings, givings back of blocks and flushes have ended. One that
+    /// failed has ended too. What a program asks the disk is none of them.
+    pub ended: [u64; 3],
+    /// How much was written, and how much given back.
+    pub amount: [u64; 2],
+    /// It has a memory of its own, in which what was written waits for a flush.
+    pub has_memory: bool,
+}
+
 /// What each disk had counted before its first volume that can be written to was
 /// opened, by its `seq`, until the computer starts again: also of a disk that is
 /// not on the list for a while. None: nothing was opened on it.
@@ -258,11 +271,16 @@ pub trait Base: 'static {
     /// Has the disk write out what it holds. While what comes back is kept,
     /// nobody else can use the disk.
     async fn flush(&self, disk: &Disk) -> Result<Self::Held, NotOut>;
+    /// Has the disk put down what it holds in a memory of its own, while others go on
+    /// using it. Whether it did.
+    async fn put_down(&self, disk: &Disk) -> bool;
     async fn switch_off(&self, switch: &str) -> Result<(), Fault>;
     async fn open_tray(&self, tray: &str) -> Result<(), Fault>;
 
     /// What it has counted since it was plugged in. Never `NotWritten` or `NotSettled`.
     fn errors(&self, disk: &Disk) -> Errors;
+    /// None: something is on its way to it, or that cannot be told.
+    fn still(&self, disk: &Disk) -> Option<Still>;
     /// Bytes written to it since it was plugged in.
     fn written(&self, disk: &Disk) -> u64;
     /// A number that changes with everything that is read from it or written to it.

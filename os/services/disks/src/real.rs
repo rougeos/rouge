@@ -10,7 +10,7 @@ use tokio::sync::Notify;
 use tokio::task::spawn_blocking;
 use tokio::time::Instant;
 
-use crate::base::{Base, Disk, Errors, Fault, NotOut, People, Records, Volume};
+use crate::base::{Base, Disk, Errors, Fault, NotOut, People, Records, Still, Volume};
 use crate::bus::{self, Bus};
 use crate::device::{self, Device};
 use crate::file::{Files, since_start};
@@ -59,6 +59,11 @@ impl Base for Real {
         spawn_blocking(move || device::flush(&device, seq)).await.unwrap_or(Err(NotOut::Failed))
     }
 
+    async fn put_down(&self, disk: &Disk) -> bool {
+        let (device, seq) = (disk.device.clone(), disk.seq);
+        spawn_blocking(move || device::hold(&device, seq).is_some_and(|disk| disk.sync_all().is_ok())).await.unwrap_or(false)
+    }
+
     /// The open device keeps its number after the disk has gone, so the name is
     /// asked too. While it is held, no other disk can have that.
     fn is_there(&self, disk: &Disk, held: &File) -> bool {
@@ -91,6 +96,10 @@ impl Base for Real {
 
     fn errors(&self, disk: &Disk) -> Errors {
         self.device.errors(&disk.device)
+    }
+
+    fn still(&self, disk: &Disk) -> Option<Still> {
+        self.device.still(&disk.device)
     }
 
     fn written(&self, disk: &Disk) -> u64 {

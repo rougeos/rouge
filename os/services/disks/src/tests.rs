@@ -8,7 +8,7 @@ use super::*;
 use std::sync::mpsc::sync_channel;
 use std::sync::{Arc, Weak};
 
-use crate::base::{Errors, Person, Volume};
+use crate::base::{Errors, Person, Still, Volume};
 use crate::messages::{Kind, Name, Rest, Safety, State, Step, VolumeState, Why};
 
 const ANN: u32 = 1000;
@@ -70,6 +70,13 @@ struct World {
     kept_at_flush: Option<Records>,
     /// What these disks say in place of their errors.
     counts: Option<Errors>,
+    /// What has ended on them, and how much was written, while nothing is on its way.
+    /// None: something always is.
+    still: Option<([u64; 3], [u64; 2])>,
+    /// They have a memory of their own, and whether they put it down when asked.
+    has_memory: Option<bool>,
+    /// That takes this long.
+    puts_down_slowly: Duration,
     /// The next flush fails. The kernel says that once.
     flush_fails: bool,
     /// Writing the next file takes this long, of the clock that everybody has.
@@ -224,6 +231,19 @@ impl Base for Rc<Fake> {
         let alone = Rc::new(());
         world.alone = Rc::downgrade(&alone);
         Ok(alone)
+    }
+
+    async fn put_down(&self, disk: &base::Disk) -> bool {
+        self.do_it(format!("put down {}", disk.device));
+        let time = self.world.borrow().puts_down_slowly;
+        sleep(time).await;
+        self.world.borrow().has_memory == Some(true)
+    }
+
+    fn still(&self, disk: &base::Disk) -> Option<Still> {
+        let errors = self.errors(disk);
+        let world = self.world.borrow();
+        world.still.map(|(ended, amount)| Still { errors, ended, amount, has_memory: world.has_memory.is_some() })
     }
 
     /// Not while anybody has the disk for themselves.
@@ -1686,6 +1706,125 @@ fn a_sleep_with_something_open() {
             assert_eq!(t.file(ANN).ejected[0].after_sleep, None);
         });
     }
+}
+
+/// A disk counts what a program asks it and it does not know. That is no writing that
+/// was lost, if none was under way. In every other case, the count decides.
+#[test]
+fn a_question_that_a_disk_does_not_know() {
+    type Step = fn(&mut World);
+    const LOOK: Duration = Duration::from_millis(1100);
+    let asked: Step = |w| w.errors += 1;
+    let wrote: Step = |w| w.still.iter_mut().for_each(|s| (s.0[0], s.1[0]) = (s.0[0] + 1, s.1[0] + 8));
+    let lost: Step = |w| {
+        w.errors += 1;
+        w.still.iter_mut().for_each(|s| (s.0[0], s.1[0]) = (s.0[0] + 1, s.1[0] + 8));
+    };
+    let flush_lost: Step = |w| {
+        w.errors += 1;
+        w.still.iter_mut().for_each(|s| s.0[2] += 1);
+    };
+    let gave_back: Step = |w| {
+        w.errors += 1;
+        w.still.iter_mut().for_each(|s| s.0[1] += 1);
+    };
+    let busy: Step = |w| w.still = None;
+    let quiet: Step = |w| w.still = Some(([9; 3], [80; 2]));
+    let none: Step = |_| {};
+    let uncounted: Step = |w| w.counts = Some(Errors::NotKnown);
+    let fewer: Step = |w| w.errors -= 1;
+    let forgets: Step = |w| w.has_memory = Some(false);
+    // Each step, a look after it, and whether the eject ends `done`: on a disk without a
+    // memory of its own, and on one with it.
+    let cases: [(&str, Vec<Step>, bool, bool); 14] = [
+        ("asked while nothing is written", vec![asked], true, true),
+        ("more than once", vec![asked, none, asked, wrote, none, none, none, asked], true, true),
+        ("a writing that was lost", vec![lost], false, false),
+        ("the same, and asked later", vec![lost, none, none, asked], false, false),
+        ("asked, and a writing was lost later", vec![asked, none, lost], false, false),
+        ("a flush that failed for somebody else", vec![flush_lost], false, false),
+        ("blocks that were not given back", vec![gave_back], false, false),
+        ("asked while something is on its way", vec![busy, asked, quiet], false, false),
+        ("it is over by the next look", vec![busy, lost, none, quiet, asked], false, false),
+        // It can be of what was written just before.
+        ("asked right after something was written", vec![wrote, asked], true, false),
+        ("a memory that is not put down", vec![forgets, wrote, none, none, none, asked], true, false),
+        ("written, and put down", vec![wrote, none, none, none, asked], true, true),
+        ("it does not say any more what it counts", vec![uncounted], false, false),
+        ("fewer than before", vec![fewer], false, false),
+    ];
+    for (name, steps, is_whole, is_whole_with_memory) in cases {
+        for (has_memory, is_whole) in [(None, is_whole), (Some(true), is_whole_with_memory)] {
+            // Without one, it has nothing to forget.
+            let steps: Vec<Step> = steps.iter().copied().filter(|s| has_memory.is_some() || !std::ptr::fn_addr_eq(*s, forgets)).collect();
+            trial(|| async move {
+                let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
+                t.change(|w| (w.errors, w.has_memory, w.still) = (3, has_memory, Some(([5; 3], [40; 2])))).await;
+                opened(t.open(ANN, "boot-41-p1").await);
+                sleep(3 * LOOK).await;
+                for step in steps {
+                    step(&mut t.fake.world.borrow_mut());
+                    sleep(LOOK).await;
+                }
+                sleep(LOOK).await;
+                let reply = t.eject(ANN, "boot-41").await;
+                assert_eq!(is_done(&reply), is_whole, "{name}, has a memory: {has_memory:?}");
+                assert_eq!(has_failed(&reply), !is_whole, "{name}, has a memory: {has_memory:?}");
+                assert_eq!(t.done().iter().any(|d| d == "put down sda"), has_memory.is_some(), "{name}");
+            });
+        }
+    }
+}
+
+/// What was asked while no process of the service looked is not known to be only that.
+/// And a flush counts for what was written before it began.
+#[test]
+fn a_question_that_nobody_can_place() {
+    trial(|| async {
+        let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
+        t.change(|w| w.still = Some(([5; 3], [40; 2]))).await;
+        opened(t.open(ANN, "boot-41-p1").await);
+        sleep(Duration::from_secs(4)).await;
+        t.fake.world.borrow_mut().errors += 1;
+        let t = Trial::start(t.fake.clone());
+        sleep(Duration::from_secs(4)).await;
+        assert!(has_failed(&t.eject(ANN, "boot-41").await));
+    });
+    trial(|| async {
+        let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
+        t.change(|w| (w.still, w.has_memory, w.puts_down_slowly) = (Some(([5; 3], [40; 2])), Some(true), Duration::from_secs(5))).await;
+        opened(t.open(ANN, "boot-41-p1").await);
+        sleep(Duration::from_secs(4)).await;
+        let times = |t: &Trial| t.done().iter().filter(|d| *d == "put down sda").count();
+        assert_eq!(times(&t), 1, "one at a time");
+        // Written while the flush is under way, and asked once it has ended.
+        t.change(|w| w.still = Some(([6; 3], [48; 2]))).await;
+        sleep(Duration::from_millis(3500)).await;
+        t.change(|w| w.errors += 1).await;
+        sleep(Duration::from_secs(9)).await;
+        assert!(has_failed(&t.eject(ANN, "boot-41").await));
+        // And one more flush for that, not one a second.
+        opened(t.open(ANN, "boot-41-p1").await);
+        sleep(Duration::from_secs(60)).await;
+        assert_eq!(times(&t), 1);
+    });
+}
+
+/// The closing for a rest has the disk put down everything, so it is not asked before
+/// that as well. If something keeps the volume open, it is.
+#[test]
+fn one_flush_for_a_rest() {
+    trial(|| async {
+        let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
+        t.change(|w| (w.still, w.has_memory, w.is_still) = (Some(([5; 3], [40; 2])), Some(true), true)).await;
+        let times = |t: &Trial| t.done().iter().filter(|d| *d == "put down sda").count();
+        opened(t.open_to_rest(ANN, "boot-41-p1").await);
+        sleep(Duration::from_millis(4500)).await;
+        assert_eq!(times(&t), 0);
+        // Its desktop does not answer.
+        sleep(Duration::from_secs(5)).await;
+        assert_eq!(times(&t), 1);
+    });
 }
 
 /// A drive counts what it is asked and does not know. Errors are looked at from

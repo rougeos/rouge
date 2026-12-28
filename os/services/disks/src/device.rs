@@ -8,7 +8,7 @@ use std::os::fd::AsRawFd;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
 
-use crate::base::{Errors, NotOut};
+use crate::base::{Errors, NotOut, Still};
 
 /// `BLKGETDISKSEQ` of linux/fs.h.
 const GET_SEQ: u32 = 0x8008_1280;
@@ -160,6 +160,26 @@ impl Device {
         }
     }
 
+    /// What it has counted, if nothing was on its way to it at that moment. The kernel
+    /// counts a writing as under way from before the disk hears of it until after its
+    /// error is counted, and as ended then. So if two of these have the same `ended`,
+    /// there was no writing between them, whatever the disk has counted meanwhile.
+    pub fn still(&self, device: &str) -> Option<Still> {
+        let ended = || {
+            let stat = self.read(device, "stat")?;
+            let all: Vec<u64> = stat.split_ascii_whitespace().map(|n| n.parse().ok()).collect::<Option<_>>()?;
+            // The ninth: how many are under way, readings too.
+            let is_still = all.len() >= 17 && all[8] == 0;
+            is_still.then(|| ([all[4], all[11], all[15]], [all[6], all[13]]))
+        };
+        let (before, errors, after) = (ended()?, self.errors(device), ended()?);
+        let is_counted = matches!(errors, Errors::Counted(..)) && self.read(device, "queue/iostats")? == "1";
+        // A kernel that calls it anything else is not one that is known here.
+        let has_memory = self.read(device, "queue/write_cache")? != "write through";
+        let (ended, amount) = after;
+        (is_counted && before == after).then_some(Still { errors, ended, amount, has_memory })
+    }
+
     /// The names of the partitions that the kernel has found on it. It lists them
     /// before it tells anybody of the disk.
     pub fn partitions(&self, device: &str) -> Vec<String> {
@@ -264,6 +284,42 @@ mod tests {
             fs::write(sdb.join(file), "0x0\n").unwrap();
         }
         assert_eq!((device.errors("sdb"), device.errors("mmcblk0")), (Errors::Counted(0, 0), Errors::NotCounted));
+        // With nothing under way, in the order of the kernel: the ninth.
+        let stat = |under_way| format!(" 10 0 80 5 20 3 160 9 {under_way} 5 5 7 0 56 1 4 2\n");
+        let still = |stat: &str, iostats: &str, write_cache: &str| {
+            fs::create_dir_all(sdb.join("queue")).unwrap();
+            for (file, text) in [("stat", stat), ("queue/iostats", iostats), ("queue/write_cache", write_cache)] {
+                fs::write(sdb.join(file), text).unwrap();
+            }
+            device.still("sdb")
+        };
+        let is = Still { errors: Errors::Counted(0, 0), ended: [20, 7, 4], amount: [160, 56], has_memory: true };
+        assert_eq!(still(&stat(0), "1\n", "write back\n"), Some(is.clone()));
+        assert_eq!(still(&stat(0), "1\n", "write through\n"), Some(Still { has_memory: false, ..is }));
+        assert_eq!(still(&stat(1), "1\n", "write back\n"), None, "something is under way");
+        assert_eq!(still(&stat(0), "0\n", "write back\n"), None, "the kernel does not count");
+        assert_eq!(still("10 0 80 5 20 3 160 9 0 5 5\n", "1\n", "write back\n"), None, "nor the flushes");
+        fs::write(sdb.join("device/ioerr_cnt"), "\n").unwrap();
+        assert_eq!(still(&stat(0), "1\n", "write back\n"), None, "nor its errors");
+        // A writing ends after its errors were read and before the second reading: whether
+        // they have its error is not known. (A pipe is read once somebody writes to it.)
+        still(&stat(0), "1\n", "write back\n");
+        let pipe = sdb.join("device/ioerr_cnt");
+        fs::remove_file(&pipe).unwrap();
+        let name = std::ffi::CString::new(pipe.as_os_str().as_encoded_bytes()).unwrap();
+        // SAFETY: a name that ends with a zero, and that lives until after the call.
+        assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+        for (ended_meanwhile, is_still) in [(0, true), (1, false)] {
+            let (pipe, file) = (pipe.clone(), sdb.join("stat"));
+            let writer = std::thread::spawn(move || {
+                let mut pipe = OpenOptions::new().write(true).open(pipe).unwrap();
+                fs::write(file, format!(" 10 0 80 5 {} 3 160 9 0 5 5 7 0 56 1 4 2\n", 20 + ended_meanwhile)).unwrap();
+                std::io::Write::write_all(&mut pipe, b"0x0\n").unwrap();
+            });
+            assert_eq!(device.still("sdb").is_some(), is_still, "{ended_meanwhile} ended meanwhile");
+            writer.join().unwrap();
+            fs::write(sdb.join("stat"), stat(0)).unwrap();
+        }
         fs::remove_file(root.join("kernel/uevent_seqnum")).unwrap();
         assert_eq!((device.seq("sdc"), device.seq("../block/sdb"), device.last_event()), (None, None, None));
         assert!(!device.is_held("sdb") && !device.is_removable("sdb"));

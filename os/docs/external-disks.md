@@ -114,6 +114,7 @@ Only root and `rouge-disks` may speak to udisks, the disk service under ours. Ea
 | `rouge-disks.conf` (bus) | every program reads the labels and folders of everybody's disks |
 | `60-rouge-disks.rules` (polkit) | the service may open nothing |
 | `mount_options.conf` | a request may ask for a volume from which programs run |
+| `59-rouge-disks.rules` (udev) | an eject of a hard disk in a USB case, one without partitions, can end `failed` with nothing lost: udev asks the disk inside for its name at each event |
 | `75-rouge-disks.rules` (udev) | the service cannot read a disk, a folder's name comes back, after a sleep the kernel can take another disk for the same one, and a copy to a slow stick seems to have ended long before it is there |
 
 The service checks who calls: a person's own program outside a sandbox, and for most calls the person at the screen. It asks udisks for nothing but opening, closing and switching off, and does not take its word for the last two: before `done`, it opens the disk for itself alone, has it written out, and compares the disk's own count of errors.
