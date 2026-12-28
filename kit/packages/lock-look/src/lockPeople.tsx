@@ -2,7 +2,7 @@
 // chosen person among them. Each sits in a thin ring, gray, and the accent's color around the chosen
 // one, so that the pictures read at the bar's height and the chosen person is found at a glance. Up to
 // five are shown; beyond five, four (the chosen person always among them) and what the caller draws for
-// the rest. With one person there is nobody to choose, and nothing is drawn.
+// the rest. With one person, who is chosen, there is nobody else to choose, and nothing is drawn.
 //
 // Each picture is a button named by the person, which chooses them. They take no keyboard focus: Left and
 // Right in the field choose, through everyone in order. Nothing changes on hover; a press is not animated.
@@ -85,7 +85,7 @@ export const LockPeople: FC<LockPeopleProps> = props => {
   const shown = people.length <= SHOWN ? people : at < SHOWN - 1 ? people.slice(0, SHOWN - 1) : [...people.slice(0, SHOWN - 2), people[at]!];
   const rest = people.filter(p => !shown.includes(p));
 
-  if (people.length <= 1) {
+  if (people.length === 0 || (people.length === 1 && at === 0)) {
     return undefined;
   }
   return (

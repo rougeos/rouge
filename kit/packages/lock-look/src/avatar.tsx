@@ -18,9 +18,9 @@ export interface AvatarMeasure {
 // Constants.
 //
 
-/** The first letter of the first and last names. */
+/** The first letter of the first two names, whole also where it takes two units of the text. */
 const initialsOf = (name: string): string =>
-  name.split(" ").filter(w => w.length > 0).map(w => w[0]!).slice(0, 2).join("").toUpperCase();
+  name.split(" ").filter(w => w.length > 0).map(w => [...w][0]!).slice(0, 2).join("").toUpperCase();
 
 /** `color`, `#rrggbb`, 30% toward black: the foot of the disc. */
 const foot = (color: string): string =>

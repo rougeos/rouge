@@ -29,7 +29,10 @@ const Layout = tiwi(Column)`
   gap-3
 `;
 
+// On one line, however long: the field is right under it.
 const Name = tiwi.text`
+  max-w-[480px]
+  truncate-fade
   text-[22px]
   leading-[26px]
   font-semibold
