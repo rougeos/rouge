@@ -154,7 +154,11 @@ def stop(u):
 
 def draws(user):
     u = base.User(user)
+    # The development session's own apps lie over a window that opens under them.
+    u("systemctl --user stop 'app-com.rougeos.Demo@*.service' 'app-com.rougeos.Tasks@*.service'")
     said = start(u)
+    note("the windows", u.windows("title", "focused", "in_sight", "width", "height"))
+    note("the processes", sh("ps -eo pid,ppid,stat,args | grep -E 'web-engine|kit|type=' | grep -v grep | cut -c1-220")[1])
     checks["the app's page is drawn and reports its title"] = said.get("title") == "web page drawn" and "firstFrameMs" in said
     checks["its window is open"] = APP in (u.windows() or [])
     checks["the engine runs, with a process for the page, from the extension"] = bool(pids("--type=renderer")) and bool(pids("/app/lib/web-engine/kit-web-engine"))
