@@ -10,7 +10,7 @@ import { onMinute } from "@rouge-kit/system";
 //
 
 export interface WaitController {
-  /** In seconds, 1 or more. Undefined: no wait, or not known how long. */
+  /** In seconds, 1 or more. Undefined: no wait, or it is over. */
   readonly left: number | undefined;
 }
 
@@ -49,7 +49,7 @@ export const useWait = controller(function useWait(until: number | undefined, is
         return;
       }
       const left = until - now;
-      // To the last minute, and in it to the next whole second.
+      // To the last minute, and in it to the next whole second; the last of them is the wait's end.
       timer = setTimeout(() => {
         drawAgain();
         next();
@@ -64,5 +64,5 @@ export const useWait = controller(function useWait(until: number | undefined, is
   }, [until, isShown]);
 
   const now = until === undefined ? undefined : sinceStart();
-  return { left: until === undefined || now === undefined ? undefined : Math.max(1, Math.ceil(until - now)) };
+  return { left: until === undefined || now === undefined || now >= until ? undefined : Math.ceil(until - now) };
 });

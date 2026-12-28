@@ -8,7 +8,8 @@ this program; this one holds the program:
 - locked, the first picture is its own and whole, never the cover;
 - each letter is a dot, and the compositor's own field is not seen; the button for Return, pressed with
   the pointer, asks for the check once, and a press beside it does nothing;
-- a wrong password is said; Caps Lock too;
+- a wrong password is said; Caps Lock too; a wait is said while it runs, and it ends with no word from the
+  compositor;
 - locked, lit and left alone on battery, nothing is drawn;
 - a second display has the background alone, and its going leaves the first as it was;
 - while nobody sees it (another session in front here; a sleep is the same to it) the time is gone from the
@@ -39,7 +40,7 @@ CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 W, H = 1200, 800
 PASSWORD = "zaymaxqw"
 KEYS = dict(zip("qwertyuiopasdfghjklzxcvbnm", (*range(16, 26), *range(30, 39), *range(44, 51))))
-ENTER, CAPS = 28, 58
+ESCAPE, ENTER, CAPS = 1, 28, 58
 COVER = (15, 15, 18)  # desktop/compositor/src/lock.rs, COLOR
 # The field on the program's picture (packages/lock-look/src/places.ts): its middle, and its button's.
 FIELD_Y = H - round(H * 0.1) - 212 + 156 + 14
@@ -53,6 +54,7 @@ class Accounts:
 
     def __init__(self, path):
         self.asked = []
+        self.wait = 0  # the seconds a wrong one brings
         self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.listener.bind(path)
         self.listener.listen(4)
@@ -69,7 +71,7 @@ class Accounts:
             s.sendall(b'{"answer":"ready"}\n')
             for line in iter(told.readline, b""):
                 self.asked.append(told.read(json.loads(line)["length"]).decode())
-                s.sendall(b'{"answer":"right"}\n' if self.asked[-1] == PASSWORD else b'{"answer":"wrong","seconds":0}\n')
+                s.sendall(b'{"answer":"right"}\n' if self.asked[-1] == PASSWORD else b'{"answer":"wrong","seconds":%d}\n' % self.wait)
 
 
 def pid_of_program():
@@ -223,6 +225,30 @@ def run(work):
         message = message_in(png_rows(picture("wrong")))
         check("lock.the-button-asks-once", beside == [] and accounts.asked == [PASSWORD[:6]], {"after presses beside it": len(beside), "after one on it": len(accounts.asked)})
         check("lock.says-that-it-was-wrong", quiet < 20 and bool(wrong) and message > 60, {"before": quiet, "white in the line under the field": message})
+
+        # A wrong one that brings a wait: its time is said in place of "Try again", and it ends by itself.
+        prompt = lambda name: [row[4 * (W // 2 - 200):4 * (W // 2 + 200)] for row in png_rows(picture(name))[FIELD_Y - 20:FIELD_Y + 44]]
+        plain = prompt("wrong")
+        accounts.wait = 3
+        typed(PASSWORD[:2])
+        told(cmd="test_key", code=ENTER)
+        # (A longer line than any other here.)
+        waits = wait_for(lambda: message_in(png_rows(picture("waits"))) > message * 1.2, 5)
+        n = program()["told"]
+        over = wait_for(lambda: prompt("wait-over") == plain, 8, 0.1)
+        accounts.wait = 0
+        check("lock.a-wait-is-said-and-ends-by-itself", bool(waits) and bool(over) and program()["told"] == n, {"said": bool(waits), "over": bool(over), "lines meanwhile": program()["told"] - n})
+
+        # Caps Lock.
+        told(cmd="test_key", code=ESCAPE)
+        wait_for(is_seen, 5, 0.01)
+        off = message_in(png_rows(picture()))
+        told(cmd="test_key", code=CAPS)
+        wait_for(is_seen, 5, 0.01)
+        on = message_in(png_rows(picture("caps")))
+        told(cmd="test_key", code=CAPS)
+        wait_for(is_seen, 5, 0.01)
+        check("lock.says-that-caps-lock-is-on", off < 20 and on > 40 and message_in(png_rows(picture())) < 20, {"white in the line under the field": [off, on]})
 
         # A display more, and gone.
         second = told(cmd="test_screen_add", width=800, height=600)["output"]

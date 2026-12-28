@@ -18,8 +18,8 @@ const CHECKS = ["ready", "checking", "wrong", "wait", "cannot"] as const;
 
 export type LockStage = (typeof STAGES)[number];
 
-/** How the password stands. `wait`: it cannot be checked before `until`; `cannot`: not now, by nothing
- *  the person did. */
+/** How the password stands. `wait`: it was not checked, as `until` was still to come, or, with none, as
+ *  the service is busy with another check; `cannot`: not now, by nothing the person did. */
 export type LockCheck = (typeof CHECKS)[number];
 
 export interface LockState {
@@ -36,7 +36,8 @@ export interface LockState {
   /** What the keyboard types with, by its name in the keyboard's data: "English (US)". */
   readonly layout: string;
   readonly check: LockCheck;
-  /** When the next password can be tried, in seconds since the computer started, its sleeps included. */
+  /** When the next password can be tried, in seconds since the computer started, its sleeps included. One
+   *  that is past is a wait that is over: no line comes for that. */
   readonly until: number | undefined;
 }
 
