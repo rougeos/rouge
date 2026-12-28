@@ -14,8 +14,9 @@ type FieldName = "name" | "email" | "password" | "notes";
 // Style.
 //
 
+// Room for a reason between two fields, so that the check reads each by itself.
 const Page = tiwi(Column)`
-  gap-3
+  gap-10
   p-6
   h-full
   bg-surface-1
