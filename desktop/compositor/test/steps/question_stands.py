@@ -8,7 +8,7 @@ import json
 import os
 import time
 
-SECONDS = (41, 4)  # an estimate
+SECONDS = (41, 4)  # pixman and gles on a hosted runner, as the check prints them
 LINES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "administrator-lines.jsonl")
 
 TAB, DOWN = 15, 108
