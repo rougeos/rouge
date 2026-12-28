@@ -261,3 +261,40 @@ test("a page is opened by web/dev/preview-mac with the task's id and nothing els
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+// `open` is a stand-in first on PATH, and /bin holds no `open` on macOS: nothing real opens.
+test("a page on claude.ai opens in the browser, any other in the preview window", async () => {
+  const root = mkdtempSync(join(tmpdir(), "page-browser-test-"));
+  const path = process.env.PATH;
+  try {
+    const p = previewerFor(root);
+    const page = parsePreview("page P");
+    mkdirSync(join(root, "web", "dev"), { recursive: true });
+    mkdirSync(join(root, "build", "preview", "T017"), { recursive: true });
+    const record = (name) => `#!/bin/sh\necho "$*" > '${root}/${name}.tmp' && mv '${root}/${name}.tmp' '${root}/${name}'\n`;
+    writeFileSync(join(root, "open"), record("browser"), { mode: 0o755 });
+    writeFileSync(join(root, "web", "dev", "preview-mac"), record("window"), { mode: 0o755 });
+    process.env.PATH = `${root}:/bin`;
+    const press = async (entry) => {
+      writeFileSync(join(root, "build", "preview", "targets.json"), JSON.stringify({ T017: entry }));
+      rmSync(join(root, "browser"), { force: true });
+      rmSync(join(root, "window"), { force: true });
+      await p.open("T017", page);
+      for (let i = 0; i < 500 && !existsSync(join(root, "browser")) && !existsSync(join(root, "window")); i++) {
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      return ["browser", "window"].filter((name) => existsSync(join(root, name)))
+        .map((name) => `${name}: ${readFileSync(join(root, name), "utf8").trim()}`);
+    };
+    assert.deepEqual(await press({ url: "https://claude.ai/a?b=$(c)" }), ["browser: https://claude.ai/a?b=$(c)"]);
+    // no window of ours: what a status file says of one is not the page's state
+    writeFileSync(join(root, "build", "preview", "T017", "status.json"), JSON.stringify({ state: "failed", branch: "@page", reason: "r" }));
+    assert.deepEqual(p.status("T017", page), { state: "ready", host: "claude.ai" });
+    for (const entry of [{ url: "https://claude.ai.example.org/a" }, { url: "https://example.org/claude.ai" }, { url: "https://claude.ai/a", devServer: { cwd: "/a" } }]) {
+      assert.deepEqual(await press(entry), ["window: --task T017"], JSON.stringify(entry));
+    }
+  } finally {
+    process.env.PATH = path;
+    rmSync(root, { recursive: true, force: true });
+  }
+});

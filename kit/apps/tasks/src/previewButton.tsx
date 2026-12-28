@@ -1,7 +1,8 @@
 // The button that opens a task's preview (preview.ts): "Open Preview" for a canvas entry or the
 // website of a branch, "Open Page" for a web page, with one line under it saying what it opens or
 // what it is doing (being built, open, failed and why; a page's address missing on this machine).
-// A page opens in the window a website does, and says the same while it does.
+// A page opens in the window a website does, and says the same while it does; one on claude.ai
+// opens in the browser (preview.ts).
 // Opening, and what the preview is doing, are its controller's, useTaskPreview
 // (kit/docs/app-structure.md).
 import type { FC } from "react";

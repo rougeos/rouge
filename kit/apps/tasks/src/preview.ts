@@ -4,7 +4,7 @@
 // file names a target of a known kind, and each kind maps to one program with checked arguments,
 // run without a shell. A new kind (a video, a file under build/) is a case here and its words in
 // previewButton.tsx. No JSX: runs under plain Node for the unit tests.
-import { execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { t } from "@rouge-kit/intl";
@@ -14,8 +14,9 @@ export type PreviewTarget =
   | { readonly kind: "canvas"; readonly branch: string; readonly entries: readonly string[] }
   /** The website at this route, run from the branch's worktree on this machine. */
   | { readonly kind: "web"; readonly branch: string; readonly route: string }
-  /** A web page, opened in the preview window as a website is; its address, or the project on
-   *  this machine that serves it, is kept off the task file. */
+  /** A web page, opened in the preview window as a website is, or in the default browser
+   *  (opensInBrowser); its address, or the project on this machine that serves it, is kept off
+   *  the task file. */
   | { readonly kind: "page"; readonly name: string };
 
 /** What a preview is doing on this machine: closed, being built (with the time it started and
@@ -79,6 +80,10 @@ export function checkedPage(url: unknown): URL | undefined {
   }
 }
 
+/** A private page on claude.ai opens only for who is signed in there, which the default browser
+ *  is and the preview window, with a profile of its own for each task, is not. */
+const opensInBrowser = (url: URL): boolean => url.hostname === "claude.ai";
+
 function readJson(path: string): Record<string, unknown> | undefined {
   try {
     const v = JSON.parse(readFileSync(path, "utf8"));
@@ -132,7 +137,7 @@ function isRunning(pid: unknown, since: unknown): boolean {
 export function previewerFor(root: string): Previewer {
   // None when this machine has nothing to open for the page. What a `devServer` holds is the
   // script's to check: it says what is wrong with it as the preview's failure.
-  const pageTarget = (tid: string): { readonly host: string | undefined } | undefined => {
+  const pageTarget = (tid: string): { readonly host: string | undefined; readonly browserUrl: string | undefined } | undefined => {
     const all = readJson(join(root, "build", "preview", "targets.json"));
     const entry = all?.[tid];
     if (!entry || typeof entry !== "object") {
@@ -140,10 +145,10 @@ export function previewerFor(root: string): Previewer {
     }
     const { url, devServer } = entry as Record<string, unknown>;
     if (devServer !== undefined) {
-      return { host: undefined };
+      return { host: undefined, browserUrl: undefined };
     }
     const checked = checkedPage(url);
-    return checked && { host: checked.hostname };
+    return checked && { host: checked.hostname, browserUrl: opensInBrowser(checked) ? checked.href : undefined };
   };
   // The state the script wrote for this branch ("@page" for a page); closed when it wrote none,
   // or when the process it names is gone.
@@ -175,15 +180,23 @@ export function previewerFor(root: string): Previewer {
       if (!page) {
         return { state: "missing" };
       }
-      const status = statusOf(tid, "@page");
+      // The browser's page has no window of ours, so no state.
+      const status: PreviewStatus = page.browserUrl === undefined ? statusOf(tid, "@page") : { state: "closed" };
       return status.state === "closed" ? { state: "ready", host: page.host } : status;
     },
     open: (tid, target) => new Promise((done, fail) => {
       if (!/^T\d+$/.test(tid)) {
         return fail(new Error(t.string`not a task id: ${tid}`));
       }
-      if (target.kind === "page" && !pageTarget(tid)) {
-        return fail(new Error(t.string`the page's address is not on this machine`));
+      if (target.kind === "page") {
+        const page = pageTarget(tid);
+        if (!page) {
+          return fail(new Error(t.string`the page's address is not on this machine`));
+        }
+        if (page.browserUrl !== undefined) {
+          execFile("open", [page.browserUrl], { timeout: 20_000 }, (err) => (err ? fail(new Error(err.message)) : done()));
+          return;
+        }
       }
       // The script runs on its own: it builds what the preview needs, opens the window or brings
       // it forward, and writes its state where `status` reads it. The window outlives a press.

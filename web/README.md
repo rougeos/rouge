@@ -21,7 +21,8 @@ npm run preview       # preview the built Worker locally in workerd
 ## Task previews on macOS
 
 The Tasks app uses `web/dev/preview-mac --task ID` for both website branches
-and pages. The Electron window keeps the task thread beside the preview.
+and pages. The Electron window keeps the task thread beside the preview. Tasks opens a
+page on claude.ai in the default browser instead, where the person is signed in.
 
 For a page, the task contains only a public name. The launcher reads that task’s
 entry from the main checkout’s untracked `build/preview/targets.json`.
