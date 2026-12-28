@@ -212,7 +212,8 @@ def step(hc, renderer, target, work):
             ok, got = becomes(*mid, light)
             hc.check(ok, f"{name}: the others gone, the material's again: {got} (caps)")
 
-            # Maximized: to the output's corners.
+            # Maximized: to the output's corners, which are the window's own here and not the desktop's.
+            hc.no_corners(ctl)
             p("maximize")
             p("frame 500")
             hc.wait_for(lambda: byid(wid)["maximized"], 3)
