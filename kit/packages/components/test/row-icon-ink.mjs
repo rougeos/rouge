@@ -124,10 +124,21 @@ for (const [name, title, prefix, plain, rowOf, looks] of [
 // A column's heading starts where what is under it does, the icon where the rows have one (owner,
 // T1133: "in the Name column, it doesn't really look aligned with the icons"; T1671): in every
 // table of the entries, with icons, with pictures and with neither, sorted or not. A picture is not
-// in the tree, as it says nothing: its row's name is where it is beside an icon, 24 pt further. A
-// numeric column's heading is at its end, and is left out.
+// in the tree, as it says nothing: its row's name is where it is beside an icon, 24 pt further. Nor is
+// an icon drawn in colors (T2386): a table that has no others is known by what stands before a name in
+// the snapshot. A numeric column's heading is at its end, and is left out.
 let tables = 0;
+/** Whether something is drawn in the 16 pt of a row from `x`. */
+const isDrawnAt = (pic, x, [, y, , h]) => {
+  const [x0, y0, x1, y1] = devBox(pic, [x, y + 3, 16, h - 6]);
+  const fill = at(pic, x0 - 1, y0);
+  for (let xx = x0; xx < x1; xx++) for (let yy = y0; yy < y1; yy++) if (dist(at(pic, xx, yy), fill) > APART) return true;
+  return false;
+};
 for (const file of readdirSync(dir).filter((f) => f.endsWith(".tree.json"))) {
+  const tree = JSON.parse(readFileSync(join(dir, file), "utf8"));
+  const [ox, oy] = tree.bounds;
+  let light;
   (function walk(n) {
     for (const c of n.children ?? []) walk(c);
     if (n.role !== "grid") return;
@@ -137,10 +148,17 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith(".tree.json"))) {
     const start = (cell, ...roles) => (cell.children ?? []).find((c) => roles.includes(c.role))?.bounds[0];
     const headings = all.filter((m) => m.role === "columnheader").map((c, i) => ({ at: start(c, "text"), inset: i === 0 ? 18 : 8, from: c.bounds[0] }));
     const rows = all.filter((m) => m.role === "row" && cells(m, "gridcell").length);
-    const hasIcons = rows.some((row) => start(cells(row, "gridcell")[0], "image") !== undefined);
     // Where rows open (T1661), the first heading is over the chevrons: the first column starts one
     // chevron's place (16 pt) after it, and 16 pt more for each level.
     const isTree = rows.some((row) => (row.states ?? []).some((s) => s === "expanded" || s === "collapsed"));
+    const isDrawing = (row) => {
+      const from = headings[0]?.at, name = start(cells(row, "gridcell")[0], "text");
+      if (isTree || from === undefined || !(name >= from + 16)) return false;
+      light ??= readPng(join(dir, file.replace(".tree.json", ".light.png")), scale);
+      const [x, y, w, h] = row.bounds;
+      return isDrawnAt(light, from - ox, [x - ox, y - oy, w, h]);
+    };
+    const hasIcons = rows.some((row) => start(cells(row, "gridcell")[0], "image") !== undefined) || rows.some(isDrawing);
     let top = Infinity;
     const off = [];
     let read = 0;
@@ -164,7 +182,7 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith(".tree.json"))) {
     if (isTree && top !== 16) off.push(`the top rows start ${top} pt past the heading, wanted 16`);
     tables++;
     check(`table-heading.${n.id}`, !off.length, off.length ? `${off.length} of ${read} cells start elsewhere: ${off[0]}` : `${read} cells, ${hasIcons ? "with" : "without"} icons, start under their headings`);
-  })(JSON.parse(readFileSync(join(dir, file), "utf8")));
+  })(tree);
 }
 check("table-heading.found", tables > 0, `${tables} tables read`);
 // Not process.exit() (toolbar-size.mjs says why).
