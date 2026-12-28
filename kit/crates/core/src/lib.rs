@@ -36,6 +36,7 @@ pub mod inspect;
 pub mod launch;
 pub mod lines;
 pub mod liquid;
+pub mod menu_export;
 pub mod motion;
 pub mod opens;
 pub mod overlay;

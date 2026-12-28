@@ -316,11 +316,12 @@ shares no build with the renderer.
       meets the content and its pieces meet each other, a popup meets the window where it does in
       points, and the window is the same picture wherever it sits (T352). A subsurface is placed by
       Smithay's own rule (its offset and its size rounded apart), which can leave its far edge a
-      pixel off a part of the frame at a fractional scale. Two
-      windows side by side may overlap by a pixel at 1.5 (never a gap), and overlap or leave a gap
-      of a pixel at 1.25 and 1.75: a window's place is in whole points. Places held in device
-      pixels would close that; they are not built on purpose until a feature places windows edge
-      to edge (the proposal's 6.4, with a worked example).
+      pixel off a part of the frame at a fractional scale. Two windows side by side meet with no
+      pixel shared and none between them, and the point that a drag leaves between two (`gap`, "A
+      dragged window resists where it lines up") is the same number of pixels everywhere: a
+      window's place is in whole points, and beside it the compositor keeps the pixels it is drawn
+      from there, none but where it meets another (`src/meet.rs`, T361; the proposal's 6.4, with a
+      worked example and what this leaves).
     - *Shrink* (the macOS way, the proposal's (b1)): every surface is told the next whole number
       above the scale (2 for any scale between 1 and 2), the scene is composed at that number into a
       picture of its own (an OpenGL ES texture, or a pixman image over memory kept by the
@@ -2039,8 +2040,9 @@ What a client can and cannot do today:
 - **A dock that hides** (T780, `src/hiding.rs`): the surface that a piece's file names as its `dock`, along the
   bottom, is off the screen while it keeps no room (no exclusive zone), until the pointer is at the edge.
   - *Who decides:* the piece says only whether it keeps room. The compositor moves the surface by itself, so the
-    dock comes at the next frame whatever its program does, and the program draws nothing for it. It is told of
-    neither the coming nor the going.
+    dock comes at the next frame whatever its program does, and the program draws nothing for it. It is told
+    only whether its surface is on the screen (`wl_surface.leave` as it is away, `enter` as it is seen again),
+    and of no other size, scale or state.
   - *It comes* as the pointer is in the last 3 points of the screen, within the width of its input region, with
     no button held; for a popup of its own; and with the keyboard. *It goes* 300 ms after the pointer has left it
     and what lies under it, but not while a popup or the keyboard holds it. The 300 ms do not begin while any
@@ -2051,8 +2053,8 @@ What a client can and cannot do today:
   - *From its first picture on:* a surface that is new and keeps no room is away. One that is on the screen as it
     gives its room back stays until the pointer has left it. The session's start waits for its first commit, as
     it does for the room of one that stays.
-  - *A screen reader* is told of it by its program, which does not know that it is away: it finds the dock's
-    items where they are when it is out, and can press them. Reading there does not bring it.
+  - *A screen reader* is told by its program that the dock's items are there and not showing (T2450), finds them
+    where they are when it is out, and can press them. Reading there does not bring it.
 - **A touchpad's hold** (T449, pointer-gestures, offered to every client): a client that asks for
   a hold object learns, while the pointer's focus is one of its surfaces, that fingers rest on the
   touchpad without moving, whether one or two, and when they lift or start to move (the event

@@ -69,6 +69,7 @@ mod light;
 mod layout;
 mod leave;
 mod login;
+mod meet;
 mod mode;
 mod grabs;
 mod painter;
