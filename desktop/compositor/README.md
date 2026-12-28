@@ -2008,8 +2008,10 @@ What a client can and cannot do today:
     along with it.
 - **Text that the desktop puts in an app's field** (T1922, `src/text_input.rs`;
   [docs/proposals/input-methods.md](docs/proposals/input-methods.md)), for typing Chinese and Korean and for
-  the emoji picker: `zwp_text_input_v3` version 2, our own handling and not Smithay's. No app is offered it
-  yet, only the check's clients (`ROUGE_COMPOSITOR_TEST_TEXT_INPUT=1`; step `text_input`).
+  the emoji picker: `zwp_text_input_v3` version 2, our own handling and not Smithay's (step `text_input`).
+  - It is offered to an app only for a person who has added a typing method, which nobody can yet, and only if
+    the app's toolkit was tried with it (`src/toolkit.rs`, `comes`; step `text_offer`).
+  - That is read from the app's process as it connects. The connection waits for it, 100 ms at most.
 - **The keys while a typing method is on** (T1922, `src/typing.rs`; the same page, sections 4, 6 and 9).
   There is no method yet but the check's own small one (`src/small_method.rs`, `test_typing`; step `typing`).
   - It is asked about a key only in a field that is no password's. Keys and buttons that come while a question
