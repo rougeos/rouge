@@ -5,12 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T05:52Z
-blocked: Waiting for the owner to review the collection edges, update history and progress ring in iteration 6.
+updated: 2026-12-28T06:21Z
+blocked: Waiting for the owner to review the card edges and icon corners in iteration 7.
 waiting: the owner
 parent: T118
 preview: canvas kit/t508-software-design: Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
-priority: high
 ---
 
 ## Goal
@@ -71,6 +70,13 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - Open Automatic update and watch Tally for about 15 seconds. The ring fills beside the percentage, then spins while Tally installs. Tally moves to the top of Recently Updated when installation finishes.
   - Updates lets you try the same thing with Paperplane. These are sample updates.
   - your turn: How do the card edges and history look? Would you keep the percentage beside the ring?
+- 2026-12-28T06:14Z owner: - The shadow only behind the card test looks bad. But the border is a good addition. Maybe the shadow could remain bottom aligned, but with that border still.
+  - Make sure the app icons use curvature continuity, like our dock icons.
+  - Updates flow is good (later we'll want to animate items moving in lists, and ensure that icons are loaded synchronously when in local cache and moving through pages so that it doesn't look glitchy, but these are actual implementation concerns, not design stage issues.
+- 2026-12-28T06:16Z agent, state: I’ll keep the card border, move the shadow back to the bottom and check the icons against the Dock. I’ll keep the Updates flow as shown.
+- 2026-12-28T06:21Z agent, iteration 7: In Discover, the collection cards keep the thin border. The shadow is darkest at the bottom and fades toward the top.
+  - Compare the small Star Atlas icon with the larger one on its app page. Both now use the same continuous corners as the Dock.
+  - How do the card edges and icon corners look now?
 
 ## Done when
 
@@ -310,3 +316,12 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-28T05:52Z Iteration 6 is on kit/t508-software-design at 0c12da508. The app and the design changes stay local. The canvas matches main. This preview uses T1925’s native ring at ba54d1cae with the accessibility rounding from 75449576f. The newer native correction for subsecond downloads remains with Kit.
   - The scoped type check passed and all 15 entries plus five additional states drew in both themes. The visible percentage and accessibility value agreed at 58, 60 and 76. The ring became a status without a value during installation. History uses sample data only.
 - 2026-12-28T05:52Z blocked: Waiting for the owner to review the collection edges, update history and progress ring in iteration 6.
+- 2026-12-28T06:16Z unblocked: The owner approved the Updates flow and asked for a bottom-aligned shadow with the border and continuous corners on app icons.
+- 2026-12-28T06:16Z The owner, 28 December 2026 UTC
+  - “But the border is a good addition. Maybe the shadow could remain bottom aligned, but with that border still.”
+  - “Make sure the app icons use curvature continuity, like our dock icons.”
+  - “Updates flow is good (later we'll want to animate items moving in lists, and ensure that icons are loaded synchronously when in local cache and moving through pages so that it doesn't look glitchy, but these are actual implementation concerns, not design stage issues.”
+- 2026-12-28T06:20Z priority: cleared
+- 2026-12-28T06:21Z Iteration 7 is local at 039d78907 on kit/t508-software-design. Collection cards keep the hairline border and shade from the bottom. One component clips all five icon sizes with the same continuous curve as the Dock.
+  - Scoped type checking passed. All 15 entries drew offscreen in light and dark at both scales. I inspected Discover in both themes, Education, the narrow app page and the three stages of Tally’s update. List transitions and synchronous reuse of cached icons are recorded in T851.
+- 2026-12-28T06:21Z blocked: Waiting for the owner to review the card edges and icon corners in iteration 7.
