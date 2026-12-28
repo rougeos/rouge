@@ -251,7 +251,7 @@ jobs:
     - name: The typing method's program in its limits
       if: ${{ !cancelled() }}
       run: |
-        "$GITHUB_WORKSPACE/os/tools/ci-apt-install" --no-install-recommends bubblewrap fcitx5 fcitx5-hangul
+        "$GITHUB_WORKSPACE/os/tools/ci-apt-install" --no-install-recommends bubblewrap fcitx5 fcitx5-hangul fcitx5-pinyin
         mkdir -p ../../build
         rc=0
         python3 -I test/engine-limits-check.py --target target/checked --refused 2>&1 | tee ../../build/engine-limits-check.log
