@@ -224,6 +224,17 @@ impl Edge {
         Black { id: self.id.clone(), commit: self.commit, all, from: from(self.at), were: self.were.iter().map(|at| from(*at)).collect() }
     }
 
+    /// Its surface is gone. An edge that had gone in on its word is to go back, and the ask waits
+    /// for the next one, as one that came before there was a surface does: the program may end the
+    /// old surface and ask anew at once, and the two reach the compositor on two connections, in
+    /// either order. Nothing is counted in `backs`: the ask is not over. Whether the edge was in.
+    fn surface_went(&mut self) -> bool {
+        let Some(end) = u32::try_from(self.end).ok().and_then(NonZeroU32::new) else { return false };
+        (self.end, self.why) = (0, None);
+        self.wanted.get_or_insert(end);
+        true
+    }
+
     fn stands(&mut self, at: f64) {
         if at != self.at {
             self.were.push_front(self.at);
@@ -426,6 +437,7 @@ impl Comp {
             Some(true) => {}
         }
         if let Some(before) = self.edge_let_go() {
+            self.edge_back(Why::Surface);
             before.layer_surface().send_close();
         }
         (self.edge.surface, self.edge.asked) = (Some(layer.clone()), 0);
@@ -441,21 +453,28 @@ impl Comp {
         let l = self.edge.surface.take()?;
         layer_map_for_output(&self.screens[self.main_screen()].output).unmap_layer(&l);
         self.edge_menus_end(&l);
-        self.edge_back(Why::Surface);
         Some(l)
     }
 
-    /// A layer surface goes, or the surface under one.
+    /// A layer surface goes, or the surface under one. What was asked for stands: the next surface is
+    /// waited for ([`Edge::surface_went`]). The piece's program says `back` when it wants no more.
     pub fn edge_gone(&mut self, surface: &WlSurface) {
-        if self.edge.is_it(surface) {
-            self.edge_let_go();
+        if !self.edge.is_it(surface) {
+            return;
+        }
+        let went_back = self.edge.surface_went();
+        self.edge_let_go();
+        if went_back {
+            self.edge_moves(false);
+            self.feed_area();
+            self.layers_changed();
         }
     }
 
     /// Shell process `i` ended: its surface goes with it, whatever still holds its connection.
     pub fn edge_died(&mut self, i: usize) {
-        if self.shell[i].area.is_some() {
-            self.edge_let_go();
+        if self.shell[i].area.is_some() && self.edge_let_go().is_some() {
+            self.edge_back(Why::Surface);
         }
     }
 
@@ -561,11 +580,13 @@ impl Comp {
     fn edge_over(&mut self, why: Why) -> bool {
         let e = &mut self.edge;
         let was_in = e.end > 0;
-        if e.wanted.take().is_none() && !was_in {
-            // (It may be on its way back still.)
-            if why.is_at_once() {
-                self.edge_moves(true);
-            }
+        let waited = e.wanted.take().is_some();
+        // (It may be on its way back still.)
+        if !was_in && why.is_at_once() {
+            self.edge_moves(true);
+        }
+        let e = &mut self.edge;
+        if !waited && !was_in {
             return false;
         }
         (e.end, e.why) = (0, Some(why));
@@ -719,6 +740,23 @@ mod tests {
         assert_eq!(far.damage_since(Scale::from(1.0), Some(CommitCounter::from(11))).to_vec(), strip(0, 1280));
         assert_eq!(far.damage_since(Scale::from(1.0), Some(CommitCounter::from(12))).to_vec(), strip(1260, 8));
         assert_eq!(b.seen(), Rectangle::new((1160, 33).into(), (120, 767).into()));
+    }
+
+    #[test]
+    fn an_ask_and_the_end_of_the_old_surface_in_either_order_wait_for_the_next() {
+        let end = NonZeroU32::new(392);
+        // The ask first: the edge went in on the old surface's word, and that one ends.
+        let mut e = Edge { end: 392, backs: 3, ..Edge::default() };
+        assert!(e.surface_went());
+        assert_eq!((e.end, e.wanted, e.backs, e.why), (0, end, 3, None));
+        // The end first, the edge away: nothing to keep, and the ask that follows waits (`edge_said`).
+        let mut e = Edge { backs: 3, ..Edge::default() };
+        assert!(!e.surface_went());
+        assert_eq!((e.end, e.wanted, e.backs), (0, None, 3));
+        // One that waited already is left waiting.
+        let mut e = Edge { wanted: end, ..Edge::default() };
+        assert!(!e.surface_went());
+        assert_eq!(e.wanted, end);
     }
 
     #[test]

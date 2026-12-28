@@ -24700,7 +24700,7 @@ def edge_ends(renderer, target, work):
         takes = f"layer-keyboard {d.COLUMN} exclusive"
         shows = f"layer-map {d.COLUMN} {d.WIDE} {SIZE[1] - d.BAR} 0122aa44"
         # (One whose picture was taken away begins anew, and asks for the keyboard again.)
-        for change, again in (("layer-keyboard", lambda: d.desk(takes)), ("layer-unmap", lambda: d.desk(shows)), ("layer-destroy", d.column)):
+        for change, again in (("layer-keyboard", lambda: d.desk(takes)), ("layer-unmap", lambda: d.desk(shows))):
             d.into()
             backs = d.told()[-1]["backs"]
             d.desk(f"{change} {d.COLUMN}" + (" none" if change == "layer-keyboard" else ""))
@@ -24711,6 +24711,30 @@ def edge_ends(renderer, target, work):
             answer = again()
             say(waits == (0, 0) and d.is_at(d.END), f"an ask waits for it to be ready: {waits}, then {answer}, {d.told()[-1]}")
             d.back()
+        # A surface that ends is no `back` (T2289: the program ends its surface once the column is shut,
+        # and an ask made right then can reach us first): the edge goes back, and the next one takes it in.
+        d.into()
+        backs = d.told()[-1]["backs"]
+        d.desk(f"layer-destroy {d.COLUMN}")
+        is_away, now, typed = d.is_at(0), d.told()[-1], d.typed()
+        say(is_away and now == {"end": 0, "backs": backs} and typed == (1, 0), f"`layer-destroy` of the column takes the edge back, the ask not over, the keyboard the window's: {is_away}, {now}, {typed}")
+        answer = d.column()
+        say(d.is_at(d.END) and d.told()[-1] == {"end": d.END, "backs": backs}, f"the next surface takes it in with no ask: {answer}, {d.told()[-1]}")
+        d.back()
+        # The other order: the surface ended first, the edge away.
+        backs = d.told()[-1]["backs"]
+        d.desk(f"layer-destroy {d.COLUMN}")
+        d.say_in()
+        time.sleep(0.2)
+        waits = d.told()[-1]["end"], d.edge_in(d.row())
+        answer = d.column()
+        say(waits == (0, 0) and d.is_at(d.END) and d.told()[-1]["backs"] == backs, f"an ask with the old surface gone waits for the next: {waits}, then {answer}, {d.told()[-1]}")
+        # `back` ends the wait.
+        d.desk(f"layer-destroy {d.COLUMN}")
+        d.say({"area": "back"})
+        answer = d.column()
+        time.sleep(0.2)
+        say(d.is_at(0) and d.told()[-1] == {"end": 0, "backs": backs + 1, "why": "asked"}, f"asked back while it waits, the next surface stays away: {answer}, {d.told()[-1]}")
         d.into()
         backs, closed = d.told()[-1]["backs"], d.desk("layers-closed")
         d.column()

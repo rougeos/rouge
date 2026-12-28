@@ -83,6 +83,10 @@ class Column:
         """The names of the program's surfaces that are there now."""
         return sorted(child.get("label") for child in self.d.tree().get("children") or [])
 
+    def column_surfaces(self):
+        """The ids of the column's surfaces that are there now."""
+        return [child.get("id") for child in self.d.tree().get("children") or [] if child.get("label") == "column"]
+
     def windows(self):
         return [w for w in ask(self.d.ctl, {"cmd": "windows"})["windows"] if w["mapped"]]
 
@@ -243,6 +247,22 @@ def with_services():
         check("column.a-press-on-the-clock-closes-it-and-it-stays-closed",
               reopened and closed and c.is_back() and "expanded" not in c.states("menu-bar-clock"),
               {"closed": closed, "column": c.d.node("control-center") is not None, "clock": c.states("menu-bar-clock")})
+
+        # Asked for again at once, it is the same surface, and the content is there.
+        c.press_clock()
+        c.is_in()
+        first = c.column_surfaces()
+        c.press_clock()
+        wait_for(lambda: c.d.node("control-center") is None, 3, 0.01)
+        shut_at = time.monotonic()
+        time.sleep(0.2)
+        c.press_clock()
+        again_after = time.monotonic() - shut_at
+        is_in = c.is_in()
+        check("column.opened-again-at-once-it-is-the-same-surface", len(first) == 1 and c.column_surfaces() == first and is_in,
+              {"before": first, "after": c.column_surfaces(), "content": c.d.node("control-center") is not None, "seconds_shut": round(again_after, 2)})
+        c.press_clock()
+        c.is_back()
 
         gone = wait_for(lambda: "column" not in c.surfaces(), 5, 0.05)
         check("column.its-surface-goes-once-it-is-shut", bool(gone), {"surfaces": c.surfaces()})

@@ -489,6 +489,9 @@ shares no build with the renderer.
     While it is away, `"why"` says why the last one is: `asked`, `press`, `desktop`, `keyboard`,
     `lock`, `fullScreen`, `surface` or `screen`. A state is never dropped, and the latest replaces one not yet
     sent. An ask that came to nothing is seen in that `backs` went up and no line had the edge in before.
+  - **A surface that ends** does not end the ask: the edge goes back, `backs` stays, and the next
+    surface takes it in. The program says `back` when it wants no more (T2289: it has a surface only
+    while the column is open).
   - **An ask waits** until the surface has a picture, asks for the keyboard exclusively and is on the top
     or the overlay layer. A press takes back one that waits, and does what it does.
   - **A press** beside the edge reaches the surface, or nothing where the surface is not. One on the
@@ -500,8 +503,8 @@ shares no build with the renderer.
     as the edge goes in; the program's own are the program's to close.
   - **What gives it back** besides the program and a press: a surface that takes the keyboard exclusively,
     the launcher at its key among them (`keyboard`); the lock and the main screen that goes, both at once;
-    a window over the whole screen, at once; the surface, when it goes or is not ready any more, and the
-    program that ends or is not heard any more (`surface`). While one of the first four lasts, an ask is
+    a window over the whole screen, at once; the surface, when it is not ready any more or another takes
+    its place, and the program that ends or is not heard any more (`surface`). While one of the first four lasts, an ask is
     over at once. The volume and the other system keys leave the edge as it is. It never waits for the
     program: one that hangs is seen until a press on the desktop, and no longer.
   - **What it costs**: a frame draws what lies between the old edge and the new, and the corners. What
