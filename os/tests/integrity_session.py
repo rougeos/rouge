@@ -6,10 +6,12 @@ import os
 import re
 import shutil
 import tempfile
+import threading
 import time
 import traceback
 
 from integrity_lib import *  # noqa: E402,F401,F403
+from integrity_play import press_key  # noqa: E402
 import vmtest  # noqa: E402
 import person_times  # noqa: E402
 
@@ -840,7 +842,7 @@ def t_session():
              "to clients across a restart. (h) The menu bar, a piece of the shell and ours' child, is one process "
              "before the kill and one again after it, a new one, the new compositor's child. In a new session, the "
              "third death within "
-             "120 seconds (StartLimitBurst=3 counts the first start) leaves the unit failed, the session unit ended, no "
+             "180 seconds (StartLimitBurst=3 counts the first start) leaves the unit failed, the session unit ended, no "
              "display session for the user, the screen on virtual terminal 1, no Wayland socket, no menu bar process "
              "and nothing in any session's cgroup of the user, and sign-out exits 0 "
              "and unmounts. (f) Ours failing before ready on its first start (given a DRM device that does not "
@@ -1793,6 +1795,85 @@ except (ValueError, KeyError, TypeError):
     record("G24", title24, crit24, ok24, f"checks: {checks24}\n" + "\n".join(ev24))
     ok31 = verdict(checks31, lost and len(checks31) < 13) if lost else all(checks31.values()) and len(checks31) == 13
     record("G31", title31, crit31, ok31, f"checks: {checks31}\n" + "\n".join(ev31))
+
+
+def t_desktop_watch():
+    """G42 (tasks T2442, T2425; spec 34): a desktop that hangs in front of a
+    person, stood in for by SIGSTOP to its compositor, in a VM with the sign-in
+    screen (os/tests/desktop-watch-guest.py). The password is typed on the
+    machine's keyboard. After a hang that nothing ends, the test ends too."""
+    title = "A desktop that hangs is ended by its unit's watch and starts again locked; three in a row end at the sign-in screen"
+    crit = ("The session runs the product's own command line with the control socket added, so it starts locked. Unlocked, its "
+            "compositor is stopped by SIGSTOP and nothing is pressed or moved: the process is gone 19.5 to 32 s later (30 s after its "
+            "last sign of life, which may be 10 s old) and the unit's Result is `watchdog`; systemd says killed by ABRT, not dumped, "
+            "and coredumpctl and /var/lib/systemd/coredump have nothing of it. The unit starts again (NRestarts one higher, a new "
+            "process, a new login session), `lock_state` says locked, the account service says that it checks the password, and "
+            "the password opens it. Two more, each stopped 10 s after its start, are ended the same way; the fourth start is "
+            "refused (StartLimitBurst=3 within 180 s) and the sign-in screen is in front. Written down: the seconds from the "
+            "stop to the end, to READY=1 and to the password's check, from the signal to the end of the process, the whole "
+            "course, and each other picture on the screen meanwhile (G42-*.png)")
+    here = os.path.dirname(os.path.abspath(__file__))
+    folder = tempfile.mkdtemp(prefix="g42-")
+    qsock = os.path.join(folder, "qmp.sock")
+    args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-qmp", f"unix:{qsock},server=on,wait=off",
+            *smbios_cred("rouge.test.greeter", "1")]
+    # No account and no developer's key: it would show the first start's setup.
+    for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service", "rouge-screen-ended.service"):
+        args += smbios_cred(f"systemd.unit-dropin.{unit}~90-g42", "[Service]\nEnvironment=ROUGE_SETUP_UNLESS=/usr\n")
+    ev, checks = [], {}
+    t0 = time.time()
+    v = vm(overlay("G42"), "G42", extra_args=args)
+
+    def look(name, over):
+        """What a person sees meanwhile: the seconds at which the screen shows another picture, each kept."""
+        begin, last = time.time(), None
+        while not over.wait(0.5):
+            now = person_times.screen(qsock, folder)
+            if last is None or person_times.changed(last, now):
+                ev.append(f"--- {name}: a new picture on the screen after {time.time() - begin:.1f} s")
+                person_times.keep(now, A.out, f"G42-{name}")
+            last = now
+
+    def phase(name):
+        """Whether all was well."""
+        over = threading.Event()
+        looks = threading.Thread(target=look, args=(name, over), daemon=True)
+        looks.start()
+        rc, out = v.run(f"python3 -I /run/g42/desktop-watch-guest.py {name} 2>&1", timeout=300)
+        over.set()
+        looks.join(30)
+        out = out.replace("\r", "")
+        got = {n: ok == "True" for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M)}
+        checks.update(got)
+        if rc != 0 or not got or not re.search(rf"^end {name}$", out, re.M):
+            checks[f"the guest ran to its end: {name}"] = False
+        ev.append(f"--- {name}  [{time.time() - t0:.0f} s]\n{out[-6000:]}")
+        print(ev[-1], flush=True)
+        return all(checks.values())
+
+    def typed():
+        for key in (*"g42trial12345", "ret"):
+            press_key(qsock, key)
+        return True
+
+    try:
+        v.start()
+        v.login(300)
+        v.run("mkdir -p /run/g42 && chmod 755 /run/g42", check=True)
+        for name in ("desktop-watch-guest.py", "greeter-guest.py"):
+            push_file(v, os.path.join(here, name), f"/run/g42/{name}")
+        # Each only if all was well before it.
+        _ = phase("setup") and typed() and phase("opened") and phase("first") and typed() and phase("again") and phase("row")
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError, IndexError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["ran to its end"] = False
+    finally:
+        v.stop()
+    ev.insert(0, f"--- G42 took {time.time() - t0:.0f} s")
+    record("G42", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
+
+
 def t_session_anvil():
     """G6 (tasks T240, T301; spec 34): the TEST compositor (anvil) in a user's
     session, chosen for one session with `rouge-session start USER

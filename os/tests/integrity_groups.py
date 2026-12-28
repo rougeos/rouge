@@ -214,6 +214,11 @@ GROUPS = {
         "IW1",
         # What an app of one of them can learn about the other's programs (T1983): one boot.
         "G28",
+        # A desktop that hangs is ended by its unit's watch and starts again, locked
+        # (T2442): one start, about three minutes, most of them waiting for the watch.
+        # Here and not in graphics, which took 14.1 minutes against this group's 9.2 in
+        # run 52310576446.
+        "G42",
     ],
     "memory": [
         # The memory guarantees: one boot of a 4 GiB machine, a few minutes.
