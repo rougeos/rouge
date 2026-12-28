@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-28T06:13Z
+updated: 2026-12-28T06:32Z
 parent: T1877
 ---
 
@@ -53,7 +53,7 @@ Lean: 1
 
 ## Done when
 
-- [ ] The owner has chosen
+- [x] The owner has chosen
 - [ ] The names are in the publishing, the signature rule, the updater and the documents, before the Mac's first publication
 
 ## Log
@@ -65,3 +65,5 @@ Lean: 1
 - 2026-12-28T06:13Z Built on base/image-names (20aa62840): rouge-apple-dev with latest, version and commit; policy and registries entry per name; updater, publishing, tags and documents.
   - Running: the rehearsal by hand (run 52237444918) and the [image] [dev] push (run 52237446835).
   - Seen on a local registry: the other kind's image is refused; still refused with matchRepository removed (the default rule compares the repository too); taken only by a rule that maps one name onto the other.
+- 2026-12-28T06:30Z checked: The owner has chosen
+- 2026-12-28T06:32Z The change is read whole by the coordinator and accepted. Its rehearsal and its image run decide when it goes into the seventeenth joint branch.
