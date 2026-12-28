@@ -31,6 +31,16 @@ shares no build with the renderer.
     (volume, the screen's and the keyboard's light, the media keys) go to that piece's feed, not to
     a client, and the compositor repeats a held level itself at the same delay and rate (T555).
     While a piece has the launcher, Command-Space shows its panel and reaches no client (T972).
+  - **Apps of other makers get Command** (T1796, D257; `src/translate.rs`;
+    `test/steps/command_for_others.py`). With Command chosen, a Flatpak app whose installed metadata
+    does not say `[X-Rouge] follows-shortcut-key=true` is told Control where Command is held, for
+    letters, digits, a few signs, Return, clicks and scrolls; a terminal for C and V only, with Shift.
+    Every other client, and one whose metadata is not read, gets the keys as typed. Only the modifiers
+    told change. See `kit/docs/proposals/command-key.md`.
+  - **With Control chosen, Alt-F4 closes the window with the keyboard** (`src/shortcut_key.rs`), as
+    its red button does; with Command chosen the key is the app's. An account with no
+    `keyboard.json` is given one at its first session on a screen: Command where a keyboard of a
+    Mac's maker is there, Control else.
   - **Command-Tab goes between apps** (T2208, D264; `src/switcher.rs`; `switcher`), the one used last
     first. A tap goes back to the app before. While Command is held each Tab steps on (held down it
     repeats, and stops at the ends), Shift-Tab and Left step back, Escape or period leave things as

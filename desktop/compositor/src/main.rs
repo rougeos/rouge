@@ -101,6 +101,7 @@ mod switcher_row;
 mod test_hooks;
 mod toolkit;
 mod touchpad;
+mod translate;
 mod unused;
 mod udev;
 mod waiting;
@@ -649,8 +650,16 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     });
     // The key the person has chosen for shortcuts (shortcut_key.rs).
     let wait = std::time::Duration::from_millis(test_hooks::parsed(Hook::ShortcutKeyMs).unwrap_or(0));
-    if let Err(e) = shortcut_key::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait) {
+    // An account with no choice yet is given one by its keyboards: in a person's session on a
+    // screen, and where the check lists some.
+    let is_screen = matches!(state.backend, Backend::Udev(_)) && !state.lock.is_greeter;
+    let devices = test_hooks::var_os(Hook::InputDevices).map(PathBuf::from).or_else(|| is_screen.then(|| PathBuf::from("/sys/class/input")));
+    if let Err(e) = shortcut_key::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait, devices) {
         tracing::warn!("the key for shortcuts is not followed: {e}");
+    }
+    // Which apps of other makers are told Control where Command is held (translate.rs).
+    if let Err(e) = translate::start(&mut state) {
+        tracing::warn!("no app of another maker is given Command: {e}");
     }
     // What the screen does when nobody uses it, by the person's choice (unused.rs).
     let second = test_hooks::parsed(Hook::ScreenSecondMs).filter(|_| state.test_input).map(std::time::Duration::from_millis);

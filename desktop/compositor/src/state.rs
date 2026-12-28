@@ -234,6 +234,8 @@ pub struct Comp {
     pub away: crate::away::Away,
     pub layouts: crate::layout::Layouts,
     pub shortcut_key: crate::shortcut_key::ShortcutKey,
+    /// Which apps of other makers are told Control where Command is held (translate.rs).
+    pub translate: crate::translate::Translate,
     /// What the screen does when nobody uses the machine (unused.rs).
     pub unused: crate::unused::Unused,
     /// Screens that left while dark (held_screens.rs).
@@ -594,6 +596,7 @@ impl Comp {
             away: crate::away::Away::new(),
             layouts: Default::default(),
             shortcut_key: Default::default(),
+            translate: Default::default(),
             unused: crate::unused::Unused::new(),
             held_screens: Default::default(),
             manager: Default::default(),
@@ -1799,6 +1802,8 @@ impl Comp {
         let mut desktop = None;
         // What the key that switches apps asks (switcher.rs).
         let mut switch = None;
+        // The window that Alt-F4 is to close (shortcut_key.rs).
+        let mut closes = None;
         // An app opens, and nobody has the keyboard, or still the launcher it
         // was started from (opening.rs): this key is dropped, and whether it
         // was Escape.
@@ -1855,6 +1860,11 @@ impl Comp {
             } else if let Some(act) = crate::switcher::act_of(number, first, held, data.shortcut_key, data.switching()) {
                 switch = Some(act);
                 KeyFate::Dropped
+            } else if crate::shortcut_key::closes(first, held, data.shortcut_key)
+                && let Some(w) = focus.as_ref().and_then(|f| data.window_of(f))
+            {
+                closes = Some(w);
+                KeyFate::Dropped
             } else if data.drag.is_some() && sym == keysyms::KEY_Escape && !(held.ctrl || held.alt || held.logo) {
                 ends_drag = true;
                 KeyFate::Dropped
@@ -1887,6 +1897,12 @@ impl Comp {
                         && let Some(c) = &keyed
                     {
                         data.copy_again(c);
+                    }
+                    // Before the key goes: what it is to be read with.
+                    if modifier == Some(false)
+                        && let Some(client) = focus.as_ref().and_then(|f| f.client())
+                    {
+                        data.translate_key(&client, code, crate::layout::letter_of(&keysym), *held);
                     }
                     FilterResult::Forward
                 }
@@ -1961,6 +1977,12 @@ impl Comp {
         }
         let held = kb.modifier_state();
         self.switcher_modifiers(&held);
+        // (A window held by a dialog is not closed, as by its button.)
+        if let Some(w) = closes
+            && self.holder(&w).is_none()
+        {
+            self.close_asked(&w);
+        }
         if let Some(way) = desktop {
             self.switcher_cancel();
             self.step_desktop(self.pointer_screen(), way);
@@ -1969,6 +1991,8 @@ impl Comp {
             // (Refused, it says so in the log.)
             let _ = self.lock_order("the key");
         }
+        // Last of all: the library has told of the modifiers by now.
+        self.translate_sync();
         kept
     }
 
@@ -4196,6 +4220,7 @@ impl SeatHandler for Comp {
         // give a popup grab.
         let id = client.as_ref().map(|c| c.id());
         self.recent_input.retain(|(_, c)| Some(c) == id.as_ref());
+        self.translate_focus(client.as_ref());
         self.copy_follows(client);
         if let Some(f) = focused {
             crate::behind::keep_more(&self.dh, f);
