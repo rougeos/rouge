@@ -9,7 +9,8 @@ import {
 // Types.
 //
 
-/** `late`: asked for, and still not done after some seconds. The desktop asks itself again at the next sign-in. */
+/** `late`: not confirmed after some seconds. The words may be gone all the same, with the request still in the file;
+ *  the desktop acts on it again at the next sign-in. */
 export type Forgetting = "none" | "pending" | "late" | "done";
 
 export interface KeyboardChanges {

@@ -82,7 +82,7 @@ export const KeyboardPage: FC<KeyboardPageProps> = props => {
     : refusal ? t`The change could not be saved.`
     : hasFirst && methods.length > 0 ? t`Apps that were already open may need to be opened again before you can type with a new keyboard.`
     : undefined;
-  const wordsNote = forgetting === "late" ? t`The learned words could not be removed. The computer tries again when you next sign in.`
+  const wordsNote = forgetting === "late" ? t`We couldn’t confirm that the words were removed. If needed, the computer will try again when you next sign in.`
     : forgetting === "done" ? t`The learned words were forgotten.`
     : undefined;
 

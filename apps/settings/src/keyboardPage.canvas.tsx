@@ -57,6 +57,8 @@ function useSampleKeyboard(sample: Sample): KeyboardController {
 
 interface CaseProps extends Omit<KeyboardPageProps, "layout"> {
   readonly sample: Sample;
+  /** As the page is until layouts have names (T1797). */
+  readonly hasNoLayoutName?: boolean;
 }
 
 //
@@ -79,12 +81,12 @@ const Page = tiwi(Column)`
 //
 
 const Case: FC<CaseProps> = props => {
-  const { sample, initialMenu, isInitiallyAsking } = props;
+  const { sample, hasNoLayoutName, initialMenu, isInitiallyAsking } = props;
   return (
     <Preview>
       <Fakes fakes={[fake(useKeyboard, () => useSampleKeyboard(sample))]}>
         <Page role="none">
-          <KeyboardPage layout="English (US)" initialMenu={initialMenu} isInitiallyAsking={isInitiallyAsking} />
+          <KeyboardPage layout={hasNoLayoutName ? undefined : "English (US)"} initialMenu={initialMenu} isInitiallyAsking={isInitiallyAsking} />
         </Page>
       </Fakes>
     </Preview>
@@ -100,7 +102,7 @@ const BOTH = { methods: ["korean", "pinyin"] };
 
 export const Both = entry("Keyboard: Korean and Pinyin", () => <Case sample={BOTH} />, OPTIONS);
 
-export const One = entry("Keyboard: the account's own alone", () => <Case sample={{ methods: [] }} />, OPTIONS);
+export const One = entry("Keyboard: the account's own alone", () => <Case sample={{ methods: [] }} hasNoLayoutName />, OPTIONS);
 
 export const Adding = entry("Keyboard: adding one", () => <Case sample={{ methods: [] }} initialMenu="add" />, OPTIONS);
 
@@ -110,7 +112,7 @@ export const Asking = entry("Keyboard: forgetting, the question", () => <Case sa
 
 export const BeingForgotten = entry("Keyboard: forgetting", () => <Case sample={{ ...BOTH, forgetting: "pending" }} />, OPTIONS);
 
-export const NotForgotten = entry("Keyboard: forgetting did not work", () => <Case sample={{ ...BOTH, forgetting: "late" }} />, OPTIONS);
+export const NotConfirmed = entry("Keyboard: forgetting, not confirmed", () => <Case sample={{ ...BOTH, forgetting: "late" }} />, OPTIONS);
 
 export const NotSaved = entry("Keyboard: a change that was not saved", () => <Case sample={{ ...BOTH, refusal: { kind: "unavailable" } }} />, OPTIONS);
 
