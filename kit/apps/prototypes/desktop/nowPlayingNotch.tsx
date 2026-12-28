@@ -298,7 +298,8 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
   const pill = moment
     ? { w: notchWidth + (titleWidth - notchWidth) * out, h: BAR + DROP * out }
     : title.isOut ? { h: BAR + DROP } : { w: notchWidth, h: BAR };
-  // As wide as the black, as the card's content is: nothing of it is ever outside.
+  // As wide as the black, as the card's content is: nothing of it is ever outside. It has no spring
+  // until it sets off, so that it is at its start by then.
   const start = Math.min(1, notchWidth / titleWidth);
   const hung = { h: DROP, scale: start + (1 - start) * out, opacity: out, blur: TITLE_BLUR * (1 - out) };
 
@@ -360,7 +361,7 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
           <Pill role="none" $pace={pace} testID={`${testID}-title`} style={pill}>
             {title.isDrawn ? (
               <Hanger key={moment ? track.id : "live"} ref={title.box} measure role="none" testID={`${testID}-title-place`}>
-                <Content role="none" $pace={pace} testID={`${testID}-title-content`} style={hung}>
+                <Content role="none" $pace={title.isMoving ? pace : "held"} testID={`${testID}-title-content`} style={hung}>
                   <NowPlayingArtwork track={track} size={ART} flip={still?.change} />
                   <NowPlayingTitle track={track} lines="one" maxWidth={TITLE_MAX} change={still?.change} />
                   <NowPlayingLevel track={track} isPlaying={isPlaying} isAnimated={isAnimated} bands={BANDS} height={LEVEL_H} rate={rate} />

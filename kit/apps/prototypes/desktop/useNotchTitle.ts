@@ -5,10 +5,17 @@
 // of the way back (the owner, 2026-12-21, of the card: "In the same way that they're at the leading
 // edge of the entrance animation, they should be on the trailing edge of the exit").
 import { useEffect, useRef, useState } from "react";
-import { instantly, native, type HostNode } from "@rouge-kit/react";
+import { native, type HostNode } from "@rouge-kit/react";
 import type { NotchTitlePace } from "./barFillet.tsx";
 import { NOTCH_TITLE_ITEM_BACK, NOTCH_TITLE_PACES } from "./notch-title-moment.ts";
 import { NOW_PLAYING_START_MS } from "./nowPlayingGrowth.tsx";
+
+//
+// Types.
+//
+
+/** Where the title is: gone (or drawn at its start, still), out (or coming), or going back. */
+type Stage = "gone" | "out" | "back";
 
 //
 // Hook.
@@ -19,10 +26,11 @@ import { NOW_PLAYING_START_MS } from "./nowPlayingGrowth.tsx";
 export const useNotchTitle = (isShown: boolean, isStill: boolean, song: string, pace: NotchTitlePace) => {
   const box = useRef<HostNode | null>(null);
   const [measured, setMeasured] = useState<{ readonly song: string; readonly w: number } | undefined>(undefined);
-  const [isStaying, setStaying] = useState(false);
-  const [isOut, setOut] = useState(false);
+  const [stage, setStage] = useState<Stage>("gone");
   const [isItemBack, setItemBack] = useState(true);
-  const isDrawn = isShown || (!isStill && isStaying);
+  const isOut = stage === "out";
+  const isMoving = stage !== "gone";
+  const isDrawn = isShown || (!isStill && isMoving);
   const width = measured?.song === song ? measured.w : undefined;
   const isMeasured = width !== undefined;
   const ms = NOTCH_TITLE_PACES[pace] * 1000;
@@ -33,24 +41,22 @@ export const useNotchTitle = (isShown: boolean, isStill: boolean, song: string, 
   };
   useEffect(() => {
     if (!isDrawn || isMeasured) return undefined;
-    // At once: the start is as wide as the notch, and must not still be on its way there.
-    const t = setInterval(() => instantly(read), 16);
+    const t = setInterval(read, 16);
     return () => clearInterval(t);
   }, [isDrawn, isMeasured, song]);
 
   useEffect(() => {
     if (isStill || (isShown && !isMeasured)) return undefined;
     if (isShown) {
-      setStaying(true);
       // Drawn once at its start, at the notch's width, so that it comes from there.
-      const t = setTimeout(() => setOut(true), NOW_PLAYING_START_MS);
+      const t = setTimeout(() => setStage("out"), NOW_PLAYING_START_MS);
       return () => clearTimeout(t);
     }
     // The song may have changed while it was out, and its width with it.
     read();
-    setOut(false);
+    setStage(s => (s === "gone" ? s : "back"));
     // A spring settles a little after its time; it is black on the bar's black by then.
-    const t = setTimeout(() => setStaying(false), ms * 2);
+    const t = setTimeout(() => setStage("gone"), ms * 2);
     return () => clearTimeout(t);
   }, [isShown, isStill, isMeasured]);
 
@@ -63,5 +69,5 @@ export const useNotchTitle = (isShown: boolean, isStill: boolean, song: string, 
     return () => clearTimeout(t);
   }, [isOut]);
 
-  return { box, width, isDrawn, isOut: isStill ? isShown : isOut, isItemShown: isStill ? !isShown : !isOut && isItemBack };
+  return { box, width, isDrawn, isMoving, isOut: isStill ? isShown : isOut, isItemShown: isStill ? !isShown : !isOut && isItemBack };
 };
