@@ -656,19 +656,21 @@ shares no build with the renderer.
   screen has a connection for it beside its list's. It is said only where both know it: a service of before hears nothing
   new, and the lock is as it was.
   - **`get_ready`**: the program that draws the locked screen draws it anew, still behind the other session, and then
-    `drawn` is said. After 1.5 s it is said all the same, and the cover comes to the front.
+    `drawn` is said. After 1.5 s it is said all the same, and the cover comes to the front. 15 s after it, with nobody
+    brought forward, the program rests again.
   - **`open`**, after a sign-in: the session opens as it comes to the front, once. `lock`, a sleep and the end of the
     connection take that back.
   - **`lock`**: it locks, and `locked` is said once nothing of the desktop is on a lit screen. A check that runs ends.
   - In front it says that it sets up the screens, and that its first frame is there. The service goes back to the other
-    session where neither comes.
+    session where neither comes. What could not be said is said on the next connection, but only while it is true.
   - **A screen that comes back without being picked has no field and takes no key** before a press on it, or Escape: the
     rest of a password typed for somebody else never lands there. The sign-in screen waits up to 2 s to hear who was
-    picked.
+    picked. If that is somebody who is not in its list yet, nobody is chosen until they are. In front it takes keys only
+    once the picture with who was picked is seen.
   - **The person asks for somebody else**, where the service says that it can bring them (`others`): by a press on the
     program that draws the locked screen, and at the sign-in screen by Return, for somebody who is signed in. They have
     no field there. A check that runs ends, what was typed goes, and until the other's screen is there no key counts but
-    Escape. That gives the change up, and so do a sleep, 1 s without a first word, and 15 s without an end. The
+    Escape. 1.5 s after the service has begun there is a sign to wait, and before that nothing in the field's place. That gives the change up, and so do a sleep, 1 s without a first word, and 15 s without an end. The
     connection ends with it, so nothing that comes late has a way in.
 - **Nobody at the screen** (T2205; `src/unused.rs`). The person's time is `lockAfter` in
   `~/config/desktop/screen.json` (30 to 86400 seconds, or `"never"`; not there, and anything else, is

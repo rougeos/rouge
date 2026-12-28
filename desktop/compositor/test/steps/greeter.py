@@ -429,7 +429,10 @@ def program(hc, renderer, target, rt, say, right, everyone):
 
         # The steps of a sign-in, and why it came to nothing.
         a.takes = a.starts = a.brings = 0.4
-        types(right, hc.ENTER)
+        types(right)
+        assert until(lambda t: t["typed"] == len(right)), "what is typed"
+        there, its = hc.found_in(comp.pid, right), hc.found_in(d.pid, right)
+        hc.press(ctl, hc.ENTER)
         steps = [until(lambda t, step=step: t["step"] == step and t["check"] == "checking") for step in ("checking", "starting", "showing")]
         say(all(steps) and until(lambda t: t["step"] is None and t["check"] == "ready"), f"each step of a sign-in, and none after it: {steps}, {of(d.told())}")
         for says, check, why in (({"answer": "unavailable", "reason": "space"}, "cannot", "space"), ({"answer": "failed", "at": "frame"}, "cannot", "desktop"),
@@ -453,6 +456,8 @@ def program(hc, renderer, target, rt, say, right, everyone):
         say(until(lambda t: t["people"] == a.people), f"a change of the list is told: {d.told()['people']}")
         text = json.dumps(d.lines()) + open(os.path.join(rt, "wayland-greeter-2.log"), errors="replace").read()
         say(right not in text and right[:6] not in text, "and never what is typed")
+        left = hc.found_in(d.pid, right)
+        say(there and not its and not left, f"nor is that in the program's memory, as it is typed ({len(there)} places in the lock's) or later: {its}, {left}")
     finally:
         if d:
             d.p.close()
