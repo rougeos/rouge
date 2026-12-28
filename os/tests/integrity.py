@@ -3779,7 +3779,8 @@ def t_own_language():
             "four more languages and other formats (T172): from her next sign-in LANGUAGE goes up to her first English one, PANGO_LANGUAGE has "
             "them all but the one that the image lacks, and eight LC_ have the "
             "formats, in each of those places, in a program that the session's bus starts and in an app in Flatpak's sandbox. "
-            "What is started after a change in the same session still has the languages of the sign-in. There she gives them back, and after the next sign-in none of it is left. The file is the same one after the "
+            "What is started after a change in the same session still has the languages of the sign-in. There she gives them "
+            "back, and after the next sign-in none of it is left. The file is the same one after the "
             "sign-outs and after the service's stop and start, and is gone once the account is wiped. Two sessions more, with English "
             "first and then Japanese, or Simplified Chinese, further down the list (T2093): a window of Files on a file whose name "
             "has four Han characters draws its list the same as with that one language alone, and not the same for the two")
