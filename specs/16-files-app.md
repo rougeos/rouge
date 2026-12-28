@@ -51,6 +51,7 @@ The current service gives the disk to the first person who opens it. Shared use 
 **Sidebar and dialogs under review (T2031, T2032).** The [comparison of five systems and user reports](files-comparison.md#when-can-i-unplug-a-drive) informs the removal and wake choices in T2036.
 
 - **Connect.** Show the disk in the sidebar and let the person open its volumes. For example, Photos and Archive can share one drive. Distinguish another drive called Photos. Keep Home and Favorites usable while a volume opens or fails. Explain a locked, unsupported or read-only volume and offer only actions it supports.
+- **Cannot read a volume.** For `not_readable` (Kit `notReadable`), say that Files cannot read this volume. A healthy filesystem spanning two disks can give this result. Do not diagnose damage or offer to erase the disk.
 - **Use a file.** Use the same volume in Files and the Open and Save dialogs. A sandboxed editor receives the chosen document through the existing handoff ([D239](../decisions/D239-a-file-given-to-an-app.md), D521). A read-only volume can be a copy source. Never offer it as a writable destination.
 - **Eject.** Identify the whole disk and all volumes affected. Release idle previews and folder handles. If a transfer is running, keep its progress visible. When another app holds the disk, the system can name the app and offer a retry ([D88](../decisions/D088-in-use-messages-name-the-responsible-app.md), D173, T111). Show that it is safe to unplug only after the system confirms the entire device is ready. A timeout, partial unmount or disappearance cannot establish that.
 - **Disconnect.** Retire the old listings, previews and pending actions in every affected window and dialog. Keep the user’s work on other disks intact. If the disk vanished during a copy, explain what may be incomplete. An interrupted move keeps the original under [D548](../decisions/D548-files-verified-move.md). A replacement with the same label or mount location must never receive a pending write.
@@ -72,13 +73,13 @@ The current service gives the disk to the first person who opens it. Shared use 
 
 Clear the label when Files asks to open a volume. Discard stale replies and refresh the state on resuming a session. For an open from another app, measure the delay from the service changing its report to Files redrawing the sidebar. A disk that leaves the list still needs its own matching eject result.
 
-**Idle close trial (T2031, T2035, T2036, T2305, T2325).** OS, Kit and Apps agreed to try closing an idle volume after five seconds if every opener opted in. The trial has three steps.
+**Idle close trial (T2031, T2035, T2036, T2305, T2325).** If every opener opted in, the service can try closing a volume after a few quiet seconds. It waits longer when the drive sees repeated use. Files follows the service’s report and shows no countdown.
 
 1. When an open volume reports `rest: soon`, release its idle folder handles, watchers and previews. Other volumes stay usable. Active copies, document grants and pending handoffs keep the volume open. An idle close never asks an app to quit.
 2. If the service abandons the close, `rest` clears and the volume stays open with the same opening and folder. Kit can reacquire the root once with `again()`. Check the attachment, volume, opening and folder before and after. Create a fresh reader. Skip the service’s `Open` call.
 3. If the volume closes with `rest: closed`, keep the folder’s relative path and a list for display only, in memory for this account, attachment and volume. Discard the live selection, old grants and pending actions. On deliberate use, open once and check the new listing before acting. A watcher, search or preview cannot reopen it. Clear the list on removal, lost access or uncertain identity.
 
-If `rest` has an unfamiliar value, release the idle reader once and wait for deliberate use. Even if the field disappears next, do not reacquire the reader automatically. The service schedules attempts at least five seconds apart for the same opening. Elapsed time alone cannot confirm the outcome.
+If `rest` has an unfamiliar value, release the idle reader once and wait for deliberate use. Even if the field disappears next, do not reacquire the reader automatically. The service schedules retries. Elapsed time alone cannot confirm the outcome.
 
 Refresh the reason a disk is busy even when `since` stays the same. Recent writes can stop while the disk remains in use.
 
@@ -88,7 +89,15 @@ In the OS trial, a delayed save failed after the kernel dropped cached data. A f
 
 For each `soon` attempt, the service needs confirmation from every desktop that has the volume open. Each desktop portal checks grants afresh with the documents portal. If nothing is held, it sends `MayRest(volume, written)` for that reading. Files never sends it. A missing, late or stale confirmation keeps the volume open. A file handed over after confirmation must still prevent the unmount.
 
-Keep automatic closing off until the service and portal pass a joint trial. Hand a file to an app through Open With, wait through the idle warning before the first read, then read and save it. Repeat with the portal delayed and again after a portal restart. After a refused eject, save on the same opening. In Preview, turn the page after the idle warning and check that closing the document releases the volume.
+**Handoff before idle close (T2305, T2325).** Keep automatic closing off. In the joint virtual machine trial, saves succeeded once the portal held the volume. Of 50 files handed to an app outside the dialog in the second before idle close, eight apps failed to start and one save failed.
+
+In the agreed design, Kit’s `host.openFiles` identifies each receiving app, then waits for the desktop portal to hold its volumes before delivery. Open, Open With and dragging to an app use this path. Files makes no separate request for a hold. The portal keeps the hold for the caller until the app is running, then transfers it to the app. A cancellation or failed launch releases the caller’s hold.
+
+Keep the volume’s `opening` number with the selection. Once the hold is confirmed, check that the same attachment and volume are still open with that number. Otherwise discard the old path. When Kit confirms that the volume closed before delivery, Files can reopen the same volume for that request, find the item by its relative path and verify its identity again. The file dialog waits for the same hold before replying and handles a close itself using the person’s selection.
+
+Stop on removal, eject, cancellation or uncertain identity. For a selection split between apps, retry only files Kit confirms were never delivered. Never repeat a delivery whose outcome is unknown. The exact result for a partial delivery is still open.
+
+After the Kit change lands, repeat the trial during the last second before idle close. All 50 handoffs must succeed before automatic closing can be enabled. Check that cancelling or failing to start an app releases its hold without affecting other recipients. Wait through the idle warning before the first read, then read and save. Repeat with the portal delayed and again after a portal restart. After a refused eject, save on the same opening. In Preview, turn the page after the idle warning and check that closing the document releases the volume.
 
 Check a drive still mounted in a development environment after the desktop closes its view. A second mount blocks “Safe to unplug” even after an explicit eject. If the service cannot account for every view, the status stays unknown. On a slow drive, measure copy progress and the final wait for writes separately (T2323).
 
@@ -456,15 +465,17 @@ In T1057 an isolated Quick Look trial used the same reader as Preview to decode 
 
 All 16 replacements under the same name produced a fresh page. None of the 48 interrupted reads or 24 delayed replies published a stale page. The reader gives PDF dimensions in points. The current panel describes image dimensions in pixels.
 
-T634 tries New Folder and Rename with sample items in a design preview. T635 covers creating one folder and renaming one item in the current folder. A conflict must leave the existing entry untouched. T081 records the keyboard shortcuts. After a rename moves the selected row, Up and Down continue from its new position.
+The owner approved New Folder and Rename in T634. Connect that design to the operations in T635 for creating one folder and renaming one item in the current folder. A conflict must leave the existing entry untouched. T081 records the keyboard shortcuts. After a rename moves the selected row, Up and Down continue from its new position.
 
 In T1182, another empty directory took the new folder’s name while Files refreshed the listing. T1177 highlighted the replacement. Comparing the refreshed entry with the directory still open from creation caught the swap on both Btrfs and ext4. T1187 takes that check into New Folder. The result describes the instant of the check. A later operation still has to verify what it will act on.
 
 **Decided ([D527](../decisions/D527-confirm-extension-changes.md)).** Before renaming a file to a different extension, ask for confirmation. Compare the proposed name with the complete original name, even when the list shows a shorter one. If `file.jpg` appears as `file` and the person enters `file.png`, show the change from `.jpg` to `.png`. Changing only the stem needs no such confirmation. Cancelling leaves the file untouched.
 
-When a typed extension could replace a hidden one, show the complete names and offer separate buttons to use the new extension or keep both. Cancel returns to the draft. Show a forbidden character and an existing name in the same tooltip beside the field (T634, T887). Keep the draft and focus in place.
+**Decided ([D560](../decisions/D560-files-rename-visible-name.md), T634).** Start the field with the name shown in the list. If the list shows `Lake` for `Lake.jpg`, select `Lake` and preserve the hidden `.jpg` on an ordinary rename. If two names would both read `Map`, show `Map.jpg` and `Map.pdf` in the list and in the field. Check the whole folder even when a search hides one of them. Select only `Map` when editing starts.
 
-**Open.** Which extensions the list hides by default remains open.
+When someone adds a new extension, show both complete names. Offer **Use “.png”** and **Keep “.png.jpg”** whether they type `Lake.png` over `Lake` or type `Map.png` over the selected part of `Map.jpg`. Cancel returns to the draft. Show a forbidden character or an existing name in the same tooltip beside the field (T634, T887). Keep the draft and focus in place.
+
+**Open.** Which extensions to hide by default and how to recognize a new extension. The sample shortens simple names ending in `.jpg`, `.pdf`, `.txt` or `.png`. It also recognizes `.md`, `.sh` and `.zip` when typed. A dot in `Map.edit.jpg` or a change from `Trail.png.jpg` to `Ridge.png.jpg` still finishes inline.
 
 ## Cache trial
 

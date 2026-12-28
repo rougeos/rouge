@@ -5,9 +5,7 @@ status: in-progress
 owner: t1876-into
 area: os
 created: 2026-12-26
-updated: 2026-12-27T20:15Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T10:04Z
 parent: T1558
 ---
 
@@ -25,32 +23,35 @@ It follows the first installer (T1559, T1561), and what is built there must not 
 
 ## Choice
 
-How should installing beside Windows work? The design is written, nothing is built. Three points are yours.
+How should our installer put Rouge beside Windows, on a PC that keeps both?
 
-How it works, in short. The person makes free room on the disk, our installer puts the system into that room, and afterwards a small menu at the start lets them choose. Windows stays as it was. The delicate part is that new PCs encrypt Windows by default and tie the key to how the computer starts. We change that, so Windows could ask for a 48-digit recovery key. That is why the page has the person look up that key and pause the encryption, in Windows, before anything else.
+You said that we will quickly need this. The design is written and nothing is built. In every case Windows stays as it is, and a short menu at the start of the computer lets people choose. Three things are yours to decide.
 
-a) Who makes the room?
-- Windows does it, with its own disk tool, led by a page of ours. Later our app that makes the USB stick presses those buttons for them. Example: Ana opens Windows' disk tool, takes 100 GB from C:, restarts with our stick, and it finds the free room.
-- Or our installer does all of it. One step less for Ana, but it cannot work on an encrypted disk. On the others we saw it shrink a disk without a warning although Windows was only asleep, which can damage that Windows.
-My recommendation: Windows does it.
+One thing to know first: new PCs encrypt Windows. When something about the start of the computer changes, Windows may ask for a recovery key of 48 digits. Many people do not know that they have one. So our page first helps them find that key and pause the encryption, in Windows, before anything is changed.
 
-b) What starts when nobody presses a key?
-- Ours, after a list of five seconds with Windows in it. Ana can turn it round in Settings.
-- Or Windows, until she changes it. Nothing changes for others in the house, but many people would not find our system again.
-My recommendation: ours, after the list. Choosing Windows restarts the computer straight into it, so that its encryption notices nothing of us.
+a) Who makes room on the disk?
+- Recommended: Windows does, with its own disk tool. Our page shows each step. Later, our app that makes the USB stick can do the steps for them. Example: Ana frees 100 GB in Windows, restarts with our stick, and it finds the free room.
+- Or our installer does it all. That is one step less for Ana. But it cannot do it on an encrypted disk, and in our trial it did not notice that Windows was only asleep, which can damage that Windows.
 
-c) How much room do we ask for at least?
-- 40 GB, with 100 suggested. A laptop with a 256 GB disk and 60 GB free can take part. About 19 GB are left for Ana's own files, and the screen says so before anything starts.
-- Or 64 GB, as for a whole disk. More comfortable, but that laptop is refused.
-My recommendation: 40 GB.
+b) Which one starts when nobody presses a key?
+- Recommended: Rouge, after a list of five seconds with Windows in it. Ana can turn that round in Settings.
+- Or Windows. Nothing changes for others in the house, but many people would not find Rouge again.
 
-What you should know: none of it was tried on a real Windows. Before anyone gets it we need one session on a PC with a fresh Windows and nothing to lose on it, with a person beside it.
+c) How much free room do we ask for at least?
+- Recommended: 40 GB, and we suggest 100. A laptop with 60 GB free can take part. With 40 GB, about 19 are left for Ana's own files, and the screen says so before anything starts.
+- Or 64 GB, as when Rouge has the whole disk. That is more comfortable, but this laptop is refused.
 
-1. All three as recommended: Windows makes the room, ours starts after a five-second list, 40 GB at least
-2. Point by point, in my answer
-3. Not now: first finish the installer for a whole disk
+None of this has been tried with a real Windows yet. Before anybody gets it, we need one session with a person beside a PC that has a fresh Windows and nothing to lose on it.
+
+1. All three as recommended: Windows makes the room, Rouge starts after a five-second list, 40 GB at least
+2. I answer point by point
+3. Not now: first finish the installer that takes the whole disk
 
 Lean: 1
+
+## Answer
+
+- 2026-12-28T09:57Z option 1: All three as recommended: Windows makes the room, Rouge starts after a five-second list, 40 GB at least; We will have boot options in settings to choose the default and choose the delay. We will also make it possible to install on a dedicated disk. 40GB can be the min, but let's show warnings under 100GB.
 
 ## Done when
 
@@ -83,3 +84,13 @@ Lean: 1
 - 2026-12-27T20:07Z asked: How should installing beside Windows work? The design is written, nothing is built. Three points are yours. How it works, in short. The person makes free room on the disk, our installer puts the system into that room, and afterwards a small menu at the start lets them choose. Windows stays as it was. The delicate part is that new PCs encrypt Windows by default and tie the key to how the computer starts. We change that, so Windows could ask for a 48-digit recovery key. That is why the page has the person look up that key and pause the encryption, in Windows, before anything else. a) Who makes the room? - Windows does it, with its own disk tool, led by a page of ours. Later our app that makes the USB stick presses those buttons for them. Example: Ana opens Windows' disk tool, takes 100 GB from C:, restarts with our stick, and it finds the free room. - Or our installer does all of it. One step less for Ana, but it cannot work on an encrypted disk. On the others we saw it shrink a disk without a warning although Windows was only asleep, which can damage that Windows. My recommendation: Windows does it. b) What starts when nobody presses a key? - Ours, after a list of five seconds with Windows in it. Ana can turn it round in Settings. - Or Windows, until she changes it. Nothing changes for others in the house, but many people would not find our system again. My recommendation: ours, after the list. Choosing Windows restarts the computer straight into it, so that its encryption notices nothing of us. c) How much room do we ask for at least? - 40 GB, with 100 suggested. A laptop with a 256 GB disk and 60 GB free can take part. About 19 GB are left for Ana's own files, and the screen says so before anything starts. - Or 64 GB, as for a whole disk. More comfortable, but that laptop is refused. My recommendation: 40 GB. What you should know: none of it was tried on a real Windows. Before anyone gets it we need one session on a PC with a fresh Windows and nothing to lose on it, with a person beside it. (1: All three as recommended: Windows makes the room, ours starts after a five-second list, 40 GB at least; 2: Point by point, in my answer; 3: Not now: first finish the installer for a whole disk)
 - 2026-12-27T20:07Z checked: A design on one page: how room is made beside Windows, encrypted or not, what can go wrong at each step, and what is checked before anything is written
 - 2026-12-27T20:15Z Read and tried for the page: our system never needs the chip's lockout password. On a made-up chip with an unknown one, our key stays the same, even while the chip is locked out.
+- 2026-12-28T09:32Z reworded: How should our installer put Rouge beside Windows, on a PC that keeps both? You said that we will quickly need this. The design is written and nothing is built. In every case Windows stays as it is, and a short menu at the start of the computer lets people choose. Three things are yours to decide. One thing to know first: new PCs encrypt Windows. When something about the start of the computer changes, Windows may ask for a recovery key of 48 digits. Many people do not know that they have one. So our page first helps them find that key and pause the encryption, in Windows, before anything is changed. a) Who makes room on the disk? - Recommended: Windows does, with its own disk tool. Our page shows each step. Later, our app that makes the USB stick can do the steps for them. Example: Ana frees 100 GB in Windows, restarts with our stick, and it finds the free room. - Or our installer does it all. That is one step less for Ana. But it cannot do it on an encrypted disk, and in our trial it did not notice that Windows was only asleep, which can damage that Windows. b) Which one starts when nobody presses a key? - Recommended: Rouge, after a list of five seconds with Windows in it. Ana can turn that round in Settings. - Or Windows. Nothing changes for others in the house, but many people would not find Rouge again. c) How much free room do we ask for at least? - Recommended: 40 GB, and we suggest 100. A laptop with 60 GB free can take part. With 40 GB, about 19 are left for Ana's own files, and the screen says so before anything starts. - Or 64 GB, as when Rouge has the whole disk. That is more comfortable, but this laptop is refused. None of this has been tried with a real Windows yet. Before anybody gets it, we need one session with a person beside a PC that has a fresh Windows and nothing to lose on it. (1: All three as recommended: Windows makes the room, Rouge starts after a five-second list, 40 GB at least; 2: I answer point by point; 3: Not now: first finish the installer that takes the whole disk)
+- 2026-12-28T09:50Z priority: high
+- 2026-12-28T09:57Z answered: option 1 (All three as recommended: Windows makes the room, Rouge starts after a five-second list, 40 GB at least); We will have boot options in settings to choose the default and choose the delay. We will also make it possible to install on a dedicated disk. 40GB can be the min, but let's show warnings under 100GB.
+- 2026-12-28T10:04Z priority: cleared
+- 2026-12-28T10:04Z Answered by the owner, and recorded as D463. It is built now, in this order:
+  - The engine's part: a boot partition of our own, partitions made in the freed room, Windows' files left alone, both sets of start-up keys, and every check before the first write.
+  - The way back and the removal, in the same stage.
+  - The list at the start with Windows in it, five seconds, ours first. The choice in Settings is T2351.
+  - A disk of its own beside one with Windows works already with the whole-disk installer; new is that the list shows that Windows too.
+  - The least room is 40 GB. Under 100 GB the installer warns, also for a whole disk.
