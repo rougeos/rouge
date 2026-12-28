@@ -1,17 +1,14 @@
 // A pinned folder open above the dock (T774, T780): what is in it as large icons, the newest first, on
 // the dock's own material, with a window's corners. A download under way is the first of them, with a
-// bar in the place of its name's second line. A press on an item opens it; the folder itself opens in
-// Files from the first line.
-//
-// The first line is a Files window's own, taken from the library: the title with the count under it,
-// and a button of a toolbar's size. The button stands as far from the card's top as from its side, and
-// the title as far from the other side.
+// bar in the place of its name's second line. A press on an item opens it; the folder itself opens from
+// the first line, which is a Files window's own, taken from the library: the title with the count under
+// it, and a button of a toolbar's size.
 //
 // Under it one measure, 16: from the edge to the names, between two names, and from a name to the
 // picture under it. Half of it is the card's and half a tile's own, so that a pressed tile's fill
 // stands 8 inside the edge and its corners share their center with the card's, as a window's content
 // card does. More than three lines scroll: the pictures of the fourth show, fading, so that it is seen
-// that there is more. What is scrolled away ends 8 under the first line, not at it.
+// that there is more.
 //
 // The library's popover is opaque, so the surface is here, with the popover's measures.
 import type { FC } from "react";
@@ -21,7 +18,6 @@ import { Button, Column, CutTextTooltip, Pressable, ProgressBar, Row, Toolbar, T
 import { OnMaterial } from "../../../packages/components/src/material-context.ts";
 import { useInPreview } from "../../../packages/components/src/preview.tsx";
 import { itemCount, type PinnedFolder } from "./dock-apps.ts";
-import type { CardEdge } from "./dock-choices.ts";
 import { FileThumb } from "./fileThumb.tsx";
 
 //
@@ -40,7 +36,6 @@ interface DockFolderPanelProps {
   readonly folder: PinnedFolder;
   /** The key of the element it opens above; drawn in its place in the page without one. */
   readonly anchor: string | undefined;
-  readonly edge: CardEdge;
   /** The dock's own paint. */
   readonly material: Record<string, unknown>;
   /** Previews only: scrolled to its last line. */
@@ -68,42 +63,30 @@ const Surface = tiwi.view`
   exit-standard
 `;
 
-// As wide as four tiles and the card's own 8 on each side. As high as the button and the room above
-// it, and 8 under it: the title is 1 higher and 1 lower than the button, as in a window's bar.
+// As wide as four tiles and the card's own 8 on each side. The title starts where the names do; the
+// button stands 10 from the card's top and from its end. The title is 1 higher and 1 lower than the
+// button, as in a window's bar.
 const Header = tiwi(Row)`
   shrink-0
   w-[464px]
+  h-[46px]
+  pl-4
+  pr-2.5
+  pt-2.5
   pb-2
-
-  ${{
-    edge: {
-      "10": `
-        h-[46px]
-        px-2.5
-        pt-2.5
-      `,
-      "12": `
-        h-12
-        px-3
-        pt-3
-      `,
-      "14": `
-        h-[50px]
-        px-3.5
-        pt-3.5
-      `,
-    },
-  }}
 `;
 
+// It ends in the card's own lower corners, so that its scroll bar keeps clear of them by itself.
 const Scroller = tiwi.scroll`
-  max-h-[400px]
+  max-h-[408px]
+  rounded-b-window
+  corner-continuous
   scroll-fade
 `;
 
+// 8 above the first line too: a list fades 4 at rest, and a pressed tile's fill stands clear of it.
 const Lines = tiwi(Column)`
-  px-2
-  pb-2
+  p-2
 `;
 
 // As high as its longest name: the last line ends 16 from the edge too.
@@ -171,7 +154,7 @@ const EmptyText = tiwi.text`
 //
 
 export const DockFolderPanel: FC<DockFolderPanelProps> = props => {
-  const { folder, anchor, edge, material, isAtEnd, testID, onClose } = props;
+  const { folder, anchor, material, isAtEnd, testID, onClose } = props;
   const { name, download, items } = folder;
   const isPreview = useInPreview();
 
@@ -204,11 +187,11 @@ export const DockFolderPanel: FC<DockFolderPanelProps> = props => {
       onDismiss={anchor && !isPreview ? onClose : undefined}
     >
       <OnMaterial.Provider value>
-        <Header $edge={edge}>
+        <Header>
           <Toolbar label={name}>
             <ToolbarTitle title={name} subtitle={itemCount(folder)} testID={`${testID}-title`} />
             <ToolbarSpace />
-            <Button variant="light" testID={`${testID}-files`} onPress={onClose}><Tr>Open in Files</Tr></Button>
+            <Button variant="light" testID={`${testID}-files`} onPress={onClose}><Tr>Open Folder</Tr></Button>
           </Toolbar>
         </Header>
         {lines.length > 0 ? (

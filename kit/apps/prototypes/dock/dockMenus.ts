@@ -51,7 +51,7 @@ export function appMenu(app: DockApp, state: AppState, windows: readonly DockWin
 
 export function folderMenu(folder: PinnedFolder, layout: FolderLayout): MenuEntry[] {
   return [
-    { value: "files", label: t`Open in Files` },
+    { value: "files", label: t`Open Folder` },
     SEPARATOR,
     { value: "grid", label: t`Show as Grid`, isChecked: layout === "grid" },
     { value: "list", label: t`Show as List`, isChecked: layout === "list" },
@@ -84,7 +84,7 @@ export function folderContents(folder: PinnedFolder): MenuEntry[] {
     ...(download ? [{ value: "download", label: t`${name} (${percent}%)`, icon: FILE_GLYPHS[download.kind], isDisabled: true }] : []),
     ...items.slice(0, NEWEST).map((item): MenuEntry => ({ value: item.id, label: item.name, icon: FILE_GLYPHS[item.kind] })),
     SEPARATOR,
-    { value: "files", label: t`Open in Files` },
+    { value: "files", label: t`Open Folder` },
   ];
 }
 

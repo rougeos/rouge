@@ -11,14 +11,11 @@ import type { WallpaperId } from "../materials/wallpaper-tint.ts";
 export type DockSize = "regular" | "small";
 export type DockPresence = "shown" | "hides";
 export type FolderLayout = "grid" | "list";
-/** From the folder card's edges to its title and its button, in points. */
-export type CardEdge = "10" | "12" | "14";
 
 export interface DockChoices {
   readonly size: DockSize;
   readonly presence: DockPresence;
   readonly folder: FolderLayout;
-  readonly cardEdge: CardEdge;
   readonly wallpaper: WallpaperId;
 }
 
@@ -31,9 +28,8 @@ interface Option<V extends string> {
 // Constants.
 //
 
-export const FIRST_CHOICES: DockChoices = { size: "regular", presence: "shown", folder: "grid", cardEdge: "10", wallpaper: "warm" };
+export const FIRST_CHOICES: DockChoices = { size: "regular", presence: "shown", folder: "grid", wallpaper: "warm" };
 
 export const SIZES: Option<DockSize>[] = [{ value: "regular", label: t`48 pt` }, { value: "small", label: t`40 pt` }];
 export const PRESENCES: Option<DockPresence>[] = [{ value: "shown", label: t`Always There` }, { value: "hides", label: t`Hides Automatically` }];
 export const FOLDER_LAYOUTS: Option<FolderLayout>[] = [{ value: "grid", label: t`Grid` }, { value: "list", label: t`List` }];
-export const CARD_EDGES: Option<CardEdge>[] = [{ value: "10", label: t`10 pt` }, { value: "12", label: t`12 pt` }, { value: "14", label: t`14 pt` }];

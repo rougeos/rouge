@@ -1,14 +1,12 @@
-// The folder card in its states (T780), over the brightest and the darkest wallpaper, with a switch
-// for how far its title and its button stand from the edge: drawn in the page, so that the switch
-// changes them all at once and closes none.
-import { useState, type FC } from "react";
+// The folder card in its states (T780), over the brightest and the darkest wallpaper, drawn in the page
+// so that several are open at once.
+import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { t, Tr, type Text } from "@rouge-kit/intl";
-import { Column, Row, SegmentedControl } from "@rouge-kit/components";
+import { t, type Text } from "@rouge-kit/intl";
+import { Column, Row } from "@rouge-kit/components";
 import { WallpaperField } from "../materials/wallpaperField.tsx";
 import { STRENGTH, WALLPAPERS, chromeStyle, windowSample, type WallpaperId } from "../materials/wallpaper-tint.ts";
 import { FOLDERS, type PinnedFolder } from "./dock-apps.ts";
-import { CARD_EDGES, FIRST_CHOICES, type CardEdge } from "./dock-choices.ts";
 import { DockFolderPanel } from "./dockFolderPanel.tsx";
 
 //
@@ -44,7 +42,7 @@ export const ENDS: CardState[] = [
 
 /** An entry's size for its states, with its padding. */
 export const cardsSize = (states: readonly CardState[]): [number, number] =>
-  [2 * FIELD_W + 24 + 48, 48 + 24 + states.reduce((h, s) => h + 24 + 20 + s.height, 0)];
+  [2 * FIELD_W + 24 + 48, 24 + states.reduce((h, s) => h + 20 + s.height + 24, 0)];
 
 //
 // Props.
@@ -60,11 +58,6 @@ interface DockFolderCardsProps {
 
 const Page = tiwi(Column)`
   gap-6
-`;
-
-const Choice = tiwi(Row)`
-  items-center
-  gap-3
 `;
 
 const Cell = tiwi(Column)`
@@ -103,13 +96,8 @@ const Under = tiwi.view`
 
 export const DockFolderCards: FC<DockFolderCardsProps> = props => {
   const { states } = props;
-  const [edge, setEdge] = useState<CardEdge>(FIRST_CHOICES.cardEdge);
   return (
     <Page style={{ w: 2 * FIELD_W + 24 }}>
-      <Choice>
-        <Label><Tr>Title and button, from the edge</Tr></Label>
-        <SegmentedControl label={t`Title and button, from the edge`} options={CARD_EDGES} value={edge} size="small" testID="card-edge" onChange={setEdge} />
-      </Choice>
       {states.map(({ id, title, folder, height, isAtEnd }) => (
         <Cell key={id}>
           <Label>{title}</Label>
@@ -119,7 +107,7 @@ export const DockFolderCards: FC<DockFolderCardsProps> = props => {
               return (
                 <Field key={field} role="none" style={{ w: FIELD_W, h: height }}>
                   <Under role="none"><WallpaperField wallpaper={WALLPAPERS[field]} w={FIELD_W} h={height} /></Under>
-                  <DockFolderPanel folder={folder} anchor={undefined} edge={edge} material={chromeStyle("material", sample, STRENGTH.strong)} isAtEnd={isAtEnd} testID={`card-${id}-${field}`} onClose={() => {}} />
+                  <DockFolderPanel folder={folder} anchor={undefined} material={chromeStyle("material", sample, STRENGTH.strong)} isAtEnd={isAtEnd} testID={`card-${id}-${field}`} onClose={() => {}} />
                 </Field>
               );
             })}

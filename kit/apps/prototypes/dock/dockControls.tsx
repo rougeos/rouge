@@ -5,7 +5,7 @@ import { tiwi } from "@rouge-kit/style";
 import { t, type Text } from "@rouge-kit/intl";
 import { Column, Row, SegmentedControl } from "@rouge-kit/components";
 import { WALLPAPER_CHOICES } from "../materials/tint-switches.ts";
-import { CARD_EDGES, FOLDER_LAYOUTS, PRESENCES, SIZES, type DockChoices } from "./dock-choices.ts";
+import { FOLDER_LAYOUTS, PRESENCES, SIZES, type DockChoices } from "./dock-choices.ts";
 
 //
 // Props.
@@ -64,7 +64,6 @@ export const DockControls: FC<DockControlsProps> = props => {
       <Question label={t`Size`} options={SIZES} value={choices.size} testID="dock-choose-size" onChange={size => onChange({ size })} />
       <Question label={t`The dock is`} options={PRESENCES} value={choices.presence} testID="dock-choose-presence" onChange={presence => onChange({ presence })} />
       <Question label={t`A pinned folder opens as`} options={FOLDER_LAYOUTS} value={choices.folder} testID="dock-choose-folder" onChange={folder => onChange({ folder })} />
-      <Question label={t`Its title and button, from the edge`} options={CARD_EDGES} value={choices.cardEdge} testID="dock-choose-card-edge" onChange={cardEdge => onChange({ cardEdge })} />
       <Question label={t`Wallpaper`} options={WALLPAPER_CHOICES} value={choices.wallpaper} testID="dock-choose-wallpaper" onChange={wallpaper => onChange({ wallpaper })} />
     </Layout>
   );

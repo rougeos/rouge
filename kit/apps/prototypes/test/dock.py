@@ -8,6 +8,8 @@ Linux, in the headless session, after building test/app/dock.tsx:
     python3 apps/prototypes/test/dock.py PICTURES_FOLDER"""
 import os, subprocess, sys, time
 
+from PIL import Image, ImageChops
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
@@ -58,6 +60,19 @@ def is_drawn(a, element):
     if not frames:
         raise SystemExit(f"no frame was drawn: whether {element} shows is not known")
     return element in (frames[-1].get("nodes") or {})
+
+
+def bar_rows(a, name, card):
+    """The first and the last row of the scroll bar at the card's end side, in points down from the
+    card's top: what is on the screen now and no longer once the bar has faded. None if no bar was seen."""
+    shot(a, name)
+    time.sleep(1.6)
+    shot(a, name + "-bar-gone")
+    x, y, w, h = card
+    strip = (round(x + w) - 14, round(y), round(x + w) - 1, round(y + h))
+    seen, gone = (Image.open(os.path.join(OUT, n + ".png")).convert("RGB").crop(strip) for n in (name, name + "-bar-gone"))
+    box = ImageChops.difference(seen, gone).convert("L").point(lambda v: 255 if v > 24 else 0).getbbox()
+    return box and (box[1], box[3])
 
 
 def frames_in(a, seconds):
@@ -166,12 +181,24 @@ def main():
         # At rest. The hairline is a point wide on each side at 1x, and the first line starts inside it.
         time.sleep(1)
         x, y, w, h = node(a, "dock-panel-downloads").get("bounds")
-        check("dock.folder", opened and [round(w), round(h)] == [466, 448], [w, h])
+        check("dock.folder", opened and [round(w), round(h)] == [466, 456], [w, h])
         bx, by, bw, bh = node(a, "dock-panel-downloads-files").get("bounds")
         tx, ty, _, th = node(a, "dock-panel-downloads-title").get("bounds")
-        edges = {"title from the side": tx - x - 1, "button from the side": x + w - 1 - bx - bw, "button from the top": by - y - 1}
-        check("dock.folder-first-line", all(round(v, 1) == 10 for v in edges.values()) and round(ty + th / 2 - by - bh / 2, 1) == 0, {**edges, "button": [bw, bh], "title's height": th})
+        edges = {"button from the side": x + w - 1 - bx - bw, "button from the top": by - y - 1}
+        check("dock.folder-first-line", round(tx - x - 1, 1) == 16 and all(round(v, 1) == 10 for v in edges.values()) and round(ty + th / 2 - by - bh / 2, 1) == 0, {"title from the side": tx - x - 1, **edges, "button": [bw, bh], "title's height": th})
         shot(a, "09-downloads")
+        # A pressed item's fill, clear of the 4 points that a list fades at rest. Let go elsewhere: no press.
+        top = node(a, "dock-panel-downloads-scroller").get("bounds")[1]
+        room = node(a, "dock-panel-downloads-d1").get("bounds")[1] - top
+        check("dock.folder-pressed-clear-of-fade", room >= 8, {"from the list's top to the item": room, "from the button to the item": top + room - by - bh})
+        px, py = centre(a, "dock-panel-downloads-d1")
+        pointer("move", int(px), int(py))
+        pointer("down")
+        time.sleep(0.3)
+        shot(a, "09-downloads-pressed")
+        away(a)
+        pointer("up")
+        time.sleep(0.3)
         px, py = centre(a, "dock-panel-downloads-d6")
         pointer("move", int(px), int(py))
         pointer("scroll", 150)
@@ -179,8 +206,16 @@ def main():
         moved = py - centre(a, "dock-panel-downloads-d6")[1]
         check("dock.folder-scrolls", moved > 60, {"moved up": moved})
         shot(a, "09-downloads-scrolled")
-        pointer("scroll", -400)
-        time.sleep(1)
+        # The bar at the list's end keeps clear of the card's corner: its tip 12.5 from the end for a corner of 18.
+        card = node(a, "dock-panel-downloads").get("bounds")
+        pointer("scroll", 4000)
+        time.sleep(0.25)
+        rows = bar_rows(a, "09-downloads-end", card)
+        check("dock.folder-bar-clears-corner", rows is not None and 12 <= card[3] - 1 - rows[1] <= 14, {"bar's rows": rows, "from the card's end": rows and card[3] - 1 - rows[1]})
+        pointer("scroll", -4000)
+        time.sleep(0.25)
+        rows = bar_rows(a, "09-downloads-start", card)
+        print("  the bar at the start:", rows, "the list starts at", round(top - card[1], 1))
         check("dock.folder-back-at-start", round(centre(a, "dock-panel-downloads-d6")[1] - py, 1) == 0, centre(a, "dock-panel-downloads-d6")[1] - py)
         x, y = centre(a, "dock-panel-downloads-d3")
         pointer("move", int(x), int(y) + 32)
