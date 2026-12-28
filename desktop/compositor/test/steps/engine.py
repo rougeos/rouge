@@ -27,6 +27,11 @@ def step(hc, renderer, target, work):
     os.chmod(program, 0o700)
     say = lambda ok, what: hc.check(ok, f"{renderer}: engine: {what}")
     # Its unit's signs of life (alive.rs), as the service manager gets them: at most 100 ms apart here.
+    tools = os.path.join(rt, "bin")
+    os.mkdir(tools)
+    with open(os.path.join(tools, "systemctl"), "w") as f:
+        f.write("#!/bin/sh\nexit 0\n")
+    os.chmod(os.path.join(tools, "systemctl"), 0o755)
     signs, unit = [], socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
     unit.bind(os.path.join(rt, "notify"))
 
@@ -37,7 +42,8 @@ def step(hc, renderer, target, work):
 
     threading.Thread(target=reads, daemon=True).start()
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_ENGINE": program, "XDG_DATA_HOME": data, "ROUGE_SECRET": "of the session",
-           "NOTIFY_SOCKET": unit.getsockname(), "ROUGE_COMPOSITOR_TEST_ALIVE_MS": "100", "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/none"}
+           "NOTIFY_SOCKET": unit.getsockname(), "ROUGE_COMPOSITOR_TEST_ALIVE_MS": "100", "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/none",
+           "PATH": tools + ":" + os.environ.get("PATH", "")}
     comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-engine", env)
     line = os.path.join(rt, "rouge-compositor", "typing")
     a = None
