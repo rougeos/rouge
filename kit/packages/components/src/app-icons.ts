@@ -3,7 +3,7 @@
 //
 // An icon is a file that another app made. It is opened only if it is a regular file, and the base's
 // confined helper decodes it (`readPixels`), never this process. Its pixels are looked at here once,
-// as it is decoded: whether it is a full square, and for a veil its shape alone.
+// as it is decoded: how `<AppIcon>` gives it our tile's shape (`decodeAppIcon`).
 import { constants } from "node:fs";
 import { open, type FileHandle } from "node:fs/promises";
 import { openRegularFile, type OpenFile } from "@rouge-kit/fs";
@@ -51,12 +51,12 @@ const MAX_AGAIN = 3;
  *  that a launcher has its icons in place. Reading ahead stops there. */
 const MAX_UNSHOWN = 16 * 1024 * 1024;
 
-/** The same for veils: a few, since an app that does not answer is rare. */
-const MAX_UNSHOWN_VEILS = 1024 * 1024;
-
-/** Alpha from which a corner counts as opaque, and up to which a pixel counts as shadow. */
+/** Alpha from which a pixel counts as opaque. */
 const OPAQUE = 250;
-const SHADOW = 80;
+
+/** Our tile in a box of 1024 (design/app-icons.md): from 96 to 928, each corner a quarter of a
+ *  superellipse that spans 260 along each edge. */
+const TILE_HALF = 416, CORNER = 260, EXPONENT = 2 ** 1.5;
 
 //
 // The store.
@@ -247,12 +247,6 @@ export const appIcons = new AppIcons(async (icon, side) => {
   return pixels && kept(decodeAppIcon(pixels));
 });
 
-/** The shapes of icons in black, for the veil of an app that does not answer: made only for those. */
-export const appIconVeils = new AppIcons(async (icon, side) => {
-  const pixels = await readIconPixels(icon, side);
-  return pixels && kept(decodedImage(silhouette(pixels)));
-}, MAX_UNSHOWN_VEILS);
-
 /** Has the icons of many apps read before anything shows them (`AppIcons.readAhead`), for a controller
  *  whose app shows them later: `size` is the `<AppIcon>`'s there, in points, and `scale` the display's
  *  (`useDisplayScale`). Returns the way to stop. */
@@ -267,36 +261,65 @@ export function decodedSide(size: number, scale: number): number {
   return Math.ceil(decoded * scale);
 }
 
+/** How a picture is given our tile's shape, so that every app's icon has it (T2392): `square`, one
+ *  opaque into its four corners, is scaled into the tile; `tile`, one opaque over the whole tile, is
+ *  cut to it, here in its pixels; `other` is shown whole on a plain tile. */
+export type IconShape = "square" | "tile" | "other";
+
 /** The picture of an app's icon from its pixels, for an app that has them from somewhere else than
  *  `apps.names` (a store's catalog) and draws them with `<AppIcon>`. */
 export function decodeAppIcon(pixels: DecodedPixels): DecodedImageResult {
-  const result = decodedImage(pixels);
-  if (result.kind === "decoded" && isFullSquare(pixels)) {
-    fullSquares.add(result.image);
+  const shape = shapeOf(pixels);
+  const result = decodedImage(shape === "tile" ? cutToTile(pixels) : pixels);
+  if (result.kind === "decoded") {
+    shapes.set(result.image, shape);
   }
   return result;
 }
 
-/** Whether the picture is opaque into all four corners, so that `<AppIcon>` gives it our tile's shape. */
-export function isSquareIcon(image: DecodedImage): boolean {
-  return fullSquares.has(image);
+/** The shape of a picture of `decodeAppIcon`. */
+export function iconShape(image: DecodedImage): IconShape {
+  return shapes.get(image) ?? "other";
 }
 
-const fullSquares = new WeakSet<DecodedImage>();
+const shapes = new WeakMap<DecodedImage, IconShape>();
 
-function isFullSquare({ width, height, rgba }: DecodedPixels): boolean {
-  const corners = [0, width - 1, width * (height - 1), width * height - 1];
-  return width === height && corners.every(pixel => rgba[pixel * 4 + 3]! >= OPAQUE);
-}
-
-/** The picture's shape in black (exported for the test). What is as faint as a shadow (a drawn tile's is 30%) is left out, or
- *  the veil would be a little darker around the icon than where there is none. */
-export function silhouette({ width, height, rgba }: DecodedPixels): DecodedPixels {
-  const black = new Uint8Array(rgba.length);
-  for (let at = 3; at < rgba.length; at += 4) {
-    black[at] = Math.round(Math.max(rgba[at]! - SHADOW, 0) * 255 / (255 - SHADOW));
+function shapeOf({ width, height, rgba }: DecodedPixels): IconShape {
+  if (width !== height) {
+    return "other";
   }
-  return { width, height, rgba: black };
+  const isOpaque = (pixel: number) => rgba[pixel * 4 + 3]! >= OPAQUE;
+  if ([0, width - 1, width * (height - 1), width * height - 1].every(isOpaque)) {
+    return "square";
+  }
+  // A pixel of slack at the edge: a picture drawn in our shape is soft there.
+  for (let pixel = 0; pixel < width * height; pixel++) {
+    if (!isOpaque(pixel) && outsideTile(pixel, width) <= -1) {
+      return "other";
+    }
+  }
+  return "tile";
+}
+
+/** The picture without what is outside our tile. Where its own edge is ours, it is left as soft as it
+ *  is, not made softer a second time. */
+function cutToTile({ width, height, rgba }: DecodedPixels): DecodedPixels {
+  const within = new Uint8Array(rgba);
+  for (let pixel = 0; pixel < width * height; pixel++) {
+    const cover = Math.min(Math.max(0.5 - outsideTile(pixel, width), 0), 1);
+    within[pixel * 4 + 3] = Math.min(within[pixel * 4 + 3]!, Math.round(255 * cover));
+  }
+  return { width, height, rgba: within };
+}
+
+/** How far the middle of a pixel of a square picture `side` wide is outside our tile, in pixels;
+ *  negative inside. */
+function outsideTile(pixel: number, side: number): number {
+  const unit = 1024 / side;
+  const u = Math.abs((pixel % side + 0.5) * unit - 512) - (TILE_HALF - CORNER);
+  const v = Math.abs((Math.floor(pixel / side) + 0.5) * unit - 512) - (TILE_HALF - CORNER);
+  const out = u > 0 && v > 0 ? ((u / CORNER) ** EXPONENT + (v / CORNER) ** EXPONENT) ** (1 / EXPONENT) * CORNER : Math.max(u, v);
+  return (out - CORNER) / unit;
 }
 
 /** The picture, or none where the pixels are refused. It throws where there is no room for it now. */
