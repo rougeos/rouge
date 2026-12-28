@@ -11,7 +11,7 @@ import signal
 import socket
 import time
 
-SECONDS = (81, 0)
+SECONDS = (84, 0)
 LIMIT_S = 1.5  # in the place of every limit
 LEFT, RIGHT = 105, 106
 
@@ -34,7 +34,7 @@ class Line:
     """The compositor's side of the connection, as the service has it, and its lock."""
 
     def __init__(self, hc, ctl, accounts):
-        self.hc, self.ctl, self.a = hc, ctl, accounts
+        self.hc, self.ctl, self.a, self.got = hc, ctl, accounts, None
 
     def words(self, since=0):
         return [(asks["op"], asks.get("change")) for _, asks in self.a.words[since:]]
@@ -134,14 +134,20 @@ def person(hc, renderer, target, rt, say):
         n, came = len(a.asked), a.came
         hc.press(c.ctl, hc.ENTER)
         assert hc.wait_for(lambda: len(a.asked) > n, 3), "no check"
-        ok = l.says([("people", None), ("locked", 3)], l.word("lock", 3))
+        waits = hc.wait_for(lambda: c.seen()[1] == "wait", 0.5, 0.03)
+        # (The next connection would take the sign away too.)
+        a.ready.clear()
+        a.say(say="lock", change=3)
+        gone = c.shows((0, None))
+        ok = l.says([("people", None), ("locked", 3)], a.ready.set)
         time.sleep(1.2)
         a.takes = 0
         say(ok and a.came == came + 1 and c.stage() == "locked", f"`lock` during a check of the right password: that is over and opens nothing, and `locked` comes on the next connection: {l.got}, {c.stage()}")
-        say(c.seen()[1] is None, f"and its sign to wait has gone: {c.seen()}")
+        say(waits and gone, f"and its sign to wait has gone, with no other connection yet: {waits}, {gone}")
 
         # Behind, and brought forward.
         away()
+        say(l.says([("no", 3)], l.word("open", 3)), f"behind, `open` after the `lock` of the same change: refused: {l.got}")
         say(l.says([("drawn", 4)], l.word("get_ready", 4, picked=True)), f"behind, with no program to draw: `drawn` at once: {l.got}")
         ok = l.says([("setting_up", 4), ("shown", 4)], front)
         took = shows((0, None))
@@ -542,7 +548,10 @@ def request(hc, renderer, target, rt, say):
         click()
         d.says({"menu": "open"})
         assert hc.wait_for(lambda: c.program()["menu"], 2, 0.02), "no menu"
-        away(), front()
+        away()
+        # (At rest it is still seen as it comes back. Else that alone would close the menu.)
+        assert until(lambda t: t["rests"]), "no rest"
+        front()
         ok = l.keys() == "never" and not c.program()["menu"]
         hc.press(c.ctl, hc.ESCAPE)
         say(ok and l.keys() == "take", f"a menu from before another session was in front is closed, and the first Escape brings the field: {ok}, {l.keys()}")
@@ -763,10 +772,10 @@ def greeter(hc, renderer, target, rt, say):
         assert hc.wait_for(lambda: l.words(), 5, 0.01), "no `people`"
         presses(ann)
         t = d.answers()
-        say(l.keys() == "wait" and t["chosen"] == tom, f"a press while it waits to hear who was picked chooses nobody: {l.keys()}, {t['chosen']}")
+        say(l.keys() == "wait" and t.get("chosen") == tom, f"a press while it waits to hear who was picked chooses nobody: {l.keys()}, {t.get('chosen')}")
         n, since = len(a.words), time.monotonic()
         a.say(say="get_ready", change=1, picked=True, user=mei)
-        ok = hc.wait_for(lambda: d.told()["chosen"] == mei, 2, 0.01)
+        ok = hc.wait_for(lambda: d.told().get("chosen") == mei, 2, 0.01)
         old, keys = is_its(), l.keys()
         l.types("ve")
         presses(ann)
@@ -778,7 +787,7 @@ def greeter(hc, renderer, target, rt, say):
         who = signs_in(a, l)
         say(ok and took > 0.9 and is_cover and who == mei, f"it does not draw: after {took:.1f} s the cover takes its place, and keys count, for the one who was picked: {l.words(n)}, {is_cover}, {who}")
         a.say(say="get_ready", change=2, picked=True, user=ann)
-        ok = until(lambda t: (t["chosen"], t["field"]) == (ann, True)) and hc.wait_for(is_its, 2, 0.02)
+        ok = until(lambda t: (t.get("chosen"), t["field"]) == (ann, True)) and hc.wait_for(is_its, 2, 0.02)
         say(ok and hc.wait_for(lambda: l.words(n)[-1:] == [("drawn", 2)] and l.keys() == "take", 1, 0.01), f"and once it draws they count: {d.told()}, {l.words(n)}, {l.keys()}")
 
     # A service that comes and goes.
