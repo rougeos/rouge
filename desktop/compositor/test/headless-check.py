@@ -25656,7 +25656,9 @@ def opening_edges(renderer, target, work):
             ("kfocus other", ("ok done 0", "kfocus popup"), "kfocus none", nobody))
         r = desk("popup-of tool 20 100 60 22aa22 grab last"), desk("kfocus")
         desk("popup-destroy")
-        is_("a second menu there, which has the keyboard and goes", (r, desk("kfocus"), state()), (("ok done 0", "kfocus popup"), "kfocus none", nobody))
+        # (T2389. A new press ends the wait for the app, so a menu asked for without one can only be for the
+        # old press, the one that started the app.)
+        is_("a second menu there for the same press is told to go, and nobody has the keyboard still", (r, desk("kfocus"), state()), (("ok done 1", "kfocus none"), "kfocus none", nobody))
         key(ESC)
         goes_back("who had it before that second menu", ib)
         desk("layer-destroy tool")
