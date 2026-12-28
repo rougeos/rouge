@@ -235,8 +235,8 @@ def switched_on():
         q.service.ask(None)
         check("questions.goes-when-taken-back", q.goes() and not q.service.of("Answer", "2") and not q.service.of("Close", "2"), {"calls": [c[:2] for c in q.service.calls]})
 
-        # Something to warn of: Return is not an answer; Escape closes.
-        q.service.ask(question("3", q.token(), maker="not_confirmed", publisher=None, risks=["maker-not-confirmed"]))
+        # Something to warn of, at a confirmed maker: Return is not an answer; Escape closes.
+        q.service.ask(question("3", q.token(), publisher=None, risks=["unknown-source"]))
         came, shown = q.comes(), q.shown("3")
         time.sleep(0.8)
         q.d.key(ENTER)
