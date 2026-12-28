@@ -20,6 +20,7 @@
     "launcherSurface": "launcher",
     "areaSurface": "column",
     "questionSurface": "question",
+    "memorySurface": "memory",
     "menuSurface": "menu-bar",
     "switcherSurface": "switcher",
     "wordsSurface": "words",
