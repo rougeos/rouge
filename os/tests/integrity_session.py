@@ -1469,8 +1469,9 @@ except (ValueError, KeyError, TypeError):
         while time.time() < end:
             time.sleep(2)
             r2 = snap()
+            # The session's own unit is ready last, a moment after what it starts.
             if (r2.get("comp_pid") not in ("", r1.get("comp_pid")) and r2.get("compositor") == "active running"
-                    and r2.get("target") == "active" and r2.get("helper") == "active"):
+                    and r2.get("target") == "active" and r2.get("helper") == "active" and r2.get("unit") == "active"):
                 break
         # The menu bar (T257 stage 4) dies with ours (its unit's cgroup) and
         # the new compositor starts it again: one process, a new one, the new
