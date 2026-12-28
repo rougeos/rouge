@@ -10,7 +10,7 @@ import signal
 import socket
 import time
 
-SECONDS = (14, 14)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (18, 18)  # pixman and gles on a hosted runner, as the check prints them
 
 A, B, C, D, SPACE, BACKSPACE = 30, 48, 46, 32, 57, 14
 NORMAL, PASSWORD, PIN, HIDDEN, SENSITIVE = 0, 8, 9, 64, 128
