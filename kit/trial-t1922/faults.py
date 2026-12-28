@@ -2,7 +2,7 @@
 import subprocess
 import sys
 
-TI, TY, ST = "src/text_input.rs", "src/typing.rs", "src/state.rs"
+TI, TY, ST, TK = "src/text_input.rs", "src/typing.rs", "src/state.rs", "src/toolkit.rs"
 # Name: what is replaced in which file, and a part of the line it is to turn red.
 FAULTS = {
     "before-commit": ([(TI, "        if !is_commit {\n            return;\n        }\n", "")], "a field counts from its commit"),
@@ -40,6 +40,13 @@ FAULTS = {
                       "        let Some(key) = self.typing.question.take() else {\n            return self.typing_writes(answer.finished, answer.unfinished, answer.marked, None);\n        };\n")], "an answer that comes too late"),
     "word-not-forgotten": ([(TY, "        self.typing.forgets();\n        self.typing_writes(shown,", "        self.typing_writes(shown,")], "an answer that comes too late|a shortcut|lock"),
     "ends-for-ever": ([(TY, "ENDS: usize = 3", "ENDS: usize = 99")], "the third end within a minute"),
+    # text_offer.py
+    "offered-to-all": ([("src/globals.rs", "client.get_data::<ClientState>().is_some_and(|c| c.takes_text)", "client.get_data::<ClientState>().is_some()")], "nobody has added a method"),
+    "gtk4-offered": ([(TK, "is_tried && !self.gtk4 && !self.own_drawing", "is_tried && !self.own_drawing")], "libgtk-4.so.1') is not offered"),
+    "sdl-offered": ([(TK, "is_tried && !self.gtk4 && !self.own_drawing", "is_tried && !self.gtk4")], "libSDL3.so.0') is not offered"),
+    "waits-for-ever": ([(TK, "                    state.comes_unread(n);\n                    TimeoutAction::Drop\n", "                    let _ = (n, state);\n                    TimeoutAction::Drop\n")], "is let in without it"),
+    "read-in-the-loop": ([(TK, "        let key = crate::clients::key_of(&data);\n        match", "        let key = crate::clients::key_of(&data);\n        std::thread::sleep(self.toolkits.slow);\n        match")], "and nobody waits for it"),
+    "late-counts": ([(TK, "            && let Some(coming) = coming.take()\n        {\n", "            && let Some(mut coming) = coming.take()\n        {\n            coming.1.takes_text = true;\n")], "is let in without it"),
 }
 
 
