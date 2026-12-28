@@ -120,7 +120,10 @@ fn presses(p: &Probe, v: usize, scale: f32, step: &str) {
     let letter: f32 = p.title_since(v, since, "letter:", LIMIT).and_then(|t| t.1[7..].parse().ok()).unwrap_or(0.0);
     std::thread::sleep(Duration::from_millis(500));
     let ends = ink_ends(p, v).map(|x| x / scale);
+    let since = Instant::now();
     press(p, v, 20.0 + 5.0 * letter, 36.0);
+    // The page has had the press: a script can be run before it.
+    p.title_since(v, since, "click:field:", LIMIT);
     let since = Instant::now();
     p.views[v].1.eval("document.title = 'caret:' + field.selectionStart");
     let caret = p.title_since(v, since, "caret:", LIMIT).map(|t| t.1);
