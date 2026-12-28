@@ -127,6 +127,7 @@ impl File {
                     volumes: if used_by.is_some() { Vec::new() } else { d.at.volumes.iter().map(|v| volume(d, v, &mut of_volumes)).collect() },
                     used_by,
                     closing: d.closing(people),
+                    taking_out: d.taking_out,
                 }
             })
             .collect();

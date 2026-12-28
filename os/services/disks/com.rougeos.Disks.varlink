@@ -56,7 +56,7 @@ interface com.rougeos.Disks
 # is_exact: false when something was replaced or cut off.
 type Name (text: string, is_exact: bool)
 
-# Every number below (written, opening, eject, vanished) comes from one count
+# Every number below (written, since, opening, eject, vanished) comes from one count
 # that only goes up, also when the service starts again, until the computer
 # does. No number is given twice. A whole number up to 2^53 - 1.
 
@@ -115,8 +115,31 @@ type Disk (
   volumes: []Volume,
 
   # Only while it is being ejected, or closed because its person left.
-  closing: ?Closing
+  closing: ?Closing,
+
+  # Whether the disk as a whole can be taken out as it is now. It is the same in
+  # everybody's file. Absent (an older service): not known.
+  taking_out: ?TakingOut
 )
+
+# since: new each time `now` changes, from the one count. So it goes up at every
+#   new use. What was said for an earlier number is over: show it no more.
+type TakingOut (now: Safety, since: int)
+
+#   safe: it can be taken out without an eject. Nothing on it is open, and
+#     everything is written. Before anything on it is opened, for anybody, the
+#     file says `not_safe`.
+#   not_safe: something on it is open, being opened or being closed, by you or
+#     by somebody else. It does not say that something is being written.
+#   not_known: nothing on it is open, but not everything may have been written.
+#     Never show it as safe. Opening a volume and ejecting the disk can settle it.
+# Take a word that you do not know for `not_known`.
+#
+# `safe` speaks of what goes through this service. It does not know of a program
+# of the system's own (root) that uses the disk past it. And a screen shows the
+# file as it was when it was read: read it again when it changes, and when the
+# sentence is drawn.
+type Safety (safe, not_safe, not_known)
 
 # As far as a disk tells: a card in some readers looks like a stick.
 type Kind (stick, disk, card, optical)

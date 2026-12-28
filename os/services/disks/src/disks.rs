@@ -19,7 +19,7 @@ use tokio::time::{Instant, MissedTickBehavior, interval, sleep, sleep_until};
 
 use crate::base::{self, Base, Content, Errors, Fault, Mount, NotOut, People, Records};
 use crate::hub::Order;
-use crate::messages::{AskedBy, Closing, Ended, Power, ReadOnly, Refused, Reply, Unavailable, Wish, Writing};
+use crate::messages::{AskedBy, Closing, Ended, Power, ReadOnly, Refused, Reply, Safety, TakingOut, Unavailable, Wish, Writing};
 use crate::view::{self, End, File};
 
 /// What the interface promises to list.
@@ -100,6 +100,10 @@ pub struct Disk {
     leaving: Option<(Closing, u64)>,
     /// Ejected, and nothing opened since: it may be taken out.
     is_done: bool,
+    /// Its last eject ended `failed`, whatever is known of its errors.
+    has_failed: bool,
+    /// As the files say it.
+    pub taking_out: Option<TakingOut>,
     /// It has gone already, and `close` has still to say how its eject ended.
     is_gone: bool,
     /// One thing at a time.
@@ -143,6 +147,18 @@ impl Disk {
 
     fn was_writable(&self) -> bool {
         self.open.values().any(|o| o.was_writable)
+    }
+
+    /// Whether it can be taken out as it is. `errors`: what is kept of it. That all
+    /// its volumes are closed does not say it: only an eject that ended `done`
+    /// says that what was open is written.
+    fn safety(&self, people: &People, errors: Option<Errors>) -> Safety {
+        let is_used = self.owner.is_some() || !self.open.is_empty() || self.opening.is_some() || self.closing(people).is_some();
+        match errors {
+            _ if is_used => Safety::NotSafe,
+            None | Some(Errors::NotWritten) if !self.has_failed => Safety::Safe,
+            _ => Safety::NotKnown,
+        }
     }
 
     /// Nobody has it open, and nothing is under way.
@@ -445,6 +461,8 @@ impl<B: Base> Disks<B> {
                 under: None,
                 leaving: None,
                 is_done: false,
+                has_failed: false,
+                taking_out: None,
                 is_gone: false,
                 turn: Rc::default(),
             });
@@ -556,6 +574,13 @@ impl<B: Base> Disks<B> {
         });
         if !*is_known {
             return;
+        }
+        for disk in disks.iter_mut() {
+            let now = disk.safety(people, records.get(disk.at.seq));
+            if disk.taking_out.is_none_or(|said| said.now != now) {
+                *number += 1;
+                disk.taking_out = Some(TakingOut { now, since: *number });
+            }
         }
         for me in &people.signed_in {
             let file = files.entry(me.uid).or_default();
@@ -824,6 +849,7 @@ impl<B: Base> Disks<B> {
             inner.files.values_mut().for_each(|f| f.ejected(&attachment, &end));
             if let Some(disk) = inner.disk_mut(&attachment) {
                 disk.under = None;
+                disk.has_failed = end.how == Ended::Failed || (disk.has_failed && end.how != Ended::Done);
                 disk.settle();
             }
             match end.power {

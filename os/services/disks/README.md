@@ -55,6 +55,12 @@ After a sleep, an eject can say `failed` though nothing is lost: a good disk can
 
 Of a disk that goes without a `done`, `vanished` says whether something was still to be written. That a volume was closed says nothing here either. So it is `no` only if nothing was open for writing since the last `done`; the service keeps that for its next process too. The kernel takes a disk's partitions away a moment before the disk. An open volume that is off the list while its disk is still there therefore stays open for two seconds, and is taken for closed after them. An eject finds out by itself.
 
+Whether a disk can be taken out as it is, without an eject, is in every file that lists it (`taking_out`), the same for everybody:
+
+- `not_safe` while a volume of it is open, being opened or being closed. The files say so before udisks is asked to open anything. When one of them cannot be written, the service ends and nothing is opened.
+- `safe` otherwise, if nothing was open for writing since it was plugged in or since the last `done`. That all its volumes are closed is not enough.
+- `not_known` in every other case: after an eject that ended `failed`, and after an opening that failed when the volume may have been open. What was open for writing is kept for the service's next process, with the errors above. So a new start does not turn `not_known` into `safe`, and somebody who signs in later, whose file has no word of that eject, reads the same. One thing is not kept: that an eject failed of a disk that nobody had opened. Nothing can be missing on that one.
+
 A sign-out closes the person's disks in the same way, tries every 3 s until they are closed or the person is back, and leaves them on. When the computer is switched off, systemd closes them, and the service only says so.
 
 ## Threat list
@@ -79,10 +85,10 @@ A sign-out closes the person's disks in the same way, tries every 3 s until they
   - An eject has no limit in time and holds its caller's connection for as long. The programs of one person can fill that person's eight, not those of others. What goes on after its caller has left counts too: with eight under way, the next call gets `busy`. An opening that has not begun when its caller leaves is not begun.
   - Each call has everything read again. A person's programs that call without a pause keep this service and udisks at work, and make the calls of others slower.
   - 16 disks that answer nothing would keep the next one waiting.
-- **What it does not know.** An SD card in the computer's own reader has no count of errors in the kernel. For such a card, step 4 says nothing, and `done` rests on the flush alone. Nor can it tell when a disk says that it has everything and has not.
+- **What it does not know.** Whether a program of root's uses an external disk past it. `safe` says nothing of that. A disk that is part of a RAID or of a volume group is not listed at all while that is running. An SD card in the computer's own reader has no count of errors in the kernel. For such a card, step 4 says nothing, and `done` rests on the flush alone. Nor can it tell when a disk says that it has everything and has not.
   - After its own start it does not know what was ejected or taken out before: both lists begin empty.
   - An error of the file system that the disk does not count is seen only by what follows it: the system stops the writing to that volume. The service may not open a person's folder, so it cannot ask the file system itself.
 
 ## Tests
 
-`src/tests.rs` runs the rules against a computer of its own, with a clock that the test moves. `src/bus.rs`, `src/device.rs` and `src/file.rs` have theirs beside them, and every line of `examples.jsonl` is held to the code. On the TEST image: G29 of `os/tests/integrity.py` (`os/tests/external-disks-guest.py`), with virtual USB disks.
+`src/tests.rs` runs the rules against a computer of its own, with a clock that the test moves. `src/bus.rs`, `src/device.rs` and `src/file.rs` have theirs beside them, and every line of `examples.jsonl` is held to the code. In every one of those tests, each file that is written is looked at: none may call a disk `safe` that is in use or whose last eject failed, and none may say it at the moment when a volume is about to be opened. On the TEST image: G29 of `os/tests/integrity.py` (`os/tests/external-disks-guest.py`), with virtual USB disks.

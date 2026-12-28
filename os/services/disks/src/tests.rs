@@ -9,7 +9,7 @@ use std::sync::mpsc::sync_channel;
 use std::sync::{Arc, Weak};
 
 use crate::base::{Errors, Person, Volume};
-use crate::messages::{Kind, Name, State, VolumeState};
+use crate::messages::{Kind, Name, Safety, State, VolumeState};
 
 const ANN: u32 = 1000;
 const BOB: u32 = 1001;
@@ -131,6 +131,13 @@ impl Base for Rc<Fake> {
 
     async fn open(&self, volume: &Volume, person: &str, is_read_only: bool) -> Result<String, Fault> {
         self.do_it(format!("open {}{}", volume.path, if is_read_only { " to read" } else { "" }));
+        // In every test: nobody's file calls a disk safe when something of it is about
+        // to be opened.
+        let its = self.world.borrow().disks.iter().find(|d| d.volumes.iter().any(|v| v.path == volume.path)).map(|d| format!("boot-{}", d.seq));
+        for (uid, file) in &self.world.borrow().files {
+            let said = file.disks.iter().find(|d| Some(&d.attachment) == its.as_ref()).and_then(|d| d.taking_out);
+            assert_ne!(said.map(|t| t.now), Some(Safety::Safe), "the file of {uid} at an opening");
+        }
         let kept = self.world.borrow().kept.clone();
         self.world.borrow_mut().kept_at_open = kept;
         sleep(Duration::from_millis(50)).await;
@@ -255,6 +262,14 @@ impl Base for Rc<Fake> {
     }
 
     fn say(&self, uid: u32, state: Option<&State>) {
+        // In every file of every test.
+        for disk in state.iter().flat_map(|s| &s.disks) {
+            let now = disk.taking_out.expect("always there").now;
+            let is_used = disk.used_by.is_some() || disk.closing.is_some() || disk.volumes.iter().any(|v| matches!(v.state, VolumeState::Opening | VolumeState::Open | VolumeState::Closing));
+            assert!(now == Safety::NotSafe || !is_used, "{now:?} in use: {disk:?}");
+            let last = state.iter().flat_map(|s| &s.ejected).find(|e| e.attachment == disk.attachment);
+            assert!(now != Safety::Safe || last.is_none_or(|e| e.end != Ended::Failed), "safe beside a failed eject: {disk:?}");
+        }
         let mut world = self.world.borrow_mut();
         if let Some(time) = world.says_slowly.take() {
             tokio::time::resume();
@@ -361,6 +376,13 @@ impl Trial {
         std::mem::take(&mut self.fake.world.borrow_mut().done)
     }
 
+    /// What this person's file says of the first disk: whether it can be taken out,
+    /// and since which number.
+    fn taking_out(&self, uid: u32) -> (Safety, u64) {
+        let said = self.file(uid).disks[0].taking_out.unwrap();
+        (said.now, said.since)
+    }
+
     fn states(&self, uid: u32) -> Vec<VolumeState> {
         self.file(uid).disks.iter().flat_map(|d| d.volumes.iter().map(|v| v.state)).collect()
     }
@@ -415,6 +437,98 @@ fn a_volume_is_opened_and_the_file_says_it_first() {
         t.change(|_| {}).await;
         let (second, other) = opened(t.open(ANN, "boot-41-p1").await);
         assert!(second > first && other != folder);
+    });
+}
+
+/// Of the whole disk, before anything of it is opened, and for everybody.
+#[test]
+fn whether_it_can_be_taken_out() {
+    trial(|| async {
+        let t = Trial::new(vec![base::Disk { switch: None, ..stick(41, "sda", &["HOLIDAY", "MORE"]) }]);
+        t.change(|_| {}).await;
+        let (now, first) = t.taking_out(ANN);
+        assert_eq!(now, Safety::Safe, "nobody has opened it");
+        // Two at the same moment: at each opening, `open` above looks at every file.
+        let (one, two) = (t.open_later(ANN, "boot-41-p1").await, t.open_later(ANN, "boot-41-p2").await);
+        let (now, second) = t.taking_out(ANN);
+        assert!(now == Safety::NotSafe && second > first);
+        opened(one.await.unwrap());
+        opened(two.await.unwrap());
+        // One of two is closed, and something else is plugged in: the same word, the same number.
+        t.fake.volume("sda2", |v| v.mount = None);
+        t.change(|w| w.disks.push(stick(42, "sdb", &["OTHER"]))).await;
+        assert_eq!(t.taking_out(ANN), (Safety::NotSafe, second));
+        // Whoever comes to the screen meanwhile finds it in use.
+        t.change(|w| w.people.at_screen = Some(BOB)).await;
+        assert_eq!((t.taking_out(BOB), t.file(BOB).disks[0].used_by.as_deref()), ((Safety::NotSafe, second), Some("ann")));
+        t.change(|w| w.people.at_screen = Some(ANN)).await;
+
+        // `done` and the word come together.
+        t.done();
+        assert!(is_done(&t.eject(ANN, "boot-41").await));
+        let file = t.file(ANN);
+        assert_eq!((file.ejected[0].end, file.ejected[0].power), (Ended::Done, Some(Power::On)));
+        let (now, third) = t.taking_out(ANN);
+        assert!(now == Safety::Safe && third > second);
+        // The old end stays when it is used again. The word does not.
+        opened(t.open(ANN, "boot-41-p1").await);
+        assert_eq!(t.file(ANN).ejected[0].end, Ended::Done);
+        let (now, fourth) = t.taking_out(ANN);
+        assert!(now == Safety::NotSafe && fourth > third);
+    });
+}
+
+/// All of its volumes are closed, and it is not safe.
+#[test]
+fn closed_is_not_written() {
+    // An eject that failed: for whoever signs in after it, and after a new start of the service.
+    trial(|| async {
+        let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
+        t.change(|w| (w.errors_at_close, w.people.signed_in[1].uid) = (1, 1002)).await;
+        opened(t.open(ANN, "boot-41-p1").await);
+        assert!(has_failed(&t.eject(ANN, "boot-41").await));
+        assert_eq!((t.states(ANN), t.taking_out(ANN).0), (vec![VolumeState::Closed], Safety::NotKnown));
+        t.change(|w| w.people = People { signed_in: vec![Person { uid: BOB, name: "bob".into() }], at_screen: Some(BOB), ..People::default() }).await;
+        assert_eq!((t.states(BOB), t.file(BOB).ejected.len(), t.taking_out(BOB).0), (vec![VolumeState::Closed], 0, Safety::NotKnown));
+        let before = t.taking_out(BOB).1;
+        let t = Trial::start(t.fake.clone());
+        t.change(|_| {}).await;
+        assert_eq!((t.states(BOB), t.file(BOB).ejected.len(), t.taking_out(BOB).0), (vec![VolumeState::Closed], 0, Safety::NotKnown));
+        assert!(t.taking_out(BOB).1 > before, "a new start never gives a number again");
+        // What settles it: opened again, and an eject that ends `done`.
+        t.change(|w| w.errors_at_close = 0).await;
+        opened(t.open(BOB, "boot-41-p1").await);
+        assert!(is_done(&t.eject(BOB, "boot-41").await));
+    });
+    // An opening that failed, and may have been open for a moment.
+    trial(|| async {
+        let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
+        t.change(|w| w.loses_answer = true).await;
+        assert_eq!(t.open(ANN, "boot-41-p1").await, Reply::NotOpened);
+        assert_eq!((t.states(ANN), t.taking_out(ANN).0), (vec![VolumeState::Failed], Safety::NotKnown));
+        let t = Trial::start(t.fake.clone());
+        t.change(|_| {}).await;
+        assert_eq!((t.states(ANN), t.taking_out(ANN).0), (vec![VolumeState::Closed], Safety::NotKnown));
+    });
+    // One that failed and was never open has changed nothing.
+    trial(|| async {
+        let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
+        t.change(|w| w.refuses = true).await;
+        assert_eq!(t.open(ANN, "boot-41-p1").await, Reply::NotOpened);
+        assert_eq!((t.states(ANN), t.taking_out(ANN).0), (vec![VolumeState::Failed], Safety::Safe));
+    });
+    // Nobody has opened it, and something else holds the disk at an eject: the word goes
+    // by that end until one ends `done`, also over an opening that fails.
+    trial(|| async {
+        let t = Trial::new(vec![base::Disk { switch: None, ..stick(41, "sda", &["HOLIDAY"]) }]);
+        t.change(|w| w.is_used = true).await;
+        assert!(has_failed(&t.eject(ANN, "boot-41").await));
+        assert_eq!(t.taking_out(ANN).0, Safety::NotKnown);
+        t.change(|w| (w.refuses, w.is_used) = (true, false)).await;
+        assert_eq!(t.open(ANN, "boot-41-p1").await, Reply::NotOpened);
+        assert_eq!(t.taking_out(ANN).0, Safety::NotKnown);
+        assert!(is_done(&t.eject(ANN, "boot-41").await));
+        assert_eq!(t.taking_out(ANN).0, Safety::Safe);
     });
 }
 

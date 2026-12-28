@@ -68,6 +68,8 @@ words! {
     Ended { Done, Busy, Gone, Failed }
     Power { Off, On }
     Writing { No, Yes, NotKnown }
+    /// Of a whole disk.
+    Safety { Safe, NotSafe, NotKnown }
     /// Why a call was not accepted.
     Refused { Gone, Behind, Locked, InUse, Encrypted, NotReadable, Closing, NotAllowed }
     /// Why nothing can be done now.
@@ -99,6 +101,16 @@ pub struct Disk {
     pub volumes: Vec<Volume>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub closing: Option<Closing>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub taking_out: Option<TakingOut>,
+}
+
+/// Whether it can be taken out as it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(Deserialize), serde(deny_unknown_fields))]
+pub struct TakingOut {
+    pub now: Safety,
+    pub since: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
