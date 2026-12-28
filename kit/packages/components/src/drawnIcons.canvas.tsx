@@ -1,20 +1,20 @@
 // The icons of the kinds of file (drawn-icons.ts), beside a folder, in light and dark: at the sizes that
 // Files draws them, and on a selected row. And as a table, a list and the icon grid show them (T2386).
-import { useMemo, type FC } from "react";
+import type { FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { fileText } from "@rouge-kit/icons";
 import { Image } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Column } from "./column.tsx";
 import { drawnIcons } from "./drawn-icons.ts";
-import { PICTURE, SMALL_TILE } from "./folder-drawing.ts";
+import { PICTURE } from "./folder-drawing.ts";
 import { IconGrid } from "./iconGrid.tsx";
 import { List } from "./list.tsx";
 import { Preview } from "./preview.tsx";
 import { Row } from "./row.tsx";
 import { SelectionLookContext } from "./selection-look.ts";
 import { Table, type TableColumn } from "./table.tsx";
-import { useIconAccent } from "./useIconAccent.ts";
+import { useDrawnIcons } from "./useDrawnIcons.ts";
 
 //
 // Types.
@@ -131,13 +131,12 @@ const GridPane = tiwi(Column)`
 
 const DrawnTile: FC<DrawnTileProps> = props => {
   const { name, tile, isSelected = false } = props;
-  const accent = useIconAccent();
-  const bytes = useMemo(() => new TextEncoder().encode(drawnIcons[name].svg({ isSmall: tile <= SMALL_TILE, isOnAccent: isSelected, accent })), [name, tile, isSelected, accent]);
+  const picture = useDrawnIcons(tile)(drawnIcons[name], isSelected);
   const side = tile * PICTURE;
 
   return (
     <Tile role="none" style={{ w: tile, h: tile }}>
-      <Picture source={{ bytes }} isDecorative style={{ abs: [(tile - side) / 2, (tile - side) / 2], w: side, h: side }} />
+      <Picture source={{ pixels: picture }} isDecorative style={{ abs: [(tile - side) / 2, (tile - side) / 2], w: side, h: side }} />
     </Tile>
   );
 };
