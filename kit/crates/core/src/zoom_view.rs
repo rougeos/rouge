@@ -99,7 +99,8 @@ struct Pinch {
     asked: f32,
     /// The content's point under them.
     point: [f32; 2],
-    /// How far out of its bounds the content was when they took it, kept until they let go.
+    /// How far out of its bounds the content is: what of it was when they took it is left, and
+    /// what they scrolled past an edge since.
     slack: [f32; 2],
     /// It took a view that was in Fit.
     was_fit: bool,
@@ -150,8 +151,7 @@ impl View {
 
     /// It goes to where it is now from `scale` and `at`, as it is drawn.
     pub fn set_off(&mut self, (scale, at): (f32, [f32; 2])) {
-        let within = self.bounded(scale, at);
-        self.way = Some(Way { scale, within, out: [0, 1].map(|axis| at[axis] - within[axis]) });
+        self.way = Some(Way { scale, within: self.bounded(scale, at), out: self.out(scale, at) });
     }
 
     pub fn arrive(&mut self) {
@@ -230,6 +230,12 @@ impl View {
                 at[axis].clamp(port - inset - content, inset)
             }
         })
+    }
+
+    /// How far out of its bounds content at `scale` is at `at`.
+    fn out(&self, scale: f32, at: [f32; 2]) -> [f32; 2] {
+        let within = self.bounded(scale, at);
+        [0, 1].map(|axis| at[axis] - within[axis])
     }
 
     /// What the bars show of content at `scale` whose corner is at `at`: how far it is scrolled, and
@@ -352,8 +358,10 @@ impl View {
             let way = self.way.as_mut().unwrap();
             way.within = [0, 1].map(|axis| way.within[axis] + within[axis] - was[axis]);
         }
+        let out = self.out(self.scale, self.at);
         if let Some(p) = &mut self.pinch {
             p.point = [0, 1].map(|axis| p.point[axis] + moved[axis] / self.scale);
+            p.slack = out;
         }
         moved
     }
@@ -370,12 +378,12 @@ impl View {
 
     /// Two fingers took the content at `place` of the view, where it was drawn `scale` large at `at`.
     pub fn pinch(&mut self, place: [f32; 2], scale: f32, at: [f32; 2]) {
-        let within = self.bounded(scale, at);
+        let slack = self.out(scale, at);
         (self.scale, self.at, self.way) = (scale, at, None);
         self.pinch = Some(Pinch {
             asked: self.asked(scale),
             point: View::point(place, scale, at),
-            slack: [0, 1].map(|axis| at[axis] - within[axis]),
+            slack,
             was_fit: self.zoom == Zoom::FIT,
         });
     }
@@ -389,11 +397,13 @@ impl View {
         // Less than a pixel is what rounding to whole ones left, and stays: the point under the
         // fingers does not move for it.
         p.slack = p.slack.map(|slack| if slack.abs() <= self.pixel { slack } else { slack * keep });
-        self.pinch = Some(p);
         self.scale = scale;
         let free = View::with_point(p.point, place, self.scale);
         let held = self.bounded(self.scale, [0, 1].map(|axis| free[axis] - p.slack[axis]));
         self.at = [0, 1].map(|axis| held[axis] + p.slack[axis]);
+        // What they brought back within the bounds does not go out again.
+        p.slack = self.out(self.scale, self.at);
+        self.pinch = Some(p);
         self.zoom = Zoom::Scale(self.scale);
     }
 
@@ -510,11 +520,10 @@ impl Scrolled {
         let past = |axis: usize, offset: f32, max: [f32; 2]| offset - offset.clamp(0.0, max[axis].max(0.0));
         let went = [0, 1].map(|axis| offset[axis] - self.offset[axis]);
         self.is_theirs |= by == By::Person;
-        // The jump asked for comes in the next frame, on its own or with a little of the person's.
-        let jumped = self.asked.take().map(|to| [0, 1].map(|axis| to[axis].clamp(0.0, max[axis].max(0.0)))).filter(|to| {
-            let far = |from: [f32; 2]| (0..2).map(|axis| (to[axis] - from[axis]).abs()).fold(0.0, f32::max);
-            far(offset) * 4.0 < far(self.offset)
-        });
+        // The jump asked for has landed in the next frame, on its own or with what the person scrolled
+        // on from it, however far that is. One that has nowhere to go tells nothing.
+        let jumped = self.asked.take().map(|to| [0, 1].map(|axis| to[axis].clamp(0.0, max[axis].max(0.0))));
+        let jumped = jumped.filter(|to| (0..2).any(|axis| (to[axis] - self.offset[axis]).abs() > 0.05));
         let mut own = [0.0; 2];
         let mut own_past = [0.0; 2];
         for axis in 0..2 {
@@ -522,12 +531,15 @@ impl Scrolled {
             let left = self.left[axis] + past(axis, was, max) - past(axis, was, self.max);
             let is_past = past(axis, offset[axis], max);
             let is_left = if left * is_past > 0.0 { left.abs().min(is_past.abs()).copysign(left) } else { 0.0 };
-            self.left[axis] = is_left;
             own[axis] = match jumped {
                 Some(to) => offset[axis] - to[axis],
                 None => went[axis] - (is_left - left),
             };
-            own_past[axis] = is_past - is_left;
+            // They scrolled on in the frame that made the box smaller: within the old one's ends
+            // is no stretch past the new one's.
+            let is_cut_off = is_past - past(axis, offset[axis], self.max);
+            self.left[axis] = if is_cut_off * is_past > 0.0 && is_cut_off.abs() > is_left.abs() { is_cut_off } else { is_left };
+            own_past[axis] = is_past - self.left[axis];
         }
         (self.offset, self.max) = (offset, max);
         let moved = if by == By::Layout || !self.is_theirs { [0.0; 2] } else { view.scrolled(own, own_past, by == By::Return) };
@@ -792,6 +804,33 @@ mod tests {
     }
 
     #[test]
+    fn a_pan_in_the_frame_of_a_smaller_box_stops_at_the_edge() {
+        // Pinched from 200% to 100% with the box of 200% still there, and two fingers go on 900 to
+        // the far side in the frame that lays out the smaller one.
+        let (mut v, mut s) = scrolled_to([100.0, 100.0]);
+        v.command(Zoom::Scale(1.0), None);
+        s.taken();
+        s.told([1000.0, 100.0], [216.0, 90.0], By::Person, &mut v);
+        near(&v.at(), &[-216.0, v.at()[1]]);
+        // They go on: only this is the stretch. And its way back takes nothing with it.
+        s.told([1010.0, 100.0], [216.0, 90.0], By::Person, &mut v);
+        near(&v.at(), &[-226.0, v.at()[1]]);
+        s.told([500.0, 100.0], [216.0, 90.0], By::Return, &mut v);
+        near(&v.at(), &[-216.0, v.at()[1]]);
+    }
+
+    #[test]
+    fn what_a_pinch_had_past_an_edge_does_not_come_back() {
+        // Taken 80 past the near edge, scrolled back within it, and the fingers move out again.
+        let mut v = view([1440.0, 960.0], Zoom::Scale(2.0), [648.0, 450.0]);
+        v.pinch([300.0, 200.0], 2.0, [80.0, -100.0]);
+        v.scrolled([90.0, 0.0], [0.0; 2], false);
+        near(&v.at(), &[-10.0, -100.0]);
+        v.pinched(1.0, [360.0, 200.0]);
+        near(&v.at(), &[0.0, -100.0]);
+    }
+
+    #[test]
     fn a_glide_that_runs_into_an_edge_stretches_past_it_as_far_as_what_scrolls() {
         // The renderer names the way out past the edge and the way back alike.
         let (mut v, mut s) = scrolled_to([1000.0, 40.0]);
@@ -824,6 +863,12 @@ mod tests {
         near(&v.at(), &[at[0] - 12.0, at[1]]);
         s.told([to[0] + 5.0, to[1]], [1944.0, 1170.0], By::Glide, &mut v);
         near(&v.at(), &[at[0] - 17.0, at[1]]);
+        // A short jump, and fingers that go on further than it in the same frame.
+        s.told([to[0] - 35.0, to[1]], [1944.0, 1170.0], By::Layout, &mut v);
+        let at = v.at();
+        s.asks(v.offset());
+        s.told([v.offset()[0] - 90.0, v.offset()[1]], [1944.0, 1170.0], By::Person, &mut v);
+        near(&v.at(), &[at[0] + 90.0, at[1]]);
     }
 
     #[test]
