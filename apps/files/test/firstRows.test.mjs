@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
 import { build } from "esbuild";
 import { DETAIL_BATCH } from "../src/folderReading.ts";
+import { drawOwnSvg } from "./iconHost.mjs";
 
 // Capture the real Table records sent to Kit before reporting any viewport.
 // Control the watch so a same-turn rename always races its notification.
@@ -71,6 +72,7 @@ test("List opens with the first details and gives a stalled read only a short he
   let window, list, records = [], visible = 20;
   const frames = [];
   globalThis.__kitHost = {
+    drawOwnSvg,
     connect(listener) { send = event => listener(JSON.stringify(event)); },
     request() { return "null"; },
     dropBytes() {},
