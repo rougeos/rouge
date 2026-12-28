@@ -46,8 +46,9 @@ export interface QuickLookProps {
   /** The person asked, in the panel, for the item before or after. The caller selects it, or does
    *  nothing at the end of its list. */
   readonly onStep: (by: -1 | 1) => void;
-  /** The person asked, in the panel, to open the item with its app. */
-  readonly onOpen: () => void;
+  /** The person asked, in the panel, to open the item with its app. Left out, the panel has no
+   *  Open button: a file chooser's preview must not start another app. */
+  readonly onOpen?: () => void;
   /** Dismissed, by Escape or the panel's close button. It draws nothing from here on; the caller
    *  removes it. */
   readonly onClose: () => void;

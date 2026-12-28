@@ -11,6 +11,7 @@
 //!   web-probe pages            the processes' memory with 0, 1 and 5 pages, and after the last closes
 //!   web-probe states           what the engine says of a page: its address, a reload while another loads,
 //!                              and more than an app takes
+//!   web-probe scales           the pictures at every screen scale, and input there (run-linux.py)
 //!   web-probe reading          one page over the whole window at 60 and at 120 pictures a second:
 //!                              what the engine hands over, and what each frame costs (run-linux.py)
 //!
@@ -19,9 +20,10 @@
 //! serves the inspect interface; snapshots go to KIT_PROBE_OUT (default ./probe-out).
 //! KIT_PROBE_COMPOSITOR names our compositor's control socket, for pictures of the screen too.
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 mod apart;
 mod pages;
+mod scales;
 mod states;
 mod sys;
 
@@ -52,6 +54,12 @@ struct Log {
     buffers: Vec<u64>,
     events: Vec<(Instant, WebEvent)>,
     cursors: Vec<ks::Cursor>,
+    /// Set for `scales`, which reads the pictures: copying them takes time that the other modes measure.
+    keeps_pixels: bool,
+    /// The newest picture from memory of the page and of its list: width, height, BGRA rows.
+    pixels: [Option<(u32, u32, Vec<u8>)>; 2],
+    /// Where the page last said its list is, in points of the view.
+    popup: Option<[f32; 4]>,
 }
 
 struct Tap {
@@ -82,6 +90,11 @@ impl SurfaceHold for TapHold {
         {
             let mut l = self.log.0.lock().unwrap();
             l.presents.push_back((now, layer, frame.width, frame.height));
+            if let ks::FrameHandle::Bgra { data, stride } = frame.handle && l.keeps_pixels {
+                let row = frame.width as usize * 4;
+                let pixels = data.chunks(stride as usize).take(frame.height as usize).flat_map(|r| &r[..row]).copied().collect();
+                l.pixels[usize::from(layer == Layer::Popup)] = Some((frame.width, frame.height, pixels));
+            }
             if layer == Layer::Main {
                 let (kind, buffer) = described(&frame);
                 *l.kinds.entry(kind).or_default() += 1;
@@ -95,6 +108,9 @@ impl SurfaceHold for TapHold {
         self.inner.present(layer, frame, lent)
     }
     fn popup(&self, rect: Option<[f32; 4]>) {
+        if rect.is_some() {
+            self.log.0.lock().unwrap().popup = rect;
+        }
         self.inner.popup(rect)
     }
     fn cursor(&self, c: ks::Cursor) {
@@ -149,6 +165,8 @@ struct Probe {
     next_id: u32,
     /// The pictures a second asked of the engine (0: the engine's own, 60).
     rate: u32,
+    /// For `scales` (Log).
+    keeps_pixels: bool,
     pages: std::path::PathBuf,
     out: std::path::PathBuf,
     started: Instant,
@@ -174,6 +192,7 @@ impl Probe {
     /// Opens a web view drawing into the surface `name`.
     fn open(&mut self, name: &str, url: &str, transparent: bool) -> usize {
         let log: Arc<(Mutex<Log>, Condvar)> = Arc::default();
+        log.0.lock().unwrap().keeps_pixels = self.keeps_pixels;
         let host = backend().surface(name).expect("surface");
         let tap = Arc::new(Tap { inner: host, log: log.clone() });
         let l2 = log.clone();
@@ -668,9 +687,11 @@ fn latency(p: &mut Probe, times: u64, rest_us: u64) {
     for (what, samples) in [("move", moves), ("key", keys), ("move-drawn", moves_drawn), ("key-drawn", keys_drawn)] {
         println!("samples {what} {samples:.2?}");
     }
-    let (w, h) = p.log(v).0.lock().unwrap().presents.iter().rev().find(|(_, l, ..)| *l == Layer::Main).map_or((1, 1), |p| (p.2, p.3));
     #[cfg(target_os = "linux")]
-    summary(&format!("a picture of {w}x{h} into shared memory and out of it"), &mut apart::copies(w as usize * h as usize * 4));
+    {
+        let (w, h) = p.log(v).0.lock().unwrap().presents.iter().rev().find(|(_, l, ..)| *l == Layer::Main).map_or((1, 1), |p| (p.2, p.3));
+        summary(&format!("a picture of {w}x{h} into shared memory and out of it"), &mut apart::copies(w as usize * h as usize * 4));
+    }
     println!("the pictures: {:?}", p.log(v).0.lock().unwrap().kinds);
 }
 
@@ -729,21 +750,25 @@ fn main() {
         println!("window ready after {:.0} ms", (started - t_launch).as_secs_f64() * 1000.0);
         let post = backend().post_ui().expect("post_ui");
         let data_dir = out.join("profile").to_string_lossy().to_string();
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         let apart = std::env::var_os("KIT_WEB_ENGINE").map(|program| Arc::new(apart::Apart::new(program.into(), data_dir.clone())) as Arc<dyn WebEngine>);
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
         let apart = None;
         let engine: Arc<dyn WebEngine> = apart.unwrap_or_else(|| kit_web_cef::engine(EngineConfig { post_ui: post, data_dir }));
-        let mut p = Probe { engine: engine.clone(), views: Vec::new(), seq: 0, next_id: 0, rate: 0, pages: pages_dir, out, started };
+        let mut p = Probe { engine: engine.clone(), views: Vec::new(), seq: 0, next_id: 0, rate: 0, keeps_pixels: mode == "scales", pages: pages_dir, out, started };
         match mode.as_str() {
             "reading" => {}
-            "memory" | "pages" => p.submit(json!([["c", 1, "view", {"tw": {"w": "full", "h": "full"}}], ["a", 0, 1, 0]])),
+            "memory" | "pages" | "scales" => p.submit(json!([["c", 1, "view", {"tw": {"w": "full", "h": "full"}}], ["a", 0, 1, 0]])),
             _ => scene(&mut p),
         }
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match mode.as_str() {
             "measure" => measure(&mut p),
             "reading" => reading(&mut p),
             "states" => states::states(&mut p),
+            "scales" => {
+                p.next_id = 100;
+                scales::scales(&mut p)
+            }
             "latency" => latency(&mut p, 300, 35_000),
             // As a person's single press: the page has come to rest before each.
             "rest" => latency(&mut p, 150, 120_000),

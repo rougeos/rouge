@@ -1,10 +1,13 @@
 use std::fs::File;
+use std::io;
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use super::super::message::tests::{Chance, alone};
 use super::super::message::{ADDRESS, Command, Life, ToApp, ToEngine, WORDS};
-use super::super::{PAGES, Picture, Pixels, Plane, WAITING, WAITING_BYTES};
+use super::super::{HANDLES, MESSAGE_BYTES, PAGES, Picture, Pixels, Plane, WAITING, WAITING_BYTES, pair};
+use super::super::socket::check;
 use super::*;
 use kit_core::surface::{Cursor, Input, Layer, Mods, SurfaceSize};
 
@@ -13,13 +16,13 @@ type EngineSide = Line<ToApp, ToEngine>;
 
 fn joined() -> (AppSide, EngineSide) {
     let (a, b) = pair().unwrap();
-    (Line::new(a).unwrap(), Line::new(b).unwrap())
+    (Line::new(Way::new(a).unwrap()), Line::new(Way::new(b).unwrap()))
 }
 
 /// The framework's end, and the bare socket that a hostile engine writes to.
 fn hostile() -> (AppSide, OwnedFd) {
     let (a, b) = pair().unwrap();
-    (Line::new(a).unwrap(), b)
+    (Line::new(Way::new(a).unwrap()), b)
 }
 
 fn next<Out: Message, In: Message>(line: &Line<Out, In>) -> Result<(In, Vec<OwnedFd>), End> {
@@ -172,7 +175,7 @@ fn the_message_after_the_most_that_wait_ends_the_line() {
     assert_eq!(close(0), Err(End::Broken("too many messages wait")), "and it stays ended");
     assert_eq!(next(&app).err(), Some(End::Broken("too many messages wait")));
     // The first word of a line that was held comes before as many.
-    let app = AppSide::held(pair().unwrap().0).unwrap();
+    let app = AppSide::held(Way::new(pair().unwrap().0).unwrap());
     for n in 0..WAITING {
         app.send(ToEngine::Close { page: n as u32 }, vec![]).unwrap();
     }
@@ -215,7 +218,7 @@ fn an_engine_has_room_for_how_all_its_pages_are() {
 
 #[test]
 fn a_size_takes_the_older_ones_place() {
-    let app = AppSide::held(pair().unwrap().0).unwrap();
+    let app = AppSide::held(Way::new(pair().unwrap().0).unwrap());
     let size = |width: f32| ToEngine::Resize { page: 1, size: SurfaceSize { width, height: 1.0, scale: 1.0 } };
     let stop = ToEngine::Do { page: 1, what: Command::Stop };
     for m in [ToEngine::Close { page: 3 }, size(1.0), stop.clone(), size(2.0)] {
@@ -227,7 +230,7 @@ fn a_size_takes_the_older_ones_place() {
 
 #[test]
 fn one_that_took_in_another_is_as_long_as_it_is_now() {
-    let app = AppSide::held(pair().unwrap().0).unwrap();
+    let app = AppSide::held(Way::new(pair().unwrap().0).unwrap());
     for x in [1.0, 123_456.79] {
         app.send(ToEngine::Input { page: 1, input: Input::PointerMove { x, y: 0.0, mods: Mods::default() } }, vec![]).unwrap();
     }
@@ -286,7 +289,7 @@ fn a_person_with_room_for_few_files() {
         // Without room for the files, which are then closed: they are no more under way.
         let mut words = [0; 1024];
         // SAFETY: room for one message, as said.
-        let got = unsafe { libc::recv(app.socket.as_raw_fd(), words.as_mut_ptr().cast(), words.len(), 0) };
+        let got = unsafe { libc::recv(app.way.socket.as_raw_fd(), words.as_mut_ptr().cast(), words.len(), 0) };
         assert_eq!(message::read(&words[..usize::try_from(got).expect("a message")], HANDLES), Ok(picture(n)));
     }
     drop(app);

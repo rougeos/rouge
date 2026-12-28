@@ -5,7 +5,7 @@ status: in-progress
 owner: t2035-disks
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T04:14Z
+updated: 2026-12-28T06:25Z
 blocked: Files' half (T2031): the chooser's handoff and the demonstration on disposable volumes are done with it.
 parent: T2031
 ---
@@ -80,3 +80,5 @@ For example, open the second volume of a USB disk in Files and choose a document
   - Not tried: a real stick, a disk vanishing on hardware, the real service.
   - The device-number fault of the real-mount check was not run again after the case was fixed.
   - Translations are unread drafts. Worktree build/worktrees/t2035-disks stays while the task is open.
+- 2026-12-28T06:25Z OS T2034 ran the client from desktop 49 against the service in image 52221675647 on arm64. State, Open, busy and Eject passed on virtual FAT and exFAT media. That trial bypassed the Files UI, chooser and system notice.
+  - The Files reader from c71f13aaa needs desktop 50 or later. Check the same attachment across an eject and reconnect, then check the visible status with T2305.

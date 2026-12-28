@@ -26,7 +26,7 @@ interface ListEntry extends FolderEntry {
 const rowKey = (entry: FolderEntry) => entry.name;
 const isOpenable = (entry: FolderEntry) => entry.kind === "directory";
 
-const COLUMNS = [
+export const FILE_COLUMNS = [
   {
     id: "name", title: t`Name`, value: entry => entry.label ?? entry.name, isSortable: true,
     cut: "middle",
@@ -145,8 +145,8 @@ export const FilesTable: FC<FilesTableProps> = props => {
   // Reversing a complete reading keeps the rows and their formatted cells.
   const displayed = useMemo(() => measured.size ? rows.map(row => measured.get(row.name) ?? row) : rows, [rows, measured]);
   const columns = useMemo(() => [
-    { ...COLUMNS[0], picture: (row: ListEntry) => picture(byName.get(row.name) ?? row) },
-    COLUMNS[1], COLUMNS[2], COLUMNS[3],
+    { ...FILE_COLUMNS[0], picture: (row: ListEntry) => picture(byName.get(row.name) ?? row) },
+    FILE_COLUMNS[1], FILE_COLUMNS[2], FILE_COLUMNS[3],
   ], [picture, byName]);
   const canOpen = (keys: readonly string[]) =>
     keys.length === 1 && rows.some(row => row.name === keys[0] && isOpenable(row));

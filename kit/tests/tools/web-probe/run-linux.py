@@ -5,10 +5,12 @@ From a checkout, where the engine's environment (CEF_PATH, KIT_CEF_DIR, KIT_WEB_
 caller's (crates/web-cef):
 
     python3 -I tests/tools/web-probe/run-linux.py check --compositor BIN --probe BIN --out DIR
+    python3 -I tests/tools/web-probe/run-linux.py scales --compositor BIN --probe BIN --out DIR
     python3 -I tests/tools/web-probe/run-linux.py memory --compositor BIN --probe BIN --out DIR
 
 `check` says which of the probe's measurements came out, and ends with `PASS: 0 failed` or
-`FAIL: n failed`. `memory` prints the memory of 1, 5 and 30 pages.
+`FAIL: n failed`. `scales` does the same for the pictures and the input at each screen scale.
+`memory` prints the memory of 1, 5 and 30 pages.
 
 From a reading pack (PACK.md), on a machine with a graphics card:
 
@@ -152,6 +154,22 @@ def check(a):
     return 1 if failed else 0
 
 
+def scales(a):
+    env = dict(os.environ)
+    # A screen that holds the probe's window at scale 2.
+    text = run(a.compositor, a.probe, "scales", a.out, env, size="2800x2000")
+    print(text)
+    lines = re.findall(r"^(PASS|FAIL) (scales\.\S+?):", text, re.M)
+    failed = [name for kind, name in lines if kind == "FAIL"]
+    # 1 for the load, 3 for each of 8 looks at a view, 3 for each of 3 scales with presses.
+    if len(lines) != 34 or not re.search(r"^probe exit status: 0$", text, re.M):
+        failed.append(f"the probe ran to its end with its 34 checks (it printed {len(lines)})")
+    for name in failed:
+        print("FAIL:", name)
+    print("PASS: 0 failed" if not failed else f"FAIL: {len(failed)} failed")
+    return 1 if failed else 0
+
+
 def memory(a):
     text = run(a.compositor, a.probe, "memory", a.out, dict(os.environ))
     print("\n".join(l for l in text.splitlines() if re.match(r"(==| |probe|TIMEOUT)", l)))
@@ -270,7 +288,7 @@ def reading(a):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=["check", "memory", "reading", "compare"])
+    ap.add_argument("what", choices=["check", "scales", "memory", "reading", "compare"])
     ap.add_argument("--compositor")
     ap.add_argument("--probe")
     ap.add_argument("--out")
@@ -282,7 +300,7 @@ def main():
     if a.what in ("reading", "compare"):
         sys.exit(reading(a))
     a.compositor, a.probe, a.out = os.path.abspath(a.compositor), os.path.abspath(a.probe), os.path.abspath(a.out)
-    sys.exit(check(a) if a.what == "check" else memory(a))
+    sys.exit({"check": check, "scales": scales, "memory": memory}[a.what](a))
 
 
 if __name__ == "__main__":

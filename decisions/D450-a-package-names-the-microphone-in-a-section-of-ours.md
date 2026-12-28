@@ -6,7 +6,7 @@ date: 2026-12-27
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D452]
 refines: [D204, D443]
 specs:
   - specs/03-app-model.md
@@ -39,6 +39,9 @@ microphone[fr]=Pour enregistrer des messages vocaux
 - `microphone` and `camera` say that the app wants them. The text is the reason that the dialog shows ([D204](D204-an-app-may-give-a-reason-for-each-permission.md)).
 - `files`, `notifications` and `location` may stand there with a reason. For those, Flatpak's own words say what the app wants.
 - Flatpak's build tool can write the section. Flatpak itself reads the sections that it knows and passes over the others.
+- **Languages** are spelled as in the other key files of a Linux desktop: `fr`, `pt_BR`, `zh_CN` for Simplified Chinese and `zh_TW` for Traditional, with no encoding. There is one spelling for each, so `pt-BR` and `zh_Hans` are not read.
+- **The line with no language is English.** The system goes through the person's languages in their order, each first with its region and then without. At English, or at the end of the list, it takes the line with no language. So a person who has English first and French second reads English.
+- **A reason is one line of at most 120 characters,** with no control characters and nothing that turns the direction of the text around. A line that breaks this is passed over, never cut, since a cut sentence can say something else. The app's wish for the microphone still counts, and the dialog then shows no reason.
 
 ## What keeps the microphone shut
 

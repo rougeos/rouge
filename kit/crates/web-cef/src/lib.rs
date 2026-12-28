@@ -20,7 +20,7 @@
 mod keys;
 #[cfg(target_os = "macos")]
 mod mac;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod program;
 mod pump;
 mod view;
@@ -106,7 +106,11 @@ wrap_app! {
     impl App {
         fn on_before_command_line_processing(&self, _process_type: Option<&CefString>, command_line: Option<&mut CommandLine>) {
             let Some(cl) = command_line else { return };
-            for s in ["no-startup-window", "noerrdialogs", "use-mock-keychain", "disable-features=MacAppCodeSignClone"] {
+            // The engine reads only the last `disable-features`, so there is one, with one value a system. On
+            // Linux: a page has no window that could tell a scale, and with this feature on the engine asks one
+            // anyway and draws at 1, whatever we answer (`screen_info` in view.rs).
+            let off = if cfg!(target_os = "macos") { "disable-features=MacAppCodeSignClone" } else { "disable-features=WaylandFractionalScaleV1" };
+            for s in ["no-startup-window", "noerrdialogs", "use-mock-keychain", off] {
                 match s.split_once('=') {
                     Some((k, v)) => cl.append_switch_with_value(Some(&k.into()), Some(&v.into())),
                     None => cl.append_switch(Some(&s.into())),
@@ -146,13 +150,7 @@ fn start(config: &EngineConfig) -> Result<(), String> {
     let helper = env("KIT_WEB_HELPER")?;
     #[cfg(target_os = "macos")]
     {
-        let lib = format!("{dir}/Chromium Embedded Framework.framework/Chromium Embedded Framework");
-        let c = std::ffi::CString::new(lib.clone()).map_err(|e| e.to_string())?;
-        // SAFETY: a NUL-terminated path.
-        if unsafe { load_library(Some(&*c.as_ptr().cast())) } != 1 {
-            return Err(format!("cannot load the Embedded Framework at {lib}"));
-        }
-        IS_LOADED.store(true, Ordering::Release);
+        mac::load(&format!("{dir}/Chromium Embedded Framework.framework"))?;
         mac::install_app_protocol();
     }
     let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
