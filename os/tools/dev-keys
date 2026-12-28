@@ -583,6 +583,8 @@ cmd_rehearse() {
   echo "rehearsal in $d (throwaway keys). Full check: os/tools/dev-keys-check $1"
 }
 
+[ -f "$(dirname "$0")/../files/image-policy/policy.json" ] || die "run it from a checkout of the repository: nothing was asked or made"
+
 case ${1:-} in
   new) shift; cmd_new "$@" ;;
   next) shift; cmd_next "$@" ;;
