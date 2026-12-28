@@ -33,7 +33,9 @@ async function check(name, run) {
     console.log(`PASS ${name}`);
   } catch (error) {
     failed++;
-    console.log(`FAIL ${name}: ${error.code ?? error.message.replace(/\s+/g, " ")}`);
+    // What was asserted is said; of an error of the system's only its code, whose message has a path.
+    const said = error.code === "ERR_ASSERTION" ? error.message.replace(/\s+/g, " ") : error.code ?? error.message;
+    console.log(`FAIL ${name}: ${said}`);
   }
 }
 
