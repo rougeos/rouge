@@ -94,8 +94,10 @@ def main():
             print(f"UNJUDGED between: SKIPPED, no compositor at {where} (KIT_COMPOSITOR; the kit workflow builds it with every run of kit's jobs, T437)", flush=True)
         return
     work = tempfile.mkdtemp(prefix="kit-between-", dir="/tmp")
+    # (Its first line says which framework it was built for.)
+    first, rest = open(BUILT).read().split("\n", 1)
     with open(BUNDLE, "w") as f:
-        f.write(CLOCK + open(BUILT).read())
+        f.write(f"{first}\n{CLOCK}{rest}")
     try:
         run(work)
     finally:
