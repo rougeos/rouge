@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T00:01Z
+updated: 2026-12-28T00:22Z
 blocked: Waiting for T797 review before checking the shared transfer window and last browser handoff with the live queue.
 parent: T797
 ---
@@ -137,3 +137,4 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
   - Review a persistent lock, unavailable media, Stop and the interaction with T2249 before adopting the change. Do not infer permission to run a transfer from a restored row.
 - 2026-12-28T00:01Z Include this T2250 case in the transfer window review. Two copies finish 17 ms apart while locked. After release the first result saves, a waiting copy starts and finishes immediately, and Finish quits before the second result saves.
   - The second result is then uncertain even though the copy has finished. Preserve the evidence and never repeat the transfer. Decide how long Finish should wait with the window review.
+- 2026-12-28T00:22Z T2255 simulated closing a drive while the queue waited to record the start of a copy. If the database was still locked, Cancel could leave an unstarted row where a canceled answer belonged. Reopening did not run it. Include that distinction in the transfer history review.

@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-cosmos-layout
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T00:14Z
-blocked: Waiting for hosted Linux run 52193434581. Compare the six moves, the three deliberate history traversals and the two article requests with T2253.
+updated: 2026-12-28T00:23Z
 parent: T503
 ---
 
@@ -18,8 +17,8 @@ Keep this independent of the open design round. Use a temporary technical fixtur
 
 ## Done when
 
-- [ ] Exercise all four arrangements. Record the view dimensions and the current title, address and history while the page moves or resizes.
-- [ ] Follow the link and use Back and Forward across those changes. Compare the requests to the unchanged view. Record any reload, lost state or limitation with Kit.
+- [x] Exercise all four arrangements. Record the view dimensions and the current title, address and history while the page moves or resizes.
+- [x] Follow the link and use Back and Forward across those changes. Compare the requests to the unchanged view. Record any reload, lost state or limitation with Kit.
 
 ## Log
 
@@ -29,3 +28,9 @@ Keep this independent of the open design round. Use a temporary technical fixtur
   - Shell, TSX and Python syntax, both article inputs and the source paths on f3d466dcd passed the local checks. The hosted result is still needed.
 - 2026-12-28T00:14Z I checked the six layout changes, the actual page dimensions to expect and the link after relocation. Started hosted arm64 run 52193434581 on f3d466dcd0, with the same native module from 52191132108 as T2253. The fixture changes only the room around the live page.
 - 2026-12-28T00:14Z blocked: Waiting for hosted Linux run 52193434581. Compare the six moves, the three deliberate history traversals and the two article requests with T2253.
+- 2026-12-28T00:19Z Still waiting for the hosted result after four minutes. T2253 used 46 seconds for setup and 317 seconds for the command. The first run gives a comparison of two article requests and none for Back.
+- 2026-12-28T00:23Z unblocked
+- 2026-12-28T00:23Z Hosted Linux arm64 run 52193434581 passed. All eleven readings reported one first frame. The article stayed open at 608 × 224, 424 × 320, 608 × 272 and 424 × 272. All six moves kept the same address and history with no requests.
+  - The link worked after relocation. Back, Forward and Back returned the correct title, address and history each time. The server saw exactly the two initial article requests. Preparation took 58 seconds and the command 344 seconds. The same permission warnings appeared during session cleanup as in T2253.
+- 2026-12-28T00:23Z checked: Exercise all four arrangements. Record the view dimensions and the current title, address and history while the page moves or resizes.
+- 2026-12-28T00:23Z checked: Follow the link and use Back and Forward across those changes. Compare the requests to the unchanged view. Record any reload, lost state or limitation with Kit.

@@ -62,7 +62,9 @@ In 16 generated cases across both tab layouts, using the row number ran a differ
 
 **What Reload opens (T2054, T2147).** In the Linux x86_64 engine trial, a reader followed a link from an article. While the new site had yet to answer, Reload opened the article again. Once the new page’s title appeared, Stop followed by Reload requested that new page. Show the address the engine reports. Keep the initial address fixed when switching layouts. Feeding each reported address back to the view as its starting address caused an extra visit on every link and Back in the trial with a simulated host.
 
-**Back in a live page (T2253).** On Linux arm64, a single Kit WebView opened *The outer islands* in the separate browser engine. Following a link to *A winter crossing* enabled Back. Back restored the original title and address and enabled Forward. The local server saw one request for each article. The view kept the same starting address throughout. Separate histories for multiple tabs and profiles still need a trial.
+**Back in a live page (T2253, T2254).** On Linux arm64, a single Kit WebView opened *The outer islands* in the separate browser engine. Following a link to *A winter crossing* enabled Back. Back restored the original title and address and enabled Forward.
+
+In a second trial the same component moved and resized six times to make room for the four arrangements. The link worked after the first move. Back, Forward and Back still worked after further moves. Each trial requested the two articles once each. The view kept its starting address throughout. These trials used one page with local articles. Separate histories for multiple tabs and profiles still need a trial.
 
 **Two profiles at the same site (trials T2084, T2094).** Personal opens a link in another tab. The person switches to Studio before it arrives. In the model, the new tab belongs to Personal. Its visits stay there even after the original tab closes. Closing and reopening a tab with the same title and address gives it a new identity so earlier replies cannot change it.
 
