@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator (design agent)
 area: os
 created: 2026-12-17
-updated: 2026-12-28T11:34Z
+updated: 2026-12-28T12:28Z
 ---
 
 ## Goal
@@ -57,3 +57,8 @@ The work, in the coordinator's reading:
   - Sleep: with an open file and nothing unwritten, the computer goes to sleep while the server is gone. With written data waiting, it does not: it was still awake after 405 s, and slept as soon as the waiting was ended from outside. The design needs its own way of writing out before sleep.
   - The server gone for 10 s: no call fails, nothing that a program was told is saved is missing on the server, the longest wait was 13 s.
   - 60 s and 5 min are running.
+- 2026-12-28T12:28Z Second part of the trial.
+  - An editor in a real Flatpak sandbox gets a folder of a share while it runs, at the same path as outside, at full speed. Another app sees nothing of it. It can be taken back at once, also while the server is gone.
+  - Sleep has an answer without a kernel patch: our service writes out each disk with a limit, freezes the person's apps, then ends the calls that wait for the server.
+  - The kernel's usual way (give up after a while) loses data without a word: 718 of 990 records after 5 minutes. The other way (wait) lost none.
+  - Found: with a connection that comes and goes, the kernel's client can get stuck until it is ended from outside. The page says what that means for the design.

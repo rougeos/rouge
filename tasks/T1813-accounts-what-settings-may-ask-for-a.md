@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-28T11:46Z
+updated: 2026-12-28T12:17Z
 parent: T863
 ---
 
@@ -246,3 +246,10 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
   - One of them (making the record durable before the intent of a creation goes) was in the code already: Area::remove_intent does it for every intent.
   - Of the 24 deliberate faults the unit tests caught 22. The two others (a password's slow derivation for the recovery key, and the reason that is given for a creation undone meanwhile) have a test now.
   - The root tests on GitHub passed for 4aec6efbb. The image run of the second commit is under way.
+- 2026-12-28T12:11Z Stage 4: review points repaired and pushed (d4c15b50f, and c4ca93127 for tests only).
+  - All unit tests pass on the build machine, with the search over a first start (18,000 states, 0 violations). The 24 deliberate faults are 33 now, one or more for each repair, and the tests catch every one.
+  - The image run of the second commit failed in its build: a unit test asked for the name root, and the build's sandbox has no root in its list of users. The test takes the names that are there now, and the image test asks for root instead. All tests pass without any name in the list too.
+  - No image test of stage 4 has a result yet: the new run (52292167922) is under way.
+- 2026-12-28T12:17Z Adding a person from Settings, and a new recovery key: all thirteen review points are repaired, read by the coordinator and accepted. 33 deliberate faults were put into the code, and the tests caught every one.
+  - Left are the tests on an image. Then it goes into the eighteenth image, and the reset of a forgotten password (T2341) starts on top of it.
+  - Kit and Apps know what changes for a page of theirs.

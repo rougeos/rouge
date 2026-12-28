@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-28T12:02Z
+updated: 2026-12-28T12:32Z
 ---
 
 ## Goal
@@ -106,3 +106,13 @@ Lean: 1
   - A list of sources that cannot be read, or a source whose keys were all withdrawn, ends as no source.
   - The run on the image goes on undisturbed and is read first.
 - 2026-12-28T12:02Z Both outside readings are in and the coordinator has ordered one round of repairs. Begun, locally: nothing is pushed while the run goes on.
+- 2026-12-28T12:19Z Proposal, not built in this round: keep Flathub as FlatPort is kept, with its keys as a file of the image.
+  - What it gives: a system update replaces or withdraws Flathub's keys in accounts that exist already; the sign-in has one way for all sources instead of two, and its one step that waits for the network goes.
+  - What a person would lose: what they set for Flathub themselves. Its entry is written whole when it differs from the image's: another address (a mirror) and another title at the next sign-in; a filter, a subset, a priority and a default branch when the image changes the entry or the keys.
+  - What stays: that they switched it off, and what is installed.
+  - A middle way: carry the filter, the subset and the priority over, as the switch is today, and give up only the address and the title. This is what I would build.
+- 2026-12-28T12:24Z Run 52283862030 on 02d234b56 is green, every job.
+  - F30: 13 of 13 checks. F14: 83 of 83, all judged. DL1 to DL5 pass. The lint reads FlatPort's key: it has no end.
+  - The time limits of the same part, read on the runner: an account's creation 3.7 s (limit 7), a sign-in 1.8 s at most (limit 5), a start 15.6 s (limit 30).
+  - The repairs of the two readings are written; their unit tests pass (151). They are tried whole on this Mac before anything is pushed.
+- 2026-12-28T12:32Z The full run at 02d234b56 is green on every job. The eight repairs from both readings are written and accepted: a fault in the image's order of sources means that no source of others' is used, and a source that gives apps only never gives an app the runtime it runs on. One more run on an image, then it goes into the eighteenth.
