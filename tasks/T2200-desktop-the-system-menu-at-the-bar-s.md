@@ -5,7 +5,7 @@ status: in-progress
 owner: t2200-system-menu
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T13:18Z
+updated: 2026-12-28T13:00Z
 preview: canvas kit/t2200-menu: System menu and the end of a session
 ---
 
@@ -163,9 +163,3 @@ Lean: 1
   - Two check lines added for the order that waits: it needs a press, and a lock drops it.
   - Hosted jobs run: gh-52300015771 (clippy, unit tests), gh-52300043909 and gh-52300071246 (steps, both renderers), gh-52300106040 and gh-52300142271 (ten faults).
 - 2026-12-28T13:00Z The closing order (closing.rs) and the store behind Restart and Sign Out (sessionEnd.ts) are read by the coordinator: nothing to change. What the merge of main changes is read again before landing.
-- 2026-12-28T13:12Z Main with the 57th build merged: kit/t2200-close 9e1ede039, kit/t2200-ask b4efd2c98. It goes into the 59th build (coordinator, #15734).
-  - Hosted, all passed: gh-52300015771 (clippy, 516 unit tests), gh-52300043909 and gh-52300071246 (closing, menu_key, switcher, switcher_row, app_states, launcher; 167 checks on each renderer).
-  - Ten faults of the closing order each seen red by the line named beforehand: gh-52300106040, gh-52300142271. Two of them are new, for the order that waits.
-  - The trial merge with T1734 passes: kit/t2200-trial-1734 0e729b8a1 (245 checks on each renderer).
-  - Whole kit and desktop runs started on b4efd2c98, with x86_64.
-- 2026-12-28T13:18Z In the 59th build (kit/joint-59a), joined with T1734; both whole runs started.

@@ -101,7 +101,7 @@ const stageOf = (kind: Case, row: SystemMenuRow): Stage => {
     return { ...QUIET, question: { kind: "held", end: row, lines: [{ who: "Firmware updates", why: "The computer’s firmware is being updated" }] } };
   }
   if (kind === "failed") {
-    return { ...QUIET, question: { kind: "failed", end: row } };
+    return { ...QUIET, question: { kind: "failed", end: row, hasClosed: false } };
   }
   return { ...QUIET, begun: row };
 };

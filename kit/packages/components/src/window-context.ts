@@ -3,7 +3,7 @@
 // unified layout's rounded card, whether the window is the app's own, the canvas's previews of the
 // unified layout's tone, and the bar's measures (the toolbar inset, barMetrics).
 import type { HostNode } from "@rouge-kit/react";
-import { createContext, useContext, type RefObject } from "react";
+import { createContext, useContext, type ReactNode, type RefObject } from "react";
 
 /** `divided`: a line under the bar, the content on the window's own background. `unified`: one
  *  background behind the bar and an app's sidebar, no line, the content on a rounded card
@@ -33,6 +33,23 @@ export const WINDOW_RADIUS = 18;
  *  and the window's end edge, and round the unified layout's card (`me-2 mb-2`, windowContent.tsx). */
 export const TOOLBAR_INSET = 8;
 
+/** A bar with a title and no toolbar, by its size: its height, in points. `short` is the desktop's
+ *  own, over the window of an app that has no frame of ours (owner, 2026-12-28, T828: "Go for 32."). */
+export const TITLE_BAR_HEIGHT = { regular: 38, short: 32 } as const;
+export type TitleBarSize = keyof typeof TITLE_BAR_HEIGHT;
+
+/** The window's three lights, in points: how wide one is, from one's start to the next one's, and
+ *  what is free between the last one and the title. The first is as far from the bar's start as
+ *  from its top. The desktop's compositor places its buttons by the same numbers
+ *  (desktop/compositor/src/decorations.rs; test/window-outline.test.mjs keeps them equal). */
+export const WINDOW_LIGHT = 12;
+export const WINDOW_LIGHT_STEP = 20;
+export const TITLE_GAP = 12;
+
+/** What the lights take more of the bar than its other end keeps free (WindowTitleRow's
+ *  `balance`). */
+export const TITLE_BALANCE = 2 * WINDOW_LIGHT_STEP + WINDOW_LIGHT + TITLE_GAP;
+
 /** The bar of a window whose toolbar controls are `controlHeight` tall: its height (above the
  *  divided layout's line), and the window lights' centre from the top and from the start edge. */
 export function barMetrics(controlHeight: number) {
@@ -40,6 +57,14 @@ export function barMetrics(controlHeight: number) {
   return { height, lightCentre: height / 2 };
 }
 
+/** What a frame with a header (WindowFrame's `header`) hands it to lay out: the window's controls,
+ *  or their room in an app's own window, and the end of the bar they stand at. */
+export interface WindowControlsSlot {
+  readonly at: "start" | "end";
+  readonly element: ReactNode;
+}
+
+export const WindowControlsContext = createContext<WindowControlsSlot | undefined>(undefined);
 export const WindowChromeContext = createContext<WindowChrome>({});
 export const WindowLayoutContext = createContext<WindowLayout>("divided");
 export const WindowChromePreviewContext = createContext<WindowChromePreview | undefined>(undefined);
@@ -53,10 +78,8 @@ export function useWindowLayout(): WindowLayout {
   return useContext(WindowLayoutContext);
 }
 
-/** Whether this is inside the unified layout's rounded card: a list that may reach the card's
- *  corners keeps its scroll bar clear of them at the ends that meet them (4.5 pt for the card's
- *  10 px corner, docs/scrolling.md, "The corner's clearance"; the table, under its header, at its
- *  bottom only: `scroll-bar-inset-b-[4.5px]`). */
+/** Whether this is inside the unified layout's rounded card. A list there needs nothing for the
+ *  card's corners: its scroll bar finds them (docs/scrolling.md, "Corners of a frame"). */
 export function useInWindowCard(): boolean {
   return useContext(WindowCardContext);
 }

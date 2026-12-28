@@ -53,6 +53,16 @@ test("a declared viewport is itself judged against the stage", () => {
   assert.deepEqual(overflow(tree).map((n) => n.id), [`${VIEWPORT_PREFIX}screen`]);
 });
 
+test("a viewport of no height hides all it holds (FitCount's ruler)", () => {
+  const ruler = (id) => ({
+    role: "group",
+    bounds: STAGE,
+    children: [{ id, role: "group", bounds: [0, 60, 400, 0], children: [{ role: "scroll", bounds: [0, 60, 400, 400], children: [] }] }],
+  });
+  assert.deepEqual(overflow(ruler(`${VIEWPORT_PREFIX}fit`)), []);
+  assert.deepEqual(overflow(ruler("box")).map((n) => n.role), ["scroll"]);
+});
+
 // The measurement of controls (nodes()) follows the same rule: a control wholly outside the
 // declared viewport it lies in is not measured, and counted; one the viewport cuts is measured.
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T13:07Z
+updated: 2026-12-27T09:01Z
 waiting: the owner
 preview: canvas kit/t662-bar: Menu bar: an app that does not answer (try)
 ---
@@ -270,5 +270,3 @@ What exists: the launch knows when it was asked and when the first window came, 
   - The cause is in the library: menuList.tsx draws a group's heading with role none, for every menu. It is with the coordinator, and not worked around here.
   - Correction to iteration 2: its step "the menu says which app" passed because the button carries the same words, not because the heading was found.
 - 2026-12-27T09:01Z The base team asks for it from a trial with real apps (T1138): an app that is opened and ends without ever showing a window should be said to the person. It is the page's "could not open"; the reading of how a start ends is on main, and the notice waits for the answer to the round's one question.
-- 2026-12-28T13:07Z Step 4's hook (kit/t662-hook, b36e16017) moved to T780: it comes to main with the dock's row, on kit/t780-row, on the coordinator's word.
-  - Its own tests and its first run against the real feed are part of that piece. The bar's two places stay here.

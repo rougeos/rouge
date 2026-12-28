@@ -5,7 +5,7 @@ status: in-progress
 owner: t2336-bar-corners
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T13:19Z
+updated: 2026-12-28T12:46Z
 parent: T780
 ---
 
@@ -44,4 +44,3 @@ The way to try first: while a frame that crops what is in it is laid out, it say
 - 2026-12-28T12:20Z checked: A check that goes red when a frame's corner is not found, on Linux and on macOS; docs/scrolling.md and a change note say that nothing is to be written
 - 2026-12-28T12:20Z Ready to land: kit/t2336-bar-corners 3a3c3776a. Whole kit run 52287007977 passed (arm64, x86_64, macOS). Frame search taken out goes red on Linux (gh-52267025842) and macOS (gh-52293045517). Not ticked: popups' frames are not found (item 1), and apps/preview still writes its number (item 2, the apps coordinator's).
 - 2026-12-28T12:46Z Handoff: kit/t2336-bar-corners 3a3c3776a, pushed, passed, waiting to be landed. After landing: tell t061-frost (keep the card's rounded-b-window), remove the worktree.
-- 2026-12-28T13:19Z In the 59th build (kit/joint-59a); both whole runs started.

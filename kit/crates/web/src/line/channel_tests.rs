@@ -207,7 +207,7 @@ fn an_engine_has_room_for_how_all_its_pages_are() {
             let address = Some("x".repeat(ADDRESS));
             engine.send(ToApp::State { page, life: Life::Live, address, title: "x".repeat(WORDS), loading: step < 2, can_back: false, can_forward: false }, vec![]).unwrap();
             engine.send(ToApp::Cursor { page, cursor: Cursor::Text }, vec![]).unwrap();
-            engine.send(ToApp::Caret { page, place: None }, vec![]).unwrap();
+            engine.send(ToApp::Caret { page, place: None, is_secret: false }, vec![]).unwrap();
         }
         (0..10).for_each(|_| engine.send(ToApp::Visit { page, address: String::new() }, vec![]).unwrap());
     }
@@ -309,7 +309,7 @@ fn a_person_with_room_for_few_files() {
 fn how_a_page_is_now_waits_once() {
     let (app, engine) = joined();
     let cursor = |n: u32| ToApp::Cursor { page: 1, cursor: if n.is_multiple_of(2) { Cursor::Text } else { Cursor::Pointer } };
-    let caret = |n: u32| ToApp::Caret { page: 1, place: Some([n as f32, 0.0, 0.0, 1.0]) };
+    let caret = |n: u32| ToApp::Caret { page: 1, place: Some([n as f32, 0.0, 0.0, 1.0]), is_secret: false };
     let visit = || ToApp::Visit { page: 1, address: "between".into() };
     // Neither is the last that waits when the other comes.
     for n in 0..20_000 {

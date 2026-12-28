@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T13:27Z
+updated: 2026-12-28T12:56Z
 preview: canvas kit/t780-dock: Dock: choose; Dock: the folder card with few files; Dock: the folder card
 ---
 
@@ -403,32 +403,3 @@ Lean: 1
   - Which desktop a minimized window returns to: as the classic Mac does (D63); my lean is the one it was minimized on
   - The prototype (kit/t780-dock a9fc96073) lands with the next kit build, after a look at its three new exceptions in checks.mjs
 - 2026-12-28T12:56Z started
-- 2026-12-28T13:03Z The real dock has begun, on the coordinator's word. Piece 1, room for several surfaces, is written: kit/t780-room at e24c630e2.
-  - A piece's file names its surfaces that keep space (`zones`), from the app's declaration (`reservingSurfaces`), and the session's start waits for the space of each.
-  - `reserves = yes` stays as it is: the image's elements and tests read that line at the version they pin.
-  - Under way: three hosted jobs (the compositor's checks, the faults put back, the desktop's program as it starts). Meanwhile the page on piece 2.
-- 2026-12-28T13:06Z The page on piece 2 (the row) is with the coordinator, before any code of it.
-  - Two things wait for the coordinator's word: how the hook of T662 (kit/t662-hook, one commit, b36e16017) comes to the row's branch, as it is not on main; and a small word in the compositor so that the Apps button opens the launcher, which the plan had missed.
-  - Piece 1's three hosted jobs still run.
-- 2026-12-28T13:07Z The coordinator said yes to the page on piece 2 (the row), with these terms:
-  - The hook of T662 comes to kit/t780-row as the one commit b36e16017, and its first run against the real feed belongs to this piece.
-  - The word that opens the launcher from the Apps button is built here, as a commit of its own, under the same rule as the word to lock: once for a press on one of the piece's own surfaces.
-  - A press on a running app that only its command line reaches does not bring its window forward until piece 3.
-  - The row is drawn from what the feed says and never guesses: when the feed is gone, the kept apps stay and the dots go.
-  - Before anything goes to the owner, the coordinator gets one sheet of pictures (both sizes, light and dark, beside the prototype), and one picture of the dock with the development strip, with the area left for windows.
-- 2026-12-28T13:11Z Piece 1, on kit/t780-room: the compositor's checks are green and both faults were seen (hosted, arm64, on e24c630e2).
-  - Clean (gh-52300669751): clippy, 517 unit tests, 86 checks of the steps session_ready and pieces on both renderers, none failed.
-  - Faults (gh-52300699131): a start that goes on at the first space, and one that counts any space, each turn the new checks red.
-  - Now at 6aad6a815, with main merged in and the step's measured time. The desktop's program as it starts is still being checked.
-  - Piece 2, on kit/t780-row: the hook of T662 is in (48 plain tests pass), and the word that opens the launcher for a press is written (5df2a98dd); its two hosted jobs run.
-- 2026-12-28T13:19Z In the 59th build (kit/joint-59a); both whole runs started.
-- 2026-12-28T13:24Z Piece 2, the row: written and pushed on `kit/t780-row` (fa3c4a42f); its checks run now, nothing is judged yet.
-  - `kit/t2330-app-icon` is merged in at 35a49b036, for the one app icon control.
-  - The launcher's word for a press is checked: 649 checks of nine steps on both renderers, 0 failed; with the rule taken out, the checks without a press turn red, and one of the lock's own.
-  - 18 plain tests of the dock, each seen red for a fault.
-- 2026-12-28T13:26Z Jobs running for the row (fa3c4a42f): the dock's own part with the launcher, switcher, column and notices; the desktop's other parts and the menus; pictures, one of them with the development strip.
-  - After them: 18 faults, each to be seen by the check that names it. f9b66d59b is pushed on top (arranging elements from Row and Column, the states page).
-- 2026-12-28T13:27Z More apps than fit (the coordinator: yes): on a screen 1280 points wide the tiles are 48 points up to 19 apps, and shrink from the 20th on; at 30 apps they are 32 points, and never under 16, which is reached at 59 apps. More than 61 do not fit.
-  - With the small size, 40 points hold up to 23 apps. The room kept at the screen's bottom does not change.
-  - A dock that hides will count as in at its first commit, by the compositor: the coordinator's yes, for piece 8.
-  - Piece 1's kit job was red by the new check's own fault: that case had no stand-in for systemctl, so the compositor ended before READY=1. Repaired and run again; the launcher's and the desktop program's parts passed in it.

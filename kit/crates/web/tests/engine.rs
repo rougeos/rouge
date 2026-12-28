@@ -12,7 +12,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use kit_core::surface::{Button, Cursor, Frame, FrameHandle, Input, Key, Layer, Lent, Mods, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize, WheelPhase};
+use kit_core::surface::{Button, Caret, Cursor, Frame, FrameHandle, Input, Key, Layer, Lent, Mods, Part, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize, WheelPhase};
 use kit_web::ViewOptions;
 use kit_web::engine::{ANSWER, Engine, Event, GRACE, IDLE, PageState, Standing, View};
 use kit_web::line::message::{Answer, Asks};
@@ -41,7 +41,7 @@ struct Shown {
     lists: u32,
     popup: Option<[f32; 4]>,
     cursor: Cursor,
-    caret: Option<[f32; 4]>,
+    caret: Option<Caret>,
     left: u32,
     keeps: usize,
     kept: VecDeque<Option<Lent>>,
@@ -127,8 +127,8 @@ impl SurfaceHold for Hold {
     fn focus_next(&self, _forward: bool) {
         self.change(|s| s.left += 1);
     }
-    fn caret(&self, rect: Option<[f32; 4]>) {
-        self.change(|s| s.caret = rect);
+    fn caret(&self, caret: Option<Caret>) {
+        self.change(|s| s.caret = caret);
     }
     fn clear(&self) {
         self.change(|s| s.cleared = s.pictures);
@@ -405,6 +405,28 @@ fn what_a_page_had_open_goes_with_it() {
         assert!(is_bare(&p) && p.shown(|s| s.cleared) == cleared, "{how}");
         assert_eq!(p.pid() == pid, how == "crashed");
         pid = p.pid();
+    }
+    engine.quit();
+}
+
+#[test]
+fn a_page_says_where_it_takes_text_and_gets_what_is_composed() {
+    let engine = engine();
+    let mut p = open(&engine, "writes");
+    p.loaded();
+    for (y, is_secret) in [(1.0, false), (99.0, true)] {
+        p.input(Input::Button { x: 5.0, y, button: Button::Primary, down: true, clicks: 1, mods: MODS });
+        p.until("a caret", |p| p.shown(|s| s.caret) == Some(Caret { place: [5.0, y, 1.0, 16.0], is_secret }));
+    }
+    let chosen = Part { from: 0, to: 1, is_chosen: true };
+    for (input, text) in [
+        (Input::Compose { text: "にほ".into(), cursor: 2, parts: vec![chosen] }, "[|にほ]"),
+        (Input::Commit { text: "日本".into() }, "[日本|]"),
+        (Input::Compose { text: "´".into(), cursor: 1, parts: vec![] }, "[日本|´]"),
+        (Input::Compose { text: String::new(), cursor: 0, parts: vec![] }, "[日本|]"),
+    ] {
+        p.input(input);
+        p.until(text, |p| p.state.title.ends_with(text));
     }
     engine.quit();
 }

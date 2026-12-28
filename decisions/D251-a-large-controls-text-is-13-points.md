@@ -6,7 +6,7 @@ date: 2026-12-26
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D278]
+refined_by: []
 refines: [D62]
 specs:
   - specs/13-app-framework.md
@@ -49,10 +49,6 @@ With one size for both heights, a longer word also fits in the same width, which
 ## Open
 
 - The size of a window's own title, and its distance from the line under it, is a question of its own (T1611). It is 13 today.
-
-## Refinement, 2026-12-28: a roomier line in dialogs
-
-The sentence under a dialog's title stays at 13 points, on a line of 19 instead of 16 ([D278](D278-one-set-of-spaces.md)).
 
 ## Links
 

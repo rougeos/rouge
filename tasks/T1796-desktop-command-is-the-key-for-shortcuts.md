@@ -5,7 +5,7 @@ status: in-progress
 owner: t1796-command-key
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T13:31Z
+updated: 2026-12-28T13:00Z
 ---
 
 ## Goal
@@ -49,7 +49,7 @@ Lean: 1
 
 - [ ] A page says which key is Command on a Mac's keyboard and on a PC's, what an app of another maker gets for it, and what stays Control's; the owner has chosen
 - [x] In our own apps on our desktop Command-C copies, and menus, buttons and the list of shortcuts name the key as it is
-- [x] The same holds in every app of another maker as far as the owner's choice goes, and a terminal keeps Control-C for itself
+- [ ] The same holds in every app of another maker as far as the owner's choice goes, and a terminal keeps Control-C for itself
 
 ## Log
 
@@ -119,6 +119,3 @@ Lean: 1
 - 2026-12-28T12:45Z Desktop run 52294908657 is green on f5cc60ba6, arm64 and x86_64 (unit tests 520 passed on each, no FAIL line). kit/t1796-translate is ready for review and landing. Not run: the image test that now presses Control-W, an X11 app, a real keyboard.
 - 2026-12-28T12:46Z Handoff: kit/t1796-translate at f5cc60ba6, pushed, desktop run 52294908657 green. Left: review, landing, telling OS and Apps. Agent ends here; nothing runs.
 - 2026-12-28T13:00Z The compositor's half (translate.rs) is read by the coordinator at f5cc60ba6: nothing to change. It joins the 58th build.
-- 2026-12-28T13:31Z On main with the 58th build (658bf0896): Command works in apps of other makers, and in terminals for copy and paste only.
-  - An app that follows the choice itself says so in its package, so our own apps' packages must be built again.
-- 2026-12-28T13:31Z checked: The same holds in every app of another maker as far as the owner's choice goes, and a terminal keeps Control-C for itself

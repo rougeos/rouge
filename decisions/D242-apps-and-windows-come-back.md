@@ -6,7 +6,7 @@ date: 2026-12-24
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D245, D272]
+refined_by: [D245]
 refines: [D501]
 specs:
   - specs/00-vision.md
@@ -29,7 +29,7 @@ The owner's goal, 2026-12-21: "The compositor should also be able to restore app
 3. **Apps of other makers are started again too.**
 4. **A picture of the window stands in its place** from the start, grayed out and with a spinner, until the window is ready.
 
-An app that quit by a fault is not opened again by itself. A restore that brings the desktop down is not repeated by itself: the menu bar offers it. Since 2026-12-28 the offer is a notification instead ([D272](D272-the-offer-to-open-apps-again-is-a-notification.md)).
+An app that quit by a fault is not opened again by itself. A restore that brings the desktop down is not repeated by itself: the menu bar offers it.
 
 ## What was considered
 

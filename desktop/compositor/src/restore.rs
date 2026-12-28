@@ -223,6 +223,8 @@ pub struct Restore {
     is_decided: bool,
     /// When it is over by itself.
     ends_until: Duration,
+    /// An order of the desktop's stands (closing.rs): the end does not expire by itself.
+    pub stands: bool,
     /// It cannot be taken back.
     is_final: bool,
     timer: Option<(Duration, RegistrationToken)>,
@@ -279,7 +281,7 @@ impl Restore {
         self.is_kept() && (self.is_changed || self.disk.is_writing() || !self.disk.is_read())
     }
 
-    fn is_ending(&self) -> bool {
+    pub fn is_ending(&self) -> bool {
         self.end != End::No
     }
 
@@ -442,7 +444,7 @@ impl Comp {
 
     fn restore_follow(&mut self) {
         let now = self.restore.now();
-        if self.restore.is_ending() && now >= self.restore.ends_until {
+        if self.restore.is_ending() && !self.restore.stands && now >= self.restore.ends_until {
             tracing::warn!("the session was to end and has not: what is open is kept again");
             self.end_is_over(true);
         }
@@ -465,7 +467,7 @@ impl Comp {
         let of_who_waits = r.answers.iter().map(|(until, _)| *until).chain(r.questions.iter().map(|(until, _)| *until));
         let of_who_waits = of_who_waits.chain(r.held_questions.iter().map(|(until, _)| *until));
         let of_its_own = if r.is_ending() {
-            [Some(r.ends_until), None]
+            [(!r.stands).then_some(r.ends_until), None]
         } else {
             [r.entries.due().filter(|_| r.is_in_front), Some(r.settles).filter(|at| now < *at)]
         };
@@ -875,6 +877,7 @@ impl Comp {
         let open = self.entries_open();
         let r = &mut self.restore;
         let End::Told(then) = std::mem::take(&mut r.end) else { return };
+        r.stands = false;
         let is_kept = r.keeps_open.take().is_none_or(|(_, on)| on) && r.is_on();
         // (Nobody could be started meanwhile.)
         let now = r.now();

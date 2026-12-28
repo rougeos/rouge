@@ -123,7 +123,8 @@
     <request name="set_controls">
       <description summary="where the compositor puts its three buttons">
         The start edge (x) and the center line (y) of the block of close,
-        minimize and zoom buttons, drawn by the compositor in the classic order
+        minimize and zoom buttons (of their discs, not of what is drawn around
+        them), drawn by the compositor in the classic order
         above the content, and working when the client does not answer. The
         block's size is the compositor's and is not told to the client in this
         version (the client takes it from its own theme, the numbers the painter

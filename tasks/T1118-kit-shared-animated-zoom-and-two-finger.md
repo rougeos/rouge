@@ -5,7 +5,8 @@ status: in-progress
 owner: t1118-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T13:32Z
+updated: 2026-12-28T13:02Z
+blocked: Waits for the next round on T643 (kit/t1118-zoom-view 67cd5bdde): the owner's trial with real fingers, of the fast pinch out and of the stop at 100%. The head and the module were given to the coordinator.
 parent: T643
 preview: canvas kit/t1118-zoom-view: Zoom view: a large picture; Zoom view: a page; Zoom view: a small picture
 ---
@@ -194,11 +195,3 @@ Give apps a shared Kit primitive using T1025 and T134. Keep zoom about the gestu
   - The second fault is in both: two fingers that go on scrolling right after a pinch make the picture jump up to 650 points in one frame, to the near corner. It stays within the edges there, so the check called it right.
   - Its cause: the view moves the scroller to where the pinch left the picture, while the fingers are down; the renderer's two-way pan (our own patch) keeps the place where the pan began and goes back to it at the next movement.
   - Next: a rule for it in the check (no frame moves further than the fingers did), then the repair.
-- 2026-12-28T13:08Z Two repairs written, being checked: fingers that go on after a pinch no longer send the picture to a corner (needs 16 lines in the renderer's two-way pan, as a proposed patch), and a pan stops at the edge of a box that got smaller in the same frame.
-  - Hosted jobs gh-52301468707 (with the patch) and gh-52301502514 (without it, expected red on "jumped") have started on 7686d4233.
-- 2026-12-28T13:08Z The repair in the renderer is agreed: one commit on our fork, by the piece's agent, once its runs are green with it and red without it.
-- 2026-12-28T13:26Z The check now ends and tells the two apart: with the renderer's patch no frame of 15,235 is out of the view; without it, eight named cases fail on "jumped", all of them fingers that go on scrolling after a pinch or during a command.
-  - Found on the way, and repaired: the picture jumped and came back when the view was resized during a pinch.
-  - The check's corners tested nothing: 3 points from the window's edge is the band for resizing. They are 10 points in now, and a case counts only when the content moved.
-  - Running: three seeds, the renderer's own test at the old pin (is to be red), six faults, and the same cases on macOS (kit/t1118-jump-mac-trial).
-- 2026-12-28T13:32Z unblocked

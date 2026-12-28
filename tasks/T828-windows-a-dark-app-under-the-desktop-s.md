@@ -5,7 +5,7 @@ status: in-progress
 owner: t622-window-edge
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T13:19Z
+updated: 2026-12-28T10:21Z
 preview: canvas kit/t828-dark-bar: Title bar: a dark app under the desktop's own bar (compare)
 ---
 
@@ -181,4 +181,3 @@ Lean: 1
   - The steps this change touches ran on both architectures: bar_grounds, grip_band, scale_after, shape_review, and held_pictures, which the single jobs could not run.
   - UNJUDGED, one check of the compositor: on arm64 with OpenGL ES a dragged window had 304 ms between two of its pictures, so the check of the processor's speed (T1591) was not judged there. It passed on arm64 with pixman and on x86_64 with both. The file dialogs' framework half is UNJUDGED in this workflow as always; the kit run has it.
   - The whole kit run 52271240963: every arm64 job passed, macOS included. Its x86_64 jobs are running.
-- 2026-12-28T13:19Z In the 59th build (kit/joint-59a); both whole runs started.

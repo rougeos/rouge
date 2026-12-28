@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T13:19Z
+updated: 2026-12-28T12:47Z
 ---
 
 ## Goal
@@ -70,4 +70,3 @@ Whether an app's page is hit in the same way, and whether macOS is, is not known
   - Open, as agreed: a written word is not taken back; a dead key in a password's field on macOS waits for T1979; our desktop's own test text.
 - 2026-12-28T12:47Z Handed over. kit/t2303-app-half at 0f4e9a251 is pushed and ready to land after T2054's 51fc09a07, which is in it; its whole run is 52287642125, green.
   - Left: landing it, and a build together with main of today. No job is running.
-- 2026-12-28T13:19Z In the 59th build (kit/joint-59a); both whole runs started.

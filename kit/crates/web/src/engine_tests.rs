@@ -8,7 +8,7 @@ use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::SeqCst};
 
-use kit_core::surface::{Cursor, Lent};
+use kit_core::surface::{Cursor, Lent, Part};
 
 use super::*;
 use crate::line::closing::let_go;
@@ -35,7 +35,7 @@ impl SurfaceHold for Nothing {
     fn popup(&self, _rect: Option<[f32; 4]>) {}
     fn cursor(&self, _cursor: Cursor) {}
     fn focus_next(&self, _forward: bool) {}
-    fn caret(&self, _rect: Option<[f32; 4]>) {}
+    fn caret(&self, _caret: Option<Caret>) {}
     fn clear(&self) {}
     fn stop(&self) {}
     fn end(&self) {}
@@ -98,8 +98,8 @@ impl SurfaceHold for NotedHold {
     fn focus_next(&self, _forward: bool) {
         self.0.note(self.1, "focus");
     }
-    fn caret(&self, rect: Option<[f32; 4]>) {
-        self.0.note(self.1, if rect.is_none() { "no caret" } else { "caret" });
+    fn caret(&self, caret: Option<Caret>) {
+        self.0.note(self.1, if caret.is_none() { "no caret" } else { "caret" });
     }
     fn clear(&self) {
         self.0.note(self.1, "clear");
@@ -526,15 +526,16 @@ fn what_is_too_long_is_said_or_comes_in_parts() {
     both.engine_reads();
     client.input(Input::Commit { text: long.clone() });
     both.engine_reads();
-    client.input(Input::Compose { text: long.clone(), cursor: usize::MAX });
+    let part = |to: usize| Part { from: 0, to, is_chosen: false };
+    client.input(Input::Compose { text: long.clone(), cursor: usize::MAX, parts: [vec![part(TYPED * 2), part(0)], vec![part(1); LIST + 1]].concat() });
     client.input(Input::Commit { text: String::new() });
     both.engine_reads();
     let (mut typed, mut parts, mut composed) = (String::new(), 0, String::new());
     for message in both.done.drain(..) {
         match message {
             ToEngine::Input { input: Input::Commit { text }, .. } => (typed, parts) = (typed + &text, parts + 1),
-            ToEngine::Input { input: Input::Compose { text, cursor }, .. } => {
-                assert_eq!(cursor, text.chars().count());
+            ToEngine::Input { input: Input::Compose { text, cursor, parts }, .. } => {
+                assert!(cursor == text.chars().count() && parts == vec![part(1); LIST]);
                 composed = text;
             }
             _ => {}
