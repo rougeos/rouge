@@ -5,10 +5,11 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T12:15Z
-blocked: Waiting for T1118 to remove the stop and check every frame of a fast pinch before another Preview iteration.
+updated: 2026-12-28T16:28Z
+blocked: Iteration 9 is in Open Preview. Waiting for a physical trackpad trial of the change from pinch to scroll, and Kit’s final T1118 revision.
+waiting: the owner
 parent: T103
-preview: canvas kit/t643-stop: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF; Components/Zoom view/Zoom view: a large picture
+preview: canvas kit/t643-pan: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF
 ---
 
 ## Goal
@@ -71,6 +72,9 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-28T11:19Z owner: Still some glitches with the image jumping partly out of screen. We clearly don't have good tests on this.
 - 2026-12-28T11:21Z owner: Forget about the stop at 100%. It doesn't feel good. We'll revisit later.
 - 2026-12-28T12:15Z agent, state: The stop at 100% is being taken out. The jump gets a check that judges every drawn frame before the next repair.
+- 2026-12-28T16:28Z agent, iteration 9: Does the large picture still jump out of view? Zoom now moves straight through 100%.
+  - In the large picture, zoom in near a corner, pinch back out quickly and go straight into a two-finger scroll. Also try a fling just after Zoom to Fit (⌘0).
+  - If it jumps, press J right away to save the last few seconds of movement locally and tell me which gesture did it.
 
 ## Done when
 
@@ -186,3 +190,17 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
   - “Forget about the stop at 100%. It doesn’t feel good. We’ll revisit later.”
   - Kit is taking this up in T1118, including the intermediate frames.
 - 2026-12-28T12:15Z blocked: Waiting for T1118 to remove the stop and check every frame of a fast pinch before another Preview iteration.
+- 2026-12-28T13:31Z Read Kit’s new frame checks in 63a7e98ac. A continued pan after a pinch could move the image up to 650 pt in one frame, even within bounds. The check now compares movement against the fingers and covers resizing during a pinch.
+  - Kit reports 15,235 frames in bounds in the first patched trial and eight named failures without the patch. Further seeds and macOS checks are running. No new owner review yet.
+- 2026-12-28T13:57Z The next T1118 trial drew 68,000 frames over three seeds without leaving the view. Kit found another jump while panning at the edge during a pinch. One fault escaped the test because no example flung the image far enough. Kit added the case and is repeating the tests on both platforms.
+  - T2336 is on main. Remove the old inset when the next Preview branch picks up the zoom repair.
+- 2026-12-28T14:35Z Kit removed the stop in 2685b08bf. Its latest test branch 38d3e247b predates the automatic scrollbar insets. Kit confirmed it will combine the zoom repair and the inset change on the Kit 62 base and check the result before supplying the Mac module. Then Preview can drop its manual inset and the extra stop comparison.
+- 2026-12-28T14:37Z unblocked
+- 2026-12-28T14:37Z blocked: Kit removed the 100% stop on its trial branch. Waiting for T1118 to finish checking every frame on the combined Kit 62 build and supply the matching Mac module. The jump on a physical trackpad is still unverified.
+- 2026-12-28T16:16Z unblocked: Kit supplied the tested ddc09b941 and a matching module for its own branch. Preparing the four image and PDF entries on this revision, without a 100% stop or a manual scrollbar inset. The real trackpad test is still needed.
+- 2026-12-28T16:17Z The four Preview entries from iteration 8 now run from efbef34e1 on kit/t643-pan with Kit ddc09b941. Removed the manual 4.5 pt inset from both layouts. No 100% stop or strength comparison. Preview types passed. The Mac module is building in 52335006824.
+- 2026-12-28T16:23Z The hosted Mac build 52335006824 was still running after five minutes. No matching module was available for the first offscreen check. Rechecking the run before posting the four entries.
+- 2026-12-28T16:28Z Module 52335006824 passed at efbef34e1. Reviewed the three image sizes, PDF and View menu offscreen. All four examples rendered in light and dark at 1× and 2×. The only layout difference was a half-point rounding in Fit.
+  - Kit checked 67,522 simulated frames on ddc09b941. The jump from pinch to scroll on a real trackpad still needs a trial.
+- 2026-12-28T16:28Z preview: canvas kit/t643-pan: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF
+- 2026-12-28T16:28Z blocked: Iteration 9 is in Open Preview. Waiting for a physical trackpad trial of the change from pinch to scroll, and Kit’s final T1118 revision.

@@ -21,7 +21,10 @@
 //!   {"cmd":"close","id":N}  the window's polite close (xdg_toplevel.close;
 //!                       test input only)
 //!   {"cmd":"picture"}   the output as PNG: a header line
-//!                       {"ok":true,"width":W,"height":H,"bytes":N}, then N bytes
+//!                       {"ok":true,"width":W,"height":H,"bytes":N,
+//!                       "launcher_frames":F}, then N bytes. F: how many frames
+//!                       had the open launcher so far. Headless, the picture is
+//!                       the last frame drawn: with F 1 the launcher's first
 //!   {"cmd":"frame_cost","mode":"pixels"}  what a frame is made of (cost.rs):
 //!                       "times" or "pixels" from now on, "off"; without
 //!                       `mode`, what was counted, and the screen's formats
@@ -1682,7 +1685,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             match state.picture(screen).map(cut).and_then(|(w, h, data)| Ok((w, h, crate::render::encode_png(w, h, &data)?))) {
                 Err(e) => json!({"ok": false, "error": e}),
                 Ok((w, h, png)) => {
-                    return (json!({"ok": true, "width": w, "height": h, "bytes": png.len()}), Some(png));
+                    return (json!({"ok": true, "width": w, "height": h, "bytes": png.len(), "launcher_frames": state.launcher.frames()}), Some(png));
                 }
             }
         }
@@ -1822,6 +1825,8 @@ fn windows(state: &Comp) -> Vec<Value> {
                 // Its number (desktops.rs); null: it is not shown on any.
                 "desktop": loc.map(|_| state.desktop_of(w).number()),
                 "in_sight": state.space.is_in_sight(w),
+                // It is in the dock, and `desktop` is where it goes back to (minimize.rs).
+                "minimized": state.is_minimized(w),
                 "x": loc.map(|l| l.x), "y": loc.map(|l| l.y),
                 "width": size.w, "height": size.h,
                 "factor": factor, "own": [own.w, own.h],

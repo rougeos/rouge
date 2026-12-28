@@ -1,11 +1,11 @@
 ---
 id: T1984
 title: Settings: a new recovery key, shown once and confirmed
-status: queued
+status: in-progress
 owner: t2424-accounts-reset
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T15:45Z
+updated: 2026-12-28T16:24Z
 parent: T1830
 ---
 
@@ -27,3 +27,5 @@ It begins when the base has stage 4, and after the owner has said who sees a new
 
 - 2026-12-28T15:45Z assigned: t2424-accounts-reset
 - 2026-12-28T15:45Z Next for the agent of T2424, right after it. Until this is on main, Settings has no button that ends in a new key.
+- 2026-12-28T16:16Z started
+- 2026-12-28T16:24Z Built on kit/t1984-recovery-key at 2b9df9d9d: native store, the key read by the native part, RecoveryKeyText, confirm refused until drawn, the wipes, a behaviour part with a stand-in (recovery-key), docs and change note. Node tests and types pass here. First hosted run gh-52336214603 (Rust tests, clippy, behaviour) is under way; nothing of the Rust or the window behaviour is checked yet.

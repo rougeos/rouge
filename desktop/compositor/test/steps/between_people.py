@@ -277,6 +277,27 @@ def person(hc, renderer, target, rt, say):
         time.sleep(0.2)
         say(said == [("people", None)] and c.stage() == "locked", f"an `open` whose answer had no connection any more: it lapses, and is not answered on the next: {said}, {c.stage()}")
 
+        # In front as the connection ends, with no `lock` on the next: an open desktop stays open, and leaving the
+        # front locks it, however it was opened.
+        def left(*does):
+            """The lock after `does`, once the connection has ended, behind another session, and back; and who counts keys then."""
+            did, known = all(do() is not False for do in does), l.is_known()
+            a.stop()
+            stages = [c.stage()]
+            a.start()
+            did = known() and did
+            for goes in (away, front):
+                goes()
+                time.sleep(0.2)
+                stages.append(c.stage())
+            return [did, *stages, l.keys()]
+
+        given = lambda op, change, answer, **more: lambda: l.says([(answer, change)], l.word(op, change, **more))
+        ends = {"the word": left(away, given("open", 15, "will_open"), front, lambda: hc.stage_is(c.ctl, "open")), "the password": left(opens),
+                "nothing, but picked": left(away, given("get_ready", 16, "drawn", picked=True), l.event("front"))}
+        want = {how: [True, "locked" if "picked" in how else "open", "locked", "locked", "never"] for how in ends}
+        say(ends == want, f"the connection ends in front: it is locked once another session was there, and nobody picked it, opened by {ends}")
+
 
 def program(hc, renderer, target, rt, say):
     right, blue = "vexqjypzwkbm", (32, 64, 160)
@@ -533,6 +554,14 @@ def request(hc, renderer, target, rt, say):
         say(ok and still and over, f"brought back, as the other's desktop does not answer: it says why, and takes no key yet: {still}, {d.told()}")
         click()
         say(until(lambda t: t["field"] and t["check"] == "cannot"), f"until a press: {d.told()}")
+        ok = asks()
+        a.say(step="changing", change=25)
+        time.sleep(0.1)
+        away()
+        a.say(answer="back", change=25, reason="error")
+        over = until(lambda t: not t["change"] and t["rests"])
+        front()
+        say(ok and over and until(lambda t: not t["rests"] and not t["field"] and (t["check"], t["why"]) == ("ready", None)), f"given up while a third session is in front: back in front later, it says nothing of that: {d.told()}")
         came = a.came
         ok = asks()
         a.say(step="changing", change=23)
@@ -789,6 +818,19 @@ def greeter(hc, renderer, target, rt, say):
         a.say(say="get_ready", change=2, picked=True, user=ann)
         ok = until(lambda t: (t.get("chosen"), t.get("field")) == (ann, True)) and hc.wait_for(is_its, 2, 0.02)
         say(ok and hc.wait_for(lambda: l.words(n)[-1:] == [("drawn", 2)] and l.keys() == "take", 1, 0.01), f"and once it draws they count: {d.told()}, {l.words(n)}, {l.keys()}")
+        for ways in (("sleep",), ("away", "front")):
+            n, since = d.told()["n"], time.monotonic()
+            hc.press(l.ctl, hc.ESCAPE, hc.ESCAPE, hc.ESCAPE)
+            is_aside = hc.wait_for(lambda: not is_its(), 2, 0.02)
+            for way in ways:
+                hc.told_to(l.ctl, {"cmd": "test_lock", "event": way})
+            is_old = hc.wait_for(is_its, 0.3, 0.02)
+            is_new = until(lambda t: t["n"] > n) and hc.wait_for(is_its, 2, 0.02)
+            say(is_aside and is_new and not is_old, f"Escape three times puts it aside, and it has another chance after {ways[0]}, as this screen never opens, with a new picture: {is_aside}, {is_old}, {is_new}")
+            hc.press(l.ctl, hc.ESCAPE)
+            took = time.monotonic() - since
+            time.sleep(0.1)
+            say(until(lambda t: is_its(), 1) and took < 1.8, f"and one Escape after {ways[0]} puts nothing aside: {is_its()}, {took:.1f} s after the first")
 
     # A service that comes and goes.
     with screen("wayland-greeter-comes-and-goes") as (a, l):

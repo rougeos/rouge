@@ -5,7 +5,7 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T15:18Z
+updated: 2026-12-28T16:34Z
 blocked: Waiting for Kit to support reading and changing a folder’s place in the dock under T774 and T780. The first dock folder alone does not provide this call.
 parent: T774
 ---
@@ -27,3 +27,6 @@ Keep this independent of the choices for Downloads in the dock and of the Favori
 ## Log
 
 - 2026-12-28T15:18Z blocked: Waiting for Kit to support reading and changing a folder’s place in the dock under T774 and T780. The first dock folder alone does not provide this call.
+- 2026-12-28T15:26Z Agreed with Kit on the first trial. Files supplies the real Home-relative path, including byte names. The dock recognizes standard locations and provides the check mark through a live list. With no list, hide the command.
+  - A pinned location that stops being a folder disappears until a folder returns there. Asked Kit about two standard locations sharing a path and a full dock. The call and both reviews still need to happen.
+- 2026-12-28T16:34Z Kit is handing the folder command to the dock window work. Its proposed limit is 32 folders. Two standard places at the same path should occupy one spot, as should a location later designated as Downloads. Waiting for Kit’s tested change notifications and folder identifiers.
