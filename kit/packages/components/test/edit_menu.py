@@ -95,7 +95,7 @@ class SwayHand:
 class OursHand:
     """Our compositor's test input, at the points of the window at `corner`."""
     # Evdev's codes.
-    KEYS = {"a": 30, "b": 48, "c": 46, "e": 18, "f": 33, "h": 35, "n": 49, "o": 24, "r": 19, "t": 20, "u": 22, "v": 47, "w": 17, "x": 45}
+    KEYS = {"a": 30, "b": 48, "c": 46, "e": 18, "f": 33, "h": 35, "l": 38, "n": 49, "p": 25, " ": 57, "o": 24, "r": 19, "t": 20, "u": 22, "v": 47, "w": 17, "x": 45}
     ESCAPE, CTRL, LOGO, RIGHT = 1, 29, 125, 0x111
 
     def __init__(self, ask, corner):
@@ -425,8 +425,14 @@ def windows(app, side):
     a, b = (Person(OneOf(app, name[-1]), hand) for name, hand in zip(names, side.apart(app, names)))
     texts = lambda want: a.until(lambda: [a.text("first"), b.text("first")], want)
 
+    # The press that brings a window forward puts no caret in its field (D213): the field takes the
+    # focus from the next one.
+    b.do("press", "first")
+    b.app.inspect.idle(5)
     b.focus("first")
     b.hand.type("two")
+    a.do("press", "first")
+    a.app.inspect.idle(5)
     a.focus("first")
     a.hand.type("one")
     got = [texts(["one", "two"])]

@@ -301,10 +301,10 @@ pub fn templates() -> Vec<Value> {
 /// Every event, with every word a field of it may hold. The fields that are left out at times are
 /// in one example and not in another.
 pub fn events() -> Vec<Event> {
-    let mods = PressMods { shift: true, cmd: true, alt: true, count: 2, early: Some("shown") };
+    let mods = PressMods { shift: true, cmd: true, alt: true, count: 2, early: Some("shown"), activating: true };
     let none = PressMods { count: 1, ..PressMods::default() };
     let zoom = |phase| Event::Zoom { id: 7, scale: 1.5, x: 1.5, y: 2.5, phase, wheel: true };
-    let track = |phase| Event::Track { id: 7, phase, x: 1.5, y: 2.5, w: 30.5, h: 40.5, dx: 5.5, dy: 6.5, canceled: false, input: 9, early: (phase == "up").then_some("focus") };
+    let track = |phase| Event::Track { id: 7, phase, x: 1.5, y: 2.5, w: 30.5, h: 40.5, dx: 5.5, dy: 6.5, canceled: false, input: 9, early: (phase == "up").then_some("focus"), activating: phase != "move" };
     let drag = |phase| Event::Drag { id: 7, phase, placed: [1.5, 2.5], room: [30.5, 40.5], canceled: false, input: 9 };
     let adjust = |step, limit, value| Event::Adjust { id: 7, step, limit, value };
     let mut all = vec![

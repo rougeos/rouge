@@ -381,9 +381,12 @@ mod tests {
         let mut written = [0; 64];
         let length = BASE64_STANDARD.encode_slice(TEXT, &mut written).unwrap();
         let is_in = |stack: &[u8]| stack.windows(length).any(|part| part == &written[..length]);
-        // The control: one that is left there is found.
+        // The control: a block like the message's that is left there is found. The compiler keeps it, in an
+        // optimized build too, since it does not know who reads it.
         assert!(is_in(&stack_after(|| {
-            std::hint::black_box(written);
+            let mut block = [0; MAX_CALL_BYTES + 1];
+            block[..length].copy_from_slice(&written[..length]);
+            std::hint::black_box(&mut block);
         })));
         let place = Place::new("wiped");
         let service = UnixListener::bind(&place.0).unwrap();

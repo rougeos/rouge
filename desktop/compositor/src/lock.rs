@@ -282,6 +282,8 @@ pub struct Lock {
     clock: Option<RegistrationToken>,
     /// The screens there are, a bit for each (`ScreenId::bit`).
     there: u8,
+    /// Those of them that have left and are kept (held_screens.rs).
+    away: u8,
     /// Whether a frame has the whole cover, and nothing of the desktop.
     covered: Frames,
     /// Whether what is over the cover in it may stay on the screen while nobody
@@ -415,6 +417,7 @@ impl Lock {
             is_in_front: false,
             clock: None,
             there: ScreenId::FIRST.bit(),
+            away: 0,
             covered: Frames::default(),
             calm: Frames::default(),
             was_said: false,
@@ -482,9 +485,17 @@ impl Lock {
         self.covered.seen & self.there == self.there
     }
 
-    /// Whether what is on the screens may stay there through a sleep.
+    /// Whether what is on the screens may stay there through a sleep. (One that is away shows nothing,
+    /// and its card may refuse every frame.)
     pub fn is_calm(&self) -> bool {
-        self.calm.seen & self.there == self.there || !self.is_in_front
+        let there = self.there & !self.away;
+        self.calm.seen & there == there || !self.is_in_front
+    }
+
+    /// The screens that are away now, a bit for each.
+    pub fn screens_away(&mut self, away: u8) {
+        self.away = away;
+        self.say();
     }
 
     /// A screen is gone, or dark: there is nothing on it to wait for.
@@ -1347,6 +1358,25 @@ mod tests {
         l.screen_goes(second);
         l.screen_goes(first);
         assert!(l.is_said());
+    }
+
+    #[test]
+    fn a_screen_that_is_away_is_not_waited_for_to_come_to_rest() {
+        let (first, second) = (ScreenId::FIRST, ScreenId::SECOND);
+        let mut l = at(Stage::Open, Start::Locked);
+        l.screen_comes(second);
+        l.on(Event::Sleep, Instant::now(), SEC);
+        for (screen, is_calm) in [(first, false), (second, false), (first, true)] {
+            l.prepare(1.0, is_calm);
+            l.queued(screen);
+            l.on_screen(screen);
+        }
+        l.held = Some(std::fs::File::open("/dev/null").unwrap().into());
+        assert!(l.is_said() && !l.is_calm(), "the second is not at rest");
+        l.screens_away(second.bit());
+        assert!(l.is_calm() && l.held.is_none(), "away, it holds no sleep up");
+        l.screens_away(0);
+        assert!(!l.is_calm(), "and back it is waited for again");
     }
 
     #[test]

@@ -9,6 +9,7 @@ export { t, plural, ordinal, select, type MessageOptions, type PluralForms, type
 export { Msg, msg, isMsg, MESSAGE, sourceOf, type Text } from "./msg.ts";
 export { wantedLanguages, matchLanguage } from "./catalog.ts";
 export { formatDate, formatTime, type DateParts } from "./dates.ts";
+export { formatSize } from "./sizes.ts";
 export { useLocale, type Locale } from "./useLocale.ts";
 export { currentLanguage, setLanguage, onLanguageChange, languageTag, textEngineTag, type Language } from "./language.ts";
 export { parseMessage, writeMessage, formatMessage, MessageSyntaxError, type Message, type FormattedPart } from "./messageFormat.ts";

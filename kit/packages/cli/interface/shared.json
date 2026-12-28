@@ -5,6 +5,7 @@
     "areaSurface",
     "description",
     "drawsLock",
+    "endsWhenHung",
     "hasSurfaces",
     "hasWindow",
     "helper",

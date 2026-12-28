@@ -5,7 +5,7 @@ status: in-progress
 owner: t1662-web-engine
 area: os
 created: 2026-12-26
-updated: 2026-12-28T01:54Z
+updated: 2026-12-28T03:10Z
 parent: T1656
 ---
 
@@ -44,3 +44,9 @@ Its branch is the number of the interface between the framework and the engine, 
   - For the owner, before the browser is public and not now: whether an engine repair is installed while apps are open (recommended: yes, with a quiet notice).
 - 2026-12-28T01:49Z Step 2 begun: packaging tool change and elements. Added condition for the service part (from Apps, via the OS coordinator): List and Watch marks move for an extension-only repair and for another app that shares the engine; unit tests with a fault each.
 - 2026-12-28T01:54Z Pushed to base/web-engine (bbf785a77): elements (ready-made CEF source element, web engine extension, TEST web app, their repository), a workflow of its own and the ci-plan word [web-engine]. First run building them started on GitHub.
+- 2026-12-28T02:01Z Kit's packaging change is one commit, 8cf9dc960389 (local branch web-engine-kit, on origin/main): three files, its tests each seen red on a planted fault.
+- 2026-12-28T02:19Z Apps service and publisher done on base/web-engine (af1b2f8b4): engine is vital, update/restart follow it, the open mark tells which engine each start took; app-publish refuses ready-made files and a missing engine. 139 service tests pass locally but for one that needs our patched Flatpak; six faults red.
+- 2026-12-28T02:22Z The packaging of an app with a web view is written and given to Kit (one commit). The wider words for "there is something to fetch" and "a restart uses the new version" are agreed and sent to Kit and Apps before they land.
+- 2026-12-28T02:25Z Held by the service's test now: Update of one app brings a newer engine and leaves neither app with anything to fetch (seen red without related pieces). DL6 written; pushed after the first build run ends.
+- 2026-12-28T03:10Z The packaging side is on main (3631de379): kit-react package names the web engine's extension for an app that uses the web view.
+- 2026-12-28T03:10Z From the OS coordinator: Kit's packaging is on main (3631de379). After DL6 is green and the Update proof: merge base/joint-16, move the pin to it with the web feature, refetch vendored trees, run with [image] and the delivery group; drop the temporary packaging patch then.

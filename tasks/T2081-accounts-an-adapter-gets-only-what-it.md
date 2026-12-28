@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T14:08Z
+updated: 2026-12-28T02:44Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T1868
@@ -35,7 +35,7 @@ Lean: 1
 
 - [x] A page says what an adapter is given when it runs, for how long, and what it can never see: no password, no other account, no other app's data
 - [x] It says what was taken from the reference app's plugins, what was changed and why, without its names or paths
-- [x] Spec 19 says the same, with what is decided apart from what is proposed
+- [ ] Record the answer about starting a fresh adapter process for each operation. Keep spec 19 and the adapter proposal consistent and separate settled access limits from open choices.
 
 ## Log
 
@@ -54,3 +54,5 @@ Lean: 1
 - 2026-12-27T14:08Z checked: It says what was taken from the reference app's plugins, what was changed and why, without its names or paths
 - 2026-12-27T14:08Z checked: Spec 19 says the same, with what is decided apart from what is proposed
 - 2026-12-27T14:08Z asked: Should we start a fresh adapter process for each operation, such as syncing one page of mail? Either way, the system keeps the account and gives each attempt a fresh channel. Starting fresh clears memory between calls. I’d measure launch time and peak memory on ten pages before adding reuse. (1: Start fresh each time and measure the cost first.; 2: Keep a process warm for one app and source until idle. It may retain data between calls.)
+- 2026-12-28T02:44Z unchecked: Spec 19 says the same, with what is decided apart from what is proposed
+- 2026-12-28T02:44Z reworded item 3 of 'Done when'; it was: Spec 19 says the same, with what is decided apart from what is proposed

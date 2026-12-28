@@ -5,8 +5,8 @@ status: in-progress
 owner: t1901-design
 area: os
 created: 2026-12-27
-updated: 2026-12-28T01:13Z
-blocked: Accepted; lands with the sixteenth joint branch, whose full run is what is left of its second item
+updated: 2026-12-28T03:08Z
+blocked: Accepted; lands with the sixteenth joint branch.
 parent: T1901
 ---
 
@@ -72,3 +72,4 @@ Nothing changes for a person, for Settings or for NetworkManager.
   - The final settings were tried with the test PC's own Wi-Fi card: it finds networks on all three bands under the new user, also after Wi-Fi was off and on, and nothing it tried was refused. The small differences between two looks are the same without our settings.
   - Open: in one run of three (52188814174) a radio that came after the start was not found by the network service. It did not come back in 48 further starts of that step, half of them with the helper as it was before. NW24 now keeps NetworkManager's log, so that a second time says why.
 - 2026-12-28T01:13Z blocked: Accepted; lands with the sixteenth joint branch, whose full run is what is left of its second item
+- 2026-12-28T03:08Z blocked: Accepted; lands with the sixteenth joint branch.

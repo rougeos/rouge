@@ -128,7 +128,7 @@
       {"detail":"why","id":7,"kind":"tooLarge","t":"loadfailed"}
     ],
     "longpress": [
-      {"alt":true,"cmd":true,"count":2,"early":"shown","id":7,"shift":true,"t":"longpress"},
+      {"activating":true,"alt":true,"cmd":true,"count":2,"early":"shown","id":7,"shift":true,"t":"longpress"},
       {"id":7,"t":"longpress"}
     ],
     "motionreduced": [
@@ -155,7 +155,7 @@
       {"ask":9,"shown":true,"t":"presentedin"}
     ],
     "press": [
-      {"alt":true,"cmd":true,"count":2,"early":"shown","id":7,"shift":true,"t":"press"},
+      {"activating":true,"alt":true,"cmd":true,"count":2,"early":"shown","id":7,"shift":true,"t":"press"},
       {"id":7,"t":"press"}
     ],
     "quitrequest": [
@@ -165,7 +165,7 @@
       {"first":1,"id":7,"last":20,"t":"range"}
     ],
     "row": [
-      {"action":3,"alt":true,"cmd":true,"count":2,"early":"shown","id":7,"key":"r1","shift":true,"t":"row"},
+      {"action":3,"activating":true,"alt":true,"cmd":true,"count":2,"early":"shown","id":7,"key":"r1","shift":true,"t":"row"},
       {"action":3,"id":7,"key":"r1","t":"row"},
       {"action":3,"at":[1.5,2.5],"id":7,"key":"r1","t":"row"}
     ],
@@ -190,9 +190,9 @@
       {"id":3,"t":"system-menu-closed","value":null}
     ],
     "track": [
-      {"canceled":false,"dx":5.5,"dy":6.5,"h":40.5,"id":7,"input":9,"phase":"down","t":"track","w":30.5,"x":1.5,"y":2.5},
+      {"activating":true,"canceled":false,"dx":5.5,"dy":6.5,"h":40.5,"id":7,"input":9,"phase":"down","t":"track","w":30.5,"x":1.5,"y":2.5},
       {"canceled":false,"dx":5.5,"dy":6.5,"h":40.5,"id":7,"input":9,"phase":"move","t":"track","w":30.5,"x":1.5,"y":2.5},
-      {"canceled":false,"dx":5.5,"dy":6.5,"early":"focus","h":40.5,"id":7,"input":9,"phase":"up","t":"track","w":30.5,"x":1.5,"y":2.5}
+      {"activating":true,"canceled":false,"dx":5.5,"dy":6.5,"early":"focus","h":40.5,"id":7,"input":9,"phase":"up","t":"track","w":30.5,"x":1.5,"y":2.5}
     ],
     "windowclosed": [
       {"t":"windowclosed"},
@@ -347,6 +347,7 @@
       "index": "u64 or null",
       "initial_selection": "as props::InitialSelection or null",
       "invalid": "bool",
+      "is_destructive": "bool",
       "is_window_content": "bool",
       "is_window_material": "bool",
       "keys": "list of text or null",

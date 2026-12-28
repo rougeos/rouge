@@ -3,6 +3,7 @@
 @import "tailwindcss/theme" theme(inline);
 @import "tailwindcss/utilities";
 @import "@rouge-kit/style/utilities.css";
+@import "../../../design/theme.css" theme(inline);
 
 /* Semantic tokens with a light and a dark value: CSS light-dark(), resolved by the core from the
    system appearance, so switching the theme re-renders nothing in JavaScript. */

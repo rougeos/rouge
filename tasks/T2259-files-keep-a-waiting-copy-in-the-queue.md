@@ -1,12 +1,11 @@
 ---
 id: T2259
 title: Files — Keep a waiting copy in the queue through a brief database lock
-status: in-progress
-owner: apps-transfer-claim
+status: done
+owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T01:33Z
-blocked: Waiting for the combined Kit run and landing after T2258. Both hosted trials passed.
+updated: 2026-12-28T03:10Z
 parent: T856
 ---
 
@@ -20,7 +19,7 @@ Ask the host again and require the same live request and a successful claim befo
 
 - [x] Cover the first lock and a second refusal with two readers. Check the order and count of actual starts.
 - [x] Check changed requests, host refusal, cancellation, Stop and Finish with T2258. Reopening must start nothing.
-- [ ] Review the nonvisual change, read the Linux results on both architectures and land with Kit.
+- [x] Review the nonvisual change, read the Linux results on both architectures and land with Kit.
 
 ## Log
 
@@ -41,3 +40,18 @@ Ask the host again and require the same live request and a successful claim befo
   - Kit confirmed fdb536717 for its next combined run after 48aeb8007.
 - 2026-12-28T00:57Z blocked: Waiting for the combined Kit run and landing after T2258. Both hosted trials passed.
 - 2026-12-28T01:33Z The Kit integration now carries a00adb1b7 after T2258. I compared the Files tree and patch with fdb536717 and found no difference. Awaiting the combined checks and main landing.
+- 2026-12-28T02:14Z The Files source and test tree in Kit’s combined run 48 at ef933b95a matches 66271a527, including all three transfer changes. Waiting for the workflow results and landing.
+- 2026-12-28T02:25Z Kit run 52206645922 at ef933b95a passed the Linux unit jobs on arm64 and x86_64. The combined run and landing remain pending.
+- 2026-12-28T02:32Z I read the final verdict for Kit run 52206645922 at ef933b95a. The reference arm64 jobs, Mac and both Linux unit jobs passed. The x86_64 comparison had failures in row menus, first click and launcher timing. The Files tree matches the reviewed changes. Awaiting landing.
+- 2026-12-28T02:51Z assigned: apps-coordinator
+- 2026-12-28T03:10Z unblocked
+- 2026-12-28T03:10Z I checked the change on main at 497e0468e against fdb536717. The apps/files tree matches at that step.
+  - The final tree on main at 3631de379 matches Kit run 52210602832 at 75d4dbf77. I read the successful unit and behavior results on both Linux architectures and the macOS arm64 result.
+- 2026-12-28T03:10Z checked: Review the nonvisual change, read the Linux results on both architectures and land with Kit.
+- 2026-12-28T03:10Z done
+
+## Result
+
+A copy keeps its place for one 100 ms wait when a busy database prevents its first claim. Files checks the request and asks the host again before starting.
+
+Both Linux architectures passed 89 focused checks and the Files type check. T856 retains the live queue check.

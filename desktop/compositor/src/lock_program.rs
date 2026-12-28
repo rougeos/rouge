@@ -498,8 +498,13 @@ impl Comp {
         self.lock_program.send(&line);
     }
 
+    /// The screen with the time and the field: the main one, but not one that is away (held_screens.rs).
+    fn lock_program_main(&self) -> ScreenId {
+        self.screens.ids().find(|s| !self.is_held(*s)).unwrap_or(self.main_screen())
+    }
+
     fn lock_program_state(&self) -> Told {
-        let (stage, main) = (self.lock.stage(), self.main_screen());
+        let (stage, main) = (self.lock.stage(), self.lock_program_main());
         let others = self.screens.ids().filter(|s| *s != main);
         let screens = std::iter::once(main).chain(others).map(|s| self.screens[s].output.name()).collect();
         let layout = self.layouts.name.clone();
@@ -618,7 +623,7 @@ impl Comp {
     pub fn lock_program_made(&mut self, layer: &LayerSurface, asked: Option<&WlOutput>) -> bool {
         let Some(client) = layer.wl_surface().client().filter(crate::shell::draws_lock) else { return false };
         let output = match asked {
-            None => Some(self.screens[self.main_screen()].output.clone()),
+            None => Some(self.screens[self.lock_program_main()].output.clone()),
             Some(o) => Output::from_resource(o).filter(|o| self.screens.ids().any(|s| self.screens[s].output == *o)),
         };
         let Some(output) = output.filter(|_| crate::shell::running(self, &client).is_some()) else {

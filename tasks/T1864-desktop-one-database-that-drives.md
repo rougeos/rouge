@@ -5,7 +5,8 @@ status: in-progress
 owner: t1864-desktop-database
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T01:02Z
+updated: 2026-12-28T02:43Z
+blocked: On main. Left is the battery in the same database, which comes with the battery's menu (T2223).
 ---
 
 ## Goal
@@ -79,3 +80,4 @@ Today only the notifications and Do Not Disturb are in SQLite. The rest is read 
   - The next live value is the battery, with the bar's battery menu (T2223).
 - 2026-12-28T01:02Z The second step is on main with 1df86d3c0: the sound output's volume and mute come from the desktop's database. The whole run 52196525433 was read job by job on both processor types and macOS, with none red; the desktop's own run 52194160182 too.
   - Next is the battery, with its menu (T2223).
+- 2026-12-28T02:43Z blocked: On main. Left is the battery in the same database, which comes with the battery's menu (T2223).
