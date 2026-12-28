@@ -4,7 +4,8 @@
 
 ## First review
 
-- **Preview support (T2375).** Let the same window show a hosted page or start a local project for FlatPort. Branding owns the launcher change. Kit owns the Tasks button and landing.
+- **Preview reliability (T2388).** Fix the timeout opening the homepage, including slow starts under load. Page previews and external Vite projects use the same window (T2375).
+- **Site performance (T2122).** Measure network and build costs on the current site. Cut unnecessary script, font and generation work without changing the pages in review.
 
 - **Home (T1645).** The third round made the OS look like three apps. Open on the complete desktop, including the menu bar, with the whole computer in view. Let visitors arrange windows, see which app has the microphone, follow an agent working independently and go back an update without losing their work. Show what belongs to each person on a shared machine.
 - **Cosmos (T1663).** The owner asked for different styles side by side. Compare the openings at the same size, with a way to open each at full size. Back and Forward are already in the preview app (T2350).
@@ -49,7 +50,7 @@ The owner, 2026-12-28: "And yeah I think these classic Apple pages do a better j
 
 1. Review the curated decision pages (T1669) and guide (T1649) against the chosen home direction. Keep the source records read-only.
 2. Revisit the audience pages (T1665) and standalone products (T1663). Verify platform and availability claims with their owners. Keep the feature naming and localization choices on T1675.
-3. Make the measured loading and build improvements in T2122. The weekly performance and organization reviews were T2119 and T2120.
+3. Check the loading costs again when the preview routes join the site (T2122). The weekly performance and organization reviews were T2119 and T2120.
 4. Revisit deployment after homepage approval. Check the permanent domain with OS, Apps and Communications before publishing links. Hardware pages follow measured results cleared for publication.
 
 ## Design rounds

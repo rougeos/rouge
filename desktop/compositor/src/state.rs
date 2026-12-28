@@ -234,6 +234,8 @@ pub struct Comp {
     pub away: crate::away::Away,
     pub layouts: crate::layout::Layouts,
     pub shortcut_key: crate::shortcut_key::ShortcutKey,
+    /// Which apps of other makers are told Control where Command is held (translate.rs).
+    pub translate: crate::translate::Translate,
     /// What the screen does when nobody uses the machine (unused.rs).
     pub unused: crate::unused::Unused,
     /// Screens that left while dark (held_screens.rs).
@@ -379,12 +381,17 @@ pub struct Comp {
     pub launcher: crate::launcher::Launcher,
     /// The system menu's key (menu_key.rs).
     pub menu_key: crate::menu_key::MenuKey,
+    /// The order to close before an end (closing.rs).
+    pub closing: Option<crate::closing::Closing>,
+    /// A press taken for an end that is ordered later: whose, and on which feed.
+    pub end_permit: Option<(usize, u64)>,
     /// The program that draws the locked screen, over the cover (lock_program.rs).
     pub lock_program: crate::lock_program::LockProgram,
     /// The end edge of the desktop's area, and what lies beside it (edge.rs).
     pub edge: crate::edge::Edge,
     /// An app that opens, while nobody has the keyboard (opening.rs).
     pub opening: crate::opening::Opening,
+    pub questions: crate::questions::Questions,
     /// The core's speed asked for the thread that draws (speed.rs).
     pub speed: crate::speed::Speed,
     /// The held system key that repeats, and its timer.
@@ -485,7 +492,7 @@ pub struct Comp {
     pub check: crate::check::Checks,
     /// Each framed window's shadow and corners for the next frame (frames.rs).
     pub frame_draws: crate::frames::Draws,
-    pub shadows: crate::frames::Shadows,
+    pub sliced: crate::frames::SlicedPictures,
     /// The passes that are due are to be drawn (render.rs, `draw_due`).
     pub due_queued: bool,
     /// The wallpaper (wallpaper.rs): none until main.rs sets the one asked.
@@ -594,6 +601,7 @@ impl Comp {
             away: crate::away::Away::new(),
             layouts: Default::default(),
             shortcut_key: Default::default(),
+            translate: Default::default(),
             unused: crate::unused::Unused::new(),
             held_screens: Default::default(),
             manager: Default::default(),
@@ -662,10 +670,13 @@ impl Comp {
             activation,
             key_fates: Default::default(),
             launcher: Default::default(),
+            closing: None,
+            end_permit: None,
             menu_key: Default::default(),
             lock_program: Default::default(),
             edge: Default::default(),
             opening: Default::default(),
+            questions: Default::default(),
             speed: Default::default(),
             key_repeat: None,
             switcher: Default::default(),
@@ -709,7 +720,7 @@ impl Comp {
             password: Default::default(),
             check: Default::default(),
             frame_draws: Default::default(),
-            shadows: Default::default(),
+            sliced: Default::default(),
             due_queued: false,
             wallpaper: crate::wallpaper::Wallpaper::new(crate::wallpaper::Source::None),
             feed: Default::default(),
@@ -837,7 +848,9 @@ impl Comp {
                 layer_map_for_output(&self.screens[screen].output)
                     .layers_on(layer)
                     .rev()
-                    .find(|l| l.cached_state().keyboard_interactivity == KeyboardInteractivity::Exclusive && !self.edge.is_it(l.wl_surface()))
+                    .find(|l| {
+                        l.cached_state().keyboard_interactivity == KeyboardInteractivity::Exclusive && !self.edge.is_it(l.wl_surface()) && !self.is_unasked_question(l)
+                    })
                     .map(|l| l.wl_surface().clone())
             })
         })
@@ -1799,6 +1812,8 @@ impl Comp {
         let mut desktop = None;
         // What the key that switches apps asks (switcher.rs).
         let mut switch = None;
+        // The window that Alt-F4 is to close (shortcut_key.rs).
+        let mut closes = None;
         // An app opens, and nobody has the keyboard, or still the launcher it
         // was started from (opening.rs): this key is dropped, and whether it
         // was Escape.
@@ -1855,6 +1870,11 @@ impl Comp {
             } else if let Some(act) = crate::switcher::act_of(number, first, held, data.shortcut_key, data.switching()) {
                 switch = Some(act);
                 KeyFate::Dropped
+            } else if crate::shortcut_key::closes(first, held, data.shortcut_key)
+                && let Some(w) = focus.as_ref().and_then(|f| data.window_of(f))
+            {
+                closes = Some(w);
+                KeyFate::Dropped
             } else if data.drag.is_some() && sym == keysyms::KEY_Escape && !(held.ctrl || held.alt || held.logo) {
                 ends_drag = true;
                 KeyFate::Dropped
@@ -1887,6 +1907,12 @@ impl Comp {
                         && let Some(c) = &keyed
                     {
                         data.copy_again(c);
+                    }
+                    // Before the key goes: what it is to be read with.
+                    if modifier == Some(false)
+                        && let Some(client) = focus.as_ref().and_then(|f| f.client())
+                    {
+                        data.translate_key(&client, code, crate::layout::letter_of(&keysym), *held);
                     }
                     FilterResult::Forward
                 }
@@ -1927,7 +1953,11 @@ impl Comp {
             if let Some(c) = to {
                 self.activation.presses.sent(c.clone(), serial.into());
                 self.activation.presses.went_down(c, number, now);
+                if let Some(focus) = kb.current_focus() {
+                    self.question_pressed(&focus);
+                }
             }
+            self.question_press_look();
             if !is_launcher {
                 self.opening_over("another press");
                 self.launcher_forget();
@@ -1961,14 +1991,24 @@ impl Comp {
         }
         let held = kb.modifier_state();
         self.switcher_modifiers(&held);
+        // (A window held by a dialog is not closed, as by its button.)
+        if let Some(w) = closes
+            && self.holder(&w).is_none()
+        {
+            self.close_asked(&w);
+        }
         if let Some(way) = desktop {
             self.switcher_cancel();
             self.step_desktop(self.pointer_screen(), way);
         }
-        if is_lock {
-            // (Refused, it says so in the log.)
-            let _ = self.lock_order("the key");
+        // Where nothing could open it again it is not locked, and the log says so. The key leads to
+        // the desktop all the same: a picture of a locked screen, which an app can draw over the
+        // whole screen, never stands after it.
+        if is_lock && self.lock_order("the key").is_err() {
+            self.take_out();
         }
+        // Last of all: the library has told of the modifiers by now.
+        self.translate_sync();
         kept
     }
 
@@ -2143,6 +2183,7 @@ impl Comp {
             // it is (below): wherever this function returns before that, no
             // client has it and the tokens made before it are over.
             self.activation.presses.pressed(std::time::Instant::now(), crate::launched::step_now(), Stroke::Command);
+            self.question_press_look();
             self.launcher_forget();
         } else {
             self.buttons_down.retain(|b| *b != button);
@@ -2322,9 +2363,12 @@ impl Comp {
         // another client's when it ended a menu's grab. A release went to the
         // focus before it, which it may have ended.
         if pressed {
-            if let Some(c) = pointer.current_focus().and_then(|t| t.client()) {
+            if let Some(t) = pointer.current_focus()
+                && let Some(c) = t.client()
+            {
                 self.activation.presses.sent(c.id(), serial.into());
                 self.activation.presses.went_down(c.id(), button, std::time::Instant::now());
+                self.question_pressed(&t.0);
             }
         } else if let Some(c) = target.as_ref().and_then(|t| t.client()) {
             self.activation.presses.followed(&c.id(), serial.into());
@@ -2947,6 +2991,7 @@ impl CompositorHandler for Comp {
         crate::damage::bound(surface, &mut self.screens[screen].redrawn);
         let had_buffer = has_buffer(surface);
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
+        self.question_commit(surface, has_buffer(surface));
         self.cursor_commit(surface);
         self.drag_commit(surface);
         // (Sent only if it changed since the surface was last told.)
@@ -4196,6 +4241,7 @@ impl SeatHandler for Comp {
         // give a popup grab.
         let id = client.as_ref().map(|c| c.id());
         self.recent_input.retain(|(_, c)| Some(c) == id.as_ref());
+        self.translate_focus(client.as_ref());
         self.copy_follows(client);
         if let Some(f) = focused {
             crate::behind::keep_more(&self.dh, f);

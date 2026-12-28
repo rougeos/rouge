@@ -64,9 +64,11 @@ class Bus:
         self.folder, self.file = self.config / "desktop", self.config / "desktop/appearance.json"
         # Of the external disks: the base system makes the first folder, rouge-disks the person's in it.
         self.disks = work / "disks/1000"
-        for folder in (self.config, work / "services", work / "portals", work / "run", work / "disks"):
+        for folder in (self.config, work / "services", work / "portals", work / "run", work / "run/rouge-portal", work / "disks"):
             folder.mkdir(parents=True)
         (work / "run").chmod(0o700)
+        # As the unit's RuntimeDirectory= makes it.
+        (work / "run/rouge-portal").chmod(0o700)
         self.log = work / "log"
         # A shell between the bus and each program, for its log and its peak of memory.
         self.service(NAME, f"exec {program} --folder {self.folder} --disks {self.disks}")
@@ -498,8 +500,20 @@ def restarted(bus):
         bus.read_all()
         seen = heard.take(len(ALL))
         check("ended, the file changed meanwhile, started again: every value is signaled", set(seen) == ALL and seen[APPEARANCE, "color-scheme"] == 1, seen)
-    second = subprocess.run([bus.program, "--folder", str(bus.folder)], env={"DBUS_SESSION_BUS_ADDRESS": bus.address}, capture_output=True, timeout=10)
+    second = subprocess.run([bus.program, "--folder", str(bus.folder)], env={"DBUS_SESSION_BUS_ADDRESS": bus.address, "XDG_RUNTIME_DIR": str(bus.work / "run")}, capture_output=True, timeout=10)
     check("a second one beside it ends, with an error", second.returncode == 1 and bus.is_running(), second.stderr.decode().strip())
+    check("and the first one's socket for holds still takes a caller", *takes_a_caller(bus.work / "run/rouge-portal/hold"))
+
+
+def takes_a_caller(path):
+    """Whether a program listens on the socket. What it says is its own tests' matter: it answers no
+    caller that is not in a session."""
+    try:
+        with socket.socket(socket.AF_UNIX) as caller:
+            caller.connect(str(path))
+            return True, ""
+    except OSError as error:
+        return False, str(error)
 
 
 def front_end(bus):

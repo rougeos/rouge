@@ -20,6 +20,7 @@ import { useSyncExternalStore } from "react";
 import { addonPath } from "../node/addon.mjs"; // shared with the launcher
 
 export { addonPath };
+export { inputBegan, type InputBegan } from "./mayConfirm.ts";
 export const isBun = typeof (globalThis as any).Bun !== "undefined";
 /** The app runs in a worker thread (the default model, docs/threads.md). */
 export const inWorker = !isMainThread;
@@ -30,7 +31,7 @@ export const runtimeName = isBun ? "bun" : "node";
 export interface AppsAnswer {
   readonly kind:
     | "apps" | "activated" | "started" | "delivered" | "canceled" | "needsChoice" | "noApp" | "fileMissing" | "fileUnreadable"
-    | "appMissing" | "kindNotOpened" | "nameNotCarried" | "refused" | "noAnswer" | "startFailed";
+    | "appMissing" | "kindNotOpened" | "nameNotCarried" | "refused" | "noAnswer" | "startFailed" | "closedBeforeDelivery";
   readonly fileKind?: string;
   readonly app?: { readonly id: string; readonly name: string };
   readonly apps?: readonly { readonly id: string; readonly name: string }[];

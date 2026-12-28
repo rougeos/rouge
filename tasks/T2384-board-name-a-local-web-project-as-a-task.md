@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T13:03Z
+updated: 2026-12-28T13:30Z
 parent: T2375
 ---
 
@@ -19,5 +19,11 @@ It holds nobody up.
 
 ## Done when
 
-- [ ] One command sets a local project and its route as a task's preview, and the project's path stays out of the task file
-- [ ] The tool's tests cover it, and `kit/docs/design-rounds.md` says it
+- [x] One command sets a local project and its route as a task's preview, and the project's path stays out of the task file
+- [x] The tool's tests cover it, and `kit/docs/design-rounds.md` says it
+
+## Log
+
+- 2026-12-28T13:30Z kit/t2384-dev-server 79a55e116: tools/task preview ID --page NAME --dev-server FOLDER [--route /path]; the folder stays in build/preview/targets.json. tools/task_test.py: 74 of 74 pass; the preview tests (8) pass again after 7 faults, each seen red. Said in design-rounds.md and specs/14. For kit-coordinator to land; no kit run needed.
+- 2026-12-28T13:30Z checked: One command sets a local project and its route as a task's preview, and the project's path stays out of the task file
+- 2026-12-28T13:30Z checked: The tool's tests cover it, and `kit/docs/design-rounds.md` says it

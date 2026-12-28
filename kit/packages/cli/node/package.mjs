@@ -209,6 +209,8 @@ autodelete=false
 
 // The last group is ours: Flatpak carries it and gives it no meaning. The base system's apps service
 // reads it before a download, against the framework that will be there (docs/interface-number.md).
+// Every app built with the framework follows the person's key for shortcuts itself (D257): the
+// compositor tells such an app what is held, and translates nothing for it.
 const metadata = (app, framework, arch, needs, catalogs) => `[Application]
 name=${app.id}
 runtime=org.freedesktop.Platform/${arch}/${framework.platform}
@@ -220,6 +222,9 @@ sockets=wayland;
 devices=dri;
 
 ${extensions(app, framework).map(extensionGroup).join("\n")}
+[X-Rouge]
+follows-shortcut-key=true
+
 ${permissionsGroup(app, catalogs)}[Rouge Framework]
 needs=${needs}
 `;

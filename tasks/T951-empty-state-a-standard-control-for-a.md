@@ -2,11 +2,12 @@
 id: T951
 title: Empty state: a standard control for a pane with nothing in it (T282)
 status: in-progress
-owner: t298-bar-pictures
+owner: t951-empty-state
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T13:08Z
-preview: canvas kit/t951-empty-state: Empty state: the icon (compare); Empty state; Empty state: narrow, long words; Empty state: while loading
+updated: 2026-12-28T13:20Z
+waiting: the owner
+preview: canvas kit/t951-empty-state: Empty state: the scale; Empty state; Empty state: narrow, long words; Empty state: while loading
 ---
 
 ## Goal
@@ -51,6 +52,12 @@ A design round comes first.
   - titles are now all written as macOS writes them, "This Folder Is Empty". You had not said, so this is my proposal
   - your turn: is 42% right, are the titles right, and is the loading rule right (nothing for 0.3 s, then a small busy sign)? If all three are, the design is done and I build it into the library
 - 2026-12-28T13:08Z owner: Let's try another variant with both icon + text more opaque. All the way to 100% so that I can really see a full scale.
+- 2026-12-28T13:11Z agent, state: seen: a full scale for the icon and the text, up to 100%, is being drawn
+- 2026-12-28T13:20Z agent, iteration 5: a new first page, "Empty state: the scale": the icon and the text get stronger together, in six steps up to 100%
+  - Each step has its two numbers over it, icon and text. The first is what you saw last time (42% and 58%), the last is all at 100%. Sizes, spacing and line breaks are as you approved them
+  - I would take the third step (icon 65%, text 75%): clearly stronger, and still a little quieter than the words on the buttons
+  - Two small questions are still open from last time. Titles written as on a Mac, "This Folder Is Empty": yes? And while a pane loads, nothing for 0.3 seconds and then a small busy sign: yes?
+  - your turn: which step, and yes or no to those two
 
 ## Done when
 
@@ -120,3 +127,13 @@ A design round comes first.
   - A pane with nothing in it says so in one standard way: a title, one sentence, an optional icon and at most one action.
   - The owner said yes to such a control (D201); T282 lists it among the missing controls. Notes, Files and Messages each need it, and none should draw its own.
   - A design round comes first.
+- 2026-12-28T13:11Z assigned: t951-empty-state
+- 2026-12-28T13:11Z started
+- 2026-12-28T13:12Z preview: canvas kit/t951-empty-state: Empty state: the scale; Empty state; Empty state: narrow, long words; Empty state: while loading
+- 2026-12-28T13:13Z Taken over by t951-empty-state. Main merged into the branch; the one conflict (focusCanvas.tsx) takes main's version, the branch had nothing of its own there. The approved spaces (32, 20, 12, 6, 20) are all in D278's set.
+  - The scale the owner asked for is drawn as the first entry, "Empty state: the scale" (70d55c1a4): six steps of icon/text percent: 42/58 (iteration 4), 54/66, 65/75, 77/83, 88/92, 100/100. Title and sentence had the same color (58%) until now.
+  - Contrast by calculation, icon and text against the pane, light (#ffffff): 3.0/5.3, 4.6/7.3, 7.0/10.4, 11.3/14.1, 16.6/18.4, 21/21. Dark (#040404): 4.0/6.9, 6.1/8.8, 8.5/11.3, 11.9/13.9, 15.7/17.2, 20.5/20.5. For comparison a button's label (90%): 17.5 light, 16.4 dark.
+- 2026-12-28T13:20Z Iteration 5 is drawn and looked at, light and dark: 64acb4a8f on kit/t951-empty-state (hosted gh-52303193207, types pass, 4 entries, 0 failed). Not opened on a Mac, no checks.
+  - The preview takes the branch's Mac module from run 52302332348 (kept until 2026-12-31), so it builds nothing here.
+  - Sheet and the text to post are with kit-coordinator; not posted to the owner yet. The text is in the worktree, build/t951/iter5.txt.
+- 2026-12-28T13:20Z The coordinator looked at the scale in light and dark and posted iteration 5.
