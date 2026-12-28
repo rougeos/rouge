@@ -1896,6 +1896,8 @@ impl Comp {
         let mut desktop = None;
         // What the key that switches apps asks (switcher.rs).
         let mut switch = None;
+        // The typing method is switched (typing.rs), and whether by Control-Space.
+        let mut turns = None;
         // The window that Alt-F4 is to close (shortcut_key.rs).
         let mut closes = None;
         // An app opens, and nobody has the keyboard, or still the launcher it
@@ -1955,6 +1957,9 @@ impl Comp {
                 KeyFate::Locked
             } else if let Some(act) = crate::switcher::act_of(number, first, held, data.shortcut_key, data.switching()) {
                 switch = Some(act);
+                KeyFate::Dropped
+            } else if let Some(is_held) = crate::typing::switch_of(first, held).filter(|_| data.typing.has_choice()) {
+                turns = Some(is_held);
                 KeyFate::Dropped
             } else if crate::shortcut_key::closes(first, held, data.shortcut_key)
                 && let Some(w) = focus.as_ref().and_then(|f| data.window_of(f))
@@ -2079,8 +2084,12 @@ impl Comp {
         if let Some(act) = switch {
             self.switcher_act(act, number);
         }
+        if let Some(is_held) = turns {
+            self.typing_switches(is_held);
+        }
         let held = kb.modifier_state();
         self.switcher_modifiers(&held);
+        self.typing.is_choosing &= held.ctrl;
         // (A window held by a dialog is not closed, as by its button.)
         if let Some(w) = closes
             && self.holder(&w).is_none()
