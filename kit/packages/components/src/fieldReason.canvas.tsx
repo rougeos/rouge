@@ -17,6 +17,7 @@ import { TextInput } from "./textInput.tsx";
 // Constants.
 //
 
+const WRONG = "Ada Moreau";
 const NO_AT = "An address needs an @.";
 const TAKEN = "This address is already with another person. Choose another one.";
 const NO_NAME = "Enter a name.";
@@ -30,6 +31,12 @@ interface LabeledProps {
   readonly label: string;
   readonly fieldRef?: RefObject<HostNode | null>;
   readonly children: ReactNode;
+}
+
+interface AtTheFieldProps {
+  readonly email: string;
+  readonly error: string;
+  readonly testID: string;
 }
 
 interface CaseProps {
@@ -124,14 +131,14 @@ const Case: FC<CaseProps> = props => {
   );
 };
 
-const AtTheField: FC<{ readonly error: string; readonly testID: string }> = props => {
-  const { error, testID } = props;
+const AtTheField: FC<AtTheFieldProps> = props => {
+  const { email, error, testID } = props;
 
   return (
     <Form>
       <Labeled label="Name"><TextInput label="Name" value="Ada Moreau" /></Labeled>
-      <Labeled label="Email"><TextInput label="Email" value="ada.example.com" spelling="off" error={error} forceState={["focus"]} testID={testID} /></Labeled>
-      <Labeled label="Phone"><TextInput label="Phone" value="555 0134" spelling="off" /></Labeled>
+      <Labeled label="Email"><TextInput label="Email" value={email} spelling="off" error={error} forceState={["focus"]} testID={testID} /></Labeled>
+      <Labeled label="Phone"><TextInput label="Phone" value="555 0134" spelling="off" testID={`${testID}-next`} /></Labeled>
       <Buttons><Button onPress={NOTHING}>Cancel</Button><Button variant="primary" onPress={NOTHING}>Add</Button></Buttons>
     </Form>
   );
@@ -140,7 +147,7 @@ const AtTheField: FC<{ readonly error: string; readonly testID: string }> = prop
 const TabbedOn: FC = () => (
   <Form>
     <Labeled label="Name"><TextInput label="Name" value="Ada Moreau" /></Labeled>
-    <Labeled label="Email"><TextInput label="Email" value="ada.example.com" spelling="off" error={NO_AT} testID="reason-left" /></Labeled>
+    <Labeled label="Email"><TextInput label="Email" value={WRONG} spelling="off" error={NO_AT} testID="reason-left" /></Labeled>
     <Labeled label="Phone"><TextInput label="Phone" value="555 0134" spelling="off" forceState={["focus"]} /></Labeled>
     <Buttons><Button onPress={NOTHING}>Cancel</Button><Button variant="primary" onPress={NOTHING}>Add</Button></Buttons>
   </Form>
@@ -154,7 +161,7 @@ const AtTheEdge: FC = () => {
     <Form>
       <Labeled label="Name"><TextInput label="Name" value="Ada Moreau" /></Labeled>
       <Labeled label="Phone"><TextInput label="Phone" value="555 0134" spelling="off" /></Labeled>
-      <Labeled label="Email"><TextInput label="Email" value="ada.example.com" spelling="off" isInvalid forceState={["focus"]} testID="reason-edge" /></Labeled>
+      <Labeled label="Email"><TextInput label="Email" value={WRONG} spelling="off" isInvalid forceState={["focus"]} testID="reason-edge" /></Labeled>
       <FieldReason anchor="reason-edge" text={NO_AT} metrics={metrics} said={0} isShown side="top" />
     </Form>
   );
@@ -162,7 +169,7 @@ const AtTheEdge: FC = () => {
 
 const Trial: FC = () => {
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("ada.example.com");
+  const [email, setEmail] = useState(WRONG);
   const [notes, setNotes] = useState("");
   const [errors, setErrors] = useState<{ readonly name?: string; readonly email?: string }>({});
   const [done, setDone] = useState("");
@@ -203,13 +210,13 @@ export const RefusedFields = entry("Text input: why a value is refused", () => (
   <Cases>
     <Preview>
       <Case title="In the Field" note="Red ring, and the reason under it, as for a name in a table. It covers the next label.">
-        <AtTheField error={NO_AT} testID="reason-short" />
+        <AtTheField email={WRONG} error={NO_AT} testID="reason-short" />
+      </Case>
+      <Case title="A Reason on Two Lines" note="It covers the next field while you are in this one.">
+        <AtTheField email="Ada@example.com" error={TAKEN} testID="reason-long" />
       </Case>
       <Case title="On to the Next Field" note="The reason goes, the red border stays. Go back to the field to read it again.">
         <TabbedOn />
-      </Case>
-      <Case title="A Reason on Two Lines" note="It covers the next field while you are in this one.">
-        <AtTheField error={TAKEN} testID="reason-long" />
       </Case>
       <Case title="At the Window’s Lower Edge" note="With no room below, the reason goes above the field.">
         <AtTheEdge />
