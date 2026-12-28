@@ -617,11 +617,14 @@ def hides():
         went = gone()
         check("dock.comes-at-the-edge-and-stays-for-its-menu", comes and "checked" in (line.get("states") or []) and stays and went, {"comes": comes, "states": line.get("states"), "stays": stays, "goes": went})
 
-        # An app that ends before its window, started without the pointer; and another at once.
+        # An app that ends before its window, once the dock is away again; and another at once.
         looks, says = [], []
         for id, start in ((MAIL, "7" * 32), (FILES, "8" * 32)):
-            d.app.act(f"dock-{id}", surface="dock")
-            opening = bool(wait_for(lambda: "is opening" in (d.said(id) or ""), 2, 0.02)) and not d.is_seen()
+            d.over(x, SCREEN[1] - 1)
+            came()
+            d.press(id)
+            d.over(x, 200)
+            opening = bool(wait_for(lambda: "open" in (d.said(id) or ""), 2, 0.02)) and gone()
             manager.tells(id, start)
             time.sleep(0.3)
             manager.tells(id, start, "failed", "exit-code", 1, 1)
