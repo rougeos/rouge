@@ -5,8 +5,8 @@ shortcuts is Command or Control, one choice of the person's for the whole deskto
 keyboard is the Windows key, so the earlier proposal to use the key beside the space bar, with a
 swap, fell away.
 
-**Built:** Command in our own apps ([commands.md](../commands.md), "The platforms"). Not built: the
-choice. The rest of this page is a proposal for it.
+**Built:** Command in our own apps ([commands.md](../commands.md), "The platforms") and the choice,
+which they follow while they run (steps 1 to 3, on main). Not built: steps 4 and 5.
 
 **Answered (the owner, 2026-12-28, T1796):** a new computer starts by its keyboard and the setup asks
 nothing; with Command chosen, apps of other makers get Command by translation; a flag of the app's own
