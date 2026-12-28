@@ -49,7 +49,7 @@ for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "s
     sys.path.insert(0, os.path.join(KIT, *folder))
 from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, ask, near, pixel, wait_for  # noqa: E402
-from launcher import BUNDLE, Desktop, ask_ok  # noqa: E402
+from launcher import BUNDLE, Desktop, ask_ok, png_rows  # noqa: E402
 from switcher import Window  # noqa: E402
 
 FAKES = next((folder for folder in (os.path.join(KIT, "target", "addon"), os.path.join(KIT, "system", "target", "release"))
@@ -184,17 +184,20 @@ class Bar:
     def places(self, name):
         return {value: row["bounds"] for value, row in self.rows(name).items() if value in ("open", "quit")}
 
-    def is_whole(self, name):
-        """Whether its menu is drawn to its end: the same above its first row and under its last."""
-        x, y, w, h = self.d.node(f"{self.item(name)['id']}-menu")["bounds"]
-        picture = self.d.picture()
-        above, under = (pixel(picture, round(x + w / 2), round(at)) for at in (y + 3, y + h - 3))
-        return near(above, under, 8)
-
     def whole_after(self, name):
-        """The milliseconds until that is so; None if it does not come."""
-        began = time.monotonic()
-        return round((time.monotonic() - began) * 1000) if wait_for(lambda: self.is_whole(name), 3, 0.02) else None
+        """The milliseconds until its menu, which has grown, is drawn to its end: the same above its first row and
+        under its last. None if it is not within a second."""
+        x, y, w, h = self.d.node(f"{self.item(name)['id']}-menu")["bounds"]
+        began, pictures = time.monotonic(), []
+        while time.monotonic() - began < 1:
+            pictures.append((round((time.monotonic() - began) * 1000), ask(self.d.ctl, {"cmd": "picture"})["png"]))
+            time.sleep(0.005)
+
+        # (Read once all are taken: reading one takes longer than what is measured.)
+        def is_whole(png):
+            above, under = (pixel(png_rows(png), round(x + w / 2), round(at)) for at in (y + 3, y + h - 3))
+            return near(above, under, 8)
+        return next((at for at, png in pictures if is_whole(png)), None) if is_whole(pictures[-1][1]) else None
 
     def close_menu(self, name):
         self.d.key(ESC)
@@ -295,8 +298,13 @@ def icons():
         heard = lambda: [line for line in chat.tell({}, "set") if not line.startswith("GetLayout")]
         own = [{"id": 1, "label": "New Message"}, {"id": 2, "label": "Muted", "toggle-type": "checkmark", "toggle-state": 1}, {"id": 3, "type": "separator"},
                {"id": 4, "label": "Status", "children": [{"id": 5, "label": "Away"}]}, {"id": 6, "label": "Quit"}]
+        # (Its icon goes and comes, so that the item is a new one, of an app that has a menu.)
+        chat.tell({"icon": "/a", "says": None}, "set")
+        chat.tell({"signal": "NewTitle", "icon": "/a"}, "set")
+        went = b.shows("Sync", "Sync", "Sync")
         chat.tell({"menuAt": "/menu", "menu": own}, "set")
         b.icon(chat, Menu={"path": "/menu"})
+        b.shows("Chat", "Sync", "Sync", "Sync")
         time.sleep(1)
         before = heard()
         b.opens("Chat")
@@ -304,7 +312,7 @@ def icons():
         came = wait_for(lambda: b.all_rows("Chat") == ALL, 5, 0.05)
         said = json.dumps(b.d.node(f"{b.item('Chat')['id']}-menu"), ensure_ascii=False)
         b.keep("own-rows")
-        check("app-icons.the-apps-own-rows-are-under-ours", before == [] and bool(came) and all(word in said for word in ("New Message", "Muted", "Status")),
+        check("app-icons.the-apps-own-rows-are-under-ours", went and before == [] and bool(came) and all(word in said for word in ("New Message", "Muted", "Status")),
               {"asked_before": before, "rows": b.all_rows("Chat"), "menu": said[:600]})
         heard()
         picked = b.pick("Chat", "row:1")
