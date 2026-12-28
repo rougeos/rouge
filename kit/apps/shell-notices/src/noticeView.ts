@@ -46,7 +46,7 @@ function timeOf(posted: number, now: number): Text {
 }
 
 function words(row: NoticeRow, appName: string): Pick<NoticeView, "title" | "body"> {
-  const { bytes = 0, percent } = dataOf(row);
+  const { bytes = 0, percent, network: name = "" } = dataOf(row);
   const isSmall = bytes < 1e9;
   const size = isSmall ? Math.round(bytes / 1e6) : Math.round(bytes / 1e8) / 10;
   const unit = isSmall ? t({ note: "Megabytes, after a number" })`MB` : t({ note: "Gigabytes, after a number" })`GB`;
@@ -61,6 +61,8 @@ function words(row: NoticeRow, appName: string): Pick<NoticeView, "title" | "bod
       return { title: t`Disk space is low`, body: t`${size} ${unit} is left. Delete files you no longer need.` };
     case "spaceOut":
       return { title: t`The disk is almost full`, body: t`${size} ${unit} is left. Apps may not be able to save your work.` };
+    case "joinFailed":
+      return { title: t`Couldn’t Join ${name}`, body: "" };
     case "battery":
       return {
         title: t`Battery is low`,

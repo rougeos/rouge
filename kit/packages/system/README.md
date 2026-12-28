@@ -583,8 +583,40 @@ const ended = await disks.eject(disk.attachment);
   The end is the newest one for that disk, which may be a later eject's than the one the call
   began: it does not say whose request succeeded.
 - A test plays the service with `startFakeDisks()` (`@rouge-kit/system/testing`): `plugIn`,
-  `unplug`, `setBusy`, `failNextEject`, `holdEject`, `holdCall`, `loseReply`, `restart`.
+  `unplug`, `setBusy`, `failNextEject`, `holdEject`, `holdCall`, `loseReply`, `setRest`,
+  `setTakingOut`, `restart`. `startFakeDisks({ isOlderService: true })` is the service without rests.
 - On a built system: `test/disksTrial.mjs`.
+
+### Can it be taken out, and volumes that rest
+
+Each disk has `takingOut: { now, since, why }`. `now` is `safe`, `notSafe` or `notKnown`, and only
+`safe` is a yes. An older service, a newer word and a file older than one already read are
+`notKnown`. What was said for an earlier `since` is over.
+
+The service closes a volume that nobody has used for a few seconds, so that the drive can be pulled
+out without an eject. It does so only where **every** `open` of the opening said `canRest: true`. A
+volume's `rest` in the state is `soon`, `closed`, `other` (a newer word) or absent.
+
+Who only looks (a list of files, a preview) lets go at a rest:
+
+```ts
+const opened = await disks.open(volume, { canRest: true });
+if (opened.kind !== "opened") return opened;
+const signal = opened.untilRest(); // a rest, and also an eject
+signal.addEventListener("abort", () => void opened.folder.close(), { once: true });
+// Later, when the state shows the same opening with no `rest`: it was given up.
+const next = await opened.again(); // no Open; a new folder, with signals of its own
+```
+
+- `again()` looks once. `resting`: the file says `soon`, so ask when `rest` is gone. `rested`: it was
+  closed for the rest, or a newer word was seen, so `disks.open` at the person's next use, never by
+  yourself. `refused` (`gone`, `closing`, `inUse`) and `notOpened` as they say.
+- A handle from `disks.open` while a rest is being tried is not aborted for that try: its open folder
+  is a use, and the rest is given up.
+- **What a person works with** (an open document, a copy) takes its own `disks.open`, keeps that
+  folder open, listens to `untilClosing()` alone and never to `untilRest()`. Say `canRest: true` there
+  too: without it the opening never rests, also after the work has ended. Closing one opened volume
+  touches no other.
 
 ## Bluetooth (`@rouge-kit/system/bluetooth`)
 
