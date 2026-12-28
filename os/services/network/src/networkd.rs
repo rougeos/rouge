@@ -1,0 +1,192 @@
+// SPDX-License-Identifier: MIT
+//! The talking for cable.rs: what networkd says of the links, whose each place
+//! is, and the asking of rouge-cable-write. Only where this computer's cables
+//! are networkd's.
+//!
+//! What networkd says holds what strangers sent. It is read into the few
+//! fields below, the rest is passed over, and none of it is logged.
+
+use std::collections::HashSet;
+use std::net::IpAddr;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use futures_lite::StreamExt;
+use serde::Deserialize;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::UnixStream;
+use tokio::time::Instant;
+use zbus::{Connection, MatchRule, MessageStream};
+
+use crate::cable::{Ask, Cables, Card, SLOTS};
+
+/// There while this computer's cables are networkd's (the word `cable`).
+pub const WORD: &str = "/run/rouge/network-cable";
+const PROGRAM: &str = "/run/rouge-cable-write/socket";
+const FILES: &str = "/run/systemd/network";
+const NAME: &str = "org.freedesktop.network1";
+const PATH: &str = "/org/freedesktop/network1";
+const MANAGER: &str = "org.freedesktop.network1.Manager";
+/// For one answer of networkd's, or of the program's.
+const TIME: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 5 });
+/// Longest description of a link that is read.
+const MOST: usize = 1 << 20;
+/// Most links that are looked at, so that a flood of them costs a little only.
+const LINKS: usize = 64;
+/// Looked at again though nothing is heard: networkd says nothing when an
+/// address takes the place of one of the same kind.
+const POLL: Duration = Duration::from_secs(10);
+/// What happens at once is several messages.
+const GATHER: Duration = Duration::from_millis(200);
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "PascalCase", default)]
+struct Link {
+    name: String,
+    r#type: String,
+    kind: Option<String>,
+    carrier_state: String,
+    addresses: Vec<Address>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "PascalCase", default)]
+struct Address {
+    address: Vec<u8>,
+}
+
+/// The veth ends that stand for cables in the image's tests: cards too, where
+/// the unit's test addition says so. Only root can write one.
+fn is_test_card(kind: &str) -> bool {
+    kind == "veth" && std::env::var_os("ROUGE_CABLE_TEST").is_some()
+}
+
+/// Whether it is good beyond its cable, as rouge-cable-write has it.
+fn is_far(address: IpAddr) -> bool {
+    let is_local = match address {
+        IpAddr::V4(a) => a.is_link_local() || a.is_broadcast(),
+        IpAddr::V6(a) => a.is_unicast_link_local() || a.to_ipv4_mapped().is_some(),
+    };
+    !(is_local || address.is_loopback() || address.is_multicast() || address.is_unspecified())
+}
+
+/// None: not a wired card, or a name that no file can have.
+fn card(number: u32, described: &str) -> Option<Card> {
+    let link: Link = serde_json::from_str(described).ok().filter(|_| described.len() <= MOST)?;
+    let is_name = (1..=15).contains(&link.name.len()) && link.name.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b));
+    if link.r#type != "ether" || link.kind.as_deref().is_some_and(|k| !is_test_card(k)) || !is_name {
+        return None;
+    }
+    let address = |a: &Address| <[u8; 4]>::try_from(&a.address[..]).map(IpAddr::from).or_else(|_| <[u8; 16]>::try_from(&a.address[..]).map(IpAddr::from)).ok();
+    let mut addresses: Vec<_> = link.addresses.iter().filter_map(address).filter(|a| is_far(*a)).collect();
+    addresses.sort();
+    let has_carrier = matches!(link.carrier_state.as_str(), "carrier" | "degraded-carrier" | "enslaved");
+    Some(Card { number, name: link.name, has_carrier, addresses })
+}
+
+async fn call<B: serde::Serialize + zbus::zvariant::DynamicType>(bus: &Connection, method: &str, body: &B) -> Option<zbus::Message> {
+    tokio::time::timeout(TIME, bus.call_method(Some(NAME), PATH, Some(MANAGER), method, body)).await.ok()?.ok()
+}
+
+/// The wired cards, in the order of their numbers. None: networkd does not say.
+pub async fn cards(bus: &Connection) -> Option<Vec<Card>> {
+    let links = call(bus, "ListLinks", &()).await?;
+    let mut links: Vec<(i32, String, zbus::zvariant::OwnedObjectPath)> = links.body().deserialize().ok()?;
+    links.sort_by_key(|(number, ..)| *number);
+    let mut cards = Vec::new();
+    for (number, name, _) in links.into_iter().take(LINKS) {
+        if name == "lo" {
+            continue;
+        }
+        // One that is gone by now is no card.
+        let Some(reply) = call(bus, "DescribeLink", &(number,)).await else { continue };
+        let Ok(described) = reply.body().deserialize::<String>() else { continue };
+        cards.extend(card(number.try_into().ok()?, &described));
+    }
+    Some(cards)
+}
+
+/// Whose each of the eight places is, as the files say.
+pub fn slots(files: &Path) -> [Option<String>; SLOTS] {
+    std::array::from_fn(|i| {
+        let text = std::fs::read_to_string(files.join(format!("50-rouge-cable-{}.network.d/10-rouge.conf", i + 1))).ok()?;
+        text.lines().filter_map(|l| l.strip_prefix("Name=")).rfind(|n| !n.is_empty()).map(String::from)
+    })
+}
+
+/// Whether the program did it.
+pub async fn ask(program: &Path, ask: Ask) -> bool {
+    let done = async {
+        let mut s = UnixStream::connect(program).await?;
+        s.write_all(ask.line().as_bytes()).await?;
+        let mut answer = Vec::new();
+        s.take(64).read_to_end(&mut answer).await?;
+        std::io::Result::Ok(answer == b"ok\n")
+    };
+    matches!(tokio::time::timeout(TIME, done).await, Ok(Ok(true)))
+}
+
+/// For as long as the service runs.
+pub async fn run(bus: Connection) {
+    let rule = MatchRule::builder().msg_type(zbus::message::Type::Signal).sender(NAME).and_then(|r| r.interface("org.freedesktop.DBus.Properties"));
+    let heard = match rule {
+        Ok(rule) => MessageStream::for_match_rule(rule.build(), &bus, None).await.ok(),
+        Err(_) => None,
+    };
+    if heard.is_none() {
+        rouge_peer::log!("rouge-network: not told when a cable changes: looked at every {} s", POLL.as_secs());
+    }
+    watch(bus, PathBuf::from(FILES), PathBuf::from(PROGRAM), heard).await
+}
+
+async fn watch(bus: Connection, files: PathBuf, program: PathBuf, mut heard: Option<MessageStream>) {
+    let mut cables = Cables::default();
+    // Filled by the watch on the routers, which is not written yet.
+    let silent = HashSet::new();
+    let mut is_told = false;
+    loop {
+        let mut wake = Instant::now() + POLL;
+        match cards(&bus).await {
+            Some(cards) => {
+                is_told = false;
+                let (asks, at) = cables.step(Instant::now(), &cards, &slots(&files), &silent);
+                for what in asks {
+                    let is_done = ask(&program, what).await;
+                    cables.answered(Instant::now(), what, is_done, &cards);
+                }
+                wake = at.map_or(wake, |at| at.min(wake));
+            }
+            None if !is_told => {
+                is_told = true;
+                rouge_peer::log!("rouge-network: networkd does not say how the cables are");
+            }
+            None => {}
+        }
+        // Never at once: whatever is late is tried a little later again.
+        let wake = wake.max(Instant::now() + GATHER);
+        let message = async {
+            match &mut heard {
+                Some(stream) => stream.next().await.is_some(),
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            more = message => {
+                if !more {
+                    heard = None;
+                }
+                tokio::time::sleep(GATHER).await;
+                // What came meanwhile is one look.
+                while let Some(stream) = &mut heard {
+                    if tokio::time::timeout(Duration::ZERO, stream.next()).await.is_err() {
+                        break;
+                    }
+                }
+            }
+            () = tokio::time::sleep_until(wake) => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

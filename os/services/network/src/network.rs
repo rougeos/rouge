@@ -23,6 +23,7 @@ use tokio::time::Instant;
 use crate::file::{Count, StateFile, since_start};
 use crate::hub::{Hub, Order};
 use crate::manager::{self, Fault, Heard, Lock, Manager, New, Picture, Point, Profile, Radio, Step};
+use crate::networkd;
 use crate::messages::{Cable, End, HeldBy, Internet, Joined, Joining, May, Name, NotJoined, Refused, Reply, Saved, SavedBy, Secret, Security, Seen, State, Unavailable, Wifi, Wish};
 use crate::online::{self, Found};
 use crate::people::{Account, People};
@@ -248,6 +249,11 @@ pub async fn run(hub: &Hub, file: StateFile, people: People) -> io::Result<()> {
     // Connected here: the library would start a thread for it.
     let stream = tokio::net::UnixStream::connect(SOCKET).await?;
     let bus = zbus::connection::Builder::unix_stream(stream).build().await.map_err(|_| io::Error::other("the bus does not take the service"))?;
+    // The wired cards are networkd's on this computer: looked after beside
+    // what NetworkManager does.
+    if Path::new(networkd::WORD).exists() {
+        tokio::spawn(networkd::run(bus.clone()));
+    }
     let changes = Changes::new();
     if changes.is_none() {
         rouge_peer::log!("rouge-network: not told when another person comes to the screen: looked at every {} s", PERSON_AGAIN.as_secs());

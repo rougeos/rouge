@@ -366,7 +366,7 @@ def t_cable():
                    checks, said, "renewal")
     network_record("NC7", "One kind of address alone, both, a translator, and IPv6 that leads nowhere", "A page within 15 s, and pages open within 5 s where they can",
                    checks, said, "families")
-    network_record("NC8", "A router that changes", "The preferred of three routers carries the traffic, and the next one when it leaves. Another range is used within 10 s, and nothing "
+    network_record("NC8", "A router that changes", "The preferred of three routers carries the traffic, and the next one when it leaves. Another range is used within 10 s, and no IPv4 address "
                    "of the old one is left", checks, said, "changes")
     network_record("NC9", "Name servers that are slow, not there, or cut their answers short", "Each name is found: the first within 6 s, the next within 1 s, or 3 s where each "
                    "answer takes 2", checks, said, "names")

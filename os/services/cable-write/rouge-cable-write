@@ -75,7 +75,10 @@ def addresses_of(link):
 def wired(number):
     """The card's description, or a refusal where it is not a wired card."""
     link = describe(number)
-    if link.get("Type") != "ether" or link.get("Kind"):
+    # The veth ends that stand for cables in the image's tests: cards too,
+    # where the unit's test addition says so. Only root can write one.
+    kind = link.get("Kind")
+    if link.get("Type") != "ether" or (kind and not (kind == "veth" and os.environ.get("ROUGE_CABLE_TEST"))):
         raise No("not a wired card")
     if not CARD_NAME.fullmatch(link.get("Name", "")):
         raise No("a name that cannot be written")

@@ -76,10 +76,6 @@ class Program:
             write(path, text)
         sh("busctl", "call", *NETWORKD, "Reload")
 
-    def begins_afresh(self, card):
-        """Everything of this card goes, and it starts over."""
-        sh("busctl", "call", *NETWORKD, "ReconfigureLink", "i", open(f"/sys/class/net/{card}/ifindex").read().strip())
-
     def asks_again(self, seconds=45, every=4):
         """While a cable has no address, in the background."""
         def run(end=now() + seconds):
@@ -416,9 +412,10 @@ def between_the_two():
 
 # ---- C8 ----
 
-def new_range(what, t):
+def new_range(what, t, old=("10.78.", "fd78:")):
+    """OLD: how the addresses begin of which none may be left."""
     took, six = (until("", lambda f=f: page("page.example", f)[0] == 1 and now() - t, 15, 0.1) for f in ("-4", "-6"))
-    left = [a for f in (4, 6) for a in addresses("cable1", f) if a.startswith(("10.78.", "fd78:"))]
+    left = [a for f in (4, 6) for a in addresses("cable1", f) if a.startswith(old)]
     check("changes", f"{what}: its addresses are used within 10 s", took and took < 10 and six and six < 10 and not left,
           f"IPv4 after {took and round(took, 1)} s, IPv6 after {six and round(six, 1)} s, left of the old range: {left}")
 
@@ -438,14 +435,19 @@ def part_changes():
     check("changes", "once it says that it is none, the next one does", took, way())
     # The router starts again with other addresses, and nothing of the cable
     # shows it. The program will see that the router does not answer, and then
-    # begins afresh. (To read the files anew is not enough: a card that has an
-    # address keeps it.)
+    # has the card's file read again: networkd asks for the address it has, is
+    # told no, and takes another. It keeps the old one while nobody answers.
+    PROGRAM.gives(1, "cable1")
+    PROGRAM.reads()
+    joined(1, 15)
     nets.renumber(1)
     t = now()
-    PROGRAM.begins_afresh("cable1")
-    new_range("a router with another range, from when the program begins afresh", t)
+    PROGRAM.reads()
+    # An address of the old IPv6 range stays until its own time is up: the new
+    # router says nothing of it. Pages open by the new one.
+    new_range("a router with another range, from when the card's file is read again", t, old=("10.78.",))
     nets.renumber(1, 1)
-    PROGRAM.begins_afresh("cable1")
+    PROGRAM.reads()
     joined(1, 15)
     # The same, and its port goes down and up.
     nets.plug(1, 1, False)
