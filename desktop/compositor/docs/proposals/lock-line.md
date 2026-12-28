@@ -72,7 +72,7 @@ Two more lines come while it has a menu: `{"key":"down"}` (also `up`, `left`, `r
 `backtab`, `return`) and `{"menu":"closed"}`. A `return` ends the menu, and `closed` follows it: no menu
 needs a second one, and at worst one Return is lost to a menu that nobody sees.
 
-**Tab goes from the password's field to the bar** (T2219). The program is told of that Tab, or `backtab`, and
+**Tab goes from the password's field to the bar** (T2219), but for the sign-in screen, whose bar has nothing for the keys. The program is told of that Tab, or `backtab`, and
 from there on of the same keys as in a menu, until `{"bar":"closed"}`:
 
 - The first character that is typed is the password's, as if nothing had been, and closes the bar. So the Return
@@ -117,7 +117,7 @@ name and no number of anything is told.
 | `{"submit":"now"}` | Return. After a press on it, once for each press, and not with an empty field, but for somebody who is signed in |
 | `{"choose":"tom"}` | At the sign-in screen: this person is chosen, by the sign-in name. After a press on it, once for each press, and only one of `people`. It empties the field and gives up a sign-in that runs. **On a person's own locked screen**, with `others`: the service is asked to bring that person forward. It empties the field and ends a check. Null is somebody else, who is then picked at the sign-in screen. While `change` is true it counts nowhere |
 | `{"menu":"open"}`, `{"menu":"closed"}` | `open` after a press on it, once for each press; else it is answered with `closed` |
-| `{"start":"restart"}` | One of the list above. After a press on it, once for each press, and not while a password is checked. Sleep goes on at once, and the others have the question first |
+| `{"start":"restart"}` | One of the list above. After a press on it, once for each press, not while a password is checked, and never at the sign-in screen, which has no desktop to do it. Sleep goes on at once, and the others have the question first |
 | `{"answer":"yes"}`, `{"answer":"no"}` | To that question. `yes` after a press on it, another one than that for `start` |
 | `{"bar":"closed"}` | Tab went past the bar's last stop, or `backtab` before its first: the keys are the field's again. It is not answered |
 

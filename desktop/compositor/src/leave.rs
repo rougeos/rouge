@@ -2,7 +2,8 @@
 //! docs/proposals/lock-and-sign-in.md, section 8).
 //!
 //! **[`Start`] is the whole list.** The program that draws the locked screen says one of its words, after a
-//! press on it (lock_program.rs). Anything else is none of its words, and ends it.
+//! press on it (lock_program.rs). Anything else is none of its words, and ends it. At the sign-in screen none of
+//! it counts: there is no desktop to do it.
 //!
 //! - **Sleep** goes on at once. Before the two others the person is asked, as open apps are closed: the question
 //!   stands in the state that the program is told, and only `{"answer":"yes"}` with a press of its own goes on.
@@ -83,6 +84,7 @@ impl Comp {
     /// The person has pressed on one of the list.
     pub fn leave_starts(&mut self, what: Start) {
         match self.leave {
+            _ if self.lock.is_greeter => {}
             Some(Leave { is: Is::Goes(..), .. }) => {}
             _ if what == Start::Sleep => self.leave_goes(what),
             _ => self.leave_is(what, Is::Asks, false),
