@@ -8663,7 +8663,7 @@ while True: os.write(2, b"more\\n" * 200000)'"""
     ends = [l for l in text if "`orphan` ended (exit status: 3)" in l]
     check(ok is True and max(took) < 1 and len(ends) >= 2,
           f"{renderer}: a piece that writes without end holds nothing up, nor does one's child: {ok}, at most {max(took, default=-1):.3f} s in {len(took)}, {len(ends)} ends")
-    check(200 <= more <= 1000 and 2 <= len(left) <= 5, f"{renderer}: and the log takes 200 lines of it a second: {more}, {left}")
+    check(1000 <= more <= 5000 and 2 <= len(left) <= 5, f"{renderer}: and the log takes 1000 lines of it a second: {more}, {left}")
 
     # --- B10: a failed start never reports the previous run's last line.
     copy = os.path.join(rt, "probe-copy")
