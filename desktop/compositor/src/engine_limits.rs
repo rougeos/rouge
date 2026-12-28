@@ -15,8 +15,9 @@ use crate::calls::*;
 
 pub const BWRAP: &str = "/usr/bin/bwrap";
 
-/// Its add-ons, and no other of those that are there: who speaks to us, and the methods.
-const PROGRAM: [&str; 5] = ["/usr/bin/fcitx5", "--disable", "all", "--enable", "dbus,dbusfrontend,keyboard,hangul"];
+/// Its add-ons, and no other of those that are there: who speaks to us, and the methods. Pinyin has its signs
+/// from `punctuation`, and does not load without it.
+const PROGRAM: [&str; 5] = ["/usr/bin/fcitx5", "--disable", "all", "--enable", "dbus,dbusfrontend,keyboard,hangul,pinyin,punctuation"];
 
 const ENVIRONMENT: [(&str, &str); 10] = [
     ("LANG", "C.UTF-8"),
@@ -37,13 +38,16 @@ const ENVIRONMENT: [(&str, &str); 10] = [
 const ROOM: &str = "4194304";
 
 /// Its settings, by their files. The desktop has the shortcuts and shows which method is on, so all of its
-/// own are off. The key for Chinese characters is too, until there is somebody to draw their list.
-pub const SETTINGS: [(&str, &str); 3] = [
+/// own are off. The key for Chinese characters in Korean is too. In pinyin's list the arrows go from word to
+/// word and two keys turn the page. It offers no emoji and no signs, for which there is the picker, and none of
+/// the rare characters that a face for Chinese often lacks (Unicode's Extension B).
+pub const SETTINGS: [(&str, &str); 5] = [
     (
         "/settings/fcitx5/profile",
         "[Groups/0]\nName=Default\nDefault Layout=us\nDefaultIM=keyboard-us\n\
          [Groups/0/Items/0]\nName=keyboard-us\nLayout=\n\
          [Groups/0/Items/1]\nName=hangul\nLayout=\n\
+         [Groups/0/Items/2]\nName=pinyin\nLayout=\n\
          [GroupOrder]\n0=Default\n",
     ),
     (
@@ -54,6 +58,15 @@ pub const SETTINGS: [(&str, &str); 3] = [
          [Behavior]\nShowInputMethodInformation=False\n",
     ),
     ("/settings/fcitx5/conf/hangul.conf", "HanjaModeToggleKey=\n"),
+    (
+        "/settings/fcitx5/conf/pinyin.conf",
+        "PageSize=9\nSymbolsEnabled=False\nExtBEnabled=False\nFirstRun=False\n\
+         ForgetWord=\nFilterByStroke=\nQuickPhraseKey=\nVAsQuickphrase=False\n\
+         ChooseCharFromPhrase=\nChooseLastCharFromPhrase=\n\
+         [PrevPage]\n0=minus\n1=Page_Up\n[NextPage]\n0=equal\n1=Page_Down\n\
+         [PrevCandidate]\n0=Up\n[NextCandidate]\n0=Down\n",
+    ),
+    ("/settings/fcitx5/conf/punctuation.conf", "Hotkey=\n"),
 ];
 
 /// bubblewrap's arguments. `line` is the socket that fcitx5 connects to, `words` the folder of the learned
@@ -164,7 +177,7 @@ mod tests {
     use super::*;
 
     fn all() -> Vec<String> {
-        let all = arguments(Path::new("/run/user/1/rouge-compositor/typing"), Path::new("/home/a/words"), [10, 11, 12], 13);
+        let all = arguments(Path::new("/run/user/1/rouge-compositor/typing"), Path::new("/home/a/words"), [10, 11, 12, 14, 15], 13);
         all.into_iter().map(|a| a.into_string().unwrap()).collect()
     }
 
@@ -199,7 +212,7 @@ mod tests {
     #[test]
     fn each_setting_has_its_file() {
         let all = all();
-        for (fd, (file, text)) in ["10", "11", "12"].into_iter().zip(SETTINGS) {
+        for (fd, (file, text)) in ["10", "11", "12", "14", "15"].into_iter().zip(SETTINGS) {
             assert!(has(&all, &["--ro-bind-data", fd, file]));
             // It goes through a pipe that nobody reads yet.
             assert!(text.len() < 4096 && text.ends_with('\n') && !text.contains("  "), "{file}");

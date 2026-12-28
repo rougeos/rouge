@@ -17,10 +17,15 @@
 //          focus to a box (fs-elsewhere): the app's word wins
 //   kept   the field with shouldAutoFocus is replaced while another field (fs-other) has the
 //          focus: it stays there
+//   twice  as `replaced`, in the app's second window, or in a shell surface with KIT_SHELL; and another
+//          change follows before that window or surface has taken the first (the file that
+//          KIT_TEST_HOLD_SHARES names keeps it from it, in the checks' build): the new one has the focus
+//          (T2486)
 // Each field prints what is typed in it ("fs-typed: TEXT", "fs-other-typed: TEXT" on standard
 // error).
+import { rmSync, writeFileSync } from "node:fs";
 import { useEffect, useRef, useState, type FC } from "react";
-import { native, render, type HostNode } from "@rouge-kit/react";
+import { native, render, ShellSurface, Window, type HostNode } from "@rouge-kit/react";
 import { Button, List, TextInput } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
 
@@ -31,6 +36,8 @@ import { tiwi } from "@rouge-kit/style";
 const MODE = process.env.FOCUS_TEST_MODE ?? "first";
 
 const REPLACING = ["replaced", "replaced-button", "moved", "kept"];
+
+const HELD = process.env.KIT_TEST_HOLD_SHARES ?? "";
 
 const ITEMS = [{ id: "1", title: "One" }, { id: "2", title: "Two" }];
 
@@ -111,4 +118,50 @@ const App: FC = () => {
   );
 };
 
-render(<App />);
+const Twice: FC = () => {
+  const [turn, setTurn] = useState(0);
+  const [changes, setChanges] = useState(0);
+  const submit = () => {
+    writeFileSync(HELD, "");
+    setTurn(turn + 1);
+  };
+
+  // Each change is a batch of its own: the field's, one more, and one that takes them all.
+  useEffect(() => {
+    if (turn === 0 || changes === 2) return;
+    const t = setTimeout(() => {
+      if (changes === 1) rmSync(HELD, { force: true });
+      setChanges(changes + 1);
+    }, 50);
+    return () => clearTimeout(t);
+  }, [turn, changes]);
+
+  return (
+    <Page>
+      <TextInput key={turn} label="Replaced" shouldAutoFocus testID={`fs-turn-${turn}`} onSubmit={submit}
+        onChange={text => console.error(`fs-turn-${turn}-typed: ${text}`)} />
+      <Elsewhere testID={`fs-changes-${changes}`} />
+    </Page>
+  );
+};
+
+const Surface: FC = () => (
+  <ShellSurface name="focus-panel" level="aboveWindows" edge="top" thickness={200} keyboard="whileShown">
+    <Twice />
+  </ShellSurface>
+);
+
+const Windows: FC = () => (
+  <>
+    <Window id="a" title="First" initialSize={{ width: 420, height: 300 }} onClose={() => {}}>
+      <Page />
+    </Window>
+    <Window id="b" title="Second" initialSize={{ width: 420, height: 300 }} onClose={() => {}}>
+      <Twice />
+    </Window>
+  </>
+);
+
+const Start = MODE !== "twice" ? App : process.env.KIT_SHELL === "1" ? Surface : Windows;
+
+render(<Start />);

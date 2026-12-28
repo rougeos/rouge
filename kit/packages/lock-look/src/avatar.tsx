@@ -1,6 +1,8 @@
 // A person's picture on the lock screen (T205): a disc of their color with their initials in white.
 // The account card (D111) would give a real picture.
 import type { FC } from "react";
+import { Icon, initialsOf } from "@rouge-kit/components";
+import { user } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -17,17 +19,6 @@ export interface AvatarMeasure {
 //
 // Constants.
 //
-
-const letters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-const lettersOf = (text: string): string[] => Array.from(letters.segment(text), s => s.segment);
-
-/** The first letter of the first two names, each what a person sees as one. It is a capital where that is one letter too. */
-const initialsOf = (name: string): string =>
-  name.split(/\s+/).filter(w => w !== "").slice(0, 2).map(w => {
-    const first = lettersOf(w)[0]!;
-    const capital = first.toUpperCase();
-    return lettersOf(capital).length === 1 ? capital : first;
-  }).join("");
 
 /** `color`, `#rrggbb`, 30% toward black: the foot of the disc. */
 const foot = (color: string): string =>
@@ -63,16 +54,26 @@ const Initials = tiwi.text`
   font-semibold
 `;
 
+// For a name with no letter to draw.
+const Nobody = tiwi.view`
+  text-white
+`;
+
 //
 // Component.
 //
 
 export const Avatar: FC<AvatarProps> = props => {
   const { name, color, size } = props;
+  const initials = initialsOf(name);
 
   return (
     <Disc role="none" style={{ w: size.d, h: size.d, grad: { a: 180, s: [[0, color], [1, foot(color)]] } }}>
-      <Initials role="none" style={{ size: size.text, lh: size.line }}>{initialsOf(name)}</Initials>
+      {initials !== "" ? (
+        <Initials role="none" style={{ size: size.text, lh: size.line }}>{initials}</Initials>
+      ) : (
+        <Nobody role="none"><Icon icon={user} size={size.d / 2} /></Nobody>
+      )}
     </Disc>
   );
 };

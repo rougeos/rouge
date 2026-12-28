@@ -43,8 +43,9 @@ shares no build with the renderer.
     Mac's maker is there, Control else.
   - **Command-Tab goes between apps** (T2208, D264; `src/switcher.rs`; `switcher`), the one used last
     first. A tap goes back to the app before. While Command is held each Tab steps on (held down it
-    repeats, and stops at the ends), Shift-Tab and Left step back, Escape or period leave things as
-    they were, and the release switches. The app comes with its windows, on their desktop.
+    repeats, and stops at the ends), Shift-Tab and Left step back, Escape or period (with a Russian
+    layout and its like also the key in the period's place) leave things as they were, and the release
+    switches. The app comes with its windows, on their desktop.
     Command with the key above Tab goes at once to the next window of the app in front, with Shift
     the other way. A person who chose Control for shortcuts has Alt in place of Command, and
     Windows-Tab goes between apps too.
@@ -720,7 +721,7 @@ shares no build with the renderer.
     names and a socket, asks nobody who can sign in, and is not locked, as nothing could open it (T2432).
   - **Who is chosen** is known to the compositor alone: whoever signed in last, or else the first of the list. Left and
     Right choose the one before or after, while nothing is typed, and Escape the one it began with. Where the chosen
-    person leaves the list, what was typed goes and nobody is chosen until the next arrow.
+    person leaves the list, what was typed goes, and the next one is chosen, or else the one before (T2472).
   - **There is a field** only where somebody can sign in: somebody is chosen, and at least one person is not just being
     signed out. Else the padlock stands alone and what is typed is not kept. A service that goes later leaves the
     field, with its sign.
@@ -765,8 +766,8 @@ shares no build with the renderer.
     session where neither comes. What could not be said is said on the next connection, but only while it is true.
   - **A screen that comes back without being picked has no field and takes no key** before a press on it, or Escape: the
     rest of a password typed for somebody else never lands there. The sign-in screen waits up to 2 s to hear who was
-    picked. If that is somebody who is not in its list yet, nobody is chosen until they are. In front it takes keys only
-    once the picture with who was picked is seen.
+    picked. If that is somebody who is not in its list yet, nobody is chosen until they are, for 2 s at most, and then
+    somebody is as at the start (T2472). In front it takes keys only once the picture with who was picked is seen.
   - **The person asks for somebody else**, where the service says that it can bring them (`others`): by a press on the
     program that draws the locked screen, or, where the cover is seen instead, on a sign under its field (also Tab and
     Return). The pointer is drawn on the cover then. At the sign-in screen it is Return, for somebody who is signed in:
@@ -914,6 +915,9 @@ shares no build with the renderer.
       feed, titles too, and brings one forward at a press on it (below, "The dock's windows"). While the
       surface keeps no room it hides (below, "A dock that hides"). One piece has it, as with the launcher
       (T2390).
+    - `words` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's that shows
+      the words of a typing method; written as `launcher`, and a name of its own. The piece is told on its
+      feed what the person is typing (below, "The list of words"). One piece has it, as with the launcher (T1922).
     - `questions` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's that
       shows the system's questions, on its feed (`src/questions.rs`, T1734); written as `launcher`, and a
       name of its own. One piece has it, as with the launcher.
@@ -2352,14 +2356,18 @@ What a client can and cannot do today:
     for accents would be lost.
   - That is read from the app's process as it connects. The connection waits for it, 100 ms at most.
 - **The person's typing methods** (T1922, `src/typing.rs`; the same page, section 3): `"methods"` in
-  `~/config/desktop/keyboard.json`, after the account's own layout, which is not said there. Korean is
-  `[{"typing": "korean"}]`. An entry that is not known here is passed over, a layout (`{"layout": "ru"}`, T1797)
-  among them. Settings has no row for it yet (step `switching`).
+  `~/config/desktop/keyboard.json`, after the account's own layout, which is not said there. Korean and pinyin
+  are `[{"typing": "korean"}, {"typing": "pinyin"}]`. An entry that is not known here is passed over, a layout
+  (`{"layout": "ru"}`, T1797) among them. What is no list leaves the last one in force. Settings writes it with
+  `keyboard.settings` (`kit/system/README.md`), and has no row for it yet (step `switching`).
   - Control-Space and the key 한/영 go to the method used before. With Control held each further press goes on
     through the list. With no method in it both keys are the app's.
   - fcitx5 runs while there is one in the list, on or not, so a switch waits for nothing, and only while this
-    session is in front: as another person's comes, it is ended at once, and started again as this one is back.
-    The method itself stays on.
+    session is in front: as another person's comes, it is ended, and started again as this one is back.
+    The method itself stays on. A switch between two methods of fcitx5's does not start it anew.
+  - `"isForgettingWords": true` in the same file has what fcitx5 learned removed: it ends (or is killed after
+    1 s), its folder of words goes, it starts again, and the compositor takes the word out of the file. That
+    and an account's first file are all that the compositor writes there.
   - After three ends within a minute it stays off until the person switches to it again.
   - Nothing is asked in the system's question (`src/questions.rs`), whatever its field says.
   - The menu bar is told of the list, which is on, and why the keys type plain letters all the same, and says
@@ -2389,18 +2397,43 @@ What a client can and cannot do today:
   - An app of GTK 4 leaves that to the desktop once it is offered text input. So its keys go this way at any
     time, with no method on too, and in a password's field, where no method is asked. It is told nothing when a
     method is turned on or off. A browser that has GTK 4 for its dialogs is no such app.
+- **Pinyin's words** (T1922, `Words` in `src/typing.rs`; the same page, section 7; step `pinyin`).
+  - fcitx5 sends them before its answer to the key that changed them. They are a part of that answer, and go
+    with the word. They are in no log.
+  - Two keys go nowhere: Up at the first word of all, and a letter more than the 50 that a word may have.
+  - A sign with more than one form is written as the first of them.
+- **The list of words** (T1922, `src/word_list.rs`; step `word_list`) is drawn by the piece of the shell whose
+  file has `words = NAMESPACE`: the desktop's program (`kit/apps/shell-words`). Without one the keys choose
+  among the same words, unseen.
+  - That piece alone is told, on its feed: `"words":{"n":7,"rows":["你好","你"],"marked":0,"before":false,"after":true}`,
+    with `"text"`, what is unfinished, in an app that does not say where its caret is. **It is what the person
+    types:** no log has it, here or there.
+  - It says `{"words":"drawn","n":7}` once its picture of that is committed. The list is seen from then on. One
+    that is not the newest for 150 ms is taken off, as its words are not those that the keys choose.
+  - A press on a word is the piece's `{"words":"choose","n":7,"at":2}`, which is asked of the method as the
+    key 3. It counts only for the newest list, and only if the person's last press was on it.
+  - The compositor says where it stands: 4 below the caret, where the word began; above it where there is no
+    room; whole, in the area that windows may use. Where an app does not say its caret, 24 above the bottom of
+    its window, in the middle. What counts is the part of the surface that takes the pointer: its shadow is around it.
+  - It never has the keyboard. It is never over the locked screen, nor for a password's field, also not one
+    that becomes it in the middle of a word.
+  - `src/kept.rs` is what it shares with the row of apps: a surface that a piece keeps, off the screen until its
+    picture is the newest.
 - **fcitx5, which makes Korean and Chinese of the keys** (T1922, `src/engine.rs`; the same page, sections 2, 9
   and 10). The compositor starts it, plays the bus that it looks for on a socket of their own, and ends it.
   - **The line** (`src/engine_line.rs`; step `engine`, with `test/engine-stand-in.py` in its place): only the
     process that was started is heard, which the kernel says of each connection. The socket's file goes once
     both its connections are there. What it says is bounded, and what can't be read ends it.
-  - It hears of the keys that it is asked about and of nothing else, so not of a password, nor of when one was
-    typed. Its output is thrown away, and the log has only why it ended.
+  - It hears of the keys that it is asked about, of a switch between its methods, and that it is to save what it
+    learned, a minute after a word. So it hears of no password, nor of when one was typed. Its output is thrown away, and the log has only why it ended.
   - **Its limits** (`src/engine_limits.rs`): bubblewrap, a list of system calls that it is refused, and bounds
     on its memory and files. It sees the system's files and writes to one folder, `fcitx5` in the person's data
     folder. Where that can't be made it is not started.
-  - `test/engine-limits-check.py` tries each of them from inside, and types Korean with fcitx5 behind them. It
-    needs a machine where a program may make a user namespace, so it is a step of the job with the virtual card.
+  - **Its end:** one that nobody needs any more has its line closed, saves what it learned and ends by itself.
+    It is killed after 1 s, and at once if it did something wrong.
+  - `test/engine-limits-check.py` tries each limit from inside, and types Korean and pinyin with fcitx5 behind
+    them. It needs a machine where a program may make a user namespace, so it is a step of the job with the
+    virtual card.
 - **A window that is opened again is where it was** (T423, `src/sessions.rs`, `src/places.rs`, `src/record.rs`;
   [the design](../../kit/docs/proposals/restoring-apps.md), step 1). An app names its windows with
   `xdg-session-management` v1, every app, and restores one by its name before its first commit.

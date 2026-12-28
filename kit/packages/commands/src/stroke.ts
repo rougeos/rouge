@@ -35,8 +35,8 @@ export function strokeOf(spec: StrokeSpec): Stroke {
  * Whether a key event is this stroke, on this platform. The event's `cmd` is the platform's
  * shortcut modifier (Command on macOS, Control elsewhere, where `ctrl` is set too). What our key
  * events do not carry yet decides nothing (docs/commands.md, "Gaps"): a key-up stroke never
- * matches, and a physical stroke is matched by the key reported (with Mod or Ctrl held the renderer
- * reports the US key in that place, whatever the layout).
+ * matches, and a physical stroke is matched by the key reported (with Mod or Ctrl held, on a layout
+ * without Latin letters, that is the US key in that place).
  */
 export function matches(s: Stroke, e: KeyPress, platform: Platform): boolean {
   if (s.on === "up") {
