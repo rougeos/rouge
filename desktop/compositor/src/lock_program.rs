@@ -851,10 +851,11 @@ impl Comp {
         let (stage, main) = (self.lock.stage(), self.lock_program_main());
         let others = self.screens.ids().filter(|s| *s != main);
         let screens = std::iter::once(main).chain(others).map(|s| self.screens[s].output.name()).collect();
-        let layout = self.layouts.name.clone();
         let moves = !self.reduced_motion && !self.backend.is_pixman();
         let keys = self.lock_program.keys;
         if stage == Stage::Open {
+            // (Its picture is there as the next lock begins, which has the account's own.)
+            let layout = self.layouts.own().name.clone();
             return Told { stage, rests: true, moves, screens, typed: 0, is_caps: false, layout, check: "ready", until: None, way: None, leave: None, join: None, keys, who: None };
         }
         let (typed, sign) = self.lock.typed();
@@ -865,6 +866,7 @@ impl Comp {
             Some(Sign::Wait) => "wait",
             Some(Sign::Cannot) => "cannot",
         };
+        let layout = self.layouts.name().to_owned();
         // As it opens the keys are the apps' already: it hears no more of them.
         let last = self.lock_program.line.as_ref().and_then(|l| l.told.as_ref());
         let (is_caps, layout) = match last {

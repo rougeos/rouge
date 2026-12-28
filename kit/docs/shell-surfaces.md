@@ -538,10 +538,12 @@ starts from, and no wake. The menu bar's clock does this with `watchWakes(lookAt
 
 ## How the person types
 
-For a person with a typing method (T1922, desktop/compositor/docs/proposals/input-methods.md) the same state
+For a person with a typing method (T1922, desktop/compositor/docs/proposals/input-methods.md) or a second
+keyboard layout (T2485) the same state
 line has `"typing":{"methods":[{"layout":"us","name":"English (US)"},{"typing":"korean"}],"on":1,"plain":null}`:
 the account's own layout, then their list, and which is on. The piece says `{"method":{"typing":"korean"}}` or
-`{"method":{"layout":"us"}}` for the one chosen in its menu. The menu bar's item shows it (`useTyping`,
+`{"method":{"layout":"us"}}` for the one chosen in its menu. A layout that is a variant has it beside its code,
+both ways: `{"layout":"ch","variant":"fr","name":"French (Switzerland)"}`. The menu bar's item shows it (`useTyping`,
 apps/shell-menubar), dimmed while `plain` says that the keys type plain letters all the same: `"app"`, the one
 in front takes no text, or `"field"`, which may want a password. Everyone else's line has no `typing`.
 
