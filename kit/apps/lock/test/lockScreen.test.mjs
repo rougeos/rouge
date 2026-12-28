@@ -83,8 +83,9 @@ function screen(t, { state = {}, connection = { kind: "wifi", bars: 3 } } = {}) 
 }
 
 test("the bar says the battery, that there is a network and what the keyboard types with", t => {
-  const words = screen(t).words();
-  for (const want of ["Battery 82%", "Wi-Fi: Connected", "Keyboard Layout: German"]) {
+  const words = screen(t).words().split(" | ");
+  // The names that are read aloud, and what is drawn beside a sign.
+  for (const want of ["Battery 82%", "82%", "Wi-Fi: Connected", "Keyboard Layout: German", "German"]) {
     assert.ok(words.includes(want), `${want} in ${words}`);
   }
 });
