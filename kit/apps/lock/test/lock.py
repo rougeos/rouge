@@ -33,7 +33,7 @@ workflow, where a missing one is a FAIL. Linux:
     python3 apps/lock/test/lock.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import base64, collections, contextlib, json, os, re, shutil, signal, socket, subprocess, sys, tempfile, threading, time
+import base64, collections, contextlib, glob, json, os, re, shutil, signal, socket, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -477,19 +477,29 @@ def run(work, built):
             rows = png_rows(png, top + 44)
             return {what: pixel(rows, *at) for what, at in in_pill.items()}
         is_pill = lambda p: near(p["black"], (0, 0, 0), 3) and near(p["level"], (255, 255, 255), 3) and near(p["track"], (51, 51, 51), 3)
-        before, n = picture(), program()["told"]
-        no_pill = pill(before)
-        # Until it has come and gone. (Taken first and read afterwards: it is whole for a second, and reading one takes a
-        # part of that. When it comes is not judged: its first motion makes its drawing programs, which now and then
-        # takes a second where there is no graphics card: T1046.)
-        shots, since = [], time.monotonic()
-        told(cmd="test_key", code=VOLUME_UP)
-        while (at := time.monotonic() - since) < 5 and not (len({png for _, png in shots}) > 1 and shots[-1][1] == before):
-            shots.append((round(at, 2), picture()))
-            time.sleep(0.05)
-        looks = [(at, png, pill(png)) for at, png in shots]
-        begins = [at for at, _, is_ in looks if near(is_["black"], (0, 0, 0), 3)]
-        whole = [(at, png) for at, png, is_ in looks if is_pill(is_)]
+        # What the graphics driver has kept of the drawing programs that it made.
+        def made():
+            caches = os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache")
+            return sorted((name, os.path.getsize(name)) for name in glob.glob(f"{caches}/mesa_shader_cache*/**", recursive=True) if os.path.isfile(name))
+        for is_first in (True, False):
+            before, n, kept = picture(), program()["told"], made()
+            no_pill = pill(before)
+            # Until it has come and gone. (Taken first and read afterwards: it is whole for a second, and reading one
+            # takes a part of that.)
+            shots, since = [], time.monotonic()
+            told(cmd="test_key", code=VOLUME_UP)
+            while (at := time.monotonic() - since) < 5 and not (len({png for _, png in shots}) > 1 and shots[-1][1] == before):
+                shots.append((round(at, 2), picture()))
+                time.sleep(0.05)
+            looks = [(at, png, pill(png)) for at, png in shots]
+            begins = [at for at, _, is_ in looks if near(is_["black"], (0, 0, 0), 3)]
+            whole = [(at, png) for at, png, is_ in looks if is_pill(is_)]
+            # As the bar's own (menubar.py): the driver makes the blur's programs at the first pill of an account, a second
+            # and more with no graphics card, and the pill's time is over by then. Only a pill that had them made is
+            # not judged, and then the next one is.
+            if whole or not is_first or made() == kept:
+                break
+            print(f"KNOWN lock.the-volumes-key-shows-its-pill.first: T577, black at {begins[:1]}, never whole", flush=True)
         with open(os.path.join(work, "volume.png"), "wb") as f:
             f.write(whole[-1][1] if whole else shots[-1][1])
         time_beside = time_in(png_rows(whole[-1][1])) if whole else 0
