@@ -9,7 +9,7 @@ python3 "$here/debs.py" i386 "$old" wine32 wine32-preloader libwine libz-mingw-w
     libxxf86vm1 libx11-6 libxext6 libgnutls30t64 | cut -c1-100
 W=$old/usr/lib/i386-linux-gnu/wine
 # What the packages' own scripts would do.
-z=$(find "$old/usr" -name zlib1.dll -type f | grep i686 | head -1); rm -f "$W/i386-windows/zlib1.dll"; cp "$z" "$W/i386-windows/zlib1.dll"
+z=$(find "$old/usr" -name zlib1.dll -type f | grep i686 | head -1); rm -f "$W/i386-windows/zlib1.dll"; cp "$z" "$W/i386-windows/zlib1.dll"; mkdir -p "$old/opt"; cp "$z" "$old/opt/zlib1.dll"
 loader=$(find "$old/usr/lib" -path '*i386-unix/wine' | head -1); [ -n "$loader" ] || loader=$(find "$old/usr/lib" -type f \( -name wine -o -name wine32 \) | head -1)
 cp "$old/usr/lib/wine/wineserver32" "$old/usr/lib/wine/wineserver"; ln -s ../share "$old/usr/lib/share"; ln -s . "$old/usr/lib/lib"; ln -s . "$old/usr/share/wine/wine"
 mkdir -p "$old/opt"; echo "${loader#"$old"}" | tee "$old/opt/loader"; file -b "$loader" "$old/usr/lib/wine/wineserver" "$W/i386-windows/wordpad.exe" | cut -c1-90

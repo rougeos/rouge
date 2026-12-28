@@ -15,6 +15,8 @@ def shown(who, turn, s, screen, name, command, limit, click, area):
 print(os.uname().release, open('/proc/cpuinfo').read().split('model name\t: ')[1].split('\n')[0], os.cpu_count(), 'processors', flush=True)
 def wine(who, turn):
         screen = Screen(); home()
+        # Debian's own libraries for Windows look for zlib here before Wine's set-up has made the folder.
+        sh(f'mkdir -p {old}/tmp/home/wine/drive_c/windows/system32; cp {old}/opt/zlib1.dll {old}/tmp/home/wine/drive_c/windows/system32/; chown -R 1000:1000 {old}/tmp/home')
         with side(who) as s:
             t = time.monotonic(); p = s.start('/usr/lib/wine/wineserver -p; $(cat /opt/loader) wineboot -i', stdout=subprocess.DEVNULL, stderr=open(f'{work}/pictures/setup-{who}.txt', 'w'), env=WINE)
             try: p.wait(240)
