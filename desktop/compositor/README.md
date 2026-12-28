@@ -1194,6 +1194,19 @@ shares no build with the renderer.
     picture in the wrong place of its own surface, and no more. A window has none, and the dock shows its app's
     icon, where its fade has none: it was not in sight, or was full screen, or more went at once than a quarter of a
     second has room for.
+  - *Its way to the dock* (T2464, `src/to_dock.rs`; the path in `src/way.rs`, the design T1941's): the picture that
+    its fade has goes to the place that the dock names, in front of the other windows and of the dock. It gets narrow
+    before it gets low, and its path bends outward, the more the further from the screen's middle it stands. Back, the
+    picture of a window that enters comes the same way. Its dialogs lie on it all along. The dock names the place some
+    frames later: until then it heads for the end of the dock's bar, and with no place after 250 ms it goes no further
+    and fades. Called back on its way it turns round, from where it is and at the speed it has.
+  - *For all else it is there already:* away, it is minimized from the first moment, and a press on its picture is for
+    what lies under it; back, it is at its place with the keyboard. Its app is told nothing more, and draws no frame
+    for it.
+  - *A fade in place instead:* with reduced motion, for a window with no small picture, and from another screen than
+    the dock's. The lock, a change of desktop, and a screen that goes or has another scale end it at once.
+  - *Its cost:* of a picture that gets small, the smallest of its halves with enough pixels is drawn, so that a pass
+    reads about as many pixels as it shows.
 - **A window's shape** (task T120, stage 4, the compositor's half; `rouge_window_shape_v1` in
   [protocols/rouge-window-shape-v1.xml](protocols/rouge-window-shape-v1.xml), all of its handling
   in `src/shape.rs`). Offered to every client, it describes only the client's own window: its
@@ -2892,7 +2905,7 @@ it (`mod_drag`), and docs/window-frames.md describes it as interim.
 
 The wallpaper's change as a motion, a picture for each screen or for light and dark; panels; animations; the shape protocol (a window's own radius); several outputs; hot-plug;
 Xwayland; the lock's program; screen capture protocols; input injection; the pointer path of T106;
-the reserved action of T107; a minimized window's way to its place in the dock (T1941); a server frame's hover look; a fade from the start-up
+the reserved action of T107; a server frame's hover look; a fade from the start-up
 picture; a configuration file for the shell's processes; the rule for a new window without an
 activation token (designed in `docs/activation.md`, T511); per-client quotas; a BuildStream element.
 
