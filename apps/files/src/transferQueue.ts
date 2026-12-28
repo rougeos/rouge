@@ -162,12 +162,15 @@ export class TransferQueue {
   private readonly listeners = new Set<() => void>();
   private isScheduling = false;
   private isSavingSample = false;
+  private answerWrites = 0;
   private scheduleAgain = false;
   private running = 0;
   private nextId = 1;
   private readonly host: TransferHost | undefined;
   private needsClear = false;
   private summary: string | undefined;
+  // An external close can arrive inside the host's quit call.
+  private readonly closing: Quit = { phase: "ended" };
   private isEnded = false;
   private quit: Quit | undefined;
 
@@ -295,8 +298,8 @@ export class TransferQueue {
 
   // onClosing("ended") has no guaranteed time for a reply or a dialog.
   end() {
-    if (this.quit?.phase === "ended") return;
-    this.quit = { phase: "ended" };
+    if (this.quit === this.closing) return;
+    this.quit = this.closing;
     this.stopAll();
     this.isEnded = true;
     this.notify();
@@ -325,12 +328,17 @@ export class TransferQueue {
     if (!this.host || this.quit?.phase === "ended") return;
     let copies = 0;
     let moves = 0;
+    let hasPendingSave = false;
     for (const job of this.jobs.values()) {
+      if (job.answerSave !== undefined) hasPendingSave = true;
       if (!isUnfinished(job)) continue;
       if (job.request.operation === "copy") copies++;
       else moves++;
     }
     const count = copies + moves;
+    // Keep the host guard until the existing answer writes return. A
+    // second busy result still ends the wait, even if the claim remains.
+    if (!count && this.quit?.phase === "finish" && (hasPendingSave || this.answerWrites > 0)) return;
     const summary = !count ? undefined
       : !moves ? t.string`${plural(count, { one: "Copying # item", other: "Copying # items" })}`
       : !copies ? t.string`${plural(count, { one: "Moving # item", other: "Moving # items" })}`
@@ -358,7 +366,7 @@ export class TransferQueue {
         }
       }
     }
-    if (!count && this.quit) {
+    if (!count && this.quit && !this.isEnded) {
       const shouldQuit = this.quit.phase === "finish" || this.quit.phase === "stop";
       this.quit = shouldQuit ? { phase: "ended" } : undefined;
       if (shouldQuit) {
@@ -368,7 +376,7 @@ export class TransferQueue {
             clearAnswerSave(job);
           }
         } catch {
-          this.quit = undefined;
+          if (!this.isEnded) this.quit = undefined;
         }
       }
     }
@@ -514,10 +522,12 @@ export class TransferQueue {
       } catch {
         return;
       }
+      const hadSave = job.answerSave !== undefined;
       clearAnswerSave(job);
       this.jobs.delete(shown.id);
       this.meter.remove(shown.id);
-      this.notify();
+      if (hadSave && this.quit?.phase === "finish") this.schedule();
+      else this.notify();
     }
   }
 
@@ -664,10 +674,14 @@ export class TransferQueue {
     if (requests && !this.isEnded && this.jobs.get(id) === job) {
       const observed = job.result;
       const save = () => {
+        // A live reader can reenter the queue from the commit notification.
+        this.answerWrites++;
         try {
           return requests.answer(job.request, observed, job.isClaimed ? "claimed" : "pending", previous);
         } catch {
           // Leave the durable claim as evidence if the answer cannot be saved.
+        } finally {
+          this.answerWrites--;
         }
       };
       // The same writer can block both jobs. Give each live claim one more
@@ -681,6 +695,7 @@ export class TransferQueue {
           if (!this.isStopping && this.jobs.get(id) === job && job.result === observed) {
             save();
           }
+          if (this.quit?.phase === "finish" && !this.running && !this.waiting.size) this.schedule();
         }, ANSWER_SAVE_DELAY_MS);
         job.answerSave = timer;
       }
