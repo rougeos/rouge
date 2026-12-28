@@ -4,7 +4,8 @@
 of its two views the panel is to show is the compositor's, and its own check's (launcher_views); here is what is drawn:
 
 - `shortcuts.first-picture`: at Command-? the first picture of the panel is the whole list, with the app's shortcuts;
-  `.the-apps-again`: at Command-Space right after it, the first picture is the apps.
+  `.of-a-slow-app`: also when the app answers a few milliseconds late. `.the-apps-again`: at Command-Space right
+  after it, the first picture is the apps.
 - `.sheet`: with nothing typed the app's shortcuts are there with their places, and the desktop's own; one that cannot
   run now is there too, and one without a shortcut is not.
 - `.runs`: what is typed finds one, and Return runs it in the window that is in front again. `.cannot-run`: not one
@@ -40,6 +41,19 @@ class Shortcuts(Commands):
         self.key(LOGO, "press")
         self.hold(SHIFT, SLASH)
         self.key(LOGO, "release")
+
+    def list_key_of_a_slow_app(self, process):
+        """The same, and the app in front says nothing for some milliseconds: it answers within the time it has."""
+        self.key(LOGO, "press")
+        self.key(SHIFT, "press")
+        os.kill(process, signal.SIGSTOP)
+        try:
+            self.key(SLASH, "press")
+            time.sleep(0.007)
+        finally:
+            os.kill(process, signal.SIGCONT)
+        for code in (SLASH, SHIFT, LOGO):
+            self.key(code, "release")
 
     def sheet(self, prefix="shortcuts-command-"):
         """The shortcuts in the list, in order: the name, the place with the keys, and the state of each."""
@@ -111,7 +125,7 @@ def pictures(d):
         d.is_ready()
         d.first(d.chord)  # (The first of each has the fonts and the material to make.)
         d.away()
-        whole, back, took = [], [], []
+        whole, slow, back, took = [], [], [], []
         for _ in range(6):
             d.is_ready()
             time.sleep(0.3)
@@ -123,10 +137,17 @@ def pictures(d):
             first, frame, later = d.first(d.chord)
             back.append((frame, differ(first, later)))
             d.away()
+            d.is_ready()
+            time.sleep(0.3)
+            first, frame, later = d.first(lambda: d.list_key_of_a_slow_app(w.a.p.pid))
+            slow.append((frame, differ(first, later)))
+            d.away()
         print(f"MEASURE shortcuts: from the key to the list on the screen, ms: {took}", flush=True)
         is_told = max(took) < 400
         is_right = lambda seen: is_told and all(n < 20 for frame, n in seen if frame == 1) and sum(frame == 1 for frame, _ in seen) >= 3
         check("shortcuts.first-picture", is_right(whole), {"(frame, points that are others later)": whole})
+        # (A machine that is held up for a moment may miss it once or twice.)
+        check("shortcuts.of-a-slow-app", sum(n < 20 for frame, n in slow if frame == 1) >= 3, {"(frame, points that are others later)": slow})
         check("shortcuts.the-apps-again", is_right(back), {"(frame, points that are others later)": back})
     finally:
         w.a.stop()
