@@ -210,6 +210,9 @@ def run(work):
         ok, saw = says(SOON, field=FIELD, button=BUTTON, line=NOTE, **{"is off": False})
         picture("somebody-else")
         check("between.a-button-where-somebody-can", ok, saw)
+        if not ok:
+            print("without it nothing else can be asked for: the rest is not run", flush=True)
+            return
         at = saw.get("line at")
         at_first = named()
         x, y = button()
