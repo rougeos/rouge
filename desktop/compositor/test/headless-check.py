@@ -26659,10 +26659,12 @@ def lock_line(renderer, target, work):
         d.up()
         lock(c, d)
         must(blue(c), "its picture")
-        frames_of(d, 2500)
-        waits = ask(c.ctl, {"cmd": "frames"})["frames"]["wait_us"]
+        # (Where passes wait for what is drawn in answer to a refresh: with none that does, each tells it at once.)
+        waits = lambda: ask(c.ctl, {"cmd": "frames"})["frames"]["wait_us"]
+        must(wait_for(lambda: frames_of(d, 500) and waits(), 20), "passes that wait")
+        first = waits()
         done = int(d.p("layer-frames one 1000 still").split()[1])
-        say(waits and done >= 15, f"with nothing drawn anew it has its frame all the same: {done} in a second, where passes wait {waits} us")
+        say(done >= 15, f"with nothing drawn anew it has its frame all the same: {done} in a second, where passes wait {first} us, and then {waits()}")
 
 
 def lock_password(renderer, target, work):
@@ -27405,7 +27407,8 @@ def screen_unused(renderer, target, work):
             time.sleep(0.2)
             say(screen()["is_off"] and d.told()["rests"], f"no word that the sleep is over lights it: {screen()}, {d.told()}")
             told_to(c.ctl, {"cmd": "test_key", "code": KEYS["a"]})
-            ok = bool(wait_for(lambda: (t := d.answers())["typed"] == 2 and not t["rests"], 3))
+            # (The sleep emptied the field.)
+            ok = bool(wait_for(lambda: (t := d.answers())["typed"] == 1 and not t["rests"], 3))
             say(ok and wait_for(its, 2), f"and a key does, with the program there: {d.told()}, {seen()}")
     finally:
         with contextlib.suppress(Exception):
