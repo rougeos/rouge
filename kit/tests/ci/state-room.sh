@@ -6,7 +6,7 @@
 #   kit/tests/ci/state-room.sh      # needs docker and the box started (box.sh), and the native module
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/../../.." && pwd)
-image=$(docker inspect -f '{{.Image}}' kit-box)
+image=$("$repo/kit/tests/ci/box-image.sh")
 exec docker run --rm --privileged -v /dev:/dev -v "$repo:/src" -w /src/kit \
   -e KIT_ADDON=/src/kit/target/addon/kit_node_host.node -e KIT_STATE_FAULT="${KIT_STATE_FAULT:-}" "$image" bash -lc '
     # One at a time: `command -v` of several succeeds with any one of them.
