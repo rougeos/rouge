@@ -11,6 +11,7 @@ import { FilesIcons } from "./filesIcons.tsx";
 import { FilesTable } from "./filesTable.tsx";
 import { FilesToolbar } from "./filesToolbar.tsx";
 import { folderIndex } from "./folderRows.ts";
+import { FolderStatus } from "./folderStatus.tsx";
 import { NameDialog } from "./nameDialog.tsx";
 import { extension, nameProblem, originalName, renameOptions, shownName } from "./rename.ts";
 import { useFileEdits, type FileEditProblem } from "./useFileEdits.ts";
@@ -58,7 +59,7 @@ function editProblem(problem: FileEditProblem): Text {
 export interface FilesProps {
   readonly isAppWindow?: boolean;
   readonly initialColumn?: "modified" | "size";
-  readonly width?: number;
+  readonly size?: readonly [number, number];
   readonly testID: string;
   readonly onNewWindow?: () => void;
   readonly onVisit?: VisitHandler;
@@ -85,7 +86,7 @@ const RenameProblem = tiwi.text`
 //
 
 export const Files: FC<FilesProps> = props => {
-  const { isAppWindow, initialColumn, width = 980, testID, onNewWindow, onVisit, onSearch } = props;
+  const { isAppWindow, initialColumn, size = [980, 600], testID, onNewWindow, onVisit, onSearch } = props;
   const registry = useCommandRegistry(FILES_KEYMAP, isAppWindow ? BROWSER_MENUS : undefined);
   const browser = useWindowState();
   const sidebar = useSidebar();
@@ -95,8 +96,9 @@ export const Files: FC<FilesProps> = props => {
   const navigation = useNavigation(browser, onVisit, onSearch);
   const { contentKey, search, canGoBack, canGoForward, hasParent, go, select, openFolder, step, parent, setSearch } = navigation;
   const { snapshot: home } = useFolder("", FAVORITE_NAMES);
-  const { snapshot, preload, byteTitle } = useFolder(path);
-  const name = path.split("/").at(-1) ?? "";
+  const { snapshot, preload, retry, byteTitle } = useFolder(path);
+  const parts = path ? path.split("/") : [];
+  const name = parts.at(-1) ?? "";
   const folder = byteTitle || name || t`Home`;
 
   const sections = useMemo<SidebarSection[]>(() => {
@@ -233,8 +235,19 @@ export const Files: FC<FilesProps> = props => {
       openFolder(key, snapshot);
     }
   };
-  const emptyText = snapshot === undefined ? t`Opening folder…` : snapshot.error ? t`Can’t open this folder`
-    : search ? t`No matches` : t`This folder is empty`;
+  const listingID = displayed === "columns" ? `${testID}-columns-${parts.length}`
+    : displayed === "icons" ? `${testID}-icons` : `${testID}-table`;
+  const emptyContent = rows.length === 0 && (
+    <FolderStatus
+      isLoading={snapshot === undefined}
+      error={snapshot?.error}
+      isDisabled={holdEdit}
+      testID={`${listingID}-empty`}
+      onClearSearch={search ? () => setSearch("") : undefined}
+      onParent={hasParent ? parent : undefined}
+      onRetry={retry}
+    />
+  );
   const selectedCount = shown.length;
   const count = rows.length;
   const subtitle = snapshot === undefined ? t`Opening…`
@@ -289,8 +302,8 @@ export const Files: FC<FilesProps> = props => {
                 selected={shown}
                 sort={sort}
                 isBusy={holdEdit}
-                emptyText={emptyText}
-                testID={`${testID}-icons`}
+                emptyContent={emptyContent}
+                testID={listingID}
                 onSelect={selectRows}
                 onOpen={open}
               />
@@ -306,7 +319,7 @@ export const Files: FC<FilesProps> = props => {
                 entry={single}
                 sort={sort}
                 isBusy={holdEdit}
-                emptyText={emptyText}
+                emptyContent={emptyContent}
                 activePaneRef={column}
                 testID={`${testID}-columns`}
                 onSelect={selectRows}
@@ -330,8 +343,8 @@ export const Files: FC<FilesProps> = props => {
                 sort={sort}
                 edit={edit}
                 isBusy={holdEdit}
-                emptyText={emptyText}
-                testID={`${testID}-table`}
+                emptyContent={emptyContent}
+                testID={listingID}
                 onSelect={selectRows}
                 onSort={next => {
                   if (!holdEdit) {
@@ -352,8 +365,8 @@ export const Files: FC<FilesProps> = props => {
       <WindowFrame
         title={title}
         isAppWindow={isAppWindow}
-        width={width}
-        height={600}
+        width={size[0]}
+        height={size[1]}
         toolbar={
           <FilesToolbar
             title={title}
