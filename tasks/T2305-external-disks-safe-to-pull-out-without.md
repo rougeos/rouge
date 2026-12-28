@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T09:20Z
+updated: 2026-12-28T09:49Z
 parent: T2034
 ---
 
@@ -111,3 +111,13 @@ First a design with a trial, at most one page: when a drive at rest can honestly
   - Tried together with Kit's half in a virtual machine: a save 30 s after the app has let go of its document reached the stick in every case (also with the desktop's part stopped, killed 7 times, with a second app that ended, and after an eject that was refused)
   - When the last app has ended, the stick is safe 7 s later
   - Still being tried: a file that is handed to an app in the very second before the closing
+- 2026-12-28T09:33Z Run 52254590571 is green with G29. The repairs after the outside readings are pushed (40ed32a20); run 52266908030 tries them
+  - The rest is pushed to base/disks-rest-words (fe517c56c) and not switched on
+  - 50 files were handed to an app in the second before a closing, past our file dialog: 41 went well, 8 apps did not start, and 1 app started and its save failed
+  - Proposed: whoever hands over a file holds it first, until the desktop's own part does. With the coordinator
+- 2026-12-28T09:34Z The repairs after the outside readings are read and accepted (40ed32a20); they land with the eighteenth after their run.
+  - The joint trial with the desktop's half: six cases, every save was on the stick when it was pulled out without an eject.
+  - One gap: a file handed to an app past the file dialog, in the second before a rest. Of 50 such, 8 apps did not start and one save failed. It is closed before a drive ever rests by itself. The form is proposed to Kit.
+  - Decided: a drive rests after a few quiet seconds, and later when it is used again and again, so that the sign does not jump.
+- 2026-12-28T09:49Z Settled by the coordinator, and built: a volume that is opened again within half a minute of its rest waits twice as long before the next one, up to half a minute. So the sign does not jump at every picture
+  - Settled as a condition for switching the rest on: no file is handed to an app before the desktop's own part holds its volume (Kit's piece). Then the 50 hand-overs are tried again, and all 50 have to go well
