@@ -652,6 +652,17 @@ jobs:
         cat "$KIT_CI_LOGS/state-room.log"
         printf 'state-room\t%s\t%s\n' "$code" "$(( $(date +%s) - t ))" >>"$KIT_CI_LOGS/stages.tsv"
         exit "$code"
+    - name: A kept app that keeps crashing, in real user units
+      # In a booted container of its own image: the runner's user manager is too old for what it looks
+      # at. After `unit`, which is half as long as `unit-rust` (T714).
+      if: ${{ !cancelled() && matrix.suite == 'unit' }}
+      timeout-minutes: 5
+      run: |
+        t=$(date +%s); code=0
+        kit/tests/ci/kept-app.sh >"$KIT_CI_LOGS/kept-app.log" 2>&1 || code=$?
+        cat "$KIT_CI_LOGS/kept-app.log"
+        printf 'kept-app\t%s\t%s\n' "$code" "$(( $(date +%s) - t ))" >>"$KIT_CI_LOGS/stages.tsv"
+        exit "$code"
     - name: Summary
       if: ${{ !cancelled() }}
       run: python3 kit/tests/ci/summary.py "$KIT_CI_LOGS" "${{ matrix.suite }} ($RUNNER_ARCH)"
