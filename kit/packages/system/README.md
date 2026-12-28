@@ -62,7 +62,7 @@ choice. `noService` where there is no helper.
 - `isForgettingWords`: `set({ isForgettingWords: true })` has the methods forget the words that they
   learned from the person, and it is `true` until that is done. For Settings alone.
 
-### `keyboard.layouts`
+### `keyboardLayouts`
 
 The keyboard layouts that the system has, each with its variants and its name: `layout` (`ch`), `variant`
 (`fr`, or `""`), `name` in the app's language ("Französisch (Schweiz)"), and `englishName`. Where the list
@@ -74,7 +74,7 @@ translations are files of the system's, read once, at the first use.
 something else there, such as "Your account's layout".
 
 ```tsx
-const layouts = useSystemValue(keyboard.layouts);
+const layouts = useSystemValue(keyboardLayouts);
 const name = layouts.kind === "value" && saved !== undefined ? layoutName(layouts.value, saved) : undefined;
 ```
 

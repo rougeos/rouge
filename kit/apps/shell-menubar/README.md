@@ -72,7 +72,7 @@ or three letters of the layout, or the method's own letter, and on a press all o
 that is on. The compositor says which there are and which is on (`typing` on the feed;
 [shell-surfaces.md](../../docs/shell-surfaces.md)), so the item is true whichever way it was changed. A layout's
 name comes in English, and is shown in the bar's language where the system has a translation
-(`keyboard.layouts` of `@rouge-kit/system`). It is dimmed while the keys type plain letters all the same.
+(`keyboardLayouts` of `@rouge-kit/system`). It is dimmed while the keys type plain letters all the same.
 Everyone else has no such item. Its check is `test/typing_item.py`; its canvas entries are in
 `src/typing.canvas.tsx`.
 

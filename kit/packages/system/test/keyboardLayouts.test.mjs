@@ -9,8 +9,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { setLanguage } from "@rouge-kit/intl";
-import { current, keyboard, layoutName, watch } from "../src/index.ts";
+import { current, keyboardLayouts, layoutName, watch } from "../src/index.ts";
 import { keyboardLayoutsAt } from "../src/keyboardLayouts.ts";
+import { compiledTranslations } from "./compiledTranslations.mjs";
 
 const LIST = `// Rules for the test
 ! model
@@ -41,27 +42,10 @@ for (const language of ["de", "pt-BR", "zh-Hans"]) {
 }
 let made = 0;
 
-/** A compiled file of gettext's, as msgfmt writes it: a head, the two tables, then the texts, each with a zero after it. */
-function compiled(translations) {
-  const pairs = [["", "Content-Type: text/plain; charset=UTF-8\n"], ...Object.entries(translations)].sort(([a], [b]) => (a < b ? -1 : 1));
-  const tables = Buffer.alloc(28 + 16 * pairs.length);
-  [0x950412de, 0, pairs.length, 28, 28 + 8 * pairs.length, 0, 0].forEach((n, i) => tables.writeUInt32LE(n, 4 * i));
-  const texts = [];
-  let at = tables.length;
-  [0, 1].forEach(side => pairs.forEach((pair, i) => {
-    const text = Buffer.from(`${pair[side]}\0`);
-    tables.writeUInt32LE(text.length - 1, 28 + 8 * (side * pairs.length + i));
-    tables.writeUInt32LE(at, 32 + 8 * (side * pairs.length + i));
-    texts.push(text);
-    at += text.length;
-  }));
-  return Buffer.concat([tables, ...texts]);
-}
-
 /** A system's shared files: the list (null: none), and translations by gettext's name of the language. */
 function shared(translations = {}, list = LIST) {
   const share = join(top, `share-${++made}`);
-  const files = Object.entries(translations).map(([folder, words]) => [`locale/${folder}/LC_MESSAGES/xkeyboard-config-2.mo`, compiled(words)]);
+  const files = Object.entries(translations).map(([folder, words]) => [`locale/${folder}/LC_MESSAGES/xkeyboard-config-2.mo`, compiledTranslations(words)]);
   mkdirSync(share);
   for (const [path, bytes] of [...(list === null ? [] : [["X11/xkb/rules/evdev.lst", list]]), ...files]) {
     mkdirSync(dirname(join(share, path)), { recursive: true });
@@ -138,7 +122,7 @@ test("a saved layout: the first of a list, and no name for one that the system d
 const SYSTEMS = "/usr/share/X11/xkb/rules/evdev.lst";
 test("the system's own list", { skip: !existsSync(SYSTEMS) && `there is no ${SYSTEMS} here` }, async () => {
   setLanguage("en", catalogs);
-  const { value } = await said(keyboard.layouts);
+  const { value } = await said(keyboardLayouts);
   assert.ok(value.length > 500, `${value.length} layouts`);
   assert.equal(layoutName(value, { layout: "us", variant: "" }), "English (US)");
   assert.equal(layoutName(value, { layout: "ch", variant: "fr" }), "French (Switzerland)");

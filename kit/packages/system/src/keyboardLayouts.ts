@@ -91,7 +91,7 @@ export function keyboardLayoutsAt(share: string): OwnSource<readonly KeyboardLay
   let kept: { readonly language: string; readonly layouts: Promise<readonly KeyboardLayout[] | undefined> } | undefined;
   return {
     family: "keyboard-layouts",
-    name: "keyboard.layouts",
+    name: "layouts",
     observe: (onValue, onNoService) => {
       let isOver = false;
       const look = async () => {
@@ -119,6 +119,9 @@ export function keyboardLayoutsAt(share: string): OwnSource<readonly KeyboardLay
     },
   };
 }
+
+/** The layouts of this system. `noService` on a Mac. */
+export const keyboardLayouts = keyboardLayoutsAt("/usr/share");
 
 /** The name of a saved layout, an account's or the computer's: of the first one, where it is a list.
  *  Undefined: the system has no such layout. */

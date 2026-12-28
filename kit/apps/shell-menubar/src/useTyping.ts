@@ -3,7 +3,7 @@
 import { controller } from "@rouge-kit/react";
 import { useEffect, useState } from "react";
 import { askForTyping, watchTyping, type TypingMethod, type TypingState } from "@rouge-kit/shell-feed";
-import { keyboard, useSystemValue, type KeyboardLayout, type SystemValue } from "@rouge-kit/system";
+import { keyboardLayouts, useSystemValue, type KeyboardLayout, type SystemValue } from "@rouge-kit/system";
 
 //
 // Types.
@@ -38,7 +38,7 @@ function named(method: TypingMethod, layouts: SystemValue<readonly KeyboardLayou
 export const useTyping = controller(function useTyping(): TypingController {
   const [typing, setTyping] = useState<TypingState | undefined>(undefined);
   // (Not read for a person with one way to type, who has no menu.)
-  const layouts = useSystemValue(typing === undefined ? undefined : keyboard.layouts);
+  const layouts = useSystemValue(typing === undefined ? undefined : keyboardLayouts);
 
   useEffect(() => {
     const watch = watchTyping(setTyping);

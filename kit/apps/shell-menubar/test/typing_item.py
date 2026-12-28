@@ -16,15 +16,15 @@ as a capital until a space finishes it.
   window has the keyboard still;
 - `typing-item.private`: no log has a word of it;
 - `typing-item.gone`: nothing again once their file has it no more;
-- `typing-item.language`: in Italian, a layout has its name in Italian, as the system's own list of layouts
-  is translated, and its English one where that has no translation (T2481).
+- `typing-item.language`: in German, a layout has its name in German, and its English one where the system has
+  no translation of it (T2481).
 
 KIT_COMPOSITOR, or target/compositor/rouge-compositor; without one the part prints UNJUDGED.
 
     python3 apps/shell-menubar/test/typing_item.py   # after building the desktop's program and test/app/shell.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import contextlib, gettext, json, os, shutil, signal, statistics, subprocess, sys, tempfile, time
+import contextlib, json, os, shutil, signal, statistics, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -44,13 +44,14 @@ ITEM = "menu-bar-typing"
 ROUNDS = 12
 # How much later a letter may be there with the method on: less than two frames of 60 a second.
 LATER_MS = 30
-TRANSLATED = "/usr/share/locale/it/LC_MESSAGES/xkeyboard-config-2.mo"
+GERMAN = os.path.join(HERE, "app", "germanLayouts.mjs")
 
 
 @contextlib.contextmanager
-def desktop(name, language=None):
+def desktop(name, more={}):
     """The desktop's program under our compositor, until the block ends: the folder of its sockets, the one of the
-    account's layout, the compositor's control, the bar, and what the checks ask of its item."""
+    account's layout, the compositor's control, the bar, and what the checks ask of its item. `more`: variables of
+    the program."""
     work = tempfile.mkdtemp(prefix=name + "-")
     rt, home, folder, config, beside, own = (os.path.join(work, d) for d in ("run", "home", "shell.d", "config", "stand-in", "layout"))
     for d in (rt, home, folder, config, beside, own):
@@ -62,7 +63,7 @@ def desktop(name, language=None):
     inspect = inspect_path(os.path.join(RUN, f"inspect-{name}-bar.sock"))
     addon = os.environ.get("KIT_ADDON") or os.path.join(KIT, "target", "addon", "kit_node_host.node")
     helper = os.environ.get("KIT_SYSTEM_HELPER") or os.path.join(KIT, "target", "addon", "kit-system")
-    given = {"KIT_INSPECT": inspect, "KIT_ADDON": addon, "KIT_SYSTEM_HELPER": helper, **({"KIT_LANG": language} if language else {})}
+    given = {"KIT_INSPECT": inspect, "KIT_ADDON": addon, "KIT_SYSTEM_HELPER": helper, **more}
     with open(os.path.join(folder, "shell.shell"), "w") as f:
         # (A piece's program gets few variables of the compositor's: menu_key.py.)
         f.write(f"command = /usr/bin/env {' '.join(f'{k}={v}' for k, v in given.items())} {NODE} {CLI} start --app {PROGRAM} --bundle {PROGRAM}/dist/app.mjs\n"
@@ -294,28 +295,24 @@ def item(name):
         check("typing-item.gone", label() is None, {"label": label()})
 
 
-def in_italian(name):
-    """English (US) and Arabic (Egypt), which Italian has no name for, by the system's own translations."""
-    with open(TRANSLATED, "rb") as f:
-        translated = gettext.GNUTranslations(f).gettext
-    with desktop(name, "it") as (_, own, _, _, _, label, becomes, file_says):
+def in_german(name):
+    """English (US), then Arabic (Egypt), which has no German name here (app/germanLayouts.mjs)."""
+    with desktop(name, {"KIT_LANG": "de", "NODE_OPTIONS": f"--import={GERMAN}"}) as (_, own, _, _, _, _, becomes, file_says):
         file_says([{"typing": "korean"}])
-        want = f"Tastiera, {translated('English (US)')}"
-        american = becomes(want)
+        american = becomes("Tastatur, Englisch (USA)")
         path = os.path.join(own, f"{os.geteuid()}.json")
         with open(path + ".new", "w") as f:
             json.dump({"layout": "eg", "variant": ""}, f)
         os.replace(path + ".new", path)
-        egyptian = becomes("Tastiera, Arabic (Egypt)")
-        check("typing-item.language", american == want != "Tastiera, English (US)" and translated("Arabic (Egypt)") == "Arabic (Egypt)" and egyptian == "Tastiera, Arabic (Egypt)",
-              {"English (US)": american, "wanted": want, "Arabic (Egypt)": egyptian})
+        egyptian = becomes("Tastatur, Arabic (Egypt)")
+        check("typing-item.language", (american, egyptian) == ("Tastatur, Englisch (USA)", "Tastatur, Arabic (Egypt)"), {"us": american, "eg": egyptian})
 
 
 def main():
     if not os.access(COMPOSITOR, os.X_OK):
         print(f"UNJUDGED typing-item: no compositor at {COMPOSITOR}")
         sys.exit(0)
-    for part, name in ((item, "typing-item"), (in_italian, "typing-item-language")):
+    for part, name in ((item, "typing-item"), (in_german, "typing-item-language")):
         try:
             part(name)
         except Exception as e:
