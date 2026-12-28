@@ -199,6 +199,37 @@ jobs:
         VARIANT_ONLY: ${{ inputs.variant-only }}
       run: python3 -I os/tools/ci-plan plan
 
+  # A main run that cannot sign says so in its first minute, not when it comes
+  # to sign, hours later. No job needs it: the images are still built and
+  # tested. Only whether each secret is there reaches the step, never its value.
+  signing-keys:
+    name: signing keys (${{ matrix.environment }})
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - environment: dev-image-signing
+          names: DEV_SIGN_KEY
+        - environment: lab-signing
+          names: DEV_DB_KEY DEV_MODULE_KEY
+    environment: ${{ matrix.environment }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+    - name: The secrets that sign are there
+      env:
+        NAMES: ${{ matrix.names }}
+        WHERE: ${{ matrix.environment }}
+        DEV_SIGN_KEY: ${{ secrets.DEV_SIGN_KEY != '' }}
+        DEV_DB_KEY: ${{ secrets.DEV_DB_KEY != '' }}
+        DEV_MODULE_KEY: ${{ secrets.DEV_MODULE_KEY != '' }}
+      run: |
+        missing=
+        for n in $NAMES; do [ "${!n}" = true ] || missing="$missing $n"; done
+        [ -z "$missing" ] || { echo "::error::Missing in the environment $WHERE:$missing, so this run cannot sign or publish the development image (os/docs/dev-keys.md)."; exit 1; }
+
   # What needs no image: the services' rules as far as the repository's files
   # say them (os/tools/service-check sources), the lists that every element
   # must be in, and the tools' own tests. Said in the first minute and not
