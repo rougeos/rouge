@@ -884,16 +884,18 @@ def disc():
     wait(lambda: of(ANN, "disks", a) is None, 10)
     say("disc-after", "ann's file", shown(of(ANN, "disks", a)))
     # The tray is open now. The disc is put in, and the drive plugged in with it, again
-    # and again: what is on it is known a moment after it is there.
+    # and again. A drive that comes has a new number at once, before anybody has read the
+    # disc: at no moment may the file say that it cannot be read.
     with open(f"{RUN}/disc-events", "w") as f:
         events = subprocess.Popen(["udevadm", "monitor", "--kernel", "--udev", "--property", "--subsystem-match=block"], stdout=f)
     seen = []
-    for _ in range(5):
+    for _ in range(3):
         seen.append(watched(lambda: tray(d, False))[1])
         tray(d, True)
-        wait(lambda: "optical" not in json.dumps(state(ANN)), 10)
+        if wait(lambda: "optical" not in json.dumps(state(ANN)), 10) is None:
+            say("broken tray", "ann's file, with the tray open", json.dumps(state(ANN)))
     tray(d, False)
-    for _ in range(3):
+    for _ in range(5):
         d, file = watched(lambda: plugged_again(d))
         seen.append(file)
     events.terminate()
@@ -914,6 +916,10 @@ def tray(d, is_open):
             os.close(fd)
     if wait(ask, 10) is None:
         say("broken tray", "the tray", "not opened" if is_open else "not closed")
+    if is_open:
+        # This drive tells nobody that it was opened. udisks does so when it opens one.
+        with open(f"/sys/block/{d}/uevent", "w") as f:
+            f.write("change")
 
 
 def plugged_again(d):
