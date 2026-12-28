@@ -5,7 +5,7 @@ status: in-progress
 owner: t2315-between-people
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T16:58Z
+updated: 2026-12-28T17:29Z
 waiting: the owner
 parent: T1939
 preview: canvas kit/t2316-somebody-else: Somebody else can come; Nobody picked it: no field; Somebody else is asked for; The change came to nothing: no answer
@@ -73,3 +73,10 @@ In an image for people the others' pictures stay switched off until the base's p
 - 2026-12-28T16:52Z t2315-between-people: kit-coordinator has accepted the first part at 5a8fa88f1 for the 65th build, as one piece with T2398's ef42ac8f3.
   - Next, when the 64th build is on main (about 17:15Z): merge main once, change the `busy` row of between-people-line.md, and run lock, sign-in and between again on that head. Heads close about 21:00Z.
 - 2026-12-28T16:58Z t2315-between-people: All 15 faults were put back on 5a8fa88f1 and each was caught by the line meant for it, in whole rounds (gh-52339673100, gh-52339687249, arm64).
+- 2026-12-28T17:23Z t2315-between-people: main with the 64th build is merged in once; the head is ea2720e6a.
+  - The battery of the locked screen comes from the power service now (T2223), so the sign-in screen's canvas and the checks sign-in and between follow it.
+  - The page of the line says what the program says where another change runs: "Try again in a moment."
+  - Running: one round of lock, sign-in and between on this head (gh-52346479015).
+- 2026-12-28T17:29Z t2315-between-people: the head for the 65th is 2163780a4. The round on ea2720e6a (gh-52346479015, arm64, with the branch's compositor): lock 18, sign-in 32, between 11, 0 failed, 0 unjudged, the six approved pictures without a different pixel.
+  - Only the page of the line changed after it: it says what spec 26, section 18.4 says, and what the program says at `busy`.
+  - The 15 faults were caught on 5a8fa88f1 and not run again, as nothing under them changed. x86_64 is left to the joint run.

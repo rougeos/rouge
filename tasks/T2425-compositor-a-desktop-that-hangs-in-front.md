@@ -5,7 +5,7 @@ status: in-progress
 owner: t2411-drag-stop
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T17:21Z
+updated: 2026-12-28T17:35Z
 parent: T114
 ---
 
@@ -58,3 +58,7 @@ The time must be long enough that slow work never sets it off: a slow disk, a gr
   - Running: gh-52345247338, the checks with five faults put back and the wake-ups at rest before and after; run 52345567376, the step held_pictures measured alone.
 - 2026-12-28T17:21Z The two commits are now on kit/t2425-watch-65, cut from main (642944739): the old base was the joint branch as it stood early, which main holds in one piece. kit/t2425-watch stays as it is; the job with the faults runs on it.
 - 2026-12-28T17:21Z held_pictures by hand on arm64 (run 52345567376): green with both painters, the longest wait of the loop 0.12 s. The whole check's other parts that broke off are left, as kit-coordinator said (#16591).
+- 2026-12-28T17:26Z The rest of the second round (gh-52339913762 arm64, gh-52339941398 x86_64) changes nothing. As an equal of 40 busy programs a core, and so without a session's weight, the loop's longest was 0.93 and 0.68 s with pixman, and 24.6 and 25.3 s with OpenGL ES in software, inside the 35 s reported before.
+- 2026-12-28T17:34Z Kit coordinator: d109a40e2 is read and accepted for the 65th build, on its runs. For the base system: how the unit starts anew, its limit of starts, and what a core costs in time.
+- 2026-12-28T17:35Z The case for the base is T2442 (area os): ended, started again, locked, the seconds, the start limit, the core, and once on the real machine.
+- 2026-12-28T17:35Z Found while writing it: the session's start limit (three starts within 120 s) does not hold for a desktop that hangs some 10 s after each start. A round is then over 40 s, so the fourth start is allowed, and it goes on without end. Worked out from the unit, not tried. OS decides (T2442).

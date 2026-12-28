@@ -5,7 +5,7 @@ status: in-progress
 owner: t951-empty-state
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T17:15Z
+updated: 2026-12-28T17:35Z
 parent: T871
 ---
 
@@ -29,3 +29,7 @@ Asked for by the apps' coordinator on 2026-12-28, for the approved look of T951 
 
 - 2026-12-28T17:12Z started
 - 2026-12-28T17:15Z kit/t2440-empty-content bc71b6925: List and IconGrid take emptyContent; what the three controls share is emptyContent.tsx. A list-empty behaviour part, a canvas entry each, a change note. Hosted gh-52345314263 is running it with four faults.
+- 2026-12-28T17:27Z Kit coordinator: read and accepted for the 65th build at 1695c6552, once its job is green. Files' use of it joins right after.
+- 2026-12-28T17:35Z gh-52345314263 (bc71b6925): list-empty 15 lines, table-empty 29, empty-state 7, types, 258 unit tests and 319 lines of the other list and table parts pass; 12 pictures taken. Not run: the icon-grid part (needs the compositor).
+  - Four planted faults each turned the check red. Two red lines were not the ones named: focus after a button that goes holds without the new code (the core does it), and a grid with no content breaks the script instead of failing its line.
+  - The 65th takes 1695c6552 (main merged).
