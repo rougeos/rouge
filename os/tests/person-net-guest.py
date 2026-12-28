@@ -201,6 +201,10 @@ def setup():
     fact("memory and time", sh(f"systemctl show -p MemoryCurrent {helper(A)}; "
                                f"{person(A)} systemctl --user show -p MemoryCurrent rouge-person-net.service; "
                                f"systemd-analyze --user 2>/dev/null | head -1")[1])
+    group = sh(f"systemctl show -P ControlGroup {helper(A)}")[1]
+    fact("the helper's memory", sh(f"grep -E '^(anon|file|kernel|sock) ' /sys/fs/cgroup{group}/memory.stat; "
+                                   f"for p in $(cat /sys/fs/cgroup{group}/cgroup.procs); do "
+                                   "echo $(cat /proc/$p/comm) $(grep -E '^(Rss|Private_Dirty):' /proc/$p/smaps_rollup); done")[1])
     rc, o = sh(f"bash {RUN}/flatpak-repo.sh {RUN}/repo-dir net 2>&1", timeout=600)
     check("the test apps are built", rc == 0, o[-300:])
     sh(f"chmod -R a+rX {RUN}/repo-dir/repo {RUN}/repo-dir/key.gpg; chmod a+rx {RUN}/repo-dir")
@@ -239,6 +243,38 @@ def look():
     check("no address of this computer reaches it", got and "ok" not in got.values(), got)
     check("its abstract sockets are not seen", "@g35-computer" not in said.get("unix", []) and
           "@g35-computer" not in (probe(A, "look")[0] or {}).get("unix", []))
+
+    # Nor by what goes to many at once, which would come back to listeners here
+    # by the interface it is sent on.
+    heard = f"{RUN}/heard"
+    groups = ("224.0.0.251", "239.255.255.250", "255.255.255.255", "203.0.113.255", "198.51.100.255",
+              "ff02::fb", "ff05::c")
+    with open(f"{RUN}/listen.py", "w") as f:
+        f.write(f"""
+import select, socket, struct
+i = socket.if_nametoindex("g35w")
+s4 = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s4.bind(("0.0.0.0", {HERE_PORT}))
+for g in ("224.0.0.251", "239.255.255.250"):
+    s4.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, struct.pack("4s4si", socket.inet_aton(g), bytes(4), i))
+s6 = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM); s6.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+s6.bind(("::", {HERE_PORT}))
+for g in ("ff02::fb", "ff05::c"):
+    s6.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_JOIN_GROUP, socket.inet_pton(socket.AF_INET6, g) + struct.pack("I", i))
+open("{heard}", "w").close()
+while True:
+    for s in select.select([s4, s6], [], [])[0]:
+        with open("{heard}", "a") as f:
+            f.write(s.recv(100).decode() + chr(10))
+""")
+    sh(f"systemd-run --quiet --unit=g35-listen -- /usr/bin/python3 -I {RUN}/listen.py")
+    check("the computer's listener to many runs", wait(lambda: os.path.exists(heard), 10))
+    for to in groups:
+        probe(A, f"many {to} {HERE_PORT}")
+    time.sleep(2)
+    with open(heard) as f:
+        got = f.read().split()
+    check("nothing that an app sends to many reaches a listener on the computer", not got, got)
+    sh("systemctl stop g35-listen")
 
     # Two apps of one person reach each other; the other person reaches neither.
     out = start(B, "g35-serve", f"serve {APP_PORT} 0.0.0.0")

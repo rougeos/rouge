@@ -8,7 +8,7 @@ outside it can be reached.
 | Part | What it is |
 | --- | --- |
 | `hold` (`rouge-person-net.service`, the person's) | Makes the network and keeps it; answers names inside on `127.0.0.53` by passing each question to the computer's resolver. |
-| `helper` (`rouge-apps-net@UID.service`, the system's, as the person) | Runs `pasta`, which joins the network to the computer's. Its unit keeps every socket of it off the loopback interface, which is the way to every address of this computer, and the program looks at each start that this holds. |
+| `helper` (`rouge-apps-net@UID.service`, the system's, as the person) | Runs `pasta`, which joins the network to the computer's. Its unit keeps every socket of it off the loopback interface, which is the way to every address of this computer, and from sending multicast and broadcast, which would come back to this computer's listeners, and the program looks at each start that this holds. |
 | `enter` | Flatpak's launcher (`/usr/share/flatpak/network-launcher`, patch 0017): puts a sandbox into the network before it is built. |
 | `podman` | Runs Podman's service inside (`podman.service.d`). |
 
@@ -36,5 +36,7 @@ of Podman's pause process leave the network as it is.
 ## Not covered
 
 - `flatpak enter` and `flatpak build` do not go through the launcher.
+- Multicast and broadcast: an app cannot search the home network (casting,
+  finding a printer or a game by itself).
 - `podman` typed outside any environment (a development image only, D413)
   makes a namespace of its own, on the computer's network.

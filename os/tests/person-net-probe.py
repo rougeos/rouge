@@ -32,6 +32,20 @@ def udp(address, port):
         return type(e).__name__
 
 
+def many(address, port):
+    """One datagram to many, with broadcast asked for. Says whether it left."""
+    s = socket.socket(socket.AF_INET6 if ":" in address else socket.AF_INET, socket.SOCK_DGRAM)
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+    try:
+        to = (address, int(port))
+        if ":" in address:
+            to += (0, socket.if_nametoindex("eth0"))
+        s.sendto(address.encode(), to)
+        return "sent"
+    except OSError as e:
+        return type(e).__name__
+
+
 def resolve(name):
     try:
         return sorted({a[4][0] for a in socket.getaddrinfo(name, 80, socket.AF_INET, socket.SOCK_STREAM)})
@@ -136,5 +150,5 @@ def watch(address, port, seconds):
 
 if __name__ == "__main__":
     word, args = sys.argv[1], sys.argv[2:]
-    print(json.dumps({"tcp": tcp, "udp": udp, "resolve": resolve, "look": look, "change": change, "child": child,
+    print(json.dumps({"tcp": tcp, "udp": udp, "many": many, "resolve": resolve, "look": look, "change": change, "child": child,
                       "spawned": lambda f: spawned(int(f)), "serve": serve, "watch": watch}[word](*args)), flush=True)

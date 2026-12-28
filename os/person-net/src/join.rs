@@ -5,10 +5,11 @@ use crate::hold::folder;
 use crate::sys::{self, Res};
 use std::ffi::OsString;
 use std::fs::File;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -17,20 +18,23 @@ use std::time::{Duration, Instant};
 struct Holder {
     /// The process in H: the network, the mounts and H.
     h: OwnedFd,
-    h_pid: i32,
+    /// H itself and its network, held open, for what takes paths.
+    user: File,
+    net: File,
     /// The process in M.
     m: OwnedFd,
 }
 
-/// A process of the person's holder unit, and a user namespace of their own.
-fn theirs(pid: i32, uid: u32) -> Res<OwnedFd> {
+/// A process of the person's holder unit with a user namespace of their own,
+/// and that namespace.
+fn theirs(pid: i32, uid: u32) -> Res<(OwnedFd, File)> {
     let fd = sys::pidfd(pid)?;
     let cgroup = std::fs::read_to_string(format!("/proc/{pid}/cgroup")).map_err(|e| format!("cgroup of {pid}: {e}"))?;
     let ns = File::open(format!("/proc/{pid}/ns/user")).map_err(|e| format!("namespace of {pid}: {e}"))?;
     if !in_holder_unit(&cgroup, uid) || sys::owner(&ns)? != uid || sys::ended(&fd, 0) {
         return Err(format!("process {pid} is not the person's holder"));
     }
-    Ok(fd)
+    Ok((fd, ns))
 }
 
 /// Whether /proc/PID/cgroup names the holder's unit of this person.
@@ -56,7 +60,14 @@ fn read_holder(uid: u32) -> Res<Holder> {
     let (Some(Some(h)), Some(Some(m)), None) = (pids.next(), pids.next(), pids.next()) else {
         return Err("the holder's file is not two processes".into());
     };
-    Ok(Holder { h: theirs(h, uid)?, h_pid: h, m: theirs(m, uid)? })
+    let ((h_fd, user), (m_fd, _)) = (theirs(h, uid)?, theirs(m, uid)?);
+    let net = File::open(format!("/proc/{h}/ns/net")).map_err(|e| format!("network of {h}: {e}"))?;
+    // Looked at again with everything open: while it lives, its number was
+    // its own, so what is open is its.
+    if sys::ended(&h_fd, 0) {
+        return Err("the holder ended".into());
+    }
+    Ok(Holder { h: h_fd, user, net, m: m_fd })
 }
 
 /// Waits for the holder, up to `limit`.
@@ -129,6 +140,35 @@ fn reaches_here(address: &str) -> Res<bool> {
     Ok(TcpStream::connect_timeout(&at, Duration::from_millis(250)).is_ok())
 }
 
+/// A process of ours in H that holds the network open, for as long as the
+/// helper lives. pasta opens the network's path after it has joined H, and
+/// from there it may look into a process that is in H, not into this one.
+fn keeper(holder: &Holder) -> Res<i32> {
+    let (mut here, mut there) = UnixStream::pair().map_err(|e| format!("socketpair: {e}"))?;
+    let pid = sys::fork()?;
+    if pid == 0 {
+        drop(here);
+        match sys::setns(&holder.user, libc::CLONE_NEWUSER) {
+            Ok(()) => {
+                sys::child();
+                if there.write_all(b"k").is_err() {
+                    std::process::exit(1);
+                }
+                loop {
+                    unsafe { libc::pause() };
+                }
+            }
+            Err(e) => {
+                sys::journal(3, &e);
+                std::process::exit(1);
+            }
+        }
+    }
+    drop(there);
+    here.read_exact(&mut [0]).map_err(|_| "no way into the person's namespace".to_string())?;
+    Ok(pid)
+}
+
 /// The helper: pasta, between the person's network and the computer's. Its
 /// unit keeps every socket of it off the interface that all traffic to this
 /// computer takes; this looks that it does, each time, before anything.
@@ -149,6 +189,9 @@ pub fn helper() -> Res<()> {
             Err(_) => std::thread::sleep(Duration::from_millis(100)),
         }
     };
+    let keeper = keeper(&holder)?;
+    // pasta closes what it inherits: it is given our open files by path, so a
+    // process number that is used again does not matter.
     let mut pasta = Command::new("/usr/bin/pasta")
         .args(["--config-net", "-q", "-f"])
         // The name inside, whatever the computer's interface is called, and
@@ -161,7 +204,10 @@ pub fn helper() -> Res<()> {
         // computer has one.
         .args(["-a", "10.0.2.15", "-n", "24", "-g", "10.0.2.2"])
         .args(["-a", "fd5a:7f2c:9b1e::15", "-g", "fe80::2"])
-        .arg(holder.h_pid.to_string())
+        .arg("--userns")
+        .arg(format!("/proc/{}/fd/{}", std::process::id(), holder.user.as_raw_fd()))
+        .arg("--netns")
+        .arg(format!("/proc/{keeper}/fd/{}", holder.net.as_raw_fd()))
         .spawn()
         .map_err(|e| format!("pasta: {e}"))?;
     loop {
