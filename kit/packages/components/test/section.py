@@ -4,7 +4,8 @@
 - `section.lines.*`: every row but the first has a 1 pt line above its 40 pt, the first has none,
   also after the row that was first is gone.
 - `section.several.*`: rows that a component returns in SectionRows have their lines and only the
-  panel's own corners, as the section's only child and between two other rows.
+  panel's own corners, as the section's only child and between two other rows. `seam`: between
+  two marked rows the tint goes on from edge to edge, with no panel showing.
 - `section.press.*`: a row that opens is pressed at both ends of its whole width, on its picture
   and by its title; a row with nothing to press is not. `lines`: while it is pressed, the lines
   above and under it are not drawn, and the next one is; released, all are back.
@@ -92,6 +93,14 @@ def main():
         tinted = {row: corners(row) for row in ("alone-1", "alone-2", "alone-3", "between-1", "between-3")}
         check("section.several.corners", tinted == {"alone-1": [False, True], "alone-2": [True, True], "alone-3": [True, False],
                                                     "between-1": [True, True], "between-3": [True, True]}, tinted)
+
+        def seam(row):
+            x, y, w, _ = drawn(a, row)
+            tint = picture(a, (x + 4, y + 20, 1, 1), "tint")
+            return [picture(a, (at, y - 1, 1, 1), "seam") == tint for at in (x + 2, x + w / 2, x + w - 3)]
+
+        seams = {row: seam(row) for row in ("alone-2", "alone-3", "between-2", "between-3")}
+        check("section.several.seam", all(all(s) for s in seams.values()), seams)
 
         # Read from outside, before anything moves.
         seen = until(linux_reader(a.p.pid), lambda s: any(e.name == "Gamma" for e in s))

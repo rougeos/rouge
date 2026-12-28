@@ -95,12 +95,20 @@ const Opening = tiwi(Pressable)`
 
 // The hairline stands 12 pt in from the panel's edges, between two rows and in neither, so that it
 // hides while the row on either side of it is pressed. Hidden by ink, its point kept, so nothing moves.
+// Above a marked row it is a point of the mark, from edge to edge: rows marked together are one tint,
+// with no panel showing between them.
 const Line = tiwi.view`
   h-px
-  mx-3
   shrink-0
-  bg-line-0
-  adjacent-active:bg-transparent
+
+  ${{
+    plain: `
+      mx-3
+      bg-line-0
+      adjacent-active:bg-transparent
+    `,
+    marked: "bg-accent-tint",
+  }}
 `;
 
 const Inset = tiwi(Column)`
@@ -208,7 +216,7 @@ export const SectionRow: FC<SectionRowProps> = props => {
 
   return (
     <>
-      {!isFirst && <Line role="none" testID={testID && `${testID}-line`} />}
+      {!isFirst && <Line role="none" $plain={!isMarked} $marked={isMarked} testID={testID && `${testID}-line`} />}
       {onPress ? (
         <Opening label={spokenLabel ?? label} description={detail !== undefined && value !== undefined ? t`${detail}, ${value}` : detail ?? value}
           isDisabled={isDisabled} forceState={forceState} $first={isFirst} $last={isLast} $marked={isMarked} testID={testID} onPress={onPress}>
