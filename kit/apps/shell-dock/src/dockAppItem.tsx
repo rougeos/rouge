@@ -7,14 +7,16 @@
 // - the dot under it: it runs, with windows or without. It is there as the app opens, and pulses if
 //   that takes a moment;
 // - the icon darkened, with a spinner: it is not open after 10 s, or it does not answer, as its window
-//   is then (D202).
+//   is then (D202);
+// - the red mark at its corner: it quit by a fault, or could not open. A press opens it again, and
+//   Dismiss in its menu takes the mark away.
 import { useEffect, useState, type FC } from "react";
 import { AppIcon, Row } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
 import type { DockMetrics } from "./dockGeometry.ts";
 import { DockItem } from "./dockItem.tsx";
 import { appMenu, appStateText, WINDOW_VALUE } from "./dockMenus.ts";
-import type { DockApp } from "./dockRow.ts";
+import { hasEnded, type DockApp } from "./dockRow.ts";
 
 //
 // Constants.
@@ -40,6 +42,7 @@ interface DockAppItemProps {
   /** One of its windows, by its number. */
   readonly onBring: (window: number) => void;
   readonly onKeep: (isKept: boolean) => void;
+  readonly onDismiss: () => void;
   readonly onForceQuit: () => void;
 }
 
@@ -67,12 +70,28 @@ const Dot = tiwi.view`
   }}
 `;
 
+const Fault = tiwi(Row)`
+  h-4
+  min-w-4
+  items-center
+  justify-center
+  rounded-full
+  bg-danger
+`;
+
+const FaultText = tiwi.text`
+  text-[11px]
+  leading-[14px]
+  font-semibold
+  text-on-accent
+`;
+
 //
 // Component.
 //
 
 export const DockAppItem: FC<DockAppItemProps> = props => {
-  const { app, start, metrics, testID, onPress, onAsk, onBring, onKeep, onForceQuit } = props;
+  const { app, start, metrics, testID, onPress, onAsk, onBring, onKeep, onDismiss, onForceQuit } = props;
   const { condition } = app;
   const isStarting = condition === "starting";
   const [isSaid, setIsSaid] = useState(false);
@@ -99,6 +118,8 @@ export const DockAppItem: FC<DockAppItemProps> = props => {
       onPress();
     } else if (value === "keep") {
       onKeep(!app.isKept);
+    } else if (value === "dismiss") {
+      onDismiss();
     } else {
       onForceQuit();
     }
@@ -112,7 +133,8 @@ export const DockAppItem: FC<DockAppItemProps> = props => {
       description={appStateText(app.name, shown)}
       menu={appMenu(app, shown)}
       testID={testID}
-      mark={condition === "closed" ? undefined : <DotPlace role="none"><Dot role="none" $pulsing={shown === "starting"} /></DotPlace>}
+      mark={condition === "closed" || hasEnded(condition) ? undefined : <DotPlace role="none"><Dot role="none" $pulsing={shown === "starting"} /></DotPlace>}
+      badge={hasEnded(condition) ? <Fault role="none"><FaultText role="none">!</FaultText></Fault> : undefined}
       onPress={onPress}
       onMenu={pick}
       onMenuOpen={onAsk}
