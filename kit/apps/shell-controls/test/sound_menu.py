@@ -32,7 +32,8 @@ from reading import node  # noqa: E402
 from menubar import HELPER, HELPERS, STANDIN, entry, sound_control, sound_state, writes  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "soundMenu.mjs")
-ITEM, MENU = "menu-bar-sound-item", "menu-bar-sound-menu"
+# The menu gives its trigger its own testID (PressableContext).
+ITEM, MENU = "menu-bar-sound", "menu-bar-sound-menu"
 ROW = MENU + "-"
 
 
