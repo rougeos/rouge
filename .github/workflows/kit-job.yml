@@ -208,7 +208,7 @@ jobs:
         mkdir -p build/job-files
         GH_TOKEN=${{ github.token }} os/tools/ci-get-artifact kit-bin-${{ runner.arch }} kit/target --run 52199261201
         sed -i 's/^systemctl start user@1000.service$/systemctl start user@1000.service || { journalctl --no-pager -n 60 -u user@1000.service -u user-runtime-dir@1000.service; exit 1; }/' kit/tests/ci/kept-app.sh
-        for fault in none; do
+        for fault in detached norestart nopress nohelper none; do
           f=$fault; [ $f != none ] || f=
           t=$(date +%s); code=0
           { echo "=== fault: $fault"; KEPT_FAULT=$f kit/tests/ci/kept-app.sh; } >>build/job-files/trial.log 2>&1 || code=$?
