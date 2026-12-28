@@ -1,4 +1,10 @@
-//! Files on external disks that apps were given, when such a disk is to be taken out (T2034).
+//! Files on external disks that apps were given: held while the apps run, so that the volume does not
+//! close for a rest (T2325), and let go of when the disk is to be taken out (T2034).
+//!
+//! The hold is one handle on a volume (`disks/holds.rs`). Which apps were given a file of it is asked
+//! of the document portal at each change of the disks' file, `soon` included, so nothing has to be
+//! remembered across a start of this program. What our own file dialog gives is held at once. Which
+//! apps run is in `disks/running.rs`.
 //!
 //! The document portal shows an app its files through a file system of its own, and keeps what an app
 //! has looked at after the app has let go of it. That holds the disk: an eject would end `busy`, with
@@ -10,10 +16,14 @@
 //! app that has a file open keeps the disk busy all the same.
 //!
 //! What is closing is in the file of `rouge-disks` (os/services/disks/com.rougeos.Disks.varlink).
+mod holds;
+mod running;
+
 use std::collections::HashMap;
-use std::future::pending;
+use std::future::{Future, pending};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::os::unix::ffi::OsStrExt;
 use std::thread::sleep;
 use std::time::Duration;
 
@@ -24,6 +34,10 @@ use zbus::proxy::{Builder, CacheProperties, MethodFlags};
 
 use crate::say;
 use crate::store::{Log, Watch, read};
+
+use holds::{Holds, Volume};
+pub use running::Places;
+use running::{Wakes, running};
 
 const FILE: &str = "state.json";
 /// For the log.
@@ -37,6 +51,26 @@ const PAUSE: Duration = Duration::from_millis(50);
 const RETRY: Duration = Duration::from_secs(30);
 /// How long the portal may take for all files of a disk. Past it, the service has given up.
 const LIMIT: Duration = Duration::from_secs(5);
+/// How long the portal may take to say what the apps were given. The service gives a rest up after
+/// about a second, and an eject that comes meanwhile is not to be kept waiting.
+const LOOK: Duration = Duration::from_secs(1);
+
+/// What the task that holds hears of.
+pub enum Event {
+    File(Snapshot),
+    /// Our file dialog gave an app these (`file://` URIs).
+    Gave(String, Vec<String>),
+    /// An app that something is held for may have ended.
+    Ran,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Snapshot {
+    written: u64,
+    volumes: Vec<Volume>,
+    /// The folders of an eject that was not acted on yet.
+    closing: Vec<String>,
+}
 
 /// The folder in which `rouge-disks` keeps this person's file.
 pub fn folder() -> PathBuf {
@@ -49,18 +83,21 @@ pub fn watch(folder: &Path) -> Option<io::Result<Watch>> {
     folder.parent().is_some_and(Path::is_dir).then(|| Watch::new(folder, &[FILE]))
 }
 
-/// Sends the folders of the volumes that are closing, once for each eject, for ever.
-pub fn follow(folder: &Path, mut watched: io::Result<Watch>, closing: &mpsc::Sender<Vec<String>>) {
+/// Sends what the file says of open and closing volumes, at each change of that, for ever.
+pub fn follow(folder: &Path, mut watched: io::Result<Watch>, tell: &mpsc::Sender<Event>) {
     let (mut file_log, mut folder_log) = (Log::default(), Log::default());
-    let mut last = 0;
+    let (mut last, mut told) = (0, None);
     loop {
         // Watched first and read second: a change between the two is an event already waiting.
         // No file, or one that is not understood, says of nothing that it is closing.
         let text = read(&folder.join(FILE), MAX);
         file_log.say(ABOUT, text.as_ref().err().cloned().unwrap_or_default());
-        let folders = new_ones(&text.ok().flatten().unwrap_or_default(), &mut last);
-        if !folders.is_empty() && closing.blocking_send(folders).is_err() {
-            return;
+        let now = snapshot(&text.ok().flatten().unwrap_or_default(), &mut last);
+        if !now.closing.is_empty() || told.as_ref() != Some(&now.volumes) {
+            told = Some(now.volumes.clone());
+            if tell.blocking_send(Event::File(now)).is_err() {
+                return;
+            }
         }
         match watched.and_then(|watch| watch.wait()) {
             Ok(()) => {
@@ -76,28 +113,37 @@ pub fn follow(folder: &Path, mut watched: io::Result<Watch>, closing: &mpsc::Sen
     }
 }
 
-/// The folders of what is closing by an eject after `last`, which becomes the last of them. The
-/// numbers only go up, also when the service starts again.
-fn new_ones(text: &[u8], last: &mut u64) -> Vec<String> {
+/// The file's open and closing volumes. `closing`: the folders of what is closing by an eject after
+/// `last`, which becomes the last of them. The numbers only go up, also when the service starts again.
+fn snapshot(text: &[u8], last: &mut u64) -> Snapshot {
     let state: Json = serde_json::from_slice(text).unwrap_or_default();
     let list = |of: &Json, key: &str| of.get(key).and_then(Json::as_array).cloned().unwrap_or_default();
-    if state.get("version").and_then(Json::as_u64) != Some(1) {
-        return Vec::new();
+    let number = |of: &Json, key: &str| of.get(key).and_then(Json::as_u64);
+    let word = |of: &Json, key: &str| of.get(key).and_then(Json::as_str).map(str::to_owned);
+    if number(&state, "version") != Some(1) {
+        return Snapshot::default();
     }
-    let (mut folders, before) = (Vec::new(), *last);
+    let mut now = Snapshot { written: number(&state, "written").unwrap_or_default(), ..Snapshot::default() };
+    let before = *last;
     for disk in list(&state, "disks") {
-        let Some(eject) = disk.get("closing").and_then(|closing| closing.get("eject")).and_then(Json::as_u64) else { continue };
-        if eject <= before {
-            continue;
-        }
-        *last = eject.max(*last);
+        let eject = disk.get("closing").and_then(|closing| number(closing, "eject"));
+        let is_new = eject.is_some_and(|eject| eject > before);
+        *last = eject.unwrap_or_default().max(*last);
         for volume in list(&disk, "volumes") {
-            let is_closing = volume.get("state").and_then(Json::as_str) == Some("closing");
-            // (An empty one would be every file there is.)
-            folders.extend(volume.get("folder").and_then(Json::as_str).filter(|folder| is_closing && folder.len() > 1).map(String::from));
+            let state = word(&volume, "state");
+            if !matches!(state.as_deref(), Some("open" | "closing")) {
+                continue;
+            }
+            // (An empty folder would be every file there is.)
+            let (Some(id), Some(folder)) = (word(&volume, "volume"), word(&volume, "folder").filter(|folder| folder.len() > 1)) else { continue };
+            if is_new && state.as_deref() == Some("closing") {
+                now.closing.push(folder.clone());
+            }
+            let is_soon = word(&volume, "rest").as_deref() == Some("soon");
+            now.volumes.push(Volume { id, folder, is_closing: eject.is_some(), is_soon });
         }
     }
-    folders
+    now
 }
 
 /// Whether the portal's path, which ends with a NUL, is of a file in one of the folders. Not the
@@ -107,10 +153,143 @@ fn is_inside(path: &[u8], folders: &[String]) -> bool {
     folders.iter().any(|folder| path.strip_prefix(folder.as_bytes()).is_some_and(|rest| rest.starts_with(b"/")))
 }
 
-/// Has the portal let go of them. It never ends.
-pub async fn run(bus: Connection, mut closing: mpsc::Receiver<Vec<String>>) -> String {
-    while let Some(folders) = closing.recv().await {
-        match tokio::time::timeout(LIMIT, renew(&bus, &folders)).await {
+/// Whether an app that was given the path was given something of the volume in `folder`.
+fn is_of(path: &[u8], folder: &str) -> bool {
+    let path = path.strip_suffix(b"\0").unwrap_or(path);
+    path.strip_prefix(folder.as_bytes()).is_some_and(|rest| rest.is_empty() || rest.starts_with(b"/"))
+}
+
+/// The path of a `file://` URI, as our dialog makes it.
+fn path_of(uri: &str) -> Vec<u8> {
+    let mut bytes = uri.strip_prefix("file://").unwrap_or_default().bytes();
+    let mut path = Vec::new();
+    while let Some(byte) = bytes.next() {
+        let digit = |byte: Option<u8>| byte.and_then(|byte| char::from(byte).to_digit(16)).and_then(|digit| u8::try_from(digit).ok());
+        path.push(match byte {
+            b'%' => digit(bytes.next()).zip(digit(bytes.next())).map_or(b'%', |(high, low)| high << 4 | low),
+            byte => byte,
+        });
+    }
+    path
+}
+
+/// What is held, and what is needed to say for whom.
+pub struct Keeper {
+    holds: Holds,
+    wakes: Wakes,
+    places: Places,
+    /// Where the desktop reads for whom (`Holds::report`).
+    report: Option<PathBuf>,
+    snapshot: Snapshot,
+    reported: String,
+}
+
+impl Keeper {
+    pub fn new(places: Places, report: Option<PathBuf>, tell: mpsc::Sender<Event>) -> Self {
+        Self { holds: Holds::default(), wakes: Wakes::new(tell), places, report, snapshot: Snapshot::default(), reported: String::new() }
+    }
+
+    /// `documents`: the paths that an app was given, as the document portal has them.
+    pub async fn take<F, Asked>(&mut self, event: Event, documents: F)
+    where
+        F: Fn(String) -> Asked,
+        Asked: Future<Output = zbus::Result<Vec<Vec<u8>>>>,
+    {
+        let is_file = matches!(event, Event::File(_));
+        match event {
+            Event::File(snapshot) => {
+                self.snapshot = snapshot;
+                // First: an eject waits for this.
+                self.holds.follow(&self.snapshot.volumes);
+            }
+            Event::Gave(app, uris) => {
+                if running(&self.places).contains_key(&app) {
+                    let paths: Vec<_> = uris.iter().map(|uri| path_of(uri)).collect();
+                    for volume in &self.snapshot.volumes {
+                        if paths.iter().any(|path| is_of(path, &volume.folder)) {
+                            self.holds.add(volume, &app);
+                        }
+                    }
+                }
+            }
+            Event::Ran => {}
+        }
+        if is_file {
+            match tokio::time::timeout(LOOK, self.look(documents)).await {
+                Ok(Ok(())) => {}
+                // (No names of files or apps in the log.)
+                Ok(Err(error)) => say(format_args!("a drive may close under an app: the document portal says: {error}")),
+                Err(_) => say("a drive may close under an app: the document portal does not answer"),
+            }
+        }
+        self.settle();
+    }
+
+    /// Holds for each app that runs and was given something of an open volume.
+    async fn look<F, Asked>(&mut self, documents: F) -> zbus::Result<()>
+    where
+        F: Fn(String) -> Asked,
+        Asked: Future<Output = zbus::Result<Vec<Vec<u8>>>>,
+    {
+        let open: Vec<&Volume> = self.snapshot.volumes.iter().filter(|volume| !volume.is_closing).collect();
+        let mut ended = Ok(());
+        for app in running(&self.places).into_keys() {
+            if open.iter().all(|volume| self.holds.is_for(volume, &app)) {
+                continue;
+            }
+            match documents(app.clone()).await {
+                Ok(paths) => {
+                    for volume in &open {
+                        if paths.iter().any(|path| is_of(path, &volume.folder)) {
+                            self.holds.add(volume, &app);
+                        }
+                    }
+                }
+                // The others are asked all the same.
+                Err(error) => ended = Err(error),
+            }
+        }
+        ended
+    }
+
+    /// Lets go of what has ended, watches the rest, and says for whom it holds.
+    fn settle(&mut self) {
+        loop {
+            let apps = running(&self.places);
+            self.holds.keep(|app| apps.contains_key(app));
+            let mut is_new = false;
+            for app in self.holds.apps() {
+                if let Some(signs) = apps.get(app) {
+                    is_new |= self.wakes.watch(signs);
+                }
+            }
+            if !is_new {
+                break;
+            }
+        }
+        let report = self.holds.report(self.snapshot.written);
+        if let Some(file) = self.report.as_ref().filter(|_| report != self.reported) {
+            let new = file.with_extension("new");
+            match std::fs::write(&new, &report).and_then(|()| std::fs::rename(&new, file)) {
+                Ok(()) => self.reported = report,
+                Err(error) => say(format_args!("the desktop cannot be told for whom a drive is held: {error}")),
+            }
+        }
+    }
+}
+
+/// Holds, and at an eject has the portal let go. It never ends.
+pub async fn run(bus: Connection, mut keeper: Keeper, mut events: mpsc::Receiver<Event>) -> String {
+    while let Some(event) = events.recv().await {
+        let closing = match &event {
+            Event::File(snapshot) => snapshot.closing.clone(),
+            _ => Vec::new(),
+        };
+        keeper.take(event, |app| given(&bus, app)).await;
+        if closing.is_empty() {
+            continue;
+        }
+        match tokio::time::timeout(LIMIT, renew(&bus, &closing)).await {
             Ok(Ok(())) => {}
             // (No names of files or apps in the log.)
             Ok(Err(error)) => say(format_args!("the document portal may still hold a disk: {error}")),
@@ -120,23 +299,35 @@ pub async fn run(bus: Connection, mut closing: mpsc::Receiver<Vec<String>>) -> S
     pending().await
 }
 
-async fn renew(bus: &Connection, folders: &[String]) -> zbus::Result<()> {
-    let portal: zbus::Proxy<'_> = Builder::new(bus)
+async fn documents_portal(bus: &Connection) -> zbus::Result<zbus::Proxy<'static>> {
+    Builder::new(bus)
         .destination("org.freedesktop.portal.Documents")?
         .path("/org/freedesktop/portal/documents")?
         .interface("org.freedesktop.portal.Documents")?
         .cache_properties(CacheProperties::No)
         .build()
-        .await?;
+        .await
+}
+
+/// The paths that the documents of `app` are at, or of every document for an empty one.
+async fn list(portal: &zbus::Proxy<'_>, app: &str) -> zbus::Result<HashMap<String, Vec<u8>>> {
     // A portal that does not run holds nothing, and is not started for this.
+    match portal.call_with_flags("List", MethodFlags::NoAutoStart.into(), &app).await {
+        Err(zbus::Error::MethodError(name, ..)) if name.as_str().ends_with(".ServiceUnknown") || name.as_str().ends_with(".NameHasNoOwner") => Ok(HashMap::new()),
+        files => Ok(files?.unwrap_or_default()),
+    }
+}
+
+async fn given(bus: &Connection, app: String) -> zbus::Result<Vec<Vec<u8>>> {
+    Ok(list(&documents_portal(bus).await?, &app).await?.into_values().collect())
+}
+
+async fn renew(bus: &Connection, folders: &[String]) -> zbus::Result<()> {
+    let portal = documents_portal(bus).await?;
     let flags = MethodFlags::NoAutoStart.into();
-    let files: Option<HashMap<String, Vec<u8>>> = match portal.call_with_flags("List", flags, &"").await {
-        Err(zbus::Error::MethodError(name, ..)) if name.as_str().ends_with(".ServiceUnknown") || name.as_str().ends_with(".NameHasNoOwner") => return Ok(()),
-        files => files?,
-    };
     // One that fails, because it is gone meanwhile, keeps no other waiting. The last is told of.
     let mut ended = Ok(());
-    for (file, _) in files.unwrap_or_default().into_iter().filter(|(_, path)| is_inside(path, folders)) {
+    for (file, _) in list(&portal, "").await?.into_iter().filter(|(_, path)| is_inside(path, folders)) {
         let apps: HashMap<String, Vec<String>> = match portal.call_with_flags("Info", flags, &file).await {
             Ok(answer) => answer.map(|(_, apps): (Vec<u8>, _)| apps).unwrap_or_default(),
             Err(error) => {
@@ -157,22 +348,27 @@ async fn renew(bus: &Connection, folders: &[String]) -> zbus::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
+    use rustix::process::{WaitId, WaitIdOptions, waitid};
+    use std::sync::Mutex;
 
     /// The interface's own examples: what each says is closing.
     #[test]
     fn the_examples_of_the_interface() {
         let examples = include_str!("../../../os/services/disks/examples.jsonl");
-        let mut seen = Vec::new();
+        let mut seen: Vec<(String, Vec<String>)> = Vec::new();
         for line in examples.lines() {
             let example: Json = serde_json::from_str(line).expect("an example");
             let Some(state) = example.get("state") else { continue };
-            let folders = new_ones(state.to_string().as_bytes(), &mut 0);
+            let folders = snapshot(state.to_string().as_bytes(), &mut 0).closing;
             if !folders.is_empty() {
                 seen.push((example["name"].as_str().expect("a name").to_owned(), folders));
             }
         }
         let first = "/run/media/ann/3f9a1c2b-41-p1-417";
         let one = |name: &str, folder: &str| (name.to_owned(), vec![folder.to_owned()]);
+        // The base's two newer examples of a closing, once its file has them.
+        seen.retain(|(name, _)| name != "state-closing-asking" && name != "state-closing-writing");
         assert_eq!(
             seen,
             [
@@ -185,17 +381,17 @@ mod tests {
     }
 
     fn closing(ejects: &[u64]) -> Vec<u8> {
-        let disk = |eject: &u64| format!(r#"{{"closing":{{"eject":{eject}}},"volumes":[{{"state":"closing","folder":"/d{eject}"}},{{"state":"open","folder":"/o"}}]}}"#);
+        let disk = |eject: &u64| format!(r#"{{"closing":{{"eject":{eject}}},"volumes":[{{"volume":"c","state":"closing","folder":"/d{eject}"}},{{"volume":"o","state":"open","folder":"/o"}}]}}"#);
         format!(r#"{{"version":1,"disks":[{}]}}"#, ejects.iter().map(disk).collect::<Vec<_>>().join(",")).into_bytes()
     }
 
     #[test]
     fn each_eject_once() {
         let mut last = 0;
-        assert_eq!(new_ones(&closing(&[7]), &mut last), ["/d7"]);
-        assert!(new_ones(&closing(&[7]), &mut last).is_empty());
-        assert_eq!(new_ones(&closing(&[9, 7, 8]), &mut last), ["/d9", "/d8"]);
-        assert!(new_ones(&closing(&[8, 9]), &mut last).is_empty());
+        assert_eq!(snapshot(&closing(&[7]), &mut last).closing, ["/d7"]);
+        assert!(snapshot(&closing(&[7]), &mut last).closing.is_empty());
+        assert_eq!(snapshot(&closing(&[9, 7, 8]), &mut last).closing, ["/d9", "/d8"]);
+        assert!(snapshot(&closing(&[8, 9]), &mut last).closing.is_empty());
     }
 
     #[test]
@@ -203,7 +399,7 @@ mod tests {
         let whole = String::from_utf8(closing(&[7])).expect("a text");
         let wrong = [r#"{"version":1}"#, r#"{"version":1,"disks":{}}"#, r#"{"version":1,"disks":[1,{"closing":{"eject":-1}},{"closing":{"eject":3}}]}"#, "[]", ""];
         for text in wrong.map(String::from).into_iter().chain([whole.replace(":1,", ":2,"), whole.replace("/d7", ""), whole.replace("/d7", "/"), whole.replace('}', "")]) {
-            assert!(new_ones(text.as_bytes(), &mut 0).is_empty(), "{text}");
+            assert!(snapshot(text.as_bytes(), &mut 0).closing.is_empty(), "{text}");
         }
     }
 
@@ -216,4 +412,201 @@ mod tests {
         }
         assert!(!is_inside(b"/x\0", &[]));
     }
+
+    /// A volume, an app that runs in a scope of its own, and a keeper over both.
+    struct Stand {
+        runtime: tokio::runtime::Runtime,
+        root: PathBuf,
+        keeper: Keeper,
+        /// What each app was given, as the document portal would say it.
+        given: Mutex<HashMap<String, Vec<Vec<u8>>>>,
+        _events: mpsc::Receiver<Event>,
+    }
+
+    impl Drop for Stand {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.root);
+        }
+    }
+
+    const APP: &str = "org.example.App";
+    const OTHER: &str = "org.example.Other";
+
+    impl Stand {
+        fn new(name: &str) -> Self {
+            let root = std::env::temp_dir().join(format!("rouge-portal-holds-{}-{name}", std::process::id()));
+            let _ = fs::remove_dir_all(&root);
+            for folder in ["media/v1", "slice", "instances", "report"] {
+                fs::create_dir_all(root.join(folder)).expect("a folder");
+            }
+            let (tell, events) = mpsc::channel(64);
+            let places = Places { slice: root.join("slice"), instances: root.join("instances") };
+            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
+            let entered = runtime.enter();
+            let keeper = Keeper::new(places, Some(root.join("report/holds.json")), tell);
+            drop(entered);
+            Self { runtime, root, keeper, given: Mutex::default(), _events: events }
+        }
+
+        fn folder(&self) -> String {
+            self.root.join("media/v1").to_str().expect("a text").to_owned()
+        }
+
+        fn starts(&self, app: &str) {
+            let scope = self.root.join(format!("slice/app-flatpak-{app}-1.scope"));
+            fs::create_dir_all(&scope).expect("a scope");
+            fs::write(scope.join("cgroup.events"), "populated 1\nfrozen 0\n").expect("its events");
+        }
+
+        fn ends(&self, app: &str) {
+            fs::write(self.root.join(format!("slice/app-flatpak-{app}-1.scope/cgroup.events")), "populated 0\nfrozen 0\n").expect("its events");
+        }
+
+        fn gives(&self, app: &str, file: &str) {
+            let path = format!("{}/{file}\0", self.folder()).into_bytes();
+            self.given.lock().expect("a lock").entry(app.to_owned()).or_default().push(path);
+        }
+
+        fn take(&mut self, event: Event) {
+            let given = &self.given;
+            let keeper = &mut self.keeper;
+            self.runtime.block_on(keeper.take(event, |app| {
+                let paths = given.lock().expect("a lock").get(&app).cloned().unwrap_or_default();
+                async move { Ok(paths) }
+            }));
+        }
+
+        fn file(&mut self, is_closing: bool) {
+            let folder = self.folder();
+            let volume = Volume { id: "a-p1".into(), folder, is_closing, is_soon: false };
+            self.take(Event::File(Snapshot { written: 7, volumes: vec![volume], closing: Vec::new() }));
+        }
+
+        /// How many handles of this program are on the volume's root.
+        fn handles(&self) -> usize {
+            let folder = self.folder();
+            let fds = fs::read_dir("/proc/self/fd").expect("the handles");
+            fds.flatten().filter(|fd| fs::read_link(fd.path()).is_ok_and(|to| to.to_str() == Some(&folder))).count()
+        }
+
+        fn report(&self) -> Json {
+            serde_json::from_slice(&fs::read(self.root.join("report/holds.json")).expect("a report")).expect("JSON")
+        }
+    }
+
+    #[test]
+    fn one_handle_a_volume_until_the_last_app_has_ended() {
+        let mut stand = Stand::new("two-apps");
+        stand.starts(APP);
+        stand.starts(OTHER);
+        stand.gives(APP, "one");
+        stand.gives(APP, "two");
+        stand.gives(OTHER, "three");
+        stand.file(false);
+        assert_eq!(stand.handles(), 1);
+        assert_eq!(stand.report(), serde_json::json!({ "version": 1, "written": 7, "holds": [{ "volume": "a-p1", "apps": [APP, OTHER] }] }));
+        stand.ends(APP);
+        stand.take(Event::Ran);
+        assert_eq!(stand.handles(), 1);
+        assert_eq!(stand.report()["holds"][0]["apps"], serde_json::json!([OTHER]));
+        stand.ends(OTHER);
+        stand.take(Event::Ran);
+        assert_eq!(stand.handles(), 0);
+        assert_eq!(stand.report()["holds"], serde_json::json!([]));
+    }
+
+    #[test]
+    fn nothing_is_held_for_who_was_given_nothing_of_it_or_does_not_run() {
+        let mut stand = Stand::new("nothing");
+        stand.starts(APP);
+        // A file beside the volume, whose path begins with the volume's.
+        let beside = format!("{}1/x\0", stand.folder()).into_bytes();
+        stand.given.lock().expect("a lock").insert(APP.into(), vec![beside, b"/home/x\0".to_vec()]);
+        stand.gives(OTHER, "three");
+        stand.file(false);
+        assert_eq!(stand.handles(), 0);
+    }
+
+    #[test]
+    fn let_go_at_closing_and_held_again_when_it_stays() {
+        let mut stand = Stand::new("closing");
+        stand.starts(APP);
+        stand.gives(APP, "one");
+        stand.file(false);
+        stand.file(true);
+        assert_eq!(stand.handles(), 0);
+        // Also with an app that the document portal does not speak of any more.
+        stand.given.lock().expect("a lock").clear();
+        stand.file(false);
+        assert_eq!(stand.handles(), 1);
+        stand.take(Event::File(Snapshot::default()));
+        assert_eq!(stand.handles(), 0);
+        assert!(stand.keeper.holds.apps().is_empty());
+    }
+
+    #[test]
+    fn what_our_dialog_gives_is_held_at_once() {
+        let mut stand = Stand::new("dialog");
+        stand.starts(APP);
+        stand.file(false);
+        assert_eq!(stand.handles(), 0);
+        let uri = format!("file://{}/a%20b", stand.folder());
+        stand.take(Event::Gave(APP.into(), vec![uri.clone()]));
+        assert_eq!(stand.handles(), 1);
+        // For an app that runs in no scope of Flatpak's, one outside a sandbox, nothing is.
+        stand.take(Event::Gave(OTHER.into(), vec![uri]));
+        assert_eq!(stand.keeper.holds.apps().into_iter().collect::<Vec<_>>(), [APP]);
+    }
+
+    #[test]
+    fn an_app_without_a_scope_is_known_by_flatpaks_folder() {
+        let mut stand = Stand::new("instance");
+        let instance = stand.root.join("instances/1234");
+        fs::create_dir_all(&instance).expect("a folder");
+        fs::write(instance.join("info"), format!("[Application]\nname={APP}\nruntime=x\n")).expect("its file");
+        let mut process = std::process::Command::new("sleep").arg("60").spawn().expect("a process");
+        fs::write(instance.join("pid"), process.id().to_string()).expect("its number");
+        stand.gives(APP, "one");
+        stand.file(false);
+        assert_eq!(stand.handles(), 1);
+        process.kill().expect("ended");
+        // Also before anybody has waited for it.
+        let pid = rustix::process::Pid::from_child(&process);
+        waitid(WaitId::Pid(pid), WaitIdOptions::EXITED | WaitIdOptions::NOWAIT).expect("ended");
+        stand.take(Event::Ran);
+        assert_eq!(stand.handles(), 0);
+        process.wait().expect("ended");
+    }
+
+    /// The end of a process and of a scope is told, without anything else that happens.
+    #[test]
+    fn an_end_is_told() {
+        let stand = Stand::new("ends");
+        stand.starts(APP);
+        let instance = stand.root.join("instances/1");
+        fs::create_dir_all(&instance).expect("a folder");
+        fs::write(instance.join("info"), format!("[Application]\nname={OTHER}\n")).expect("its file");
+        let mut process = std::process::Command::new("sleep").arg("60").spawn().expect("a process");
+        fs::write(instance.join("pid"), process.id().to_string()).expect("its number");
+        let places = Places { slice: stand.root.join("slice"), instances: stand.root.join("instances") };
+        stand.runtime.block_on(async {
+            let (tell, mut events) = mpsc::channel(8);
+            let mut wakes = Wakes::new(tell);
+            let apps = running(&places);
+            let heard = |events: &mut mpsc::Receiver<Event>| {
+                let next = tokio::time::timeout(Duration::from_secs(10), events.recv());
+                async { matches!(next.await, Ok(Some(Event::Ran))) }
+            };
+            assert!(wakes.watch(&apps[APP]));
+            assert!(wakes.watch(&apps[OTHER]));
+            assert!(!wakes.watch(&apps[APP]) && !wakes.watch(&apps[OTHER]));
+            stand.ends(APP);
+            assert!(heard(&mut events).await, "a scope's end");
+            while events.try_recv().is_ok() {}
+            process.kill().expect("ended");
+            assert!(heard(&mut events).await, "a process's end");
+            process.wait().expect("ended");
+        });
+    }
+
 }
