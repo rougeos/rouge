@@ -14,8 +14,8 @@
 // jump back meanwhile. A song that changes under the pointer ends the hold: the place was in the
 // other one, and nothing is asked.
 //
-// The line is a slider, by its name, for assistive technology and for the keyboard: Tab reaches it
-// where the bar has the keyboard, the arrows move by a step.
+// The line is a slider, by its name, for assistive technology. The keyboard does not get to it:
+// the bar never takes the keyboard, and the panel is no menu that a key opens (README).
 import { useEffect, useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import type { AdjustEvent, TrackEvent } from "@rouge-kit/react";
@@ -75,9 +75,6 @@ const Played = tiwi.view`
 
 const Catcher = tiwi.view`
   absolute
-  rounded-full
-  focus-visible:ring-2
-  ring-focus-ring
 `;
 
 const Time = tiwi.text`
@@ -210,6 +207,7 @@ export const NowPlayingPosition: FC<NowPlayingPositionProps> = props => {
             role="slider"
             aria-label={t`Position`}
             range={{ v: elapsed, min: 0, max: length, step: NOW_PLAYING_SEEK_STEP }}
+            focusable={false}
             style={{ abs: [-REACH.x, -REACH.y, -REACH.x, -REACH.y] }}
             testID={`${testID}-line`}
             onTrack={onTrack}
