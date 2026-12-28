@@ -3797,6 +3797,21 @@ def self_test_failed(check):
     self_test_game(check)
 
 
+@contextlib.contextmanager
+def silent_console(folder):
+    """A console that takes nothing: a FIFO that nobody reads, where a write
+    stands. Those left standing are let go at the end."""
+    path = os.path.join(folder, "silent")
+    os.mkfifo(path)
+    try:
+        yield path
+    finally:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        time.sleep(0.5)
+        os.close(fd)
+        os.unlink(path)
+
+
 def self_test_failed_script(check):
     """The shell script of emergency and rescue mode, with stand-ins."""
     import tempfile
@@ -3813,13 +3828,16 @@ def self_test_failed_script(check):
                     '*) echo "$*" >> "$FAKE_LOG" ;;\nesac\n')
         os.chmod(systemctl, 0o755)
 
-        def run(rc=0, counter=count, words=()):
+        def run(rc=0, counter=count, words=(), console="/dev/null"):
             if os.path.exists(log):
                 os.unlink(log)
             env = dict(os.environ, ROUGE_TEST_COUNT=counter, ROUGE_TEST_SYSTEMCTL=systemctl, ROUGE_TEST_WAIT="0",
-                       ROUGE_TEST_CONSOLE="/dev/null", FAKE_RC=str(rc), FAKE_LOG=log)
-            subprocess.run(["/bin/sh", script, *words], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                           check=False)
+                       ROUGE_TEST_CONSOLE=console, FAKE_RC=str(rc), FAKE_LOG=log)
+            try:
+                subprocess.run(["/bin/sh", script, *words], env=env, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, check=False, timeout=30)
+            except subprocess.TimeoutExpired:
+                return ["waited for the console"]
             if not os.path.exists(log):
                 return []
             with open(log) as f:
@@ -3831,6 +3849,10 @@ def self_test_failed_script(check):
         check("failed: only a count that says so restarts: any other end is off",
               lambda: all(run(rc) == ["count B x.mount", "poweroff --force"] for rc in (1, 4, 124, 127))
               and run(counter=os.path.join(d, "none")) == ["poweroff --force"])
+        with silent_console(d) as silent:
+            check("failed: a console that takes nothing holds neither the restart nor the power-off",
+                  lambda: run(console=silent) == ["count B x.mount", "reboot --force"]
+                  and run(1, console=silent) == ["count B x.mount", "poweroff --force"])
 
 
 def self_test_failed_counter(check):
@@ -3859,17 +3881,20 @@ def self_test_failed_counter(check):
             elif os.path.exists(path):
                 os.unlink(path)
 
-        def run(*names, esp=d, efivars=vars_, where=None, unit=""):
+        def run(*names, esp=d, efivars=vars_, where=None, unit="", console="/dev/null"):
             for n in os.listdir(entries):
                 os.unlink(os.path.join(entries, n))
             for n in names:
                 with open(os.path.join(entries, n), "w") as f:
                     f.write("title x\nversion 1.20261224.2900\nsort-key bootc-x-0\n")
             env = dict(os.environ, ROUGE_TEST_EFIVARS=efivars, ROUGE_TEST_ESP=esp, ROUGE_TEST_WAIT="0",
-                       ROUGE_TEST_CONSOLE="/dev/null", ROUGE_TEST_POWEROFF=f"touch {off}",
+                       ROUGE_TEST_CONSOLE=console, ROUGE_TEST_POWEROFF=f"touch {off}",
                        ROUGE_FAILED_WHERE=where or "", ROUGE_FAILED_UNIT=unit)
-            subprocess.run(["/bin/sh", "-c", '. "$1"', "sh", script], env=env, stdout=subprocess.DEVNULL,
-                           stderr=subprocess.DEVNULL, check=False)
+            try:
+                subprocess.run(["/bin/sh", "-c", '. "$1"', "sh", script], env=env, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, check=False, timeout=30)
+            except subprocess.TimeoutExpired:
+                return ["waited for the console"]
             return sorted(os.listdir(entries))
 
         selected("bootc_x-1.conf")
@@ -3918,6 +3943,11 @@ def self_test_failed_counter(check):
         os.mkdir(os.path.join(d, "ro", f"{RETRIES}-{ROUGE_GUID}"))
         run(efivars=os.path.join(d, "ro"))
         check("initrd: with no variable to count in either, off", lambda: os.path.exists(off))
+        os.unlink(off)
+        with silent_console(d) as silent:
+            check("initrd: a console that takes nothing holds neither the count nor the power-off",
+                  lambda: run("bootc_x-1.conf", console=silent) == ["bootc_x-1+2-1.conf"]
+                  and run(efivars=os.path.join(d, "ro"), console=silent) == [] and os.path.exists(off))
 
 
 def self_test_game(check):

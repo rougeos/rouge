@@ -18,10 +18,16 @@ rouge_boot_failed() {
     ours=4466e527-f888-45c4-be44-918f1fb07fb6
     console=${ROUGE_TEST_CONSOLE:-/dev/console}
 
-    echo "This computer could not finish starting. Trying again." 2>/dev/null >"$console"
+    # What is done never waits for what is said: a line is written by a shell
+    # of its own that nobody waits for (the initramfs is given no `timeout`), and
+    # what the programs here would print to a terminal is dropped.
+    [ ! -t 1 ] || exec >/dev/null
+    [ ! -t 2 ] || exec 2>/dev/null
+    say() { (echo "$1" >"$console") </dev/null >/dev/null 2>&1 & }
+    say "This computer could not finish starting. Trying again."
 
     off() {
-        echo "This computer could not start. It turns itself off in 5 minutes." 2>/dev/null >"$console"
+        say "This computer could not start. It turns itself off in 5 minutes."
         sleep "${ROUGE_TEST_WAIT:-300}"
         # Never back into a restart. Forced twice: at once, from here.
         while :; do
