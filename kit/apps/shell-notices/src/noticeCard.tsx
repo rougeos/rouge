@@ -18,7 +18,7 @@ import { useEffect, useRef, useState, type FC, type ReactNode, type RefObject } 
 import { native, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { Button, Column, IconButton, Pressable, Row } from "@rouge-kit/components";
 import { x } from "@rouge-kit/icons";
-import { t, type Text } from "@rouge-kit/intl";
+import { t, useLocale, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -54,6 +54,9 @@ const LAST_LINES = 36;
 
 /** The actions' width before they are measured: about 7 pt a letter and a button's padding. */
 const guessWidth = (actions: readonly NoticeCardAction[]) => actions.reduce((w, a) => w + String(a.label).length * 7 + 18, 0) + (actions.length - 1) * 6;
+
+/** A paragraph that reads from right to left: its first letter is of a script that does. */
+const RIGHT_TO_LEFT = /^\P{L}*(?=\p{L})[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
 
 //
 // Props.
@@ -255,9 +258,11 @@ const Body = tiwi.text`
   leading-[17px]
   text-primary
   whitespace-normal
-  truncate-fade
 
   ${{
+    faded: `
+      truncate-fade
+    `,
     place: {
       banner: `
         line-clamp-2
@@ -343,6 +348,14 @@ export const NoticeCard: FC<NoticeCardProps> = props => {
   const [isOver, setIsOver] = useState(false);
   // The focus anywhere in the card: its body, an action, the close control.
   const [hasKeyboard, setHasKeyboard] = useState(false);
+  // An app's words stand at the interface's start, as one line of them does in a list: a wrapped
+  // line would stand by its own letters, so the title and the body could part. Such a paragraph is
+  // embedded right to left behind a left-to-right mark: its letters and punctuation run as before.
+  // (An isolate left the space at each wrap before the line.) A body placed so is cut with an
+  // ellipsis: the renderer would fade the start of its last line.
+  const isLeftToRight = useLocale().direction === "ltr";
+  const isPlaced = (paragraph: string) => isLeftToRight && RIGHT_TO_LEFT.test(paragraph);
+  const placed = (words: Text) => String(words).split("\n").map(line => (isPlaced(line) ? `\u200E\u202B${line}\u202C` : line)).join("\n");
   const role = !isAnnounced ? "listitem" : isCritical ? "alert" : "status";
   const isOverlaid = controls !== "always";
   const hasFooter = footer !== undefined;
@@ -373,8 +386,8 @@ export const NoticeCard: FC<NoticeCardProps> = props => {
           <Time $material={place === "banner"} $covered={isCovered}>{time}</Time>
         </Header>
         <Lines role="none" style={bodyFade}>
-          <Title $critical={isCritical}>{title}</Title>
-          {body === "" ? null : <Body $place={place}>{body}</Body>}
+          <Title $critical={isCritical}>{placed(title)}</Title>
+          {body === "" ? null : <Body $place={place} $faded={!String(body).split("\n").some(isPlaced)}>{placed(body)}</Body>}
         </Lines>
       </Texts>
       {picture}
