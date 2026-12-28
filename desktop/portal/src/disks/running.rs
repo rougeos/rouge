@@ -39,8 +39,11 @@ pub struct Signs {
     pids: Vec<Pid>,
 }
 
-pub fn running(places: &Places) -> BTreeMap<String, Signs> {
+/// None where the person's `app.slice` cannot be read: which apps run is then not known, which is
+/// not that none does.
+pub fn running(places: &Places) -> Option<BTreeMap<String, Signs>> {
     let mut apps = BTreeMap::new();
+    fs::read_dir(&places.slice).ok()?;
     scopes(&places.slice, DEPTH, &mut apps);
     for instance in fs::read_dir(&places.instances).into_iter().flatten().flatten() {
         let Some((app, pid)) = instance_of(&instance.path()) else { continue };
@@ -48,7 +51,7 @@ pub fn running(places: &Places) -> BTreeMap<String, Signs> {
             apps.entry(app).or_insert_with(Signs::default).pids.push(pid);
         }
     }
-    apps
+    Some(apps)
 }
 
 /// Not one that has ended and that nobody has waited for yet, whose end would be told no more.

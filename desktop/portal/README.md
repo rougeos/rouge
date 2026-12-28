@@ -104,7 +104,9 @@ The disk service (`rouge-disks`) closes a volume that nobody uses, so that the d
 
 **`soon` is the net under the first and not the way, but some grants only the net catches**, so it must stay: a file that was dragged to an app, one that an app was asked to open ("open with", a file forwarded at its start), and, until our dialogs are offered, everything that another desktop's dialog gives. The portal has about a second then.
 
-**The gap:** when this program is not running, or does not get its turn within that second, a volume with only such a grant can close under its app, whose save then fails.
+**Nothing rests without this program's word** (`MayRest` on the disk service's socket). It is said for a `soon`, with the number of the file that says it, after the document portal has answered anew and while nothing is held on the volume; and once more when the last hold on a volume ends, so that the service tries again soon. So a volume with only a grant the net catches stays open when this program is not running, is stuck or late, or cannot tell which apps run or what they were given.
+
+It does not cover an app of ours that shows a document and holds no handle on it (T2325): the service's rest stays off until that is answered.
 
 **Which apps run** (`disks/running.rs`): those with processes in a scope `app-flatpak-ID-N.scope` under the person's `app.slice`, window or not, and those that Flatpak lists in `$XDG_RUNTIME_DIR/.flatpak` with a process that has not ended. The end of either is told by the kernel; nothing is polled.
 

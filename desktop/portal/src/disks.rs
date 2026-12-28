@@ -6,6 +6,11 @@
 //! remembered across a start of this program. What our own file dialog gives is held at once. Which
 //! apps run is in `disks/running.rs`.
 //!
+//! The service closes a volume for a rest only when it is told that it may (`MayRest`). That is said
+//! for a `soon` after the document portal has answered anew, while nothing is held on the volume, and
+//! once more when the last hold on it ends. When anything cannot be told, nothing is said, and the
+//! volume stays open.
+//!
 //! The document portal shows an app its files through a file system of its own, and keeps what an app
 //! has looked at after the app has let go of it. That holds the disk: an eject would end `busy`, with
 //! nobody to name. It lets go of a file when an app's grant for it is given again. So at `closing`,
@@ -26,7 +31,8 @@ use std::path::{Path, PathBuf};
 use std::thread::sleep;
 use std::time::Duration;
 
-use serde_json::Value as Json;
+use serde_json::{Value as Json, json};
+use tokio::net::UnixStream;
 use tokio::sync::mpsc;
 use zbus::Connection;
 use zbus::proxy::{Builder, CacheProperties, MethodFlags};
@@ -53,6 +59,8 @@ const LIMIT: Duration = Duration::from_secs(5);
 /// How long the portal may take to say what the apps were given. The service gives a rest up after
 /// about a second, and an eject that comes meanwhile is not to be kept waiting.
 const LOOK: Duration = Duration::from_secs(1);
+/// Where the disk service is asked.
+pub const SOCKET: &str = "/run/rouge-disks/disks";
 
 /// What the task that holds hears of.
 pub enum Event {
@@ -188,8 +196,9 @@ impl Keeper {
         Self { holds: Holds::default(), wakes: Wakes::new(tell), places, report, snapshot: Snapshot::default(), reported: String::new() }
     }
 
-    /// `documents`: the paths that an app was given, as the document portal has them.
-    pub async fn take<F, Asked>(&mut self, event: Event, documents: F)
+    /// `documents`: the paths that an app was given, as the document portal has them. Returns the
+    /// volumes that may rest, each with the number of the file that was read.
+    pub async fn take<F, Asked>(&mut self, event: Event, documents: F) -> Vec<(String, u64)>
     where
         F: Fn(String) -> Asked,
         Asked: Future<Output = zbus::Result<Vec<Vec<u8>>>>,
@@ -212,26 +221,47 @@ impl Keeper {
             }
             Event::Ran => {}
         }
-        if is_file {
-            match tokio::time::timeout(LOOK, self.look(documents)).await {
-                Ok(Ok(())) => {}
-                // (No names of files or apps in the log.)
-                Ok(Err(error)) => say(format_args!("a drive may close under an app: the document portal says: {error}")),
-                Err(_) => say("a drive may close under an app: the document portal does not answer"),
-            }
+        let mut released = self.settle();
+        if !is_file && released.is_empty() {
+            return Vec::new();
         }
-        self.settle();
+        let is_answered = match tokio::time::timeout(LOOK, self.look(documents)).await {
+            Ok(Ok(())) => true,
+            // (No names of files or apps in the log.)
+            Ok(Err(error)) => {
+                say(format_args!("a drive stays open: the document portal says: {error}"));
+                false
+            }
+            Err(_) => {
+                say("a drive stays open: the document portal does not answer");
+                false
+            }
+        };
+        released.extend(self.settle());
+        if !is_answered {
+            return Vec::new();
+        }
+        let may_rest = |volume: &&Volume| {
+            let is_asked_for = is_file && volume.is_soon || released.contains(&volume.folder);
+            is_asked_for && !volume.is_closing && !self.holds.is_held(volume)
+        };
+        self.snapshot.volumes.iter().filter(may_rest).map(|volume| (volume.id.clone(), self.snapshot.written)).collect()
     }
 
-    /// Holds for each app that runs and was given something of an open volume.
+    /// Holds for each app that runs and was given something of an open volume. An error: it is not
+    /// known whether all was found.
     async fn look<F, Asked>(&mut self, documents: F) -> zbus::Result<()>
     where
         F: Fn(String) -> Asked,
         Asked: Future<Output = zbus::Result<Vec<Vec<u8>>>>,
     {
         let open: Vec<&Volume> = self.snapshot.volumes.iter().filter(|volume| !volume.is_closing).collect();
+        if open.is_empty() {
+            return Ok(());
+        }
+        let apps = running(&self.places).ok_or_else(|| zbus::Error::Failure("which apps run cannot be read".into()))?;
         let mut ended = Ok(());
-        for app in running(&self.places).into_keys() {
+        for app in apps.into_keys() {
             if open.iter().all(|volume| self.holds.is_for(volume, &app)) {
                 continue;
             }
@@ -250,11 +280,13 @@ impl Keeper {
         ended
     }
 
-    /// Lets go of what has ended, watches the rest, and says for whom it holds.
-    fn settle(&mut self) {
-        loop {
-            let apps = running(&self.places);
-            self.holds.keep(|app| apps.contains_key(app));
+    /// Lets go of what has ended, watches the rest, and says for whom it holds. Returns the folders
+    /// that are held for nobody any more because their apps have ended.
+    fn settle(&mut self) -> Vec<String> {
+        let mut released = Vec::new();
+        // Where it cannot be read which apps run, everything stays held.
+        while let Some(apps) = running(&self.places) {
+            released.extend(self.holds.keep(|app| apps.contains_key(app)));
             let mut is_new = false;
             for app in self.holds.apps() {
                 if let Some(signs) = apps.get(app) {
@@ -273,6 +305,35 @@ impl Keeper {
                 Err(error) => say(format_args!("the desktop cannot be told for whom a drive is held: {error}")),
             }
         }
+        released
+    }
+}
+
+/// Tells the service that the volume may rest: its `soon` in the file number `written` has been looked
+/// at, and nothing is held. What it answers changes nothing here, and a service that does not know the
+/// call closes nothing by it.
+async fn may_rest(socket: &Path, volume: &str, written: u64) -> io::Result<()> {
+    let stream = UnixStream::connect(socket).await?;
+    let call = json!({ "method": "com.rougeos.Disks.MayRest", "parameters": { "volume": volume, "written": written } });
+    let mut message = call.to_string().into_bytes();
+    message.push(0);
+    let mut left = message.as_slice();
+    while !left.is_empty() {
+        stream.writable().await?;
+        match stream.try_write(left) {
+            Ok(sent) => left = left.get(sent..).unwrap_or_default(),
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
+            Err(error) => return Err(error),
+        }
+    }
+    // The connection stays until the answer has begun, so that the call is taken.
+    loop {
+        stream.readable().await?;
+        match stream.try_read(&mut [0; 64]) {
+            Ok(_) => return Ok(()),
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
+            Err(error) => return Err(error),
+        }
     }
 }
 
@@ -283,7 +344,14 @@ pub async fn run(bus: Connection, mut keeper: Keeper, mut events: mpsc::Receiver
             Event::File(snapshot) => snapshot.closing.clone(),
             _ => Vec::new(),
         };
-        keeper.take(event, |app| given(&bus, app)).await;
+        for (volume, written) in keeper.take(event, |app| given(&bus, app)).await {
+            // Not waited for: an eject comes next.
+            tokio::spawn(async move {
+                if let Ok(Err(error)) = tokio::time::timeout(LOOK, may_rest(Path::new(SOCKET), &volume, written)).await {
+                    say(format_args!("a drive stays open: the disk service cannot be told: {error}"));
+                }
+            });
+        }
         if closing.is_empty() {
             continue;
         }
@@ -347,6 +415,7 @@ async fn renew(bus: &Connection, folders: &[String]) -> zbus::Result<()> {
 mod tests {
     use super::*;
     use std::fs;
+    use std::io::{BufRead, BufReader, Write};
     use rustix::process::{WaitId, WaitIdOptions, waitid};
     use std::sync::Mutex;
 
@@ -469,19 +538,25 @@ mod tests {
             self.given.lock().expect("a lock").entry(app.to_owned()).or_default().push(path);
         }
 
-        fn take(&mut self, event: Event) {
+        fn take(&mut self, event: Event) -> Vec<(String, u64)> {
             let given = &self.given;
             let keeper = &mut self.keeper;
             self.runtime.block_on(keeper.take(event, |app| {
                 let paths = given.lock().expect("a lock").get(&app).cloned().unwrap_or_default();
                 async move { Ok(paths) }
-            }));
+            }))
         }
 
-        fn file(&mut self, is_closing: bool) {
+        /// The file says `soon` of the volume, in its number `written`.
+        fn soon(&mut self, written: u64) -> Vec<(String, u64)> {
+            let volume = Volume { id: "a-p1".into(), folder: self.folder(), is_closing: false, is_soon: true };
+            self.take(Event::File(Snapshot { written, volumes: vec![volume], closing: Vec::new() }))
+        }
+
+        fn file(&mut self, is_closing: bool) -> Vec<(String, u64)> {
             let folder = self.folder();
             let volume = Volume { id: "a-p1".into(), folder, is_closing, is_soon: false };
-            self.take(Event::File(Snapshot { written: 7, volumes: vec![volume], closing: Vec::new() }));
+            self.take(Event::File(Snapshot { written: 7, volumes: vec![volume], closing: Vec::new() }))
         }
 
         /// How many handles of this program are on the volume's root.
@@ -527,6 +602,64 @@ mod tests {
         stand.gives(OTHER, "three");
         stand.file(false);
         assert_eq!(stand.handles(), 0);
+    }
+
+    #[test]
+    fn a_volume_may_rest_only_for_its_soon_and_while_nothing_is_held() {
+        let mut stand = Stand::new("may-rest");
+        let yes = |written| vec![("a-p1".to_owned(), written)];
+        assert_eq!(stand.file(false), []);
+        assert_eq!(stand.soon(8), yes(8));
+        // Given since it was last asked: the portal is asked anew.
+        stand.starts(APP);
+        stand.gives(APP, "one");
+        assert_eq!(stand.soon(9), []);
+        assert_eq!(stand.handles(), 1);
+        assert_eq!(stand.take(Event::Ran), []);
+        // Once more when the last app has ended, and only once.
+        stand.ends(APP);
+        assert_eq!(stand.take(Event::Ran), yes(9));
+        assert_eq!(stand.take(Event::Ran), []);
+    }
+
+    #[test]
+    fn nothing_is_said_when_it_cannot_be_told() {
+        let mut stand = Stand::new("not-told");
+        stand.starts(APP);
+        let volume = Volume { id: "a-p1".into(), folder: stand.folder(), is_closing: false, is_soon: true };
+        let file = || Event::File(Snapshot { written: 8, volumes: vec![volume.clone()], closing: Vec::new() });
+        let keeper = &mut stand.keeper;
+        stand.runtime.block_on(async {
+            assert_eq!(keeper.take(file(), |_| async { Err(zbus::Error::Failure("no".into())) }).await, []);
+            assert_eq!(keeper.take(file(), |_| pending()).await, []);
+        });
+        // Which apps run cannot be read: nothing is said, and what is held stays.
+        stand.gives(APP, "one");
+        assert_eq!(stand.soon(9), []);
+        fs::rename(stand.root.join("slice"), stand.root.join("gone")).expect("moved");
+        stand.given.lock().expect("a lock").clear();
+        assert_eq!(stand.soon(10), []);
+        assert_eq!(stand.handles(), 1);
+    }
+
+    #[test]
+    fn the_call_as_the_service_reads_it() {
+        let stand = Stand::new("call");
+        let socket = stand.root.join("socket");
+        let service = std::os::unix::net::UnixListener::bind(&socket).expect("a socket");
+        let answered = std::thread::spawn(move || {
+            let (mut caller, _) = service.accept().expect("a caller");
+            let mut call = Vec::new();
+            BufReader::new(&caller).read_until(0, &mut call).expect("a call");
+            caller.write_all(b"{\"parameters\":{\"is_soon\":true}}\0").expect("an answer");
+            call
+        });
+        stand.runtime.block_on(may_rest(&socket, "a-p1", 812404000)).expect("said");
+        let call = answered.join().expect("the service");
+        let (last, call) = call.split_last().expect("a call");
+        assert_eq!(*last, 0);
+        let call: Json = serde_json::from_slice(call).expect("JSON");
+        assert_eq!(call, json!({ "method": "com.rougeos.Disks.MayRest", "parameters": { "volume": "a-p1", "written": 812404000_u64 } }));
     }
 
     #[test]
@@ -598,7 +731,7 @@ mod tests {
         stand.runtime.block_on(async {
             let (tell, mut events) = mpsc::channel(8);
             let mut wakes = Wakes::new(tell);
-            let apps = running(&places);
+            let apps = running(&places).expect("a slice");
             assert!(wakes.watch(&apps[APP]));
             assert!(wakes.watch(&apps[OTHER]));
             assert!(!wakes.watch(&apps[APP]) && !wakes.watch(&apps[OTHER]));

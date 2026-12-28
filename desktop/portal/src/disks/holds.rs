@@ -14,9 +14,8 @@ pub struct Volume {
     /// Another at each opening, so it stands for the opening.
     pub folder: String,
     pub is_closing: bool,
-    /// About to be closed for a rest. Never read: it is here so that each `soon` is a change of the
-    /// file's volumes, at which the document portal is asked anew.
-    #[allow(dead_code)]
+    /// About to be closed for a rest. Each `soon` is a change of the file's volumes, at which the
+    /// document portal is asked anew and the service is told that the volume may rest (`MayRest`).
     pub is_soon: bool,
 }
 
@@ -66,12 +65,22 @@ impl Holds {
         self.0.get(&volume.folder).is_some_and(|held| held.apps.contains(app))
     }
 
-    /// Lets go of what no app that runs was given.
-    pub fn keep(&mut self, is_running: impl Fn(&str) -> bool) {
-        self.0.retain(|_, held| {
+    /// Whether this volume is held for anybody.
+    pub fn is_held(&self, volume: &Volume) -> bool {
+        self.0.contains_key(&volume.folder)
+    }
+
+    /// Lets go of what no app that runs was given. Returns the folders that are held for nobody now.
+    pub fn keep(&mut self, is_running: impl Fn(&str) -> bool) -> Vec<String> {
+        let mut released = Vec::new();
+        self.0.retain(|folder, held| {
             held.apps.retain(|app| is_running(app));
+            if held.apps.is_empty() {
+                released.push(folder.clone());
+            }
             !held.apps.is_empty()
         });
+        released
     }
 
     /// The apps for which anything is held.
