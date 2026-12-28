@@ -2554,7 +2554,7 @@ impl Comp {
                     if button == 0x110
                         && !others_held
                         && !self.in_popup(&s)
-                        && self.in_drag_region(&w, pos)
+                        && self.in_drag_region(&w, pos - self.space.rest_points(&w))
                     {
                         self.focus_window(&w);
                         self.frame_press(&w, crate::decorations::Part::Bar, button, time);
