@@ -20,9 +20,11 @@ last line of each call is JSON, as the base script's.
 """
 import importlib.util
 import json
+import os
 import re
 import sys
 import time
+import traceback
 
 spec = importlib.util.spec_from_file_location("app_delivery", "/run/apprepo/app-delivery-guest.py")
 base = importlib.util.module_from_spec(spec)
@@ -106,11 +108,11 @@ def inside():
 
 def start(u):
     """The app, opened as a launcher does, and what it has said of its page."""
-    u("rm -f $(find ~/apps ~/.var -name web.json 2>/dev/null) 2>/dev/null; true")
+    u("find ~/apps ~/.var -name web.json -delete 2>/dev/null; true")
     u.background(UNIT, f"exec flatpak run --user {APP}")
     said = {}
     for _ in range(90):
-        _, out = u(f"cat $(find ~/apps/{APP} ~/.var/app/{APP} -name web.json 2>/dev/null | head -1) 2>/dev/null")
+        _, out = u(f"find ~/apps/{APP} ~/.var/app/{APP} -name web.json -exec cat {{}} + 2>/dev/null")
         try:
             said = json.loads(out)
         except ValueError:
@@ -214,6 +216,13 @@ def after(user):
 
 
 if __name__ == "__main__":
-    {"setup": setup, "install": install, "draws": draws, "crash": crash, "replace": replace, "after": after,
-     "sizes": sizes}[sys.argv[1]](*sys.argv[2:])
+    # Standard input is the machine's console, on which the test talks to it:
+    # nothing run from here may read it.
+    os.dup2(os.open(os.devnull, os.O_RDONLY), 0)
+    try:
+        {"setup": setup, "install": install, "draws": draws, "crash": crash, "replace": replace, "after": after,
+         "sizes": sizes}[sys.argv[1]](*sys.argv[2:])
+    except Exception:  # noqa: BLE001
+        checks[f"{sys.argv[1]} ran to its end"] = False
+        note("stopped", traceback.format_exc())
     print(json.dumps({"checks": base.checks, "evidence": "\n".join(base.evidence)}))

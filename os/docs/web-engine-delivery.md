@@ -1,6 +1,6 @@
 # Delivering the web engine
 
-Design for T1662, 2026-12-27. Built as far as test DL6: the extension, its test app, the packaging, the service's changes. DL7 to DL9 are not built. It follows [app delivery](app-delivery.md) and the [engine's plan](../../kit/docs/proposals/web-view-engine.md).
+Design for T1662, 2026-12-27. Built: the extension, its test app, the packaging, the service's changes, tests DL6 to DL8. It follows [app delivery](app-delivery.md) and the [engine's plan](../../kit/docs/proposals/web-view-engine.md).
 
 **[read]** in source (ours, or Flatpak 1.18.6), **[tried]** with Flatpak 1.18.6 in a Linux build machine with stand-in packages, **[inf]** inferred.
 
@@ -85,14 +85,18 @@ The old checkout goes at the next install, update or removal after the app close
 
 ## Tests on an image
 
-A second test app, `com.rougeos.TestWeb`, shows one page. The sample app keeps no web view. These run in a job of their own, `web-engine.yml`, only when something of the engine, the delivery or the apps service changed (`os/tools/ci-plan`; `[web-engine]` or `[integrity:DL6]` asks for it). DL6 is built; DL7 to DL9 are not. In CI the Platform is a stand-in; libraries that the engine needs and the image lacks come beside it from freedesktop-sdk, as `flatpak-spawn` does.
+A second test app, `com.rougeos.TestWeb`, shows one page. The sample app keeps no web view. These run in a job of their own, `web-engine.yml`, only when something of the engine, the delivery or the apps service changed (`os/tools/ci-plan`; `[web-engine]` or `[integrity:DL6]` asks for it). DL6 to DL8 are built. DL9 is no test of its own: DL8's machine writes down its sizes. In CI the Platform is a stand-in; libraries that the engine needs and the image lacks come beside it from freedesktop-sdk, as `flatpak-spawn` does.
 
-| Test | Shows | Red when |
-| --- | --- | --- |
-| DL6 | the sample app's install brings no engine; the web app's brings it; publishing without the flag is refused | the sample app declares the extension; or the mark is taken out |
-| DL7 | the web app's page is drawn and reports its title; a page that crashes leaves the app | `kit-run` sets no `KIT_WEB_ENGINE` |
-| DL8 | with the app open, a new engine is installed by itself; the open app still has its old files and sees `.updated`; the next start has the new one; no app was rebuilt | the extension ships no `lib/web-engine/.ref` |
-| DL9 | two accounts, one with an old engine open: the sizes are written down; after the app closes and the next operation, one checkout is left | the old checkout is still there |
+| Test | Exists | Shows | Red when |
+| --- | --- | --- | --- |
+| DL6 | yes | the sample app's install brings no engine; the web app's brings it; publishing without the flag is refused | the sample app declares the extension; or the mark is taken out |
+| DL7 | yes | the web app's page is drawn and reports its title; a page that crashes leaves the app | `kit-run` sets no `KIT_WEB_ENGINE` |
+| DL8 | yes | with the app open, a new engine is installed (by `flatpak update`; the service waits while the app is open, D540); the open app still has its old files and sees `.updated`; the next start has the new one; no app was rebuilt | the extension ships no `lib/web-engine/.ref` |
+| DL9 | in DL8 | the disk of two accounts, and of one with an old engine open, written down; after the app closes and the next operation nothing waits to be removed | the old checkout is still there |
+
+The apps service's own test (`two_apps_share_an_engine`) holds what the service says and does when an engine is replaced: `update`, `restart`, the marks, and that the extension is vital. It fakes the open starts, so it says nothing of an open app's files: those are DL8's.
+
+An app's translations are an extension of its own, which a start notes too. An update of them alone says `update`, and then `restart` of the open app. That is wanted: their folder has no lock file, so the update empties it under the app.
 
 A VM has no graphics card, so DL7 proves the software path only [inf]. The real Platform is tried with `--stock-platform`, outside CI.
 
