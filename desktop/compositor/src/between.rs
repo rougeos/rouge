@@ -61,7 +61,7 @@ const DRAWS: Duration = Duration::from_millis(1500);
 /// How long a sign-in screen in front waits to be told who was picked, from its `people`,
 /// or from its list where the service says nothing on the other connection. After it nobody
 /// else's screen can be meant.
-const TOLD: Duration = Duration::from_secs(2);
+pub const TOLD: Duration = Duration::from_secs(2);
 /// From the press to the service's first word of the change, with a new connection if one is
 /// needed; and then for the change, as long as this session is in front. (The service gives
 /// one up before that.)

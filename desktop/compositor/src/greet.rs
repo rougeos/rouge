@@ -15,7 +15,8 @@
 //!   list, what was typed goes, and the next in its order is chosen, or else the one
 //!   before: a screen with nobody chosen does not say what to press. Nobody is chosen
 //!   while there is nobody, and where the one who was picked on the screen before this
-//!   is not in the list, until they are, or the next word or arrow.
+//!   is not in the list: that is waited for as long as for who it was (`TOLD`), and then
+//!   somebody is chosen as at the start.
 //! - **There is a field** once somebody could sign in (`Greet::has_field`), and then
 //!   also while the service is gone, with its sign, as at any lock. And not before it is
 //!   known who was picked on the screen before this one (between.rs), nor for somebody who
@@ -36,11 +37,14 @@
 use std::{fmt::Display, path::PathBuf, rc::Rc, time::Duration};
 
 use serde_json::json;
-use smithay::input::keyboard::{Keysym, ModifiersState, keysyms};
+use smithay::{
+    input::keyboard::{Keysym, ModifiersState, keysyms},
+    reexports::calloop::RegistrationToken,
+};
 
 use crate::{
     accounts_line::{AccountsLine, Holder, TURN},
-    between::WORDS,
+    between::{TOLD, WORDS},
     check,
     lock::Sign,
     state::Comp,
@@ -169,6 +173,8 @@ pub struct Greet {
     began: Option<String>,
     /// Who was picked there, until a list has them. Nobody is chosen meanwhile.
     told: Option<String>,
+    /// The end of that wait.
+    clock: Option<RegistrationToken>,
     /// What the service said last of the sign-in that runs.
     step: Option<Step>,
     /// Why the last one came to nothing (`Who::why`), whether its sign still stands or not; and on
@@ -361,6 +367,7 @@ impl Comp {
         if self.greet_signed_in().is_some() {
             self.password.wipe();
         }
+        self.greet_waits();
         self.between_waits();
         self.lock_field();
         Ok(())
@@ -390,6 +397,7 @@ impl Comp {
     pub fn greet_choose(&mut self, way: Way) {
         if self.check.greet.choose(way) {
             self.greet_other();
+            self.greet_waits();
         }
         self.lock_field();
     }
@@ -399,6 +407,7 @@ impl Comp {
         if self.check.greet.pick(user) {
             self.greet_ends("another person is chosen");
             self.greet_other();
+            self.greet_waits();
             self.lock_field();
         }
     }
@@ -409,6 +418,22 @@ impl Comp {
             self.greet_ends("somebody was picked on the screen before");
             self.greet_other();
             self.lock_field();
+        }
+        self.greet_waits();
+    }
+
+    /// One who was picked and is not in the list is waited for `TOLD` at most, from when there is a list.
+    fn greet_waits(&mut self) {
+        let greet = &mut self.check.greet;
+        let is_waiting = greet.told.is_some() && !greet.people.is_empty();
+        if !is_waiting && let Some(t) = greet.clock.take() {
+            self.handle.remove(t);
+        } else if is_waiting && greet.clock.is_none() {
+            self.check.greet.clock = self.after(self.check.limit(TOLD), |state| {
+                state.check.greet.clock = None;
+                tracing::info!("who was picked is not in the list: somebody is chosen as at the start");
+                state.greet_told(None);
+            });
         }
     }
 
