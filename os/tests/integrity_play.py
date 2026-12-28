@@ -1356,13 +1356,15 @@ def t_play():
     checks17, ev17 = {}, []
     # G18, recorded from the same machine, in G8's second session (T1119,
     # desktop/portal/docs/screen-on.md): os/tests/awake-guest.py holds the checks.
-    title18 = "A sandboxed app keeps the screen on through the portal: the shell is told which, while it runs with a window seen"
+    title18 = ("A sandboxed app keeps the screen on through the portal, not by the older name: the shell is told which app, while "
+               "it runs with a window seen")
     crit18 = ("os/tests/awake-guest.py, as root in the signed-in user's second session. A piece of the shell, the test's own in "
               "/etc/rouge/shell.d (`awake = yes`), writes down what the compositor tells it. With a window of the tests' Flatpak app that "
               "asks for nothing, no app keeps the screen on. The app then calls org.freedesktop.portal.Inhibit with the flag idle "
               "from inside its sandbox and holds its connection: the portal takes it, and within 20 s the piece is told that app alone, by its sandbox's id, not "
               "stopped. After `flatpak kill` the list is empty within 20 s. Asked again with no window, the request is taken and "
-              "the list stays empty")
+              "the list stays empty. A program of the user's takes the older name, org.freedesktop.ScreenSaver: the app, started with "
+              "--talk-name for it, is told that nobody has it (D451), and is told the truth once a grant file gives it the name")
     checks18, ev18 = {}, []
     # G19, recorded from the same machine, in G8's second session (T426):
     # os/tests/compositor-guest.py holds the checks.
