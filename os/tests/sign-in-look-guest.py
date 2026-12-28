@@ -100,8 +100,10 @@ def own_command():
 
 def boot():
     """What the start of the machine left, with nothing changed."""
-    for line in out("journalctl -b -o short-monotonic --no-pager -t rouge-greeter -u rouge-screen.service -u rouge-screen-late.service "
-                    "| grep -E 'the cover is on the screen|READY=1|is in: |is in front|accounts: '").splitlines():
+    said = out("journalctl -b -o short-monotonic --no-pager SYSLOG_IDENTIFIER=rouge-greeter + SYSLOG_IDENTIFIER=rouge-screen "
+               "| grep -E 'the cover is on the screen|READY=1|first-frame|is in front|accounts: '")
+    check("the seconds since the kernel's start are written down", "the cover is on the screen" in said)
+    for line in said.splitlines():
         fact("the start", line)
     check("the sign-in screen is in front", wait(g.greeter_front, 30), g.state())
 
