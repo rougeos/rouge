@@ -139,15 +139,14 @@ export const KeyboardPage: FC<KeyboardPageProps> = props => {
             detail={methods.length > 1 ? t`Hold Control and press Space again to go through all of them.` : undefined} />
         </Section>
       )}
-      {has("pinyin") && (
-        <Section title={t`Learned Words`} note={wordsNote} testID="settings-keyboard-words">
-          <SectionRow label={t`Pinyin learns the words you choose`} detail={t`They are offered first the next time you type them.`}>
-            <Button isDisabled={isDisabled || isForgetting} testID="settings-keyboard-forget" onPress={() => setIsAsking(true)}>
-              {forgetting === "pending" ? <Tr>Forgetting…</Tr> : <Tr>Forget Learned Words…</Tr>}
-            </Button>
-          </SectionRow>
-        </Section>
-      )}
+      {/* Always there: who has removed Pinyin can still have its words forgotten. */}
+      <Section title={t`Learned Words`} note={wordsNote} testID="settings-keyboard-words">
+        <SectionRow label={t`Pinyin learns the words you choose`} detail={t`They are offered first the next time you type them.`}>
+          <Button isDisabled={isDisabled || isForgetting} testID="settings-keyboard-forget" onPress={() => setIsAsking(true)}>
+            {forgetting === "pending" ? <Tr>Forgetting…</Tr> : <Tr>Forget Learned Words…</Tr>}
+          </Button>
+        </SectionRow>
+      </Section>
       {isAsking && (
         <Dialog title={t`Forget Learned Words?`} isDestructive confirmLabel={t`Forget`} testID="settings-keyboard-asking"
           description={t`Pinyin goes back to the words it came with. You can’t undo this.`}
