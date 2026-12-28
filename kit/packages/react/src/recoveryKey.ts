@@ -41,7 +41,14 @@ export class RecoveryKey {
     this.#text = "";
     live.delete(this);
     if (this.#number !== undefined) loadHost().forgetRecoveryKey?.(this.#number);
-    for (const listener of this.#listeners) listener();
+    // One that throws does not keep the others from hearing of it.
+    for (const listener of this.#listeners) {
+      try {
+        listener();
+      } catch (error) {
+        console.error("a recovery key was wiped, and what listens to it failed:", error);
+      }
+    }
   }
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -75,6 +82,7 @@ export class RecoveryKey {
 /** Before the app's code is loaded anew: every key is wiped, which ends its offer, and every read of one
  *  is cut. */
 export function forgetRecoveryKeys(): void {
-  for (const key of live) key.forget();
+  // The native part first, which needs nothing of the app's to work.
   (globalThis as { __kitHost?: NativeHost }).__kitHost?.forgetRecoveryKey?.();
+  for (const key of live) key.forget();
 }

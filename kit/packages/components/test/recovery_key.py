@@ -4,7 +4,8 @@ test/app/recoveryKey.tsx against a stand-in for the accounts service.
 
 - `held`: before anything shows it the key is in the program's memory once, the framework's own copy, and
   never as a JavaScript string; `confirm` is refused `notShown` and nothing is sent;
-- `clipped`: in the tree with none of it seen, it is not drawn, and `confirm` sends nothing;
+- `clipped`, `sliver`, `paragraph`: in the tree with none of it seen, a part of it, or another text in its
+  place, it is not drawn, and `confirm` sends nothing;
 - `twice`: with two parts for one key, one that leaves takes nothing;
 - `shown`: the part draws it; what a program that looks at the window is told has neither the key nor its
   letters, one by one; `confirm` then goes out on the same connection;
@@ -160,16 +161,18 @@ def shown(a, service):
     check("recovery-key.wiped.by-confirm", ok and node(a, "key").get("label") != "recovery key, shown", (out(a, "forgotten"), node(a, "key")))
 
 
-def clipped(a, service):
-    ask(a, service)
-    a.inspect.act("do-clipped")
-    a.inspect.idle(10)
-    was = drawn(a)
-    end = ended(a, "do-confirm")
-    check("recovery-key.clipped.is-not-drawn-and-confirm-sends-nothing",
-          was == "no" and end == {"kind": "refused", "reason": "notShown"} and service.messages[-1] == "Protect", (was, end, service.messages[-2:]))
-    a.inspect.act("do-clipped")
-    a.inspect.idle(10)
+def not_drawn(a, service):
+    """In the tree, and not on screen whole."""
+    for how in ("clipped", "sliver", "paragraph"):
+        ask(a, service)
+        a.inspect.act(f"do-{how}")
+        a.inspect.idle(10)
+        was = drawn(a)
+        end = ended(a, "do-confirm")
+        check(f"recovery-key.{how}.is-not-drawn-and-confirm-sends-nothing",
+              was == "no" and end == {"kind": "refused", "reason": "notShown"} and service.messages[-1] == "Protect", (was, end, service.messages[-2:]))
+        a.inspect.act(f"do-{how}")
+        a.inspect.idle(10)
 
 
 def twice(a, service):
@@ -272,7 +275,7 @@ def main():
             a.wait_first_frame(30)
             a.wait_sockets()
             a.inspect.idle(5)
-            for part in (held, shown, clipped, twice, never_drawn, once_drawn, refused, given_up, reloaded_while_waiting):
+            for part in (held, shown, not_drawn, twice, never_drawn, once_drawn, refused, given_up, reloaded_while_waiting):
                 part(a, service)
         except Exception as e:  # noqa: BLE001: a step that got stuck is a failure of its own
             check("recovery-key.ran-to-its-end", False, repr(e))

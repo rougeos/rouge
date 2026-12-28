@@ -11,6 +11,7 @@ import { constants, tmpdir } from "node:os";
 import { join } from "node:path";
 import { Password, leavePasswordField, setPasswordField, wirePassword } from "../../react/src/password.ts";
 import { passwordCalls } from "../../react/src/passwordCall.ts";
+import { forgetRecoveryKeys } from "../../react/src/recoveryKey.ts";
 import { accountsService, accountsServiceOver } from "../src/accountsService.ts";
 import { callService, followService } from "../src/serviceCall.ts";
 import { readInterface } from "./interfaceFile.mjs";
@@ -360,6 +361,40 @@ test("a key never shown that was wiped is not confirmed, and its connection ends
   assert.deepEqual([said, host.forgotten], [[], [17]]);
 });
 
+test("an answer that the native part hands on without its connection is read", async (t) => {
+  const refusal = '{"error":"com.rougeos.Accounts.Refused","parameters":{"reason":"wrong","seconds":0}}';
+  for (const [answer, end] of [[refusal, { ...refused("wrong"), seconds: 0 }], ["", notKnown]]) {
+    keyed(async () => ({}), answer);
+    assert.deepEqual(await offered().add(ADD), end);
+  }
+});
+
+test("a key wiped before its offer listens ends the offer", async (t) => {
+  const it = await service(t);
+  // The app's code is loaded anew as the call is done, which is before its caller has the offer.
+  keyed(it.connect);
+  leave(2);
+  field(2, password, forgetRecoveryKeys);
+  const stop = new AbortController();
+  const offer = await offered().add(ADD, { signal: stop.signal });
+  assert.equal(offer.recoveryKey.isForgotten, true);
+  await until(() => it.ends === 1);
+  assert.equal(getEventListeners(stop.signal, "abort").length, 0);
+});
+
+test("loading the app's code anew wipes the native part's keys first, and every key whatever a listener does", async (t) => {
+  const host = keyed((await service(t)).connect);
+  const offer = await offered().add(ADD);
+  let heard = false;
+  offer.recoveryKey.subscribe(() => { throw new Error("a listener of the app's"); });
+  offer.recoveryKey.subscribe(() => { heard = true; });
+  const errors = t.mock.method(console, "error", () => {});
+  forgetRecoveryKeys();
+  // All of them first, then each by its number.
+  assert.deepEqual([host.forgotten[0], heard, offer.recoveryKey.isForgotten], [undefined, true, true]);
+  assert.equal(errors.mock.callCount(), 1);
+});
+
 test("an element that takes another's place keeps the key, and the last one gone wipes it", async (t) => {
   const host = keyed((await service(t)).connect);
   const { recoveryKey } = await offered().add(ADD);
@@ -388,6 +423,16 @@ test("an offer that is over leaves nothing that listens to the signal", async (t
     await until(() => getEventListeners(stop.signal, "abort").length === 0, over);
     assert.equal(offer.recoveryKey.isForgotten, true, over);
   }
+});
+
+test("a call that throws on its way to the native part leaves no wait there", async () => {
+  const host = keyed(async () => { throw new Error("no such call"); });
+  await assert.rejects(offered().add(ADD), /no such call/);
+  assert.deepEqual(host.cancelled, host.asked);
+  // One that cannot be written down asks for no wait at all.
+  const none = keyed(async () => ({}));
+  await assert.rejects(offered().add({ ...ADD, signInName: 1n }), TypeError);
+  assert.deepEqual([none.asked, none.cancelled, globalThis.__kitHost.passwordCallWait()], [[], [], 1]);
 });
 
 test("a module without what keeps a key from the app is sent nothing", async (t) => {

@@ -4,6 +4,7 @@
 //! own, and JavaScript gets it with the key's number in the key's place.
 
 use std::collections::HashMap;
+use std::net::Shutdown;
 use std::os::fd::{IntoRawFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex};
@@ -26,7 +27,7 @@ pub struct PasswordFieldName {
 #[napi(object)]
 #[derive(Default)]
 pub struct PasswordCallAnswer {
-    /// The caller's from here on, to close.
+    /// The caller's from here on, to close. Of a call that makes a recovery key, only with a key.
     pub connection: Option<i32>,
     pub reason: Option<String>,
     /// The system's own number, of `noConnection`.
@@ -81,12 +82,12 @@ pub fn call_with_passwords(env: &Env, method: String, others: String, fields: Ha
         // The connection is JavaScript's only once it is told of it: until then it closes by itself.
         Ok(call) => {
             let makes_key = call.makes_key();
-            let tell = move |result: std::result::Result<(OwnedFd, Option<String>), Unsent>| {
+            let tell = move |result: std::result::Result<(Option<OwnedFd>, Option<String>), Unsent>| {
                 deferred.resolve(move |_env| {
                     recovery_keys::end(wait);
                     let why = |reason: &str| PasswordCallAnswer { reason: Some(reason.into()), ..Default::default() };
                     Ok(match result {
-                        Ok((connection, answer)) => PasswordCallAnswer { connection: Some(connection.into_raw_fd()), answer, ..Default::default() },
+                        Ok((connection, answer)) => PasswordCallAnswer { connection: connection.map(IntoRawFd::into_raw_fd), answer, ..Default::default() },
                         Err(Unsent::NoPassword) => why("noPassword"),
                         Err(Unsent::NotSame) => why("notSame"),
                         Err(Unsent::TooLong) => why("tooLong"),
@@ -104,19 +105,19 @@ pub fn call_with_passwords(env: &Env, method: String, others: String, fields: Ha
                         let take = |asked: Arc<Mutex<Option<_>>>| asked.lock().unwrap_or_else(|e| e.into_inner()).take();
                         let started = std::thread::Builder::new().name("kit-recovery-key".into()).spawn(move || {
                             if let Some((connection, tell)) = take(theirs) {
-                                let mut connection = UnixStream::from(connection);
-                                let answer = recovery_keys::read_answer(&mut connection, wait);
-                                tell(Ok((connection.into(), Some(answer))));
+                                let (answer, connection) = recovery_keys::read_answer(UnixStream::from(connection), wait);
+                                tell(Ok((connection.map(OwnedFd::from), Some(answer))));
                             }
                         });
                         // With no thread to be had nothing is read, and what was done is not known.
                         if started.is_err()
                             && let Some((connection, tell)) = take(asked)
                         {
-                            tell(Ok((connection, Some(String::new()))));
+                            let _ = UnixStream::from(connection).shutdown(Shutdown::Both);
+                            tell(Ok((None, Some(String::new()))));
                         }
                     }
-                    result => tell(result.map(|connection| (connection, None))),
+                    result => tell(result.map(|connection| (Some(connection), None))),
                 }),
             );
         }

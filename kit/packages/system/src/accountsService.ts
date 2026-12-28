@@ -282,13 +282,16 @@ export function accountsServiceOver(
     // The offer is its key: given up, ended by the service or no longer on screen, the key is wiped, and
     // with the key the offer ends.
     const forget = () => key.forget();
-    const unsubscribe = key.subscribe(() => {
+    const ended = () => {
       unsubscribe();
       signal?.removeEventListener("abort", forget);
       if (!confirmed) held.close();
-    });
+    };
+    const unsubscribe = key.subscribe(ended);
     signal?.addEventListener("abort", forget);
-    if (signal?.aborted) forget();
+    // Wiped before anything listened, as by the app's code being loaded anew: nothing more will be said.
+    if (key.isForgotten) ended();
+    else if (signal?.aborted) forget();
     void held.lapsed.then(forget);
     const confirm = async () => {
       const second = await held.send(confirmation);

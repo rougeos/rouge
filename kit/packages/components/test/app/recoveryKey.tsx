@@ -6,7 +6,7 @@ import { render, usePassword, Window } from "@rouge-kit/react";
 import { loadHost } from "@rouge-kit/react/platform";
 import { tiwi } from "@rouge-kit/style";
 import { accountsService, type AccountChange, type RecoveryKeyOffer } from "@rouge-kit/system";
-import { Button, Column, PasswordInput, RecoveryKeyText, Row } from "../../src/index.ts";
+import { Button, Column, PasswordInput, RecoveryKeyText, Row, Text } from "../../src/index.ts";
 
 //
 // Constants.
@@ -17,6 +17,8 @@ const REVISION = 7;
 //
 // Props.
 //
+
+type Place = "nowhere" | "page" | "window" | "clipped" | "sliver" | "paragraph";
 
 interface OutProps {
   readonly id: string;
@@ -47,6 +49,13 @@ const Above = tiwi.view`
   shrink-0
 `;
 
+// Lower than the key's one line: a part of it is seen.
+const Sliver = tiwi(Column)`
+  h-2
+  shrink-0
+  overflow-hidden
+`;
+
 const Readout = tiwi.text`
   text-xs
 `;
@@ -62,7 +71,7 @@ const Out: FC<OutProps> = props => {
 
 const App: FC = () => {
   const [offer, setOffer] = useState<RecoveryKeyOffer<AccountChange>>();
-  const [place, setPlace] = useState<"nowhere" | "page" | "window" | "clipped">("nowhere");
+  const [place, setPlace] = useState<Place>("nowhere");
   const [isTwice, setIsTwice] = useState(false);
   const [ends, setEnds] = useState<readonly string[]>([]);
   const [isLapsed, setIsLapsed] = useState(false);
@@ -84,7 +93,7 @@ const App: FC = () => {
     void end.lapsed.then(() => setIsLapsed(true));
     said({ kind: end.kind });
   };
-  const show = (where: "page" | "window" | "clipped") => setPlace(before => (before === where ? "nowhere" : where));
+  const show = (where: Place) => setPlace(before => (before === where ? "nowhere" : where));
   const look = () => setIsDrawn(number !== undefined && (loadHost().recoveryKeyDrawn?.(number) ?? false));
   const reload = () => (globalThis as any).__kitWindow.mounted.reloading()();
   const shown = offer && <RecoveryKeyText of={offer.recoveryKey} testID="key" />;
@@ -98,6 +107,8 @@ const App: FC = () => {
             <Button testID="do-ask" onPress={ask}>Ask</Button>
             <Button testID="do-page" onPress={() => show("page")}>Page</Button>
             <Button testID="do-clipped" onPress={() => show("clipped")}>Clipped</Button>
+            <Button testID="do-sliver" onPress={() => show("sliver")}>Sliver</Button>
+            <Button testID="do-paragraph" onPress={() => show("paragraph")}>Paragraph</Button>
             <Button testID="do-twice" onPress={() => setIsTwice(before => !before)}>Twice</Button>
             <Button testID="do-window" onPress={() => show("window")}>Window</Button>
             <Button testID="do-confirm" onPress={() => offer?.confirm().then(said)}>Confirm</Button>
@@ -113,6 +124,13 @@ const App: FC = () => {
               <Above />
               {shown}
             </Clip>
+          ) : undefined}
+          {place === "sliver" ? <Sliver>{shown}</Sliver> : undefined}
+          {/* A text with texts inside is drawn as one paragraph, which the key is no part of. */}
+          {place === "paragraph" && offer ? (
+            <Text recoveryKey={offer.recoveryKey}>
+              <Text>Your key</Text>
+            </Text>
           ) : undefined}
           <Out id="ends" value={`${ends.length}`} />
           <Out id="end" value={ends.at(-1) ?? "none"} />

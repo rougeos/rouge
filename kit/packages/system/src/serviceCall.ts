@@ -384,6 +384,8 @@ function exchange<P extends object, R>(
       if (isOver) drop();
       else dropKey = drop;
       if (connection === undefined) {
+        // Of a call that makes a key, an answer with none comes without the connection, which is closed.
+        if (answer !== undefined) return onData(Buffer.from(`${answer}\0`));
         const code = errno ? process.getBuiltinModule("node:util").getSystemErrorName(-errno) : undefined;
         return finish({ kind: "notSent", reason: reason && reason !== "noConnection" ? reason : notSentReason(code) });
       }

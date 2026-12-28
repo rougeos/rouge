@@ -48,18 +48,23 @@ async function send(method: string, parameters: object, signal?: AbortSignal): P
     names[name] = fields.map(nameOf);
     for (const field of fields) taken.add(field);
   }
+  const json = JSON.stringify(others);
   if (signal?.aborted) return { reason: "noConnection", clear: nothing, drop: nothing };
   const wait = host.passwordCallWait();
   const cancel = () => host.cancelPasswordCall?.(wait);
   signal?.addEventListener("abort", cancel);
   try {
-    const answer = await host.callWithPasswords(method, JSON.stringify(others), names, wait);
+    const answer = await host.callWithPasswords(method, json, names, wait);
     const key = /^\{"parameters":\{"recovery_key":(\d+)\}\}$/.exec(answer.answer ?? "")?.[1];
     return {
       ...answer,
       clear: () => { for (const field of taken) field.clear(); },
       drop: key ? () => host.forgetRecoveryKey?.(Number(key)) : nothing,
     };
+  } catch (error) {
+    // The native part may not have taken the call: its wait ends here.
+    cancel();
+    throw error;
   } finally {
     signal?.removeEventListener("abort", cancel);
   }

@@ -588,7 +588,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(l) = &p.label {
         e = e.label(l.clone())
     }
-    if let Some(d) = &p.description {
+    // A recovery key's description is the framework's own mark, which nothing takes the place of.
+    if let Some(d) = &p.description
+        && p.recovery_key.is_none()
+    {
         e = e.description(d.clone())
     }
     if p.mixed {
@@ -1004,23 +1007,37 @@ fn reports_scroll(e: El, id: NodeId, p: &kit_core::props::Props) -> El {
     })
 }
 
-/// After a frame was drawn: the recovery keys that it has some of inside what clips them count as read
-/// from here on (kit_core::recovery_keys). Asked of the frame's own elements, so one out of sight by
-/// scrolling, of no size or faded away does not.
+/// After a frame was drawn: the recovery keys that it shows whole count as read from here on
+/// (kit_core::recovery_keys). Asked of what the frame's own elements showed, so a key that its element was
+/// only given since does not, and neither does one that is cut, scrolled or clipped in any part.
 pub(crate) fn keys_drawn(rt: &rune::Runtime<Host>) {
     if !kit_core::recovery_keys::any_undrawn() {
         return;
     }
-    let tree = rt.state.tree();
     for e in rt.elements() {
-        if e.exiting || e.opacity * e.layer_opacity <= 0.0 || e.visible[2] < 1.0 || e.visible[3] < 1.0 {
-            continue;
-        }
-        let id = e.key.as_deref().and_then(|key| tree.find_key_in(rt.state.root, key));
-        if let Some(key) = id.and_then(|id| tree.nodes.get(&id)).and_then(|n| n.props.recovery_key) {
-            kit_core::recovery_keys::drawn(key);
+        let Some(shown) = &e.text else { continue };
+        if !e.exiting && e.opacity * e.layer_opacity > 0.0 && is_whole(&e) {
+            kit_core::recovery_keys::drawn(shown);
         }
     }
+}
+
+/// Whether all of the element's box is inside its clips, and all of its text inside the box. A number that
+/// is none says no.
+fn is_whole(e: &rune::ElementInfo) -> bool {
+    // Half a point, for what layout and clips round apart.
+    const SLACK: f32 = 0.5;
+    let [x, y, w, h] = e.rect;
+    let [vx, vy, vw, vh] = e.visible;
+    let [left, top, right, bottom] = e.inset;
+    w >= 1.0
+        && h >= 1.0
+        && vx <= x + SLACK
+        && vy <= y + SLACK
+        && vx + vw >= x + w - SLACK
+        && vy + vh >= y + h - SLACK
+        && !e.text_cut
+        && e.text_size.is_some_and(|[tw, th]| tw <= w - left - right + SLACK && th <= h - top - bottom + SLACK)
 }
 
 /// Adds node `c` to `parent`: in place, or as an overlay in the window's overlay layer.

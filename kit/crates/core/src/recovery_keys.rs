@@ -31,17 +31,12 @@ struct Key {
     is_drawn: bool,
 }
 
-/// A call that nobody has had the end of yet. `connection`: the one that is being read, to cut it by.
-struct Wait {
-    connection: Option<UnixStream>,
-    is_cut: bool,
-}
-
 /// One lock for both: whether a call is still waited for and the key of its answer is kept are one step.
 /// Numbers never start again, whatever of the app is loaded anew.
 struct Keys {
     held: BTreeMap<u32, Key>,
-    waits: BTreeMap<u32, Wait>,
+    /// The calls that are still waited for, each with its connection once that is being read, to cut it by.
+    waits: BTreeMap<u32, Option<UnixStream>>,
     last_key: u32,
     last_wait: u32,
 }
@@ -57,21 +52,18 @@ pub fn new_wait() -> u32 {
     let mut keys = keys();
     keys.last_wait += 1;
     let n = keys.last_wait;
-    keys.waits.insert(n, Wait { connection: None, is_cut: false });
+    keys.waits.insert(n, None);
     n
 }
 
-fn cut(wait: &mut Wait) {
-    wait.is_cut = true;
-    if let Some(connection) = &wait.connection {
-        let _ = connection.shutdown(Shutdown::Both);
-    }
+fn cut(connection: UnixStream) {
+    let _ = connection.shutdown(Shutdown::Both);
 }
 
 /// Nobody waits for call `wait` any more: its connection is ended, and a key in its answer is not kept.
 pub fn cancel(wait: u32) {
-    if let Some(wait) = keys().waits.get_mut(&wait) {
-        cut(wait);
+    if let Some(connection) = keys().waits.remove(&wait).flatten() {
+        cut(connection);
     }
 }
 
@@ -89,8 +81,7 @@ pub fn forget(n: u32) {
 pub fn forget_all() {
     let mut keys = keys();
     keys.held.clear();
-    keys.waits.values_mut().for_each(cut);
-    keys.waits.clear();
+    std::mem::take(&mut keys.waits).into_values().flatten().for_each(cut);
 }
 
 /// Key `n` for a frame that is being built. None: it is wiped.
@@ -98,11 +89,10 @@ pub fn text(n: u32) -> Option<Zeroizing<String>> {
     keys().held.get(&n).map(|key| key.text.clone())
 }
 
-/// A frame has been drawn with some of key `n` inside what clips it.
-pub fn drawn(n: u32) {
-    if let Some(key) = keys().held.get_mut(&n) {
-        key.is_drawn = true;
-    }
+/// A frame has been drawn with all of an element that shows `shown` inside what clips it. Asked by what
+/// the frame showed: an element may have been given another key since.
+pub fn drawn(shown: &str) {
+    keys().held.values_mut().filter(|key| *key.text == shown).for_each(|key| key.is_drawn = true);
 }
 
 /// Whether a key is held that no frame has had yet.
@@ -185,16 +175,31 @@ impl<'de: 'a, 'a> Deserialize<'de> for Parameters<'a> {
     }
 }
 
+/// How the answer with a stored key begins, as `answer_for_app` writes it.
+const KEPT: &str = r#"{"parameters":{"recovery_key":"#;
+
 /// Reads the one answer of the call `wait`, which makes a key, to its zero byte, and gives what the app may
 /// have of it: an error's name and parameters, or the key's number in the key's place. Empty: it was not
 /// read whole, is not understood, has a key where none belongs, or nobody waits for it; the app cannot know
 /// what was done.
-pub fn read_answer(from: &mut UnixStream, wait: u32) -> String {
+///
+/// The connection comes back only with a stored key, to say `Confirm` on. Every other end closes it here:
+/// an answer with a key may still lie unread in it.
+pub fn read_answer(mut from: UnixStream, wait: u32) -> (String, Option<UnixStream>) {
+    let answer = read_one(&mut from, wait);
+    if answer.starts_with(KEPT) {
+        return (answer, Some(from));
+    }
+    let _ = from.shutdown(Shutdown::Both);
+    (answer, None)
+}
+
+fn read_one(from: &mut UnixStream, wait: u32) -> String {
     // A read that nothing could end is not begun.
     let Ok(ours) = from.try_clone() else { return String::new() };
     match keys().waits.get_mut(&wait) {
-        Some(waiting) if !waiting.is_cut => waiting.connection = Some(ours),
-        _ => return String::new(),
+        Some(waiting) => *waiting = Some(ours),
+        None => return String::new(),
     }
     // The connection is made so that nothing waits on it, and the answer is waited for here.
     if from.set_nonblocking(false).is_err() {
@@ -235,13 +240,13 @@ fn answer_for_app(answer: &[u8], wait: u32) -> String {
         (None, Some(key)) if parsed.continues != Some(true) && !key.is_empty() => {
             let mut keys = keys();
             // Given up or loaded anew since it was read: the key is wiped with the block.
-            if keys.waits.get(&wait).is_none_or(|w| w.is_cut) {
+            if !keys.waits.contains_key(&wait) {
                 return String::new();
             }
             keys.last_key += 1;
             let n = keys.last_key;
             keys.held.insert(n, Key { text: Zeroizing::new(key.to_owned()), is_drawn: false });
-            format!(r#"{{"parameters":{{"recovery_key":{n}}}}}"#)
+            format!("{KEPT}{n}}}}}")
         }
         _ => String::new(),
     }
@@ -285,13 +290,14 @@ mod tests {
     }
 
     fn read(parts: &[&[u8]]) -> String {
-        let (mut ours, mut theirs) = UnixStream::pair().unwrap();
+        let (ours, mut theirs) = UnixStream::pair().unwrap();
         for part in parts {
             theirs.write_all(part).unwrap();
         }
         drop(theirs);
         let wait = new_wait();
-        let answer = read_answer(&mut ours, wait);
+        let (answer, connection) = read_answer(ours, wait);
+        assert_eq!(connection.is_some(), answer.starts_with(KEPT), "{answer}");
         end(wait);
         answer
     }
@@ -348,19 +354,51 @@ mod tests {
     }
 
     #[test]
+    fn a_connection_with_no_key_of_its_own_is_ended_here() {
+        let _alone = alone();
+        let long = format!("{}{}", " ".repeat(MAX_ANSWER_BYTES), whole());
+        for (how, answer, is_given_up) in [
+            ("a refusal", r#"{"error":"a.B","parameters":{}}"#, false),
+            ("more to come", r#"{"continues":true,"parameters":{"recovery_key":"cbde"}}"#, false),
+            ("too long", long.as_str(), false),
+            ("given up", r#"{"parameters":{"recovery_key":"cbde"}}"#, true),
+        ] {
+            let (ours, mut theirs) = UnixStream::pair().unwrap();
+            // Held open past the call's end, as the store's own copy is until then: only an end of the
+            // connection itself ends it.
+            let _still_open = ours.try_clone().unwrap();
+            let answer = format!("{answer}\0");
+            let writing = std::thread::spawn(move || {
+                let _ = theirs.write_all(answer.as_bytes());
+                theirs
+            });
+            let wait = new_wait();
+            if is_given_up {
+                cancel(wait);
+            }
+            let connection = read_answer(ours, wait).1;
+            end(wait);
+            assert!(connection.is_none(), "{how}: the connection is not handed on");
+            let mut theirs = writing.join().unwrap();
+            theirs.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+            assert_eq!(theirs.read(&mut [0]).unwrap(), 0, "{how}: and is ended");
+        }
+    }
+
+    #[test]
     fn it_waits_on_a_connection_that_was_made_not_to() {
         let _alone = alone();
-        let (mut ours, mut theirs) = UnixStream::pair().unwrap();
+        let (ours, mut theirs) = UnixStream::pair().unwrap();
         ours.set_nonblocking(true).unwrap();
         let later = std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(50));
             theirs.write_all(b"{\"parameters\":{\"recovery_key\":\"cbde\"}}\0").unwrap();
             theirs
         });
-        let answer = read_answer(&mut ours, new_wait());
-        assert!(answer.starts_with(r#"{"parameters":{"recovery_key":"#), "{answer}");
+        let (answer, connection) = read_answer(ours, new_wait());
+        assert!(answer.starts_with(KEPT), "{answer}");
         // And it is handed on as it came.
-        assert_eq!(std::io::Read::read(&mut ours, &mut [0]).unwrap_err().kind(), std::io::ErrorKind::WouldBlock);
+        assert_eq!(std::io::Read::read(&mut connection.unwrap(), &mut [0]).unwrap_err().kind(), std::io::ErrorKind::WouldBlock);
         drop(later.join().unwrap());
     }
 
@@ -370,20 +408,20 @@ mod tests {
         let answer = format!("{}\0", whole());
         for (how, give_up) in [("given up", cancel as fn(u32)), ("loaded anew", |_| forget_all())] {
             // Before the read, and between the answer's coming and its being read.
-            let (mut ours, mut theirs) = UnixStream::pair().unwrap();
+            let (ours, mut theirs) = UnixStream::pair().unwrap();
             theirs.write_all(answer.as_bytes()).unwrap();
             let wait = new_wait();
             give_up(wait);
-            assert_eq!(read_answer(&mut ours, wait), "", "{how}, before");
+            assert_eq!(read_answer(ours, wait).0, "", "{how}, before");
             let wait = new_wait();
             give_up(wait);
             assert_eq!(answer_for_app(&answer.as_bytes()[..answer.len() - 1], wait), "", "{how}, late");
             assert!(!any_undrawn(), "{how}");
         }
         // One that waits is ended.
-        let (mut ours, _theirs) = UnixStream::pair().unwrap();
+        let (ours, _theirs) = UnixStream::pair().unwrap();
         let wait = new_wait();
-        let reading = std::thread::spawn(move || read_answer(&mut ours, wait));
+        let reading = std::thread::spawn(move || read_answer(ours, wait).0);
         std::thread::sleep(std::time::Duration::from_millis(50));
         forget_all();
         assert_eq!(reading.join().unwrap(), "");
@@ -402,7 +440,9 @@ mod tests {
         let _alone = alone();
         let n = number_of(&read(&[whole().as_bytes(), b"\0"]));
         assert!(any_undrawn() && !is_drawn(n));
-        drawn(n);
+        drawn("cbdefghi");
+        assert!(!is_drawn(n), "a part of it is not it");
+        drawn(KEY);
         assert!(!any_undrawn() && is_drawn(n));
     }
 
