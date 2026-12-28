@@ -134,6 +134,7 @@ mod unseen;
 mod unused;
 mod udev;
 mod waiting;
+mod waiting_key;
 mod wallpaper;
 mod word_list;
 

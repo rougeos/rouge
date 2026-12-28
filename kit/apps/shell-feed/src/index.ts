@@ -61,6 +61,10 @@
 //   of too. With one up it also has `"up":"7"` and `"asked"`: whether the person's own press started the app. The program
 //   says `{"question":"up","number":"7","app":"…","token":"…"}`, then `"answered"` or `"down"`.
 //
+// - For the piece that shows notifications as they come (`bannerSurface`, `banners = …`; T2431), a line of
+//   its own each time the key that goes to what waits is pressed, Control-Command-N:
+//   `{"waiting":"question"}` or `"banner"`, whose surface has the keyboard then, or `"nothing"`.
+//
 // - For the piece with `awake = yes` (`showsAwakeApps`; T868), the state line also says
 //   `"awake":[{"id":"org.example.Video","stopped":false}]`, the apps that keep the screen on or would
 //   if they were not stopped, and `"awakeUntil"` while the person's own hour runs, in milliseconds
@@ -154,6 +158,9 @@ export type QuestionLine =
   | { readonly question: "answered"; readonly number: string; readonly press: number }
   /** `saved`: the person's yes is kept, and the app opens. */
   | { readonly question: "down"; readonly number: string; readonly saved?: true };
+
+/** Where the key that goes to what waits led: the surface has the keyboard, or nothing waits. */
+export type WaitingPlace = "question" | "banner" | "nothing";
 
 /** How the launcher's panel stands: on the screen or off it. */
 export type LauncherState = "opened" | "closed";
@@ -354,6 +361,7 @@ const MOST_PENDING = 256 * 1024;
 const focusListeners = new Set<(app: FocusedApp | undefined) => void>();
 const capsLockListeners = new Set<(isOn: boolean | undefined) => void>();
 const keyListeners = new Set<(key: SystemKey, isRepeat: boolean) => void>();
+const waitingListeners = new Set<(place: WaitingPlace) => void>();
 const launcherListeners = new Set<(event: LauncherEvent) => void>();
 const areaListeners = new Set<(area: DesktopArea | undefined) => void>();
 const restoreListeners = new Set<(start: readonly string[]) => void>();
@@ -796,6 +804,10 @@ function openFeed(): void {
       const isRepeat = message.repeat === true;
       keyListeners.forEach((listener) => listener(key, isRepeat));
     }
+    if (message.waiting === "question" || message.waiting === "banner" || message.waiting === "nothing") {
+      const place = message.waiting;
+      waitingListeners.forEach((listener) => listener(place));
+    }
     if (typeof message.app_menu === "string" && typeof message.n === "number") {
       endHandOver(message.n, message.app_menu === "now");
     }
@@ -940,6 +952,15 @@ export function sayLevel({ kind, level, isMuted }: SystemLevel): void {
     const at = Math.round(Math.min(1, Math.max(0, level)) * 10_000);
     sayBack("a level could not be said", { level: kind, at, muted: isMuted });
   }
+}
+
+/** Each press of the key that goes to what waits, Control-Command-N (an event, not a state): put the
+ *  focus on the first control there, or show where notifications stay. Not told as the key gives the
+ *  keyboard back. Returns the way to stop. */
+export function watchWaitingKey(listener: (place: WaitingPlace) => void): () => void {
+  openFeed();
+  waitingListeners.add(listener);
+  return () => waitingListeners.delete(listener);
 }
 
 /** How the launcher's panel stands (undefined: the compositor does not show one), and each thing that
