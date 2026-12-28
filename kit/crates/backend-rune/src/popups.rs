@@ -513,6 +513,9 @@ fn popup_of(h: &Host, id: NodeId) -> Option<NodeId> {
 /// Takes an effect of a batch for the popup its node is in: the window's tx has no such node, so
 /// it is held and done on the popup's own (`run_asked`). Gives back what is the window's. Among
 /// the requests for the focus the last one asked wins, wherever each was to go (T2217).
+///
+/// What only asks, and moves nothing (`FocusPlace`, `PresentedIn`), stays with the window: a menu's
+/// choice uses the place of its row as "a frame is drawn" (`afterDrawn`).
 pub(crate) fn route(h: &Host, fx: Effect) -> Option<Effect> {
     let find = |key: &str| h.tree().find_key_in(h.root, key);
     let node = match &fx {

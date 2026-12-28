@@ -253,7 +253,9 @@ changes for a component or an app.
   a popup that is gone is dropped, with "nothing found" for one that waits for an answer. A blur
   takes the focus from the window and from each popup, and opens none. What only asks
   (`focusPlace`, `presentedIn`) is still answered from the window, which finds nothing of a
-  popup's there.
+  popup's there: a menu's choice waits for the place of its row as its sign that a frame is drawn
+  (`native.afterDrawn`), and answered by the popup it ran at another time, and what it copied was
+  lost.
 - **macOS and X11.** Popups in surfaces of their own are built for them and read, not run: the
   checks of this file run on Wayland.
 
