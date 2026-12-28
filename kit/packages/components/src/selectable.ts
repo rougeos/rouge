@@ -164,11 +164,10 @@ export function useSelectable(o: SelectableOptions) {
     if (wrapRef.current) native.focus(wrapRef.current);
   };
   // A press on a grid's empty ground: nothing stays selected, as in the Finder, unless Shift or
-  // Command is held. The grid takes the focus all the same.
+  // Command is held. The grid has the focus all the same: the core gives it on the press.
   const pressEmpty = (mods: Mods) => {
     typed.current = NOTHING_TYPED;
     if (!mods.shift && !mods.cmd) commit(EMPTY);
-    if (wrapRef.current) native.focus(wrapRef.current);
   };
   // The template's handlers are captured once; they reach the current state through this.
   const live = useRef(pressRow);
