@@ -592,7 +592,7 @@ pub struct PressMods {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub activating: bool,
     /// On a shell surface alone: when the pointer or the key that made this press went down, in
-    /// ms since 1970, as the program read it.
+    /// ms since 1970, as the program read it. None for a press that no device made.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub began: Option<u64>,
     /// On a shell surface alone: a held key that came again.
