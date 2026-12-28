@@ -9,8 +9,8 @@ import type { AppIconFile, AppNames } from "@rouge-kit/system";
 //
 
 /** How an app is, as far as the dock shows it. `late`: it has been opening for 10 s. `stuck`: it does
- *  not answer. */
-export type DockCondition = "closed" | "starting" | "late" | "running" | "stuck";
+ *  not answer. `ended`: it quit by a fault. `unopened`: it ended before it showed a window. */
+export type DockCondition = "closed" | "starting" | "late" | "running" | "stuck" | "ended" | "unopened";
 
 export interface DockApp {
   readonly id: string;
@@ -28,19 +28,21 @@ export interface DockApp {
 // Constants.
 //
 
-// How an app ended is not shown yet: it is then one that does not run.
 const CONDITIONS: Readonly<Record<AppCondition, DockCondition>> = {
   open: "running",
   opening: "starting",
   takingLong: "late",
   notAnswering: "stuck",
-  quitUnexpectedly: "closed",
-  couldNotOpen: "closed",
+  quitUnexpectedly: "ended",
+  couldNotOpen: "unopened",
 };
 
 //
 // The row.
 //
+
+/** It does not run, and how it ended is told until its next start or until the person dismisses it. */
+export const hasEnded = (condition: DockCondition): boolean => condition === "ended" || condition === "unopened";
 
 export function dockRow(kept: readonly string[], installed: AppNames, states: readonly AppState[], focused: AppState | undefined): DockApp[] {
   const byId = new Map(states.flatMap(state => (state.appId === undefined ? [] : [[state.appId, state] as const])));
@@ -58,8 +60,9 @@ export function dockRow(kept: readonly string[], installed: AppNames, states: re
   };
   // One that was removed is not drawn, and keeps its place for when it is back.
   const stays = kept.filter(id => installed.apps.has(id) || byId.has(id)).map(show);
-  // What goes on with no window is there only if the launcher lists it: a helper is no app to a person.
-  const comes = (state: AppState) => state.windows > 0 || installed.apps.get(state.appId!)?.isUnlisted === false;
+  // What goes on with no window is there only if the launcher lists it: a helper is no app to a person. One
+  // whose end is told was asked for, or had a window.
+  const comes = (state: AppState) => state.windows > 0 || hasEnded(CONDITIONS[state.condition]) || installed.apps.get(state.appId!)?.isUnlisted === false;
   const others = [...byId].filter(([id, state]) => !kept.includes(id) && comes(state)).map(([id]) => show(id));
-  return [...stays, ...others.filter(app => app.condition !== "closed")];
+  return [...stays, ...others];
 }

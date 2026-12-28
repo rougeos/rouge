@@ -4,7 +4,7 @@
     "1iAfs_8J": {
       "source": "Dock",
       "where": [
-        "src/dockBar.tsx:86"
+        "src/dockBar.tsx:93"
       ],
       "state": "draft",
       "translation": "Dock"
@@ -12,7 +12,7 @@
     "VDvaN2bU": {
       "source": "Apps",
       "where": [
-        "src/dockBar.tsx:87"
+        "src/dockBar.tsx:95"
       ],
       "state": "draft",
       "translation": "앱"
@@ -28,15 +28,24 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/dockMenus.ts:16"
+        "src/dockMenus.ts:16",
+        "src/dockMenus.ts:20"
       ],
       "state": "draft",
       "translation": "열기"
     },
+    "1QfxQTOc": {
+      "source": "Dismiss",
+      "where": [
+        "src/dockMenus.ts:20"
+      ],
+      "state": "draft",
+      "translation": "무시"
+    },
     "h3wZdcxK": {
       "source": "Force Quit",
       "where": [
-        "src/dockMenus.ts:18"
+        "src/dockMenus.ts:22"
       ],
       "state": "draft",
       "translation": "강제 종료"
@@ -44,7 +53,7 @@
     "RiQMUh3p": {
       "source": "Running",
       "where": [
-        "src/dockMenus.ts:23"
+        "src/dockMenus.ts:27"
       ],
       "state": "draft",
       "translation": "실행 중"
@@ -52,7 +61,7 @@
     "fPIHTiXh": {
       "source": "{$name} is opening",
       "where": [
-        "src/dockMenus.ts:29"
+        "src/dockMenus.ts:33"
       ],
       "state": "draft",
       "translation": "{$name} 여는 중"
@@ -60,7 +69,7 @@
     "_EaP0BXn": {
       "source": "{$name} is taking long to open",
       "where": [
-        "src/dockMenus.ts:31"
+        "src/dockMenus.ts:35"
       ],
       "state": "draft",
       "translation": "{$name} 여는 데 오래 걸리고 있음"
@@ -68,10 +77,26 @@
     "wX_R2MIS": {
       "source": "{$name} is not answering",
       "where": [
-        "src/dockMenus.ts:33"
+        "src/dockMenus.ts:37"
       ],
       "state": "draft",
       "translation": "{$name} 응답 없음"
+    },
+    "TBhnmq5Z": {
+      "source": "{$name} quit unexpectedly",
+      "where": [
+        "src/dockMenus.ts:39"
+      ],
+      "state": "draft",
+      "translation": "{$name} 앱이 예기치 않게 종료됨"
+    },
+    "C2y5hEFC": {
+      "source": "{$name} could not open",
+      "where": [
+        "src/dockMenus.ts:41"
+      ],
+      "state": "draft",
+      "translation": "{$name} 열 수 없음"
     }
   }
 }
