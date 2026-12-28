@@ -230,13 +230,14 @@ def run(work, built):
         return both and saw["the time on the first"] > 300 and saw["white on the other"] < 40 and min(saw["the other's middle"]) > 21 and saw["after it"], saw
 
     def wakes(pid, seconds):
-        """How often the program's threads woke in that time, by their names."""
+        """How often each of the program's threads woke in that time: its name, and its number from the first one's on,
+        as a thread with no name of its own has the one that started it."""
         def count():
             n = collections.Counter()
             for thread in os.listdir(f"/proc/{pid}/task"):
                 with contextlib.suppress(OSError), open(f"/proc/{pid}/task/{thread}/status") as f:
                     said = dict(line.rstrip("\n").split(":\t", 1) for line in f if ":\t" in line)
-                    n[said["Name"]] += int(said["voluntary_ctxt_switches"])
+                    n[f"{said['Name']} +{int(thread) - pid}"] = int(said["voluntary_ctxt_switches"])
             return n
         before = count()
         time.sleep(seconds)
