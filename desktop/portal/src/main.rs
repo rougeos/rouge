@@ -113,19 +113,20 @@ fn start(folder: PathBuf, disks: PathBuf) -> Result<(), Failure> {
     let (send, values) = watch::channel(None);
     std::thread::Builder::new().name("store".into()).spawn(move || store::follow(&folder, &send))?;
     let (tell_disks, of_disks) = mpsc::channel(EVENTS);
+    let (tell_news, news) = mpsc::unbounded_channel();
     if let Some(watched) = disks::watch(&disks) {
-        let tell = tell_disks.clone();
-        std::thread::Builder::new().name("disks".into()).spawn(move || disks::follow(&disks, watched, &tell))?;
+        std::thread::Builder::new().name("disks".into()).spawn(move || disks::follow(&disks, watched, &tell_news))?;
     }
     // One thread answers everything: no handler does blocking work.
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().thread_keep_alive(Duration::from_millis(1)).build()?;
-    runtime.block_on(serve(values, tell_disks, of_disks))
+    runtime.block_on(serve(values, tell_disks, (of_disks, news)))
 }
 
 /// Returns only when it could not start, the bus is gone, or a part of it has ended. Each is an error,
 /// and the service manager starts the program again.
 async fn serve(
-    mut file: watch::Receiver<Option<Appearance>>, tell_disks: mpsc::Sender<disks::Event>, of_disks: mpsc::Receiver<disks::Event>,
+    mut file: watch::Receiver<Option<Appearance>>, tell_disks: mpsc::Sender<disks::Event>,
+    (of_disks, news): (mpsc::Receiver<disks::Event>, mpsc::UnboundedReceiver<disks::Snapshot>),
 ) -> Result<(), Failure> {
     tokio::spawn(alive());
     // Past the wait it starts with the defaults, and what the file says is signaled when it is read.
@@ -147,7 +148,7 @@ async fn serve(
         let dialogs = tokio::spawn(Dialogs::new(connection.clone(), gate, events, tell, tell_disks.clone()).await?.run());
         let for_callers = tell_disks.clone();
         let keeper = disks::Keeper::new(places(), report(), tell_disks);
-        let disks = tokio::spawn(disks::run(connection.clone(), keeper, of_disks));
+        let disks = tokio::spawn(disks::run(connection.clone(), keeper, of_disks, news));
         let mut tasks = [("the file dialogs", dialogs), ("the requests to keep the screen on", awake), ("what tells the compositor of them", told), ("the files on external disks", disks)];
         // (Another program that has it is an error of this call's.)
         connection.request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into()).await?;
