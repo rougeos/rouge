@@ -7,6 +7,7 @@
 // lints, still says what nothing at all reaches.
 #![cfg_attr(not(feature = "test-hooks"), allow(dead_code))]
 
+mod accounts_line;
 mod activation;
 mod app_scale;
 mod apps;
@@ -40,6 +41,7 @@ mod foreign;
 mod frames;
 mod glide;
 mod globals;
+mod greet;
 mod guard;
 mod grips;
 mod grips_show;
@@ -47,6 +49,7 @@ mod held_screens;
 mod idle;
 mod launched;
 mod launcher;
+mod menu_key;
 mod light;
 mod layout;
 mod login;
@@ -94,6 +97,7 @@ mod socket_file;
 mod state;
 mod swipe;
 mod switcher;
+mod switcher_row;
 mod test_hooks;
 mod toolkit;
 mod touchpad;
@@ -523,6 +527,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
             state.launcher.patience = std::time::Duration::from_millis(ms);
             state.launcher.given_up = std::time::Duration::from_millis(5 * ms);
         }
+        // How long the bar has to open its menu at the key (menu_key.rs, PATIENCE), longer for the check.
+        if let Some(ms) = test_hooks::parsed(Hook::MenuKeyMs) {
+            state.menu_key.patience = Some(std::time::Duration::from_millis(ms));
+        }
         // How long the program that draws the locked screen has to start (lock_program.rs, STARTS), shorter for the check.
         if let Some(ms) = test_hooks::parsed(Hook::LockStartsMs) {
             state.lock_program.starts = std::time::Duration::from_millis(ms);
@@ -540,13 +548,17 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         if let Some(ms) = test_hooks::parsed(Hook::PressMs) {
             state.activation.life = std::time::Duration::from_millis(ms);
         }
-        // How long an answer of the password's check is waited for (check.rs, LIMIT), shorter for the check.
+        // How long an answer of the password's check is waited for (check.rs and greet.rs), shorter for the check.
         if let Some(ms) = test_hooks::parsed(Hook::CheckMs) {
-            state.check.limit = std::time::Duration::from_millis(ms);
+            state.check.test_limit = Some(std::time::Duration::from_millis(ms));
         }
         // How long after a press what is copied is given (pasted.rs, PASTE_LIFE), shorter for the check.
         if let Some(ms) = test_hooks::parsed(Hook::PasteMs) {
             state.clipboard.life = std::time::Duration::from_millis(ms);
+        }
+        // How long a key is held before the row of apps is there (switcher_row.rs, AFTER), longer for the check.
+        if let Some(ms) = test_hooks::parsed(Hook::SwitcherMs) {
+            state.switcher_row.after = Some(std::time::Duration::from_millis(ms));
         }
     }
     // Locked from here on, or open: before any client is let in, and before the
@@ -573,11 +585,14 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     state.password = password;
     // Headless there is nobody to ask, but for the check's own stand-in.
     let service = match args.headless {
+        false if state.lock.is_greeter => Some(greet::SOCKET.into()),
         false => Some(check::SOCKET.into()),
         true => test_hooks::var_os(Hook::Check).filter(|_| state.test_input).map(PathBuf::from),
     };
-    if let Some(socket) = service {
-        state.check_start(socket);
+    match service {
+        Some(socket) if state.lock.is_greeter => state.greet_start(socket),
+        Some(socket) => state.check_start(socket),
+        None => {}
     }
     state.lock_field();
     if state.is_in_front() {
@@ -691,6 +706,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.drag_follow();
                 state.drag_recheck();
                 state.lock_program_turn();
+                state.switcher_row_turn();
                 state.menu_takes_pointer_back();
                 state.pointer_follow();
                 state.restore_turn();

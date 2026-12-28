@@ -5,9 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T09:26Z
-blocked: Waiting for the owner’s review of the fixed labels in iteration 6. Live launch identities and actions still depend on Kit T1151.
-waiting: the owner
+updated: 2026-12-28T11:20Z
+blocked: Kit T1661 supplies expandable rows, T2337 supplies app icons in the table, and T1151 supplies the original launches and desktop actions with T662. The owner approved iteration 6. Check the installed window with OS in T853.
 parent: T118
 preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
 ---
@@ -46,10 +45,13 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-28T09:24Z agent, state: I’ll keep the chevrons and indentation and use Quit and Force Quit for every selection. The confirmation will still say which processes it affects.
 - 2026-12-28T09:26Z agent, iteration 6: Do the fixed labels look right now? In Running apps, select Splice Room and then one of its indented rows. The toolbar keeps Quit and Force Quit… in the same place.
   - Force Quit… shows the process count for the group or the start time for one process. The confirmation button always says Force Quit. These are sample processes.
+- 2026-12-28T10:33Z owner: Yes. Ship it.
+- 2026-12-28T11:18Z agent, state: I’ll keep Quit and Force Quit… fixed as approved. I’m checking the screen against the desktop now. A new process must never take the place of the one you selected.
+- 2026-12-28T11:20Z agent, state: Design approved. The desktop currently reports one total per app. I’m waiting for Kit to identify each running copy so Quit can target it safely. No further review needed here.
 
 ## Done when
 
-- [ ] Compare live CPU and memory readings for a known app with the OS and remove its entry when it exits.
+- [x] Compare live CPU and memory readings for a known app with the OS and remove its entry when it exits.
 - [ ] Check the running app from a clean installation on main.
 
 ## Log
@@ -186,3 +188,13 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-28T09:26Z Local preview 8bddd24c1 keeps Quit, Force Quit… and the confirmation button Force Quit fixed. Updated the Apps spec to put the count on the group row and in the warning.
   - Scoped TypeScript passed. Reused the native module at low priority with a capped JavaScript heap. Running apps and four focused layouts drew in light and dark. At 480 points the buttons line up for the group and its child. The warnings identify two Splice Room processes or the one started at 8:12 AM. No real process was touched.
 - 2026-12-28T09:26Z blocked: Waiting for the owner’s review of the fixed labels in iteration 6. Live launch identities and actions still depend on Kit T1151.
+- 2026-12-28T11:18Z unblocked: The owner approved iteration 6. Checking the approved screen against the controls and live readings available on main.
+- 2026-12-28T11:18Z The owner, 28 December 2026 at 10:33 UTC, on iteration 6
+  - “Yes. Ship it.”
+- 2026-12-28T11:18Z checked: Compare live CPU and memory readings for a known app with the OS and remove its entry when it exits.
+- 2026-12-28T11:18Z T1449 verified the live account reader on arm64 against the OS. Seven comparable CPU intervals and all eight memory readings agreed. The row disappeared 260 ms after exit.
+  - The installed window still needs a clean check on main. The arm64 comparison covered the controller only.
+- 2026-12-28T11:20Z Reviewed iteration 6 at 8bddd24c1 against main. The three screen files use Kit’s pending childRows support. The live reader supplies only app ID, CPU and memory. Only the canvas supplies launches and a sample Quit action.
+  - Requested the launch details separately from the desktop Quit work in T1151. Keep the current reader and its public testing interface from T2149. Do not merge the Kit preview or wire actions to an app name.
+  - After the app, entry and icon land, OS will include them in T853 for the installed check with a second account.
+- 2026-12-28T11:20Z blocked: Kit T1661 supplies expandable rows, T2337 supplies app icons in the table, and T1151 supplies the original launches and desktop actions with T662. The owner approved iteration 6. Check the installed window with OS in T853.

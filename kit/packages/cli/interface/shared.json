@@ -16,6 +16,7 @@
     "launcherSurface",
     "links",
     "locksScreen",
+    "menuSurface",
     "minSize",
     "name",
     "opens",
@@ -28,6 +29,7 @@
     "showsAwakeApps",
     "size",
     "summary",
+    "switcherSurface",
     "takesSystemKeys",
     "titleBar"
   ],

@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { fake, Fakes } from "@rouge-kit/react";
-import { Files } from "./files.tsx";
+import { Files, type FilesProps } from "./files.tsx";
 import type { EntryDetails, FolderEntry, FolderSnapshot } from "./folderCache.ts";
+import { useFileEdits } from "./useFileEdits.ts";
 import { useFolder } from "./useFolder.ts";
 import { listOrder, useListOrder } from "./useListOrder.ts";
 import { useVisibleDetails } from "./useVisibleDetails.ts";
@@ -31,7 +32,7 @@ const CONTENTS = new Map<string, readonly string[]>([
   ["Projects/Sketches", ["Front.png", "Side.png"]],
 ]);
 
-const FOLDERS = new Map(Array.from(CONTENTS, ([path, items]) => [
+const FOLDERS = new Map<string, readonly FolderEntry[]>(Array.from(CONTENTS, ([path, items]) => [
   path,
   items.map((item): FolderEntry => ({
     name: item.replace(/[/@]$/, ""),
@@ -42,7 +43,12 @@ const FOLDERS = new Map(Array.from(CONTENTS, ([path, items]) => [
 // T1133. Local calendar times in a generated batch of downloads. These
 // figures describe the entries themselves, without reading a real folder.
 const stamp = (day: number, hour: number, minute: number) => new Date(2026, 11, day, hour, minute).getTime();
-const DOWNLOADS: readonly (FolderEntry & { readonly modified?: number; readonly size?: number })[] = [
+interface SampleEntry extends FolderEntry {
+  readonly modified?: number | "unknown";
+  readonly size?: number;
+}
+
+const DOWNLOADS: readonly SampleEntry[] = [
   { name: "Field notes", kind: "directory", modified: stamp(20, 15, 27) },
   { name: "Coast map 2.pdf", kind: "file", modified: stamp(21, 11, 36), size: 2170000 },
   { name: "Coast map 10.pdf", kind: "file", modified: stamp(23, 14, 7), size: 3940000 },
@@ -57,67 +63,137 @@ const DOWNLOADS: readonly (FolderEntry & { readonly modified?: number; readonly 
   { name: "Route notes.md", kind: "file", modified: stamp(23, 9, 48), size: 0 },
   { name: "Survey of the north coast and surrounding islands.pdf", kind: "file", modified: stamp(16, 13, 41), size: 24500000 },
   { name: "Tide chart.pdf", kind: "file", modified: stamp(20, 8, 47), size: 194000 },
-  { name: "Trail photos.zip", kind: "file" },
+  { name: "Trail photos.zip", kind: "file", modified: "unknown" },
   { name: "Weather.csv", kind: "file", modified: stamp(21, 14, 0), size: 12200 },
 ];
 
-const READINGS = new Map(DOWNLOADS.map(({ name, modified, size }) => [name, modified === undefined ? undefined : {
-  mtimeNs: BigInt(modified) * 1_000_000n, size: size === undefined ? undefined : BigInt(size),
-}]));
+FOLDERS.set("Downloads", DOWNLOADS);
+const EXAMPLES = new Map(FOLDERS);
+EXAMPLES.set("", [
+  ...(FOLDERS.get("") ?? []),
+  ...["Map.jpg", "Map.pdf", "Report.pdf.sh", "Setup.sh", "Sunset.edit.jpg", "Trail.png.jpg", "Work.sample"]
+    .map((name): FolderEntry => ({ name, kind: "file" })),
+]);
 
-function readings(path: string, snapshot: FolderSnapshot | undefined) {
-  if (path === "Downloads") return READINGS;
-  const result = new Map<string, EntryDetails>();
-  snapshot?.entries.forEach(({ name, kind }, index) => result.set(name, {
-    mtimeNs: BigInt(stamp(21, 10, index)) * 1_000_000n,
-    size: kind === "file" ? BigInt(127000 * (index + 1)) : undefined,
-  }));
+function readings(snapshot: FolderSnapshot | undefined) {
+  const result = new Map<string, EntryDetails | undefined>();
+  snapshot?.entries.forEach(({ name, kind, modified, size }: SampleEntry, index) => {
+    result.set(name, modified === "unknown" ? undefined : {
+      mtimeNs: BigInt(modified ?? stamp(21, 10, index)) * 1_000_000n,
+      size: kind === "file" ? BigInt(size ?? 127000 * (index + 1)) : undefined,
+    });
+  });
   return result;
 }
 
-function examples(initial: WindowState) {
-  return [
-    fake(useWindowState, function usePreviewWindow() {
-      const [state, setState] = useState(initial);
-      return { state, get: () => state, update: change => setState(current => ({ ...current, ...change })) };
-    }),
-    fake(useFolder, path => ({
-      snapshot: { entries: path === "Downloads" ? DOWNLOADS : FOLDERS.get(path) ?? [] },
-      preload: () => {},
-    })),
-    fake(useListOrder, (_, path, listing, search, column, direction) => listing
-      ? listOrder(listing, search, column, direction, readings(path, listing)) : { kind: "pending" }),
-    fake(useVisibleDetails, (_, path, listing) => ({ details: readings(path, listing), onRowsInView: () => {} })),
-  ];
+const HOME: WindowState = { path: "", selected: [], direction: "ascending" };
+const LIST: WindowState = { path: "Downloads", selected: ["Coast map 11.pdf"], direction: "ascending" };
+const WINDOW = { group: "Apps/Files", size: [1028, 648], padding: 24, background: "sunken" } as const;
+
+//
+// Props.
+//
+
+interface SampleFilesProps {
+  readonly initial: WindowState;
+  readonly folders?: ReadonlyMap<string, readonly FolderEntry[]>;
+  readonly initialColumn?: FilesProps["initialColumn"];
+  readonly width?: number;
 }
 
-const FAKES = examples({ path: "", selected: [], direction: "ascending" });
-const LIST = examples({ path: "Downloads", selected: ["Coast map 11.pdf"], direction: "ascending" });
+//
+// Component.
+//
+
+// Each preview owns a tree shared by Home and the current folder. All
+// changes, including moving a directory's children, stay in this tree.
+const SampleFiles: FC<SampleFilesProps> = props => {
+  const { initial, folders: source = FOLDERS, initialColumn, width } = props;
+  const [state, setState] = useState(initial);
+  const [folders, setFolders] = useState(source);
+  const [editing, setEditing] = useState<FolderEntry | "newFolder">();
+  const fakes = [
+    fake(useWindowState, () => ({
+      state, get: () => state, update: change => setState(current => ({ ...current, ...change })),
+    })),
+    fake(useFolder, path => ({
+      snapshot: { entries: folders.get(path) ?? [] },
+      preload: () => {},
+    })),
+    fake(useFileEdits, ({ path, selected }, listing, navigation, byName) => {
+      const single = selected.length === 1 ? byName.get(selected[0]) : undefined;
+      const canRename = !editing && (single?.kind === "file" || single?.kind === "directory");
+      const child = (name: string) => path ? `${path}/${name}` : name;
+      return {
+        canCreate: !editing,
+        canRename,
+        editing,
+        isSaving: false,
+        problem: undefined,
+        beginCreate() {
+          if (editing) return false;
+          setEditing("newFolder");
+          return true;
+        },
+        beginRename() {
+          if (!canRename) return false;
+          setEditing(single);
+          return true;
+        },
+        cancel: () => setEditing(undefined),
+        clearProblem: () => {},
+        confirm(name) {
+          if (!editing || !listing) return;
+          const next = new Map(folders);
+          const old = editing === "newFolder" ? undefined : editing;
+          if (old) {
+            const previous = child(old.name);
+            next.set(path, listing.entries.map(entry => entry === old ? { ...entry, name } : entry));
+            folders.forEach((items, folder) => {
+              if (folder === previous || folder.startsWith(`${previous}/`)) {
+                next.delete(folder);
+                next.set(child(name) + folder.slice(previous.length), items);
+              }
+            });
+          } else {
+            next.set(path, [...listing.entries, { name, kind: "directory" }]);
+            next.set(child(name), []);
+          }
+          navigation.recordEdit(old, name);
+          setFolders(next);
+          setState(current => ({ ...current, selected: [name] }));
+          setEditing(undefined);
+        },
+      };
+    }),
+    fake(useListOrder, (_, _path, listing, search, column, direction) => listing
+      ? listOrder(listing, search, column, direction, readings(listing)) : { kind: "pending" }),
+    fake(useVisibleDetails, (_, _path, listing) => ({ details: readings(listing), onRowsInView: () => {} })),
+  ];
+
+  return (
+    <Fakes fakes={fakes}>
+      <Files initialColumn={initialColumn} width={width} testID="files" />
+    </Fakes>
+  );
+};
 
 //
 // Entries.
 //
 
-export const Home = entry("Browse Home", () => (
-  <Fakes fakes={FAKES}>
-    <Files testID="files" />
-  </Fakes>
-), { group: "Apps/Files", size: [1028, 648], padding: 24, background: "sunken" });
+export const Home = entry("Browse Home", () => <SampleFiles initial={HOME} />, WINDOW);
 
-export const Downloads = entry("List by name", () => (
-  <Fakes fakes={LIST}>
-    <Files testID="files" />
-  </Fakes>
-), { group: "Apps/Files", size: [1028, 648], padding: 24, background: "sunken" });
+export const Actions = entry("New folder and rename", () => (
+  <SampleFiles initial={{ ...HOME, selected: ["Lake at dusk.jpg"] }} folders={EXAMPLES} />
+), WINDOW);
+
+export const Downloads = entry("List by name", () => <SampleFiles initial={LIST} />, WINDOW);
 
 export const Recent = entry("List by modified date", () => (
-  <Fakes fakes={LIST}>
-    <Files initialColumn="modified" testID="files" />
-  </Fakes>
-), { group: "Apps/Files", size: [1028, 648], padding: 24, background: "sunken" });
+  <SampleFiles initial={LIST} initialColumn="modified" />
+), WINDOW);
 
 export const Largest = entry("List by size at minimum width", () => (
-  <Fakes fakes={LIST}>
-    <Files initialColumn="size" width={680} testID="files" />
-  </Fakes>
-), { group: "Apps/Files", size: [728, 648], padding: 24, background: "sunken" });
+  <SampleFiles initial={LIST} initialColumn="size" width={680} />
+), { ...WINDOW, size: [728, 648] });

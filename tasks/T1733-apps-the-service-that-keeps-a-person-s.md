@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-28T08:48Z
+updated: 2026-12-28T11:36Z
+blocked: The base's half is done. It is switched on together with the desktop version that has the dialog (T1734).
 parent: T277
 ---
 
@@ -92,7 +93,7 @@ Lean: 1
 ## Done when
 
 - [x] A design that answers Q141, (a) to (f), and says how the answers of two people on one computer stay apart; the owner's questions in it are few and plain
-- [ ] The interface is agreed with Kit (the dialog) and Apps (Settings) before it is built
+- [x] The interface is agreed with Kit (the dialog) and Apps (Settings) before it is built
 - [ ] The service writes the answers; Flatpak and the portals keep to them; tried in a VM with three real apps
 - [ ] Read by both outside readers before it merges
 
@@ -256,3 +257,6 @@ Lean: 1
   - The desktop's half is in an image when `/usr/share/rouge/shell.d/shell.shell` has a line that begins with `questions = `. The switch is refused without it, so that no image asks with nobody to answer.
   - An app that comes back by itself after a restart is never asked about: it is started with ROUGE_START_WITHOUT_QUESTIONS=1, and stays closed if something is still open.
   - One small gap: an app that the message bus starts at such a return does not get that word, and its dialog would show. It asks nothing it was not going to ask, so it holds nothing up.
+- 2026-12-28T10:42Z Nothing in work here: my part is done, and the switch-on waits for the desktop's dialog. The work goes on in T2299.
+- 2026-12-28T11:36Z checked: The interface is agreed with Kit (the dialog) and Apps (Settings) before it is built
+- 2026-12-28T11:36Z blocked: The base's half is done. It is switched on together with the desktop version that has the dialog (T1734).

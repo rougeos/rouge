@@ -261,7 +261,7 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
   const key = windows.create();
   const other = windows.create("Study");
   await startFiles(home, db, undefined, identify, serveShowRequests);
-  send({ t: "launch", kind: "restore", windows: ["unknown", last, other], ask: 1 });
+  send({ t: "launch", kind: "restore", windows: ["unknown", last, last], ask: 1 });
   const row = name => ops.findLast(op => op[0] === "rd" && op[4].some(item => item.key === name));
   const until = async ready => {
     for (let i = 0; !ready() && i < 200; i++) await delay(10);
@@ -510,6 +510,39 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
     send({ t: "launch", kind: "open", paths: [home], ask: 3 });
     await until(() => replies.length === 3);
     assert.ok(replies[2].root && replies[2].root !== root);
+  });
+
+  await t.test("a late restore and Command-N give each browser its own selection and close target", async () => {
+    const homeRoot = replies[2].root;
+    const created = () => ops.filter(op => op[0] === "c" && op[2] === "window");
+    const first = created().at(-1)[3].window.id;
+    const count = created().length;
+    send({ t: "launch", kind: "restore", windows: [first, other, "unknown", other], ask: 4 });
+    await until(() => replies.length === 4);
+    assert.equal(created().length, count + 1);
+    const study = created().at(-1);
+    assert.equal(study[3].window.id, other);
+    assert.deepEqual(replies[3], { op: "launched", ask: 4, root: study[1] });
+    send({ t: "windowfocus", root: study[1], on: true, ms: 4 });
+    assert.equal(active(), other);
+    send({ t: "row", id: row("Marker.txt")[1], key: "Marker.txt", action: 0 });
+    await until(() => windows.get(other).selected.includes("Marker.txt"));
+    send({ t: "key", root: study[1], key: "n", cmd: true, ctrl: false });
+    await until(() => created().length === count + 2);
+    const fresh = created().at(-1);
+    const id = fresh[3].window.id;
+    assert.notEqual(id, first);
+    assert.notEqual(id, other);
+    assert.equal(windows.get(id).path, "Study");
+    assert.deepEqual(windows.get(id).selected, []);
+    send({ t: "windowfocus", root: fresh[1], on: true, ms: 5 });
+    send({ t: "key", root: fresh[1], key: "w", cmd: true, ctrl: false });
+    assert.deepEqual(actions.at(-1), { op: "closeWindow", root: fresh[1] });
+    send({ t: "windowclosed", root: fresh[1] });
+    assert.equal(windows.get(id), undefined);
+    assert.deepEqual(windows.get(other).selected, ["Marker.txt"]);
+    send({ t: "windowfocus", root: homeRoot, on: true, ms: 6 });
+    assert.equal(windows.get(active()).path, "");
   });
   send({ t: "closing", reason: "quit" });
   assert.ok(stopped);
