@@ -57,15 +57,15 @@ def step(hc, renderer, target, work):
             row = [what.split(":") for what in json.loads(a("t heard"))]
             return [part[2] if part[1] == "finished" else f"[{part[2]}]" for part in row if part[0] == "0" and part[1] in ("finished", "unfinished") and part[2]]
 
-        def told(of=piece):
+        def told():
             """The newest that the piece was told, once it has been told of what is there now."""
-            n = report()["number"]
+            now = report()
             lines = []
 
             def is_new():
-                lines[:] = [json.loads(l) for l in json.loads(of("feed"))["lines"]]
+                lines[:] = [json.loads(l) for l in json.loads(piece("feed"))["lines"]]
                 said = [l["words"] for l in lines if "words" in l]
-                return said and (said[-1] is None or said[-1]["n"] == n)
+                return bool(said) and (said[-1] or {}).get("n") == (now["number"] if now["has_words"] else None)
 
             hc.wait_for(is_new, 2, 0.01)
             return [l["words"] for l in lines if "words" in l][-1]
@@ -92,7 +92,8 @@ def step(hc, renderer, target, work):
             time.sleep(0.05)
 
         def field(caret):
-            a(f"t 0 enable {'caret=' + ','.join(map(str, caret)) + ' ' if caret else ''}commit")
+            # (A caret counts with the window's next picture.)
+            a(f"t 0 enable {'caret=' + ','.join(map(str, caret)) + ' ' if caret else ''}commit picture")
 
         path = os.path.join(rt, "libgdk-3.so.0")
         with open(path, "wb") as f:
@@ -127,7 +128,7 @@ def step(hc, renderer, target, work):
 
         # The caret walks with the letters, and goes to another line.
         draws()
-        field_ = lambda caret: (a(f"t 0 caret={','.join(map(str, caret))} commit"), time.sleep(0.05), report()["at"])[-1]
+        field_ = lambda caret: (a(f"t 0 caret={','.join(map(str, caret))} commit picture"), time.sleep(0.05), report()["at"])[-1]
         same, next_line = field_((70, 48, 2, 20)), field_((10, 80, 2, 16))
         say(same == [left + 40, top + 48 + 20 + GAP] and next_line == [left + 10, top + 80 + 16 + GAP], f"it stays where the word began, and goes with the word to the next line: {same}, {next_line}")
 
@@ -181,7 +182,7 @@ def step(hc, renderer, target, work):
         draws()
         at = report()["at"]
         say(unsaid["text"] == "n" and at == [left + (300 - 180) // 2, top + 200 - 100 - GAP_AT_THE_BOTTOM], f"with no caret it is told what is unfinished, and stands at the bottom of the window: {unsaid.get('text')}, {at}")
-        a("t 0 caret=40,50,2,16 commit")
+        a("t 0 caret=40,50,2,16 commit picture")
         said = until(lambda: "text" not in (told() or {}))
         draws()
         say(said and report()["at"] == [left + 40, top + 50 + 16 + GAP], f"and by the caret once the app says it: {report()['at']}")

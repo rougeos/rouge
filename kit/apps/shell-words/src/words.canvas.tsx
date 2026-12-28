@@ -1,6 +1,6 @@
 // The list of words on the canvas (T1922), as it ships. The compositor's
 // part (where it stands, and when it is seen) is not here.
-import type { FC } from "react";
+import type { FC, ReactNode } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { WordList } from "./wordList.tsx";
@@ -57,7 +57,7 @@ const Case: FC<CaseProps> = props => {
   return (
     <Page role="none">
       <Line>{line}</Line>
-      <WordList rows={rows} marked={marked} text={text} hasBefore={hasBefore} hasAfter={hasAfter} testID="words" onPick={() => {}} />
+      <WordList rows={rows} marked={marked} text={text} hasBefore={hasBefore} hasAfter={hasAfter} testID="word-list" onPick={() => {}} />
     </Page>
   );
 };
@@ -66,10 +66,10 @@ const Case: FC<CaseProps> = props => {
 // Entries.
 //
 
-const show = (title: string, props: CaseProps) => entry(`Words: ${title}`, () => <Case {...props} />, { group: "Desktop/Typing", size: "content" });
+const show = (title: string, shown: () => ReactNode) => entry(`Words: ${title}`, shown, { group: "Desktop/Typing", size: "content" });
 
-export const First = show("the first page", { line: "ni", rows: NI, marked: 0, text: undefined, hasBefore: false, hasAfter: true });
-export const Later = show("a later page, the third marked", { line: "ni", rows: NI, marked: 2, text: undefined, hasBefore: true, hasAfter: true });
-export const Few = show("three, and no more", { line: "nv", rows: ["女", "钕", "恧"], marked: 0, text: undefined, hasBefore: false, hasAfter: false });
-export const Sentence = show("a sentence", { line: "jin tian tian qi hen hao", rows: SENTENCE, marked: 0, text: undefined, hasBefore: false, hasAfter: true });
-export const Typed = show("in an app that does not show what is typed", { line: "", rows: NI, marked: 0, text: "ni", hasBefore: false, hasAfter: true });
+export const First = show("the first page", () => <Case line="ni" rows={NI} marked={0} text={undefined} hasBefore={false} hasAfter />);
+export const Later = show("a later page, the third marked", () => <Case line="ni" rows={NI} marked={2} text={undefined} hasBefore hasAfter />);
+export const Few = show("three, and no more", () => <Case line="nv" rows={["女", "钕", "恧"]} marked={0} text={undefined} hasBefore={false} hasAfter={false} />);
+export const Sentence = show("a sentence", () => <Case line="jin tian tian qi hen hao" rows={SENTENCE} marked={0} text={undefined} hasBefore={false} hasAfter />);
+export const Typed = show("in an app that does not show what is typed", () => <Case line="" rows={NI} marked={0} text="ni" hasBefore={false} hasAfter />);

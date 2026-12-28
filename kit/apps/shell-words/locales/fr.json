@@ -1,0 +1,13 @@
+{
+  "language": "fr",
+  "messages": {
+    "5tK0NB_p": {
+      "source": "Words",
+      "where": [
+        "src/wordList.tsx:74"
+      ],
+      "state": "draft",
+      "translation": "Mots"
+    }
+  }
+}
