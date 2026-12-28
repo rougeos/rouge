@@ -738,6 +738,35 @@ def an_icons_menu():
     a.tell({"menu": [item(1, "Unheard")], "isSaid": True})
     after = value(0.5), a.calls()
     report(pressed == ["Event 2 clicked"] and calls == ["Event 0 closed"] and after == (None, []), "it-is-closed-at-its-end", f"{pressed}, {calls}, {after}")
+
+    # Changed over and over, it is read now and then: the first change at once, and the last one in the end.
+    reader.say({"begins": True})
+    value()
+    time.sleep(0.4)
+    a.calls(0.05)
+    start = time.monotonic()
+    a.tell({"menu": [item(1, "Change")], "isSaid": True})
+    first, at = value(), time.monotonic() - start
+    for i in range(24):
+        a.tell({"menu": [item(1, f"Change {i}")], "isSaid": True})
+        time.sleep(0.06)
+    took, last = time.monotonic() - start, None
+    while (more := value(0.6)) is not None:
+        last = more
+    readings = len(a.calls())
+    report(titles(first) == ["Change"] and at < 0.2 and titles(last) == ["Change 23"] and readings <= took / 0.25 + 2, "it-is-read-now-and-then",
+           f"after {at:.2f} s, {readings} readings in {took:.1f} s, {last}")
+
+    # Closed and opened again before a slow app has answered: it is not told of the first one's end after the second's beginning.
+    reader.say({"ends": True})
+    a.tell({"slow": 400}), a.calls()
+    reader.say({"begins": True})
+    time.sleep(0.1)
+    reader.say({"ends": True})
+    time.sleep(0.2)
+    reader.say({"begins": True})
+    got, events = value(), [call for call in a.calls(1) if call.startswith("Event")]
+    report(state_of(got) == "ready" and got["nth"] == 4 and events[-1:] == ["Event 0 opened"], "closed-and-opened-again", f"{got}, {events}")
     reader.end(), a.end()
 
 

@@ -24,6 +24,9 @@ const WAITING: usize = 16;
 const OPEN: usize = 64;
 /// Changes that come together are read once.
 const GATHER: Duration = Duration::from_millis(50);
+/// Between two readings of a menu that is read whole ([`Begins::Open`]): each is a line of up to some hundred KB,
+/// for a program that draws in the thread that takes it.
+const BETWEEN: Duration = Duration::from_millis(250);
 /// The signals heard in a second. Past them the app is not listened to for a second, then read once.
 const SIGNALS: u32 = 20;
 /// Of the whole menu: how long reading it may take, and the menus an app is asked to fill.
@@ -48,7 +51,7 @@ pub enum Begins {
 }
 
 /// Where the lines go: each once, as soon as it is another.
-pub type Tell = fn(&Json);
+pub type Tell = Arc<dyn Fn(&Json) + Send + Sync>;
 
 pub enum Ask {
     Open(i32),
@@ -95,7 +98,17 @@ impl Menu {
     pub fn read(conn: Connection, address: Address, begins: Begins, of: Json, tell: Tell) -> Menu {
         let app = App { conn, address };
         let (wants, wanted) = watch::channel(Wants::default());
-        let reader = Reader { app: app.clone(), begins, of: of.clone(), tell, wants: wanted, is_open: false, top: String::new(), seen: Vec::new() };
+        let reader = Reader {
+            app: app.clone(),
+            begins,
+            of: of.clone(),
+            tell: tell.clone(),
+            wants: wanted,
+            is_open: false,
+            top: String::new(),
+            read_at: Instant::now(),
+            seen: Vec::new(),
+        };
         tokio::spawn(reader.run());
         Menu { app, of, tell, wants, all: None }
     }
@@ -114,7 +127,7 @@ impl Menu {
             // (Beside the reader: what the person opens does not wait for it. One at a time.)
             Ask::All if self.all.as_ref().is_some_and(|all| !all.0.is_finished()) => {}
             Ask::All => {
-                let (app, of, tell) = (self.app.clone(), self.of.clone(), self.tell);
+                let (app, of, tell) = (self.app.clone(), self.of.clone(), self.tell.clone());
                 self.all = Some(Task(tokio::spawn(async move {
                     let items = app.all().await;
                     tell(&line(&of, json!({ "all": true }), items));
@@ -223,15 +236,19 @@ struct Reader {
     wants: watch::Receiver<Wants>,
     /// The app knows that its top is open ([`Begins::Open`]).
     is_open: bool,
-    /// What was told last of the top menus.
+    /// What was told last of the top menus, and when they were read.
     top: String,
+    read_at: Instant,
     seen: Vec<Seen>,
 }
 
 /// What the reader has waited for.
 enum Next {
     Wants,
+    /// The app says that it changed something.
     Change,
+    /// That is read now.
+    Read,
     Again,
 }
 
@@ -244,7 +261,9 @@ impl Reader {
         let mut pauses = PAUSES.iter();
         // An app may be on the bus before its menu is: when it is asked again.
         let mut again = None;
-        let mut is_read = self.read_top(Instant::now() + ANSWER).await;
+        // The app has changed something, which is read then.
+        let mut due = None;
+        let mut is_read = self.read_anew().await;
         while !is_over(&self.wants) {
             let wanted = self.wants.borrow_and_update().open.clone();
             // (The innermost first.)
@@ -271,8 +290,16 @@ impl Reader {
                 Next::Again
             };
             let change = async {
-                changed.notified().await;
-                Next::Change
+                match due {
+                    Some(at) => {
+                        sleep_until(at).await;
+                        Next::Read
+                    }
+                    None => {
+                        changed.notified().await;
+                        Next::Change
+                    }
+                }
             };
             let mut wants = self.wants.clone();
             let asked = async {
@@ -283,15 +310,18 @@ impl Reader {
             match next {
                 Next::Wants => {}
                 Next::Change => {
-                    sleep(GATHER).await;
-                    match self.read_again().await {
-                        Some(is) => is_read = is,
-                        None => changed.notify_one(),
+                    let between = if self.begins == Begins::Open { BETWEEN } else { Duration::ZERO };
+                    due = Some((Instant::now() + GATHER).max(self.read_at + between));
+                }
+                // (It stays due if the person opened or closed one meanwhile.)
+                Next::Read => {
+                    if let Some(is) = self.read_again().await {
+                        (is_read, due) = (is, None);
                     }
                 }
                 Next::Again => {
                     again = None;
-                    is_read = self.read_top(Instant::now() + ANSWER).await;
+                    is_read = self.read_anew().await;
                 }
             }
         }
@@ -301,6 +331,17 @@ impl Reader {
         if self.is_open {
             self.app.event(0, "closed").await;
         }
+    }
+
+    /// The top alone: whether it could be read. It ends as the `Menu` goes: the app is told at once then that it is
+    /// closed, and not after it was opened again.
+    async fn read_anew(&mut self) -> bool {
+        let wants = self.wants.clone();
+        let gone = async {
+            over(wants).await;
+            false
+        };
+        or(gone, self.read_top(Instant::now() + ANSWER)).await
     }
 
     /// The top menus and those that are open, within the time of one answer: whether the top could be
@@ -334,9 +375,10 @@ impl Reader {
             Begins::Closed => self.app.layout(0, 0, 1, until).await,
             Begins::Open => self.read_open(until).await,
         };
+        self.read_at = Instant::now();
         let is_read = items.is_ok();
         let told = line(&self.of, json!({}), items);
-        tell_new(&self.wants, self.tell, &mut self.top, &told);
+        tell_new(&self.wants, &self.tell, &mut self.top, &told);
         is_read
     }
 
@@ -391,7 +433,7 @@ impl Reader {
     fn tell_open(&mut self, i: usize, items: Items) {
         let seen = &mut self.seen[i];
         let told = line(&self.of, json!({ "menu": seen.open.id }), items);
-        tell_new(&self.wants, self.tell, &mut seen.told, &told);
+        tell_new(&self.wants, &self.tell, &mut seen.told, &told);
     }
 }
 
@@ -412,7 +454,7 @@ fn line(of: &Json, more: Json, items: Items) -> Json {
     line
 }
 
-fn tell_new(wants: &watch::Receiver<Wants>, tell: Tell, last: &mut String, told: &Json) {
+fn tell_new(wants: &watch::Receiver<Wants>, tell: &Tell, last: &mut String, told: &Json) {
     let line = told.to_string();
     if line != *last && !is_over(wants) {
         tell(told);

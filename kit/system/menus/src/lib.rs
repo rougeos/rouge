@@ -429,7 +429,7 @@ impl Desk {
         let Some(front) = self.front.as_mut().filter(|front| front.binding == binding && front.looking.is_some()) else { return };
         front.looking = None;
         match found {
-            Ok(address) => front.menu = Some(Menu::read(self.conn.clone(), address, Begins::Closed, front.line(), lines::send)),
+            Ok(address) => front.menu = Some(Menu::read(self.conn.clone(), address, Begins::Closed, front.line(), Arc::new(lines::send))),
             Err(why) => self.nothing(Some(why)),
         }
     }

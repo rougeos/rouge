@@ -1,7 +1,9 @@
 //! `kit-system-fake-menu-reader NAME PATH`: reads that one menu as an icon's is read, as itself the menu that the person
 //! opened (`kit_system::menus`, `Begins::Open`), for the checks only. It prints the lines, each in `{"value":…}`,
-//! takes `{"open":5}`, `{"close":5}`, `{"all":true}` and `{"press":5}`, and closes the menu at `{"ends":true}`.
+//! takes `{"open":5}`, `{"close":5}`, `{"all":true}` and `{"press":5}`, closes the menu at `{"ends":true}` and opens it
+//! again at `{"begins":true}`, as the next one (`nth`).
 use std::io::BufRead;
+use std::sync::Arc;
 
 use kit_system::lines;
 use kit_system::menus::{Address, Ask, Begins, Menu};
@@ -11,7 +13,9 @@ async fn run() -> zbus::Result<()> {
     let mut args = std::env::args().skip(1);
     let address = Address { name: args.next().expect("a name"), path: args.next().expect("a path") };
     let conn = zbus::Connection::session().await?;
-    let mut menu = Some(Menu::read(conn, address, Begins::Open, json!({ "nth": 1 }), |line| lines::send(&json!({ "value": line }))));
+    let begin = |nth: u32| Menu::read(conn.clone(), address.clone(), Begins::Open, json!({ "nth": nth }), Arc::new(|line: &Json| lines::send(&json!({ "value": line }))));
+    let mut nth = 1;
+    let mut menu = Some(begin(nth));
     let (tx, mut lines) = tokio::sync::mpsc::unbounded_channel();
     std::thread::spawn(move || {
         for line in std::io::stdin().lock().lines().map_while(Result::ok) {
@@ -19,6 +23,10 @@ async fn run() -> zbus::Result<()> {
         }
     });
     while let Some(line) = lines.recv().await {
+        if line["begins"] == true {
+            nth += 1;
+            menu = Some(begin(nth));
+        }
         let id = |name: &str| line[name].as_i64().map(|id| id as i32);
         let Some(open) = &mut menu else { continue };
         if let Some(id) = id("open") {
