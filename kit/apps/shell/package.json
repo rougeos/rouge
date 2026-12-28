@@ -22,6 +22,7 @@
     "questionSurface": "question",
     "menuSurface": "menu-bar",
     "switcherSurface": "switcher",
+    "wordsSurface": "words",
     "dockSurface": "dock",
     "reservingSurfaces": ["menu-bar", "dock"],
     "languages": ["en", "de", "es", "fr", "it", "ko", "pt-BR", "zh-Hans"]
@@ -42,6 +43,7 @@
     "@rouge-kit/shell-notices": "*",
     "@rouge-kit/shell-questions": "*",
     "@rouge-kit/shell-switcher": "*",
+    "@rouge-kit/shell-words": "*",
     "@rouge-kit/style": "*",
     "@rouge-kit/system": "*"
   },
