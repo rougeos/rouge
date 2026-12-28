@@ -349,11 +349,43 @@ On Linux, under our compositor with no screen: `python3 -I tests/tools/web-probe
 (its first lines say how). The distribution's `Release` and `Resources` folders must be laid into one, which
 `CEF_PATH` and `KIT_CEF_DIR` then both name.
 
-On macOS, the process that hosts the engine must not be signed with the hardened runtime by
-another team: under the official Node binary (signed that way) Chromium aborts in a background
-thread about a second after start, with no message; under a copy of the same binary signed ad
-hoc it runs. A shipped app is its own signed bundle, so this concerns development only, but the
-launcher must account for it (and the reason should be found).
+### Running it on macOS
+
+The demo with the engine in its own program, from `kit/`, after `npm ci` and with the Node we ship first on `PATH`
+(`tests/ci/node-mac DIR` fetches it in a workflow's job):
+
+```sh
+crates/web-cef/fetch.sh               # the pinned distribution, checked, into build/cef
+export CEF_PATH=…/cef_binary_…        # printed by fetch.sh; read when building
+cargo build --release --locked -p kit-web-cef --bin kit-web-engine
+cp target/release/kit-web-engine "$CEF_PATH/Release/"     # it finds the engine's framework beside itself
+KIT_ADDON_FEATURES=web crates/node-host/build-addon.sh    # the native module, with web views
+cd apps/web-demo && npm run build
+export KIT_WEB_ENGINE=$CEF_PATH/Release/kit-web-engine    # how the app finds the engine's program
+WEB_DEMO_URL=http://127.0.0.1:8000/first.html WEB_DEMO_SIDE=http://127.0.0.1:8000/beside.html npm start
+```
+
+`WEB_DEMO_URL` and `WEB_DEMO_SIDE` are the two pages' first addresses. Without them the demo opens public ones.
+`KIT_WEB_ENGINE_ERRORS=1` lets the engine's own errors through.
+
+As a hosted job these commands are one script, given to `tests/tools/remote start --hosted --rust --macos`
+([remote.md](remote.md)). It takes about 10 minutes, nearly all of it for the two builds.
+
+A check drives the demo in two ways, and `packages/components/test/mac_input.py` has both:
+
+- **The demo's own controls**, through the inspect socket: `act` on `back`, `forward` or `reload`. The tree has the
+  address as the value of `address`, the title as a text, and an arrow that has nowhere to go as `disabled`.
+- **The page**, by a click or a key posted through the system at a point of the element `page`. The tree does not
+  go into a page, so a check knows where its own page has its link.
+
+An address and a title come before the page's first picture, by some seconds at the engine's first start on a
+machine. A check that takes a picture waits for the picture: the demo writes "first frame … ms" beside the title.
+`snapshot` has the pages in it, and so has a picture of the window (`packages/components/test/macpicture.swift`).
+
+A process that hosts the engine itself, as an app did before the engine had its own program, must not be signed
+with the hardened runtime by another team: under the official Node binary (signed that way) Chromium aborts in a
+background thread about a second after start, with no message; under a copy of the same binary signed ad hoc it
+runs. An app whose engine is a program of its own runs under the official binary as it is.
 
 ## Linux: what a test on real hardware must check
 
