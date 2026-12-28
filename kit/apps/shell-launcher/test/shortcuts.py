@@ -135,7 +135,7 @@ def pictures(d):
 def the_list(d):
     w = Writer(d, d.address, {"key": "a", "canErase": False}, {"key": "b", "isBold": True}, n=1)
     try:
-        wait_for(lambda: len(ask(d.ctl, {"cmd": "windows"})["windows"]) == 2, 10, 0.05)
+        d.opened(2)
         d.front("Window a")
         settled(d)
         d.is_ready()
@@ -222,6 +222,7 @@ def the_list(d):
 
         # The window in front goes, with one of its commands selected and one of the desktop's under it.
         w.set({"key": "a"}, {"key": "b"})
+        d.opened(2)
         d.front("Window b")
         settled(d)
         d.is_ready()
