@@ -93,8 +93,8 @@ mod shortcut_key;
 mod socket_file;
 mod state;
 mod swipe;
-mod row;
 mod switcher;
+mod switcher_row;
 mod test_hooks;
 mod toolkit;
 mod touchpad;
@@ -681,7 +681,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.drag_follow();
                 state.drag_recheck();
                 state.lock_program_turn();
-                state.row_turn();
+                state.switcher_row_turn();
                 state.menu_takes_pointer_back();
                 state.pointer_follow();
                 state.restore_turn();

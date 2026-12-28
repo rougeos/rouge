@@ -471,8 +471,8 @@ fn each_surface(c: &Comp, mut f: impl FnMut(&WlSurface, &SurfaceData, f64)) {
         let drawn = c.draw_scale(c.main_screen());
         l.with_surfaces(|s, d| f(s, d, drawn));
     }
-    // The row of apps', while it is off the screen (row.rs).
-    if let Some(l) = c.row.kept() {
+    // The row of apps', while it is off the screen (switcher_row.rs).
+    if let Some(l) = c.switcher_row.kept() {
         let drawn = c.draw_scale(c.main_screen());
         l.with_surfaces(|s, d| f(s, d, drawn));
     }
@@ -713,7 +713,7 @@ impl Comp {
         // maximized and fullscreen windows fitted to it (one configure each,
         // bounds included).
         self.launcher_lay();
-        self.row_lay();
+        self.switcher_row_lay();
         self.lock_program_lay();
         layer_map_for_output(&self.screens[screen].output).arrange();
         let windows: Vec<Window> = self.windows().chain(self.unmapped.iter()).cloned().collect();

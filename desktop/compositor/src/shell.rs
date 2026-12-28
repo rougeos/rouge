@@ -226,7 +226,7 @@ pub struct ShellProc {
     /// (`launcher` in its piece file, which needs `feed = yes`; a `--shell`
     /// command never has one): launcher.rs, T972.
     pub launcher: Option<String>,
-    /// The namespace of the one that shows the apps while one is chosen (row.rs).
+    /// The namespace of the one that shows the apps while one is chosen (switcher_row.rs).
     pub switcher: Option<String>,
     /// The namespace of the layer surface of its that lies beside the desktop's
     /// area (`area` in its piece file, by the same rules): edge.rs, T1731.
@@ -588,7 +588,7 @@ fn died(state: &mut Comp, i: usize, end: std::io::Result<ExitStatus>) {
     p.stderr = None;
     p.drew = None;
     state.launcher_died(i);
-    state.row_died(i);
+    state.switcher_row_died(i);
     if state.shell[i].lock {
         state.lock_program_gone();
     }

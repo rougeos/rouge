@@ -585,7 +585,7 @@ enum Said {
     Awake(Say),
     /// Of the piece that has the launcher (launcher.rs).
     Launcher(Ask),
-    /// Of the piece that shows the apps while one is chosen (row.rs).
+    /// Of the piece that shows the apps while one is chosen (switcher_row.rs).
     Switcher(RowSaid),
     /// Of a piece with `apps = yes` (apps.rs).
     Apps(apps::Say),
@@ -628,7 +628,7 @@ enum Now {
     Now,
 }
 
-/// `{"switcher":"drawn","n":N}` and `{"switcher":"choose","n":N,"at":I}` (row.rs).
+/// `{"switcher":"drawn","n":N}` and `{"switcher":"choose","n":N,"at":I}` (switcher_row.rs).
 #[derive(Debug, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RowSaid {
@@ -796,8 +796,8 @@ impl Comp {
                     match s {
                         Said::Awake(s) => awake.push(s),
                         Said::Launcher(a) => self.launcher_asked(a.opening),
-                        Said::Switcher(RowSaid { switcher: RowWord::Drawn, n, at: None }) => self.row_drawn(n),
-                        Said::Switcher(RowSaid { switcher: RowWord::Choose, n, at: Some(at) }) => self.row_chosen(n, at),
+                        Said::Switcher(RowSaid { switcher: RowWord::Drawn, n, at: None }) => self.switcher_row_drawn(n),
+                        Said::Switcher(RowSaid { switcher: RowWord::Choose, n, at: Some(at) }) => self.switcher_row_chosen(n, at),
                         // (A word with what it does not take says nothing.)
                         Said::Switcher(_) => {}
                         Said::Apps(s) => _ = apps.insert(s),
@@ -1061,7 +1061,7 @@ impl Comp {
         }
     }
 
-    /// The choice of an app began, changed or ended (row.rs).
+    /// The choice of an app began, changed or ended (switcher_row.rs).
     pub fn feed_switcher(&mut self) {
         if self.feed.conns.values().any(|c| c.switcher) {
             self.feed_update();
@@ -1301,7 +1301,7 @@ impl Comp {
             (v["launcher"], v["launcherOpenings"]) = (now.into(), openings.into());
         }
         if switcher {
-            v["switcher"] = self.row.told();
+            v["switcher"] = self.switcher_row.told();
         }
         if restores {
             v["restore"] = self.restore_told();

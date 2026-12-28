@@ -293,7 +293,7 @@ enum Request {
     /// The launcher's panel (launcher.rs): how it stands, and how long its last
     /// openings took, from the key to the screen.
     Launcher,
-    /// The row of apps while one is chosen (row.rs): how it stands. No app in it.
+    /// The row of apps while one is chosen (switcher_row.rs): how it stands. No app in it.
     Switcher,
     /// The screen locked, opened, and how the lock stands (lock.rs).
     Lock,
@@ -1030,7 +1030,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::Feed => json!({"ok": true, "feed": state.feed_report()}),
         Request::Launcher => json!({"ok": true, "launcher": state.launcher_report()}),
-        Request::Switcher => json!({"ok": true, "switcher": state.row_report()}),
+        Request::Switcher => json!({"ok": true, "switcher": state.switcher_row_report()}),
         // Where the tool may open it, it needs no other way to be opened.
         Request::Lock if state.test_input || state.lock.opens_by_tool() => {
             state.lock_on(crate::lock::Event::Order, "the test tool asks for it");

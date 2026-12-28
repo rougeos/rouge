@@ -109,7 +109,7 @@ pub struct Decl {
     /// key (launcher.rs; T972). Needs `feed = yes`.
     pub launcher: Option<String>,
     /// `switcher = com.example.Shell.switcher`: the namespace of the layer surface of its that
-    /// shows the apps while one is chosen (row.rs; T2208). Needs `feed = yes`.
+    /// shows the apps while one is chosen (switcher_row.rs; T2208). Needs `feed = yes`.
     pub switcher: Option<String>,
     /// `area = com.example.Shell.column`: the piece may have the end edge of the
     /// desktop's area moved in, on its feed, and this is the namespace of the layer
