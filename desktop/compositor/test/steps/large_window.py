@@ -65,7 +65,7 @@ def step(hc, renderer, target, work):
         p = hc.Probe(target, cenv)
         probes.append(p)
         before = {v["id"] for v in windows()}
-        p(f"toplevel {w} {h} {''.join(f'{c:02x}' for c in OWN)} fractional app={name}")
+        p(f"toplevel {w} {h} {''.join(f'{c:02x}' for c in OWN)} app={name}")
         p("frame 500")
         return p, hc.wait_for(lambda: next((v for v in windows() if v["id"] not in before), None), 5)
 
@@ -141,7 +141,7 @@ def step(hc, renderer, target, work):
             bring(w["id"])
             still()
             shown = seen(w)
-            assert not wrong(w, shown, was, (1, 1)), f"{w} is not where it is looked for: {wrong(w, shown, was, (1, 1))}"
+            assert not wrong(w, shown, was, (1, 1)), f"the window is not where it is looked for: {wrong(w, shown, was, (1, 1))}, {w}"
 
             for ms in (53, 100):
                 look = away(ms)
