@@ -164,6 +164,10 @@ def run(work):
     def is_seen():
         return bool(answered()) and program()["shown"] == 1
 
+    def is_composed(output=None):
+        """What it has drawn is in the frame that `picture` reads, too: a fast machine draws several states a frame."""
+        return bool(answered()) and not told(cmd="frames", output=output)["due"]
+
     def white(rows, top, bottom, left=0, right=W):
         """How much white there is between two heights: text over the background."""
         return sum(1 for y in range(top, bottom, 2) for x in range(left, right, 2) if min(pixel(rows, x, y)) > 200)
@@ -176,7 +180,7 @@ def run(work):
         """A display more, and gone: whether both have a picture of the program's, and what each shows."""
         second = told(cmd="test_screen_add", width=800, height=600)["output"]
         # (Less than the compositor waits before it ends a program that does not answer.)
-        both = bool(wait_for(lambda: answered() and program()["shown"] == 2, 4, 0.01))
+        both = bool(wait_for(lambda: program()["shown"] == 2 and is_composed() and is_composed(second), 4, 0.01))
         first, other = png_rows(picture(f"{name}-first")), png_rows(picture(name, output=second))
         # The background is lighter in its middle than the cover, or a surface with nothing in it.
         saw = {"both": both, "the time on the first": time_in(first), "white on the other": white(other, 0, 600, 0, 800), "the other's middle": pixel(other, 400, 300)}
@@ -229,22 +233,22 @@ def run(work):
         picture("locked")
         check("lock.the-first-picture-is-its-own", len(seen) == 4 and all(not s["cover"] and s["time"] > 300 and s["shown"] == 1 for s in seen), seen)
 
-        # (The picture is of the last frame, one behind what the compositor says. The cover may come in between: the first
-        # motion of its life makes its drawing programs, a second and more where there is no graphics card: T1046.)
+        # (The cover may come in between: the first motion of its life makes its drawing programs, a second and more where
+        # there is no graphics card: T1046.)
         def once(what, is_so, name=None):
             """`what` of the picture that has all it was told, once it is so; None if it does not come."""
             def look():
-                n = what(png_rows(picture(name))) if is_seen() else None
+                n = what(png_rows(picture(name))) if is_seen() and is_composed() else None
                 return n is not None and is_so(n) and (n,)
             return (wait_for(look, 5, 0.01) or (None,))[0]
 
         # Letters.
         empty = dots_in(png_rows(picture()))
         typed(PASSWORD[:3])
-        three = once(dots_in, lambda n: n > empty + 6, "typed")
+        three = once(dots_in, lambda n: True, "typed")
         typed(PASSWORD[3:6])
-        six = once(dots_in, lambda n: n > (three or 0) + 6)
-        check("lock.a-dot-for-each-letter", bool(empty < 6 and three and six and abs(six - 2 * three) <= 8 and is_seen()), {"dark in the field": [empty, three, six], "program": program()})
+        six = once(dots_in, lambda n: True)
+        check("lock.a-dot-for-each-letter", bool(empty < 6 and three and three > 18 and six and abs(six - 2 * three) <= 8 and is_seen()), {"dark in the field": [empty, three, six], "program": program()})
 
         # Alone, lit, on battery. The minute's turn draws the new time, with its move, which takes longer the
         # slower the machine: between two turns, once it rests.
@@ -292,7 +296,7 @@ def run(work):
         waits = wait_for(lambda: message_in(png_rows(picture("waits"))) > message * 1.2, 5)
         n = program()["told"]
         told(cmd="test_lock", event="away")
-        rested = wait_for(lambda: program()["told"] > n and answered(), 5, 0.01)
+        rested = wait_for(lambda: program()["told"] > n and is_composed(), 5, 0.01)
         unseen = message_in(png_rows(picture("wait-unseen")))
         told(cmd="test_lock", event="front")
         again = wait_for(lambda: message_in(png_rows(picture())) > message * 1.2, 3)
@@ -319,12 +323,12 @@ def run(work):
         before = time_in(png_rows(picture()))
         n = program()["told"]
         told(cmd="test_lock", event="away")
-        rested = wait_for(lambda: program()["told"] > n and answered(), 5, 0.01)
+        rested = wait_for(lambda: program()["told"] > n and is_composed(), 5, 0.01)
         rows = png_rows(picture("unseen"))
         unseen = {"cover": is_cover(rows), "time": time_in(rows)}
         told(cmd="test_lock", event="front")
-        after = wait_for(lambda: is_seen() and time_in(png_rows(picture("seen-again"))), 5)
-        check("lock.no-time-while-nobody-sees-it", before > 300 and bool(rested) and unseen == {"cover": False, "time": 0} and bool(after) and after > 300,
+        after = once(time_in, lambda n: n > 300, "seen-again")
+        check("lock.no-time-while-nobody-sees-it", before > 300 and bool(rested) and unseen == {"cover": False, "time": 0} and bool(after),
               {"white where the time is": before, "then": unseen, "after it": after})
 
         # It ends, or hangs, in the middle of a password.
