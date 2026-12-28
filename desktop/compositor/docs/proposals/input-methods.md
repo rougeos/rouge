@@ -1,6 +1,6 @@
 # Typing Chinese and Korean: the design (T1922)
 
-**Status:** proposed by a kit agent on 2026-12-28 and read by the desktop's coordinator, whose points are worked in. Of [the pieces](#13-the-order-of-work) the first two are built. It follows [the first page](../../../../kit/docs/proposals/typing-chinese-and-korean.md) and the owner's decision, [D263](../../../../decisions/D263-chinese-and-korean-are-typed-with-fcitx5-in-our-look.md).
+**Status:** proposed by a kit agent on 2026-12-28 and read by the desktop's coordinator, whose points are worked in. Of [the pieces](#13-the-order-of-work) the first two and 2b are built. It follows [the first page](../../../../kit/docs/proposals/typing-chinese-and-korean.md) and the owner's decision, [D263](../../../../decisions/D263-chinese-and-korean-are-typed-with-fcitx5-in-our-look.md).
 
 How sure each claim is: **[M]** tried by us ([section 15](#15-what-was-tried-and-what-was-not)), **[S]** read at the source, **[R]** reported by others, **[J]** my judgment.
 
@@ -228,8 +228,8 @@ In the first three the Returns come after the text that was typed after them, an
 - **A person does not feel it** in an app that answers: 40 ms after a Return a key's text is in the app as soon as without it, in the six that are not ours. In ours that was not measured; the key waited about 2 ms there, and less in the others.
 - **An app that never answers** costs the longest wait once. After that nothing waits until it answers again.
 - **GTK 4 needs it in English too,** with the method off, once a person has added one: its letters go as text then (section 5). In the other apps nothing waits so with the method off.
-- **A person who goes on to something else waits for no app.** A click, Escape, or a key with Command, Control or Option ends the wait at once, and so do another window and the lock.
-- **What that costs:** in an app that stands still just then, the letter after the Return can land before it, as without the wait. So it is after a pause longer than 1 s. No letter was lost.
+- **A person who goes on to something else waits for no app.** A click, Escape, or a key with Command, Control or Option ends the wait at once, and so do another window and the lock. In the seven apps, each standing still, it was over within 1 ms of a click or Escape, and within 11 ms of the others, which were looked at only every 10 ms [M].
+- **What that costs:** in an app that stands still just then, it is as without the wait. In GTK 3, GTK 4 and Qt 6 the letter after the Return can land before it, and in Firefox the Return can be lost. So it is after a pause longer than 1 s too. No letter was lost.
 
 ## 7. The list of words
 
@@ -470,6 +470,8 @@ Hosted arm64 machines, Fedora 44's packages, unpacked and not installed. Throwaw
 | [52311972220](https://github.com/rougeos/rouge/actions/runs/52311972220) | The same: ours | None is wrong with any of them |
 | [52323487853](https://github.com/rougeos/rouge/actions/runs/52323487853) | The wait as it is built: GTK 3, GTK 4, Qt 6 | None of 48 is wrong in each, busy or not, nor of 8 in English in GTK 4 |
 | [52323499612](https://github.com/rougeos/rouge/actions/runs/52323499612) | The same: Firefox, Chromium, Electron, ours | None of 48 in each |
+| [52326085763](https://github.com/rougeos/rouge/actions/runs/52326085763) | What ends the wait at once: GTK 3, GTK 4, Qt 6 | Each of the five, 5 times of 5. For the other four apps it does not count: the script's click took the field away |
+| [52328890857](https://github.com/rougeos/rouge/actions/runs/52328890857) | The same: Firefox, Chromium, Electron, ours | The same, all 5 of 5. In Firefox the Return was lost in most |
 
 **Not tried:** apps of wxWidgets, and GIMP: they have SDL open without drawing with it, so they are taken for SDL's and get no Korean or Chinese; fcitx5 with our compositor as the base will build it (tried with Fedora's and, in its limits, Ubuntu's older one); pinyin and zhuyin from our compositor, and in its limits; any of this on a real computer; how long the desktop's program takes to draw a new list; Cangjie and other table methods; a build of fcitx5 without Wayland and X11; the figures on a slow or full computer.
 
