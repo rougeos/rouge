@@ -33,8 +33,10 @@ export const itemPath = ({ path }: FolderPlace, name: string | Uint8Array): Buff
 
 export async function openItem(place: FolderPlace, name: string | Uint8Array): Promise<void> {
   const result = await openFile(itemPath(place, name));
-  if (needsFiles(result) && !(await isShownInFiles(place, name))) {
-    await openPlace(place);
+  if (needsFiles(result)) {
+    if (!(await isShownInFiles(place, name))) {
+      await openPlace(place);
+    }
   } else if (result.kind !== "delivered") {
     log(`[dock] a file did not open: ${result.kind}`);
   }
