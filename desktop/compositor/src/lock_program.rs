@@ -653,6 +653,10 @@ impl Comp {
     pub fn lock_program_forgets(&mut self) {
         self.lock_program.menu_closes();
         self.lock_program.press = None;
+        // The sign-in screen never opens, so that it is never locked anew either.
+        if self.lock.is_greeter {
+            self.lock_program_shuts();
+        }
     }
 
     /// The screen is locked: the program has another chance.
