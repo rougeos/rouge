@@ -114,10 +114,26 @@
       "state": "draft",
       "translation": "Impossibile aprire {$name}"
     },
+    "eYxSSCA6": {
+      "source": "{$name} could not ask what it may do",
+      "where": [
+        "src/dockMenus.ts:71"
+      ],
+      "state": "draft",
+      "translation": "{$name} non ha potuto chiedere che cosa può fare"
+    },
+    "gDo2rqVZ": {
+      "source": "{$name} changed while you were asked about it",
+      "where": [
+        "src/dockMenus.ts:73"
+      ],
+      "state": "draft",
+      "translation": "{$name} è stata modificata durante la domanda"
+    },
     "T3Mld1qj": {
       "source": "Window",
       "where": [
-        "src/dockRow.ts:89"
+        "src/dockRow.ts:94"
       ],
       "state": "draft",
       "translation": "Finestra"

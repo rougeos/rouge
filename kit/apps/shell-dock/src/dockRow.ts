@@ -11,8 +11,9 @@ import type { AppIconFile, AppNames } from "@rouge-kit/system";
 //
 
 /** How an app is, as far as the dock shows it. `late`: it has been opening for 10 s. `stuck`: it does
- *  not answer. `ended`: it quit by a fault. `unopened`: it ended before it showed a window. */
-export type DockCondition = "closed" | "starting" | "late" | "running" | "stuck" | "ended" | "unopened";
+ *  not answer. `ended`: it quit by a fault. `unopened`: it ended before it showed a window; `unasked`,
+ *  as nobody could be asked what it may do; `changed`, as it was changed while that was asked. */
+export type DockCondition = "closed" | "starting" | "late" | "running" | "stuck" | "ended" | "unopened" | "unasked" | "changed";
 
 export interface DockApp {
   readonly id: string;
@@ -48,14 +49,18 @@ const CONDITIONS: Readonly<Record<AppCondition, DockCondition>> = {
   notAnswering: "stuck",
   quitUnexpectedly: "ended",
   couldNotOpen: "unopened",
+  couldNotAsk: "unasked",
+  changedMeanwhile: "changed",
 };
+
+const ENDED: ReadonlySet<DockCondition> = new Set(["ended", "unopened", "unasked", "changed"]);
 
 //
 // The row.
 //
 
 /** It does not run, and how it ended is told until its next start or until the person dismisses it. */
-export const hasEnded = (condition: DockCondition): boolean => condition === "ended" || condition === "unopened";
+export const hasEnded = (condition: DockCondition): boolean => ENDED.has(condition);
 
 export function dockRow(kept: readonly string[], installed: AppNames, states: readonly AppState[], focused: AppState | undefined, windows: readonly ToldWindow[]): DockApp[] {
   const byId = new Map(states.flatMap(state => (state.appId === undefined ? [] : [[state.appId, state] as const])));
