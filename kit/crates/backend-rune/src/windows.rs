@@ -618,7 +618,7 @@ pub(crate) fn heed(h: &mut Host, tx: &mut Tx) -> bool {
     let is_sized_too = crate::app_size::is_about_to_give(slot, app_size);
     let mut is_drawn_again = crate::min_size::give(slot, said.min_size.filter(size), h.env.get().map(|e| (e.width, e.height)), is_sized_too, tx);
     // After the minimum, which may have changed with it.
-    is_drawn_again |= crate::app_size::give(h, slot, app_size, tx);
+    is_drawn_again |= crate::app_size::give(slot, app_size, tx);
     // Its first present waits for content (first_content.rs, T590).
     let says = crate::first_content::Says {
         loading: said.loading,

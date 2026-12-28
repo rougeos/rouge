@@ -240,7 +240,7 @@ fn held_size(slot: Slot, window: u64, size: (f32, f32), room: Option<(f32, f32)>
         Some((s.app_size, s.first_size, s.content_size))
     })?;
     // A height that follows the content gives no size until there is one to take it from.
-    let first = app.and_then(|given| crate::app_size::resolve(slot, given, size.1, None)).or(first);
+    let first = app.and_then(|given| crate::app_size::resolve(slot, given, size.1)).or(first);
     chosen(slot, first, content, size, room)
 }
 
@@ -354,6 +354,6 @@ fn first_size(slot: Slot, window: u64, size: (f32, f32), room: Option<(f32, f32)
         Some((s.app_size, s.first_size, s.content_size))
     })?;
     // A height that follows the content gives no size until there is one to take it from.
-    let first = app.and_then(|given| crate::app_size::resolve(slot, given, size.1, None)).or(first);
+    let first = app.and_then(|given| crate::app_size::resolve(slot, given, size.1)).or(first);
     chosen(slot, first, content, size, room)
 }

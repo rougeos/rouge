@@ -422,10 +422,14 @@ class MacFrames:
         self.out.close()
 
 
+# Each change of form on macOS: its name, the button, the size, the form's color.
+MAC_STEPS = (("browse", "browse", BROWSE, "browse"), ("back", "compact", COMPACT, "compact"), ("error", "error", ERROR, "error"),
+             ("less", "compact", COMPACT, "compact"), ("twice", "twice", ERROR, "error"),
+             ("content.fit", "fit", FIT, "fit"), ("content.gains", "more", MORE, "more"), ("content.loses", "fit", FIT, "fit"))
+
+
 def on_mac(folder, pointer):
     w = Sized(folder, "mac", {})
-    shots = None
-
     said = []
 
     def anchor():
@@ -437,37 +441,10 @@ def on_mac(folder, pointer):
         first = w.settled(COMPACT)
         at = anchor()
         check("app-size.first", first == COMPACT and w.is_focused(), {"window": first, "focused": w.is_focused()})
-        program = os.path.join(folder, "macframes")
-        if os.environ.get("APP_SIZE_NO_FRAMES"):
-            program = None
-        built = None if program is None else subprocess.run(["swiftc", "-O", "-o", program, os.path.join(HERE, "macframes.swift")], capture_output=True, text=True)
-        if built is None:
-            pass
-        elif built.returncode != 0:
-            check("app-size.frames-helper", False, {"swiftc": built.returncode, "error": built.stderr[-1500:]})
-        else:
-            shots = MacFrames(folder, program, w.a.p.pid)
-            if shots.why_not():
-                not_judged("app-size.frames", "no pictures of the window", {"why": shots.why_not()})
-                shots.stop()
-                shots = None
-        for name, button, want in (("browse", "browse", BROWSE), ("back", "compact", COMPACT), ("error", "error", ERROR),
-                                   ("less", "compact", COMPACT), ("twice", "twice", ERROR),
-                                   ("content.fit", "fit", FIT), ("content.gains", "more", MORE), ("content.loses", "fit", FIT)):
-            seen = len(shots.frames()) if shots else 0
-            before = w.size()
+        for name, button, want, _ in MAC_STEPS:
             w.press(button)
             got = w.settled(want)
             now = anchor()
-            if shots:
-                # Nothing but the old picture, the new one at its size, and, for a height that is
-                # the content's, at most one of the new content in the window as it was.
-                form = {"browse": "browse", "compact": "compact", "error": "error", "twice": "error", "fit": "fit", "more": "more"}[button]
-                frames = shots.frames()[seen:]
-                old = shots.frames()[seen - 1] if seen else (before, None)
-                early = [f for f in frames if f == (before, form) and before != want]
-                wrong = [f for f in frames if f not in (old, (want, form)) and f not in early[:1 if name.startswith("content.") else 0]]
-                check(f"app-size.{name}.frames", not wrong and frames[-1:] == [(want, form)], {"before": old, "frames": frames[:10], "wrong": wrong[:5], "early": len(early), "painted": shots.painted[seen:][:10]})
             check(f"app-size.{name}.size", got == want, {"window": got, "wanted": want})
             check(f"app-size.{name}.place", abs(now[0] - at[0]) <= 1 and abs(now[1] - at[1]) <= 2, {"first": at, "now": now, "rect": said[-1]})
             check(f"app-size.{name}.same", w.is_focused() and len(w.said("mounted")) == 1, {"focused": w.is_focused(), "mounted": len(w.said("mounted"))})
@@ -475,6 +452,40 @@ def on_mac(folder, pointer):
         got = w.settled()
         check("app-size.screen", 800 < got[0] < 9000 and 500 < got[1] < 9000, {"window": got})
         check("app-size.untold", w.told() == [], {"told": w.told()})
+    finally:
+        w.stop()
+    mac_pictures(folder)
+
+
+def mac_pictures(folder):
+    """The same changes, picture by picture, in an app of their own: while its window is captured the
+    system adds one of its own to the app's, so no place is read here."""
+    program = os.path.join(folder, "macframes")
+    built = subprocess.run(["swiftc", "-O", "-o", program, os.path.join(HERE, "macframes.swift")], capture_output=True, text=True)
+    if built.returncode != 0:
+        check("app-size.frames-helper", False, {"swiftc": built.returncode, "error": built.stderr[-1500:]})
+        return
+    w = Sized(folder, "mac-pictures", {})
+    shots = None
+    try:
+        w.settled(COMPACT)
+        shots = MacFrames(folder, program, w.a.p.pid)
+        if shots.why_not():
+            not_judged("app-size.frames", "no pictures of the window", {"why": shots.why_not()})
+            return
+        for name, button, want, form in MAC_STEPS:
+            seen = len(shots.frames())
+            before = w.size()
+            w.press(button)
+            w.settled(want)
+            frames = shots.frames()[seen:]
+            old = shots.frames()[seen - 1] if seen else (before, None)
+            # Nothing but the old picture, the new one at its size, and at most one of the new form
+            # in the window as it was.
+            early = [f for f in frames if f == (before, form) and before != want]
+            wrong = [f for f in frames if f not in (old, (want, form)) and f not in early[:1]]
+            check(f"app-size.{name}.frames", not wrong and frames[-1:] == [(want, form)],
+                  {"before": old, "frames": frames[:10], "wrong": wrong[:5], "early": len(early), "painted": shots.painted[seen:][:10]})
     finally:
         if shots:
             shots.stop()

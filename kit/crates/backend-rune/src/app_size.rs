@@ -38,6 +38,9 @@ struct State {
     asked: Option<(f32, f32)>,
     /// The window's size, as its view last saw.
     window: (f32, f32),
+    /// Views still to be built before a height that follows the content is asked for a value just
+    /// given: what was laid out before it is another content's.
+    due: u8,
     /// The app runs in development, which says what it gives wrongly.
     is_told: bool,
     /// It was said that there is no `<WindowFit>` to take a height from.
@@ -74,10 +77,10 @@ fn held(slot: Slot, size: (f32, f32), room: Option<(f32, f32)>) -> (f32, f32) {
 
 /// `given` as a size for a window `window` points high; none while there is no content to take a
 /// height from.
-pub(crate) fn resolve(slot: Slot, given: Given, window: f32, h: Option<&Host>) -> Option<(f32, f32)> {
+pub(crate) fn resolve(slot: Slot, given: Given, window: f32) -> Option<(f32, f32)> {
     match given {
         Given::Size(width, height) => Some((width, height)),
-        Given::Content(width) => Some((width, crate::content_size::fit_height(slot, window, h)?)),
+        Given::Content(width) => Some((width, crate::content_size::fit_height(slot, window)?)),
     }
 }
 
@@ -90,7 +93,7 @@ pub(crate) fn is_about_to_give(slot: Slot, size: Option<Given>) -> bool {
 
 /// The app gives the window this size, or none any more. After `min_size::give` for the same batch:
 /// its minimum may have changed with it. True when the platform was asked for a size.
-pub(crate) fn give(h: &Host, slot: Slot, size: Option<Given>, tx: &mut Tx) -> bool {
+pub(crate) fn give(slot: Slot, size: Option<Given>, tx: &mut Tx) -> bool {
     let (size, room, window) = {
         let mut all = states();
         let s = all.entry(slot).or_default();
@@ -100,6 +103,7 @@ pub(crate) fn give(h: &Host, slot: Slot, size: Option<Given>, tx: &mut Tx) -> bo
         s.given = size;
         s.asked = None;
         s.waits = false;
+        s.due = 0;
         // A window not shown yet takes it at its first showing.
         let Some(size) = size.filter(|_| crate::first_content::is_shown(slot)) else { return false };
         tx.set_resize_anchor(ResizeAnchor::Top);
@@ -109,8 +113,13 @@ pub(crate) fn give(h: &Host, slot: Slot, size: Option<Given>, tx: &mut Tx) -> bo
         }
         (size, s.room, s.window)
     };
-    // A height that follows the content, and whose content is new: asked once it is laid out.
-    let Some(to) = resolve(slot, size, window.1, Some(h)) else { return false };
+    // A height that follows the content is asked once this batch is laid out: as its elements are
+    // reported ([`fitted`]), and, where none changes size, two views on ([`seen`]).
+    if matches!(size, Given::Content(_)) {
+        states().entry(slot).or_default().due = 2;
+        return true;
+    }
+    let Some(to) = resolve(slot, size, window.1) else { return false };
     ask(slot, size, held(slot, to, room), tx);
     true
 }
@@ -138,7 +147,7 @@ pub(crate) fn fitted(slot: Slot, tx: &mut Tx) -> bool {
         }
         (given, s.window, s.room, s.asked)
     };
-    let Some(to) = resolve(slot, given, window.1, None).map(|to| held(slot, to, room)) else { return false };
+    let Some(to) = resolve(slot, given, window.1).map(|to| held(slot, to, room)) else { return false };
     if asked == Some(to) {
         return false;
     }
@@ -173,8 +182,25 @@ pub(crate) fn seen(slot: Slot, cx: &Cx<Host>) {
         s.window = cx.window_size();
         (!is_filling && std::mem::take(&mut s.waits)).then_some(()).and(s.given).map(|given| (given, s.room, s.window))
     };
+    let content = {
+        let mut all = states();
+        let s = all.entry(slot).or_default();
+        let was = s.due;
+        s.due = was.saturating_sub(1);
+        was
+    };
+    if content > 0
+        && let Some(app) = crate::windows::of_slot(slot)
+    {
+        // Another view, so that one comes after this one's layout was reported.
+        app.update(move |_, tx| {
+            if content == 1 {
+                fitted(slot, tx);
+            }
+        });
+    }
     if let Some((given, room, window)) = due
-        && let Some(to) = resolve(slot, given, window.1, None).map(|to| held(slot, to, room))
+        && let Some(to) = resolve(slot, given, window.1).map(|to| held(slot, to, room))
         && let Some(app) = crate::windows::of_slot(slot)
     {
         app.update(move |_, tx| ask(slot, given, to, tx));

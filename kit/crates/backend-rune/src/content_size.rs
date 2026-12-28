@@ -93,11 +93,9 @@ fn is_fit(h: &Host, id: NodeId) -> bool {
 }
 
 /// The height a window `window` points high takes to show its `<WindowFit>`: that, and what is
-/// around the room it is given now. None while none is laid out. With `h`, those that left the
-/// tree since are not counted.
-pub(crate) fn fit_height(slot: Slot, window: f32, h: Option<&Host>) -> Option<f32> {
-    let is_in = |id: &NodeId| h.is_none_or(|h| h.tree().nodes.contains_key(id));
-    let most = |heights: &RefCell<HashMap<NodeId, f32>>| heights.borrow().iter().filter(|(id, _)| is_in(id)).map(|(_, height)| *height).reduce(f32::max);
+/// around the room it is given now. None while none is laid out.
+pub(crate) fn fit_height(slot: Slot, window: f32) -> Option<f32> {
+    let most = |heights: &RefCell<HashMap<NodeId, f32>>| heights.borrow().values().copied().reduce(f32::max);
     let (content, room) = (most(&fits(slot))?, most(&rooms(slot))?);
     Some((content + (window - room).max(0.0)).ceil())
 }
