@@ -4,7 +4,7 @@ import os
 import socket
 import time
 
-SECONDS = (30, 31)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (39, 40)  # pixman and gles on a hosted runner, as the check prints them
 
 DOCK, BAR = "org.rouge.Shell.dock", "org.rouge.Shell.bar"
 # The test painter's buttons: live, and switched off or of a window behind.
@@ -217,10 +217,12 @@ def step(hc, renderer, target, work):
         got = minimized(), focused(), told()
         say(n[-1] == A and got == ([B], A, [B]), f"the button of a window behind minimizes it, the one in front has the keyboard again, and the dock is told: {got}")
         bring(B)
+        click(A, win(A)["x"] + 130, win(A)["y"] + 80)
+        told()
         b("minimize")
-        got = minimized(), focused()
+        got = minimized(), focused(), told()
         bring(B)
-        say(got == ([B], A), f"an app minimizes its own window: {got}")
+        say(got == ([B], A, [B]), f"an app minimizes its own window, one behind, and the dock is told: {got}")
 
         # Which cannot be. (Pressed in first: full screen is refused for ten seconds after the drag that placed
         # the windows, which is also the way out of it, to one with no press since: mode.rs, QUIET.)
@@ -229,6 +231,7 @@ def step(hc, renderer, target, work):
         b("frame 500")
         chord(META, M)
         full = minimized(), win(B)["mode"]["mode"]
+        say(full == ([], "fullscreen"), f"not a window that fills the screen: {full}")
         b("fullscreen off")
         b("frame 500")
         b("shape disable 2")
@@ -236,11 +239,12 @@ def step(hc, renderer, target, work):
         off = hc.wait_for(lambda: hc.close(pixel(*button(B, "minimize")), OFF), 5)
         chord(META, M)
         b("minimize")
-        click(B, *button(B, "minimize"))
         kept = minimized()
+        if not kept:
+            click(B, *button(B, "minimize"))
+            kept = minimized()
         b("shape disable 0")
         b("shape commit")
-        say(full == ([], "fullscreen"), f"not a window that fills the screen: {full}")
         say(off and kept == [], f"nor one whose app said that it may not be, whose button is switched off: {off}, {kept}")
 
         # Of an app with several windows.
@@ -248,10 +252,11 @@ def step(hc, renderer, target, work):
         b("extra 1 120 80 aaaa22")
         time.sleep(0.3)
         E = next(w["id"] for w in windows() if w["id"] not in before)
-        # (The minimized one is the one used last.)
+        # (The minimized one is the one used last: another app's window is under it, and has the keyboard next.)
+        click(A, win(A)["x"] + 130, win(A)["y"] + 80)
         bring(B)
         b("minimize")
-        click(A, win(A)["x"] + 130, win(A)["y"] + 80)
+        assert focused() == A, focused()
         chord(META, TAB)
         got = focused(), minimized()
         say(got == (E, [B]), f"Command-Tab goes to an app's window that is not minimized, and leaves the other: {got}")
@@ -310,8 +315,8 @@ def step(hc, renderer, target, work):
         ask_id = next(i for i in held if i not in (B, C))
         end("begins")
         now = win(C)
-        got = now["minimized"], now["in_sight"], win(ask_id)["in_sight"], focused() == ask_id
-        say({C, ask_id} <= set(held) and got == (False, True, True, True), f"as the session ends a minimized window with a question is shown, with its desktop: {got}")
+        got = now["minimized"], now["in_sight"], win(ask_id)["in_sight"], focused() == ask_id, win(B)["minimized"]
+        say({B, C, ask_id} <= set(held) and got == (False, True, True, True, False), f"as the session ends a minimized window with a question is shown, with its desktop, and any other is back to ask one: {got}")
         end("back")
         got = minimized()
         say(got == held, f"and is minimized again as the end is called off: {got}, {held} before")
