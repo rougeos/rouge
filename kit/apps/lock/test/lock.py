@@ -8,13 +8,16 @@ this program; this one holds the program:
 - locked, the first picture is its own and whole, never the cover;
 - each letter is a dot, and the compositor's own field is not seen; the button for Return, pressed with
   the pointer, asks for the check once, and a press beside it does nothing;
+- a key for the volume is followed by its pill, black, at the top of the main display, which goes by itself
+  and is not in the picture as somebody sees it again (T2219);
 - a wrong password is said; Caps Lock too; a wait is said while it runs and somebody sees it, and it ends
   with no word from the compositor;
 - locked, lit and left alone on battery, nothing is drawn;
 - a second display has the background alone, and its going leaves the first as it was, also one that
   comes just as the program starts;
-- while nobody sees it (another session in front here; a sleep is the same to it) the time is gone from the
-  picture, and it is back after that;
+- while nobody sees it (another session in front here; a sleep is the same to it) no frame is made; the first
+  one after it has no time, letter or message of before: it is the picture at rest, or the cover where the
+  program did not come to rest; and the time is back after that;
 - killed in the middle of a password, and stopped in the middle of one: the cover has the dots, nothing
   typed is lost, the program is started again, and the password opens;
 - an error that nothing catches, in a render or from a timer, ends the program, and it is started again.
@@ -27,7 +30,7 @@ workflow, where a missing one is a FAIL. Linux:
     python3 apps/lock/test/lock.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import collections, contextlib, json, os, re, shutil, signal, socket, subprocess, sys, tempfile, threading, time
+import collections, contextlib, glob, json, os, re, shutil, signal, socket, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -79,6 +82,16 @@ class Accounts:
                 s.sendall(b'{"answer":"right"}\n' if self.asked[-1] == PASSWORD else b'{"answer":"wrong","seconds":%d}\n' % self.wait)
 
 
+# The desktop's program, as far as the lock hears of it: a key for the volume makes it 56%.
+DESKTOP = """import json, os, socket
+feed = socket.socket(fileno=int(os.environ["ROUGE_SHELL_FEED"]))
+for line in feed.makefile():
+    if json.loads(line).get("key") == "volumeUp":
+        feed.sendall(b'{"level":"volume","at":5625,"muted":false}\\n')
+"""
+VOLUME_UP = 115
+
+
 def pid_of_program():
     for p in filter(str.isdigit, os.listdir("/proc")):
         with contextlib.suppress(OSError):
@@ -127,6 +140,10 @@ def run(work):
     with open(os.path.join(folder, "lock.shell"), "w") as f:
         # The compositor hands a shell part a few variables alone: the bus's address goes in its command.
         f.write(f"command = /usr/bin/env DBUS_SYSTEM_BUS_ADDRESS={upower.address} {shutil.which('node')} {CLI} start --app {APP} --bundle {BUNDLE}\nlock = yes\n")
+    with open(os.path.join(work, "desktop.py"), "w") as f:
+        f.write(DESKTOP)
+    with open(os.path.join(folder, "desktop.shell"), "w") as f:
+        f.write(f"command = {sys.executable} {work}/desktop.py\nfeed = yes\nkeys = system\n")
     # A session starts locked, but for the permission to open once: good for a minute here.
     with open(os.path.join(credentials, "permit"), "w") as f:
         f.write(f"{int((time.clock_gettime(time.CLOCK_BOOTTIME) + 60) * 1e6)}\n")
@@ -211,6 +228,32 @@ def run(work):
     time_in = lambda rows: white(rows, H // 10, H // 10 + 116, W // 4, W * 3 // 4)
     dots_in = lambda rows: sum(1 for y in range(FIELD_Y - 10, FIELD_Y + 10) for x in range(W // 2 - 116, W // 2 + 90) if max(pixel(rows, x, y)) < 70)
     message_in = lambda rows: white(rows, FIELD_Y + 22, FIELD_Y + 42, W // 4, W * 3 // 4)
+
+    # On the cover the letters are light dots, in a field in its middle.
+    cover_dots = lambda rows: sum(min(pixel(rows, (W - 240) // 2 + 22 + 14 * i, H // 2 + 56 + 18)) > 150 for i in range(13))
+
+    def behind(name, rests=True):
+        """Another session in front, and then ours again: whether the program came to rest, the frames made
+        meanwhile, and the first one after it. The program is stopped before the return, so that nothing newer of it
+        can be in that one; and before it is told to rest, if it is not to (`rests`)."""
+        pid, n = pid_of_program(), program()["told"]
+        if not rests:
+            os.kill(pid, signal.SIGSTOP)
+        try:
+            told(cmd="test_lock", event="away")
+            left = drawn_frames()
+            rested = bool(wait_for(lambda: program()["told"] > n and (answered() or not rests), 5, 0.01)) and rests
+            time.sleep(0.3)
+            os.kill(pid, signal.SIGSTOP)
+            made = drawn_frames() - left
+            told(cmd="test_lock", event="front")
+            # (Before it is late, after a second: then the cover is shown whatever it had drawn.)
+            is_new = bool(wait_for(lambda: drawn_frames() > left + made, 0.7, 0.002))
+            rows = png_rows(picture(name))
+        finally:
+            os.kill(pid, signal.SIGCONT)
+        saw = {"cover": is_cover(rows), "time": time_in(rows), "message": message_in(rows), "dots": cover_dots(rows) if is_cover(rows) else dots_in(rows)}
+        return rested, made, is_new and saw
 
     try:
         if not wait_for(lambda: os.path.exists(ctl), 15) or not wait_for(answered, SOON):
@@ -305,23 +348,19 @@ def run(work):
         check("lock.says-that-it-was-wrong", quiet < 20 and bool(wrong) and message > 60, {"before": quiet, "white in the line under the field": message})
 
         # A wrong one that brings a wait: its time is said in place of "Try again", and it ends by itself.
-        accounts.wait = 5
+        accounts.wait = 6
         typed(PASSWORD[:2])
         told(cmd="test_key", code=ENTER)
         # (A longer line than any other here.)
         waits = wait_for(lambda: message_in(png_rows(picture("waits"))) > message * 1.2, 5)
-        n = program()["told"]
-        told(cmd="test_lock", event="away")
-        rested = wait_for(lambda: program()["told"] > n and is_composed(), 5, 0.01)
-        unseen = message_in(png_rows(picture("wait-unseen")))
-        told(cmd="test_lock", event="front")
+        rested, made, first = behind("wait-unseen")
         again = wait_for(lambda: message_in(png_rows(picture())) > message * 1.2, 3)
         n = program()["told"]
         # (Away, the answer is forgotten: what is under the field is the note, as before any password.)
         over = wait_for(lambda: message_in(png_rows(picture("wait-over"))) < 20, 10, 0.1)
         accounts.wait = 0
-        check("lock.a-wait-is-said-and-ends-by-itself", bool(waits) and bool(rested) and unseen < 20 and bool(again) and bool(over) and program()["told"] == n,
-              {"said": bool(waits), "with nobody there": unseen, "said again": bool(again), "over": bool(over), "lines meanwhile": program()["told"] - n})
+        check("lock.a-wait-is-said-and-ends-by-itself", bool(waits) and rested and made == 0 and bool(first) and not first["cover"] and first["message"] < 20 and bool(again) and bool(over) and program()["told"] == n,
+              {"said": bool(waits), "at rest": rested, "frames with nobody there": made, "the first after it": first, "said again": bool(again), "over": bool(over), "lines meanwhile": program()["told"] - n})
 
         # Caps Lock.
         told(cmd="test_key", code=ESCAPE)
@@ -332,20 +371,79 @@ def run(work):
         gone = once(message_in, lambda n: n < 20)
         check("lock.says-that-caps-lock-is-on", None not in (off, on, gone), {"white in the line under the field": [off, on, gone]})
 
+        # The volume's key, and its pill: at the desktop's place, but clear of the time, which is high up here.
+        # Its black, its level's white and the rest of its track.
+        top = min(36, H // 10 - 52)
+        in_pill = {"black": (W // 2 + 60, top + 8), "level": (W // 2 - 60, top + 22), "track": (W // 2 + 60, top + 22)}
+        def pill(png):
+            rows = png_rows(png, top + 44)
+            return {what: pixel(rows, *at) for what, at in in_pill.items()}
+        is_pill = lambda p: near(p["black"], (0, 0, 0), 3) and near(p["level"], (255, 255, 255), 3) and near(p["track"], (51, 51, 51), 3)
+        # What the graphics driver has kept of the drawing programs that it made.
+        def made():
+            caches = os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache")
+            return sorted((name, os.path.getsize(name)) for name in glob.glob(f"{caches}/mesa_shader_cache*/**", recursive=True) if os.path.isfile(name))
+        for is_first in (True, False):
+            before, n, kept = picture(), program()["told"], made()
+            no_pill = pill(before)
+            # Until it has come and gone. (Taken first and read afterwards: it is whole for a second, and reading one
+            # takes a part of that.)
+            shots, since = [], time.monotonic()
+            told(cmd="test_key", code=VOLUME_UP)
+            while (at := time.monotonic() - since) < 5 and not (len({png for _, png in shots}) > 1 and shots[-1][1] == before):
+                shots.append((round(at, 2), picture()))
+                time.sleep(0.05)
+            looks = [(at, png, pill(png)) for at, png in shots]
+            begins = [at for at, _, is_ in looks if near(is_["black"], (0, 0, 0), 3)]
+            whole = [(at, png) for at, png, is_ in looks if is_pill(is_)]
+            # As the bar's own (menubar.py): the driver makes the blur's programs at the first pill of an account, a second
+            # and more with no graphics card, and the pill's time is over by then. Only a pill that had them made is
+            # not judged, and then the next one is.
+            if whole or not is_first or made() == kept:
+                break
+            print(f"KNOWN lock.the-volumes-key-shows-its-pill.first: T577, black at {begins[:1]}, never whole", flush=True)
+        with open(os.path.join(work, "volume.png"), "wb") as f:
+            f.write(whole[-1][1] if whole else shots[-1][1])
+        time_beside = time_in(png_rows(whole[-1][1])) if whole else 0
+        went = wait_for(lambda: pill(picture("volume-gone")) == no_pill, 5, 0.05)
+        check("lock.the-volumes-key-shows-its-pill", bool(whole) and not near(no_pill["black"], (0, 0, 0), 3) and time_beside > 300 and bool(went) and program()["told"] == n,
+              {"before": no_pill, "black at": begins[:1], "whole at": [at for at, _ in whole][:1], "of pictures": len(shots), "the last": pill(shots[-1][1]), "white where the time is": time_beside, "gone": bool(went), "states meanwhile": program()["told"] - n})
+        # Another session in front, and ours again while the pill would still be there. Behind, nothing need be
+        # composed (T2314), so it is the first picture at the return that counts. A pill in it would be on its way out
+        # within a tenth of a second, so that the picture is taken first and read afterwards, and any black counts.
+        def black(png):
+            rows = png_rows(png, top + 44)
+            return sum(near(pixel(rows, x, y), (0, 0, 0), 3) for x in range(W // 2 - 120, W // 2 + 120, 4) for y in range(0, top + 44, 2))
+        for _ in range(5):
+            n, since = program()["told"], time.monotonic()
+            told(cmd="test_key", code=VOLUME_UP)
+            came = wait_for(lambda: black(picture()) > 500, 5, 0.01)
+            told(cmd="test_lock", event="away")
+            rested = wait_for(lambda: program()["told"] > n, 5, 0.001)
+            told(cmd="test_lock", event="front")
+            back = wait_for(lambda: is_seen() and is_composed(), 5, 0.001)
+            seen_again, took = [picture("volume-seen-again"), picture(), picture()], time.monotonic() - since
+            if took < 1.4:
+                break
+            wait_for(lambda: black(picture()) == 0, 5, 0.05)
+        blacks = [black(png) for png in seen_again]
+        check("lock.no-pill-as-it-is-seen-again", bool(came) and bool(rested) and bool(back) and blacks == [0] * 3 and took < 1.4,
+              {"before": bool(came), "at rest": bool(rested), "black as it is seen again": blacks, "seconds": round(took, 2)})
+
         # A display more, and gone.
         check("lock.another-display-has-the-background-alone", *another_display("second"))
 
-        # Nobody sees it, and then again.
-        before = time_in(png_rows(picture()))
-        n = program()["told"]
-        told(cmd="test_lock", event="away")
-        rested = wait_for(lambda: program()["told"] > n and is_composed(), 5, 0.01)
-        rows = png_rows(picture("unseen"))
-        unseen = {"cover": is_cover(rows), "time": time_in(rows)}
-        told(cmd="test_lock", event="front")
-        after = once(time_in, lambda n: n > 300, "seen-again")
-        check("lock.no-time-while-nobody-sees-it", before > 300 and bool(rested) and unseen == {"cover": False, "time": 0} and bool(after),
-              {"white where the time is": before, "then": unseen, "after it": after})
+        # Nobody sees it, and then again: with its picture at rest, and where it did not come to rest. (On the picture
+        # at rest the field is empty: up to 5 dark points are its edge.)
+        for how, rests in (("no-time-while-nobody-sees-it", True), ("the-cover-where-it-did-not-come-to-rest", False)):
+            typed(PASSWORD[:3])
+            dots = once(dots_in, lambda n: n > 18)
+            before = time_in(png_rows(picture()))
+            rested, made, first = behind(f"unseen-{'at-rest' if rests else 'not-at-rest'}", rests)
+            after = once(time_in, lambda n: n > 300, "seen-again")
+            is_right = bool(first) and first["cover"] is not rests and first["time"] == 0 and first["message"] < 20 and first["dots"] < (6 if rests else 1)
+            check(f"lock.{how}", before > 300 and bool(dots) and rested is rests and made == 0 and is_right and bool(after),
+                  {"before": {"time": before, "dots": dots}, "at rest": rested, "frames with nobody there": made, "the first after it": first, "the time after it": after})
 
         # It ends, or hangs, in the middle of a password.
         for how, sent in (("killed", signal.SIGKILL), ("stopped", signal.SIGSTOP)):
@@ -364,7 +462,7 @@ def run(work):
                 if (shot := picture(f"{how}-{len(shots)}")) not in shots:
                     shots.append(shot)
             covers = [rows for rows in map(png_rows, shots) if is_cover(rows)]
-            dots = [sum(min(pixel(rows, (W - 240) // 2 + 22 + 14 * i, H // 2 + 56 + 18)) > 150 for i in range(13)) for rows in covers]
+            dots = [cover_dots(rows) for rows in covers]
             again = wait_for(lambda: is_seen() and pid_of_program() not in (None, was), 40)
             picture(f"{how}-again")
             n = len(accounts.asked)

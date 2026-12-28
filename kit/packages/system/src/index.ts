@@ -1,7 +1,7 @@
 // @rouge-kit/system: system values for a TSX app (D228; the study is
 // docs/proposals/system-values.md, the helper kit/system/README.md), the app's own folders, and calls
 // to the system's own services (T817).
-export { isolated } from "./strangerName.ts";
+export { cleaned, isolated } from "./strangerName.ts";
 export { appFolders } from "./appFolders.ts";
 export type { AppFolders } from "./appFolders.ts";
 export { appHelper } from "./appHelper.ts";
@@ -47,7 +47,10 @@ export type {
   InstalledAccess, InstalledApp, InstalledApps, OfferedApp, OpenBuild, RefusedPermission,
 } from "./appsService.ts";
 export { accounts, accountsAt } from "./accountsList.ts";
-export type { Account, AccountAction, AccountKeyboard, AccountList, AccountReading, Accounts, OwnAccount } from "./accountsList.ts";
+export type {
+  Account, AccountAction, AccountEvent, AccountEventCount, AccountEventKind, AccountKeyboard, AccountList, AccountPerson, AccountReading,
+  Accounts, OwnAccount,
+} from "./accountsList.ts";
 export { network, networkAt } from "./network.ts";
 export type {
   JoinResult, JoinTarget, NearbyEndReason, NearbyNetworks, NearbySource, Network, NetworkFailure, NetworkPlaces, NetworkResult,

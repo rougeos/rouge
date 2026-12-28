@@ -45,13 +45,15 @@ export const DRAWN = 1024 / 832;
 /** An icon is never smaller than this, however many there are. */
 const SMALLEST_TILE = 16;
 
-/** The keys of the lines after the launcher's button and before the minimized windows, each one point
- *  wide. */
-export const SEPARATOR = "separator", WINDOWS_SEPARATOR = "windows-separator";
+/** The keys of the lines after the launcher's button, and before the folders and the minimized windows;
+ *  each is one point wide. */
+export const SEPARATOR = "separator", END_SEPARATOR = "end-separator";
 
 //
 // Functions.
 //
+
+export const isSeparator = (key: string): boolean => key === SEPARATOR || key === END_SEPARATOR;
 
 /** What the dock keeps of the screen's height: a zoomed window ends above it, with the same room
  *  between them as there is under the dock. */
@@ -77,7 +79,7 @@ export function layoutDock(keys: readonly string[], metrics: DockMetrics): DockL
   let end = inset;
   for (const key of keys) {
     starts.set(key, end);
-    end += (key === SEPARATOR || key === WINDOWS_SEPARATOR ? 1 : tile) + gap;
+    end += (isSeparator(key) ? 1 : tile) + gap;
   }
   return { width: end - gap + inset, height: heightOf(metrics), starts };
 }

@@ -18,6 +18,9 @@ export interface MenuProps {
   /** Along the trigger's bottom edge: its start (default), centre or end. On a Mac the system's
    *  menu always opens at the start. */
   readonly align?: "start" | "center" | "end";
+  /** The key (test id) of an element that the menu opens over, in its middle, and not below its trigger:
+   *  an icon's place in the dock. */
+  readonly over?: string;
   /** Previews only: open. */
   readonly isInitiallyOpen?: boolean;
   /** Previews only: open, with this item's submenu showing. */
@@ -52,7 +55,7 @@ const TriggerBox = tiwi.view`
 
 /** A button that opens a menu of actions below it. */
 export const Menu: FC<MenuProps> = props => {
-  const { label, entries, align = "start", isInitiallyOpen, defaultSubmenu, openRequest, testID, trigger, onAction, onOpenChange } = props;
+  const { label, entries, align = "start", over, isInitiallyOpen, defaultSubmenu, openRequest, testID, trigger, onAction, onOpenChange } = props;
   const [isOpen, setIsOpen] = useState(!!isInitiallyOpen || !!defaultSubmenu);
   // The item chosen as the menu opens: the first that can be, when it was no pointer that opened it.
   const [initial, setInitial] = useState<string>();
@@ -93,7 +96,9 @@ export const Menu: FC<MenuProps> = props => {
           label={label}
           entries={entries}
           role="menu"
-          overlay={{ anchor: key, side: "bottom", align, gap: 2, modal: !hold.isHeld, fit: true }}
+          overlay={over
+            ? { anchor: over, side: "top", align: "center", gap: 4, modal: !hold.isHeld, fit: true }
+            : { anchor: key, side: "bottom", align, gap: 2, modal: !hold.isHeld, fit: true }}
           size={MENU_SIZE}
           initial={initial}
           openSubmenu={defaultSubmenu}

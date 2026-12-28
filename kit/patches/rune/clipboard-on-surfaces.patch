@@ -1,24 +1,5 @@
-From 735e3093e4b253a8c53f6171795b4d3492e2bbd2 Mon Sep 17 00:00:00 2001
-From: kit <kit@invalid>
-Date: Mon, 28 Dec 2026 08:28:53 -0800
-Subject: [PATCH] wayland: a layer surface holds the display's data device, so
- that it can paste
-
-Without data-control a read of the clipboard reaches the data device only by the channel that a hold
-links, and only a winit window took one. A program of layer surfaces had the device, was offered the
-copy and could copy, but every read ended unasked: no field of a shell piece pasted. Each shown
-overlay now holds it too, woken by its own waker; the hold goes with the overlay.
----
- crates/rune-host/src/overlay.rs                      |  4 ++++
- crates/rune-host/src/overlay/any_host.rs             |  5 +++++
- crates/rune-host/src/overlay/init.rs                 |  2 ++
- crates/rune-host/src/platform/wayland/drop.rs        |  1 +
- crates/rune-host/src/platform/wayland/drop/wire.rs   |  2 +-
- .../src/platform/wayland/drop/wire/clipboard.rs      | 12 ++++++++++++
- 6 files changed, 25 insertions(+), 1 deletion(-)
-
 diff --git a/crates/rune-host/src/overlay.rs b/crates/rune-host/src/overlay.rs
-index 2b5c044..25146ff 100644
+index 2b5c0440..25146ff1 100644
 --- a/crates/rune-host/src/overlay.rs
 +++ b/crates/rune-host/src/overlay.rs
 @@ -506,6 +506,10 @@ impl Backing {
@@ -33,7 +14,7 @@ index 2b5c044..25146ff 100644
      /// `system_screen_reader_active()` only after an actual accessibility wake or attach.
      #[doc(hidden)] pub a11y_woken: Option<Arc<AtomicBool>>,
 diff --git a/crates/rune-host/src/overlay/any_host.rs b/crates/rune-host/src/overlay/any_host.rs
-index 523f876..59ffe8a 100644
+index 523f8764..59ffe8a0 100644
 --- a/crates/rune-host/src/overlay/any_host.rs
 +++ b/crates/rune-host/src/overlay/any_host.rs
 @@ -643,6 +643,11 @@ impl AnyHost for OverlayHost {
@@ -49,7 +30,7 @@ index 523f876..59ffe8a 100644
          core.poll_activation_tokens(crate::time::now());
          core.apply_cursor(app.rt());
 diff --git a/crates/rune-host/src/overlay/init.rs b/crates/rune-host/src/overlay/init.rs
-index 2d5d6ed..d8a774f 100644
+index 2d5d6ed0..d8a774fb 100644
 --- a/crates/rune-host/src/overlay/init.rs
 +++ b/crates/rune-host/src/overlay/init.rs
 @@ -125,6 +125,8 @@ impl OverlayCore {
@@ -62,7 +43,7 @@ index 2d5d6ed..d8a774f 100644
              #[cfg(any(target_os = "macos", target_os = "windows"))]
              frame_wake: None,
 diff --git a/crates/rune-host/src/platform/wayland/drop.rs b/crates/rune-host/src/platform/wayland/drop.rs
-index 2029b98..2d2ff1b 100644
+index 2029b983..2d2ff1b6 100644
 --- a/crates/rune-host/src/platform/wayland/drop.rs
 +++ b/crates/rune-host/src/platform/wayland/drop.rs
 @@ -24,6 +24,7 @@
@@ -74,7 +55,7 @@ index 2029b98..2d2ff1b 100644
      pump_clipboard,
      send_clipboard, set_feedback, set_interest, sync_app_drag, take, take_app_drag, try_write_focused,
 diff --git a/crates/rune-host/src/platform/wayland/drop/wire.rs b/crates/rune-host/src/platform/wayland/drop/wire.rs
-index 828cc60..e2c114f 100644
+index 828cc60e..e2c114f2 100644
 --- a/crates/rune-host/src/platform/wayland/drop/wire.rs
 +++ b/crates/rune-host/src/platform/wayland/drop/wire.rs
 @@ -65,7 +65,7 @@ use clipboard::{ClipboardWorker, OwnedClipboard};
@@ -87,7 +68,7 @@ index 828cc60..e2c114f 100644
  };
  #[cfg(any(test, feature = "test-hooks"))]
 diff --git a/crates/rune-host/src/platform/wayland/drop/wire/clipboard.rs b/crates/rune-host/src/platform/wayland/drop/wire/clipboard.rs
-index c01f82e..29d1ca4 100644
+index c01f82e5..29d1ca4a 100644
 --- a/crates/rune-host/src/platform/wayland/drop/wire/clipboard.rs
 +++ b/crates/rune-host/src/platform/wayland/drop/wire/clipboard.rs
 @@ -118,6 +118,18 @@ impl Drop for ClipboardHold {
@@ -109,6 +90,3 @@ index c01f82e..29d1ca4 100644
      if has_data_control(display_ptr)? {
          return None;
      }
--- 
-2.98.0
-

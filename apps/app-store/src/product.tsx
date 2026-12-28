@@ -1,5 +1,5 @@
 import { useState, type FC } from "react";
-import { Button, Column, Icon, Link, Pressable, Row, Select } from "@rouge-kit/components";
+import { AppIcon, Button, Column, Icon, Link, Pressable, Row, Select } from "@rouge-kit/components";
 import { chevronDown, chevronRight, shieldCheck } from "@rouge-kit/icons";
 import { formatSize, t, Tr } from "@rouge-kit/intl";
 import { Image, type ImageSource } from "@rouge-kit/react";
@@ -7,7 +7,6 @@ import { tiwi } from "@rouge-kit/style";
 import { FlatPortDetails } from "./flatPortDetails.tsx";
 import { ProductAccess } from "./productAccess.tsx";
 import { JobNotice } from "./jobNotice.tsx";
-import { StoreIcon } from "./storeIcon.tsx";
 import { categories } from "./categories.ts";
 import { type LiveMarket, type Listing, type Action, type Stage, type State, type Selection } from "./useMarket.ts";
 
@@ -166,7 +165,7 @@ export const Product: FC<ProductProps> = props => {
   return (
     <>
       <Header>
-        <StoreIcon icon={app.icon} size={84} />
+        <AppIcon icon={app.icon} size={84} />
         <Identity>
           <Name role="heading">{app.name}</Name>
           {!!app.summary && <Tagline>{app.summary}</Tagline>}

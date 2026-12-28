@@ -346,6 +346,12 @@ And the lock's password (T1516), in two steps, with a stand-in for the account s
   system key in the compositor's hand, locks after that key. With no place for a password in memory the cover says that
   none can be checked. With its memory shut, another process of the same user is refused it, and its map.
 
+A session that is behind another one has a step of its own, `session_behind` (T2314): ten apps, the bar and the
+stand-in that draws the locked screen, with `test_lock` in the place of a second session. No picture is made and none begun;
+every app that draws all the time goes on at one word a second, all in one wake-up of ours; once nobody asks there is none; each
+app is told that nobody sees it, one that opens behind too; the login service is told at once; and back in front the first
+picture is timed. On a virtual card, with two real sessions, `test/shown-check.py` counts how often the kernel wakes it.
+
 The sign-in screen has a step of its own, `greeter` (T2326; `test/steps/greeter.py`, whose head lists the faults that
 were seen), with the same stand-in as the service's other socket: the list and its changes, who is chosen, each end of
 a sign-in, one that is given up, also while its connection is still being made, and the limit that begins anew at each
@@ -794,10 +800,14 @@ Then the machine that sleeps by itself (task T1552, `machine_sleeps`): when the 
 that nobody is there and that somebody is, by the time in the file, by a new one, by `never`, by another word and by
 no file; the wake that nobody follows, a sleep that was called off, an input before the word that the machine woke,
 and a word that is not the login service's; a login service that is there after the compositor, and one that gives
-no answer; a film; and what the unit is told meanwhile. The signs of life come more
-often (`ROUGE_COMPOSITOR_TEST_ALIVE_MS`), and `test_idle` with `slept_ms` is a sleep of that length (both with test
-input only). Not shown here: a real sleep, and a compositor that hangs. The words to the service manager were tried
-with a program of a few lines under a real one.
+no answer; and a film. `test_idle` with `slept_ms` is a sleep of that length (with test input only). Not shown here: a
+real sleep.
+
+In the same step, that the unit is watched (T2425): from `READY=1` on, for 30 s with somebody there and for 5 minutes
+with nobody; that a sign of life goes with a turn that the loop makes anyway, and a timer gives it at rest; and that a
+compositor that is stopped gives none. The signs come more often there (`ROUGE_COMPOSITOR_TEST_ALIVE_MS`, with test
+input only). Not shown here: that a real service manager ends it and starts it anew, locked. That is the base's test of
+the session.
 
 Then the keyboard's layout (task T1774, `keyboard_layout`), with a locale service of the check's own (`LocaleBus`):
 at the start; a change while a window has the keyboard, while Shift and a key are held, with Caps Lock on, and while

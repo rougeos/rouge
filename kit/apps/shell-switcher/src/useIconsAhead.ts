@@ -29,7 +29,7 @@ export const useIconsAhead = controller(function useIconsAhead(): void {
     }
     let stop = () => {};
     const timer = setTimeout(() => {
-      stop = readAppIconsAhead([...installed.value.icons.values()], ICON_SIDE, scale);
+      stop = readAppIconsAhead("switcher", [...installed.value.icons.values()], ICON_SIDE, scale);
     }, AFTER);
     return () => {
       clearTimeout(timer);

@@ -317,6 +317,16 @@ pub(crate) fn slot_key(h: &Host, list: NodeId, i: usize) -> String {
     }
 }
 
+/// The slot's key of the record keyed `k`, for a place to show: a row the interface draws itself
+/// has its element's key, not the record's (`slot_key`).
+pub(crate) fn record_key(h: &Host, list: NodeId, k: &str) -> String {
+    let tree = h.tree();
+    let drawn = tree.lists.get(&list).zip(tree.nodes.get(&list)).and_then(|(data, n)| {
+        n.children.iter().find(|c| tree.nodes.get(c).and_then(|c| c.props.index).is_some_and(|i| data.key(i) == k))
+    });
+    drawn.map_or_else(|| row_key(list, k), |c| format!("r{c}"))
+}
+
 /// Builds row `i` of template list `list` from its record.
 fn row(h: &Host, list: NodeId, i: usize, inh: &Inherited, env: Env) -> Option<El> {
     let tree = h.tree();

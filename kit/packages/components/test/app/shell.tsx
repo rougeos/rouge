@@ -1,5 +1,6 @@
 // Shell surfaces (test/shell.py; docs/shell-surfaces.md). One bundle, chosen by SHELL_TEST_MODE:
-//   window      an ordinary window: a field (sh-field) and a button that counts presses
+//   window      an ordinary window: a field (sh-field), where Return copies "from a window" (and sh-copied
+//               says whether the clipboard took it), and a button that counts presses
 //               (sh-press, its label "pressed N"), to sit under the surfaces; with SHELL_TEST_START
 //               (see launcher) the button also starts that program, as any app starts another
 //   background  a surface filling the display under everything, solid #20c040
@@ -32,7 +33,7 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { useEffect, useState, type FC } from "react";
 import { startApp } from "@rouge-kit/apps";
-import { launchEnvironment, render, ShellSurface } from "@rouge-kit/react";
+import { launchEnvironment, native, render, ShellSurface } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -182,6 +183,7 @@ function useThreadEnd(ends: unknown) {
 
 const WindowPage: FC = () => {
   const [count, setCount] = useState(0);
+  const [isTaken, setIsTaken] = useState<boolean>();
   const press = () => {
     setCount(c => c + 1);
     if (process.env.SHELL_TEST_START) start({});
@@ -189,8 +191,11 @@ const WindowPage: FC = () => {
 
   return (
     <Page>
-      <Field testID="sh-field" />
+      {/* Return puts a text on the clipboard, for the launcher's check of `native.copy`. */}
+      <Field testID="sh-field" keys={["Enter"]} onKeyDown={() => void native.copy("from a window").then(setIsTaken)} />
       <Button testID="sh-press" role="button" aria-label={`pressed ${count}`} onPress={press} />
+      {/* Last: the button above has its place under the surfaces (menubar.py, shell.py). */}
+      <Clock role="status" testID="sh-copied">{String(isTaken)}</Clock>
     </Page>
   );
 };

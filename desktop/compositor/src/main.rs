@@ -10,6 +10,7 @@
 mod accents;
 mod accounts_line;
 mod activation;
+mod alive;
 mod app_menus;
 mod app_scale;
 mod apps;
@@ -113,6 +114,7 @@ mod small_method;
 mod toolkit;
 mod touchpad;
 mod translate;
+mod unseen;
 mod unused;
 mod udev;
 mod waiting;
@@ -644,10 +646,8 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         };
         state.restore.test_shift = of(Hook::Shift).is_some();
         state.restore.test_behind = of(Hook::Behind).is_some();
-        // The time between two signs of life (away.rs).
-        if let Some(ms) = of(Hook::AliveMs) {
-            state.away.alive_every = std::time::Duration::from_millis(ms.into());
-        }
+        // The longest between two signs of life (alive.rs).
+        state.alive.test_every = of(Hook::AliveMs).map(|ms| std::time::Duration::from_millis(ms.into()));
     }
     state.restore.is_sign_in = is_sign_in;
     let folder = record::folder(|name| std::env::var_os(name), notify.is_some());
@@ -752,12 +752,14 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.between_turn();
                 state.switcher_row_turn();
                 state.menu_takes_pointer_back();
+                state.keyboard_follow();
                 state.pointer_follow();
                 state.restore_turn();
                 state.closing_follow();
                 state.minimizing_follow();
                 state.sessions_follow();
                 state.behind_look();
+                state.alive_turn();
                 let _ = state.dh.flush_clients();
             })
             .map_err(|e| e.to_string())

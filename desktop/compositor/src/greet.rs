@@ -138,7 +138,7 @@ pub struct Account {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Who {
     people: Rc<Vec<Account>>,
-    chosen: Option<String>,
+    pub chosen: Option<String>,
     /// What the service said last of the sign-in that runs.
     step: Option<Step>,
     /// Why the last try came to nothing: the service's reason, or `desktop` for one
