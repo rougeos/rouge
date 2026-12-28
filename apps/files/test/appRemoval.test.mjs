@@ -286,3 +286,5 @@ test("an incomplete or older List cannot authorize either removal choice", async
     }
   }
 });
+
+test("trial: broken on purpose (T2287)", () => { throw new Error("broken on purpose"); });
