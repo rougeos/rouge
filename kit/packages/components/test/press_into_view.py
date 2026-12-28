@@ -22,8 +22,10 @@ from reading import bounds  # noqa: E402
 
 # Half a point: an edge the display's pixels may round.
 NEAR = 0.6
-# Each area's padding above its first row and below its last.
+# Each area's padding above its first row and below its last: what is left between a row brought in and
+# the edge. Under a grid's item there is also the 8 points of its own line.
 ROOM = {"list": 3, "table": 8, "grid": 8}
+UNDER = {"grid": 8}
 # An item's prefix in each area, and how many there are.
 COUNT = 30
 
@@ -53,12 +55,12 @@ def press(a, x, y):
 
 
 def cut(a, area, edge):
-    """The first item cut by the area's `edge` with at least 6 points of it in view."""
+    """The first item cut by the area's `edge` with at least 3 points of it in view."""
     top, end = view(a, area)
     for y, h, x, id in rows(a, area):
         seen = min(y + h, end) - max(y, top)
         outside = y + h > end + 1 if edge == "end" else y < top - 1
-        if outside and seen >= 6:
+        if outside and seen >= 3:
             return y, h, x, id, (max(y, top) + min(y + h, end)) / 2
     return None
 
@@ -75,16 +77,19 @@ def one(a, area):
         top, end = view(a, area)
         now = bounds(a, id)
         space = end - now[1] - now[3] if edge == "end" else now[1] - top
-        check(f"press-into-view.{area}.{name}", abs(space - room) <= NEAR, {"space": round(space, 2), "row": now, "view": [top, end]})
+        want = room + (UNDER.get(area, 0) if edge == "end" else 0)
+        check(f"press-into-view.{area}.{name}", abs(space - want) <= NEAR, {"space": round(space, 2), "row": now, "view": [top, end]})
     top, end = view(a, area)
     inside = [r for r in rows(a, area) if r[0] >= top - NEAR and r[0] + r[1] <= end + NEAR]
-    before = rows(a, area)
+    before = {r[3]: r[0] for r in rows(a, area)}
+    moved = None
     if inside:
         # The last one wholly in view: the closest to the end.
         y, h, x, _ = inside[-1]
         press(a, x, y + h / 2)
-    check(f"press-into-view.{area}.whole", bool(inside) and rows(a, area) == before,
-          {"pressed": inside[-1:] , "before": before[:3], "after": rows(a, area)[:3]})
+        # Which rows are built can change; where each one is must not.
+        moved = {r[3]: (before[r[3]], r[0]) for r in rows(a, area) if r[3] in before and abs(r[0] - before[r[3]]) > NEAR}
+    check(f"press-into-view.{area}.whole", bool(inside) and not moved, {"pressed": inside[-1:], "moved": dict(list((moved or {}).items())[:3])})
 
 
 def last(a):
