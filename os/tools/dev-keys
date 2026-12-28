@@ -280,6 +280,9 @@ outside_git() {
   done
 }
 
+# A key that a firmware reads (PK, KEK, the offline ones, db) is RSA-2048,
+# which every firmware takes; one that no firmware reads (the image's roots
+# and leaf, the module keys) is RSA-4096.
 # Generation $1 of the two signing keys, issued by holder $2's (number) roots,
 # whose keys are $3 (start-up) and $5 (image); public files under $4. Leaves the private keys in db_key and sign_key.
 db_key=
@@ -289,7 +292,7 @@ generation() {
   db_key=$(rsa 2048)
   issue "${db_key}" "Rouge LAB TEST db generation ${gen} - DO NOT TRUST" "${root_key}" "${out}/${boot}/offline-$n.crt" "${out}/${boot}/db.crt.new" ""
   matches "${db_key}" "${out}/${boot}/db.crt.new" || die "the boot key and its certificate do not match"
-  sign_key=$(rsa 3072)
+  sign_key=$(rsa 4096)
   issue "${sign_key}" "Rouge TEST dev image generation ${gen} - DO NOT TRUST" "${image_key}" "${out}/${boot}/image-$n.crt" \
     "${out}/${policy}/TEST-dev-sign.crt.new" "$(names "${gen}")"
   matches "${sign_key}" "${out}/${policy}/TEST-dev-sign.crt.new" || die "the image key and its certificate do not match"
@@ -375,7 +378,7 @@ cmd_new() {
     self_signed "${kek}" "Rouge LAB TEST KEK $n - DO NOT TRUST" "${out}/${boot}/KEK-$n.crt" ""
     full=$(cd "${dir}" && pwd -P) || die "${dir} cannot be entered"
     echo "file ${full}/rouge-dev-root-$n.locked" >> "${marker}"
-    image=$(rsa 2048)
+    image=$(rsa 4096)
     self_signed "${image}" "Rouge LAB TEST image $n - DO NOT TRUST" "${out}/${boot}/image-$n.crt" ca
     lock "${key}
 ${kek}
@@ -578,6 +581,13 @@ cmd_rehearse() {
     ! chain "${work}/db.pem" "${cert}" || die "db's roots take the image key: it could start a computer"
     chain "${work}/db.pem" "$d/public$g/${boot}/db.crt" || die "no start-up root issued the boot key's certificate"
     ! chain "$d/public$g/${policy}/TEST-dev-roots.pem" "$d/public$g/${boot}/db.crt" || die "the image roots take the boot key"
+    local one bits
+    for one in "${cert}:4096" "$d/public$g/${boot}/image-1.crt:4096" "$d/public$g/${boot}/image-2.crt:4096" \
+      "$d/public$g/${boot}/db.crt:2048" "$d/public$g/${boot}/offline-1.crt:2048" "$d/public$g/${boot}/offline-2.crt:2048" \
+      "$d/public$g/${boot}/KEK-1.crt:2048" "$d/public$g/${boot}/KEK-2.crt:2048"; do
+      bits=$("${openssl}" x509 -in "${one%:*}" -noout -text | sed -n 's/.*Public-Key: (\([0-9]*\) bit).*/\1/p')
+      [ "${bits}" = "${one##*:}" ] || die "${one%:*} holds a key of ${bits} bits, not ${one##*:}"
+    done
     echo "signed and checked, each against its own roots only: $(fingerprint "${cert}")"
   done
   echo "rehearsal in $d (throwaway keys). Full check: os/tools/dev-keys-check $1"
