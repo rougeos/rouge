@@ -40,7 +40,7 @@
 //! - **Tab goes from the field to its bar** (T2219), and the arrows, Tab and Return are then said on the
 //!   line as for a menu. The first character that is typed is the password's all the same, and brings the
 //!   person back to the field, so that the Return after it is the password's too. Escape goes back and
-//!   empties nothing. Return in the bar counts as a press on the program.
+//!   empties nothing. Return in the bar, or on something in a menu, counts as a press on the program.
 //! - **What it can start** without the password is the list in leave.rs, and nothing else: `{"start":"restart"}`,
 //!   after a press, and `{"answer":"yes"}` or `{"answer":"no"}` to the question that then stands in its state. That
 //!   question has the arrows, Tab and Return as a menu has.
@@ -441,13 +441,15 @@ impl LockProgram {
         if !key.is_empty() {
             self.send(&json!({"key": key}));
         }
+        if key == "return" {
+            self.press = Some(Instant::now());
+        }
         match key {
             // One Return is a menu's at most: the next is the password's, whatever it does.
             "return" if self.has_menu => {
                 self.menu_closes();
                 self.bar_closes();
             }
-            "return" => self.press = Some(Instant::now()),
             // From a menu back to the bar, and from there to the field.
             "" if self.has_menu => self.menu_closes(),
             "" => self.bar_closes(),
@@ -1075,6 +1077,7 @@ mod tests {
         assert!(press(&mut p, keysyms::KEY_Escape) && !p.has_menu && p.has_bar);
         p.has_menu = true;
         assert!(press(&mut p, keysyms::KEY_Return) && !p.has_menu && !p.has_bar, "the next Return is the password's");
+        assert!(p.takes_press() && !p.takes_press(), "and this one is a press, for what it was on");
         assert_eq!(told(&mut theirs), "{\"menu\":\"closed\"}\n{\"key\":\"return\"}\n{\"menu\":\"closed\"}\n{\"bar\":\"closed\"}\n");
     }
 

@@ -79,7 +79,8 @@ from there on of the same keys as in a menu, until `{"bar":"closed"}`:
   after it is the password's too.
 - Escape goes back to the field, and empties nothing. So does a press of the pointer, a sleep, another person's session, and
   the cover in the program's place.
-- Return in the bar counts as a press on the program, for one word (below), wherever the pointer is.
+- Return in the bar, or on something in a menu, counts as a press on the program, for one word (below), wherever
+  the pointer is.
 - A menu that was opened from the bar: Escape goes back to the bar, and Return on something in it closes both.
 
 After a key for the volume, the screen's light or the keyboard's, one line says how that stands, for the
@@ -94,6 +95,20 @@ of a percent.
   person's session, an unlock, or the cover.
 - None comes while the program rests or the cover is seen in its place. The key does what it does all the same.
 
+**What was started here without the password** (T2219, `leave.rs`) is in the state while it stands, as `leave`:
+`{"what":"restart","is":"asks","closed":false}`. `what` is one of the whole list, `sleep`, `restart` and `shutDown`.
+
+| `is` | Meaning |
+| --- | --- |
+| `asks` | The question, before a restart or a shutdown: open apps will be closed. The program shows it with its two buttons, and has the keys as in a menu. It is over with `answer`, Escape, a character that is typed, 10 s without a key, a sleep, another session, the way in, and the cover |
+| `goes` | The desktop's program does it |
+| `work` | It came to nothing, as an app has unsaved work: the person is to unlock first |
+| `people` | It came to nothing, as others are signed in |
+| `failed` | It came to nothing |
+
+The last three stand until the next key, or for 10 s. `closed` says that apps were asked to close before that. No
+name and no number of anything is told.
+
 ## What it says
 
 | Line | Counts |
@@ -102,6 +117,8 @@ of a percent.
 | `{"submit":"now"}` | Return. After a press on it, once for each press, and not with an empty field, but for somebody who is signed in |
 | `{"choose":"tom"}` | At the sign-in screen: this person is chosen, by the sign-in name. After a press on it, once for each press, and only one of `people`. It empties the field and gives up a sign-in that runs. **On a person's own locked screen**, with `others`: the service is asked to bring that person forward. It empties the field and ends a check. Null is somebody else, who is then picked at the sign-in screen. While `change` is true it counts nowhere |
 | `{"menu":"open"}`, `{"menu":"closed"}` | `open` after a press on it, once for each press; else it is answered with `closed` |
+| `{"start":"restart"}` | One of the list above. After a press on it, once for each press, and not while a password is checked. Sleep goes on at once, and the others have the question first |
+| `{"answer":"yes"}`, `{"answer":"no"}` | To that question. `yes` after a press on it, another one than that for `start` |
 | `{"bar":"closed"}` | Tab went past the bar's last stop, or `backtab` before its first: the keys are the field's again. It is not answered |
 
 A press is good for 1 s, counted again from its release, and until the next key. It is over at a sleep and as another
