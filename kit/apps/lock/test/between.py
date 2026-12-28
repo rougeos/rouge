@@ -245,7 +245,7 @@ def run(work):
             back, after = says(field=FIELD, line=NOTE)
             check(f"between.a-screen-that-nobody-picked-by-{how}", ok and still and back, {"says": saw, "after a letter": then, "and then": after})
 
-        # Brought back while a change ran: why, and the next Escape takes that away.
+        # Brought back while a change ran: why, also once Escape has brought the field. The next takes it away.
         asked = asks()
         accounts.begins()
         time.sleep(0.2)
@@ -255,7 +255,7 @@ def run(work):
         accounts.say(answer="back", change=accounts.number, reason="silent")
         ok, saw = says(field=None, line=words["silent"], spoken=words["silent"], **{"is off": False, "line at": at})
         key(ESCAPE)
-        then, after = says(field=None, line=HINT)
+        then, after = says(field=FIELD, line=words["silent"])
         key(ESCAPE)
         back, last = says(field=FIELD, line=NOTE)
         check("between.brought-back-it-says-why", asked and ok and then and back, {"says": saw, "after Escape": after, "after another": last})
@@ -282,7 +282,7 @@ def run(work):
         ok, saw = says(field=FIELD, line=NOTE)
         now = [time.strftime("%I:%M", time.localtime(time.time() + hour - earlier)).lstrip("0") for earlier in (0, 60)]
         picture("an-hour-later")
-        check("between.a-screen-that-was-picked-does-not-say-how", bool(ready) and ok and lines == {""}, {"drawn": bool(ready), "lines": sorted(lines), "says": saw})
+        check("between.a-screen-that-was-picked-does-not-say-how", bool(ready) and ok and lines == {NOTE}, {"drawn": bool(ready), "lines": sorted(lines), "says": saw})
         check("between.the-first-time-is-the-right-one", bool(times) and set(times) <= set(now), {"showed": times, "it is": now[0]})
     finally:
         stop(comp, log, log_path, "between.log")
