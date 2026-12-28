@@ -80,9 +80,9 @@ pub const RADIUS_MAX: u32 = crate::painter::RADIUS_MAX;
 pub const RECTS_MAX: usize = 64;
 /// The range a coordinate the client gives is brought into.
 pub const SANE: i64 = 65536;
-/// The controls' block: three buttons, in points (decorations.rs draws them).
-pub const CONTROLS_W: i32 = 54;
-pub const CONTROLS_H: i32 = 14;
+/// The controls' block: the three buttons' lights, in points (decorations.rs draws them).
+const CONTROLS_W: i32 = crate::decorations::LIGHTS.0;
+const CONTROLS_H: i32 = crate::decorations::LIGHTS.1;
 /// The buttons as `set_disabled_controls` has them.
 const CLOSE_BIT: u32 = shape::Control::Close as u32;
 const MINIMIZE_BIT: u32 = shape::Control::Minimize as u32;
