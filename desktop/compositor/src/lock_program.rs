@@ -433,8 +433,8 @@ impl LockProgram {
     }
 
     /// It says that a menu is open. If it was told to rest by then, that menu may be on its picture at rest, for
-    /// anybody who lights the screen: it is at rest once it has drawn the next state, which comes after the end of
-    /// the menu.
+    /// anybody who lights the screen. It is closed at the end of this turn (`lock_program_turn`), and the next
+    /// state comes after that: at rest it is once it has drawn that one.
     fn menu_at_rest(&mut self) {
         if let Some(l) = self.line.as_mut().filter(|l| l.told.as_ref().is_some_and(|t| t.rests)) {
             l.rest = l.n + 1;
@@ -648,9 +648,8 @@ impl Comp {
                 Say::Menu(Menu::Closed) => self.lock_program.has_menu = false,
                 Say::Menu(Menu::Open) => {
                     self.lock_program.has_menu = true;
-                    let is_free = self.lock_program_is_free();
                     match self.lock_program_may_ask() {
-                        Some(press) if !press.has_opened && is_free => {
+                        Some(press) if !press.has_opened => {
                             // Its button chooses as it is let go, which it may have been by now.
                             let is_down = self.buttons_down.contains(&BTN_LEFT) && !self.kept_presses.contains(&BTN_LEFT);
                             let at = press.at.filter(|_| press.is_button && !is_down);
