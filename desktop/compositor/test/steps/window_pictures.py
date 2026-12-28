@@ -117,6 +117,10 @@ def step(hc, renderer, target, work):
         # Their places. A has something of the dock's in front at its corner, round there, which it names far too large.
         at_a, at_b = place(A, 20, 6, 48, 24, 8, (36, 14, 200, 200, 8)), place(B, 70, 6, 24, 48, 3)
         name(at_a, at_b, commit=False)
+        # (A frame of another reason, or there is none to look at.)
+        drawn = ask(cmd="frames")["frames"]["drawn"]
+        ask(cmd="test_motion", x=2, y=H // 2)
+        assert hc.wait_for(lambda: ask(cmd="frames")["frames"]["drawn"] > drawn, 2), "no frame was drawn"
         early = off(see(), nothing)
         pieces["dock"](f"pictures {DOCK} commit")
         shown = {(30, 9): PART, (40, 15): PART, (48, 9): WIDE, (64, 16): WIDE, (24, 26): WIDE, (54, 26): WIDE,
