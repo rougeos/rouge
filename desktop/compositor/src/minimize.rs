@@ -129,7 +129,7 @@ impl Comp {
         let to = self.desktop_of(&root);
         set_before(&root, None);
         let is_in_sight = self.screens.ids().any(|s| self.screens[s].row.in_sight() == to);
-        self.send_back(&its, Some(to).filter(|_| !is_in_sight));
+        self.send_back(&its, (!is_in_sight).then_some(to));
         if is_behind {
             // (The top one first, so that they keep their order.)
             for o in its.iter().rev() {
