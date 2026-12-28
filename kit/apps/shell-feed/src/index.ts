@@ -493,14 +493,16 @@ function appsOf({ apps, programs, focus: value }: Record<string, unknown>): Told
   };
 }
 
-/** `line`: as `publishApps`. */
-function publishWindows(told: readonly ToldWindow[] | undefined, line: string): void {
+/** `value`: a state line's `windows`. Read only when it is another than before, as most lines are for
+ *  something else. */
+function publishWindows(value: unknown): void {
+  const line = JSON.stringify(value) ?? "";
   if (line === toldWindowsLine) {
     return;
   }
   toldWindowsLine = line;
-  toldWindows = told;
-  windowsListeners.forEach((listener) => listener(told));
+  toldWindows = windowsOf(value);
+  windowsListeners.forEach((listener) => listener(toldWindows));
 }
 
 /** The windows a line names, or undefined for one that says nothing of them. */
@@ -576,7 +578,7 @@ function openFeed(): void {
       publishEnding(endingOf(message.canEnd, message.ending));
       publishFocus(focusOf(message.focus));
       publishAwake(awakeOf(message.awake, message.awakeUntil));
-      publishWindows(windowsOf(message.windows), JSON.stringify(message.windows) ?? "");
+      publishWindows(message.windows);
     }
     if (Array.isArray(message.apps)) {
       const { apps, programs, focus: value } = message;
@@ -640,7 +642,7 @@ function openFeed(): void {
     publishEnding({ canEnd: false, left: undefined });
     publishSwitcher(undefined);
     publishApps(undefined, "");
-    publishWindows(undefined, "");
+    publishWindows(undefined);
     publishQuestion(undefined);
   });
 }
@@ -724,8 +726,8 @@ export function endProgram(program: number): void {
   sayBack("a program could not be ended", { apps: "end", program });
 }
 
-/** The person's windows, the one used last first (undefined: the compositor does not say), and each
- *  change of them; returns the way to stop. */
+/** The person's windows, the one used last first (undefined: the compositor does not say, as behind the
+ *  lock), and each change of them; returns the way to stop. */
 export function watchWindows(listener: (windows: readonly ToldWindow[] | undefined) => void): { readonly now: readonly ToldWindow[] | undefined; readonly stop: () => void } {
   openFeed();
   windowsListeners.add(listener);

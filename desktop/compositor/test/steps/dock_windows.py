@@ -11,6 +11,8 @@ DOCK = "org.rouge.Shell.dock"
 MAIL, NOTES = "org.example.Mail", "org.example.Notes"
 # In every title that a window here has: what no line of the log may hold.
 PRIVATE = "Quarterly"
+# The kernel's numbers.
+ESCAPE, TAB, META = 1, 15, 125
 
 
 def step(hc, renderer, target, work):
@@ -201,6 +203,17 @@ def step(hc, renderer, target, work):
         time.sleep(0.4)
         say(got == (None, m), f"while a question of the system's has the keyboard nothing comes forward: {got}, {m} is on top")
 
+        # In the middle of a choice by Command-Tab.
+        ask(cmd="test_key", code=META, state="press")
+        ask(cmd="test_key", code=TAB)
+        press_dock()
+        bring(k)
+        got = focused(), [w["id"] for w in windows()][-1]
+        ask(cmd="test_key", code=ESCAPE)
+        ask(cmd="test_key", code=META, state="release")
+        time.sleep(0.3)
+        say((got, focused()) == ((None, m), m), f"nor while Command-Tab is held, and the choice ends as it would have: {got}, then {focused()}, {m} is meant")
+
         # On another desktop.
         one = next(w["desktop"] for w in windows() if w["id"] == p)
         two = ask(cmd="test_desktop_add")["desktop"]
@@ -269,19 +282,26 @@ def locked(hc, renderer, target, work, say):
                     hc.told_to(c.ctl, {"cmd": "test_button", "x": x, "y": y, "state": state})
             nobody = not any(w["focused"] for w in hc.told_to(c.ctl, {"cmd": "windows"})["windows"])
             pressed = int(dock("pointer").split()[3])
+            raw = lambda: json.loads(dock("feed"))["lines"]
+            made = lambda: hc.told_to(c.ctl, {"cmd": "feed"})["feed"]["windows_made"]
+            other(f"title {PRIVATE} before the lock")
+            is_told = hc.wait_for(lambda: f"{PRIVATE} before the lock" in raw()[-1], 3)
+            n = len(raw()), made()
             # (By no press, so that the dock's is still the last one.)
             hc.told_to(c.ctl, {"cmd": "lock"})
             is_locked = hc.stage_is(c.ctl, "locked")
             dock("feed-write " + (json.dumps({"bring": before[0]}) + "\n").encode().hex())
             time.sleep(0.4)
+            now = order()
             other(f"title {PRIVATE} behind the lock")
             time.sleep(0.6)
-            has = lambda: any("behind the lock" in json.dumps(json.loads(l).get("windows")) for l in json.loads(dock("feed"))["lines"])
-            shut = has()
+            since, more = raw()[n[0]:], made() - n[1]
+            say(nobody and is_told and len(since) > 0 and not any("windows" in l or PRIVATE in l for l in since) and more == 0,
+                f"behind the lock no line has a window, not one from before it either, and no list is made: {len(since)} lines, {sum(PRIVATE in l for l in since)} with a title, {more} lists")
             hc.told_to(c.ctl, {"cmd": "unlock"})
-            opened = hc.stage_is(c.ctl, "open") and hc.wait_for(has, 3)
-            say(nobody and not shut and opened, f"a title that changes behind the lock is told once the screen is open: before {shut}, after {opened}, nobody in front {nobody}")
-            say(pressed > 0 and is_locked and len(before) == 2 and order() == before, f"while the screen is locked nothing comes forward, the press from before it included: {before}, {order()}")
+            opened = hc.stage_is(c.ctl, "open") and hc.wait_for(lambda: f"{PRIVATE} behind the lock" in raw()[-1], 3)
+            say(opened, f"as the screen opens it is told the windows as they are by then, with nobody in front: {opened}")
+            say(pressed > 0 and is_locked and len(before) == 2 and now == before, f"while the screen is locked nothing comes forward, the press from before it included: {before}, {now}")
         finally:
             other.close()
             dock.close()

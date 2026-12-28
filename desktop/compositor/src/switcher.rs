@@ -202,11 +202,11 @@ impl Comp {
         }
     }
 
-    /// Whether a window may be chosen now, by the switcher's key or in the dock; the launcher goes first if
-    /// it is open.
+    /// Whether a window may be chosen now, by the switcher's key or in the dock, which it may not be in the
+    /// middle of another choice; the launcher goes first if it is open.
     pub fn switcher_is_free(&mut self, by: &str) -> bool {
         self.launcher_close(by);
-        !self.lock.is_shut() && !self.lock.is_greeter && self.exclusive_over_edge().is_none()
+        self.switcher.gesture.is_none() && !self.lock.is_shut() && !self.lock.is_greeter && self.exclusive_over_edge().is_none()
     }
 
     /// The windows there are, on every desktop, with who each one's app is: the ones used last first,
@@ -384,6 +384,20 @@ impl Comp {
         self.show_desktop(desktop, Some(w), Going::Seen).is_ok()
     }
 
+    /// The window that the key above Tab goes to, or the dock, comes forward with the keyboard. A menu that is
+    /// open goes first: ended later, it would give the keyboard back to who had it before.
+    pub fn switcher_to(&mut self, w: &Window) {
+        // (It may be another client's.)
+        self.copy_late_noted();
+        if let Some((serial, grab)) = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?))) {
+            self.end_menus(serial, grab);
+        }
+        if self.switcher_bring(w) {
+            self.focus_window(w);
+            self.ping_window(w);
+        }
+    }
+
     /// The next window of the app in front, or with `way` -1 the one before.
     fn switcher_window(&mut self, way: isize) {
         if !self.switcher_is_free(KEY) {
@@ -411,8 +425,6 @@ impl Comp {
                 }
             }
             (len, front) => {
-                // (Another window of the app may be another client's.)
-                self.copy_late_noted();
                 let to = match front {
                     None => ring[0].clone(),
                     Some(front) if way == 1 => {
@@ -423,13 +435,7 @@ impl Comp {
                     }
                     Some(_) => ring[len - 1].clone(),
                 };
-                if let Some((serial, grab)) = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?))) {
-                    self.end_menus(serial, grab);
-                }
-                if self.switcher_bring(&to) {
-                    self.focus_window(&to);
-                    self.ping_window(&to);
-                }
+                self.switcher_to(&to);
             }
         }
     }
