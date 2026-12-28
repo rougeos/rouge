@@ -455,7 +455,12 @@ impl LockProgram {
 
     /// The press that what it asks for comes from, which is then used up.
     fn takes_press(&mut self) -> Option<Press> {
-        self.press.take().filter(|p| p.at.is_some_and(|at| at.elapsed() < PRESS_LIFE))
+        let press = self.press.take()?;
+        let age = press.at?.elapsed();
+        if age >= PRESS_LIFE {
+            tracing::warn!("the program that draws the locked screen answered a press after {} ms: it counts for nothing", age.as_millis());
+        }
+        (age < PRESS_LIFE).then_some(press)
     }
 
     /// The button is let go. A press that is used up stays so, but for the one that opened a menu: over an item
