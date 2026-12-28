@@ -289,7 +289,10 @@ def as_a_card():
         d.key(1)
         check("folders.escape-closes-it", bool(wait_for(lambda: d.card() is None, 2, 0.01)), {})
 
-        # Closed, and 1,000 files arrive.
+        # Closed, and 1,000 files arrive. The stand-in for Files shows no window, so the dock says for 2 s
+        # that it opens: that is over first, with its sign.
+        before = d.said(FILES)
+        wait_for(lambda: d.said(FILES) is None, 5, 0.05)
         time.sleep(1)
         frames, spent, size = d.app.frames(), d.seconds(), d.megabytes()
         began = time.monotonic()
@@ -302,7 +305,7 @@ def as_a_card():
         cost = d.seconds() - spent
         print(f"MEASURE folders: 1,000 files in {lasted:.1f} s cost the closed dock {cost * 1000:.0f} ms of the processor and {d.app.frames() - frames} frames; "
               f"the program has {size:.0f} MB before and {d.megabytes():.0f} MB after", flush=True)
-        check("folders.a-burst-costs-little", cost < 0.6 and d.app.frames() - frames <= 2, {"processor_ms": round(cost * 1000), "frames": d.app.frames() - frames})
+        check("folders.a-burst-costs-little", cost < 0.6 and d.app.frames() - frames <= 2, {"processor_ms": round(cost * 1000), "frames": d.app.frames() - frames, "files_before": before, "files_now": d.said(FILES)})
 
         # The folder itself goes, and comes.
         os.rename(path, path + "-old")
