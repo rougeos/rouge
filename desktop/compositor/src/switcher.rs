@@ -268,8 +268,10 @@ impl Comp {
         }
         self.recent_input.clear();
         self.give_keyboard(None, SERIAL_COUNTER.next_serial());
-        // Nor may anybody copy, but the app just pressed (pasted.rs). The library tells of no unset
-        // focus.
+        // The library calls `focus_changed` for no unset focus, and it is not called here as
+        // `keyboard_to_nobody` calls it: the feed goes on naming the app, so that the bar does not
+        // change at every tap. What else it would do is done: the press's serials above, and what
+        // may be copied and by whom below (pasted.rs).
         self.copy_holds();
     }
 
