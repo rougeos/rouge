@@ -2178,6 +2178,44 @@ flatpak build-export --runtime --files=files repo org.example.Next 1; app org.ex
     assert_eq!((parts.unwrap().iter().map(|p| p.piece.contains("/org.example.Editor/")).collect::<Vec<_>>(), asks.len()), (vec![true], 0));
 }
 
+// The runtime is in a later source than one that never answers (T1987).
+#[test]
+fn a_silent_source_is_passed_over_for_one_that_has_the_runtime() {
+    let source = copied();
+    sh(&source, "for r in $(ostree --repo=repo refs | grep ^runtime/); do ostree --repo=repo refs --delete $r; done");
+    publish(&source.join("repo"), "true");
+    let (own, others) = (serve(source.join("repo")), serve(base().join("repo")));
+    let with = |sources: &[(&str, &str)]| {
+        let apps = account(&format!("{own}/ok"));
+        sources.iter().for_each(|(name, how)| add_source(&apps, name, &format!("{others}/{how}")));
+        apps
+    };
+    let look = |apps: Apps, limit| {
+        let message = r#"{"method":"com.rougeos.Apps.Look","parameters":{"id":"org.example.Editor","source":"shop"}}"#;
+        call(&service(apps, limit, limit), message).remove(0)
+    };
+
+    // Asked first by its name, and waited for a few seconds only.
+    let apps = with(&[("down", "hang"), ("good", "ok")]);
+    let (answer, took) = look(apps.clone(), 20_000);
+    assert_eq!((&answer["parameters"]["can"], took < Duration::from_secs(12)), (&json!("yes"), true), "{answer} {took:?}");
+    let commit = std::fs::read_to_string(source.join(format!("repo/refs/heads/app/{EDITOR}/{}/stable", arch()))).unwrap();
+    let install = Ask::Install { id: EDITOR.into(), source: SOURCE.into(), commit: commit.trim().into() };
+    let fresh_account = with(&[("down", "hang"), ("good", "ok")]);
+    let (parts, asks) = soon(&fresh_account, &install);
+    let from: BTreeSet<(bool, String)> = parts.unwrap().into_iter().map(|p| (p.piece.starts_with("app/"), p.source)).collect();
+    assert_eq!((from, asks), ([(true, SOURCE.into()), (false, "good".into())].into(), vec!["down".to_string(), "good".into(), "".into()]));
+
+    // When no other has it, the silent one may have had it: it is waited for
+    // as long as the call has, and the answer says so, not that there is none.
+    for sources in [&[("down", "hang")][..], &[("down", "hang"), ("good", "broken")][..]] {
+        let (answer, took) = look(with(sources), 8_000);
+        let error = answer["error"].as_str().unwrap_or_default();
+        assert!(["com.rougeos.Apps.SourceDown", "com.rougeos.Apps.Offline"].contains(&error), "{answer}");
+        assert!(took >= Duration::from_secs(8), "{took:?}");
+    }
+}
+
 // Flatpak looks for a runtime that is gone also when the app has nothing new.
 #[test]
 fn an_update_brings_back_a_runtime_from_the_apps_own_source() {
