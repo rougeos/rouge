@@ -16,14 +16,17 @@ import glob
 import json
 import os
 import platform
+import pwd
 import re
 import resource
-import shutil
 import socket
 import struct
 import subprocess
 import sys
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import guest_lib  # noqa: E402
 
 USER, PASSWORD = "noa", "Type-korean-37"
 
@@ -384,9 +387,6 @@ def held(lib):
 
 
 def image():
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import guest_lib  # noqa: E402
-
     guest_lib.test_machine_only()
     [lib] = glob.glob("/usr/lib/*-linux-gnu")
     checks, seen = held(lib)
@@ -396,11 +396,14 @@ def image():
     for step in (["create", USER, "--size", "1G"], ["signin", USER]):
         subprocess.run(["rouge-accounts", *step], env=env, check=True, capture_output=True, timeout=120)
     folder = "/run/typing-test"
-    os.makedirs(folder, 0o755, exist_ok=True)
     own = f"{folder}/own"
-    os.makedirs(own, 0o700, exist_ok=True)
-    shutil.chown(own, USER, USER)
-    said = subprocess.run(["setpriv", f"--reuid={USER}", f"--regid={USER}", "--init-groups", "--", "env", "-i",
+    os.makedirs(own, exist_ok=True)
+    # Root's mask here lets nobody else in: the person goes through the first and owns the second.
+    os.chmod(folder, 0o755)
+    os.chmod(own, 0o700)
+    them = pwd.getpwnam(USER)
+    os.chown(own, them.pw_uid, them.pw_gid)
+    said = subprocess.run(["setpriv", f"--reuid={them.pw_uid}", f"--regid={them.pw_gid}", "--init-groups", "--", "env", "-i",
                            "PATH=/usr/bin", "python3", "-I", os.path.abspath(__file__), "person", own],
                           capture_output=True, text=True, timeout=120)
     try:

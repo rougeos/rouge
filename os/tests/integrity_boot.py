@@ -1552,6 +1552,8 @@ def t_typing():
         v.login(300)
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "typing-guest.py"),
                   "/run/typing-guest.py")
+        # The script runs once more as the person, who must be able to read it.
+        v.run("chmod 644 /run/typing-guest.py", check=True)
         _, out = v.run("python3 -I /run/typing-guest.py", timeout=600)
         v.poweroff()
     try:
