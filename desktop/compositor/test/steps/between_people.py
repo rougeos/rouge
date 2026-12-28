@@ -794,7 +794,7 @@ def greeter(hc, renderer, target, rt, say):
             is_aside = hc.wait_for(lambda: not is_its(), 2, 0.02)
             for way in ways:
                 hc.told_to(l.ctl, {"cmd": "test_lock", "event": way})
-            say(is_aside and hc.wait_for(is_its, 3, 0.02), f"Escape three times puts it aside, and it has another chance after {ways[0]}, as this screen never opens: {is_aside}, {hc.lock_state(l.ctl).get('program')}")
+            say(is_aside and hc.wait_for(is_its, 3, 0.02), f"Escape three times puts it aside, and it has another chance after {ways[0]}, as this screen never opens: {is_aside}, {hc.ask(l.ctl, {'cmd': 'lock_state'})['program']}")
 
     # A service that comes and goes.
     with screen("wayland-greeter-comes-and-goes") as (a, l):
