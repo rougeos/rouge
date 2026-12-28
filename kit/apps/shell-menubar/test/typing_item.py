@@ -16,8 +16,8 @@ as a capital until a space finishes it.
   window has the keyboard still;
 - `typing-item.private`: no log has a word of it;
 - `typing-item.gone`: nothing again once their file has it no more;
-- `typing-item.language`: in German, a layout has its name in German, and its English one where the system has
-  no translation of it (T2481).
+- `typing-item.language`: in German, a layout has its name in German (T2481; one with no translation:
+  packages/system/test/keyboardLayouts.test.mjs).
 
 KIT_COMPOSITOR, or target/compositor/rouge-compositor; without one the part prints UNJUDGED.
 
@@ -44,17 +44,16 @@ ITEM = "menu-bar-typing"
 ROUNDS = 12
 # How much later a letter may be there with the method on: less than two frames of 60 a second.
 LATER_MS = 30
-GERMAN = os.path.join(HERE, "app", "germanLayouts.mjs")
+GERMAN = os.path.join(HERE, "app", "germanLayouts.cjs")
 
 
 @contextlib.contextmanager
 def desktop(name, more={}):
-    """The desktop's program under our compositor, until the block ends: the folder of its sockets, the one of the
-    account's layout, the compositor's control, the bar, and what the checks ask of its item. `more`: variables of
-    the program."""
+    """The desktop's program under our compositor, until the block ends: the folder of its sockets, the
+    compositor's control, the bar, and what the checks ask of its item. `more`: variables of the program."""
     work = tempfile.mkdtemp(prefix=name + "-")
-    rt, home, folder, config, beside, own = (os.path.join(work, d) for d in ("run", "home", "shell.d", "config", "stand-in", "layout"))
-    for d in (rt, home, folder, config, beside, own):
+    rt, home, folder, config, beside = (os.path.join(work, d) for d in ("run", "home", "shell.d", "config", "stand-in"))
+    for d in (rt, home, folder, config, beside):
         os.mkdir(d, 0o700)
     program = shutil.copy(STAND_IN, os.path.join(beside, "bwrap"))
     os.chmod(program, 0o700)
@@ -68,7 +67,7 @@ def desktop(name, more={}):
         # (A piece's program gets few variables of the compositor's: menu_key.py.)
         f.write(f"command = /usr/bin/env {' '.join(f'{k}={v}' for k, v in given.items())} {NODE} {CLI} start --app {PROGRAM} --bundle {PROGRAM}/dist/app.mjs\n"
                 "order = 20\nreserves = yes\nfeed = yes\narea = com.rougeos.Shell.column\nwords = com.rougeos.Shell.words\n")
-    env = dict(os.environ, XDG_RUNTIME_DIR=rt, HOME=home, ROUGE_COMPOSITOR_TEST_INPUT="1", ROUGE_COMPOSITOR_TEST_ENGINE=program, ROUGE_SHORTCUT_KEY_FOLDER=config, ROUGE_KEYBOARD_FOLDER=own)
+    env = dict(os.environ, XDG_RUNTIME_DIR=rt, HOME=home, ROUGE_COMPOSITOR_TEST_INPUT="1", ROUGE_COMPOSITOR_TEST_ENGINE=program, ROUGE_SHORTCUT_KEY_FOLDER=config)
     env.pop("WAYLAND_DISPLAY", None)
     env.pop("NOTIFY_SOCKET", None)
     log_path = os.path.join(rt, "compositor.log")
@@ -103,7 +102,7 @@ def desktop(name, more={}):
 
         if not wait_for(lambda: in_bar("menu-bar-clock"), 40):
             raise RuntimeError("the menu bar did not come")
-        yield rt, own, ctl, bar, in_bar, label, becomes, file_says
+        yield rt, ctl, bar, in_bar, label, becomes, file_says
     except Exception as e:
         raise RuntimeError(f"{str(e)[:600]}; the compositor's log: {open(log_path, errors='replace').read()[-1500:]}") from e
     finally:
@@ -120,7 +119,7 @@ def desktop(name, more={}):
 
 
 def item(name):
-    with desktop(name) as (rt, _, ctl, bar, in_bar, label, becomes, file_says), contextlib.ExitStack() as ending:
+    with desktop(name) as (rt, ctl, bar, in_bar, label, becomes, file_says), contextlib.ExitStack() as ending:
         def key(code, state=None):
             ask(ctl, dict({"cmd": "test_key", "code": code}, **({"state": state} if state else {})))
 
@@ -296,16 +295,10 @@ def item(name):
 
 
 def in_german(name):
-    """English (US), then Arabic (Egypt), which has no German name here (app/germanLayouts.mjs)."""
-    with desktop(name, {"KIT_LANG": "de", "NODE_OPTIONS": f"--import={GERMAN}"}) as (_, own, _, _, _, _, becomes, file_says):
+    with desktop(name, {"KIT_LANG": "de", "NODE_OPTIONS": f"--require={GERMAN}"}) as (_, _, _, _, _, becomes, file_says):
         file_says([{"typing": "korean"}])
-        american = becomes("Tastatur, Englisch (USA)")
-        path = os.path.join(own, f"{os.geteuid()}.json")
-        with open(path + ".new", "w") as f:
-            json.dump({"layout": "eg", "variant": ""}, f)
-        os.replace(path + ".new", path)
-        egyptian = becomes("Tastatur, Arabic (Egypt)")
-        check("typing-item.language", (american, egyptian) == ("Tastatur, Englisch (USA)", "Tastatur, Arabic (Egypt)"), {"us": american, "eg": egyptian})
+        label = becomes("Tastatur, Englisch (USA)")
+        check("typing-item.language", label == "Tastatur, Englisch (USA)", {"label": label})
 
 
 def main():
