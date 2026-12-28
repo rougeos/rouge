@@ -380,3 +380,7 @@ minute for the canvas to show its entry count; that is the next place to look.
 A run on `main` is 25 jobs (a branch's 13 to 24, ["What runs where"](../ci.md#what-runs-where); 23 before T1247, 19 before T1127, 15 before the fourth shard, T436) and the organization runs 60 at once, shared with the OS workflows, so three
 or four runs in flight fill it: at a busy moment on 2026-12-17 test jobs waited up to 4 minutes
 for a runner after their build.
+
+`quick-look-room` (T2324: the Quick Look panel in short and narrow windows, and at its own place where there
+is room) took 4 s on a hosted arm64 runner (job gh-52250309521). It needs no compositor and is in shard
+4, beside `quick-look`.

@@ -4717,6 +4717,8 @@ class LoginBus:
         self.is_sleeping, self.refuses_sleep, self.sleep_delay = False, False, 0
         # So many words of another one come before each answer, and so many calls get none.
         self.before = self.unanswered = 0
+        # When it was told whether our screen is locked, and what; and so many of those calls get no answer.
+        self.locked, self.unanswered_locked = [], 0
         # When it was told whether nobody is there, and what.
         self.hints = []
         self.writes = threading.Lock()
@@ -4812,6 +4814,12 @@ class LoginBus:
                 reply(2, [(5, "u", serial), (7, "s", ":1.2")], "h", struct.pack("<I", 0), [theirs])
                 os.close(theirs)
                 (self.sleep_lines if is_sleep else self.lines).append(ours)
+            elif member == "SetLockedHint" and b"/org/freedesktop/login1/session/auto\0" in rest[:size]:
+                self.locked.append((time.monotonic(), bool(struct.unpack("<I", rest[-4:])[0])))
+                if self.unanswered_locked:
+                    self.unanswered_locked -= 1
+                else:
+                    reply(2, back)
             elif member == "SetIdleHint" and b"/org/freedesktop/login1/session/auto\0" in rest[:size]:
                 self.hints.append((time.monotonic(), bool(struct.unpack("<I", rest[-4:])[0])))
                 reply(3 if self.refuses else 2, [*back, *([(4, "s", "org.freedesktop.DBus.Error.NotSupported")] if self.refuses else [])])
