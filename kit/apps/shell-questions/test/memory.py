@@ -212,7 +212,7 @@ def started():
 def answers():
     m, mine = started()
     try:
-        surface = m.d.node("memory-surface") or {}
+        surface = wait_for(lambda: m.d.node("memory-surface"), 5) or {}
         ask_ok(m.d.ctl, {"cmd": "test_click", "x": SCREEN[0] // 2, "y": SCREEN[1] // 2})
         time.sleep(0.3)
         check("memory.there-before-it-is-needed", bool(mine) and (surface.get("bounds") or [])[2:] == SIZE and m.question() is None and m.d.focused() == mine and not m.orders(),
