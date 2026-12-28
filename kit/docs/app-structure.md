@@ -704,9 +704,10 @@ So an app marks each button that destroys something (`Button`, `IconButton`, `Pr
 `Dialog`'s `isDestructive` marks its confirm button). It writes no rule of its own. A right click opens its
 menu at once, on these too.
 
-How the framework knows which press it was: macOS says it of each press; on Wayland the compositor's order does
-(the press is sent before the window gets the keyboard), also when the app was too busy to read the two apart.
-On X11 there is no such order: a press read late counts as an ordinary one, and acts. A press's event says whether it was that click (`isActivating`), for an element
+How the framework knows which press it was: macOS says it of each press; on our Wayland desktop the
+compositor's order does (the press is sent before the window gets the keyboard), also when the app was too busy
+to read the two apart. Another Linux desktop may give the keyboard before the click, and X11 has no such order:
+there such a press can count as an ordinary one, and act. A press's event says whether it was that click (`isActivating`), for an element
 of the app's own that must treat it otherwise.
 
 ## The window's first size and its title bar
