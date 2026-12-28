@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T16:57Z
+updated: 2026-12-28T17:06Z
 blocked: Waiting for the installed launcher and live service checks on image 19 with T2387. Design review remains open in T372.
 parent: T118
 ---
@@ -203,3 +203,10 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-28T16:57Z Read the image 19 x86_64 G7 log and picture from 52330790450. Launching Settings gave one focused window. Power showed no battery, sleep after 30 minutes and the administrator restriction. The power reader was running and Control-W ended the unit.
   - A second start by session bus opened without focus. The test expected focus and failed. In 11782b5cc it checks that a background start leaves the keyboard alone and clicks before closing.
   - The next image run, 52339641444 at ad9aa997d5, pins 843544da2 with Kit 63’s Sound and Battery links. Still check both pages, service changes and the links on the installed PC.
+- 2026-12-28T17:03Z Checked the T2341 account examples at f6e920667 against T2424. On the signed-in person’s row, own_keys prevents creating or promoting an administrator. Still allow adding an ordinary account when add is available. Use the current actions for each row.
+  - Distinguish a required sign-in from a required password-confirmed account change by another administrator. An unfinished reset leaves the password unchanged. A protection_by_repair notice says advanced protection is on and the recovery key is unchanged.
+  - Asked Kit to cover both new event kinds and counts. The revised interface is still on the OS work branch. The current image trial covers Power and Sound.
+- 2026-12-28T17:04Z Clarification for image 19 at ad9aa997d5. The app accepts both page links, but only Sound has a menu item in this build. Check the launcher and system menu, bring the same window forward twice, open Sound Settings and select Power in the sidebar.
+  - T2223 adds Battery Settings to the menu bar in Kit 64. Check that path separately on a computer with a battery.
+- 2026-12-28T17:06Z Reviewed the T2424 additions at 264752c9b. Both account events and their counts now have examples and assertions. For an unknown event say “Something about your password or recovery key changed.”
+  - Kit plans to include this with d87680fd2 in build 65. The combined checks after build 64 and the installed service still lie ahead.

@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-28T16:11Z
-blocked: Waiting for the shared Kit 64 checks and main landing of 66c56df9c. Compare the drawings and the file type checks on both architectures.
+updated: 2026-12-28T17:18Z
+blocked: Waiting for the remaining Kit 64 checks on both architectures and the installed image. Compare the folder and document icons and file types in each view.
 parent: T775
 ---
 
@@ -99,3 +99,9 @@ Draw original scalable artwork for the file types that Folder Views actually sho
 - 2026-12-28T16:11Z Inspected the light and dark Home pictures from 52333161340 and compared them with 52333146511. Both pairs match byte for byte. The folders, plain file and text documents have distinct drawings. All three racing opens showed 22 rows immediately on each architecture.
   - The file preview in Columns keeps the 64 pt glyph until a thumbnail is available. Picker icons are unchanged. Sent 66c56df9c to Kit for build 64 alongside T875.
 - 2026-12-28T16:11Z blocked: Waiting for the shared Kit 64 checks and main landing of 66c56df9c. Compare the drawings and the file type checks on both architectures.
+- 2026-12-28T16:59Z Checked the upcoming grid change in T2395 against Kit 64’s 26d86e948. The trial merge with 125ecd28d found three conflicts in the Large Icons tests. Sent Kit the combined expectations for the new per-item records.
+  - Keep folder and spreadsheet drawings distinct. The two spreadsheet names should reuse the same drawing. When the replacement photo arrives, the current thumbnail must win and the underlying drawing must remain. Check these again on Kit 65.
+- 2026-12-28T17:02Z Reviewed the T2395 merge at 08cc042ac. All three test conflicts are resolved. Checked that two distinct spreadsheet names share artwork, the folder differs and the stale photo is released without displacing its replacement.
+  - Reran the three Large Icons tests on this revision. All passed with no skips. Kit is checking the merged grid on hosted runners. The Kit 64 landing is still pending.
+- 2026-12-28T17:18Z Kit 64 landed at 642944739. The complete Files tree matches 66c56df9c. Main run 52345559535 is in progress. OS plans to include this desktop in image 21.
+- 2026-12-28T17:18Z blocked: Waiting for the remaining Kit 64 checks on both architectures and the installed image. Compare the folder and document icons and file types in each view.
