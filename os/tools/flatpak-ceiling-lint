@@ -5,6 +5,7 @@
     os/tools/flatpak-ceiling-lint test|product --absent
     os/tools/flatpak-ceiling-lint folders ROOT
     os/tools/flatpak-ceiling-lint compare TEST-FILE PRODUCT-FILE
+    os/tools/flatpak-ceiling-lint grants FOLDER
     os/tools/flatpak-ceiling-lint reserved FILE
     os/tools/flatpak-ceiling-lint services FOLDER
     os/tools/flatpak-ceiling-lint no-helper ROOT
@@ -39,6 +40,12 @@ checks, in an image unpacked at ROOT, that the folders holding the
 ceiling are root's and not writable by others, and that tmpfiles makes
 the grants' folders root's, 0755.
 
+"grants FOLDER" checks each grant file below FOLDER, by its first line: those
+an image brings for an app of ours. The same form as a ceiling, with no
+OPEN-ANY and no block, and under xdg-run only a name inside a folder of the
+short list, to read (:ro). The folder itself, or a right to write in it, would
+let the app put a socket of its own in the service's place.
+
 "reserved FILE" checks the list of the ids kept for the image's own apps
 (os/docs/apps.md, task T527), which every image carries: as our Flatpak
 reads it (patch 0007, reserved_ids_match), and with our own namespace in it.
@@ -60,6 +67,7 @@ import sys
 import tempfile
 
 HEADER = "rouge-flatpak-ceiling 1"
+GRANT = "rouge-flatpak-grant"
 MAX_SIZE = 1024 * 1024
 MAX_NAME = 255
 BUS_KINDS = {"see", "talk", "own", "system-see", "system-talk", "system-own", "a11y-own"}
@@ -107,6 +115,13 @@ def never_dir(value):
     if in_dirs(path, ["xdg-run"]):
         return not in_dirs(path, RUN_NAMES) or ".." in path.split("/")
     return path == "/run" or in_dirs(path, NEVER_DIRS)
+
+
+def grant_too_wide(value):
+    """Whether a filesystem value under xdg-run is more than a grant that we
+    ship may give (see "grants" above)."""
+    path = normal(value.replace("\\", ""))
+    return in_dirs(path, ["xdg-run"]) and (path in RUN_NAMES or "\\" in value or not value.endswith(":ro"))
 
 
 # A second name an app may own (own-for ID NAME, D414). Some are given to no
@@ -194,7 +209,7 @@ def listed_in(lines):
     return [tuple(line.split(" ", 1)) for line in lines if " " in line and not line.startswith("#")]
 
 
-def parse(data):
+def parse(data, header=HEADER):
     """Returns (marked lines, errors): (line number, text, why) for each line
     a product image may not carry. Mirrors ceiling_parse in our Flatpak
     patch 0003 for the form; the values of the free-form kinds are checked
@@ -208,8 +223,8 @@ def parse(data):
     if b"\0" in data:
         return opens, ["holds a NUL byte"]
     lines = data.decode("latin-1").split("\n")[:-1]
-    if not lines or lines[0] != HEADER:
-        return opens, [f'line 1 is not "{HEADER}"']
+    if not lines or lines[0] != header:
+        return opens, [f'line 1 is not "{header}"']
     for n, line in enumerate(lines[1:], start=2):
         if line in BLOCKS or line == "#end":
             if (line == "#end") == (block is None):
@@ -258,6 +273,35 @@ def parse(data):
     if block is not None:
         errors.append(f"{block} block not closed by #end")
     return opens, errors
+
+
+def grant(data):
+    """What is wrong with a grant file that we ship, as lines."""
+    opens, errors = parse(data, f"{GRANT} 1")
+    errors += [f"line {n}: {line}: not in a grant that we ship" for n, line, _ in opens]
+    for n, line in enumerate(data.decode("latin-1").split("\n"), start=1):
+        kind, _, value = line.partition(" ")
+        if kind == "filesystem" and grant_too_wide(value):
+            errors.append(f'line {n}: "{value}": of xdg-run, name what is inside a folder of the short list, with :ro')
+        if kind == "ask":
+            errors.append(f"line {n}: a grant file has no ask line")
+    return errors
+
+
+def grants(folder):
+    """Prints the findings for the grant files below FOLDER; the exit status."""
+    found = bad = 0
+    for path in sorted(p for p in glob.glob(f"{glob.escape(folder)}/**", recursive=True) if os.path.isfile(p)):
+        with open(path, "rb") as f:
+            data = f.read(MAX_SIZE + 1)
+        if not data.startswith(GRANT.encode()):
+            continue
+        found += 1
+        for e in grant(data):
+            bad += 1
+            print(f"flatpak-ceiling: {path}: {e}", file=sys.stderr)
+    print(f"flatpak-ceiling: {found} grant file(s) of ours")
+    return 1 if bad else 0
 
 
 def lint(image, data):
@@ -562,6 +606,28 @@ def self_test():
     ok = run == (RUN_NAMES, NEVER_DIRS)
     bad += not ok
     print(f"self-test: {'ok  ' if ok else 'FAIL'} the patch has the same short list of xdg-run: {run}", file=sys.stderr)
+    ours = f"{GRANT} 1\n# ours\nfilesystem xdg-run/rouge-apps/apps:ro\n".encode()
+    for name, data, want in (
+            ("a grant: one socket, to read", ours, 0),
+            ("a grant: a folder inside, to read", ours.replace(b"/apps:ro", b"/more/of/it:ro"), 0),
+            ("a grant: the service's folder", ours.replace(b"/apps:ro", b":ro"), 1),
+            ("a grant: the service's folder, spelt otherwise", ours.replace(b"/apps:ro", b"/./:ro"), 1),
+            ("a grant: one socket, not only to read", ours.replace(b":ro", b""), 1),
+            ("a grant: one socket, to write", ours.replace(b":ro", b":rw"), 1),
+            ("a grant: a colon that is part of the name", ours.replace(b":ro", b"\\:ro"), 1),
+            ("a grant: another part of xdg-run", ours.replace(b"rouge-apps", b"other"), 1),
+            ("a grant: every folder", ours + b"filesystem OPEN-ANY\n", 1),
+            ("a grant: a block", ours + b"#open\nshared ipc\n#end\n", 1),
+            ("a grant: a question", ours + b"ask files\n", 1),
+            ("a grant: something else", ours + b"device all\n", 0),
+            ("a grant: another version", ours.replace(b" 1\n", b" 2\n", 1), 1)):
+        with tempfile.TemporaryDirectory() as folder:
+            os.mkdir(os.path.join(folder, "in"))
+            with open(os.path.join(folder, "in", "one"), "wb") as f:
+                f.write(data)
+            got = grants(folder)
+        bad += got != want
+        print(f"self-test: {'ok  ' if got == want else 'FAIL'} {name}: exit {got}, want {want}", file=sys.stderr)
     kept = (RESERVED_HEADER + "\n# ours\n\ncom.rougeos\n").encode()
     for name, data, want in (
             ("the ids: ours", kept, 0), ("the ids: ours and another", kept + b"org.example.Kept\n", 0),
@@ -622,6 +688,8 @@ def main(argv):
             return compare(test.read(), product.read())
     if len(argv) == 3 and argv[1] == "folders":
         return folders(argv[2].rstrip("/"))
+    if len(argv) == 3 and argv[1] == "grants":
+        return grants(argv[2].rstrip("/"))
     if len(argv) == 3 and argv[1] == "services":
         return services(argv[2])
     if len(argv) == 3 and argv[1] == "no-helper":

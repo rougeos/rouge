@@ -151,6 +151,12 @@ How each is applied:
   `ceiling_run_names` in patch 0003 and `RUN_NAMES` in
   `os/tools/flatpak-ceiling-lint`, whose self-test compares them.
 
+  A grant file that an image brings for an app of ours names one socket or
+  folder inside such a folder, and with `:ro`: with the folder itself, or a
+  right to write in it, the app could put a socket of its own in the
+  service's place. The lint holds our own files to that
+  (`flatpak-ceiling-lint grants os/files`); Flatpak does not.
+
   A service's folder outside it (`/run/<folder>`) can be listed as before.
   `host` and `host-root` still hold everything, under `/run/host/root`: a
   grant with one of them gives that app the whole machine's files, and these
