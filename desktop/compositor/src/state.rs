@@ -4658,7 +4658,11 @@ impl WaylandDndGrabHandler for Comp {
     }
 }
 
-impl OutputHandler for Comp {}
+impl OutputHandler for Comp {
+    fn output_bound(&mut self, output: Output, bound: WlOutput) {
+        self.hiding_bound(&output, &bound);
+    }
+}
 impl smithay::wayland::pointer_constraints::PointerConstraintsHandler for Comp {}
 
 // As Smithay's `delegate_dispatch2!` writes them, with `after_request`.

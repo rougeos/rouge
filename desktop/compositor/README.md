@@ -1996,8 +1996,9 @@ What a client can and cannot do today:
 - **A dock that hides** (T780, `src/hiding.rs`): the surface that a piece's file names as its `dock`, along the
   bottom, is off the screen while it keeps no room (no exclusive zone), until the pointer is at the edge.
   - *Who decides:* the piece says only whether it keeps room. The compositor moves the surface by itself, so the
-    dock comes at the next frame whatever its program does, and the program draws nothing for it. It is told of
-    neither the coming nor the going.
+    dock comes at the next frame whatever its program does, and the program draws nothing for it. It is told
+    only whether its surface is on the screen (`wl_surface.leave` as it is away, `enter` as it is seen again),
+    and of no other size, scale or state.
   - *It comes* as the pointer is in the last 3 points of the screen, within the width of its input region, with
     no button held; for a popup of its own; and with the keyboard. *It goes* 300 ms after the pointer has left it
     and what lies under it, but not while a popup or the keyboard holds it. The 300 ms do not begin while any
@@ -2008,8 +2009,8 @@ What a client can and cannot do today:
   - *From its first picture on:* a surface that is new and keeps no room is away. One that is on the screen as it
     gives its room back stays until the pointer has left it. The session's start waits for its first commit, as
     it does for the room of one that stays.
-  - *A screen reader* is told of it by its program, which does not know that it is away: it finds the dock's
-    items where they are when it is out, and can press them. Reading there does not bring it.
+  - *A screen reader* is told by its program that the dock's items are there and not showing (T2450), finds them
+    where they are when it is out, and can press them. Reading there does not bring it.
 - **A touchpad's hold** (T449, pointer-gestures, offered to every client): a client that asks for
   a hold object learns, while the pointer's focus is one of its surfaces, that fingers rest on the
   touchpad without moving, whether one or two, and when they lift or start to move (the event

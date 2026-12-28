@@ -1,0 +1,535 @@
+Subject: [PATCH] a11y: a layer surface that is on no screen says so (Linux)
+
+While the compositor shows a layer surface on no output (wl_surface.leave from its last one),
+its accessibility tree stays as it is and answers, and nothing in it is Showing. AT-SPI clients
+hear StateChanged(showing) of everything that was seen, as it leaves and as it is back. The
+surface's size, scale and buffers are not touched, and no frame is asked for.
+---
+ .../2026-12-28-linux-layer-surface-off-screen.md   |  1 +
+ crates/rune-a11y/src/filter.rs                     |  4 +--
+ crates/rune-a11y/src/linux/adapter.rs              | 42 +++++++++++++++++++++-
+ crates/rune-a11y/src/linux/context.rs              |  6 ++++
+ crates/rune-a11y/src/linux/handler.rs              | 15 +++++++-
+ crates/rune-a11y/src/tree.rs                       | 23 ++++++++++++
+ crates/rune-host/src/a11y_host/adapter.rs          | 15 ++++++++
+ crates/rune-host/src/a11y_host/unix.rs             | 21 +++++++++++
+ crates/rune-host/src/a11y_host/worker.rs           |  7 ++++
+ crates/rune-host/src/overlay/any_host.rs           |  9 +++++
+ crates/rune-host/src/platform/layer_shell.rs       |  6 ++++
+ crates/rune-host/src/platform/layer_shell/role.rs  |  1 +
+ .../rune-host/src/platform/layer_shell/surface.rs  |  4 +++
+ .../src/platform/layer_shell_machine/output.rs     | 27 ++++++++++++++
+ 14 files changed, 177 insertions(+), 4 deletions(-)
+
+diff --git a/changelog/unreleased/2026-12-28-linux-layer-surface-off-screen.md b/changelog/unreleased/2026-12-28-linux-layer-surface-off-screen.md
+new file mode 100644
+index 000000000..3bb4d8286
+--- /dev/null
++++ b/changelog/unreleased/2026-12-28-linux-layer-surface-off-screen.md
+@@ -0,0 +1 @@
++- **Accessibility on Linux: a layer surface on no screen says so.** While the compositor shows a layer surface nowhere (`wl_surface.leave` from its last output), everything in its accessibility tree stays there and answers, and nothing of it is told to be showing.
+diff --git a/crates/rune-a11y/src/filter.rs b/crates/rune-a11y/src/filter.rs
+index 022496539..06c8d5d37 100644
+--- a/crates/rune-a11y/src/filter.rs
++++ b/crates/rune-a11y/src/filter.rs
+@@ -81,10 +81,10 @@ pub(crate) enum VisibleClip {
+ 
+ /// Computes `node`'s visible bounding rectangle clipped against every `clips_children()` ancestor
+ /// and the root node's bounds, returning `VisibleClip::Unbounded` when neither `node` nor any
+-/// clipping ancestor carries bounds.
++/// clipping ancestor carries bounds. Nothing is visible of a tree whose surface is on no screen.
+ #[cfg_attr(not(all(target_os = "windows", feature = "windows")), allow(dead_code))]
+ pub(crate) fn visible_clip_rect(node: &NodeRef<'_>) -> VisibleClip {
+-    if node.is_hidden() {
++    if node.is_hidden() || node.tree.is_host_off_screen() {
+         return VisibleClip::Hidden;
+     }
+     let mut clip = node.bounding_box();
+diff --git a/crates/rune-a11y/src/linux/adapter.rs b/crates/rune-a11y/src/linux/adapter.rs
+index 921b38c3e..b938940d1 100644
+--- a/crates/rune-a11y/src/linux/adapter.rs
++++ b/crates/rune-a11y/src/linux/adapter.rs
+@@ -415,6 +415,19 @@ impl TreeAdapter {
+         self.run_update(|t, h| t.update_host_focus(is_focused, h))
+     }
+ 
++    /// Everything that is seen of the tree while its surface is on a screen is told to be showing
++    /// no more, or again. The tree itself stays as it is.
++    fn update_off_screen_deferred(&mut self, is_off_screen: bool) -> Vec<Message> {
++        if self.context.read_tree().is_host_off_screen() == is_off_screen {
++            return Vec::new();
++        }
++        self.run_update(|tree, handler| {
++            tree.set_host_off_screen(false);
++            handler.showing_changed(&tree.root(), !is_off_screen);
++            tree.set_host_off_screen(is_off_screen);
++        })
++    }
++
+     pub(super) fn window_created(&self, adapter_index: usize, window: NodeId) {
+         self.emit_root_object_event(ObjectEvent::ChildAdded(adapter_index, window));
+     }
+@@ -457,6 +470,9 @@ impl TreeAdapter {
+     pub(crate) fn is_window_focused(&self) -> bool {
+         self.context.read_tree().is_host_focused()
+     }
++    pub(crate) fn is_off_screen(&self) -> bool {
++        self.context.read_tree().is_host_off_screen()
++    }
+     pub(crate) fn root_window_bounds(&self) -> WindowBounds {
+         *self.context.read_root_window_bounds()
+     }
+@@ -495,11 +511,13 @@ impl Drop for TreeAdapter {
+ pub(crate) enum AdapterState {
+     Inactive {
+         is_window_focused: bool,
++        is_off_screen: bool,
+         root_window_bounds: WindowBounds,
+         action_handler: Arc<dyn ActionDispatch>,
+     },
+     Pending {
+         is_window_focused: bool,
++        is_off_screen: bool,
+         root_window_bounds: WindowBounds,
+         action_handler: Arc<dyn ActionDispatch>,
+     },
+@@ -586,6 +604,7 @@ impl Adapter {
+         let messages = get_or_init_messages();
+         let state = Arc::new(Mutex::new(AdapterState::Inactive {
+             is_window_focused: false,
++            is_off_screen: false,
+             root_window_bounds: WindowBounds::default(),
+             action_handler: Arc::new(ActionHandlerMutex::new(action_handler)),
+         }));
+@@ -636,6 +655,7 @@ impl Adapter {
+             AdapterState::Inactive { .. } => Vec::new(),
+             AdapterState::Pending {
+                 is_window_focused,
++                is_off_screen,
+                 root_window_bounds,
+                 action_handler,
+             } => {
+@@ -643,7 +663,9 @@ impl Adapter {
+                 if update.tree.is_none() {
+                     return;
+                 }
+-                let shared = SharedA11yTree::new(A11yTree::new(update, *is_window_focused));
++                let mut tree = A11yTree::new(update, *is_window_focused);
++                tree.set_host_off_screen(*is_off_screen);
++                let shared = SharedA11yTree::new(tree);
+                 let (active, queued) = TreeAdapter::from_shared_buffered(
+                     self.id,
+                     get_or_init_app_context(),
+@@ -676,6 +698,7 @@ impl Adapter {
+             }
+             AdapterState::Pending {
+                 is_window_focused,
++                is_off_screen,
+                 root_window_bounds,
+                 action_handler,
+             } => {
+@@ -683,6 +706,7 @@ impl Adapter {
+                     let mut tree = shared.write();
+                     apply_reset(&mut tree);
+                     tree.set_host_focused(*is_window_focused);
++                    tree.set_host_off_screen(*is_off_screen);
+                 }
+                 let (active, queued) = TreeAdapter::from_shared_buffered(
+                     self.id,
+@@ -758,6 +782,21 @@ impl Adapter {
+         self.into_pending(queued)
+     }
+ 
++    /// The surface left the last screen it was on, or is on one again. A tree on no screen is there
++    /// and answers all that is asked of it; nothing in it is `Showing`.
++    pub fn update_off_screen_state_deferred(&mut self, is_now: bool) -> Option<PendingMessages> {
++        let mut state = self.state.lock().unwrap();
++        let queued = match &mut *state {
++            AdapterState::Inactive { is_off_screen, .. } | AdapterState::Pending { is_off_screen, .. } => {
++                *is_off_screen = is_now;
++                Vec::new()
++            }
++            AdapterState::Active(active) => active.update_off_screen_deferred(is_now),
++        };
++        drop(state);
++        self.into_pending(queued)
++    }
++
+     pub fn update_window_focus_state(&mut self, is_focused: bool) {
+         if let Some(pending) = self.update_window_focus_state_deferred(is_focused) {
+             pending.flush();
+@@ -772,6 +811,7 @@ impl Adapter {
+         let id = next_adapter_id();
+         let state = Arc::new(Mutex::new(AdapterState::Pending {
+             is_window_focused: false,
++            is_off_screen: false,
+             root_window_bounds: WindowBounds::default(),
+             action_handler: Arc::new(ActionHandlerMutex::new(action_handler)),
+         }));
+diff --git a/crates/rune-a11y/src/linux/context.rs b/crates/rune-a11y/src/linux/context.rs
+index b4f098691..b679cd2c3 100644
+--- a/crates/rune-a11y/src/linux/context.rs
++++ b/crates/rune-a11y/src/linux/context.rs
+@@ -223,6 +223,7 @@ fn activate_adapter(entry: &mut AdapterEntry) {
+     let mut state = entry.state.lock().unwrap();
+     if let AdapterState::Inactive {
+         is_window_focused,
++        is_off_screen,
+         root_window_bounds,
+         action_handler,
+     } = &*state
+@@ -238,10 +239,12 @@ fn activate_adapter(entry: &mut AdapterEntry) {
+                     *root_window_bounds,
+                     Arc::clone(action_handler),
+                 );
++                active.context.write_tree().set_host_off_screen(*is_off_screen);
+                 AdapterState::Active(active)
+             }
+             None => AdapterState::Pending {
+                 is_window_focused: *is_window_focused,
++                is_off_screen: *is_off_screen,
+                 root_window_bounds: *root_window_bounds,
+                 action_handler: Arc::clone(action_handler),
+             },
+@@ -255,11 +258,13 @@ fn deactivate_adapter(entry: &mut AdapterEntry) {
+         AdapterState::Inactive { .. } => (),
+         AdapterState::Pending {
+             is_window_focused,
++            is_off_screen,
+             root_window_bounds,
+             action_handler,
+         } => {
+             *state = AdapterState::Inactive {
+                 is_window_focused: *is_window_focused,
++                is_off_screen: *is_off_screen,
+                 root_window_bounds: *root_window_bounds,
+                 action_handler: Arc::clone(action_handler),
+             };
+@@ -269,6 +274,7 @@ fn deactivate_adapter(entry: &mut AdapterEntry) {
+         AdapterState::Active(active) => {
+             *state = AdapterState::Inactive {
+                 is_window_focused: active.is_window_focused(),
++                is_off_screen: active.is_off_screen(),
+                 root_window_bounds: active.root_window_bounds(),
+                 action_handler: active.action_handler(),
+             };
+diff --git a/crates/rune-a11y/src/linux/handler.rs b/crates/rune-a11y/src/linux/handler.rs
+index 35e504a15..b1e9e232c 100644
+--- a/crates/rune-a11y/src/linux/handler.rs
++++ b/crates/rune-a11y/src/linux/handler.rs
+@@ -5,7 +5,7 @@ use std::collections::HashSet;
+ 
+ use rune_core::fx::{FxHashMap, FxHashSet};
+ 
+-use crate::filter::{FilterResult, common_filter as filter};
++use crate::filter::{FilterResult, VisibleClip, common_filter as filter, visible_clip_rect};
+ use crate::model::NodeId;
+ use crate::roles::Role;
+ use crate::tree::{BridgeChangeHandler, ChangeFlags, NodeRef, TreeView};
+@@ -83,6 +83,19 @@ impl<'a> AdapterChangeHandler<'a> {
+         }
+     }
+ 
++    /// Tells of `node` and of what is in it whether it is showing now, where it is seen at all.
++    pub(super) fn showing_changed(&self, node: &NodeRef<'_>, is_showing: bool) {
++        if filter(node) == FilterResult::Include
++            && !matches!(visible_clip_rect(node), VisibleClip::Hidden)
++        {
++            self.adapter
++                .emit_object_event(node.id(), ObjectEvent::StateChanged(State::Showing, is_showing));
++        }
++        for child in node.filtered_children(&filter) {
++            self.showing_changed(&child, is_showing);
++        }
++    }
++
+     fn add_subtree(&mut self, node: &NodeRef<'_>) {
+         self.add_node(node);
+         for child in node.filtered_children(&filter) {
+diff --git a/crates/rune-a11y/src/tree.rs b/crates/rune-a11y/src/tree.rs
+index 02404bb04..a2334f439 100644
+--- a/crates/rune-a11y/src/tree.rs
++++ b/crates/rune-a11y/src/tree.rs
+@@ -186,6 +186,7 @@ pub struct A11yTree {
+     root_id: NodeId,
+     focus_id: NodeId,
+     is_host_focused: bool,
++    is_host_off_screen: bool,
+     tree_info: TreeInfo,
+     tree_id: TreeId,
+     tx: tx::TxScratch,
+@@ -263,6 +264,15 @@ impl<'a> TreeView<'a> {
+         }
+     }
+ 
++    /// Whether the surface that shows this tree is on no screen now.
++    #[inline]
++    pub(crate) fn is_host_off_screen(self) -> bool {
++        match self {
++            Self::Live(t) => t.is_host_off_screen,
++            Self::Delta { live, .. } => live.is_host_off_screen,
++        }
++    }
++
+     #[inline]
+     pub(super) fn tree_id(self) -> TreeId {
+         match self {
+@@ -359,6 +369,7 @@ impl A11yTree {
+             root_id: NodeId(0),
+             focus_id: NodeId(0),
+             is_host_focused: false,
++            is_host_off_screen: false,
+             tree_info: TreeInfo::new(NodeId(0)),
+             tree_id: TreeId::ROOT,
+             tx: tx::TxScratch::default(),
+@@ -424,6 +435,18 @@ impl A11yTree {
+         self.is_host_focused = is_focused;
+     }
+ 
++    /// Whether the surface that shows this tree is on no screen now: everything in it is there and
++    /// answers, and nothing of it is showing.
++    #[inline]
++    pub fn is_host_off_screen(&self) -> bool {
++        self.is_host_off_screen
++    }
++
++    #[inline]
++    pub fn set_host_off_screen(&mut self, is_off_screen: bool) {
++        self.is_host_off_screen = is_off_screen;
++    }
++
+     #[inline]
+     pub fn node_count(&self) -> usize {
+         self.nodes.len()
+diff --git a/crates/rune-host/src/a11y_host/adapter.rs b/crates/rune-host/src/a11y_host/adapter.rs
+index 27fca724f..f94d53251 100644
+--- a/crates/rune-host/src/a11y_host/adapter.rs
++++ b/crates/rune-host/src/a11y_host/adapter.rs
+@@ -33,6 +33,9 @@ use super::windows;
+     inner: macos::Adapter,
+     #[cfg(target_os = "linux")]
+     inner: unix::Adapter,
++    /// What the adapter was last told of its surface (`off_screen`).
++    #[cfg(target_os = "linux")]
++    is_off_screen: bool,
+ }
+ 
+ #[cfg(all(feature = "accessibility", any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+@@ -121,6 +124,7 @@ impl Adapter {
+             throttle: throttle::State::default(),
+             last_sync_dur: std::time::Duration::ZERO,
+             inner,
++            is_off_screen: false,
+         })
+     }
+ 
+@@ -241,6 +245,17 @@ impl Adapter {
+         }
+     }
+ 
++    /// Whether the surface is on no screen now: its tree stays and answers, and nothing in it is
++    /// told to be showing. Said each turn; only a change is passed on.
++    #[cfg(target_os = "linux")]
++    #[doc(hidden)] pub fn off_screen(&mut self, is_off_screen: bool) {
++        if std::mem::replace(&mut self.is_off_screen, is_off_screen) != is_off_screen
++            && !self.worker.submit_urgent(UrgentA11yOp::OffScreen { is_off_screen })
++        {
++            self.inner.off_screen(is_off_screen);
++        }
++    }
++
+     /// Runs what the adapter heard on `rt`, then sends the tree's changes. Returns whether
+     /// actions were queued, which need a frame. `name` names the root when the runtime has no
+     /// window title.
+diff --git a/crates/rune-host/src/a11y_host/unix.rs b/crates/rune-host/src/a11y_host/unix.rs
+index 252d96d90..c98f7db4d 100644
+--- a/crates/rune-host/src/a11y_host/unix.rs
++++ b/crates/rune-host/src/a11y_host/unix.rs
+@@ -85,6 +85,16 @@ impl WorkerTarget for UnixWorkerTarget {
+                     .unwrap_or_else(|e| e.into_inner())
+                     .set_root_window_bounds(rect_from_xywh(outer), rect_from_xywh(inner));
+             }
++            UrgentA11yOp::OffScreen { is_off_screen } => {
++                let pending = self
++                    .inner
++                    .lock()
++                    .unwrap_or_else(|e| e.into_inner())
++                    .update_off_screen_state_deferred(is_off_screen);
++                if let Some(pending) = pending {
++                    pending.flush_until(shutting_down);
++                }
++            }
+             UrgentA11yOp::FocusOnly { focus } => {
+                 self.apply_batch(
+                     QueuedBatch {
+@@ -217,6 +227,17 @@ impl Adapter {
+         }
+     }
+ 
++    #[doc(hidden)] pub fn off_screen(&mut self, is_off_screen: bool) {
++        let pending = self
++            .inner
++            .lock()
++            .unwrap_or_else(|e| e.into_inner())
++            .update_off_screen_state_deferred(is_off_screen);
++        if let Some(pending) = pending {
++            pending.flush();
++        }
++    }
++
+     #[doc(hidden)] pub fn bounds(&mut self, outer: [f64; 4], inner: [f64; 4]) {
+         self.inner
+             .lock()
+diff --git a/crates/rune-host/src/a11y_host/worker.rs b/crates/rune-host/src/a11y_host/worker.rs
+index 69f28380c..81d6cded4 100644
+--- a/crates/rune-host/src/a11y_host/worker.rs
++++ b/crates/rune-host/src/a11y_host/worker.rs
+@@ -57,6 +57,9 @@ pub enum UrgentA11yOp {
+     /// Linux AT-SPI2 root window outer/inner bounds update.
+     #[cfg(target_os = "linux")]
+     Bounds { outer: [f64; 4], inner: [f64; 4] },
++    /// The surface left the last screen it was on, or is on one again.
++    #[cfg(target_os = "linux")]
++    OffScreen { is_off_screen: bool },
+ }
+ 
+ /// Tree commit batch handed off from the UI thread to the `"rune-a11y"` worker.
+@@ -150,6 +153,10 @@ fn push_urgent_locked(state: &mut MailboxState, op: UrgentA11yOp) {
+         UrgentA11yOp::Bounds { .. } => {
+             queue.retain(|item| !matches!(item, UrgentA11yOp::Bounds { .. }));
+         }
++        #[cfg(target_os = "linux")]
++        UrgentA11yOp::OffScreen { .. } => {
++            queue.retain(|item| !matches!(item, UrgentA11yOp::OffScreen { .. }));
++        }
+         UrgentA11yOp::AnnounceOnly { .. } => {}
+         #[cfg(target_os = "windows")]
+         UrgentA11yOp::NotifyStructure { .. } => {}
+diff --git a/crates/rune-host/src/overlay/any_host.rs b/crates/rune-host/src/overlay/any_host.rs
+index 523f87644..6c53e8370 100644
+--- a/crates/rune-host/src/overlay/any_host.rs
++++ b/crates/rune-host/src/overlay/any_host.rs
+@@ -16,11 +16,20 @@ impl OverlayCore {
+         if crate::a11y::env_a11y_disabled() {
+             return false;
+         }
++        #[cfg(target_os = "linux")]
++        let is_off_screen = match self.surface.live().map(|l| &l.backing) {
++            Some(Backing::Layer(layer)) => Some(layer.is_off_screen()),
++            _ => None,
++        };
+         #[cfg(target_os = "windows")]
+         let adapter = self.surface.live_mut().and_then(|l| l.a11y.as_mut()).or_else(|| self.cpu.as_mut().and_then(|c| c.a11y.as_mut()));
+         #[cfg(not(target_os = "windows"))]
+         let adapter = self.surface.live_mut().and_then(|l| l.a11y.as_mut());
+         let Some(adapter) = adapter else { return false };
++        #[cfg(target_os = "linux")]
++        if let Some(is_off_screen) = is_off_screen {
++            adapter.off_screen(is_off_screen);
++        }
+         let sr_queued = Self::refresh_screen_reader_if_woken(
+             self.presence.shown(),
+             self.a11y_woken.as_deref(),
+diff --git a/crates/rune-host/src/platform/layer_shell.rs b/crates/rune-host/src/platform/layer_shell.rs
+index 80df42bca..1263a4150 100644
+--- a/crates/rune-host/src/platform/layer_shell.rs
++++ b/crates/rune-host/src/platform/layer_shell.rs
+@@ -138,6 +138,10 @@ impl CloseSyncState {
+     #[doc(hidden)] pub close_sync: CloseSyncState,
+     /// Which `wl_output` global name this surface belongs to (pinned or following enter/leave).
+     #[doc(hidden)] pub output: output_machine::SurfaceOutput,
++    /// Whether the compositor said that the surface left the last screen it was on. Unlike `output`
++    /// it follows a surface made for one output too, and nothing but accessibility reads it: the
++    /// surface keeps its size, its scale and its buffers.
++    #[doc(hidden)] pub presence: output_machine::Presence,
+     /// Bounded `(wl_output protocol_id, global_name)` fallback shared with `SharedGlobals` so
+     /// `wl_surface.enter` / `leave` still resolves an output a peer surface just released.
+     #[doc(hidden)] pub released_outputs: Option<Arc<globals::ReleasedOutputs>>,
+@@ -539,6 +543,7 @@ impl Dispatch<WlSurface, ()> for State {
+             wl_surface::Event::Enter { output } => {
+                 if let Some(name) = state.resolve_output_name(&output) {
+                     state.output.enter(name);
++                    state.presence.enter(name);
+                     if let Some((sx, sy)) = state.last_pointer_local {
+                         let pos = state.surface_origin.map_or((sx, sy), |(ox, oy)| (ox + sx, oy + sy));
+                         crate::platform::wayland::pointer::record_pointer_motion(state.display_key, name, pos);
+@@ -548,6 +553,7 @@ impl Dispatch<WlSurface, ()> for State {
+             wl_surface::Event::Leave { output } => {
+                 if let Some(name) = state.resolve_output_name(&output) {
+                     state.output.leave(name);
++                    state.presence.leave(name);
+                 }
+             }
+             _ => {}
+diff --git a/crates/rune-host/src/platform/layer_shell/role.rs b/crates/rune-host/src/platform/layer_shell/role.rs
+index 57d6320a8..997a51c2f 100644
+--- a/crates/rune-host/src/platform/layer_shell/role.rs
++++ b/crates/rune-host/src/platform/layer_shell/role.rs
+@@ -186,6 +186,7 @@ impl LayerSurface {
+             };
+         let state = State {
+             output: output_machine::SurfaceOutput::new(Some(attached.output_id)),
++            presence: Default::default(),
+             released_outputs: Some(globals.released_outputs()),
+             surface: Some(surface.clone()),
+             want_overlay_pointer,
+diff --git a/crates/rune-host/src/platform/layer_shell/surface.rs b/crates/rune-host/src/platform/layer_shell/surface.rs
+index 194b7e8bb..281dd1b58 100644
+--- a/crates/rune-host/src/platform/layer_shell/surface.rs
++++ b/crates/rune-host/src/platform/layer_shell/surface.rs
+@@ -97,6 +97,7 @@ impl LayerSurface {
+         };
+         let state = State {
+             output: output_machine::SurfaceOutput::new(output_id),
++            presence: Default::default(),
+             released_outputs: Some(globals.released_outputs()),
+             surface: Some(surface.clone()),
+             want_overlay_pointer,
+@@ -568,6 +569,9 @@ impl LayerSurface {
+     /// True while the surface has not been closed by the compositor or a fatal display error.
+     pub fn is_live(&self) -> bool { !self.state.readiness.closed() }
+ 
++    /// True while the compositor shows the surface on no screen, after it was on one.
++    pub fn is_off_screen(&self) -> bool { self.state.presence.is_off_screen() }
++
+     /// Why the surface closed when a fatal display error ended it; `None` for a clean compositor
+     /// `zwlr_layer_surface_v1.closed` event.
+     pub fn close_reason(&self) -> Option<&str> { self.close_reason.as_deref() }
+diff --git a/crates/rune-host/src/platform/layer_shell_machine/output.rs b/crates/rune-host/src/platform/layer_shell_machine/output.rs
+index f07e3e5c0..25884fccd 100644
+--- a/crates/rune-host/src/platform/layer_shell_machine/output.rs
++++ b/crates/rune-host/src/platform/layer_shell_machine/output.rs
+@@ -19,6 +19,33 @@
+     },
+ }
+ 
++/// The outputs a surface is on, by `wl_surface.enter` / `wl_surface.leave`, whoever chose them.
++#[derive(Clone, Debug, Default, PartialEq, Eq)]
++#[doc(hidden)] pub struct Presence {
++    on: Vec<u32>,
++    has_left: bool,
++}
++
++#[cfg_attr(not(any(test, feature = "test-hooks", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))), allow(dead_code))]
++impl Presence {
++    #[doc(hidden)] pub fn enter(&mut self, output: u32) {
++        if !self.on.contains(&output) {
++            self.on.push(output);
++        }
++    }
++
++    #[doc(hidden)] pub fn leave(&mut self, output: u32) {
++        self.on.retain(|&id| id != output);
++        self.has_left = true;
++    }
++
++    /// The surface was on a screen and is on none now. One that no output was named for yet is not
++    /// off the screen: it is on its way there.
++    #[doc(hidden)] pub fn is_off_screen(&self) -> bool {
++        self.has_left && self.on.is_empty()
++    }
++}
++
+ impl Default for SurfaceOutput {
+     fn default() -> Self {
+         Self::Follow { on: Vec::new(), last_left: None }
