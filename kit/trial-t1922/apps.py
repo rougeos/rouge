@@ -8,11 +8,11 @@ import toolkits  # noqa: E402
 
 ap = argparse.ArgumentParser()
 for a in ("--root", "--compositor", "--electron"): ap.add_argument(a, required=True)
-ap.add_argument("--only", default="gtk3,gtk4,qt6,firefox,chromium,electron,ours")
+ap.add_argument("--only", default="gtk3,gtk4,qt6,firefox,chromium,electron,ours,sdl")
 A = ap.parse_args()
 ROOT = os.path.abspath(A.root); LIB = os.path.join(ROOT, "usr/lib64")
 WORK = tempfile.mkdtemp(prefix="t1922-"); FILES = os.environ.get("KIT_JOB_FILES", WORK)
-os.environ.update(LC_ALL="C.UTF-8", LANG="C.UTF-8", ROUGE_COMPOSITOR_TEST_TEXT_INPUT="1")
+os.environ.update(LC_ALL="C.UTF-8", LANG="C.UTF-8")
 RETURN, TAB, KEY_A, BACK, CTRL = 28, 15, 30, 14, 29
 BROWSERS = ("firefox", "chromium", "electron")
 
@@ -46,6 +46,16 @@ f = Field(); f.setTabChangesFocus(True); p = QLineEdit(); p.setEchoMode(QLineEdi
 f.textChanged.connect(lambda: say("text", f.toPlainText())); p.textChanged.connect(lambda t: say("password", t))
 l.addWidget(f); l.addWidget(p); w.show(); f.setFocus(); sys.exit(a.exec())
 '''
+SDL = '''import ctypes, time
+s = ctypes.CDLL("libSDL2-2.0.so.0"); s.SDL_CreateWindow.restype = ctypes.c_void_p
+print("sdl", s.SDL_Init(0x20), flush=True)
+w = s.SDL_CreateWindow(b"trial", 0, 0, 500, 300, 0); s.SDL_GetWindowSurface.argtypes = s.SDL_UpdateWindowSurface.argtypes = [ctypes.c_void_p]
+s.SDL_GetWindowSurface(w); s.SDL_UpdateWindowSurface(w); e = ctypes.create_string_buffer(128); said = ""
+while True:
+    while s.SDL_PollEvent(e):
+        if int.from_bytes(e.raw[:4], "little") == 0x303: said += e.raw[12:44].split(b"\\0")[0].decode(); print("text", said.encode().hex(), flush=True)
+    time.sleep(0.01)
+'''
 PAGE = b'''<!DOCTYPE html><meta charset="utf-8"><title>trial</title><textarea id=f rows=8 cols=40 autofocus></textarea><br><input id=p type=password><script>
 let q = Promise.resolve();
 const say = (what, v) => { q = q.then(() => fetch("/" + what, {method: "POST", body: JSON.stringify(v)})); };
@@ -69,14 +79,15 @@ class App:
         self.name, self.now, self.log_of = name, {"text": "", "shown": "", "password": ""}, []
         self.dir = os.path.join(WORK, name); os.makedirs(self.dir)
         self.comp, self.rt, self.ctl = toolkits.start_compositor(os.path.abspath(A.compositor), self.dir, 1)
-        self.text(ask=True)
+        self.ask(cmd="test_typing", added=True); self.text(ask=True)
         env = toolkits.client_env(ROOT, self.rt, ["WAYLAND_DEBUG=client"])
         for k in ("GTK_IM_MODULE", "QT_IM_MODULE", "XMODIFIERS"): env.pop(k, None)
         self.log = os.path.join(FILES, name + "-client.log"); err = open(self.log, "w")
         cwd, pipe, self.server = self.dir, name not in BROWSERS, None
         src = os.path.join(self.dir, "app.py")
-        if name in ("gtk3", "gtk4", "qt6"):
-            open(src, "w").write(QT if name == "qt6" else GTK)
+        if name in ("gtk3", "gtk4", "qt6", "sdl"):
+            open(src, "w").write({"qt6": QT, "sdl": SDL}.get(name, GTK))
+            if name == "sdl": env["SDL_VIDEODRIVER"] = "wayland"
             argv = [sys.executable, src, "4.0" if name == "gtk4" else "3.0"]
         elif name == "ours":
             env.pop("WAYLAND_DEBUG")
@@ -171,6 +182,10 @@ def trial(name):
         print(f"{'OK ' if ok else 'NO '} {name}: {what}: " + json.dumps(more, ensure_ascii=False), flush=True)
     app = App(name)
     try:
+        if name in ("sdl", "gtk4"):
+            inputs = app.text()["inputs"]; app.key(KEY_A); a = app.settle()
+            row("is offered nothing, and types as ever", inputs == 0 and app.field() is None and a["text"] == "a", inputs=inputs, seen=a, says=app.log_of[-3:])
+            return rows
         f = app.until(app.field)
         row("says that a field is active", bool(f), field=f)
         if not f:
@@ -199,6 +214,23 @@ def trial(name):
                 if got != words: wrong.append(got)
             row(f"8 times two lines of Korean with real Returns, {gap * 1000:.0f} ms apart", not wrong, wrong=len(wrong), first=wrong[:2])
         row("and the field is still the same", (app.field() or {}).get("number") == f["number"], now=app.field())
+        # The small method of the check, with keys: letters are gathered as capitals, two at most.
+        app.ask(cmd="test_typing", on=True); app.until(app.field)
+        keys, want = "abc de\nf ghi\nk ", "ABC DE\nF GHI\nK "
+        codes = dict(zip("abcdefghik \n", (30, 48, 46, 32, 18, 33, 34, 35, 23, 37, 57, RETURN)))
+        for gap in (0.04, 0.005, 0):
+            wrong = []
+            for _ in range(8):
+                app.clear()
+                for k in keys: app.key(codes[k]); time.sleep(gap)
+                got = app.settle()["text"]
+                if got != want: wrong.append(got)
+            row(f"8 times two lines typed with a method, {gap * 1000:.0f} ms apart", not wrong, wrong=len(wrong), first=wrong[:2])
+        app.clear(); app.key(codes["a"]); app.key(CTRL, "press"); app.key(KEY_A); app.key(CTRL, "release"); app.key(codes["b"]); app.key(codes[" "]); a = app.settle()
+        row("a shortcut in the middle of a word: select all, then typed over", a["text"] == "B ", seen=a)
+        app.clear(); app.key(codes["a"], "press"); time.sleep(0.9); app.key(codes["a"], "release"); app.key(codes[" "]); a = app.settle()
+        row("a letter held for 0.9 s", 5 <= len(a["text"]) <= 12 and set(a["text"].strip()) == {"A"}, seen=a)
+        app.ask(cmd="test_typing", on=False); app.text(ask=True); app.until(app.field)
         app.clear()
         app.text(ask=False); time.sleep(0.2); app.text(ask=True); t = time.monotonic(); back = app.until(app.field)
         row("asked no more and asked again, it answers", bool(back), ms=round((time.monotonic() - t) * 1000, 1))

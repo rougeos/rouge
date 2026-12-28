@@ -27,7 +27,8 @@ fi
 if [ "$mode" = apps ]; then
   cargo build --locked --release --features test-hooks --bin rouge-compositor || exit 9
   cd "$T" || exit 9
-  sh desktop/compositor/test/toolkits/fetch.sh build/toolkits || exit 9
+  TOOLKITS_EXTRA=SDL2-compat sh desktop/compositor/test/toolkits/fetch.sh build/toolkits || exit 9
+  ls build/toolkits/root/usr/lib64 | grep -i sdl
   E=build/toolkits/electron; mkdir -p "$E"; Z=electron-v45.8.2-linux-arm64.zip; U=https://github.com/electron/electron/releases/download/v45.8.2
   curl -sSfL -o "$E/$Z" "$U/$Z" && curl -sSfL -o "$E/sums" "$U/SHASUMS256.txt" && (cd "$E" && grep " \*$Z\$" sums | sha256sum -c - &&
     python3 -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall("app")' "$Z" && chmod +x app/electron app/chrome_crashpad_handler) || exit 9
