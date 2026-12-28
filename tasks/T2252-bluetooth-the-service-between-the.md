@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-28T04:45Z
+updated: 2026-12-28T05:42Z
 parent: T193
 ---
 
@@ -46,3 +46,4 @@ The interface file and its examples come first. Kit reads them before anything i
 - 2026-12-28T04:36Z Read whole by the coordinator at daea0f592: accepted but for one change (the service looks at things by itself only while somebody watches), which comes with the next build.
 - 2026-12-28T04:45Z Both outside readings judged and the faults fixed; a regular look only while somebody watches. 22 unit tests green on a hosted x86_64 runner, source checks 33 passed.
   - The next image build is under way, with the BS tests.
+- 2026-12-28T05:42Z First BS run (52226771636): BS1, BS5, BS12 pass; the rest failed on test faults and one fault of the service (it kept taking pairing back from root, which also broke BT1 and BT4). Repaired; base/joint-17 merged; the new build is for both architectures.

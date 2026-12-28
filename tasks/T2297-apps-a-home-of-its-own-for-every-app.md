@@ -1,11 +1,11 @@
 ---
 id: T2297
 title: Apps: a Home of its own for every app
-status: queued
+status: in-progress
 owner: t807-apps-service
 area: os
 created: 2026-12-28
-updated: 2026-12-28T05:24Z
+updated: 2026-12-28T05:33Z
 parent: T1910
 ---
 
@@ -41,3 +41,6 @@ Apps does the other half: the question before an app is removed with its data sa
 ## Log
 
 - 2026-12-28T05:24Z reworded item 3 of 'Done when'; it was: Folders that an app declares to keep, and a Home of an account made before, are found again after the update
+- 2026-12-28T05:25Z started
+- 2026-12-28T05:25Z Started. Branch base/app-home from the seventeenth joint branch. First the patches that lay out an app's folders are read, then the new one is written after all others.
+- 2026-12-28T05:33Z Apps' half is designed (T771, T802): the questions before an app's data is erased or reset warn that documents may go, and Settings counts the folder with the app's other data. Apps checks it on the image once this has landed and is told the commit.

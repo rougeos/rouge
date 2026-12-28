@@ -5,7 +5,7 @@ status: in-progress
 owner: dev-keys
 area: os
 created: 2026-12-28
-updated: 2026-12-28T05:04Z
+updated: 2026-12-28T05:36Z
 parent: T1546
 ---
 
@@ -39,3 +39,6 @@ The owner runs one script once, in a terminal without an agent. Agents write it 
 - 2026-12-28T04:50Z checked: A page says how each of the two signatures is issued by an offline root, how a signing key is replaced and an old one refused, and what the test PC needs to move; read by the coordinator
 - 2026-12-28T04:50Z started
 - 2026-12-28T05:04Z base/dev-keys pushed (no run): the owner's script and its one-screen page, signing without cosign, and the workflow, policy and test changes. The certificates on the branch are stand-ins until the owner runs the script.
+- 2026-12-28T05:36Z Both faults of the script repaired, with a rehearsal for each (a refused first and second secret; a second run over a finished set).
+  - Read by two outside harnesses; what was repaired is in the branch, the rest is with the coordinator.
+  - Split: base/dev-keys-script (the script and its page, pushed) and base/dev-keys (the move, on top of it).
