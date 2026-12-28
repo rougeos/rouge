@@ -32,7 +32,7 @@ OWN = ["Launcher", "Shortcuts"]
 
 
 class Shortcuts(Commands):
-    # (The panel waits 0.6 s for the picture that it is told of, so what comes sooner was told: launcher.rs, `PICTURE`.)
+    # (Here the panel waits 0.6 s for its picture, not the 50 ms of `PICTURE` in launcher.rs: what comes sooner came for the word.)
     compositor = {**Commands.compositor, "ROUGE_COMPOSITOR_TEST_OPENING_MS": "3000"}
 
     def list_key(self):
