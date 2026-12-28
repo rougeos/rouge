@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-28T11:19Z
+updated: 2026-12-28T11:28Z
 parent: T863
 ---
 
@@ -234,3 +234,6 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
 - 2026-12-28T11:19Z Stage 4 compiles and is pushed as 4aec6efbb on base/account-add. The diff is with the coordinator for both outside readers.
   - No test of it has finished yet: runs 52283984187 (base) and 52283984052 (accounts-root) have started, and the unit tests wait for the shared light slot.
   - Waiting for that slot took about 7 to 10 minutes for each compile today, with up to eight jobs in the queue.
+- 2026-12-28T11:28Z Unit tests of stage 4 on the build machine: 441 of 442 passed. The last one, the search over a first start, was not through when the slot's five minutes were over; the run on GitHub does it.
+  - The search over every cut of a new recovery key: 50 states, no violation.
+  - Pushed after that: two repairs of image tests only (AC3 asked for a call that is built now; AC15's full disk). The run starts again with them.

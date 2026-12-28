@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T11:14Z
+updated: 2026-12-28T11:26Z
 parent: T1901
 ---
 
@@ -44,3 +44,7 @@ Whoever builds it has not read NetworkManager's code (D411).
 - 2026-12-28T10:44Z At work again after a pause. First results in a container of the image: names, one family of addresses, an address that is taken, and 27 odd answers of an address server work with networkd's files. Three mistakes of the checks themselves are repaired, and they run again.
 - 2026-12-28T11:14Z The checks of networkd's files wait for the shared lock: its one slot is held by a virtual machine's test, for up to two hours, and two jobs are before mine. The parts of under three minutes go through the lock for short jobs meanwhile.
   - What the source checks found is repaired: the new element is in the list of our own elements, and the image check knows its two files.
+- 2026-12-28T11:26Z Trial 2a is answered: with a cable under networkd alone, a person's apps are told "online", as today. Measured with the portal of the finished image in a container, by our own program and by a program in a sandbox, in eight situations.
+  - What decides it: the portal asks GLib, and GLib asks NetworkManager first. Our bus file closes NetworkManager to people, so GLib falls back to the kernel's routes, and any default route counts as online.
+  - The control: root's portal, which may ask NetworkManager, says "offline" with the cable under networkd. So the bus must stay closed to people as long as both run.
+  - Nothing to repair for stage 1. Seen beside it, and true today already: apps are never told that a connection costs money.

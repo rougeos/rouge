@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T11:13Z
+updated: 2026-12-28T11:26Z
 parent: T741
 ---
 
@@ -21,7 +21,7 @@ Kit's page is kit/docs/proposals/app-commands-on-the-desktop.md on its branch ki
 
 ## Done when
 
-- [ ] The five questions of Kit's author are answered from the source of the versions we ship, each with the file it was read in
+- [x] The five questions of Kit's author are answered from the source of the versions we ship, each with the file it was read in
 - [ ] Seen on an image: an app in a sandbox tries another app's menu by its own name and by its connection's number, and is refused; the desktop's own way works
 - [ ] Seen on an image: only the desktop can own the name under which menus are registered
 - [ ] What a permission to talk with another app gives over its menu is written down, and what our list of permissions does about it
@@ -30,3 +30,8 @@ Kit's page is kit/docs/proposals/app-commands-on-the-desktop.md on its branch ki
 
 - 2026-12-28T11:11Z started
 - 2026-12-28T11:13Z Kit's five questions and the three further ones are answered from the sources at our pins, in build/t2367/answers.md (read, not tried). An image test is proposed there and not begun; waiting for the OS coordinator.
+- 2026-12-28T11:24Z Image test G36 written on base/menu-reach (commit 928345fcf, local, not pushed): in G3's machine, with a control ceiling. check-sources (36 passed, 3 need Linux) and test_harness pass; G36 itself has not run. Waiting for the OS coordinator to read the diff before the push.
+- 2026-12-28T11:26Z checked: The five questions of Kit's author are answered from the source of the versions we ship, each with the file it was read in
+- 2026-12-28T11:26Z The five questions are answered from the source, and the desktop's author has the answers: an app's menu on a connection without a name is out of other apps' reach, and no patch is needed for it.
+  - The image test (G36) is written: another app reaches the menu neither by a name nor by a number, and with the boundary opened the same calls are answered.
+  - It runs now for the first time.

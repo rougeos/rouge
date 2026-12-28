@@ -5,7 +5,7 @@ status: in-progress
 owner: t1733-answers
 area: os
 created: 2026-12-28
-updated: 2026-12-28T11:19Z
+updated: 2026-12-28T11:22Z
 parent: T1733
 ---
 
@@ -111,3 +111,5 @@ First a trial, since two things are only read and not tried: what well-known app
   - The lab with the played answers: 19 of 19 with the sound server's next version; with today's, only the known row on 'refused'.
 - 2026-12-28T10:54Z Correction to the entry before: without the repair 60 of 142 listings showed the stand-in, not 58.
 - 2026-12-28T11:19Z All of it is written, and the image test passed 17 of its 19 rows on the finished image; both others are repaired, and a run tests them. The outside readings have begun.
+- 2026-12-28T11:22Z Both outside readings are in and judged by the coordinator. I read them now and make the repairs in one go: the rule, its plugin, the two services, the tests and the pages.
+  - Run 52279937034 may finish on the commit before; it is read for what it still says. No push before the coordinator has seen the diff.
