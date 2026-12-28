@@ -67,7 +67,7 @@ Whether a disk can be taken out as it is, without an eject, is in every file tha
 
 A rest closes a volume that nobody uses, so that its disk is `safe` without an eject. It is only for an opening whose every caller agreed (`rests`):
 
-1. Once a second the service reads the kernel's count of what was read from the disk and written to it. After five seconds without a change the file says `soon` for the volume.
+1. Once a second the service reads the kernel's count of what was read from the disk and written to it. After five seconds without a change the file says `soon` for the volume. When it is opened again within half a minute of its rest, the next one waits twice as long, up to half a minute. So the disk is not safe and unsafe by turns for somebody who looks at one picture after the other.
 2. The person's desktop answers with `MayRest`, once it holds what has to stay open. The number in the call has to be of a file that says this `soon`. Without the call nothing is closed. So a desktop that is stopped, stuck or older keeps the volume open.
 3. A second after `soon`, if still nothing has moved, udisks is asked once to close it. The kernel refuses that while anything holds the volume, whatever anybody has said. Then the volume stays as it is, with the same `opening` and folder, and the next try comes later each time, up to five minutes.
 4. When nothing on the disk is open any more, steps 3 and 4 of an eject follow. Only if they end well is the disk `safe`. It stays switched on.

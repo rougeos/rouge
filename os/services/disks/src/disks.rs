@@ -49,8 +49,12 @@ const MOVES: Duration = Duration::from_secs(1);
 const LOOKS: Duration = Duration::from_secs(1);
 /// Something was written this short a time ago: it is said that it is being written to.
 const JUST: Duration = Duration::from_secs(2);
-/// Nothing has moved for this long: a volume may rest.
+/// Nothing has moved for this long: a volume may rest. The wait doubles each time that it
+/// is opened again so soon after a rest, up to the longest: else somebody who looks at one
+/// picture after the other has a disk that is safe and not safe again at each of them.
 const QUIET: Duration = Duration::from_secs(5);
+const LONGEST: Duration = Duration::from_secs(30);
+const AGAIN: Duration = Duration::from_secs(30);
 /// From the word that it is about to rest until it is closed.
 const SOON: Duration = Duration::from_secs(1);
 /// After a rest that was given up, until the next word of one. The last of them holds
@@ -74,10 +78,21 @@ pub struct Open {
     /// Everybody who has opened it agreed that it may rest. (Not known of one that an
     /// earlier process of this service has opened: that one stays open.)
     rests: bool,
+    /// How long nothing has to move before a rest.
+    quiet: Duration,
     soon: Option<Soon>,
     /// Not before this, and how many rests were given up one after the other.
     rest_at: Instant,
     given_up: usize,
+}
+
+/// A volume that was closed for a rest.
+pub struct Rested {
+    /// Who had it open.
+    pub person: String,
+    since: Instant,
+    /// After how long.
+    quiet: Duration,
 }
 
 /// The file says that it is about to rest.
@@ -103,7 +118,7 @@ impl Open {
     /// The next word of a rest is not kept waiting for longer than this.
     fn may_rest_again(&mut self) {
         self.given_up = 0;
-        self.rest_at = self.rest_at.min(Instant::now() + QUIET);
+        self.rest_at = self.rest_at.min(Instant::now() + self.quiet);
     }
 
     pub fn read_only(&self, volume: &base::Volume) -> Option<ReadOnly> {
@@ -162,8 +177,8 @@ pub struct Disk {
     moves: Option<Moves>,
     /// A volume of it is being closed for a rest, or the last of it written out.
     is_resting: bool,
-    /// The volumes that were closed for that, and who had them open.
-    pub rested: BTreeMap<u32, String>,
+    /// The volumes that were closed for that.
+    pub rested: BTreeMap<u32, Rested>,
     /// One thing at a time. And what was under way tells by it whether a disk is the
     /// one that it was: a look can miss one that is still there.
     turn: Turn,
@@ -246,8 +261,9 @@ impl Disk {
         }
     }
 
-    fn is_quiet(&self) -> bool {
-        self.moves.as_ref().is_some_and(|m| m.seen.is_some() && m.since.elapsed() >= QUIET)
+    /// Since when nothing has moved.
+    fn quiet(&self) -> Duration {
+        self.moves.as_ref().filter(|m| m.seen.is_some()).map_or(Duration::ZERO, |m| m.since.elapsed())
     }
 
     fn is_under(&self, eject: u64) -> bool {
@@ -585,7 +601,7 @@ impl<B: Base> Disks<B> {
         }
         inner.disks.sort_by_key(|d| d.at.seq);
         let Inner { disks, people, .. } = &mut *inner;
-        disks.iter_mut().for_each(|d| d.rested.retain(|_, who| people.signed_in.iter().any(|p| p.name == *who)));
+        disks.iter_mut().for_each(|d| d.rested.retain(|_, r| people.signed_in.iter().any(|p| p.name == r.person)));
         for i in 0..inner.disks.len() {
             self.notice(inner, i);
         }
@@ -616,13 +632,14 @@ impl<B: Base> Disks<B> {
             }
             disk.owner.get_or_insert(mount.person);
             disk.is_done = false;
-            disk.rested.remove(&place);
+            let before = disk.rested.remove(&place).filter(|r| r.since.elapsed() < AGAIN);
             disk.open.insert(place, Open {
                 number: next(),
                 folder: mount.folder,
                 is_read_only: mount.is_read_only,
                 was_writable: !mount.is_read_only || is_kind_written,
                 rests: false,
+                quiet: before.map_or(QUIET, |r| (r.quiet * 2).min(LONGEST)),
                 soon: None,
                 rest_at: Instant::now(),
                 given_up: 0,
@@ -924,7 +941,7 @@ impl<B: Base> Disks<B> {
             if let Some(open) = found {
                 open.rests &= rests;
                 if open.soon.take().is_some() {
-                    (open.rest_at, open.given_up) = (Instant::now() + QUIET, 0);
+                    (open.rest_at, open.given_up) = (Instant::now() + open.quiet, 0);
                 }
             }
         }
@@ -940,10 +957,11 @@ impl<B: Base> Disks<B> {
             let Inner { disks, number, people, .. } = &mut *inner;
             for disk in disks.iter_mut().filter(|d| !d.open.is_empty()) {
                 disk.look(self.base.moved(&disk.at), self.base.written(&disk.at));
-                if !disk.is_quiet() || people.is_shutting_down || people.is_sleeping || disk.under.is_some() || disk.opening.is_some() || disk.is_resting {
+                if people.is_shutting_down || people.is_sleeping || disk.under.is_some() || disk.opening.is_some() || disk.is_resting {
                     continue;
                 }
-                let is_due = |place: &u32, open: &Open| open.rests && open.soon.is_none() && open.rest_at <= Instant::now() && !disk.failed.contains(place);
+                let quiet = disk.quiet();
+                let is_due = |place: &u32, open: &Open| open.rests && open.soon.is_none() && quiet >= open.quiet && open.rest_at <= Instant::now() && !disk.failed.contains(place);
                 for (place, open) in disk.open.iter_mut().filter(|(place, open)| is_due(place, open)) {
                     *number += 1;
                     open.soon = Some(Soon { number: *number, is_told: false });
@@ -968,17 +986,17 @@ impl<B: Base> Disks<B> {
             let Inner { disks, records, people, .. } = &mut *inner;
             let disk = &mut disks[i];
             // Nor did anything begin since: it can be between two files.
-            let is_quiet = disk.is_quiet() && disk.moves.as_ref().is_some_and(|m| m.seen == self.base.moved(&disk.at));
-            let is_free = is_quiet && disk.under.is_none() && !people.is_shutting_down && !people.is_sleeping;
+            let (quiet, is_same) = (disk.quiet(), disk.moves.as_ref().is_some_and(|m| m.seen == self.base.moved(&disk.at)));
+            let is_free = is_same && disk.under.is_none() && !people.is_shutting_down && !people.is_sleeping;
             let volume = disk.at.volumes.iter().find(|v| v.place == place).cloned();
             // Or it was given up already.
             let Some(open) = disk.open.get_mut(&place).filter(|o| o.soon.as_ref().is_some_and(|s| s.number == number)) else { return };
             match (volume, disk.owner.clone()) {
-                (Some(volume), Some(person)) if is_free && open.soon.as_ref().is_some_and(|s| s.is_told) => {
+                (Some(volume), Some(person)) if is_free && quiet >= open.quiet && open.soon.as_ref().is_some_and(|s| s.is_told) => {
                     disk.is_resting = true;
                     // The first file that has it closed says why, and it can come before the
                     // answer to the closing does. (An eject that waits takes it away.)
-                    disk.rested.insert(place, person);
+                    disk.rested.insert(place, Rested { person, since: Instant::now(), quiet: open.quiet });
                     // Until it has ended well, for a process after this one too.
                     if Errors::is_written(records.get(disk.at.seq)) {
                         records.set(disk.at.seq, Some(Errors::NotSettled));
@@ -1017,6 +1035,7 @@ impl<B: Base> Disks<B> {
                 open.give_up();
                 disk.rested.remove(&place);
             }
+            disk.rested.get_mut(&place).into_iter().for_each(|r| r.since = Instant::now());
             // What this has moved keeps no other volume of the disk from its rest.
             let seen = self.base.moved(&disk.at);
             disk.moves.iter_mut().for_each(|m| m.seen = seen);

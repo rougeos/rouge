@@ -2363,6 +2363,67 @@ fn a_volume_that_something_holds() {
     });
 }
 
+/// Somebody looks at 60 pictures, one after each of these pauses. Files opens the volume
+/// where it rests, and the desktop agrees to each rest: how often it was opened.
+async fn openings(mut pause: impl FnMut() -> u64) -> usize {
+    let t = Trial::resting(&["HOLIDAY"]).await;
+    let mut openings = 1;
+    for _ in 0..60 {
+        let until = Instant::now() + Duration::from_secs(pause());
+        while Instant::now() < until {
+            if t.rests(ANN)[0] == Some(Rest::Soon) {
+                t.may_rest(ANN, HOLIDAY, t.file(ANN).written);
+            }
+            sleep(Duration::from_millis(100)).await;
+        }
+        if t.states(ANN)[0] == VolumeState::Closed {
+            opened(t.open_to_rest(ANN, HOLIDAY).await);
+            openings += 1;
+        }
+        t.fake.world.borrow_mut().moved += 1;
+    }
+    openings
+}
+
+/// Else a disk would be safe and not safe again at each picture.
+#[test]
+fn a_volume_that_is_opened_again_soon_rests_later() {
+    trial(|| async {
+        assert_eq!(openings(|| 10).await, 2);
+        // 10 to 40 s, without an order.
+        let mut last = 7_u64;
+        let n = openings(|| {
+            last = last * 16807 % 2_147_483_647;
+            10 + last % 31
+        });
+        let n = n.await;
+        assert!((10..=30).contains(&n), "{n}");
+        // Each of these rests was a long one.
+        assert_eq!(openings(|| 45).await, 61);
+    });
+    // The wait grows up to half a minute, and is short again after a long rest, an eject, or
+    // at the next disk.
+    trial(|| async {
+        let t = Trial::resting(&["HOLIDAY"]).await;
+        for wait in [5, 10, 20, 30, 30] {
+            let (after, written) = t.soon().await;
+            assert!((wait..=wait + 1).contains(&after), "{after} s in place of {wait}");
+            assert_eq!(t.may_rest(ANN, HOLIDAY, written), Reply::MayRest { is_soon: true });
+            sleep(Duration::from_secs(25)).await;
+            opened(t.open_to_rest(ANN, HOLIDAY).await);
+        }
+        t.rest().await;
+        sleep(Duration::from_secs(31)).await;
+        opened(t.open_to_rest(ANN, HOLIDAY).await);
+        assert!((5..=6).contains(&t.soon().await.0));
+        t.rest().await;
+        opened(t.open_to_rest(ANN, HOLIDAY).await);
+        assert!(is_done(&t.eject(ANN, "boot-41").await));
+        opened(t.open_to_rest(ANN, HOLIDAY).await);
+        assert!((5..=6).contains(&t.soon().await.0));
+    });
+}
+
 #[test]
 fn an_opening_at_the_moment_of_a_rest() {
     // Before it is closed: the same as before, and it is not closed.

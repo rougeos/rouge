@@ -193,7 +193,7 @@ type VolumeState (closed, opening, open, closing, encrypted, not_readable, faile
 
 # A volume at rest: the service has closed it because nobody used it. It does so
 # only when each Open of the opening agreed to that (`rests`), and nothing has
-# moved on the disk for 5 seconds. It is no eject: the disk has no `closing`.
+# moved on the disk for a few seconds. It is no eject: the disk has no `closing`.
 #
 #   soon: only with `open`. It is about to be closed. A reader that only looks
 #     lets go of the folder now. After about a second it is closed, if the desktop
@@ -336,8 +336,8 @@ method Open(volume: string, rests: ?bool) -> (opening: int, folder: string, read
 #   it by then. So a file that is handed over after this call keeps it open too, if
 #   you hold it from then on. While you hold something, you need not call.
 #   false: it is not about to be closed, or the number is of an earlier `soon`.
-#   Nothing is closed. The next `soon` waits for 5 quiet seconds only. So call it
-#   too when you have let go of the last file that you held.
+#   Nothing is closed. The next `soon` waits for a few quiet seconds only. So call
+#   it too when you have let go of the last file that you held.
 # An older service answers BadRequest. It never says `soon` either.
 method MayRest(volume: string, written: int) -> (is_soon: bool)
 

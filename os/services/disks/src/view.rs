@@ -114,7 +114,7 @@ impl File {
                 read_only: open.and_then(|o| o.read_only(v)),
                 rest: match state {
                     VolumeState::Open => open.filter(|o| o.is_resting_soon()).map(|_| Rest::Soon),
-                    VolumeState::Closed => d.rested.get(&v.place).filter(|who| **who == me.name).map(|_| Rest::Closed),
+                    VolumeState::Closed => d.rested.get(&v.place).filter(|r| r.person == me.name).map(|_| Rest::Closed),
                     _ => None,
                 },
             }
