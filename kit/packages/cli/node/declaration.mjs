@@ -28,6 +28,10 @@
 // - `drawsLock`: with `hasWindow: false`, true for the one piece that draws the locked screen
 //   (T2218; docs/shell-surfaces.md, "The locked screen"): `kit-react shell-piece` writes
 //   `lock = yes`, and the compositor hands it a line of its own. It has no feed.
+// - `readsAppStates`: with `readsShellFeed`, true for the one piece that is told on its feed how each
+//   app is (its windows, whether it answers, whether it is opening) and may have the compositor end a
+//   program that is no app (T662; docs/shell-surfaces.md, "How each app is"): `kit-react shell-piece`
+//   writes `apps = yes`. Only the desktop's program.
 // - `launcherSurface`: with `readsShellFeed`, the name of the piece's shell surface that is the
 //   launcher's panel, which the compositor itself shows at the launcher's key (T972;
 //   docs/shell-surfaces.md, "The launcher's panel"): `kit-react shell-piece` writes
@@ -116,7 +120,7 @@ export const APP_ID_NAMESPACE = "com.rougeos";
 
 /** Every field of the declaration. A package and an app's files in the image refuse any other
  *  (refuseUnknownFields): a new field is added here and in readDeclaration. */
-export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "locksScreen", "drawsLock", "restoresApps", "showsAwakeApps", "launcherSurface", "areaSurface", "menuSurface", "switcherSurface", "reservingSurfaces", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "endsWhenHung", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper", "permissions"];
+export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "readsAppStates", "locksScreen", "drawsLock", "restoresApps", "showsAwakeApps", "launcherSurface", "areaSurface", "menuSurface", "switcherSurface", "reservingSurfaces", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "endsWhenHung", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper", "permissions"];
 
 /** The words of kit.permissions (D450), in the order a package writes them. */
 export const PERMISSIONS = ["microphone", "camera", "files", "notifications", "location"];
@@ -266,6 +270,8 @@ export function readDeclaration(dir = process.cwd()) {
   if (kit.restoresApps === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.restoresApps is told on the compositor's feed which apps to start, so it needs kit.readsShellFeed`);
   if (kit.showsAwakeApps !== undefined && typeof kit.showsAwakeApps !== "boolean") throw new Error(`${file}: kit.showsAwakeApps must be true or false`);
   if (kit.showsAwakeApps === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.showsAwakeApps is told on the compositor's feed what keeps the screen on, so it needs kit.readsShellFeed`);
+  if (kit.readsAppStates !== undefined && typeof kit.readsAppStates !== "boolean") throw new Error(`${file}: kit.readsAppStates must be true or false`);
+  if (kit.readsAppStates === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.readsAppStates comes on the compositor's feed, so it needs kit.readsShellFeed`);
   if (kit.launcherSurface !== undefined) {
     if (typeof kit.launcherSurface !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(kit.launcherSurface)) throw new Error(`${file}: kit.launcherSurface must be a shell surface's name (letters, digits and -, at most 64)`);
     if (kit.readsShellFeed !== true) throw new Error(`${file}: kit.launcherSurface is told on the compositor's feed what became of it, so it needs kit.readsShellFeed`);
@@ -385,6 +391,7 @@ export function readDeclaration(dir = process.cwd()) {
     ...(kit.drawsLock ? { drawsLock: true } : {}),
     ...(kit.restoresApps ? { restoresApps: true } : {}),
     ...(kit.showsAwakeApps ? { showsAwakeApps: true } : {}),
+    ...(kit.readsAppStates ? { readsAppStates: true } : {}),
     ...(kit.launcherSurface ? { launcherSurface: kit.launcherSurface } : {}),
     ...(kit.switcherSurface ? { switcherSurface: kit.switcherSurface } : {}),
     ...(kit.areaSurface ? { areaSurface: kit.areaSurface } : {}),

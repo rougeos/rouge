@@ -25,6 +25,11 @@
 //   one that came and went between two lines is told from that. `{"launcher":"wanted"}` is a line of
 //   its own, when the key found no panel ready. The program can say one thing back,
 //   `{"launcher":"open","opening":3}` (`askForLauncher`), and only once it has read `"closed"`.
+// - For the piece that is told how each app is (`readsAppStates`, `apps = yes`; T662), the state line
+//   also has `"apps"` and `"programs"`, and the focus names one of them (desktop/compositor/README.md,
+//   "How each app is"). It can say two things back: ask them whether they answer (`askApps`), and end
+//   a program that is no app (`endProgram`). A part reads them joined with how their starts went:
+//   @rouge-kit/shell-app-states.
 //
 // - For the piece that starts the last session's apps again (`restoresApps`, T426), the state line
 //   also says `"restore":{"start":["org.example.Mail"],…}`: the apps to start now, in that order. Each
@@ -126,6 +131,36 @@ export interface FocusedApp {
   readonly title: string;
 }
 
+/** Who a program is to the compositor: an app by the id of the unit it runs in, or a program by itself
+ *  by a number of the compositor's, never given again. */
+export type AppKey = { readonly id: string } | { readonly program: number };
+
+/** An app that has a connection to the compositor, or is opening. */
+export interface ToldApp {
+  readonly id: string;
+  readonly windows: number;
+  readonly answers: boolean;
+  /** Since when, in milliseconds of the machine's steady clock; `isLate`: a window of it waits, 10 s on. */
+  readonly opening: { readonly since: number; readonly isLate: boolean } | undefined;
+}
+
+/** A program with a window that is no app the system knows. */
+export interface ToldProgram {
+  readonly program: number;
+  /** What its window in front says of itself: to be shown, never trusted. */
+  readonly claimed: FocusedApp;
+  readonly windows: number;
+  readonly answers: boolean;
+}
+
+/** How each app is, all of it at each change. */
+export interface ToldApps {
+  readonly apps: readonly ToldApp[];
+  readonly programs: readonly ToldProgram[];
+  /** Whose window has the keyboard. */
+  readonly focus: AppKey | undefined;
+}
+
 //
 // Constants.
 //
@@ -161,10 +196,13 @@ const canLockListeners = new Set<(canLock: boolean) => void>();
 let canLock: boolean | undefined;
 const awakeListeners = new Set<(awake: Awake | undefined) => void>();
 let awake: Awake | undefined;
+const appsListeners = new Set<(told: ToldApps | undefined) => void>();
 let focus: FocusedApp | undefined;
 let capsLock: boolean | undefined;
 let launcher: LauncherState | undefined;
 let launcherOpenings: number | undefined;
+let toldApps: ToldApps | undefined;
+let toldAppsLine = "";
 let isOpened = false;
 
 function publishFocus(app: FocusedApp | undefined): void {
@@ -294,6 +332,36 @@ function appsToStartOf(value: unknown): readonly string[] {
   return Array.isArray(start) ? start.filter((id): id is string => typeof id === "string") : [];
 }
 
+/** `line`: the same one again is no change. */
+function publishApps(told: ToldApps | undefined, line: string): void {
+  if (line === toldAppsLine) {
+    return;
+  }
+  toldAppsLine = line;
+  toldApps = told;
+  appsListeners.forEach((listener) => listener(told));
+}
+
+function appsOf({ apps, programs, focus: value }: Record<string, unknown>): ToldApps {
+  const rows = (v: unknown) => (Array.isArray(v) ? v : []) as readonly (Record<string, unknown> | null)[];
+  const openingOf = (v: unknown): ToldApp["opening"] => {
+    const { since, late } = (v ?? {}) as { since?: unknown; late?: unknown };
+    return typeof since === "number" ? { since, isLate: late === true } : undefined;
+  };
+  const { id, program } = (value ?? {}) as { id?: unknown; program?: unknown };
+  return {
+    apps: rows(apps).flatMap((row) =>
+      typeof row?.id === "string" && typeof row.windows === "number"
+        ? [{ id: row.id, windows: row.windows, answers: row.answers !== false, opening: openingOf(row.opening) }]
+        : []),
+    programs: rows(programs).flatMap((row) =>
+      typeof row?.program === "number" && typeof row.windows === "number"
+        ? [{ program: row.program, claimed: focusOf(row) ?? { appId: "", title: typeof row.title === "string" ? row.title : "" }, windows: row.windows, answers: row.answers !== false }]
+        : []),
+    focus: typeof id === "string" ? { id } : typeof program === "number" ? { program } : undefined,
+  };
+}
+
 /** The focus a line names, or undefined for a line that names none or is not understood. */
 function focusOf(value: unknown): FocusedApp | undefined {
   if (value === null || typeof value !== "object") {
@@ -354,6 +422,11 @@ function openFeed(): void {
       publishFocus(focusOf(message.focus));
       publishAwake(awakeOf(message.awake, message.awakeUntil));
     }
+    if (Array.isArray(message.apps)) {
+      const { apps, programs, focus: value } = message;
+      const { id, program } = (value ?? {}) as { id?: unknown; program?: unknown };
+      publishApps(appsOf(message), JSON.stringify([apps, programs, id, program]));
+    }
     if (typeof message.capsLock === "boolean") {
       publishCapsLock(message.capsLock);
     }
@@ -401,6 +474,7 @@ function openFeed(): void {
     publishAppsToStart([]);
     publishCanLock(false);
     publishSwitcher(undefined);
+    publishApps(undefined, "");
   });
 }
 
@@ -448,15 +522,42 @@ export function launcherOpening(): number | undefined {
  *  and nothing was typed meanwhile; what became of it comes to `watchLauncher`. To be called once
  *  that has said `closed`: before, it is refused. */
 export function askForLauncher(opening: number | undefined): void {
+  if (opening !== undefined) {
+    sayBack("the launcher could not be asked for", { launcher: "open", opening });
+  }
+}
+
+/** How each app is (undefined: the compositor does not say), and each change of it; returns the way to
+ *  stop. For @rouge-kit/shell-app-states, which joins it with how their starts went. */
+export function watchApps(listener: (told: ToldApps | undefined) => void): { readonly now: ToldApps | undefined; readonly stop: () => void } {
+  openFeed();
+  appsListeners.add(listener);
+  return { now: toldApps, stop: () => appsListeners.delete(listener) };
+}
+
+/** Has the compositor ask the app `id` whether it answers, or every one: at a press on its icon or its
+ *  menu, and once a second while a list of the apps is open. What it finds comes to `watchApps`. */
+export function askApps(id?: string): void {
+  sayBack("the apps could not be asked", { apps: "ask", id });
+}
+
+/** Ends a program that is no app (`ToldProgram.program`), by force after 2 s: the person's own word
+ *  alone. An app is ended by `forceQuit` (@rouge-kit/system). */
+export function endProgram(program: number): void {
+  sayBack("a program could not be ended", { apps: "end", program });
+}
+
+/** One line to the compositor. Beside the socket that reads: a compositor that hears nothing refuses it
+ *  here, and the feed goes on. `failed`: what is logged then. */
+function sayBack(failed: string, line: object): void {
   const fd = shellFeed();
-  if (fd === undefined || opening === undefined) {
+  if (fd === undefined) {
     return;
   }
   try {
-    // Beside the socket that reads: a compositor that hears nothing refuses it here, and the feed goes on.
-    writeSync(fd, `${JSON.stringify({ launcher: "open", opening })}\n`);
+    writeSync(fd, `${JSON.stringify(line)}\n`);
   } catch (e) {
-    log(`[shell-feed] the launcher could not be asked for: ${(e as Error).message}`);
+    log(`[shell-feed] ${failed}: ${(e as Error).message}`);
   }
 }
 

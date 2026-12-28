@@ -23,6 +23,7 @@
     "opensReadOnly",
     "opensWithin",
     "permissions",
+    "readsAppStates",
     "readsShellFeed",
     "reservingSurfaces",
     "restoresApps",

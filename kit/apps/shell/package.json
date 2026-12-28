@@ -12,6 +12,7 @@
     "endsWhenHung": true,
     "readsShellFeed": true,
     "takesSystemKeys": true,
+    "readsAppStates": true,
     "locksScreen": true,
     "restoresApps": true,
     "showsAwakeApps": true,
