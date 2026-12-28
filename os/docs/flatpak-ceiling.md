@@ -471,6 +471,12 @@ adds what the person allowed. `rouge-permissions`
 ([os/services/permissions](../services/permissions/README.md)) puts the
 question, and the start waits for it.
 
+**The question lies above everything,** full-screen windows too. It has the
+keyboard at once only when the person's own press started the app. One that
+comes by itself, or comes back after the desktop's program ended, gets the
+keyboard when it is pressed. So a Return that the person was typing elsewhere
+does not open an app by accident.
+
 **The two words, and what an app declares for them:**
 
 | Word | The app's package has | A yes gives |
