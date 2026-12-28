@@ -110,10 +110,6 @@ impl Ways {
         Some(self.all.remove(self.all.iter().position(|w| w.root == root)?))
     }
 
-    pub fn runs(&self) -> bool {
-        self.held.is_none() && !self.all.is_empty()
-    }
-
     pub fn report(&self) -> serde_json::Value {
         let four = |r: Points| [r.loc.x, r.loc.y, r.size.w, r.size.h];
         let all = self.all.iter().map(|w| {

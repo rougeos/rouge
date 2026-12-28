@@ -515,6 +515,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_whole_window_is_that_of_two_screens_at_most() {
+        let r = |x: i32, y: i32, w: i32, h: i32| Rect::new((x, y).into(), (w, h).into());
+        let out: Size<i32, Physical> = (1000, 800).into();
+        let of = |parts: &[Rect]| whole_within(parts.iter().copied(), out);
+        // Past the screen's edge, and with a part that is nowhere.
+        assert_eq!(of(&[r(-300, 100, 600, 400), r(5000, 5000, 0, 0), r(-320, 80, 640, 440)]), Some(r(-320, 80, 640, 440)));
+        assert_eq!(of(&[r(0, 0, 2000, 800)]), Some(r(0, 0, 2000, 800)));
+        assert_eq!(of(&[r(0, 0, 2000, 801)]), None);
+        assert_eq!(of(&[r(0, 0, 100, 100), r(40_000, 0, 100, 100)]), None);
+        assert_eq!(of(&[]), None);
+    }
+
+    #[test]
     fn it_comes_from_nothing_to_itself() {
         let at = |ms, is_reduced| look(Duration::from_millis(ms), is_reduced);
         assert_eq!(at(0, false), (Look { strength: 0.0, size: SIZE }, 0.0));
