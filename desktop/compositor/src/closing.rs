@@ -19,6 +19,12 @@
 //! the screen locks, or until the piece's feed goes (it ended, or closed it);
 //! the record then runs on from what is open, and what has closed stays
 //! closed. The compositor sets no time limit of its own.
+//!
+//! An end that waits for work to finish is ordered later, when the person has
+//! long pressed elsewhere: `{"end":"later"}` takes the press they have just
+//! made and keeps one permit for that feed, which a later `begins` uses. `back`,
+//! the lock and the feed going drop it. An order that is not taken is answered
+//! with the line `{"end":"refused"}`.
 
 use std::{collections::HashSet, sync::atomic::Ordering};
 
@@ -53,13 +59,25 @@ pub struct Closing {
 }
 
 impl Comp {
-    /// The piece's order: the end begins.
-    pub fn end_begins(&mut self, i: usize, generation: u64) {
+    /// The piece will order an end once something has finished: the press it has
+    /// now is taken for that, as none may be left to it by then.
+    pub fn end_later(&mut self, i: usize, generation: u64) {
         let is_pressed = self.shell[i].client.as_ref().is_some_and(|c| self.activation.presses.take(c));
         if !is_pressed || self.closing.is_some() || self.lock.is_shut() {
+            tracing::debug!("shell process `{}` orders an end later with no press on it, or one stands", self.shell[i].name());
+            return self.feed_end_refused(i);
+        }
+        self.end_permit = Some((i, generation));
+    }
+
+    /// The piece's order: the end begins.
+    pub fn end_begins(&mut self, i: usize, generation: u64) {
+        let is_allowed = self.end_permit.take_if(|p| *p == (i, generation)).is_some()
+            || self.shell[i].client.as_ref().is_some_and(|c| self.activation.presses.take(c));
+        if !is_allowed || self.closing.is_some() || self.lock.is_shut() {
             // (No louder, as a piece can say it as often as it likes.)
             tracing::debug!("shell process `{}` orders an end with no press on it, or one stands", self.shell[i].name());
-            return;
+            return self.feed_end_refused(i);
         }
         let began = !self.restore.is_ending();
         self.end_told("the desktop's program", false, std::time::Duration::ZERO, Box::new(|| {}));
@@ -75,6 +93,7 @@ impl Comp {
 
     /// The order is taken back.
     pub fn end_back(&mut self) {
+        self.end_permit = None;
         let Some(closing) = self.closing.take() else { return };
         if closing.began {
             self.restore.stands = false;
@@ -86,6 +105,10 @@ impl Comp {
     /// At each turn of the loop: what has closed, what may be asked now, and what
     /// is left.
     pub fn closing_follow(&mut self) {
+        // A permit does not outlive the lock, nor the feed it came on.
+        if self.end_permit.is_some_and(|(i, generation)| self.lock.is_shut() || !self.feed_stands(i, generation)) {
+            self.end_permit = None;
+        }
         let Some(mut closing) = self.closing.take() else { return };
         if self.lock.is_shut() || !self.feed_stands(closing.piece, closing.generation) {
             self.closing = Some(closing);

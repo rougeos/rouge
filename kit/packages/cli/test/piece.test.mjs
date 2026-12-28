@@ -63,6 +63,7 @@ test("the piece whose menu locks the screen says so after its feed (T1516)", () 
   const keys = text.split("\n").filter((l) => l.trim() && !l.startsWith("#")).map((l) => l.split("=")[0].trim());
   assert.deepEqual(keys, ["command", "order", "feed", "may_lock"]);
   assert.match(text, /^may_lock = yes$/m);
+  assert.match(shellPiece({ ...decl, ordersSessionEnd: true }, { name: "shell", installed: "/opt/shell" }), /^ends = yes$/m);
   assert.doesNotMatch(shellPiece({ ...decl, locksScreen: undefined }, { name: "shell", installed: "/opt/shell" }), /lock/);
 });
 

@@ -648,7 +648,7 @@ enum Motion {
     Full,
 }
 
-/// `{"end":"begins"}`, `{"end":"back"}`.
+/// `{"end":"begins"}`, `{"end":"later"}`, `{"end":"back"}`.
 #[derive(Debug, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct EndOrder {
@@ -659,6 +659,8 @@ struct EndOrder {
 #[serde(rename_all = "lowercase")]
 enum End {
     Begins,
+    /// The press is taken now, for a `begins` that comes later with none.
+    Later,
     Back,
 }
 
@@ -881,6 +883,7 @@ impl Comp {
                 for e in ends {
                     match e {
                         End::Begins => self.end_begins(i, generation),
+                        End::Later => self.end_later(i, generation),
                         End::Back => self.end_back(),
                     }
                 }
@@ -1120,6 +1123,15 @@ impl Comp {
     pub fn feed_end(&mut self) {
         if self.feed.conns.values().any(|c| c.ends) {
             self.feed_update();
+        }
+    }
+
+    /// A line to piece `i`: its order of an end was not taken.
+    pub fn feed_end_refused(&mut self, i: usize) {
+        let Some(c) = self.feed.conns.get_mut(&i) else { return };
+        c.queue.push_event(serde_json::json!({"end": "refused"}).to_string());
+        if c.watch.is_none() {
+            self.feed_flush(i);
         }
     }
 
@@ -1392,6 +1404,9 @@ impl Comp {
         }
         if may_lock {
             v["canLock"] = self.can_lock().into();
+        }
+        if ends {
+            v["canEnd"] = true.into();
         }
         if ends && let Some(closing) = &self.closing {
             v["ending"] = serde_json::json!({"left": closing.left});

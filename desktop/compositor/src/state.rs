@@ -380,6 +380,8 @@ pub struct Comp {
     /// The system menu's key (menu_key.rs).
     /// The order to close before an end (closing.rs).
     pub closing: Option<crate::closing::Closing>,
+    /// A press taken for an end that is ordered later: whose, and on which feed.
+    pub end_permit: Option<(usize, u64)>,
     pub menu_key: crate::menu_key::MenuKey,
     /// The program that draws the locked screen, over the cover (lock_program.rs).
     pub lock_program: crate::lock_program::LockProgram,
@@ -665,6 +667,7 @@ impl Comp {
             key_fates: Default::default(),
             launcher: Default::default(),
             closing: None,
+            end_permit: None,
             menu_key: Default::default(),
             lock_program: Default::default(),
             edge: Default::default(),

@@ -36,8 +36,18 @@ def step(hc, renderer, target, work):
 
     def ending():
         """What the piece was last told is left, or None."""
-        lines = json.loads(desk("feed"))["lines"]
-        return (json.loads(lines[-1]).get("ending") or {}).get("left")
+        states = [v for v in map(json.loads, json.loads(desk("feed"))["lines"]) if "focus" in v]
+        return (states[-1].get("ending") or {}).get("left")
+
+    def refusals():
+        return sum(json.loads(l).get("end") == "refused" for l in json.loads(desk("feed"))["lines"])
+
+    def press_a_window():
+        """A press that goes to another client than the piece."""
+        f = next(w["frame"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["focused"])
+        for state in ("press", "release"):
+            hc.told_to(ctl, {"cmd": "test_button", "x": f["x"] + f["width"] // 2, "y": f["y"] + f["height"] // 2, "state": state})
+        time.sleep(0.2)
 
     def closes(p):
         return int(p("pings").split()[3])
@@ -103,6 +113,31 @@ def step(hc, renderer, target, work):
         press()
         order("begins")
         say(ends(), "a new press gives a new order")
+        order("back")
+
+        # An end that waits for work: the person has pressed elsewhere by the time it is ordered.
+        said = json.loads([l for l in json.loads(desk("feed"))["lines"] if '"focus"' in l][-1])
+        say(said.get("canEnd") is True, f"the piece is told it may order an end: {said.get('canEnd')}")
+        before = refusals()
+        press()
+        press_a_window()
+        order("begins")
+        say(not ends() and refusals() == before + 1, f"with the press gone elsewhere an order is refused, and said so: {ends()}, {refusals() - before}")
+        press()
+        order("later")
+        press_a_window()
+        order("begins")
+        say(ends(), "a press taken for later orders the end after presses elsewhere")
+        order("back")
+        press()
+        order("later")
+        order("back")
+        press_a_window()
+        order("begins")
+        say(not ends(), "taking it back drops the press taken for later")
+        press()
+        order("begins")
+        say(ends(), "and a new press orders the end again")
         desk("feed-close")
         say(bool(hc.wait_for(lambda: not ends(), 5)), "the piece's feed gone, the order is taken back: the record runs on")
     finally:
