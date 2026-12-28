@@ -1,11 +1,11 @@
 ---
 id: T1910
 title: Apps: how many would break without a Home of their own, measured
-status: in-progress
+status: done
 owner: t807-apps-service
 area: os
 created: 2026-12-27
-updated: 2026-12-28T05:24Z
+updated: 2026-12-28T05:49Z
 parent: T1071
 ---
 
@@ -141,3 +141,9 @@ Lean: 1
 - 2026-12-28T03:06Z priority: high
 - 2026-12-28T05:21Z answered: option 1 (A Home of its own for every app, from the start (Recommended)); I don't understand the browser issue. Why wouldn't it download to ~/Downloads?
 - 2026-12-28T05:23Z priority: cleared
+- 2026-12-28T05:49Z done
+
+## Result
+
+The owner chose on 2026-12-28 (05:21Z): a Home of its own for every app, from the start.
+It is decision D448. T2297 builds it.

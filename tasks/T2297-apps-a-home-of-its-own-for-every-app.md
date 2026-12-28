@@ -5,7 +5,7 @@ status: in-progress
 owner: t807-apps-service
 area: os
 created: 2026-12-28
-updated: 2026-12-28T05:33Z
+updated: 2026-12-28T05:45Z
 parent: T1910
 ---
 
@@ -44,3 +44,6 @@ Apps does the other half: the question before an app is removed with its data sa
 - 2026-12-28T05:25Z started
 - 2026-12-28T05:25Z Started. Branch base/app-home from the seventeenth joint branch. First the patches that lay out an app's folders are read, then the new one is written after all others.
 - 2026-12-28T05:33Z Apps' half is designed (T771, T802): the questions before an app's data is erased or reset warn that documents may go, and Settings counts the folder with the app's other data. Apps checks it on the image once this has landed and is told the commit.
+- 2026-12-28T05:45Z The patch is written (os/patches/flatpak/0016) and Flatpak builds with it. Pushed to base/app-home; the image builds.
+  - The test is F29 of the account tests. It first runs on the seventeenth joint branch's image, which has no such patch, and has to fail there.
+  - Found on the way: Flatpak never mounted a folder that an app declares two levels down (.local/share/x), because the person's Home has no .local. What an app kept there was lost. With a Home of its own it is kept, in home/.
