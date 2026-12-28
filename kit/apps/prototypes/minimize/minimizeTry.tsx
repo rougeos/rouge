@@ -1,5 +1,5 @@
-// The minimize round in one view (T1941): which way, how fast, how large the front window is, and the
-// desktop they change. The yellow light sends a window to the dock; its picture there brings it back,
+// The minimize round in one view (T1941): how the path bends, how fast it goes, how large the Files window
+// is, and the desktop they change. One window stands on the left, one in the middle and one on the right. The yellow light sends a window to the dock; its picture there brings it back,
 // also while it is still on its way.
 import { useEffect, useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
@@ -8,7 +8,7 @@ import { Button, Column, Row, SegmentedControl } from "@rouge-kit/components";
 import { APPS } from "../dock/dock-apps.ts";
 import { useDockDesktop, type DockWindow } from "../dock/useDockDesktop.ts";
 import { MinimizeDesktop } from "./minimizeDesktop.tsx";
-import { SPEEDS, WAYS, type Speed, type Way } from "./ways.ts";
+import { BENDS, SPEEDS, type Bend, type Speed } from "./way.ts";
 
 //
 // Types.
@@ -24,12 +24,12 @@ type FilesSize = "small" | "large" | "full";
 const ONE_BY_ONE_MS = 120;
 
 const SIZES: { value: FilesSize; label: Text }[] = [{ value: "small", label: t`Small` }, { value: "large", label: t`Large` }, { value: "full", label: t`Full` }];
-const FILES_SIZES: Record<Exclude<FilesSize, "full">, readonly [number, number]> = { small: [560, 380], large: [900, 560] };
+const FILES_SIZES: Record<Exclude<FilesSize, "full">, readonly [number, number]> = { small: [820, 480], large: [1100, 660] };
 
 const WINDOWS: readonly DockWindow[] = [
-  { id: "videos-1", app: "videos", title: t`Across the Bay`, at: [912, 36], size: [480, 344], isMinimized: false, isZoomed: false },
-  { id: "messages-1", app: "messages", title: APPS.messages.windowTitle, at: [628, 268], size: [760, 500], isMinimized: false, isZoomed: false },
-  { id: "files-1", app: "files", title: APPS.files.windowTitle, at: [48, 60], size: FILES_SIZES.large, isMinimized: false, isZoomed: false },
+  { id: "videos-1", app: "videos", title: t`Across the Bay`, at: [928, 72], size: [480, 344], isMinimized: false, isZoomed: false },
+  { id: "messages-1", app: "messages", title: APPS.messages.windowTitle, at: [400, 230], size: [640, 480], isMinimized: false, isZoomed: false },
+  { id: "files-1", app: "files", title: APPS.files.windowTitle, at: [24, 40], size: FILES_SIZES.small, isMinimized: false, isZoomed: false },
 ];
 
 //
@@ -37,10 +37,9 @@ const WINDOWS: readonly DockWindow[] = [
 //
 
 interface MinimizeTryProps {
-  readonly initialWay?: Way;
+  /** Pictures only. */
+  readonly initialBend?: Bend;
   readonly initialSize?: FilesSize;
-  /** Pictures only: "Pulled in" held at this share of its way. */
-  readonly heldAt?: number;
 }
 
 interface QuestionProps<V extends string> {
@@ -89,8 +88,8 @@ function Question<V extends string>(props: QuestionProps<V>) {
 }
 
 export const MinimizeTry: FC<MinimizeTryProps> = props => {
-  const { initialWay = "curved", initialSize = "large", heldAt } = props;
-  const [way, setWay] = useState<Way>(initialWay);
+  const { initialBend = "side", initialSize = "small" } = props;
+  const [bend, setBend] = useState<Bend>(initialBend);
   const [speed, setSpeed] = useState<Speed>("normal");
   const [size, setSize] = useState<FilesSize>(initialSize);
   const own = useDockDesktop({ windows: WINDOWS });
@@ -120,12 +119,12 @@ export const MinimizeTry: FC<MinimizeTryProps> = props => {
   return (
     <Layout>
       <Switches>
-        <Question label={t`To the dock`} options={WAYS} value={way} testID="minimize-way" onChange={setWay} />
+        <Question label={t`The curve`} options={BENDS} value={bend} testID="minimize-bend" onChange={setBend} />
         <Question label={t`Speed`} options={SPEEDS} value={speed} testID="minimize-speed" onChange={setSpeed} />
         <Question label={t`The Files window`} options={SIZES} value={size} testID="minimize-size" onChange={setSize} />
         <Button size="small" testID="minimize-all" onPress={sendAll}>{isAnyOpen ? t`Minimize All` : t`Bring All Back`}</Button>
       </Switches>
-      <MinimizeDesktop way={way} speed={speed} state={state} heldAt={heldAt} />
+      <MinimizeDesktop bend={bend} speed={speed} state={state} />
     </Layout>
   );
 };

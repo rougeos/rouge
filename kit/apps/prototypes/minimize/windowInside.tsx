@@ -1,5 +1,5 @@
-// A window of the minimize round with all that is in it (T1941): Files, Messages, or the film. The live
-// window and its picture are both this, so that one can take the other's place unseen.
+// A window of the minimize round with all that is in it (T1941): Files, Messages, or the film. The page
+// draws it once, off screen, for its picture (window-looks.tsx): nothing in it is pressed.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { WindowFrame } from "@rouge-kit/components";
@@ -24,9 +24,6 @@ interface WindowInsideProps {
   readonly width: number;
   readonly height: number;
   readonly isActive: boolean;
-  readonly testID: string;
-  readonly onMinimize: () => void;
-  readonly onZoom: () => void;
 }
 
 //
@@ -48,19 +45,19 @@ const Film = tiwi.view`
 //
 
 export const WindowInside: FC<WindowInsideProps> = props => {
-  const { window, width, height, isActive, testID, onMinimize, onZoom } = props;
-  // Nothing is closed on this page: the three windows are what it is for.
+  const { window, width, height, isActive } = props;
+  const testID = `picture-${window.id}`;
   const stay = () => {};
   if (window.app === "files") {
-    return <Files width={width} height={height} isActive={isActive} testID={testID} onClose={stay} onMinimize={onMinimize} onZoom={onZoom} />;
+    return <Files width={width} height={height} isActive={isActive} testID={testID} onClose={stay} onMinimize={stay} onZoom={stay} />;
   }
   if (window.app === "messages") {
-    return <Messages start={4} width={width} height={height} isActive={isActive} testID={testID} onClose={stay} onMinimize={onMinimize} onZoom={onZoom} />;
+    return <Messages start={4} width={width} height={height} isActive={isActive} testID={testID} onClose={stay} onMinimize={stay} onZoom={stay} />;
   }
   return (
-    <WindowFrame title={window.title} width={width} height={height} isActive={isActive} testID={testID} onClose={stay} onMinimize={onMinimize} onZoom={onZoom}>
+    <WindowFrame title={window.title} width={width} height={height} isActive={isActive} testID={testID} onClose={stay} onMinimize={stay} onZoom={stay}>
       <Player role="none">
-        <Film role="none" style={{ abs: [0, 0], w: width, h: height - FILM.top - FILM.bottom }}><Movie /></Film>
+        <Film role="none" style={{ abs: [0, 0], w: width, h: height - FILM.top - FILM.bottom }}><Movie isPlaying={false} /></Film>
       </Player>
     </WindowFrame>
   );

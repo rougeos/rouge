@@ -1,7 +1,8 @@
-// The desktop of the minimize round (T1941): the dock's own screen (T780), with three windows and their
-// pictures. A window that leaves or comes back is a picture that passes over the dock; the live window
-// waits out of sight, and the picture in the dock takes over where the moving one ends.
-import { useState, type FC, type ReactNode } from "react";
+// The desktop of the minimize round (T1941): the dock's own screen (T780), with three windows. All of it but
+// the dock is drawn from pictures made once (useWindowLooks.tsx). A window that leaves or comes back passes
+// over the dock, and its picture in the dock takes over where the moving one ends.
+import { useState, type FC } from "react";
+import { Image } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { t } from "@rouge-kit/intl";
 import { Row, WindowChromeContext } from "@rouge-kit/components";
@@ -13,13 +14,13 @@ import { MiniaturesContext, type Miniature } from "../dock/miniatures-context.ts
 import type { DockDesktopState, DockWindow } from "../dock/useDockDesktop.ts";
 import { STRENGTH, WALLPAPERS, chromeStyle, windowSample } from "../materials/wallpaper-tint.ts";
 import { WallpaperField } from "../materials/wallpaperField.tsx";
-import { LiveWindow } from "./liveWindow.tsx";
 import { MovingWindow } from "./movingWindow.tsx";
-import { PulledWindow } from "./pulledWindow.tsx";
+import { StandingWindow } from "./standingWindow.tsx";
 import { useFlights } from "./useFlights.ts";
-import { MARGIN, type WindowPicture } from "./window-pictures.tsx";
+import { useWindowLooks } from "./useWindowLooks.tsx";
+import { MARGIN } from "./window-looks.tsx";
 import { WindowInside } from "./windowInside.tsx";
-import { PULL, SLOWER, SPRINGS, lasts, type Rect, type Speed, type Way } from "./ways.ts";
+import { SLOWER, SPRINGS, bendOf, lasts, type Bend, type Rect, type Speed } from "./way.ts";
 
 //
 // Constants.
@@ -38,11 +39,9 @@ const CHROME = chromeStyle("material", windowSample(WALLPAPER, [SCREEN_W, SCREEN
 //
 
 interface MinimizeDesktopProps {
-  readonly way: Way;
+  readonly bend: Bend;
   readonly speed: Speed;
   readonly state: DockDesktopState;
-  /** Pictures only: every window held at this share of its way. */
-  readonly heldAt: number | undefined;
 }
 
 //
@@ -79,6 +78,11 @@ const Area = tiwi.view`
   corner-continuous
 `;
 
+const Wallpaper = tiwi(Image)`
+  absolute
+  inset-0
+`;
+
 const Background = tiwi.view`
   absolute
   inset-0
@@ -94,12 +98,19 @@ const DockLayer = tiwi.view`
 
 const placeOf = (w: DockWindow): Rect => (w.isZoomed ? ZOOMED : { x: w.at[0], y: w.at[1], w: w.size[0], h: w.size[1] });
 
+/** A window for its picture: its chrome with its color but no blur, as what shows through is apart. */
+const drawInside = (window: DockWindow, { w, h }: Rect, isActive: boolean) => (
+  <WindowChromeContext.Provider value={{ material: { fill: CHROME.fill } }}>
+    <WindowInside window={window} width={w} height={h} isActive={isActive} />
+  </WindowChromeContext.Provider>
+);
+
 export const MinimizeDesktop: FC<MinimizeDesktopProps> = props => {
-  const { way, speed, state, heldAt } = props;
+  const { bend, speed, state } = props;
   const { desktop } = state;
   const { windows } = desktop;
-  const [pictures, setPictures] = useState<Readonly<Record<string, WindowPicture>>>({});
-  const flights = useFlights(windows, isAway => lasts(way, isAway, speed));
+  const { ground, looks } = useWindowLooks({ wallpaper: WALLPAPER, windows, placeOf, draw: drawInside });
+  const flights = useFlights(windows, desktop.front, isAway => lasts(isAway, speed));
 
   // The dock's items, in order (dockDesktop.tsx).
   const running = (Object.keys(APPS) as AppId[]).filter(a => !desktop.kept.includes(a) && state.stateOf(a) !== "closed");
@@ -124,56 +135,46 @@ export const MinimizeDesktop: FC<MinimizeDesktopProps> = props => {
   }
 
   const miniatures = Object.fromEntries(windows.flatMap((w): [string, Miniature][] => {
-    const picture = pictures[w.id];
-    const isFlying = flights[w.id]?.isFlying ?? false;
-    return picture ? [[w.id, { ...picture.small, margin: MARGIN / placeOf(w).w, isHere: way === "inPlace" || !isFlying, isAppearing: way === "inPlace" }]] : [];
+    const own = looks[w.id], flight = flights[w.id];
+    return own && flight ? [[w.id, { ...(flight.isActive ? own.active : own.inactive).small, margin: MARGIN / placeOf(w).w, isHere: !flight.isFlying }]] : [];
   }));
 
-  /** What a window has behind it: the wallpaper, and the windows under it. */
-  const behindOf = (index: number): { key: string; tree: ReactNode } => {
-    const under = windows.slice(0, index).filter(w => !w.isMinimized);
-    return {
-      key: under.map(w => `${w.id} ${Object.values(placeOf(w)).join(" ")}`).join(", "),
-      tree: (
-        <>
-          <WallpaperField wallpaper={WALLPAPER} w={SCREEN_W} h={AREA_H} />
-          {under.map(w => {
-            const { x, y, w: width, h: height } = placeOf(w);
-            return (
-              <view key={w.id} role="none" style={{ abs: [x, y], w: width, h: height }}>
-                <WindowChromeContext.Provider value={{ material: { fill: CHROME.fill } }}>
-                  <WindowInside window={w} width={width} height={height} isActive={false} testID={`behind-${w.id}`} onMinimize={() => {}} onZoom={() => {}} />
-                </WindowChromeContext.Provider>
-              </view>
-            );
-          })}
-        </>
-      ),
-    };
+  const drawStanding = (w: DockWindow) => {
+    const own = looks[w.id], isActive = desktop.front === w.id;
+    return ground && own && !w.isMinimized && !flights[w.id]?.isFlying ? (
+      <StandingWindow
+        key={w.id}
+        window={w}
+        look={isActive ? own.active : own.inactive}
+        ground={ground}
+        place={placeOf(w)}
+        isActive={isActive}
+        onFocus={() => state.onFocusWindow(w.id)}
+        onMove={at => state.onMove(w.id, at)}
+        onMinimize={() => state.onMinimize(w.id)}
+        onZoom={() => state.onZoom(w.id)}
+      />
+    ) : undefined;
   };
 
   const drawMoving = (w: DockWindow) => {
-    const picture = pictures[w.id], flight = flights[w.id];
-    if (!picture || !flight) {
+    const own = looks[w.id], flight = flights[w.id];
+    if (!ground || !own || !flight) {
       return undefined;
     }
     const place = placeOf(w), slot = slotsNow[w.id]!;
-    if (way === "pulled") {
-      const seconds = (flight.isAway ? PULL.away : PULL.back) * SLOWER[speed];
-      return <PulledWindow key={w.id} picture={picture} place={place} slot={slot} seconds={seconds} isAway={flight.isAway} isFlying={flight.isFlying} heldAt={heldAt} />;
-    }
-    const { across, down } = SPRINGS[way][flight.isAway ? "away" : "back"];
-    const springs = { across: across * SLOWER[speed], down: down * SLOWER[speed] };
+    const { lead, path } = SPRINGS[flight.isAway ? "away" : "back"];
     return (
       <MovingWindow
         key={w.id}
-        picture={picture}
-        size={[place.w, place.h]}
-        place={flight.isAway && way !== "inPlace" ? slot : place}
-        springs={flight.isFlying ? springs : undefined}
+        look={flight.isActive ? own.active : own.inactive}
+        ground={ground}
+        place={place}
+        slot={slot}
+        bend={bendOf(bend, place, slot)}
+        isAway={flight.isAway}
+        springs={flight.isFlying ? { lead: lead * SLOWER[speed], path: path * SLOWER[speed] } : undefined}
         hasFilm={w.app === "videos"}
-        isShown={flight.isFlying}
-        isFaded={flight.isAway && way === "inPlace"}
         testID={`minimize-moving-${w.id}`}
       />
     );
@@ -187,29 +188,11 @@ export const MinimizeDesktop: FC<MinimizeDesktopProps> = props => {
         {[t`File`, t`Edit`, t`View`, t`Window`, t`Help`].map((title, i) => <MenuTitle key={i}>{title}</MenuTitle>)}
       </MenuBar>
       <Area role="none" style={{ abs: [0, BAR_H], w: SCREEN_W, h: AREA_H, radius: AREA_RADIUS }}>
-        <WallpaperField wallpaper={WALLPAPER} w={SCREEN_W} h={AREA_H} />
+        {ground
+          ? <Wallpaper source={{ pixels: ground.wallpaper }} fit="fill" isDecorative />
+          : <WallpaperField wallpaper={WALLPAPER} w={SCREEN_W} h={AREA_H} />}
         <Background role="none" onPress={() => state.onFocusWindow(undefined)} />
-        {windows.map((w, i) => {
-          const behind = behindOf(i);
-          return (
-            <LiveWindow
-              key={w.id}
-              window={w}
-              place={placeOf(w)}
-              chrome={CHROME}
-              isActive={desktop.front === w.id}
-              isHidden={w.isMinimized || (flights[w.id]?.isFlying ?? false)}
-              picture={pictures[w.id]}
-              behind={behind.tree}
-              behindKey={behind.key}
-              onPicture={picture => setPictures(all => ({ ...all, [w.id]: picture }))}
-              onFocus={() => state.onFocusWindow(w.id)}
-              onMove={at => state.onMove(w.id, at)}
-              onMinimize={() => state.onMinimize(w.id)}
-              onZoom={() => state.onZoom(w.id)}
-            />
-          );
-        })}
+        {windows.map(drawStanding)}
         <MiniaturesContext.Provider value={miniatures}>
           <DockLayer role="none" style={{ abs: [dockX, dockY], w: layout.width, h: layout.height + METRIC.edge }}>
             <Dock ids={ids} metrics={METRIC} choices={FIRST_CHOICES} material={CHROME} state={state} onChange={() => {}} onBusy={() => {}} />

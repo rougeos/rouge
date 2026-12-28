@@ -14,8 +14,6 @@ export interface Miniature {
   readonly margin: number;
   /** Not here yet, or not any more: the window is on its way. */
   readonly isHere: boolean;
-  /** It appears by itself, as no window travels to it. */
-  readonly isAppearing: boolean;
 }
 
 export const MiniaturesContext = createContext<Readonly<Record<string, Miniature>>>({});

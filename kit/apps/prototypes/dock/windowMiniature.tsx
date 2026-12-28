@@ -86,7 +86,6 @@ const Own = tiwi.view`
     shown: {
       no: "opacity-0",
       yes: "",
-      appears: "motion-appear enter-scale",
     },
   }}
 `;
@@ -128,7 +127,7 @@ export const WindowMiniature: FC<WindowMiniatureProps> = props => {
     const aside = own.margin * tile;
     const place = { abs: [-aside, (tile - height) / 2 - aside] as [number, number], w: tile + 2 * aside, h: height + 2 * aside };
     return (
-      <Own role="none" $shown={own.isAppearing ? "appears" : own.isHere ? "yes" : "no"}>
+      <Own role="none" $shown={own.isHere ? "yes" : "no"}>
         <Light source={{ pixels: own.light }} fit="fill" isDecorative style={place} />
         <Dark source={{ pixels: own.dark }} fit="fill" isDecorative style={place} />
         {own.isHere ? <Corner role="none" $entering={isEntering ? "yes" : "no"} style={{ abs: [tile - badge + 3, tile - badge + 1], w: badge, h: badge }}><DockPicture path={app.icon} tile={badge} /></Corner> : undefined}

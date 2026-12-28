@@ -10,6 +10,17 @@ import { tiwi } from "@rouge-kit/style";
 //
 
 const LOOP_MS = 9000, TICK_MS = 33;
+/** Between two pictures of a film that stands still: longer than anyone looks at it. */
+const STILL_MS = 86_400_000;
+
+//
+// Props.
+//
+
+interface MovieProps {
+  /** False: it stands still, at the place it had when it was last drawn. */
+  readonly isPlaying: boolean;
+}
 
 //
 // Style.
@@ -63,8 +74,9 @@ const Played = tiwi.view`
 // Component.
 //
 
-export const Movie: FC = () => {
-  useTicker(TICK_MS);
+export const Movie: FC<MovieProps> = props => {
+  const { isPlaying } = props;
+  useTicker(isPlaying ? TICK_MS : STILL_MS);
   const at = isSnapshot() ? 0.4 : (Date.now() % LOOP_MS) / LOOP_MS;
   const share = (x: number) => `${(x * 100).toFixed(2)}%`;
   const boat = 1.3 * at - 0.2, rock = 0.008 * Math.sin(at * 40);
