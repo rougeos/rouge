@@ -5,7 +5,7 @@ status: in-progress
 owner: t2204-when-it-locks
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T21:37Z
+updated: 2026-12-27T22:57Z
 parent: T1276
 ---
 
@@ -18,8 +18,8 @@ The rule is decided (spec 22, D135, D427) and the way is written: `desktop/compo
 ## Done when
 
 - [ ] Asked to sleep in each state (open, locking, locked, unlocking), the computer wakes with the locked screen, also when a piece of the desktop hangs or the graphics card is slow
-- [ ] After waking no frame shows anything of the desktop: a check over many cycles, seen failing first
-- [ ] Keys and pointer reach no app from the word that sleep is coming; the sleep is held no longer than the login service allows, and a sleep that was called off leaves no still picture
+- [x] After waking no frame shows anything of the desktop: a check over many cycles, seen failing first
+- [x] Keys and pointer reach no app from the word that sleep is coming; the sleep is held no longer than the login service allows, and a sleep that was called off leaves no still picture
 - [ ] On a laptop: lid closed, and with a monitor and the charger connected, one of them pulled out (D427)
 
 ## Log
@@ -29,3 +29,13 @@ The rule is decided (spec 22, D135, D427) and the way is written: `desktop/compo
 - 2026-12-27T21:32Z Read the design, the lock, the login service's thread and the check. Missing for step 6: the word that sleep is coming, the line held on sleep, the stop of drawing, and the wait for that line before an unlock. The plan went to kit-coordinator.
 - 2026-12-27T21:32Z Plan sent to kit-coordinator; waiting for the answer before any code. One open question: whether a session that was started open (test images) locks at a sleep.
 - 2026-12-27T21:37Z Built on kit/t2204-lock-at-sleep (fa0e1af08), with a new check step lock_sleep. Accepted answer B: a session started open locks at a sleep where the password can be checked. Base image tests: none starts a session open and lets the machine sleep. First hosted run gh-52175184045 is going (build, the lock steps, unit tests, clippy).
+- 2026-12-27T22:34Z lock_sleep is clean on arm64 (run gh-52178188918: PASS, 0 failed, 50 s) and each of ten faults put back turned it red. Main merged (10f3940de); the desktop workflow is running on arm64 and x86_64 (run 52181890939). T2165 is not on main yet.
+- 2026-12-27T22:47Z checked: Asked to sleep in each state (open, locking, locked, unlocking), the computer wakes with the locked screen, also when a piece of the desktop hangs or the graphics card is slow
+- 2026-12-27T22:47Z checked: After waking no frame shows anything of the desktop: a check over many cycles, seen failing first
+- 2026-12-27T22:47Z checked: Keys and pointer reach no app from the word that sleep is coming; the sleep is held no longer than the login service allows, and a sleep that was called off leaves no still picture
+- 2026-12-27T22:47Z Handed in: kit/t2204-lock-at-sleep at 10f3940de. The desktop workflow passed on arm64 and x86_64 (run 52181890939, 8 of 8 parts on each; lock_sleep 49.4 s).
+  - Not verified: a real sleep, the lid, and the screen's own code path (udev), which no headless check runs.
+  - The list for a real computer went to kit-coordinator for the base's coordinator.
+- 2026-12-27T22:49Z unchecked: Asked to sleep in each state (open, locking, locked, unlocking), the computer wakes with the locked screen, also when a piece of the desktop hangs or the graphics card is slow
+- 2026-12-27T22:50Z Read whole by the coordinator and accepted for the next landing. Desktop workflow 52181890939 is green on both processor types. The first item is open again until a real machine has shown it: the check plays the login service.
+- 2026-12-27T22:57Z After a wake the whole picture is drawn again also where an input had ended the quiet before (0ef3f4ed7). Hosted gh-52183725451: lock_sleep 0 failed, clippy 0; with the line taken out, its new check fails.

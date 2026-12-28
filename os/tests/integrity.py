@@ -580,19 +580,45 @@ def listening_problems(out):
 
 
 # udisks2 is not started with the system (T322): the bus starts it when a
-# program first asks, and it then knows the removable disk of the machine.
-# The disk's state is read before the ask, so that a start-up that asks shows.
-UDISKS_STATE = ("echo \"state $(systemctl show -P ActiveState udisks2.service)\"; "
-                "echo \"ever started $(systemctl show -P ActiveEnterTimestampMonotonic udisks2.service)\"")
-UDISKS_ASK = ("udisksctl status 2>&1; udisksctl info -b /dev/disk/by-label/T322USB 2>&1 | grep -E 'IdLabel|Drive:'; "
+# program first asks. The first to ask is rouge-disks (T2034), which starts
+# with the first sign-in, here root's on the console. So: no unit wants
+# udisks2, only a person's manager wants rouge-disks, and neither ran before
+# somebody signed in. Asked, udisks then knows the removable disk of the
+# machine. Its label is not read here: ours gives each volume another (G29).
+UDISKS_STATE = ("at() { systemctl show -P InactiveExitTimestampMonotonic \"$1\"; }; "
+                "echo \"udisks2 wanted by: $(systemctl show -P WantedBy -P RequiredBy udisks2.service | xargs)\"; "
+                "echo \"rouge-disks wanted by: $(systemctl show -P WantedBy -P RequiredBy rouge-disks.service | xargs)\"; "
+                "echo \"udisks2 at: $(at udisks2.service)\"; echo \"rouge-disks at: $(at rouge-disks.service)\"; "
+                "for u in $(systemctl list-units --all --plain --no-legend 'user@*.service' | awk '{print $1}'); do "
+                "echo \"signed in at: $(at $u)\"; done")
+UDISKS_ASK = ("udisksctl status 2>&1; udisksctl info -b /dev/disk/by-id/usb-QEMU_QEMU_HARDDISK* 2>&1 | grep -E 'Drive:'; "
               "echo \"state $(systemctl show -P ActiveState udisks2.service)\"")
 
 
 def udisks_problems(before, after):
     """What is wrong with the two readings of the removable disk's test."""
-    bad = [f"before anyone asked, not so: {w}" for w in ("state inactive", "ever started 0")
-           if w not in before.splitlines()]
-    bad += [f"asked, not seen: {w}" for w in ("T322USB", "QEMU HARDDISK", "state active")
+    seen = {}
+    for line in before.splitlines():
+        name, colon, value = line.partition(":")
+        if colon:
+            seen.setdefault(name.strip(), []).append(value.strip())
+    units = {u: seen.get(f"{u} wanted by", ["not read"])[0].split() for u in ("udisks2", "rouge-disks")}
+    bad = [f"udisks2 is wanted by {' '.join(units['udisks2'])}"] if units["udisks2"] else []
+    others = [u for u in units["rouge-disks"] if not re.fullmatch(r"user@\d+\.service", u)]
+    if others or not units["rouge-disks"]:
+        bad.append(f"rouge-disks is wanted by {' '.join(others) or 'nobody'}")
+    people = [int(t) for t in seen.get("signed in at", []) if t.isdigit() and int(t) > 0]
+    if not people:
+        bad.append("nobody signed in")
+    for u in ("udisks2", "rouge-disks"):
+        at = seen.get(f"{u} at", [""])[0]
+        if not at.isdigit():
+            bad.append(f"when {u} started was not read")
+        # A second of grace: nothing orders the disk service after the
+        # manager that wants it, and it was seen 13 to 17 ms ahead.
+        elif people and 0 < int(at) < min(people) - 1_000_000:
+            bad.append(f"{u} started before anybody signed in")
+    bad += [f"asked, not seen: {w}" for w in ("QEMU HARDDISK", "drives/QEMU_QEMU_HARDDISK", "state active")
             if w not in after]
     return bad
 
@@ -615,8 +641,8 @@ def t_startup():
             "(T1495); userspace start-up is at most " + str(USERSPACE_LIMIT) + " s in each of the boots; "
             "the systemd-analyze line, the top 15 of "
             "systemd-analyze blame and systemd-analyze critical-chain are recorded, with no threshold; "
-            "udisks2 has not run when the start has finished, and the first program that asks gets it, with the "
-            "USB disk of the machine (T322)")
+            "no unit of the start wants udisks2, neither it nor our disk service ran before somebody signed in, and "
+            "whoever asks gets the USB disk of the machine (T322, T2034)")
     d = overlay("S1")
     usb = os.path.join(A.work, "s1-usb.img")
     with open(usb, "wb") as f:
@@ -766,7 +792,7 @@ def t_startup():
           + "".join(f"  {p}\n" for p in problems)
           + f"ConditionNeedsUpdate units that ran: {', '.join(ran) if ran else 'none'} ({checked} checked); "
           f"journal catalog lines: {catalog}\n{named_ev}\n"
-          f"udisks2 started on demand: {'; '.join(udisks) if udisks else 'yes, with the USB disk'}\n"
+          f"udisks2 started on demand, not before a sign-in: {'; '.join(udisks) if udisks else 'yes, with the USB disk'}\n"
           f"what could wait for a graphics card's driver: {'; '.join(waits) if waits else 'nothing'} ({'; '.join(console)})\n"
           f"start-up per boot (s; userspace over {USERSPACE_LIMIT} s fails: {', '.join(slow) if slow else 'none'}):\n"
           + "".join(f"  boot {i + 1}: " + ", ".join(f"{k} {v}" for k, v in b.items() if k != "units")
@@ -3821,7 +3847,7 @@ MG1_CHECKS = """
 account signed-in shipped-pausing-files shipped-watches shipped-no-capability shipped-no-socket trigger shipped-says
 shipped-freezes-nothing pausing-starts leader-answered root-refused accounts-socket-roots-own healthy-load-not-paused
 paused-and-listed frozen-not-ended says-pausing loop-first-in-line manager-answers manager-refuses-a-stop
-pushed-out rename-refused others-stay-paused held-ready held-answered
+pushed-out rename-refused others-stay-paused held-ready held-answered enough-at-first enough-in-the-end
 password-check still-paused end-gives-memory-back go-on-thaws paused-again killed-then-thawed
 stopped-leaves-nothing-frozen paused-before-sign-out sign-out sign-out-told-the-guard nothing-left
 """.split()
@@ -7896,8 +7922,8 @@ def t_play():
         checks8["the compositor killed four times in a minute: Files stops and comes back with the session each time"] = (
             len(kills) == 4 and all(k["followed"] for k in kills) and fo.get("took_s", 99) < 60)
         checks8["then a launch opens its window"] = fo.get("launch", [1])[0] == 0 and fo.get("window") is True
-        checks8["without the unit's two lines the same reading fails"] = (
-            len(fo.get("lines") or []) == 2 and fo.get("copy in use") is True and (fo.get("without") or {}).get("followed") is False)
+        checks8["without the two lines, the unit's and the base's, the same reading fails"] = (
+            len(fo.get("lines") or []) == 2 and len(fo.get("base lines") or []) == 2 and fo.get("copy in use") is True and (fo.get("without") or {}).get("followed") is False)
         # How Files ended at that last kill, by its own unit's run (T1522).
         ending = fo.get("ending") or {}
         inv, gone = str(ending.get("invocation", "")), str(ending.get("pid", 0))
@@ -7914,7 +7940,7 @@ def t_play():
             ev8.append(f"--- the crash:\n{last_words(v, files_unit)}")
         v.run("rm -rf /run/systemd/system/rouge-session@.service.d /run/systemd/user/rouge-dev-apps.service; "
               f"systemctl daemon-reload; {mgr} systemctl --user daemon-reload")
-        ev8.append(f"--- the compositor killed four times, then once without the unit's two lines ({round(time.time() - t_fo)} s): "
+        ev8.append(f"--- the compositor killed four times, then once without the two lines ({round(time.time() - t_fo)} s): "
                    f"{json.dumps(fo)}")
 
         def trace_ms(what):

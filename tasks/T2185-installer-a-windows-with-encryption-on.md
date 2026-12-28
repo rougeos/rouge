@@ -5,7 +5,7 @@ status: in-progress
 owner: t1876-into
 area: os
 created: 2026-12-27
-updated: 2026-12-27T22:30Z
+updated: 2026-12-27T23:31Z
 parent: T1558
 ---
 
@@ -21,10 +21,10 @@ Found while designing the installation beside Windows (T1619, `build/t1619/desig
 
 ## Done when
 
-- [ ] The stick finds an encrypted Windows volume on any disk of the computer, and does not change the start-up keys while its protection is active: it says what to do in Windows first and stops with nothing written, unless the person confirms that they have the recovery key or need nothing on that drive
-- [ ] The advice to clear the security chip is never given while such a volume is in the computer
-- [ ] The page for people says it before the firmware's keys are cleared, because our stick starts only after that
-- [ ] A test with made-up volumes: active, paused, without a key, damaged, and none
+- [x] The stick finds an encrypted Windows volume on any disk of the computer, and does not change the start-up keys while its protection is active: it says what to do in Windows first and stops with nothing written, unless the person confirms that they have the recovery key or need nothing on that drive
+- [x] The advice to clear the security chip is never given while such a volume is in the computer
+- [x] The page for people says it before the firmware's keys are cleared, because our stick starts only after that
+- [x] A test with made-up volumes: active, paused, without a key, damaged, and none
 
 ## Log
 
@@ -52,3 +52,18 @@ Found while designing the installation beside Windows (T1619, `build/t1619/desig
   - Then it goes into the fifteenth joint branch.
 - 2026-12-27T22:26Z Both outside readers have read the change with the stick's check before it. Their points were judged and the ones that hold are being repaired; it lands after that.
 - 2026-12-27T22:30Z Outside reviews read; review points being repaired on the branch, tests first.
+- 2026-12-27T22:42Z Review points repaired and pushed, 812adfe41. New tests were red against the code before and are green now, on the Mac and on Linux; the checks of the sources pass. The run of 528f131ba ends with this push; the new one covers the same jobs.
+- 2026-12-27T23:17Z Kit and Apps know what changes in the installer's interface, before it lands.
+- 2026-12-27T23:26Z The run on the repaired branch is green in every job, 37 of 37.
+  - One addition before it lands: a warning about a disk also carries that disk's number, so that two disks of the same size without a name are told apart.
+- 2026-12-27T23:26Z Run 52182851887 on 812adfe41 is green in every job that ran.
+  - On the real stick a disk with a Windows drive that comes after the plan is refused at Start, with the target unchanged.
+  - Next, from T2242: each note about Windows gets the disk's id, so that a screen can tell two disks without a name apart.
+- 2026-12-27T23:31Z Pushed dc347a933: each note about Windows carries disk, the Disk.id of its disk as a string, and the sentences name the disk as the kernel does.
+  - The stand-in has --unnamed both and --unnamed second: two more disks of one size without a model or a serial.
+  - Unit tests: 10 new checks for the service, red without the field where they ask for it; engine 732 and service 259 on Linux, none failed.
+  - The run on GitHub is going.
+- 2026-12-27T23:31Z checked: The stick finds an encrypted Windows volume on any disk of the computer, and does not change the start-up keys while its protection is active: it says what to do in Windows first and stops with nothing written, unless the person confirms that they have the recovery key or need nothing on that drive
+- 2026-12-27T23:31Z checked: The advice to clear the security chip is never given while such a volume is in the computer
+- 2026-12-27T23:31Z checked: The page for people says it before the firmware's keys are cleared, because our stick starts only after that
+- 2026-12-27T23:31Z checked: A test with made-up volumes: active, paused, without a key, damaged, and none

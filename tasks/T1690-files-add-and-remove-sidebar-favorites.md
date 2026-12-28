@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-store-writer
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T22:16Z
+updated: 2026-12-27T23:56Z
 blocked: Waiting for the owner to review adding and removing shortcuts in iteration 2. Kit T2060 covers drag reordering separately.
 waiting: the owner
 parent: T658
@@ -87,3 +87,4 @@ Review how to add a folder, remove a shortcut and bring it back. Account for a f
   - The T2194 translated comparison is separate. Both menu entries in iteration 2 remain unchanged.
 - 2026-12-27T22:16Z The Kit row menu proposed for desktop 46 matches the second preview. An unavailable folder can take keyboard focus and offer Remove from Favorites while the selected folder stays open.
   - The preview already supplies the row key and unavailable badge. Drag ordering and the screen reader command remain separate. The owner review still comes first.
+- 2026-12-27T23:56Z Kit 96456b415 landed the sidebar row menu and isOpenable. I checked the component and menu against the reviewed example. An unavailable folder can keep its Remove action without taking the selection. Drag ordering and the screen reader command remain separate.

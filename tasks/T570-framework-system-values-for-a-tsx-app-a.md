@@ -1,11 +1,11 @@
 ---
 id: T570
 title: Framework: system values for a TSX app, a typed source over a helper of ours
-status: in-progress
-owner: system-values agent
+status: queued
+owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-27T21:40Z
+updated: 2026-12-27T23:38Z
 ---
 
 ## Goal
@@ -176,3 +176,6 @@ What the study did not measure is measured here: a real app with a window, x86_6
   - The diff read: the tool's run bounded at 2 s with the loop owning and reaping its process; the model keeping the default metadata and three names, a gain and a mute a node, at most 256 nodes; the licences check reading by the tables' header; the wakeup check judging an app's own threads, the engine's two told and held to 4.
 - 2026-12-27T21:40Z unblocked
 - 2026-12-27T21:40Z Can go on: the helper has the power family. Left: the menu bar still reads the battery from the kernel's files itself.
+- 2026-12-27T23:20Z assigned: kit-coordinator
+- 2026-12-27T23:20Z Back in the queue: it can go on since today, and nobody is at work on it yet.
+- 2026-12-27T23:38Z The battery part goes with T2223 (the bar's battery menu): the power service is the one source, and the bar's own reading of the kernel's files goes.

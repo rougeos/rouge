@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T22:50Z
+updated: 2026-12-28T00:22Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -139,3 +139,9 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-27T21:56Z T2215 on Linux arm64 found no old descriptors or watches by 0.496 ms idle. A delayed metadata reply kept a child open at one second even though the root closed in 0.086 ms. Count a request through the final child close.
   - A missed deadline leaves release unconfirmed. Only the system can confirm eject. Check blocked device reads and service delivery on the installed image.
 - 2026-12-27T22:50Z T2237 compares a saved copy with a later uncertain eject after sleep. T2238 checks the two different busy replies when two windows and a chooser share the eight slots. Both use generated drives. The installed checks and T2032 design review remain open.
+- 2026-12-27T22:53Z T2238 identified two independent limits in the OS draft. An extra connection can close without a reply. Files must check the current list. A full queue can instead refuse a request explicitly. Only a numbered busy eject identifies volumes that are still held.
+  - Kit recorded those three cases in T2035. The installed service and client remain to be checked.
+- 2026-12-27T22:57Z Two Files trials found a risk when different disks share a name. In T2238 an old retry looked up by name reached the replacement. In T2237 a path matched both saved copies after wake, even though the system could not confirm writes on just one disk.
+  - Rechecking identity blocked the old actions. An extra link between the copy, the open volume and its closing event separated the two copies in simulation. How to retain that evidence remains open. The installed service and media checks still lie ahead.
+- 2026-12-28T00:15Z T2255 covers the extra pause in T2250. A drive can close while the queue waits to record the start of a copy. Test both original volumes and the unaffected request behind it with simulated disks.
+- 2026-12-28T00:22Z In T2255 replacing either drive while a copy waited sent nothing to the replacement. A destination could become read-only even after the queue accepted a copy. Checking again at handoff caught that change. All 26 database reopens started nothing. The disks and copy calls were simulated.

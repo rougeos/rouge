@@ -150,12 +150,12 @@ Icon states: off, `bluetoothOff`; on with nothing connected, `bluetooth`; someth
 | --- | --- |
 | "Bluetooth" with a switch | M2 |
 | Heading "Devices", then each paired device: its kind's icon, its name, a second line "Connected" or nothing, its battery level at the end; a press connects or disconnects | group heading, M3 |
-| Separator, "Bluetooth Settings…" (pairing happens there) | exists |
+| Separator, "Add Device…" (pairing happens in a small window of its own: [bluetooth.md](../docs/proposals/bluetooth.md)) | exists |
 
 **Base system.**
 
-- BlueZ: **in freedesktop-sdk, not in the image** (`components/bluez.bst`). Spec 04 section 3.3 already plans one bluetoothd with its state in the shared area (D35). The shell reads adapters, devices, connection state and battery levels, and commands power, connect and disconnect.
-- A pairing agent: the shell answers BlueZ's pairing requests (confirm a code, type a PIN) with the system's dialog.
+- BlueZ: in the image, with its pairings kept in the shared area (T896, D35).
+- A service of the base's between the desktop and BlueZ, which holds the pairing agent: to be built. What the desktop needs of it is in [bluetooth.md](../docs/proposals/bluetooth.md) (T2224).
 - PipeWire's BlueZ plugin for audio (in the image already, spec 32 section 4.1).
 - rfkill for the radio, shared with airplane mode.
 
@@ -424,7 +424,7 @@ To be asked by the kit coordinator, not by this document's author.
 | Battery | UPower | Yes |
 | Power mode | A power-mode service and its policy (D119, D132) | **No**, and not in freedesktop-sdk |
 | Per-app energy | Per-app processor and GPU time from app scopes (spec 32 section 1) | No service; to design |
-| Bluetooth | BlueZ (bluetoothd, its pairing agent answered by the shell), rfkill | **No:** in freedesktop-sdk |
+| Bluetooth | BlueZ, through a service of the base's that is to be built (T2224); rfkill | BlueZ yes; the service no |
 | Brightness | logind `SetBrightness` (ASSUMED in 261.5), `/sys/class/backlight`; DDC/CI for external displays | logind yes; DDC/CI **no**, not in freedesktop-sdk |
 | Auto-brightness | iio-sensor-proxy | Yes |
 | Night light schedule, automatic time zone, location | geoclue | **No:** library only; the service is in freedesktop-sdk |

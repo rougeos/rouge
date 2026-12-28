@@ -1,11 +1,11 @@
 ---
 id: T143
 title: Quick launcher with very fast search: apps first, then files, with arithmetic and unit conversion (D174)
-status: in-progress
-owner: launcher agent
+status: queued
+owner: kit-coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-27T21:40Z
+updated: 2026-12-27T23:20Z
 ---
 
 ## Goal
@@ -125,3 +125,5 @@ Smaller points you can answer in a note: whether the empty field shows nothing (
 - 2026-12-23T11:01Z The owner, 2026-12-23 (T607): "Having an app's menu items show in the quick launch is a nice add (let's try it!)." It has a task of its own, which uses this launcher; the search should leave room for a third kind of result beside apps and files.
 - 2026-12-27T21:40Z unblocked
 - 2026-12-27T21:40Z Can go on: the launcher is on the image. Left: arithmetic and units among the results.
+- 2026-12-27T23:20Z assigned: kit-coordinator
+- 2026-12-27T23:20Z Back in the queue: it can go on since today, and nobody is at work on it yet.
