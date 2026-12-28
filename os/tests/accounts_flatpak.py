@@ -30,7 +30,7 @@ APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
 KEPT = os.path.join(HERE, "flatpak-kept-guest.py")
 KEPT_CHECKS = 13  # as the next
 APPS_SOFTWARE = os.path.join(HERE, "apps-software-guest.py")
-APPS_CHECKS = 83  # so that one that is not reached fails
+APPS_CHECKS = 85  # so that one that is not reached fails
 SOFTWARE_CHECKS = 12
 
 
@@ -1386,7 +1386,7 @@ def part_fp():
            "service refuses, and the same program shut in like the service cannot read them; killed in a refresh, it leaves no process and the old catalogue whole; killed six times in a row, both units answer the next call; root, an app's scope with no sandbox, a sandbox with no scope and a real app given "
            "the socket's folder are refused, each with its line in the journal; an app sees neither the sockets nor which apps are "
            "installed, and the same look outside a sandbox finds each; an app and its runtime are installed within 15 seconds while another source is silent, by its name and by its "
-           "address, and a job that needs that other source says so and can be cancelled (T1309); a language that is added comes for an app and for its runtime with no new build, "
+           "address, and a job that needs that other source says so and can be cancelled (T1309); a silent source is passed over after a few seconds for a later one that has the runtime (T1987); a language that is added comes for an app and for its runtime with no new build, "
            "and the next round does nothing (T1250); a first install writes the app's settings from a list laid over the image's, as the person, where the app reads them, in a folder with the subfolders and the reserved subvolume of any other app's, and an update, a removal and a new install leave them as the person has them (T2083) (os/docs/apps-service.md, T807)",
            # Red also where a check was not judged: on a runner that would be a fault of its machine.
            not bad and not unjudged and len(s["checks"]) == APPS_CHECKS,

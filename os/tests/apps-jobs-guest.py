@@ -503,14 +503,21 @@ def changes(s, note, evidence, source, repo, work, port):
     # Flathub still says nothing, and a source that comes after it in the
     # order has the runtime: that one is asked after a few seconds (T1987).
     later = f"{source}-later"
-    there = fg.sh(["bash", "-euo", "pipefail", f"{work}/elsewhere", repo, "org.rouge.Test.Nowhere", f"{work}/jobs/nowhere"])
+
+    def elsewhere(runtime):
+        return fg.sh(["bash", "-euo", "pipefail", f"{work}/elsewhere", repo, runtime, f"{work}/jobs/{runtime}"])
+
+    # It is added before it has the runtime: a source that the account saw to
+    # have it is asked first, and flathub would not be waited for at all.
+    made_before = elsewhere("org.rouge.Test.Other")
     fg.sh(f"cp {work}/remotes/{source}.flatpakrepo {work}/remotes/{later}.flatpakrepo")
     added = fg.as_user(user, f"flatpak remote-add --user --gpg-import={repo}/key.gpg {later} http://127.0.0.1:{port}/elsewhere")
+    there = elsewhere("org.rouge.Test.Nowhere")
     begun = time.time()
     end = do("Install", lost)
     took, here = round(time.time() - begun, 1), fg.as_user(user, "flatpak list --user --columns=application,origin")[1].split("\n")
-    note("a silent source is passed over for a later one that has the runtime", there[0] == 0 and added[0] == 0 and is_done(end) and took < 30
-         and f"org.rouge.Test.Nowhere\t{later}" in here and f"{LOST}\t{source}" in here, (there, added, took, end, here))
+    note("a silent source is passed over for a later one that has the runtime", made_before[0] == 0 and added[0] == 0 and there[0] == 0 and is_done(end) and 4 < took < 30
+         and f"org.rouge.Test.Nowhere\t{later}" in here and f"{LOST}\t{source}" in here, (made_before, added, there, took, end, here))
     do("Remove", {"id": LOST, "installations": guard(apps().get(LOST, {}))})
     fg.as_user(user, f"flatpak remote-delete --user --force {later}")
     fg.sh(f"rm {work}/remotes/{later}.flatpakrepo")
