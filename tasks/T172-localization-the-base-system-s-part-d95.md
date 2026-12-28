@@ -5,7 +5,7 @@ status: in-progress
 owner: t172-languages
 area: os
 created: 2026-12-18
-updated: 2026-12-28T03:31Z
+updated: 2026-12-28T03:46Z
 ---
 
 ## Goal
@@ -136,3 +136,6 @@ The OS owes:
   - Each of G25's three new checks turned red on its planted fault.
   - It needs the desktop's version of the sixteenth, which it has there.
 - 2026-12-28T03:31Z reworded item 4 of 'Done when'; it was: Our services' user-facing messages are ids with values; the extraction check runs in the OS lint job
+- 2026-12-28T03:46Z The lint run 52215894890 is green at 13a165bd2, the head of base/languages-session: the source checks with the new one, and the lint of the x86_64 images.
+  - The branch is ready to be read. It has had no full run, and the lint of the aarch64 images did not run.
+  - Open in T172 after it lands: item 3, which waits for the owner's words (T1540).

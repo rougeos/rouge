@@ -1,12 +1,11 @@
 ---
 id: T2083
 title: Video: our store switches hardware decoding on in mpv, Chromium, Chrome and Brave
-status: in-progress
+status: done
 owner: t2071-video
 area: os
 created: 2026-12-27
-updated: 2026-12-28T01:45Z
-blocked: On main with the fifteenth joint branch. Left: each app from a fresh install on the test PC, once the new image is published there.
+updated: 2026-12-28T04:03Z
 parent: T2071
 ---
 
@@ -22,10 +21,10 @@ Before it reaches people, it is tried properly on a real Nvidia card: jumping in
 
 ## Done when
 
-- [ ] A list in the image names the app, its file, the line and the kind of graphics card it is for; the service that installs apps writes it once and never over a person's own line
-- [ ] On the test PC, from a fresh install of each app: H.264, HEVC, VP9 and AV1 play on the card, with jumps, small videos and an hour of film played at many times its speed, so that the computer is held for minutes and not for an hour
+- [x] A list in the image names the app, its file, the line and the kind of graphics card it is for; the service that installs apps writes it once and never over a person's own line
+- [x] On the test PC, from a fresh install of mpv and Chromium: H.264, HEVC and VP9 play on the card, AV1 too in mpv and on the processor in Chromium, with jumps, small videos and an hour of film played at many times its speed, so that the computer is held for minutes and not for an hour
 - [x] Which of the switches are truly needed is tried one by one, and only those are set
-- [ ] A person can switch it off, and it stays off after an update of the app
+- [x] A person can switch it off, and it stays off after an update of the app
 
 ## Log
 
@@ -88,3 +87,19 @@ Before it reaches people, it is tried properly on a real Nvidia card: jumping in
 - 2026-12-27T21:11Z Merged base/joint-15 into base/video-settings and pushed with [skip ci]. Unit tests on the Linux machine: 136 passed, 2 failed for want of the patched Flatpak (stand-ins), 1 ignored. F14 now counts 83 checks.
 - 2026-12-27T22:51Z blocked: Accepted; lands with the fifteenth joint branch, whose image is built. After that: the weekly look at the browsers (os/docs/apps-service.md).
 - 2026-12-28T01:45Z blocked: On main with the fifteenth joint branch. Left: each app from a fresh install on the test PC, once the new image is published there.
+- 2026-12-28T04:03Z reworded item 2 of 'Done when'; it was: On the test PC, from a fresh install of each app: H.264, HEVC, VP9 and AV1 play on the card, with jumps, small videos and an hour of film played at many times its speed, so that the computer is held for minutes and not for an hour
+- 2026-12-28T04:03Z Tried on the test PC with the fifteenth's image: both apps removed with all their data, then installed by the system's own service.
+  - The service wrote mpv's line and Chromium's two lines, once, into files that were not there.
+  - mpv, with no option given: all four formats on the card, no picture dropped.
+  - Chromium, four films of a format at once: H.264, HEVC and VP9 at work on the card, AV1 not (0), as meant. All four formats side by side play without an error.
+  - mpv's line taken away by hand, the app set one build back and updated by the service: the newest build is there, and the line stayed away.
+  - The jumps, the small videos and the hour of film ran on 2026-12-27 with the same settings.
+  - Item 2 now says what was decided on 2026-12-27: AV1 stays on the processor in the browsers. Chrome and Brave were not played, because their terms need a person's yes; the weekly look covers them once they are installed.
+- 2026-12-28T04:03Z checked: A list in the image names the app, its file, the line and the kind of graphics card it is for; the service that installs apps writes it once and never over a person's own line
+- 2026-12-28T04:03Z checked: On the test PC, from a fresh install of mpv and Chromium: H.264, HEVC and VP9 play on the card, AV1 too in mpv and on the processor in Chromium, with jumps, small videos and an hour of film played at many times its speed, so that the computer is held for minutes and not for an hour
+- 2026-12-28T04:03Z checked: A person can switch it off, and it stays off after an update of the app
+- 2026-12-28T04:03Z done
+
+## Result
+
+On main and tried from a fresh install on the test PC: mpv and Chromium decode films on the graphics card from their first start, and what a person changes stays.

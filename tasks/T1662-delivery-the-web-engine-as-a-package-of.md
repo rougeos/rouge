@@ -5,7 +5,7 @@ status: in-progress
 owner: t1662-web-engine
 area: os
 created: 2026-12-26
-updated: 2026-12-28T03:10Z
+updated: 2026-12-28T04:12Z
 parent: T1656
 ---
 
@@ -50,3 +50,4 @@ Its branch is the number of the interface between the framework and the engine, 
 - 2026-12-28T02:25Z Held by the service's test now: Update of one app brings a newer engine and leaves neither app with anything to fetch (seen red without related pieces). DL6 written; pushed after the first build run ends.
 - 2026-12-28T03:10Z The packaging side is on main (3631de379): kit-react package names the web engine's extension for an app that uses the web view.
 - 2026-12-28T03:10Z From the OS coordinator: Kit's packaging is on main (3631de379). After DL6 is green and the Update proof: merge base/joint-16, move the pin to it with the web feature, refetch vendored trees, run with [image] and the delivery group; drop the temporary packaging patch then.
+- 2026-12-28T04:12Z Two faults of the first builds repaired and pushed: the engine archive unpacks without its owners; the three engine crates that bring no license text have a line in an index of their own. Run started again.

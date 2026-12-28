@@ -5,7 +5,7 @@ status: in-progress
 owner: t2279-idle-wakes
 area: os
 created: 2026-12-28
-updated: 2026-12-28T03:20Z
+updated: 2026-12-28T04:20Z
 parent: T2274
 ---
 
@@ -52,3 +52,6 @@ Nothing may get slower or less safe by it: what the memory guard and the account
   - What the desktop's side can do about its own part is told to it.
 - 2026-12-28T02:51Z Red run of the new check IW1 pushed (91903460e, run 52212471387, on the image without the folders).
 - 2026-12-28T03:20Z Folders (tmpfiles and one in /usr) and the timer for the sign of life are committed locally; push follows the red run. Portal check and both crates' tests passed on a build machine.
+- 2026-12-28T04:20Z Red run 52212471387 (91903460e): IW1 fails as it should; polkit, NetworkManager, udisks2 and fwupd each wake on the 4 s timer, and the folders are named missing.
+  - Green run started: 52223336737 (111a52e48).
+  - Wi-Fi scans with nothing connected: NetworkManager's own interval, from 3 s, half again each time, at most 120 s; no setting of NetworkManager's lengthens it; not changed.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-21
-updated: 2026-12-28T03:03Z
+updated: 2026-12-28T03:49Z
 ---
 
 ## Goal
@@ -31,3 +31,6 @@ Three faults in the account service's space manager that are older than the upda
 - 2026-12-28T03:03Z Two findings from main's own run of the fifteenth, both about the tests:
   - SPC9 was red: it writes 300 MiB for a person who has just signed in beside another, a moment before that person's share of the disk arrives. The test gets the wait that its neighbour has. Whether the share can come sooner is looked at with it.
   - S-C-died was not judged: in five tries the shrink had ended before the service was stopped. In almost every earlier run it did hit the moment, and passed. It has to hit it each time; a slower disk for the length of the try would do it.
+- 2026-12-28T03:49Z base/storage-small at ff187daf4 is green in accounts-root (run 52217476012).
+  - It holds the six small repairs, the rule for a busy folder, the SPC9 wait, the S-C-died test's moment, and a sign-in that no longer refuses when its last growth fails.
+  - Next: the two outside readers, started by the coordinator. S-C-died and SPC9 are first run by the joint branch's image.

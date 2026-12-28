@@ -5,7 +5,7 @@ status: in-progress
 owner: t1500-split
 area: os
 created: 2026-12-24
-updated: 2026-12-28T03:08Z
+updated: 2026-12-28T04:07Z
 blocked: The script that splits the files is read and accepted. It runs last on the sixteenth joint branch, once everything else is in it, so that no branch in work is broken by it.
 parent: T1389
 ---
@@ -35,3 +35,4 @@ When: after the open branches that touch integrity.py have landed or their owner
   - The script runs last on the sixteenth joint branch, so that no branch in flight is broken.
   - The accounts test at full counts did not end in 75 minutes a job; that is a task of its own.
 - 2026-12-28T03:08Z blocked: The script that splits the files is read and accepted. It runs last on the sixteenth joint branch, once everything else is in it, so that no branch in work is broken by it.
+- 2026-12-28T04:07Z Merged into the sixteenth joint branch (6dd1f0161). Every definition compared after the split: the same. Full run 52221675647.

@@ -980,6 +980,7 @@ A downloaded update is to be checked four times before it can affect the machine
    - The image's `containers-policy.json` asks a signature of what it pulls from `ghcr.io/rougeos/rouge-dev`, by one of two keys (`os/files/image-policy`, `rouge/image-policy.bst`). Every pull obeys that file, bootc's included, so `rouge-update` and a typed command are held to it alike. Other registries and repositories are as before. `--enforce-container-sigpolicy` is not used: bootc 1.17.6 refuses it together with `--target-imgref`, which `rouge-update` passes.
    - Each architecture's image is signed, and the index over them: `rouge-update` pulls an architecture's image by digest.
    - The workflow signs after the index is written and before a tag that a computer follows moves, and reads back with the policy inside the images (`base.yml`, jobs `dev sign` and `dev tag`; `os/tools/dev-publish`). The first key signs; its private half is a secret that only runs of `main` may use. The second is the owner's spare.
+   - Both are to be replaced by D440's layout, with two offline root keys of the development image's own ([D447](../decisions/D447-the-development-image-has-offline-root-keys-of-its-own.md), T2294; not built).
    - `rouge-update` says a refused image in one sentence and exits 4.
    - Root can change the policy until the next start: the check is against the registry and the network, not against the computer's administrator.
    - A version that no computer may skip (`os/files/update/steps`) has to be a signed one.

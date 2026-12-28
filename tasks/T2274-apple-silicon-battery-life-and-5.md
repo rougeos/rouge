@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-28
-updated: 2026-12-28T03:55Z
+updated: 2026-12-28T04:07Z
 ---
 
 ## Goal
@@ -84,3 +84,5 @@ Covers three layers: audited upstream kernel power fixes and hardware WKDM memor
   - Sealed and booted rev7 on bare-metal M1 (0 failed units, 16 KiB pages, /sys/block/zram0/comp_algorithm advertises [zstd] wkdm, zero new kernel errors/warnings).
   - Verified rev6->rev7 power-bench.py (no idle/DPMS regression), verified substantial M1 memory-bandwidth improvement from T8103 DCS0 PMPv1 counters, and verified WKdm vs zstd across five O_DIRECT SHA-256 bit-exact corpora (including lossless incompressible ZRAM_HUGE handling) plus sustained light-load paging power.
   - Sent bare-metal WKdm-vs-zstd measurements and complete rev6->rev7 range-diff to os-coordinator (#14766 reply); branch mac/kernel-rev7 is ready for its standalone landing slot after the sixteenth joint branch.
+- 2026-12-28T04:07Z os-coordinator (#14809) accepted mac/kernel-rev7 (017f196cc) after reading all five rebased adjustments, the WKdm commit, and the element changes. Branch frozen; lands alone as one squashed commit immediately after the sixteenth joint branch (run 52221675647).
+  - Future work note (per os-coordinator #14809): keep zstd default with wkdm opt-in for rev7; evaluate two-stage CONFIG_ZRAM_MULTI_COMP (wkdm fast primary + zstd cold-page recompression) later with a dedicated measurement of usable memory capacity on an 8 GB M1.
