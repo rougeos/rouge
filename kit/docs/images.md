@@ -245,17 +245,9 @@ rows name the same few pictures.
 - **`useDrawnIcons` of the library is what draws them**, for `Table`, `List`, `IconGrid` and `FolderIcon`:
   one picture for each icon, size, accent and scale, whoever shows it.
 - **All in the frame that first shows them.** A control draws what it asks for before that frame, which
-  comes later for it: a late frame is preferred to one with empty places (D70). A folder with six kinds of
-  file that opens in the grid at 96 points, with nothing drawn yet, from the press to the frame with its
-  tiles (`tests/bench/drawn_icons.py`, the middle of @ROUNDS@ on one hosted runner):
-
-  | | Scale 1 | Scale 2 |
-  | --- | --- | --- |
-  | signs | @S1@ ms | @S2@ ms |
-  | drawings | @D1@ ms | @D2@ ms |
-
-  All 14 kinds at 96 points and scale 2 would take about 130 ms. Drawing them a few in a frame, the rest
-  later, was tried: the first tiles came sooner, the last icon no sooner, and pages opened with holes.
+  comes later by the times above: a late frame is preferred to one with empty places (D70). All 14 kinds
+  at 96 points and scale 2 would take about 130 ms. Drawing them a few in a frame, the rest later, was
+  tried: the first tiles came sooner, the last icon no sooner, and pages opened with holes.
 - **What is kept.** Of the sizes that no control shows any more, the last two stay, so that a person who
   goes from the list to the grid and back, or opens a window again, does not wait for the same drawings.
   Of the grid's sizes they weigh 4.6 MB at the most, at scale 2 with all 14 kinds at 96 and at 64 points;

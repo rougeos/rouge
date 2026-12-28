@@ -234,8 +234,11 @@ test("the pictures of a size that nothing shows any more stay for the last two, 
   // Another scale is other sizes.
   event({ t: "displayscale", scale: 2 });
   await turn();
-  assert.deepEqual(await held(table(), icon("a", 72)), [...rows, ...Array(4).fill(40), 90, 180]);
+  const rowsAt2 = Array(4).fill(40);
+  assert.deepEqual(await held(table(), icon("a", 72)), [...rows, ...rowsAt2, 90, 180]);
+  // A table that was there before the change holds nothing of the scale that it had.
+  assert.deepEqual(await held(table(), icon("a", 80)), [...rowsAt2, 90, 180, 200]);
   event({ t: "displayscale", scale: 1 });
   await turn();
-  assert.deepEqual(await held(), [...rows, 90]);
+  assert.deepEqual(await held(), [...rows, 100]);
 });
