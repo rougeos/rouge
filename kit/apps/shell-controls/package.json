@@ -8,6 +8,11 @@
   "exports": {
     ".": "./src/controlCenter.tsx",
     "./edge": "./src/useDesktopEdge.ts",
+    "./bluetoothFixture": "./src/bluetoothFixture.ts",
+    "./bluetoothMenu": "./src/bluetoothMenu.ts",
+    "./bluetoothModel": "./src/bluetoothModel.ts",
+    "./bluetoothTile": "./src/bluetoothTile.tsx",
+    "./useBluetooth": "./src/useBluetooth.ts",
     "./levelBar": "./src/levelBar.tsx",
     "./quickTile": "./src/quickTile.tsx",
     "./useWifi": "./src/useWifi.ts",

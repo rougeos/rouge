@@ -229,6 +229,8 @@ const Row = tiwi.view`
     tone: {
       normal: "",
       danger: "text-danger",
+      // A disabled line that warns: not faded as what cannot be used.
+      warning: "disabled:opacity-100",
     },
   }}
 `;
@@ -257,6 +259,13 @@ const SwitchSlot = tiwi.view`
 // A shortcut is lighter than its label: the second gray (T862, D250; a third, lighter one from
 // T125 to then, which could not be read).
 const Shortcut = tiwi.text`
+  ms-8
+  shrink-0
+  text-secondary-material
+`;
+
+// What a row says of the thing it names, as faint as a shortcut.
+const Detail = tiwi.text`
   ms-8
   shrink-0
   text-secondary-material
@@ -618,10 +627,10 @@ export const MenuList: FC<MenuListProps> = props => {
             return (
               <Row
                 key={e.value}
-                $tone={e.isDestructive ? "danger" : "normal"}
+                $tone={e.isWarning ? "warning" : e.isDestructive ? "danger" : "normal"}
                 role={isSwitch(e) ? "switch" : role === "menu" ? "menuitem" : "option"}
                 aria-label={e.label}
-                aria-description={headings.get(e.value)}
+                aria-description={e.detail ?? headings.get(e.value)}
                 aria-selected={role === "listbox" ? isOn : undefined}
                 aria-checked={e.isSwitchedOn ?? (role === "menu" && e.isChecked !== undefined ? isOn : undefined)}
                 aria-haspopup={e.submenu ? "menu" : undefined}
@@ -641,7 +650,10 @@ export const MenuList: FC<MenuListProps> = props => {
                 {hasIcons && !isSwitch(e) && !notes.has(e.value) ? <Slot $at="lead" style={slotStyle}>{e.icon ? <Icon icon={e.icon} /> : undefined}</Slot> : undefined}
                 <Label $heading={isSwitch(e)} style={labelStyle(m)} testID={`${lk}-${e.value}-label`}>{e.label}</Label>
                 <Spacer />
+                {e.detail ? <Detail style={labelStyle(m)}>{e.detail}</Detail> : undefined}
                 {e.shortcut && !isCheckable ? <Shortcut>{formatShortcut(e.shortcut)}</Shortcut> : undefined}
+                {/* A row that opens a submenu and is checked has both, the check first. */}
+                {e.submenu && isOn ? <Slot $at="trail" style={slotStyle} testID={`${lk}-${e.value}-on`} role="none"><Icon icon={check} /></Slot> : undefined}
                 {isCheckable || e.submenu ? <Slot $at="trail" style={slotStyle} testID={`${lk}-${e.value}-end`} role="none">{e.submenu ? <Icon icon={chevronRight} /> : isOn ? <Icon icon={check} /> : undefined}</Slot> : undefined}
                 {isSwitch(e) ? <SwitchSlot role="none"><Switch isDrawnOnly isChecked={e.isSwitchedOn} testID={`${lk}-${e.value}-switch`} /></SwitchSlot> : undefined}
                 {e.submenu ? <SubAnchor style={{ abs: [-4.5, -4.5, -4.5, null] }} testID={`${lk}-${e.value}-at`} role="none" /> : undefined}

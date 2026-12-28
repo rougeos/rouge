@@ -31,6 +31,7 @@
       "source": "Off",
       "where": [
         "src/accessibilityTile.tsx:36",
+        "src/bluetoothTile.tsx:44",
         "src/darkModeTile.tsx:32",
         "src/doNotDisturbTile.tsx:30",
         "src/keepAwakeTile.tsx:56",
@@ -114,7 +115,8 @@
     "ryZum8eM": {
       "source": "{$percent}%",
       "where": [
-        "src/batteryTile.tsx:38"
+        "src/batteryTile.tsx:38",
+        "src/bluetoothMenu.ts:46"
       ],
       "state": "draft",
       "translation": "{$percent}%"
@@ -135,6 +137,199 @@
       "state": "draft",
       "translation": "배터리"
     },
+    "pBVcBjEc": {
+      "source": "Your keyboard will stop working.",
+      "where": [
+        "src/bluetoothMenu.ts:29"
+      ],
+      "state": "draft",
+      "translation": "키보드가 작동하지 않게 됩니다."
+    },
+    "p9KI9Dld": {
+      "source": "Your mouse or trackpad will stop working.",
+      "where": [
+        "src/bluetoothMenu.ts:31"
+      ],
+      "state": "draft",
+      "translation": "마우스나 트랙패드가 작동하지 않게 됩니다."
+    },
+    "x9SYE_R8": {
+      "source": "Your keyboard and mouse will stop working.",
+      "where": [
+        "src/bluetoothMenu.ts:33"
+      ],
+      "state": "draft",
+      "translation": "키보드와 마우스가 작동하지 않게 됩니다."
+    },
+    "JrFTcrSk": {
+      "source": "Connecting…",
+      "where": [
+        "src/bluetoothMenu.ts:40",
+        "src/bluetoothTile.tsx:45",
+        "src/wifiTile.tsx:40"
+      ],
+      "state": "draft",
+      "translation": "연결 중…"
+    },
+    "IjNjaIBl": {
+      "source": "Couldn’t Disconnect",
+      "where": [
+        "src/bluetoothMenu.ts:42"
+      ],
+      "state": "draft",
+      "translation": "연결 해제 실패"
+    },
+    "PFeGF0O0": {
+      "source": "Couldn’t Connect",
+      "where": [
+        "src/bluetoothMenu.ts:43"
+      ],
+      "state": "draft",
+      "translation": "연결 실패"
+    },
+    "HHWXBp8n": {
+      "source": "Disconnect Anyway",
+      "where": [
+        "src/bluetoothMenu.ts:61"
+      ],
+      "state": "draft",
+      "translation": "그래도 연결 해제"
+    },
+    "EFs1Xrfa": {
+      "source": "Bluetooth Status Not Available",
+      "where": [
+        "src/bluetoothMenu.ts:70"
+      ],
+      "state": "draft",
+      "translation": "Bluetooth 상태를 알 수 없음"
+    },
+    "cs4OtVPt": {
+      "source": "Turned Off by a Switch",
+      "where": [
+        "src/bluetoothMenu.ts:75",
+        "src/wifiMenu.ts:31"
+      ],
+      "state": "draft",
+      "translation": "스위치로 꺼짐"
+    },
+    "QyltAcXO": {
+      "source": "No Bluetooth Adapter",
+      "where": [
+        "src/bluetoothMenu.ts:76"
+      ],
+      "state": "draft",
+      "translation": "Bluetooth 어댑터 없음"
+    },
+    "eo8cztWb": {
+      "source": "On Because No Other Keyboard Is Connected",
+      "where": [
+        "src/bluetoothMenu.ts:77"
+      ],
+      "state": "draft",
+      "translation": "연결된 다른 키보드가 없어 켜져 있음"
+    },
+    "tesqq5al": {
+      "source": "Turn Off Anyway",
+      "where": [
+        "src/bluetoothMenu.ts:79"
+      ],
+      "state": "draft",
+      "translation": "그래도 끄기"
+    },
+    "GDzINfKd": {
+      "source": "Couldn’t Turn Bluetooth On",
+      "where": [
+        "src/bluetoothMenu.ts:82"
+      ],
+      "state": "draft",
+      "translation": "Bluetooth를 켤 수 없음"
+    },
+    "pmq0z-ri": {
+      "source": "Couldn’t Turn Bluetooth Off",
+      "where": [
+        "src/bluetoothMenu.ts:82"
+      ],
+      "state": "draft",
+      "translation": "Bluetooth를 끌 수 없음"
+    },
+    "nqE4kXa2": {
+      "source": "No Paired Devices",
+      "where": [
+        "src/bluetoothMenu.ts:84"
+      ],
+      "state": "draft",
+      "translation": "페어링된 기기 없음"
+    },
+    "7bkZieFi": {
+      "source": "Bluetooth",
+      "where": [
+        "src/bluetoothMenu.ts:88",
+        "src/bluetoothTile.tsx:52"
+      ],
+      "state": "draft",
+      "translation": "Bluetooth"
+    },
+    "qavm0BuY": {
+      "source": "Devices",
+      "where": [
+        "src/bluetoothMenu.ts:90"
+      ],
+      "state": "draft",
+      "translation": "기기"
+    },
+    "wFXhCE7J": {
+      "source": "Not Available",
+      "where": [
+        "src/bluetoothTile.tsx:42",
+        "src/wifiTile.tsx:37"
+      ],
+      "state": "draft",
+      "translation": "사용할 수 없음"
+    },
+    "LbA4S7T-": {
+      "source": "Off by a Switch",
+      "where": [
+        "src/bluetoothTile.tsx:43",
+        "src/wifiTile.tsx:38"
+      ],
+      "state": "draft",
+      "translation": "스위치로 꺼짐"
+    },
+    "Pf3Hup2m": {
+      "source": "Turning On…",
+      "where": [
+        "src/bluetoothTile.tsx:44",
+        "src/wifiTile.tsx:39"
+      ],
+      "state": "draft",
+      "translation": "켜는 중…"
+    },
+    "pOIrSJ8-": {
+      "source": "{$count} Connected",
+      "where": [
+        "src/bluetoothTile.tsx:47"
+      ],
+      "state": "draft",
+      "translation": "{$count}개 연결됨"
+    },
+    "Z5HWHdEf": {
+      "source": "On",
+      "where": [
+        "src/bluetoothTile.tsx:48",
+        "src/darkModeTile.tsx:32",
+        "src/doNotDisturbTile.tsx:30"
+      ],
+      "state": "draft",
+      "translation": "켬"
+    },
+    "CPLh3I5D": {
+      "source": "Bluetooth Options",
+      "where": [
+        "src/bluetoothTile.tsx:56"
+      ],
+      "state": "draft",
+      "translation": "Bluetooth 옵션"
+    },
     "w0C2AZ1P": {
       "source": "Brightness",
       "where": [
@@ -146,7 +341,7 @@
     "1dPuqti2": {
       "source": "Controls and Notifications",
       "where": [
-        "src/controlColumn.tsx:93"
+        "src/controlColumn.tsx:94"
       ],
       "state": "draft",
       "translation": "제어 및 알림"
@@ -154,7 +349,7 @@
     "JmlKErRc": {
       "source": "Quick Controls",
       "where": [
-        "src/controlColumn.tsx:94"
+        "src/controlColumn.tsx:95"
       ],
       "state": "draft",
       "translation": "빠른 제어"
@@ -166,15 +361,6 @@
       ],
       "state": "draft",
       "translation": "다크 모드"
-    },
-    "Z5HWHdEf": {
-      "source": "On",
-      "where": [
-        "src/darkModeTile.tsx:32",
-        "src/doNotDisturbTile.tsx:30"
-      ],
-      "state": "draft",
-      "translation": "켬"
     },
     "rxaY-5se": {
       "source": "Do Not Disturb",
@@ -240,7 +426,7 @@
     "r9_VLNpQ": {
       "source": "{$label}, {$status}",
       "where": [
-        "src/quickTile.tsx:235"
+        "src/quickTile.tsx:237"
       ],
       "state": "draft",
       "translation": "{$label}, {$status}"
@@ -256,23 +442,15 @@
     "NtLnGEYq": {
       "source": "Network Status Not Available",
       "where": [
-        "src/wifiMenu.ts:29"
+        "src/wifiMenu.ts:27"
       ],
       "state": "draft",
       "translation": "네트워크 상태를 알 수 없음"
     },
-    "cs4OtVPt": {
-      "source": "Turned Off by a Switch",
-      "where": [
-        "src/wifiMenu.ts:33"
-      ],
-      "state": "draft",
-      "translation": "스위치로 꺼짐"
-    },
     "ZaDIp0z1": {
       "source": "Couldn’t Join {$name}",
       "where": [
-        "src/wifiMenu.ts:36"
+        "src/wifiMenu.ts:34"
       ],
       "state": "draft",
       "translation": "{$name}에 연결할 수 없음"
@@ -280,7 +458,7 @@
     "DuOzhpvQ": {
       "source": "Couldn’t Turn Wi-Fi On",
       "where": [
-        "src/wifiMenu.ts:38"
+        "src/wifiMenu.ts:36"
       ],
       "state": "draft",
       "translation": "Wi-Fi를 켤 수 없음"
@@ -288,7 +466,7 @@
     "8uMQpwAh": {
       "source": "Couldn’t Turn Wi-Fi Off",
       "where": [
-        "src/wifiMenu.ts:38"
+        "src/wifiMenu.ts:36"
       ],
       "state": "draft",
       "translation": "Wi-Fi를 끌 수 없음"
@@ -296,7 +474,7 @@
     "1PjTeR8p": {
       "source": "No Internet Connection",
       "where": [
-        "src/wifiMenu.ts:41"
+        "src/wifiMenu.ts:39"
       ],
       "state": "draft",
       "translation": "인터넷 연결 없음"
@@ -304,7 +482,7 @@
     "9kh4cNLY": {
       "source": "Sign In Required",
       "where": [
-        "src/wifiMenu.ts:41",
+        "src/wifiMenu.ts:39",
         "src/wifiTile.tsx:43"
       ],
       "state": "draft",
@@ -313,7 +491,7 @@
     "Z1Sf1UJI": {
       "source": "Wi-Fi",
       "where": [
-        "src/wifiMenu.ts:44",
+        "src/wifiMenu.ts:42",
         "src/wifiTile.tsx:49"
       ],
       "state": "draft",
@@ -383,38 +561,6 @@
       ],
       "state": "draft",
       "translation": "연결"
-    },
-    "wFXhCE7J": {
-      "source": "Not Available",
-      "where": [
-        "src/wifiTile.tsx:37"
-      ],
-      "state": "draft",
-      "translation": "사용할 수 없음"
-    },
-    "LbA4S7T-": {
-      "source": "Off by a Switch",
-      "where": [
-        "src/wifiTile.tsx:38"
-      ],
-      "state": "draft",
-      "translation": "스위치로 꺼짐"
-    },
-    "Pf3Hup2m": {
-      "source": "Turning On…",
-      "where": [
-        "src/wifiTile.tsx:39"
-      ],
-      "state": "draft",
-      "translation": "켜는 중…"
-    },
-    "JrFTcrSk": {
-      "source": "Connecting…",
-      "where": [
-        "src/wifiTile.tsx:40"
-      ],
-      "state": "draft",
-      "translation": "연결 중…"
     },
     "KnidLU7G": {
       "source": "Not Connected",
