@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-28T07:31Z
+updated: 2026-12-28T08:10Z
 parent: T193
 ---
 
@@ -52,3 +52,4 @@ The interface file and its examples come first. Kit reads them before anything i
 - 2026-12-28T07:11Z The second virtual device: the test's own fault. A virtual controller that is powered off and on while it advertises refuses to be connectable again and is not heard again; seen in a VM with BlueZ alone, without the service.
   - The tests now switch advertising off when they are done with it; BS1's group runs again on the same image.
 - 2026-12-28T07:31Z Second run of BS1's group on the same image (52245616661): all rows green but three checks, two more faults of the tests (an ending read past; a link left up over BlueZ's kill, reproduced with BlueZ alone). Repaired; third run 52248506368.
+- 2026-12-28T08:10Z All 36 checks of the Bluetooth group are green on an image (run 52251166156). Next is the trial with the desktop's own client, then one more run with the changes since the coordinator's reading.
