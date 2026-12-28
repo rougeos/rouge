@@ -538,10 +538,11 @@ impl Comp {
         self.between_has_sign() && self.lock.stage() == Stage::Locked
     }
 
-    /// A press on the cover: on that sign it asks for somebody else.
+    /// A press on the cover: on that sign it asks for somebody else, on a screen that takes keys too. (One that
+    /// wakes it has done so by now.)
     pub fn between_press(&mut self) {
         let screen = self.pointer_screen();
-        if !self.between_has_sign() || self.lock_program_has_pointer(screen) {
+        if !self.between_has_sign() || !self.between.takes_keys() || self.lock_program_has_pointer(screen) {
             return;
         }
         let (at, on) = (self.seat.get_pointer().unwrap().current_location(), self.output_rect(screen));
