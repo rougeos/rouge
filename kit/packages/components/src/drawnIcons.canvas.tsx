@@ -2,6 +2,7 @@
 // Files draws them, and on a selected row. And as a table, a list and the icon grid show them (T2386).
 import { useMemo, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
+import { fileText } from "@rouge-kit/icons";
 import { Image } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Column } from "./column.tsx";
@@ -50,6 +51,9 @@ const PLACES = ITEMS.map(({ id, name }) => ({ id, title: name, icon: drawnIcons[
 /** Rows that stand back: two whose item is not there now, one of them selected, and a disabled one. */
 const AWAY = new Set<IconName>(["downloads", "folder"]);
 const SHUT: IconName = "pdf";
+/** With one ordinary icon among the drawn ones, to see the two beside each other. */
+const BACK_ITEMS: readonly Item[] = [...ITEMS.slice(0, -1), { id: "text", name: "Read Me.txt" }];
+const BACK_COLUMNS: readonly TableColumn<Item>[] = [{ id: "name", title: "Name", value: item => item.name, icon: item => (item.id === "text" ? fileText : drawnIcons[item.id]) }];
 const FOCUSED = { focus: true };
 const UNFOCUSED = {};
 
@@ -184,7 +188,7 @@ const StandingBackSheet: FC<AppearanceSheetProps> = props => {
         {[FOCUSED, UNFOCUSED].map((look, at) => (
           <SelectionLookContext.Provider key={at} value={look}>
             <Pane>
-              <Table label="Files" rows={ITEMS} rowKey={item => item.id} columns={COLUMNS} isAbsent={item => AWAY.has(item.id)}
+              <Table label="Files" rows={BACK_ITEMS} rowKey={item => item.id} columns={BACK_COLUMNS} isAbsent={item => AWAY.has(item.id)}
                 isDisabled={item => item.id === SHUT} defaultSelected={["documents", "downloads"]} className="grow"
                 testID={`${appearance}-back-${at}`} />
             </Pane>
