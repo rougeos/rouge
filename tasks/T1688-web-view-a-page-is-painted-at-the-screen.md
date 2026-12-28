@@ -1,11 +1,11 @@
 ---
 id: T1688
 title: Web view: a page is painted at the screen's scale on Linux
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t1688-sharp-pages
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T14:36Z
+updated: 2026-12-28T04:07Z
 parent: T1656
 ---
 
@@ -23,3 +23,13 @@ First look at what the engine's off-screen mode reads on Linux when it makes its
 - [ ] On Linux a page in a view at scale 2 is painted with two pixels a point, on an open view and on a new one, at whole and at broken scales
 - [ ] The view's own check of it (web-probe) passes on both processor types
 - [ ] The cause is written in the page on frames (kit/docs/proposals/web-view-frames.md)
+
+## Log
+
+- 2026-12-28T03:26Z assigned: t1688-sharp-pages
+- 2026-12-28T03:26Z started
+- 2026-12-28T03:26Z Begun, with T2239 after it: first the cause, from the engine's public source and a trial with the pinned engine, then the repair.
+- 2026-12-28T03:27Z Read the pinned engine's public source: on Linux, when the compositor offers fractional scaling, Chromium replaces the scale we answer with the scale of the view's window, and an off-screen view has none, so it is 1. Trial gh-52217038397 runs the probe as it starts today and with that feature off.
+- 2026-12-28T04:03Z Cause proved (hosted run gh-52219896175, arm64, pictures through memory): as it starts today a page is 380x836 at every scale asked (12 of 13, only the scale check fails); with the engine's feature WaylandFractionalScaleV1 off it is 475x1045 at 1.25, 570x1254 at 1.5, 665x1463 at 1.75, 760x1672 at 2 (13 of 13), in the app's process and apart. Waiting for the coordinator before the repair.
+- 2026-12-28T04:04Z The cause is shown with a control: the engine asked the page's window for the scale, and an off-screen page has none. With one switch it takes ours: 1.25, 1.5, 1.75, 2 and back to 1, in an open view. The repair is agreed, with checks for odd sizes, clicks, the caret and a select's list.
+- 2026-12-28T04:07Z The engine asked the page's window for the scale, and an off-screen page has none. It takes ours now (a switch on Linux only), with web-probe's new check of every scale. Hosted runs gh-52221743949 (arm64) and gh-52221756457 (x86_64) run it, with the switch put back as the fault.

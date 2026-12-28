@@ -5,7 +5,7 @@ status: in-progress
 owner: t2224-client
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T03:09Z
+updated: 2026-12-28T03:35Z
 parent: T193
 ---
 
@@ -43,3 +43,8 @@ It begins with a study and a design page: the way to the service under it is the
 - 2026-12-28T03:07Z started
 - 2026-12-28T03:08Z t2224-client read the interface, the page and what exists; a plan for the client went to kit-coordinator. No code yet.
 - 2026-12-28T03:09Z The client's plan is read and answered: the state, the calls and adding a device come first; the names wait for the disks' landing (T2035).
+- 2026-12-28T03:31Z t2224-client, on kit/t2224-client (749a6e18b, not landed):
+  - the client (state, devices while read, four calls), adding a device with useAddDevice, a stand-in (in memory and behind a socket), the base's trial test/bluetoothTrial.mjs.
+  - On the Mac: tsc, 25 tests of the two new files passed; 11 faults each seen red; the trial passed against the stand-in.
+  - Hosted job gh-52217495974 under way. Names and catalogs wait for kit/t2035-disks on main.
+- 2026-12-28T03:35Z Hosted gh-52217495974 on 749a6e18b: tsc ok; the package's tests 370 pass, 0 fail, 1 skipped; the Bluetooth tests 25 of 25 in each of five rounds. Reported to kit-coordinator. Not landed. Names (step 5) wait for kit/t2035-disks on main.

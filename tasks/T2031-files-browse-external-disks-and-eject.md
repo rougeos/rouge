@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T03:32Z
-blocked: Awaiting the sidebar review (T2032), mounting and access choices (T2036 and T2034) and Kit’s connection to the disk service (T2035).
+updated: 2026-12-28T04:17Z
 parent: T117
 ---
 
@@ -169,3 +168,6 @@ Start with a focused design round and the interface with the system. Check the i
   - The handoff matches the Files plan. Get a fresh closing signal for each selection and match removal advice to the current eject number. Avoid releasing selections in other windows.
   - Still awaiting Kit landing, a trial with the system service, T2032 sidebar review and the choices in T2034 and T2036.
 - 2026-12-28T03:32Z The fifteenth image includes the OS disk service. Its desktop 45 source at 95865a3af predates the Kit disk client in T2035. The image alone cannot demonstrate browsing or ejecting a disk from Files.
+- 2026-12-28T04:16Z started: Kit’s disk client landed in 57986813b. Its disk calls, state, names and tests match the reviewed T2035 handoff at 4fbca729f. The lead coordinator confirmed that Apps can proceed on build 49.
+- 2026-12-28T04:16Z unblocked: Start with read-only browsing from an authorized opening and cleanup when it closes. This needs no decision on mounting or access. Keep the sidebar review (T2032), mounting (T2036) and access rules (T2034) open. Desktop 45 has the service only. Verify the handoff on an image with both parts.
+- 2026-12-28T04:17Z The read-only work is on kit/t2031-volume-browsing. Files and the chooser need listings scoped to the open volume. Closing it should retire pending reads and watches without disturbing Home or another window.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2218-lock-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T03:15Z
+updated: 2026-12-28T04:11Z
 parent: T1276
 ---
 
@@ -103,3 +103,9 @@ The shared pieces of the lock screen's look come from the setup's draft (T1945).
 - 2026-12-28T02:56Z The second hand-in of the line is read and accepted by the coordinator. A fresh reader takes a short second look at the repairs; then it lands by itself.
 - 2026-12-28T03:15Z The line: the points of the last reading are in, each with its case; the menus' check finds every line that it reads again.
   - At work: the clean run on both types, the menus' check twelve times, and each point's fault put back.
+- 2026-12-28T03:45Z The menus' check with the new bound: 0 of 12 runs red (gh-52215438767), 12 of 12 before it.
+  - The points' cases: each is red with its fault put back. One was green for the wrong reason at first, since its probe drew nothing; it draws now, and has 80 frames in a second against 4 with the fault.
+  - At work: the kit's and the desktop's whole workflows on both types.
+- 2026-12-28T04:11Z The line is green and handed over: the kit's whole workflow 52217478113 and the desktop's 52218725880, on every type.
+  - It lands after T2261, which it takes one word from.
+  - Next: the pictures of a wake once more, up to the time being back, and then the report on the program.
