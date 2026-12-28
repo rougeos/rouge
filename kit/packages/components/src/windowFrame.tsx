@@ -44,7 +44,7 @@ import { OnMaterial } from "./material-context.ts";
 import { TOOLBAR_SIZE, ToolbarSizeContext, useMetrics, type ControlSize } from "./scale.ts";
 import {
   AppWindowContext, barMetrics, TITLE_BALANCE, TITLE_BAR_HEIGHT, TOOLBAR_INSET, WINDOW_LIGHT, WINDOW_RADIUS, WindowChromeContext,
-  WindowChromePreviewContext, WindowLayoutContext, type TitleBarSize, type WindowChromePreview, type WindowLayout,
+  WindowChromePreviewContext, WindowControlsContext, WindowLayoutContext, type TitleBarSize, type WindowChromePreview, type WindowLayout,
 } from "./window-context.ts";
 import { WindowControl } from "./windowControl.tsx";
 import { WindowTitleRow } from "./windowTitleRow.tsx";
@@ -63,7 +63,7 @@ const APP_BAR_START = TOOLBAR_INSET;
 // Props.
 //
 
-export interface WindowFrameProps {
+interface WindowFrameBaseProps {
   readonly title: Text;
   /** The window has focus. Default: true. */
   readonly isActive?: boolean;
@@ -104,9 +104,6 @@ export interface WindowFrameProps {
   readonly zoomLabel?: Text;
   readonly controlsLabel?: Text;
   readonly testID?: string;
-  /** The toolbar area, joined with the title bar: a <Toolbar> (toolbar.tsx), which then shows the
-   *  title itself (ToolbarTitle); `title` stays the window's accessible name. */
-  readonly toolbar?: ReactNode;
   /** A row of menus under the title bar (a layout with menus in the window rather than in a
    *  global bar). None by default. */
   readonly menuBar?: ReactNode;
@@ -115,6 +112,23 @@ export interface WindowFrameProps {
   readonly onMinimize?: () => void;
   readonly onZoom?: () => void;
 }
+
+/** A window has a toolbar or a header, never both. */
+export type WindowFrameProps = WindowFrameBaseProps & (
+  | {
+    /** The toolbar area, joined with the title bar: a <Toolbar> (toolbar.tsx), which then shows the
+     *  title itself (ToolbarTitle); `title` stays the window's accessible name. */
+    readonly toolbar?: ReactNode;
+    readonly header?: never;
+  }
+  | {
+    /** A <WindowHeader> (windowHeader.tsx), or a component that draws one, in the toolbar's place: a
+     *  toolbar whose title is centered on the window. The window's controls are handed to it to lay
+     *  out, so anything else put here has none. */
+    readonly header?: ReactNode;
+    readonly toolbar?: never;
+  }
+);
 
 //
 // Style.
@@ -226,6 +240,14 @@ const Bar = tiwi.view`
   }}
 `;
 
+// The drawn lights in a header, as far from the bar's end as in any bar (their margin is set in the
+// component).
+const LightsRoom = tiwi.view`
+  flex
+  flex-row
+  shrink-0
+`;
+
 // The room of the window's own controls in the app's own window: as wide as they are, set by the
 // window, or none.
 const ControlsRoom = tiwi.view`
@@ -263,21 +285,27 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
   const {
     title, isActive = true, isAppWindow, isClosable = true, isMinimizable = true, shouldShowGlyphs, layout = "divided", controls = "start", chromePreview,
     toolbarSize = TOOLBAR_SIZE, titleBarSize = "regular", width = 480, height = 320, closeLabel = t`Close`, minimizeLabel = t`Minimize`,
-    zoomLabel = t`Zoom`, controlsLabel = t`Window Controls`, testID, toolbar, menuBar, children, onClose, onMinimize, onZoom,
+    zoomLabel = t`Zoom`, controlsLabel = t`Window Controls`, testID, toolbar, header, menuBar, children, onClose, onMinimize, onZoom,
   } = props;
   const [isOver, setIsOver] = useState(false);
   const chrome = useContext(WindowChromeContext);
   const material = layout === "unified" && !chromePreview ? chrome.material : undefined;
   const hasGlyphs = isOver || !!shouldShowGlyphs;
   const bar = barMetrics(useMetrics(toolbarSize).height);
+  // Whether the bar holds controls: a toolbar, or a header.
+  const hasTools = !!(toolbar || header);
   // With a toolbar: as tall as the controls and the inset above and below them (the divided
   // layout's line under that), the lights' padding putting the first one's centre on the
   // diagonal, the inset at the other end. pl and pr are the core's padding names (D75).
   // The first light's centre, from the top and from the start edge, and its start edge: the
   // padding, less the group's margin, plus the hit area's margin round the light.
-  const lightCentre = toolbar ? bar.lightCentre : TITLE_BAR_HEIGHT[titleBarSize] / 2;
+  const lightCentre = hasTools ? bar.lightCentre : TITLE_BAR_HEIGHT[titleBarSize] / 2;
   const lightStart = lightCentre - WINDOW_LIGHT / 2;
-  const barStyle = isAppWindow && toolbar
+  // A header lays out the controls itself, between two ends that are equally far from the
+  // window's, so that its title is on the window's center.
+  const barStyle = header
+    ? { h: bar.height + (layout === "divided" ? 1 : 0), pl: TOOLBAR_INSET, pr: TOOLBAR_INSET }
+    : isAppWindow && toolbar
     ? { h: bar.height + (layout === "divided" ? 1 : 0), pl: APP_BAR_START, pr: TOOLBAR_INSET }
     : toolbar
     ? { h: bar.height + (layout === "divided" ? 1 : 0), ...(controls === "start" ? { pl: lightStart, pr: TOOLBAR_INSET } : { pl: TOOLBAR_INSET, pr: lightStart }) }
@@ -292,7 +320,7 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
     // The window's own controls, where the drawn lights would be: their start edge and center
     // line, from the window's top-start corner, which the bar's is.
     <ControlsRoom role="none" windowControls={{ start: lightStart, center: lightCentre }}
-      style={{ ml: toolbar ? lightStart - APP_BAR_START : 0 }} testID={testID && `${testID}-controls`} />
+      style={{ ml: hasTools ? lightStart - APP_BAR_START : 0 }} testID={testID && `${testID}-controls`} />
   ) : (
     <Lights onHoverChange={setIsOver} role="group" aria-label={controlsLabel}>
       {controls === "end" ? order.reverse() : order}
@@ -315,18 +343,26 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
       {/* The unified layout's bar and sidebar are on the window's material (material-context.ts);
           its content card is not (windowContent.tsx). */}
       <OnMaterial.Provider value={layout === "unified"}>
-        <Bar $title={toolbar ? undefined : titleBarSize} $pad={toolbar ? "yes" : titleBarSize === "short" ? "short" : `no-${at}`} $layout={layout} $nudge={!toolbar && layout === "divided"} ref={chrome.barRef} style={barStyle} movesWindow={isAppWindow}>
+        <Bar $title={hasTools ? undefined : titleBarSize} $pad={hasTools ? "yes" : titleBarSize === "short" ? "short" : `no-${at}`} $layout={layout} $nudge={!hasTools && layout === "divided"} ref={chrome.barRef} style={barStyle} movesWindow={isAppWindow}>
           {/* The controls' corner is physical, a design choice (D62), not a reading direction:
               when right to left is mapped (Q86), this row must keep them where `controls` says. */}
-          {at === "start" ? lights : undefined}
-          {toolbar ? (
+          {at === "start" && !header ? lights : undefined}
+          {header ? (
+            <ToolbarSizeContext.Provider value={toolbarSize}>
+              <WindowControlsContext.Provider value={{ at, element: isAppWindow ? lights : (
+                <LightsRoom role="none" style={at === "start" ? { ml: lightStart - TOOLBAR_INSET } : { mr: lightStart - TOOLBAR_INSET }}>{lights}</LightsRoom>
+              ) }}>
+                <ToolbarArea>{header}</ToolbarArea>
+              </WindowControlsContext.Provider>
+            </ToolbarSizeContext.Provider>
+          ) : toolbar ? (
             <ToolbarSizeContext.Provider value={toolbarSize}>
               <ToolbarArea>{toolbar}</ToolbarArea>
             </ToolbarSizeContext.Provider>
           ) : (
             <WindowTitleRow title={title} balance={TITLE_BALANCE} controls={at} isInactive={!isAppWindow && !isActive} isForWindowControls={isAppWindow} />
           )}
-          {at === "end" ? lights : undefined}
+          {at === "end" && !header ? lights : undefined}
         </Bar>
         {menuBar}
         <WindowLayoutContext.Provider value={layout}>

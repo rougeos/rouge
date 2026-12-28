@@ -6,6 +6,13 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
+/// The folder of data of the installation that the image carries, for our apps that are Flatpaks (T515).
+/// Flatpak starts an id of ours from there and from no other (os/docs/apps.md, T527), so its entry is the one
+/// shown: it counts before the person's installation and the computer's, though Flatpak looks there for no
+/// other id. The path is the one compiled into our Flatpak; no variable moves it. Without such apps it is not
+/// there.
+pub const IMAGE_APPS: &str = "/usr/share/rouge/flatpak/core/exports/share";
+
 /// Each is a folder of data: its entries are in `applications` under it. An id may have an entry in several:
 /// the image's counts first (who reads them puts it there), then an installed app's, then one of the
 /// person's own folder. Apps come from Software here, so the installed entry is the one a person means.
@@ -14,7 +21,7 @@ pub struct AppFolders {
     pub own: Option<PathBuf>,
     /// All of them, each once, `own` last: the first to name an app names it.
     pub all: Vec<PathBuf>,
-    /// Those of Flatpak's, whether or not the session's list has them.
+    /// Those of Flatpak's, the image's too, whether or not the session's list has them.
     pub flatpaks: Vec<PathBuf>,
 }
 
@@ -37,10 +44,13 @@ pub fn app_folders(variable: impl Fn(&str) -> Option<OsString>) -> AppFolders {
         (None, None) => vec![],
     };
     let systems = path("FLATPAK_SYSTEM_DIR").unwrap_or_else(|| "/var/lib/flatpak".into());
-    let flatpaks: Vec<PathBuf> = persons.into_iter().chain([systems]).map(|p| p.join("exports/share")).collect();
+    let installed = persons.into_iter().chain([systems]).map(|p| p.join("exports/share"));
+    let flatpaks: Vec<PathBuf> = [IMAGE_APPS.into()].into_iter().chain(installed).collect();
 
     let mut all: Vec<PathBuf> = Vec::new();
-    for folder in std::env::split_paths(&dirs).filter(|p| p.is_absolute()).chain(flatpaks.iter().cloned()) {
+    // The image's installation before the session's list, which may name the others.
+    let listed = std::env::split_paths(&dirs).filter(|p| p.is_absolute());
+    for folder in flatpaks.first().cloned().into_iter().chain(listed).chain(flatpaks.iter().cloned()) {
         // The person's own may be in the session's list too, or be said with a slash at its end.
         if !all.contains(&folder) && own.as_ref() != Some(&folder) {
             all.push(folder);
@@ -48,4 +58,25 @@ pub fn app_folders(variable: impl Fn(&str) -> Option<OsString>) -> AppFolders {
     }
     all.extend(own.clone());
     AppFolders { own, all, flatpaks }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_images_installation_counts_before_the_others_and_no_variable_moves_it() {
+        let set = |name: &str| match name {
+            "HOME" => Some("/home/u".into()),
+            "FLATPAK_USER_DIR" => Some("/person".into()),
+            "FLATPAK_SYSTEM_DIR" => Some("/computer".into()),
+            "XDG_DATA_DIRS" => Some("/person/exports/share:/usr/share".into()),
+            _ => None,
+        };
+        let found = app_folders(set);
+        let flatpaks: Vec<PathBuf> = [IMAGE_APPS, "/person/exports/share", "/computer/exports/share"].map(PathBuf::from).to_vec();
+        assert_eq!(found.flatpaks, flatpaks);
+        let all: Vec<PathBuf> = [IMAGE_APPS, "/person/exports/share", "/usr/share", "/computer/exports/share", "/home/u/.local/share"].map(PathBuf::from).to_vec();
+        assert_eq!(found.all, all);
+    }
 }

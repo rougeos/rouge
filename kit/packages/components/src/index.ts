@@ -16,6 +16,7 @@ export { FolderIcon, type FolderIconProps } from "./folderIcon.tsx";
 export type { FolderKind } from "./folder-drawing.ts";
 export { drawnIcons, type DrawnIcon } from "./drawn-icons.ts";
 export { Spinner, type SpinnerSize, type SpinnerTone } from "./spinner.tsx";
+export { EmptyState, type EmptyStateProps } from "./emptyState.tsx";
 export { Pressable, type PressableProps } from "./pressable.tsx";
 export { Draggable, type DraggableProps } from "./draggable.tsx";
 export { usePressable, PressableContext, type PressableControlProps, type PressableInput, type PressableInjection, type PressableHost } from "./usePressable.ts";
@@ -36,6 +37,8 @@ export { WindowControl, type WindowControlProps } from "./windowControl.tsx";
 export { WindowTitle, type WindowTitleProps } from "./windowTitle.tsx";
 export { WindowTitleRow, type WindowTitleRowProps } from "./windowTitleRow.tsx";
 export { WindowContent, type WindowContentProps } from "./windowContent.tsx";
+export { WindowHeader, type WindowHeaderProps } from "./windowHeader.tsx";
+export { NavigationButtons, type NavigationButtonsProps } from "./navigationButtons.tsx";
 export { WindowFit, type WindowFitProps } from "./windowFit.tsx";
 export {
   TITLE_BALANCE, TITLE_BAR_HEIGHT, TOOLBAR_INSET, WINDOW_LIGHT, WINDOW_LIGHT_STEP, barMetrics, WindowChromeContext, useWindowLayout, useInWindowCard,
@@ -62,6 +65,7 @@ export { QuickLook, type QuickLookProps, type QuickLookItem } from "./quickLook.
 export { useQuickLookPicture, type PictureSize, type QuickLookPicture, type QuickLookPictureController } from "./useQuickLookPicture.ts";
 export { Slider, type SliderProps } from "./slider.tsx";
 export { ProgressBar, type ProgressBarProps } from "./progressBar.tsx";
+export { SplitView, type SplitViewPane, type SplitViewProps } from "./splitView.tsx";
 export { AnimatedNumber, type AnimatedNumberProps } from "./animatedNumber.tsx";
 export { formatNumber, type AnimatedNumberFormat, type RollDirection } from "./number-cells.ts";
 export { CrossFade, type CrossFadeProps } from "./crossFade.tsx";

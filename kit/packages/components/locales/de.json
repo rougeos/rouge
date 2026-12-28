@@ -36,9 +36,9 @@
     "CSzi3mag": {
       "source": "No Items",
       "where": [
-        "src/iconGrid.tsx:372",
-        "src/list.tsx:602",
-        "src/table.tsx:904"
+        "src/iconGrid.tsx:382",
+        "src/list.tsx:687",
+        "src/table.tsx:971"
       ],
       "state": "draft",
       "translation": "Keine Objekte"
@@ -46,12 +46,20 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/iconGrid.tsx:583",
+        "src/iconGrid.tsx:595",
         "src/quickLookContent.tsx:150",
-        "src/table.tsx:1319"
+        "src/table.tsx:1397"
       ],
       "state": "draft",
       "translation": "Öffnen"
+    },
+    "UxKoFfFM": {
+      "source": "Navigation",
+      "where": [
+        "src/navigationButtons.tsx:30"
+      ],
+      "state": "draft",
+      "translation": "Navigation"
     },
     "fVQqads3": {
       "source": "Quick Look",
@@ -141,11 +149,19 @@
       "state": "draft",
       "translation": "{$detail}, {$value}"
     },
+    "q4VEJjOs": {
+      "source": "{$name}, {$at} of {$of}",
+      "where": [
+        "src/sidebar.tsx:646"
+      ],
+      "state": "draft",
+      "translation": "{$name}, {$at} von {$of}"
+    },
     "9KhsGCcg": {
       "source": "Collapse {$name}",
       "where": [
-        "src/sidebar.tsx:574",
-        "src/table.tsx:1177"
+        "src/sidebar.tsx:699",
+        "src/table.tsx:1255"
       ],
       "state": "draft",
       "translation": "„{$name}“ einklappen"
@@ -153,8 +169,8 @@
     "D8kJDDim": {
       "source": "Expand {$name}",
       "where": [
-        "src/sidebar.tsx:574",
-        "src/table.tsx:1177"
+        "src/sidebar.tsx:699",
+        "src/table.tsx:1255"
       ],
       "state": "draft",
       "translation": "„{$name}“ ausklappen"
@@ -170,7 +186,8 @@
     "1T0hk7Db": {
       "source": "{$title} Width",
       "where": [
-        "src/table.tsx:1446"
+        "src/splitView.tsx:352",
+        "src/table.tsx:1526"
       ],
       "state": "draft",
       "translation": "Breite von {$title}"
@@ -178,7 +195,7 @@
     "xCJdfgN0": {
       "source": "Clear",
       "where": [
-        "src/textInput.tsx:244"
+        "src/textInput.tsx:246"
       ],
       "state": "draft",
       "translation": "Leeren"
@@ -186,7 +203,7 @@
     "yz7wBucq": {
       "source": "Close",
       "where": [
-        "src/windowFrame.tsx:265"
+        "src/windowFrame.tsx:287"
       ],
       "state": "draft",
       "translation": "Schließen"
@@ -194,7 +211,7 @@
     "3TSz9SDS": {
       "source": "Minimize",
       "where": [
-        "src/windowFrame.tsx:265"
+        "src/windowFrame.tsx:287"
       ],
       "state": "draft",
       "translation": "Minimieren"
@@ -202,7 +219,7 @@
     "ACjxWW89": {
       "source": "Zoom",
       "where": [
-        "src/windowFrame.tsx:266"
+        "src/windowFrame.tsx:288"
       ],
       "state": "draft",
       "translation": "Zoomen"
@@ -210,7 +227,7 @@
     "KDlKdHhz": {
       "source": "Window Controls",
       "where": [
-        "src/windowFrame.tsx:266"
+        "src/windowFrame.tsx:288"
       ],
       "state": "draft",
       "translation": "Fenstersteuerung"

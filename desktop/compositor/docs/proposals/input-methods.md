@@ -1,6 +1,6 @@
 # Typing Chinese and Korean: the design (T1922)
 
-**Status:** proposed by a kit agent on 2026-12-28 and read by the desktop's coordinator, whose points are worked in. Of [the pieces](#13-the-order-of-work) the first is built. It follows [the first page](../../../../kit/docs/proposals/typing-chinese-and-korean.md) and the owner's decision, [D263](../../../../decisions/D263-chinese-and-korean-are-typed-with-fcitx5-in-our-look.md).
+**Status:** proposed by a kit agent on 2026-12-28 and read by the desktop's coordinator, whose points are worked in. Of [the pieces](#13-the-order-of-work) the first two are built. It follows [the first page](../../../../kit/docs/proposals/typing-chinese-and-korean.md) and the owner's decision, [D263](../../../../decisions/D263-chinese-and-korean-are-typed-with-fcitx5-in-our-look.md).
 
 How sure each claim is: **[M]** tried by us ([section 15](#15-what-was-tried-and-what-was-not)), **[S]** read at the source, **[R]** reported by others, **[J]** my judgment.
 

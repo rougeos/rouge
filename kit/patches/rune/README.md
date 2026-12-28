@@ -445,10 +445,10 @@ Patches added after this base, with the checks their authors named (not reverted
 | A virtual row inside boxes of its own keeps its place, and macOS goes by it (`virtual-row-places-in-slots.patch`, `83eae7fa`, in the pin from `44833b14`) | `os.mac.reader-rows`, in lists and tables of 12,000 rows | T1121 |
 | VoiceOver says a row with nothing inside by its name alone (`voiceover-bare-rows.patch`, `01210810`, in the pin from `44833b14`) | `os.mac.reader-rows`; heard with VoiceOver | T1121 |
 | What leaves is let go as unseen only if it has no ink by now (`unseen-exit-has-ink-by-now.patch`, `79ce3dba`, in the pin from `44833b14`) | behaviour `unseen-exit`: `.stood-still` fails without it; `.clear` and `.inside` fail when it lets too much stay; `.early` has a second rule under it, in the scene, and fails only without both | T442 |
-| A launch from an overlay can name the app it starts (`overlay-token-app-id.patch`, `54b0b517`, in the pin from `44833b14`) | behaviour `launch-token` (`launch-token.app-opening`). Without the patch kit does not build (`launches.rs`) | T662 |
+| A launch from an overlay can name the app it starts (`overlay-token-app-id.patch`, `54b0b517`, in the pin from `44833b14`) | none: kit does not call it since T2200, and it may go when the pin next moves | T662 |
 | A table on Linux tells its reader when another row is selected (`linux-table-row-selection.patch`, `f0b62a69`, in the pin from `44833b14`) | behaviour `assistive` (`assistive.table`), which fails without it; heard with Orca | T1122 |
 | A table on Linux whose rows state their place is counted without its header (`linux-table-header-apart.patch`, `44833b14`, in the pin from `44833b14`) | behaviour `assistive` (`assistive.table`) and `table-open`; heard with Orca | T1122 |
-| A window can launch another app with a token that names it (`window-launch-token.patch`, `bb6af1ef`, in the pin from `be2f9afa`) | behaviour `launch-token`, `packages/apps/test/openFile.test.mjs`. Without the patch kit does not build once T1191 is in | T1191 |
+| A window can launch another app with a token that names it (`window-launch-token.patch`, `bb6af1ef`, in the pin from `be2f9afa`) | behaviour `launch-token`, `system-menu-key` (from a menu of the bar), `packages/apps/test/openFile.test.mjs`. Without the patch kit does not build (`launches.rs`) | T1191 |
 | A list box on Linux says the size of its set, also with few rows built (`linux-list-box-size.patch`, `be3eb972`, in the pin from `be2f9afa`) | behaviour `assistive` (`assistive.rows.list`), which fails without it; heard with Orca | T1213 |
 | The caret's blink wakes only for a change that shows (`caret-blink-unchanged-wakes.patch`, `b034f397`, in the pin from `be2f9afa`) | behaviour `main` (`caret.frames-a-cycle`), which fails without it | T520 |
 | VoiceOver says a column header that takes a press as a sort button (`voiceover-sort-button-macos.patch`, `39db39f1`, in the pin from `be2f9afa`) | `os.mac.reader-rows` (`.table.rows`), which fails without it | T1213 |
@@ -2653,7 +2653,10 @@ size.
   the pointer or the keyboard leaves, which a press near an edge or on a menu's item does before a busy app has acted.
 - **The request is the app's, not a window's**: the window of the press may close meanwhile.
 - **With it, in kit**: `backend-rune`'s `launches.rs` (`ask_token`, `press_token`). It compiles only with the patch.
-- **Tests**: none in the renderer. Behaviour `launch-token`, `packages/apps/test/openFile.test.mjs`.
+- **For a piece of the shell too** (T2200): `latest_launch_serial` keeps the last press or key of the whole
+  connection. An overlay's own call (`activation_token_for`) names the last one on its layer surface, and a press in
+  a menu out of it goes to the menu's surface: an app started from the bar's menu stayed behind.
+- **Tests**: none in the renderer. Behaviour `launch-token`, `system-menu-key`, `packages/apps/test/openFile.test.mjs`.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-24: `bb6af1ef` (in `be2f9afa`, tag `pin-2026-12-24j`), on `44833b14`.
 
@@ -2972,10 +2975,10 @@ size.
   (`xdg_activation_token_v1.set_app_id`).
 - **Why**: the desktop shows an app as opening from the press on. The compositor knows of the press by the token, and
   of the app only if the token names it.
-- **With it, in kit**: `backend-rune`'s `launches.rs` names the app of `startApp`, `openFileWith` and `openSettings`
-  (T662, step 3).
-- **Not covered**: a token asked for by an ordinary window, for which the renderer has no call that names the press.
-- **Tests**: none in the renderer. `packages/apps/test/openFile.test.mjs`, and behaviour `launch-token`.
+- **With it, in kit**: nothing since T2200: `launches.rs` asks for every token with `window-launch-token.patch`, which
+  names the app too. It may go when the pin next moves.
+- **Not covered**: a press in a menu out of the overlay, which the overlay does not hear of.
+- **Tests**: none in the renderer, and none of kit's own.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-24: `54b0b517` (in `44833b14`, tag `pin-2026-12-24i`), on `79ce3dba`.
 
