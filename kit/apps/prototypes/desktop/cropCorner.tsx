@@ -1,5 +1,6 @@
-// One of the two rounded corners that come down under the menu bar over an app in full screen
-// (T1639): black outside the desktop's own curve (screen-corners.ts), drawn over the app, which
+// One of the desktop's rounded corners over an app in full screen (T1639): at the bottom of the
+// screen, and at the top either hung from the menu bar as it comes down, or at the screen's edge
+// (with Reduce Motion, where the bar does not travel). Black outside the desktop's own curve (screen-corners.ts), drawn over the app, which
 // stays where it is. The compositor draws the desktop's corners in the same way, as black pictures
 // over the scene.
 import type { FC } from "react";
@@ -13,18 +14,19 @@ import { curveOf, inside } from "./screen-corners.ts";
 
 /** The radius of the desktop's corners, as the notification center's crop. */
 const CURVE = curveOf(16);
-/** The corner's side in points, and the row of black over it that laps onto the bar, so that no
- *  seam shows between them. */
+/** The corner's side in points, and the row of black beyond its straight edge that laps onto the
+ *  bar, so that no seam shows between them; at the screen's own edge it lies outside. */
 const SIDE = CURVE.e;
 const LAP = 1;
 /** Pixels a point, and samples a pixel each way. */
 const DENSITY = 4;
 const SAMPLES = 4;
 
-const pictures = new Map<"start" | "end", DecodedImage | undefined>();
+const pictures = new Map<string, DecodedImage | undefined>();
 
-function pictureOf(side: "start" | "end") {
-  if (!pictures.has(side)) {
+function pictureOf(side: "start" | "end", isBottom: boolean) {
+  const name = `${side}-${isBottom ? "bottom" : "top"}`;
+  if (!pictures.has(name)) {
     const width = SIDE * DENSITY, height = (SIDE + LAP) * DENSITY;
     const rgba = new Uint8Array(width * height * 4);
     for (let y = 0; y < height; y++) {
@@ -35,13 +37,13 @@ function pictureOf(side: "start" | "end") {
           const sy = (y + (Math.floor(i / SAMPLES) + 0.5) / SAMPLES) / DENSITY - LAP;
           covered += sy >= 0 && inside(CURVE, side === "start" ? sx : SIDE - sx, sy) ? 1 : 0;
         }
-        rgba[(y * width + x) * 4 + 3] = Math.round(255 * (1 - covered / (SAMPLES * SAMPLES)));
+        rgba[((isBottom ? height - 1 - y : y) * width + x) * 4 + 3] = Math.round(255 * (1 - covered / (SAMPLES * SAMPLES)));
       }
     }
     const made = decodedImage({ width, height, rgba });
-    pictures.set(side, made.kind === "decoded" ? made.image : undefined);
+    pictures.set(name, made.kind === "decoded" ? made.image : undefined);
   }
-  return pictures.get(side);
+  return pictures.get(name);
 }
 
 //
@@ -50,21 +52,27 @@ function pictureOf(side: "start" | "end") {
 
 interface CropCornerProps {
   readonly side: "start" | "end";
+  /** Hung from the bar's lower edge, or at the screen's top or bottom edge. */
+  readonly at: "bar" | "top" | "bottom";
 }
 
 //
 // Style.
 //
 
-// It hangs from the lower edge of the bar, which is 28 points tall, lapping onto it by one.
+// The bar is 28 points tall, and the corner hung from it laps onto it by one. One variant for side
+// and height together: two that each set an edge do not add up, and the last one wins.
 const Picture = tiwi(Image)`
   absolute
-  top-[27px]
 
   ${{
-    side: {
-      start: "left-0",
-      end: "right-0",
+    place: {
+      "bar-start": "left-0 top-[27px]",
+      "bar-end": "right-0 top-[27px]",
+      "top-start": "left-0 -top-px",
+      "top-end": "right-0 -top-px",
+      "bottom-start": "left-0 -bottom-px",
+      "bottom-end": "right-0 -bottom-px",
     },
   }}
 `;
@@ -74,10 +82,10 @@ const Picture = tiwi(Image)`
 //
 
 export const CropCorner: FC<CropCornerProps> = props => {
-  const { side } = props;
-  const picture = pictureOf(side);
+  const { side, at } = props;
+  const picture = pictureOf(side, at === "bottom");
 
   return picture ? (
-    <Picture $side={side} source={{ pixels: picture }} fit="fill" isDecorative testID={`full-screen-corner-${side}`} style={{ w: SIDE, h: SIDE + LAP }} />
+    <Picture $place={`${at}-${side}`} source={{ pixels: picture }} fit="fill" isDecorative testID={at === "bar" ? `full-screen-corner-${side}` : `full-screen-corner-${at}-${side}`} style={{ w: SIDE, h: SIDE + LAP }} />
   ) : null;
 };
