@@ -414,8 +414,9 @@ nothing and reports a `missing-input` error, which the inspect report lists.
   logo key types nothing. The shell's global menu bar (D80) draws the key window's menus. The desktop
   prototype does this now for Files and Messages: it makes each app's registry, gives it to its
   window, and draws `CommandMenuBar` from it in the global bar, so the bar, the window's keys and the
-  window's own menu row all come from that app's `commands.ts`. The real shell will read the same `cm`
-  document from the core instead of sharing a JavaScript object.
+  window's own menu row all come from that app's `commands.ts`. For the real shell, each
+  window's menus are on the session bus, which answers the desktop's own menu bar and launcher and nobody else
+  ([the design](proposals/app-commands-on-the-desktop.md)). An app does nothing for that, and still draws its menus.
 - **The person's choice on our desktop** (D257): Command, which is the default, or Control, said by
   the settings portal (`com.rougeos.desktop.keyboard`, `shortcut-key`: `command` or `control`; any
   other word changes nothing). The renderer's portal worker reads and follows it, so a start waits

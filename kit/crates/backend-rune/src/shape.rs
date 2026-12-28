@@ -62,6 +62,8 @@ const RECTS_MAX: usize = 64;
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 /// The compositor tells an app which of its windows wait (restore.rs; T426).
 static CAN_RESTORE: AtomicBool = AtomicBool::new(false);
+/// The compositor takes the address of a window's menus (menu_address.rs; T741).
+static TAKES_MENUS: AtomicBool = AtomicBool::new(false);
 /// The app has said that a button of a window of its does nothing ([`controls_said`]), or a window was
 /// drawn busy, or dark. From then on a window with the compositor's own frame has a shape object too, for these
 /// alone.
@@ -141,6 +143,12 @@ pub(crate) fn can_restore() -> bool {
     CAN_RESTORE.load(Ordering::Relaxed)
 }
 
+/// Whether the menus of the app's windows are for the desktop to show: ours, and it takes them.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn takes_menus() -> bool {
+    active() && TAKES_MENUS.load(Ordering::Relaxed)
+}
+
 /// Before the window opens: whether the compositor offers the shape protocol, for a window opened
 /// without its title bar. Never for a shell app (it opens no window) or a process the shell
 /// started with its end of a socket (`WAYLAND_SOCKET`: the painter), and not off Wayland. Asked once,
@@ -153,9 +161,10 @@ pub(crate) fn probe(shell: bool) {
     {
         let t0 = std::time::Instant::now();
         let found = match wl::probe(PROBE_BOUND) {
-            Ok((found, can_restore)) => {
-                CAN_RESTORE.store(can_restore, Ordering::Relaxed);
-                found
+            Ok(probe) => {
+                CAN_RESTORE.store(probe.can_restore, Ordering::Relaxed);
+                TAKES_MENUS.store(probe.takes_menus, Ordering::Relaxed);
+                probe.found
             }
             Err(wl::ProbeError::TimedOut) => {
                 eprintln!(
@@ -507,10 +516,12 @@ pub(crate) mod wl {
         Failed,
     }
 
+    /// What the compositor offers.
     #[derive(Default)]
-    struct Probe {
-        found: bool,
-        can_restore: bool,
+    pub(super) struct Probe {
+        pub found: bool,
+        pub can_restore: bool,
+        pub takes_menus: bool,
         done: bool,
     }
 
@@ -519,6 +530,7 @@ pub(crate) mod wl {
             if let wl_registry::Event::Global { interface, .. } = e {
                 s.found |= interface == MANAGER;
                 s.can_restore |= interface == crate::restore::MANAGER;
+                s.takes_menus |= interface == crate::menu_address::MANAGER;
             }
         }
     }
@@ -531,9 +543,9 @@ pub(crate) mod wl {
         }
     }
 
-    /// The globals, then a sync, within `bound`: whether the manager is among them, and the one that
-    /// says which windows wait. The connection is ours and is closed when this returns.
-    pub(super) fn probe(bound: Duration) -> Result<(bool, bool), ProbeError> {
+    /// The globals, then a sync, within `bound`: whether the manager is among them, the one that
+    /// says which windows wait, and the one that takes the menus' addresses. The connection is ours and is closed when this returns.
+    pub(super) fn probe(bound: Duration) -> Result<Probe, ProbeError> {
         let conn = Connection::connect_to_env().map_err(|_| ProbeError::Failed)?;
         let mut queue: EventQueue<Probe> = conn.new_event_queue();
         let qh = queue.handle();
@@ -542,7 +554,7 @@ pub(crate) mod wl {
         let _sync = display.sync(&qh, ());
         let mut state = Probe::default();
         wait_until(&conn, &mut queue, &mut state, Instant::now() + bound, |s| s.done)?;
-        Ok((state.found, state.can_restore))
+        Ok(state)
     }
 
     /// Reads what the compositor says on a connection of ours until `done`, the deadline, or the
