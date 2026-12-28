@@ -488,6 +488,11 @@ to the person what an app may do, at the app's first start (T1734): `apps/shell-
   if it began half a second or more after the question's surface was put up or uncovered, by the
   compositor's own clock. A press it never saw (assistive technology's, which does not go through it) does
   not count.
+- With a screen reader the question is answered by its ordinary keys: Tab, Space, Return and Escape pass the
+  compositor as without one. What assistive technology itself asks of the card, a press or the focus,
+  changes nothing, and a sentence says which key does it (`assistiveRefusal` on the card's surroundings).
+  All that the card says is its accessible description, what there is to warn of first: a screen reader
+  leaves out texts of one or two words, as the app's name is.
 - In an image whose Flatpak ceiling has no `ask` line nothing is connected and there is no surface.
 - The compositor takes no touch input yet. When it does, a touch on the question's surface has to be told
   where a press is (`question_pressed`, desktop/compositor/src/questions.rs), or a yes by touch is refused.
