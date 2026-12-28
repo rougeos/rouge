@@ -24250,7 +24250,8 @@ def menu_key(renderer, target, work):
     piece's `menu` surface, which never takes the keyboard by itself, the
     keyboard and then the key; a popup of it may take its grab with that key's
     serial, and the window has the keyboard again when it goes, or when no
-    popup came in time, after which the serial is good for nothing."""
+    popup came in time, after which the serial is good for nothing. On a locked
+    screen it does nothing (T1790)."""
     rt = os.path.join(work, renderer + "-menu-key")
     os.mkdir(rt, 0o700)
     folder = os.path.join(rt, "shell.d")
@@ -24355,6 +24356,25 @@ def menu_key(renderer, target, work):
         key(LOGO, "release")
         check(choosing == [] and ended == window_had and count(desk) == bar_keys,
               f"{renderer}: Control-Escape while an app is chosen ends the choice and opens nothing: {choosing} -> {ended}, the bar got {count(desk) - bar_keys} (T2200)")
+
+        # The screen is locked: the key is nobody's, at once and once the lock stands.
+        bar_keys, window_keys = count(desk), count(o)
+        ask(ctl, {"cmd": "lock"})
+        chord()
+        locked = stage_is(ctl, "locked")
+        chord()
+        had = focused()
+        got = count(desk) - bar_keys, count(o) - window_keys
+        ask(ctl, {"cmd": "unlock"})
+        opened = stage_is(ctl, "open")
+        check(locked and opened and had == [] and got == (0, 0),
+              f"{renderer}: Control-Escape on the locked screen goes to nobody: locked {locked}, open again {opened}, the keyboard {had}, the bar and the window got {got} (T1790)")
+        before = count(o)
+        key(KEY_A)
+        kept = focused(), count(o) - before
+        chord()
+        check(kept == (window_had, 1) and count(desk) > bar_keys,
+              f"{renderer}: open again, the window has the keyboard, {kept}, and the key goes to the bar as before: {count(desk) - bar_keys} (T1790)")
     finally:
         for p in probes + ([desk] if desk else []):
             p.close()
