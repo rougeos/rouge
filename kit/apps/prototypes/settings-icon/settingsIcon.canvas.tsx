@@ -17,7 +17,7 @@ import { DARK_TILES, FILES, OPTIONS, OPTION_IDS, TODAY, withEdge, type OptionId 
 // Constants.
 //
 
-const PAGE = { group: "Prototypes/Settings icon", size: [1388, 690] as [number, number], padding: 0 };
+const PAGE = { group: "Prototypes/Settings icon", size: [1388, 704] as [number, number], padding: 0 };
 
 const CHOICES = OPTION_IDS.map(id => OPTIONS[id]);
 /** Today's, the options, and Files' blue at the end: what they are measured against. */
