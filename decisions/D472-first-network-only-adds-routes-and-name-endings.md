@@ -44,7 +44,7 @@ About a day of work and its tests. Some set-ups with two office networks at a ti
 
 ## Relationship to earlier decisions
 
-Narrows what the design of [D461](D461-a-network-manager-of-our-own.md) lets a network set.
+Narrows what the design of [D461](D461-networkd-for-the-plumbing-our-own-choosing.md) lets a network set.
 
 ## Specification
 
