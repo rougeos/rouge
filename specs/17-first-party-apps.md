@@ -254,9 +254,11 @@ If the system cannot read its bundled apps, keep showing the apps it found in th
 
 Settings shows the service’s automatic app updates switch. Updates are on by default and include Software itself. If an update has been staged while the app is running, show that it will be used the next time the app starts. The later [seamless restart](../decisions/D170-seamless-app-updates.md) is separate.
 
-**Software’s Updates page (T508, design in review).** Keep available and active updates above Recently Updated. Show the newest completed updates first. An app that needs to reopen keeps that notice beside its update date. A canceled download does not count as an update.
+**Software’s Updates page (T508, flow approved in iteration 6).** Keep available and active updates above Recently Updated. Show the newest completed updates first. An app that needs to reopen keeps that notice beside its update date. A canceled download does not count as an update.
 
 When the download total is known, fill the spinner’s ring as bytes arrive. Let it spin whenever the total is unknown, including during installation. Finishing the download alone does not put the app in history. The preview pairs Kit’s ring (T1925) with a percentage during measured downloads.
+
+Use the Dock’s continuous corners for app icons. During implementation (T851), animate moves within and between lists. When changing pages, show locally cached icons on the first frame so they do not blink.
 
 **Shared updates under trial (T1662, T2275).** Software can offer Update even when the app’s version stays the same. The proposed service sets `update` for a different app build, a newer component the app uses or a missing language. A single web engine download can serve two apps. Count the apps affected. The count alone says nothing about the number or size of downloads.
 

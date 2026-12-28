@@ -26,15 +26,18 @@
 # - The remotes the image names, with their keys: Flathub's file, as
 #   freedesktop-sdk pins it (vm/config/flathub.bst), copied under /usr so
 #   that its key is verified with the rest of /usr (/etc is writable by
-#   root at run time). freedesktop-sdk's copy in /etc/flatpak/remotes.d
-#   only reaches the default system installation, where nothing is ever
-#   installed.
+#   root at run time). The image has no source for the whole machine, so
+#   not freedesktop-sdk's own copy in /etc/flatpak/remotes.d: nothing is
+#   installed there, and a second Flathub would make `flatpak install` in an
+#   account ask which of the two is meant, or fail.
 # - A user service that adds any of those remotes the user's installation
 #   lacks, when their session starts (enabled by rouge/presets.bst). Our own
 #   sources, which carry no key, are added and kept checked by it too
 #   (T245, os/docs/app-delivery.md).
 # - The list of what an app gets written in its settings at its first
 #   install (D446), which rouge-apps reads (os/services/apps/src/settings.rs).
+# - The ids only the image's own apps may use (T527, os/docs/apps.md), read
+#   by our Flatpak's patch 0007.
 # License texts: none. Our own files (MIT) and Flathub's repository file, which is configuration and carries no license.
 kind: manual
 
@@ -44,6 +47,9 @@ sources:
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
+# What the checks below run.
+- freedesktop-sdk.bst:components/grep.bst
+- freedesktop-sdk.bst:components/sed.bst
 - filename: freedesktop-sdk.bst:vm/config/flathub.bst
   config:
     location: /flathub
@@ -106,6 +112,7 @@ config:
   - install -Dm644 settings "%{install-root}%{datadir}/rouge/flatpak/settings"
   - install -Dm644 global-override "%{install-root}%{datadir}/rouge/flatpak/overrides/global"
   - install -Dm644 -t "%{install-root}%{datadir}/rouge/flatpak/overrides" own-overrides/*
+  - install -Dm644 reserved-ids "%{install-root}%{datadir}/rouge/flatpak/reserved-ids"
   - install -Dm644 tmpfiles.conf "%{install-root}%{indep-libdir}/tmpfiles.d/rouge-flatpak.conf"
   - install -Dm644 /flathub%{sysconfdir}/flatpak/remotes.d/flathub.flatpakrepo "%{install-root}%{datadir}/rouge/flatpak/remotes/flathub.flatpakrepo"
   # Our own sources, described with no key (D406): none yet, as they have no

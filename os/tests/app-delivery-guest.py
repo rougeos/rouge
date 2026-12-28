@@ -21,9 +21,10 @@ checked on it: os/tests/stock-platform.py.
 REPO is the repository os/elements/delivery/repo.bst makes, PUBLISH is
 os/tools/app-publish. The last line of each is JSON: {"checks": {name: bool},
 "evidence": text}, and from `beside` also "close": where the close button of
-the app's window is, which is pressed from outside. Nothing is written to the image: the folder of trusted keys
-and the folder of our sources, both empty in it, are stood in for with bind
-mounts. The two keys are made here and end with the machine. The disk
+the app's window is, which is pressed from outside. Nothing is written to the
+image: the folder of trusted keys and the folder of our sources, both empty in
+it, and the list of the ids kept for the image's own apps are stood in for with
+bind mounts. The two keys are made here and end with the machine. The disk
 is mounted at /run/apprepo, writable, and what is written to it is thrown away.
 """
 import importlib.util
@@ -49,6 +50,7 @@ RELEASE = "1.0.0"  # the version every app here is published as
 OVERRIDES = "/usr/share/rouge/flatpak/overrides"
 KEYS = "/usr/share/ostree/trusted.gpg.d"
 SOURCES = "/usr/share/rouge/flatpak/sources"
+RESERVED = "/usr/share/rouge/flatpak/reserved-ids"
 UNIT = "rouge-flatpak-remotes.service"
 SCRIPT = "/usr/libexec/rouge/flatpak-remotes"
 SPAWN = "/run/apprepo/platform/usr/bin/flatpak-spawn"  # the stock Platform's (repo.bst)
@@ -299,6 +301,10 @@ def setup(repo, tool, option=None):
     trust("a")
     open(f"{WORK}/sources/{NAME}.source", "w").write(f"url={URL}\ntitle=Test source\n")
     sh(f"mount --bind {WORK}/trusted {KEYS} && mount --bind {WORK}/sources {SOURCES}", check=True)
+    # The TEST app has an id of ours, which only the image's own copy may have
+    # (T527, F17): a list with another name stands in for the image's.
+    sh(f"printf 'rouge-reserved-ids 1\\norg.rouge.DlNobody\\n' > {WORK}/reserved-ids && chmod 644 {WORK}/reserved-ids && "
+       f"mount --bind {WORK}/reserved-ids {RESERVED}", check=True)
     sh(f"cp -a {repo} {WORK}/built", check=True)
     _, refs = sh(f"ostree --repo={WORK}/built refs", check=True)
     framework = next(r for r in refs.splitlines() if r.startswith("runtime/"))

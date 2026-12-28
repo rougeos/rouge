@@ -5,6 +5,9 @@
     os/tools/flatpak-ceiling-lint test|product --absent
     os/tools/flatpak-ceiling-lint folders ROOT
     os/tools/flatpak-ceiling-lint compare TEST-FILE PRODUCT-FILE
+    os/tools/flatpak-ceiling-lint reserved FILE
+    os/tools/flatpak-ceiling-lint services FOLDER
+    os/tools/flatpak-ceiling-lint no-helper ROOT
     os/tools/flatpak-ceiling-lint self-test
 
 Reads the ceiling as our Flatpak reads it (the same header, kinds and line
@@ -35,16 +38,33 @@ ruling adds to one is added to the other. "folders ROOT"
 checks, in an image unpacked at ROOT, that the folders holding the
 ceiling are root's and not writable by others, and that tmpfiles makes
 the grants' folders root's, 0755.
+
+"reserved FILE" checks the list of the ids kept for the image's own apps
+(os/docs/apps.md, task T527), which every image carries: as our Flatpak
+reads it (patch 0007, reserved_ids_match), and with our own namespace in it.
+
+"services FOLDER" checks the image's D-Bus session services: each file is
+named after the name it declares.
+
+"no-helper ROOT" checks that an image unpacked at ROOT has nothing of
+Flatpak's system helper, which installs for the whole machine: not its
+program, unit, bus name, polkit actions or rule, nor its user
+(os/elements/rouge/flatpak.bst leaves it out); and no source for the whole
+machine, in either folder Flatpak reads them from.
 """
+import glob
 import os
 import re
 import stat
 import sys
+import tempfile
 
 HEADER = "rouge-flatpak-ceiling 1"
 MAX_SIZE = 1024 * 1024
 MAX_NAME = 255
 BUS_KINDS = {"see", "talk", "own", "system-see", "system-talk", "system-own", "a11y-own"}
+RESERVED_HEADER = "rouge-reserved-ids 1"
+OURS = "com.rougeos"  # D227
 OPEN = "OPEN-ANY"
 KINDS = ["shared", "socket", "device", "feature", "filesystem", "see", "talk", "own",
          "system-see", "system-talk", "system-own", "a11y-own", "policy", "usb",
@@ -62,9 +82,10 @@ NAMES = {
 
 USER_DIRS = ["xdg-desktop", "xdg-documents", "xdg-download", "xdg-music", "xdg-pictures",
              "xdg-public-share", "xdg-templates", "xdg-videos"]
-# Given to no app: the folder of each app under xdg-run/app, and the paths
-# that lead there (ceiling_never_dirs in our Flatpak patch 0003).
-NEVER_DIRS = ["xdg-run/app", "/run/user", "/var/run"]
+# Given to no app: the folder of each app under xdg-run/app, Flatpak's own two
+# beside it, and the paths that lead there (ceiling_never_dirs in our Flatpak
+# patch 0003).
+NEVER_DIRS = ["xdg-run/app", "xdg-run/.flatpak", "xdg-run/.dbus-proxy", "/run/user", "/var/run"]
 IFACE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+$")
 
 
@@ -210,7 +231,7 @@ def parse(data):
             errors.append(f'line {n}: "{value}" follows user-dirs.dirs, which the person\'s programs may point '
                           "anywhere: write the folder as a ~/ path")
         elif kind == "filesystem" and never_dir(value):
-            errors.append(f'line {n}: "{value}" leads to the folders other apps keep under xdg-run/app: no app is given it')
+            errors.append(f'line {n}: "{value}" leads to a folder of xdg-run that no app is given (app, .flatpak, .dbus-proxy)')
         else:
             if value == OPEN:
                 opens.append((n, line, "open, awaiting D184's rulings"))
@@ -313,6 +334,82 @@ def folders(root):
     return 1 if bad else 0
 
 
+def reserved(data):
+    """The list of the ids kept for the image's apps. Returns the exit status."""
+    lines = data.split(b"\n")
+    names, bad = [], []
+    if not data.endswith(b"\n") or b"\0" in data or lines[0] != RESERVED_HEADER.encode():
+        bad.append(f"no \"{RESERVED_HEADER}\" on line 1, no newline at the end, or a NUL byte")
+    for n, line in enumerate(lines[1:], 2):
+        name = line.decode("ascii", "replace")
+        if not name or name.startswith("#"):
+            continue
+        if len(name) > 255 or not IFACE.fullmatch(name):
+            bad.append(f"line {n}: {name!r} is not a name such as org.example")
+        names.append(name)
+    if OURS not in names:
+        bad.append(f"{OURS} is not in it")
+    for b in bad:
+        print(f"reserved-ids: {b}", file=sys.stderr)
+    print(f"reserved-ids: {'refused' if bad else ' '.join(names)}")
+    return 1 if bad else 0
+
+
+def services(folder):
+    """The names of the image's session services. Returns the exit status."""
+    names, bad = [], []
+    for name in sorted(os.listdir(folder)):
+        with open(os.path.join(folder, name), encoding="utf-8", errors="replace") as f:
+            group, declared = "", []
+            for line in map(str.strip, f):
+                if line.startswith("["):
+                    group = line
+                elif group == "[D-BUS Service]" and re.match(r"Name\s*=", line):
+                    declared.append(line.split("=", 1)[1].strip())
+        names.append(name)
+        if [f"{d}.service" for d in declared] != [name]:
+            bad.append(f"{name} declares {', '.join(declared) or 'no name'}")
+    if not names:
+        bad.append("no service at all: not the folder that was meant")
+    for b in bad:
+        print(f"session services: {b}", file=sys.stderr)
+    print(f"session services: {'refused' if bad else str(len(names)) + ', each named after the name it declares'}")
+    return 1 if bad else 0
+
+
+def no_helper(root):
+    """Flatpak's system helper is not in the image. Returns the exit status."""
+    mark = re.compile(rb"flatpak-system-helper|org\.freedesktop\.Flatpak")
+    user = re.compile(rb"^(?:[ug]!?\s+)?flatpak[:\s]", re.M)
+    bad = [f"/{p}" for p in ("usr/libexec/flatpak-system-helper",) if os.path.lexists(os.path.join(root, p))]
+    for top, needed in (("usr/lib/systemd/system", True), ("etc/systemd/system", False),
+                        ("usr/share/dbus-1/system-services", True), ("usr/share/dbus-1/system.d", True), ("etc/dbus-1/system.d", False),
+                        ("usr/share/polkit-1/actions", True), ("usr/share/polkit-1/rules.d", False), ("etc/polkit-1/rules.d", False)):
+        seen = 0
+        for folder, _, files in os.walk(os.path.join(root, top)):
+            for name in files:
+                p, seen = os.path.join(folder, name), seen + 1
+                text = b""
+                if os.path.isfile(p):
+                    with open(p, "rb") as f:
+                        text = f.read()
+                if mark.search(name.encode() + b"\n" + text):
+                    bad.append(f"/{os.path.relpath(p, root)}")
+        if needed and not seen:
+            bad.append(f"/{top} has no file: not the folder that was meant")
+    for pattern in ("usr/lib/sysusers.d/*", "etc/sysusers.d/*", "usr/lib/passwd", "etc/passwd", "usr/lib/group", "etc/group"):
+        for p in sorted(glob.glob(os.path.join(root, pattern))):
+            with open(p, "rb") as f:
+                if user.search(f.read()):
+                    bad.append(f"/{os.path.relpath(p, root)} has a user or a group called flatpak")
+    bad += [f"/{os.path.relpath(p, root)} is a source for the whole machine"
+            for top in ("etc", "usr/share") for p in sorted(glob.glob(os.path.join(root, top, "flatpak/remotes.d/*")))]
+    for b in bad:
+        print(f"Flatpak's system helper: {b}", file=sys.stderr)
+    print(f"Flatpak's system helper: {'refused' if bad else 'not in the image'}")
+    return 1 if bad else 0
+
+
 def self_test():
     unasked = (HEADER + "\n# a comment\nshared network\nsocket wayland\nportal org.freedesktop.portal.FileChooser\n").encode()
     good = unasked + b"ask files\nask notifications\n"
@@ -354,11 +451,14 @@ def self_test():
         ("a user-dirs name refused", "test", good + b"filesystem xdg-download:ro\n", 1),
         ("another app's folder refused", "test", good + b"filesystem xdg-run/app/org.example.App:ro\n", 1),
         ("every app's folder refused, spelt otherwise", "test", good + b"filesystem xdg-run//./app/\n", 1),
+        ("Flatpak's own records refused", "test", good + b"filesystem xdg-run/.flatpak:ro\n", 1),
+        ("a bus proxy's socket refused", "test", good + b"filesystem xdg-run/.dbus-proxy/session\n", 1),
         ("the runtime directory by its path refused", "test", good + b"filesystem /run/user/1000/app\n", 1),
         ("/run refused", "test", good + b"filesystem /run\n", 1),
         ("a service's folder under /run", "product", good + b"filesystem /run/example\n", 0),
         ("another folder of xdg-run", "product", good + b"filesystem xdg-run/application\n", 0),
         ("a hidden ~/ path", "product", good + b"filesystem ~/.themes:ro\n", 0),
+        ("a folder with a longer name", "product", good + b"filesystem xdg-run/.flatpak-helper\n", 0),
         ("product, session bus refused", "product", good + b"socket session-bus\n", 1),
         ("product, system bus refused", "product", good + b"socket system-bus\n", 1),
         ("test, session bus allowed", "test", good + b"socket session-bus\n", 0),
@@ -429,6 +529,55 @@ def self_test():
     ok = asked == (USER_WHOLE, USER_FOLDERS)
     bad += not ok
     print(f"self-test: {'ok  ' if ok else 'FAIL'} the patch asks about the same folders: {asked}", file=sys.stderr)
+    kept = (RESERVED_HEADER + "\n# ours\n\ncom.rougeos\n").encode()
+    for name, data, want in (
+            ("the ids: ours", kept, 0), ("the ids: ours and another", kept + b"org.example.Kept\n", 0),
+            ("the ids: ours missing", kept.replace(b"com.rougeos\n", b"org.example\n"), 1),
+            ("the ids: none", kept.replace(b"com.rougeos\n", b""), 1), ("the ids: no final newline", kept[:-1], 1),
+            ("the ids: wrong header", kept.replace(b" 1\n", b" 2\n", 1), 1),
+            ("the ids: one word", kept + b"rouge\n", 1), ("the ids: a wildcard", kept + b"org.example.*\n", 1),
+            ("the ids: a space at the end", kept + b"org.example \n", 1), ("the ids: a NUL", kept + b"\0\n", 1)):
+        got = reserved(data)
+        bad += got != want
+        print(f"self-test: {'ok  ' if got == want else 'FAIL'} {name}: exit {got}, want {want}", file=sys.stderr)
+    good = "# one\n[D-BUS Service]\nName=org.example.One\nExec=/bin/false\n"
+    for name, files, want in (
+            ("the services: one", {"org.example.One.service": good}, 0),
+            ("the services: another name in the file", {"org.example.Two.service": good}, 1),
+            ("the services: no name", {"org.example.One.service": good.replace("Name", "Nom")}, 1),
+            ("the services: the name in another group", {"org.example.One.service": good.replace("D-BUS Service", "Other")}, 1),
+            ("the services: another ending", {"org.example.One.conf": good}, 1), ("the services: none", {}, 1)):
+        with tempfile.TemporaryDirectory() as folder:
+            for file, text in files.items():
+                with open(os.path.join(folder, file), "w") as f:
+                    f.write(text)
+            got = services(folder)
+        bad += got != want
+        print(f"self-test: {'ok  ' if got == want else 'FAIL'} {name}: exit {got}, want {want}", file=sys.stderr)
+    share, unit = "usr/share/dbus-1/", "usr/lib/systemd/system/one.service"
+    image = {unit: "[Service]\n", share + "system-services/org.example.One.service": "", share + "system.d/org.example.One.conf": "",
+             "usr/share/polkit-1/actions/org.example.policy": "", "usr/lib/sysusers.d/one.conf": "u one 850\n", "etc/passwd": "one:x:850:\n"}
+    for name, files, want in (
+            ("the helper: none", {}, 0), ("the helper: another folder", None, 1),
+            ("the helper: its program", {"usr/libexec/flatpak-system-helper": ""}, 1),
+            ("the helper: its unit", {"usr/lib/systemd/system/flatpak-system-helper.service": ""}, 1),
+            ("the helper: started by another unit", {unit: "[Service]\nExecStart=/usr/libexec/flatpak-system-helper\n"}, 1),
+            ("the helper: its name", {share + "system-services/org.freedesktop.Flatpak.SystemHelper.service": ""}, 1),
+            ("the helper: who may own its name", {share + "system.d/other.conf": '<allow own="org.freedesktop.Flatpak.SystemHelper"/>'}, 1),
+            ("the helper: its actions", {"usr/share/polkit-1/actions/org.freedesktop.Flatpak.policy": ""}, 1),
+            ("the helper: a rule for them", {"etc/polkit-1/rules.d/one.rules": 'action.id == "org.freedesktop.Flatpak.app-install"'}, 1),
+            ("the helper: its user", {"usr/lib/sysusers.d/flatpak.conf": 'u flatpak - "Flatpak system helper" -\n'}, 1),
+            ("the helper: a source for the machine, in /etc", {"etc/flatpak/remotes.d/flathub.flatpakrepo": ""}, 1),
+            ("the helper: a source for the machine, in /usr", {"usr/share/flatpak/remotes.d/flathub.flatpakrepo": ""}, 1),
+            ("the helper: its user, made", {"etc/passwd": "one:x:850:\nflatpak:x:970:\n"}, 1)):
+        with tempfile.TemporaryDirectory() as root:
+            for file, text in ({} if files is None else {**image, **files}).items():
+                os.makedirs(os.path.dirname(os.path.join(root, file)), exist_ok=True)
+                with open(os.path.join(root, file), "w") as f:
+                    f.write(text)
+            got = no_helper(root)
+        bad += got != want
+        print(f"self-test: {'ok  ' if got == want else 'FAIL'} {name}: exit {got}, want {want}", file=sys.stderr)
     return 1 if bad else 0
 
 
@@ -440,6 +589,13 @@ def main(argv):
             return compare(test.read(), product.read())
     if len(argv) == 3 and argv[1] == "folders":
         return folders(argv[2].rstrip("/"))
+    if len(argv) == 3 and argv[1] == "services":
+        return services(argv[2])
+    if len(argv) == 3 and argv[1] == "no-helper":
+        return no_helper(argv[2])
+    if len(argv) == 3 and argv[1] == "reserved":
+        with open(argv[2], "rb") as f:
+            return reserved(f.read())
     if len(argv) != 3 or argv[1] not in ("test", "product"):
         print(__doc__, file=sys.stderr)
         return 2

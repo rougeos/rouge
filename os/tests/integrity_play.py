@@ -320,7 +320,7 @@ def g8_gio_mime(out, kind):
 
 # G10 (task T591, kit T584): a sandboxed app's launch to an app of ours is
 # refused. Run by bash inside the tests' own Flatpak app (flatpak-repo.sh's
-# com.rougeos.test.Wayland, whose runtime holds bash and gdbus), its script
+# org.rouge.Test.Wayland, whose runtime holds bash and gdbus), its script
 # on standard input: the session bus policy its /.flatpak-info holds, one
 # `policy: ` line each, then gdbus's call of Activate on com.rougeos.Files
 # with an empty platform-data dictionary (typed, so that gdbus needs no
@@ -349,7 +349,7 @@ def g12_starts(v, uid, mgr, rcrun, checks, ev):
     f = dict(re.findall(r"^(\w+)=(.*)$", o, re.M))
     checks["it is as an app of the image is"] = f.get("group", "").endswith("/app-org.example.opener@1.service")
     checks["a Flatpak app started from it: a scope of its own, and the permission it asks for"] = (
-        re.search(r"/app-flatpak-com\.rougeos\.test\.Wayland-\d+\.scope$", f.get("inside", "")) is not None
+        re.search(r"/app-flatpak-org\.rouge\.Test\.Wayland-\d+\.scope$", f.get("inside", "")) is not None
         and "wayland" in f.get("sockets", "").split(";") and "Nothing is granted" not in o)
     checks["a file in its TMPDIR, handed to that app, is read there"] = (
         re.fullmatch(rf"/run/user/{uid}/doc/[^/]+/note\.txt", f.get("given", "")) is not None and f.get("read") == "the-note")
@@ -362,7 +362,7 @@ def g14_picture(v, user, checks, ev, asked_to_crash):
     """G14: os/tests/now-playing-guest.py, with the tests' Flatpak app that G10 installed."""
     t0 = time.time()
     push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "now-playing-guest.py"), "/run/g7/now-playing-guest.py")
-    _, o = v.run(f"python3 -I /run/g7/now-playing-guest.py {user} com.rougeos.test.Wayland 2>&1 | tail -1", timeout=300)
+    _, o = v.run(f"python3 -I /run/g7/now-playing-guest.py {user} org.rouge.Test.Wayland 2>&1 | tail -1", timeout=300)
     try:
         r = json.loads(o.strip().splitlines()[-1])
         checks.update({str(k): x is True for k, x in r["checks"].items()})
@@ -376,7 +376,7 @@ def g18_awake(v, user, checks, ev):
     """G18: os/tests/awake-guest.py, with the tests' Flatpak app that G10 installed. The piece of
     the shell that it reads was put in the machine's folder before the session."""
     t0 = time.time()
-    _, o = v.run(f"python3 -I /run/g7/awake-guest.py {user} com.rougeos.test.Wayland 2>&1 | tail -1", timeout=300)
+    _, o = v.run(f"python3 -I /run/g7/awake-guest.py {user} org.rouge.Test.Wayland 2>&1 | tail -1", timeout=300)
     try:
         r = json.loads(o.strip().splitlines()[-1])
         checks.update({str(k): x is True for k, x in r["checks"].items()})
@@ -390,7 +390,7 @@ def g19_compositor(v, user, checks, ev):
     tests' Flatpak app that G10 installed."""
     push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "compositor-guest.py"), "/run/g7/compositor-guest.py")
     t0 = time.time()
-    _, o = v.run(f"python3 -I /run/g7/compositor-guest.py {user} com.rougeos.test.Wayland 2>&1 | tail -1", timeout=300)
+    _, o = v.run(f"python3 -I /run/g7/compositor-guest.py {user} org.rouge.Test.Wayland 2>&1 | tail -1", timeout=300)
     try:
         r = json.loads(o.strip().splitlines()[-1])
         checks.update({str(k): x is True for k, x in r["checks"].items()})
@@ -405,7 +405,7 @@ def g21_offered(v, user, checks, ev):
     for name in ("offered-guest.py", "offered_globals.py", "offered-globals"):
         push_file(v, os.path.join(here, name), f"/run/g7/{name}")
     t0 = time.time()
-    _, o = v.run(f"python3 -I /run/g7/offered-guest.py {user} com.rougeos.test.Wayland 2>&1 | tail -1", timeout=300)
+    _, o = v.run(f"python3 -I /run/g7/offered-guest.py {user} org.rouge.Test.Wayland 2>&1 | tail -1", timeout=300)
     try:
         r = json.loads(o.strip().splitlines()[-1])
         checks.update({str(k): x is True for k, x in r["checks"].items()})
@@ -433,7 +433,7 @@ def g10_answer(out):
 # portal, the example service's word on who calls, and Podman's ids. With
 # PrivateTmp=yes in that drop-in the first and the last of these fail (seen
 # in base run 51312656938).
-G12_OPENER = r"""app=com.rougeos.test.Wayland
+G12_OPENER = r"""app=org.rouge.Test.Wayland
 echo "group=$(cut -d: -f3 /proc/self/cgroup)"
 flatpak run --command=bash $app -c 'echo "inside=$(</proc/self/cgroup)"
 while IFS= read -r l; do case "$l" in sockets=*) echo "$l" ;; esac; done < /.flatpak-info' 2>&1
@@ -849,7 +849,7 @@ def launcher_steps(state, press, shot, app, name):
     note("Command-Space twice", s2)
 
     def is_sandboxed(w):
-        return (w["sandbox"] or {}).get("app") == "com.rougeos.test.Wayland"
+        return (w["sandbox"] or {}).get("app") == "org.rouge.Test.Wayland"
 
     def started(name, opening):
         """The launcher opened, `name` typed there and Return; the reading in
@@ -1236,8 +1236,8 @@ def t_play():
     # kit T584): a sandboxed app's launch to Files is refused, running or not.
     title10 = "A sandboxed app's launch to an app of ours is refused, whether the app runs or the bus starts it"
     crit10 = ("In the second session, before it, as root: the tests' Flatpak repository (flatpak-repo.sh, with its Wayland "
-              "app) is made and com.rougeos.test.Wayland installed for the user, and for this run only a grant file "
-              "/var/lib/rouge/flatpak/grants/com.rougeos.test.Wayland (root's, 644: 'rouge-flatpak-grant 1', 'talk "
+              "app) is made and org.rouge.Test.Wayland installed for the user, and for this run only a grant file "
+              "/var/lib/rouge/flatpak/grants/org.rouge.Test.Wayland (root's, 644: 'rouge-flatpak-grant 1', 'talk "
               "com.rougeos.Files') lets the image's permission ceiling pass the talk that `flatpak run "
               "--talk-name=com.rougeos.Files` asks; the file is removed at the end. Files running (started at sign-in, its "
               "main process owning com.rougeos.Files, no window of it in a checked reading of the control socket): inside "
@@ -2707,12 +2707,12 @@ def t_play():
         # --talk-name, removed after G10.
         t10 = time.time()
         U10 = f"{mgr} systemd-run --user --wait --pipe --quiet --collect --"
-        grant10 = "/var/lib/rouge/flatpak/grants/com.rougeos.test.Wayland"
+        grant10 = "/var/lib/rouge/flatpak/grants/org.rouge.Test.Wayland"
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "flatpak-repo.sh"), "/run/g7/flatpak-repo.sh")
         rc_r, o_r = rcrun("bash /run/g7/flatpak-repo.sh /run/g7/repo-dir wayland", timeout=600, lines=5)
         rc_i, o_i = rcrun(f"{U10} sh -c 'flatpak remote-add --user --if-not-exists "
                           f"--gpg-import=/run/g7/repo-dir/key.gpg rouge-test file:///run/g7/repo-dir/repo && "
-                          f"flatpak install --user -y --noninteractive rouge-test com.rougeos.test.Wayland'",
+                          f"flatpak install --user -y --noninteractive rouge-test org.rouge.Test.Wayland'",
                           timeout=900, lines=5)
         rc_g, o_g = rcrun(f"printf 'rouge-flatpak-grant 1\\n# G10 (T591): this run only\\ntalk com.rougeos.Files\\n' > {grant10} "
                           f"&& chown 0:0 {grant10} && chmod 644 {grant10} && stat -c '%U:%G %a' {grant10}", timeout=60)
@@ -2728,14 +2728,14 @@ def t_play():
         # G16 (T897): what an app hears of the network from the portal, which
         # runs as the person and so is not answered by NetworkManager. There
         # is a way out by the cable, so the app must hear "online".
-        rc_n, o_n = rcrun(f"ip -4 route show default; {U10} flatpak run --share=network --command=bash com.rougeos.test.Wayland -c "
+        rc_n, o_n = rcrun(f"ip -4 route show default; {U10} flatpak run --share=network --command=bash org.rouge.Test.Wayland -c "
                           "'gdbus call --session --timeout 10 --dest org.freedesktop.portal.Desktop --object-path "
                           "/org/freedesktop/portal/desktop --method org.freedesktop.portal.NetworkMonitor.GetStatus' 2>&1",
                           timeout=120, lines=5)
         checks16["a sandboxed app hears from the portal that the computer is online"] = (
             "via 10.0.2.2" in o_n and "'available': <true>" in o_n)
         ev16.append(f"--- the way out, and what a sandboxed app hears of it (rc {rc_n})\n{o_n}")
-        sandboxed = (f"{U10} flatpak run --talk-name=com.rougeos.Files --command=bash com.rougeos.test.Wayland -s "
+        sandboxed = (f"{U10} flatpak run --talk-name=com.rougeos.Files --command=bash org.rouge.Test.Wayland -s "
                      f"< /run/g7/g10-sandbox.sh")
 
         def g10_call(label):
@@ -3142,7 +3142,7 @@ def t_play():
             return w.get("app_id") == "com.rougeos.Files" and w.get("mapped")
 
         def is_test_app(w):
-            return (w.get("sandbox") or {}).get("app") == "com.rougeos.test.Wayland" and w.get("mapped")
+            return (w.get("sandbox") or {}).get("app") == "org.rouge.Test.Wayland" and w.get("mapped")
         both = {"Files": is_files, "the tests' app": is_test_app}
         # The desktop brings back only what a person has seen (T2165), and a program that no press
         # started opens behind the window with the keyboard: Files, larger, would hide it whole.
@@ -3154,8 +3154,8 @@ def t_play():
             time.sleep(1)
         alone = windows()
         rc_z, o_z = rcrun(f"{mgr} systemd-run --user --quiet --collect --slice=app.slice "
-                          f"--unit=app-com.rougeos.test.Wayland@7e57.service "
-                          f"flatpak run com.rougeos.test.Wayland shm --size 480x300 --seconds 180", timeout=90, lines=3)
+                          f"--unit=app-org.rouge.Test.Wayland@7e57.service "
+                          f"flatpak run org.rouge.Test.Wayland shm --size 480x300 --seconds 180", timeout=90, lines=3)
         wait_windows({"the tests' app": is_test_app}, seconds=60)
         # It counts from a frame at rest, and the record is written a moment later.
         time.sleep(4)
@@ -3220,8 +3220,8 @@ def t_play():
         v.run("chmod 644 /run/g7/emoji-sandbox.sh /run/g7/emoji-lines.sh", check=True)
         # As a unit of the person's manager, the script on its standard input.
         rc_e, o_e = rcrun(f"{mgr} systemd-run --user --pipe --wait --quiet --collect --slice=app.slice "
-                          f"--unit=app-com.rougeos.test.Wayland@7e59.service "
-                          f"flatpak run --command=bash com.rougeos.test.Wayland -s < /run/g7/emoji-sandbox.sh",
+                          f"--unit=app-org.rouge.Test.Wayland@7e59.service "
+                          f"flatpak run --command=bash org.rouge.Test.Wayland -s < /run/g7/emoji-sandbox.sh",
                           timeout=120, lines=3)
         checks["a sandboxed app is given our emoji font for emoji"] = (
             rc_e == 0 and f"emoji=/run/host/fonts/noto-emoji/NotoColorEmoji.ttf|{EMOJI_VERSION}" in o_e)
@@ -3248,7 +3248,7 @@ def t_play():
         end = time.time() + 20
         while time.time() < end and any(is_files(w) for w in windows()):
             time.sleep(1)
-        rc_k, o_k = rcrun(f"{mgr} flatpak kill com.rougeos.test.Wayland", timeout=60, lines=3)
+        rc_k, o_k = rcrun(f"{mgr} flatpak kill org.rouge.Test.Wayland", timeout=60, lines=3)
         end = time.time() + 20
         while time.time() < end and any(is_test_app(w) for w in windows()):
             time.sleep(1)
