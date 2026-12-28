@@ -1595,6 +1595,7 @@ mod tests {
         }
 
         fn start(&self, id: &str, command: &Command, handing: &Handing) -> Reply {
+            handing.starts_in("app-x@1.service");
             let args: Vec<_> = command.args[1..].iter().map(|a| String::from_utf8_lossy(a).into_owned()).collect();
             self.go(format!("start {id} {}{}", args.join(" "), if command.is_name_text { "" } else { " (not text)" }), handing)
         }
@@ -1638,7 +1639,7 @@ mod tests {
             assert_eq!(sent.lines().len(), 1, "{reply:?}");
             let heard = heard.join().unwrap();
             assert!(heard[0].contains(r#""app":"org.a""#) && heard[0].contains("/files/a.png"), "{heard:?}");
-            assert_eq!(&heard[1..], &[r#"{"handed":[]}"#][..usize::from(is_out)], "{reply:?}");
+            assert_eq!(&heard[1..], &[r#"{"handed":["app-x@1.service"]}"#][..usize::from(is_out)], "{reply:?}");
             fs::remove_file(w.0.join("run").join(crate::drive_hold::SOCKET)).unwrap();
         }
     }

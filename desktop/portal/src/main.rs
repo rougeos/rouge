@@ -3,7 +3,7 @@
 //!
 //! Each interface is a module with its own state: none waits for another, none shares a lock, and a
 //! panic in a call ends that call alone.
-#![cfg_attr(test, allow(clippy::arithmetic_side_effects, clippy::expect_used, clippy::indexing_slicing))]
+#![cfg_attr(test, allow(clippy::arithmetic_side_effects, clippy::expect_used, clippy::indexing_slicing, clippy::panic))]
 
 mod appearance;
 mod awake;
