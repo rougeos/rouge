@@ -4,8 +4,9 @@ A proposal of T2315 for [several-people.md](several-people.md), section 3 (its p
 agreed to it). The compositor's half is built (T2315, `src/between.rs`), and the service's for two people who are signed
 in, off in every image (T1940, `os/accounts/src/between.rs`). **(R)** is read in the source of before. **(B)** marks what
 the service does otherwise than this page said before, or more exactly; it changes no line that the compositor says or
-hears. When it is settled, the lines move to spec 26, section 18.4. Mei is in front, locked; Tom is behind, or not signed
-in. The **service** is the account service.
+hears. The same lines are in spec 26, section 18.4, with what of them the service has not made yet; this page has the
+reasons, and what a compositor does by itself at each word. Mei is in front, locked; Tom is behind, or not signed in. The
+**service** is the account service.
 
 ## One connection, as today
 
@@ -60,7 +61,7 @@ Neither side says a new line before the other has said `people`. `1` is the vers
 | `{"op":"will_open","change":41}` | To `open`: taken. Only then is the session brought forward, so that the word is not overtaken |
 | `{"op":"locked","change":41}` | To `lock`: nothing of the desktop is on a lit screen |
 | `{"op":"setting_up","change":41}` | It is in front and sets up the screens. Again after each screen and each new try |
-| `{"op":"shown","change":41}` | Its first frame is on a screen, or no screen is lit. **(B)** It counts only once the service has brought it forward, and with a third session in front it comes to `back`, `error`. `STATUS=shown N` (T1934) stays beside it |
+| `{"op":"shown","change":41}` | Its first frame is on a screen, or no screen is lit. **(B)** It counts only once the service has brought it forward, and with nobody or a third session in front it comes to `back`, `error`. `STATUS=shown N` (T1934) stays beside it |
 | `{"op":"no","change":41}` | To a word that does not fit its state: refused, nobody has to wait |
 
 - **A field that one does not know is passed over, a line that one does not know ends the connection,** on both sides,
@@ -78,7 +79,7 @@ Neither side says a new line before the other has said `people`. `1` is the vers
 - **The compositor drops a word with a lower number than the highest it has heard,** without an answer. A higher one
   ends what `get_ready` and `open` of a lower one gave. **The service drops** any but the running change's, and what
   comes from another session than the one that is brought forward **(B)**. `locked` counts from the one that was told
-  `lock`, whatever runs.
+  `lock`, with that lock's number, whatever runs.
 - `setting_up` and `shown` carry the highest number heard. With none heard they are not said, and the service goes by
   `STATUS=shown N`.
 - **`open` counts once.** It lapses at `lock`, at a sleep and with its connection, and so does `picked`. A second one
@@ -155,6 +156,8 @@ Neither side says a new line before the other has said `people`. `1` is the vers
 
 ## What this leaves open
 
+- **A known limit (B):** where the other is signed out in the seconds after a switch, the greeter comes in place of the
+  locked screen of the one who asked. Their desktop stays open and locked behind it, and they pick themselves there.
 - **A known limit (B):** where the service ends in the seconds after a switch and the other's desktop hangs before its
   first frame, the screen stays black: nobody brings back the one who asked.
 - **Where a person's locked screen has the others' names and pictures from** (T2316): a file beside the service's list,
