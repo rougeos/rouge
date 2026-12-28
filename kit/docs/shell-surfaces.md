@@ -291,6 +291,12 @@ A piece with several such surfaces names them in its declaration, `"reservingSur
 "dock"]`. The file then says `reserves = yes` without the flag, and `zones =` with their full names,
 and the session's start waits for the space of every one, not of the first (T780).
 
+**All of them belong in the program's first commit** (T2434). The thread that draws makes its device and
+draws the first frame before it takes the next commit: without a graphics processor that is 2 seconds
+and more, and the space would come when the windows are already placed. So a surface whose thickness
+the person sets reads it in its first render, as the dock does (`rowsAtStart` of `@rouge-kit/shell-db`),
+and what is in it may come later.
+
 `feed = yes` is written from the declaration, not from a flag: an app that declares
 `"readsShellFeed": true` (with `hasWindow` false) gets the compositor's feed to the shell's
 pieces, below. The background and the painter do not declare it, and so never have it.
