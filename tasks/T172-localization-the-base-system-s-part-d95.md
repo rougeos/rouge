@@ -5,8 +5,7 @@ status: in-progress
 owner: t172-languages
 area: os
 created: 2026-12-18
-updated: 2026-12-28T01:45Z
-blocked: The apps service takes over a person's further languages and formats: on main with the fifteenth joint branch. Left: the session's environment, the start's own text, and our services' messages.
+updated: 2026-12-28T01:58Z
 ---
 
 ## Goal
@@ -99,3 +98,5 @@ The OS owes:
   - The three old worktrees, their local branches and the build cache are gone.
 - 2026-12-27T22:29Z Full run 52172292132 on 5e4bf344e is green, every job. F28 passes with its four checks: a new language, the others with the formats, an app installed later, and back to the computer's language with nothing fetched. The branch merges with main without a conflict. Ready for the coordinator.
 - 2026-12-28T01:45Z blocked: The apps service takes over a person's further languages and formats: on main with the fifteenth joint branch. Left: the session's environment, the start's own text, and our services' messages.
+- 2026-12-28T01:58Z unblocked
+- 2026-12-28T01:58Z The next stage begins: the session's environment by the person's languages and formats, then our services' messages as ids with values. It lands with the seventeenth joint branch.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-28T01:45Z
+updated: 2026-12-28T01:47Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2031
@@ -269,3 +269,5 @@ Lean: 1
   - The test was then run three times: green twice, red once on another row. A disc that had just been put in was shown as not readable for a moment, and opened 0.2 s later.
   - That moment is known for cards and told to Files; its repair, for discs too, comes with the sixteenth.
   - The owner's four answers are still open.
+- 2026-12-28T01:45Z The disc that is called not readable for a moment is repaired in the same change (coordinator): a disk or a disc is shown once what is on it is known. First: what tells that it is not known yet.
+- 2026-12-28T01:47Z The disc's test watches from the first moment on now: the disc put in five times, its drive plugged in three times. It runs twice on the image before the repair, to see the order of the events.

@@ -1,11 +1,11 @@
 ---
 id: T2252
 title: Bluetooth: the service between the desktop and BlueZ
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T23:57Z
+updated: 2026-12-28T01:56Z
 parent: T193
 ---
 
@@ -24,3 +24,8 @@ The interface file and its examples come first. Kit reads them before anything i
 - [ ] No name and no address of a device in the journal or in a file that everybody reads
 - [ ] Both outside readers have read it, and their points are repaired
 - [ ] Headphones, a mouse and a keyboard on a real machine
+
+## Log
+
+- 2026-12-28T01:56Z started
+- 2026-12-28T01:56Z Step 1 pushed to base/bluetooth-service: the interface file (varlinkctl 257 validate-idl passes), 65 examples, os/docs/bluetooth-service.md. Nothing is built. The two questions for the owner stay open in the text with their leans.

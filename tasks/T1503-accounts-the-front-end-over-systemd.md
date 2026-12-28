@@ -5,7 +5,7 @@ status: in-progress
 owner: t1503-homed-out
 area: os
 created: 2026-12-24
-updated: 2026-12-28T01:31Z
+updated: 2026-12-28T01:58Z
 parent: T1389
 ---
 
@@ -38,3 +38,7 @@ When: after T1305 and T803 have landed, which work in the same crate.
 - 2026-12-28T01:31Z Read whole by the coordinator, and by both outside readers: no change for the image we ship, none for computers installed earlier, and systemd-homed has no way to start. The three leftovers are out (52037cbea).
   - It is in the sixteenth joint branch, whose full run covers it.
   - The notes in D114 and D134 are written, on the same branch.
+- 2026-12-28T01:58Z The full run without the old front end (52200953157): every accounts part is green, O and short-1 to short-9.
+  - Making an account, one at a time: 3.6 s in the middle, 5.3 s at the slowest, limit 7 s. Two at once: 6.9 s, limit 10 s.
+  - The creation that had been over its limit in the run before took 5.3 s on a runner of ordinary speed.
+  - The one red group, tamper-2, was our own stopwatch: a kernel line stood in the middle of the word "login" on the console. Repaired with a test on the sixteenth joint branch.

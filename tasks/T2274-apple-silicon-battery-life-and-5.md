@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-28
-updated: 2026-12-28T01:49Z
+updated: 2026-12-28T01:51Z
 ---
 
 ## Goal
@@ -63,3 +63,5 @@ Covers three layers: audited upstream kernel power fixes and hardware WKDM memor
   - Samples macsmc-battery (power_now, energy_full, status) + all discovered macsmc_hwmon power rails, GPU/DCP/mailbox IRQ rates, per-process context-switch wakeup rates and CPU time (0 Hz idle daemon audit), cpufreq/cpuidle E- vs P-cluster residency, and display/backlight state.
   - Emits structured JSON into untracked build/ paths and includes a built-in 'compare before.json after.json' diff table (median/min W, % delta, projected battery hours, GPU IRQ/s, top waking daemons) to prove every gain and catch regressions.
 - 2026-12-28T01:49Z Coordinated with kit-coordinator (#14616) and os-coordinator (#14617). os-coordinator (#14620) agreed to WKDM as a variant=apple-only option once audited and measured against zstd (pages/s, ratio, light-load power, incompressible-page behavior), asked for any base daemons waking at idle by name and wakes/min, and reserved a clean rev7 kernel slot after the sixteenth joint branch.
+- 2026-12-28T01:51Z Owner follow-up (2026-12-27): 'Because we also need to be able to identify regressions and prevent load creep over time as we add more features.'
+  - Added hard regression gates to power-bench.py compare (--fail-on-regression-pct, --max-idle-wakes-per-min with explicit --allow-daemon list, --max-gpu-irq-per-sec) and chronological JSONL trend tracking (--append-history / history subcommand) so every kernel, compositor, and OS update is checked against prior baselines and gradual load creep is caught by exact daemon/commit.
