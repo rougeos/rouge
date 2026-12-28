@@ -1,8 +1,8 @@
 //! The app's name on the session bus, and the launches that reach it there (Linux;
 //! docs/proposals/app-lifetime.md, section 4; docs/app-structure.md, "Launches").
 //!
-//! Every use of the bus library is in this file and its two parts, the dialogs that Files shows for
-//! other apps ([`dialogs`]) and "Show in Files" ([`show`]). What is decided about a call (who may make it, what it may carry) is not:
+//! Every use of the bus library is in this file and its three parts, the dialogs that Files shows for
+//! other apps ([`dialogs`]), "Show in Files" ([`show`]) and the windows' menus for the desktop ([`menus`]). What is decided about a call (who may make it, what it may carry) is not:
 //! it is `kit_core::launch`, plain functions this file asks. Here:
 //!
 //! - [`claim`]: before any of the app's code runs. On a system whose image ships the app's unit,
@@ -86,6 +86,7 @@ use rune_dbus::{CallContext, Connection, DbusDecode, Decoder, EncodedBody, Inter
 use crate::start::{self, NotStarted, Program};
 
 mod dialogs;
+pub(crate) mod menus;
 mod show;
 
 /// How long connecting and asking for the name may take before the app starts without them.
@@ -612,6 +613,45 @@ enum Moment {
 /// [`Shared`] for why a poisoned one is taken.
 fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
     lock.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Who has a name on the bus, followed on one connection.
+struct Owner {
+    changes: SubscriptionId,
+    owner: Mutex<Option<String>>,
+}
+
+impl Owner {
+    fn follow(conn: &Connection, name: &str) -> rune_dbus::Result<Owner> {
+        let rule = MatchRule::signal().sender(BUS).path(BUS_PATH).interface(BUS).member("NameOwnerChanged").arg(0, name);
+        // The changes first, so that none is missed after the answer.
+        let changes = conn.subscribe(rule, SETUP_WITHIN)?;
+        let owner = match conn.call::<_, String>(Some(BUS), BUS_PATH, Some(BUS), "GetNameOwner", &(name,), SETUP_WITHIN) {
+            Ok(owner) => Some(owner),
+            Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => None,
+            Err(e) => return Err(e),
+        };
+        Ok(Owner { changes, owner: Mutex::new(owner) })
+    }
+
+    /// Reads what changed: whether it was somebody else's meanwhile.
+    fn read(&self, conn: &Connection) -> bool {
+        let mut is_other = false;
+        while let Some(change) = conn.try_next_signal(self.changes) {
+            // The sender a rule names is checked here too.
+            if change.header.sender.as_deref() != Some(BUS) {
+                continue;
+            }
+            let Ok((_, _, owner)) = change.decode_body::<(String, String, String)>() else { continue };
+            let owner = Some(owner).filter(|owner| !owner.is_empty());
+            is_other |= std::mem::replace(&mut *held(&self.owner), owner.clone()) != owner;
+        }
+        is_other
+    }
+
+    fn is(&self, unique: &str) -> bool {
+        held(&self.owner).as_deref() == Some(unique)
+    }
 }
 
 /// The gate, under its lock (`Shared::gate`). `R`: a reply, or its stand-in in the tests.

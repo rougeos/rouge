@@ -594,6 +594,12 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_picture_s_memory_is_a_mapping_of_its_own() {
+        // (Above what mallopt(3) says of M_MMAP_THRESHOLD, which moves up to 32 MB by itself.)
+        assert!(room((3840, 2160)).unwrap().capacity() > 32 << 20);
+    }
+
     const GOOD: &str = "{\"protocol\":1,\"kind\":\"png\",\"width\":4,\"height\":3,\"color\":\"srgb\"}\n";
 
     fn answer(line: &str, pixels: usize) -> Result<Vec<u8>, String> {

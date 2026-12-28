@@ -53,6 +53,8 @@ export interface WifiState {
 /** `unknown`: joined, and nobody has checked further, which is drawn as an ordinary connection. */
 export type Internet = "offline" | "unknown" | "signIn" | "noInternet" | "online";
 
+/** `joining` can stay for good, where something is at the other end and nobody gives out addresses: never drawn
+ *  as a wait that ends. */
 export type CableState = "none" | "unplugged" | "joining" | "joined" | "notKnown";
 
 export interface NetworkState {

@@ -30,7 +30,7 @@ use kit_core::surface::{Alpha, Caret, Cursor, Frame, FrameHandle, Input, Layer, 
 
 use crate::ViewOptions;
 use crate::folder::{self, Folder};
-use crate::line::message::{ADDRESS, Answer, Asks, Command as Do, LIST, Life, TYPED, ToApp, ToEngine, fitting, lets_go, written};
+use crate::line::message::{ADDRESS, Answer, Asks, Cause, Command as Do, Ended, LIST, Life, TYPED, ToApp, ToEngine, fitting, lets_go, written};
 use crate::line::closing::is_held_up;
 use crate::line::{Arrived, End, Ledger, Line, NUMBER, Picture, Room, UNSEEN, Verdict, WAITING_BYTES, within};
 #[cfg(target_os = "linux")]
@@ -68,6 +68,8 @@ const PASSED_ON: [&str; 12] = [
 const ERRORS: &str = "KIT_WEB_ENGINE_ERRORS";
 /// How far a picture may go past its view, in pixels a side: a graphics card rounds sizes up.
 const SPARE: u32 = 64;
+/// Most lines a minute on pages' processes that ended, before one that says there were more.
+const ENDED_LINES: u32 = 20;
 /// The longest side of a page's own list, which may be larger than its view.
 pub const POPUP: u32 = 4096;
 /// The most parts of one text: 1 MiB, more than anybody writes at once, and far from what may wait for an engine.
@@ -167,6 +169,7 @@ struct State {
     /// Until when that thread sleeps; `None` when no limit runs.
     sleeps_until: Option<Instant>,
     has_quit: bool,
+    journal: Journal,
 }
 
 /// A program at work.
@@ -254,12 +257,52 @@ impl After {
     }
 }
 
+/// The journal's line on an engine's program that went by itself. `status` is `waitpid`'s.
+fn engine_ended(status: Option<i32>, ran: Duration) -> String {
+    let how = match status {
+        Some(status) if libc::WIFSIGNALED(status) => format!("signal {}", libc::WTERMSIG(status)),
+        Some(status) => format!("exit code {}", libc::WEXITSTATUS(status)),
+        None => "not over yet".into(),
+    };
+    format!("the web engine ended by itself: {how}, after {:.1} s", ran.as_secs_f32())
+}
+
+/// The journal's lines on pages' processes that ended. An engine says when they do, so there is a most.
+#[derive(Default)]
+struct Journal {
+    /// Since when `ends` are counted.
+    since: Option<Instant>,
+    ends: u32,
+}
+
+impl Journal {
+    fn line(&mut self, Ended { cause, code }: Ended, now: Instant) -> Option<String> {
+        if self.since.is_none_or(|since| now.duration_since(since) >= Duration::from_secs(60)) {
+            *self = Journal { since: Some(now), ends: 0 };
+        }
+        self.ends = self.ends.saturating_add(1);
+        if self.ends > ENDED_LINES {
+            return (self.ends == ENDED_LINES + 1).then(|| "more web pages' processes ended, and are not written here for now".into());
+        }
+        let cause = match cause {
+            Cause::Crashed => "crashed",
+            Cause::Killed => "killed",
+            Cause::OutOfMemory => "out of memory",
+            Cause::DidNotStart => "did not start",
+            Cause::Abnormal => "ended abnormally",
+            Cause::Unknown => "unknown",
+        };
+        Some(format!("a web page's process ended: {cause}, code {code}"))
+    }
+}
+
 impl PageState {
     fn new(address: String) -> PageState {
         PageState { standing: Standing::Live, address, title: String::new(), is_loading: true, can_go_back: false, can_go_forward: false }
     }
 
-    fn take(&mut self, life: Life, address: Option<String>, title: String, is_loading: bool, back: bool, forward: bool) {
+    /// True when the page stops with this.
+    fn take(&mut self, life: Life, address: Option<String>, title: String, is_loading: bool, back: bool, forward: bool) -> bool {
         let standing = match life {
             Life::Live => Standing::Live,
             Life::Crashed => Standing::Stopped,
@@ -267,7 +310,9 @@ impl PageState {
         };
         // A page that has not shown a document yet has no address: the one it was asked for stays, for a reload.
         let address = address.unwrap_or_else(|| std::mem::take(&mut self.address));
+        let stops = standing == Standing::Stopped && self.standing != Standing::Stopped;
         *self = PageState { standing, address, title, is_loading, can_go_back: back, can_go_forward: forward };
+        stops
     }
 }
 
@@ -836,6 +881,8 @@ impl Shared {
             return;
         };
         drop(theirs);
+        let started = Instant::now();
+        let mut was_asked = false;
         let mut s = self.lock();
         while let Some(run) = s.run.as_mut().filter(|r| r.number == number) {
             let now = Instant::now();
@@ -844,6 +891,7 @@ impl Shared {
             if idle.is_some_and(|t| t <= now) {
                 run.line.send(ToEngine::End, vec![]).ok();
                 s.run = None;
+                was_asked = true;
                 break;
             }
             if answer.is_some_and(|t| t <= now) {
@@ -856,10 +904,17 @@ impl Shared {
         while line.ended().is_none() && Instant::now() < until {
             s = self.sleep(s, Some(until));
         }
+        was_asked |= s.has_quit;
         drop(s);
+        // Closed by the program and not for anything that we asked of it: it ends, or has ended, by itself.
+        let went = !was_asked && line.ended() == Some(End::Closed);
+        let ran = started.elapsed();
         // The thread that reads ends with the line, whatever the program does.
         line.end(End::Closed);
-        program.end();
+        let status = program.end();
+        if went {
+            eprintln!("kit: {}", engine_ended(status, ran));
+        }
     }
 
     /// The engine does not answer. In one go for it and its pages: an answer that came between the two would
@@ -984,9 +1039,11 @@ impl State {
         let shown_by = run.shown_by.get(&page).copied();
         let slot = shown_by.and_then(|id| self.views.get_mut(&id));
         let event = match message {
-            ToApp::State { life, address, title, loading, can_back, can_forward, .. } => {
+            ToApp::State { life, address, title, loading, can_back, can_forward, ended, .. } => {
+                // Whether this is the first that the app sees of a stop, of a page that it shows or holds.
+                let mut stops = false;
                 if let Some(slot) = slot {
-                    slot.state.take(life, address, title, loading, can_back, can_forward);
+                    stops = slot.state.take(life, address, title, loading, can_back, can_forward);
                     if run.is_silent && slot.state.standing == Standing::Live {
                         slot.state.standing = Standing::Silent;
                     }
@@ -995,7 +1052,10 @@ impl State {
                     }
                     slot.tell(Event::State(slot.state.clone()), after);
                 } else if let Some(offer) = run.offers.values_mut().find(|o| o.page == page) {
-                    offer.state.take(life, address, title, loading, can_back, can_forward);
+                    stops = offer.state.take(life, address, title, loading, can_back, can_forward);
+                }
+                if let Some(ended) = ended.filter(|_| stops) {
+                    after.error = self.journal.line(ended, Instant::now());
                 }
                 return Ok(None);
             }

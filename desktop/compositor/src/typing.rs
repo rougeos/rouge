@@ -10,10 +10,14 @@
 //! - **What comes while a question is open waits behind it,** keys and buttons, and the pointer behind
 //!   a button (`Typing::waits`). So nothing overtakes, and the keyboard's own state is read in order. A
 //!   key that waited is asked about only in the field that it was typed in, and only for as long as an
-//!   answer may take: nothing waits for more than twice that.
+//!   answer may take: nothing waits for more than twice that, once the app has read the key before it.
 //! - **A character that it does not take goes to the app as text,** in one change with what the method
 //!   finished: a space sent as a key can land in front of the word that it ends. Any other key goes on
 //!   as a key, after the text.
+//! - **What comes after such a key waits until the app has read it** (`typing_app_reads`): many take text as
+//!   it comes and look at their keys later, so a Return would land behind the word typed after it. An app
+//!   that answers our pings is not felt to wait; one that stands still costs `READS_WITHIN`, once. A click,
+//!   Escape, or a key with Command, Control or Option waits for no app (`is_leaving`).
 //! - **A word is finished here, without the method** (`typing_word_ends`): what is shown becomes text,
 //!   and the method is told to forget it. So it is before a shortcut, a press of a button and another
 //!   surface with the keyboard, the lock included, and when no answer comes.
@@ -26,23 +30,28 @@
 use std::{
     collections::VecDeque,
     ops::Range,
+    rc::Rc,
     time::{Duration, Instant},
 };
 
 use smithay::{
     backend::input::{ButtonState, InputTime, KeyState},
-    input::keyboard::{Keycode, Keysym},
-    reexports::calloop::{
-        RegistrationToken,
-        timer::{TimeoutAction, Timer},
+    input::keyboard::{Keycode, Keysym, ModifiersState, keysyms},
+    reexports::{
+        calloop::{
+            RegistrationToken,
+            timer::{TimeoutAction, Timer},
+        },
+        wayland_server::{Resource, backend::ClientId},
     },
     utils::{Logical, Point},
 };
 
 use crate::{
     accents::{Accents, Made},
+    engine::Engine,
     small_method::Small,
-    state::{Comp, KeyFate},
+    state::{ClientState, Comp, KeyFate, client_id},
     text_input::{Put, TEXT_MAX},
 };
 
@@ -56,12 +65,19 @@ const LATES: u32 = 3;
 const ENDS: usize = 3;
 const ENDS_WITHIN: Duration = Duration::from_secs(60);
 
+/// How long what comes after a key waits for the app to have read it. With 250 ms, one that stood still for
+/// 0.44 s had its lines mixed up.
+const READS_WITHIN: Duration = Duration::from_secs(1);
+
 /// A key's press, as the layout under the method has it.
 #[derive(Clone, Copy)]
 pub struct Key {
     pub code: Keycode,
     pub sym: Keysym,
     pub time: InputTime,
+    /// What was held, or on, with it.
+    pub is_shifted: bool,
+    pub is_caps: bool,
 }
 
 impl Key {
@@ -90,6 +106,63 @@ impl Answer {
     }
 }
 
+/// The most entries that are read of the person's list.
+const LISTED: usize = 16;
+
+/// What turns the keys into text.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Method {
+    /// The checks' own.
+    Small,
+    /// fcitx5's.
+    Korean,
+}
+
+impl Method {
+    /// The methods of the person's list, `"methods": [{"typing": "korean"}]` in the file that shortcut_key.rs
+    /// reads. The account's own layout comes before them and is not said there. What is not known here is
+    /// passed over: a layout (T1797), or what a later version knows.
+    pub fn listed(said: Option<&serde_json::Value>) -> Vec<Method> {
+        let mut methods = Vec::new();
+        for entry in said.and_then(|s| s.as_array()).into_iter().flatten().take(LISTED) {
+            if entry.get("typing").and_then(|name| name.as_str()) == Some("korean") && !methods.contains(&Method::Korean) {
+                methods.push(Method::Korean);
+            }
+        }
+        methods
+    }
+}
+
+/// Whether this key switches the method, and if so whether it is Control-Space, which goes on through the list
+/// for as long as Control is held. The other is the key 한/영 of a Korean keyboard.
+pub fn switch_of(first: Option<u32>, held: &ModifiersState) -> Option<bool> {
+    match first {
+        Some(keysyms::KEY_space) if held.ctrl && !(held.alt || held.logo || held.shift) => Some(true),
+        Some(keysyms::KEY_Hangul) if !(held.ctrl || held.alt || held.logo) => Some(false),
+        _ => None,
+    }
+}
+
+/// What a switch goes to, None being the layout alone: to what was on before, or, `on_and_on`, to the next in
+/// the list.
+fn switched(methods: &[Method], on: Option<Method>, before: Option<Method>, on_and_on: bool) -> Option<Method> {
+    let is_there = |m: Option<Method>| m.is_none_or(|m| methods.contains(&m));
+    if !on_and_on && before != on && is_there(before) {
+        return before;
+    }
+    match on.and_then(|on| methods.iter().position(|m| *m == on)) {
+        Some(at) => methods.get(at + 1).copied(),
+        None => methods.first().copied(),
+    }
+}
+
+/// One start of what a method is asked of.
+pub enum AskedOf {
+    Small(Small),
+    Engine(Box<Engine>),
+}
+
 /// What the person did while a question was open.
 pub enum Waiting {
     /// The field that it was typed in (`typing_field`), and since when it waits.
@@ -98,17 +171,37 @@ pub enum Waiting {
     Pointer(Point<f64, Logical>, InputTime),
 }
 
+/// The app that was sent a key as a key, and has not said yet that it has read it.
+struct Reader {
+    app: ClientId,
+    /// It still owed the answer to an earlier ping then. It is asked again after that.
+    is_again: bool,
+    clock: RegistrationToken,
+}
+
 #[derive(Default)]
 pub struct Typing {
     /// The person has added a method: who connects from now on is offered text input, if its toolkit was
     /// tried with it (toolkit.rs). For anybody else nothing changes.
     pub is_added: bool,
-    is_on: bool,
-    /// Who is asked. None while `is_on`: it has just ended.
-    pub method: Option<Small>,
+    /// The person's list, after the account's own layout.
+    methods: Vec<Method>,
+    /// The method that is on. None: the keys are the layout's alone.
+    on: Option<Method>,
+    /// And what was before the last switch.
+    before: Option<Method>,
+    /// Control has been held since the last switch.
+    pub is_choosing: bool,
+    /// Who is asked. It runs from the time that a method is in the list, on or not, so that a switch waits for
+    /// nothing. None while one is on: it has just ended, or this session is not the one in front.
+    pub asked_of: Option<AskedOf>,
+    /// The method that it was started for.
+    is_for: Option<Method>,
+    /// It has ended too often, and is started again only as the person switches.
+    is_given_up: bool,
     /// The sequences of dead keys and Compose, which come before the method.
     pub accents: Accents,
-    /// How many were started, for the check.
+    /// How many were started. A start is known by this number.
     pub starts: u32,
     ends: Vec<Instant>,
     /// The number of the last question.
@@ -131,22 +224,84 @@ pub struct Typing {
     pub is_going_on: bool,
     /// And that is a key that has waited for too long to be asked about.
     is_behind: bool,
+    reader: Option<Reader>,
+    /// Since when nobody waits for an app any more.
+    read_at: Option<Instant>,
+    /// Among what waits the person has gone on to something else than text: none of it waits for an app.
+    pub is_leaving: bool,
+    /// What the menu bar was last told (`typing_told`).
+    pub told: Option<serde_json::Value>,
+}
+
+/// `{"method":{"typing":"korean"}}` from the menu bar: what the person chose in its menu.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Say {
+    method: Entry,
+}
+
+/// One of the person's list, as their file has it.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Entry {
+    /// The account's own, which is the only one until there can be several (T1797).
+    Layout(String),
+    Typing(Method),
 }
 
 impl Typing {
     /// Whether apps are offered text input: not where this system has no sequences, for then an accent
     /// among letters that are sent as text would be lost.
     pub fn is_offered(&self) -> bool {
-        self.is_added && self.accents.is_there()
+        self.is_added && self.is_offered_to_pieces()
+    }
+
+    /// Whether the desktop's own pieces are. They start before the person's list is read, and hear nothing of it
+    /// until a method is on.
+    pub fn is_offered_to_pieces(&self) -> bool {
+        self.accents.is_there()
     }
 
     pub fn is_on(&self) -> bool {
-        self.is_on
+        self.on.is_some()
+    }
+
+    /// The method that is on (for the check).
+    pub fn on(&self) -> Option<Method> {
+        self.on
+    }
+
+    /// Whether the keys that switch are the desktop's. Without a choice they are the app's.
+    pub fn has_choice(&self) -> bool {
+        !self.methods.is_empty()
+    }
+
+    /// fcitx5, if that start of it is the one that is asked.
+    pub fn engine(&mut self, number: u32) -> Option<&mut Engine> {
+        match &mut self.asked_of {
+            Some(AskedOf::Engine(engine)) if engine.number == number => Some(engine),
+            _ => None,
+        }
+    }
+
+    /// fcitx5 was started and does not type yet.
+    pub fn is_starting(&self) -> bool {
+        matches!(&self.asked_of, Some(AskedOf::Engine(engine)) if !engine.is_ready())
     }
 
     /// How much waits (for the check).
     pub fn waiting(&self) -> usize {
         self.waiting.len()
+    }
+
+    /// Whether an app is waited for (for the check).
+    pub fn is_app_reading(&self) -> bool {
+        self.reader.is_some()
+    }
+
+    /// Whether the release of this key waits.
+    pub fn lets_go(&self, code: Keycode) -> bool {
+        self.waiting.iter().any(|w| matches!(w, Waiting::Key(c, KeyState::Released, ..) if *c == code))
     }
 
     /// Whether it owes an answer that nobody waits for any more (for the check).
@@ -156,10 +311,11 @@ impl Typing {
 
     /// Whether what comes now has to wait.
     pub fn is_busy(&self) -> bool {
-        self.question.is_some() || (!self.waiting.is_empty() && !self.is_going_on)
+        self.question.is_some() || self.reader.is_some() || (!self.waiting.is_empty() && !self.is_going_on)
     }
 
-    /// Whether this waits behind an open question: it is done later then (`typing_goes_on`).
+    /// Whether this waits, behind an open question or an app that reads: it is done later then
+    /// (`typing_goes_on`).
     pub fn waits(&mut self, what: Waiting) -> bool {
         if !self.is_busy() {
             return false;
@@ -171,6 +327,7 @@ impl Typing {
             }
             self.waiting.pop_back_if(|w| matches!(w, Waiting::Pointer(..)));
         }
+        self.is_leaving |= matches!(what, Waiting::Button(_, ButtonState::Pressed, _));
         self.waiting.push_back(what);
         true
     }
@@ -182,30 +339,92 @@ impl Typing {
 
     fn forgets(&mut self) {
         self.shown.clear();
-        if let Some(method) = &mut self.method {
-            method.forgets();
+        match &mut self.asked_of {
+            Some(AskedOf::Small(small)) => small.forgets(),
+            Some(AskedOf::Engine(engine)) => engine.forgets(),
+            None => {}
         }
     }
 }
 
 impl Comp {
-    /// A method is on from now, or none.
-    pub fn typing_turns(&mut self, on: bool) {
+    /// The person's list has changed.
+    pub fn typing_lists(&mut self, methods: Vec<Method>) {
+        if methods == self.typing.methods {
+            return;
+        }
+        self.typing.is_added = !methods.is_empty();
+        self.typing.is_given_up = false;
+        let on = self.typing.on.filter(|on| methods.contains(on));
+        self.typing.methods = methods;
+        self.typing_is(on);
+    }
+
+    /// A key that switches (`switch_of`). The word is finished as it is shown; a sequence of dead keys goes on.
+    pub fn typing_switches(&mut self, is_held: bool) {
+        let typing = &mut self.typing;
+        let to = switched(&typing.methods, typing.on, typing.before, typing.is_choosing);
+        if !typing.is_choosing {
+            typing.before = typing.on;
+        }
+        typing.is_choosing = is_held;
+        typing.is_given_up = false;
+        self.typing_is(to);
+    }
+
+    /// A method is on from now, or none, and is started anew.
+    pub fn typing_turns(&mut self, on: Option<Method>) {
+        self.typing_stops();
+        self.typing_is(on);
+    }
+
+    fn typing_is(&mut self, on: Option<Method>) {
+        self.typing_word_ends();
+        self.typing.on = on;
+        self.text_ask(on.is_some());
+        self.typing_runs();
+    }
+
+    /// What is asked runs while there is a method to switch to and this session is in front: nothing of a
+    /// person who is away runs beside the next one's. (Without a list a check has turned it on.)
+    pub fn typing_runs(&mut self) {
+        let is_wanted = if self.typing.has_choice() { self.lock.is_in_front() && !self.typing.is_given_up } else { self.typing.is_on() };
+        if !is_wanted || self.typing.on.is_some_and(|on| self.typing.is_for != Some(on)) {
+            self.typing_stops();
+        }
+        if is_wanted && self.typing.asked_of.is_none() {
+            self.typing.ends.clear();
+            self.typing_starts();
+        }
+    }
+
+    fn typing_stops(&mut self) {
         self.typing_word_ends();
         self.typing_clock_stops();
-        self.typing.is_on = on;
         self.typing.owes = false;
         self.typing.lates = 0;
-        self.typing.method = on.then(Small::default);
-        self.typing.starts += u32::from(on);
-        self.typing.ends.clear();
-        self.text_ask(on);
+        self.typing.asked_of = None;
+    }
+
+    fn typing_starts(&mut self) {
+        let Some(on) = self.typing.on.or(self.typing.methods.first().copied()) else { return };
+        self.typing.starts += 1;
+        self.typing.is_for = Some(on);
+        let started = match on {
+            Method::Small => Ok(AskedOf::Small(Small::default())),
+            Method::Korean => Engine::start(&self.handle, self.typing.starts, "hangul").map(|engine| AskedOf::Engine(Box::new(engine))),
+        };
+        match started {
+            Ok(asked_of) => self.typing.asked_of = Some(asked_of),
+            Err(e) => self.typing_starts_again(&format!("it can't be started: {e}")),
+        }
     }
 
     /// The field that keys are written in as text now, by its number.
     pub fn typing_field(&self) -> Option<u64> {
-        let field = self.text_field()?;
-        (field.leaves_accents || (self.typing.is_on && !field.kind.is_secret)).then_some(field.number)
+        // (The system's question may want a password, whatever its field says.)
+        let field = self.text_field().filter(|_| !self.question_has_keyboard())?;
+        (field.leaves_accents || (self.typing.is_on() && !field.kind.is_secret)).then_some(field.number)
     }
 
     /// A key pressed in the field that `typing_field` names.
@@ -232,18 +451,29 @@ impl Comp {
         if self.typing.is_behind {
             self.typing_word_ends();
         }
-        let is_secret = self.text_field().is_some_and(|f| f.kind.is_secret);
-        let Some(method) = self.typing.method.as_mut().filter(|_| !self.typing.owes && !self.typing.is_behind && !is_secret) else {
+        let kind = self.text_field().map(|f| f.kind);
+        let may_ask = self.typing.is_on() && !self.typing.owes && !self.typing.is_behind && kind.is_some_and(|k| !k.is_secret);
+        let Some(asked_of) = self.typing.asked_of.as_mut().filter(|_| may_ask) else {
             return self.typing_writes(Put { is_typed: true, ..Put::default() }, Some(key), false);
         };
         self.typing.asked += 1;
         let number = self.typing.asked;
         self.typing.question = Some(key);
-        method.asks(&self.handle, number, key);
+        let asked = match asked_of {
+            AskedOf::Small(small) => {
+                small.asks(&self.handle, number, key);
+                Ok(())
+            }
+            AskedOf::Engine(engine) => engine.asks(number, key, kind.is_some_and(|k| k.is_sensitive)),
+        };
         self.typing.is_overdue = false;
         let clock = self.handle.insert_source(Timer::from_duration(ANSWERS_WITHIN), |_, _, state| {
             if !std::mem::replace(&mut state.typing.is_overdue, true) {
                 state.typing_word_ends();
+                return TimeoutAction::ToDuration(ENDED_AFTER - ANSWERS_WITHIN);
+            }
+            // One that still starts has a time of its own for that (engine.rs), and answers after it.
+            if state.typing.is_starting() {
                 return TimeoutAction::ToDuration(ENDED_AFTER - ANSWERS_WITHIN);
             }
             // (This source ends with its own answer.)
@@ -255,8 +485,11 @@ impl Comp {
             Ok(token) => self.typing.clock = Some(token),
             Err(e) => {
                 tracing::warn!("no timer for a typing method: {e}");
-                self.typing_ended("it can't be waited for");
+                return self.typing_ended("it can't be waited for");
             }
+        }
+        if let Err(why) = asked {
+            self.typing_ended(&why);
         }
     }
 
@@ -303,7 +536,8 @@ impl Comp {
         } else if is_change {
             self.typing.forgets();
         }
-        let is_done = if is_change { is_put && (is_taken || letter.is_some()) } else { is_taken };
+        let is_there = || self.text_field().is_some_and(|f| f.number == self.typing.field);
+        let is_done = if is_change { is_put && (is_taken || letter.is_some()) } else { is_taken && is_there() };
         // (A menu of the app may have taken the keyboard by itself, and gets the key. Another app does not:
         // the keyboard goes there by `give_keyboard`, which ends the word first.)
         if let Some(key) = key.filter(|_| !is_done) {
@@ -316,6 +550,57 @@ impl Comp {
     pub fn typing_breaks_off(&mut self) {
         self.typing.accents.forgets();
         self.typing_word_ends();
+        self.typing_reads_no_more();
+    }
+
+    /// A key has gone to the app that has the keyboard, as a key, in a field. What comes next waits until the
+    /// app has read it, which it says by answering a ping.
+    pub fn typing_app_reads(&mut self) {
+        self.typing_reads_no_more();
+        // (An app may leave its accents to us after the person has taken the last method away.)
+        if self.typing.is_leaving || !self.typing.is_added {
+            return;
+        }
+        let focus = self.seat.get_keyboard().unwrap().current_focus();
+        let window = focus.and_then(|f| self.window_of(&f));
+        let Some((app, shell)) = window.as_ref().and_then(|w| Some((client_id(w)?, Rc::new(w.toplevel()?.client())))) else { return };
+        let (is_missed, is_again) = self.pings.get(&app).map_or((false, false), |p| (p.is_missed, p.pending.is_some()));
+        if is_missed || !(is_again || self.ping_now(app.clone(), shell)) {
+            return;
+        }
+        let clock = self.handle.insert_source(Timer::from_duration(READS_WITHIN), |_, _, state| {
+            // (This source ends with its own answer.)
+            if let Some(reader) = state.typing.reader.take() {
+                state.typing.read_at = Some(Instant::now());
+                if let Some(ping) = state.pings.get_mut(&reader.app) {
+                    ping.is_missed = true;
+                }
+            }
+            TimeoutAction::Drop
+        });
+        // (With no clock nothing waits.)
+        if let Ok(clock) = clock {
+            self.typing.reader = Some(Reader { app, is_again, clock });
+        }
+    }
+
+    /// An app has answered a ping.
+    pub fn typing_app_answers(&mut self, app: &ClientId) {
+        let Some(reader) = self.typing.reader.as_mut().filter(|r| r.app == *app) else { return };
+        if std::mem::take(&mut reader.is_again)
+            && let Some(shell) = self.pings.get(app).map(|p| p.shell.clone())
+            && self.ping_now(app.clone(), shell)
+        {
+            return;
+        }
+        self.typing_reads_no_more();
+    }
+
+    fn typing_reads_no_more(&mut self) {
+        if let Some(reader) = self.typing.reader.take() {
+            self.handle.remove(reader.clock);
+            self.typing.read_at = Some(Instant::now());
+        }
     }
 
     /// The word is finished as it is shown. A key that waits for its answer goes on as it is.
@@ -333,7 +618,7 @@ impl Comp {
     /// The method's program has ended, or is ended here for its silence.
     pub fn typing_ended(&mut self, why: &str) {
         // (Turned off meanwhile.)
-        if self.typing.method.take().is_none() {
+        if self.typing.asked_of.take().is_none() {
             return;
         }
         self.typing_clock_stops();
@@ -342,26 +627,37 @@ impl Comp {
         self.typing_goes_on();
         self.typing.owes = false;
         self.typing.lates = 0;
+        self.typing_starts_again(why);
+    }
+
+    /// The next start, unless too many have ended.
+    fn typing_starts_again(&mut self, why: &str) {
         let now = Instant::now();
         self.typing.ends.retain(|t| now.duration_since(*t) < ENDS_WITHIN);
         self.typing.ends.push(now);
         if self.typing.ends.len() >= ENDS {
             tracing::warn!("the typing method has ended {ENDS} times within {} s ({why}): it stays off", ENDS_WITHIN.as_secs());
-            return self.typing_turns(false);
+            self.typing.is_given_up = true;
+            return self.typing_turns(None);
         }
         tracing::warn!("the typing method has ended ({why}), and is started again");
-        self.typing.method = Some(Small::default());
-        self.typing.starts += 1;
+        self.typing_starts();
     }
 
-    /// What waited is done, up to the next question.
+    /// What waited is done, up to the next question or the next app that reads.
     pub fn typing_goes_on(&mut self) {
+        if self.typing.is_leaving {
+            self.typing_reads_no_more();
+        }
         while self.typing.question.is_none()
+            && self.typing.reader.is_none()
             && let Some(what) = self.typing.waiting.pop_front()
         {
             self.typing.is_going_on = true;
             match what {
                 Waiting::Key(code, state, time, field, since) => {
+                    // (What it waited for an app is not the method's doing.)
+                    let since = self.typing.read_at.map_or(since, |t| t.max(since));
                     self.typing.is_behind = since.elapsed() > ANSWERS_WITHIN;
                     let field = field.filter(|f| self.typing_field() == Some(*f));
                     self.key_is_done(code, state, time, field);
@@ -372,6 +668,59 @@ impl Comp {
             }
             self.typing.is_going_on = false;
         }
+        self.typing.is_leaving &= !self.typing.waiting.is_empty();
+        let told = self.typing_told();
+        if told != self.typing.told {
+            self.typing.told = told;
+            self.feed_update();
+        }
+    }
+
+    /// The person's list for the menu bar's item, which of it is on, and why the keys type plain letters all
+    /// the same. None: there is no choice, and no item.
+    fn typing_told(&self) -> Option<serde_json::Value> {
+        let typing = &self.typing;
+        if !typing.has_choice() {
+            return None;
+        }
+        let mut methods = vec![serde_json::json!({"layout": self.layouts.code(), "name": self.layouts.name})];
+        methods.extend(typing.methods.iter().map(|m| serde_json::json!({"typing": m})));
+        let on = typing.on.and_then(|on| typing.methods.iter().position(|m| *m == on)).map_or(0, |at| at + 1);
+        Some(serde_json::json!({"methods": methods, "on": on, "plain": self.typing_plain()}))
+    }
+
+    /// Why nobody is asked though a method is on: `app`, the one in front is of no kind that takes text, or
+    /// `field`, it may want a password. Where nothing is typed, there is no reason.
+    fn typing_plain(&self) -> Option<&'static str> {
+        if !self.typing.is_on() {
+            return None;
+        }
+        match self.text_field() {
+            _ if self.question_has_keyboard() => Some("field"),
+            Some(field) => field.kind.is_secret.then_some("field"),
+            // (The window in front, for the bar's own menu may have the keyboard.)
+            None => {
+                let client = self.feed_focused()?.client()?;
+                (!client.get_data::<ClientState>()?.takes_text).then_some("app")
+            }
+        }
+    }
+
+    /// The person chose one in the menu bar.
+    pub fn typing_said(&mut self, say: Say) {
+        let to = match say.method {
+            Entry::Layout(_) => None,
+            Entry::Typing(method) => Some(method),
+        };
+        let typing = &mut self.typing;
+        if to.is_some_and(|to| !typing.methods.contains(&to)) || !typing.has_choice() || self.lock.is_shut() {
+            return;
+        }
+        if to != typing.on {
+            typing.before = typing.on;
+        }
+        typing.is_given_up = false;
+        self.typing_is(to);
     }
 
     /// Nothing is unfinished and nothing waits: the screen is about to lock, or the session pauses and the
@@ -394,5 +743,57 @@ impl Comp {
         }
         // (It may have gone on as a key, which the app repeats.)
         field.is_some() && matches!(self.key_fates.get(&key.code), Some(KeyFate::Typed))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_switch_goes_back_and_with_control_held_through_the_list() {
+        let (korean, small) = (Some(Method::Korean), Some(Method::Small));
+        let all = [Method::Korean, Method::Small];
+        for (methods, on, before, on_and_on, to) in [
+            // One method: there and back, however it is pressed.
+            (&all[..1], None, None, false, korean),
+            (&all[..1], korean, None, false, None),
+            (&all[..1], korean, None, true, None),
+            (&all[..1], None, korean, true, korean),
+            // Two: to the one before, or on through all three.
+            (&all, small, korean, false, korean),
+            (&all, korean, small, false, small),
+            (&all, None, None, false, korean),
+            (&all, korean, None, true, small),
+            (&all, small, None, true, None),
+            // What was before is no longer in the list.
+            (&all[..1], korean, small, false, None),
+            (&all[..1], None, small, false, korean),
+        ] {
+            assert_eq!(switched(methods, on, before, on_and_on), to, "{methods:?} {on:?} {before:?} {on_and_on}");
+        }
+    }
+
+    #[test]
+    fn the_bar_chooses_an_entry_of_the_list() {
+        let said = |line: &str| serde_json::from_str::<Say>(line).ok().map(|say| say.method);
+        assert_eq!(said(r#"{"method":{"typing":"korean"}}"#), Some(Entry::Typing(Method::Korean)));
+        assert_eq!(said(r#"{"method":{"layout":"us"}}"#), Some(Entry::Layout("us".into())));
+        for other in [r#"{"method":"korean"}"#, r#"{"method":{"typing":"other"}}"#, r#"{"method":{}}"#, r#"{"method":{"layout":"us"},"more":1}"#] {
+            assert_eq!(said(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn two_keys_switch() {
+        let held = |ctrl, alt, logo, shift| ModifiersState { ctrl, alt, logo, shift, ..Default::default() };
+        let of = |sym, held: ModifiersState| switch_of(Some(sym), &held);
+        assert_eq!(of(keysyms::KEY_space, held(true, false, false, false)), Some(true));
+        assert_eq!(of(keysyms::KEY_Hangul, held(false, false, false, false)), Some(false));
+        for other in [held(false, false, false, false), held(true, true, false, false), held(true, false, true, false), held(true, false, false, true)] {
+            assert_eq!(of(keysyms::KEY_space, other), None);
+        }
+        assert_eq!(of(keysyms::KEY_Hangul, held(true, false, false, false)), None);
+        assert_eq!(of(keysyms::KEY_a, held(true, false, false, false)), None);
     }
 }

@@ -12,7 +12,7 @@
 //!   is the connection that does it, 0 the first.
 //! - `{"register":"/a"}`: to the watcher, with that text; `"times":N` as often, one after the other.
 //!   Prints `done`, or `refused` with the error's name, or `silent` after 3 s. `{"host":"a.b"}` is as
-//!   a host.
+//!   a host. With `"at":":1.5"` it is asked of that connection, whatever name it has.
 //! - `{"take":"a.b"}`: a name of the bus; prints `taken` or `not taken`. `{"release":"a.b"}` gives it
 //!   back. `{"close":true}`: closes that connection.
 //! - `{"signal":"NewTitle","icon":"/a"}`: says it, `"times":N` times without a pause, to `"to"` alone if
@@ -26,6 +26,7 @@
 //! - `{"crowd":N}`: N connections more, that register four icons each all at once; prints `crowding` as all of
 //!   that is sent, and waits for no answer.
 //! - `{"late":true}`: a read is answered by what is there as it comes, but not before `{"late":false}`.
+//! - `{"slow":1800}`: each read is answered so many milliseconds later, one after the other.
 //! - `{"error":"a.b.C"}`: every read is answered with that error; `null` ends it.
 //! - `{"hold":true}`: answers no read from now on. `{"sayReads":true}`: prints `read /a Title` for each.
 use std::collections::HashMap;
@@ -50,6 +51,7 @@ struct State {
     icons: HashMap<String, Map<String, Json>>,
     is_held: bool,
     is_late: bool,
+    slow: u64,
     /// Told as reads are answered again.
     answers: Arc<Notify>,
     is_saying_reads: bool,
@@ -107,6 +109,8 @@ async fn answer(conn: Connection, state: Shared) {
         if is_late {
             answered.await;
         }
+        let slow = state.lock().unwrap().slow;
+        tokio::time::sleep(Duration::from_millis(slow)).await;
         if let Some(error) = error {
             let _ = conn.reply_error(&header, error.as_str(), &"as it was told to").await;
             continue;
@@ -124,7 +128,11 @@ async fn answer(conn: Connection, state: Shared) {
 
 /// A call of the watcher's: its answer, or what is printed for none.
 async fn call<B: zbus::export::serde::Serialize + zbus::zvariant::DynamicType>(conn: &Connection, interface: &str, method: &str, body: &B) -> Result<Message, String> {
-    let call = conn.call_method(Some(WATCHER), WATCHER_PATH, Some(interface), method, body);
+    call_at(conn, WATCHER, interface, method, body).await
+}
+
+async fn call_at<B: zbus::export::serde::Serialize + zbus::zvariant::DynamicType>(conn: &Connection, at: &str, interface: &str, method: &str, body: &B) -> Result<Message, String> {
+    let call = conn.call_method(Some(at), WATCHER_PATH, Some(interface), method, body);
     match tokio::time::timeout(Duration::from_secs(3), call).await {
         Ok(Ok(reply)) => Ok(reply),
         Ok(Err(zbus::Error::MethodError(name, ..))) => Err(format!("refused {}", name.as_str())),
@@ -186,6 +194,9 @@ impl App {
                 state.answers.notify_waiters();
             }
         }
+        if let Some(slow) = line["slow"].as_u64() {
+            self.state.lock().unwrap().slow = slow;
+        }
         if let Some(error) = line.get("error") {
             self.state.lock().unwrap().error = error.as_str().map(Into::into);
         }
@@ -208,7 +219,8 @@ impl App {
         for (key, method) in [("register", "RegisterStatusNotifierItem"), ("host", "RegisterStatusNotifierHost")] {
             if let Some(text) = line[key].as_str() {
                 for _ in 0..times {
-                    println!("{}", call(&conn, WATCHER, method, &(text,)).await.map_or_else(|why| why, |_| "done".into()));
+                    let at = line["at"].as_str().unwrap_or(WATCHER);
+                    println!("{}", call_at(&conn, at, WATCHER, method, &(text,)).await.map_or_else(|why| why, |_| "done".into()));
                 }
             }
         }
