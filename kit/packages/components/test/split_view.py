@@ -101,7 +101,7 @@ def drag(a, pane, travel, back=0, end="up", at=None, step=6):
     time.sleep(0.15)
     raw("down")
     time.sleep(0.05)
-    for start, way in ((0, travel), (travel, -back)):
+    for start, way in ((0, travel), (travel, -back if travel > 0 else back)):
         n = abs(way) // step
         for i in range(1, n + 1):
             raw("move", x + start + round(way * i / n), y)
@@ -179,7 +179,7 @@ def drag_checks():
         check("split.drag.trailing", near(widths(a), [224, 434, 342], 0.1) and told(a)[1:] == ["last=342"], [widths(a), told(a)])
         drag(a, "last", -400)
         check("split.drag.stops-at-the-others-least", near(widths(a), [224, 260, 516], 0.1) and told(a)[2:] == ["last=516"], [widths(a), told(a)])
-        # 116 points short of nothing: over half of 200.
+        # The pointer is 114 points from hiding it all: over half of 200.
         drag(a, "last", 402)
         check("split.drag.stops-at-its-least", near(widths(a), [224, 576, 200], 0.1) and told(a)[3:] == ["last=200"], [widths(a), told(a)])
         before = len(told(a))
