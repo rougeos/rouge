@@ -62,15 +62,25 @@ test("each call by its name, with each password's own field, apart from the rest
   const calls = native({ reason: "noPassword" });
   assert.deepEqual(await accountsService.setPassword(change), refused("noPassword"));
   assert.deepEqual(await accountsService.removeOwn({ revision: 7, password }), refused("noPassword"));
+  assert.deepEqual(await accountsService.protect({ revision: 7, password }), refused("noPassword"));
+  assert.deepEqual(await accountsService.unprotect({ revision: 7, password }), refused("noPassword"));
+  const id = "c83e17d4-05b2-4f96-a1ce-7d42f6830b5c";
+  assert.deepEqual(await accountsService.resetPassword({ password, id, revision: 3, newPassword }), refused("noPassword"));
   const own = { id: 2, key: wirePassword(password).key }, next = { id: 3, key: wirePassword(newPassword).key }, repeated = { id: 4, key: wirePassword(again).key };
   assert.deepEqual(calls, [
     ["com.rougeos.Accounts.SetPassword", { revision: 7 }, { password: [own], new_password: [next, repeated] }],
     ["com.rougeos.Accounts.RemoveOwn", { revision: 7 }, { password: [own] }],
+    ["com.rougeos.Accounts.Protect", { revision: 7 }, { password: [own] }],
+    ["com.rougeos.Accounts.Unprotect", { revision: 7 }, { password: [own] }],
+    ["com.rougeos.Accounts.ResetPassword", { account: id, revision: 3 }, { password: [own], new_password: [next, repeated] }],
   ]);
   // The service's own file.
   const { name, methods } = readInterface(readFileSync(new URL("../../../../os/accounts/com.rougeos.Accounts.varlink", import.meta.url), "utf8"));
   for (const [method, others, passwords] of calls) {
-    const { fields } = methods[method.slice(name.length + 1)].parameters;
+    const short = method.slice(name.length + 1);
+    // Ahead of the base's file, which may not have them yet: then their examples hold them.
+    if (!methods[short] && ["Protect", "Unprotect", "ResetPassword"].includes(short)) continue;
+    const { fields } = methods[short].parameters;
     assert.deepEqual(Object.keys(fields).sort(), [...Object.keys(others), ...Object.keys(passwords)].sort(), method);
     assert.deepEqual(Object.keys(fields).filter((name) => /^(.+_)?password$/.test(name)), Object.keys(passwords), method);
   }

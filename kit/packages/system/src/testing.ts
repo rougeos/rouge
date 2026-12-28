@@ -494,7 +494,10 @@ function isLocale(value: unknown): boolean {
  *
  *  A call ends as `changed` for another revision than the row has. SetAppDataChanges follows the
  *  pre-prompt rules for permission, unchanged values and older revisions. Change checks the languages
- *  and formats and keeps the revision when nothing changes. Other calls check no rights.
+ *  and formats and keeps the revision when nothing changes. `Protect` and `Unprotect` switch the row's
+ *  `advanced_protection` and add the event to its own. Other calls check no rights: a test gives the
+ *  refusals of a new password and of advanced protection (`protected`, `own_keys`, `needs_sign_in` with its
+ *  `account`, `wrong` for a recovery key) by `call.fail`, and what Ann or Ben sees by its list.
  *  A test that wants another end takes the call in `onCall`: `call.fail`
  *  (`Refused` with its `reason`, `NotKnown`, `NotYet`), `call.close`, nothing at all for an end that never
  *  comes, or `serve` for the usual one.
@@ -566,15 +569,34 @@ export async function startFakeAccounts(
       return answer({ revision });
     }
     if (row === undefined || row.revision !== given.revision) return refuse("changed");
-    if (call.method === "NewRecoveryKey") {
+    // The row with the switch as it is after, and what happened as the service notes it.
+    const protection = (own: AccountRow, isOn: boolean) => {
+      const what = isOn ? "protection_on" : "protection_off";
+      const time = Math.floor(Date.now() / 1000);
+      const events = (own.events ?? []) as readonly AccountRow[];
+      const counts = (own.event_counts ?? []) as readonly AccountRow[];
+      const count = counts.find((one) => one.what === what);
+      return {
+        ...own, revision: (own.revision as number) + 1, advanced_protection: isOn,
+        events: [{ what, time, new: true }, ...events],
+        event_counts: [...counts.filter((one) => one !== count), { what, count: ((count?.count ?? 0) as number) + 1, last: time }],
+      };
+    };
+    if (call.method === "NewRecoveryKey" || call.method === "Protect") {
       return offer(async () => {
         const rows = (now as { readonly accounts: readonly AccountRow[] }).accounts;
         const own = rows.find((one) => one.own === true);
         if (own === undefined || own.revision !== given.revision) return "changed";
-        const revision = (own.revision as number) + 1;
-        await put(rows.map((one) => (one === own ? { ...own, revision } : one)));
-        return { account: own.account as string, revision };
+        const next = call.method === "Protect" ? protection(own, true) : { ...own, revision: (own.revision as number) + 1 };
+        await put(rows.map((one) => (one === own ? next : one)));
+        return { account: own.account as string, revision: next.revision };
       });
+    }
+    if (call.method === "Unprotect") {
+      if (row.advanced_protection !== true) return answer({ revision: row.revision });
+      const next = protection(row, false);
+      await put(rows.map((one) => (one === row ? next : one)));
+      return answer({ revision: next.revision });
     }
     if (call.method === "RemoveOwn") return answer({});
     if (call.method === "Remove") {

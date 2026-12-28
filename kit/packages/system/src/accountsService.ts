@@ -31,6 +31,13 @@ import { countOf, fieldsOf, textOf } from "./serviceRead.ts";
  *  and a page that goes by that does not offer it. `lapsed`: the recovery key's offer had ended before it was
  *  confirmed, and the key opens nothing.
  *
+ *  Of advanced protection and a new password from an administrator: `protected`, nobody can give this person
+ *  a new password (`resetPassword`: only their own recovery key helps), or it is on already (`protect`:
+ *  read again). `ownKeys`, `anotherAdministrator`: as `resetWaitsFor` in the list; the second also of
+ *  `remove` and `setAdministrator`, where the person on the page is the one to use their password in
+ *  Settings, or sign in, once. `ownPassword`: an administrator knows the password, or may, so set one of
+ *  one's own first. `needsSignIn`: the person of `accountId` has to sign in once first.
+ *
  *  Wrong passwords given here are counted by themselves: after three, the next try waits 1 minute, then 5,
  *  15 and on. `seconds` says how long, with `wrong` and with `early`.
  *
@@ -39,7 +46,8 @@ import { countOf, fieldsOf, textOf } from "./serviceRead.ts";
  *  asked; `other`, a refusal that this file does not know. */
 export type AccountRefusal =
   | "notAllowed" | "changed" | "declined" | "wrong" | "early" | "lastAdministrator" | "signedIn" | "value" | "taken" | "space" | "memory" | "busy"
-  | "repair" | "failed" | "notYet" | "lapsed" | "noPassword" | "notSame" | "noService" | "notSent" | "other";
+  | "repair" | "failed" | "notYet" | "lapsed" | "protected" | "ownKeys" | "anotherAdministrator" | "ownPassword" | "needsSignIn"
+  | "noPassword" | "notSame" | "noService" | "notSent" | "other";
 
 export type AccountNotDone =
   | {
@@ -49,6 +57,9 @@ export type AccountNotDone =
       readonly field?: string;
       /** How long until the next try of a password. */
       readonly seconds?: number;
+      /** With `needsSignIn`, whose sign-in is waited for, by the list's `id`: it can be another account than
+       *  the one the call was about. */
+      readonly accountId?: string;
     }
   /** It may or may not have been done: the service does not know, or the connection closed without an answer.
    *  Read again. Never ask again by itself. */
@@ -109,9 +120,31 @@ export interface AccountsService {
     change: { readonly id: string; readonly revision: number; readonly hasAppDataChanges: boolean },
     options?: CallOptions,
   ) => Promise<AccountChange>;
-  /** Changes one's own password. `password` is the one until now. */
+  /** Changes one's own password. `password` is the one until now, or the recovery key where the password was
+   *  forgotten. */
   readonly setPassword: (
     change: { readonly revision: number; readonly password: Password; readonly newPassword: Password },
+    options?: CallOptions,
+  ) => Promise<AccountChange>;
+  /** Turns advanced protection on for one's own account: no administrator can give it a new password any
+   *  more. It comes with a new recovery key, the only way back in: **nothing has changed until `confirm`**
+   *  (`RecoveryKeyOffer`). `password` is the password; the recovery key does not do (`wrong`). An
+   *  administrator has no such switch (`notAllowed`). One key at a time for each person: `busy` otherwise.
+   *  For Settings alone: the key passes through the app's program. */
+  readonly protect: (
+    account: { readonly revision: number; readonly password: Password },
+    options?: CallOptions,
+  ) => Promise<RecoveryKeyOffer<AccountChange> | AccountNotDone>;
+  /** Turns advanced protection off again. `password` is the password; the recovery key does not do. */
+  readonly unprotect: (
+    account: { readonly revision: number; readonly password: Password },
+    options?: CallOptions,
+  ) => Promise<AccountChange>;
+  /** An administrator gives another person, who forgot theirs, a new password. `password` is the
+   *  administrator's own; their recovery key does not do (`wrong`). The person's files, recovery key and
+   *  open session stay, and they are asked to choose another. */
+  readonly resetPassword: (
+    change: { readonly password: Password; readonly id: string; readonly revision: number; readonly newPassword: Password },
     options?: CallOptions,
   ) => Promise<AccountChange>;
   /** A new recovery key of one's own. The old one counts until the new one is confirmed. One key at a time
@@ -172,6 +205,11 @@ const REASONS: Readonly<Record<string, AccountRefusal>> = {
   busy: "busy",
   repair: "repair",
   failed: "failed",
+  protected: "protected",
+  own_keys: "ownKeys",
+  another_administrator: "anotherAdministrator",
+  own_password: "ownPassword",
+  needs_sign_in: "needsSignIn",
 };
 
 /** The service's parameters that we call otherwise, for the `field` of a refusal. */
@@ -203,6 +241,9 @@ export function accountsServiceOver(
   const keyOf = (answer: unknown) => ({ recoveryKey: textOf(fieldsOf(answer).recovery_key) });
   const add = method("Add", keyOf, passwords);
   const newRecoveryKey = method("NewRecoveryKey", keyOf, passwords);
+  const protect = method("Protect", keyOf, passwords);
+  const unprotect = method("Unprotect", revisionOf, passwords);
+  const resetPassword = method("ResetPassword", revisionOf, passwords);
   const confirmAddition = method("Confirm", (answer) => ({ id: textOf(fieldsOf(answer).account) }));
   const confirmKey = method("Confirm", revisionOf);
 
@@ -269,6 +310,10 @@ export function accountsServiceOver(
     setAdministrator: ({ password, id, revision, isAdministrator }, options) =>
       ask(setAdministrator, { password, account: id, revision, administrator: isAdministrator }, options),
     newRecoveryKey: ({ revision, password }, options) => offer(newRecoveryKey, { revision, password }, confirmKey, options),
+    protect: ({ revision, password }, options) => offer(protect, { revision, password }, confirmKey, options),
+    unprotect: ({ revision, password }, options) => ask(unprotect, { revision, password }, options),
+    resetPassword: ({ password, id, revision, newPassword }, options) =>
+      ask(resetPassword, { password, account: id, revision, new_password: newPassword }, options),
     add: ({ password, signInName, displayName, firstPassword, isAdministrator }, options) => offer(add, {
       password, name: signInName, display_name: displayName, first_password: firstPassword, administrator: isAdministrator,
     }, confirmAddition, options),
@@ -303,12 +348,13 @@ function asEnd<R extends object>(result: ServiceResult<R>): ({ readonly kind: "d
         const reason = own(NOT_DONE, result.error);
         return reason ? { kind: "refused", reason } : { kind: "notKnown" };
       }
-      const { reason, field, seconds } = result.parameters;
+      const { reason, field, seconds, account } = result.parameters;
       return {
         kind: "refused",
         reason: own(REASONS, reason) ?? "other",
         ...(typeof field === "string" && { field: own(NAMES, field) ?? field }),
         ...(typeof seconds === "number" && { seconds }),
+        ...(typeof account === "string" && { accountId: account }),
       };
     }
     case "notSent": {

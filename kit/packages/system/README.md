@@ -419,13 +419,17 @@ process, and one watch serves every window.
 
 | Field | |
 | --- | --- |
-| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard`, `isRecoveryKeySeen` |
-| `others` | everybody else, by sign-in name, with the fields through `may` |
+| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard`, `isRecoveryKeySeen`, `hasAdvancedProtection`, `events`, `eventCounts`, `resetWaitsFor` |
+| `others` | everybody else, by sign-in name, with the fields through `may`, and `needsSignIn` |
 | `isComplete` | false: somebody may be missing, and the screen says so |
 | `canAdd` | whether the reader may add an account |
 
 `may` lists what the reader may do with that account: `change`, `setPassword`, `newRecoveryKey`,
-`remove`, `setAdministrator`, `setAppDataChanges`. Offer what is in it and nothing else.
+`remove`, `setAdministrator`, `setAppDataChanges`, `setAdvancedProtection`, `resetPassword`. Offer what is in
+it and nothing else. A missing `resetPassword` says nothing about that person's advanced protection.
+
+`events`, `eventCounts` and `hasAdvancedProtection` are the reader's own: shown nowhere but on that person's
+page, and in no log or notice that others see. An event's `what` that this package does not know is `unknown`.
 
 The saved languages and formats take effect at the next sign-in. `own.language` is the first
 language, or `undefined` for the computer's. `own.moreLanguages` lists the rest in order.
@@ -1035,8 +1039,10 @@ language or keyboard. When returning to the computer's language, clear any addit
 the same call or the service refuses the edit with `reason: "value"` and `field: "language"`.
 
 `setPassword` and `removeOwn` are of one's own
-account too; `remove`, `setAdministrator` and `add` are an administrator's. The new recovery key is not
-here: its calls come with the native part that shows the key (stage 4 of the service).
+account too; `remove`, `setAdministrator`, `add` and `resetPassword` are an administrator's.
+`newRecoveryKey`, `add` and `protect` answer with a `RecoveryKeyOffer`, which counts from `confirm`; until the
+framework draws the key itself (T1984), Settings offers no button that ends in one. `unprotect` turns
+advanced protection off, and `setPassword` also takes the recovery key where the password was forgotten.
 
 For the app data switch, send the account and revision the person saw and the desired value.
 
