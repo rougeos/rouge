@@ -29,7 +29,9 @@ missing one is a FAIL. Linux:
     python3 packages/components/test/exported_menus.py     # after building test/app/exportedMenus.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, sys, tempfile, time
+import contextlib, json, os, subprocess, sys, tempfile, threading, time
+
+from gi.repository import Gio, GLib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -39,11 +41,11 @@ import shape  # noqa: E402
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, wait_for  # noqa: E402
 from kitapp import App, line_call  # noqa: E402
-from session_bus import Program, Refused, session_bus  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "exportedMenus.mjs")
 DESKTOP = "com.canonical.AppMenu.Registrar"
 MENU = "com.canonical.dbusmenu"
+BUS = "org.freedesktop.DBus"
 DENIED = "org.freedesktop.DBus.Error.AccessDenied"
 INVALID = "org.freedesktop.DBus.Error.InvalidArgs"
 GONE = "org.freedesktop.DBus.Error.UnknownObject"
@@ -111,12 +113,58 @@ class Menus:
         return None
 
 
+@contextlib.contextmanager
+def session_bus(work):
+    """A bus for as long as the block runs: its address."""
+    address = f"unix:path={os.path.join(work, 'session.bus')}"
+    bus = subprocess.Popen(["dbus-daemon", "--session", "--nofork", "--print-address=1", "--address=" + address], stdout=subprocess.PIPE, text=True)
+    try:
+        bus.stdout.readline()
+        yield address
+    finally:
+        bus.terminate()
+        bus.wait(10)
+
+
+class Refused(Exception):
+    """A call was answered with an error, by this name."""
+
+
+class Program:
+    """A connection to the bus, and the changes of menus that come to it: those that are sent to it, and to everyone."""
+
+    def __init__(self, address):
+        flags = Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION
+        self.bus = Gio.DBusConnection.new_for_address_sync(address, flags, None, None)
+        self.signals = []
+        self.bus.signal_subscribe(None, MENU, None, None, None, Gio.DBusSignalFlags.NONE,
+                                  lambda _bus, _from, path, _of, member, args: self.signals.append((member, path, args.unpack())))
+
+    def call(self, to, path, interface, member, args=None):
+        try:
+            return self.bus.call_sync(to, path, interface, member, args, None, Gio.DBusCallFlags.NONE, 5000, None).unpack()
+        except GLib.Error as e:
+            raise Refused(Gio.DBusError.get_remote_error(e) or str(e)) from e
+
+    def ask(self, member, *args):
+        """Of the bus itself."""
+        sig = "".join("u" if isinstance(a, int) else "s" for a in args)
+        return self.call(BUS, "/org/freedesktop/DBus", BUS, member, GLib.Variant(f"({sig})", args))
+
+    def take(self, name):
+        """The name is this one's: whether it is now."""
+        return self.ask("RequestName", name, 4) == (1,)
+
+    def close(self):
+        self.bus.close_sync(None)
+
+
 def refusal(of):
     """The name of the error that a call is answered with; None where it is answered."""
     try:
         of()
     except Refused as e:
-        return e.name
+        return str(e)
     return None
 
 
@@ -127,13 +175,13 @@ class Of:
         self.program, self.address = program, address
 
     def layout(self, id_, depth, names=()):
-        return self.program.call(*self.address, MENU, "GetLayout", "iias", (id_, depth, names))[1]
+        return self.program.call(*self.address, MENU, "GetLayout", GLib.Variant("(iias)", (id_, depth, names)))[1]
 
     def about(self, id_):
-        return self.program.call(*self.address, MENU, "AboutToShow", "i", (id_,))
+        return self.program.call(*self.address, MENU, "AboutToShow", GLib.Variant("(i)", (id_,)))
 
     def event(self, id_, what):
-        return self.program.call(*self.address, MENU, "Event", "isvu", (id_, what, ("i", 0), 0))
+        return self.program.call(*self.address, MENU, "Event", GLib.Variant("(isvu)", (id_, what, GLib.Variant("i", 0), 0)))
 
     def titles(self):
         """The bar's: each title with its number."""
@@ -142,10 +190,6 @@ class Of:
 
 def by_title(layout):
     return {says.get("label", says.get("type")): id_ for id_, says, _ in layout[2]}
-
-
-def changes(program, since):
-    return [(s["member"], s["path"], s["args"]) for s in program.signals[since:] if s["interface"] == MENU]
 
 
 def exported(work, env, address):
@@ -163,9 +207,8 @@ def exported(work, env, address):
             return
         name = shown[0][0]
         desk, other = Program(address), Program(address)
-        other.hear_all()
 
-        owners = {n: desk.ask("GetNameOwner", "s", (n,))[0] for n in desk.ask("ListNames")[0] if not n.startswith(":")}
+        owners = {n: desk.ask("GetNameOwner", n)[0] for n in desk.ask("ListNames")[0] if not n.startswith(":")}
         judge("no-name", name not in owners.values(), {"menus": name, "names": owners})
 
         # Nobody is the desktop yet.
@@ -195,7 +238,7 @@ def exported(work, env, address):
             [says for _, says, _ in edit[2]] == [erase],
             [says for _, says, _ in recent[2]] == [{"label": "One"}],
             of[a].layout(edit[0], 1, ("enabled",))[2][0][1] == {"enabled": False},
-            of[a].about(edit[0]) == [False],
+            of[a].about(edit[0]) == (False,),
         ]
         judge("desktop", all(is_read), {"as wanted": is_read, "bar": bars[a], "text": text, "edit": edit, "whole": whole}, app)
 
@@ -220,30 +263,30 @@ def exported(work, env, address):
         app.set({"key": "a", "isBold": False, "canErase": False}, {"key": "b"}, rest)
         time.sleep(QUIET_S)
         now = of[a].layout(texts[a][0], 1)[2][0][1]["toggle-state"]
-        judge("closed-menu", changes(desk, since) == [] and now == 0, {"told": changes(desk, since), "tick": now}, app)
+        judge("closed-menu", desk.signals[since:] == [] and now == 0, {"told": desk.signals[since:], "tick": now}, app)
         of[a].event(texts[a][0], "opened")
         since, theirs = len(desk.signals), len(other.signals)
         app.set({"key": "a", "isBold": True, "canErase": True}, {"key": "b", "isBold": True}, rest)
-        wait_for(lambda: changes(desk, since), 5, 0.02)
+        wait_for(lambda: desk.signals[since:], 5, 0.02)
         time.sleep(QUIET_S)
-        want = [("ItemsPropertiesUpdated", shown[a][1], [[(text[0][0], {"toggle-state": 1})], []])]
-        judge("open-menu", changes(desk, since) == want and changes(other, theirs) == [], {"told": changes(desk, since), "others": changes(other, theirs)}, app)
+        want = [("ItemsPropertiesUpdated", shown[a][1], ([(text[0][0], {"toggle-state": 1})], []))]
+        judge("open-menu", desk.signals[since:] == want and other.signals[theirs:] == [], {"told": desk.signals[since:], "others": other.signals[theirs:]}, app)
         of[a].event(texts[a][0], "closed")
         since = len(desk.signals)
         app.set({"key": "a", "canErase": True}, {"key": "b"}, rest)
         time.sleep(QUIET_S)
-        judge("closed-again", changes(desk, since) == [], {"told": changes(desk, since)}, app)
+        judge("closed-again", desk.signals[since:] == [], {"told": desk.signals[since:]}, app)
 
         # Another desktop.
         of[a].event(texts[a][0], "opened")
-        desk.ask("ReleaseName", "s", (DESKTOP,))
+        desk.ask("ReleaseName", DESKTOP)
         after = refusal(lambda: of[a].layout(0, 1))
         judge("others", late == [DENIED] * 3 and after == DENIED, {"others": late, "one that was the desktop": after}, app)
         is_next = other.take(DESKTOP)
         since, theirs = len(desk.signals), len(other.signals)
         app.set({"key": "a", "isBold": True}, {"key": "b"}, rest)
         time.sleep(QUIET_S)
-        seen = {"is desktop": is_next, "old": changes(desk, since), "new": changes(other, theirs), "reads": refusal(lambda: Of(other, shown[a]).layout(0, 1))}
+        seen = {"is desktop": is_next, "old": desk.signals[since:], "new": other.signals[theirs:], "reads": refusal(lambda: Of(other, shown[a]).layout(0, 1))}
         judge("next-desktop", seen == {"is desktop": True, "old": [], "new": [], "reads": None}, seen, app)
 
         before = app.thread()
@@ -278,7 +321,7 @@ def another_in_it(work, env, address):
             try:
                 after += titles(at)
             except Refused as e:
-                after += [] if e.name == GONE else [e.name]
+                after += [] if str(e) == GONE else [str(e)]
         judge("another-in-it", before == ["Text", "Edit"] and after == [], {"before": before, "after": after}, app)
         desk.close()
     finally:
@@ -303,6 +346,8 @@ def main():
         else:
             print("UNJUDGED exported: SKIPPED, no compositor (KIT_COMPOSITOR)", flush=True)
         return len(failures)
+    # What comes from the bus is heard on a thread of its own.
+    threading.Thread(target=GLib.MainLoop().run, daemon=True).start()
     os.makedirs(os.path.join(KIT, "build"), exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="em-", dir=os.path.join(KIT, "build")) as work, session_bus(work) as address:
         comp, log, log_path, rt, _ = shape.start(1, work, "exported")
