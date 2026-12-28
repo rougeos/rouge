@@ -3306,7 +3306,8 @@ def t_play():
                         "| grep -i 'last session\\|come back\\|comes back' | tail -5 | cut -c1-300")
         ev.append(f"--- what the desktop says of it: {said}")
 
-        # T1796: in our apps the logo key is Command. With W it closes Files' window.
+        # T1796: a virtual machine has no Mac's keyboard, so Control is the key for shortcuts. With W
+        # it closes Files' window.
         qmp_input([[{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": k}}}]
                    for k, down in (("meta_l", True), ("w", True), ("w", False), ("meta_l", False))])
         end = time.time() + 20
