@@ -943,7 +943,9 @@ impl<T: Texture + Clone> LeavingElement<T> {
     pub(crate) fn new(context: ContextId<T>, tex: T, id: Id, commit: CommitCounter, strength: f64, geo: Rect) -> LeavingElement<T> {
         LeavingElement { inner: at_strength(id, context, tex.clone(), strength as f32), tex, geo, commit }
     }
+}
 
+impl<T: Texture> LeavingElement<T> {
     /// Whether its picture is at half its size (`halved`), and so to be enlarged.
     fn is_halved(&self) -> bool {
         2 * u64::from(self.tex.width()) * u64::from(self.tex.height()) < pixels(self.geo)
@@ -1029,7 +1031,7 @@ impl<T: Texture> Element for LeavingElement<T> {
 impl<R, T> RenderElement<R> for LeavingElement<T>
 where
     R: Renderer<TextureId = T> + MaterialDraw,
-    T: Texture + Clone,
+    T: Texture,
 {
     fn draw(
         &self,
