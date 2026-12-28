@@ -1,0 +1,99 @@
+---
+id: T2408
+title: 32-bit programs run through a translator of our own, off in every image
+status: in-progress
+owner: t1954-translator
+area: os
+created: 2026-12-28
+updated: 2026-12-28T19:24Z
+blocked: The trial is done. The owner's answer on T1954 says whether it goes on.
+parent: T1954
+---
+
+## Goal
+
+A small program of our own lets 32-bit programs run on Intel and AMD computers, although our system blocks the old part of Linux that serves them. It takes each request of such a program and asks Linux for the same thing in today's way.
+
+The trial (T1954) showed that it works with small programs, with a starter like the one Steam uses, and with an old kind of Wine. This task builds it properly.
+
+- It is for Intel and AMD computers only.
+- It is off in every image. One switch turns it on for a trial.
+- It opens nothing: the rule that blocks 32-bit requests stays as it is, for every app.
+
+Not in this task, because they are the owner's to decide: Steam, any account or anybody's terms, switching off the kernel's 32-bit side for the whole system, and anything proposed to Wine.
+
+Decided by lead-coordinator, 2026-12-28T14:51Z, passed on by os-coordinator.
+
+## Done when
+
+- [ ] The coordinator has read half a page on how it is built, started and switched off
+- [ ] The translator is in a folder of its own, with tests that run in seconds on a hosted runner
+- [ ] The four gaps of the trial are closed, or named with what they mean for a program: starting a program from an open file, the size of a controller's events, a lock shared with a program that was killed, the requests still missing
+- [ ] The trial in a real Flatpak sandbox on our own image is green with it
+- [ ] One switch turns it on for a trial, and a check of every image shows that it is off otherwise
+
+## Log
+
+- 2026-12-28T14:58Z started
+- 2026-12-28T14:59Z Half a page on how it is built, started and switched off is with the coordinator. Open: whether only the test image carries it for now, or every image, off.
+- 2026-12-28T15:04Z The plan for the first stage is approved by the OS coordinator.
+  - The translator goes into the TEST image only, and it is off there too.
+  - While the one switch is on, it may cover the whole computer: it is a trial.
+  - Two additions: the image check also proves that a 32-bit program is stopped as today while the switch is off, and that nothing of ours is registered.
+  - The unit refuses to start on a product image and says so, even if the file was copied there.
+- 2026-12-28T15:25Z The trial on our own image confirms the plan as approved: registered once for the computer, the translator works inside every app's sandbox, and no app sees or needs its file.
+  - The work on the first version goes on.
+- 2026-12-28T15:56Z The translator's code compiles and runs: loader, memory, files and signals. In an emulated computer three test programs run twice, by the kernel itself and through the translator under the filter, and show the same in all 296 lines.
+  - Still to compare: threads, starting programs, sockets, queues, clocks, controllers. Nothing is pushed yet.
+- 2026-12-28T16:48Z First commit, on this machine only: the coordinator reads it before a push.
+  - All 16 test programs show the same natively and through the translator, among them one that gives senseless values to every number the kernel knows.
+  - Structures, numbers and the kernel's own questions about who calls are checked against the source of the image's kernel. Python's own tests for processes, signals and memory pass as well.
+  - Tried in an emulated computer so far; a real processor comes with the hosted job.
+- 2026-12-28T16:49Z Correction to the entry before: the program with senseless values tries 278 of the 443 numbers that the kernel knows, not every one.
+  - The other 165 are left out on purpose, each group with its reason in the test: they end the program, change the whole computer, are refused by the translator, or answer something else each time. For 36 of those tried, only that they fail is compared, not with which error.
+  - Python's own tests ran on a build from earlier today. The files for signals, memory, waiting, file locks and time end the same on both sides; one test on timers failed natively and passed translated. The one for starting programs passed translated, and ran out of time natively. The one for sockets gave no result.
+- 2026-12-28T16:53Z Pushed after the coordinator's reading: 23be4a7e1, then 8390e070f, which starts the translator's own job on a hosted machine.
+  - The second one repairs a fault that Python's own tests found: a program started without its standard input found its own file open in that place. A test for it now fails on the version before and passes on this one.
+- 2026-12-28T16:53Z Why about 9,800 lines and not 4,500: the guess counted the crossings and the translating, and left out the tables (requests, numbers, structures: about 1,800 lines), and it put signals, sockets, devices and starting programs far too low. About 7,900 lines are code; the rest is comments, blank lines and tests.
+  - If only games' launchers mattered, I estimate that about 1,000 lines could go: message queues, controllers and their shaking, sending and receiving many messages at once, setting the clock. That is a guess by reading, not tried, and games need the controllers.
+- 2026-12-28T16:54Z The job on a real processor is run 52341429830 (translate-32, at 8390e070f). No image run was started by the push.
+- 2026-12-28T17:02Z Two hosted runs failed before any program was compared.
+  - Run 52341429830: my job asked for a package of kernel modules that does not exist for that machine's kernel. The modules are there without it.
+  - Run 52341878433: a check of our own, on places where the kernel asks whether a 32-bit program calls. It found six that my list lacked, because my copy of the kernel's source was not whole. All six belong to devices that the translator refuses, so its code did not change. The structures and numbers passed against the whole source.
+  - The next run is under way at 8fc37f852.
+- 2026-12-28T17:15Z A fault found and repaired: nine everyday options of IPv6 sockets were refused, among them the traffic class and address preference. A range of numbers in our table was too wide.
+  - Python's own socket tests found it, run class by class with a time limit. A new test program now tries every option by its number: 1,537 lines, the same natively and translated.
+  - All 17 programs are the same on the emulated machine with the repair. The socket tests are not at their end yet.
+  - Hosted runs 52343108813 and 52343763170 were red as well: an example in a comment that was taken for a test, then a test program that Ubuntu's compiler refused. No program has been compared on a real processor yet. The next run is under way.
+- 2026-12-28T17:31Z Run 52345478211, the first that compared programs on a real processor, found a serious fault: 15 of 17 programs crashed at their start. The two without libraries were the same.
+  - The cause was ours, not the processor's. Of a program's last page of data we cleared only what its file asks for; the kernel clears all of it, and Ubuntu's loader relies on that. On my emulated machine, with Debian's loader, it did not show.
+  - Repaired, with a new test program that fails without the repair. All 18 programs are now the same on the emulated machine, with Debian's loader and with Ubuntu's. The next run on the real processor is under way.
+- 2026-12-28T17:51Z Run 52350763807 at 607fd6991 is green, on a real processor: all 18 test programs show the same as when the kernel runs them, and refused requests are as expected. No device was missing on that machine.
+  - What a request costs there, by the kernel and through the translator: the least request 157 and 183 ns, reading 4 KB of a file 335 and 333 ns, the clock 32 and 102 ns.
+  - Six runs before it were red. Two of them led to faults of the translator that my emulated machine had not shown or had not been asked about; both are repaired and have a test.
+  - A free 32-bit launcher (itch 23.6.3, MIT, a Chromium program of 2018) starts through the translator on the emulated machine and shows its first screen. The picture is the same as natively, byte for byte. Without a network and without an account, so nothing behind that screen was tried. Its start had found a third fault, in how a program finds its own file; repaired, with a test.
+  - Next: how fast the launcher is on a real processor, then a 32-bit program under Wine.
+- 2026-12-28T17:51Z On a real processor all 18 test programs behave the same through the translator as natively (52350763807). Three faults of ours were found on the way and repaired, each with a test.
+  - A whole 32-bit launcher for games (itch, free software) starts through it and shows its first screen, the same picture as natively. That was without a network or an account, and says nothing about speed yet.
+  - Next: speed, a 32-bit program under Wine, then a page for the owner.
+- 2026-12-28T17:55Z Python's socket tests once more, on the build with the repair, only what had differed or had no result: seven classes have the same result on both sides now, 74 tests that pass. Every test of the kind UDP-Lite fails on both sides.
+  - A program that runs out of time now counts as 'no result' in our comparison, by its name and in the last line, and the run is red.
+  - The trial of speed is under way: run 52352284556, on a branch of its own that is never merged.
+- 2026-12-28T18:24Z Speed on a hosted machine (run 52353393080, AMD, five rounds in turn, medians, by the kernel and translated):
+  - the free launcher shows its first screen after 2.14 and 2.23 s; a key stands on the screen after 15 ms on both sides.
+  - Work inside a program costs nothing measurable in Chromium (calculating, laying out pages, drawing). Work that asks the kernel much is 1.1 to 1.3 times as long, starting 500 small programs 1.6 times.
+  - Two flaws of the trial, not of the translator: one native round showed no launcher and was counted as a time, and Wine did not start on either side, yet the run was green. Both now make it red; it runs again with twelve rounds.
+- 2026-12-28T18:50Z A fault of the translator, found by starting Wine 10 on a hosted machine: Wine ended at its start.
+  - It reads the register for its thread's data and hands the number back to the kernel. Through the translator the register holds another number, and we refused it.
+  - Repaired in 95654b9a5: the number means the segment the register holds. The three segments have a file of their own with tests; the test program failed with the old build and is the same now, as are all 18 in the emulated machine. The hosted run and Wine itself are under way.
+  - The launcher showed nothing on 2 of 17 later starts on each side, never on a first one. The trial had ended it by force before; now it ends it in order.
+- 2026-12-28T19:08Z The launcher's first screen takes as long through the translator as without it (2.2 s and 2.1 s), with the same memory.
+  - Work that starts very many small programs is slower: 0.47 s against 0.29 s for 500 of them.
+  - Wine sets itself up through the translator, after a repair (95654b9a5). A free game is the last trial, then a page for the owner.
+- 2026-12-28T19:19Z The last trial (run 52365191626, hosted, red because two of its measurements had no result):
+  - A free game, OpenTTD, opens its main menu through the translator as a 32-bit Linux program and as a 32-bit Windows program under Wine: 0.30 s against 0.28 s, and 0.62 s against 0.51 s. The processor works 1.2 and 1.3 times as much there.
+  - WordPad under Wine opens with the same picture on both sides. The launcher's Windows version opens an empty window on both sides, so it does not count as working.
+  - The launcher shows nothing in 7 of 40 starts natively and in 5 of 40 translated. It is not the translator's fault, and the cause is not known.
+  - Without a result: the game's calculating run was over in 0.6 s on both sides, too short to compare. The time of a key in WordPad was measured beside its window and is not used.
+  - The page for the owner's decision is written and is with the coordinator. The branch is merged with main; nothing is in an image.
+- 2026-12-28T19:24Z blocked: The trial is done. The owner's answer on T1954 says whether it goes on.

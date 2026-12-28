@@ -11,6 +11,9 @@ import { build } from "esbuild";
 import { createElement } from "react";
 import { act, create } from "react-test-renderer";
 import { byteNames } from "../src/byteNames.ts";
+import { drawOwnSvg, installIconHost } from "./iconHost.mjs";
+
+installIconHost();
 
 const app = fileURLToPath(new URL("..", import.meta.url));
 const root = join(app, "../../build");
@@ -34,7 +37,7 @@ await build({
       export { FILES_KEYMAP, FILES_MENUS, Open } from "./src/commands.ts";
       export { CommandRegistry, CommandWindow } from "@rouge-kit/commands";
       export { Fakes, fake, realOf, useDisplayScale, native } from "@rouge-kit/react";
-      export { Table } from "@rouge-kit/components";`,
+      export { drawnIcons, Table } from "@rouge-kit/components";`,
     resolveDir: app,
   },
   outfile: bundle,
@@ -49,7 +52,7 @@ await build({
 });
 const {
   Files, FilesTable, FilesToolbar, FolderCacheContext, FilesWindowContext, FILES_KEYMAP, FILES_MENUS, Open,
-  CommandRegistry, CommandWindow, Table, startFiles, FilesWindows, LiveDb, native, serveShowRequests,
+  CommandRegistry, CommandWindow, drawnIcons, Table, startFiles, FilesWindows, LiveDb, native, serveShowRequests,
   FolderCache, Fakes, fake, realOf, useDisplayScale, useVisiblePictures,
 } = await import(pathToFileURL(bundle).href);
 
@@ -72,7 +75,7 @@ test("Browse Home offers Open on directory rows and only for one selected folder
     await act(() => tree.update(createElement(CommandWindow, { registry, isActive: false },
       createElement(FilesTable, {
         rows: entries, byName: new Map(entries.map(entry => [entry.name, entry])), selected: selection,
-        path: "", title: "Home", emptyText: "Empty", testID: "files",
+        path: "", title: "Home", emptyContent: undefined, testID: "files",
         sort: { column: "name", direction: "ascending" },
         onOpen: name => opened.push(name), onSelect: names => selected.push(names), onSort: () => {},
       }))));
@@ -88,6 +91,12 @@ test("Browse Home offers Open on directory rows and only for one selected folder
   await show(["Work"]);
   assert.equal(shortcut("o"), true);
   const grid = tree.root.findByProps({ role: "grid" });
+  await act(() => grid.props.onFocusWithin(true));
+  const [work, notes] = tree.root.findByType("tlist").props.items;
+  assert.equal(work.c0, "Work");
+  assert.ok(work.d0 && work.a0);
+  assert.notEqual(work.d0, work.a0);
+  assert.ok(!notes.a0);
   await act(() => grid.props.onKeyDown({ key: "ArrowDown" }));
   assert.deepEqual(selected.at(-1), ["notes"]);
   assert.deepEqual(opened, ["Work", "Work"]);
@@ -124,7 +133,7 @@ test("the Name column requests a middle cut and keeps the full text and selectio
     tree = create(createElement(CommandWindow, { registry, isActive: false },
       createElement(FilesTable, {
         rows, byName: new Map(rows.map(row => [row.name, row])), selected: [names[2]],
-        path: "", title: "Maps", emptyText: "Empty", testID: "files",
+        path: "", title: "Maps", emptyContent: undefined, testID: "files",
         sort: { column: "name", direction: "ascending" },
         onOpen: () => {}, onSelect: keys => selected.push(keys), onSort: () => {},
       })));
@@ -142,9 +151,9 @@ test("the Name column requests a middle cut and keeps the full text and selectio
 
 test("the Name icon follows the stored suffix when two labels need disambiguation", async t => {
   const cases = [
-    ["PDF", "file-text"], ["TXT", "file-text"], ["md", "file-text"],
+    ["PDF", "pdf"], ["TXT", "text"], ["md", "text"],
     ["ZIP", "archive"], ["gz", "archive"], ["tar", "archive"],
-    ["pDf", "file-text"], ["ZiP", "archive"], ["unknown", "file"],
+    ["pDf", "pdf"], ["ZiP", "archive"], ["unknown", "file"],
     ["GIF", "image"], ["WebP", "image"], ["jPeG", "image"], ["png", "image"],
     ["folder.pdf", "folder", "directory"], ["link.zip", "file", "symlink"],
   ];
@@ -163,7 +172,7 @@ test("the Name icon follows the stored suffix when two labels need disambiguatio
     tree = create(createElement(CommandWindow, { registry, isActive: false },
       createElement(FilesTable, {
         rows, byName: new Map(rows.map(row => [row.name, row])), selected: [rows[0].name],
-        path: "", title: "Home", emptyText: "Empty", testID: "files",
+        path: "", title: "Home", emptyContent: undefined, testID: "files",
         sort: { column: "name", direction: "ascending" },
         onOpen: () => {}, onSelect: () => {}, onSort: () => {},
       })));
@@ -172,7 +181,12 @@ test("the Name icon follows the stored suffix when two labels need disambiguatio
   assert.notEqual(items[0].c0, items[1].c0);
   assert.deepEqual(items.map(item => [item.key, item.c0]), rows.map(row => [row.name, row.label]));
   assert.deepEqual(items.filter(item => item.isSelected).map(item => item.key), [rows[0].name]);
-  assert.deepEqual(items.map(item => item.g0.name), cases.flatMap(([, icon]) => [icon, icon]));
+  const { icon } = tree.root.findByType(Table).props.columns[0];
+  const expected = cases.flatMap(([, kind]) => [drawnIcons[kind], drawnIcons[kind]]);
+  rows.forEach((row, index) => {
+    assert.equal(icon(row), expected[index], row.label);
+    assert.ok(items[index].d0);
+  });
 });
 
 test("Control-W closes once on desktops where Control is the shortcut modifier", () => {
@@ -216,6 +230,7 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
   let send;
   const previous = globalThis.__kitHost;
   globalThis.__kitHost = {
+    drawOwnSvg,
     isCommandLogo() { return true; },
     connect(listener) { send = event => listener(JSON.stringify(event)); },
     apply(batch) {
@@ -270,7 +285,12 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
   await until(() => row("Readme.txt"));
   // Kit resolves the Open answer to a root by its first frame's ID.
   const browser = ops.find(op => op[0] === "c" && op[2] === "window");
+  const title = root => {
+    const op = ops.findLast(([kind, id, props]) => id === root && (kind === "c" || (kind === "u" && props.window)));
+    return (op[0] === "c" ? op[3] : op[2]).window.title;
+  };
   assert.equal(browser[3].window.id, last);
+  assert.equal(title(browser[1]), "Home");
   assert.notEqual(key, last);
   await until(() => replies.length);
   assert.deepEqual(replies, [{ op: "launched", ask: 1, root: browser[1] }]);
@@ -306,10 +326,82 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
   send({ t: "row", id, key: "Study", action: 1 });
   assert.equal(windows.get(key).path, "Study");
   await until(() => row("Marker.txt"));
+  assert.equal(title(browser[1]), "Study");
   const back = ops.find(op => op[0] === "c" && op[3].id === "files-toolbar-back");
   send({ t: "press", id: back[1] });
   assert.equal(windows.get(key).path, "");
   assert.deepEqual(windows.get(key).selected, ["Study"]);
+
+  await t.test("the Files sidebar saves a released width and keeps it across a narrow window and collapse", async t => {
+    await until(() => row("Study")[4].some(item => item.key === "Study" && item.isSelected));
+    const visit = windows.get(key);
+    const idOf = name => ops.findLast(op => op[0] === "c" && op[3].id === name)[1];
+    const split = idOf("files-split"), divider = idOf("files-split-divider-sidebar");
+    const pane = idOf("files-split-sidebar"), button = idOf("files-toolbar-sidebar");
+    const table = idOf("files-table");
+    const mark = ops.find(op => op[0] === "u" && op[1] === divider && op[2].handle_of)[2].handle_of;
+    const range = () => ops.findLast(op => op[0] === "u" && op[1] === divider && op[2].range)?.[2].range;
+    send({ t: "size", id: split, w: 980, h: 600 });
+    await until(() => range()?.max === 320);
+    assert.deepEqual(range(), { v: 200, min: 160, max: 320 });
+
+    // Selection proofs can commit in parallel. Count only the sidebar's actual writes.
+    db.raw.exec(`CREATE TEMP TABLE saved_sidebar (id TEXT, width INTEGER, hidden INTEGER);
+      CREATE TEMP TRIGGER track_sidebar AFTER UPDATE OF sidebar_width, sidebar_hidden ON open_windows
+      BEGIN INSERT INTO saved_sidebar VALUES (new.window_key, new.sidebar_width, new.sidebar_hidden); END`);
+    t.after(() => db.raw.exec("DROP TRIGGER track_sidebar; DROP TABLE saved_sidebar"));
+    const saved = () => db.raw.all("SELECT width, hidden FROM saved_sidebar WHERE id = ? ORDER BY rowid", [key])
+      .map(({ width, hidden }) => [width, hidden]);
+    let room = 980;
+
+    // Kit reports placement in points, including an up marked canceled for Escape.
+    const drag = async (phase, placed, width = placed, canceled = false) => {
+      const start = ops.length;
+      send({ t: "drag", id: mark, phase, placed: [placed, 0], room: [room, 0], canceled });
+      await until(() => ops.slice(start).some(op => op[0] === "u" && op[1] === pane && op[2].style?.w === width));
+    };
+    await drag("down", 200);
+    await drag("move", 280);
+    assert.deepEqual(saved(), []);
+    await drag("up", 280);
+    assert.deepEqual(saved(), [[280, 0]]);
+
+    // Only 200 fits at minimum size. Neither an arrow at
+    // the limit nor a canceled 20 pt drag should save a smaller preference.
+    room = 680;
+    send({ t: "focus", id: divider, on: true });
+    send({ t: "size", id: split, w: room, h: 360 });
+    await until(() => range()?.max === 200);
+    assert.deepEqual(range(), { v: 200, min: 160, max: 200 });
+    send({ t: "adjust", id: divider, step: 1 });
+    await drag("down", 200);
+    await drag("move", 180);
+    await drag("up", 200, 280, true);
+    assert.deepEqual(saved(), [[280, 0]]);
+    const start = ops.length;
+    send({ t: "keydown", id: divider, key: "Enter" });
+    const panel = idOf("files-split-content-panel");
+    const content = ops.findLast(op => op[0] === "a" && op[2] === panel)[1];
+    const focus = () => ops.slice(start).find(op => op[0] === "ff" && op[1] === content);
+    await until(focus);
+    send({ t: "focusedfirst", ask: focus()[2], found: true });
+    assert.deepEqual(saved(), [[280, 0], [280, 1]]);
+    const reopening = ops.length;
+    send({ t: "press", id: button });
+    await until(() => idOf("files-split-divider-sidebar") !== divider);
+    assert.ok(ops.slice(reopening).some(op => op[0] === "u" && op[1] === button && op[2].checked));
+    assert.ok(!ops.slice(reopening).some(op => op[0] === "f" || op[0] === "ff"));
+    assert.deepEqual(saved().at(-1), [280, 0]);
+    room = 980;
+    send({ t: "size", id: split, w: room, h: 600 });
+    const restored = idOf("files-split-divider-sidebar");
+    await until(() => ops.some(op => op[0] === "u" && op[1] === restored && op[2].range?.v === 280));
+    send({ t: "adjust", id: restored, step: -1 });
+    await until(() => saved().length === 4);
+    assert.deepEqual(saved().at(-1), [279, 0]);
+    assert.deepEqual(windows.get(key), visit);
+    assert.equal(idOf("files-table"), table);
+  });
 
   await t.test("Show waits for its own revealed row and restores the filtered visit on Back", async t => {
     // The real Kit handler, browser and table. Only identity, transport
@@ -409,6 +501,7 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
       (await frameFor(16, Buffer.of(255), Buffer.of(254), "\0ff"))();
       await answer(16, "shown");
       assert.equal(windows.get(key).path, "\0fe");
+      assert.equal(title(browser[1]), "\\xFE");
       assert.deepEqual(windows.get(key).selected, ["\0ff"]);
       assert.deepEqual(identify.mock.calls.at(-1).arguments[1], [Buffer.of(255)]);
     }
@@ -512,6 +605,21 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
     assert.ok(replies[2].root && replies[2].root !== root);
   });
 
+  await t.test("Columns names the window after the selected folder and List after its parent", async () => {
+    const root = replies[2].root;
+    const view = name => {
+      const button = ops.findLast(op => op[0] === "c" && op[3].id === "files-toolbar-view-" + name);
+      send({ t: "press", id: button[1] });
+    };
+    assert.equal(title(root), "Home");
+    send({ t: "row", id: row("Study")[1], key: "Study", action: 0 });
+    await until(() => row("Study")[4].some(item => item.key === "Study" && item.isSelected));
+    view("columns");
+    await until(() => title(root) === "Study");
+    view("list");
+    await until(() => title(root) === "Home");
+  });
+
   await t.test("a late restore and Command-N give each browser its own selection and close target", async () => {
     const homeRoot = replies[2].root;
     const created = () => ops.filter(op => op[0] === "c" && op[2] === "window");
@@ -543,6 +651,8 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
     assert.deepEqual(windows.get(other).selected, ["Marker.txt"]);
     send({ t: "windowfocus", root: homeRoot, on: true, ms: 6 });
     assert.equal(windows.get(active()).path, "");
+    assert.equal(title(homeRoot), "Home");
+    assert.equal(title(study[1]), "Study");
   });
   send({ t: "closing", reason: "quit" });
   assert.ok(stopped);
@@ -694,7 +804,7 @@ test("the List loads only visible pictures and retires a size, replacement and v
   await cache.preload("");
   await act(() => { tree = create(show()); });
   assert.equal(list().estimate, 24);
-  const icon = row(name).g0;
+  const icon = row(name).d0;
   assert.ok(icon);
   assert.equal(row(name).p0, null);
   assert.equal(files.length, 0);
@@ -706,7 +816,7 @@ test("the List loads only visible pictures and retires a size, replacement and v
   assert.deepEqual(calls[0].size, { width: 16, height: 16 });
   assert.equal(calls[0].fit, "contain");
   assert.equal(calls[0].isBackground, true);
-  assert.equal(row(name).g0, icon);
+  assert.equal(row(name).d0, icon);
   assert.equal(row(name).p0, null);
   const first = { release: t.mock.fn() };
   calls[0].finish({ kind: "picture", image: first });
@@ -751,7 +861,7 @@ test("the List loads only visible pictures and retires a size, replacement and v
   calls[4].finish({ kind: "damaged" });
   await until(() => files.every(file => file.fd === -1));
   assert.equal(row(name).p0, null);
-  assert.equal(row(name).g0, icon);
+  assert.equal(row(name).d0.width, 2 * icon.width);
   assert.equal(calls.length, 5);
 
   await act(() => browser.update({ path: "" }));

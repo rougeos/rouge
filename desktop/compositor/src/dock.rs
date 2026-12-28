@@ -6,15 +6,17 @@
 //! - **What it is told**: `"windows":[{"window":12,"id":"org.example.Mail","title":"Inbox",
 //!   "front":true}]`, whole at each change: the windows on every desktop, `WINDOWS_MAX` at most, the one
 //!   used last first, as the switcher has them (switcher.rs). `program` in place of `id` for what is no
-//!   app (apps.rs). `front` is there for the one with the keyboard alone. Dialogs are their window's and
-//!   not listed. A window's number is never used again.
+//!   app (apps.rs). `front` is there for the one with the keyboard alone, and `"minimized":true` for one
+//!   that is in the dock (minimize.rs). Dialogs are their window's and not listed. A window's number is
+//!   never used again.
 //! - **A title is private**, and a claim: cleaned as every string of the feed, cut at `TITLE_MAX`, and in
 //!   no log, no error and no answer of the control socket.
 //! - **When**: the list is made at once as another window is in front, and else `LIST_EVERY` at most,
 //!   whatever changed (a title, a dialog, a window that came or went) and however often. A state line for
 //!   another reason has it as it was last made. While the screen is locked it is not made and no line has it;
 //!   the screen opens with a new one.
-//! - **It says** `{"bring":12}`: that window comes forward with the keyboard, and its desktop with it.
+//! - **It says** `{"bring":12}`: that window comes forward with the keyboard, and its desktop with it,
+//!   out of the dock if it was minimized.
 //!   That needs a press of the person's on the piece, one for each (`feed_is_pressed`), and does nothing
 //!   where the key that switches windows would not (`switcher_is_free`: the screen is locked, a question of
 //!   the system's has the keyboard, or Command-Tab is held), nor for a number that no window has.
@@ -43,7 +45,7 @@ const WINDOWS_MAX: usize = 64;
 /// The longest title it is told, in characters.
 const TITLE_MAX: usize = 128;
 /// How often the list is made while the same window is in front, at most.
-const LIST_EVERY: Duration = Duration::from_millis(250);
+pub const LIST_EVERY: Duration = Duration::from_millis(250);
 
 #[derive(Default)]
 pub struct Dock {
@@ -103,6 +105,9 @@ impl Comp {
             one["title"] = w.toplevel().map(|t| title_of(t.wl_surface(), TITLE_MAX)).unwrap_or_default().into();
             if its_root.as_ref() == Some(&w) {
                 one["front"] = true.into();
+            }
+            if self.is_minimized(&w) {
+                one["minimized"] = true.into();
             }
             told.push(one);
         }

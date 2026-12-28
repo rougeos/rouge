@@ -93,6 +93,13 @@
 // at its own shape (owner, 2026-12-23: "yes for the outlined look for images"): the core gives both to
 // the fitted picture where the box is set by classes alone, so `Picture` takes no size of its own.
 //
+// Apps (T2337): a column with `app` draws, for the rows that name an app, that app's icon in the
+// place of the row's sign, as `<AppIcon>` draws it (appIconPicture.tsx): the same tile, shadow and
+// plate, so a full square is no square here either. A row's app may have no icon, or none read yet:
+// it has the plate, as anywhere. A row that names no app keeps its own sign (a launch's clock). The
+// files are read through the one store of app icons (useAppIcons.ts), and a record names its picture
+// by its shape, so one that arrives sends its own rows' records and no other.
+//
 // Editing (T754; owner, 2026-12-23, on renaming in Files: "Could we do inline rename rather than a
 // dialog?"): a column's cell becomes a text field while the app gives `edit`, one at a time
 // (cellField.tsx). A template row cannot hold a field, so React draws that one row
@@ -124,9 +131,13 @@ import {
   axis, Image, native, step, TemplateList, when, within, type AdjustEvent, type DecodedImage, type DragEvent, type HostNode, type KeyDownEvent,
 } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+import type { AppIconFile } from "@rouge-kit/system";
 import { createRef, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
-import { CellField } from "./cellField.tsx";
+import { iconShape } from "./app-icons.ts";
+import { AppIconPicture } from "./appIconPicture.tsx";
+import { CellField, EDITING_KEYS, type FieldEdit } from "./cellField.tsx";
 import { CutTextTooltip } from "./cutTextTooltip.tsx";
+import { EmptyContent } from "./emptyContent.tsx";
 import { Draggable } from "./draggable.tsx";
 import { isDrawnIcon, type DrawnIcon } from "./drawn-icons.ts";
 import { DrawnIconPicture } from "./drawnIconPicture.tsx";
@@ -139,8 +150,9 @@ import { rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelec
 import type { SelectionMode } from "./selection.ts";
 import { useControlled } from "./useControlled.ts";
 import { useDrawnIcons } from "./useDrawnIcons.ts";
-import { FocusReturnContext } from "./usePressable.ts";
+import { useRowAppIcons } from "./useRowAppIcons.ts";
 import { t, useLocale, type Text } from "@rouge-kit/intl";
+import { useEditedRow } from "./useEditedRow.ts";
 
 //
 // Types.
@@ -180,9 +192,12 @@ export interface TableColumn<T> {
    *  picture up, make none here. To show one that has arrived, render the table again; the same
    *  object for the same picture keeps the row as it is, and another object replaces it. */
   readonly picture?: (row: T) => DecodedImage | undefined;
-  /** The column's pictures are icons with a shape of their own (an app's): each is drawn as it is,
-   *  without the small corner and the thin line that a photo has. */
-  readonly isPictureIcon?: boolean;
+  /** The app a row belongs to, whose icon takes the place of the row's sign or picture (the first
+   *  column only; `icon` is not needed beside it). Undefined for a row that names no app, which keeps
+   *  its own. `{ icon: undefined }` is an app with no icon. `icon` is what `apps.names` gives. Read
+   *  for every row when the table renders, as `picture` is. An app's icon is named here and never
+   *  given as a `picture`: it has our shape, shadow and plate only this way. */
+  readonly app?: (row: T) => { readonly icon: AppIconFile | undefined } | undefined;
   /** The separator at the column's end can be dragged to change its width (`onColumnResize`).
    *  Needs `width`, which the app then keeps: the table stores nothing. Not the last column,
    *  which has no separator at its end. */
@@ -201,29 +216,11 @@ export interface TableSort {
 }
 
 /** One cell being edited in its row, for as long as the app gives it (`TableProps.edit`). */
-export interface TableEdit {
+export interface TableEdit extends FieldEdit {
   /** The row's key and the column's id. The edit belongs to that row: it moves with it when the rows
    *  are sorted, and no other row ever takes it. A row that is not among `rows` has no field. */
   readonly row: string;
   readonly column: string;
-  /** The field's accessible name. */
-  readonly label: Text;
-  /** What the field opens with, whatever the cell shows (a file's full name). Read as the edit
-   *  starts, with `initialSelection`; the field keeps the draft from there. */
-  readonly text: string;
-  /** The part of the text selected as the field opens, as a text field's `initialSelection`. */
-  readonly initialSelection?: { readonly start: number; readonly end: number };
-  /** Why the draft cannot be used: "Name already in use." The field is marked and the reason is
-   *  drawn under it, over the rows below, and said by assistive technology; nothing moves. It stays
-   *  as long as the app gives it: take it away in `onChange`, since only the app knows a name that
-   *  can be used. */
-  readonly error?: Text;
-  readonly onChange?: (text: string) => void;
-  /** Return, or the focus left the field (a press elsewhere, Tab). The app ends the edit by giving
-   *  none; while it gives it, the field keeps its draft, its caret and the focus. */
-  readonly onCommit: (text: string) => void;
-  /** Escape. */
-  readonly onCancel: () => void;
 }
 
 const CELLS = ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7"] as const;
@@ -271,6 +268,12 @@ interface Rec {
   ink: CellInk;
   /** Its picture, which takes the icon's place. */
   p0: DecodedImage | null;
+  /** The app's icon by how it is drawn, or its plate, for a row that names an app: left out of every
+   *  other row. */
+  square: DecodedImage | undefined;
+  cut: DecodedImage | undefined;
+  whole: DecodedImage | undefined;
+  plate: true | undefined;
   /** The icon, when it is a drawing; and its pale one, on a selection in the accent. Left out of every
    *  other row. */
   d0: DecodedImage | undefined;
@@ -299,6 +302,8 @@ interface Cached<T> {
   /** Its selection and its place among the others. */
   readonly sig: string;
   readonly drawn: DrawnIcon | undefined;
+  /** Its app's picture: null for the plate, undefined for a row that names no app. */
+  readonly app: DecodedImage | null | undefined;
   readonly rec: Rec;
 }
 
@@ -335,10 +340,6 @@ const TITLE_CHROME = { text: 32, numeric: 36 } as const;
 // The rows' inset above the first and below the last, in points: the Scroller's `py-2`, which
 // must say the same.
 const ROW_INSET = 8;
-// The table's key while a cell is edited, one its field takes first. A press focuses what takes keys:
-// with none, the press that ends the edit would leave nothing focused for a frame, and the selection
-// gray in it.
-const EDITING_KEYS = ["Escape"];
 // The table's keys while a row can open.
 const TREE_KEYS = [...SELECTABLE_KEYS, "ArrowLeft", "ArrowRight"];
 // The same inside a menu for its rows.
@@ -623,21 +624,16 @@ const HeaderEnd = tiwi.view`
 `;
 
 // A row's picture in the icon's place. The box is the largest it may be: the core gives it each
-// picture's own shape (docs/lists.md), which a photo's corner and hairline follow.
+// picture's own shape (docs/lists.md), which the corner and the hairline follow.
 const Picture = tiwi(Image)`
   w-4
   h-4
   shrink-0
+  rounded-[3px]
+  border-hairline
+  border-line-2
 
   ${{
-    kind: {
-      photo: `
-        rounded-[3px]
-        border-hairline
-        border-line-2
-      `,
-      icon: "",
-    },
     dimmed: "opacity-50",
   }}
 `;
@@ -1048,7 +1044,6 @@ export function Table<T>(props: TableProps<T>) {
   const toneOf = cols[0]?.iconTone;
   // The same for every row: a constant of the template's icon, not a field of the records.
   const isIconFilled = !!cols[0]?.isIconFilled;
-  const isPictureIcon = !!cols[0]?.isPictureIcon;
   const pictureOf = cols[0]?.picture;
   const drawnOf = useDrawnIcons(ICON_SIZE);
   // Read at each render, as `picture` promises: an app may keep its columns and look the pictures up
@@ -1059,6 +1054,7 @@ export function Table<T>(props: TableProps<T>) {
     kept.current = read;
   }
   const pictures = kept.current;
+  const appIconsShown = useRowAppIcons(rows, cols[0]?.app);
 
   // The template's handlers are captured once: they reach the current props through this.
   const activate = useRef((_: string) => {});
@@ -1161,20 +1157,12 @@ export function Table<T>(props: TableProps<T>) {
     reported.current = keys;
     inView.current(keys);
   }, []);
-  // Whether the row being edited is scrolled out of view, all of it but the 8 pt of the inset.
-  const [isEditAway, setEditAway] = useState(false);
-  const editAt = useRef(editIndex);
-  editAt.current = editIndex;
-  const lookForEdit = useCallback(() => {
-    const at = editAt.current, r = range.current;
-    setEditAway(at >= 0 && !!r && (at < r[0] || at >= r[1]));
-  }, []);
+  const { isAway: isEditAway, onRange: onEditRange, show: showEdit, leave: leaveEdit, onFocus: onEditFocus } = useEditedRow(s.listRef, editing?.row, editIndex, editing && `${editing.row} ${editing.column}`);
   const onVisibleRange = useCallback((first: number, last: number) => {
     range.current = [first, last];
     reportInView();
-    lookForEdit();
+    onEditRange(first, last);
   }, [reportInView]);
-  useLayoutEffect(lookForEdit, [editIndex]);
   useLayoutEffect(() => {
     const list = s.listRef.current;
     const was = sent.current;
@@ -1197,12 +1185,6 @@ export function Table<T>(props: TableProps<T>) {
       native.show(list, { row: shown });
     }
   }, [shown, contentKey, rows.length === 0]);
-  // The row being edited is in view as its field opens.
-  useLayoutEffect(() => {
-    if (editing && s.listRef.current) {
-      native.show(s.listRef.current, { visible: editing.row });
-    }
-  }, [editing?.row, editing?.column]);
   // A table with no rows has no list: the next one's range is its own.
   useLayoutEffect(() => {
     if (order.length === 0) {
@@ -1230,17 +1212,19 @@ export function Table<T>(props: TableProps<T>) {
       const depth = tree?.depths[i] ?? 0, isParent = !!tree?.parents.has(key), isExpanded = isParent ? open.has(key) : null;
       const cellInk: CellInk = sel === "off" || !absent.has(key) ? "row" : isOn && family === "a" ? "absent-accent" : "absent";
       const sig = `${sel}${band}${isCursor ? "c" : ""}${cannotOpen ? "n" : ""}${isOutlined ? "o" : ""}${cellInk}${tree ? `${canAnyOpen}${depth}${isExpanded}` : ""}`;
-      const picture = pictures?.[i] ?? null;
+      const app = appIconsShown?.[i];
+      const picture = app === undefined ? pictures?.[i] ?? null : null;
       const drawings = (icon: DrawnIcon | undefined) => [icon && drawnOf(icon, false), icon && isOn && family === "a" ? drawnOf(icon, true) : undefined] as const;
       const old = cache.current.get(key);
-      if (old && old.row === row && old.sig === sig && old.rec.p0 === picture) {
+      if (old && old.row === row && old.sig === sig && old.app === app && old.rec.p0 === picture) {
         const [d0, a0] = drawings(old.drawn);
         if (old.rec.d0 === d0 && old.rec.a0 === a0) {
           next.set(key, old);
           return old.rec;
         }
       }
-      const icon = iconOf?.(row as never);
+      const icon = app === undefined ? iconOf?.(row as never) : undefined;
+      const shape = app ? iconShape(app) : undefined;
       const drawn = icon && isDrawnIcon(icon) ? icon : undefined;
       const [d0, a0] = drawings(drawn);
       const c = cols.map((col) => col.value(row));
@@ -1249,6 +1233,8 @@ export function Table<T>(props: TableProps<T>) {
       const made: Rec = {
         key, isSelected: isOn, sel, isCursor, band, g0: icon && !isDrawnIcon(icon) ? icon : null, ink: cellInk, gi: sel === "off" || cellInk !== "row" ? (drawn ? "faded" : "row") : glyphInk(toneOf ? toneOf(row as never) : "secondary", ink),
         p0: picture, d0, a0, cannotOpen, isOutlined,
+        square: shape === "square" ? app! : undefined, cut: shape === "tile" ? app! : undefined,
+        whole: shape === "other" ? app! : undefined, plate: app === null ? true : undefined,
         ...(tree && {
           hasSlot: canAnyOpen, isParent, isExpanded, depth: DEPTHS[Math.min(depth, DEPTHS.length - 1)]!,
           dg: isExpanded ? chevronDown : chevronShut, di: sel === "off" || cellInk !== "row" ? "row" : glyphInk("secondary", ink),
@@ -1257,12 +1243,12 @@ export function Table<T>(props: TableProps<T>) {
         c0: c[0] ?? "", c1: c[1] ?? "", c2: c[2] ?? "", c3: c[3] ?? "", c4: c[4] ?? "", c5: c[5] ?? "", c6: c[6] ?? "", c7: c[7] ?? "",
       };
       const rec = old && (Object.keys(made) as (keyof Rec)[]).every((k) => Object.is(old.rec[k], made[k])) ? old.rec : made;
-      next.set(key, { row, sig, drawn, rec });
+      next.set(key, { row, sig, drawn, app, rec });
       return rec;
     });
     cache.current = next;
     return out;
-  }, [rows, order, s.state.selected, s.state.cursor, menu?.isOpen, menu?.outlined, disabled, absent, shut, family, look, isAlternating, cols, pictures, drawnOf, tree, open, chevronShut]);
+  }, [rows, order, s.state.selected, s.state.cursor, menu?.isOpen, menu?.outlined, disabled, absent, shut, family, look, isAlternating, cols, pictures, appIconsShown, drawnOf, tree, open, chevronShut]);
 
   // Resizable columns: the widths the template and the header cells were built with, and the
   // shared values (one per column, named for this table) that move them from there.
@@ -1421,12 +1407,16 @@ export function Table<T>(props: TableProps<T>) {
                         ))}
                       </ChevronSlot>
                     )) : undefined}
-                    {i === 0 && iconOf ? (
+                    {i === 0 && (iconOf || c.app) ? (
                       <CellIcon role="none" $ink={v.gi}>
                         {orPicture(when(r.g0, <Glyph glyph={r.g0!} filled={isIconFilled} stroke={1.75} />))}
                         {orPicture(when(r.d0, <DrawnIconPicture picture={r.d0!} size={ICON_SIZE} windows={v.drawnIn} testID={`${testID}-${r.key}-drawing`} />))}
                         {orPicture(when(r.a0, <DrawnIconPicture picture={r.a0!} size={ICON_SIZE} windows="active" testID={`${testID}-${r.key}-drawing-on-accent`} />))}
-                        {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0! }} $kind={isPictureIcon ? "icon" : "photo"} $dimmed={v.isDimmed} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
+                        {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0! }} $dimmed={v.isDimmed} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
+                        {c.app ? when(r.plate, <AppIconPicture picture={undefined} size={ICON_SIZE} isDimmed={v.isDimmed} testID={`${testID}-${r.key}-app`} />) : undefined}
+                        {c.app ? when(r.square, <AppIconPicture picture={{ image: r.square!, shape: "square" }} size={ICON_SIZE} isDimmed={v.isDimmed} testID={`${testID}-${r.key}-app`} />) : undefined}
+                        {c.app ? when(r.cut, <AppIconPicture picture={{ image: r.cut!, shape: "tile" }} size={ICON_SIZE} isDimmed={v.isDimmed} testID={`${testID}-${r.key}-app`} />) : undefined}
+                        {c.app ? when(r.whole, <AppIconPicture picture={{ image: r.whole!, shape: "other" }} size={ICON_SIZE} isDimmed={v.isDimmed} testID={`${testID}-${r.key}-app`} />) : undefined}
                       </CellIcon>
                     ) : undefined}
                     {field?.column === c.id ? field.content : <T style={lower}>{r[CELLS[i]!]}</T>}
@@ -1451,6 +1441,7 @@ export function Table<T>(props: TableProps<T>) {
           text={editing.text}
           initialSelection={editing.initialSelection}
           error={editing.error}
+          reasonAlign="start"
           isAway={isEditAway}
           isPreview={!!forced.forceState?.includes("focus")}
           metrics={m}
@@ -1459,11 +1450,8 @@ export function Table<T>(props: TableProps<T>) {
           onChange={editing.onChange}
           onCommit={editing.onCommit}
           onCancel={editing.onCancel}
-          onFocusLost={() => {
-            if (s.wrapRef.current) {
-              native.focus(s.wrapRef.current);
-            }
-          }}
+          onShow={showEdit}
+          leaveRef={leaveEdit}
         />
       ),
     }),
@@ -1493,6 +1481,7 @@ export function Table<T>(props: TableProps<T>) {
       // press takes it to another row, the table never was without it, and the selection keeps its
       // color in every frame.
       onFocusWithin={s.setFocused}
+      onFocus={onEditFocus}
     >
       <Header role="row" testID={`${testID}-header`} onContextMenu={menu ? noMenu : undefined}>
         {cols.map((c, i) => {
@@ -1567,9 +1556,7 @@ export function Table<T>(props: TableProps<T>) {
       </Header>
       <Body ref={s.bodyRef} measure role="none">
         {hasEmptyContent ? (
-          <FocusReturnContext.Provider value={focusOnTable}>
-            <EmptyLayout role="none">{emptyContent}</EmptyLayout>
-          </FocusReturnContext.Provider>
+          <EmptyContent holder={s.wrapRef}>{emptyContent}</EmptyContent>
         ) : rows.length === 0 ? (
           <EmptyLayout role="none"><Empty testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
         ) : (

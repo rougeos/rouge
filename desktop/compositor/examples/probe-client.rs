@@ -24,6 +24,8 @@
 //!   shape commit | second | destroy | flood N    commit the surface; a second shape object; destroy it;
 //!                                                N set_corner_radius(N % 33) without a commit
 //!   fullscreen on|off                            set_fullscreen / unset_fullscreen; answers "configures N"
+//!   minimize                                     set_minimized
+//!   can-minimize                                 "can C": whether the last wm_capabilities had it
 //!   states                                       the last configure: "states max M full F size W H"
 //!   resizing                                     "resizing R": whether the last toplevel configure said so
 //!   suspended                                    "suspended S": the same of that state
@@ -599,6 +601,7 @@ struct State {
     last_states: (bool, bool),
     is_resizing: bool,
     is_suspended: bool,
+    can_minimize: bool,
     layers_closed: u32,
     /// A cursor of our own (`cursor`), set at each pointer enter.
     cursor: Option<WlSurface>,
@@ -1603,6 +1606,11 @@ fn main() {
         }
         let Some(line) = read_line(input_fd.as_raw_fd()) else { break };
         let a: Vec<&str> = line.split_whitespace().collect();
+        // What answers from the events heard reads first what was sent before the command (T2437): the
+        // control socket answers a check before the events of that turn are on their way here.
+        if !frozen && matches!(a.first(), Some(&"token" | &"pings")) {
+            let _ = cx.queue.roundtrip(&mut cx.state);
+        }
         let answer = match a.as_slice() {
             ["toplevel", w, h, rgb, flags @ ..] => {
                 let (w, h, rgb) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
@@ -1775,6 +1783,16 @@ fn main() {
                 cx.roundtrip();
                 cx.dispatch_for(Duration::from_millis(200));
                 format!("configures {}", cx.state.configures - before)
+            }
+            ["minimize"] => {
+                win.as_ref().unwrap().toplevel.set_minimized();
+                cx.roundtrip();
+                cx.dispatch_for(Duration::from_millis(200));
+                "ok".into()
+            }
+            ["can-minimize"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("can {}", cx.state.can_minimize as u8)
             }
             ["fullscreen", on] => {
                 let wn = win.as_ref().unwrap();
@@ -5335,6 +5353,8 @@ impl Dispatch<XdgToplevel, ()> for State {
             }
             xdg_toplevel::Event::Close => st.closes += 1,
             xdg_toplevel::Event::ConfigureBounds { width, height } => st.bounds = Some((width, height)),
+            // xdg_toplevel.wm_capabilities: minimize 4.
+            xdg_toplevel::Event::WmCapabilities { capabilities } => st.can_minimize = capabilities.as_chunks::<4>().0.iter().any(|c| u32::from_ne_bytes(*c) == 4),
             _ => {}
         }
     }

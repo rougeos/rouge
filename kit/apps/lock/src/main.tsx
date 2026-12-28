@@ -7,6 +7,7 @@
 // the compositor starts it again.
 import { render } from "@rouge-kit/react";
 import { accounts, network, watch, type Source } from "@rouge-kit/system";
+import { watchLock, type LockState } from "./lockLine.ts";
 import { LockProgram } from "./lockProgram.tsx";
 
 //
@@ -23,9 +24,18 @@ const FIRST_READING_MS = 500;
 /** Once `source` is read, or cannot be. It stays watched: the screen reads it from here on. */
 const read = (source: Source<unknown>) => new Promise<void>(resolve => void watch(source, resolve));
 
-// Started again in the middle of a lock, its first picture is a whole one.
+/** What the compositor tells first, as soon as this program listens. */
+const firstState = new Promise<LockState>(resolve => {
+  const { now } = watchLock(resolve);
+  if (now) {
+    resolve(now);
+  }
+});
+
+// Started again in the middle of a lock, its first picture is a whole one. At the sign-in screen nobody's
+// account is read: the compositor says who there is.
 await Promise.race([
-  Promise.all([read(accounts.list), read(network.state)]),
+  Promise.all([firstState.then(({ signIn }) => signIn ? undefined : read(accounts.list)), read(network.state)]),
   new Promise(resolve => setTimeout(resolve, FIRST_READING_MS)),
 ]);
 render(<LockProgram />);

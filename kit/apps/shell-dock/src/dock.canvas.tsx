@@ -1,16 +1,23 @@
-// The dock on the canvas (T780): the bar as it ships, over made-up apps and a wallpaper. The apps'
-// windows, the press and the room it keeps are the compositor's, and not here.
+// The dock on the canvas (T780, T774): the bar as it ships, over made-up apps, a made-up folder and a
+// wallpaper. The apps' windows, the press and the room it keeps are the compositor's, and not here.
 import type { FC } from "react";
 import { entry } from "@rouge-kit/canvas";
-import { fake, Fakes } from "@rouge-kit/react";
+import { Preview } from "@rouge-kit/components";
+import { fake, Fakes, type DecodedImage } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { approvedIconFakes, approvedIconFile, type ApprovedApp } from "../../../packages/components/canvas/approvedIcons.ts";
+import { paintedPicture, type Scene } from "../../prototypes/dock/painted-pictures.ts";
 import { WallpaperField } from "../../prototypes/materials/wallpaperField.tsx";
 import { WALLPAPERS } from "../../prototypes/materials/wallpaper-tint.ts";
 import { DockBar } from "./dockBar.tsx";
 import { surfaceHeight, type DockSize } from "./dockGeometry.ts";
-import type { DockApp, DockCondition } from "./dockRow.ts";
+import type { DockApp, DockCondition, DockWindow } from "./dockRow.ts";
+import { fileKind } from "./fileKind.ts";
+import type { ShownFolder } from "./folderContents.ts";
+import { folderPlace } from "./openFolderItem.ts";
+import type { FolderView } from "./tables.ts";
 import { useDockApps } from "./useDockApps.ts";
+import { useDockFolders, type DockFolder } from "./useDockFolders.ts";
 
 //
 // Constants.
@@ -40,8 +47,35 @@ const NO_ICON: DockApp = { ...app("Files", "running"), id: "org.example.Chess", 
 
 const STATES: readonly DockApp[] = [app("Files"), app("Browser", "running"), app("Mail", "starting"), app("Messages", "late"), app("Notes", "stuck"), app("Music", "ended"), NO_ICON];
 
+const MINIMIZED: readonly DockWindow[] = [
+  { window: 1, name: "Trip to Lisbon", icon: approvedIconFile("Notes") },
+  { window: 2, name: "Chess", icon: undefined },
+];
+
 /** More than the screen's width holds at the size that was chosen. */
 const MANY: readonly DockApp[] = [0, 1, 2].flatMap(time => USUAL.map(each => ({ ...each, id: `${each.id}-${time}` })));
+
+const downloads = (shown: ShownFolder<DecodedImage>, view: FolderView = "grid"): DockFolder => {
+  const contents = { now: () => shown, subscribe: () => () => {}, setSide: () => {}, setIsOpen: () => {}, end: () => {} };
+  return { word: "downloads", view, place: folderPlace("Downloads"), contents };
+};
+
+const holding = (files: readonly (readonly [string, Scene?])[], count = files.length): ShownFolder<DecodedImage> => ({
+  kind: "read",
+  count,
+  items: files.map(([label, scene], i) => ({ id: `${i}`, label, name: label, kind: fileKind(label), picture: scene && paintedPicture(scene) })),
+});
+
+const FOUR = [["Boat trip 014.jpg", "boat"], ["Invoice 2026-118.pdf"], ["Rental agreement, signed copy.pdf"], ["Concert poster.png", "poster"]] as const;
+
+const FORTY = [
+  ...FOUR, ["Recipe cards.zip"], ["Harbor at night.png", "night"], ["Budget 2027.xlsx"], ["Garden in May.jpg", "garden"], ["Interview.m4a"], ["Harbor walk.mp4"],
+  ["Plans for the summer.pptx"], ["A name that is so long that it is cut in its middle, version 3.pdf"],
+  ...Array.from({ length: 28 }, (_, i) => [`Photo ${i + 1}.jpg`, (["garden", "night", "boat", "poster"] as const)[i % 4]] as const),
+] as const;
+
+const NO_FOLDER: readonly DockFolder[] = [];
+const NO_WINDOW: readonly DockWindow[] = [];
 
 //
 // Props.
@@ -49,7 +83,11 @@ const MANY: readonly DockApp[] = [0, 1, 2].flatMap(time => USUAL.map(each => ({ 
 
 interface ShownProps {
   readonly apps: readonly DockApp[];
+  readonly minimized?: readonly DockWindow[];
   readonly size: DockSize;
+  readonly folders?: readonly DockFolder[];
+  /** The room over the dock, for a card that is open in it. */
+  readonly room?: number;
 }
 
 //
@@ -68,7 +106,6 @@ const Wallpaper = tiwi.view`
 
 const Bottom = tiwi.view`
   absolute
-  inset-0
 `;
 
 //
@@ -76,15 +113,21 @@ const Bottom = tiwi.view`
 //
 
 const Shown: FC<ShownProps> = props => {
-  const { apps, size } = props;
-  const height = surfaceHeight(size);
+  const { apps, minimized = NO_WINDOW, size, folders = NO_FOLDER, room = 0 } = props;
+  const height = surfaceHeight(size) + room;
   const nothing = () => {};
 
   return (
-    <Fakes fakes={[...approvedIconFakes(), fake(useDockApps, () => ({ apps, onLauncher: nothing, onPress: nothing, onAsk: nothing, onBring: nothing, onKeep: nothing, onDismiss: nothing, onForceQuit: nothing }))]}>
+    <Fakes
+      fakes={[
+        ...approvedIconFakes(),
+        fake(useDockApps, () => ({ apps, minimized, onLauncher: nothing, onPress: nothing, onAsk: nothing, onBring: nothing, onKeep: nothing, onDismiss: nothing, onForceQuit: nothing })),
+        fake(useDockFolders, () => ({ folders, onOpenItem: nothing, onOpenFolder: nothing, onView: nothing, onRemove: nothing })),
+      ]}
+    >
       <Screen role="none" style={{ w: WIDTH, h: height }}>
         <Wallpaper role="none" style={{ abs: [0, height - AREA] }}><WallpaperField wallpaper={WALLPAPERS.warm} w={WIDTH} h={AREA} /></Wallpaper>
-        <Bottom role="none"><DockBar size={size} testID="dock" /></Bottom>
+        <Bottom role="none" style={{ abs: [0, room], w: WIDTH, h: surfaceHeight(size) }}><DockBar size={size} areFoldersOpen={room > 0} testID="dock" /></Bottom>
       </Screen>
     </Fakes>
   );
@@ -94,11 +137,24 @@ const Shown: FC<ShownProps> = props => {
 // Entries.
 //
 
-const show = (title: string, apps: readonly DockApp[], size: DockSize = "regular", more: { readonly moving?: true } = {}) =>
-  entry(`The dock: ${title}`, () => <Shown apps={apps} size={size} />, { group: GROUP, size: "content", ...more });
+const show = (title: string, apps: readonly DockApp[], size: DockSize = "regular", more: { readonly moving?: true } = {}, minimized = NO_WINDOW) =>
+  entry(`The dock: ${title}`, () => <Shown apps={apps} minimized={minimized} size={size} />, { group: GROUP, size: "content", ...more });
 
 export const Usual = show("the first apps", USUAL);
 export const Small = show("small", USUAL, "small");
 export const States = show("each state", STATES, "regular", { moving: true });
 export const Empty = show("no app kept", []);
 export const Many = show("more than fit", MANY);
+export const Minimized = show("two windows minimized", USUAL, "regular", {}, MINIMIZED);
+
+const open = (title: string, shown: ShownFolder<DecodedImage>) =>
+  entry(`A folder in the dock: ${title}`, () => <Preview><Shown apps={USUAL} size="regular" folders={[downloads(shown)]} room={460} /></Preview>, {
+    group: GROUP, size: "content", moving: ["dock-folder-downloads-card"],
+  });
+
+export const WithFolder = entry("The dock: with a folder, and two windows minimized", () => <Shown apps={USUAL} size="regular" folders={[downloads(holding(FOUR), "list")]} minimized={MINIMIZED} />, { group: GROUP, size: "content" });
+export const OneFile = open("one file", holding(FOUR.slice(0, 1)));
+export const FourFiles = open("four files", holding(FOUR));
+export const FortyFiles = open("forty files", holding(FORTY));
+export const NoFile = open("nothing in it", holding([]));
+export const Unreadable = open("one that cannot be read", { kind: "unreadable" });

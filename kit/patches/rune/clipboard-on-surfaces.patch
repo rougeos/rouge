@@ -1,0 +1,92 @@
+diff --git a/crates/rune-host/src/overlay.rs b/crates/rune-host/src/overlay.rs
+index 2b5c0440..25146ff1 100644
+--- a/crates/rune-host/src/overlay.rs
++++ b/crates/rune-host/src/overlay.rs
+@@ -506,6 +506,10 @@ impl Backing {
+     #[doc(hidden)] pub hidden_pace: crate::window::HiddenPace,
+     /// Coalescing gate for this overlay's `WakeEvent::App` lane when connected to the event loop.
+     #[doc(hidden)] pub app_woken: Option<crate::window::WakeGate>,
++    /// Wayland without data-control: this overlay's hold of the display's data device, without
++    /// which nothing it asks of the clipboard is answered.
++    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
++    #[doc(hidden)] pub clipboard_hold: Option<crate::platform::wayland::drop::ClipboardHold>,
+     /// Set when the live accessibility adapter's waker fires so `a11y_turn` probes
+     /// `system_screen_reader_active()` only after an actual accessibility wake or attach.
+     #[doc(hidden)] pub a11y_woken: Option<Arc<AtomicBool>>,
+diff --git a/crates/rune-host/src/overlay/any_host.rs b/crates/rune-host/src/overlay/any_host.rs
+index 523f8764..59ffe8a0 100644
+--- a/crates/rune-host/src/overlay/any_host.rs
++++ b/crates/rune-host/src/overlay/any_host.rs
+@@ -643,6 +643,11 @@ impl AnyHost for OverlayHost {
+         if core.presence.shown() && crate::window::is_wayland(_event_loop) {
+             crate::platform::wayland::primary_selection::wire::ensure_for_event_loop(_event_loop);
+             crate::platform::wayland::drop::ensure_clipboard_for_event_loop(_event_loop);
++            // A read reaches that device only through a hold, which a window takes for itself.
++            if core.clipboard_hold.is_none() {
++                let wake = crate::sync::lock_unpoisoned(&core.shared.wake).clone();
++                core.clipboard_hold = wake.and_then(|wake| crate::platform::wayland::drop::hold_clipboard_for_event_loop(_event_loop, wake));
++            }
+         }
+         core.poll_activation_tokens(crate::time::now());
+         core.apply_cursor(app.rt());
+diff --git a/crates/rune-host/src/overlay/init.rs b/crates/rune-host/src/overlay/init.rs
+index 2d5d6ed0..d8a774fb 100644
+--- a/crates/rune-host/src/overlay/init.rs
++++ b/crates/rune-host/src/overlay/init.rs
+@@ -125,6 +125,8 @@ impl OverlayCore {
+             backoff: Default::default(),
+             hidden_pace: Default::default(),
+             app_woken: None,
++            #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
++            clipboard_hold: None,
+             a11y_woken: None,
+             #[cfg(any(target_os = "macos", target_os = "windows"))]
+             frame_wake: None,
+diff --git a/crates/rune-host/src/platform/wayland/drop.rs b/crates/rune-host/src/platform/wayland/drop.rs
+index 2029b983..2d2ff1b6 100644
+--- a/crates/rune-host/src/platform/wayland/drop.rs
++++ b/crates/rune-host/src/platform/wayland/drop.rs
+@@ -24,6 +24,7 @@
+     dispatch_pending_clipboard, ensure_clipboard_for_display_ptr, ensure_clipboard_for_event_loop, ensure_clipboard_for_window,
+     finish_drop, has_active_drag, has_clipboard, has_pending_promised_feedback,
+     has_pending_wayland_events, has_viewporter, hold_clipboard,
++    hold_clipboard_for_event_loop,
+     install, needs_wayland_wake, next_feedback_deadline, owns_clipboard, poll_feedback_timeouts,
+     pump_clipboard,
+     send_clipboard, set_feedback, set_interest, sync_app_drag, take, take_app_drag, try_write_focused,
+diff --git a/crates/rune-host/src/platform/wayland/drop/wire.rs b/crates/rune-host/src/platform/wayland/drop/wire.rs
+index 828cc60e..e2c114f2 100644
+--- a/crates/rune-host/src/platform/wayland/drop/wire.rs
++++ b/crates/rune-host/src/platform/wayland/drop/wire.rs
+@@ -65,7 +65,7 @@ use clipboard::{ClipboardWorker, OwnedClipboard};
+ #[doc(hidden)] pub use clipboard::{
+     ClipboardCmd, ClipboardHold, dispatch_pending_clipboard, ensure_clipboard_for_display_ptr, ensure_clipboard_for_event_loop,
+     ensure_clipboard_for_window, has_clipboard, has_pending_wayland_events, hold_clipboard,
+-    mark_display_dead, needs_wayland_wake, owns_clipboard, pump_clipboard, send_clipboard,
++    hold_clipboard_for_event_loop, mark_display_dead, needs_wayland_wake, owns_clipboard, pump_clipboard, send_clipboard,
+     try_write_focused,
+ };
+ #[cfg(any(test, feature = "test-hooks"))]
+diff --git a/crates/rune-host/src/platform/wayland/drop/wire/clipboard.rs b/crates/rune-host/src/platform/wayland/drop/wire/clipboard.rs
+index c01f82e5..29d1ca4a 100644
+--- a/crates/rune-host/src/platform/wayland/drop/wire/clipboard.rs
++++ b/crates/rune-host/src/platform/wayland/drop/wire/clipboard.rs
+@@ -118,6 +118,18 @@ impl Drop for ClipboardHold {
+ /// off Wayland, with data-control, or without `wl_data_device_manager`.
+ #[doc(hidden)] pub fn hold_clipboard(window: &winit::window::Window, wake: Waker) -> Option<ClipboardHold> {
+     let (display_ptr, _) = wayland_ids(window)?;
++    hold_display_clipboard(display_ptr, wake)
++}
++
++/// [`hold_clipboard`] for a layer surface, which has no window: the overlay holds it while it
++/// lives. A read has no other way to the data device, so a program of layer surfaces only could
++/// copy and never paste.
++#[doc(hidden)] pub fn hold_clipboard_for_event_loop(event_loop: &winit::event_loop::ActiveEventLoop, wake: Waker) -> Option<ClipboardHold> {
++    use winit::platform::wayland::ActiveEventLoopExtWayland;
++    hold_display_clipboard(event_loop.wayland_display_ptr()?.as_ptr() as usize, wake)
++}
++
++fn hold_display_clipboard(display_ptr: usize, wake: Waker) -> Option<ClipboardHold> {
+     if has_data_control(display_ptr)? {
+         return None;
+     }

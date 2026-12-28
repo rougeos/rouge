@@ -973,6 +973,23 @@ portal org.freedesktop.portal.NetworkMonitor
 """
 CEIL_SHARE = "/usr/share/rouge/flatpak"
 CEIL_GRANTS = "/var/lib/rouge/flatpak/grants"
+
+
+def grants_folder():
+    """The folder for the test's own grants. True: it was there, as the image
+    makes it, and is left as it is."""
+    had = os.path.exists(CEIL_GRANTS)
+    if not had:
+        sh(f"mkdir -p {CEIL_GRANTS} && chmod 755 {CEIL_GRANTS}")
+    return had
+
+
+def grants_back(had, *apps):
+    """Removes the test's own grants, by name: any other is the image's, as
+    Software's is (F31 looks at it). The folder goes if the test made it."""
+    sh("rm -f " + " ".join(f"{CEIL_GRANTS}/{a}" for a in apps) + ("" if had else f"; rmdir {CEIL_GRANTS} /var/lib/rouge/flatpak"))
+
+
 # Inside the app: what it reached. A host process it starts writes
 # ~/user/fg-ceil-<name>-<how>; the host side reads those files.
 CEIL_PROBE = r"""
@@ -1172,7 +1189,7 @@ def ceiling(user):
     res["bad_ceiling"] = {"out": out[-600:], "ok": "Nothing is granted to" in out and kv(out).get("net", "").split() == ["lo"]
                           and "own_app_id" in kv(out) and "(uint32 1,)" not in kv(out)["own_app_id"]}
     os.chmod(f"{share}/ceiling", 0o644)
-    sh(f"mkdir -p {CEIL_GRANTS} && chmod 755 {CEIL_GRANTS}")
+    had = grants_folder()
     with open(f"{CEIL_GRANTS}/{none}", "w") as f:
         f.write("rouge-flatpak-grant 1\ndevice all\n")
     os.chmod(f"{CEIL_GRANTS}/{none}", 0o644)
@@ -1196,7 +1213,7 @@ def ceiling(user):
                        timeout=timeout + 60)[1]
 
     r2 = res["review1"] = {}
-    sh(f"rm -f {CEIL_GRANTS}/*")
+    sh(f"rm -f {CEIL_GRANTS}/{none}")
     # An app whose id falls under the portals' names does not own it.
     rc, out = as_user(user, f"flatpak run --command=bash org.freedesktop.portal.CeilOwn -c \"$(cat {WORK}/ceil.sh)\" ceil portalid 2>&1",
                       timeout=180)
@@ -1317,11 +1334,8 @@ def ceiling(user):
     res["names_bad_line"] = start(f"{NAME}.Office")[-400:]
     ceil_file(CEIL_STRICT)
 
-    # Back as it was: the image's own ceiling, no grants.
-    if res["grants_dir_before"]:
-        sh(f"rm -f {CEIL_GRANTS}/* && chown root:root {CEIL_GRANTS} && chmod 755 {CEIL_GRANTS}")
-    else:
-        sh(f"rm -rf {CEIL_GRANTS} && rmdir /var/lib/rouge/flatpak 2>/dev/null")
+    # Back as it was: the image's own ceiling, and its own grants alone.
+    grants_back(had, none, other)
     res["grants_dir_after"] = sh(f"stat -c '%U %a' {CEIL_GRANTS} 2>&1")[1]
     res["umount"] = sh(f"umount {CEIL_SHARE}")
     res["uninstall"] = as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {apps} org.rouge.Test.Ceil.Upd",
@@ -1343,7 +1357,8 @@ def would_get(user):
     Then the questions that have no answer."""
     home, share = f"/home/{user}", f"{WORK}/look-share"
     every = "org.rouge.Test.Ceil.Every"
-    had = os.path.exists(CEIL_GRANTS)
+    granted = (every, GREEDY, "org.rouge.Test.Ceil.GetsPart")
+    had = grants_folder()
     res = {"answers": {}}
     sh(f"rm -rf {share} && mkdir -p {share} && cp -a {CEIL_SHARE}/. {share}/")
     with open(f"{share}/ceiling", "w") as f:
@@ -1386,13 +1401,12 @@ def would_get(user):
         if when == "before":
             res["wrote"] = seen != files()
         state = "granted"
-        sh(f"mkdir -p {CEIL_GRANTS} && chmod 755 {CEIL_GRANTS}")
-        for a in (every, GREEDY, "org.rouge.Test.Ceil.GetsPart"):
+        for a in granted:
             with open(f"{CEIL_GRANTS}/{a}", "w") as f:
                 f.write("rouge-flatpak-grant 1\ndevice all\ntalk org.freedesktop.Notifications\nsocket cups\n")
             os.chmod(f"{CEIL_GRANTS}/{a}", 0o644)
         ask_all(when, command)
-        sh(f"rm -f {CEIL_GRANTS}/*")
+        sh("rm -f " + " ".join(f"{CEIL_GRANTS}/{a}" for a in granted))
         state = "override"
         as_user(user, f"flatpak override --user --unshare=network --nofilesystem=~/user {every}")
         ask_all(when, command)
@@ -1414,8 +1428,7 @@ def would_get(user):
     res["installed"] = as_user(user, f"{ask1} rouge-test {every}")
     as_user(user, f"rm -f {home}/user/fg-look; flatpak remote-delete --user --force look-down; "
                   f"flatpak uninstall --user -y --noninteractive --delete-data {' '.join(LOOK_APPS)}")
-    if not had:
-        sh(f"rmdir {CEIL_GRANTS} /var/lib/rouge/flatpak 2>/dev/null")
+    grants_back(had, *granted)
     sh(f"rm -rf {share}")
     return res
 

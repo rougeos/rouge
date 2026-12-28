@@ -24,7 +24,10 @@ Each of these is a fault that was put back and seen here:
 20. another piece of the shell started here;
 21. a socket that any program can come to;
 22. an Escape on an empty field that leaves the choice where it is;
-23. the setup of a new computer taken for this screen (T2432).
+23. a choice that counts after a press of another button than the first;
+24. a letter for the next person under the picture of the one before;
+25. the setup of a new computer taken for this screen (T2432);
+26. a level told of a key that no desktop's program has.
 
 What this cannot try, and an image's test has to: that the service takes the compositor of the
 sign-in screen for what it is, and that the session it starts comes to the front."""
@@ -384,9 +387,12 @@ def setup(hc, renderer, target, rt):
         up = p and p("layer setup top %d %d 3355aa anchor=tblr" % hc.SIZE)
         say(p and hc.wait_for(lambda: shown() == (0x33, 0x55, 0xAA), 3, 0.05), f"and is on the screen: {up}, {shown()}")
         say(os.path.exists(os.path.join(rt, name)), "a program that it starts has a socket to come to")
-        order = hc.ask(ctl, {"cmd": "lock"})
-        time.sleep(0.2)
-        say(hc.lock_state(ctl)["stage"] == "open" and not a.came, f"nobody is asked who can sign in, and it is not locked, as nothing could open it: {order}, {a.came}")
+        # (By the key: the test tool's own order asks for no way back.)
+        hc.press(ctl, hc.KEYS["q"], held=(hc.CONTROL, hc.SUPER))
+        text = lambda: open(os.path.join(rt, name + ".log"), errors="replace").read()
+        is_refused = hc.wait_for(lambda: "the screen is not locked (the key)" in text(), 3, 0.05)
+        stage = hc.lock_state(ctl)["stage"]
+        say(is_refused and stage == "open" and not a.came, f"nobody is asked who can sign in, and it is not locked, as nothing could open it: {bool(is_refused)}, {stage}, {a.came}")
     finally:
         if p:
             p.close()
@@ -426,10 +432,10 @@ def program(hc, renderer, target, rt, say, right, everyone):
         say(not ran, f"no other piece of the shell is started: {ran}")
         say(here == ["wayland-greeter-2" + end for end in (".control", ".credentials", ".log")], f"and there is no socket but the check's own: {here}")
 
-        def click():
+        def click(button=0x110):
             n = d.p("pointer").split()[3]
             for state in ("press", "release"):
-                hc.told_to(ctl, {"cmd": "test_button", "x": 40, "y": 300, "state": state})
+                hc.told_to(ctl, {"cmd": "test_button", "x": 40, "y": 300, "state": state, "button": button})
             assert hc.wait_for(lambda: int(d.p("pointer").split()[3]) == int(n) + 2, 2), "a click on it"
 
         def types(text, *then):
@@ -443,6 +449,12 @@ def program(hc, renderer, target, rt, say, right, everyone):
         say(of(d.told()) == {"people": everyone, "chosen": mei, "step": None, "why": None, "check": "ready", "typed": 0},
             f"the lock's program is told the people, who is chosen, and nothing else of them: {of(d.told())}")
 
+        # The volume's keys: they are for the program of somebody's desktop, and there is none here (T2219).
+        n = len(d.lines())
+        hc.press(ctl, 115, 114, 113)
+        time.sleep(0.4)
+        say(d.lines()[n:] == [], f"a key for the volume types nothing and tells it nothing: {d.lines()[n:]}")
+
         # Its choice counts after a press on it, once, and only for one of the list.
         d.says({"choose": tom})
         say(is_not_chosen(tom), f"a choice without a press on it is none: {d.told()['chosen']}")
@@ -451,11 +463,31 @@ def program(hc, renderer, target, rt, say, right, everyone):
         click()
         d.says({"choose": tom}, {"choose": ann})
         say(until(lambda t: t["chosen"] == tom and t["typed"] == 0) and is_not_chosen(ann), f"after one it counts, once, and empties the field: {of(d.told())}")
+        for button in (0x111, 0x112):
+            click(button)
+            d.says({"choose": ann})
+        say(is_not_chosen(ann), f"only the first button presses: {d.told()['chosen']}")
         for other in ("nobody", tom.title(), ""):
             click()
             d.says({"choose": other})
         time.sleep(0.3)
         say(d.answers()["chosen"] == tom and hc.ask(ctl, {"cmd": "lock_state"})["program"]["runs"], f"one who is not in the list is not chosen, and it goes on: {d.told()['chosen']}")
+
+        # Another is chosen, and it stands still for less than the second it has.
+        def seen():
+            p = hc.ask(ctl, {"cmd": "lock_state"})["program"]
+            return p["shown"], p["late"]
+
+        assert until(lambda t: seen() == (1, False)), "it is not seen"
+        hc.press(ctl, LEFT)
+        hc.wait_for(lambda: d.told()["chosen"] == mei, 0.5, 0.005)
+        chosen = seen()
+        types("a")
+        letter = seen()
+        say((chosen, letter) == ((1, False), (0, False)), f"it has not drawn who is chosen now: it is seen until a letter is typed, and then the cover is: {chosen}, {letter}")
+        say(until(lambda t: t["typed"] == 1 and seen() == (1, False)), f"and it is seen again once it has: {seen()}")
+        hc.press(ctl, hc.ESCAPE, RIGHT)
+        assert until(lambda t: t["chosen"] == tom and t["typed"] == 0), "back to the one before"
 
         # Escape: first what is typed, and then the choice.
         types("ab")

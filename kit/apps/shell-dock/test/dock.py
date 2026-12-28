@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The dock (T780) as it ships, in the desktop's one program under our compositor:
 
-- the piece's file names it among the surfaces that keep room, and the windows' area ends 88 points over
-  the screen's bottom, 76 with the small size; its tiles, gaps and place are the settled ones, on whole
-  points;
+- the piece's file names it among the surfaces that keep room, which it asks for with the menu bar's and
+  not after the first frame (T2434), and the windows' area ends 88 points over the screen's bottom, 76
+  with the small size; its tiles, gaps and place are the settled ones, on whole points;
 - the kept apps that are installed, in their order, then the others that run, each for as long;
 - a press starts an app, which gets a token; its dot is there from then on, and after 0.3 s it is said to
   be opening; a press on one that opens, or on the app in front, starts nothing; a press on one behind
@@ -11,13 +11,15 @@
   bus, as ours are, or by its command line alone (T2390);
 - the menu of one that runs has its windows by their titles, the one in front checked, and brings the one
   that is chosen; no title is in the program's log (T2390);
+- a minimized window is after the apps, by its title, and a press there or on its app brings it back (T2390);
 - one whose window waits is said to take long, one that does not answer to be so, once it was pressed on;
   their menus offer Force Quit in place of Open, and Force Quit ends the start that runs;
 - one that quit by a fault, kept or not, or could not open, is marked and says so, until it is started again
-  or Dismiss is picked in its menu;
+  or Dismiss is picked in its menu; so is one whose start is refused, which never gets a unit;
+- one that the question of its first start kept closed says why, and nothing where the person closed that;
 - the name is over an icon at once, and away while the menu is there, which opens over the icon, also while
   an app opens;
-- Keep in Dock is there after a restart;
+- Keep in Dock is there after a restart, from the first picture of the dock on;
 - the button opens the launcher, and a press on it while the launcher is there closes it;
 - with the compositor's feed cut, the kept apps stay and no dot does; at rest nothing is drawn.
 
@@ -86,9 +88,10 @@ def within(node):
 
 
 class Dock(Desktop):
-    """The desktop with our apps installed, and the dock's file as `rows` have it, or as `file` is."""
+    """The desktop with our apps installed, and the dock's file as `rows` have it, or as `file` is. With
+    `downloads`, the person has that folder, and the function is given this to fill it before the start."""
 
-    def __init__(self, rows=None, file=None, **more):
+    def __init__(self, rows=None, file=None, downloads=None, bundle=BUNDLE, **more):
         def prepare(desktop):
             for id in KEPT:
                 command, _ = desktop.marks(id)
@@ -100,6 +103,12 @@ class Dock(Desktop):
             open(desktop.at("units", f"app-{SETTINGS}.service"), "w").close()
             more["env"].update(KIT_TEST_IMAGE_UNITS=desktop.at("units"), KIT_TEST_OWNER_UNCHECKED="1")
             os.makedirs(os.path.dirname(desktop.file()))
+            if downloads is not None:
+                os.makedirs(desktop.downloads())
+                more["env"].update(XDG_CONFIG_HOME=desktop.at("home", "config"))
+                with open(desktop.at("home", "config", "user-dirs.dirs"), "w") as f:
+                    f.write('XDG_DOWNLOAD_DIR="$HOME/user/Downloads"\n')
+                downloads(desktop)
             if file is not None:
                 with open(desktop.file(), "wb") as f:
                     f.write(file)
@@ -114,16 +123,31 @@ class Dock(Desktop):
 
         more["through"], more["env"] = [], dict(more.get("env") or {})
         more["compositor_env"] = {"ROUGE_COMPOSITOR_TEST_PING_MS": "500", "ROUGE_COMPOSITOR_TEST_LATE_MS": "1200", **more.get("compositor_env", {})}
-        super().__init__(BUNDLE, prepare=prepare, **more)
+        super().__init__(bundle, prepare=prepare, **more)
         self.windows = []
 
     def file(self):
         return self.at("home", "config", "desktop", "desktop.db")
 
+    def downloads(self):
+        return self.at("home", "user", "Downloads")
+
     def usable(self):
         """How far the windows' area ends over the screen's bottom."""
         x, y, w, h = ask(self.ctl, {"cmd": "scale"})["outputs"][0]["usable"]
         return SCREEN[1] - (y + h)
+
+    def asked_together(self):
+        """The surfaces that the program asks for before it makes the device for any: later than that the
+        next one waits for the first frame, 2 s here."""
+        asked = []
+        for line in self.text().splitlines():
+            if ": available" in line and "kit: shell trace" in line:
+                return asked
+            m = re.search(r"kit: shell trace \d+ ([\w-]+): show requested", line)
+            if m:
+                asked.append(m[1])
+        return None
 
     def is_there(self):
         return bool(wait_for(lambda: self.node("dock") is not None and self.usable() > 0, 30))
@@ -161,6 +185,15 @@ class Dock(Desktop):
         x, y, w, h = node["bounds"]
         surface = self.usable() + OVER
         return x + w / 2, SCREEN[1] - surface + y + h / 2
+
+    def still(self, id):
+        """An item, once the bar has made room for it and nothing in it moves."""
+        def look():
+            was = self.node(f"dock-{id}")
+            time.sleep(0.1)
+            now = self.node(f"dock-{id}")
+            return now if was and now and was["bounds"] == now["bounds"] else None
+        return wait_for(look, 5, 0.02)
 
     def on_mark(self, id):
         """A point of the red mark at a tile's corner, which is drawn and not in the tree, beside its sign."""
@@ -231,12 +264,14 @@ class Dock(Desktop):
 
 
 def as_it_ships():
-    d = Dock()
+    d = Dock(env={"KIT_SHELL_TRACE": "1"})
     try:
         zones = next((l.split("=", 1)[1].split() for l in d.piece if l.startswith("zones")), None)
         check("dock.piece", zones == ["com.rougeos.Shell.menu-bar", "com.rougeos.Shell.dock"], {"zones": zones})
         is_there = d.is_there()
         check("dock.keeps-88-points", is_there and d.usable() == 88, {"there": is_there, "kept": d.usable()})
+        together = d.asked_together()
+        check("dock.keeps-its-room-with-the-bar", {"menu-bar", "dock"} <= set(together or []), {"asked_for_together": together})
         if not is_there:
             print(d.text()[-3000:], flush=True)
             return None
@@ -317,6 +352,28 @@ def as_it_ships():
         came = wait_for(lambda: focused() == first, 5)
         check("dock.a-window-chosen-in-the-menu-comes", bool(came), {"front": focused(), "chosen": first, "was": second})
         notes.say("extra-gone")
+
+        # Minimized: Command-M.
+        def minimize():
+            d.key(125, "press")
+            d.key(50)
+            d.key(125, "release")
+            return d.still(f"window-{first}")
+
+        item = minimize() or {}
+        last = max(d.node(f"dock-{id}")["bounds"][0] for id in d.row())
+        check("dock.a-minimized-window-is-after-the-apps", item.get("label") == f"{PRIVATE} plans" and item.get("description") == "Minimized window" and item["bounds"][0] > last,
+              {"item": {k: item.get(k) for k in ("label", "description", "bounds")}, "the_last_app_starts_at": last})
+        back = lambda: focused() == first and d.node(f"dock-window-{first}") is None  # noqa: E731
+        if item:
+            d.press(f"window-{first}")
+        came = wait_for(back, 5)
+        check("dock.a-press-on-it-brings-it-back", bool(item and came), {"front": focused(), "meant": first})
+        again = minimize()
+        d.press(NOTES)
+        came = wait_for(back, 5)
+        started = d.token(NOTES, 0.5)
+        check("dock.a-press-on-its-app-does-too", bool(again and came) and started is None, {"front": focused(), "meant": first, "started_again": started is not None})
         ask(d.ctl, {"cmd": "test_focus", "id": next(w["id"] for w in ask(d.ctl, {"cmd": "windows"})["windows"] if w["app_id"] == OTHER)})
         d.names(SETTINGS)
         reached = App(bundle=WINDOW, size="400x300", cwd=os.path.dirname(WINDOW), env={"SHELL_TEST_MODE": "window", "KIT_APP_ID": SETTINGS, "KIT_NEW_INSTANCE": None, **d.ours})
@@ -437,18 +494,24 @@ def after_a_restart():
     finally:
         first.stop("first")
     second = Dock(file=file)
+    want, shown = [id for id in KEPT if id != MAIL], []
+
+    def look():
+        row = second.row()
+        if row and row not in shown:
+            shown.append(row)
+        return row == want
     try:
-        second.is_there()
-        want = [id for id in KEPT if id != MAIL]
-        wait_for(lambda: second.row() == want, 10)
+        wait_for(look, 40, 0.01)
         time.sleep(0.5)
-        check("dock.kept-over-a-restart", second.row() == want, {"row": second.row()})
+        # Never the first ones, for as long as the file is not read.
+        check("dock.kept-over-a-restart", look() and shown == [want], {"row": second.row(), "shown_since_the_start": shown})
     finally:
         second.stop("second")
 
 
 def small():
-    d = Dock(rows=[("size", "small")])
+    d = Dock(rows=[("size", "small")], env={"KIT_SHELL_TRACE": "1"})
     seen = set()
     try:
         end = time.monotonic() + 30
@@ -461,7 +524,9 @@ def small():
         check("dock.small", d.usable() == 76 and bar[3] == 60 and tile[2:4] == [40, 40], {"kept": d.usable(), "bar": bar, "tile": tile})
         # Each area the windows had, from the log: a wrong one is over before it can be asked for.
         areas = re.findall(r"the usable area is now \S+ \d+x(\d+)", d.text())
-        check("dock.the-room-is-right-from-the-first", seen <= {0, 76} and set(areas) <= {"772", "696"}, {"kept_meanwhile": sorted(seen), "areas": areas})
+        together = d.asked_together()
+        check("dock.the-room-is-right-from-the-first", seen <= {0, 76} and set(areas) <= {"772", "696"} and "dock" in (together or []),
+              {"kept_meanwhile": sorted(seen), "areas": areas, "asked_for_together": together})
 
         # A menu while an app opens: the press on it ends that, and gives the keyboard back to a window.
         front = d.open(NOTES)
@@ -473,9 +538,34 @@ def small():
         stays = d.node(f"dock-{FILES}-place-menu") is not None
         check("dock.a-menu-while-an-app-opens", bool(given) and len(rows) == 2 and stays, {"token_given": bool(given), "rows": [r.get("label") for r in rows], "stays": stays})
         d.away(FILES)
+
+        # Started from its menu, by the pointer: its token is that press's, and brings a window that opens behind.
+        d.comes(NOTES, "Running")
+        d.menu(FILES)
+        d.press(f"{FILES}-place-menu-open")
+        token = d.token(FILES)
+        files = Unasked(d, FILES)
+        d.windows.append(files)
+        time.sleep(0.3)
+        behind = d.front()
+        answer = files.say(f"activate {token}") if token else None
+        came = wait_for(lambda: d.front() == FILES, 3)
+        check("dock.one-started-from-its-menu-comes-in-front", bool(token and came), {"token_given": bool(token), "answer": answer, "front_before": behind, "front": d.front()})
         front.close()
     finally:
         d.stop("small")
+
+
+class Unasked(Window):
+    """A window that opens as one the person did not ask for, until its token is used."""
+
+    def say(self, line):
+        if line.startswith("toplevel"):
+            super().say("asked off")
+        return super().say(line)
+
+
+FAKE_UNITS = next((f for f in (os.path.join(KIT, "target", "addon", "kit-system-fake-units"), os.path.join(KIT, "system", "target", "release", "kit-system-fake-units")) if os.access(f, os.X_OK)), None)
 
 
 class Manager:
@@ -490,8 +580,11 @@ class Manager:
 
     def tells(self, id, start, active="active", result="success", code=0, status=0):
         """How that start of the app is from now on."""
-        self.p.stdin.write(json.dumps({"unit": f"app-{id}@1.service", "active": active, "sub": "running" if active == "active" else active, "start": start, "job": 0,
-                                       "result": result, "code": code, "status": status}) + "\n")
+        self.step({"unit": f"app-{id}@1.service", "active": active, "sub": "running" if active == "active" else active, "start": start, "job": 0,
+                   "result": result, "code": code, "status": status})
+
+    def step(self, said):
+        self.p.stdin.write(json.dumps(said) + "\n")
         self.p.stdin.flush()
         while (line := self.p.stdout.readline().strip()) != "fake-units: set":
             assert line, "the stand-in ended"
@@ -512,11 +605,10 @@ class Manager:
 
 def with_a_manager():
     """What the service manager is asked for Force Quit, and what it tells of an app that ended."""
-    fake = next((f for f in (os.path.join(KIT, "target", "addon", "kit-system-fake-units"), os.path.join(KIT, "system", "target", "release", "kit-system-fake-units")) if os.access(f, os.X_OK)), None)
-    if fake is None:
+    if FAKE_UNITS is None:
         check("dock.force-quit", False, "no stand-in for the service manager (kit-system-fake-units) beside the system helper")
         return
-    manager, d = Manager(fake), None
+    manager, d = Manager(FAKE_UNITS), None
     fault = lambda id: bool(wait_for(lambda: d.is_marked(id), 1, 0.05))  # noqa: E731
     try:
         manager.tells(NOTES, STARTED)
@@ -552,7 +644,7 @@ def with_a_manager():
         gone = wait_for(lambda: d.row() == KEPT, 5)
         check("dock.dismiss-takes-the-mark-away", labels == ["Open", "Dismiss", "Keep in Dock"] and picked and bool(gone), {"rows": labels, "row": d.row()})
 
-        # One that ends before its window; a press on the mark itself opens it again.
+        # One that ends before its window.
         d.press(MAIL)
         opening = d.comes(MAIL, "Mail is opening", 1)
         manager.tells(MAIL, "7" * 32)
@@ -560,10 +652,36 @@ def with_a_manager():
         manager.tells(MAIL, "7" * 32, "failed", "exit-code", 1, 1)
         told = d.comes(MAIL, "Mail could not open")
         check("dock.one-that-could-not-open", opening and told and fault(MAIL), {"opening": opening, "said": d.said(MAIL), "marked": fault(MAIL)})
+
+        # As `flatpak run` ends where the question of the app's first start kept it closed (joinAppStates.ts).
+        # Mail has its mark before each press, and Notes was at rest: no start of theirs is under way.
+        for name, id, called, status, says in (("nobody-could-be-asked", MAIL, "Mail", 194, "Mail could not ask what it may do"),
+                                               ("one-that-changed-meanwhile", MAIL, "Mail", 195, "Mail changed while you were asked about it"),
+                                               ("closed-by-the-person", NOTES, "Notes", 193, None)):
+            d.press(id)
+            opening = d.comes(id, f"{called} is opening", 1)
+            start = str(status) * 10 + "00"
+            manager.tells(id, start)
+            time.sleep(0.3)
+            manager.tells(id, start, "failed", "exit-code", 1, status)
+            told = d.comes(id, says)
+            time.sleep(0.5)
+            marked = d.is_marked(id)
+            check(f"dock.{name}", opening and told and d.said(id) == says and marked == (says is not None),
+                  {"opening": opening, "said": d.said(id), "marked": marked})
+
+        # A press on the mark itself opens it again.
         d.press(MAIL, at=d.on_mark(MAIL))
         again = d.comes(MAIL, "Mail is opening", 2)
         unmarked = bool(wait_for(lambda: not d.is_marked(MAIL), 1, 0.05))
         check("dock.a-press-opens-it-again", again and unmarked, {"said": d.said(MAIL), "marked": not unmarked})
+
+        # One whose start is refused: no unit ever tells of it.
+        manager.step({"refuses": "StartTransientUnit"})
+        before = d.said(FILES)
+        d.press(FILES)
+        told = d.comes(FILES, "Files could not open")
+        check("dock.one-that-was-not-started", before is None and told and fault(FILES), {"before": before, "said": d.said(FILES), "marked": fault(FILES)})
     finally:
         if d is not None:
             d.stop("with-a-manager")

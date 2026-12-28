@@ -5,10 +5,10 @@
 hand: the package [`@rouge-kit/system`](../packages/system) starts one per family at the first
 watch of one of its values, and ends it after the last, by closing its input.
 
-It is a child of the app, on a pipe. It listens on no socket and takes no name on a bus, and
-holds no privilege of its own: it reads the system bus and the session bus, and starts the sound
-server's tools, as the app's user. (So it is not a service for the outside-review rule of
-`agents/outside-reviews.md`; that changes if it ever gains a socket or a bus name.)
+It is a child of the app, on a pipe. It listens on no socket, and holds no privilege of its own: it
+reads the system bus and the session bus, and starts the sound server's tools, as the app's user.
+One family has a name on the session bus, which every app may call: `statusIcons`. So a change to that
+one goes to both outside readers (`agents/outside-reviews.md`); the others take calls from nobody.
 
 Beside it is `kit-artwork`, which finds the picture of the song playing ("The artwork program",
 below). That one is behind a socket of the account's and reads what a player names, so a change to
@@ -111,6 +111,38 @@ and tells every app; this family is how it is written (the desktop's program and
 - **An app in a sandbox has no helper.** The Framework that Flatpak apps use leaves `kit-system` out
   (`os/elements/delivery/framework.bst`), and such an app cannot reach the person's `~/config`: the
   source is `noService`. It learns the appearance from the settings portal, as every app does.
+
+### `wallpaper`
+
+One source, `wallpaper.settings`: the picture behind everything, `~/config/desktop/wallpaper.json`,
+`{"picture":"18a5b0c2d3e4f501"}`. The name is that of the desktop's own copy, in
+`~/config/desktop/wallpapers/`. With no name it is the desktop's gradient. The compositor reads both
+([its README](../../desktop/compositor/README.md)).
+
+- **The value** has `picture`, the copy's path, to show it. With no picture it is `{}`.
+- **A write** is the path of a picture anywhere, from the root: `{"picture":"/home/ann/Lake.jpg"}`, as
+  an array of its bytes where they are not UTF-8, or `null` for the gradient.
+- **The copy** is made first: the picture can be moved, or its disk taken out, and no sign-in waits
+  for it. It is the file as it is, readable by the person alone, and costs its size on the disk, once.
+  Where the file system can share the blocks of two files, it costs nothing. The copy before it is
+  removed once the new one is the choice.
+- **What is in the copy** is all that is in the file, also what a camera wrote there: the place, an
+  older small picture. The person's own programs can read it, as they can the picture, and an app in a
+  sandbox cannot. It goes when another is chosen.
+- **It is tried** before it is the choice: the base's picture helper draws it once for nobody to see, as
+  large as a 4K screen. That took 0.2 to 0.6 s for photos of 12 to 48 megapixels on a hosted machine. A
+  helper with no end is ended after 15 seconds. A picture that cannot be drawn is refused, and the
+  wallpaper there was stays. The detail of the refusal says why:
+  `notFound`, `notAFile`, `notReadable` (the picture), `noSpace` (the disk, for the copy), `tooLarge`
+  (over 512 MiB, or over the helper's limits), `unsupported`, `damaged`, `outOfTime`.
+- `unavailable` is a fault of ours: no picture helper, or a settings file that cannot be read.
+- **A newer write** ends the one before it, which is `superseded`; a line that is not a write of this
+  source ends nothing. A write takes as long as its file takes to be read, on a thread of its own.
+- **Copies that are left**, by a helper that was ended, go at the next write, done or refused. Only files
+  with a name of ours (16 of `0-9a-f`) are looked at, and one is removed only once it is locked.
+- Pictures: JPEG, PNG, WebP, AVIF, JPEG XL, TIFF, BMP and GIF (its first). Not HEIC, SVG or PDF.
+- The rest is as in `appearance` above: writers take turns, a file that cannot be taken is put
+  aside, and an app in a sandbox has no helper, so it can neither read nor set it.
 
 ### `notices`
 
@@ -497,7 +529,10 @@ person's session has it (T662). The design is [docs/proposals/app-states.md](../
 Its value is `{"runs":[…],"ends":[…]}`:
 
 - a run, `{"id":"org.example.Photos","start":"<32 digits>","state":"running"}`, for each unit of an app that is not
-  over: `starting`, `running` or `ending`. `start` is the manager's id of that one start (its invocation id);
+  over: `starting`, `running` or `ending`. `start` is the manager's id of that one start (its invocation id).
+  Each also has, where known, `unit` (its name), `since` (when it began, milliseconds since 1970) and `pid` (a
+  service's main process), for `apps.copies`, which is made in the app's own process
+  (packages/system/src/appCopies.ts);
 - an end, `{"id":…,"start":…,"how":"fault","status":11}`, for each start that ended by itself, until the app's
   next start. 64 at most, and 512 runs.
 
@@ -572,6 +607,63 @@ What the desktop asks before and at the end of a session (T2200), of the login s
 - The write `session.sleep` calls `Suspend`, with no question for a password. Where that is refused,
   the value of `session.sleep` comes first: what holds a sleep, in the form above, another account's
   lines counted in `hasOthers`.
+
+### `statusIcons`
+
+One source, `statusIcons.items` (T2301): the icons that apps ask to have in the bar, so that one which runs
+without a window can be seen and ended. The family is `org.kde.StatusNotifierWatcher` on the session bus, the
+name that apps look for; `helper/src/status_icons.rs` has the name and the limits, and `status_icon.rs` reads
+one icon.
+
+- **The value:** `{"icons":[{"id":4,"app":"org.example.Chat","title":TEXT|null,"state":"active"|"attention"|"passive",
+  "picture":{"side":48,"pixels":BASE64}|null}]}`, the oldest first. `id` is never given again. The pixels are red,
+  green, blue and alpha, not multiplied, of a square of at most 48. `unknown` while another program has
+  the name, which is tried for again, up to a minute apart; `noService` with no session bus.
+- **Whose an icon is** comes from the control group of the process behind the connection that has it, and
+  the facts Flatpak keeps of that sandbox (`kit-artwork`'s `process.rs`), never from what is said. A program
+  outside a sandbox has none for now. An app may register an icon that is on another connection only where both are
+  of the same running instance, as KDE's library does. The scope's number has to be the instance's, as our Flatpak
+  names it: under one that puts a process's number there (1.14 does) no app is known, and none has an icon.
+- **An app learns of its own icons only.** The list it can read has no other, no signal is sent, and nobody
+  is taken as a host. A name that nobody has gets the same answer as another's, after the same steps, so that the
+  answers do not say who runs.
+- **What is read of an icon:** `Status`, `Title`, `IconPixmap`, and `AttentionIconPixmap` when it asks for
+  attention, each by its type, once it registers and when it says that something changed. An icon named by a file or
+  by a theme's name has no picture yet. What does not fit its type, its size or its limit is as if it were not said.
+- **A change is known by the interface's own signals** (`NewIcon`, `NewTitle`, `NewStatus`, `NewAttentionIcon`).
+  `PropertiesChanged` is not listened for: KDE's library, Ayatana's, Chromium's (so Electron's) and ksni send
+  the own signals for all four that are read (looked up in their sources on 2026-12-28).
+- **No file and no compressed picture is opened:** the pictures come as pixels, which are only measured and made
+  smaller. One of which next to nothing can be seen counts as none, so that no icon is there unseen.
+- **One that does not answer** in 2 seconds is told with what it said last, or with nothing said, and asked
+  again after 2 seconds, then 4, up to 64. After that it is asked once each time it says something, so that an app
+  that hangs for good wakes nothing. Each read is a task of its own, one at a time for an app: the
+  loop that takes the messages waits for no app and not for the bus.
+- **It goes** with its connection, with the name it was given by, or when its app answers twice, 2 seconds apart,
+  that it is not there. No answer, or an app that was not reached, never takes it away: most apps register an icon
+  once, so one that is lost is lost until the app starts again.
+- **Registered again,** it stays the same icon, and the last registration is the one that counts, with its name:
+  an answer to a read from before it is dropped.
+- **The lines go out in turn with the rest.** A reader that stops reading them stops the family. It is the bar's
+  program, and without that there is no bar.
+
+| What is bounded | At |
+| --- | --- |
+| Icons | 4 an app, 32 in all |
+| Registrations | 8 at once and one more every 5 s an app, whatever comes of them, then none for a minute; 4 not answered yet for a connection; 16 looked up at once, 8 of these places only for a connection's first; 1,024 first ones and 1,024 others wait for their turn |
+| What a connection sends | 200 messages at once and 50 a second, then nothing heard for 10 s and its icons read once |
+| A call | 1 KB, its address 255 bytes |
+| A title | 128 characters, cleaned as a song's |
+| A picture | 4 MB and 32 sizes an answer, 512 a side, and a size that is that of its pixels |
+| Reads | four a second for an icon, 16 at once |
+| Lines to the bar | ten a second |
+
+What one app sends holds up another's registration, and does not have it refused: for that more than 1,024
+connections have to wait at once, each with its first. An icon that is there stays. What each connection has sent is
+kept for 4,096 of them; past that those that are soonest paid for are forgotten, and nobody goes unheard for it.
+
+Its memory is not bounded by the length of a message: the bus library reads each whole before it is
+looked at, up to the bus's own limit, and it is let go at once.
 
 ### `computer`
 
@@ -693,6 +785,7 @@ python3 tests/sound.py target/release       # the sound family against stand-ins
 python3 tests/levels.py target/release      # its levels, with sounds made in the check
 python3 tests/units.py target/release       # the units family against a stand-in manager
 python3 tests/apps.py target/release        # the apps family, on folders made for it
+python3 tests/status_icons.py target/release # the status icons, against stand-in apps on a private bus
 python3 tests/storage.py target/release     # the storage family, on files written as the service writes them
 python3 tests/artwork.py target/release     # the artwork program, and the helper asking it
 python3 tests/licences.py --metadata        # the crates against the list below
@@ -728,6 +821,14 @@ share no bus, path or process name with another.
   start that is over, asked for before the list, of a manager that is slow, that does not answer and that goes, and
   seen through once the app has gone or nobody reads any more; the manager going and coming back; forty starts in a burst told in few lines; the bus going; and at
   rest no line and no wakeup in 10 seconds. The unit tests' steps are those recorded from the image's own manager.
+- `fake-status-app/` is a stand-in app with status icons, for the checks only; it is never shipped.
+  `tests/status_icons.py` starts a private bus and gives each stand-in a sandbox's control group and facts. It
+  checks: the name taken by another, given back and not taken over; whose an icon is, by its path, by a name
+  and on another connection, and never another app's, another instance's, a program's outside a sandbox or one's whose
+  facts say another; what an app is told; each change; what is no picture and no text; the memory at its peak with
+  large answers; an app that never answers, one that falls silent, an icon that is not there; the limits; an app that
+  changes, floods, or comes and goes without end, with another beside it; no word of an app's in the log; and at rest
+  no line and no wakeup in 10 seconds.
 - `fake-helper/` is the helper with stand-in control groups and units, for the player family's checks
   only; it is never shipped, and `kit-system` itself reads no setting that changes them.
 - `tests/storage.py` runs the helper's storage family on files written as the account service writes

@@ -1,12 +1,11 @@
 ---
 id: T1071
 title: Check whether an app using its own Save dialog can lose a document on exit
-status: in-progress
+status: done
 owner: T807's agent
 area: os
 created: 2026-12-23
-updated: 2026-12-28T05:49Z
-blocked: T2297, which builds the owner's choice (D448): every app has a Home of its own on the disk, so what an app saves there stays. This closes with it.
+updated: 2026-12-28T19:17Z
 parent: T277
 ---
 
@@ -19,7 +18,7 @@ Check on the image with the actual permission rules. Files cannot catch a Save t
 ## Done when
 
 - [x] Save unique contents in an app using its own dialog and a portal-aware control. Distinguish a failed Save from apparent success. Check the bytes after normal exit and relaunch separately from a forced stop.
-- [ ] If a successful Save vanishes, identify a way to avoid silent loss without giving access to the account home. Take any new storage or permissions decision to the owner. Tell Apps and Kit what the Store and Files can promise.
+- [x] If a successful Save vanishes, identify a way to avoid silent loss without giving access to the account home. Take any new storage or permissions decision to the owner. Tell Apps and Kit what the Store and Files can promise.
 
 ## Log
 
@@ -73,3 +72,10 @@ Check on the image with the actual permission rules. Files cannot catch a Save t
 - 2026-12-27T05:22Z blocked: The owner's answer in T1910: a Home of its own for every app, or refusing. What was measured is there.
 - 2026-12-28T05:49Z blocked: T2297, which builds the owner's choice (D448): every app has a Home of its own on the disk, so what an app saves there stays. This closes with it.
 - 2026-12-28T05:49Z Answered in T1910: a Home of its own for every app. Apps know it, and what the Store and Files say about it is in T771 and T802.
+- 2026-12-28T19:17Z checked: If a successful Save vanishes, identify a way to avoid silent loss without giving access to the account home. Take any new storage or permissions decision to the owner. Tell Apps and Kit what the Store and Files can promise.
+- 2026-12-28T19:17Z Answered by the owner's choice (D448) and on main since tonight (T2297, c679471ad): every app has a Home of its own that is kept, so what an app saves there with its own dialog is there after a restart of the app. Apps and Kit were told.
+- 2026-12-28T19:17Z done
+
+## Result
+
+What an app saves in its own Home stays (T2297, D448), shown on an image. Apps know what the Store and Files can promise (T771, T802).

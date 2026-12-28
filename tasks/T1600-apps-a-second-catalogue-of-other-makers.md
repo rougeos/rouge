@@ -1,11 +1,11 @@
 ---
 id: T1600
 title: Apps: a second catalogue of other makers' apps, with its keys in the image
-status: in-progress
+status: done
 owner: t1600-flatport
 area: os
 created: 2026-12-26
-updated: 2026-12-28T14:14Z
+updated: 2026-12-28T19:13Z
 ---
 
 ## Goal
@@ -52,9 +52,9 @@ Lean: 1
 ## Done when
 
 - [x] The owner has said that this source is in the image, whether it is on for everyone from the start, and who holds its keys
-- [ ] Its keys have a file of their own in the image, named for that source alone; a test shows that they cannot sign an app of ours, and that ours are not needed for theirs
-- [ ] It cannot offer an app under our own ids, and it is settled what a person gets when Flathub has the same app
-- [ ] A key of it can be changed and withdrawn with an OS update, and the check for keys near their end covers it
+- [x] Its keys have a file of their own in the image, named for that source alone; a test shows that they cannot sign an app of ours, and that ours are not needed for theirs
+- [x] It cannot offer an app under our own ids, and it is settled what a person gets when Flathub has the same app
+- [x] A key of it can be changed and withdrawn with an OS update, and the check for keys near their end covers it
 
 ## Log
 
@@ -123,3 +123,14 @@ Lean: 1
 - 2026-12-28T13:44Z Mutations 6 to 16 all fail their test; bare and release passed; the title is written Flatport; joint-17 merged in locally. The last local runs wait in the lock's queue behind many other jobs (load over 70).
 - 2026-12-28T14:12Z On the merged tree: 152 and 3 unit tests pass, F30 13 of 13 on a local machine, the interface test of Kit 26 of 26, check-sources clean. Two time-limit rows of the same local run failed with the Mac heavily loaded; the image run judges them. Not pushed: waits for the coordinator to read the title change and the merge.
 - 2026-12-28T14:14Z Pushed base/flatport 5258fa579; its image run is 52312830879.
+- 2026-12-28T15:20Z FlatPort's full run is green in every row (52312830879). It lands with tonight's last image.
+- 2026-12-28T17:00Z Finished, and waits for the twentieth joint branch: its whole run is going (52339767119).
+- 2026-12-28T18:40Z Nobody waits here but for the landing: the second source of apps is in the joint branch whose full run ends at about 19:20Z. It goes to main with it tonight.
+- 2026-12-28T19:13Z checked: Its keys have a file of their own in the image, named for that source alone; a test shows that they cannot sign an app of ours, and that ours are not needed for theirs
+- 2026-12-28T19:13Z checked: It cannot offer an app under our own ids, and it is settled what a person gets when Flathub has the same app
+- 2026-12-28T19:13Z checked: A key of it can be changed and withdrawn with an OS update, and the check for keys near their end covers it
+- 2026-12-28T19:13Z done
+
+## Result
+
+On main (c679471ad, run 52346729081): Flatport is in every account of the test and development images, preferred before Flathub (D459). F30 shows that a system update replaces its keys in accounts that exist.

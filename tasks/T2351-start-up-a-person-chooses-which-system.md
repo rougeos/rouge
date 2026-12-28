@@ -1,11 +1,11 @@
 ---
 id: T2351
 title: Start-up: a person chooses which system starts, and how long the list stays
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T10:20Z
+updated: 2026-12-28T19:16Z
 parent: T1619
 ---
 
@@ -28,3 +28,19 @@ The list is there at every start, whichever system is chosen. It shows the other
 - 2026-12-28T10:10Z The words of the call are being written with T1619's page: who may, what it can say, and what Settings shows when a computer does not do as it was set.
 - 2026-12-28T10:12Z The draft words of the call are with the coordinator: who may set it, the seconds (1 to 60, or until somebody chooses), and four things that Settings can say when a computer does not do as it was set. Nothing is built.
 - 2026-12-28T10:20Z The words are accepted, with one change: the seconds are 1 to 60, never without an end, because an update that restarts at night would stand at the list until morning.
+- 2026-12-28T14:52Z started
+- 2026-12-28T14:52Z The form of the service is agreed: the part that listens writes nothing, small units of the system take fixed orders only. Before any code: a table of what starts when, for a chosen default together with a version on trial, good or failed.
+- 2026-12-28T15:37Z The table is written for the coordinator to read. Twelve cases tried with our own loader in a virtual machine: all as the table says.
+- 2026-12-28T16:40Z Two points for the coordinator stand at the end of the table's paper.
+- 2026-12-28T17:48Z started
+- 2026-12-28T17:48Z The coordinator has decided how Windows gets its one entry: the loader's own, always started by way of the firmware. It needs our own build of the loader with a small patch. Work starts on a branch of its own.
+- 2026-12-28T18:05Z Our own build of the loader stands on a local branch: its entry for Windows always goes by way of the firmware.
+  - In a virtual machine twelve cases of twelve are right: Windows by default, once, by its key; not on the disk; not in the firmware's list (a sentence, then the list again); an update on trial with Windows by default. Today's loader starts Windows through itself in the same cases.
+  - The built element goes through the same cases now.
+- 2026-12-28T18:10Z The element that goes into the image builds twice to the same bytes, and its loader is right in all twelve cases. For arm64 only so far: the x86_64 one is built in the next run. Not pushed; the coordinator reads it, then both outside readers.
+- 2026-12-28T18:11Z The coordinator has read the loader and approved it; both outside readers have it. Next: the updater's half, a row in the update test for Windows by default, and the installer refuses the way beside Windows where Windows lies on two disks.
+- 2026-12-28T18:20Z Both outside readings of the loader are in. The review points are repaired first; the updater's half waits (its draft is kept aside).
+- 2026-12-28T18:52Z The repaired loader does what is asked in 27 of 29 trial cases; one is being repeated and one needed a better stand-in. For x86_64 our build without the patch gives the same program code as the platform's loader.
+- 2026-12-28T19:16Z Review points repaired, committed locally and handed to the coordinator for the second reading.
+  - 23 of 29 trial cases are through with the loader as BuildStream builds it, all as expected; the rest are waiting for the build machine.
+  - The updater's half is a commit of its own on top: a version on trial keeps its tries where a person chose another system as the default.

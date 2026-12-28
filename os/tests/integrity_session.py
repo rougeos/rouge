@@ -1469,8 +1469,10 @@ except (ValueError, KeyError, TypeError):
         while time.time() < end:
             time.sleep(2)
             r2 = snap()
+            # `unit` is the same unit's state, read a moment before in the same
+            # look: with it "activating" the look is taken once more.
             if (r2.get("comp_pid") not in ("", r1.get("comp_pid")) and r2.get("compositor") == "active running"
-                    and r2.get("target") == "active" and r2.get("helper") == "active"):
+                    and r2.get("target") == "active" and r2.get("helper") == "active" and r2.get("unit") == "active"):
                 break
         # The menu bar (T257 stage 4) dies with ours (its unit's cgroup) and
         # the new compositor starts it again: one process, a new one, the new
@@ -1647,7 +1649,7 @@ except (ValueError, KeyError, TypeError):
                 time.sleep(2)
                 last = snap()
                 if last.get("compositor", "").startswith(("failed", "inactive")) or (
-                        last.get("comp_pid") not in ("", prev) and last.get("compositor") == "active running"):
+                        last.get("comp_pid") not in ("", prev) and last.get("compositor") == "active running" and last.get("unit") == "active"):
                     break
         took = round(time.time() - t0)
         time.sleep(3)  # the front unit and the scope's end

@@ -1,11 +1,11 @@
 ---
 id: T1813
 title: Accounts: what Settings may ask for a person and for an administrator
-status: in-progress
+status: done
 owner: t1813-accounts
 area: os
 created: 2026-12-26
-updated: 2026-12-28T13:38Z
+updated: 2026-12-28T19:28Z
 parent: T863
 ---
 
@@ -23,9 +23,9 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
 
 - [x] The calls are written down and agreed with Kit and Apps before they are built
 - [x] A person changes their password, name, language and keyboard, and nobody else's
-- [ ] An administrator adds and removes an account with their own password in the same request
+- [x] An administrator adds and removes an account with their own password in the same request
 - [x] An app in a sandbox is refused, and a program in a container finds no way to the service, shown by a test for each
-- [ ] Read by both outside readers before it merges
+- [x] Read by both outside readers before it merges
 
 ## Log
 
@@ -267,3 +267,16 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
 - 2026-12-28T13:32Z AC12 and AC15 are repaired in one commit on the work branch, not pushed: the coordinator reads it first.
   - A virtual machine of its own is being made from the run's image, to run AC1 to AC15 before the next run. It waits for the shared build lock.
 - 2026-12-28T13:38Z The trial in a virtual machine is dropped, as the coordinator decided, and its files are removed. The repair of AC12 and AC15 is pushed and its run has started.
+- 2026-12-28T14:53Z Run 52305888202 on e2d15d65e: AC12 and AC15 pass, with the part of AC15 that had never run on an image. One row is red, RT-GB: one sign-in took 5.2 s, over its limit of 5 s.
+  - Stage 4 adds no time that can be measured. Beside the key slot, the middle sign-in of part GB took 0.070 s with it and 0.068 s without, on the same kind of processor.
+  - The slow one is the slowest in the runs compared, too: a sign-in while another person's sign-out moves data on the disk. It took 3.35 s without stage 4 and 3.28 s with it. The machine of this run had the slowest disk of the five.
+  - The limit stays.
+- 2026-12-28T18:42Z Ready, and waits for one thing: tonight's landing on main (its full run ends at about 19:20Z). This piece is merged onto that and gets its own run then.
+- 2026-12-28T19:13Z checked: An administrator adds and removes an account with their own password in the same request
+- 2026-12-28T19:13Z checked: Read by both outside readers before it merges
+- 2026-12-28T19:13Z The fourth stage is on main with the eighteenth joint branch (run 52346729081): an administrator adds a person, and a new recovery key is made. AC14 and AC15 pass on the image.
+- 2026-12-28T19:28Z done
+
+## Result
+
+A person changes their password, name, language and keyboard from Settings. An administrator adds and removes people. On main since c679471ad (run 52346729081). A forgotten password is T2341.
