@@ -729,6 +729,8 @@ def run_test(tid, memory, **disks):
         a = ["virtio-gpu-pci,xres=1280,yres=800" if x.startswith("virtio-vga") else x for x in extra_args]
         if "-vga" in a:
             del a[a.index("-vga"):a.index("-vga") + 2]
+        # Nor has that machine a keyboard of its own, which a test types on.
+        a += ["-device", "qemu-xhci", "-device", "usb-kbd"]
         kw.setdefault("memory", memory)
         return vmtest.VM(disk, os.path.join(out, f"serial-{vid}.log"), arch="aarch64", accel="hvf",
                          vars_file=vars_, code=CODE, tpm_dir=tpm, extra_args=a, **kw)
