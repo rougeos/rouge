@@ -238,13 +238,22 @@ def run(work):
         six = dots_in(png_rows(picture()))
         check("lock.a-dot-for-each-letter", empty < 6 and 0 < three < six and abs(six - 2 * three) <= 8 and is_seen(), {"dark in the field": [empty, three, six], "program": program()})
 
-        # Alone, lit, on battery. The minute's turn draws the new time, with its move: between two of them.
-        left = 60 - time.time() % 60
-        time.sleep(1.5 if left > 7 else left + 1.5)
-        frames = drawn_frames()
+        # Alone, lit, on battery. The minute's turn draws the new time, with its move, which takes longer the
+        # slower the machine: between two turns, once it rests.
+        def rests():
+            n = drawn_frames()
+            time.sleep(1)
+            return drawn_frames() == n
+        if (left := 60 - time.time() % 60) < 16:
+            n = drawn_frames()
+            time.sleep(left)
+            wait_for(lambda: drawn_frames() > n, 5, 0.01)
+        since = time.time()
+        calm = wait_for(rests, 10, 0)
+        took, frames = time.time() - since, drawn_frames()
         woke = wakes(pid_of_program(), 4)
-        check("lock.draws-nothing-when-left-alone", drawn_frames() == frames and woke < 32,
-              {"frames": drawn_frames() - frames, "wakes in 4 s": woke, "into the minute": round(time.time() % 60, 1)})
+        check("lock.draws-nothing-when-left-alone", bool(calm) and drawn_frames() == frames and woke < 32,
+              {"at rest after s": round(took, 1), "frames": drawn_frames() - frames, "wakes in 4 s": woke, "into the minute": round(time.time() % 60, 1)})
 
         # The button for Return.
         def click(x, y):
