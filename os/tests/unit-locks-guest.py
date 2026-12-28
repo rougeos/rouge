@@ -46,7 +46,7 @@ NOT_COMPARED = (
 )
 
 OURS = "rouge-"
-# Not ours, but root's, on the network, and given the saved networks' passwords.
+# Not ours, but on the network, and given the saved networks' passwords.
 TOO = ("NetworkManager.service", "wpa_supplicant.service")
 DETAIL_FILE = "/run/unit-locks-detail"
 # Capabilities with which a process may get past what a folder's mode says.
