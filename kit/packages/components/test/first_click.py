@@ -448,7 +448,7 @@ def steps(desk):
 
 
 def surface_steps(desk):
-    seen = 0
+    seen = len(desk.got())
 
     def new(kinds=("down", "up")):
         """What of these kinds came since the last call."""
