@@ -407,10 +407,6 @@ def run():
     check("BS9", "and is switched on again", "error" not in on and until(lambda: '"on":true' in state()), [on, state()])
 
     for unit, what in ((UNIT, "the service"), ("bluetooth.service", "BlueZ")):
-        # No link may be up: a BlueZ that is killed leaves it, and a connected
-        # device does not advertise.
-        pair.forget()
-        time.sleep(2)
         sh("systemctl", "kill", "--signal=SIGKILL", unit)
         time.sleep(1)
         sh("systemctl", "start", "bluetooth.service")
@@ -421,6 +417,10 @@ def run():
         done = pairing("ann", device, True)
         check("BS9", f"after {what} was killed the agent is there again", done.get("last", {}).get("ended", {}).get("end") == "paired", done)
         ask("ann", close=True)
+        # No link may be up when the device stops advertising, or when BlueZ is
+        # killed next: the link stays, and a connected device is not heard.
+        pair.forget()
+        time.sleep(2)
         device.stop()
 
     pair.forget()
