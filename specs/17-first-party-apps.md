@@ -316,9 +316,15 @@ The system can turn its automatic update into a manual one with the same job ID.
 
 An app can close while its Software page stays open (T1652). Use the [open build mark](../os/docs/apps-service.md) from the service to refresh the local list. A job remembers what was running when it finished. Only the current list can say whether the old version is still open. If the service cannot tell, omit the restart advice and any claim that the app is up to date. A failed read leaves the prior information marked as stale.
 
-## Wi-Fi in Settings
+## Wi-Fi and Bluetooth in Settings
 
-Follow the Wi-Fi choice of the account at the screen, including when people switch accounts. Only the person at the screen can change networks. Only an administrator can forget a saved network. Show a hardware address, if needed, as belonging to the current network. These rules are [D462](../decisions/D462-who-forgets-a-network-and-whose-wifi-switch.md). T2344 tracks the service changes. The preference for automatic sign-in checks is separate (T2159).
+Follow the Wi-Fi choice of the account at the screen, including when people switch accounts. Only the person at the screen can change networks. Show a hardware address, if needed, as belonging to the current network ([D462](../decisions/D462-who-forgets-a-network-and-whose-wifi-switch.md)). The preference for automatic sign-in checks is separate (T2159).
+
+Pair Bluetooth devices in Settings. Under [D465](../decisions/D465-who-saved-a-network-may-forget-it.md), people can forget a Wi-Fi network they saved or remove a Bluetooth device they paired. Joining an existing network leaves that right with the person who first saved it.
+
+Warn an administrator before removing another person’s item. Treat unknown ownership the same way. Explain that removal affects everyone on the computer without identifying who saved the network or paired the device. Other users need administrator approval. Until the desktop can ask for it (T878), explain that an administrator can do this.
+
+Use the actions offered for the current saved network or pairing (T2344, T2252). If it disappears while the question is open, refresh the list. Never apply the answer to a new entry with the same name.
 
 ## App permissions in Settings
 

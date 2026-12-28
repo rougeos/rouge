@@ -177,6 +177,24 @@ When `isDuringSleep` is true, skip the unexpected disconnect warning. Still expl
 
 Q541 covers dragging between disks. Trash on other volumes and the folder cache policy for removable media (Q206) remain open. The launcher initially skips removable drives ([D175](../decisions/D175-file-search-names-first.md)).
 
+## Network shares
+
+**Goal ([D169](../decisions/D169-great-built-in-smb.md)).** A video editor can work directly on a film stored on a server. The following is a proposal for T104 and T2364. OS is collecting the open choices in [Q164](open-questions.md).
+
+**Connect.** Open Network to see nearby servers. Show the host alongside matching names. Keep **Go → Connect to Server** available even when discovery returns nothing. Enter a host to browse its shares, or enter an address such as `smb://studio.example/Films/Cut` to open a known folder even if the server hides its list. Show the server being contacted before signing in. Discovery alone never starts a sign-in.
+
+**Remember.** Offer separate choices to save the location and remember the login for this account. Files and the file dialogs use the same per-person list from the system. Keep passwords out of addresses, favorites and restored windows. Show the share with its server in the sidebar. Disconnecting leaves the saved location available. Removing a shortcut leaves files on the server alone.
+
+**Open in an editor.** Give the editor a real path to the selected film or an explicitly chosen project folder. Show the scope before granting access. Tie the handoff to this account and connection. If the connection changes during the choice, verify the destination again before delivering anything. A server with the same display name cannot inherit access.
+
+**During a break in the connection.** Keep Home and the rest of Files usable. Mark an old listing as unavailable and pause edits. Distinguish reconnecting, a required sign-in, lost access and a missing share. On a verified return, refresh the folder, discard late replies from the old connection and restore selection only for the same item.
+
+For example, if the cable comes out while copying a film, show what finished and which file still needs checking. Count only progress the service can confirm. Keep the original when the destination is full or the result is uncertain. Resume only from verified progress after checking both files for changes. Otherwise let the person inspect the destination before retrying. An editor must confirm its own save.
+
+**Disconnect.** Show read-only access, open apps and pending writes separately from connection status. Use the same busy dialog as for a disk (T111) to return to an app with work open or cancel the request. Keep a disconnected saved share available to reconnect. Never suggest unplugging a network share.
+
+**Trial to agree with OS and Kit.** Use two servers with the same display name, two signed-in people and an editor limited to one project. Interrupt an open, a copy and a save. Switch networks, sleep, restart the server and change the password. Check that Home still responds, the editor keeps its unsaved work, and the bytes on the server match every reported success.
+
 ## Quick Look and native file dialogs
 
 [Files ships Quick Look and the Open and Save dialogs](../decisions/D508-files-quick-look-and-dialogs.md) (T651). The standalone Preview app is separate. Share navigation and rendering where useful. Give each dialog its own selection and history. Preserve any ordinary Files window.

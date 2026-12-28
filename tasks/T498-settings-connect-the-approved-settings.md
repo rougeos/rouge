@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T10:13Z
+updated: 2026-12-28T10:23Z
 blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 parent: T118
 ---
@@ -147,3 +147,6 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - For T2351, Settings will offer the startup system and delay when two systems are installed. Wait for OS to share the interface. Track developer mode and environments with T2352, T2353 and T2357.
 - 2026-12-28T10:13Z The owner changed the saved Wi-Fi rule in T2224 at 10:09 UTC. Use the same removal rules as Bluetooth. Pairing belongs in Settings. An administrator can remove another account’s item after a warning. Other people can remove their own or obtain administrator approval for another account’s item.
   - Asked OS and Kit how to present ownership and approval for both. Kit 55 adds network.joinWithPassword. Pass a field handle and keep passwords out of application state.
+- 2026-12-28T10:23Z Reviewed the OS drafts. D465 applies to both Wi-Fi and Bluetooth. Treat unknown ownership like another person’s item. A stale selection requires a refresh. Until the system prompt arrives, explain when an administrator is needed.
+  - For T1813 keep the pending account connection only until confirmation or leaving the screen. Asked for a system presentation of the one-time key. The person needs to see which details the administrator still knows.
+  - T2351 proposes 1–60 seconds and a default only on a two-system machine. T2352 distinguishes an unknown developer setting from off. Switching it off need not mean every environment has closed.
