@@ -23,7 +23,6 @@ use std::collections::HashMap;
 use std::future::{Future, pending};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::os::unix::ffi::OsStrExt;
 use std::thread::sleep;
 use std::time::Duration;
 
@@ -578,6 +577,10 @@ mod tests {
         process.wait().expect("ended");
     }
 
+    async fn heard(events: &mut mpsc::Receiver<Event>) -> bool {
+        matches!(tokio::time::timeout(Duration::from_secs(10), events.recv()).await, Ok(Some(Event::Ran)))
+    }
+
     /// The end of a process and of a scope is told, without anything else that happens.
     #[test]
     fn an_end_is_told() {
@@ -593,10 +596,6 @@ mod tests {
             let (tell, mut events) = mpsc::channel(8);
             let mut wakes = Wakes::new(tell);
             let apps = running(&places);
-            let heard = |events: &mut mpsc::Receiver<Event>| {
-                let next = tokio::time::timeout(Duration::from_secs(10), events.recv());
-                async { matches!(next.await, Ok(Some(Event::Ran))) }
-            };
             assert!(wakes.watch(&apps[APP]));
             assert!(wakes.watch(&apps[OTHER]));
             assert!(!wakes.watch(&apps[APP]) && !wakes.watch(&apps[OTHER]));

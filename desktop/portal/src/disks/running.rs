@@ -91,6 +91,13 @@ fn instance_of(folder: &Path) -> Option<(String, Pid)> {
     is_app_id(app).then(|| (app.to_owned(), pid))
 }
 
+/// tokio's `AsyncFd::new` is deprecated for types that may give out another descriptor later. An
+/// `OwnedFd` keeps its own, and the other way in, `register`, is `unsafe`, which is forbidden here.
+#[allow(deprecated)]
+fn waited_on(fd: OwnedFd) -> Option<AsyncFd<OwnedFd>> {
+    AsyncFd::new(fd).ok()
+}
+
 /// Sends `Event::Ran` when something that was watched has changed.
 pub struct Wakes {
     scopes: Option<Arc<AsyncFd<OwnedFd>>>,
@@ -102,7 +109,7 @@ pub struct Wakes {
 impl Wakes {
     pub fn new(tell: mpsc::Sender<Event>) -> Self {
         let queue = inotify::init(inotify::CreateFlags::CLOEXEC | inotify::CreateFlags::NONBLOCK);
-        let scopes = queue.ok().and_then(|queue| AsyncFd::new(queue).ok()).map(Arc::new);
+        let scopes = queue.ok().and_then(waited_on).map(Arc::new);
         if let Some(queue) = scopes.clone() {
             let tell = tell.clone();
             tokio::spawn(async move {
@@ -136,7 +143,7 @@ impl Wakes {
             if self.pids.get(&number).is_some_and(|waiting| !waiting.is_finished()) {
                 continue;
             }
-            let Ok(Ok(process)) = pidfd_open(pid, PidfdFlags::empty()).map(AsyncFd::new) else { continue };
+            let Some(process) = pidfd_open(pid, PidfdFlags::empty()).ok().and_then(waited_on) else { continue };
             let tell = self.tell.clone();
             self.pids.insert(number, tokio::spawn(async move {
                 if process.readable().await.is_ok() {
