@@ -1,6 +1,7 @@
 // example:start
-import { useState, type FC } from "react";
-import { Column, TextInput } from "@rouge-kit/components";
+import { useRef, useState, type FC } from "react";
+import { Button, Column, Row, TextInput } from "@rouge-kit/components";
+import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -18,9 +19,8 @@ const Label = tiwi.text`
   text-primary
 `;
 
-const Problem = tiwi.text`
-  text-xs
-  text-danger
+const Actions = tiwi(Row)`
+  justify-end
 `;
 
 //
@@ -29,13 +29,27 @@ const Problem = tiwi.text`
 
 export const EmailField: FC = () => {
   const [email, setEmail] = useState("");
-  const isInvalid = email !== "" && !email.includes("@");
+  const [error, setError] = useState<string>();
+  const form = useRef<HostNode>(null);
+
+  const change = (next: string) => {
+    setEmail(next);
+    setError(undefined);
+  };
+
+  // Add is never dimmed: a press says what is wrong.
+  const add = () => {
+    if (!email.includes("@")) {
+      setError("An address needs an @.");
+      void native.focusFirst(form);
+    }
+  };
 
   return (
-    <Layout>
+    <Layout ref={form}>
       <Label>Email</Label>
-      <TextInput label="Email" placeholder="name@example.com" value={email} isInvalid={isInvalid} spelling="off" onChange={setEmail} />
-      {isInvalid ? <Problem>An email address needs an @.</Problem> : undefined}
+      <TextInput label="Email" placeholder="name@example.com" value={email} error={error} spelling="off" onChange={change} onSubmit={add} />
+      <Actions><Button onPress={add}>Add</Button></Actions>
     </Layout>
   );
 };
