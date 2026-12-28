@@ -499,6 +499,8 @@ to the person what an app may do, at the app's first start (T1734): `apps/shell-
   can have a screen reader speak in any case. While the surface has not the keyboard (a question that
   nobody asked for, and the notice) no key leads to it yet (T2431), and another sentence says that a click
   answers it.
+- A question that comes without the keyboard is said once, "A question is waiting.", and no word of the app's
+  is in it. One that takes the keyboard is read as it does.
 - All that the card and the notice say is their accessible description, a sentence each, since a screen
   reader leaves out texts of one or two words. First that the last answer was not saved, if so, and what
   there is to warn of; then what is known of the app; and last what is the app's own text, its name and its

@@ -144,6 +144,30 @@ class Client:
         return _Events(self)
 
 
+def said(lines):
+    """What the app had announced, in order, from an `_Events`' lines: without the marks that nobody hears
+    (isolates, and the one by which the renderer says the same sentence again)."""
+    return [re.sub(r"\\u200b|\\u206[89]|[\u200b\u2068\u2069]", "", text)
+            for _, text in re.findall(r"Announcement \('', \d+, \d+, <(['\"])(.*?)\1>", "\n".join(lines))]
+
+
+class Announced:
+    """How often anything on the bus was announced while the block ran (`count`, once it is over): also of
+    an app that starts in it, which `events` cannot follow."""
+
+    def __enter__(self):
+        self.count = None
+        self.p = subprocess.Popen(["dbus-monitor", "--address", bus_address(), "interface='org.a11y.atspi.Event.Object',member='Announcement'"],
+                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        time.sleep(0.5)  # as in _Events
+        return self
+
+    def __exit__(self, *exc):
+        time.sleep(0.5)
+        self.p.terminate()
+        self.count = self.p.communicate(timeout=5)[0].count("member=Announcement")
+
+
 class _Events:
     """The app's signals on the accessibility bus while the block runs, as `gdbus monitor` prints
     them (one line each: the object's path, the signal, its arguments)."""

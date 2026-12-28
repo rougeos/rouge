@@ -3452,3 +3452,17 @@ size.
 - **Tests**: none in the renderer. `packages/components/test/edit_menu.py`, `pointer-leaves`.
 - **Upstream**: not reported.
 - **In the pin** since 2026-12-28: `d4f2f2dd` (tag `pin-2026-12-28c`).
+
+### A surface that comes says what is live in it (T2431)
+
+- **What**: `surface-says-what-is-live-as-it-comes.patch`, in `rune-a11y`'s Linux adapter. As a layer
+  surface or a popup comes while an assistive client is there, the live regions of its first tree are
+  announced, each once, by its outermost element (`TreeAdapter::say_live_regions`).
+- **Why**: only what was added to a tree later was announced. A surface that is shown for what it says, as
+  the first notification is, came with it and was never heard.
+- **Unchanged**: a window, which a client reads as it opens. And a client that starts while the surface
+  stands: it is told nothing by itself.
+- **Tests**: none in the renderer. `notices.heard.the-first`, `questions.heard.one-that-comes-by-itself` and
+  `.nothing-as-a-reader-comes-later`, `description.window-opens`.
+- **Upstream**: not reported.
+- **Status**: proposed, not in the pin. Written on `6dc0e9b9`; it applies to `d4f2f2dd` too.

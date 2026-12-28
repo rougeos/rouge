@@ -1,0 +1,266 @@
+diff --git a/changelog/unreleased/2026-12-28-linux-surface-says-what-is-live-as-it-comes.md b/changelog/unreleased/2026-12-28-linux-surface-says-what-is-live-as-it-comes.md
+new file mode 100644
+index 0000000..52ad889
+--- /dev/null
++++ b/changelog/unreleased/2026-12-28-linux-surface-says-what-is-live-as-it-comes.md
+@@ -0,0 +1 @@
++- **Accessibility on Linux: a layer surface or a popup announces the live regions it comes with.** Only those added to it later were announced, so the first message of a surface shown for that message was never heard. A window's are not announced as it opens, and nothing is when a client is started later.
+diff --git a/crates/rune-a11y/src/linux/adapter.rs b/crates/rune-a11y/src/linux/adapter.rs
+index 921b38c..0bc2691 100644
+--- a/crates/rune-a11y/src/linux/adapter.rs
++++ b/crates/rune-a11y/src/linux/adapter.rs
+@@ -26,8 +26,8 @@ use super::node::PlatformNode;
+ #[cfg(test)]
+ use super::node::PlatformRoot;
+ use super::wire::{
+-    CacheEvent, DocumentEvent, Event, InterfaceSet, NodeIdOrRoot, ObjectEvent, State, WindowBounds,
+-    WindowEvent,
++    CacheEvent, DocumentEvent, Event, InterfaceSet, NodeIdOrRoot, ObjectEvent, Politeness, State,
++    WindowBounds, WindowEvent,
+ };
+ use super::wrapper::NodeWrapper;
+ 
+@@ -256,6 +256,7 @@ impl TreeAdapter {
+         shared: SharedA11yTree,
+         root_window_bounds: WindowBounds,
+         action_handler: Arc<dyn ActionDispatch>,
++        says_first: bool,
+     ) -> (Self, Vec<Message>) {
+         let mut adapter = Self::from_shared(
+             id,
+@@ -265,6 +266,9 @@ impl TreeAdapter {
+             root_window_bounds,
+             action_handler,
+         );
++        if says_first {
++            adapter.say_live_regions();
++        }
+         let queued = match core::mem::replace(&mut adapter.sink, EventSink::Channel(messages)) {
+             EventSink::Buffer(buf) => buf.into_inner().unwrap_or_else(|e| e.into_inner()),
+             _ => Vec::new(),
+@@ -272,6 +276,28 @@ impl TreeAdapter {
+         (adapter, queued)
+     }
+ 
++    /// Announces the live regions of the tree as it stands, each by its outermost element: what a
++    /// surface that has just come says. (Later ones are announced as they are added.)
++    pub(super) fn say_live_regions(&self) {
++        fn collect(node: NodeRef<'_>, said: &mut Vec<(NodeId, ObjectEvent)>) {
++            for child in node.filtered_children(&filter) {
++                let wrapper = NodeWrapper(&child);
++                let live = wrapper.live();
++                match wrapper.name() {
++                    Some(name) if live != Politeness::None => {
++                        said.push((child.id(), ObjectEvent::Announcement(name, live)));
++                    }
++                    _ => collect(child, said),
++                }
++            }
++        }
++        let mut said = Vec::new();
++        collect(self.context.read_tree().root(), &mut said);
++        for (id, event) in said {
++            self.emit_object_event(id, event);
++        }
++    }
++
+     fn register_tree(&self) {
+         fn add_children(node: NodeRef<'_>, to_add: &mut Vec<(NodeId, InterfaceSet)>) {
+             for child in node.filtered_children(&filter) {
+@@ -502,6 +528,8 @@ pub(crate) enum AdapterState {
+         is_window_focused: bool,
+         root_window_bounds: WindowBounds,
+         action_handler: Arc<dyn ActionDispatch>,
++        /// The first tree's live regions are announced: a surface that came while a client was there.
++        says_first: bool,
+     },
+     Active(TreeAdapter),
+ }
+@@ -577,10 +605,13 @@ pub struct Adapter {
+ }
+ 
+ impl Adapter {
++    /// `is_window`: a client reads a window as it opens. Any other surface (a layer surface, a popup)
++    /// may come with no focus, so what is live in it is announced then.
+     pub fn new(
+         activation_handler: impl ActivationHandler + Send + 'static,
+         action_handler: impl ActionHandler + Send + 'static,
+         deactivation_handler: impl DeactivationHandler + Send + 'static,
++        is_window: bool,
+     ) -> Self {
+         let id = next_adapter_id();
+         let messages = get_or_init_messages();
+@@ -599,6 +630,7 @@ impl Adapter {
+             activation_handler: Box::new(activation_handler),
+             deactivation_handler: Box::new(deactivation_handler),
+             state,
++            says_first: !is_window,
+         }));
+         adapter
+     }
+@@ -638,6 +670,7 @@ impl Adapter {
+                 is_window_focused,
+                 root_window_bounds,
+                 action_handler,
++                says_first,
+             } => {
+                 let update = update_factory();
+                 if update.tree.is_none() {
+@@ -651,6 +684,7 @@ impl Adapter {
+                     shared,
+                     *root_window_bounds,
+                     Arc::clone(action_handler),
++                    *says_first,
+                 );
+                 *state = AdapterState::Active(active);
+                 queued
+@@ -678,6 +712,7 @@ impl Adapter {
+                 is_window_focused,
+                 root_window_bounds,
+                 action_handler,
++                says_first,
+             } => {
+                 {
+                     let mut tree = shared.write();
+@@ -691,6 +726,7 @@ impl Adapter {
+                     shared.clone(),
+                     *root_window_bounds,
+                     Arc::clone(action_handler),
++                    *says_first,
+                 );
+                 *state = AdapterState::Active(active);
+                 queued
+@@ -774,6 +810,7 @@ impl Adapter {
+             is_window_focused: false,
+             root_window_bounds: WindowBounds::default(),
+             action_handler: Arc::new(ActionHandlerMutex::new(action_handler)),
++            says_first: false,
+         }));
+         (Self { messages, id, state }, rx)
+     }
+diff --git a/crates/rune-a11y/src/linux/context.rs b/crates/rune-a11y/src/linux/context.rs
+index b4f0986..1becb2c 100644
+--- a/crates/rune-a11y/src/linux/context.rs
++++ b/crates/rune-a11y/src/linux/context.rs
+@@ -143,6 +143,7 @@ pub(crate) enum Message {
+         activation_handler: Box<dyn ActivationHandler + Send>,
+         deactivation_handler: Box<dyn DeactivationHandler + Send>,
+         state: Arc<Mutex<AdapterState>>,
++        says_first: bool,
+     },
+     RemoveAdapter {
+         id: usize,
+@@ -219,7 +220,7 @@ struct AdapterEntry {
+     state: Arc<Mutex<AdapterState>>,
+ }
+ 
+-fn activate_adapter(entry: &mut AdapterEntry) {
++fn activate_adapter(entry: &mut AdapterEntry, says_first: bool) {
+     let mut state = entry.state.lock().unwrap();
+     if let AdapterState::Inactive {
+         is_window_focused,
+@@ -238,12 +239,16 @@ fn activate_adapter(entry: &mut AdapterEntry) {
+                     *root_window_bounds,
+                     Arc::clone(action_handler),
+                 );
++                if says_first {
++                    active.say_live_regions();
++                }
+                 AdapterState::Active(active)
+             }
+             None => AdapterState::Pending {
+                 is_window_focused: *is_window_focused,
+                 root_window_bounds: *root_window_bounds,
+                 action_handler: Arc::clone(action_handler),
++                says_first,
+             },
+         };
+     }
+@@ -257,6 +262,7 @@ fn deactivate_adapter(entry: &mut AdapterEntry) {
+             is_window_focused,
+             root_window_bounds,
+             action_handler,
++            ..
+         } => {
+             *state = AdapterState::Inactive {
+                 is_window_focused: *is_window_focused,
+@@ -292,7 +298,8 @@ fn sync_adapters(adapters: &mut [AdapterEntry], atspi_bus: &Option<Bus>) {
+     let active = atspi_bus.is_some();
+     for entry in adapters {
+         if active {
+-            activate_adapter(entry);
++            // A client came to what stands already: it reads that when it is asked to.
++            activate_adapter(entry, false);
+         } else {
+             deactivate_adapter(entry);
+         }
+@@ -408,6 +415,7 @@ fn process_adapter_message(
+             activation_handler,
+             deactivation_handler,
+             state,
++            says_first,
+         } => {
+             let index = adapters
+                 .binary_search_by(|entry| entry.id.cmp(&id))
+@@ -422,7 +430,7 @@ fn process_adapter_message(
+                 },
+             );
+             if atspi_bus.is_some() {
+-                activate_adapter(&mut adapters[index]);
++                activate_adapter(&mut adapters[index], says_first);
+             }
+         }
+         Message::RemoveAdapter { id } => {
+diff --git a/crates/rune-host/src/a11y_host/adapter.rs b/crates/rune-host/src/a11y_host/adapter.rs
+index 27fca72..c01a8c9 100644
+--- a/crates/rune-host/src/a11y_host/adapter.rs
++++ b/crates/rune-host/src/a11y_host/adapter.rs
+@@ -74,7 +74,7 @@ impl Adapter {
+                 inner,
+             });
+         #[cfg(target_os = "linux")]
+-        return Self::surface(link);
++        return Self::surface(link, true);
+     }
+ 
+     /// An adapter for the view of a popup's panel, waking its host with `wake`.
+@@ -106,15 +106,15 @@ impl Adapter {
+     #[doc(hidden)] pub fn windowless_gated(wake: crate::Waker, env_disabled: bool) -> Option<Self> {
+         if env_disabled { return None; }
+         #[cfg(target_os = "linux")]
+-        return Self::surface(AccessibilityLink::with_wake(wake));
++        return Self::surface(AccessibilityLink::with_wake(wake), false);
+         #[cfg(not(target_os = "linux"))]
+         None
+     }
+ 
+     #[cfg(target_os = "linux")]
+-    fn surface(link: AccessibilityLink) -> Option<Self> {
++    fn surface(link: AccessibilityLink, is_window: bool) -> Option<Self> {
+         let shared = &link.shared;
+-        let inner = unix::Adapter::new(Activation(shared.clone()), Actions(shared.clone()), Deactivation(shared.clone()));
++        let inner = unix::Adapter::new(Activation(shared.clone()), Actions(shared.clone()), Deactivation(shared.clone()), is_window);
+         Some(Adapter {
+             worker: A11yWorkerHandle::new(),
+             link,
+diff --git a/crates/rune-host/src/a11y_host/unix.rs b/crates/rune-host/src/a11y_host/unix.rs
+index 252d96d..2872dec 100644
+--- a/crates/rune-host/src/a11y_host/unix.rs
++++ b/crates/rune-host/src/a11y_host/unix.rs
+@@ -151,7 +151,7 @@ impl WorkerTarget for UnixWorkerTarget {
+ }
+ 
+ impl Adapter {
+-    #[doc(hidden)] pub fn new(activation: Activation, actions: Actions, deactivation: Deactivation) -> Self {
++    #[doc(hidden)] pub fn new(activation: Activation, actions: Actions, deactivation: Deactivation, is_window: bool) -> Self {
+         #[cfg(feature = "dbus")]
+         status::watch(&activation.0);
+         Adapter {
+@@ -159,6 +159,7 @@ impl Adapter {
+                 activation,
+                 actions,
+                 deactivation,
++                is_window,
+             ))),
+         }
+     }

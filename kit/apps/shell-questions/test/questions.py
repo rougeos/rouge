@@ -13,6 +13,8 @@ for com.rougeos.Permissions:
 - what assistive technology asks of the card or the notice, a press or the focus, leaves all as it is, and
   a sentence says which key does it, or that a click does where no key leads; the next key goes where the
   person's own focus was;
+- a question that comes by itself is said once, with no word of the app's, one that takes the keyboard is not,
+  and a reader that starts later is told nothing by itself;
 - a screen reader is told whose question it is, what the card says with the app's own words last, and of
   each control as it gets the keyboard;
 - one thing asked alone takes no keyboard, and Don't Allow is a no that is sent;
@@ -33,7 +35,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
-from atspi import Client  # noqa: E402
+from atspi import Announced, Client, said  # noqa: E402
 from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, ask, wait_for  # noqa: E402
 from shell import window  # noqa: E402
@@ -511,15 +513,24 @@ def without_the_keyboard():
             with reader.events() as e:
                 at and reader.call(at["path"], "org.a11y.atspi.Action.DoAction", "0")
                 time.sleep(1.2)
-            # The renderer ends a sentence that is said again with a mark that is not heard.
-            return [said.removesuffix("\\u200b") for said in re.findall(r"Announcement \('', \d+, \d+, <'([^']*)'>", "\n".join(e.lines))]
+            return said(e.lines)
 
+        def told(number, token, **partial):
+            """What is said as a question comes, and until 1.5 s after."""
+            with reader.events() as e:
+                q.service.ask(question(number, token, **partial))
+                came = q.comes() and q.shown(number)
+                time.sleep(1.5)
+            return came, said(e.lines)
+
+        asked = told("0", q.token())
+        q.service.ask(None)
+        q.goes()
         stale = q.token()
         at = next(w for w in q.windows() if w["id"] == mine[0])
         q.click(at["x"] + at["width"] // 2, at["y"] + at["height"] - 20)
-        q.service.ask(question("1", stale))
-        came = q.comes() and q.shown("1")
-        time.sleep(0.8)
+        by_itself = told("1", stale)
+        came = by_itself[0]
         first, had = pressed("Open"), q.focused()
         # A click on its title gives it the keyboard.
         x, y, w, h = q.d.node("question-card")["bounds"]
@@ -530,19 +541,30 @@ def without_the_keyboard():
         check("questions.what-an-aid-asks-is-answered-with-a-click-where-no-key-leads",
               up and came and bool(mine) and had == mine and first == ["Only a click answers this."] and then == ["Go to it with Tab, then press Space."] and not ends,
               {"came": came, "the window": mine, "focused": had, "said": first, "after a click": then, "ends": ends})
+        # A reader that is started while it stands is told nothing by itself.
+        with Announced() as later:
+            assistive(False)
+            time.sleep(0.5)
+            assistive(True)
+            again = Client(q.d.pid())
+            is_read = bool(wait_for(lambda: again.find("Open This App?", 16), 5))
+            time.sleep(1.0)
+        check("questions.heard.nothing-as-a-reader-comes-later", is_read and later.count == 0, {"read": is_read, "announced": later.count})
+        reader = again
         q.service.ask(None)
         q.goes()
 
-        q.service.ask(question("2", q.token(), kind="alone", risks=["maker-not-confirmed"], permissions=[{"word": "microphone", "on": False, "reason": "For calls"}]))
-        came = q.comes() and q.shown("2")
-        time.sleep(0.8)
+        alone = told("2", q.token(), kind="alone", risks=["maker-not-confirmed"], permissions=[{"word": "microphone", "on": False, "reason": "For calls"}])
+        came = alone[0]
+        check("questions.heard.one-that-comes-by-itself", asked == (True, []) and by_itself == alone == (True, ["A question is waiting."]),
+              {"asked for": asked, "not asked for": by_itself, "the notice": alone})
         dialog = reader.find("Allow the Microphone?", 16)
         about = dialog and reader.prop(dialog["path"], "Accessible", "Description")
         check("questions.heard.the-notice", came and bool(about) and about.startswith("(<'The publisher of this app isn\u2019t confirmed. An app wants to record sound")
               and about.endswith("The app\u2019s own words, its name and its reason: Mail. For calls'>,)"), {"description": about})
-        said = pressed("Allow")
+        words = pressed("Allow")
         ends = [c[:2] for c in q.service.calls if c[0] in ("Answer", "Close")]
-        check("questions.what-an-aid-asks-of-the-notice", came and said == ["Only a click answers this."] and not ends and q.surface() is not None, {"said": said, "ends": ends})
+        check("questions.what-an-aid-asks-of-the-notice", came and words == ["Only a click answers this."] and not ends and q.surface() is not None, {"said": words, "ends": ends})
     except (LookupError, RuntimeError, StopIteration) as e:
         check("questions.without-the-keyboard.run", False, {"error": repr(e)})
     finally:
