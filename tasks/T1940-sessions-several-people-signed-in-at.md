@@ -5,7 +5,7 @@ status: in-progress
 owner: t1940-between
 area: os
 created: 2026-12-27
-updated: 2026-12-28T19:18Z
+updated: 2026-12-28T20:56Z
 blocked: At work: a change of person, first by the account service alone, then with both people's programs going on (pieces 4a and 4b, which land together after both outside readings). The trial with a desktop that hangs is done: the next person comes forward in 0.14 s.
 parent: T1939
 ---
@@ -154,3 +154,13 @@ What is missing:
   - Unit tests: os/accounts and os/peer are to the byte those that passed on 6fcb71ad6 (400 ok, 0 failed, 91 need root), so they were not run again here; the run on GitHub runs them once more.
   - Image run 52366927466 and accounts-root 52366927321 are started. The wait ends at 21:23Z.
   - The time of a change on aarch64 is still not measured. No run on GitHub gives it: G27 runs there on x86_64 alone. It needs an aarch64 image with this code, and G27 in a virtual machine on a Mac (os/tools/mac-vm test G27).
+- 2026-12-28T20:23Z In the twenty-second joint branch, whose full run is 52378108775 since 20:22Z. Its rows are read when that run's tests have ended.
+- 2026-12-28T20:24Z accounts-root 52366927321 on f5ccb1918 is green. The twenty-second (9594c1e6f2) has this branch and T2442's; its whole run is 52378108775. G27 is read there too, and the time of a change on aarch64 is taken with that run's aarch64 image.
+- 2026-12-28T20:51Z Image run 52366927466 (f5ccb1918, main c679471ad merged in) is green, and its rows are read: 236 account rows, 233 passed, O27 and F8 recorded as always, one not judged.
+  - Against the last run: AC14, AC15, F17, F18, F29, F30 and F31 are new, from main, and passed. No row failed or is missing.
+  - Not judged, in a green run: S-C-died, the account service ended during a shrink (T178). It was not tried: "only 1279 MiB free in the folder", and it needs 1500. In four earlier runs of the day it was tried and passed. Nothing of this branch is in it.
+  - G27 passed in 192 s. A change between two people, with stand-ins for the desktops: 0.15 s and 0.11 s. Two real desktops, the one in front stopped: the other is on the screen after 0.14 s. Back after a failed change: 0.25 s and 0.33 s. The sign-in screen where nobody is left: 5.4 s. All as before.
+  - F14: 83 checks, none failed; with another source silent an install took 1.0 s and 0.9 s, where 15 s is the limit. F30: 13 checks, none failed.
+  - Every request was within its limit. Slower than in the last run: space 1.00 s (limit 2, 0.07 s before), update 0.63 s (limit 3, 0.15 s before), two sign-ins at once 4.52 s (limit 8, 3.48 s before).
+  - No "Done when" item is ticked by this run: the change is still made with stand-ins, so neither the locked screen nor the time to a real desktop is shown, and no camera, microphone or sound was tried.
+- 2026-12-28T20:56Z From T2143: G35, the network of a person's apps and containers, is green on an image (run 52377679034, branch base/home-relay). It is not on main yet.

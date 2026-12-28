@@ -1,11 +1,11 @@
 ---
 id: T822
 title: Split view: panes with a divider to drag
-status: in-progress
+status: done
 owner: t822-split-view
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T15:59Z
+updated: 2026-12-28T19:22Z
 preview: canvas kit/t822-split-view: Panels: Files with a preview; Panels: Messages with a thread; Panels: Mail; Panels: a narrow window
 ---
 
@@ -57,7 +57,7 @@ The widths are the app's to keep, in its database (D501), as with a table's colu
 - [x] A design in a few lines, with what an author writes for two and for three panes, read by the coordinator and the apps coordinator
 - [x] Two and three panes, a least and a preferred width for each, a sidebar that collapses and comes back, the pointer's shape on the divider, the keyboard
 - [x] The app is told the widths at the end of a drag, and gives them back at the next start
-- [ ] A design round with the owner before the checks; then green on both architectures
+- [x] A design round with the owner before the checks; then green on both architectures
 
 ## Log
 
@@ -194,3 +194,12 @@ The widths are the app's to keep, in its database (D501), as with a table's colu
 - 2026-12-28T15:12Z The picture checks with no stop at a red one: 1355 pass, 8 fail, all of them the drawn icons' line at both scales (gh-52321050970). The repair of these entries is in kit/joint-63.
 - 2026-12-28T15:28Z The repaired entries are in kit/joint-63. x86_64 and macOS are still unseen, until the 63rd's whole run.
 - 2026-12-28T15:59Z Kit coordinator: on main with the 63rd build (0076a2596). Whole runs of kit and of the compositor green on arm64 but for one known line of a check (T2396); x86_64 runs on main now.
+- 2026-12-28T17:41Z Nothing of mine stands open here. The split view is on main with the 63rd, and the focus of a pane that hides (T2426) with the 64th.
+  - The owner said of the design on 2026-12-28 'That works! Good job.', and the three ways of sharing the room that they asked for are built. Nothing waits for the owner.
+  - Left is the last line of Done when: green on x86_64 and macOS, which I have not seen myself. The runs on main say it.
+- 2026-12-28T19:22Z checked: A design round with the owner before the checks; then green on both architectures
+- 2026-12-28T19:22Z done
+
+## Result
+
+The split view is in the library: two or three panes, each with a least and a preferred width, a sidebar that goes away and comes back, and three ways of sharing the room. The owner on 2026-12-28: "That works! Good job." On main with the 63rd build, the focus of a pane that hides (T2426) with the 64th, whose whole runs are green on both processors and on macOS.

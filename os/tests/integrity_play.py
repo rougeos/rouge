@@ -3536,7 +3536,10 @@ def t_play():
         seen, ws = wait_windows({"the sample app": is_sample}, seconds=90)
         checks34["it opens its window from the image"] = rc_r == 0 and seen["the sample app"]
         time.sleep(4)
-        rc_f, o_f = rcrun(f"{mgr} flatpak run --command=sh {sample} -c 'find \"$XDG_CACHE_HOME/fontconfig\" -type f 2>/dev/null | wc -l'",
+        # Through the person's manager, as the app's own start: its HOME is the person's folder,
+        # where Flatpak makes the app's ~/.var. `mgr`'s HOME is the account's, which is read-only.
+        rc_f, o_f = rcrun(f"{mgr} systemd-run --user --quiet --collect --pipe --wait --expand-environment=no "
+                          f"flatpak run --command=sh {sample} -c 'find \"$XDG_CACHE_HOME/fontconfig\" -type f 2>/dev/null | wc -l'",
                           timeout=90, lines=3)
         checks34["its first start built no font cache"] = rc_f == 0 and re.search(r"^0$", o_f, re.M) is not None
         rcrun(f"{mgr} flatpak kill {sample}", timeout=60, lines=3)

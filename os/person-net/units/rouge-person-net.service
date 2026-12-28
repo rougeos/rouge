@@ -21,6 +21,7 @@ FileDescriptorStorePreserve=restart
 # With the session's own services: an app's memory limits and the memory
 # guard's pauses are not for what every app's network hangs on.
 Slice=session.slice
+# No SystemCallFilter=: here it would take from newuidmap the right it needs (service-check, NOT_HELD).
 
 [Install]
 # Started with the person's manager, ahead of the first app.

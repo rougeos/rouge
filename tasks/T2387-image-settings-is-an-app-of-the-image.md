@@ -1,11 +1,11 @@
 ---
 id: T2387
 title: Image: Settings is an app of the image, started from the dock
-status: in-progress
+status: done
 owner: t-settings-image
 area: os
 created: 2026-12-28
-updated: 2026-12-28T19:14Z
+updated: 2026-12-28T20:58Z
 ---
 
 ## Goal
@@ -23,7 +23,7 @@ Unlike Files, Settings does not run without a window and does not start at sign-
 - [x] Settings (com.rougeos.Settings) is built from apps/settings into the test and development images, as Files is
 - [x] It opens from the launcher and by its name on the session's bus, in its own unit, and ends with its last window
 - [x] Test G7 opens it on an image and reads the picture: real readings or none, no invented ones
-- [ ] It is on the test PC
+- [x] It is on the test PC
 
 ## Log
 
@@ -40,3 +40,10 @@ Unlike Files, Settings does not run without a window and does not start at sign-
 - 2026-12-28T19:13Z checked: Test G7 opens it on an image and reads the picture: real readings or none, no invented ones
 - 2026-12-28T19:13Z Settings is an app of the test and development images, on main (c679471ad, run 52346729081). G7 opens it from the launcher and by its name, and reads its picture. Left: the test PC.
 - 2026-12-28T19:14Z G7 opens Settings under the dock on main (c679471ad, run 52346729081), from the launcher with the keyboard and by its name without it.
+- 2026-12-28T20:58Z On the test PC (image 1.20261228.8253): Settings opens from the launcher, the dock and the system menu, always as one window, with its Power and Sound pages.
+- 2026-12-28T20:58Z checked: It is on the test PC
+- 2026-12-28T20:58Z done
+
+## Result
+
+On main and on the test PC: Settings is an app of the image, started from the dock, the launcher and the system menu.
