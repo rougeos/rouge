@@ -264,8 +264,8 @@ def judge(frames, is_at_rest=True, is_pointed=False):
             is_anew = (before["view"][2:] != frame["view"][2:] or abs(shape(before) - shape(frame)) > 0.01
                        or frame["pinches"] - before["pinches"] + before["pinched"] > 1
                        or (is_pointed and (before["pinched"] or frame["pinches"] > before["pinches"])))
-            # Where it was going, or goes from now on.
-            to = (frame if is_taken or before["pinched"] else before)["at"]
+            # Where it was going until this frame, and where it goes from now on.
+            goals = [f["at"] for f, is_goal in ((before, not before["pinched"]), (frame, not frame["pinched"] and (is_taken or before["pinched"]))) if is_goal]
         for i in (0, 1):
             if not was:
                 continue
@@ -276,16 +276,17 @@ def judge(frames, is_at_rest=True, is_pointed=False):
             if "ended" in frame["phases"]:
                 glide[i] = max(glide[i], fastest[i])
             # Content off center that is now longer than the view may be out by as much.
-            most = max(was_out[i], was_off[i] or 0.0, let_go[i] + GLIDE_PAST * glide[i] / GLIDE_MOST if glide[i] else 0.0) + STRETCH * fingers
+            past = let_go[i] + GLIDE_PAST * glide[i] / GLIDE_MOST if glide[i] else 0.0
+            most = max(was_out[i], was_off[i] or 0.0, past) + STRETCH * fingers
             # A zoom by `grown` about a point of the view leaves the edge between these two.
             grown = frame["content"][2 + i] / before["content"][2 + i]
             ends = sorted((was_at[i] * grown, was_at[i] * grown + port * (1 - grown)))
             moved = max(ends[0] - at[i], at[i] - ends[1], 0.0)
-            on_its_way = 0.0 if frame["pinched"] else min(WAY_FASTEST * after, 1.0) * abs(to[i] - was_at[i])
+            on_its_way = min(WAY_FASTEST * after, 1.0) * max((abs(to[i] - was_at[i]) for to in goals), default=0.0)
             explained = 1.05 * fingers + abs(out[i] - was_out[i]) + 2 * glide[i] * after + on_its_way
             if out[i] > most + EPS:
                 said = "out of the view"
-            elif off[i] is not None and was_off[i] is not None and off[i] > was_off[i] + fingers + EPS:
+            elif off[i] is not None and was_off[i] is not None and off[i] > max(was_off[i], past) + fingers + EPS:
                 said = "away from the center"
             elif not is_anew and moved > explained + STRAY:
                 said = "jumped"
@@ -293,7 +294,7 @@ def judge(frames, is_at_rest=True, is_pointed=False):
                 let_go[i] = out[i]
             if "began" in frame["phases"] or is_taken:
                 fastest[i] = speed
-            if is_taken or not fingers and frame["offset"][i] == before["offset"][i]:
+            if is_taken or not (fingers or before["phases"] or frame["phases"]) and frame["offset"][i] == before["offset"][i]:
                 glide[i] = 0.0
             if said:
                 yield {"why": said, "frame": n, "of": len(frames), "axis": "xy"[i], "out": round(out[i], 1), "before": round(was_out[i], 1), "most": round(most, 1),
@@ -333,8 +334,9 @@ def zoomed(s, key="2", pan=(-300, -200)):
         s.settle()
 
 
-# Not nearer the window's edge than its band for resizing, which takes the pointer from the view.
-BAND = 10
+# Not nearer the window's edge than its band for resizing and the scroll bars: they take the pointer
+# from the view.
+BAND = 24
 CORNERS = {"near corner": (BAND, BAND), "far corner": (648 - BAND, 450 - BAND), "right edge": (648 - BAND, 225), "bottom edge": (324, 450 - BAND)}
 # As a trackpad sends them: uneven, with gaps.
 UNEVEN = (8, 25, 11, 70, 9, 9, 16, 120, 8)
@@ -353,12 +355,13 @@ def named():
     yield "two fingers that move while they pinch", zoomed, lambda s: s.pinch(ramp(0.1, 20), moves=((14, 9), (-3, 12)))
     yield "two fingers that move far while they spread", zoomed, lambda s: s.pinch(ramp(4, 12), moves=((60, 40),))
     yield "a pinch ending in a fling", zoomed, lambda s: (s.pinch(ramp(0.6, 6)), s.fling(300, 220))
-    yield "a pinch ending in a fling to the far edge", zoomed, lambda s: (s.pinch(ramp(0.6, 6)), s.fling(-300, -220))
+    for ms in (0, 10, 20, 30):
+        yield f"a fling to the far edge {ms} ms after a pinch", zoomed, lambda s, ms=ms: (s.pinch(ramp(0.6, 6)), s.wait(ms), s.fling(-300, -220))
     yield "a pinch out ending in a fling", zoomed, lambda s: (s.pinch(ramp(0.15, 6)), s.fling(-380, -220))
     yield "uneven times", zoomed, lambda s: s.pinch(ramp(0.12, 18), gaps=UNEVEN)
     for where, place in CORNERS.items():
         yield f"the center of the pinch at the {where}", zoomed, lambda s, p=place: (s.point(*p), s.pinch(ramp(0.15, 8)), s.wait(80), s.pinch(ramp(7, 8)))
-    yield "the pointer moves while pinching", zoomed, lambda s: s.pinch(ramp(0.2, 10), points=((100, 80), (500, 400), (20, 440), (638, 10)))
+    yield "the pointer moves while pinching", zoomed, lambda s: s.pinch(ramp(0.2, 10), points=((100, 80), (500, 400), (24, 420), (620, 24)))
     yield "the view resized while a command is on its way", zoomed, lambda s: (s.key("f"), s.wait(60), s.key("r"), s.wait(60), s.key("2"), s.wait(40), s.key("r"))
     yield "the view resized after a pinch", zoomed, lambda s: (s.pinch(ramp(0.3, 6)), s.wait(30), s.key("r"), s.wait(200), s.pinch(ramp(3, 6)), s.key("r"))
     yield "the view resized while fingers pinch", zoomed, lambda s: (s.key("r"), s.pinch(ramp(0.1, 25), gaps=(20,)))
