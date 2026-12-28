@@ -475,6 +475,15 @@ that declares `areaSurface` (below) is told of those of the bar's screen in its 
 says `{"desktop":3}` to go to one, at the person's press. The menu bar shows a dot for each while there are
 several (`useDesktops`, apps/shell-menubar).
 
+## How the person types
+
+For a person with a typing method (T1922, desktop/compositor/docs/proposals/input-methods.md) the same state
+line has `"typing":{"methods":[{"layout":"us","name":"English (US)"},{"typing":"korean"}],"on":1,"plain":null}`:
+the account's own layout, then their list, and which is on. The piece says `{"method":{"typing":"korean"}}` or
+`{"method":{"layout":"us"}}` for the one chosen in its menu. The menu bar's item shows it (`useTyping`,
+apps/shell-menubar), dimmed while `plain` says that the keys type plain letters all the same: `"app"`, the one
+in front takes no text, or `"field"`, which may want a password. Everyone else's line has no `typing`.
+
 ## The desktop's edge and the column
 
 The compositor can move the desktop's end edge in and show one surface of one piece beside it: the

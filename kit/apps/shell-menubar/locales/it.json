@@ -332,7 +332,7 @@
     "r6Rj5KMQ": {
       "source": "Position, {$time} of {$total}",
       "where": [
-        "src/nowPlayingPosition.tsx:179"
+        "src/nowPlayingPosition.tsx:198"
       ],
       "state": "draft",
       "translation": "Posizione, {$time} di {$total}"
@@ -340,7 +340,7 @@
     "p_78dYRA": {
       "source": "Position",
       "where": [
-        "src/nowPlayingPosition.tsx:189"
+        "src/nowPlayingPosition.tsx:208"
       ],
       "state": "draft",
       "translation": "Posizione"
@@ -961,7 +961,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:109"
+        "src/topBar.tsx:110"
       ],
       "state": "draft",
       "translation": "Barra dei menu"
@@ -969,10 +969,34 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:118"
+        "src/topBar.tsx:119"
       ],
       "state": "draft",
       "translation": "Stato"
+    },
+    "h6S9YzEq": {
+      "source": "Korean",
+      "where": [
+        "src/typingStatus.tsx:31"
+      ],
+      "state": "draft",
+      "translation": "Coreano"
+    },
+    "1CXDzdf6": {
+      "source": "{$appName} Can’t Take {$name}",
+      "where": [
+        "src/typingStatus.tsx:48"
+      ],
+      "state": "draft",
+      "translation": "{$name} non disponibile in {$appName}"
+    },
+    "S1R8oScm": {
+      "source": "Keyboard, {$name}",
+      "where": [
+        "src/typingStatus.tsx:49"
+      ],
+      "state": "draft",
+      "translation": "Tastiera, {$name}"
     },
     "K6b1KSgf": {
       "source": "Not responding. It closes without saving.",

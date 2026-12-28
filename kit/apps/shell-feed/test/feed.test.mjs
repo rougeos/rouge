@@ -59,6 +59,19 @@ if (process.argv[2] === "area") {
   }).now ?? null);
   // Before any line: nothing is said.
   askForDesktop(1);
+} else if (process.argv[2] === "typing") {
+  globalThis.__kitShellFeed = 3;
+  const { askForTyping, watchTyping } = await import("../src/index.ts");
+  const say = (...what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
+  say("at first", watchTyping((typing) => {
+    say(typing ?? null);
+    if (typing?.on === 0) {
+      askForTyping(typing.methods[1]);
+      askForTyping(typing.methods[0]);
+    }
+  }).now ?? null);
+  // Before any line: nothing is said.
+  askForTyping({ typing: "korean" });
 } else if (process.argv[2] === "awake") {
   globalThis.__kitShellFeed = 3;
   const { askToStayAwake, sayOfAwakeApp, watchAwake } = await import("../src/index.ts");
@@ -321,6 +334,17 @@ if (process.argv[2] === "area") {
       back: '{"desktop":1}\n',
     });
     assert.deepEqual(await seen(['{"feed":1}\n{"focus":null}\n'], "desktops"), { saw: [["at first", null]], back: "" }, "a compositor that has one is asked for none");
+  });
+
+  test("the ways of typing are told as the compositor says them, and one is asked for as it was named (T1922)", async () => {
+    const methods = [{ layout: "us", name: "English (US)" }, { typing: "korean" }];
+    const line = (typing) => `${JSON.stringify({ focus: null, area: { end: 0, backs: 0 }, desktops: { all: [1], inSight: 1 }, ...(typing && { typing }) })}\n`;
+    const lines = ['{"feed":1}\n', line(), line({ methods, on: 0, plain: null }), line({ methods, on: 1, plain: "app" }), line({ methods, on: 1, plain: "later" }), line({ methods, on: 2, plain: null }), line({ methods, on: 1, plain: "field" }), line()];
+    assert.deepEqual(await seen(lines, "typing"), {
+      // (A reason not known is none, and one that is not understood shows no item.)
+      saw: [["at first", null], [{ methods, on: 0 }], [{ methods, on: 1, plain: "app" }], [{ methods, on: 1 }], [null], [{ methods, on: 1, plain: "field" }], [null]],
+      back: '{"method":{"typing":"korean"}}\n{"method":{"layout":"us"}}\n',
+    });
   });
 
   test("the desktop's edge is told as the compositor says it, and only a compositor that says it is told anything (T1732)", async () => {
