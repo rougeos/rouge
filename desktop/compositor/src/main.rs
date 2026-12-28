@@ -58,6 +58,7 @@ mod letters;
 mod menu_key;
 mod light;
 mod layout;
+mod leave;
 mod login;
 mod mode;
 mod grabs;
@@ -747,6 +748,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.menu_takes_pointer_back();
                 state.pointer_follow();
                 state.restore_turn();
+                state.leave_follow();
                 state.closing_follow();
                 state.sessions_follow();
                 state.behind_look();
