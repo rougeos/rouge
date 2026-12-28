@@ -383,6 +383,6 @@ test("it says why a password was not taken", t => {
     [{ isCapsLockOn: true }, "Caps Lock is on"],
   ]) {
     s.now(state);
-    assert.ok(s.host("question-message")["aria-label"] === want, `${want}: ${s.host("question-message")["aria-label"]}`);
+    assert.equal(String(s.host("question-message")["aria-label"]), want);
   }
 });

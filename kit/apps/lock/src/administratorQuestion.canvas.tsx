@@ -41,7 +41,7 @@ interface AskedProps {
 
 const Behind = tiwi.view`
   size-full
-  bg-surface-0
+  bg-surface-2
 `;
 
 const Dimmed = tiwi.view`
