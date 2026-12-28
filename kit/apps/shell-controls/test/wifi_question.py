@@ -110,7 +110,7 @@ def run(place):
     def drawn():
         """The field once it has drawn what was done to it. A picture is what a frame before it
         showed here, and asking for one is what draws the next: the first few are thrown away."""
-        for _ in range(5):
+        for _ in range(15):
             box()
             time.sleep(0.2)
         return box()
