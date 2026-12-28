@@ -1,0 +1,71 @@
+---
+id: T2305
+title: External disks: safe to pull out without ejecting, and who still uses one
+status: in-progress
+owner: t2034-external-disks
+area: os
+created: 2026-12-28
+updated: 2026-12-28T06:53Z
+parent: T2034
+---
+
+## Goal
+
+A person can see whether a USB drive may be pulled out, mostly without ejecting it, and is told by name what still uses it when it may not.
+
+The owner, 2026-12-28, in T2036: "Removable drives are a pain for users to use in Windows/MacOS because it's not clear when they need to eject or not, and when they try to, their often told that "some mysterious program" is using the drive. We need to solve ALL of these:"
+
+- "Have some indicator of whether the drive is in use or not, and whether it's safe to unplug (without ejecting potentially)."
+- "When trying to eject, have a clear message indicating WHAT is using it, and maybe offering to kill that process and eject after."
+- "Do some research to better understand user frustrations so that we can properly solve this age old problem."
+
+Files draws it and Apps does the research (T2036). This task is what the system's disk service has to give for it (T2034). Today it says that a volume is busy and not by whom, and it calls a drive safe only after an eject.
+
+First a design with a trial, at most one page: when a drive at rest can honestly be called safe, on each file system that we open, and what it costs in speed.
+
+## Done when
+
+- [ ] A drive that nothing is writing to is brought to a state on its own, within seconds, in which pulling it out loses nothing and leaves its file system clean; shown for FAT, exFAT, NTFS and a Linux file system by pulling a virtual stick at that moment
+- [ ] The service says for each drive: safe to pull out, being written to, or in use, and by which app or program, with the name a person knows
+- [ ] What it costs in speed is measured: many small files and one large one, with and without it
+- [ ] An app that holds the drive can be asked to close, and the eject goes on after it; nothing is ended without the person's yes, and what an app has not saved is said first
+- [ ] The interface is agreed with Apps and Kit before it is built; read by both outside readers before it merges
+
+## Log
+
+- 2026-12-28T06:09Z started
+- 2026-12-28T06:09Z Begun with the design and its trial; nothing is built into the service yet
+  - Read first: the library on who holds a thing (T113, parked on base/who) and the rule that a message names the app (D88)
+  - Next: a virtual stick pulled out at rest, for FAT, exFAT, NTFS and a Linux file system
+- 2026-12-28T06:12Z From Apps' research into what people report on other systems, taken as requirements for the design:
+  - Previews, folder watchers and search give way first, and never reopen a drive behind a notice that it is safe.
+  - Writing that is being finished, work that is open, and "not known" are told apart.
+  - "Safe" is said of the whole drive, and withdrawn before a new use begins, other signed-in people included.
+  - After an app has quit in the ordinary way the eject is tried again on the same drive only; a cancelled save stops it.
+  - Names and the question to quit are in the desktop's own dialog, not in Files (D173).
+- 2026-12-28T06:18Z First answer, asked by Apps: a disk that nobody has opened may be pulled out
+  - A stick with eight partitions (FAT, exFAT, ext4, Btrfs, XFS, an encrypted one, swap, NTFS) stayed plugged in for a minute with nobody opening it: nothing was written, and every byte is the same afterwards
+  - Two programs asked for two volumes of one disk at the same moment, thirty times: the file had called the disk in use before each of the 60 openings
+  - The file has no word for it yet: closed volumes alone do not say it (an eject may have failed before)
+- 2026-12-28T06:20Z A drive that nobody opened can be pulled out: shown by reading it back, byte for byte the same after a minute in the port
+  - Decided by the coordinator: the word for the whole drive (safe, not safe now, not known) lands first and alone; the rest of this task then makes it true more often
+  - The form of that word is with the coordinator, to be agreed with Kit and Apps; nothing is built before
+  - Beside it, the measuring for the page goes on
+- 2026-12-28T06:30Z The first piece is a word for each disk, "can be taken out now": safe, not safe, not known. Its form is with Apps and Kit. It is built once they have agreed.
+  - Safe is said only while nothing on the disk is open and everything is written, and it is taken back before anything is opened.
+  - After an eject or an opening that failed it is not known, and never shown as safe.
+- 2026-12-28T06:32Z Apps has agreed to the form of the word. Kit's answer is awaited. Apps asks that the trial also measures an opening by another app, and the switch back to a desktop that was behind.
+- 2026-12-28T06:32Z Pulling a virtual stick without an eject, so far (200 small files and one of 40 MiB just written)
+  - exFAT, five seconds later: every file is missing, and the check of the stick finds nothing wrong
+  - NTFS, five seconds later: every file is missing, and the check calls the stick damaged
+  - FAT: every file is there, but the stick is marked as not closed properly
+  - Closed first, as at an eject: FAT and exFAT have everything and are clean
+  - Apps has agreed to the word for the whole drive; Kit's answer is awaited, and nothing is pushed before
+- 2026-12-28T06:35Z Kit and Apps have agreed to the word for the whole drive. It is built on base/disks-at-rest, with a standing check that the file withdraws it before anything is opened
+- 2026-12-28T06:53Z The word for a whole disk is built and pushed to base/disks-at-rest (2a40adc4a). Run 52243018643 tries G29 alone.
+  - Each disk in a person's file says `safe`, `not_safe` or `not_known`, as Kit and Apps agreed.
+  - Tried in a virtual machine on virtual sticks, with the right build and with two wrong ones.
+  - The right build gave every wanted answer.
+  - A build that calls a disk safe once all its volumes are closed was wrong in each case for it: after an eject that failed (for the same person, for somebody who signs in later, after a new start), after an opening that failed, and after a failed eject of a disk nobody had opened.
+  - A build that opens first and writes the file after was wrong where the opening is held for a moment.
+  - Unit tests: 64 of 64 on the right build; 24 and 46 of 64 on the wrong ones.

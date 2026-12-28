@@ -5,7 +5,8 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-21
-updated: 2026-12-28T03:49Z
+updated: 2026-12-28T06:32Z
+blocked: Built and in the seventeenth joint branch. Waits for that branch's run on an image, then it lands.
 ---
 
 ## Goal
@@ -34,3 +35,7 @@ Three faults in the account service's space manager that are older than the upda
 - 2026-12-28T03:49Z base/storage-small at ff187daf4 is green in accounts-root (run 52217476012).
   - It holds the six small repairs, the rule for a busy folder, the SPC9 wait, the S-C-died test's moment, and a sign-in that no longer refuses when its last growth fails.
   - Next: the two outside readers, started by the coordinator. S-C-died and SPC9 are first run by the joint branch's image.
+- 2026-12-28T04:52Z base/storage-small at ff79fac23 is green in accounts-root (run 52224919074) with the repairs that followed the outside readings.
+  - Unit tests: 336 passed on the build machine; the hosted trial of them does not fit that runner.
+  - S-C-died and SPC9 are still to be run by an image.
+- 2026-12-28T06:32Z blocked: Built and in the seventeenth joint branch. Waits for that branch's run on an image, then it lands.

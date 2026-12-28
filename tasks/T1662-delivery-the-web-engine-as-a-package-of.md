@@ -5,7 +5,7 @@ status: in-progress
 owner: t1662-web-engine
 area: os
 created: 2026-12-26
-updated: 2026-12-28T04:12Z
+updated: 2026-12-28T06:47Z
 parent: T1656
 ---
 
@@ -51,3 +51,12 @@ Its branch is the number of the interface between the framework and the engine, 
 - 2026-12-28T03:10Z The packaging side is on main (3631de379): kit-react package names the web engine's extension for an app that uses the web view.
 - 2026-12-28T03:10Z From the OS coordinator: Kit's packaging is on main (3631de379). After DL6 is green and the Update proof: merge base/joint-16, move the pin to it with the web feature, refetch vendored trees, run with [image] and the delivery group; drop the temporary packaging patch then.
 - 2026-12-28T04:12Z Two faults of the first builds repaired and pushed: the engine archive unpacks without its owners; the three engine crates that bring no license text have a line in an index of their own. Run started again.
+- 2026-12-28T04:51Z DL6 green on GitHub (run 52222270032): a sample app brings no engine, the app with a web view brings it, publishing refused without the test flag or without the engine. Next: the pin step on joint-16.
+- 2026-12-28T04:59Z Took base/joint-17 (desktop at the forty-ninth) with the feature web; the temporary packaging patch is gone, the web elements are at the same desktop pin. check-sources green; pushed with [image] and DL1 + DL6.
+- 2026-12-28T06:14Z Run 52227991337 read by the coordinator: all jobs green.
+  - Shown: DL6 (only the app with a web view brings the engine; a ready-made engine is refused for publishing), and DL1 to DL5 with the framework's module built with the web feature.
+  - Not shown yet: DL7 (a page is drawn), DL8 (an update beside an open app) and DL9 (sizes with two accounts). They are in the design and not written.
+  - The package goes into the seventeenth as it is; DL7 and DL8 come right after.
+- 2026-12-28T06:15Z Run 52227991337 green: DL1 to DL6 on the module with the web feature. base/joint-17 (cd2646029) merged into base/web-engine (2fc598b24) for the seventeenth. DL7, DL8, DL9 are not written; DL7 and DL8 are next.
+- 2026-12-28T06:18Z The coordinator read the whole change and took it into the seventeenth joint branch (37219e968). An ordinary image does not grow by the engine; the framework's module grows by 1.6 MB, and an ordinary run by about a minute and a half when that module is built anew.
+- 2026-12-28T06:47Z Translations alone (the coordinator's question): an update of them says update and then restart for that app and no other; held in the service's test, seen red with translations left out of the start's note. It is wanted: the folder has no lock file, so an update empties it under the open app. DL7 and DL8 written, run 52238388284.

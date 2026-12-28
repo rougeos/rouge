@@ -1,0 +1,75 @@
+---
+id: T2299
+title: Apps: the microphone stays shut until the person says yes to that app
+status: in-progress
+owner: t1733-answers
+area: os
+created: 2026-12-28
+updated: 2026-12-28T07:07Z
+parent: T1733
+---
+
+## Goal
+
+An app hears nothing from a microphone until the person has said yes to that app, and playing sound never needs a question.
+
+How a package says that it records is decided (D450). This is what keeps the microphone shut.
+
+The rule goes where the system already connects each app's sound to a device: the sound server's own connecting part (WirePlumber), which is made to hold such rules. The sound server itself is not patched. The rule knows the app from its sandbox, never from what the app says about itself, and reads the person's answer from the service that keeps them (T1733).
+
+A package stays an ordinary Flatpak: it records in the usual way and calls nothing of ours.
+
+First a trial, since two things are only read and not tried: what well-known apps do while their recording waits for an answer, and how the rule learns that an app wants to record.
+
+## Done when
+
+- [ ] Without a yes, an app sees no microphone, gets no sound from one, and cannot record what other apps play; playing goes on as before. Shown by an image test that is red without the rule.
+- [ ] A yes counts at once, without a restart of the app, and so does taking it back. An answer that cannot be read is a no.
+- [ ] Tried with four apps that record (a browser, a recorder, a voice chat, a video call): what each does while it waits, after a no and after a yes.
+- [ ] A package with our section installs, starts and records with an unchanged Flatpak on another Linux.
+- [ ] The menu bar's sign can read from the same place which app records now (T110, Kit). Its form is agreed with Kit.
+- [ ] Read by both outside readers before it merges.
+
+## Log
+
+- 2026-12-28T05:54Z started
+- 2026-12-28T05:57Z Apps wants to know the first image whose Access gives microphone and camera in `asks`, to try an app that records beside one that only plays.
+- 2026-12-28T05:58Z The trial has begun, on the build machine (Fedora 44, PipeWire 1.6.12, WirePlumber 0.5.19, an unchanged Flatpak 1.18.6), in a runtime folder of its own, with made-up microphones that give a tone.
+  - Read so far in PipeWire 1.6.11 and WirePlumber 0.5.19:
+  - The sound server writes the app's id from its sandbox on each connection, and WirePlumber can hide a device from one connection; PipeWire then refuses the link.
+  - Hiding the microphones alone is not enough: an app that asks for the usual source is then given what the speakers play. So the rule has to refuse that too.
+  - An app that lists the microphones first and finds none may never try to record, so nothing would ask the person. That is what the trial with real apps has to show.
+- 2026-12-28T06:40Z Seen so far, with real apps from the store and made-up microphones.
+  - What holds: without a yes no tone of a microphone, of the speakers or of another program reaches an app, by the usual source, by name or by the speakers' monitor. Playing goes on. A yes gives sound after 20 to 50 ms and a no takes it within about 60 ms, without a restart of the app.
+  - What does not hold: "the app sees no microphone" while there is no answer yet. A page in Chromium then says "no microphone found" without ever trying to record, so nothing can ask the person. The GNOME recorder shows a running recording and writes an empty file, also after the yes.
+  - What works: one stand-in called "Microphone" that gives silence until the answer. Chromium, Firefox and the recorder then go on by themselves with the yes.
+  - Still to look at: Mumble, Audacity and a video call app while waiting, the reading of the answers, and a package with our section on another Linux.
+- 2026-12-28T07:00Z Settled with Kit for the section's texts, and written into D450:
+  - Languages are spelled `pt_BR`, `zh_CN`; the line with no language is English.
+  - A reason is one line of at most 120 characters. One that is longer is passed over, never cut.
+- 2026-12-28T07:00Z Kit's side, for the page: an app of our framework declares `"kit": { "permissions": { "microphone": { "reason": "To record voice messages" } } }`.
+  - The translations stand in the app's own catalogs, and the packing step writes the section from them (T2304).
+  - The section's name has a hyphen: `[X-Rouge-Permissions]`.
+- 2026-12-28T07:05Z The trial is through: six apps from the store, both versions of the sound server (1.6.11 of our base, 1.6.12), Fedora's unchanged Flatpak.
+  - With a stand-in that is silent until the answer, Chromium, Firefox, the GNOME recorder, Audacity, Mumble and Jami all record at the yes, without a restart. With no microphone shown, only a recording started anew after the yes works, and Mumble, Jami and the recorder stay without sound.
+  - After a no the sound stops within 60 ms and the app sees no microphone. It then behaves as on a computer that has none.
+  - Mumble alone does not come back after a no and a second yes: it has to be started again.
+  - Correction: an earlier reading said that Mumble stays silent after the yes. That was my measurement (its voice detection dropped the steady tone), not the app.
+  - The answers are read by a small plugin over com.rougeos.Answers. Eight kinds of failure and a missing socket: the app gets no sound until they can be read again, then by itself.
+  - A package with our section builds, installs, updates, runs and records on Fedora.
+  - Audacity tries the microphone six times at its start, 3 to 10 ms each: the question should come only for a recording that stays open, about 300 ms.
+  - Not tried: the real rouge-answers behind the rule, real microphones, a real call in Jami. The first two belong to the image test.
+- 2026-12-28T07:05Z Two corrections to the entry above.
+  - After a no and a second yes, Mumble has to be started again, and in Chromium and Firefox the page has to ask for the microphone again: its recording ended at the no. The recorder, Audacity and Jami go on by themselves.
+  - The package on Fedora: it records there without our rule. With our rule beside the same package it gives silence, and sound after a yes.
+- 2026-12-28T07:05Z The proposal is with the coordinator: the rule, how it reads the answers, the question, and the form for the menu bar's sign. Nothing is built into the image before the word on it.
+- 2026-12-28T07:06Z Accepted by the coordinator; the building begins on base/microphone, from the newest base/joint-17.
+  - Built: the silent stand-in, the rule, the plugin that asks com.rougeos.Answers, the question for one word, and a sound socket of its own for sandboxed apps.
+  - What the computer plays is not given to an app, also after a yes to the microphone.
+  - The sign's list (Uses) waits for Kit's word on its form.
+  - The sound server's next version comes first: an image for people may not have the rule before it. A check on the image goes red by itself.
+- 2026-12-28T07:06Z The proposal is accepted by the coordinator, and the building begins.
+  - It may go into the development and test images as soon as it is green. For an image for people the sound server's next version comes first, which arrives with T1693.
+  - The form for the menu bar's sign is with Kit.
+  - Whether a yes to the microphone also gives what the computer plays is with the lead coordinator. It is built as no.
+- 2026-12-28T07:07Z Decided by the lead coordinator (D452): a yes to the microphone gives the microphone alone, never what the computer plays. That becomes a permission of its own later (T2320).

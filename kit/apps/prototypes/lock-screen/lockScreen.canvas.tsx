@@ -11,7 +11,7 @@ import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { native, notifyOnNextCommit, type HostNode } from "@rouge-kit/react";
 import { entry, isSnapshot, knob, useKnobs } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
-import { Button, Column, Row, SegmentedControl, Select } from "@rouge-kit/components";
+import { Button, Column, Preview, Row, SegmentedControl, Select } from "@rouge-kit/components";
 import { DesktopTransition, GoldBackground, LockClock, LockDay, SIGN_IN, TIME_LOOK, type BackgroundDensity, type GoldLight } from "@rouge-kit/lock-look";
 import { LockScreen, type LockDesign, type SessionPlace } from "./lockScreen.tsx";
 import { LockBackground, isOwnWallpaper, type LockBackgroundKind } from "./lockBackground.tsx";
@@ -931,6 +931,19 @@ export const LockScreenPeople = entry("Lock screen: one, three and twelve people
     ))}
   </Grid>
 ), { group: GROUP, size: [1560, 1056], padding: 24, background: "sunken" });
+
+/** One person as settled, whole and the field focused, in the states that the program's own pictures are held against
+ *  (apps/lock/test/pictures.mjs). */
+const settled = (text = "", isCapsLockOn = false, check: SecretCheck = "idle") => (
+  <Preview>
+    <LockScreen design="d" users={usersOf(1)} w={W} h={H} background="gold" color={undefined} speed={1} density="medium" isFrozen cornerRadius={0} initialChosen={0} isInitiallyAtRest={false} sessionPlace="field" initialText={text} isCapsLockOn={isCapsLockOn} initialCheck={check} />
+  </Preview>
+);
+const SETTLED = { group: GROUP, size: [W, H] as [number, number], padding: 0 };
+
+export const LockScreenSettled = entry("Lock screen: settled", () => settled(), SETTLED);
+export const LockScreenSettledTyped = entry("Lock screen: settled, typed with Caps Lock", () => settled("letmein", true), SETTLED);
+export const LockScreenSettledRefused = entry("Lock screen: settled, refused", () => settled("", false, "refused"), SETTLED);
 
 export const LockScreenOneBar = entry("Lock screen: one person, a bar at the top right (compare)", () => (
   <Grid>

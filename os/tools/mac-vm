@@ -707,8 +707,8 @@ def run_test(tid, memory, **disks):
     # not the Mac's temporary folder.
     tempfile.tempdir = work
     firmware()
-    integrity.A = types.SimpleNamespace(out=out, work=work, disk=DISK, **disks)
-    integrity.CURRENT = tid
+    integrity.share("A", types.SimpleNamespace(out=out, work=work, disk=DISK, **disks))
+    integrity.share("CURRENT", tid)
 
     def overlay(name, base=None):
         p = os.path.join(work, f"{name}.qcow2")
@@ -732,7 +732,8 @@ def run_test(tid, memory, **disks):
         return vmtest.VM(disk, os.path.join(out, f"serial-{vid}.log"), arch="aarch64", accel="hvf",
                          vars_file=vars_, code=CODE, tpm_dir=tpm, extra_args=a, **kw)
 
-    integrity.overlay, integrity.vm = overlay, vm
+    integrity.share("overlay", overlay)
+    integrity.share("vm", vm)
     hold = hold_slot()
     t0 = time.time()
     try:
@@ -782,9 +783,10 @@ def cmd_test_graphics(args):
 REPO = "rougeos/rouge"
 # On the app repository's disk, beside the repository (as in integrity.yml).
 GUEST_SCRIPTS = ("os/tools/app-publish", "os/tools/app-catalogue", "os/tests/app-delivery-guest.py", "os/tests/app-data-apart.py",
-                 # For --stock-platform alone: its checks, and the framework's call for pictures.
+                 # The checks of --stock-platform, and the framework's call for pictures, which every run uses.
                  "os/tests/stock-platform.py", "kit/packages/pictures/src/helper.ts")
-DELIVERY_SCRIPTS = GUEST_SCRIPTS + ("os/tests/integrity.py", "os/tools/vmtest.py", "os/tools/mac-vm")
+DELIVERY_SCRIPTS = GUEST_SCRIPTS + ("os/tests/integrity.py", "os/tests/integrity_lib.py", "os/tests/integrity_memory.py", 
+                                   "os/tools/vmtest.py", "os/tools/mac-vm")
 
 
 def cmd_test_delivery(args):

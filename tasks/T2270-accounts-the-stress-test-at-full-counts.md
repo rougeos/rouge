@@ -1,11 +1,11 @@
 ---
 id: T2270
 title: Accounts: the stress test at full counts ends within its limit again
-status: in-progress
+status: done
 owner: t2270-full-counts
 area: os
 created: 2026-12-28
-updated: 2026-12-28T04:30Z
+updated: 2026-12-28T06:04Z
 parent: T1500
 ---
 
@@ -24,8 +24,8 @@ Nothing it had reached was wrong. But a test that cannot end proves nothing, and
 
 - [x] One attempt of P-power, B-power and F is timed by its steps, now and in the last full run that ended
 - [x] Every job of the full counts ends in 50 minutes or less on an ordinary runner, and the counts together are those of spec 04 section 14.1
-- [ ] One run at full counts is green on an image of the fifteenth joint branch or later, and its results are in spec 26 section 13
-- [ ] os/docs/ci.md says when the full counts run: at least before an account change that touches how a folder is opened, closed or re-keyed lands
+- [x] One run at full counts is green on an image of the fifteenth joint branch or later, and its results are in spec 26 section 13
+- [x] os/docs/ci.md says when the full counts run: at least before an account change that touches how a folder is opened, closed or re-keyed lands
 
 ## Log
 
@@ -48,3 +48,10 @@ Nothing it had reached was wrong. But a test that cannot end proves nothing, and
 - 2026-12-28T04:30Z checked: Every job of the full counts ends in 50 minutes or less on an ordinary runner, and the counts together are those of spec 04 section 14.1
 - 2026-12-28T04:30Z Read by the coordinator: the ten parts' results are 30 of 30. The 24 jobs of run 52209001053 without the 40th start's stall, these ten, and the short run together are the green full counts this task asks for.
   - Items 3 and 4 are ticked when the sixteenth is on main: spec 26 section 13 and os/docs/ci.md come with it.
+- 2026-12-28T06:04Z checked: One run at full counts is green on an image of the fifteenth joint branch or later, and its results are in spec 26 section 13
+- 2026-12-28T06:04Z checked: os/docs/ci.md says when the full counts run: at least before an account change that touches how a folder is opened, closed or re-keyed lands
+- 2026-12-28T06:04Z done
+
+## Result
+
+On main with the sixteenth joint branch. The full counts run in parts of 50 minutes or less, were green on the fifteenth's image, and the documents say when they run.

@@ -459,7 +459,7 @@ Added by the orchestrator on 2026-12-10, after the switch (D18). The desktop wor
 | Rust toolchain, LLVM | Yes |
 | OpenSSL, libxcb, libX11 (only if GPUI is chosen) | Yes |
 | GTK 3 | Yes |
-| Input-method framework (fcitx5 or the IBus daemon) | **No.** Only the client libraries `fcitx5-gtk` and `libibus` are present. Ours to add. |
+| Input-method framework (fcitx5, D263) | **No.** Only the client libraries `fcitx5-gtk` and `libibus` are present. Ours to add. |
 | JavaScript runtime (Node.js or Bun) | **No.** Ours to add if TypeScript apps go ahead. |
 | Orca and a speech synthesizer | **No.** Ours to add if screen-reader output is in scope. |
 | GTK 4, libadwaita, Qt | **No.** Not needed on the host if third-party apps run as Flatpaks with their own runtimes; needed only if a host component links them. |

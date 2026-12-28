@@ -5,7 +5,8 @@ status: in-progress
 owner: t224-icons
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T03:31Z
+updated: 2026-12-28T06:24Z
+blocked: waiting for the owner's answer
 waiting: the owner
 parent: T1128
 preview: canvas kit/t1907-folder-icons: Folder icons: 1 Front tab; Folder icons: 1 Front tab, a color for each kind; Folder icons: 1 Front tab, green; Folder icons: 2 Pocket
@@ -23,6 +24,27 @@ The owner, 2026-12-27, on the dock's second look (T780): "I don't like the folde
 
 The dock has two stand-ins until then.
 
+## Choice
+
+The new folder icon you asked for is drawn, in the style of the app icons, with its own versions for Documents, Downloads and Projects. It has been ready since yesterday, but it stood here without a question, so you could not know.
+
+Open Preview shows four pages. Each has the dock over every wallpaper, a list, large icons and every size.
+
+- 1, front tab: the front of the folder carries the tab, and a sheet of paper shows behind it. It is there in sky blue, in green, and with a color for each kind (Documents orange, Downloads green, Projects violet).
+- 2, pocket: the page, the arrow or the hammer stands inside, behind a low front.
+
+I would take the front tab, in one color for all. The mark already tells the kind, and you may one day want to give a folder a color of your own.
+
+Once you choose, it goes into the dock and into Files.
+
+1. Front tab, all in sky blue
+2. Front tab, a color for each kind
+3. Front tab, all in green
+4. Pocket
+5. Not yet, see my note
+
+Lean: 1
+
 ## Thread
 
 - 2026-12-27T02:29Z agent, iteration 1: The folder in the style of the app icons, plain and for Documents, Downloads and Projects, drawn with Astra (Open Preview).
@@ -32,6 +54,7 @@ The dock has two stand-ins until then.
   - not final: the gray file icons beside the folders, and the marks at the smallest size (16)
   - your turn, two questions. Which shape? I would take 1
   - and one color for all, or one for each kind? I would take one color: the mark already tells the kind, and a person may one day want to give a folder a color of their own
+- 2026-12-28T06:24Z agent: Open Preview is up to date today: the same four pages and the same drawings, in the newest canvas.
 
 ## Done when
 
@@ -74,3 +97,9 @@ The dock has two stand-ins until then.
   - the files go to the dock's round after the owner's answer on the shape
 - 2026-12-27T03:31Z The owner knows that a richer folder is coming (T775's thread, 2026-12-27T03:30Z): "The 1 line folder is the best for now. We have another agent working on a richer icon."
   - that is no answer to iteration 1 here: the shape and the color are still open
+- 2026-12-28T06:22Z asked: The new folder icon you asked for is drawn, in the style of the app icons, with its own versions for Documents, Downloads and Projects. It has been ready since yesterday, but it stood here without a question, so you could not know. Open Preview shows four pages. Each has the dock over every wallpaper, a list, large icons and every size. - 1, front tab: the front of the folder carries the tab, and a sheet of paper shows behind it. It is there in sky blue, in green, and with a color for each kind (Documents orange, Downloads green, Projects violet). - 2, pocket: the page, the arrow or the hammer stands inside, behind a low front. I would take the front tab, in one color for all. The mark already tells the kind, and you may one day want to give a folder a color of your own. Once you choose, it goes into the dock and into Files. (1: Front tab, all in sky blue; 2: Front tab, a color for each kind; 3: Front tab, all in green; 4: Pocket; 5: Not yet, see my note)
+- 2026-12-28T06:24Z preview: canvas kit/t1907-folder-icons: Folder icons: 1 Front tab; Folder icons: 1 Front tab, a color for each kind; Folder icons: 1 Front tab, green; Folder icons: 2 Pocket
+- 2026-12-28T06:24Z Main is merged into kit/t1907-folder-icons (d1b9b4846), so that Open Preview has today's canvas: with four pages it needed main's menu of pages (T1616).
+  - the four pages draw off screen in light and dark, looked at one by one; the drawings are unchanged; types check
+  - main's native module fits, so Open Preview compiles nothing
+  - not looked at: the preview's own window

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import { listQuery, loadFiles, applyChanges, GROUPS, AREAS_SQL, COUNTS_SQL } from "../src/store.ts";
-import { FolderWatch } from "../src/folder.ts";
+import { answerWith, createWith, FolderWatch, replyWith, thenRead } from "../src/folder.ts";
 import { containsPattern, ago, fullTime, logTime } from "../src/format.ts";
 import { FIXTURE_FILES } from "../src/fixture-files.ts";
 import { moduleText } from "./fixture-module.mjs";
@@ -270,5 +270,40 @@ test("the re-scan finds what the events missed, and a broken file is shown after
   } finally {
     w?.stop();
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("what the owner sends is shown once it is written, with no event from the system", async () => {
+  const top = mkdtempSync(join(tmpdir(), "tasks-own-"));
+  const dir = join(top, "tasks");
+  // A window that nothing tells of a change: its watch is not started.
+  const inDeafWindow = async (does) => {
+    const db = fresh();
+    const w = new FolderWatch(db, dir).loadSync();
+    const isShown = (file, what) => until(() => what.test(db.raw.get("SELECT title || body AS text FROM tasks WHERE file = ?", [file])?.text ?? ""), 1000);
+    try { await does(w, isShown); } finally { w.stop(); }
+  };
+  try {
+    task(["new", "A choice", "--owner", "an agent", "--area", "kit", "--goal", "g"], dir);
+    task(["ask", "T001", "Which one?", "--option", "This", "--option", "That", "--lean", "1"], dir);
+    await inDeafWindow(async (w, isShown) => {
+      await thenRead(w, answerWith(dir, TOOL))("T001", { option: 2, text: "calmer" });
+      assert.ok(await isShown("T001-a-choice.md", /option 2: That; calmer/), "an answer");
+    });
+    await inDeafWindow(async (w, isShown) => {
+      await thenRead(w, replyWith(dir, TOOL))("T001", "a calmer clock");
+      assert.ok(await isShown("T001-a-choice.md", /owner: a calmer clock/), "a message");
+    });
+    await inDeafWindow(async (w, isShown) => {
+      assert.equal(await thenRead(w, createWith(dir, TOOL))({ title: "Another", area: "kit", goal: "" }), "T002");
+      assert.ok(await isShown("T002-another.md", /^Another/), "a new task");
+    });
+    await inDeafWindow(async (w, isShown) => {
+      task(["log", "T002", "written by another"], dir);
+      await assert.rejects(thenRead(w, replyWith(dir, TOOL))("T009", "x"), /no task T009/);
+      assert.ok(await isShown("T002-another.md", /written by another/), "after a write that failed");
+    });
+  } finally {
+    rmSync(top, { recursive: true, force: true });
   }
 });

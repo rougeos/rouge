@@ -361,6 +361,11 @@ its prose aside, starts a kit run as well as the `desktop` one, which says `UNJU
 The part takes 25 s of its shard (arm64 and x86_64, hosted runs 52012178699 and 52012189956), most of
 it the step that waits for a Files that stands still.
 
+The part `lock` (T2218, shard 8) runs the locked screen's program, as it ships, under our compositor,
+which it needs: at rest while open, a password, a display that comes, a sleep, killed and stopped, and
+nothing drawn when it is left alone. It takes 61 to 63 s (arm64, hosted run 52200162112). Up to 16 s of that is
+the wait for a minute to turn.
+
 So `behaviour-2 (x86_64)` takes about 25 minutes since T990 and not 15, and that is no slow day: 24m48s
 in run 51421014369, 14m58s in `main`'s run 51407223912, whose parts under our compositor were
 skipped. The 25 parts take 653 s there: `lifetime` 129 s, `compositor-gone` 86, `material` 76,

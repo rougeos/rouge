@@ -204,7 +204,7 @@ Icon states: the current source as two or three letters ("US", "FR", "あ"), as 
 **Base system.**
 
 - Keyboard layouts are the compositor's (xkbcommon and xkeyboard-config, the latter in freedesktop-sdk).
-- Input methods for Chinese, Japanese, Korean and the like need an input-method daemon: **neither fcitx5 nor IBus's daemon is in freedesktop-sdk or the image** (only client pieces: `fcitx5-gtk`, `libibus`; spec 02 section 11 says the same). A choice and an element for the OS coordinator, and the compositor's input-method protocol for kit.
+- Input methods for Chinese, Japanese, Korean and the like need an input-method daemon: fcitx5, decided on 2026-12-28 ([D263](../../decisions/D263-chinese-and-korean-are-typed-with-fcitx5-in-our-look.md)), with Control-Space to switch. **It is not in freedesktop-sdk or the image** (only client pieces: `fcitx5-gtk`, `libibus`; spec 02 section 11 says the same). An element for the OS coordinator, and the compositor's input-method protocol for kit.
 
 ### 4.7 The clock, the calendar, notifications and Do Not Disturb
 

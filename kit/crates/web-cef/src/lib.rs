@@ -106,7 +106,11 @@ wrap_app! {
     impl App {
         fn on_before_command_line_processing(&self, _process_type: Option<&CefString>, command_line: Option<&mut CommandLine>) {
             let Some(cl) = command_line else { return };
-            for s in ["no-startup-window", "noerrdialogs", "use-mock-keychain", "disable-features=MacAppCodeSignClone"] {
+            // The engine reads only the last `disable-features`, so there is one, with one value a system. On
+            // Linux: a page has no window that could tell a scale, and with this feature on the engine asks one
+            // anyway and draws at 1, whatever we answer (`screen_info` in view.rs).
+            let off = if cfg!(target_os = "macos") { "disable-features=MacAppCodeSignClone" } else { "disable-features=WaylandFractionalScaleV1" };
+            for s in ["no-startup-window", "noerrdialogs", "use-mock-keychain", off] {
                 match s.split_once('=') {
                     Some((k, v)) => cl.append_switch_with_value(Some(&k.into()), Some(&v.into())),
                     None => cl.append_switch(Some(&s.into())),

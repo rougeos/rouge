@@ -60,6 +60,8 @@ interface QuickTileProps {
   readonly testID: string;
   readonly onToggle?: () => void;
   readonly onMenu?: (value: string) => void;
+  /** The menu has opened or closed. */
+  readonly onMenuOpenChange?: (isOpen: boolean) => void;
 }
 
 //
@@ -210,7 +212,7 @@ const Fact = tiwi(Row)`
 //
 
 export const QuickTile: FC<QuickTileProps> = props => {
-  const { label, status, icon, filledIcon, state, menuLabel, menu, isMenuInitiallyOpen, toggleRef, isFixedWidth, testID, onToggle, onMenu } = props;
+  const { label, status, icon, filledIcon, state, menuLabel, menu, isMenuInitiallyOpen, toggleRef, isFixedWidth, testID, onToggle, onMenu, onMenuOpenChange } = props;
   const isOn = state === "on";
   const isDisabled = state === "unavailable";
   if (onToggle === undefined) {
@@ -252,6 +254,7 @@ export const QuickTile: FC<QuickTileProps> = props => {
             </Chevron>
           }
           onAction={onMenu}
+          onOpenChange={onMenuOpenChange}
         />
       ) : null}
     </Tile>
