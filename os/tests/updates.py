@@ -2340,6 +2340,80 @@ print("LOST-RC=%d" % os.waitstatus_to_exitcode(st), flush=True)
 """
 
 
+def t_enroll():
+    """I10 (task T2361): rouge-enroll on firmware in setup mode, run from the
+    TEST image A. There is no stick here: A's own files on its start-up
+    partition stand for the stick's (--like)."""
+    ev, ok = [], []
+
+    def note(good, what):
+        ok.append(bool(good))
+        ev.append(f"[{'ok' if good else 'FAIL'}] {what}")
+        print(f"[I10] {ev[-1]}", flush=True)
+
+    m = Machine("I10", overlay("I10"))
+    # No key at all, as after "delete the keys" in a firmware's settings.
+    shutil.copyfile(vmtest.firmware_x86(True)[1], m.vars)
+    keys = "/var/tmp/enroll-keys"
+    enroll = "rouge-enroll {} --keys " + keys
+    try:
+        v = m.start()
+        v.login()
+        v.run(f"mkdir -p {keys}", check=True)
+        for name in ("offline-1.crt", "offline-2.crt", "KEK.crt"):
+            with open(os.path.join(A.keys, name), "rb") as f:
+                data, unpack = vmtest.packed(f.read(), f"{keys}/{name}")
+            v.run(f": > {keys}/{name}.b64", check=True)
+            for i in range(0, len(data), 3000):
+                v.run(f"printf '%s' '{data[i:i + 3000]}' >> {keys}/{name}.b64", check=True)
+            v.run(unpack, check=True)
+        rc, out = v.run(enroll.format("look"))
+        note(rc == 0 and '"state": "setup"' in out, f"look: {out[:600]}")
+        loader = "/boot/EFI/BOOT/BOOTX64.EFI"
+        bare = "/usr/lib/systemd/boot/efi/systemd-bootx64.efi"
+        write = (enroll.format("write") + " --esp /boot --like /usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed "
+                 "$(find /var/tmp/esp-ours -iname '*.efi')")
+        v.run("mkdir -p /var/tmp/esp-ours && cp -r /boot/EFI/Linux /var/tmp/esp-ours/", check=True)
+        v.run(f"cp {loader} /var/tmp/loader.kept && cp {bare} {loader} && sync", check=True)
+        rc, out = v.run(write)
+        note(rc == 1 and '"why": "not_ours"' in out and '"wrote": []' in out,
+             f"a loader that is not ours on the partition: nothing written: {out[:600]}")
+        v.run(f"cp /var/tmp/loader.kept {loader} && sync", check=True)
+        # The platform key's private half must reach no file: list what is
+        # written while the keys are.
+        v.run("sync; touch /var/tmp/mark; sleep 1", check=True)
+        rc, out = v.run(write, timeout=300)
+        note(rc == 0 and '"wrote": ["db", "KEK", "PK"]' in out and '"setup_mode": false' in out, f"write: {out[:600]}")
+        rc, out = v.run("find /var /run /tmp /etc /boot /dev/shm -xdev -type f -newer /var/tmp/mark "
+                        "! -path '*/journal/*' 2>/dev/null; true")
+        note(not out.strip(), f"no file but the journal's was written meanwhile: {out.strip()[:600] or 'none'}")
+        v.poweroff()
+        m.stop()
+        v = m.start()
+        v.login()
+        rc, out = v.run(enroll.format("check"))
+        note(rc == 0 and '"state": "protected"' in out, f"the next start, ours, with Secure Boot on: {out[:600]}")
+        for path in (loader, "/boot/EFI/systemd/systemd-bootx64.efi"):
+            v.run(f"cp {bare} {path}", check=True)
+        v.run("sync")
+        v.poweroff()
+        m.stop()
+        v = m.start()
+        p, _ = v.wait([r"Access Denied|Security Violation|failed to load"], 240)
+        refused = p is not None
+        p, _ = v.wait([vmtest.LOGIN], 60)
+        note(refused and p is None, "with an unsigned boot loader the computer does not start: "
+             + "; ".join(x.strip() for x in v.text().splitlines() if "Boot" in x)[-600:])
+    except Exception as e:  # noqa: BLE001
+        note(False, f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record("I10", "rouge-enroll puts our keys into firmware in setup mode",
+           "Keys are written only where every program to be started is ours; the next start has Secure Boot on and "
+           "starts; an unsigned loader is then refused; the platform key's private half reaches no file.",
+           "pass" if ok and all(ok) else "fail", "\n".join(ev))
+
+
 def t_install():
     """I1 to I3 (task T214): rouge-install from the TEST image run as an
     installer (disk A) onto blank NVMe disks, typed at its console; then each
@@ -4275,6 +4349,7 @@ def main():
     ap.add_argument("--fail", default="")
     ap.add_argument("--sequence", action="append", default=[], metavar="NAME=TAG[?],TAG[?]...")
     ap.add_argument("--install", action="store_true", help="I1 to I3: rouge-install (task T214)")
+    ap.add_argument("--enroll", action="store_true", help="I10: rouge-enroll on firmware in setup mode (task T2361)")
     ap.add_argument("--install-cuts", action="store_true",
                     help="I4 to I8: rouge-install cut, on other systems' disks, without a chip, offline (task T1559). "
                          "Needs the tag follow (= the installer's image a) in the layout")
@@ -4328,6 +4403,8 @@ def main():
             t_sequence(spec)
         if A.install:
             t_install()
+        if A.enroll:
+            t_enroll()
         if A.install_cuts:
             t_install_cut()
         if A.install_beside:
@@ -4376,7 +4453,7 @@ def main():
         shutil.rmtree(A.work, ignore_errors=True)
     passed, evidence = person_times.report(A.out)
     # One id a job (the workflow's parts), so that the merged report keeps each.
-    part = A.part or ("I" if A.install else "IC" if A.install_cuts else "IG" if A.install_beside else "IS" if A.stick else "P" if A.cuts else "B" if A.back else "F" if A.fail else "G" if A.trial == "good" else "GF" if A.trial == "failed" else "GP" if A.trial == "panic" else "GN" if A.trial else "ST" if A.between else "K" if A.signers else "MS")
+    part = A.part or ("I" if A.install else "IK" if A.enroll else "IC" if A.install_cuts else "IG" if A.install_beside else "IS" if A.stick else "P" if A.cuts else "B" if A.back else "F" if A.fail else "G" if A.trial == "good" else "GF" if A.trial == "failed" else "GP" if A.trial == "panic" else "GN" if A.trial else "ST" if A.between else "K" if A.signers else "MS")
     record(f"PT-{part}", f"No start, restart or shut-down was slow or hung in part {part}", person_times.CRITERION,
            "pass" if passed else "fail", evidence)
     bad = [r for r in RESULTS if r["result"] != "pass"]

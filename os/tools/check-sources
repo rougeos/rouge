@@ -86,6 +86,9 @@ CHECKS = [
           PY + ["os/tools/offered-globals-check", "self-test"], PY + ["os/tools/offered-globals-check"]),
     # rouge-install's decisions on each case, with no disk (T214).
     check("unit tests of rouge-install", ["python3", "-B", "os/tests/rouge-install-unit.py"], timed=True),
+    # The keys the installer puts into the firmware, against a made-up one
+    # (T2361).
+    check("unit tests of rouge-enroll", PY + ["os/tests/test_enroll.py"]),
     # The installer's service and the stick's mode (T1561).
     check("unit tests of the installer's service", ["python3", "-B", "os/tests/rouge-installer-unit.py"],
           timed=True),

@@ -1,0 +1,533 @@
+#!/usr/bin/python3
+"""Our start-up keys into the computer's firmware (task T2361, spec 21 section
+7.1, D428, D440). The installer's engine calls this; a person does not.
+
+    rouge-enroll look  [--keys DIR] [--keep-db CERT...] [--keep-kek CERT...]
+    rouge-enroll check [--keys DIR] [--keep-db CERT...] [--keep-kek CERT...]
+    rouge-enroll write [--keys DIR] [--keep-db CERT...] [--keep-kek CERT...]
+                       [--notices DIR] --esp DIR... --like FILE...
+
+`look` says whether keys may be written (only in the firmware's setup mode)
+and names every entry of the firmware's lists, and of its factory lists where
+it has them, with whose it is: "ours", "maker", "microsoft" or
+"other_system" (by the certificate's own words, which prove nothing).
+`check` says what the firmware holds against what it should. Neither writes.
+What stays beside our certificates is not decided here: it is the --keep-db
+and --keep-kek certificates (PEM or DER), and nothing else.
+`write` puts in the firmware, in this order: the withdrawal notices the system
+carries into dbx (added to what is there), our offline certificates into db,
+our key-exchange certificates into KEK, reads all three back, and only then a
+platform key of this computer's own. Until that last write nothing is
+enforced, so a power cut at any step leaves a computer that starts, and a new
+run writes everything again.
+
+Before the first write, every program in the folders of each --esp that the
+firmware or the boot loader starts from must be, byte for byte, one of the
+--like files (the files of the system that runs this), and be signed by a
+certificate that one of those going into db issued, and that no notice and
+nothing already in dbx withdraws. Otherwise nothing is written.
+
+The platform key's private half is made in this process, after its memory is
+locked (so none of it can reach a swap device), and is never written anywhere.
+Nothing keeps it: who wants other keys later deletes them in the firmware.
+
+DIR of --keys holds the public certificates, PEM: offline-*.crt for db and
+KEK*.crt for the KEK list. One line of JSON is printed. Exit: 0 done; 1
+refused, nothing written; 2 a write failed (the platform key is not written
+unless "state" says so); 64 a wrong call.
+"""
+import argparse
+import ctypes
+import ctypes.util
+import datetime
+import fcntl
+import glob
+import json
+import os
+import struct
+import sys
+import uuid
+
+LIBRARY = os.environ.get("ROUGE_LIBRARY", "/usr/lib/rouge/update")
+sys.path.insert(0, LIBRARY)
+sys.dont_write_bytecode = True
+import rouge_signer  # noqa: E402
+
+KEYS = "/usr/lib/rouge/firmware-keys"
+NOTICES = "/usr/lib/rouge/update/dbx"
+EFIVARS = "/sys/firmware/efi/efivars"
+
+GLOBAL = uuid.UUID("8be4df61-93ca-11d2-aa0d-00e098032b8c")
+SECDB = uuid.UUID("d719b2cb-3d3a-4596-a3bc-dad00e67656f")
+VARIABLES = {"SetupMode": GLOBAL, "SecureBoot": GLOBAL, "PK": GLOBAL, "KEK": GLOBAL, "db": SECDB, "dbx": SECDB,
+             "dbDefault": GLOBAL, "KEKDefault": GLOBAL}
+# Non-volatile, boot and run time, written with a time-based signature.
+ATTRIBUTES = 0x27
+APPEND = 0x40
+X509 = uuid.UUID("a5c059a1-94e4-4aa7-87b5-ab155c2bf072").bytes_le
+PKCS7 = uuid.UUID("4aafd29d-68df-49ee-8aa9-347d375665a7").bytes_le
+# Who put an entry in a list: this program.
+OWNER = uuid.UUID("7c0f9f1e-52b4-4c7b-9a57-1b8d0a2f6e43").bytes_le
+# The folders of a start-up partition that a start goes through.
+STARTED_FROM = ("EFI/BOOT", "EFI/systemd", "EFI/Linux", "EFI/Linux/bootc")
+PROGRAM_MAX = 1 << 29
+
+
+class Refused(Exception):
+    """Nothing was written."""
+
+    def __init__(self, code, detail=""):
+        super().__init__(detail or code)
+        self.code, self.detail = code, detail
+
+
+class Failed(Refused):
+    """A write failed, or did not read back."""
+
+
+# -- libcrypto -----------------------------------------------------------------
+
+class Crypto:
+    """The few calls of libcrypto used here: in this process, so that the
+    platform key's private half never leaves its locked memory."""
+
+    def __init__(self):
+        c = ctypes.CDLL(ctypes.util.find_library("crypto") or "libcrypto.so.3")
+        P, I, L, S = ctypes.c_void_p, ctypes.c_int, ctypes.c_long, ctypes.c_char_p
+        for name, result, args in (
+                ("BIO_new_mem_buf", P, [S, I]), ("BIO_free", I, [P]),
+                ("PEM_read_bio_X509", P, [P, P, P, P]),
+                ("i2d_X509", I, [P, ctypes.POINTER(P)]), ("d2i_X509", P, [P, ctypes.POINTER(P), L]),
+                ("X509_new", P, []), ("X509_free", None, [P]), ("X509_set_version", I, [P, L]),
+                ("X509_get_serialNumber", P, [P]), ("ASN1_INTEGER_set", I, [P, L]),
+                ("X509_getm_notBefore", P, [P]), ("X509_getm_notAfter", P, [P]), ("X509_gmtime_adj", P, [P, L]),
+                ("X509_set_pubkey", I, [P, P]), ("X509_get0_pubkey", P, [P]),
+                ("X509_get_subject_name", P, [P]), ("X509_set_issuer_name", I, [P, P]),
+                ("X509_NAME_add_entry_by_txt", I, [P, S, I, S, I, I, I]),
+                ("X509_sign", I, [P, P, P]), ("X509_verify", I, [P, P]), ("X509_cmp", I, [P, P]),
+                ("X509_NAME_get_text_by_NID", I, [P, I, P, I]),
+                ("EVP_sha256", P, []), ("EVP_PKEY_free", None, [P]),
+                ("PKCS7_sign", P, [P, P, P, P, I]), ("PKCS7_free", None, [P]),
+                ("i2d_PKCS7", I, [P, ctypes.POINTER(P)]), ("d2i_PKCS7", P, [P, ctypes.POINTER(P), L]),
+                ("PKCS7_get0_signers", P, [P, P, I]),
+                ("OPENSSL_sk_num", I, [P]), ("OPENSSL_sk_value", P, [P, I]), ("OPENSSL_sk_free", None, [P])):
+            f = getattr(c, name)
+            f.restype, f.argtypes = result, args
+        c.EVP_PKEY_Q_keygen.restype = P
+        self.c = c
+
+    def need(self, value):
+        if not value:
+            raise Refused("crypto", "the cryptography library failed")
+        return value
+
+    def der(self, function, item):
+        n = function(item, None)
+        self.need(n > 0)
+        out = ctypes.create_string_buffer(n)
+        at = ctypes.c_void_p(ctypes.addressof(out))
+        self.need(function(item, ctypes.byref(at)) == n)
+        return out.raw[:n]
+
+    def parse(self, function, data):
+        buf = ctypes.create_string_buffer(data, len(data))
+        at = ctypes.c_void_p(ctypes.addressof(buf))
+        return function(None, ctypes.byref(at), len(data))
+
+    def certificate(self, pem):
+        bio = self.need(self.c.BIO_new_mem_buf(pem, len(pem)))
+        try:
+            return self.need(self.c.PEM_read_bio_X509(bio, None, None, None))
+        finally:
+            self.c.BIO_free(bio)
+
+    def names(self, der):
+        """(common name, organization) as a certificate says them."""
+        cert = self.parse(self.c.d2i_X509, der)
+        if not cert:
+            return "", ""
+        try:
+            name, out = self.c.X509_get_subject_name(cert), []
+            for which in (13, 17):  # NID_commonName, NID_organizationName
+                text = ctypes.create_string_buffer(256)
+                n = self.c.X509_NAME_get_text_by_NID(name, which, text, len(text))
+                out.append(text.raw[:max(n, 0)].decode("utf-8", errors="replace"))
+            return tuple(out)
+        finally:
+            self.c.X509_free(cert)
+
+    def signers_issued(self, signature, issuers):
+        """Whether every signer of the PKCS#7 `signature` is one of `issuers`
+        (certificates) or was issued by one."""
+        p7 = self.parse(self.c.d2i_PKCS7, signature)
+        if not p7:
+            return False
+        stack = None
+        try:
+            stack = self.c.PKCS7_get0_signers(p7, None, 0)
+            if not stack or self.c.OPENSSL_sk_num(stack) < 1:
+                return False
+            for i in range(self.c.OPENSSL_sk_num(stack)):
+                signer = self.c.OPENSSL_sk_value(stack, i)
+                if not any(self.c.X509_cmp(signer, ca) == 0
+                           or self.c.X509_verify(signer, self.c.X509_get0_pubkey(ca)) == 1 for ca in issuers):
+                    return False
+            return True
+        finally:
+            if stack:
+                self.c.OPENSSL_sk_free(stack)
+            self.c.PKCS7_free(p7)
+
+    def platform_key(self):
+        """(private key, certificate) of a new key pair, in memory."""
+        c = self.c
+        key = self.need(c.EVP_PKEY_Q_keygen(None, None, b"RSA", ctypes.c_size_t(2048)))
+        cert = self.need(c.X509_new())
+        self.need(c.X509_set_version(cert, 2))
+        self.need(c.ASN1_INTEGER_set(c.X509_get_serialNumber(cert), int.from_bytes(os.urandom(4), "big") >> 1 | 1))
+        # A firmware's clock may be anything: valid from a day ago, for 30
+        # years. Firmware does not check these dates.
+        self.need(c.X509_gmtime_adj(c.X509_getm_notBefore(cert), -86400))
+        self.need(c.X509_gmtime_adj(c.X509_getm_notAfter(cert), 30 * 365 * 86400))
+        name = c.X509_get_subject_name(cert)
+        self.need(c.X509_NAME_add_entry_by_txt(name, b"CN", 0x1001, b"Rouge platform key of this computer", -1, -1, 0))
+        self.need(c.X509_set_issuer_name(cert, name))
+        self.need(c.X509_set_pubkey(cert, key))
+        self.need(c.X509_sign(cert, key, c.EVP_sha256()))
+        return key, cert
+
+    def sign(self, key, cert, data):
+        """A detached PKCS#7 signature of `data`, SHA-256, no attributes."""
+        bio = self.need(self.c.BIO_new_mem_buf(data, len(data)))
+        p7 = None
+        try:
+            # PKCS7_DETACHED | PKCS7_BINARY | PKCS7_NOATTR
+            p7 = self.need(self.c.PKCS7_sign(cert, key, None, bio, 0x40 | 0x80 | 0x100))
+            return self.der(self.c.i2d_PKCS7, p7)
+        finally:
+            if p7:
+                self.c.PKCS7_free(p7)
+            self.c.BIO_free(bio)
+
+
+def lock_memory():
+    """No page of this process goes to a swap device or a core file from here
+    on. Refused where that cannot be had."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    # PR_SET_DUMPABLE 0; MCL_CURRENT | MCL_FUTURE
+    if libc.prctl(4, 0, 0, 0, 0) != 0 or libc.mlockall(3) != 0:
+        raise Refused("memory", f"memory cannot be locked: {os.strerror(ctypes.get_errno())}")
+
+
+# -- the firmware --------------------------------------------------------------
+
+class Firmware:
+    """The variables, through efivarfs."""
+
+    def __init__(self, folder=EFIVARS):
+        self.folder = folder
+
+    def path(self, name):
+        return os.path.join(self.folder, f"{name}-{VARIABLES[name]}")
+
+    def read(self, name):
+        """The variable's contents without its attributes; None when there is
+        none."""
+        data = rouge_signer.read(self.path(name), rouge_signer.LIST_MAX + 4)
+        if data is None:
+            return None
+        rouge_signer.need(len(data) >= 4, f"{name} cut short")
+        return data[4:]
+
+    def write(self, name, attributes, payload):
+        """One SetVariable: efivarfs takes attributes and value in one write."""
+        path = self.path(name)
+        writable(path)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | (os.O_APPEND if attributes & APPEND else 0), 0o600)
+        try:
+            whole = struct.pack("<I", attributes) + payload
+            if os.write(fd, whole) != len(whole):
+                raise OSError("written in part")
+        finally:
+            os.close(fd)
+
+
+def writable(path):
+    """Takes the immutable flag off a variable's file, which efivarfs sets on
+    most of them."""
+    try:
+        fd = os.open(path, os.O_RDONLY)
+    except FileNotFoundError:
+        return
+    try:
+        # FS_IOC_GETFLAGS, FS_IOC_SETFLAGS, FS_IMMUTABLE_FL
+        flags = struct.unpack("i", fcntl.ioctl(fd, 0x80086601, struct.pack("i", 0)))[0]
+        if flags & 0x10:
+            fcntl.ioctl(fd, 0x40086602, struct.pack("i", flags & ~0x10))
+    finally:
+        os.close(fd)
+
+
+def authenticated(crypto, key, cert, name, attributes, content, now):
+    """`content` behind the descriptor that a write of `name` needs
+    (EFI_VARIABLE_AUTHENTICATION_2), signed by the platform key. In setup mode
+    the firmware asks a signature only of the platform key itself."""
+    stamp = struct.pack("<HBBBBBBIhBB", now.year, now.month, now.day, now.hour, now.minute, now.second,
+                        0, 0, 0, 0, 0)
+    said = name.encode("utf-16-le") + VARIABLES[name].bytes_le + struct.pack("<I", attributes) + stamp + content
+    signature = crypto.sign(key, cert, said)
+    return stamp + struct.pack("<IHH", 24 + len(signature), 0x0200, 0x0EF1) + PKCS7 + signature + content
+
+
+def signature_list(certificates):
+    """One EFI_SIGNATURE_LIST for each DER certificate."""
+    return b"".join(X509 + struct.pack("<III", 28 + 16 + len(c), 0, 16 + len(c)) + OWNER + c for c in certificates)
+
+
+# -- what goes in --------------------------------------------------------------
+
+class Keys:
+    """Ours, and what the caller keeps beside them."""
+
+    def __init__(self, crypto, folder, keep_db=(), keep_kek=()):
+        self.db = self.load(crypto, folder, "offline-*.crt")
+        self.kek = self.load(crypto, folder, "KEK*.crt")
+        self.keep_db = [self.one(crypto, path) for path in keep_db]
+        self.keep_kek = [self.one(crypto, path) for path in keep_kek]
+
+    @staticmethod
+    def one(crypto, path):
+        """(certificate, DER, hash of the to-be-signed part)"""
+        data = rouge_signer.read(path, 1 << 16)
+        if data is None:
+            raise Refused("keys", f"{path} is not there")
+        cert = crypto.certificate(data) if data.startswith(b"-----") else crypto.parse(crypto.c.d2i_X509, data)
+        crypto.need(cert)
+        der = crypto.der(crypto.c.i2d_X509, cert)
+        return cert, der, rouge_signer.certificate(der)[2]
+
+    def load(self, crypto, folder, pattern):
+        out = [self.one(crypto, path) for path in sorted(glob.glob(os.path.join(folder, pattern)))]
+        if not out:
+            raise Refused("keys", f"no {pattern} in {folder}")
+        return out
+
+
+def hashes(entries):
+    return frozenset(e[2] for e in entries)
+
+
+def entries(data):
+    """(owner GUID, DER certificate or None, hash) of each entry of signature
+    lists. The hash is that of a certificate's to-be-signed part; of another
+    entry, the entry itself."""
+    out, at = [], 0
+    while at < len(data):
+        rouge_signer.need(at + 28 <= len(data), "a list cut short")
+        length, header, each = struct.unpack_from("<III", data, at + 16)
+        rouge_signer.need(length >= 28 + header and at + length <= len(data) and each > 16, "a list cut short")
+        for i in range(at + 28 + header, at + length - each + 1, each):
+            owner, entry, certificate = data[i:i + 16], data[i + 16:i + each], None
+            digest = entry
+            if data[at:at + 16] == X509:
+                try:
+                    digest, certificate = rouge_signer.certificate(entry)[2], entry
+                except (rouge_signer.Unreadable, struct.error):
+                    pass
+            out.append((owner, certificate, digest))
+        at += length
+    return out
+
+
+# Words of an organization or a name that say it is another system's.
+SYSTEMS = ("canonical", "red hat", "fedora", "suse", "debian", "ubuntu", "oracle", "vmware")
+
+
+def whose(crypto, keys, owner, certificate, digest):
+    """One entry, named, and whose it is."""
+    out = {"owner_guid": str(uuid.UUID(bytes_le=owner)), "hash": digest.hex()[:64]}
+    if certificate is None:
+        return dict(out, kind="hash", name="", by="")
+    name, organization = crypto.names(certificate)
+    words = f"{name} {organization}".lower()
+    if digest in hashes(keys.db) | hashes(keys.kek):
+        kind = "ours"
+    elif "microsoft" in words:
+        kind = "microsoft"
+    elif any(w in words for w in SYSTEMS):
+        kind = "other_system"
+    else:
+        kind = "maker"
+    # Certificates that their own makers marked as never to be shipped.
+    test = "do not trust" in words or "do not ship" in words
+    return dict(out, kind=kind, name=name, by=organization, test=test)
+
+
+def state(firmware, keys):
+    """What the firmware is, as one word, and what its lists hold."""
+    setup, secure = firmware.read("SetupMode"), firmware.read("SecureBoot")
+    if setup is None or secure is None:
+        raise Refused("no_secure_boot", "this computer's firmware has no Secure Boot, or it cannot be read")
+    matches = {}
+    for name, wanted in (("db", keys.db + keys.keep_db), ("KEK", keys.kek + keys.keep_kek)):
+        matches[name] = frozenset(d for _, _, d in entries(firmware.read(name) or b"")) == hashes(wanted)
+    if setup == b"\x01":
+        word = "setup"
+    elif all(matches.values()):
+        word = "protected" if secure == b"\x01" else "ours_off"
+    else:
+        word = "foreign_on" if secure == b"\x01" else "foreign_off"
+    return {"state": word, "secure_boot": secure == b"\x01", "setup_mode": setup == b"\x01"}
+
+
+def lists(firmware, crypto, keys):
+    """Every entry of the lists, and of the factory's where the firmware has
+    them (they are optional)."""
+    out = {}
+    for name in ("db", "KEK", "dbDefault", "KEKDefault"):
+        data = firmware.read(name)
+        if data is not None:
+            out[name] = [whose(crypto, keys, *e) for e in entries(data)]
+    return out
+
+
+def programs(esp):
+    """The programs of an EFI partition that a start goes through. Names are
+    compared without case, as FAT does."""
+    out = []
+    for folder in STARTED_FROM:
+        at = esp
+        for part in folder.split("/"):
+            found = [n for n in (os.listdir(at) if os.path.isdir(at) else []) if n.lower() == part.lower()]
+            at = os.path.join(at, found[0] if found else part)
+        if os.path.isdir(at):
+            out += [os.path.join(at, n) for n in sorted(os.listdir(at)) if n.lower().endswith(".efi")]
+    return out
+
+
+def judge_programs(crypto, keys, esps, likes, withdrawn):
+    """Raises unless every program a start goes through is one of ours as it
+    is here, and would start under the lists about to be written."""
+    references = set()
+    for path in likes:
+        data = rouge_signer.read(path, PROGRAM_MAX)
+        if data is None:
+            raise Refused("like", f"{path} is not there")
+        references.add(data)
+    checked = 0
+    for esp in esps:
+        found = programs(esp)
+        if not found:
+            raise Refused("nothing_to_start", f"no program on {esp}")
+        for path in found:
+            data = rouge_signer.read(path, PROGRAM_MAX)
+            if data not in references:
+                raise Refused("not_ours", f"{path} is not a file of the system that writes the keys")
+            try:
+                signatures = rouge_signer.certificate_table(*rouge_signer.from_bytes(data))
+                signed = rouge_signer.signers(data)
+            except (rouge_signer.Unreadable, struct.error) as e:
+                raise Refused("unsigned", f"{path}: {e}") from None
+            # One signature a file is what we write; firmware differs on two.
+            if len(signatures) != 1 or not crypto.signers_issued(signatures[0], [c for c, _, _ in keys.db]):
+                raise Refused("other_signer", f"{path} is signed by no certificate that goes into db")
+            if signed & withdrawn:
+                raise Refused("withdrawn", f"{path} is signed with a key that is withdrawn")
+            checked += 1
+    return checked
+
+
+# -- the writes ----------------------------------------------------------------
+
+def write(firmware, crypto, keys, notices, esps, likes, lock=lock_memory, now=None, done=None):
+    """Everything, in order; `done` collects the names of what was written."""
+    done = [] if done is None else done
+    if state(firmware, keys)["state"] != "setup":
+        raise Refused("not_setup", "the firmware holds keys: delete them in its settings first")
+    held = firmware.read("dbx") or b""
+    withdrawn = frozenset(h for h, _ in rouge_signer.certificate_hashes(held))
+    withdrawn = withdrawn.union(*(n["hashes"] for n in notices))
+    if withdrawn & (hashes(keys.db + keys.keep_db) | hashes(keys.kek + keys.keep_kek)):
+        raise Refused("withdrawn", "a certificate that would be trusted is withdrawn")
+    judge_programs(crypto, keys, esps, likes, withdrawn)
+
+    lock()
+    key, cert = crypto.platform_key()
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+
+    def put(name, payload, append=False):
+        try:
+            firmware.write(name, ATTRIBUTES | (APPEND if append else 0), payload)
+        except OSError as e:
+            raise Failed("refused_by_firmware", f"{name}: {e}") from None
+        done.append(name)
+
+    try:
+        for notice in notices:
+            if not notice["hashes"] <= frozenset(h for h, _ in rouge_signer.certificate_hashes(firmware.read("dbx") or b"")):
+                put("dbx", notice["data"], append=True)
+        contents = {"db": signature_list([d for _, d, _ in keys.db + keys.keep_db]),
+                    "KEK": signature_list([d for _, d, _ in keys.kek + keys.keep_kek])}
+        for name, content in contents.items():
+            put(name, authenticated(crypto, key, cert, name, ATTRIBUTES, content, now))
+        for name, content in contents.items():
+            if firmware.read(name) != content:
+                raise Failed("read_back", f"{name} does not read back as written")
+        listed = frozenset(h for h, _ in rouge_signer.certificate_hashes(firmware.read("dbx") or b""))
+        if not all(n["hashes"] <= listed for n in notices):
+            raise Failed("read_back", "dbx does not list every notice")
+        platform = signature_list([crypto.der(crypto.c.i2d_X509, cert)])
+        put("PK", authenticated(crypto, key, cert, "PK", ATTRIBUTES, platform, now))
+    finally:
+        crypto.c.EVP_PKEY_free(key)
+        crypto.c.X509_free(cert)
+    if state(firmware, keys)["setup_mode"]:
+        raise Failed("still_setup", "the platform key was written and the firmware is still in setup mode")
+    return done
+
+
+def main(argv=None, firmware=None, lock=lock_memory, efivars=EFIVARS):
+    parser = argparse.ArgumentParser(prog="rouge-enroll", add_help=False)
+    parser.add_argument("command", choices=("look", "check", "write"))
+    parser.add_argument("--keys", default=KEYS)
+    parser.add_argument("--notices", default=NOTICES)
+    parser.add_argument("--keep-db", action="append", default=[])
+    parser.add_argument("--keep-kek", action="append", default=[])
+    parser.add_argument("--esp", action="append", default=[])
+    parser.add_argument("--like", action="append", default=[], nargs="+")
+    try:
+        a = parser.parse_args(argv)
+    except SystemExit:
+        return 64
+    likes = [p for group in a.like for p in group]
+    if a.command == "write" and not (a.esp and likes):
+        print("rouge-enroll: write needs --esp and --like", file=sys.stderr)
+        return 64
+    firmware = firmware or Firmware(efivars)
+    done = []
+    try:
+        crypto = Crypto()
+        keys = Keys(crypto, a.keys, a.keep_db, a.keep_kek)
+        if a.command == "write":
+            write(firmware, crypto, keys, rouge_signer.notices(a.notices), a.esp, likes, lock=lock, done=done)
+        out, status = dict(state(firmware, keys), wrote=done), 0
+        if a.command == "look":
+            out["lists"] = lists(firmware, crypto, keys)
+        if a.command == "check" and out["state"] != "protected":
+            status = 1
+    except Refused as e:
+        out = {"why": e.code, "detail": e.detail, "wrote": done}
+        status = 2 if isinstance(e, Failed) or done else 1
+    except (OSError, rouge_signer.Unreadable, struct.error) as e:
+        out, status = {"why": "unreadable", "detail": str(e)[:300], "wrote": done}, 2 if done else 1
+    if done:
+        try:
+            out["setup_mode"] = firmware.read("SetupMode") == b"\x01"
+        except (OSError, rouge_signer.Unreadable):
+            pass
+    print(json.dumps(out, sort_keys=True))
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main())

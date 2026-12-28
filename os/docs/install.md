@@ -279,6 +279,10 @@ The words we propose for the confirmation: "I have the recovery key for the Wind
 
 Updates test I9 (`os/tests/updates.py --stick`, workflow `updates`, part IS) starts such a stick under Secure Boot with no network. The stick has no shell: on a TEST image only, `rouge-installer-test.service` runs the script given as the system credential `rouge.test` (`os/tests/stick-guest.py`). It checks that only what may run is active and listening; that an md set stays unassembled and the stick is not offered; that callers other than the screens' user are refused; that a disk changed after it was chosen is not installed; that a made-up Windows drive with its protection on, on another disk, stops the service and the command with the target unchanged, the service too when that disk came after the plan, and that a paused one is told to the end; that a watcher joins again and a second start is Busy; that a killed service leaves an unfinished disk which a new plan installs; that the installed disk starts with Secure Boot on as an ordinary system; and that the stick says it cannot start and switches off when a mount fails, or when the list of what may run is empty.
 
+## The computer's start-up keys (task T2361, TEST only so far)
+
+`rouge-enroll` (`look`, `check`, `write`; its head says each) puts our certificates into a firmware in setup mode: the withdrawal notices into dbx, then db, then KEK, and the platform key last, made for this computer in locked memory and never written. It writes nothing unless every program on the start-up partition is one of the running system's own files and would start under what is about to be written. The installer does not call it yet, and it keeps nothing of the factory's lists but what `--keep-db` and `--keep-kek` name. Checked by `os/tests/test_enroll.py` and, on virtual firmware, I10.
+
 ## 7. Update
 
 Updates are not automatic yet. As root:
