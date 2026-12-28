@@ -547,6 +547,13 @@ impl Comp {
         l
     }
 
+    /// Nothing of that app is told as opening any more: a question of the system stands for its
+    /// start (questions.rs).
+    pub fn launch_over(&mut self, id: &str) {
+        self.launches_end(|l| l.id == id);
+        self.feed_apps();
+    }
+
     fn launches_end(&mut self, ends: impl Fn(&Launch) -> bool) {
         while let Some(n) = self.apps.launches.iter().position(&ends) {
             self.launch_ends(n);

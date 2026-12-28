@@ -380,6 +380,7 @@ pub struct Comp {
     pub edge: crate::edge::Edge,
     /// An app that opens, while nobody has the keyboard (opening.rs).
     pub opening: crate::opening::Opening,
+    pub questions: crate::questions::Questions,
     /// The core's speed asked for the thread that draws (speed.rs).
     pub speed: crate::speed::Speed,
     /// The held system key that repeats, and its timer.
@@ -656,6 +657,7 @@ impl Comp {
             lock_program: Default::default(),
             edge: Default::default(),
             opening: Default::default(),
+            questions: Default::default(),
             speed: Default::default(),
             key_repeat: None,
             repeat_limit: REPEAT_LIMIT,
@@ -1900,6 +1902,9 @@ impl Comp {
             if let Some(c) = to {
                 self.activation.presses.sent(c.clone(), serial.into());
                 self.activation.presses.went_down(c, number, now);
+                if let Some(focus) = kb.current_focus() {
+                    self.question_pressed(&focus);
+                }
             }
             if !is_launcher {
                 self.opening_over("another press");
@@ -2281,9 +2286,12 @@ impl Comp {
         // another client's when it ended a menu's grab. A release went to the
         // focus before it, which it may have ended.
         if pressed {
-            if let Some(c) = pointer.current_focus().and_then(|t| t.client()) {
+            if let Some(t) = pointer.current_focus()
+                && let Some(c) = t.client()
+            {
                 self.activation.presses.sent(c.id(), serial.into());
                 self.activation.presses.went_down(c.id(), button, std::time::Instant::now());
+                self.question_pressed(&t.0);
             }
         } else if let Some(c) = target.as_ref().and_then(|t| t.client()) {
             self.activation.presses.followed(&c.id(), serial.into());

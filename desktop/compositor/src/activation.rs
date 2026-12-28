@@ -18,7 +18,7 @@
 
 use std::{
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant},
@@ -391,6 +391,11 @@ impl<C: PartialEq> Presses<C> {
         if self.last.as_ref().is_some_and(|p| p.used) { Err(Refusal::Used) } else { Ok(()) }
     }
 
+    /// Whether the last press went to `client` and gave nothing yet.
+    pub fn is_unused_on(&self, client: &C) -> bool {
+        self.last.as_ref().is_some_and(|p| p.to.as_ref() == Some(client) && !p.used)
+    }
+
     /// `client` asks for something that a press on it gives, other than a window:
     /// whether the last press went to it and gave nothing yet. Now it has. (No
     /// time limit, as a menu can be held open and let go on its line.)
@@ -423,13 +428,36 @@ struct Grant {
     /// The launch that it began (apps.rs), by its number: no other token says
     /// anything of that one, whatever app it names.
     launch: Option<u64>,
+    /// Of a start that a question of the system holds up (questions.rs).
+    later: Mutex<Later>,
+}
+
+/// What became of a token since it was made.
+#[derive(Default)]
+struct Later {
+    /// A question stands for its start: it is kept however long that takes.
+    is_held: bool,
+    /// The person's press that answered it, and when: the token counts as made for that one.
+    renewed: Option<(u64, Instant)>,
+    launch: Option<u64>,
 }
 
 impl Grant {
+    fn later(&self) -> std::sync::MutexGuard<'_, Later> {
+        self.later.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn launch(&self) -> Option<u64> {
+        self.later().launch.or(self.launch)
+    }
+
     /// The press it stands for as far as is known by now, and whether that is
     /// sure. The answer may come at any moment: read once, so that both are
     /// of the same one.
     fn press(&self) -> (Option<u64>, bool) {
+        if let Some((press, _)) = self.later().renewed {
+            return (Some(press), true);
+        }
         match self.answer.as_ref().map(|a| a.get()) {
             None | Some(Some(true)) => (self.press, true),
             Some(Some(false)) => (None, true),
@@ -453,7 +481,12 @@ impl Grant {
     /// nothing; one made for a press stays, as a launcher may be gone before
     /// what it started uses it.
     fn remembered(&self, age: Duration) -> bool {
-        age < TOKEN_KEPT && (self.press().0.is_some() || !self.gone.load(Ordering::Relaxed))
+        let (is_held, renewed) = {
+            let later = self.later();
+            (later.is_held, later.renewed)
+        };
+        let age = renewed.map_or(age, |(_, at)| at.elapsed());
+        is_held || age < TOKEN_KEPT && (self.press().0.is_some() || !self.gone.load(Ordering::Relaxed))
     }
 }
 
@@ -567,7 +600,7 @@ impl Activation {
         self.presses.pressed(Instant::now(), crate::launched::step_now(), Stroke::Command);
         let press = self.presses.last.as_ref().map(|p| p.number);
         let (token, data) = self.state.create_external_token(None::<XdgActivationTokenData>);
-        data.user_data.insert_if_missing_threadsafe(|| Grant { press, answer: None, maker: None, gone: Arc::default(), launch: None });
+        data.user_data.insert_if_missing_threadsafe(|| Grant { press, answer: None, maker: None, gone: Arc::default(), launch: None, later: Default::default() });
         token.as_str().to_owned()
     }
 
@@ -584,6 +617,10 @@ impl Activation {
         let (mut all, mut own, mut least) = (0, Vec::new(), None::<(Worth, XdgActivationToken)>);
         state.retain_tokens(|t, d| {
             let Some(g) = d.user_data.get::<Grant>().filter(|g| g.remembered(now.saturating_duration_since(d.timestamp))) else { return false };
+            // One that is held for a question is not pushed out, and counts for nobody.
+            if g.later().is_held {
+                return true;
+            }
             all += 1;
             let worth = worth(g, d.timestamp);
             if least.as_ref().is_none_or(|(w, _)| worth < *w) {
@@ -599,6 +636,21 @@ impl Activation {
             state.remove_token(t);
         }
         true
+    }
+
+    /// Keeps the token of a start that waits for a question, and says whether the person asked
+    /// for that start: its press is still the last one. False also of a token not known.
+    pub fn hold(&mut self, token: &XdgActivationToken, now: Instant) -> bool {
+        let Some(grant) = self.state.data_for_token(token).and_then(|d| d.user_data.get::<Grant>()) else { return false };
+        grant.later().is_held = true;
+        grant.press().0.is_some_and(|press| self.presses.stands(press, now, self.life).is_ok())
+    }
+
+    /// The question is down with nothing said: the token is as before.
+    pub fn let_go(&mut self, token: &XdgActivationToken) {
+        if let Some(grant) = self.state.data_for_token(token).and_then(|d| d.user_data.get::<Grant>()) {
+            grant.later().is_held = false;
+        }
     }
 
     /// The window of `surface` is judged once `answer` is there, or once
@@ -647,6 +699,28 @@ impl Comp {
         let app = self.dh.backend_handle().get_client_data(to.clone()).ok()?;
         let app = app.downcast_ref::<ClientState>()?.process?;
         self.activation.judge.ask(process, app, number, press)
+    }
+
+    /// The person answered the question that held up the start with this token, with `press`:
+    /// the token counts from now on as one made for it, and the app opens again as after a press
+    /// in the launcher (questions.rs).
+    pub fn renew(&mut self, token: &XdgActivationToken, app: String, press: u64) {
+        let Some(data) = self.activation.state.data_for_token(token) else { return };
+        let Some(grant) = data.user_data.get::<Grant>() else { return };
+        {
+            let mut later = grant.later();
+            (later.is_held, later.renewed) = (false, Some((press, Instant::now())));
+        }
+        self.activation.for_app = Some(press);
+        self.opening_begins(press);
+        let launch = self.launch_begins(app.clone(), true);
+        if let Some(grant) = self.activation.state.data_for_token(token).and_then(|d| d.user_data.get::<Grant>()) {
+            grant.later().launch = launch;
+        }
+        // (An app that shows no token takes the press with its first window.)
+        if launch.is_some() {
+            self.activation.named = Some((press, app));
+        }
     }
 
     /// The window of a good token, once it is shown and nothing holds the
@@ -927,7 +1001,7 @@ impl XdgActivationHandler for Comp {
         // The person opens an app from the shell: nobody has the keyboard until
         // its window is there (opening.rs).
         let opens = press.ok().filter(|_| answer.is_none() && known.shell.is_some());
-        let mut grant = Grant { press: press.ok(), answer, maker: crate::clients::key_of(known), gone: known.gone.clone(), launch: None };
+        let mut grant = Grant { press: press.ok(), answer, maker: crate::clients::key_of(known), gone: known.gone.clone(), launch: None, later: Default::default() };
         // Only one that opens something for sure names an app, and none that an
         // app in a sandbox asked for.
         let is_sure = matches!(grant.press(), (Some(_), true));
@@ -961,7 +1035,7 @@ impl XdgActivationHandler for Comp {
         {
             d.borrow_mut().opened_by = press;
         }
-        if let Some(launch) = grant.launch {
+        if let Some(launch) = grant.launch() {
             self.launch_taken(launch, &surface);
         }
         if let (false, Some(press), Some(answer)) = (is_sure, press, &grant.answer)
@@ -1335,7 +1409,7 @@ mod tests {
     #[test]
     fn a_token_is_remembered_a_minute_and_one_for_no_press_only_while_its_maker_is_there() {
         let gone = Arc::new(AtomicBool::new(false));
-        let grant = |press, answer| Grant { press, answer, maker: Some(Key::Process(7)), gone: gone.clone(), launch: None };
+        let grant = |press, answer| Grant { press, answer, maker: Some(Key::Process(7)), gone: gone.clone(), launch: None, later: Default::default() };
         let (made_for_one, made_for_none) = (grant(Some(1), None), grant(None, None));
         let within = TOKEN_KEPT - Duration::from_millis(1);
         assert!(made_for_one.remembered(within) && made_for_none.remembered(within));
@@ -1358,7 +1432,7 @@ mod tests {
     #[test]
     fn an_answer_that_comes_while_a_token_is_ranked_changes_nothing_of_its_rank() {
         let (t, answer) = (Instant::now(), Arc::new(Answer::default()));
-        let g = Grant { press: Some(1), answer: Some(answer.clone()), maker: None, gone: Arc::default(), launch: None };
+        let g = Grant { press: Some(1), answer: Some(answer.clone()), maker: None, gone: Arc::default(), launch: None, later: Default::default() };
         let no_comes = |_| {
             answer.give(false);
             true
