@@ -408,6 +408,38 @@
       "state": "draft",
       "translation": "Feststelltaste aus"
     },
+    "GSVM8t8D": {
+      "source": "Microphone in use",
+      "where": [
+        "src/recordingStatus.tsx:53"
+      ],
+      "state": "draft",
+      "translation": "Mikrofon wird verwendet"
+    },
+    "7sI1Vtxm": {
+      "source": "Microphone use not known",
+      "where": [
+        "src/recordingStatus.tsx:53"
+      ],
+      "state": "draft",
+      "translation": "Mikrofonnutzung unbekannt"
+    },
+    "6ZWlodf1": {
+      "source": "Using the microphone",
+      "where": [
+        "src/recordingStatus.tsx:56"
+      ],
+      "state": "draft",
+      "translation": "Verwendet das Mikrofon"
+    },
+    "i8SU2st6": {
+      "source": "Your computer cannot tell whether the microphone is in use",
+      "where": [
+        "src/recordingStatus.tsx:59"
+      ],
+      "state": "draft",
+      "translation": "Dein Computer kann nicht feststellen, ob das Mikrofon verwendet wird"
+    },
     "JcfItAnx": {
       "source": {
         "match": [
@@ -956,7 +988,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:110"
+        "src/topBar.tsx:111"
       ],
       "state": "draft",
       "translation": "Menüleiste"
@@ -964,7 +996,7 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:119"
+        "src/topBar.tsx:120"
       ],
       "state": "draft",
       "translation": "Status"
@@ -1000,6 +1032,30 @@
       ],
       "state": "draft",
       "translation": "Reagiert nicht. Wird ohne Sichern geschlossen."
+    },
+    "vEHSxKZ-": {
+      "source": "A program that calls itself {$text}",
+      "where": [
+        "src/useRecording.ts:80"
+      ],
+      "state": "draft",
+      "translation": "Ein Programm, das sich {$text} nennt"
+    },
+    "Pep4gq7J": {
+      "source": "A program with no name",
+      "where": [
+        "src/useRecording.ts:80"
+      ],
+      "state": "draft",
+      "translation": "Ein Programm ohne Namen"
+    },
+    "rBSeR9N6": {
+      "source": "{$label} is using the microphone",
+      "where": [
+        "src/useRecording.ts:98"
+      ],
+      "state": "draft",
+      "translation": "{$label} verwendet das Mikrofon"
     },
     "v05deFvr": {
       "source": "Network: connected by cable",

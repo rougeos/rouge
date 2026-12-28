@@ -1,11 +1,11 @@
 // The sign that the microphone is in use (D87), first of the bar's status, so that no app's icon moves it
 // and no lack of room takes it out: orange while a program records, and gray while that is not known. Its
 // menu names who it is, one row each, and a press on an app's row brings the app to the front.
-import { useState, type FC } from "react";
-import { Icon, Menu, Pressable, type MenuEntry } from "@rouge-kit/components";
-import { mic } from "@rouge-kit/icons";
+import type { FC } from "react";
+import { Menu, Pressable, type MenuEntry } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
+import { RecordingSign } from "./recordingSign.tsx";
 import { useRecording } from "./useRecording.ts";
 
 //
@@ -33,28 +33,6 @@ const ItemBox = tiwi(Pressable)`
   open:bg-white/12
 `;
 
-const Sign = tiwi.view`
-  flex
-  items-center
-  justify-center
-  w-6
-  h-4
-  rounded-full
-
-  ${{
-    state: {
-      recording: `bg-orange-500`,
-      notKnown: `bg-white/28`,
-    },
-  }}
-`;
-
-const Glyph = tiwi(Icon)`
-  w-3
-  h-3
-  text-white/90
-`;
-
 // Read by assistive technology alone: a status is announced as it is added, so each new one is said.
 const Said = tiwi.view`
   absolute
@@ -69,7 +47,6 @@ const Said = tiwi.view`
 export const RecordingStatus: FC<RecordingStatusProps> = props => {
   const { isMenuInitiallyOpen } = props;
   const { state, recorders, spoken } = useRecording();
-  const [isMenuOpen, setIsMenuOpen] = useState(!!isMenuInitiallyOpen);
   if (state === "quiet") {
     return undefined;
   }
@@ -88,17 +65,14 @@ export const RecordingStatus: FC<RecordingStatusProps> = props => {
         label={label}
         entries={entries}
         align="end"
-        isInitiallyOpen={isMenuOpen}
+        isInitiallyOpen={isMenuInitiallyOpen}
         testID="menu-bar-recording"
         trigger={
           <ItemBox label={label} testID="menu-bar-recording-item">
-            <Sign role="none" $state={state} testID={`menu-bar-recording-${state}`}>
-              <Glyph icon={mic} />
-            </Sign>
+            <RecordingSign isKnown={state === "recording"} testID={`menu-bar-recording-${state}`} />
           </ItemBox>
         }
         onAction={(value) => recorders.find((one) => one.key === value)?.open?.()}
-        onOpenChange={setIsMenuOpen}
       />
     </>
   );

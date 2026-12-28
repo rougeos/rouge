@@ -8,6 +8,7 @@ import type { SystemChange } from "@rouge-kit/shell-menubar/overlay";
 import type { Between, LockState } from "./lockLine.ts";
 import { LockScreen } from "./lockScreen.tsx";
 import { lockTimeAt } from "./lockTimeAt.ts";
+import { useRecording } from "@rouge-kit/shell-menubar/useRecording";
 import { useBattery } from "./useBattery.ts";
 import { useFieldHint } from "./useFieldHint.ts";
 import { useLockTime } from "./useLockTime.ts";
@@ -36,6 +37,7 @@ const noop = () => undefined;
 
 const fakes = [
   fake(usePerson, () => ({ person: { user: "ada", name: "Ada Brennan", color: "#3b82c4", isNameShared: false, isSignedIn: true, isSigningOut: false, hasUnsaved: false } })),
+  fake(useRecording, () => ({ state: "recording" as const, recorders: [], spoken: undefined })),
   fake(useBattery, () => ({ battery: { level: 82, state: "discharging" as const } })),
   fake(useNetwork, () => ({ connection: { kind: "wifi" as const, bars: 3 as const } })),
   fake(useLockTime, (isShown: boolean) => (isShown ? lockTimeAt(new Date(2026, 2, 3, 10, 24)) : undefined)),

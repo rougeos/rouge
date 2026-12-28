@@ -54,6 +54,13 @@ window, test/app/shell.tsx in the components' tests):
   estimate, where no time is said; "Battery Settings…" is there only once Settings is installed, and
   starts it; the item goes with the service and comes back with it; there is none where the service
   says the computer has no battery, nor where there is no service;
+- the sign that the microphone is in use (T110), over a stand-in of the permissions service
+  (com.rougeos.Permissions, method Uses): none while nothing records, one that waits or was refused
+  and another device's use drawing none; orange and first of the status while a program records, with
+  the dot's surface and one line said aloud; its menu names each, an app by its name and another by
+  what it calls itself, and a press on an app's row activates it; a service that stops answering
+  leaves the sign as it was, then makes it gray, saying that it cannot tell; with no service there
+  is none;
 - started with no display at all, it exits 69, which the compositor reads as "do not start me
   again", and says why on one line and nothing else, five times of five (the image's Node test
   reads the same, os/files/test-node; T810).
@@ -81,6 +88,7 @@ from checks import check, failures  # noqa: E402
 from driving import typed  # noqa: E402
 from shell import colour_at, log_tail, near, output_size, pixels, shown_surface, sway, window, window_y_once_moved  # noqa: E402
 from upower import FAKE_POWER, UPower  # noqa: E402
+from uses import FakeUses  # noqa: E402
 
 PROGRAM = os.path.join(KIT, "apps", "shell")
 # The apps the image ships with a window (os/elements/apps/files.bst, os/elements/kit/play.bst),
@@ -302,6 +310,121 @@ class FakePower:
         connection.close()
 
 
+def plain(text):
+    """Without the marks that keep a name's direction apart from the words around it."""
+    return None if text is None else text.replace("\u2068", "").replace("\u2069", "")
+
+
+def recording_checks(bar, uses, image):
+    """The sign that the microphone is in use (T110)."""
+    item, app_id = "menu-bar-recording-item", "org.example.Recorder"
+    use = lambda word="microphone", state="open", app=app_id, name="": {
+        "word": word, "state": state, "name": name, "since": 5, **({} if app is None else {"app": app})}
+    entry(image, app_id, "Recorder", "Exec=true\nDBusActivatable=true\n")
+    os.makedirs(os.path.join(image, "units"), exist_ok=True)
+    open(os.path.join(image, "units", f"app-{app_id}.service"), "w").close()
+
+    def said():
+        found = []
+
+        def walk(node):
+            if node.get("role") == "status" and "microphone" in (node.get("label") or ""):
+                found.append(plain(node["label"]))
+            for child in node.get("children", []):
+                walk(child)
+
+        walk(bar.tree())
+        return found
+
+    def rows():
+        menu, found = find(bar.tree(), "menu-bar-recording"), {}
+
+        def walk(node):
+            if node.get("role") == "menuitem":
+                found[plain(node.get("label"))] = node
+            for child in node.get("children", []):
+                walk(child)
+
+        if menu is not None:
+            walk(menu)
+        return found
+
+    def has_orange():
+        x, y, w, h = find(bar.tree(), item)["bounds"]
+        _, _, px = pixels((int(x), int(y), int(w), int(h)))
+        return sum(near(px[i:i + 3], (249, 115, 22), 40) for i in range(0, len(px), 3)) > 60
+
+    def press():
+        x, y, w, h = find(bar.tree(), item)["bounds"]
+        pointer("move", int(x + w / 2), int(y + h / 2))
+        time.sleep(0.2)
+        pointer("click")
+        end = time.monotonic() + 5
+        while not rows() and time.monotonic() < end:
+            time.sleep(0.1)
+        return rows()
+
+    # (Both bars follow it, each once: the service takes three at most.)
+    check("menubar.recording-followed-once", len(uses.followers) == 2, {"connections of the two bars": len(uses.followers)})
+    uses.tell([use(state="waiting"), use(state="refused"), use(word="camera")])
+    time.sleep(1)
+    quiet = label(bar, item), find(bar.tree(), "recording-dot") is not None
+    check("menubar.recording-only-what-records", quiet == (None, False), {"item, dot": quiet})
+
+    uses.tell([use(), use(), use(app=None, name="ffmpeg")])
+    shown = label_once(bar, item, "Microphone in use")
+    dot = find(bar.tree(), "recording-dot") is not None
+    first = find(bar.tree(), item)
+    clock = find(bar.tree(), "menu-bar-clock")
+    check("menubar.recording-sign", shown == "Microphone in use" and has_orange() and dot and first["bounds"][0] < clock["bounds"][0],
+          {"item": shown, "dot": dot, "at": first and first["bounds"], "clock": clock and clock["bounds"]})
+    spoken = said()
+    check("menubar.recording-said", spoken == ["Recorder is using the microphone"], {"said": spoken})
+
+    found = press()
+    want = ["Recorder", "A program that calls itself ffmpeg"]
+    check("menubar.recording-menu", list(found) == want, {"rows": list(found)})
+    calls = os.path.join(image, "recorder-calls")
+    with open(calls, "w") as heard:
+        monitor = subprocess.Popen(["dbus-monitor", "--session", "interface='org.freedesktop.Application'"], stdout=heard)
+    standin = subprocess.Popen(["dbus-test-tool", "echo", "--session", f"--name={app_id}"])
+    try:
+        time.sleep(0.5)
+        if "Recorder" in found:
+            bar.inspect.act(found["Recorder"]["id"], surface="menu-bar")
+        end = time.time() + 10
+        while "member=Activate" not in open(calls).read() and time.time() < end:
+            time.sleep(0.1)
+    finally:
+        for process in (monitor, standin):
+            process.kill()
+            process.wait()
+    asked = open(calls).read()
+    check("menubar.recording-brings-the-app", "member=Activate" in asked and "/org/example/Recorder" in asked, {"asked": asked[-600:]})
+
+    uses.tell(None)
+    time.sleep(2)
+    held = label(bar, item)
+    gray = label_once(bar, item, "Microphone use not known", 10)
+    check("menubar.recording-not-known", held == "Microphone in use" and gray == "Microphone use not known" and not has_orange()
+          and find(bar.tree(), "recording-dot") is None and said() == [],
+          {"after 2 s": held, "later": gray, "said": said()})
+    found = press()
+    check("menubar.recording-not-known-says-why", list(found) == ["Your computer cannot tell whether the microphone is in use"],
+          {"rows": list(found)})
+    pointer("click")
+
+    uses.tell([])
+    # (Asked for again after a pause that has doubled by now.)
+    gone = label_once(bar, item, None, 40)
+    check("menubar.recording-over", gone is None, {"item": gone})
+
+    uses.stop()
+    time.sleep(7)
+    without = label(bar, item)
+    check("menubar.recording-no-service", without is None, {"item": without})
+
+
 def step(target, sixteenths):
     """The call of `sixteenths` steps of a light."""
     return ("StepBrightness", {"target": target, "delta_bps": 625 * sixteenths})
@@ -363,6 +486,7 @@ def main():
     # There from the bar's start: a bar that followed the service would be seen to.
     lights = FakePower()
     lights.start()
+    uses = FakeUses(os.environ["XDG_RUNTIME_DIR"])
     bar = start_bar(theirs.fileno(), ZONE, 11, upower.address, sound, image)
     theirs.close()
     utc = None
@@ -598,6 +722,7 @@ def main():
               {"said": said, "want": want})
 
         battery_checks(bar, utc, upower, image)
+        recording_checks(bar, uses, image)
     except Exception as e:
         check("menubar.run", False, {"error": str(e)[:800], "at": traceback.format_exc()[-1500:]})
     finally:
@@ -607,6 +732,7 @@ def main():
             utc.stop()
         ours.close()
         lights.stop()
+        uses.stop()
         upower.close()
         if failures:
             log_tail(bar)

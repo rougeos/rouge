@@ -6,6 +6,8 @@ import { PressableContext } from "@rouge-kit/components";
 import { batteryLevel, keyboard, moon, network, power, rotateCw, wifi, wifiHigh, wifiLow, wifiOff, wifiZero, type Icon } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
 import { LockBar, type LockBarItem } from "@rouge-kit/lock-look";
+import { RecordingSign } from "@rouge-kit/shell-menubar/recordingSign";
+import { useRecording } from "@rouge-kit/shell-menubar/useRecording";
 import { tiwi } from "@rouge-kit/style";
 import type { BatteryCharge } from "./useBattery.ts";
 import { askToStart, type LockStart, type LockState } from "./lockLine.ts";
@@ -53,6 +55,13 @@ interface LockStatusProps {
 // Style.
 //
 
+// The sign that the microphone is in use (D87), beside the bar and as tall, with no word of which program.
+const Recording = tiwi.view`
+  flex
+  items-center
+  h-8
+`;
+
 // While a menu is open the pointer is its own on the whole display, on a surface that lets it through elsewhere:
 // a press on a row chooses it, and one beside them closes the menu and does nothing else.
 const Outside = tiwi.view`
@@ -68,6 +77,8 @@ export const LockStatus: FC<LockStatusProps> = props => {
   const { inset, battery, state, onChoose } = props;
   const { between, isResting, layout, leave, signIn } = state;
   const { connection } = useNetwork(!isResting);
+  const { state: recording } = useRecording();
+  const recordingLabel = recording === "recording" ? t`Microphone in use` : t`Microphone use not known`;
   const items = [
     ...(battery ? [batteryItem(battery)] : []),
     ...(connection ? [networkItem(connection)] : []),
@@ -94,6 +105,11 @@ export const LockStatus: FC<LockStatusProps> = props => {
     <>
       {hasMenu ? <Outside takesPointer role="none" testID="lock-outside" /> : undefined}
       <LockBar label={t`System`} testID="lock-controls" inset={inset} items={items} keys={keys} isResting={isResting}>
+        {recording === "quiet" ? undefined : (
+          <Recording role="status" aria-label={recordingLabel} testID="lock-recording">
+            <RecordingSign isKnown={recording === "recording"} testID={`lock-recording-${recording}`} />
+          </Recording>
+        )}
         {signIn ? <SignInPeople signIn={signIn} onChoose={onChoose} /> : hasOther ? (
           <PressableContext.Provider value={{ hasKeys: keys.stop === SOMEBODY_ELSE }}>
             <SomebodyElse isDisabled={isChanging} onPress={chooseOther} />
