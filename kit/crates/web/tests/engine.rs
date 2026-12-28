@@ -346,10 +346,11 @@ fn an_engine_that_is_gone_stops_its_pages_and_a_reload_brings_them_back() {
         end(&p, pid);
         if words.contains("dies") {
             // Ended by itself soon after its start: one new engine by itself, and no second one.
+            // What the first page asked is not the next one's.
+            p.heard.clear();
             let back = |p: &Page| p.state.standing == Standing::Live && !p.state.is_loading && p.state.title.split(' ').next().is_some_and(|w| w.parse().is_ok_and(|new: i32| new != pid));
             p.until("back by itself", back);
             other.until("the other too", back);
-            p.heard.clear();
             if words.starts_with("asks") {
                 p.until("the question again", |p| p.heard.iter().any(|e| matches!(e, Event::Question { .. })));
             }
