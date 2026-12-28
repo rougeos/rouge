@@ -97,14 +97,17 @@ test("two names of one file are two items", async t => {
 
 test("more than a card holds: the newest of them, and the count of all", async t => {
   const { until } = await followed(t, async path => {
-    for (let i = 0; i < MOST_ITEMS + 5; i++) writeFileSync(join(path, `f${i}`), "");
+    for (let i = 0; i < 500; i++) writeFileSync(join(path, `old ${i}`), "");
+    await sleep(20);
+    for (let i = 0; i < MOST_ITEMS - 1; i++) writeFileSync(join(path, `new ${i}`), "");
     await sleep(20);
     writeFileSync(join(path, "last"), "");
   });
   const { count, items } = await until(({ kind }) => kind === "read");
-  assert.equal(count, MOST_ITEMS + 6);
+  assert.equal(count, 500 + MOST_ITEMS);
   assert.equal(items.length, MOST_ITEMS);
   assert.equal(items[0].name, "last");
+  assert.deepEqual(items.slice(1).filter(({ name }) => !name.startsWith("new ")), []);
 });
 
 test("a name with a line break is itself", async t => {
