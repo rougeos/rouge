@@ -3436,6 +3436,10 @@ impl Comp {
         for l in layer_map_for_output(&output).layers() {
             l.with_surfaces(&mut look);
         }
+        // (The locked screen's are owed theirs at every pass, as `send_frame_callbacks` has it.)
+        for l in self.lock_program.on(&output).filter(|_| !self.lock_program.is_hidden(self.lock.stage())) {
+            l.with_surfaces(|_, states| owed |= !states.cached_state.get::<SurfaceAttributes>().current().frame_callbacks.is_empty());
+        }
         if owed && !(drawn && self.screens[screen].pace.flip_tells()) {
             let ago: Duration = Duration::from(self.clock.now()).saturating_sub(self.screens[screen].pass_began.into());
             self.arm_overdue(screen, (self.start.elapsed() + self.frame_duration(screen)).saturating_sub(ago));

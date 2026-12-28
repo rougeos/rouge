@@ -717,8 +717,10 @@ impl Comp {
         let had = self.keyboard_had();
         let (was_shut, since) = (self.lock.is_shut(), self.lock.since);
         let (was, is) = self.lock.on(event, Instant::now(), since_boot());
-        if event == Event::Away {
-            self.lock.off_screen();
+        match event {
+            Event::Away => self.lock.off_screen(),
+            Event::Front => self.lock_program_rested(),
+            _ => {}
         }
         if was != is {
             tracing::info!("the lock: {} to {} ({by})", was.name(), is.name());
@@ -810,16 +812,30 @@ impl Comp {
 
     /// The machine is awake again, or its sleep was called off.
     pub fn sleep_over(&mut self) {
+        self.sleep_ends();
+        self.unused_wake();
+        self.away_woke();
+    }
+
+    /// The login service is heard no more. A sleep that was coming is taken to be over: no word of that
+    /// comes. (Dark screens stay so.)
+    pub fn sleep_unheard(&mut self) {
+        if self.lock.is_sleep_near {
+            self.sleep_ends();
+            self.lock_program_is_back();
+        }
+    }
+
+    fn sleep_ends(&mut self) {
         // (The timer stood still in the sleep, and is for that one.)
         self.sleep_clocks_stop();
         self.lock.held = None;
         // Also where the person's input ended the quiet before: what was drawn
         // then may be gone from the card after the sleep.
         (self.lock.is_sleeping, self.lock.is_sleep_near) = (false, false);
+        self.lock_program_rested();
         self.backend.redraw_all();
         self.schedule_redraw();
-        self.unused_wake();
-        self.away_woke();
     }
 
     /// Drawing again, if a sleep was coming, at the first thing the person does:

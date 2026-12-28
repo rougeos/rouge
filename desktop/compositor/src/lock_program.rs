@@ -19,13 +19,15 @@
 //! - **At rest** (`rests`: the screen is open, the computer goes to sleep, another session is in
 //!   front, no screen is lit or they are about to go dark) it is to draw its finished picture without the time, and nothing after
 //!   that. So the first frame of a lock is its picture, already there, and what a sleep or the dark leaves
-//!   on the screen, which is seen again before any new frame of its, never has an old time on it.
+//!   on the screen, which is seen again before any new frame of its, never has an old time on it. Where
+//!   it did not come to rest, what it drew before is not shown after it.
 //! - **It is seen** (`LockProgram::shown`) while the cover is, as strong as that, once it has drawn a
 //!   state told since the screen was open last. Not while it is late, and not after Escape three
 //!   times in a row, until the next lock.
 //! - **It is late** when it has not drawn a state `LATE` after it was told it. After `HANGS` it is
-//!   killed and started again. Nobody looks while the screen is open or another session is in front.
-//!   One that never answered since it started has `STARTS`.
+//!   killed and started again, but never before it has been late for the rest of that time: where we
+//!   stood still ourselves it may have waited for a frame. Nobody looks while the screen is open or
+//!   another session is in front. One that never answered since it started has `STARTS`.
 //! - **The pointer** is its alone, and drawn, while it is seen on a locked screen. No scroll and no
 //!   gesture is. As the cover takes its place, what is held on it is let go.
 //! - **A menu** of its has the arrows and Tab, said on the line (`{"key":"down"}`): it never has the
@@ -148,8 +150,8 @@ struct Line {
     /// here: a commit may still wait for its picture to be finished (ready.rs).
     said: u64,
     drawn: u64,
-    /// The first state told since the screen was open last; and the first of
-    /// the rest that is told now.
+    /// The first state whose pictures may be shown (`LockProgram::is_stale`);
+    /// and the first of the rest that is told now.
     fresh: u64,
     rest: u64,
     /// When it was told that.
@@ -160,6 +162,11 @@ struct Line {
 }
 
 impl Line {
+    /// Whether what it drew last is its picture at rest, which has no time on it.
+    fn is_at_rest(&self) -> bool {
+        self.told.as_ref().is_some_and(|t| t.rests) && self.drawn >= self.rest
+    }
+
     /// What it says that it has drawn is here.
     fn drew(&mut self) {
         // It starts: what it was told meanwhile counts from now.
@@ -171,13 +178,23 @@ impl Line {
     }
 }
 
+/// How long until it is late, or is ended: its oldest state has `waited`, it was found late `late_for`
+/// ago, and it is ended after `hangs`.
+fn left(waited: Duration, late_for: Option<Duration>, hangs: Duration) -> Duration {
+    match late_for {
+        Some(late_for) if waited >= LATE => hangs.saturating_sub(waited).max(hangs.saturating_sub(LATE).saturating_sub(late_for)),
+        _ => LATE.saturating_sub(waited),
+    }
+}
+
 pub struct LockProgram {
     line: Option<Line>,
     surfaces: Vec<(Output, LayerSurface)>,
-    /// The screen was open since the last state told: what it drew before is
-    /// not shown again.
+    /// The screen was open since the last state told, or a rest is over that it
+    /// did not come to: what it drew before is not shown again.
     is_stale: bool,
-    is_late: bool,
+    /// Since when it is known that it is late.
+    late: Option<Instant>,
     is_aside: bool,
     /// It did not come to rest for the sleep, or the dark, that comes: the cover is shown until that
     /// is over, whatever it answers.
@@ -202,7 +219,7 @@ impl Default for LockProgram {
             line: None,
             surfaces: Vec::new(),
             is_stale: false,
-            is_late: false,
+            late: None,
             is_aside: false,
             is_put_away: false,
             fault: None,
@@ -220,7 +237,7 @@ impl LockProgram {
     /// Its surface on an output, if it is to be seen there at that stage.
     pub fn shown(&self, output: &Output, stage: Stage) -> Option<&LayerSurface> {
         let has_drawn = self.line.as_ref().is_some_and(|l| l.fresh > 0 && l.drawn >= l.fresh);
-        if stage == Stage::Open || self.is_late || self.is_aside || self.is_put_away || self.is_stale || !has_drawn {
+        if stage == Stage::Open || self.late.is_some() || self.is_aside || self.is_put_away || self.is_stale || !has_drawn {
             return None;
         }
         self.surfaces.iter().find(|(o, l)| o == output && l.alive() && has_buffer(l.wl_surface())).map(|(_, l)| l)
@@ -229,8 +246,7 @@ impl LockProgram {
     /// Whether what is seen of it on an output may stay there while nobody
     /// draws: it is not seen there at all, or it has drawn itself at rest.
     pub fn is_calm(&self, output: &Output, stage: Stage) -> bool {
-        let rests = |l: &Line| l.told.as_ref().is_some_and(|t| t.rests) && l.drawn >= l.rest;
-        self.shown(output, stage).is_none() || self.line.as_ref().is_some_and(rests)
+        self.shown(output, stage).is_none() || self.line.as_ref().is_some_and(Line::is_at_rest)
     }
 
     /// Whether nothing that it draws now is to be seen: it is put aside, or the screen is open and it
@@ -332,7 +348,7 @@ impl LockProgram {
         let l = self.line.as_ref();
         json!({
             "runs": l.is_some(), "shown": self.seen.map_or(0, |(screens, _)| screens.count_ones()), "surfaces": self.surfaces.len(),
-            "told": l.map(|l| l.n), "drawn": l.map(|l| l.drawn), "late": self.is_late, "aside": self.is_aside, "away": self.is_put_away, "menu": self.has_menu,
+            "told": l.map(|l| l.n), "drawn": l.map(|l| l.drawn), "late": self.late.is_some(), "aside": self.is_aside, "away": self.is_put_away, "menu": self.has_menu,
         })
     }
 }
@@ -361,7 +377,7 @@ impl Comp {
         self.lock_program_unwatch();
         let p = &mut self.lock_program;
         p.surfaces.clear();
-        (p.is_late, p.fault, p.has_menu, p.press) = (false, None, false, None);
+        (p.late, p.fault, p.has_menu, p.press) = (None, None, false, None);
         if let Some(l) = p.line.take() {
             feed::close(l.stream);
         }
@@ -441,7 +457,9 @@ impl Comp {
         let is_held = self.shell[i].client.as_ref().is_some_and(|c| self.held.has(c));
         let Some(l) = self.lock_program.line.as_mut().filter(|l| l.said != l.drawn && !is_held) else { return };
         l.drew();
-        self.lock_program.is_late &= l.drawn != l.n;
+        if l.drawn == l.n {
+            self.lock_program.late = None;
+        }
         self.lock_program_unwatch();
         self.schedule_redraw();
     }
@@ -519,19 +537,22 @@ impl Comp {
         let Some(l) = p.line.as_ref().filter(|_| p.clock.is_none()) else { return };
         let Some((_, since)) = l.waits.front() else { return };
         let (waited, has_drawn) = (since.elapsed(), l.drawn > 0);
-        let hangs = if has_drawn { HANGS } else { p.starts };
-        if waited >= hangs {
+        if waited >= LATE && p.late.is_none() {
+            p.late = Some(Instant::now());
+            if has_drawn {
+                tracing::warn!("the program that draws the locked screen does not answer: the cover is shown");
+            }
+        }
+        let left = left(waited, p.late.map(|at| at.elapsed()), if has_drawn { HANGS } else { p.starts });
+        if left.is_zero() {
             p.fault = Some("does not answer");
             return;
         }
-        if waited >= LATE && !std::mem::replace(&mut p.is_late, true) && has_drawn {
-            tracing::warn!("the program that draws the locked screen does not answer: the cover is shown");
-        }
-        let until = if waited < LATE { LATE } else { hangs };
-        let clock = self.after(until - waited, |state| state.lock_program.clock = None);
+        self.lock_program.clock = self.after(left, |state| state.lock_program.clock = None);
         // With no timer nobody would see that it hangs.
-        self.lock_program.is_late |= clock.is_none();
-        self.lock_program.clock = clock;
+        if self.lock_program.clock.is_none() {
+            self.lock_program.late.get_or_insert_with(Instant::now);
+        }
     }
 
     /// The computer goes to sleep, or the screens go dark, and what is on one may
@@ -545,9 +566,17 @@ impl Comp {
 
     /// The sleep, or the dark, is over.
     pub fn lock_program_is_back(&mut self) {
-        if !self.lock.is_sleep_near {
-            self.lock_program.is_put_away = false;
+        if !self.lock.is_sleep_near && std::mem::take(&mut self.lock_program.is_put_away) {
+            self.lock_program_rested();
         }
+    }
+
+    /// A rest is over that may have been long. If it did not come to rest for it, what it drew before may
+    /// have an old time on it, and is not shown again. (Said before the first pass, which may come before
+    /// it is told anything.)
+    pub fn lock_program_rested(&mut self) {
+        let p = &mut self.lock_program;
+        p.is_stale |= p.line.as_ref().is_some_and(|l| !l.is_at_rest());
     }
 
     /// The screen is locked: the program has another chance.
@@ -823,6 +852,39 @@ mod tests {
         l.said = 4;
         l.drew();
         assert!(l.waits.is_empty());
+    }
+
+    #[test]
+    fn it_is_never_late_and_ended_in_one_look() {
+        let ms = Duration::from_millis;
+        assert_eq!(left(ms(300), None, HANGS), ms(700));
+        // Found late in time: ended when the state is as old as that.
+        assert_eq!(left(LATE, Some(ms(0)), HANGS), ms(4000));
+        assert_eq!(left(ms(2500), Some(ms(1500)), HANGS), ms(2500));
+        assert_eq!(left(HANGS, Some(ms(4000)), HANGS), ms(0));
+        // Found late after we stood still, for however long.
+        for waited in [ms(1500), HANGS, HANGS * 20] {
+            assert_eq!(left(waited, Some(ms(0)), HANGS), ms(4000), "{waited:?}");
+            assert_eq!(left(waited, Some(ms(1000)), HANGS), ms(3000).max(HANGS.saturating_sub(waited)), "{waited:?}");
+        }
+        // Late for long, and going on answering: by the oldest that it has not drawn.
+        assert_eq!(left(ms(1200), Some(ms(60_000)), HANGS), ms(3800));
+        assert_eq!(left(ms(200), Some(ms(60_000)), HANGS), ms(800));
+        assert_eq!(left(HANGS, Some(ms(0)), STARTS), ms(29_000));
+    }
+
+    #[test]
+    fn it_is_at_rest_once_it_has_drawn_the_first_state_of_one() {
+        let (mut p, _theirs) = program();
+        let l = p.line.as_mut().unwrap();
+        assert!(!l.is_at_rest(), "told nothing");
+        let of = |rests| Told { stage: Stage::Locked, rests, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), check: "ready", until: None };
+        (l.told, l.n, l.rest, l.drawn) = (Some(of(true)), 7, 6, 5);
+        assert!(!l.is_at_rest(), "it has drawn what was before it");
+        l.drawn = 6;
+        assert!(l.is_at_rest());
+        l.told = Some(of(false));
+        assert!(!l.is_at_rest(), "the rest is over");
     }
 
     #[test]

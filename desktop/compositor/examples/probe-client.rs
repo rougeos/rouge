@@ -214,8 +214,9 @@
 //!   layer-input NAME X Y W H                     its input region, committed
 //!   output-told                                  "enter N leave N": how often its surfaces were told of an output
 //!   outlive                                      the process ends with code 1; a child of its goes on with its connections
-//!   layer-frames NAME MS                         committed again with a frame callback each time the last one is
-//!                                                done, for MS ms: "done N"
+//!   layer-frames NAME MS [still]                 committed again with a frame callback each time the last one is
+//!                                                done, for MS ms: "done N" (still: every other one with nothing
+//!                                                drawn anew)
 //!   layer-destroy NAME [menu]                    destroy it (menu: the open popup first, in one batch)
 //!   keys                                         "keys K enter E releases R": key presses, keyboard enters and key releases seen
 //!   mods                                         "mods M": the modifiers held, as the keyboard last told (1: Shift)
@@ -3990,13 +3991,17 @@ fn main() {
                 }
                 format!("pid {}", std::process::id())
             }
-            ["layer-frames", name, ms] => {
+            ["layer-frames", name, ms, still @ ..] => {
                 let s = layers[*name].0.clone();
                 let (end, start) = (Instant::now() + Duration::from_millis(ms.parse().unwrap()), cx.state.done);
+                let mut is_new = false;
                 while Instant::now() < end {
                     let before = cx.state.done;
+                    is_new = !is_new || still.is_empty();
                     s.frame(&cx.qh, ());
-                    s.damage_buffer(0, 0, 1, 1);
+                    if is_new {
+                        s.damage_buffer(0, 0, 1, 1);
+                    }
                     s.commit();
                     while cx.state.done == before && Instant::now() < end {
                         cx.dispatch_for(Duration::from_millis(5));
