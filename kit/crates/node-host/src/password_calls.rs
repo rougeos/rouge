@@ -112,6 +112,8 @@ pub fn call_with_passwords(env: &Env, method: String, others: String, fields: Ha
             let makes_key = call.makes_key();
             let tell = move |result: std::result::Result<(OwnedFd, Option<String>), Unsent>| {
                 deferred.resolve(move |_env| {
+                    // Nothing is left of a call that was given up before it could be read.
+                    waits().retain(|(n, _)| *n != wait);
                     let why = |reason: &str| PasswordCallAnswer { reason: Some(reason.into()), ..Default::default() };
                     Ok(match result {
                         Ok((connection, answer)) => PasswordCallAnswer { connection: Some(connection.into_raw_fd()), answer, ..Default::default() },
