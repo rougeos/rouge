@@ -58,7 +58,8 @@ BUNDLE = os.path.join(HERE, "app", "dist", "focusAtStart.mjs")
 COMPOSITOR = os.environ.get("KIT_COMPOSITOR") or os.path.join(KIT, "target", "compositor", "rouge-compositor")
 # evdev codes of the keys typed under our compositor.
 KEY_H, KEY_I, KEY_ENTER = 35, 23, 28
-TWICE = {"twice-window": {}, "twice-surface": {"KIT_SHELL": "1"}}
+# What shows the field, by the inspect's name of it, and what the app is started with.
+TWICE = {"twice-window": ("b", {}), "twice-surface": ("focus-panel", {"KIT_SHELL": "1"})}
 MODES = ("first", "later", "taken", "scoped", "list", "list-scoped", "replaced", "replaced-button", "moved", "kept", "twice-window")
 
 
@@ -109,6 +110,9 @@ class Sway:
             stack += n.get("nodes", []) + n.get("floating_nodes", [])
         return False
 
+    def second(self, id):
+        """(The window that opened last has the keyboard.)"""
+
     def type_hi(self, a):
         subprocess.run(["wtype", "hi"], capture_output=True, timeout=5)
 
@@ -146,6 +150,11 @@ class Ours:
         ws = ask(self.ctl, {"cmd": "windows"}).get("windows") or []
         return any(w.get("focused") and w.get("mapped", True) for w in ws)
 
+    def second(self, id):
+        for w in ask(self.ctl, {"cmd": "windows"}).get("windows") or []:
+            if w.get("title") == "Second":
+                ask(self.ctl, {"cmd": "test_focus", "id": w["id"]})
+
     def type_hi(self, a):
         for code in (KEY_H, KEY_I):
             ask(self.ctl, {"cmd": "test_key", "code": code})
@@ -169,21 +178,37 @@ class Ours:
 
 def twice(host, mode, name):
     """The field gives way to another, and two more changes come before what shows it takes any."""
+    shows, env = TWICE[mode]
     held = os.path.join(KIT, "tests", "results", f"held-{host.name}-{mode}")
     os.makedirs(os.path.dirname(held), exist_ok=True)
     a = App(bundle=BUNDLE, size=None, painter="cpu", n=0, cwd=os.path.dirname(BUNDLE),
-            env={"FOCUS_TEST_MODE": "twice", "KIT_APP_ID": "com.rougeos.FocusAtStartTest", "KIT_TEST_HOLD_SHARES": held, **TWICE[mode], **host.env()})
+            env={"FOCUS_TEST_MODE": "twice", "KIT_APP_ID": "com.rougeos.FocusAtStartTest", "KIT_TEST_HOLD_SHARES": held, **env, **host.env()})
+
+    def nodes():
+        found, stack = {}, [a.inspect.call("tree", surface=shows)]
+        while stack:
+            n = stack.pop()
+            found[n.get("id")] = n.get("states") or []
+            stack += n.get("children") or []
+        return found
+
+    def has(id):
+        return bool(wait(lambda: "focused" in nodes().get(id, []), 5))
+
     try:
         a.wait_first_frame(60)
         a.wait_sockets()
-        had = wait(lambda: "fs-turn-0" in focused(a), 10)
+        host.second(shows)
+        had = has("fs-turn-0")
         host.enter(a)
-        came = wait(lambda: {"fs-turn-1", "fs-changes-2"} <= set(ids(a)), 5)
-        has_focus = wait(lambda: "fs-turn-1" in focused(a), 3)
+        # Not asked anything meanwhile: an answer may have it drawn, and the old field's focus is gone with that.
+        time.sleep(0.5)
+        came = wait(lambda: {"fs-turn-1", "fs-changes-2"} <= set(nodes()), 5)
+        has_focus = has("fs-turn-1")
         host.type_hi(a)
         got = wait(lambda: "hi" in typed(a, "fs-turn-1-typed: "), 3)
         check(name, bool(had and came and has_focus and got),
-              {"focused first": bool(had), "all changes came": bool(came), "focused": focused(a), "typed": typed(a, "fs-turn-1-typed: ")})
+              {"focused first": had, "all changes came": bool(came), "nodes": nodes(), "typed": typed(a, "fs-turn-1-typed: ")})
     finally:
         a.stop()
         if os.path.exists(held):
