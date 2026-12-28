@@ -147,8 +147,9 @@ export const DockDesktop: FC<DockDesktopProps> = props => {
   };
 
   return (
-    <Screen style={{ w: SCREEN_W, h: SCREEN_H }}>
-      <MenuBar role="none" style={{ abs: [0, 0], w: SCREEN_W, h: BAR_H }}>
+    // A declared viewport (checks.mjs, VIEWPORT_PREFIX): a dock that hides goes under the screen's edge.
+    <Screen role="group" aria-label={t`Screen`} testID="viewport-dock-screen" style={{ w: SCREEN_W, h: SCREEN_H }}>
+      <MenuBar role="group" aria-label={t`Menu Bar`} style={{ abs: [0, 0], w: SCREEN_W, h: BAR_H }}>
         <AppName>{APPS[frontApp].name}</AppName>
         {[t`File`, t`Edit`, t`View`, t`Window`, t`Help`].map((title, i) => <MenuTitle key={i}>{title}</MenuTitle>)}
         <Spring role="none" />
