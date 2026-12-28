@@ -1,8 +1,14 @@
 # What changed in the framework, for the people who write apps on it
 
-A dated list, newest first, of every change on `main` that someone writing an app has to know
-about: a prop renamed, removed or added, a control that behaves differently, a new control, a
-change to the template, the commands or the checks, a change of the lock file.
+**This page takes no new entries since 2026-12-28 (T2268): each one is a file of its own in
+[`changes/`](changes/).** What it holds below stays here as the history up to then.
+
+To read the folder: the names start with the date, so `ls kit/docs/changes | tail` shows the newest.
+`git grep -l '^\*\*Act' -- kit/docs/changes` lists those an app must act on.
+
+The record is of every change on `main` that someone writing an app has to know about: a prop
+renamed, removed or added, a control that behaves differently, a new control, a change to the
+template, the commands or the checks, a change of the lock file.
 
 Why it exists: the apps have a coordinator of their own since 2026-12-22, and the owner asked that
 the two sides keep each other current (owner, 2026-12-21: "Occasionally, they'll need to coordinate
@@ -12,9 +18,12 @@ let them know about updates to kit, so that they can update apps in consequence.
 How it works, in both directions:
 
 - **From the framework to the apps.** A change that an app's author must act on, or would want to
-  use, gets an entry here in the same commit that lands it. The framework's coordinator checks this
-  at each landing ([review-checklist.md](review-checklist.md)) and tells the apps' coordinator by
-  message when an entry is marked **Act**.
+  use, gets an entry in the same commit that lands it: a file `changes/DATE-TASK.md`, such as
+  `changes/2026-12-28-T2205.md` (a second entry of a task on one day adds a word:
+  `…-T2205-menu.md`), with a `## DATE: what changed (TASK)` heading. A branch that still adds to
+  this page is not wrong: the framework's coordinator moves its entry when it lands. The
+  coordinator checks for the entry at each landing ([review-checklist.md](review-checklist.md)) and
+  tells the apps' coordinator by message when an entry is marked **Act**.
 - **From the apps to the framework.** A control that does not cover a case an app has, or a fault
   found in one, is a task of area `kit` on the board, created by the apps' coordinator: what the
   app needs, the smallest example that shows it, and what it blocks. The framework's coordinator

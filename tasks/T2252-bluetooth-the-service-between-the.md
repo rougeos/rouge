@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-28T01:56Z
+updated: 2026-12-28T02:01Z
 parent: T193
 ---
 
@@ -29,3 +29,9 @@ The interface file and its examples come first. Kit reads them before anything i
 
 - 2026-12-28T01:56Z started
 - 2026-12-28T01:56Z Step 1 pushed to base/bluetooth-service: the interface file (varlinkctl 257 validate-idl passes), 65 examples, os/docs/bluetooth-service.md. Nothing is built. The two questions for the owner stay open in the text with their leans.
+- 2026-12-28T02:01Z The interface and its examples are written (base/bluetooth-service), and both the coordinator and the desktop's side have read them. Eight small points go in, the ones a person would notice:
+  - a device whose pairing failed stays in the list, so that the same row can be pressed again;
+  - switching Bluetooth off says beforehand when the computer would be left with no keyboard, also with two of them;
+  - two devices with one name are told apart by a number;
+  - searching again keeps the list as it is.
+  - Next: a trial of the four kinds of pairing question with virtual controllers, then the file goes on main by itself and the service is begun.

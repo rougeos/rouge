@@ -5,7 +5,7 @@ status: in-progress
 owner: t2270-full-counts
 area: os
 created: 2026-12-28
-updated: 2026-12-28T01:37Z
+updated: 2026-12-28T02:22Z
 parent: T1500
 ---
 
@@ -36,3 +36,4 @@ Nothing it had reached was wrong. But a test that cannot end proves nothing, and
   - Sign-in alone, single calibrated request: 1.08 s then, 1.50 to 1.83 s in the two short runs of today; sign-out 0.06 to about 0.24 s. That is the part a person would feel.
 - 2026-12-28T01:37Z Sign-in's growth is the decided 12 passes (T1135), not a regression: opening the key slot now takes 1.42 to 1.72 s of a 1.50 to 1.81 s sign-in alone, then at most about 1.0 of 1.08 s; nothing above 0.1 s is left over. Under two at once it is 3.1 s: one derivation 1.71 s and the rest mostly behind the other.
   - Sign-out 0.06 to 0.24 s: the growth is in its systemctl calls (0.16 to 0.18 s of the request), new since 2026-12-24: the sign-in screen put forward first (T1306, 0.07 s of them) and the session's unit stopped (T1317), later the terminal's note (T1980). Expected work, not a regression.
+- 2026-12-28T02:22Z Two commits on base/full-counts: the file push is gzipped and checked by sha256 (short jobs on the images of run 52198118399: a boot costs about 20 s less, the ten jobs 168 runner-minutes against 197; run 52203446643 green); the full counts are split into 24 jobs, the short test as before, and the verdict step is red when any one job is missing. The run at full counts is started.
