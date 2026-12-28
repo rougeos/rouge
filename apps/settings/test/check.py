@@ -10,16 +10,19 @@ import tempfile
 APP = Path(__file__).resolve().parents[1]
 KIT = APP.parents[1] / "kit"
 BUILD = KIT.parent / "build"
+sys.path.insert(0, str(KIT / "packages/components/test"))
 sys.path.insert(0, str(KIT / "tests/lib"))
 from checks import check, failures
 from driving import click, key, typed, wait_for
 from kitapp import App, find, run_folder, window_rect
+from password import PLAIN, scan
 from reading import node
 
 FIELDS = {"current": "Current Password", "new": "New Password", "repeat": "Repeat New Password"}
 PREFIX = "settings-password-"
 # Made-up words, typed only in the disposable fixture. Keep diagnostics to state names.
 CURRENT, NEW, OTHER = "hgptxkqjfrsl", "zqyvbphtjmks", "fmkqwxvpdnrt"
+WRONG = b'{"error":"com.rougeos.Accounts.Refused","parameters":{"reason":"wrong"}}\0'
 
 
 def reading(family, source, value):
@@ -181,6 +184,17 @@ def receive(listener, name, revision, current, new):
     return caller
 
 
+def fill(app, current, new, repeat):
+    for field, word in zip(FIELDS, (current, new, repeat), strict=True):
+        click(app, PREFIX + field)
+        typed(word)
+
+
+def controller_states(logs):
+    prefix = b"settings-password-state "
+    return [line[len(prefix):] for line in logs.splitlines() if line.startswith(prefix)]
+
+
 def password(home, listener):
     # A fresh window database. Only this visit can have saved the Password page in it.
     home.mkdir(mode=0o700)
@@ -211,9 +225,7 @@ def password(home, listener):
 
         click(app, PREFIX + "submit")
         refused(app, listener, "missing", "current")
-        for field, word in zip(FIELDS, (CURRENT, NEW, OTHER)):
-            click(app, PREFIX + field)
-            typed(word)
+        fill(app, CURRENT, NEW, OTHER)
         fields(app, "different", filled)
         for action in ("return", "button"):
             if action == "return":
@@ -232,7 +244,7 @@ def password(home, listener):
             states = [(find(tree, PREFIX + field) or {}).get("states", []) for field in (*FIELDS, "submit")]
             check("settings.password.disabled", all("disabled" in state for state in states), states)
             private("inspect.pending", json.dumps(tree).encode(), "Changing your password")
-            caller.sendall(b'{"error":"com.rougeos.Accounts.Refused","parameters":{"reason":"wrong"}}\0')
+            caller.sendall(WRONG)
         refused(app, listener, "wrong", "current")
         fields(app, "correct-current", ("empty", "filled", "filled"))
 
@@ -244,14 +256,56 @@ def password(home, listener):
         expect(app, "password-success", "password-note", "Your password has been changed.")
         fields(app, "done", empty)
 
-        for field, word in zip(FIELDS, (NEW, CURRENT, CURRENT)):
-            click(app, PREFIX + field)
-            typed(word)
+        fill(app, NEW, CURRENT, CURRENT)
         key("Return")
         receive(listener, "lost", 8, NEW, CURRENT).close()
         expect(app, "password-unknown", "password-note", "The accounts service could not confirm whether your password changed.")
         fields(app, "unknown", empty)
         check("settings.password.no-retry", not select.select([listener], [], [], 0)[0], "after a lost answer")
+
+        # Leave the page with two entries still in the native fields, without sending again.
+        fill(app, CURRENT, NEW, NEW)
+        key("Return")
+        with receive(listener, "before-close", 8, CURRENT, NEW) as caller:
+            caller.sendall(WRONG)
+        refused(app, listener, "wrong-before-close", "current")
+        fields(app, "retained", ("empty", "filled", "filled"))
+
+        # Kit's password check, on this fixture's child only. A separate word in
+        # Search must be visible as a JavaScript string on both visits.
+        words = {"current": CURRENT, "new": NEW, "other": OTHER}
+        sent = {"sent " + name: b64encode(word.encode()).decode() for name, word in words.items()}
+        for page in ("password", "sound"):
+            if page == "sound":
+                fields(app, "leaving", ("empty", "filled", "filled"))
+                click(app, "settings-area-sound")
+                expect(app, "password-closed", "title", "Sound")
+            click(app, "settings-search")
+            typed(PLAIN)
+            visible = wait_for(lambda: node(app, "settings-search").get("value") == PLAIN)
+            app.inspect.idle(5)
+            records = controller_states(Path(app.err_path).read_bytes())
+            latest = json.loads(records[-1]) if records else {}
+            handles = [latest.get(name) for name in ("password", "newPassword", "repeat")]
+            empty_handle = {"isEmpty": True, "isSame": False}
+            expected = [empty_handle] * 3 if page == "sound" else [
+                empty_handle, {"isEmpty": False, "isSame": False}, {"isEmpty": False, "isSame": True}]
+            check("settings.password.handles." + page, handles == expected, {"matched": handles == expected})
+            found, _ = scan(app.p.pid, {"plain": PLAIN, **words, **sent})
+            check("settings.password.memory." + page + ".control", visible and found["plain js"] > 0,
+                  {"ordinary text found": found["plain js"] > 0})
+            in_js = any(found[name + " js"] for name in words)
+            message = any(found[name] for name in sent)
+            check("settings.password.memory." + page + ".private", not in_js and not message,
+                  {"input in JavaScript": in_js, "message retained": message})
+            left = [name for name in words if found[name]]
+            check("settings.password.memory." + page + ".retained", left == (["new"] if page == "password" else []), left)
+            key("Escape")
+            app.inspect.idle(5)
+
+        click(app, "settings-area-password")
+        fields(app, "reopened", empty)
+        check("settings.password.no-resubmit", not select.select([listener], [], [], 0)[0], "after reopening")
 
         # Last, type the same made-up word into an ordinary field. The very same check must find it.
         click(app, "settings-search")
@@ -263,7 +317,7 @@ def password(home, listener):
         app.stop()
 
     logs = Path(app.err_path).read_bytes()
-    states = b"\n".join(line for line in logs.splitlines() if line.startswith(b"settings-password-state "))
+    states = b"\n".join(controller_states(logs))
     private("controller", states, '"isSame":true')
     private("logs", logs + (home / "readings.log").read_bytes(), "settings-password-state")
     reserved = home / "apps/com.rougeos.Settings/reserved"
