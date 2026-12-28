@@ -8663,7 +8663,7 @@ while True: os.write(2, b"more\\n" * 200000)'"""
     ends = [l for l in text if "`orphan` ended (exit status: 3)" in l]
     check(ok is True and max(took) < 1 and len(ends) >= 2,
           f"{renderer}: a piece that writes without end holds nothing up, nor does one's child: {ok}, at most {max(took, default=-1):.3f} s in {len(took)}, {len(ends)} ends")
-    check(200 <= more <= 1000 and 2 <= len(left) <= 5, f"{renderer}: and the log takes 200 lines of it a second: {more}, {left}")
+    check(1000 <= more <= 5000 and 2 <= len(left) <= 5, f"{renderer}: and the log takes 1000 lines of it a second: {more}, {left}")
 
     # --- B10: a failed start never reports the previous run's last line.
     copy = os.path.join(rt, "probe-copy")
@@ -26443,14 +26443,31 @@ def lock_line(renderer, target, work):
         while_still(c, 5000, d.answers)
         time.sleep(0.3)
         say(c.program()["runs"] and d.p("pid") == f"pid {d.pid}" and blue(c), f"it answered while we did not look: {c.program()}, {d.p('pid')}")
+        # What it could not draw meanwhile: it is late first, and has the rest of its time from then, also
+        # for the second of two when it has answered the first.
+        for _ in range(2):
+            press(c.ctl, BACKSPACE)
+        must(wait_for(lambda: d.told()["typed"] == 10, 2, 0.01), "two states to answer")
+        while_still(c, 5000, lambda: None)
+        was = [c.program()]
+        time.sleep(0.2)
+        d.says({"drawn": d.told()["n"] - 1})
+        time.sleep(0.2)
+        was.append(c.program())
+        say(all(w["runs"] and w["late"] for w in was) and d.p("pid") == f"pid {d.pid}", f"we stood still for as long as it is given, and it is late, not ended: {was}")
+        say(until(d, lambda t: t["typed"] == 10) and blue(c) and not c.program()["late"], f"and there again as it answers: {c.program()}")
 
         # Behind another session no frame is asked of it, and no answer.
         told_to(c.ctl, {"cmd": "test_lock", "event": "away"})
         ok = bool(wait_for(lambda: d.told()["rests"], 2))
         time.sleep(5.5)
         say(ok and c.program()["runs"] and not c.program()["late"] and d.p("pid") == f"pid {d.pid}", f"another session in front: nobody waits for it: {c.program()}, {d.told()}")
+        # (It did not come to rest: what it drew before has an old time on it.)
         told_to(c.ctl, {"cmd": "test_lock", "event": "front"})
-        say(until(d, lambda t: not t["rests"]) and blue(c), f"and in front again it is there: {c.program()}")
+        ok = covered(c, 0.5) and not any(all_of(c.look(), BLUE) for _ in range(5))
+        now = c.program()
+        say(ok and not now["late"], f"in front again, its picture of before is not shown: {ok}, {now}")
+        say(until(d, lambda t: not t["rests"]) and blue(c), f"and with a new one it is there: {c.program()}")
 
         # Escape three times.
         press(c.ctl, ESCAPE, ESCAPE, ESCAPE)
@@ -26605,10 +26622,36 @@ def lock_line(renderer, target, work):
         bus.sleeps(True)
         gone, took = let_go(2), time.monotonic() - t0
         say(gone and 0.25 <= took <= 0.8 and covered(c, 0.1), f"which does not come: after {took:.2f} s the line goes, with the cover on the screen: {c.program()}")
-        awake()
-        say(until(d, lambda t: not t["rests"]) and blue(c), f"and awake it is there again: {c.program()}")
+        # The sleep was shorter than what makes it late: its picture of before has an old time on it all the same.
+        n, old, end = len(bus.sleep_lines), 0, time.monotonic() + 0.4
+        bus.sleeps(False)
+        while time.monotonic() < end:
+            old += all_of(c.look(), BLUE)
+        now, t = c.program(), d.told()
+        say(old == 0 and not t["rests"] and not now["late"], f"awake, its picture of before is at no moment shown: {old}, {t}, {now}")
+        must(wait_for(lambda: len(bus.sleep_lines) > n, 3), "the line on the next sleep")
+        say(until(d, lambda t: not t["rests"]) and blue(c), f"and with a new one it is there again: {c.program()}")
+
+        # The login service is heard no more between the word of a sleep and its end.
+        bus.sleeps(True)
+        ok = bool(wait_for(lambda: d.answers()["rests"], 0.25, 0.01)) and let_go()
+        bus.goes()
+        say(ok and until(d, lambda t: not t["rests"]) and blue(c), f"no word comes that the sleep is over: it is told so: {ok}, {d.told()}")
         say(opens(c, d), "and it opens")
     note.close()
+
+    # A frame that it asks for with nothing drawn anew, just after a refresh: it comes at the next one, though
+    # nothing else asks for a pass.
+    with lock_draws(renderer, target, rt, "wayland-lock-line-paced", right, {"ROUGE_COMPOSITOR_TEST_FLIPS": "1"}) as (c, born):
+        d = born()
+        told(d, lambda t: t.get("stage") == "open", "its first state")
+        d.up()
+        lock(c, d)
+        must(blue(c), "its picture")
+        frames_of(d, 2500)
+        waits = ask(c.ctl, {"cmd": "frames"})["frames"]["wait_us"]
+        done = int(d.p("layer-frames one 1000 still").split()[1])
+        say(waits and done >= 15, f"with nothing drawn anew it has its frame all the same: {done} in a second, where passes wait {waits} us")
 
 
 def lock_password(renderer, target, work):
@@ -27333,8 +27376,26 @@ def screen_unused(renderer, target, work):
             took = until(lambda s: s["is_off"], due(), 3)
             say(took is not None and 0.2 <= took <= 0.8 and close(seen(), (15, 15, 18), 6), f"which does not come: dark after {took} s with the cover: {seen()}")
             told_to(c.ctl, {"cmd": "test_key", "code": KEYS["a"]})
+            old, end = 0, time.monotonic() + 0.3
+            while time.monotonic() < end:
+                old += its()
+            say(old == 0 and not c.program()["late"], f"lit, its picture of before is at no moment shown: {old}, {c.program()}")
             ok = bool(wait_for(lambda: (t := d.answers())["typed"] == 1 and not t["rests"], 3))
             say(ok and wait_for(its, 2) and not screen()["is_off"], f"the key that lights it is typed, and the program is there again: {d.told()}, {seen()}")
+
+            # The login service is heard no more while the machine sleeps and the screen is dark.
+            due()
+            d.answers()
+            assert wait_for(lambda: screen()["is_off"], 1, 0.01), screen()
+            bus.sleeps(True)
+            assert select.select([bus.sleep_lines[-1]], [], [], 1.0)[0], "the line on the sleep"
+            bus.goes()
+            assert wait_for(lambda: "does not tell us when the machine stops" in c.logged(), 5), "the end of the login service's thread"
+            time.sleep(0.2)
+            say(screen()["is_off"] and d.told()["rests"], f"no word that the sleep is over lights it: {screen()}, {d.told()}")
+            told_to(c.ctl, {"cmd": "test_key", "code": KEYS["a"]})
+            ok = bool(wait_for(lambda: (t := d.answers())["typed"] == 2 and not t["rests"], 3))
+            say(ok and wait_for(its, 2), f"and a key does, with the program there: {d.told()}, {seen()}")
     finally:
         with contextlib.suppress(Exception):
             bus.goes()

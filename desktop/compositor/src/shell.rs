@@ -75,8 +75,9 @@ const MAX_LINE: usize = 4096;
 const PART: usize = 4096;
 /// The parts read when it has ended: what a pipe holds, though a child of it may go on writing.
 const LAST_PARTS: usize = 16;
-/// The lines of it that go to our log in a second; the others are counted there in one line.
-const LINES_A_SECOND: u32 = 200;
+/// The lines of it that go to our log in a second; the others are counted there in one line. (A piece
+/// of ours whose menus say all they do writes some 230.)
+const LINES_A_SECOND: u32 = 1000;
 /// What a piece from a folder is given of the compositor's environment
 /// (with every `LC_*`), besides `PATH=/usr/bin` and the two Wayland
 /// variables. Nothing else: a variable planted in the session's
