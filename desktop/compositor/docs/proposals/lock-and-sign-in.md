@@ -406,6 +406,10 @@ gives no new tries. [OS]
   that is sooner, it goes as an unplugged one. A new monitor waits to be lit while one is kept and the screens are
   dark. **Not covered:** the same monitor under another connector number (some docks) counts as unplugged and
   plugged; its windows go back by the screen's name.
+  While one is kept, the main screen stays the main one, though it may be the one away. The cover and the password
+  field are on every screen, and opening ends the wait. Two cases are left: a session that could not be locked shows
+  its menu bar on the absent screen for up to 10 s, and whatever asks for the main screen while locked (a lock
+  program's surface) gets the absent one.
 
 **Sleep, step by step** (D for the login service's part):
 
