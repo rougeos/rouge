@@ -335,13 +335,14 @@ def run(work):
         check("sign-in.a-dot-for-each-letter", empty < 6 and three > 18 and abs(six - 2 * three) <= 8, {"dark in the field": [empty, three, six]})
         keys(ESCAPE)
 
-        # The longest name (greeter.py), of characters that are two units of a JavaScript text each.
-        longest = " ".join(["\U0001F600" * 3] * 64) + "\U0001F600"
+        # The longest name (greeter.py), of letters that are one to whoever reads them, and five units of a JavaScript text.
+        letter = "\U0001F469\u200D\U0001F467"
+        longest = " ".join([letter] * 64) + "\U0001F467"
         assert len(longest) == 256
         tall = lambda: inspect.drawn("lock-chosen")["bounds"]
         usual = tall()
         accounts.people = [dict(someone(ANN), name=longest)]
-        ok, saw = says(person=["\U0001F600" * 2, longest], field="Password for " + longest)
+        ok, saw = says(person=[letter * 2, longest], field="Password for " + longest)
         rows = picture("the-longest-name")
         long = tall() if ok else [0, 0, W, H]
         # A name that is not cut is drawn on past its box: anything as light as a letter on its line, beside the box.
