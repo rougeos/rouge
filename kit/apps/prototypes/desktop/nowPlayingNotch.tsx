@@ -299,7 +299,8 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
     ? { w: notchWidth + (titleWidth - notchWidth) * out, h: BAR + DROP * out }
     : title.isOut ? { h: BAR + DROP } : { w: notchWidth, h: BAR };
   // As wide as the black, as the card's content is: nothing of it is ever outside. It has no spring
-  // until it sets off, so that it is at its start by then.
+  // until it sets off, so that it is at its start by then:
+  // `instantly` does not hold when another change shares its frame (T2394).
   const start = Math.min(1, notchWidth / titleWidth);
   const hung = { h: DROP, scale: start + (1 - start) * out, opacity: out, blur: TITLE_BLUR * (1 - out) };
 
