@@ -127,6 +127,7 @@ import { tiwi } from "@rouge-kit/style";
 import { createRef, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
 import { CellField } from "./cellField.tsx";
 import { CutTextTooltip } from "./cutTextTooltip.tsx";
+import { EmptyContent } from "./emptyContent.tsx";
 import { Draggable } from "./draggable.tsx";
 import { isDrawnIcon, type DrawnIcon } from "./drawn-icons.ts";
 import { DrawnIconPicture } from "./drawnIconPicture.tsx";
@@ -139,7 +140,6 @@ import { rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelec
 import type { SelectionMode } from "./selection.ts";
 import { useControlled } from "./useControlled.ts";
 import { useDrawnIcons } from "./useDrawnIcons.ts";
-import { FocusReturnContext } from "./usePressable.ts";
 import { t, useLocale, type Text } from "@rouge-kit/intl";
 
 //
@@ -1567,9 +1567,7 @@ export function Table<T>(props: TableProps<T>) {
       </Header>
       <Body ref={s.bodyRef} measure role="none">
         {hasEmptyContent ? (
-          <FocusReturnContext.Provider value={focusOnTable}>
-            <EmptyLayout role="none">{emptyContent}</EmptyLayout>
-          </FocusReturnContext.Provider>
+          <EmptyContent holder={s.wrapRef}>{emptyContent}</EmptyContent>
         ) : rows.length === 0 ? (
           <EmptyLayout role="none"><Empty testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
         ) : (
