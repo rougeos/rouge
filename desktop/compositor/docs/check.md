@@ -352,8 +352,8 @@ And the lock (task T1360), in four steps, each started as on a screen, with a pe
   lock wait. A token from before it opens nothing, nor does a press on the bar. An order while an app opens.
 - `lock_line`, on both renderers for the first part: the check itself is the program that draws the locked screen. What
   it is told and offered, the first locked frame, a password, the presses, a menu, the cover in its place; then it dies,
-  stands still, falls behind, is put aside, says what it may not, leaves a client behind, has a second screen, and a
-  sleep with it, without its answer, and with a key between the two.
+  stands still, falls behind, is put aside, says what it may not, leaves a client behind, has a second screen, a sleep
+  with it, without its answer, and with a key between the two, and a main screen that leaves while dark.
 - `lock_cover`, on both renderers: over a red window that draws all the time, then over one that has stopped
   answering, the cover is whole within its time, and from then on no pixel is anything but the cover's. No frame
   is drawn under it, and no material is blurred. The pointer goes with the order. The desktop is the same after

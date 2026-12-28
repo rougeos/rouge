@@ -26651,6 +26651,36 @@ def lock_line(renderer, target, work):
         say(opens(c, d), "and it opens")
     note.close()
 
+    # A monitor that leaves while dark (T2261): the first that it is told of, where it has the time and the
+    # field, is one that is there. (A second of the times is 200 ms: dark at 6 s, and 2 s to come back.)
+    home = os.path.join(rt, "home")
+    os.mkdir(home, 0o700)
+    with open(os.path.join(home, "screen.json"), "w") as f:
+        f.write('{"lockAfter":30}')
+    env = {"ROUGE_SHORTCUT_KEY_FOLDER": home, "ROUGE_COMPOSITOR_TEST_SCREEN_SECOND_MS": "200"}
+    with lock_draws(renderer, target, rt, "wayland-lock-line-held", right, env) as (c, born):
+        d = born()
+        told(d, lambda t: t.get("stage") == "open", "its first state")
+        [main] = d.told()["screens"]
+        d.up()
+        second = told_to(c.ctl, {"cmd": "test_screen_add", "width": 640, "height": 480})["output"]
+        must(until(d, lambda t: t["screens"] == [main, second]), "the second screen")
+        d.up("two", 1)
+        is_off = lambda: ask(c.ctl, {"cmd": "test_idle"})["screen"]["is_off"]
+        must(wait_for(lambda: d.answers() and is_off(), 15), "the dark")
+        moves = lambda cmd: told_to(c.ctl, {"cmd": cmd, "output": main})["held"]
+        held = moves("test_screen_leaves")
+        ok = until(d, lambda t: t["screens"] == [second, main])
+        say(held and ok and is_off(), f"dark, the main screen leaves: it is told first of the one that is there: {held}, {d.told()}")
+        aside(c)
+        ok = until(d, lambda t: not t["rests"])
+        say(ok and d.told()["screens"] == [second, main] and blue(c, output=second), f"and lit it is so still: {d.told()}")
+        say(moves("test_screen_back") and until(d, lambda t: t["screens"] == [main, second]), f"back, that is the first again: {d.told()}")
+        held = moves("test_screen_leaves")
+        ok = until(d, lambda t: t["screens"] == [second, main])
+        gone = until(d, lambda t: t["screens"] == [second], 5)
+        say(held and ok and gone and c.stage() == "locked", f"and gone for good, it is told of the other alone: {held}, {ok}, {d.told()}")
+
     # A frame that it asks for with nothing drawn anew, just after a refresh: it comes at the next one, though
     # nothing else asks for a pass.
     with lock_draws(renderer, target, rt, "wayland-lock-line-paced", right, {"ROUGE_COMPOSITOR_TEST_FLIPS": "1"}) as (c, born):
@@ -32667,7 +32697,7 @@ STEP_SECONDS = {
     "pasted": (10, 10), "row_carries": (10, 10), "screens": (10, 10), "stage1": (10, 10), "window_align": (20, 0),
     "desktops_row": (9, 9), "launcher_edges": (9, 9), "named_app": (8, 9), "run": (8, 9), "focus_after_menu": (8, 8),
     "focus_feed": (8, 8), "screens_own": (8, 8), "touchpad_replay": (8, 8), "buffers_held": (7, 7),
-    "lock_table": (14, 0), "lock_sleep": (50, 0), "screen_unused": (85, 0), "screen_held": (45, 0), "lock_line": (85, 18), "scales": (7, 7), "pointer_lookup": (12, 0), "popup_grabs": (6, 6), "pinches": (5, 6),
+    "lock_table": (14, 0), "lock_sleep": (50, 0), "screen_unused": (85, 0), "screen_held": (45, 0), "lock_line": (96, 18), "scales": (7, 7), "pointer_lookup": (12, 0), "popup_grabs": (6, 6), "pinches": (5, 6),
     "asked_unread": (5, 5), "connections": (5, 5), "desktops_long": (10, 0), "fill_wallpaper": (5, 5),
     "first_place": (5, 5), "holds": (5, 5), "key_release": (8, 0), "material_shared": (0, 8), "outermost": (4, 4),
     "pieces": (4, 4), "keyboard_lock_key": (6, 0), "sandboxed": (3, 3), "scrolling": (3, 3), "lock_starts": (5, 0),
