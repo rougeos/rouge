@@ -340,23 +340,35 @@ def korean(name):
         else: row("a syllable grows, loses its last letter, and is finished", [x["shown"] for x in (a, b, c, d, e)] == ["\u314e", "\ud558", "\ud55c", "\ud558", ""] and e["text"] == "\ud558 ", seen=[a, b, c, d, e])
         for what, keys, want in (("two lines of Korean with Returns", "gksrmfdmf Qkffl cu\nqhsek rmflrh\n", "\ud55c\uae00\uc744 \ube68\ub9ac \uccd0\n\ubcf8\ub2e4 \uadf8\ub9ac\uace0\n"),
                                  ("two sentences on a line", "gksrmf 1. dkssud. qhsek ", "\ud55c\uae00 1. \uc548\ub155. \ubcf8\ub2e4 "),
-                                 ("Backspaces in and after syllables", "gks<<<gksrmf<<<<rmf ", "\ud55c\uae00 ")):
+                                 ("Backspaces in and after syllables", "gks<<<gksrmf<<<<rmf ", "\uae00 ")):
             for gap in (0.04, 0.005, 0):
                 wrong = []
                 for _ in range(8):
                     app.clear(); types(keys, gap); got = app.settle()["text"]
                     if got != want: wrong.append(got)
                 row(f"8 times {what}, {gap * 1000:.0f} ms apart", not wrong, wrong=len(wrong), first=wrong[:2])
-        app.clear(); types("gks", 0.04); app.key(CTRL, "press"); app.key(KEY_A); app.key(CTRL, "release"); types("rmf ", 0.04); a = app.settle()
-        row("a shortcut in the middle of a syllable (select all, then typed over)", a["text"] == "\uae00 ", seen=a)
+        for gap in (0.04, 0.005):
+            wrong = []
+            for _ in range(8):
+                app.clear(); types("gks", gap); app.key(CTRL, "press"); time.sleep(gap); app.key(KEY_A); time.sleep(gap); app.key(CTRL, "release"); time.sleep(gap); types("rmf ", gap); got = app.settle()["text"]
+                if got != "\uae00 ": wrong.append(got)
+            row(f"8 times a shortcut in the middle of a syllable (select all, then typed over), {gap * 1000:.0f} ms apart", not wrong, wrong=len(wrong), first=wrong[:2])
+        # An app that is busy for half a second, and a person who types on.
+        wrong, its = [], os.getpgid(app.p.pid)
+        for _ in range(8):
+            app.clear(); types("gksrmfdmf ", 0.04); app.settle(); os.killpg(its, signal.SIGSTOP)
+            try: types("cu\nqhsek\nr", 0.04)
+            finally: os.killpg(its, signal.SIGCONT)
+            types("mflrh\n", 0.04); got = app.settle(0.8)["text"]
+            if got != "\ud55c\uae00\uc744 \uccd0\n\ubcf8\ub2e4\n\uadf8\ub9ac\uace0\n": wrong.append(got)
+        row("8 times typed 40 ms apart while the app is busy for 0.4 s", not wrong, wrong=len(wrong), first=wrong[:3])
         # Its end, in the middle of a syllable.
         app.clear(); types("gksrm", 0.04); app.settle(); was = engine()["starts"]
         os.kill(int(open(os.path.join(app.beside, "pids")).read().split()[-1]), signal.SIGKILL)
         app.until(lambda: engine()["starts"] == was + 1 and engine()["is_ready"], 6); types("rmf ", 0.04); a = app.settle()
         row("killed in the middle of a syllable, nothing is lost and it types again", a["text"] == "\ud55c\uadf8\uae00 ", seen=a, now=engine())
         # Passwords.
-        before, asked = len(trace()), engine()["asked"]
-        app.key(TAB); time.sleep(0.5); types("gks1", 0.04); a = app.settle(); more = trace()[before:]
+        app.key(TAB); time.sleep(0.5); before, asked = len(trace()), engine()["asked"]; types("gks1", 0.04); a = app.settle(); more = trace()[before:]
         row("its password field takes the keyboard, and fcitx5 hears of no key in it", a["password"] == "gks1" and engine()["asked"] == asked and "KeyEvent" not in more, seen=a["password"], asked=engine()["asked"] - asked, heard=more.count("KeyEvent"))
         app.key(SHIFT, "press"); app.key(TAB); app.key(SHIFT, "release"); time.sleep(0.5); before = len(trace()); types("g ", 0.04)
         row("(and its trace does say so of the next field's)", "KeyEvent" in trace()[before:], heard=trace()[before:][:300])
