@@ -923,21 +923,26 @@ def disc():
 
 
 def tray(d, is_open):
-    def ask():
+    if is_open:
+        # As the service does it. When the drive is asked directly, this one still has
+        # its disc for whoever looks next.
+        drive = objects().get(f"{UD}/block_devices/{d}", {}).get(BLOCK, {}).get("Drive", "/")
+        end, text, _ = ask_udisks(drive, "Eject", {})
+        if end != "ok":
+            say("broken tray", "udisks: Eject", f"{end}: {text}")
+        return
+
+    def close():
         fd = os.open(f"/dev/{d}", os.O_RDONLY | os.O_NONBLOCK)
         try:
-            fcntl.ioctl(fd, 0x5309 if is_open else 0x5319)  # CDROMEJECT, CDROMCLOSETRAY
+            fcntl.ioctl(fd, 0x5319)  # CDROMCLOSETRAY
             return True
         except OSError:
             return False  # somebody else has it open too
         finally:
             os.close(fd)
-    if wait(ask, 10) is None:
-        say("broken tray", "the tray", "not opened" if is_open else "not closed")
-    if is_open:
-        # This drive tells nobody that it was opened. udisks does so when it opens one.
-        with open(f"/sys/block/{d}/uevent", "w") as f:
-            f.write("change")
+    if wait(close, 10) is None:
+        say("broken tray", "the tray", "not closed")
 
 
 def plugged_again(d):
