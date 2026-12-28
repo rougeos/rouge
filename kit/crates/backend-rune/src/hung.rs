@@ -92,9 +92,6 @@ pub(crate) fn start() {
 
 fn ask() -> u64 {
     let question = ASKED.fetch_add(1, Ordering::AcqRel) + 1;
-    // Just before the question, so that a hold begins with one.
-    #[cfg(feature = "test-hooks")]
-    hooks::before_a_question();
     // None until the renderer is made: the question then stands.
     if let Some(h) = crate::HANDLE.get() {
         h.update_if(move |_, _| {
@@ -108,13 +105,19 @@ fn ask() -> u64 {
     question
 }
 
+/// How late the kernel may wake this thread, to lay its wake-up beside others; 0 is the usual.
+fn set_slack(nanoseconds: libc::c_ulong) {
+    // SAFETY: a plain setting of this thread's own.
+    unsafe { libc::prctl(libc::PR_SET_TIMERSLACK, nanoseconds) };
+}
+
 fn watch() {
-    // The kernel may lay our ticks beside other wake-ups. This thread's own.
-    // SAFETY: a plain setting, in nanoseconds.
-    unsafe { libc::prctl(libc::PR_SET_TIMERSLACK, 1_000_000_000 as libc::c_ulong) };
     loop {
         let mut question = Question { limit: if IS_SHOWN.load(Ordering::Acquire) { LIMIT } else { START_LIMIT }, missed: 0 };
         let pongs = PONGS.load(Ordering::Acquire);
+        // A hold begins just before a question of its own, never one asked again.
+        #[cfg(feature = "test-hooks")]
+        hooks::before_a_question();
         let first = ask();
         loop {
             std::thread::sleep(TICK);
@@ -127,10 +130,15 @@ fn watch() {
             match question.tick(is_drawn && is_app, is_traced()) {
                 Next::Rest => break,
                 // Again: a ping sent before the app had connected is lost.
-                Next::Again => _ = ask(),
+                Next::Again => {
+                    // Counted on time: the slack is for the rest, not for a program that hangs.
+                    set_slack(0);
+                    ask();
+                }
                 Next::End => end(is_drawn, question.limit),
             }
         }
+        set_slack(1_000_000_000);
         std::thread::sleep(TICK * REST);
     }
 }

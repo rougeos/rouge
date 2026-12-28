@@ -158,8 +158,9 @@ something starts it again. An app that hangs is the person's to end (T662).
   start on. It asks the drawing thread for a turn, and that turn asks the app's thread. It takes no
   lock, so a lock that both of the others wait for does not stop it.
 - **When.** One question every 10 s. One that is not answered is counted every 2.5 s: the program
-  ends after 10 s, so 10 to 20 s after it began to hang. Until the first frame the limit is 60 s. A
-  program that never has a frame, in a session that starts locked, keeps 60 s for as long.
+  ends after 10 s, so 10 to 20 s after it began to hang. A question first asked before the first
+  frame has 60 s. A program that never has a frame, in a session that starts locked, keeps 60 s for
+  as long.
 - **What counts as time.** The counts only: no clock is read. A computer that slept, a process or a
   debugger that stopped it, and a processor it did not get add one count, however long they were. A
   process that is traced is never ended.
@@ -171,8 +172,8 @@ something starts it again. An app that hangs is the person's to end (T662).
   each time, for as long as it does. Each time is one line in the log. The windows, and the space
   of the bar, stay as they are all the while.
 - **What is lost.** What a crash loses: an open menu, what was typed in the launcher.
-- **The cost at rest.** One wake-up each 10 s of three threads. The watching thread lets the kernel
-  move its own by up to a second, beside others.
+- **The cost at rest.** One wake-up each 10 s of three threads. At rest the watching thread
+  lets the kernel move its own by up to a second, beside others.
 - **Not done.** No longer rest while nothing is drawn or heard: telling that needs more than one
   counter. It asks in a locked session and with the screen dark as at other times: the program
   knows of the lock only through the app's thread, which is the one watched.

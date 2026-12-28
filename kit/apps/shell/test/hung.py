@@ -8,7 +8,7 @@ hung.rs), each hold from the program's next question to itself on:
   the program ends with a line that says which, and the bar is back; the window does not move;
 - the same as the program starts, before it has answered at all: ended at the longer limit.
 
-And nothing ends a program that works: a thread held for 8 s, the process stopped (SIGSTOP), the
+And nothing ends a program that works: a thread held for 9 s, the process stopped (SIGSTOP), the
 compositor stopped, every processor busy, and a session that starts locked, where no frame is ever
 shown. A hang during which the process is stopped is ended only after the time it has had since:
 the stop counts as no time.
@@ -23,7 +23,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 SHELL = os.path.join(KIT, "apps", "shell")
 sys.path.insert(0, HERE)
-from program import BUNDLE, CLI, COMPOSITOR, HEIGHT, NODE, ask, check as verdict, failures, near, pixel, png_rows, wait_for, window  # noqa: E402
+from program import BUNDLE, CLI, COMPOSITOR, HEIGHT, NODE, ask, check as verdict, failures, near, pixel, png_rows, wait_for  # noqa: E402
+from shell import APP_ID, BUNDLE as WINDOW, App  # noqa: E402
 
 # From a hold to the bar back: 10 s of ticks after a rest of 10 s, and a loaded runner's start.
 BACK_S = 45
@@ -35,6 +36,16 @@ done = []
 def check(name, ok, seen):
     done.append(name)
     verdict(name, ok, seen)
+
+
+def window(work, what):
+    """An app's window under this desktop (shell.py's), each with an inspect socket of its own: they
+    are open at once."""
+    a = App(bundle=WINDOW, size="400x300", painter="cpu", n=f"hung-{what}", cwd=os.path.dirname(WINDOW),
+            env={"SHELL_TEST_MODE": "window", "KIT_APP_ID": APP_ID, "XDG_RUNTIME_DIR": work, "WAYLAND_DISPLAY": "desktop"})
+    a.wait_first_frame(60)
+    a.wait_sockets()
+    return a
 
 
 class Desktop:
@@ -76,7 +87,7 @@ class Desktop:
 
     def is_held(self):
         """Waits for the hold to have begun: the program asks itself at most every 10 s."""
-        return wait_for(lambda: not os.path.exists(self.hold_path), 15)
+        return wait_for(lambda: not os.path.exists(self.hold_path), 30)
 
     def is_bar_drawn(self):
         """Black between the bar's mark and its middle, which the desktop behind it is not."""
@@ -109,7 +120,7 @@ def held_for_good(what, who):
     d = Desktop(what)
     try:
         shown = wait_for(d.is_bar_drawn, 60)
-        d.windows.append(window({"XDG_RUNTIME_DIR": d.work, "WAYLAND_DISPLAY": "desktop"}))
+        d.windows.append(window(d.work, what))
         wait_for(d.places, 10)
         time.sleep(0.5)
         before = d.places()
@@ -166,14 +177,14 @@ def works():
         shown = wait_for(d.is_bar_drawn, 60)
         check("hung.sound.first-frame-told", bool(shown) and len(re.findall(r"kit: the first frame came \d+ ms after the start", d.text())) == 1, {})
 
-        def held_for_8s(what):
-            d.hold(f"{what} 8000")
+        def held_for_9s(what):
+            d.hold(f"{what} 9000")
             held = d.is_held()
-            time.sleep(12)
-            check(f"hung.sound.{what}-held-8s", bool(held) and d.is_sound(), d.saw())
+            time.sleep(13)
+            check(f"hung.sound.{what}-held-9s", bool(held) and d.is_sound(), d.saw())
 
-        held_for_8s("app")
-        held_for_8s("drawing")
+        held_for_9s("app")
+        held_for_9s("drawing")
 
         os.kill(d.starts()[-1], signal.SIGSTOP)
         time.sleep(25)
