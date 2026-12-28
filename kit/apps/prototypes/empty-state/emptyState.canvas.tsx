@@ -84,7 +84,7 @@ const NO_ITEMS: readonly Item[] = [];
 const WIDE = { w: 440, h: 300 };
 const NARROW = { w: 220, h: 340 };
 // The scale's panes are smaller than the others, so that all six steps are in one view.
-const STEP = { w: 330, h: 270 };
+const STEP = { w: 360, h: 270 };
 
 //
 // Props.
@@ -263,7 +263,7 @@ const Loading: FC = () => {
   );
 };
 
-export const EmptyStatesScale = entry("Empty state: the scale", () => <Scale />, { group: GROUP, size: [1456, 1024], padding: 24 });
+export const EmptyStatesScale = entry("Empty state: the scale", () => <Scale />, { group: GROUP, size: [1576, 1024], padding: 24 });
 export const EmptyStates = entry("Empty state", () => <Apps />, { group: GROUP, size: [952, 1064], padding: 24 });
 export const EmptyStatesNarrow = entry("Empty state: narrow, long words", () => <Narrow />, { group: GROUP, size: [756, 440] });
 export const EmptyStatesLoading = entry("Empty state: while loading", () => <Loading />, { group: GROUP, size: [936, 460], padding: 24, moving: true });
