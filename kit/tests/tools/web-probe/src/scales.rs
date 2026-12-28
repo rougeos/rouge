@@ -122,13 +122,14 @@ fn presses(p: &Probe, v: usize, scale: f32, step: &str) {
     let ends = ink_ends(p, v).map(|x| x / scale);
     let since = Instant::now();
     press(p, v, 20.0 + 5.0 * letter, 36.0);
-    // The page has had the press: a script can be run before it.
+    // A script can reach the page before a press that was sent ahead of it, and would read where the caret was
+    // before: so not until the page says it has had the press.
     p.title_since(v, since, "click:field:", LIMIT);
     let since = Instant::now();
-    p.views[v].1.eval("document.title = 'caret:' + field.selectionStart");
+    p.views[v].1.eval("document.title = 'caret:' + field.selectionStart + '-' + field.selectionEnd");
     let caret = p.title_since(v, since, "caret:", LIMIT).map(|t| t.1);
     let is_there = letter > 0.0 && ends.is_some_and(|x| (x - (20.0 + 10.0 * letter)).abs() < letter / 2.0);
-    check(&format!("scales.{step}.the-caret-goes-where-the-letters-are-drawn"), caret.as_deref() == Some("caret:5") && is_there, (caret, ends, letter));
+    check(&format!("scales.{step}.the-caret-goes-where-the-letters-are-drawn"), caret.as_deref() == Some("caret:5-5") && is_there, (caret, ends, letter));
     p.views[v].1.eval("field.value = ''");
 
     // The list has a picture of its own, under the closed one.
