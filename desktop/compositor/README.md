@@ -567,8 +567,9 @@ shares no build with the renderer.
     layout: where no key types q without a modifier, it is the key where the American layout has it,
     `latin_letter` in `src/layout.rs`), or from the menu of
     the piece whose file says `may_lock = yes` ("Security notes"). The order is taken only while the password can
-    be checked. Else nothing could open the screen again: it stays open, and the log says why. Under the lock it does
-    nothing: it ends no check. A sleep and another session in front ask nobody.
+    be checked. Else nothing could open the screen again: it stays open, and the log says why. The key then leads to the
+    desktop, out of any full screen, as the modifier press does (`Comp::take_out`): an app can draw a locked screen over
+    the whole screen, and after the key none stands. Under the lock it does nothing: it ends no check. A sleep and another session in front ask nobody.
   - **Before a sleep** (T2204; `src/login.rs`, `Comp::sleep_coming`) it is locked at once, with no move. The
     compositor holds a "delay" line on sleep at the login service all the time, and lets it go once every lit screen
     has shown the cover alone (at once with no screen lit, or with another session in front), after 2 s at the most.
