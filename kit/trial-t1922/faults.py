@@ -22,6 +22,7 @@ FAULTS = {
     # typing.py
     "keys-overtake": ([(ST, "        if self.typing.waits(crate::typing::Waiting::Key(code, state, time)) {\n", "        if false {\n")], "are done after it, in order"),
     "click-overtakes": ([(ST, "        if self.typing.waits(crate::typing::Waiting::Button(button, state, time)) {\n", "        if false {\n")], "are done after it, in order"),
+    "pointer-overtakes": ([(ST, "        if self.typing.waits(crate::typing::Waiting::Pointer(pos, time)) {\n", "        if false {\n")], "and the click where the pointer was"),
     "space-as-key": ([(TY, "        let letter = key.and_then(|k| k.letter());\n", "        let letter: Option<char> = None;\n")], "is text too"),
     "release-goes-on": ([(ST, "        Some(KeyFate::System(_) | KeyFate::Typed) => (true,", "        Some(KeyFate::Typed) => (false, repeating == Some(code)),\n        Some(KeyFate::System(_)) => (true,")], "letters it takes are unfinished text"),
     "shortcut-in-word": ([(ST, "                if modifier == Some(false) {\n                    data.typing_word_ends();\n                }\n", "")], "a shortcut finishes the word"),
@@ -33,10 +34,10 @@ FAULTS = {
     "repeats-on": ([(ST, "        Some(KeyFate::System(_) | KeyFate::Typed) => (true, repeating == Some(code)),", "        Some(KeyFate::Typed) => (true, false),\n        Some(KeyFate::System(_)) => (true, repeating == Some(code)),"),
                     (ST, "                || !matches!(state.key_fates.get(&code), Some(KeyFate::System(_) | KeyFate::Typed))\n", "")], "a letter that is held"),
     "no-deadline": ([(TY, "ANSWERS_WITHIN: Duration = Duration::from_millis(250)", "ANSWERS_WITHIN: Duration = Duration::from_millis(1900)")], "with no answer the word stays"),
-    "still-asked": ([(TY, "        self.typing.owes |= question.is_some();\n", "")], "so do the next ones|with no answer"),
+    "still-asked": ([(TY, "        self.typing.owes |= key.is_some();\n", "")], "so do the next ones|with no answer"),
     "never-ended": ([(TY, "            state.typing_ended(\"it did not answer\");\n", "")], "after 2 s it is started again"),
-    "late-answer": ([(TY, "        let Some(question) = self.typing.question.take() else { return };\n",
-                      "        let Some(question) = self.typing.question.take() else {\n            return self.typing_writes(answer.finished, answer.unfinished, answer.marked, None);\n        };\n")], "an answer that comes too late"),
+    "late-answer": ([(TY, "        let Some(key) = self.typing.question.take() else { return };\n",
+                      "        let Some(key) = self.typing.question.take() else {\n            return self.typing_writes(answer.finished, answer.unfinished, answer.marked, None);\n        };\n")], "an answer that comes too late"),
     "word-not-forgotten": ([(TY, "        self.typing.forgets();\n        self.typing_writes(shown,", "        self.typing_writes(shown,")], "an answer that comes too late|a shortcut|lock"),
     "ends-for-ever": ([(TY, "ENDS: usize = 3", "ENDS: usize = 99")], "the third end within a minute"),
 }
