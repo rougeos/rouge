@@ -953,7 +953,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:106"
+        "src/topBar.tsx:110"
       ],
       "state": "draft",
       "translation": "메뉴 막대"
@@ -961,10 +961,34 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:114"
+        "src/topBar.tsx:119"
       ],
       "state": "draft",
       "translation": "상태"
+    },
+    "h6S9YzEq": {
+      "source": "Korean",
+      "where": [
+        "src/typingStatus.tsx:31"
+      ],
+      "state": "draft",
+      "translation": "한국어"
+    },
+    "1CXDzdf6": {
+      "source": "{$appName} Can’t Take {$name}",
+      "where": [
+        "src/typingStatus.tsx:48"
+      ],
+      "state": "draft",
+      "translation": "{$appName} 앱에서 {$name} 입력 불가"
+    },
+    "S1R8oScm": {
+      "source": "Keyboard, {$name}",
+      "where": [
+        "src/typingStatus.tsx:49"
+      ],
+      "state": "draft",
+      "translation": "키보드, {$name}"
     },
     "K6b1KSgf": {
       "source": "Not responding. It closes without saving.",

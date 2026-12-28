@@ -40,6 +40,9 @@ mod display_props;
 mod drag;
 mod edge;
 mod ending;
+mod engine;
+mod engine_limits;
+mod engine_line;
 mod entering;
 mod entries;
 mod feed;
@@ -89,6 +92,10 @@ mod scroll;
 mod session;
 mod sessions;
 mod blur;
+// The picture reader's, which uses the rest of it.
+#[allow(dead_code)]
+#[path = "../../../os/picture-helper/src/calls.rs"]
+mod calls;
 mod card_times;
 mod carried;
 mod fill;
@@ -485,7 +492,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     let (control_path, _control_file) = args.test.control_socket(&runtime, &socket_name, &handle)?;
 
     let mut state = Comp::new(dh, handle, event_loop.get_signal(), socket_name.clone(), output, backend, control_path.clone(), start)?;
-    layout::name(&mut state);
+    layout::begins(&mut state);
     state.speed.is_taken = is_speed_taken;
     state.peers = clients::Peers::new(descriptors);
     // The shrink way's bound: the renderer's own limit too. The way asked

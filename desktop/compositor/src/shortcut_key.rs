@@ -3,7 +3,8 @@
 //! it (desktop/portal/README.md). Not there or not said is Command; a file that cannot be taken
 //! changes nothing. The desktop's own keys are the same with either (lock.rs, launcher.rs,
 //! desktops.rs): what this decides is what other apps are told of Command (translate.rs, switcher.rs),
-//! and whether Alt-F4 closes a window (`closes`).
+//! and whether Alt-F4 closes a window (`closes`). The same file has the person's typing methods
+//! (typing.rs, `Method::listed`), which are told with it.
 //!
 //! **A new account starts by its keyboard** (D257): in a session on a screen, when there is no
 //! file, we write it once, with Command where a Mac's keyboard is there and Control else. A file
@@ -27,7 +28,7 @@ use smithay::{
     reexports::calloop::channel::{Event, Sender, channel},
 };
 
-use crate::state::Comp;
+use crate::{state::Comp, typing::Method};
 
 const NAME: &str = "keyboard.json";
 /// The portal service takes no larger file.
@@ -64,12 +65,13 @@ pub fn object(file: &Path) -> Result<Option<serde_json::Map<String, serde_json::
 }
 
 /// What `file` says. None: it cannot be taken, and what was understood before stays.
-fn chosen(file: &Path) -> Option<ShortcutKey> {
-    let said = object(file).ok()?.and_then(|file| file.get("shortcutKey").cloned());
-    Some(match said.as_ref().and_then(serde_json::Value::as_str) {
+fn chosen(file: &Path) -> Option<(ShortcutKey, Vec<Method>)> {
+    let file = object(file).ok()?.unwrap_or_default();
+    let key = match file.get("shortcutKey").and_then(serde_json::Value::as_str) {
         Some("control") => ShortcutKey::Control,
         _ => ShortcutKey::Command,
-    })
+    };
+    Some((key, Method::listed(file.get("methods"))))
 }
 
 /// Whether the key pressed closes the window with the keyboard: Alt-F4, a habit from Windows,
@@ -132,13 +134,13 @@ pub fn start(state: &mut Comp, folder: Option<OsString>, wait: Duration, devices
     state
         .handle
         .insert_source(told, |event, _, state| {
-            if let Event::Msg(key) = event
-                && key != state.shortcut_key
-            {
+            let Event::Msg((key, methods)) = event else { return };
+            if key != state.shortcut_key {
                 state.shortcut_key = key;
                 tracing::info!("the key for shortcuts: {key:?}");
                 state.translate_sync();
             }
+            state.typing_lists(methods);
         })
         .map_err(|e| io::Error::other(e.to_string()))?;
     thread::Builder::new().name("shortcut-key".into()).spawn(move || {
@@ -221,7 +223,7 @@ mod tests {
         for (list, key) in [("pc", ShortcutKey::Control), ("cable", ShortcutKey::Command), ("radio", ShortcutKey::Command), ("none", ShortcutKey::Control)] {
             let folder = root.join(format!("{list}-config"));
             first_choice(&folder, &root.join(list)).unwrap();
-            assert_eq!(chosen(&folder.join(NAME)), Some(key), "{list}");
+            assert_eq!(chosen(&folder.join(NAME)), Some((key, vec![])), "{list}");
             assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1, "{list}: nothing else is left");
         }
         // What is there stays, whatever it says.
@@ -235,18 +237,23 @@ mod tests {
     #[test]
     fn the_file_says_the_key() {
         let file = std::env::temp_dir().join(format!("rouge-shortcut-key-{}", std::process::id()));
-        for (text, key) in [
-            (r#"{"shortcutKey":"control"}"#, Some(ShortcutKey::Control)),
-            (r#"{"shortcutKey":"command","later":1}"#, Some(ShortcutKey::Command)),
-            (r#"{"shortcutKey":"alt"}"#, Some(ShortcutKey::Command)),
-            ("{}", Some(ShortcutKey::Command)),
+        let korean = || vec![Method::Korean];
+        for (text, said) in [
+            (r#"{"shortcutKey":"control"}"#, Some((ShortcutKey::Control, vec![]))),
+            (r#"{"shortcutKey":"command","later":1}"#, Some((ShortcutKey::Command, vec![]))),
+            (r#"{"shortcutKey":"alt"}"#, Some((ShortcutKey::Command, vec![]))),
+            ("{}", Some((ShortcutKey::Command, vec![]))),
+            (r#"{"shortcutKey":"control","methods":[{"typing":"korean"}]}"#, Some((ShortcutKey::Control, korean()))),
+            // A layout, what a later version knows, the check's own, and one that is there twice.
+            (r#"{"methods":[{"layout":"ru"},{"typing":"later"},{"typing":"small"},"korean",1,{"typing":"korean"},{"typing":"korean"}]}"#, Some((ShortcutKey::Command, korean()))),
+            (r#"{"methods":{"typing":"korean"}}"#, Some((ShortcutKey::Command, vec![]))),
             ("{", None),
             ("[]", None),
         ] {
             std::fs::write(&file, text).unwrap();
-            assert_eq!(chosen(&file), key, "{text}");
+            assert_eq!(chosen(&file), said, "{text}");
         }
         std::fs::remove_file(&file).unwrap();
-        assert_eq!(chosen(&file), Some(ShortcutKey::Command));
+        assert_eq!(chosen(&file), Some((ShortcutKey::Command, vec![])));
     }
 }
