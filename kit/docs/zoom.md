@@ -1,0 +1,84 @@
+# A view that zooms and pans what is in it
+
+`ZoomView` shows one thing larger than its place, or smaller: a picture, a page, a map (T1118). The
+owner, 2026-12-23, about Preview: "let's animate the zoom in/out. And make sure we properly support 2
+finger zoom and 2 finger pans in the zoomed image. These should be kit primitives."
+
+The arithmetic is in `crates/core/src/zoom_view.rs`, the drawing in
+`crates/backend-rune/src/zoom_view.rs`, the component in `packages/components/src/zoomView.tsx`.
+`Components/Zoom view` in the canvas has a large picture, a small one and a page.
+
+## Using it
+
+```tsx
+const view = useRef<ZoomViewHandle>(null);
+const [shown, setShown] = useState<ZoomViewState>();
+
+<ZoomView ref={view} contentSize={{ width: 1440, height: 960 }} zoom={shown?.zoom ?? "fit"} minZoom={0.1} maxZoom={3} onSettled={setShown}>
+  <Image source={source} label={name} />
+</ZoomView>
+```
+
+- **The content is laid out once**, at `contentSize`, whatever the zoom. It fills that size.
+- **`zoom`** is `"fit"` (all of it in view) or a scale, 1 being 100%. Another value is a command.
+  Giving back what `onSettled` told moves nothing, so the state above is safe to keep.
+- **`minZoom` and `maxZoom`** limit pinches and commands. Fit can be reached outside them.
+- **`insets`** keeps room around the content at every zoom. **`startsAt="top"`** opens a page at its
+  top. **`initialPlace`** opens where an earlier view was: it takes what `onSettled` told.
+- **`zoomTo(zoom, { at })`** zooms about a point of the view, or its middle. **`target()`** says where
+  the view is going, which is what the next step of a Zoom In key counts from while it repeats.
+- **`onSettled`** comes once when all of it is at rest: the zoom, the scale, the part in view and the
+  point in the middle. That is the moment to draw sharper pixels.
+
+The app does nothing while anything moves. Its menu items and shortcuts (Zoom In, Zoom Out, Actual
+Size, Zoom to Fit) are its own commands, and call `zoomTo`.
+
+## What moves how
+
+- **Two fingers that spread or close** zoom about the point under them. Past a limit the zoom gives
+  less and less, a quarter of the limit at most, and springs back when they lift.
+- **Control with the wheel** zooms a step at a time, about the pointer.
+- **Two fingers that move** pan in any direction, with the glide, the stretch at an edge and the bars of
+  any scroll area ([scrolling.md](scrolling.md)). The bars follow what is drawn.
+- **A command** takes the standard Resize ([motion.md](motion.md)); with Reduce Motion it is there at
+  once. Fingers take over a command, a glide or a return where it is drawn.
+- **A side that fits is centered** and does not pan. A larger one leaves no gap inside an edge.
+
+## Each frame is within the edges
+
+The rule holds for every drawn frame, not only at the end of a movement: nothing shows past an edge but
+what fingers or a glide stretch there. Three things in the code are there for it.
+
+- **A way to another zoom is stepped here**, a frame at a time, and held within the edges of that
+  frame's scale (`View::drawn`). Two springs, one for the scale and one for the place, leave them
+  between two places that are both right.
+- **The box that scrolls is laid out for where the content goes**, and the scrolling jumps to where the
+  content is drawn. Each movement of the offset is told apart: the person's moves the content, a
+  layout's does not (`Scrolled`). In one frame the box may get smaller and the fingers move on; the old
+  end is then not taken for a stretch past the new one.
+- **Fingers go on from such a jump.** That is a repair of the renderer
+  ([patches/rune/README.md](../patches/rune/README.md), "Fingers that pan both ways go on from where an
+  app scrolled"). Without it the next movement took the view back to where they first touched it.
+
+## The check
+
+`packages/components/test/zoom_jump.py` (part `zoom-jump`) sends pinches, pans, flings, commands and
+changes of size under our compositor, and reads from `KIT_SCROLL_RECORD` where every drawn frame has the
+content. No frame may have it out of the view, off center where it fits, or further from the frame
+before than the fingers, the glide and the zoom explain. The file's head says each rule.
+
+It runs named cases, then random sequences from a fixed seed: 40 of them by default. Before a change to
+the view or to scrolling lands, run more, with another seed too:
+
+```sh
+ZOOM_SEQUENCES=200 python3 packages/components/test/zoom_jump.py
+ZOOM_SEQUENCES=250 ZOOM_SEED=7 python3 packages/components/test/zoom_jump.py
+```
+
+`ZOOM_ONLY=59` runs one sequence again. The timing of a run is never quite the same, so a red one may
+need a few tries.
+
+## Known
+
+- With the pointer over a scroll bar that shows, Control with the wheel scrolls and does not zoom.
+- A second command while one is under way starts again from no speed.

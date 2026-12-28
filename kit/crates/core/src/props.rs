@@ -625,6 +625,8 @@ pub struct Rare {
     pub estimate: Option<f32>,
     /// A row's index, on a child of a virtual list.
     pub index: Option<usize>,
+    /// A scroll area that zooms and pans what is in it ([`crate::zoom_view`]).
+    pub zoomable: Option<crate::zoom_view::Zoomable>,
     /// Publish this scroll area's vertical offset as a shared value of this name.
     pub scroll_value: Option<String>,
     pub bind: Option<Vec<Bind>>,
