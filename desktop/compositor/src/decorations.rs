@@ -774,7 +774,7 @@ fn piece_size(at: Rectangle<i32, Logical>, origin: Point<i32, Logical>, scale: f
 
 #[cfg(test)]
 mod tests {
-    use super::{piece_origin, piece_size, piece_span};
+    use super::{BAR, piece_origin, piece_size, piece_span};
 
     /// 7 of the outside reading of T352: a piece that crosses its window's
     /// surface origin (a geometry offset puts the bar across it) is placed
@@ -816,12 +816,12 @@ mod tests {
             for x in 0..8 {
                 for (off, n) in [(0, 12), (12, 177), (189, 12), (63, 75), (3, 1)] {
                     let anchor = (x, 5).into();
-                    let at = Rectangle::new((x + off, 5 - 28).into(), (n, 28).into());
+                    let at = Rectangle::new((x + off, 5 - BAR).into(), (n, BAR).into());
                     let placed = crate::frames::snap(anchor, at, scale);
                     let max = (n as f64 * scale).ceil() as u32;
                     assert_eq!(piece_span(off as i64, n, scale, max), placed.size.w as f64, "{scale} at {x}: {off} {n}");
-                    assert_eq!(piece_span(-28, 28, scale, 999), placed.size.h as f64);
-                    assert_eq!(placed, crate::frames::snap((0, 5).into(), Rectangle::new((off, 5 - 28).into(), (n, 28).into()), scale));
+                    assert_eq!(piece_span(-BAR as i64, BAR, scale, 999), placed.size.h as f64);
+                    assert_eq!(placed, crate::frames::snap((0, 5).into(), Rectangle::new((off, 5 - BAR).into(), (n, BAR).into()), scale));
                 }
             }
         }
