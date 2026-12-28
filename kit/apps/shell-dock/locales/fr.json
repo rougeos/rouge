@@ -35,13 +35,29 @@
       "state": "draft",
       "translation": "Éléments les plus récents"
     },
+    "E_muDO-t": {
+      "source": "Documents",
+      "where": [
+        "src/dockFolderItem.tsx:136"
+      ],
+      "state": "draft",
+      "translation": "Documents"
+    },
     "fK7YOwEi": {
       "source": "Downloads",
       "where": [
-        "src/dockFolderItem.tsx:69"
+        "src/dockFolderItem.tsx:138"
       ],
       "state": "draft",
       "translation": "Téléchargements"
+    },
+    "-0B-ueUD": {
+      "source": "Projects",
+      "where": [
+        "src/dockFolderItem.tsx:140"
+      ],
+      "state": "draft",
+      "translation": "Projets"
     },
     "NSqvPvTA": {
       "source": "Keep in Dock",

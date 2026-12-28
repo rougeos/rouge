@@ -57,7 +57,7 @@ const MANY: readonly DockApp[] = [0, 1, 2].flatMap(time => USUAL.map(each => ({ 
 
 const downloads = (shown: ShownFolder<DecodedImage>, view: FolderView = "grid"): DockFolder => {
   const contents = { now: () => shown, subscribe: () => () => {}, setSide: () => {}, setIsOpen: () => {}, end: () => {} };
-  return { word: "downloads", view, place: folderPlace("Downloads"), contents };
+  return { id: "downloads", word: "downloads", view, place: folderPlace("Downloads"), contents };
 };
 
 const holding = (files: readonly (readonly [string, Scene?])[], count = files.length): ShownFolder<DecodedImage> => ({

@@ -90,7 +90,7 @@ export const DockBar: FC<DockBarProps> = props => {
   const width = useViewSize(room)?.width;
 
   const appKeys = (apps ?? []).map(({ id }) => id);
-  const folderKeys = (folders ?? []).map(({ word }) => `folder-${word}`);
+  const folderKeys = (folders ?? []).map(({ id }) => `folder-${id}`);
   const windowKeys = minimized.map(({ window }) => `window-${window}`);
   const endKeys = [...folderKeys, ...windowKeys];
   // With no app between them, one line is enough.
