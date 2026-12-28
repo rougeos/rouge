@@ -633,6 +633,9 @@ shares no build with the renderer.
   (`XDG_SESSION_CLASS`, read once at the start) the lock asks the account service for the list of people and for a
   sign-in, on `/run/rouge/greet`, and never for a check. Nothing there opens the screen: the service starts the
   person's session behind it, brings that forward, and ends this one.
+  - **The setup of a new computer** (`os/services/setup`) runs in a session of this class too, which is nobody's. It
+    is told from this screen by `--start open`, as the sign-in screen never opens: it has the program that `--shell`
+    names and a socket, asks nobody who can sign in, and is not locked, as nothing could open it (T2432).
   - **Who is chosen** is known to the compositor alone: whoever signed in last, or else the first of the list. Left and
     Right choose the one before or after, while nothing is typed, and Escape the one it began with. Where the chosen
     person leaves the list, what was typed goes and nobody is chosen until the next arrow.
