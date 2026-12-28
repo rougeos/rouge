@@ -61,6 +61,7 @@ Playing goes on in every case, and so does every program outside a sandbox.
 - With an answer that is a yes, an app that asks for another program's stream may get the microphone instead.
 - Some apps look at the microphones only once: after a no that Settings turned into a yes, Mumble has to be started again, and a web page has to ask again.
 - An answer goes when the app is removed through the App Store's service, and at the first start of a new install once the first dialog is on. Until then an app that is removed and installed again on the command line keeps its answer.
+- A program outside a sandbox that speaks with PipeWire itself (`pw-dump`, `pw-cli`) may see the silent microphone in the first moment after it connects, and always sees its two ports. No app has that way in.
 - It holds the sound server's way in. A program that opens a sound device itself is not held: no sandboxed app gets one (patch 0010).
 
 ## Tests
