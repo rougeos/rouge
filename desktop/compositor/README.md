@@ -565,7 +565,7 @@ shares no build with the renderer.
       while it is what is seen. A Return ends its menu, so at worst one is lost to it: the next is the password's.
     - What it may not say ends it, as a window of its does, and 5 s without an answer. It is started again as any piece.
     - Before a sleep, and before the screens go dark, its picture without the time has to be on the screen, or the
-      cover, which it is after 0.3 s.
+      cover, which it is after 0.3 s. Then what it drew before is not shown again afterwards: it has an old time on it.
     - It is offered fewer globals than any other piece (`OF_LOCK` in `src/globals.rs`).
   - **Several people signed in at once** (T1939, D252): designed, nothing of it built.
     [docs/proposals/several-people.md](docs/proposals/several-people.md) has the change from one to another, what a
@@ -643,7 +643,7 @@ shares no build with the renderer.
     Each end is one log line, with how it ended, its last line of standard error and the wait.
     Exit status 69 (`EX_UNAVAILABLE`, as ours for "the seat cannot be taken") means "do not start
     me again" (a kit app that asked for a shell surface where none can be had): it is left stopped
-    at once. Its standard error goes to the compositor's log a line at a time, at most 200 a
+    at once. Its standard error goes to the compositor's log a line at a time, at most 1000 a
     second, and it is read a part a turn: one that writes without end holds nothing up. The windows and the
     other shell processes are not touched at any step.
   - While a shell process is away, the exclusive zones of its layer surfaces are held: windows
