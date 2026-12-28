@@ -250,9 +250,11 @@ type Saved (
   # Made here, 1 to 64 letters and digits. It stays with the network until it
   # is forgotten and is never given again.
   network: string,
-  # Goes up with each change of this one. A whole number up to 2^53 - 1. No
-  # number comes twice until the computer starts again, also when the network
-  # service starts again in between. After that, call ListSaved again.
+  # Goes up with each change of this one's settings, a new password among them.
+  # `wrong_password` and `saved_by` can change without it: the file's `saved`
+  # goes up for those too. A whole number up to 2^53 - 1. No number comes twice
+  # until the computer starts again, also when the network service starts again
+  # in between. After that, call ListSaved again.
   revision: int,
   name: Name,
   security: Security,
@@ -276,7 +278,8 @@ type Saved (
   may: []string
 )
 
-# Every saved network, in range or not, in no promised order. `revision` is the
+# Every saved network, in range or not, in no promised order. 300 at the most:
+# root's own tools can save more, and the rest is left out. `revision` is the
 # number that the file's `saved` had for this list. When the file has another
 # one, the list has changed since.
 method ListSaved() -> (networks: []Saved, revision: int)

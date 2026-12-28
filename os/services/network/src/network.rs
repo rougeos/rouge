@@ -57,7 +57,8 @@ const TIDY_AGAIN: Duration = Duration::from_secs(600);
 const UNANSWERED_AGAIN: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 10 });
 const SAVED_MAX: usize = 300;
 /// Until it is asked once more who has come to the screen, or Wi-Fi is set for
-/// them, where that failed.
+/// them, where that failed; and from one look to the next at who is there, where
+/// nobody says that it is somebody else.
 const PERSON_AGAIN: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 10 });
 /// From the start of one check of the internet to the next, whoever asks. With
 /// the check's own time (online.rs) that is less than its callers wait.
@@ -191,6 +192,9 @@ struct Network<'a> {
     people: People,
     /// Who is at the screen, once Wi-Fi is as they left it.
     person: Option<u32>,
+    /// What somebody chose while it could not be told which account they are:
+    /// kept as soon as it can.
+    said: Option<(u32, bool)>,
     /// Who was there at the last look. Where Wi-Fi could not be set for them: not
     /// tried again before this, and said in the log.
     seen_person: Option<u32>,
@@ -240,7 +244,7 @@ pub async fn run(hub: &Hub, file: StateFile, people: People) -> io::Result<()> {
     let bus = zbus::connection::Builder::unix_stream(stream).build().await.map_err(|_| io::Error::other("the bus does not take the service"))?;
     let changes = Changes::new();
     if changes.is_none() {
-        rouge_peer::log!("rouge-network: not told when another person comes to the screen: seen only when something else happens");
+        rouge_peer::log!("rouge-network: not told when another person comes to the screen: looked at every {} s", PERSON_AGAIN.as_secs());
     }
     serve(hub, file, people, bus, Path::new(AREA), Path::new(online::SOCKET), changes).await
 }
@@ -255,6 +259,7 @@ pub async fn serve(hub: &Hub, file: StateFile, people: People, bus: zbus::Connec
         online: online.into(),
         people,
         person: None,
+        said: None,
         seen_person: None,
         person_again: None,
         is_person_told: false,
@@ -312,17 +317,16 @@ async fn check_ends(check: &mut Option<Check>) {
     }
 }
 
-/// Until the login service has written something; for ever where that is not
+/// Until the login service has written something; for a while where that is not
 /// told.
 async fn screen_changes(changes: Option<&AsyncFd<Changes>>) {
-    let Some(changes) = changes else { return std::future::pending().await };
-    match changes.readable().await {
-        Ok(mut ready) => {
-            changes.get_ref().flush();
-            ready.clear_ready();
-        }
-        Err(_) => std::future::pending().await,
+    if let Some(changes) = changes
+        && let Ok(mut ready) = changes.readable().await
+    {
+        changes.get_ref().flush();
+        return ready.clear_ready();
     }
+    tokio::time::sleep(PERSON_AGAIN).await;
 }
 
 /// Up at the step, down a little below it: a signal that moves about a step
@@ -724,13 +728,18 @@ impl Network<'_> {
 
     async fn arrive(&mut self, number: u32, is_on: bool) -> Result<(), String> {
         let account = self.people.account(number).map_err(|e| e.to_string())?;
-        if self.people.is_last(&account) {
+        let said = self.said.filter(|(n, _)| *n == number).map(|(_, is_on)| is_on);
+        if said.is_none() && self.people.is_last(&account) {
             return Ok(());
         }
-        let wants_on = self.people.is_on(&account);
+        let wants_on = said.unwrap_or_else(|| self.people.is_on(&account));
         if wants_on != is_on {
+            // Where nobody says whether it was done, whoever comes next finds it
+            // set for them too.
+            self.people.nobody();
             self.switch(wants_on).await.map_err(|e| e.to_string())?;
         }
+        self.said.take_if(|(n, _)| *n == number);
         self.people.set(account, wants_on);
         self.people.drop_gone();
         // Whose the networks are.
@@ -748,10 +757,10 @@ impl Network<'_> {
         Ok(())
     }
 
-    /// The account of the person who calls. None: root, the setup, or it cannot
-    /// be told.
+    /// The account of the person who calls, also where somebody else has come to
+    /// the screen since. None: root, the setup, or it cannot be told.
     fn account_of(&self, who: Who) -> Option<Account> {
-        let number = self.hub.person().filter(|p| who == Who::Program(*p))?;
+        let number = who.person()?;
         let account = self.people.account(number);
         account.inspect_err(|e| rouge_peer::log!("rouge-network: which account user {number} is cannot be told: {e}")).ok()
     }
@@ -777,6 +786,12 @@ impl Network<'_> {
         // Judged by how things are now: while nobody looks, what is near is not
         // read, and nothing is ended for an order that is then refused.
         self.read().await;
+        // And by the switch as the one at the screen left it, who may have come
+        // just now.
+        self.follow_person().await;
+        if self.must_read {
+            self.read().await;
+        }
         // None: its caller has left meanwhile.
         let Some(Order { who, wish, asked, tell, .. }) = self.hub.take() else { return };
         if !self.hub.may(who) {
@@ -892,14 +907,12 @@ impl Network<'_> {
                 let before = self.now.clone();
                 match self.switch(is_on).await {
                     Ok(()) => {
-                        // Root and the setup have no choice of their own. And
-                        // what a person has just said is not set back, also
-                        // where it cannot be kept.
-                        if let Some(number) = self.hub.person().filter(|p| who == Who::Program(*p)) {
-                            self.person = Some(number);
-                        }
+                        // Root and the setup have no choice of their own.
                         if let Some(account) = self.account_of(who) {
                             self.people.set(account, is_on);
+                        } else if let Some(number) = who.person() {
+                            (self.said, self.person) = (Some((number, is_on)), None);
+                            self.person_again = Some(Instant::now() + PERSON_AGAIN);
                         }
                         self.waits.push(Wait { tell, until, what: What::Switched(is_on) });
                     }
@@ -934,20 +947,20 @@ impl Network<'_> {
             }
             Wish::Forget { network, .. } => {
                 // First, so that it is not saved once more.
-                if self.join.as_ref().is_some_and(|j| j.saved.as_ref().is_some_and(|s| s.network == network)) {
+                let has_ended = self.join.as_ref().is_some_and(|j| j.saved.as_ref().is_some_and(|s| s.network == network));
+                if has_ended {
                     self.drop_join(NotJoined::Replaced).await;
                     self.read().await;
                 }
                 self.must_read = true;
-                let before = self.now.clone();
+                let Some(before) = self.now.clone() else { return self.tell(tell, Reply::End(End::NotKnown)) };
                 let profiles: Vec<_> = self.profiles_of(&network).into_iter().map(|p| p.path).collect();
                 for profile in &profiles {
                     if let Err(e) = self.delete(profile).await {
-                        let end = self.not_done(&e, before.as_ref()).await;
+                        let end = self.not_done(&e, (!has_ended).then_some(&before)).await;
                         return self.tell(tell, end);
                     }
                 }
-                self.people.forget(&network);
                 self.waits.push(Wait { tell, until, what: What::Forgotten { network, profiles } });
             }
         }
@@ -1063,7 +1076,7 @@ impl Network<'_> {
         }
         let saved = now.saved(|p| p.network == left.network);
         let is_elsewhere = radio.joined.as_ref().is_some_and(|j| j.step == Step::Joined);
-        let Some(saved) = saved.filter(|_| !(left.was_off && is_elsewhere)) else {
+        let Some(saved) = saved.filter(|p| !left.was_off || (p.joins_by_itself && !is_elsewhere)) else {
             self.away_from = None;
             return;
         };
@@ -1102,18 +1115,11 @@ impl Network<'_> {
                         let Some(profile) = profile else {
                             return Some(join.joined(join.saved.as_ref().map(|s| s.network.clone()), true));
                         };
-                        // Before it is saved: after a cut in between, a network
-                        // is still nobody's but theirs.
-                        if let (Some(by), Some(new)) = (join.by.take(), self.profile(&profile)) {
-                            let is_there = |n: &str| self.now.iter().flat_map(|now| &now.profiles).any(|p| p.network == n);
-                            self.people.save(new.network.clone(), by, is_there);
-                        }
                         let is_saved = match self.save(&profile).await {
-                            Ok(()) => true,
                             Err(Fault::Refused(_)) => false,
-                            // The answer is lost, and it can be saved all the
-                            // same: the profile says so.
-                            Err(Fault::Unknown(_)) => {
+                            // The profile says so, whatever the answer was, and
+                            // also where that is lost.
+                            Ok(()) | Err(Fault::Unknown(_)) => {
                                 self.read().await;
                                 let Some(profile) = self.profile(&profile) else { return Some(Reply::End(End::NotKnown)) };
                                 profile.is_saved
@@ -1202,7 +1208,16 @@ impl Network<'_> {
             }
             ended
         };
-        if matches!(answer, Err(Fault::Unknown(_))) { Reply::End(End::NotKnown) } else { end }
+        let is_over = match answer {
+            Ok(()) => true,
+            Err(Fault::Unknown(_)) => false,
+            // A no: it was over already, or it goes on.
+            Err(Fault::Refused(_)) => {
+                self.read().await;
+                self.now.as_ref().is_some_and(|now| now.radio.as_ref().is_none_or(|r| r.step(joined).is_none()))
+            }
+        };
+        if is_over { end } else { Reply::End(End::NotKnown) }
     }
 
     async fn try_it(&mut self, join: &mut Join, radio: &Radio, near: &[Point], is_hidden: bool) -> Option<Reply> {
@@ -1223,6 +1238,12 @@ impl Network<'_> {
                 let turns = self.now.iter().flat_map(|n| &n.profiles).filter(|p| p.network == network).map(|p| p.turn);
                 let turn = turns.max().map_or(0, |t| t.saturating_add(1));
                 let address = saved.as_ref().and_then(|s| s.address.clone()).unwrap_or_else(manager::new_address);
+                // Before there is anything that can be saved, by a service that
+                // starts anew too: a network is never nobody's in between.
+                if let Some(by) = join.by.take() {
+                    let is_there = |n: &str| self.now.iter().flat_map(|now| &now.profiles).any(|p| p.network == n);
+                    self.people.save(made.clone(), by, is_there);
+                }
                 let new = New { network, name: &join.name, is_hidden, lock, like: saved.as_ref(), address: &address, turn };
                 self.manager.try_new(radio, &new).await.map(|(profile, joined)| (Some(profile), joined))
             }
@@ -1251,7 +1272,12 @@ impl Network<'_> {
             (What::Switched(true), _) if now.is_held_off => Some(Reply::End(End::Unavailable(Unavailable::HeldOff))),
             (What::Switched(on), _) => (now.is_on == *on).then_some(Reply::Done),
             (What::Changed { network, join_by_itself }, _) => match self.saved.iter().find(|l| l.profile.network == *network) {
-                Some(l) => join_by_itself.is_none_or(|on| on == l.profile.joins_by_itself).then_some(Reply::Changed { revision: l.revision }),
+                // Also of one that is tried with a new password, and takes the
+                // saved one's place.
+                Some(l) => {
+                    let mut all = now.profiles.iter().filter(|p| p.network == *network);
+                    all.all(|p| join_by_itself.is_none_or(|on| on == p.joins_by_itself)).then_some(Reply::Changed { revision: l.revision })
+                }
                 // Forgotten meanwhile.
                 None => Some(Reply::End(End::NotKnown)),
             },

@@ -30,9 +30,6 @@ pub struct Account {
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Kept {
-    /// Whose choice was set last: a service that starts anew sees by it whether
-    /// another person has come to the screen.
-    last: Option<Account>,
     off: BTreeSet<Account>,
     /// By the network's name in the interface, which is never given again.
     saved: BTreeMap<String, Account>,
@@ -42,6 +39,11 @@ pub struct People {
     place: PathBuf,
     folders: Folders,
     kept: Kept,
+    /// The file says that too.
+    is_written: bool,
+    /// Whose choice Wi-Fi was set to last. Not kept: at a start it is not known
+    /// what has become of the switch since.
+    last: Option<Account>,
 }
 
 impl People {
@@ -60,7 +62,7 @@ impl People {
             rouge_peer::log!("rouge-network: what is kept of each account cannot be read, so nothing: {e}");
             Kept::default()
         });
-        let mut people = People { place, folders, kept };
+        let mut people = People { place, folders, kept, is_written: true, last: None };
         people.drop_gone();
         people
     }
@@ -71,7 +73,13 @@ impl People {
     }
 
     pub fn is_last(&self, account: &Account) -> bool {
-        self.kept.last.as_ref() == Some(account)
+        self.last.as_ref() == Some(account)
+    }
+
+    /// Wi-Fi is about to be set for somebody else: until that is done it is as
+    /// nobody left it.
+    pub fn nobody(&mut self) {
+        self.last = None;
     }
 
     pub fn is_on(&self, account: &Account) -> bool {
@@ -87,7 +95,7 @@ impl People {
         if !is_on {
             kept.off.insert(account.clone());
         }
-        kept.last = Some(account);
+        self.last = Some(account);
         self.keep(kept);
     }
 
@@ -96,18 +104,14 @@ impl People {
         self.kept.saved.get(network)
     }
 
-    /// This one has saved a new network. `is_there`: whether there is one of that
-    /// name. What root's own tools have taken away since goes with this.
+    /// This one is about to save a new network. `is_there`: whether there is one
+    /// of that name. What is written of those that are gone goes with this, and
+    /// not when one is forgotten: a cut can bring that network back, and it is
+    /// still theirs then.
     pub fn save(&mut self, network: String, account: Account, is_there: impl Fn(&str) -> bool) {
         let mut kept = self.kept.clone();
-        kept.saved.insert(network, account);
         kept.saved.retain(|network, _| is_there(network));
-        self.keep(kept);
-    }
-
-    pub fn forget(&mut self, network: &str) {
-        let mut kept = self.kept.clone();
-        kept.saved.remove(network);
+        kept.saved.insert(network, account);
         self.keep(kept);
     }
 
@@ -115,13 +119,12 @@ impl People {
     /// is gone, and never what it does not answer for.
     pub fn drop_gone(&mut self) {
         let mut kept = self.kept.clone();
-        let numbers: BTreeSet<u32> = kept.off.iter().chain(&kept.last).chain(kept.saved.values()).map(|a| a.number).collect();
+        let numbers: BTreeSet<u32> = kept.off.iter().chain(kept.saved.values()).map(|a| a.number).collect();
         for number in numbers {
             match self.folders.account(number) {
                 Ok(Found::Named(_)) => {}
                 Ok(Found::Gone) => {
                     kept.off.retain(|a| a.number != number);
-                    kept.last.take_if(|a| a.number == number);
                     kept.saved.retain(|_, a| a.number != number);
                 }
                 // Nor the others: each question may take 2 s.
@@ -132,14 +135,17 @@ impl People {
     }
 
     /// In memory in any case: where it cannot be written it holds until the
-    /// service ends, and the next change writes all of it again.
+    /// service ends, and each later call tries to write it again.
     fn keep(&mut self, kept: Kept) {
-        if kept == self.kept {
+        if kept == self.kept && self.is_written {
             return;
         }
         self.kept = kept;
         let text = serde_json::to_vec(&self.kept).expect("numbers and strings");
-        if let Err(e) = state::save(&self.place, FILE, &text, MAX) {
+        let written = state::save(&self.place, FILE, &text, MAX);
+        let was_written = std::mem::replace(&mut self.is_written, written.is_ok());
+        // Once, and not at each call.
+        if let (Err(e), true) = (written, was_written) {
             rouge_peer::log!("rouge-network: what is kept of each account is not written: {e}");
         }
     }
@@ -183,10 +189,14 @@ pub mod tests {
         let ann = people.account(ANN).unwrap();
         people.set(ann.clone(), false);
         assert!(!is_on(&people, ANN) && is_on(&people, BOB) && people.is_last(&ann));
+        people.nobody();
+        assert!(!is_on(&people, ANN) && !people.is_last(&ann));
+        people.set(ann.clone(), false);
         // What a save that was cut off left is taken away.
         std::fs::write(place.join(".people.json.7.0.tmp"), "half").unwrap();
         let mut people = People::new(place.clone(), folders());
-        assert!(!is_on(&people, ANN) && is_on(&people, BOB) && people.is_last(&ann));
+        // Her choice; not that Wi-Fi is as she left it.
+        assert!(!is_on(&people, ANN) && is_on(&people, BOB) && !people.is_last(&ann));
         let names: Vec<_> = std::fs::read_dir(&place).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert_eq!(names, [FILE]);
         people.set(people.account(BOB).unwrap(), true);
@@ -204,11 +214,28 @@ pub mod tests {
         people.save("bb".into(), bob.clone(), |_| true);
         let mut people = People::new(at.join("state"), folders());
         assert_eq!((people.saved_by("aa"), people.saved_by("bb"), people.saved_by("cc")), (Some(&ann), Some(&bob), None));
-        people.forget("bb");
-        assert!(!text(&at).contains("bb"));
-        // One that root took away goes with the next that is saved.
-        people.save("cc".into(), bob, |network| network != "aa");
-        assert_eq!(people.kept.saved.keys().collect::<Vec<_>>(), ["cc"]);
+        // One that is gone goes with the next that is saved, which is not there
+        // yet itself.
+        people.save("cc".into(), bob, |network| network == "bb");
+        assert_eq!(people.kept.saved.keys().collect::<Vec<_>>(), ["bb", "cc"]);
+        assert!(!text(&at).contains(r#""aa""#));
+    }
+
+    #[test]
+    fn what_could_not_be_written_is_written_later() {
+        let (at, folders) = people("full");
+        let (place, away) = (at.join("state"), at.join("away"));
+        let mut people = People::new(place.clone(), folders());
+        let ann = people.account(ANN).unwrap();
+        people.set(ann.clone(), false);
+        std::fs::rename(&place, &away).unwrap();
+        people.set(ann.clone(), true);
+        assert!(is_on(&people, ANN));
+        std::fs::rename(&away, &place).unwrap();
+        assert!(!is_on(&People::new(place.clone(), folders()), ANN));
+        // The same choice once more: nothing is new, and it is written.
+        people.set(ann, true);
+        assert!(is_on(&People::new(place, folders()), ANN));
     }
 
     #[test]
@@ -224,7 +251,7 @@ pub mod tests {
         people.drop_gone();
         assert_eq!(text(&at), before);
         accounts(&at.join("accounts"), &[(BOB, "bob")]);
-        let none = r#"{"last":null,"off":[],"saved":{}}"#;
+        let none = r#"{"off":[],"saved":{}}"#;
         people.drop_gone();
         assert_eq!(text(&at), none);
         // And at the next start.
@@ -245,7 +272,7 @@ pub mod tests {
         assert!(people.is_on(&ann) && !people.is_last(&ann) && people.saved_by("aa") != Some(&ann));
         // What the first one had goes when she comes to the screen.
         people.set(ann.clone(), true);
-        assert_eq!(people.kept, Kept { last: Some(ann), ..Kept::default() });
+        assert!(people.is_last(&ann) && people.kept == Kept::default());
         // Not signed in: it cannot be told who that is.
         sys(&at.join("sys"), &[]);
         assert!(people.account(ANN).is_err());
@@ -254,7 +281,7 @@ pub mod tests {
     #[test]
     fn a_file_that_is_none_stops_nothing() {
         let (at, folders) = people("broken");
-        for text in ["", "[]", r#"{"last":null}"#, r#"{"last":null,"off":[1000],"saved":{}}"#, r#"{"last":null,"off":[],"saved":{},"more":1}"#] {
+        for text in ["", "[]", r#"{"off":[]}"#, r#"{"off":[1000],"saved":{}}"#, r#"{"off":[],"saved":{},"more":1}"#] {
             std::fs::write(at.join("state").join(FILE), text).unwrap();
             let mut people = People::new(at.join("state"), folders());
             assert_eq!(people.kept, Kept::default(), "{text}");

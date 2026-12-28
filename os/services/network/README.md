@@ -55,9 +55,11 @@ A network is saved for the whole computer: everybody at the screen may join it, 
 
 Both are in one file, `people.json` in the service's folder of the machine area. An account in it is its number and the UUID of its encrypted folder.
 
-- **When nothing changes.** Nobody is at the screen, their account cannot be told (it is tried again every 10 s), or the service starts anew in the middle of a session: Wi-Fi stays as it is.
+- **When nothing changes.** Nobody is at the screen, the same person comes back, or their account cannot be told: Wi-Fi stays as it is. An account that cannot be told is asked for again every 10 s, and what its person has chosen meanwhile is kept then.
+- **When the service starts**, with the computer or in the middle of a session, Wi-Fi is set as the person at the screen left it. What root has set since does not count then.
 - **An account that is gone** stays in the file until the service starts anew, another person comes to the screen, or somebody asks for the list. Then its networks are `unknown`. Where its number was given again, they read `another` until the new person first comes to the screen, and never `me`.
-- **The order.** Who saved a network is written before the network is. A cut in between leaves a note about a network that is not there, and never a network that seems to be somebody else's. The note goes with the next network that is saved.
+- **The order.** Who saves a network is written before the network is tried. A cut in between leaves a note about a network that is not there, and never a network that is nobody's. The note of one that is gone, forgotten ones too, goes when the next new network is tried.
+- **A file that cannot be written**, on a full disk for example: a choice holds until the service ends, and is written at the next chance. `SetWifi` is done all the same, since Wi-Fi is as it was asked, and the log says so once.
 - **A file that cannot be read** counts as empty, and the log says so: everybody has Wi-Fi on, and each network is `unknown`.
 - **The computer's start.** NetworkManager reads the switch from a file of its own, which is in the machine area too ([os/files/network](../../files/network)): Wi-Fi that was left off is off from the first moment. Where that file is broken or missing, NetworkManager starts with Wi-Fi on, until the person who has it off comes to the screen.
 

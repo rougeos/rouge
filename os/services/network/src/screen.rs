@@ -39,6 +39,11 @@ impl Who {
             _ => Who::Another,
         }
     }
+
+    /// The person whose program it is; None: root, the setup, or a service.
+    pub fn person(self) -> Option<u32> {
+        if let Who::Program(uid) = self { Some(uid).filter(|uid| PEOPLE.contains(uid)) } else { None }
+    }
 }
 
 /// The active session at the screen.
