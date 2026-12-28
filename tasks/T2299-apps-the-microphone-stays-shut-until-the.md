@@ -5,7 +5,7 @@ status: in-progress
 owner: t1733-answers
 area: os
 created: 2026-12-28
-updated: 2026-12-28T09:47Z
+updated: 2026-12-28T12:09Z
 parent: T1733
 ---
 
@@ -98,3 +98,23 @@ First a trial, since two things are only read and not tried: what well-known app
   - Next: G3's machine again on the same finished image, by hand, with no second image.
 - 2026-12-28T09:47Z Correction to the entry before: joint-18 is not red in G3. It has not T527's new names yet, so the old name is the right one there.
   - Only joint-17 holds the new names with the one old word, and joint-18 gets it when joint-17 is merged in. The commit on base/microphone repairs it.
+- 2026-12-28T10:18Z On the finished image, run 52269543072: G3, G5, G24, G31 and G32 are green, and G34 has 17 of its 19 rows green, with the real answers' service.
+  - Shown there: silence without an answer, the question with the app's reason, the tone 83 ms after the yes, the last tone 2 ms after a no is kept. Without the rule both apps hear the tone, so the test can fail. G34 took 46 s.
+  - Red, a row of the test: it waited for the answers' service to be starting, and nothing had called it. The test has to call it.
+  - Red, a small fault of the rule: a program outside a sandbox sees the silent stand-in for some milliseconds after it connects. In the lab 43 % of single listings showed it. The real microphones were never seen through the apps' socket, in 142 tries.
+  - A setting that lets those programs wait for the session manager's word hides it from the first moment. I am measuring what it costs.
+- 2026-12-28T10:42Z Going on after a pause (usage limit). In work: G34's two red rows. Both repairs are written and not committed yet; the lab is being read, then G34's group runs again on the finished image.
+- 2026-12-28T10:54Z Both red rows of G34 are repaired, joint-17 is merged in, and 7906480f0 is pushed with G3's machine as its only test: run 52279937034.
+  - The stand-in: programs on the usual sound socket now wait until the session manager looked at them, about 5 ms. In the lab none of 142 listings showed it, before that 58 of 142.
+  - The test calls the answers' service itself, so that it is starting and silent while the row is judged.
+  - This changes a file of the image, so the finished image could not show it and a new one is built.
+  - The lab with the played answers: 19 of 19 with the sound server's next version; with today's, only the known row on 'refused'.
+- 2026-12-28T10:54Z Correction to the entry before: without the repair 60 of 142 listings showed the stand-in, not 58.
+- 2026-12-28T11:19Z All of it is written, and the image test passed 17 of its 19 rows on the finished image; both others are repaired, and a run tests them. The outside readings have begun.
+- 2026-12-28T11:22Z Both outside readings are in and judged by the coordinator. I read them now and make the repairs in one go: the rule, its plugin, the two services, the tests and the pages.
+  - Run 52279937034 may finish on the commit before; it is read for what it still says. No push before the coordinator has seen the diff.
+- 2026-12-28T11:42Z The green run 52279937034 is read: G3, G5, G24, G31, G32 and G34 pass on the commit that the outside readers read.
+  - The repairs are being written. In the lab: the rule now also holds the links themselves, all recordings of a program are told as one, and the questions' service passes its 48 unit tests.
+  - Kit's own test needs its few lines for the reasons in the same push: they are written, as a commit of their own.
+- 2026-12-28T12:09Z The apps' service passes its tests with `reasons` inside `About` (142 of 142).
+  - The rule is being tried in the lab: silence for what the computer plays now comes from a second silent source that the sound server never lists.

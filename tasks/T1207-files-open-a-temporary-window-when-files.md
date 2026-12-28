@@ -1,13 +1,11 @@
 ---
 id: T1207
 title: Files — Open a folder when the reserved window database is unavailable
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-27T21:23Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T11:43Z
 parent: T856
 ---
 
@@ -33,6 +31,10 @@ A failed Restore would never open a different folder. Once storage recovers, a n
 
 Lean: 1
 
+## Answer
+
+- 2026-12-28T10:47Z option 2: Offer a choice of a temporary window or Retry; Temporary window doesn't need a notice. This is an edge case.
+
 ## Thread
 
 - 2026-12-26T12:08Z agent: OS confirmed there is no reserve today. T1632 is measuring how much room small writes need when either the account or the whole disk fills up, including after a snapshot. One option is a small file in each app’s cache that Kit can release before retrying the database write.
@@ -40,7 +42,7 @@ Lean: 1
 
 ## Done when
 
-- [ ] Record how Files should handle a new window when the window database is full or busy, including what to do after storage recovers.
+- [x] Record how Files should handle a new window when the window database is full or busy, including what to do after storage recovers.
 
 ## Log
 
@@ -124,3 +126,13 @@ Lean: 1
 - 2026-12-27T20:24Z T2151 landed in 01f448c93. Both Linux targets refused newer databases before changing the journal. Check the installed rollback separately from the full disk and busy cases. Q545 remains open.
 - 2026-12-27T21:23Z Kit T2063 landed the multiple-writer fix in d79390f20. The full-volume checks with two and three writers passed on both Linux architectures. Keep a single startup owner for the opening race.
   - The installed image still needs its full-volume check. Q545 remains open.
+- 2026-12-28T10:47Z answered: option 2 (Offer a choice of a temporary window or Retry); Temporary window doesn't need a notice. This is an edge case.
+- 2026-12-28T11:41Z The owner, 28 December 2026, chose “Offer a choice of a temporary window or Retry”.
+  - “Temporary window doesn't need a notice. This is an edge case.”
+- 2026-12-28T11:43Z checked: Record how Files should handle a new window when the window database is full or busy, including what to do after storage recovers.
+- 2026-12-28T11:43Z Recorded the choice and recovery behavior in D561 and the Files spec. T2370 covers the interaction and installed checks after the launcher changes in T1709.
+- 2026-12-28T11:43Z done
+
+## Result
+
+D561 records the choice of a temporary window or Retry. The temporary visit leaves no ongoing notice. A fresh launch tries saving again. T2370 covers the interaction and the installed storage failure and recovery tests.

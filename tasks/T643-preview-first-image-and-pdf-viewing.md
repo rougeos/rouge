@@ -5,9 +5,8 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T05:30Z
-blocked: Waiting for the owner’s trackpad comparison in iteration 8.
-waiting: the owner
+updated: 2026-12-28T12:15Z
+blocked: Waiting for T1118 to remove the stop and check every frame of a fast pinch before another Preview iteration.
 parent: T103
 preview: canvas kit/t643-stop: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF; Components/Zoom view/Zoom view: a large picture
 ---
@@ -69,6 +68,9 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-27T05:30Z agent, iteration 8: Open View a large image in Fit. Zoom in, pan to a corner, then pinch out quickly. The picture should stay in view as it returns to the center. Pinch slowly through 100% to feel the stop. It switches off when Fit is already within 5% of actual size.
   - Preview uses 12% extra movement to leave the stop. The last example, Zoom view, lets you compare 6%, 12% and 20% on a grid. It only changes that example.
   - Does a fast pinch still lose the image? Which stop feels right?
+- 2026-12-28T11:19Z owner: Still some glitches with the image jumping partly out of screen. We clearly don't have good tests on this.
+- 2026-12-28T11:21Z owner: Forget about the stop at 100%. It doesn't feel good. We'll revisit later.
+- 2026-12-28T12:15Z agent, state: The stop at 100% is being taken out. The jump gets a check that judges every drawn frame before the next repair.
 
 ## Done when
 
@@ -176,3 +178,11 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-27T05:30Z Checked the four Preview examples and the separate zoom comparison on local bfa10d3b1. The large image starts in Fit, the postcard stays centered and the PDF opens at the top. Kit corrected three ways a rapid gesture could move the picture off screen. A physical pinch remains to be tried.
 - 2026-12-27T05:30Z preview: canvas kit/t643-stop: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF; Components/Zoom view/Zoom view: a large picture
 - 2026-12-27T05:30Z blocked: Waiting for the owner’s trackpad comparison in iteration 8.
+- 2026-12-28T09:00Z Kit plans to keep scroll bars clear of rounded corners automatically in T2336. Preview still supplies a 4.5 pt inset. Check the shared behavior before removing the inset from the image and PDF layouts. Keep iteration 8 unchanged while the trackpad comparison is open.
+- 2026-12-28T11:04Z priority: high
+- 2026-12-28T12:03Z priority: cleared
+- 2026-12-28T12:15Z Owner, 2026-12-28, on iteration 8
+  - “Still some glitches with the image jumping partly out of screen. We clearly don’t have good tests on this.”
+  - “Forget about the stop at 100%. It doesn’t feel good. We’ll revisit later.”
+  - Kit is taking this up in T1118, including the intermediate frames.
+- 2026-12-28T12:15Z blocked: Waiting for T1118 to remove the stop and check every frame of a fast pinch before another Preview iteration.

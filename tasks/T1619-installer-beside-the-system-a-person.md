@@ -5,7 +5,7 @@ status: in-progress
 owner: t1876-into
 area: os
 created: 2026-12-26
-updated: 2026-12-28T10:04Z
+updated: 2026-12-28T12:21Z
 parent: T1558
 ---
 
@@ -94,3 +94,36 @@ Lean: 1
   - The list at the start with Windows in it, five seconds, ours first. The choice in Settings is T2351.
   - A disk of its own beside one with Windows works already with the whole-disk installer; new is that the list shows that Windows too.
   - The least room is 40 GB. Under 100 GB the installer warns, also for a whole disk.
+- 2026-12-28T10:10Z Stage 1 starts with a page for the coordinator: the pieces in the order they would land, each with its tests, and the new words that the installer's screens need. No code before it is read.
+- 2026-12-28T10:12Z The page with the pieces of stage 1 and the draft words for the installer's screens are with the coordinator. No code yet.
+  - Two findings:
+  - The installer writes no start entry today. Beside Windows it must, also on a disk of its own, or the list may never be seen.
+  - The part of the installer that writes start-up keys is not built. Without it, a computer with both systems works with Secure Boot off only.
+- 2026-12-28T10:20Z The page is accepted. Pieces 1 and 2 are being built now, as one first push:
+  - The image and the updater learn a separate partition for our boot images.
+  - The installer's command learns to install beside a start-up partition that belongs to another system.
+  - The warning under 100 GB comes with them, as a change of its own. The part that writes keys is a task of its own, T2361.
+- 2026-12-28T11:07Z Pieces 0, 1 and 2 are written; not pushed yet.
+  - The other system's start-up partition is mounted read-only on the installed computer: measured on a test image, not one bit of it changes then, while an ordinary mount marks and changes it.
+  - The warning under 100 GB is in the installer's service, its stand-in and the command.
+  - Test I19 (beside a stand-in for Windows) is written and gets a job of its own in the updates tests; it has not run yet.
+  - The unit tests and all 34 source checks pass. Trials on disk images are waiting for the shared build machine.
+- 2026-12-28T11:34Z The installer's engine was tried on a disk image with the real tools (only bootc's own part was played), beside made-up files of another system.
+  - A power cut before every command, 180 in all: each time the other system's files are whole or put back by the first step of the next run, and nothing outside our partitions changes.
+  - In the seconds around the loader's installation the file that the firmware falls back to is ours; the other system still starts from the firmware's list then.
+  - Three commits are ready for reading; not pushed.
+- 2026-12-28T11:38Z The first pieces are written and read by the coordinator: the image and the updater know a start partition of our own beside the shared one, and the installer's engine can use it (for tests only).
+  - Before an image run three things are repaired: how rarely Windows' partition is opened for writing, a damaged partition that has to stay shut, and the room for swap in the warning about small disks.
+- 2026-12-28T11:56Z Review points repaired, and the first push is made to base/beside-windows (03512b7d3): the x86_64 image is being built.
+  - When it is there, the parts IW, IG and I of the updates tests are started on it by hand.
+  - The other system's start-up partition is now opened for writing only where the boot loader's own tool would write; compared with that tool in 15 states on a test image.
+- 2026-12-28T11:59Z The three repairs are read and good. The shared start-up partition is now opened only where a newer boot loader of ours is really written. Both outside readers have the installer's engine; its first test with a stand-in for Windows starts when the image is built.
+- 2026-12-28T12:10Z Two outside readers have read the installer's engine. Both came to the same point, and the design gets simpler for it.
+  - Until now the boot loader's own installer replaced Windows' fallback start file, and ours put it back afterwards. A power cut at a bad moment could have lost that file.
+  - From now on no program of ours writes to a file of Windows' at all, neither at the installation nor at an update. Only our own loader and its settings are added.
+  - Most of the recovery code goes away with it. The changed part is read once more by both.
+- 2026-12-28T12:10Z The image's build stopped at its last step: the base already brings an empty /efi.
+  - It is now cleared and made again beside /boot; every image so far had it, empty.
+  - The build runs again; the three tests on it follow.
+- 2026-12-28T12:21Z A simpler rule for the other system's start-up partition, after the review: one file of ours goes there and nothing else is ever written.
+  - So nothing has to be copied or put back any more. The code is being made smaller for it.

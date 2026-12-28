@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T06:21Z
-blocked: Waiting for the owner to review the card edges and icon corners in iteration 7.
-waiting: the owner
+updated: 2026-12-28T12:22Z
 parent: T118
 preview: canvas kit/t508-software-design: Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
 ---
@@ -77,6 +75,8 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-28T06:21Z agent, iteration 7: In Discover, the collection cards keep the thin border. The shadow is darkest at the bottom and fades toward the top.
   - Compare the small Star Atlas icon with the larger one on its app page. Both now use the same continuous corners as the Dock.
   - How do the card edges and icon corners look now?
+- 2026-12-28T10:17Z owner: This is looking good for a v1. Time to start implementation.
+- 2026-12-28T12:07Z agent, state: I’ll use iteration 7 for v1 and start connecting it to the real catalog, permissions and update state. I’ll keep the approved preview available.
 
 ## Done when
 
@@ -325,3 +325,31 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-28T06:21Z Iteration 7 is local at 039d78907 on kit/t508-software-design. Collection cards keep the hairline border and shade from the bottom. One component clips all five icon sizes with the same continuous curve as the Dock.
   - Scoped type checking passed. All 15 entries drew offscreen in light and dark at both scales. I inspected Discover in both themes, Education, the narrow app page and the three stages of Tally’s update. List transitions and synchronous reuse of cached icons are recorded in T851.
 - 2026-12-28T06:21Z blocked: Waiting for the owner to review the card edges and icon corners in iteration 7.
+- 2026-12-28T12:07Z started: Compare the approved screens with the current Software controllers and Kit controls, then connect the catalog and app page.
+- 2026-12-28T12:07Z The owner, 28 December 2026 at 10:17 UTC, on iteration 7
+  - “This is looking good for a v1. Time to start implementation.”
+- 2026-12-28T12:08Z unblocked: The owner approved iteration 7 for v1 and asked for implementation.
+- 2026-12-28T12:10Z The service reports access for the offered and installed builds separately. A partial refusal can still grant graphics access, and an app with no requests can inherit system access.
+  - The page will keep these cases distinct and show a pending first-start question only when both service fields confirm it.
+- 2026-12-28T12:10Z The native reader emits only bundle, untranslated name and summary. I’ll pass those through after checking the final counts, end of stream and child exit.
+  - The service supplies a catalog directory. I’ll open its appstream.xml.gz and check that the directory and file still match after the read.
+- 2026-12-28T12:12Z Separated the approved canvas at 039d78907 from the implementation branch kit/t508-integration, based on current main. The design branch predates the native reader and changes existing controllers, so only its new screens and sample files come across.
+  - Use the existing SQLite search and checked service selection. Match the app, source and branch before showing details. Keep generated apps and timed downloads behind canvas fakes. Kit and OS delivery of the signed package remain separate checks in T2069.
+- 2026-12-28T12:12Z The reader now checks the open catalog against the folder and file on disk after the helper closes. It discards incomplete streams.
+  - The first type check deferred for memory pressure. I’m preparing generated helper tests.
+- 2026-12-28T12:14Z Focused TypeScript and five reader tests passed in the Apps slot on Node 26. The generated helper read descriptor 3, handled split UTF-8 and disappeared before its canceled read settled.
+  - Bad counts, truncated output, failed exit and replacement of a file or directory left no listings. This used a test helper and mocked native file open. Signed Linux checks remain in T2069.
+- 2026-12-28T12:14Z The app page now shows package requests and current access in separate sections. Permission Details reveals the build IDs and the shared appearance files omitted from the summary.
+  - The component passed focused TypeScript and Kit structure checks. Checking the rendered results with decoded service replies.
+- 2026-12-28T12:15Z The final reader checks add 30,001 records, an oversized line and cancellation during file open. All seven tests and the focused type check passed. The two new files passed the whitespace check.
+  - The helper currently returns no publisher, category, translated text or icon declarations. Those need a parser extension and a new reader format for the index.
+- 2026-12-28T12:17Z The Software entry point now opens a per-app search index. It reads enabled sources in turn, records complete imports atomically and keeps missing input distinct from a verified empty catalog.
+  - Library and Updates use the installed list. The sample controller lives in the canvas.
+- 2026-12-28T12:19Z Six permission display tests passed on Node 26 using Kit’s decoder and the app’s access controller with generated replies. They cover separate package and installed builds, partial and full refusals, inherited grants, unknown permissions, first launch, and missing or deferred reports.
+  - TypeScript, Kit’s component rules, localization and whitespace checks passed. The system service and the native window remain to be checked in integration.
+- 2026-12-28T12:21Z The app bundle compiled without warnings. Three new tests passed through the controller and SQLite.
+  - They cover a supplier with a different branch on Look, stale presses, 24 to 30 results without rereading, retry for missing input, reuse of a verified empty source and a late read after withdrawal.
+- 2026-12-28T12:22Z Correction after checking the latest T516 plan. The sandboxed Software app must get compressed catalog text and icon bytes from the service. Its package gets no catalog folder.
+  - The initial folder reader was tested only with fixtures. Removing the path lookup and keeping a checked input for the packaged reader. No production fallback to a source folder.
+- 2026-12-28T12:22Z Correction after checking the T516 stage C agreement. Software must receive compressed catalog bytes through Text. It must never open the catalog directory returned in an inventory.
+  - I’m replacing the path read with a private cache file and keeping the live import unavailable until Kit supplies Text.
