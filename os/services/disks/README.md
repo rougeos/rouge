@@ -69,7 +69,7 @@ udisks takes a name for the volume and not the disk's number. So a card that is 
 - What was opened by mistake is closed again at once. The disk that has the name by then is `lost`: its next eject says so.
 - If somebody was given that volume of the new card meanwhile, it is theirs, and stays open.
 
-An opening that fails changes nothing of what was known of the disk. After one that cannot be followed to its end, the disk is `lost`. One that was open for a moment, or may have been, and was closed again counts as written to. A volume that the system lets nobody write to by the time it is open, because of a fault, makes the disk `lost` too, also when another volume was open before it.
+An opening that fails changes nothing of what was known of the disk. After one that cannot be followed to its end, the disk is `lost`. One that was open for a moment, or may have been, and was closed again counts as written to. A volume that the system lets nobody write to by the time it is open, because of a fault, makes the disk `lost` too, whoever has opened it, and also when another volume was open before it.
 
 An eject:
 

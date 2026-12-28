@@ -339,6 +339,16 @@ impl Disk {
     }
 }
 
+/// What a look that misses the disk must not take away. A volume here: the disk's `seq` and
+/// the place.
+#[derive(Default)]
+struct Opening {
+    /// The volumes that callers were given since it began.
+    given: BTreeSet<(u64, u32)>,
+    /// It has failed, and this one is being closed again. Nobody is given it.
+    taken_back: Option<(u64, u32)>,
+}
+
 struct Inner {
     /// Whether what is here was read, and still holds.
     is_known: bool,
@@ -363,14 +373,9 @@ struct Inner {
     /// there at the next eject. The next process of this service gets them too. Only
     /// whoever has the turn of a disk says something good of it here.
     records: Records,
-    /// The devices of which something is being opened. udisks opens what has the name by then.
-    opens: Vec<String>,
-    /// The volumes that callers were given since the first of these began: the disk's `seq` and
-    /// the place. (A look can miss the disk, and nothing else is left of it then.)
-    given: BTreeSet<(u64, u32)>,
-    /// The volumes that are being closed again after an opening that failed, in the same way.
-    /// Nobody is given one.
-    taken_back: BTreeSet<(u64, u32)>,
+    /// The openings under way, by the device's name: udisks opens what has it by then. There is
+    /// one at most of each, as it has the turn.
+    opens: BTreeMap<String, Opening>,
     /// The turn of each device by its name, for as long as anything has it.
     locks: BTreeMap<String, Weak<Mutex<()>>>,
     /// As they were kept last.
@@ -517,9 +522,7 @@ impl<B: Base> Disks<B> {
             files: BTreeMap::new(),
             woke: None,
             records: remembered.clone().map_or_else(Records::not_known, Records::taken_over),
-            opens: Vec::new(),
-            given: BTreeSet::new(),
-            taken_back: BTreeSet::new(),
+            opens: BTreeMap::new(),
             locks: BTreeMap::new(),
             remembered,
         };
@@ -701,7 +704,7 @@ impl<B: Base> Disks<B> {
             // may have lost something before this look, so what counts is what it had when it
             // came: nothing. (A reader goes on counting with its next card. If it had counted
             // something by then, an eject says `failed` once too often.)
-            if inner.opens.contains(&at.device) {
+            if inner.opens.contains_key(&at.device) {
                 let first = match self.base.errors(&at) {
                     Count::Errors(..) => Count::Errors(0, 0),
                     other => other,
@@ -755,11 +758,11 @@ impl<B: Base> Disks<B> {
         disk.open.retain(|place, open| mounts.get(place).is_some_and(|(m, _)| m.folder == open.folder));
         let mut has_stopped = false;
         for (place, (mount, is_kind_written)) in mounts {
+            // Whoever has opened it: this kind is opened for writing, and nobody can write to it
+            // any more. (NTFS can be opened to be read alone.)
+            has_stopped |= mount.is_read_only && is_kind_written;
             if disk.opening == Some(place) {
-                // `open` has not looked at it yet, and may close it before it does. (NTFS can
-                // be opened to be read alone.)
-                has_stopped |= mount.is_read_only && is_kind_written;
-                continue;
+                continue; // `open` has not looked at it yet, and may close it before it does
             }
             if let Some(open) = disk.open.get_mut(&place) {
                 has_stopped |= mount.is_read_only && !open.is_read_only;
@@ -931,7 +934,7 @@ impl<B: Base> Disks<B> {
         if let Some((disk, place)) = found
             && is_mine(disk)
             && disk.closing(people).is_none()
-            && !inner.taken_back.contains(&(disk.at.seq, place))
+            && inner.opens.get(&disk.at.device).is_none_or(|o| o.taken_back != Some((disk.at.seq, place)))
             && let Some(reply) = disk.opened(place)
         {
             let is_tried = disk.resting.as_ref().is_some_and(|r| r.place == place);
@@ -997,7 +1000,7 @@ impl<B: Base> Disks<B> {
             if before.is_even() && of.can_be_written() {
                 (disk.since, disk.is_only_counted) = (Instant::now(), false);
             }
-            opens.push(disk.at.device.clone());
+            opens.insert(disk.at.device.clone(), Opening::default());
             (disk.at.clone(), of, before)
         };
         // That is kept before anything is asked of udisks.
@@ -1018,20 +1021,14 @@ impl<B: Base> Disks<B> {
                 if is_known {
                     self.notice(&mut inner, i);
                     // The system may have stopped the writing already.
-                    let Inner { disks, given, .. } = &mut *inner;
-                    if let (Ok(is_for_writing), Some(open)) = (&end, disks[i].open.get_mut(&place)) {
+                    if let (Ok(is_for_writing), Some(open)) = (&end, inner.disks[i].open.get_mut(&place)) {
                         open.was_writable |= is_for_writing;
                         open.rests = rests;
-                        given.insert((at.seq, place));
                     }
                 }
             }
             inner.opened(at.seq, i, is_known, &of, before, &end);
-            let its = inner.opens.iter().position(|device| *device == at.device);
-            its.into_iter().for_each(|its| drop(inner.opens.swap_remove(its)));
-            if inner.opens.is_empty() {
-                inner.given.clear();
-            }
+            inner.opens.remove(&at.device);
             match (end, i.map(|i| inner.disks[i].opened(place))) {
                 (_, None) => Reply::Refused(Refused::Gone),
                 _ if !is_known => Reply::NotKnown,
@@ -1092,7 +1089,8 @@ impl<B: Base> Disks<B> {
     /// given what is open there by now, and then it stays.
     async fn take_back(self: &Rc<Self>, attachment: &str, disk: &base::Disk, volume: &base::Volume, turn: &Turn) {
         let now = self.base.seq(&disk.device);
-        if now.is_some_and(|seq| self.inner().given.contains(&(seq, volume.place))) {
+        let its = now.map(|seq| (seq, volume.place));
+        if its.is_some_and(|its| self.inner().opens.get(&disk.device).is_some_and(|o| o.given.contains(&its))) {
             return;
         }
         let is_other = |d: &&mut Disk| Some(d.at.seq) == now && !d.turn.is(turn);
@@ -1103,7 +1101,7 @@ impl<B: Base> Disks<B> {
                 inner.records.is_lost(seq);
             }
             // Nor is it given to anybody from now on.
-            inner.taken_back.extend(now.map(|seq| (seq, volume.place)));
+            inner.opens.entry(disk.device.clone()).or_default().taken_back = its;
             let other = inner.disks.iter_mut().find(is_other);
             other.map_or_else(|| attachment.to_owned(), |d| {
                 d.failed.insert(volume.place);
@@ -1114,11 +1112,7 @@ impl<B: Base> Disks<B> {
         let is_it = move |base: &B| base.seq(&disk.device) == now;
         self.clone().close_one(attachment, volume.clone(), Instant::now(), is_it).await;
         self.look().await;
-        let mut inner = self.inner_mut();
-        if let Some(seq) = now {
-            inner.taken_back.remove(&(seq, volume.place));
-        }
-        inner.disks.iter_mut().filter(is_other).filter(|d| !d.open.contains_key(&volume.place)).for_each(|d| {
+        self.inner_mut().disks.iter_mut().filter(is_other).filter(|d| !d.open.contains_key(&volume.place)).for_each(|d| {
             d.failed.remove(&volume.place);
         });
     }
@@ -1129,11 +1123,13 @@ impl<B: Base> Disks<B> {
     fn used(&self, volume: &str, rests: bool, reply: Reply) -> Reply {
         {
             let mut inner = self.inner_mut();
-            let Inner { disks, opens, given, .. } = &mut *inner;
-            let found = disks.iter_mut().find_map(|d| d.place(volume).and_then(|p| Some((d.at.seq, p, d.open.get_mut(&p)?))));
-            if let Some((seq, place, open)) = found {
+            let Inner { disks, opens, .. } = &mut *inner;
+            let found = disks.iter_mut().find_map(|d| d.place(volume).and_then(|p| Some((&d.at, p, d.open.get_mut(&p)?))));
+            if let Some((at, place, open)) = found {
                 open.rests &= rests;
-                given.extend((!opens.is_empty()).then_some((seq, place)));
+                opens.get_mut(&at.device).into_iter().for_each(|o| {
+                    o.given.insert((at.seq, place));
+                });
                 if open.soon.take().is_some() {
                     (open.rest_at, open.given_up) = (Instant::now() + open.quiet, 0);
                 }

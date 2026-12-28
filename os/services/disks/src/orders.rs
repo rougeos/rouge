@@ -818,7 +818,9 @@ fn all(length: usize, whats: &[What], settings: &[Setting], (part, parts): (usiz
 }
 
 /// Longer ones that were wrong once. Each after the first opening, in every setting.
-const FOUND: [&[Step]; 14] = [
+const FOUND: [&[Step]; 16] = [
+    &[(Changes, BeforeOpen), (Opens, AfterOpen), (Stops, AfterOpen)],
+    &[(Changes, BeforeOpen), (Stops, AfterOpen), (Opens, AfterOpen)],
     &[(Changes, BeforeOpen), (Loses, AfterOpen), (Closes, AfterOpen)],
     &[(Changes, BeforeOpen), (Loses, AfterOpen), (Ejects, AfterOpen)],
     &[(Changes, BeforeOpen), (Ejects, AfterOpen), (Loses, AfterOpen)],
