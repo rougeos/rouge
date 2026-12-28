@@ -277,6 +277,7 @@ impl View {
             return false;
         }
         let was = self.is_laid_out().then(|| View::point(self.middle(), self.scale, self.at));
+        let (scale, at) = (self.scale, self.at);
         (self.port, self.pixel) = (port, pixel);
         self.way = None;
         if was.is_none() || self.zoom == Zoom::FIT {
@@ -292,7 +293,9 @@ impl View {
             }
         };
         if let Some(p) = &mut self.pinch {
-            (p.asked, p.slack) = (self.scale, [0.0; 2]);
+            // The fingers have not moved: they hold what is under them now.
+            let fingers = [0, 1].map(|axis| at[axis] + p.point[axis] * scale);
+            (p.asked, p.point, p.slack) = (self.scale, View::point(fingers, self.scale, self.at), [0.0; 2]);
         }
         true
     }
@@ -748,6 +751,16 @@ mod tests {
         near(&v.at(), &[at[0] + 30.0, at[1] - 10.0]);
     }
 
+    #[test]
+    fn a_view_made_smaller_during_a_pinch_does_not_jump_back() {
+        let mut v = view([1440.0, 960.0], Zoom::Scale(2.0), [648.0, 450.0]);
+        v.pinch([324.0, 225.0], v.scale(), v.at());
+        v.sized([448.0, 350.0], 1.0);
+        let at = v.at();
+        v.pinched(1.0, [324.0, 225.0]);
+        near(&v.at(), &at);
+    }
+
     /// 864 by 540 at 200% in 648 by 450, scrolled to `offset`, and its scrolling.
     fn scrolled_to(offset: [f32; 2]) -> (View, Scrolled) {
         let mut v = view([864.0, 540.0], Zoom::Scale(2.0), [648.0, 450.0]);
@@ -986,7 +999,9 @@ mod tests {
                 let v = &self.view;
                 let (size, at) = (v.is.size[i] * v.scale(), v.at()[i]);
                 let band = if v.is_pinched() || size <= v.port[i] + 0.5 { 0.0 } else { at.max(v.port[i] - at - size) };
-                let is_more_out = out[i] > (self.was.0[i] + pushed[i]).max(band) + 1.5;
+                // Content off center that is now longer than the view may be out by as much.
+                let was_out = self.was.0[i].max(self.was.1[i].unwrap_or(0.0));
+                let is_more_out = out[i] > (was_out + pushed[i]).max(band) + 1.5;
                 let is_away = matches!((off[i], self.was.1[i]), (Some(now), Some(was)) if now > was + pushed[i] + 1.5);
                 assert!(
                     !is_more_out && !is_away,
