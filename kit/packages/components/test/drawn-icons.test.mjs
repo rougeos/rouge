@@ -1,7 +1,7 @@
 // Icons drawn in colors in the rows of a table and a list and in the tiles of the icon grid (T2386;
 // src/useDrawnIcons.ts): what a row's record names, that each picture is drawn once however many rows
-// show it, that none is drawn past what a turn has time for and those left come in the next ones, and
-// that those of a size or a scale that nothing shows any more are let go. The controls and the
+// show it, that all are there in the first frame, however long that takes, and that those of a size or a
+// scale that nothing shows any more are let go, but for the last two. The controls and the
 // reconciler are bundled together, as an app is built, against a fake native host.
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -91,8 +91,9 @@ const show = async (...elements) => {
 };
 afterEach(async () => {
   await show();
-  // The turn in which a test last drew is over.
-  await new Promise((r) => setTimeout(r, 30));
+  // What a test drew stays for the next one, unless two other sizes were shown since.
+  for (const size of [200, 220]) await show(h(FolderIcon, { key: "other", size }));
+  await show();
   drawn.length = 0;
 });
 const records = (ops) => ops.filter((o) => o[0] === "rd").flatMap((o) => o[4]);
@@ -189,45 +190,52 @@ test("a grid's tile names its drawing, the ordinary one when it is selected too"
   assert.ok(first.s1 === "a" && second.g0 && !("d0" in second));
 });
 
-test("six large drawings come two a turn, and each place is empty until its own is there", async () => {
-  const six = Array.from({ length: 6 }, (_, i) => ({ id: `r${i}`, name: `Item ${i}`, icon: { svg: DRAWN[i % 4].svg } }));
-  // Two take ten milliseconds, over the eight that a turn may go on for.
-  msPerDrawing = 5;
+test("every tile and every folder has its drawing in the first lines and the first frame, however long that takes", async () => {
+  const names = ["folder", "large documents", "large downloads", "large projects", "folder", "large documents"];
+  const six = names.map((_, i) => ({ id: `r${i}`, name: `Item ${i}`, icon: { svg: DRAWN[i % 4].svg } }));
+  msPerDrawing = 50;
   try {
     await grid(six, 6);
-    const lines = [];
-    for (let i = 0; i < 100 && !lines.at(-1)?.[5]; i++) {
-      await new Promise((r) => setTimeout(r, 10));
-      for (const r of records(batches.splice(0).flatMap((b) => b.ops))) {
-        lines.push([0, 1, 2, 3, 4, 5].map((i) => drawn.find((d) => d.id === r[`d${i}`]?.pixels)?.name));
-      }
-    }
-    const all = ["folder", "large documents", "large downloads", "large projects", "folder", "large documents"];
-    assert.deepEqual(lines, [2, 4, 6].map((n) => all.map((name, i) => (i < n ? name : undefined))));
+    const [line] = records(batches.splice(0).flatMap((b) => b.ops));
+    assert.deepEqual([0, 1, 2, 3, 4, 5].map((i) => drawn.find((d) => d.id === line[`d${i}`]?.pixels)?.name), names);
+    news();
+    const kinds = [undefined, "documents", "downloads", "projects"];
+    const ops = await show(...kinds.flatMap((kind) => [32, 80].map((size) => h(FolderIcon, { key: `${kind}${size}`, kind, size }))));
+    const shown = ops.filter((o) => o[0] === "c" && o[2] === "image").map((o) => o[3].image.source.pixels);
+    assert.equal(shown.length, 8);
+    assert.deepEqual(shown, news().map((d) => d.id));
   } finally {
     msPerDrawing = 0;
   }
 });
 
-test("the pictures of a size and a scale that nothing shows any more are let go", async () => {
-  /** Each picture's side, and whether it is still held. Rendered three times: React keeps what the last
-   *  render made beside what this one did. */
-  const held = async (make = () => []) => {
-    for (let i = 0; i < 3; i++) await show(...make());
+test("the pictures of a size that nothing shows any more stay for the last two, and the others are let go", async () => {
+  /** The sides whose pictures are still held. Rendered three times: React keeps what the last render
+   *  made beside what this one did. */
+  const held = async (...elements) => {
+    for (let i = 0; i < 3; i++) await show(...elements);
     collect();
     await turn();
     collect();
-    return drawn.map(({ side, held: h }) => [side, h.deref() !== undefined]);
+    return drawn.filter((d) => d.held.deref()).map((d) => d.side).sort((a, b) => a - b);
   };
   const icon = (key, size) => h(FolderIcon, { key, size: (size * 1024) / 832 });
+  const rows = Array(4).fill(20);
   // Two that show the same have one picture.
-  assert.deepEqual(await held(() => [table(), icon("a", 48), icon("b", 48)]), [...Array(4).fill([20, true]), [60, true]]);
-  // Another size of the icon, and the table's stay.
-  assert.deepEqual(await held(() => [table(), icon("a", 64)]), [...Array(4).fill([20, true]), [60, false], [80, true]]);
+  assert.deepEqual(await held(table(), icon("a", 48), icon("b", 48)), [...rows, 60]);
+  assert.deepEqual(await held(table(), icon("a", 64)), [...rows, 60, 80]);
+  assert.deepEqual(await held(table(), icon("a", 80)), [...rows, 60, 80, 100]);
+  assert.deepEqual(await held(table(), icon("a", 96)), [...rows, 80, 100, 120]);
+  // Back to one that stayed: nothing is drawn. It is then the last one shown.
+  const count = drawn.length;
+  assert.deepEqual(await held(table(), icon("a", 80)), [...rows, 80, 100, 120]);
+  assert.equal(drawn.length, count);
+  assert.deepEqual(await held(table(), icon("a", 72)), [...rows, 90, 100, 120]);
+  // Another scale is other sizes.
   event({ t: "displayscale", scale: 2 });
   await turn();
-  const at2 = await held(() => [table(), icon("a", 64)]);
-  assert.deepEqual(at2.filter(([, isHeld]) => isHeld).map(([side]) => side).sort(), [160, 40, 40, 40, 40]);
-  assert.deepEqual((await held()).filter(([, isHeld]) => isHeld), []);
+  assert.deepEqual(await held(table(), icon("a", 72)), [...rows, ...Array(4).fill(40), 90, 180]);
   event({ t: "displayscale", scale: 1 });
+  await turn();
+  assert.deepEqual(await held(), [...rows, 90]);
 });

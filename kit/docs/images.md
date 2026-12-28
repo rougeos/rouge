@@ -243,18 +243,23 @@ rows name the same few pictures.
   | 96 | 2.6 ms | 9.3 ms, 225 KB |
 
 - **`useDrawnIcons` of the library is what draws them**, for `Table`, `List`, `IconGrid` and `FolderIcon`:
-  one picture for each icon, size, accent and scale, whoever shows it. A turn draws for 8 ms at most and
-  finishes the picture it is at. The others come in the next turns, a frame each, and their places are
-  empty until then. What no control shows any more is let go.
-- **Why in turns.** A folder with six kinds of file that opens in the grid at 96 points, with nothing
-  drawn yet, from the press to the frame with its first tiles (`tests/bench/drawn_icons.py`, the middle of
-  12 on one hosted runner; all at once, of 6):
+  one picture for each icon, size, accent and scale, whoever shows it.
+- **All in the frame that first shows them.** A control draws what it asks for before that frame, which
+  comes later for it: a late frame is preferred to one with empty places (D70). A folder with six kinds of
+  file that opens in the grid at 96 points, with nothing drawn yet, from the press to the frame with its
+  tiles (`tests/bench/drawn_icons.py`, the middle of @ROUNDS@ on one hosted runner):
 
   | | Scale 1 | Scale 2 |
   | --- | --- | --- |
-  | signs | 25 ms | 26 ms |
-  | drawings, in turns | 35 ms, every icon there at 51 | 40 ms, every icon there at 73 |
-  | drawings, all at once | 36 ms | 67 ms |
+  | signs | @S1@ ms | @S2@ ms |
+  | drawings | @D1@ ms | @D2@ ms |
+
+  All 14 kinds at 96 points and scale 2 would take about 130 ms. Drawing them a few in a frame, the rest
+  later, was tried: the first tiles came sooner, the last icon no sooner, and pages opened with holes.
+- **What is kept.** Of the sizes that no control shows any more, the last two stay, so that a person who
+  goes from the list to the grid and back, or opens a window again, does not wait for the same drawings.
+  Of the grid's sizes they weigh 4.6 MB at the most, at scale 2 with all 14 kinds at 96 and at 64 points;
+  six kinds, 2 MB.
 
 ## Formats
 
@@ -298,7 +303,7 @@ picture on its way to the GPU (`upload`) and per settle timer started (`docs/env
   written over and given away, the release, what a page of 2000 by 3000 costs, and 200 pictures of
   4 MiB dropped with no release. `table_pictures.py`, the part `table-pictures`: pictures in a table's rows.
 - `packages/components/test/drawn-icons.test.mjs`: our own drawings in rows and tiles: each drawn once,
-  in turns, and let go. `drawn_icons.py`, the part `drawn-icons`: each beside the same SVG drawn by the
+  there in the first frame, and let go but for the last two sizes. `drawn_icons.py`, the part `drawn-icons`: each beside the same SVG drawn by the
   renderer alone, at three scales. `tests/bench/drawn_icons.py`: what they cost beside signs.
 - `packages/components/test/images.py`, the behaviour part `images` (second shard), under sway:
   cover crops the sides, contain letterboxes, cover aligned left keeps the left end, a missing
