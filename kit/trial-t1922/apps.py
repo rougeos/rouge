@@ -172,13 +172,14 @@ def trial(name):
     app = App(name)
     try:
         f = app.until(app.field)
-        row("says that a field is active, and where its caret is", bool(f and f["caret"]), field=f)
+        row("says that a field is active", bool(f), field=f)
         if not f:
             lines = [l.strip()[:160] for l in open(app.log, errors="replace") if "text_input" in l]
             print("   its lines on text input:", lines[:12], app.log_of[-5:], flush=True)
             return rows
         web = name in BROWSERS
-        app.put(unfinished="하"); a = app.settle()
+        app.put(unfinished="하"); a = app.settle(); first = app.field()
+        row("says where its caret is, by the first unfinished letter", bool(first and first["caret"]), field=first)
         app.put(unfinished="한"); b = app.settle()
         app.put(finished="한"); c = app.settle()
         if name == "ours": row("unfinished text is no part of the value; finished is", (a["text"], b["text"], c["text"]) == ("", "", "한"), seen=[a, b, c])
@@ -189,7 +190,7 @@ def trial(name):
         app.put(unfinished="가"); app.settle(0.2); app.put(); a = app.settle()
         row("unfinished text is taken back", a["text"] == "한글하" and not a["shown"], seen=a)
         moved = app.field()
-        row("the caret moves along, and the field is still the same", bool(moved and moved["number"] == f["number"] and moved["caret"][0] > f["caret"][0]), was=f["caret"], now=moved)
+        row("the caret moves along, and the field is still the same", bool(moved and moved["number"] == f["number"] and moved["caret"] and first["caret"] and moved["caret"][0] > first["caret"][0]), was=first["caret"], now=moved)
         words = "한글을 빨리 쳐\n본다 그리고\n"
         for gap in (0.04, 0.005, 0):
             wrong = []
@@ -203,7 +204,8 @@ def trial(name):
         row("asked no more and asked again, it answers", bool(back), ms=round((time.monotonic() - t) * 1000, 1))
         app.key(KEY_A); a = app.settle(); app.put(finished="한"); app.key(KEY_A); a = app.settle()
         row("a letter by the keyboard before and after", a["text"] == "a한a", seen=a)
-        app.key(TAB); p = app.until(lambda: (lambda f: f if f and f["secret"] else None)(app.field()))
+        # (Ours says that it has no field at all: nothing is asked there either.)
+        app.key(TAB); p = app.until(lambda: (lambda f: f or "no field" if not f or f["secret"] else None)(app.field()))
         is_put = app.put(finished="한"); app.key(KEY_A); a = app.settle()
         row("its password field says so, gets nothing, and takes the keyboard", bool(p) and not is_put and a["password"] == "a", field=p, seen=a["password"])
     finally:
