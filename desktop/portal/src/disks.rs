@@ -335,7 +335,7 @@ impl Keeper {
         let app = app.filter(|app| is_app_id(app)).unwrap_or_default();
         let (mut words, mut closed) = (Vec::new(), BTreeMap::new());
         for uri in uris {
-            let found = self.volume_of(&path_of(uri)).map(Volume::clone).map_err(Option::<&(String, String)>::cloned);
+            let found = self.volume_of(&path_of(uri)).cloned().map_err(Option::<&(String, String)>::cloned);
             words.push(match found {
                 Ok(volume) if is_asked_only && self.holds.is_there(&volume.folder) => "other",
                 Ok(volume) if !is_asked_only && self.holds.add_on_the_way(&volume, ticket, &app) => "held",
