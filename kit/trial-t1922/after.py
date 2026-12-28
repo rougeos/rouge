@@ -30,7 +30,7 @@ def after(name):
         [win] = [w for w in app.ask(cmd="windows")["windows"]][:1]
         def click():  # beside the caret, for the window's middle may be outside the field
             x, y, w, h = app.field()["caret"]
-            at = dict(x=x + 3, y=y + h / 2)
+            at = dict(x=win["x"] + x + 3, y=win["y"] + y + h / 2)
             for state in ("press", "release"): app.ask(cmd="test_button", state=state, **at)
         def held(code):
             app.key(code, "press")
