@@ -1083,6 +1083,16 @@ connection in memory, for the canvas and for tests, and `sampleRecoveryKey` for 
 `create` of a wrong form as the service does, whatever the script says. `isKeyShownBefore` begins as after a
 start again.
 
+## The questions about what an app may do
+
+`permissionQuestions` is for the desktop's own piece that draws them, and for nothing else: the service
+([`com.rougeos.Permissions`](../../../os/services/permissions/README.md)) takes one follower, and a new one takes the
+place of the old. `watch(onQuestion)` says the question to show now at once and at each change, `undefined` while
+there is none or it cannot be known, and returns the end of the watch. `shown(number)` says that it is on the
+screen; then `answer(number, [{ word, isYes }])` (a word left out is a no) or `close(number)`. Each ends as `done`,
+`gone` (it does not stand any more), `notDone` (nothing was kept; `reason`) or `notKnown` (the connection ended
+without a reply; nothing is sent again). A test takes `startFakePermissions()` of `@rouge-kit/system/testing`.
+
 ## Setting a value
 
 ```ts
