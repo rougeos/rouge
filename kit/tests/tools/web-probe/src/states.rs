@@ -78,6 +78,7 @@ fn answer(mut stream: TcpStream, asked: &(Mutex<HashMap<String, u32>>, Condvar))
             const stays = () => { isStill = true; says('still here after a press'); };
             onclick = () => { if (isStill) open('/by-a-press'); else { open('about:blank'); setTimeout(stays, 500); } };
             </script>",
+        "/text" => "<input id=field><script>field.focus(); setInterval(() => document.title = `field:${field.value}.`, 50)</script>",
         _ => &path,
     };
     let page = format!("<!doctype html><title>{path} {times}</title><p>{body}</p><!--{}-->", "x".repeat(8192));
@@ -182,6 +183,20 @@ pub fn states(p: &mut Probe) {
         let is_drawn = p.wait(other, LIMIT, |l| l.presents.iter().any(|(t, layer, w, _)| *t > since && *layer == Layer::Main && (16_000..=16_384).contains(w)));
         check("states.a-long-view-is-drawn", is_drawn, is_drawn);
     }
+
+    // What an input method makes: in the field while it is made, gone when given up, there to stay when kept.
+    let holds = |p: &Probe, since: Instant, text: &str| p.title_since(v, since, &format!("field:{text}."), LIMIT).is_some();
+    p.inject(v, Input::Focus { on: true });
+    let since = Instant::now();
+    p.views[v].1.navigate(&format!("{}/text", site.address));
+    let mut held = vec![holds(p, since, "")];
+    let compose = |text: &str| Input::Compose { text: text.into(), cursor: text.chars().count() };
+    for (input, text) in [(compose("né"), "né"), (compose(""), ""), (Input::Commit { text: "è!".into() }, "è!")] {
+        let since = Instant::now();
+        p.inject(v, input);
+        held.push(holds(p, since, text));
+    }
+    check("states.composed-text-is-in-the-page", held == [true; 4], held);
 
     // Windows that a frame of a page opens: they are the view's next page, for a press and a site only.
     let since = Instant::now();
