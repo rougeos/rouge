@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-28T08:10Z
+updated: 2026-12-28T08:28Z
 parent: T193
 ---
 
@@ -53,3 +53,5 @@ The interface file and its examples come first. Kit reads them before anything i
   - The tests now switch advertising off when they are done with it; BS1's group runs again on the same image.
 - 2026-12-28T07:31Z Second run of BS1's group on the same image (52245616661): all rows green but three checks, two more faults of the tests (an ending read past; a link left up over BlueZ's kill, reproduced with BlueZ alone). Repaired; third run 52248506368.
 - 2026-12-28T08:10Z All 36 checks of the Bluetooth group are green on an image (run 52251166156). Next is the trial with the desktop's own client, then one more run with the changes since the coordinator's reading.
+- 2026-12-28T08:28Z BS1's group is green on the x86_64 image (run 52251166156, 36 checks). Kit's client trial, by hand in an aarch64 VM with the service installed into main's image: 0 failed, with and without --pair.
+  - base/joint-17 merged and pushed for the x86_64 build with the BT and BS tests.

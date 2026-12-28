@@ -286,7 +286,7 @@ Legend: **U** = in a user's folder; **S** = shared config; **C** = account cards
 | **Wi-Fi networks and passwords**, enterprise ones included | Persistent NetworkManager profiles, available to every user (D35) | S |
 | Wired network without credentials | NetworkManager's automatic default profile, generated at run time | M |
 | Wired 802.1X | Per user, added in memory at sign-in | U |
-| **VPN settings and credentials** | A VPN is a sandboxed app (D412) and keeps them in its own folder. **Strain:** routes and DNS are machine-wide, so one user's VPN for all traffic would carry the other signed-in user's too; how that is kept apart is open (Q401, point d). | U |
+| **VPN settings and credentials** | A VPN is a sandboxed app (D412) and keeps them in its own folder. It carries its own person's traffic and nobody else's ([D455](../decisions/D455-a-vpn-carries-one-persons-whole-session.md)). Routes are kept apart by person (tried in small, T1114). Name lookups are kept apart too; how is being designed with the network of each person's apps ([D454](../decisions/D454-each-persons-apps-share-a-network-of-their-own.md)). | U |
 | NetworkManager state (`secret_key`, leases, timestamps) | `secret_key` seeds stable IPv6 privacy addresses and stable MAC randomization (`nm-core-utils.c`); derived. The rest in memory. | D, M |
 | **Bluetooth pairings** | BlueZ's normal state, available to every user (D35) | S |
 | **Sign-in screen language and layout** | The computer's, in shared config (the image's before setup; D421), with on-screen switches; then the selected user's (H2) | S, C |
@@ -329,6 +329,7 @@ Legend: **U** = in a user's folder; **S** = shared config; **C** = account cards
 
 - Wi-Fi belongs to the machine (D35): a connection survives any user signing out, and every user sees every saved network.
 - VPN and DNS: see the VPN row in section 5.
+- An external disk can be used by two people at once, each after opening it at the computer ([D456](../decisions/D456-two-people-use-an-external-disk-together.md)). Until that is built, whoever opened it has it alone.
 
 ### 6.3 Shared hardware
 
@@ -559,7 +560,7 @@ The owner first sketched `documents/` and `downloads/` directly beside `apps/` a
 | One user's saved network or paired device is used by another (D35) | Accepted for now; restrictions are Q6 |
 | Each user's apps, runtimes and images fill their folder (D34) | Shown in the storage panel; `flatpak uninstall --unused`; sharing is Q58 |
 | An app damages `~/user` (D26) | Snapshots, change record, mass-change freeze, curation (section 9.1) |
-| A VPN carries the other user's traffic | Disclosure in v1; per-user routing later |
+| A VPN carries the other user's traffic | Not allowed from the first version (D455): routes and name lookups by person |
 | Offline tampering with shared config | The machine area: nothing can be planted, and an area built by someone else does not open |
 | Someone puts back an older copy of the machine area | Accepted in v1 (with D110); worst case a removed device or network trusted again. A generation-number check was proposed and not adopted. |
 | Someone replaces the TPM key and plants an area of their own | Caught at the first sign-in, when that user's secret does not open it (section 3.6.2) |
