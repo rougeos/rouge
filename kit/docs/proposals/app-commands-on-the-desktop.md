@@ -132,8 +132,14 @@ is no menu gets an error from the app's own object, and nobody else's.
   tell the compositor nothing. Their number is the program's own count of its windows (1, 2), no window's name.
 - So such a menu is tied to a window by the process that called: the one on the Wayland connection, checked as
   above. **It is used only while the window in front is that process's only main window,** and one menu is registered. The compositor
-  says so on the feed (`isOnly`). With a second window open, nothing says whose the menu is, and a press could go to the
-  wrong window; such an app shows its name only, until a rule is found.
+  says so on the feed (`isOnly`). With a second window open, nothing says whose the menu is, and such an app shows its
+  name only. With the second window closed, the menu is back.
+- **No rule was found for several windows** (measured, Electron 45.8.2 and Qt 5.15.18). The number that comes with a menu is
+  the wrong window's when windows are shown in another order than they were made. The order in which menus come is right for
+  Electron and not for Qt 5, which says nothing of a window without a menu. Equal menus do not help either: in an Electron app
+  with one menu for all its windows an item of either acts on the window in front, but in one that makes a menu for each
+  window it acts on its own window, also behind, and nothing that is sent tells the two apart. What would lift it: a word
+  from the app which window a menu is for, as Qt 6 gives it.
 - A path may have no menu behind it (Electron without its menu library, measured): the bar shows the app's name.
 - **Qt 6 and Electron look for the name as they start:** they give no menu to a registrar that comes later. After a
   new registrar, Qt 6's address still holds, Electron registers again and Qt 5 does not (measured). So `rouge-menus`
@@ -246,8 +252,8 @@ By the coordinator of the framework, 2026-12-28:
    giving the peer's `ProcessFD`, so that a process number used again is never taken for the old one.
 3. Gray and ticked are as of the app's own window while the launcher has the keyboard: a field there keeps its edits
    (`commands.the-field` in `apps/shell-launcher/test/commands.py`).
-4. Which of an app's windows a registered menu belongs to, when a process has several ("The registrar"). To be measured with Qt 5
-   and Electron before the registrar's name is taken, since an app has already taken the menu out of those windows.
+4. Before the registrar's name is taken: Qt 5 and Electron apps with several windows would then have their menus nowhere,
+   as they have taken them out of their windows and nothing says which is whose ("The registrar").
 5. The owner's: may installed apps show their menus in the bar and the launcher (D184)? If not, their sandbox must not
    see the registrar's name either, or Qt and Electron would take the menu out of their window with nowhere to show it.
    If so, each sandbox needs a right: our apps to see who has `com.rougeos.Menus`, Qt 5 and Electron to talk to the
