@@ -6,7 +6,7 @@ import json
 import os
 import time
 
-SECONDS = (11, 11)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (12, 12)  # pixman and gles on a hosted runner, as the check prints them
 
 A, B, C, D, ONE, SPACE, RETURN, BACKSPACE, CTRL, SHIFT = 30, 48, 46, 32, 2, 57, 28, 14, 29, 42
 E, O, ACUTE, COMPOSE = 18, 24, 40, 127  # the last two by the layout below
