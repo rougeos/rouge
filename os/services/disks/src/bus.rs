@@ -615,6 +615,9 @@ mod tests {
         assert_eq!(is(&list), [(42, false, false)]);
         list.part("sda1", "sda", 1);
         assert_eq!(is(&list), [(42, true, false)]);
+        // Each of them has to say it, the disk too.
+        list.told("sda", &["/dev/disk/by-diskseq/41"]);
+        assert_eq!(is(&list), [(42, false, true)]);
     }
 
     #[test]

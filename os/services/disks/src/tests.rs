@@ -1062,6 +1062,20 @@ fn an_opening_that_was_closed_again() {
     }
 }
 
+/// What was missing before it still is: the count from then stays.
+#[test]
+fn an_opening_that_was_closed_again_after_a_loss() {
+    trial(|| async {
+        let t = Trial::new(vec![base::Disk { switch: None, ..stick(41, "sda", &["HOLIDAY"]) }]);
+        opened(t.open(ANN, "boot-41-p1").await);
+        t.change(|w| w.errors += 1).await;
+        assert!(has_failed(&t.eject(ANN, "boot-41").await));
+        t.change(|w| w.old_folder = true).await;
+        assert_eq!(t.open(ANN, "boot-41-p1").await, Reply::NotOpened);
+        assert!(has_failed(&t.eject(ANN, "boot-41").await));
+    });
+}
+
 /// Ejected, and opened once more: it is not one that may be taken out any more.
 #[test]
 fn a_disk_that_goes_in_the_middle_of_its_next_opening() {
