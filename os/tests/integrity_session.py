@@ -2796,8 +2796,9 @@ def t_home_devices():
         v.start()
         v.login(300)
         v.run("mkdir -p /run/g35 && chmod 755 /run/g35", check=True)
-        for name in ("person-net-guest.py", "person-net-probe.py", "home-device.py", "flatpak-repo.sh"):
-            push_file(v, os.path.join(here, name), f"/run/g35/{name}")
+        for name, there in (("person-net-guest.py",) * 2, ("person-net-probe.py",) * 2, ("home-device.py",) * 2,
+                            ("flatpak-repo.sh",) * 2, ("flatpak-guest.py", "fg.py")):  # as in G35
+            push_file(v, os.path.join(here, name), f"/run/g35/{there}")
         v.run("chmod 644 /run/g35/*.py /run/g35/*.sh", check=True)
         person_net_parts(v, ("setup", "home"), checks, ev)
         v.poweroff()
