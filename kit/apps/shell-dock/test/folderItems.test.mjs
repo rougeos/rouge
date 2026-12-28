@@ -166,6 +166,26 @@ test("a link in its place, or over it, is no folder", async t => {
   }
 });
 
+test("what is mounted from elsewhere is not looked at, nor watched", { skip: process.platform !== "linux" && "a Linux list" }, async t => {
+  // (No disk of this computer is mounted at /dev/pts. What is there answers; a server that is gone would not.)
+  const watched = [], fs = process.getBuiltinModule("node:fs"), { watch } = fs;
+  t.mock.method(fs, "watch", (path, ...more) => {
+    watched.push(path.toString());
+    return watch(path, ...more);
+  });
+  const follow = path => new Promise(resolve => {
+    const folder = followFolder(path, reading => {
+      folder.end();
+      resolve(reading);
+    }, "/dev");
+  });
+  assert.deepEqual(await follow("/dev/pts"), { kind: "missing" });
+  await sleep(100);
+  assert.deepEqual(watched.filter(path => path.startsWith("/dev/pts")), []);
+  const { items } = await follow("/dev");
+  assert.deepEqual(items.filter(({ name }) => name === "pts").map(({ isFolder, changedMs }) => [isFolder, changedMs]), [[true, 0]], "in a folder it is one more, as far as is known");
+});
+
 test("a folder that may not be read says so", { skip: process.getuid() === 0 && "root reads everything" }, async t => {
   const { path, until } = await followed(t);
   await until(holds());

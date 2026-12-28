@@ -33,7 +33,7 @@ const isThere = path => {
 };
 
 /** A service of its own with a Home beside it. `asked` is what came to the thread that draws. */
-async function served(t, { onKeep = (_, isKept) => (isKept ? "kept" : "letGo"), bounds = {}, prepare = () => {}, isTold = true } = {}) {
+async function served(t, { onKeep = (_, isKept) => (isKept ? "kept" : "letGo"), bounds = {}, prepare = () => {}, folders = [] } = {}) {
   const root = newFolder();
   const home = join(root, "user"), socket = join(root, "com.rougeos.Dock");
   mkdirSync(join(home, "Projects", "Rouge site"), { recursive: true });
@@ -42,7 +42,7 @@ async function served(t, { onKeep = (_, isKept) => (isKept ? "kept" : "letGo"), 
   await prepare(socket);
   const asked = [], ended = [];
   const service = serveFolders({
-    socket, home,
+    socket, home, folders,
     onKeep: (path, isKept) => {
       asked.push({ path: Buffer.from(path).toString(), isKept, at: performance.now() });
       return onKeep(path, isKept);
@@ -54,7 +54,6 @@ async function served(t, { onKeep = (_, isKept) => (isKept ? "kept" : "letGo"), 
     await sleep(50);
     rmSync(root, { recursive: true, force: true });
   });
-  if (isTold) service.tell([]);
   process.env.XDG_RUNTIME_DIR = root;
   await until(() => ended.length > 0 || (isThere(socket) && readdirSync(root).length === 2), "the socket");
   return { root, home, socket, service, asked, ended };
@@ -78,17 +77,15 @@ const once = async (socket, text) => {
   return one.answers();
 };
 
-test("the folders are told, and told again at each change, also to one who asked before the first", async t => {
-  const { service } = await served(t, { isTold: false });
+test("the folders are told, and told again at each change", async t => {
+  const name = Uint8Array.from([0x41, 0xff, 0x2f, 0x42]);
+  const list = [{ word: "downloads" }, { path: "Projects/Été" }, { path: name }];
+  const { service } = await served(t, { folders: list });
   const told = [];
   t.after(dockFolders.observe(folders => told.push(folders), () => told.push("no service"), () => told.push("unknown")));
-  await sleep(100);
-  assert.deepEqual(told, [], "nothing is told before the dock knows");
-  const name = Uint8Array.from([0x41, 0xff, 0x2f, 0x42]);
-  service.tell([{ word: "downloads" }, { path: Buffer.from("Projects/Été") }, { path: name }]);
   await until(() => told.length === 1, "the first list");
-  assert.deepEqual(told[0], [{ word: "downloads" }, { path: "Projects/Été" }, { path: name }]);
-  service.tell([{ word: "downloads" }, { path: Buffer.from("Projects/Été") }, { path: name }]);
+  assert.deepEqual(told[0], list);
+  service.tell(list);
   service.tell([]);
   await until(() => told.length === 2, "the second list");
   assert.deepEqual(told[1], [], "the same list again is not told");
@@ -130,6 +127,8 @@ test("what is no folder of Home's own is refused, and never reaches the dock", a
   }
   assert.equal(await keepInDock("a".repeat(2901), true), "notAllowed", "one byte too long for the dock");
   assert.equal(await keepInDock("a".repeat(5000), true), "notAllowed", "too long for a call");
+  assert.equal(await keepInDock(Array(64).fill("a").join("/"), true), "notThere", "as deep as a folder may be");
+  assert.equal(await keepInDock(Array(65).fill("a").join("/"), true), "notAllowed", "deeper");
   mkdirSync(join(home, "shut", "in"), { recursive: true });
   chmodSync(join(home, "shut"), 0);
   const shut = await keepInDock("shut/in", true);
@@ -150,7 +149,7 @@ test("what is mounted inside Home is refused without a look at it", { skip: proc
   const root = newFolder();
   const socket = join(root, "com.rougeos.Dock");
   // (Every Linux has something mounted there, and a plain folder beside it.)
-  const service = serveFolders({ socket, home: "/dev", onKeep: path => (asked.push(Buffer.from(path).toString()), "kept"), onEnded: assert.fail });
+  const service = serveFolders({ socket, home: "/dev", folders: [], onKeep: path => (asked.push(Buffer.from(path).toString()), "kept"), onEnded: assert.fail });
   t.after(() => {
     service.end();
     rmSync(root, { recursive: true, force: true });
@@ -165,17 +164,19 @@ test("what is mounted inside Home is refused without a look at it", { skip: proc
 });
 
 test("a change that fails says so, and the next is taken", async t => {
-  t.mock.method(console, "error", () => {});
+  const said = t.mock.method(console, "error", () => {});
   let turn = 0;
   await served(t, {
     bounds: { apartMs: 0 },
     onKeep: () => {
-      if (++turn === 1) throw new Error("the file is full");
+      if (++turn === 1) throw new Error("the row path:Projects is not written");
       return "full";
     },
   });
   assert.equal(await keepInDock("Projects", true), "unknown");
   assert.equal(await keepInDock("Projects", true), "full");
+  assert.equal(said.mock.callCount(), 1);
+  assert.doesNotMatch(said.mock.calls[0].arguments.map(String).join(" "), /Projects/, "no path is in the log");
 });
 
 test("a call that is too long is dropped while it is read, and one that is not whole in time", async t => {
@@ -242,7 +243,7 @@ test("the socket is the person's alone, takes the place of an old one, and goes 
   await until(async () => (await keepInDock("Projects", true)) === "kept", "the new one's answer");
   assert.equal(lstatSync(socket).mode & 0o777, 0o600);
   const ended = [];
-  const second = serveFolders({ socket, home: root, onKeep: () => "full", onEnded: why => ended.push(why) });
+  const second = serveFolders({ socket, home: root, folders: [], onKeep: () => "full", onEnded: why => ended.push(why) });
   await until(() => readdirSync(root).length === 2 && isThere(socket), "the second in its place");
   await sleep(100);
   service.end();
@@ -259,7 +260,7 @@ test("where no socket can be made it says why", async t => {
   const said = [];
   const root = newFolder();
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  serveFolders({ socket: join(root, "none", "com.rougeos.Dock"), home: root, onKeep: assert.fail, onEnded: why => said.push(why) });
+  serveFolders({ socket: join(root, "none", "com.rougeos.Dock"), home: root, folders: [], onKeep: assert.fail, onEnded: why => said.push(why) });
   await until(() => said.length > 0, "why");
   await sleep(50);
   assert.equal(said.length, 1);
@@ -273,6 +274,18 @@ test("a thread that ends by itself is told, once", async t => {
   await until(() => ended.length > 0, "why");
   await sleep(50);
   assert.equal(ended.length, 1);
+});
+
+test("a connection that is over leaves nothing behind", async t => {
+  // With this much time for an answer to be taken, whatever waits for its end is still there at the last call.
+  const { socket, ended } = await served(t, { bounds: { wholeMs: 60_000 } });
+  for (let i = 0; i < 1200; i++) {
+    await Promise.all(Array.from({ length: 12 }, () => new Promise(resolve => {
+      const connection = createConnection(socket, () => connection.write(call("GetFolders")));
+      connection.on("error", () => {}).on("data", () => {}).on("close", resolve);
+    })));
+  }
+  assert.deepEqual(ended, []);
 });
 
 test("a flood does not hold the thread that draws", async t => {

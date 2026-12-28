@@ -34,6 +34,8 @@ export interface FoldersServiceOptions {
   readonly socket: string;
   /** Where the person's files are. */
   readonly home: string;
+  /** Those in the dock as it starts. */
+  readonly folders: readonly ToldFolder[];
   /** A folder is to be kept, which was there a moment ago, or let go. */
   readonly onKeep: (path: Uint8Array, isKept: boolean) => KeepOutcome | Promise<KeepOutcome>;
   /** It is over by itself: why, for the log. */
@@ -41,7 +43,7 @@ export interface FoldersServiceOptions {
 }
 
 export interface FoldersService {
-  /** The folders in the dock, now and until the next time. Until the first, whoever asks waits. */
+  /** The folders in the dock, now and until the next time. */
   readonly tell: (folders: readonly ToldFolder[]) => void;
   readonly end: () => void;
 }
@@ -50,6 +52,7 @@ interface Bounds {
   readonly connections: number;
   readonly maxCall: number;
   readonly maxPath: number;
+  readonly maxDepth: number;
   readonly wholeMs: number;
   readonly apartMs: number;
   readonly maxWaiting: number;
@@ -78,6 +81,8 @@ export const BOUNDS: Bounds = {
   maxCall: 4096,
   // What fits in such a call.
   maxPath: 2900,
+  // Each folder on the way is watched, on the thread that draws (folderItems.ts).
+  maxDepth: 64,
   wholeMs: 2000,
   apartMs: 250,
   // The bytes that a follower may leave unread.
@@ -91,10 +96,11 @@ const MAX_HEAP_MB = 32;
 // Functions.
 //
 
-export function serveFolders({ socket, home, onKeep, onEnded }: FoldersServiceOptions, bounds: Bounds = BOUNDS): FoldersService {
+export function serveFolders({ socket, home, folders: first, onKeep, onEnded }: FoldersServiceOptions, bounds: Bounds = BOUNDS): FoldersService {
   const { Worker } = process.getBuiltinModule("node:worker_threads");
+  const listOf = (folders: readonly ToldFolder[]) => folders.map(folder => ("word" in folder ? { word: folder.word } : { path: Buffer.from(folder.path).toString("base64") }));
   // From its text, as the folders' reader is (folderItems.ts): an app is one file, with none beside it to name.
-  const thread: Worker = new Worker(`(${serve})(require("node:worker_threads").parentPort, ${JSON.stringify({ socket, home, bounds, name: DOCK_INTERFACE })})`, {
+  const thread: Worker = new Worker(`(${serve})(require("node:worker_threads").parentPort, ${JSON.stringify({ socket, home, first: listOf(first), bounds, name: DOCK_INTERFACE })})`, {
     eval: true, execArgv: [], resourceLimits: { maxOldGenerationSizeMb: MAX_HEAP_MB },
   });
   thread.unref();
@@ -121,14 +127,14 @@ export function serveFolders({ socket, home, onKeep, onEnded }: FoldersServiceOp
     if (said.kind === "ended") {
       ended(said.why);
     } else if (!isOver) {
-      keep(said.turn, said.path, said.isKept).catch((error: Error) => console.error("a folder's change in the dock failed:", error));
+      keep(said.turn, said.path, said.isKept).catch((error: Error) => console.error(`[dock] a folder's change failed: ${error.name}`));
     }
   });
   thread.on("error", (error: NodeJS.ErrnoException) => ended(error.code ?? error.name));
   thread.on("exit", code => ended(`its thread was over (${code})`));
 
   return {
-    tell: folders => order({ kind: "list", folders: folders.map(folder => ("word" in folder ? { word: folder.word } : { path: Buffer.from(folder.path).toString("base64") })) }),
+    tell: folders => order({ kind: "list", folders: listOf(folders) }),
     end: () => {
       if (!isOver) {
         isOver = true;
@@ -140,7 +146,7 @@ export function serveFolders({ socket, home, onKeep, onEnded }: FoldersServiceOp
 }
 
 /** The thread itself. It runs from its own text, so it names nothing of this file. */
-function serve(port: MessagePort, { socket: place, home, bounds, name }: { readonly socket: string; readonly home: string; readonly bounds: Bounds; readonly name: string }): void {
+function serve(port: MessagePort, { socket: place, home, first, bounds, name }: { readonly socket: string; readonly home: string; readonly first: readonly unknown[]; readonly bounds: Bounds; readonly name: string }): void {
   const { createServer } = process.getBuiltinModule("node:net");
   const { isUtf8 } = process.getBuiltinModule("node:buffer");
   const { chmodSync, lstatSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync } = process.getBuiltinModule("node:fs");
@@ -155,10 +161,8 @@ function serve(port: MessagePort, { socket: place, home, bounds, name }: { reado
 
   const open = new Set<Socket>();
   const followers = new Set<Socket>();
-  /** Who asked before the first list came, and whether they follow it. */
-  const early = new Map<Socket, boolean>();
   let changes: readonly Change[] = [];
-  let list: readonly unknown[] | undefined;
+  let list = first;
   let current: { readonly from: Socket; readonly turn: number } | undefined;
   let lastTurn = 0, lastAt = -Infinity;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -170,8 +174,9 @@ function serve(port: MessagePort, { socket: place, home, bounds, name }: { reado
     const text = `${JSON.stringify(message)}\0`;
     if (isLast) {
       // Closed from here: whoever keeps its end open, or does not read, holds no place.
+      const patience = setTimeout(() => to.destroy(), bounds.wholeMs);
+      to.once("close", () => clearTimeout(patience));
       to.end(text, () => to.destroy());
-      setTimeout(() => to.destroy(), bounds.wholeMs).unref();
     } else if (to.writableLength + text.length > bounds.maxWaiting) {
       to.destroy(); // It does not read what it asked for.
     } else {
@@ -183,9 +188,7 @@ function serve(port: MessagePort, { socket: place, home, bounds, name }: { reado
   const invalid = (to: Socket, parameter: string) => refuse(to, "org.varlink.service.InvalidParameter", { parameter });
 
   const tellList = (to: Socket, isFollowing: boolean) => {
-    if (list === undefined) {
-      early.set(to, isFollowing);
-    } else if (isFollowing) {
+    if (isFollowing) {
       followers.add(to);
       write(to, { parameters: { folders: list }, continues: true }, false);
     } else {
@@ -205,19 +208,21 @@ function serve(port: MessagePort, { socket: place, home, bounds, name }: { reado
     const bytes = Buffer.from(given, "base64");
     const text = bytes.toString("latin1");
     const isPath = bytes.length > 0 && bytes.length <= bounds.maxPath && bytes.toString("base64") === given && !text.includes("\0");
-    return isPath && text.split("/").every(part => part !== "" && part !== "." && part !== "..") ? text : undefined;
+    const parts = text.split("/");
+    return isPath && parts.length <= bounds.maxDepth && parts.every(part => part !== "" && part !== "." && part !== "..") ? text : undefined;
   };
 
   /** Where something is mounted, as the system says it and not by a look: a server that is gone does not
-   *  answer one. A space, a tab, a line's end and a backslash are written as a backslash and three digits. */
-  const mounts = (): readonly string[] => {
+   *  answer one. A space, a tab, a line's end and a backslash are written as a backslash and three digits.
+   *  Undefined where the system does not say. */
+  const mounts = (): readonly string[] | undefined => {
     try {
       return readFileSync("/proc/self/mountinfo", "latin1").split("\n").flatMap(line => {
         const at = line.split(" ")[4];
         return at === undefined ? [] : [at.replace(/\\([0-7]{3})/g, (_, digits: string) => String.fromCharCode(parseInt(digits, 8)))];
       });
     } catch {
-      return []; // A Mac has no such list.
+      return process.platform === "linux" ? undefined : [];
     }
   };
 
@@ -229,8 +234,8 @@ function serve(port: MessagePort, { socket: place, home, bounds, name }: { reado
     } catch {
       return "notThere";
     }
-    const whole = `${at}/${path}`;
-    if (mounts().some(mount => mount.startsWith(`${at}/`) && `${whole}/`.startsWith(`${mount}/`))) {
+    const whole = `${at}/${path}`, mounted = mounts();
+    if (!mounted || mounted.some(mount => mount.startsWith(`${at}/`) && `${whole}/`.startsWith(`${mount}/`))) {
       return "notAllowed";
     }
     try {
@@ -351,7 +356,6 @@ function serve(port: MessagePort, { socket: place, home, bounds, name }: { reado
       clearTimeout(patience);
       open.delete(from);
       followers.delete(from);
-      early.delete(from);
       changes = changes.filter(change => change.from !== from);
     });
   });
@@ -377,6 +381,7 @@ function serve(port: MessagePort, { socket: place, home, bounds, name }: { reado
       mine = lstatSync(made).ino;
       renameSync(made, place);
     } catch (error) {
+      rmSync(made, { force: true });
       over((error as NodeJS.ErrnoException).code ?? "it could not be put in place");
     }
   });
@@ -387,9 +392,6 @@ function serve(port: MessagePort, { socket: place, home, bounds, name }: { reado
     } else if (order.kind === "list") {
       list = order.folders;
       followers.forEach(to => write(to, { parameters: { folders: list }, continues: true }, false));
-      const waited = [...early];
-      early.clear();
-      waited.forEach(([from, isFollowing]) => tellList(from, isFollowing));
     } else {
       try {
         // Another program's may be there by now.

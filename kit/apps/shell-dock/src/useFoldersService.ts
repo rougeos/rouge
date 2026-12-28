@@ -11,7 +11,7 @@ import type { KeepOutcome, KeptFolder } from "./tables.ts";
 //
 
 export interface FoldersServiceInput {
-  /** Undefined until it is known where the folders are: whoever asks waits. */
+  /** Undefined until it is known where the folders are: until then there is no service. */
   readonly folders: readonly KeptFolder[] | undefined;
   readonly onKeep: (path: Uint8Array, isKept: boolean) => Promise<KeepOutcome>;
 }
@@ -40,9 +40,10 @@ export const useFoldersService = controller(function useFoldersService({ folders
     }
     let again: ReturnType<typeof setTimeout> | undefined;
     const start = () => {
-      const started = serveFolders({
+      service.current = serveFolders({
         socket: `${runtime}/${DOCK_INTERFACE}`,
         home: home(),
+        folders: latest.current.folders ?? [],
         onKeep: (path, isKept) => latest.current.onKeep(path, isKept),
         onEnded: why => {
           log(`[dock] the folders' service ended: ${why}`);
@@ -50,8 +51,6 @@ export const useFoldersService = controller(function useFoldersService({ folders
           again = setTimeout(start, AGAIN_MS);
         },
       });
-      service.current = started;
-      started.tell(latest.current.folders ?? []);
     };
     start();
     return () => {
