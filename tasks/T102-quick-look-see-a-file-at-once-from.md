@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-27T21:40Z
+updated: 2026-12-28T06:21Z
 blocked: Waits for the owner: Quick Look's window (T650) and the PDF round, iteration 1 of this task's thread. After them one look is kept, its checks are written and the arrow steps measured.
 waiting: the owner
 preview: canvas kit/t102-pages-round: Picture to the Edges: Over a List; Picture in a Panel: Over a List; Picture to the Edges: PDF with Thumbnails
@@ -388,3 +388,5 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
   - Asked: the pages' width, thumbnails, Page Up and Page Down, and whether the gap round a page of another shape bothers.
   - Checked before: all 20 entries draw, and the wheel, the arrows and Escape pass in a running panel (gh-52052760680, arm64). Not tried: scrolling inside the canvas's own window.
 - 2026-12-27T21:40Z blocked: Waits for the owner: Quick Look's window (T650) and the PDF round, iteration 1 of this task's thread. After them one look is kept, its checks are written and the arrow steps measured.
+- 2026-12-28T06:21Z Files T659 needs the shared panel in a chooser. Today QuickLook requires onOpen and QuickLookContent always shows Open. Can Kit make the callback optional and omit that action when absent?
+  - Space should still preview the selected picture. Escape dismisses the panel. Only the dialog’s own confirmation may return anything to the caller. A preview must never launch a viewer or grant access.

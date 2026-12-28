@@ -1,6 +1,6 @@
 import { randomUUID, type UUID } from "node:crypto";
 import { Component, type ReactNode } from "react";
-import type { serveShowRequests, ShowAnswer } from "@rouge-kit/apps";
+import type { serveFileRequests, serveShowRequests, ShowAnswer } from "@rouge-kit/apps";
 import { identifyEntries } from "@rouge-kit/fs";
 import type { LiveDb } from "@rouge-kit/live-query";
 import {
@@ -8,6 +8,8 @@ import {
   type ClosingReason, type Launch, type WindowSize,
 } from "@rouge-kit/react";
 import { dialogRequest, type CheckChoice, type Dialog } from "./dialogRequest.ts";
+import { FileDialogs } from "./fileDialogs.tsx";
+import { fileRequestServer } from "./fileRequests.ts";
 import { Files } from "./files.tsx";
 import { FolderCache } from "./folderCache.ts";
 import { FolderCacheContext } from "./useFolder.ts";
@@ -26,6 +28,7 @@ export async function startFiles(
   identify = process.platform === "linux" ? identifyEntries : undefined,
   serve?: typeof serveShowRequests,
   thumbnails?: ReturnType<typeof thumbnailStore>,
+  serveDialogs?: typeof serveFileRequests,
 ) {
   // Only the session queue owns Kit's work summary. Transfer commands need
   // a presenter for that queue's Quit question even after the last browser closes.
@@ -45,6 +48,7 @@ export async function startFiles(
   let dispose = () => {};
   let stopLaunches = () => {};
   let stopShowing = () => {};
+  let stopChoosing = () => {};
   let showing: AbortController | undefined;
   const cancelShow = () => showing?.abort();
   let finished = false;
@@ -84,6 +88,7 @@ export async function startFiles(
     cancel();
     stopLaunches();
     stopShowing();
+    stopChoosing();
     dispose();
     for (const end of dialogs) {
       try {
@@ -106,6 +111,10 @@ export async function startFiles(
     const windows = new FilesWindows(db);
     dispose = onClosing(finish);
     const windowless = isWindowlessStart();
+    // The production entry point must wait for an access selector. Otherwise
+    // Kit grants the caller's requested default without showing the choice.
+    const choices = serveDialogs && identify ? fileRequestServer({ cache, requestDialog }) : undefined;
+    if (choices && serveDialogs) stopChoosing = serveDialogs(choices.server);
     // Kit remembers the first frame's ID. Reserve it without saving a row
     // or answering an Open until the folder is accepted.
     let first: { readonly id: string; readonly saved?: string; readonly reserved?: UUID } | undefined;
@@ -117,7 +126,11 @@ export async function startFiles(
     // request is refused before React has committed anything.
     class FilesRoot extends Component<{ readonly children: ReactNode }> {
       componentDidMount() {
-        markClaimed();
+        if (this.props.children) markClaimed();
+      }
+
+      componentDidUpdate() {
+        if (this.props.children) markClaimed();
       }
 
       componentDidCatch(error: Error) {
@@ -126,7 +139,13 @@ export async function startFiles(
       }
 
       render() {
-        return this.props.children;
+        if (!choices) return this.props.children;
+        return (
+          <>
+            {this.props.children}
+            <FileDialogs requests={choices} cache={cache} />
+          </>
+        );
       }
     }
 
@@ -196,7 +215,7 @@ export async function startFiles(
       first = undefined;
       earlySize = undefined;
       lifetime++;
-      render(null);
+      render(choices ? <FilesRoot>{null}</FilesRoot> : null);
     };
     // A refused delete leaves the saved row in place. The controller has
     // already stopped, so never let that row keep this window alive.
@@ -472,7 +491,7 @@ export async function startFiles(
       }
     };
 
-    render(null);
+    render(choices ? <FilesRoot>{null}</FilesRoot> : null);
     stopLaunches = onLaunch(launch => {
       if (finished) return false;
       if (launch.kind === "action") return;
@@ -483,7 +502,8 @@ export async function startFiles(
         if (saved === undefined) {
           if (!isStarted) {
             isStarted = true;
-            render(<Window isShown={false} onClose={() => {}} />);
+            const hidden = <Window isShown={false} onClose={() => {}} />;
+            render(choices ? <FilesRoot>{hidden}</FilesRoot> : hidden);
           }
           return;
         }

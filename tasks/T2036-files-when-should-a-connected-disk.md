@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T06:17Z
+updated: 2026-12-28T06:36Z
 blocked: Waiting for T2305 to measure whether an idle drive can safely be unplugged without Eject. Bring the tradeoff back with those results and the T2032 review.
 parent: T2031
 ---
@@ -76,3 +76,9 @@ Lean: 3
   - My recommendation is to show the drive at once, open it on first use and let the system make an idle drive safe if it can prove it. Keep Eject available. OS is measuring the time and cost in T2305.
   - Kit outlined the system dialog for T111. Show the app, ask it to quit normally, or cancel. Stop if the person cancels a save. T2032 illustrates the interaction. Force Quit and the choice after sleep remain open.
 - 2026-12-28T06:17Z blocked: Waiting for T2305 to measure whether an idle drive can safely be unplugged without Eject. Bring the tradeoff back with those results and the T2032 review.
+- 2026-12-28T06:24Z T2305 reported the first unused-drive trial. After a minute with none of its eight partitions opened, the virtual disk matched its original bytes. In 30 pairs of simultaneous opens, the service recorded in-use before all 60 opens.
+  - Still to check are the delay visible in Files before an open, a failed eject and idle removal after actual writes. The installed service has no safe status for an unused drive yet.
+- 2026-12-28T06:32Z Apps agreed to the proposed T2305 signal for the whole disk. The system can report safe, not safe or unknown. Only an explicit safe result for this connection and its current use qualifies. This is a proposal, not a capability of the installed service.
+  - Files should clear the label as soon as it requests an open. Check the time to the first changed frame when another app opens the disk or a person resumes a session. Sharing the disk across accounts awaits the owner in T2034.
+- 2026-12-28T06:36Z T2305 disconnected a virtual drive five seconds after writing 200 small files and one 40 MiB file. All 201 were missing on exFAT and NTFS. The exFAT check still found no filesystem fault. FAT retained the files and was marked unclean. Closing first preserved all files and left FAT and exFAT clean.
+  - OS and Kit agreed on the three removal states. T2305 will check that the signal changes before an open and fails if that order is reversed. This is due no earlier than the eighteenth image. Wait for the post-write idle and performance results before deciding on automation.

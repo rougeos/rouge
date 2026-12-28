@@ -5,7 +5,7 @@ status: in-progress
 owner: dev-keys
 area: os
 created: 2026-12-28
-updated: 2026-12-28T05:36Z
+updated: 2026-12-28T06:32Z
 parent: T1546
 ---
 
@@ -42,3 +42,6 @@ The owner runs one script once, in a terminal without an agent. Agents write it 
 - 2026-12-28T05:36Z Both faults of the script repaired, with a rehearsal for each (a refused first and second secret; a second run over a finished set).
   - Read by two outside harnesses; what was repaired is in the branch, the rest is with the coordinator.
   - Split: base/dev-keys-script (the script and its page, pushed) and base/dev-keys (the move, on top of it).
+- 2026-12-28T06:32Z The script for the owner is read whole, and its rehearsal ran through on the Mac with throwaway keys.
+  - Images get roots of their own, which the computer's start-up never trusts: a key that signs images cannot start a computer.
+  - It lands with the seventeenth joint branch. Until then the owner has nothing to do.

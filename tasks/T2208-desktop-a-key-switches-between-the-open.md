@@ -5,11 +5,8 @@ status: in-progress
 owner: t2208-switch-windows
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T03:06Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T06:33Z
 preview: canvas kit/t2208-switcher: Switcher: play it
-priority: high
 ---
 
 ## Goal
@@ -48,11 +45,15 @@ Single windows: what a hand from Windows expects. Each window is one step furthe
 
 Lean: 1
 
+## Answer
+
+- 2026-12-28T05:58Z option 1: A, and Alt-Tab goes between apps; Let's also support a CMD+` for between windows of the same app, and a matching shortcut on the windows side.
+
 ## Done when
 
-- [ ] A short study from public sources: what the key does on a Mac, Windows and GNOME, between apps and between one app's windows, with minimized windows and several desktops
-- [ ] Drawn in the canvas over the desktop as it is, with our own icons and material: few and many apps, two windows of one app, light and dark, and played as it moves
-- [ ] The owner has chosen; a record says what the keys do
+- [x] A short study from public sources: what the key does on a Mac, Windows and GNOME, between apps and between one app's windows, with minimized windows and several desktops
+- [x] Drawn in the canvas over the desktop as it is, with our own icons and material: few and many apps, two windows of one app, light and dark, and played as it moves
+- [x] The owner has chosen; a record says what the keys do
 - [ ] Built: the key is the compositor's own, no app can take it or hold it up, the switcher shows within one frame of its delay and never blank; checks under our compositor, each seen failing first
 
 ## Log
@@ -68,3 +69,13 @@ Lean: 1
 - 2026-12-27T22:31Z preview: canvas kit/t2208-switcher: Switcher: play it
 - 2026-12-27T22:31Z asked: **A key that switches between apps: Command-Tab, as on a Mac.** Today that key does nothing on our desktop. Open Preview shows a desktop that you can try it on. Press Tab in it; the buttons at the bottom do what letting go of the key would, since a preview cannot see that. The switches at the top show both looks, and apps or windows. The other entries of the group show few and many apps, an app that does not answer, and dark mode. A quick tap goes back to the app you used before, with no panel. Held a moment, the panel is there, whole, with nothing moving in. Tab goes on, Shift-Tab back, Escape cancels, and letting go chooses. **There are two things to choose.** **First, the look.** A: a row of large icons, the name of the chosen one below. This is my pick. B: a list, each app with the title of its front window. **Second, what Alt-Tab does for somebody who chose Control for shortcuts.** You said that choice is there "so that people coming from windows can use CTRL like they're used to". On Windows, Alt-Tab goes between single windows and not between apps. Apps, my pick: the same for everybody, whichever key they chose. A second window of the same app is on the key above Tab. Single windows: what a hand from Windows expects. Each window is one step further, and in look A two windows of one app show the same icon until you reach them. (1: A, and Alt-Tab goes between apps; 2: A, and Alt-Tab goes between single windows; 3: B, and Alt-Tab goes between apps; 4: B, and Alt-Tab goes between single windows; 5: Not yet, see my note)
 - 2026-12-28T03:06Z priority: high
+- 2026-12-28T05:58Z answered: option 1 (A, and Alt-Tab goes between apps); Let's also support a CMD+` for between windows of the same app, and a matching shortcut on the windows side.
+- 2026-12-28T05:58Z The owner settled the round (2026-12-28T05:58Z): "A, and Alt-Tab goes between apps; Let's also support a CMD+` for between windows of the same app, and a matching shortcut on the windows side."
+  - This matches what is drawn and written: Command-` for the next window of the app in front, Alt-` with Control chosen. The build has not begun: it waits for the second brief from kit-coordinator.
+- 2026-12-28T05:59Z checked: A short study from public sources: what the key does on a Mac, Windows and GNOME, between apps and between one app's windows, with minimized windows and several desktops
+- 2026-12-28T05:59Z checked: Drawn in the canvas over the desktop as it is, with our own icons and material: few and many apps, two windows of one app, light and dark, and played as it moves
+- 2026-12-28T05:59Z checked: The owner has chosen; a record says what the keys do
+- 2026-12-28T05:59Z The owner's choice is recorded as D264, on main. The build goes in two pieces, each landed by itself: first the keys in the compositor, which work without the row; then the row of icons. A plan comes first.
+- 2026-12-28T06:01Z The second brief is read (two pieces: the compositor first, then the row). The one-page plan for piece 1 is with kit-coordinator; no code is written until the answer.
+- 2026-12-28T06:04Z priority: cleared
+- 2026-12-28T06:33Z Piece 1 (the keys alone) is on kit/t2208-switch-1. At 91d574631 both new steps passed on arm64, pixman and gles (gh-52239222174). More cases added since (lock, question, launcher, a window behind) and the docs; next: the faults put back, x86_64, the whole desktop run.

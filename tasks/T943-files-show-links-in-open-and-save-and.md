@@ -5,8 +5,8 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T00:14Z
-blocked: Waiting for the T659 chooser design and the real window check with T935 and T941.
+updated: 2026-12-28T06:24Z
+blocked: Waiting for the live chooser in T659 and the installed portal check with T935 and T941.
 parent: T659
 ---
 
@@ -126,3 +126,5 @@ Files currently knows that a row is a link. The row alone does not say what it p
 - 2026-12-26T23:54Z In T1851 both dialogs used a separate lookup at activation. With the T1846 fix the folder opened after two unchanged refreshes. A changed answer cleared the old choice. A later redirect left the chooser in the folder it had just checked. Save kept the edited name.
   - The real chooser window, native lookup and grant still need an installed check after design review.
 - 2026-12-27T00:14Z T1860 confirmed the existing Save controller discards an earlier Replace approval when the person changes only the spelling of Café. The 30 simulated dialogs covered changes during lookup, a pending final check and a delayed folder update. The native chooser still needs checking.
+- 2026-12-28T06:24Z T659 iteration 7 is approved. The integration uses the existing link reader. Check that the linked folder’s real destination appears while a typed Save name survives. The installed portal still waits on T935.
+- 2026-12-28T06:24Z blocked: Waiting for the live chooser in T659 and the installed portal check with T935 and T941.
