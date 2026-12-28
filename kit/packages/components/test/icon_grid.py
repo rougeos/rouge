@@ -294,6 +294,8 @@ def presses(p):
     p.is_selected("empty.between-items-clears")
     p.click(2)
     p.key(TAB)
+    p.key(RIGHT)
+    p.is_selected("empty.tab-leaves-the-grid", 2)
     p.click_at(*between)
     p.key(RIGHT)
     p.is_selected("empty.gives-the-grid-the-focus", 1)
@@ -325,13 +327,13 @@ def width(p):
     check("icon-grid.width.back-to-the-first-lines", p.columns() == cols, [cols, p.columns()])
     # Without a keyboard's item in view, what was first in view stays.
     p.reset()
-    p.app.inspect.call("scroll", id="grid-list", y=260)
+    p.app.inspect.call("scroll", id="grid-list", y=430)
     time.sleep(0.5)
     v = p.rect("grid")
     first = min(n for n, (x, y, w, h) in p.items().items() if y + h > v[1] + 1)
     p.resize(-260)
     wait_for(lambda: first in p.shown(), 3)
-    check("icon-grid.width.the-first-shown-stays-in-view", first > 1 and first in p.shown(), {"first": first, "now": p.shown()})
+    check("icon-grid.width.the-first-shown-stays-in-view", first > 12 and first in p.shown(), {"first": first, "now": p.shown()})
     p.resize(260)
 
 
@@ -344,10 +346,12 @@ def names_and_pictures(p):
         p.app.inspect.call("snapshot", path=path, id=f"grid-{key_of(n)}")
         return C.read_png(path)
 
+    # Two names that differ in their last figure alone, one under the other: cut at the end, they
+    # would be drawn alike.
     cols = p.columns()
-    three, four = shot(3), shot(4)
-    apart = sum(x != y for r, s in zip(three[2], four[2]) for x, y in zip(r, s))
-    check("icon-grid.name.cut-in-the-middle", apart > 10, {"pixels_apart": apart, "columns": cols})
+    three, other = shot(3), shot(3 + 2 * cols)
+    apart = sum(max(abs(x[i] - y[i]) for i in range(3)) > 8 for r, s in zip(three[2], other[2]) for x, y in zip(r, s))
+    check("icon-grid.name.cut-in-the-middle", cols == 5 and three[:2] == other[:2] and apart > 3, {"pixels_apart": apart, "columns": cols})
     x, y, w, h = p.rect(f"grid-{key_of(3)}")
     p.point(x + w / 2, y + h - 20)
     want = "Quarterly Figures and Forecast for the Northern Region, Final Version 3.xlsx"
