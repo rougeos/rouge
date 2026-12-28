@@ -14,7 +14,7 @@ import {
 export type Forgetting = "none" | "pending" | "late" | "done";
 
 export interface KeyboardChanges {
-  readonly onAdd: (typing: string) => void;
+  readonly onAdd: (method: AddedMethod) => void;
   /** One place up or down. */
   readonly onMove: (method: AddedMethod, by: -1 | 1) => void;
   readonly onRemove: (method: AddedMethod) => void;
@@ -26,7 +26,8 @@ export interface KeyboardController {
   readonly value: SystemValue<KeyboardSettings>;
   readonly refusal: SystemRefusal | undefined;
   readonly forgetting: Forgetting;
-  /** The first keyboard was added while this page was open: apps opened before it can't take it. */
+  /** The first typing method was added while this page was open: apps opened before it can't take it. A layout they
+   *  all take. */
   readonly hasFirst: boolean;
   /** Undefined while nothing can be changed. */
   readonly changes: KeyboardChanges | undefined;
@@ -70,8 +71,8 @@ export const useKeyboard = controller(function useKeyboard(): KeyboardController
 
   const methods = value.kind === "value" ? value.value.methods : [];
   const changes: KeyboardChanges | undefined = value.kind !== "value" || isPending ? undefined : {
-    onAdd: typing => {
-      if (write({ methods: [...methods, { typing }] }) && methods.length === 0) {
+    onAdd: method => {
+      if (write({ methods: [...methods, method] }) && "typing" in method && !methods.some(other => "typing" in other)) {
         setHasFirst(true);
       }
     },

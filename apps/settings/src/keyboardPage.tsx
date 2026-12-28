@@ -5,41 +5,59 @@ import {
 import { ellipsis, plus } from "@rouge-kit/icons";
 import { t, Tr, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import { isolated, type AddedMethod } from "@rouge-kit/system";
+import { isolated, layoutName, type AddedMethod, type KeyboardLayout } from "@rouge-kit/system";
+import { AddLayoutDialog } from "./addLayoutDialog.tsx";
 import { useKeyboard } from "./useKeyboard.ts";
+import { useKeyboardLayouts } from "./useKeyboardLayouts.ts";
 
 //
 // Constants.
 //
 
-// What can be added. Layouts join them when the desktop can have several (T1797).
+// The typing methods that can be added.
 const KNOWN = ["korean", "pinyin"];
+
+/** The menu's entry for the layouts (T2485), which are too many for a menu. */
+const LAYOUT = "layout";
+
+/** As many as the settings' file takes. */
+const MOST = 16;
 
 //
 // Functions.
 //
 
-function wordsOf(method: AddedMethod): { readonly name: Text; readonly detail?: Text } {
+/** `layouts`: those of the system. Undefined is not known. */
+function wordsOf(method: AddedMethod, layouts?: readonly KeyboardLayout[]): { readonly name: Text; readonly detail?: Text } {
   if ("typing" in method && method.typing === "korean") {
     return { name: t`Korean` };
   }
   if ("typing" in method && method.typing === "pinyin") {
     return { name: t`Pinyin`, detail: t`Chinese, Simplified` };
   }
-  return { name: isolated("typing" in method ? method.typing : method.layout), detail: t`Not available on this computer` };
+  if ("typing" in method) {
+    return { name: isolated(method.typing), detail: t`Not available on this computer` };
+  }
+  const { layout, variant = "" } = method;
+  const name = layouts && layoutName(layouts, { layout, variant });
+  return name ? { name } : { name: isolated(variant ? `${layout} (${variant})` : layout), detail: layouts && t`Not available on this computer` };
 }
+
+/** The first of a saved one, where it is a list. */
+const isLayout = (one: KeyboardLayout, { layout, variant = "" }: { readonly layout: string; readonly variant?: string }) =>
+  one.layout === layout.split(",")[0] && one.variant === variant.split(",")[0];
 
 //
 // Props.
 //
 
 export interface KeyboardPageProps {
-  /** The name of the account's own layout. Undefined is not known. */
-  readonly layout: Text | undefined;
   /** Previews only: this keyboard's menu open, or the one that adds. */
   readonly initialMenu?: "add" | "korean" | "pinyin";
   /** Previews only: the question about the learned words open. */
   readonly isInitiallyAsking?: boolean;
+  /** Previews only: the layouts to add open, with this in the search field. */
+  readonly initialSearch?: string;
 }
 
 //
@@ -61,9 +79,11 @@ const Actions = tiwi(Row)`
 //
 
 export const KeyboardPage: FC<KeyboardPageProps> = props => {
-  const { layout, initialMenu, isInitiallyAsking = false } = props;
+  const { initialMenu, isInitiallyAsking = false, initialSearch } = props;
   const { value, refusal, forgetting, hasFirst, changes } = useKeyboard();
+  const { own, layouts } = useKeyboardLayouts();
   const [isAsking, setIsAsking] = useState(isInitiallyAsking);
+  const [isAddingLayout, setIsAddingLayout] = useState(initialSearch !== undefined);
 
   if (value.kind !== "value") {
     return (
@@ -76,11 +96,14 @@ export const KeyboardPage: FC<KeyboardPageProps> = props => {
   const { methods } = value.value;
   const has = (typing: string) => methods.some(method => "typing" in method && method.typing === typing);
   const addable = KNOWN.filter(typing => !has(typing));
+  const ownName = own && layouts && layoutName(layouts, own);
+  const isThere = (one: KeyboardLayout) => own !== undefined && isLayout(one, own)
+    || methods.some(method => "layout" in method && isLayout(one, method));
   const isDisabled = changes === undefined;
   const isForgetting = forgetting === "pending" || forgetting === "late";
   const note = refusal?.kind === "unknown" ? t`The change could not be confirmed.`
     : refusal ? t`The change could not be saved.`
-    : hasFirst && methods.length > 0 ? t`Apps that were already open may need to be opened again before you can type with a new keyboard.`
+    : hasFirst && methods.some(method => "typing" in method) ? t`Apps that were already open may need to be opened again before you can type with a new keyboard.`
     : undefined;
   const wordsNote = forgetting === "late" ? t`We couldn’t confirm that the words were removed. If needed, the computer will try again when you next sign in.`
     : forgetting === "done" ? t`The learned words were forgotten.`
@@ -98,11 +121,11 @@ export const KeyboardPage: FC<KeyboardPageProps> = props => {
     <>
       <Keyboards role="none">
         <Section title={t`Keyboards`} note={note} testID="settings-keyboards">
-          <SectionRow label={layout ?? t`Your account’s layout`} detail={t`Always first. You sign in with it.`}
+          <SectionRow label={ownName ?? t`Your account’s layout`} detail={t`Always first. You sign in with it.`}
             testID="settings-keyboard-own" />
           {methods.map((method, at) => {
             const id = "typing" in method ? method.typing : `${method.layout}-${method.variant ?? ""}`;
-            const { name, detail } = wordsOf(method);
+            const { name, detail } = wordsOf(method, layouts);
             const entries: MenuEntry[] = [
               { value: "up", label: t`Move Up`, isDisabled: at === 0 },
               { value: "down", label: t`Move Down`, isDisabled: at === methods.length - 1 },
@@ -120,16 +143,20 @@ export const KeyboardPage: FC<KeyboardPageProps> = props => {
         </Section>
         <Actions role="none">
           <Menu label={t`Add Keyboard`} align="end" isInitiallyOpen={initialMenu === "add"} testID="settings-keyboard-add-menu"
-            entries={addable.map((typing): MenuEntry => {
-              const { name, detail } = wordsOf({ typing });
-              return { value: typing, label: name, detail };
-            })}
+            entries={[
+              ...addable.map((typing): MenuEntry => {
+                const { name, detail } = wordsOf({ typing });
+                return { value: typing, label: name, detail };
+              }),
+              ...(addable.length > 0 ? [{ separator: true } satisfies MenuEntry] : []),
+              { value: LAYOUT, label: t`Keyboard Layout…`, isDisabled: layouts === undefined },
+            ]}
             trigger={(
-              <Button icon={plus} isDisabled={isDisabled || addable.length === 0} testID="settings-keyboard-add">
+              <Button icon={plus} isDisabled={isDisabled || methods.length >= MOST} testID="settings-keyboard-add">
                 <Tr>Add Keyboard</Tr>
               </Button>
             )}
-            onAction={typing => changes?.onAdd(typing)} />
+            onAction={typing => typing === LAYOUT ? setIsAddingLayout(true) : changes?.onAdd({ typing })} />
         </Actions>
       </Keyboards>
       {methods.length > 0 && (
@@ -147,6 +174,14 @@ export const KeyboardPage: FC<KeyboardPageProps> = props => {
           </Button>
         </SectionRow>
       </Section>
+      {isAddingLayout && layouts && (
+        <AddLayoutDialog layouts={layouts.filter(one => !isThere(one))} initialQuery={initialSearch}
+          onCancel={() => setIsAddingLayout(false)}
+          onAdd={({ layout, variant }) => {
+            setIsAddingLayout(false);
+            changes?.onAdd(variant ? { layout, variant } : { layout });
+          }} />
+      )}
       {isAsking && (
         <Dialog title={t`Forget Learned Words?`} isDestructive confirmLabel={t`Forget`} testID="settings-keyboard-asking"
           description={t`Pinyin goes back to the words it came with. You can’t undo this.`}

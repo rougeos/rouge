@@ -5,23 +5,36 @@ import { entry } from "@rouge-kit/canvas";
 import { Column, Preview } from "@rouge-kit/components";
 import { fake, Fakes } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import type { AddedMethod } from "@rouge-kit/system";
+import type { AddedMethod, KeyboardLayout } from "@rouge-kit/system";
 import { KeyboardPage, type KeyboardPageProps } from "./keyboardPage.tsx";
 import { useKeyboard, type Forgetting, type KeyboardController } from "./useKeyboard.ts";
+import { useKeyboardLayouts } from "./useKeyboardLayouts.ts";
+
+//
+// Constants.
+//
+
+// Some of the system's.
+const LAYOUTS: readonly KeyboardLayout[] = [
+  ["us", "", "English (US)"], ["us", "dvorak", "English (Dvorak)"], ["us", "intl", "English (US, intl., with dead keys)"], ["gb", "", "English (UK)"],
+  ["fr", "", "French"], ["fr", "bepo", "French (BEPO)"], ["ca", "", "French (Canada)"], ["ch", "fr", "French (Switzerland)"], ["ch", "", "German (Switzerland)"],
+  ["de", "", "German"], ["at", "", "German (Austria)"], ["gr", "", "Greek"], ["it", "", "Italian"], ["no", "", "Norwegian"], ["pl", "", "Polish"],
+  ["pt", "", "Portuguese"], ["br", "", "Portuguese (Brazil)"], ["ru", "", "Russian"], ["ru", "phonetic", "Russian (phonetic)"], ["es", "", "Spanish"], ["ua", "", "Ukrainian"],
+].map(([layout, variant, name]) => ({ layout, variant, name, englishName: name }));
 
 //
 // Functions.
 //
 
 interface Sample {
-  readonly methods: readonly string[];
+  readonly methods: readonly AddedMethod[];
   readonly forgetting?: Forgetting;
   readonly refusal?: KeyboardController["refusal"];
   readonly isUnavailable?: boolean;
 }
 
 function useSampleKeyboard(sample: Sample): KeyboardController {
-  const [methods, setMethods] = useState<readonly AddedMethod[]>(() => sample.methods.map(typing => ({ typing })));
+  const [methods, setMethods] = useState(sample.methods);
   const [forgetting, setForgetting] = useState<Forgetting>(sample.forgetting ?? "none");
   const [hasFirst, setHasFirst] = useState(false);
 
@@ -34,9 +47,9 @@ function useSampleKeyboard(sample: Sample): KeyboardController {
     forgetting,
     hasFirst,
     changes: {
-      onAdd: typing => {
-        setHasFirst(hasFirst || methods.length === 0);
-        setMethods([...methods, { typing }]);
+      onAdd: method => {
+        setHasFirst(hasFirst || "typing" in method && !methods.some(other => "typing" in other));
+        setMethods([...methods, method]);
       },
       onMove: (method, by) => {
         const from = methods.indexOf(method);
@@ -55,10 +68,10 @@ function useSampleKeyboard(sample: Sample): KeyboardController {
 // Props.
 //
 
-interface CaseProps extends Omit<KeyboardPageProps, "layout"> {
+interface CaseProps extends KeyboardPageProps {
   readonly sample: Sample;
-  /** As the page is until layouts have names (T1797). */
-  readonly hasNoLayoutName?: boolean;
+  /** The list of layouts is not read yet. */
+  readonly hasNoLayouts?: boolean;
 }
 
 //
@@ -81,12 +94,15 @@ const Page = tiwi(Column)`
 //
 
 const Case: FC<CaseProps> = props => {
-  const { sample, hasNoLayoutName, initialMenu, isInitiallyAsking } = props;
+  const { sample, hasNoLayouts, initialMenu, isInitiallyAsking, initialSearch } = props;
   return (
     <Preview>
-      <Fakes fakes={[fake(useKeyboard, () => useSampleKeyboard(sample))]}>
+      <Fakes fakes={[
+        fake(useKeyboard, () => useSampleKeyboard(sample)),
+        fake(useKeyboardLayouts, () => ({ own: { layout: "us", variant: "" }, layouts: hasNoLayouts ? undefined : LAYOUTS })),
+      ]}>
         <Page role="none">
-          <KeyboardPage layout={hasNoLayoutName ? undefined : "English (US)"} initialMenu={initialMenu} isInitiallyAsking={isInitiallyAsking} />
+          <KeyboardPage initialMenu={initialMenu} isInitiallyAsking={isInitiallyAsking} initialSearch={initialSearch} />
         </Page>
       </Fakes>
     </Preview>
@@ -98,13 +114,20 @@ const Case: FC<CaseProps> = props => {
 //
 
 const OPTIONS = { group: "Apps/Settings", size: [668, 568] as [number, number], padding: 24 };
-const BOTH = { methods: ["korean", "pinyin"] };
+const BOTH = { methods: [{ typing: "korean" }, { typing: "pinyin" }] };
+const SEVERAL = { methods: [{ layout: "ru" }, { typing: "korean" }, { layout: "ch", variant: "fr" }, { layout: "zz" }] };
 
 export const Both = entry("Keyboard: Korean and Pinyin", () => <Case sample={BOTH} />, OPTIONS);
 
-export const One = entry("Keyboard: the account's own alone", () => <Case sample={{ methods: [] }} hasNoLayoutName />, OPTIONS);
+export const One = entry("Keyboard: the account's own alone", () => <Case sample={{ methods: [] }} hasNoLayouts />, OPTIONS);
 
 export const Adding = entry("Keyboard: adding one", () => <Case sample={{ methods: [] }} initialMenu="add" />, OPTIONS);
+
+export const Several = entry("Keyboard: several layouts", () => <Case sample={SEVERAL} />, OPTIONS);
+
+export const AddingLayout = entry("Keyboard: adding a layout", () => <Case sample={BOTH} initialSearch="" />, OPTIONS);
+
+export const FindingLayout = entry("Keyboard: finding a layout", () => <Case sample={SEVERAL} initialSearch="swi" />, OPTIONS);
 
 export const RowMenu = entry("Keyboard: a row's menu", () => <Case sample={BOTH} initialMenu="pinyin" />, OPTIONS);
 
