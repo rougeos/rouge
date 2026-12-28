@@ -1,6 +1,7 @@
 // How each app is, joined once for the desktop's one program and watched by its parts. It is kept for
 // the life of the process from its first use: how an app ended is told only to who listens then.
 import { askApps, endProgram, watchApps, type ToldApps } from "@rouge-kit/shell-feed";
+import { watchFailedStarts } from "@rouge-kit/shell-launcher/starts";
 import { apps, current, forceQuit, watch } from "@rouge-kit/system";
 import { appStatesJoiner, type AppState, type AppStates } from "./joinAppStates.ts";
 
@@ -33,6 +34,10 @@ export function watchAppStates(listener: (states: AppStates) => void): { readonl
   if (!isWatching) {
     isWatching = true;
     watch(apps.runs, joinAgain);
+    watchFailedStarts((appId) => {
+      joiner.notStarted(appId, now());
+      joinAgain();
+    });
     told = watchApps((apps) => {
       told = apps;
       joinAgain();

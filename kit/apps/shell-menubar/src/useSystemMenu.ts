@@ -42,7 +42,7 @@ const SETTINGS = "com.rougeos.Settings";
 //
 
 /** Opens Settings, or brings its window forward. Called first thing in the press's handler: the window
- *  comes in front for that press. */
+ *  comes in front for that press. The dock says it where Settings is not started (`noteStart`). */
 function openSettings(): void {
   const asked = startApp(SETTINGS);
   noteStart(SETTINGS, asked);
