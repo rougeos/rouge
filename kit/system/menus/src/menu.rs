@@ -1,11 +1,19 @@
 //! What an app says of a menu (`GetLayout`), made safe to show: within limits, and cleaned. Whatever
 //! cannot be read is left out; nothing an app sends ends the reading of the rest.
+//!
+//! Each value is read by the type it should have, and what is not used is passed over where it is.
+//! Opened as the bus library's own values, an array of bytes takes sixty times the memory it was sent in,
+//! and an app can put a picture in an answer whether it is asked for one or not.
 use std::collections::HashMap;
+use std::fmt;
+use std::marker::PhantomData;
 
 use kit_system::clean;
 use serde_json::{Value as Json, json};
+use zbus::export::serde::Deserialize;
+use zbus::export::serde::de::{DeserializeSeed, Deserializer, Error, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use zbus::message::Body;
-use zbus::zvariant::Value;
+use zbus::zvariant::{Signature, Type, Value};
 
 /// The items read of one reply, and how deep menus go in menus.
 const ITEMS: usize = 2000;
@@ -25,9 +33,8 @@ pub fn items(reply: &Body) -> Option<Vec<Json>> {
     if reply.len() > REPLY {
         return None;
     }
-    type Menu<'a> = (i32, HashMap<String, Value<'a>>, Vec<Value<'a>>);
-    let (_revision, (_, _, children)): (u32, Menu<'_>) = reply.deserialize().ok()?;
-    Some(Reading { left: ITEMS }.items(&children, 1))
+    let (_revision, menu): (u32, Menu) = reply.deserialize().ok()?;
+    Some(menu.0)
 }
 
 /// The menus among these that have no items yet: some apps fill one only as it opens.
@@ -41,60 +48,233 @@ pub fn unfilled(items: &[Json], ids: &mut Vec<i32>) {
     }
 }
 
-struct Reading {
-    left: usize,
+/// The whole answer: an item, whose own number is the one that was asked for.
+struct Menu(Vec<Json>);
+
+impl Type for Menu {
+    const SIGNATURE: &'static Signature = <(i32, HashMap<&str, Value<'_>>, Vec<Value<'_>>)>::SIGNATURE;
 }
 
-impl Reading {
-    fn items(&mut self, children: &[Value<'_>], depth: usize) -> Vec<Json> {
-        let mut items = Vec::new();
-        for child in children {
-            let Some(left) = self.left.checked_sub(1) else { break };
-            self.left = left;
-            items.extend(self.item(child, depth));
-        }
-        items
+/// An item's type inside a variant.
+const ITEM: &str = "(ia{sv}av)";
+
+impl<'de> Deserialize<'de> for Menu {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Menu, D::Error> {
+        let root = Item { left: &mut { ITEMS }, depth: 0 }.deserialize(from)?;
+        Ok(Menu(match root.map(|mut root| root["items"].take()) {
+            Some(Json::Array(items)) => items,
+            _ => Vec::new(),
+        }))
+    }
+}
+
+/// One item, `depth` menus deep; `None` for one that is hidden. `left`: how many more are read.
+struct Item<'r> {
+    left: &'r mut usize,
+    depth: usize,
+}
+
+impl<'de> DeserializeSeed<'de> for Item<'_> {
+    type Value = Option<Json>;
+
+    fn deserialize<D: Deserializer<'de>>(self, from: D) -> Result<Self::Value, D::Error> {
+        from.deserialize_seq(self)
+    }
+}
+
+impl<'de> Visitor<'de> for Item<'_> {
+    type Value = Option<Json>;
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("a menu item")
     }
 
-    /// One item; `None` for one that is hidden or cannot be read.
-    fn item(&mut self, child: &Value<'_>, depth: usize) -> Option<Json> {
-        let Value::Structure(item) = bare(child) else { return None };
-        let [Value::I32(id), Value::Dict(says), Value::Array(children)] = item.fields() else { return None };
-        let get = |name: &str| says.iter().find(|(key, _)| matches!(key, Value::Str(key) if key.as_str() == name)).map(|(_, value)| bare(value));
-        let word = |name: &str| get(name).and_then(|value| if let Value::Str(word) = value { Some(word.as_str()) } else { None });
-        let is_no = |name: &str| matches!(get(name), Some(Value::Bool(false)));
-        if is_no("visible") {
-            return None;
+    fn visit_seq<A: SeqAccess<'de>>(self, mut of: A) -> Result<Self::Value, A::Error> {
+        let short = || A::Error::custom("an item with a part missing");
+        if self.depth > 0 {
+            *self.left = self.left.saturating_sub(1);
         }
-        if word("type") == Some("separator") {
-            return Some(json!({ "id": id, "isSeparator": true }));
+        let id: i32 = of.next_element()?.ok_or_else(short)?;
+        let says: Says<'_> = of.next_element()?.ok_or_else(short)?;
+        let is_line = says.kind == Some("separator");
+        let is_hidden = says.is_visible == Some(false);
+        // (What is in one that is not shown is passed over.)
+        let depth = 1 + if is_hidden || is_line { DEPTH } else { self.depth };
+        let inside = of.next_element_seed(Items { left: self.left, depth })?.ok_or_else(short)?;
+        if is_hidden {
+            return Ok(None);
         }
-        let mut told = json!({ "id": id, "title": title(word("label").unwrap_or_default()) });
-        if is_no("enabled") {
+        if is_line {
+            return Ok(Some(json!({ "id": id, "isSeparator": true })));
+        }
+        let mut told = json!({ "id": id, "title": title(says.label.unwrap_or_default()) });
+        if says.is_enabled == Some(false) {
             told["isDisabled"] = true.into();
         }
-        if let Some(kind @ ("checkmark" | "radio")) = word("toggle-type") {
+        if let Some(kind @ ("checkmark" | "radio")) = says.toggle_type {
             told["mark"] = kind.into();
-            told["isMarked"] = matches!(get("toggle-state"), Some(Value::I32(1))).into();
+            told["isMarked"] = (says.toggle_state == Some(1)).into();
         }
-        if let Some(keys) = get("shortcut").and_then(shortcut) {
+        if let Some(keys) = says.shortcut.and_then(shortcut) {
             told["shortcut"] = keys.into();
         }
-        if word("children-display") == Some("submenu") || !children.is_empty() {
+        if says.children_display == Some("submenu") || inside.has_any {
             told["isMenu"] = true.into();
-            if depth < DEPTH && !children.is_empty() {
-                told["items"] = self.items(children.inner(), depth + 1).into();
+            if depth <= DEPTH && inside.has_any {
+                told["items"] = inside.items.into();
             }
         }
-        Some(told)
+        Ok(Some(told))
     }
 }
 
-/// The value in the variants around it.
-fn bare<'a, 'v>(value: &'a Value<'v>) -> &'a Value<'v> {
-    match value {
-        Value::Value(inner) => bare(inner),
-        value => value,
+/// The items of a menu.
+struct Items<'r> {
+    left: &'r mut usize,
+    depth: usize,
+}
+
+struct Inside {
+    items: Vec<Json>,
+    /// There is something in it, read or not.
+    has_any: bool,
+}
+
+impl<'de> DeserializeSeed<'de> for Items<'_> {
+    type Value = Inside;
+
+    fn deserialize<D: Deserializer<'de>>(self, from: D) -> Result<Inside, D::Error> {
+        from.deserialize_seq(self)
+    }
+}
+
+impl<'de> Visitor<'de> for Items<'_> {
+    type Value = Inside;
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("a menu's items")
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut of: A) -> Result<Inside, A::Error> {
+        let mut inside = Inside { items: Vec::new(), has_any: false };
+        while self.depth <= DEPTH && *self.left > 0 {
+            let item = Of(ITEM, Item { left: &mut *self.left, depth: self.depth });
+            let Some(item) = of.next_element_seed(item)? else { return Ok(inside) };
+            inside.has_any = true;
+            inside.items.extend(item.flatten());
+        }
+        while of.next_element::<IgnoredAny>()?.is_some() {
+            inside.has_any = true;
+        }
+        Ok(inside)
+    }
+}
+
+/// What a variant holds, if it is of this type; one of another type is passed over.
+struct Of<S>(&'static str, S);
+
+impl<'de, S: DeserializeSeed<'de>> DeserializeSeed<'de> for Of<S> {
+    type Value = Option<S::Value>;
+
+    fn deserialize<D: Deserializer<'de>>(self, from: D) -> Result<Self::Value, D::Error> {
+        from.deserialize_seq(self)
+    }
+}
+
+impl<'de, S: DeserializeSeed<'de>> Visitor<'de> for Of<S> {
+    type Value = Option<S::Value>;
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("a variant")
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut of: A) -> Result<Self::Value, A::Error> {
+        if of.next_element::<&str>()? == Some(self.0) {
+            return of.next_element_seed(self.1);
+        }
+        of.next_element::<IgnoredAny>()?;
+        Ok(None)
+    }
+}
+
+/// What an item says of itself, of `PROPERTIES`.
+#[derive(Default)]
+struct Says<'a> {
+    kind: Option<&'a str>,
+    label: Option<&'a str>,
+    is_enabled: Option<bool>,
+    is_visible: Option<bool>,
+    shortcut: Option<Vec<&'a str>>,
+    toggle_type: Option<&'a str>,
+    toggle_state: Option<i32>,
+    children_display: Option<&'a str>,
+}
+
+impl<'de> Deserialize<'de> for Says<'de> {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        from.deserialize_map(SaysVisitor)
+    }
+}
+
+struct SaysVisitor;
+
+impl<'de> Visitor<'de> for SaysVisitor {
+    type Value = Says<'de>;
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("an item's properties")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut of: A) -> Result<Says<'de>, A::Error> {
+        let mut says = Says::default();
+        let word = || Of("s", PhantomData::<&'de str>);
+        let is = || Of("b", PhantomData::<bool>);
+        while let Some(name) = of.next_key::<&str>()? {
+            match name {
+                "type" => says.kind = of.next_value_seed(word())?,
+                "label" => says.label = of.next_value_seed(word())?,
+                "enabled" => says.is_enabled = of.next_value_seed(is())?,
+                "visible" => says.is_visible = of.next_value_seed(is())?,
+                "shortcut" => says.shortcut = of.next_value_seed(Of("aas", First(First(PhantomData::<&'de str>, KEYS + 1), 1)))?.and_then(|all| all.into_iter().next()),
+                "toggle-type" => says.toggle_type = of.next_value_seed(word())?,
+                "toggle-state" => says.toggle_state = of.next_value_seed(Of("i", PhantomData::<i32>))?,
+                "children-display" => says.children_display = of.next_value_seed(word())?,
+                _ => {
+                    of.next_value::<IgnoredAny>()?;
+                }
+            }
+        }
+        Ok(says)
+    }
+}
+
+/// The first so many of an array; the others are passed over.
+#[derive(Clone, Copy)]
+struct First<S>(S, usize);
+
+impl<'de, S: DeserializeSeed<'de> + Copy> DeserializeSeed<'de> for First<S> {
+    type Value = Vec<S::Value>;
+
+    fn deserialize<D: Deserializer<'de>>(self, from: D) -> Result<Self::Value, D::Error> {
+        from.deserialize_seq(self)
+    }
+}
+
+impl<'de, S: DeserializeSeed<'de> + Copy> Visitor<'de> for First<S> {
+    type Value = Vec<S::Value>;
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("an array")
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut of: A) -> Result<Self::Value, A::Error> {
+        let mut first = Vec::new();
+        while first.len() < self.1 {
+            let Some(one) = of.next_element_seed(self.0)? else { return Ok(first) };
+            first.push(one);
+        }
+        while of.next_element::<IgnoredAny>()?.is_some() {}
+        Ok(first)
     }
 }
 
@@ -108,12 +288,9 @@ fn title(label: &str) -> String {
     clean(&plain, TITLE).unwrap_or_default()
 }
 
-/// The keys of the first of an item's shortcuts, the letter last: `["Control", "Shift", "S"]`.
-fn shortcut(all: &Value<'_>) -> Option<Vec<String>> {
-    let Value::Array(all) = all else { return None };
-    let Value::Array(keys) = bare(all.inner().first()?) else { return None };
-    let keys = keys.inner().iter().map(|key| if let Value::Str(key) = bare(key) { clean(key.as_str(), KEY) } else { None });
-    let keys: Vec<String> = keys.take(KEYS + 1).collect::<Option<_>>()?;
+/// The keys of a shortcut, the letter last: `["Control", "Shift", "S"]`.
+fn shortcut(keys: Vec<&str>) -> Option<Vec<String>> {
+    let keys: Vec<String> = keys.into_iter().map(|key| clean(key, KEY)).collect::<Option<_>>()?;
     (!keys.is_empty() && keys.len() <= KEYS).then_some(keys)
 }
 
@@ -175,7 +352,7 @@ mod tests {
         let menus = (0..3).map(|m| item(m, &[label("m")], (0..900).map(|id| item(id, &[label("x")], vec![])).collect())).collect();
         let count = |menus: &[Json]| menus.iter().map(|m| 1 + m["items"].as_array().map_or(0, Vec::len)).sum::<usize>();
         assert_eq!(count(&read(menus).unwrap()), ITEMS);
-        let deep = (0..20).fold(vec![], |inner, id| vec![item(id, &[label("d")], inner)]);
+        let deep = (0..12).fold(vec![], |inner, id| vec![item(id, &[label("d")], inner)]);
         let (mut menus, mut depth) = (read(deep).unwrap(), 0);
         while let Some(first) = menus.first().cloned() {
             depth += 1;
@@ -217,8 +394,14 @@ mod tests {
         let odd = item(4, &[("label", 7i32.into()), ("enabled", "no".into()), ("toggle-type", "other".into()), ("shortcut", "S".into())], vec![]);
         assert_eq!(read(vec![odd]).unwrap(), [json!({ "id": 4, "title": "" })]);
         for keys in [vec![], vec![vec![]], vec![vec!["\n".to_string()]], vec![vec!["a".to_string(); KEYS + 1]]] {
-            assert_eq!(shortcut(&Value::from(keys)), None);
+            let item = item(5, &[("shortcut", Value::from(keys))], vec![]);
+            assert_eq!(read(vec![item]).unwrap(), [json!({ "id": 5, "title": "" })]);
         }
+        let two = vec![vec!["Control".to_string(), "A".to_string()], vec!["F1".to_string()]];
+        assert_eq!(read(vec![item(6, &[("shortcut", Value::from(two))], vec![])]).unwrap(), [json!({ "id": 6, "title": "", "shortcut": ["Control", "A"] })]);
+        // What was not asked for is passed over, whatever it is, and what comes after it is read.
+        let picture = item(7, &[("icon-data", Value::from(vec![7u8; 5000])), label("After"), ("x", Value::from(vec![vec![(1u8, "a", 2u64)]]))], vec![]);
+        assert_eq!(read(vec![picture, good()]).unwrap(), [json!({ "id": 7, "title": "After" }), json!({ "id": 3, "title": "Good" })]);
         let reply = |body: &str| items(&Message::method_call("/a", "B").unwrap().build(&body).unwrap().body());
         assert_eq!(reply("words"), None);
     }

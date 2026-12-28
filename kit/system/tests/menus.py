@@ -264,6 +264,17 @@ try:
     got = desk.until(lambda l: titles(l) == ["After"], 4)
     calls = a.calls(1.5)
     report(got is not None and 0 < len(calls) <= 25, "a-flood", f"{got}, read {len(calls)} times")
+
+    # A picture that nobody asked for, just under the longest answer: passed over, at the cost of its bytes.
+    def peak():
+        with open(f"/proc/{desk.proc.pid}/status") as f:
+            return next(int(l.split()[1]) for l in f if l.startswith("VmHWM"))
+
+    before = peak()
+    a.tell({"menu": [item(1, "Pictured", **{"icon-data": [7, 1_000_000]})], "isSaid": True})
+    got = desk.until(lambda l: titles(l) == ["Pictured"], 4)
+    more = peak() - before
+    report(got is not None and more < 6 * 1024, "a-picture-is-passed-over", f"{more} kB more at the peak, over {before}")
     a.tell({"menu": [item(1, "x" * 2_000_000)], "isSaid": True})
     got = desk.until(lambda l: l.get("window") == 50, 4)
     report(state_of(got) == "none", "too-long-an-answer", str(got)[:200])

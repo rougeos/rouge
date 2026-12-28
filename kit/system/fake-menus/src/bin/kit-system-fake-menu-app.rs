@@ -5,7 +5,7 @@
 //! line for each call it gets (`GetLayout 0 1`, `AboutToShow 5`, `Event 5 clicked`), and `set` after each
 //! line of JSON on its standard input:
 //! - `{"menu":[{"id":1,"label":"File","children":[…]},…]}`: its menu; a property of an item is named
-//!   as on the bus. `"isLazy":true` on one: its children are there once `AboutToShow` came for it.
+//!   as on the bus, and `[7,900000]` is so many bytes. `"isLazy":true` on one: its children are there once `AboutToShow` came for it.
 //!   `"isSaid":true` beside `menu`: it says `LayoutUpdated` after it.
 //! - `{"signals":N}`: says `LayoutUpdated` N times, with nothing changed.
 //! - `{"take":"a.b"}`: takes that name, from who has it if they allow it, as it does itself; prints `took` or `refused`.
@@ -40,6 +40,10 @@ fn value(of: &Json) -> Value<'static> {
         Json::Bool(is) => Value::from(*is),
         Json::Number(n) => Value::from(n.as_i64().unwrap_or(0) as i32),
         Json::Array(keys) => {
+            if keys.first().is_some_and(Json::is_u64) {
+                // `[byte, count]`: a picture.
+                return Value::from(vec![keys[0].as_u64().unwrap() as u8; keys[1].as_u64().unwrap() as usize]);
+            }
             let words = |keys: &Json| keys.as_array().into_iter().flatten().filter_map(|k| k.as_str().map(str::to_string)).collect::<Vec<_>>();
             Value::from(keys.iter().map(words).collect::<Vec<_>>())
         }
