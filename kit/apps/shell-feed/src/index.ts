@@ -48,6 +48,10 @@
 //   says `"locked"`: whether the screen is locked (T1781). And
 //   `"desktops":{"all":[1,3],"inSight":3}` (T629): the desktops of the bar's screen, from left to
 //   right, by numbers that are never used again. The program says `{"desktop":3}` to go to one.
+//   For a person who types in several ways (T1922) there is
+//   `"typing":{"methods":[{"layout":"us","name":"English (US)"},{"typing":"korean"}],"on":1,"plain":null}`,
+//   and the program says `{"method":{"typing":"korean"}}` for one of them. `plain` says why the keys type
+//   plain letters all the same: `"app"`, the one in front takes no text, or `"field"`, which may want a password.
 // - For the piece that draws the system's questions (`questions`, T1734), the state line also says
 //   `"question":{"mayShow":true,"hidden":0}`: false while no question may be seen (the lock), and
 //   `hidden` counts how often that began, so that one that was over before the line came is heard
@@ -71,7 +75,8 @@
 //   `"windows":[{"window":12,"id":"…","title":"…","front":true}]` (`program` in place of `id` for what is no
 //   app): the person's windows on every desktop, the one used last first, dialogs left out, 64 at most. The program
 //   says `{"bring":12}` for a press of the person's: that window comes forward. What a window is
-//   called is private: no line of a log here has it.
+//   called is private: no line of a log here has it. It says `{"dock":"look"}` too, as an app that could
+//   not open gets its mark: a dock that hides is shown for a few seconds.
 //
 // - For the piece that may order an end (`ordersSessionEnd`, `ends = yes`; T933), the state line
 //   also says `"canEnd":true`, and while an order stands `"ending":{"left":[{"id":"…","answers":true}]}`
@@ -176,6 +181,23 @@ export interface DesktopRow {
   readonly inSight: number;
 }
 
+/** One of the ways the person types, as the compositor says it and as it is asked for. */
+export type TypingMethod =
+  /** The account's own layout: its code ("us"), and what the keyboard's data calls it ("English (US)"). */
+  | { readonly layout: string; readonly name: string }
+  /** One that makes other letters of the keys: "korean". */
+  | { readonly typing: string };
+
+/** The ways the person types, for one who has several. */
+export interface TypingState {
+  readonly methods: readonly TypingMethod[];
+  /** The place in `methods` of the one that is on. */
+  readonly on: number;
+  /** Why the keys type plain letters all the same: the app in front takes no text, or its field may
+   *  want a password. */
+  readonly plain: "app" | "field" | undefined;
+}
+
 /** The choice of an app that is being made with the keys. */
 export interface SwitcherState {
   /** Which state of it: what is said back names it. */
@@ -206,6 +228,8 @@ export interface ToldApp {
   readonly answers: boolean;
   /** Since when, in milliseconds of the machine's steady clock; `isLate`: a window of it waits, 10 s on. */
   readonly opening: { readonly since: number; readonly isLate: boolean } | undefined;
+  /** When the last of its windows was made that has not shown yet, on the same clock. Not among `windows`. */
+  readonly waitingSince: number | undefined;
 }
 
 /** A program with a window that is no app the system knows. */
@@ -216,6 +240,14 @@ export interface ToldProgram {
   readonly windows: number;
   readonly answers: boolean;
 }
+
+/** What the person started at the locked screen, for this program to do; `back`: it is taken back, as they
+ *  came in or went. */
+export type LeaveOrder = "sleep" | "restart" | "shutDown" | "back";
+
+/** Why such an order came to nothing: an app has work under way or a window did not close; others are
+ *  signed in; anything else. No name goes with it, as anybody can read the locked screen. */
+export type LeaveRefusal = "work" | "people" | "failed";
 
 /** A window of the person's, on any desktop. */
 export interface ToldWindow {
@@ -248,6 +280,8 @@ const FEED_VERSION = 1;
 /** The keys the desktop acts on; a key line naming another is skipped. */
 const SYSTEM_KEYS: ReadonlySet<string> = new Set<SystemKey>(["volumeUp", "volumeDown", "mute", "brightnessUp", "brightnessDown", "keyboardLightUp", "keyboardLightDown", "play", "next", "previous"]);
 
+const LEAVE_ORDERS = ["sleep", "restart", "shutDown", "back"] as const satisfies readonly LeaveOrder[];
+
 /** More characters than this without a line end are no line of the feed: they are dropped, and that is
  *  said. Counted as a string here has them, where one of the longest titles is twice its characters. The
  *  longest state line has 162 thousand, with 64 windows, 65 programs and 32 apps that ask for attention,
@@ -272,6 +306,8 @@ let appsOffered: readonly string[] = [];
 let area: DesktopArea | undefined;
 const desktopListeners = new Set<(row: DesktopRow | undefined) => void>();
 let desktops: DesktopRow | undefined;
+const typingListeners = new Set<(typing: TypingState | undefined) => void>();
+let typing: TypingState | undefined;
 const lockedListeners = new Set<(isLocked: boolean) => void>();
 let locked: boolean | undefined;
 const canLockListeners = new Set<(canLock: boolean) => void>();
@@ -285,6 +321,7 @@ let question: QuestionFeed | undefined;
 let focus: FocusedApp | undefined;
 const endingListeners = new Set<(ending: Ending) => void>();
 const endRefusedListeners = new Set<() => void>();
+const leaveListeners = new Set<(order: LeaveOrder, number: number) => void>();
 let ending: Ending = { canEnd: false, left: undefined };
 let capsLock: boolean | undefined;
 let launcher: LauncherState | undefined;
@@ -412,6 +449,27 @@ function publishDesktops(next: DesktopRow | undefined): void {
   desktopListeners.forEach((listener) => listener(next));
 }
 
+function publishTyping(next: TypingState | undefined): void {
+  if (JSON.stringify(next) === JSON.stringify(typing)) {
+    return;
+  }
+  typing = next;
+  typingListeners.forEach((listener) => listener(next));
+}
+
+/** The ways of typing that a line names, or undefined for one that names none or is not understood. */
+function typingOf(value: unknown): TypingState | undefined {
+  const { methods, on, plain } = (value !== null && typeof value === "object" ? value : {}) as { methods?: unknown; on?: unknown; plain?: unknown };
+  const isMethod = (method: unknown): method is TypingMethod => {
+    const { layout, name, typing: its } = (method !== null && typeof method === "object" ? method : {}) as { layout?: unknown; name?: unknown; typing?: unknown };
+    return typeof its === "string" || (typeof layout === "string" && typeof name === "string");
+  };
+  if (!Array.isArray(methods) || !methods.every(isMethod) || typeof on !== "number" || methods[on] === undefined) {
+    return undefined;
+  }
+  return { methods, on, plain: plain === "app" || plain === "field" ? plain : undefined };
+}
+
 function publishSwitcher(next: SwitcherState | undefined): void {
   if (next?.number === switcher?.number) {
     return;
@@ -495,7 +553,7 @@ function appsOf({ apps, programs, focus: value }: Record<string, unknown>): Told
   return {
     apps: rows(apps).flatMap((row) =>
       typeof row?.id === "string" && typeof row.windows === "number"
-        ? [{ id: row.id, windows: row.windows, answers: row.answers !== false, opening: openingOf(row.opening) }]
+        ? [{ id: row.id, windows: row.windows, answers: row.answers !== false, opening: openingOf(row.opening), waitingSince: typeof row.waiting === "number" ? row.waiting : undefined }]
         : []),
     programs: rows(programs).flatMap((row) =>
       typeof row?.program === "number" && typeof row.windows === "number"
@@ -609,6 +667,11 @@ function openFeed(): void {
     if (message.end === "refused") {
       endRefusedListeners.forEach((listener) => listener());
     }
+    const order = LEAVE_ORDERS.find((o) => o === message.leave);
+    const { n } = message;
+    if (order !== undefined && typeof n === "number") {
+      leaveListeners.forEach((listener) => listener(order, n));
+    }
     if ("switcher" in message) {
       publishSwitcher(switcherOf(message.switcher));
     }
@@ -624,6 +687,8 @@ function openFeed(): void {
     }
     if ("desktops" in message) {
       publishDesktops(desktopsOf(message.desktops));
+      // (Beside it, and left out for a person with one way to type.)
+      publishTyping(typingOf(message.typing));
     }
     if (message.launcher === "wanted") {
       launcherListeners.forEach((listener) => listener("wanted"));
@@ -649,6 +714,7 @@ function openFeed(): void {
     publishCapsLock(undefined);
     publishArea(undefined);
     publishDesktops(undefined);
+    publishTyping(undefined);
     publishAwake(undefined);
     publishAppsToStart([]);
     publishCanLock(false);
@@ -768,6 +834,14 @@ export function bringWindow(window: number): void {
   }
 }
 
+/** Has a dock that hides shown for a moment: there is something in it to be seen now. It is heard once in
+ *  10 seconds, and not while a window covers the screen; for a dock that does not hide it is nothing. */
+export function showDock(): void {
+  if (toldWindows !== undefined) {
+    sayBack("the dock could not be shown", { dock: "look" });
+  }
+}
+
 /** One line to the compositor. Beside the socket that reads: a compositor that hears nothing refuses it
  *  here, and the feed goes on. `failed`: what is logged then. */
 function sayBack(failed: string, line: object): void {
@@ -809,6 +883,19 @@ export function sayOfOffer(word: "open" | "dismiss"): void {
   } catch (e) {
     log(`[shell-feed] the compositor could not be told of the offer: ${(e as Error).message}`);
   }
+}
+
+/** Each thing that the person starts at the locked screen, with the order's number (T2219); returns the way to
+ *  stop. */
+export function watchLeave(listener: (order: LeaveOrder, number: number) => void): () => void {
+  openFeed();
+  leaveListeners.add(listener);
+  return () => leaveListeners.delete(listener);
+}
+
+/** Says why the one of that number came to nothing. Once another has begun it is passed over. */
+export function sayLeaves(why: LeaveRefusal, number: number): void {
+  sayBack("the locked screen could not be told why the computer stays on", { leaves: why, n: number });
 }
 
 /** Says of an app that was to be started that it runs, or that it could not be or has ended. */
@@ -872,6 +959,14 @@ export function watchDesktops(listener: (row: DesktopRow | undefined) => void): 
   return { now: desktops, stop: () => desktopListeners.delete(listener) };
 }
 
+/** The ways the person types (undefined: one and no more), and each change of them; returns the way
+ *  to stop. */
+export function watchTyping(listener: (typing: TypingState | undefined) => void): { readonly now: TypingState | undefined; readonly stop: () => void } {
+  openFeed();
+  typingListeners.add(listener);
+  return { now: typing, stop: () => typingListeners.delete(listener) };
+}
+
 /** Whether the screen is locked (undefined: not said yet), and each change of it; returns the way
  *  to stop. Without a feed there is no lock. */
 export function watchLocked(listener: (isLocked: boolean) => void): { readonly now: boolean | undefined; readonly stop: () => void } {
@@ -904,15 +999,15 @@ export function watchEndRefused(listener: () => void): () => void {
   return () => endRefusedListeners.delete(listener);
 }
 
-/** `begins` and `later` need a press of the person's on this program; `back` takes the order back.
- *  Says whether the line was sent. */
-export function orderEnd(word: "begins" | "later" | "back"): boolean {
+/** `begins` and `later` need a press of the person's on this program; `back` takes the order back. `number`: the
+ *  end is for what was started at the locked screen, which needs no press. Says whether the line was sent. */
+export function orderEnd(word: "begins" | "later" | "back", number?: number): boolean {
   const fd = shellFeed();
   if (fd === undefined || !ending.canEnd) {
     return false;
   }
   try {
-    writeSync(fd, `${JSON.stringify({ end: word })}\n`);
+    writeSync(fd, `${JSON.stringify({ end: word, n: number })}\n`);
     return true;
   } catch (e) {
     log(`[shell-feed] the end could not be ordered: ${(e as Error).message}`);
@@ -994,6 +1089,13 @@ export function askForDesktopEdge(end: number | undefined): void {
 export function askForDesktop(desktop: number): void {
   if (desktops !== undefined) {
     sayOfArea({ desktop });
+  }
+}
+
+/** Asks for one of the ways of typing that the compositor told. What is on comes to `watchTyping`. */
+export function askForTyping(method: TypingMethod): void {
+  if (typing !== undefined) {
+    sayOfArea({ method: "typing" in method ? { typing: method.typing } : { layout: method.layout } });
   }
 }
 

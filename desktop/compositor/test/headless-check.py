@@ -1990,7 +1990,7 @@ EVERYONE = {
     "zwp_idle_inhibit_manager_v1", "xdg_wm_dialog_v1", "zxdg_exporter_v2", "xdg_session_manager_v1",
     "rouge_popup_exit_manager_v1"}
 NOT_APPS = {"org_kde_kwin_appmenu_manager", "wp_security_context_manager_v1", "zxdg_importer_v2", "rouge_awake_manager_v1", "rouge_restore_manager_v1"}
-SHELLS = {"zwlr_layer_shell_v1", "rouge_painter_manager_v1", "ext_idle_notifier_v1"}
+SHELLS = {"zwlr_layer_shell_v1", "rouge_painter_manager_v1", "ext_idle_notifier_v1", "zwp_text_input_manager_v3"}
 
 
 def sandboxed(renderer, target, work):
@@ -3177,6 +3177,8 @@ def app_states(renderer, target, work):
         slides = service(SLIDES)
         slides(f"toplevel 240 170 5533aa app={SLIDES} nobuffer")
         ok, r = comes(lambda: app(SLIDES), (0, True, "late"), 3)
+        waits = lambda: next((a.get("waiting") for a in now()["apps"] if a["id"] == SLIDES), None)
+        waited, began = waits(), since(SLIDES)
         time.sleep(0.3)
         n = pings(slides)
         say(apps="ask", id=SLIDES)
@@ -3184,6 +3186,19 @@ def app_states(renderer, target, work):
         n = pings(slides) - n
         slides("redraw")
         ok2, r2 = comes(lambda: app(SLIDES), (1, True, None))
+        expect(waited is not None and began <= waited <= time.monotonic() * 1000 and waits() is None,
+               f"it is told since when a window of it waits: {waited}, made after {began}, until it shows: {waits()}")
+        two = ask(ctl, {"cmd": "test_desktop_add"})["desktop"]
+        one = ask(ctl, {"cmd": "desktops"})["rows"][0]["in_sight"]
+        ask(ctl, {"cmd": "test_desktop_go", "desktop": two})
+        # (All of it is told anew as a window opens there.)
+        there, n2 = client(None), len(now()["programs"])
+        there("toplevel 200 150 773311")
+        ok3 = comes(lambda: len(now()["programs"]), n2 + 1)[0]
+        r3 = app(SLIDES)
+        gone(there)
+        ask(ctl, {"cmd": "test_desktop_go", "desktop": one})
+        expect(one != two and ok3 and r3 == (1, True, None), f"a window on another desktop than the one in sight is a window: {r3}")
         expect(ok and n == 0 and ok2, f"one whose window waits to be shown takes long: {r}, and is not asked meanwhile ({n}), until it shows: {r2}")
         gone(slides)
         comes(lambda: app(SLIDES), None)
@@ -4989,6 +5004,7 @@ def machine_sleeps(renderer, target, work):
         says(kept and r[-1] is False and stays(r, 2.5) and len(times()) == n, f"never: what was said stays until somebody comes, and then it is not said again: {hints()}")
 
         # T2425, with somebody there. Each sign wakes a loop that rests; one that turns gives it along.
+        # (A turn for something else gives one along at rest too: a slow machine had two in 2 s.)
         was = alive()
         time.sleep(2)
         rests = alive()
@@ -4997,7 +5013,7 @@ def machine_sleeps(renderer, target, work):
             time.sleep(0.05)
         turns = alive()
         r = [(b["signs"] - a["signs"], b["woken"] - a["woken"]) for a, b in ((was, rests), (rests, turns))]
-        says(times()[-1] == SHORT and r[0][0] >= 4 and r[0][1] >= r[0][0] - 1 and r[1][0] >= 4 and r[1][1] <= 1,
+        says(times()[-1] == SHORT and r[0][0] >= 4 and 2 * r[0][1] > r[0][0] and r[1][0] >= 4 and r[1][1] <= 1,
              f"signs in 2 s, and those that a timer woke it for: at rest {r[0]}, with the pointer moving {r[1]} (T2425)")
         # It hangs: no sign.
         comp.send_signal(signal.SIGSTOP)
@@ -13154,19 +13170,18 @@ def scale_ways(renderer, target, work):
             b = byid(ctl, b["id"]) or b
         at = (a["x"] + a["width"], a["y"]) if a else None
         check(a and b and (b["x"], b["y"]) == at, f"{name}: the second window is placed at the first's right edge, {at}: {b and (b['x'], b['y'])} (neighbours 1.5, placed)")
-        meet = round_half_up(at[0] * 1.5) if at else 0
+        # The first window's buffer is round(151.5) = 152 pixels from
+        # round(523.5) = 524: the second begins where that ends (T361).
+        bwa = round_half_up(101 * 1.5)
+        meet = round_half_up(a["x"] * 1.5) + bwa if at else 0
         top = round_half_up(a["y"] * 1.5) if a else 0
         rows = stable(ctl)
         if rows and a and b:
-            bwa = round_half_up(101 * 1.5)
             left = [pixel(rows, meet - 1, top + j) for j in range(0, 60, 7)]
             right = [pixel(rows, meet, top + j) for j in range(0, 60, 7)]
-            # The first window's buffer is round(151.5) = 152 pixels from
-            # round(523.5) = 524: its last column may sit under the
-            # second's first (an overlap of one pixel, never a gap).
-            want_l = [[((bwa - k) & 255, j & 255, 0x33) for j in range(0, 60, 7)] for k in (1, 2)]
+            want_l = [((bwa - 1) & 255, j & 255, 0x33) for j in range(0, 60, 7)]
             want_r = [(0, j & 255, 0x55) for j in range(0, 60, 7)]
-            ok = left in want_l and right == want_r
+            ok = left == want_l and right == want_r
         else:
             ok, left, right = False, None, None
         check(ok, f"{name}: at 1.5, two fractional windows side by side meet at pixel {meet}: the first's last column and the second's first, unblended, no gap: {left and left[:3]} | {right and right[:3]} (neighbours 1.5, no gap or blur)")
@@ -16188,7 +16203,7 @@ def cursors(renderer, target, work):
     """T312 (D83): the compositor draws our cursors, asked of the painter by
     name at the output's scale and placed by their hot spot: the arrow over
     nothing, a standard shape a client names (and the near names that share
-    one of ours, and a name with none, which shows the arrow), the edge of a
+    one of ours), the edge of a
     resize grab and the arrow of a move, the spinner cursors turning; and
     with no painter, still a pointer (the built-in arrow). Against the test
     painter's stand-ins: a box in the name's color, its hot spot a quarter of
@@ -16200,7 +16215,7 @@ def cursors(renderer, target, work):
     name = renderer
     WHITE = (255, 255, 255)
     # Our set's boxes, in points (kit/design/cursors/ours).
-    BOX = {"default": (24, 24), "text": (24, 24), "pointer": (28, 28), "ew-resize": (24, 24), "progress": (28, 40)}
+    BOX = {"default": (24, 24), "text": (24, 24), "pointer": (28, 28), "ew-resize": (24, 24), "progress": (28, 40), "move": (28, 28)}
 
     def near(a, b, tol=3):
         return all(abs(x - y) <= tol for x, y in zip(a[:3], b[:3]))
@@ -16253,7 +16268,8 @@ def cursors(renderer, target, work):
             w = window(ctl)
             mx, my = w["x"] + 150, w["y"] + 100
             move(mx, my)
-            for asked, ours in (("text", "text"), ("pointer", "pointer"), ("e-resize", "ew-resize"), ("col-resize", "ew-resize"), ("zoom-in", "default")):
+            for asked, ours in (("text", "text"), ("pointer", "pointer"), ("e-resize", "ew-resize"), ("col-resize", "ew-resize"), ("zoom-in", "zoom-in"),
+                                ("zoom-out", "zoom-out"), ("cell", "cell"), ("vertical-text", "vertical-text"), ("move", "move"), ("all-scroll", "move")):
                 r = pr(f"cursor-shape {asked}")
                 ok = r == "ok" and wait_for(lambda: shows(ours, mx, my)[0], 3)
                 check(ok, f"{at}: a client asks for {asked}: ours, {ours}: {shows(ours, mx, my, False)[1]}")
@@ -17510,6 +17526,68 @@ def stuck(renderer, target, work):
         time.sleep(0.2)
         r2 = ring(pic(ctl), cx, cy)
         check(marked and r1 == r2 and any(p[0] > 0xf0 for p in r1), f"{name}: with reduced motion the spinner holds one phase (D202 2, reduced motion)")
+
+        # T1936: it fades in and out in its place, and between the two nothing runs.
+        frames = lambda: (lambda f: f["drawn"] + f["empty"])(ask(ctl, {"cmd": "frames"})["frames"])
+        here = lambda: ring(pic(ctl), cx, cy)
+        body = lambda: pixel(pic(ctl), x + 20, y + 20)
+
+        def halfway(over):
+            """Its points at half their strength over a color: the same ring, no part of it further on.
+            (The painter's here covers what is under it, so each is midway.)"""
+            want = [tuple((a + b) / 2 for a, b in zip(p, over)) for p in r1]
+            is_so = lambda: (lambda seen: seen if all(near(a, b) for a, b in zip(seen, want)) else None)(here())
+            return wait_for(is_so, 2)
+
+        def hold(what, ms):
+            ask(ctl, {"cmd": f"hold_{what}", "ms": ms})
+
+        def at_rest():
+            time.sleep(0.4)
+            n = frames()
+            time.sleep(0.4)
+            return frames() - n
+
+        n = at_rest()
+        check(n == 0, f"{name}: with reduced motion nothing is drawn while the still spinner is there: {n} frames in 400 ms (T1936, at rest)")
+        hold("leaving", 90)
+        p1("thaw")
+        light = wait_for(lambda: near(body(), C1), 2)
+        half = halfway(C1)
+        time.sleep(0.2)
+        check(light and half and here() == half, f"{name}: with reduced motion, 90 ms after its app answers again, the layer is gone and the spinner is there at half its strength, in its place, and does not turn: {(half or here())[:4]} (T1936, out)")
+        hold("leaving", None)
+        gone = wait_for(lambda: all(near(p, C1) for p in here()), 2)
+        n = at_rest()
+        check(gone and n == 0, f"{name}: then it is gone, and nothing more is drawn: {here()[:3]}, {n} frames (T1936, gone)")
+        hold("entering", 90)
+        marked = stop_answering(ctl, p1, i1)
+        half = halfway(DARK)
+        time.sleep(0.2)
+        check(marked and half and here() == half, f"{name}: 90 ms after its app stops answering again, the spinner is there at half its strength over the layer, in its place, and does not turn: {(half or here())[:4]} (T1936, in)")
+        hold("entering", None)
+        check(wait_for(lambda: here() == r1, 2), f"{name}: then it is as it was (T1936, there)")
+
+        # As it runs: how strong its brightest point is, picture after picture. (Looked into after: that
+        # takes longer than a fade.)
+        k = max(range(24), key=lambda i: r1[i][0])
+        for word, over, end in (("thaw", C1, 0), ("freeze", DARK, 1)):
+            p1(word)
+            if word == "freeze":
+                ask(ctl, {"cmd": "test_click", "x": cx, "y": cy})
+                park(ctl)
+            pngs, stop_at = [], time.monotonic() + (0.6 if word == "thaw" else 1.4)
+            while time.monotonic() < stop_at:
+                png = ask(ctl, {"cmd": "picture"})["png"]
+                if not pngs or png != pngs[-1]:
+                    pngs.append(png)
+            seen = [png_rgba(png)[2] for png in pngs]
+            # Only with the layer as it will be: gone, or there.
+            strong = [round((ring(rows, cx, cy)[k][0] - over[0]) / (r1[k][0] - over[0]), 2) for rows in seen if near(pixel(rows, x + 20, y + 20), over)]
+            strong = [v for v in strong if v > 0.02] if end else strong
+            steps = [v for v in strong if 0.02 < v < 0.98]
+            check(len(steps) >= 2 and steps == sorted(steps, reverse=not end) and abs(strong[-1] - end) < 0.02,
+                  f"{name}: with reduced motion it {'comes' if end else 'goes'} by steps: {strong} (T1936, {'coming' if end else 'going'})")
         p1("thaw")
 
     run_one(renderer + "-stuck-rm", reduced, extra_env={"ROUGE_REDUCED_MOTION": "1"})
@@ -26695,7 +26773,7 @@ class LockDrawer:
 
 
 @contextlib.contextmanager
-def lock_draws(renderer, target, rt, name, right, env=None, permit=30):
+def lock_draws(renderer, target, rt, name, right, env=None, permit=30, pieces={}):
     """`lock_with`, and a piece that draws the locked screen. `born()` waits for
     its next start."""
     path = os.path.join(rt, name + ".draws")
@@ -26709,7 +26787,7 @@ def lock_draws(renderer, target, rt, name, right, env=None, permit=30):
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
         listener.bind(path)
         listener.listen(4)
-        with lock_with(renderer, target, rt, name, right, env, permit, pieces={"draws": f"command = {probe} --connect {path}\nlock = yes\n"}) as c:
+        with lock_with(renderer, target, rt, name, right, env, permit, pieces={"draws": f"command = {probe} --connect {path}\nlock = yes\n", **pieces}) as c:
             c.program = lambda: ask(c.ctl, {"cmd": "lock_state"})["program"]
             try:
                 yield c, born
@@ -26839,7 +26917,7 @@ def lock_line(renderer, target, work):
         d = born()
         told(d, lambda t: t.get("stage") == "open", "its first state")
         main = [o["name"] for o in ask(c.ctl, {"cmd": "scale"})["outputs"]]
-        rest = {"stage": "open", "rests": True, "moves": renderer == "gles", "screens": main, "typed": 0, "caps": False, "layout": "English (US)", "check": "ready", "until": None}
+        rest = {"stage": "open", "rests": True, "moves": renderer == "gles", "screens": main, "typed": 0, "caps": False, "layout": "English (US)", "check": "ready", "until": None, "keys": 0}
         say(d.lines()[0] == {"lock": 1} and {k: v for k, v in d.told().items() if k != "n"} == rest, f"open, it is told the version and to rest: {d.lines()}")
         has = set(d.p("globals").split())
         say({"zwlr_layer_shell_v1", "wl_seat"} <= has <= MAY_HAVE, f"it is offered what it draws with and nothing else: {sorted(has - MAY_HAVE)}")
@@ -26956,9 +27034,9 @@ def lock_line(renderer, target, work):
         say(hears(k, CLOSED) and not has_menu(), f"a press is good for one: {words()[k:]}")
         click(c, d)
         d.says({"menu": "open"}, {"submit": "now"})
-        must(wait_for(has_menu, 2), "a menu")
+        stands = wait_for(has_menu, 2)
         time.sleep(0.3)
-        say(len(c.accounts.asked) == n + 1, f"and not for a menu and Return: asked {len(c.accounts.asked) - n} times")
+        say(stands and has_menu() and len(c.accounts.asked) == n + 1, f"and not for a menu and Return: {has_menu()}, asked {len(c.accounts.asked) - n} times")
         k = len(words())
         press(c.ctl, DOWN, ENTER)
         ok = hears(k, {"key": "down"}, {"key": "return"}, CLOSED)
@@ -27058,7 +27136,7 @@ def lock_line(renderer, target, work):
         held = c.win("pointer").split()[3]
         button(c, "release", mid)
         say(buttons(d) == ups and ups % 2 == 0 and c.win("pointer").split()[3] == held, f"a button held on it is let go for it, and its release is nobody's: {ups}, {c.win('pointer')}")
-        say(until(d, lambda t: {k: v for k, v in t.items() if k != "n"} == rest) and red(c.look()), f"open, the desktop is there and it rests: {d.told()}")
+        say(until(d, lambda t: {k: v for k, v in t.items() if k != "n"} == {**rest, "keys": t["keys"]}) and red(c.look()), f"open, the desktop is there and it rests: {d.told()}")
 
         if renderer == "gles":
             return
@@ -28188,6 +28266,36 @@ def screen_unused(renderer, target, work):
             say(old == 0 and not c.program()["late"], f"lit, its picture of before is at no moment shown: {old}, {c.program()}")
             ok = bool(wait_for(lambda: (t := d.answers())["typed"] == 1 and not t["rests"], 3))
             say(ok and wait_for(its, 2) and not screen()["is_off"], f"the key that lights it is typed, and the program is there again: {d.told()}, {seen()}")
+
+            # What was open on it goes as the dark comes, so that a key that lights it finds nothing (T2219).
+            def click():
+                for state in ("press", "release"):
+                    told_to(c.ctl, {"cmd": "test_button", "x": SIZE[0] // 2, "y": SIZE[1] // 2, "state": state})
+
+            def answered(want):
+                return bool(wait_for(lambda: want(d.answers()) and (p := c.program())["drawn"] == p["told"], 2, 0.02))
+
+            press(c.ctl, ESCAPE)
+            press(c.ctl, 15, ENTER)
+            d.says({"menu": "open"})
+            ok = answered(lambda t: c.program()["menu"] and c.program()["bar"])
+            due()
+            p, _ = c.program(), d.answers()
+            wait_for(lambda: screen()["is_off"], 1, 0.01)
+            n = len(d.lines())
+            press(c.ctl, ENTER)
+            keys = lambda: [l for l in d.lines()[n:] if "key" in l]
+            lit = answered(lambda t: not t["rests"])
+            say(ok and not (p["late"] or p["menu"] or p["bar"]) and lit and keys() == [], f"a menu and the bar are closed as the dark comes, and the Return that lights it is not theirs: {ok}, {p}, {lit}, {keys()}")
+            click()
+            d.says({"start": "restart"})
+            ok = answered(lambda t: t.get("leave", {}).get("is") == "asks")
+            due()
+            t, _ = d.told(), d.answers()
+            say(ok and "leave" not in t, f"and so is the question before a restart: {ok}, {t}")
+            wait_for(lambda: screen()["is_off"], 1, 0.01)
+            touch()
+            assert answered(lambda t: not t["rests"]), d.told()
 
             # The login service is heard no more while the machine sleeps and the screen is dark.
             due()
@@ -33353,7 +33461,7 @@ TOUCHPAD_TARGET = [os.path.join("..", "touchpad", "target", "checked")]
 # the steps out evenly: a step missing here counts as DEFAULT_SECONDS, and the
 # check prints each step's time to refresh these.
 STEP_SECONDS = {
-    "modes": (75, 76), "stuck": (58, 59), "material_move": (40, 66), "drag_picture": (51, 52), "painter": (50, 52),
+    "modes": (75, 76), "stuck": (67, 68), "material_move": (40, 66), "drag_picture": (51, 52), "painter": (50, 52),
     "popup_exit": (51, 50), "grip_band": (49, 49), "cursor_pictures": (23, 24), "app_states": (44, 44),
     "windows_come_back": (95, 0), "window_exit": (41, 43), "glides": (41, 42), "materials": (41, 41),
     "card_times": (4, 69), "edge": (34, 35), "window_enter": (32, 34), "row_pictures": (30, 34),
@@ -33374,7 +33482,7 @@ STEP_SECONDS = {
     "pasted": (10, 10), "row_carries": (10, 10), "screens": (10, 10), "stage1": (10, 10), "window_align": (20, 0),
     "desktops_row": (9, 9), "launcher_edges": (9, 9), "named_app": (8, 9), "run": (8, 9), "focus_after_menu": (8, 8),
     "focus_feed": (8, 8), "screens_own": (8, 8), "touchpad_replay": (8, 8), "buffers_held": (7, 7),
-    "lock_table": (14, 0), "lock_sleep": (50, 0), "screen_unused": (85, 0), "screen_held": (45, 0), "lock_line": (96, 18), "scales": (7, 7), "pointer_lookup": (12, 0), "popup_grabs": (6, 6), "pinches": (5, 6),
+    "lock_table": (14, 0), "lock_sleep": (50, 0), "screen_unused": (99, 0), "screen_held": (45, 0), "lock_line": (96, 18), "scales": (7, 7), "pointer_lookup": (12, 0), "popup_grabs": (6, 6), "pinches": (5, 6),
     "asked_unread": (5, 5), "connections": (5, 5), "desktops_long": (10, 0), "fill_wallpaper": (5, 5),
     "first_place": (5, 5), "holds": (5, 5), "key_release": (8, 0), "material_shared": (0, 8), "outermost": (4, 4),
     "pieces": (4, 4), "keyboard_lock_key": (6, 0), "sandboxed": (3, 3), "scrolling": (3, 3), "lock_starts": (5, 0),

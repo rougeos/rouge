@@ -45,6 +45,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -1294,11 +1295,34 @@ fn late_leave(h: &Host, at: Slot, s: &State, notes: Vec<PopupNotification>) -> V
     let (leaves, mut now): (Vec<_>, Vec<_>) = notes.into_iter().partition(|n| left(n).is_some());
     LATE.with_borrow_mut(|late| {
         late.extend(leaves.into_iter().map(|n| (at, n)));
-        let (due, rest): (Vec<_>, Vec<_>) = std::mem::take(late).into_iter().partition(|(slot, n)| *slot == at && left(n).is_some_and(&is_due));
+        let (due, rest): (Vec<_>, Vec<_>) = std::mem::take(late).into_iter().partition(|(slot, n)| *slot == at && left(n).is_some_and(is_due));
         *late = rest;
         now.extend(due.into_iter().map(|(_, n)| n));
     });
     now
+}
+
+/// What the fields in popups hold: the text, the caret and what an input method is composing.
+/// A field is drawn from its editor as it was when the window's view last ran, and a key or a press
+/// in a popup changes the editor alone: where this differs once the popups were stepped, the view
+/// runs again (T2465). A hash, so that no copy of a password is made.
+fn held_in_fields(h: &Host, s: &State) -> u64 {
+    let tree = h.tree();
+    let is_in_popup = |mut id: NodeId| {
+        while id != kit_core::ROOT {
+            if s.shown.contains_key(&id) {
+                return true;
+            }
+            let Some(node) = tree.nodes.get(&id) else { break };
+            id = node.parent;
+        }
+        false
+    };
+    h.editors.iter().filter(|(id, _)| is_in_popup(**id)).fold(0u64, |all, (id, edit)| {
+        let mut one = DefaultHasher::new();
+        (id, &edit.text, edit.anchor, edit.focus, edit.preedit()).hash(&mut one);
+        all.wrapping_add(one.finish())
+    })
 }
 
 /// Each poll of the window: its popups stepped, with the window's state lent to their
@@ -1318,13 +1342,14 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
         }
     }
     let Some(mut host) = popups.state.borrow_mut().host.take() else { return false };
+    let typed = held_in_fields(h, &popups.state.borrow());
     let notes = rune::popup::lend_parent_state(h, || {
         let notes = host.poll_events();
         let _ = host.drain_actions();
         notes
     });
     let _ = host.schedule_retry_wake(tx);
-    let mut changed = false;
+    let mut changed = held_in_fields(h, &popups.state.borrow()) != typed;
     let mut reheld = Vec::new();
     #[cfg(feature = "test-hooks")]
     let notes = late_leave(h, popups.at, &popups.state.borrow(), notes);

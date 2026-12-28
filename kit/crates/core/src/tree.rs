@@ -198,6 +198,8 @@ pub struct Tree {
     /// Set once any node has had a style with window-relative lengths: from then on, what a
     /// backend built depends on the window's exact size, not only on its breakpoint.
     pub window_relative: bool,
+    /// Set once any node has had an `assistive_refusal`: until then nobody looks for one.
+    has_assistive_refusal: bool,
     /// Template lists: their template and records (`template.rs`).
     pub lists: HashMap<NodeId, ListData>,
     /// In the tree of a template list's rows, which are kept apart from the list: what the list box
@@ -208,7 +210,7 @@ pub struct Tree {
     pub arrangements: HashMap<NodeId, crate::paragraph::Arrangement>,
     /// The commands of each window as last published, by its node ([`ROOT`]: the app's one window,
     /// with no node; `Op::Commands`, `docs/commands.md`).
-    commands: HashMap<NodeId, Value>,
+    commands: HashMap<NodeId, Arc<Value>>,
 }
 
 /// How a node changed: by a batch that moves, or by one that lands at once ([`crate::motion`]). The last
@@ -249,6 +251,7 @@ impl Tree {
             self.warnings.push("only a field that asks for a password can show its letters (`revealed`)".into());
         }
         self.window_relative |= props.uses_window();
+        self.has_assistive_refusal |= props.assistive_refusal.is_some();
         props
     }
 
@@ -719,8 +722,10 @@ impl Tree {
                 Ok(false)
             }
             Op::Commands { root, doc } => {
-                if root == ROOT || self.nodes.contains_key(&root) {
-                    self.commands.insert(root, doc);
+                if doc.is_null() {
+                    self.commands.remove(&root);
+                } else if root == ROOT || self.nodes.contains_key(&root) {
+                    self.commands.insert(root, Arc::new(doc));
                 }
                 Ok(false)
             }
@@ -864,7 +869,12 @@ impl Tree {
     /// The commands that the window of `root` has published, or else those published in no window;
     /// `Null` before there are any.
     pub fn commands_in(&self, root: NodeId) -> &Value {
-        self.commands.get(&root).or_else(|| self.commands.get(&ROOT)).unwrap_or(&Value::Null)
+        self.commands.get(&root).or_else(|| self.commands.get(&ROOT)).map_or(&Value::Null, |doc| &**doc)
+    }
+
+    /// The same, to keep: another one each time they are published. None where there are none.
+    pub fn commands_kept(&self, root: NodeId) -> Option<Arc<Value>> {
+        [root, ROOT].iter().find_map(|root| self.commands.get(root).cloned())
     }
 
     /// Whether `root` has something to draw: the node of a window, or of a surface, is nothing alone.
@@ -1081,6 +1091,12 @@ impl Tree {
             Some(Role::Cell) if self.rows_of == Some(Role::Tree) || self.is_item_of_grid(id) => Some(Role::TreeItem),
             role => role,
         }
+    }
+
+    /// Whether node `id` is inside one that refuses what assistive technology asks (`assistive_refusal`).
+    pub fn refuses_assistive(&self, id: NodeId) -> bool {
+        let above = |id: NodeId| self.nodes.get(&id).map(|n| n.parent);
+        self.has_assistive_refusal && std::iter::successors(above(id), |id| above(*id)).any(|id| self.nodes.get(&id).is_some_and(|n| n.props.assistive_refusal.is_some()))
     }
 
     /// What the list box around template list `list`, or the grid of its items, is told as on macOS, for
