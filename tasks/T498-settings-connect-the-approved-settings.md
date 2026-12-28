@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T07:55Z
+updated: 2026-12-28T10:25Z
 blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 parent: T118
 ---
@@ -139,3 +139,15 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - In the T2299 trial check silence before answering, microphone input alone after approval and withdrawal while playback continues. No change to the review layout.
 - 2026-12-28T07:55Z Read the proposed Reasons(id) call in OS 5080a9d98 (T2299). About is unchanged. Attribute the localized line to the app. The package supplies it and the system has not verified it. The service selects one line of up to 120 characters with an English fallback.
   - Check a missing reason and a reason without a matching request. Use Access for the installed app’s requests and Answers for the saved choices. Wait for the interface on main and a matching image before the installed check.
+- 2026-12-28T08:44Z T2334 will need a per-app Settings switch for allowing devices on the home network to reach the app (D454). Kit owns the prompt. A program listening on all addresses has not given consent. The switch also covers UDP where the service cannot infer when to ask.
+  - Wait for the OS interface and the Kit design before integrating. Keep this separate from checking internet access in T2159.
+- 2026-12-28T09:55Z For later Settings screens, read D462 and T2344. Only an administrator can forget a saved network. Follow the account at the screen for Wi-Fi and the current network for its hardware address. The service changes are pending. Keep this separate from the automatic sign-in check in T2159.
+  - In the revised T826 design, Settings has no list of forwarded ports. Distinguish retrying a command after linking from reopening an app for its folder and engine access. When unlinking, explain that folder access can last until the app closes. Settings can read why a session ended after reconnecting.
+- 2026-12-28T10:07Z OS shared the revised Settings calls for T2344. Use the saved network’s available actions when drawing Forget, handle refusal if administrator status changes and show the network-specific address only when supplied.
+  - For T2351, Settings will offer the startup system and delay when two systems are installed. Wait for OS to share the interface. Track developer mode and environments with T2352, T2353 and T2357.
+- 2026-12-28T10:13Z The owner changed the saved Wi-Fi rule in T2224 at 10:09 UTC. Use the same removal rules as Bluetooth. Pairing belongs in Settings. An administrator can remove another account’s item after a warning. Other people can remove their own or obtain administrator approval for another account’s item.
+  - Asked OS and Kit how to present ownership and approval for both. Kit 55 adds network.joinWithPassword. Pass a field handle and keep passwords out of application state.
+- 2026-12-28T10:23Z Reviewed the OS drafts. D465 applies to both Wi-Fi and Bluetooth. Treat unknown ownership like another person’s item. A stale selection requires a refresh. Until the system prompt arrives, explain when an administrator is needed.
+  - For T1813 keep the pending account connection only until confirmation or leaving the screen. Asked for a system presentation of the one-time key. The person needs to see which details the administrator still knows.
+  - T2351 proposes 1–60 seconds and a default only on a two-system machine. T2352 distinguishes an unknown developer setting from off. Switching it off need not mean every environment has closed.
+- 2026-12-28T10:25Z OS clarified the T2344 reply. On changed, call ListSaved again. A new saving of the same network has its own ID. Approval will belong to the system prompt. The D465 rule is in spec 17 at 858e7846b.
