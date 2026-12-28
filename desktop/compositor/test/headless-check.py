@@ -26623,12 +26623,22 @@ def lock_line(renderer, target, work):
         gone, took = let_go(2), time.monotonic() - t0
         say(gone and 0.25 <= took <= 0.8 and covered(c, 0.1), f"which does not come: after {took:.2f} s the line goes, with the cover on the screen: {c.program()}")
         # The sleep was shorter than what makes it late: its picture of before has an old time on it all the same.
-        n, old, end = len(bus.sleep_lines), 0, time.monotonic() + 0.4
+        bus.refuses_sleep = True
+        old, end = 0, time.monotonic() + 0.4
         bus.sleeps(False)
         while time.monotonic() < end:
             old += all_of(c.look(), BLUE)
         now, t = c.program(), d.told()
         say(old == 0 and not t["rests"] and not now["late"], f"awake, its picture of before is at no moment shown: {old}, {t}, {now}")
+        say(until(d, lambda t: not t["rests"]) and blue(c), f"and with a new one it is there again: {c.program()}")
+        # And where we had no line on the sleep, which waited for nothing then.
+        bus.sleeps(True)
+        must(wait_for(lambda: d.told()["rests"], 0.5, 0.01), "the rest")
+        n, bus.refuses_sleep = len(bus.sleep_lines), False
+        bus.sleeps(False)
+        ok = bool(wait_for(lambda: not d.told()["rests"], 0.5, 0.01)) and covered(c, 0.2) and not any(all_of(c.look(), BLUE) for _ in range(3))
+        now = c.program()
+        say(ok and not now["late"], f"nor after a sleep that we had no line on: {ok}, {now}")
         must(wait_for(lambda: len(bus.sleep_lines) > n, 3), "the line on the next sleep")
         say(until(d, lambda t: not t["rests"]) and blue(c), f"and with a new one it is there again: {c.program()}")
 
