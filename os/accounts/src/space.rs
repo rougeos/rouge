@@ -345,28 +345,14 @@ pub fn signin_growth(want: u64, need: u64, rooms: (i64, i64)) -> u64 {
     want.min(rooms.0.max(0) as u64).max(need.min(rooms.1.max(0) as u64))
 }
 
-/// A folder gives back only what both plans ask of it (`other`: the same
-/// pass planned another way).
-fn shrinks_of_both(d: &mut [i64], other: &[i64]) {
-    for (d, other) in d.iter_mut().zip(other).filter(|(d, _)| **d < 0) {
-        *d = (*other).max(*d).min(0);
-    }
-}
-
-/// A rebalance's plan over the folders, `None` for one that was not measured
-/// (its lock held, or unreadable): that one counts as `NO_HAVE`, which the plan
-/// asks nothing of (no capacity, nothing free). It still counts as an empty
-/// one, which lowers every other folder's share: nothing is taken
-/// back that a plan without it would not take too (T354).
-fn pass_plan_measured(fl: &Floor, free: i64, have: &[Option<Have>], band: u64) -> (Vec<i64>, i64) {
-    let all: Vec<Have> = have.iter().map(|h| h.unwrap_or(NO_HAVE)).collect();
+/// A rebalance's plan over each folder's last measure, and whether that was
+/// taken now. One that is busy or unreadable is asked nothing; with one never
+/// measured, none is asked (T354).
+fn pass_plan_measured(fl: &Floor, free: i64, have: &[(Option<Have>, bool)], band: u64) -> (Vec<i64>, i64) {
+    let all: Vec<Have> = have.iter().map(|h| h.0.unwrap_or(NO_HAVE)).collect();
     let (mut d, line) = pass_plan(fl, free, &all, band);
-    let known: Vec<Have> = have.iter().flatten().copied().collect();
-    if known.len() < have.len() {
-        let mut without = pass_plan(fl, free, &known, band).0.into_iter();
-        let without: Vec<i64> = have.iter().map(|h| h.and_then(|_| without.next()).unwrap_or(0)).collect();
-        shrinks_of_both(&mut d, &without);
-    }
+    let unknown = have.iter().any(|h| h.0.is_none());
+    d.iter_mut().zip(have).filter(|(_, h)| unknown || !h.1).for_each(|(d, _)| *d = 0);
     (d, line)
 }
 
@@ -1822,6 +1808,7 @@ pub struct Open {
     /// item 6).
     pub failed: std::sync::atomic::AtomicBool,
     pub refusal: Mutex<Refusal>,
+    seen: Mutex<Option<Have>>,
 }
 
 /// What a shrink that was refused or cut short leaves behind in a folder that
@@ -2067,7 +2054,7 @@ fn register_as(user: &str, image: File, dir: File, mark: bool) {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let o = Open { image: Arc::new(image), dir, leaving: std::sync::atomic::AtomicBool::new(false), failed: std::sync::atomic::AtomicBool::new(false),
-                   refusal: Mutex::new(Refusal { mark, ..Refusal::default() }) };
+                   refusal: Mutex::new(Refusal { mark, ..Refusal::default() }), seen: Mutex::new(None) };
     state().open.insert(user.to_string(), (id, Arc::new(o)));
 }
 
@@ -2730,7 +2717,14 @@ fn have_of(o: &Open) -> Have {
 fn try_have_of(o: &Open) -> Res<Have> {
     let (size, _) = dev_info(&o.dir)?;
     let (_, free) = statfs(&o.dir)?;
-    Ok(Have { size, free, max: max_fs(&o.image)? })
+    let have = Have { size, free, max: max_fs(&o.image)? };
+    *o.seen.lock().unwrap_or_else(|e| e.into_inner()) = Some(have);
+    Ok(have)
+}
+
+/// What the registration `id` of `user` read when it was last measured.
+fn last_seen(user: &str, id: u64) -> Option<Have> {
+    state().open.get(user).filter(|(i, _)| *i == id).and_then(|(_, o)| *o.seen.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
 const NO_HAVE: Have = Have { size: 0, free: 0, max: 0 };
@@ -2801,13 +2795,15 @@ fn rebalance_pass() -> Vec<String> {
     let acts = |d: &[i64], free: i64, line: i64| d.iter().any(|d| *d < 0 || growth(*d, free, line) >= PIECE);
     let look = |p: Res<(u64, u64)>| {
         let (psize, pfree) = p.ok()?;
-        let (have, refused): (Vec<Option<Have>>, Vec<bool>) =
-            open.iter().map(|(u, id)| with_folder(u, *id, |o| (try_have_of(o).ok(), o.refused_lately())).unwrap_or((None, false))).unzip();
+        let (have, refused): (Vec<(Option<Have>, bool)>, Vec<bool>) = open.iter().map(|(u, id)| {
+            let (now, refused) = with_folder(u, *id, |o| (try_have_of(o).ok(), o.refused_lately())).unwrap_or((None, false));
+            (now.map(|h| (Some(h), true)).unwrap_or_else(|| (last_seen(u, *id), false)), refused)
+        }).unzip();
         // Each folder keeps min_free, hold or not (G1); grows only from
         // above the reserve or the floor held (G2).
         let free = short_in_test(pfree) as i64;
         let (mut d, line) = pass_plan_measured(&Floor::now(psize), free, &have, band(psize));
-        let have: Vec<Have> = have.into_iter().map(|h| h.unwrap_or(NO_HAVE)).collect();
+        let have: Vec<Have> = have.into_iter().map(|h| h.0.unwrap_or(NO_HAVE)).collect();
         // Not a folder that refused it lately.
         for (d, _) in d.iter_mut().zip(refused).filter(|(d, r)| **d < 0 && *r) {
             *d = 0;
@@ -2848,7 +2844,7 @@ fn rebalance_pass() -> Vec<String> {
         #[cfg(test)]
         SECOND_LOOKS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let Some(again) = look(partition_seen()) else { return done };
-        shrinks_of_both(&mut d, &again.1);
+        d.iter_mut().zip(again.1).filter(|(d, _)| **d < 0).for_each(|(d, again)| *d = again.max(*d).min(0));
     }
     if !acts(&d, free, line) {
         if !somebody_waits() {
@@ -3854,14 +3850,13 @@ mod tests {
     fn a_folder_not_measured_is_asked_nothing_and_lowers_no_share() {
         let p = 100 * G;
         let fl = Floor::with(p, 0);
-        let (a, c) = (h(40 * G, 30 * G), h(20 * G, G));
+        let (a, b, c) = (h(40 * G, 30 * G), h(10 * G, G), h(20 * G, G));
         for free in [50 * G as i64, fl.reserve as i64 + G as i64, fl.reserve as i64 / 2, -(G as i64)] {
-            let (d, _) = pass_plan_measured(&fl, free, &[Some(a), None, Some(c)], band(p));
-            let (without, _) = pass_plan(&fl, free, &[a, c], band(p));
-            assert_eq!(d[1], 0, "free {free}");
-            for (d, without) in [(d[0], without[0]), (d[2], without[1])] {
-                assert!(d >= without.min(0), "free {free}: {d} asked, {without} without it");
-            }
+            let (all, _) = pass_plan(&fl, free, &[a, b, c], band(p));
+            let (d, _) = pass_plan_measured(&fl, free, &[(Some(a), true), (Some(b), false), (Some(c), true)], band(p));
+            assert_eq!(d, [all[0], 0, all[2]], "free {free}");
+            let (d, _) = pass_plan_measured(&fl, free, &[(Some(a), true), (None, false), (Some(c), true)], band(p));
+            assert_eq!(d, [0, 0, 0], "free {free}, one never measured");
         }
     }
 
@@ -6328,6 +6323,31 @@ mod root {
         *SHORT.lock().unwrap() = None;
         rouge_peer::log!("MEASURE short and stays so: {done:?}");
         assert!(size("pa") + size("pb") < was.0 + was.1, "no folder gave back");
+        sign_out("pa");
+        sign_out("pb");
+    }
+
+    // Task T354: a busy folder still counts, so that another does not grow
+    // into its share.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs, a few GiB"]
+    fn a_busy_folder_keeps_its_share_from_the_others() {
+        let base = setup("t354-share", "8G");
+        let _torn = Torn(base.clone());
+        let (a, b) = (create("pa", 6 << 30), create("pb", 1 << 30));
+        sign_in("pa", &a).unwrap();
+        sign_in("pb", &b).unwrap();
+        fill_nearly_all();
+        rebalance();
+        rebalance();
+        let size = || dev_info(&opened("pa").dir).unwrap().0;
+        let was = size();
+        let fl = folder_lock("pb");
+        let held = fl.lock().unwrap();
+        let done = rebalance();
+        drop(held);
+        rouge_peer::log!("MEASURE pa: {} MiB, {} MiB with pb busy: {done:?}", was >> 20, size() >> 20);
+        assert!(size() <= was + band(partition().unwrap().0), "{done:?}");
         sign_out("pa");
         sign_out("pb");
     }
