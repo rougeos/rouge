@@ -318,7 +318,8 @@ def with_the_rule(desk):
         return took[-1]
     state = lambda app, is_so: until(lambda: is_so((desk.states() or {}).get(app)), 5)
     try:
-        s = seen["sources"] = {"outside": sources(), "an app": sources(ONE)}
+        # Ten times: what is taken from a program a moment after it connected is seen in some of them only.
+        s = seen["sources"] = {"outside": sorted({n for _ in range(10) for n in sources()}), "an app": sources(ONE)}
         checks["an app without an answer sees one microphone, the silent one, and other programs see the real one"] = (
             s["an app"] == [STAND_IN] and "g34-microphone" in s["outside"] and STAND_IN not in s["outside"])
         # The person's own programs, outside a sandbox: the sound tools, and the one that the desktop uses itself.
@@ -394,17 +395,21 @@ def with_the_rule(desk):
         for r in (outside, inside):
             r.end()
 
-        # The answers' service goes and takes long to come back: no change is announced.
+        # The answers' service goes and takes long to come back: no change is announced. Somebody calls it, as the
+        # rule does not without a change, and hears nothing for this time.
         answers_start_after(12)
         t = time.monotonic()
+        caller = threading.Thread(target=answers, args=("Read",), daemon=True)
+        caller.start()
         time.sleep(4)
         o = seen["the answers' service is silent"] = {
             "a yes goes on": one.now(), "a new recording": recording(ONE).now(), "outside": recording(None).now(), "plays": plays(ONE)}
-        state_then = answers_state()
+        state_then, is_silent = answers_state(), caller.is_alive()
         o["the service"] = f"{state_then} after {round(time.monotonic() - t, 1)} s"
         checks["a silent answers' service holds nobody up"] = (
-            state_then == "activating" and o["a yes goes on"] == o["a new recording"] == o["outside"] == "tone" and o["plays"])
+            state_then == "activating" and is_silent and o["a yes goes on"] == o["a new recording"] == o["outside"] == "tone" and o["plays"])
         answers_start_after(0)
+        caller.join(15)
         for r in took:
             if r is not one:
                 r.end()
