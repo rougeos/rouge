@@ -313,6 +313,11 @@ pub fn resize_forget(surface: &WlSurface) {
     with_resize_state(surface, |s| *s = ResizeState::Idle);
 }
 
+/// Whether the person is resizing this toplevel, or its last commit of that is still to come.
+pub fn is_resizing(surface: &WlSurface) -> bool {
+    !matches!(with_resize_state(surface, |s| *s), ResizeState::Idle)
+}
+
 fn with_resize_state<T>(surface: &WlSurface, f: impl FnOnce(&mut ResizeState) -> T) -> T {
     with_states(surface, |states| {
         states.data_map.insert_if_missing(RefCell::<ResizeState>::default);

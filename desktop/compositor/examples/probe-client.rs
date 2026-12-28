@@ -1188,6 +1188,15 @@ impl Dialogs {
                 }
                 "ok".into()
             }
+            // Drawn at another size of its own, with nothing asked of it.
+            ["size", name, w, h] => {
+                let win = &mut self.windows.get_mut(*name).unwrap().win;
+                (win.w, win.h) = (w.parse().unwrap(), h.parse().unwrap());
+                cx.draw(win);
+                win.surface.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
             // Many small windows with these flags, shown together: over the
             // main one, each over the last (`chain`), or over none (`alone`).
             ["many", n, flags @ ..] => {

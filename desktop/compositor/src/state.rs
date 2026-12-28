@@ -2930,6 +2930,7 @@ impl CompositorHandler for Comp {
                     self.map_if_ready(&window);
                     self.mode_commit(&window);
                     size_left(&window);
+                    self.dialog_sized(&window);
                     self.session_commit(&window, true);
                 } else {
                     self.session_commit(&window, false);
