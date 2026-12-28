@@ -2,7 +2,7 @@
 // the desktop's one program (apps/shell). Its look is design/notifications.md, section 15.
 //
 // The compositor moves the desktop's edge and shows this surface beside it (T1731). The surface is
-// made once and stays drawn, empty while the column is shut; its content comes at the word that the
+// there only while the column is open (useColumnSurface.ts); its content comes at the word that the
 // edge is in, never at the press, and leaves at the ask to give it back. It draws no background:
 // the black is the compositor's.
 //
@@ -13,6 +13,7 @@ import { ShellSurface } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { ControlColumn } from "./controlColumn.tsx";
 import { useColumnServices } from "./useColumnServices.ts";
+import { useColumnSurface } from "./useColumnSurface.ts";
 import { COLUMN_WIDTH, useDesktopEdge } from "./useDesktopEdge.ts";
 
 //
@@ -38,8 +39,9 @@ const Content = tiwi.view`
 export const ControlCenter: FC = () => {
   const { isAvailable, isWanted, isIn, close } = useDesktopEdge();
   useColumnServices(isAvailable);
+  const isShown = useColumnSurface(isWanted || isIn);
 
-  return isAvailable ? (
+  return isAvailable && isShown ? (
     <ShellSurface name="column" level="aboveAll" edge="right" thickness={COLUMN_WIDTH} keyboard="whileShown">
       <Place role="none" appearance="dark">
         {isWanted && isIn ? (

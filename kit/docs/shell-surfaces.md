@@ -372,9 +372,11 @@ The compositor can move the desktop's end edge in and show one surface of one pi
 Control Center (T1731, T1732; desktop/compositor/README.md). The piece declares `areaSurface`, the
 surface's `name`; its piece file then says `area = <the app's id>.<name>`.
 
-- The surface is mounted and drawn from the program's start, on the end edge, as wide as the column.
-  The compositor keeps it off the screen until the edge is in. It draws no background: the black
-  behind it is the compositor's.
+- The surface is on the end edge, as wide as the column. The compositor keeps it off the screen until
+  the edge is in, and an ask for the edge waits for the surface's first picture, so the surface may be
+  made at the ask. It draws no background: the black behind it is the compositor's.
+- Ours is there only while the column is open (`useColumnSurface.ts`): a surface that is kept, also one
+  nobody sees, keeps a thread of the graphics driver waking (T2289).
 - `watchDesktopArea(listener)` of `@rouge-kit/shell-feed` tells how far in the edge is (`end`), how
   many asks are over (`backs`) and why it was given back (`why`); `now` is how it stands. Undefined:
   this compositor cannot move the edge, so make no surface and offer nothing that opens one.

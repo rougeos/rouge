@@ -79,6 +79,10 @@ class Column:
         self.d = Desktop(BUNDLE, env, prepare=prepare, compositor_env=compositor_env)
         self.opened = []
 
+    def surfaces(self):
+        """The names of the program's surfaces that are there now."""
+        return sorted(child.get("label") for child in self.d.tree().get("children") or [])
+
     def windows(self):
         return [w for w in ask(self.d.ctl, {"cmd": "windows"})["windows"] if w["mapped"]]
 
@@ -175,6 +179,10 @@ def with_services():
             print(c.d.text()[-3000:], flush=True)
             return
 
+        # A surface nobody sees keeps the graphics driver awake (T2289): none while the column is shut.
+        time.sleep(1.5)
+        check("column.no-surface-before-it-is-opened", "column" not in c.surfaces() and "menu-bar" in c.surfaces(), {"surfaces": c.surfaces()})
+
         c.press_clock()
         is_in = c.is_in()
         check("column.a-press-on-the-clock-brings-it", is_in and "expanded" in c.states("menu-bar-clock"),
@@ -235,6 +243,15 @@ def with_services():
         check("column.a-press-on-the-clock-closes-it-and-it-stays-closed",
               reopened and closed and c.is_back() and "expanded" not in c.states("menu-bar-clock"),
               {"closed": closed, "column": c.d.node("control-center") is not None, "clock": c.states("menu-bar-clock")})
+
+        gone = wait_for(lambda: "column" not in c.surfaces(), 5, 0.05)
+        check("column.its-surface-goes-once-it-is-shut", bool(gone), {"surfaces": c.surfaces()})
+        c.press_clock()
+        check("column.a-new-surface-opens-it-with-the-keyboard", c.is_in() and str(wait_for(c.focused_in_column, 3, 0.05)).startswith(TILES[0]),
+              {"surfaces": c.surfaces(), "focused": c.focused_in_column()})
+        c.press_clock()
+        c.is_back()
+        wait_for(lambda: "column" not in c.surfaces(), 5, 0.05)
 
         # With motion, the edge is seen on its way: the check below that it is not can see it.
         widths = c.area_widths(c.press_clock)
