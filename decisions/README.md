@@ -309,6 +309,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D465](D465-who-saved-a-network-may-forget-it.md) | Whoever saved a network may forget it, and an administrator any | decided | 2026-12-28 |
 | [D466](D466-choosing-and-losing-a-vpn.md) | Any app may offer a VPN, one is on at a time, and Settings has a page for it | decided | 2026-12-28 |
 | [D467](D467-finding-where-the-computer-is.md) | Finding where the computer is goes through a service of ours, offered at the first start | decided | 2026-12-28 |
+| [D468](D468-zigs-one-compiled-file.md) | Our build may start from the one compiled file in Zig's own source package | decided | 2026-12-28 |
 
 ### App state and integrations
 
