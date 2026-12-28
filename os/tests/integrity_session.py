@@ -2532,8 +2532,9 @@ def t_person_net():
         v.start()
         v.login(300)
         v.run("mkdir -p /run/g35 && chmod 755 /run/g35", check=True)
-        for name in ("person-net-guest.py", "person-net-probe.py", "flatpak-repo.sh"):
-            push_file(v, os.path.join(here, name), f"/run/g35/{name}")
+        for name, there in (("person-net-guest.py",) * 2, ("person-net-probe.py",) * 2, ("flatpak-repo.sh",) * 2,
+                            ("flatpak-guest.py", "fg.py")):  # its allow(), for the first start's question
+            push_file(v, os.path.join(here, name), f"/run/g35/{there}")
         v.run("chmod 644 /run/g35/*.py /run/g35/*.sh", check=True)
         for part in ("setup", "look", "broken", "containers", "ipv6"):
             rc, out = v.run(f"python3 -I /run/g35/person-net-guest.py {part} 2>&1", timeout=1800)
