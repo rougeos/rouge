@@ -5,24 +5,27 @@
 import { useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { appWindow, camera, folderOpen, headphones, keyboard as keyboardIcon, layers, mapPin, mic, printer, screenShare, speaker, wifi, wifiHigh, wifiLow, wifiZero, laptop } from "@rouge-kit/icons";
-import { Button, Column, Dialog, SectionRow, SegmentedControl } from "@rouge-kit/components";
+import { Button, Column, Dialog, SectionRow, SectionRows, Select } from "@rouge-kit/components";
 import type { Hue, Setting } from "./catalog.ts";
 import type { SettingValue } from "./useSettingValues.ts";
-import { batteryLine } from "./shown.ts";
+import { accentOf, batteryLine, isDarkIn } from "./shown.ts";
 import { useBatteryStatus } from "./useBatteryStatus.ts";
 import { useSystem } from "./useSystem.ts";
 import { accountsGlyph, backupGlyph, powerGlyph, updateGlyph } from "./glyphs.ts";
 import { AccentChooser } from "./accentChooser.tsx";
+import { AgentAccountRows } from "./agentAccountRows.tsx";
 import { AreaTile } from "./areaTile.tsx";
 import { BatteryHealth } from "./batteryHealth.tsx";
 import { BatteryHistory } from "./batteryHistory.tsx";
 import { BatteryUsage } from "./batteryUsage.tsx";
 import { ItemRows } from "./itemRows.tsx";
+import { ModeChooser } from "./modeChooser.tsx";
 import { PersonDisc } from "./personDisc.tsx";
-import { PictureChoices } from "./pictureChoices.tsx";
-import { ScaleChooser } from "./scaleChooser.tsx";
+import { StartOverRow } from "./startOverRow.tsx";
 import { StatusPanel } from "./statusPanel.tsx";
 import { StorageBar } from "./storageBar.tsx";
+import { WallpaperPreviews } from "./wallpaperPreviews.tsx";
+import { FIRST_WALLPAPER } from "./wallpapers.ts";
 import { strings } from "./strings.ts";
 
 //
@@ -67,6 +70,10 @@ const DEVICE_ICONS = { headphones, keyboard: keyboardIcon, mouse: keyboardIcon, 
 const SIGNAL_ICONS = [wifiZero, wifiLow, wifiHigh, wifi] as const;
 const KIND_ICONS = [camera, mic, screenShare, mapPin, folderOpen, layers] as const;
 const ACCOUNT_HUES: readonly Hue[] = ["red", "sky", "silver"];
+// The same as this page would name them in English, as Languages You Type In does.
+const ENGLISH: Readonly<Record<string, string>> = { Deutsch: "German", Español: "Spanish", Français: "French", Italiano: "Italian", "Português (Brasil)": "Portuguese (Brazil)", 한국어: "Korean", 简体中文: "Chinese (Simplified)" };
+
+const LANGUAGES = ["English (US)", "Deutsch", "Español", "Français", "Italiano", "Português (Brasil)", "한국어", "简体中文"] as const;
 const APP_HUES: readonly Hue[] = ["sky", "green", "pink", "amber", "violet", "indigo"];
 
 export const CustomSetting: FC<CustomSettingProps> = props => {
@@ -94,26 +101,10 @@ export const CustomSetting: FC<CustomSettingProps> = props => {
       return <ItemRows testID={testID} isMarked={isMarked} items={system.devices.map((d) => ({ id: d.name, title: d.name, glyph: DEVICE_ICONS[d.kind], detail: d.state }))} />;
     case "printers.list":
       return <ItemRows testID={testID} isMarked={isMarked} items={system.printers.map((p) => ({ id: p, title: p, glyph: printer, detail: "Default, Ready" }))} />;
-    case "display.arrangement":
-      return (
-        <SectionRow label={setting.title} isMarked={isMarked} testID={testID}>
-          <Button testID={`${testID}-arrange`}>{system.displays.length > 1 ? "Arrange…" : system.displays[0]!.name}</Button>
-        </SectionRow>
-      );
-    case "display.scale":
-      return (
-        <SectionRow label={setting.title} isWide isMarked={isMarked} testID={testID}>
-          <ScaleChooser step={Number(get("display.scale", 1))} testID={`${testID}-chooser`} onStep={set("display.scale")} />
-        </SectionRow>
-      );
     case "appearance.mode":
       return (
         <SectionRow label={setting.title} isWide isLabelOfControl isMarked={isMarked} testID={testID}>
-          <PictureChoices label={setting.title} value={String(get(id, "auto"))} testID={`${testID}-choices`} onChange={set(id)} choices={[
-            { value: "light", label: strings.light, picture: "light" },
-            { value: "dark", label: strings.dark, picture: "dark" },
-            { value: "auto", label: strings.automatic, picture: "auto" },
-          ]} />
+          <ModeChooser label={setting.title} value={String(get(id, "auto"))} wallpaper={String(get("wallpaper.picker", FIRST_WALLPAPER))} accent={accentOf(values)} testID={`${testID}-choices`} onChange={set(id)} />
         </SectionRow>
       );
     case "appearance.accent":
@@ -122,18 +113,18 @@ export const CustomSetting: FC<CustomSettingProps> = props => {
           <AccentChooser value={String(get(id, "Yellow"))} testID={`${testID}-swatches`} onChange={set(id)} />
         </SectionRow>
       );
-    case "wallpaper.picker":
+    case "wallpaper.picker": {
+      const desktop = String(get(id, FIRST_WALLPAPER));
+      const isSame = get("wallpaper.lock", true) === true;
       return (
-        <SectionRow label={setting.title} isWide isLabelOfControl isMarked={isMarked} testID={testID}>
-          <PictureChoices label={setting.title} value={String(get(id, "dunes"))} testID={`${testID}-choices`} onChange={set(id)} choices={[
-            { value: "dunes", label: "Dunes", picture: "dunes" },
-            { value: "gold", label: "Gold", picture: "gold" },
-            { value: "dust", label: "Dust", picture: "dust" },
-            { value: "bands", label: "Bands", picture: "bands" },
-            { value: "night", label: "Night", picture: "night" },
-          ]} />
-        </SectionRow>
+        <Part role="none" $first $marked={isMarked}>
+          <Inset role="none">
+            <WallpaperPreviews desktop={desktop} lock={isSame ? desktop : String(get("wallpaper.lockPicker", desktop))} isLockBlurred={get("wallpaper.lockBlur", true) === true}
+              place={isSame ? undefined : get("wallpaper.place", "lock") === "lock" ? "lock" : "desktop"} isDark={isDarkIn(values)} accent={accentOf(values)} testID={testID} onChoosePlace={set("wallpaper.place")} />
+          </Inset>
+        </Part>
       );
+    }
     case "notif.apps":
       return (
         <ItemRows testID={testID} isMarked={isMarked} onToggle={(app, v) => onChange(`notif.app.${app}`, v)} items={system.apps.map((a, i) => ({
@@ -141,14 +132,28 @@ export const CustomSetting: FC<CustomSettingProps> = props => {
           isOn: get(`notif.app.${a.id}`, a.id !== "music") === true,
         }))} />
       );
-    case "kb.modifier":
+    case "kb.layouts": {
+      const added = get("kb.added", "");
+      const typing = added === "" ? system.typing : [...system.typing, { name: String(added), way: strings.typingLayout(String(added)) }];
+      return <ItemRows testID={testID} isMarked={isMarked} items={typing.map((l) => ({ id: l.name, title: l.name, detail: l.way, goesIn: true }))} />;
+    }
+    case "lang.primary": {
+      const language = String(get(id, "English (US)"));
+      const spoken = ENGLISH[language] ?? language;
+      const canType = [...system.typing.map((l) => l.name), get("kb.added", "")].some((name) => name !== "" && spoken.startsWith(String(name)));
       return (
-        <SectionRow label={setting.title} detail={`${strings.modifierNote} ${strings.modifierNow("Command", strings.builtInKeyboard)}`} isLabelOfControl isMarked={isMarked} testID={testID}>
-          <SegmentedControl label={setting.title} value={String(get(id, "auto"))} testID={`${testID}-segments`} onChange={set(id)} options={[
-            { value: "auto", label: strings.modifierAuto }, { value: "command", label: strings.modifierCommand }, { value: "control", label: strings.modifierControl },
-          ]} />
-        </SectionRow>
+        <SectionRows>
+          <SectionRow label={setting.title} isLabelOfControl isMarked={isMarked} testID={testID}>
+            <Select label={setting.title} value={language} options={LANGUAGES.map((l) => ({ value: l, label: l }))} testID={`${testID}-select`} onChange={set(id)} />
+          </SectionRow>
+          {!canType && (
+            <SectionRow label={strings.typeToo(spoken)} detail={strings.typeTooNote} testID={`${testID}-type`}>
+              <Button testID={`${testID}-type-add`} onPress={() => onChange("kb.added", spoken)}>{strings.addKeyboard}</Button>
+            </SectionRow>
+          )}
+        </SectionRows>
       );
+    }
     case "you.card":
       return (
         <SectionRow label={system.userName} detail={`${system.userAddress}, Administrator`} picture={<PersonDisc initials={system.userInitials} size="large" />} isMarked={isMarked} testID={testID}>
@@ -164,11 +169,11 @@ export const CustomSetting: FC<CustomSettingProps> = props => {
         }))} />
       );
     case "backup.status": {
-      const { state, progress, last, reason, destination, oldest, next } = system.backup;
+      const { state, progress, last, reason, destination, next } = system.backup;
       return (
         <StatusPanel icon={backupGlyph} hue="green" isMarked={isMarked} testID={testID}
           headline={state === "running" ? strings.backingUp(Math.round((progress ?? 0) * 100)) : state === "failed" ? strings.backupFailed : state === "none" ? strings.backupNone : strings.backedUp(last)}
-          detail={state === "none" ? undefined : state === "failed" ? reason : `${strings.backupTo(destination, oldest)} ${strings.nextBackup(next)}.`}
+          detail={state === "none" ? undefined : state === "failed" ? reason : `${strings.backupTo(destination)} ${strings.nextBackup(next)}.`}
           meter={state === "running" ? progress : undefined}
           isWarning={state === "failed"}
           action={state === "none" ? strings.setUpBackup : state === "running" ? undefined : strings.backUpNow} />
@@ -197,7 +202,7 @@ export const CustomSetting: FC<CustomSettingProps> = props => {
     case "apps.list":
       return (
         <ItemRows testID={testID} isMarked={isMarked} onOpen={onOpenApp} items={system.apps.map((a, i) => ({
-          id: a.id, title: a.name, tile: { icon: appWindow, hue: APP_HUES[i % APP_HUES.length]! }, value: a.size, goesIn: true,
+          id: a.id, title: a.name, tile: { icon: appWindow, hue: APP_HUES[i % APP_HUES.length]! }, value: a.size, isAlignedNumber: true, goesIn: true,
         }))} />
       );
     case "privacy.kinds":
@@ -207,8 +212,18 @@ export const CustomSetting: FC<CustomSettingProps> = props => {
           return { id: kind, title: kind, glyph: KIND_ICONS[i]!, detail: users.length > 0 ? users.join(", ") : "No apps", goesIn: true };
         })} />
       );
-    case "agents.access":
-      return <ItemRows testID={testID} isMarked={isMarked} items={strings.agentsReach.map(([what, how]) => ({ id: what!, title: what!, value: how!, goesIn: true }))} />;
+    case "agents.accounts":
+      return <AgentAccountRows accounts={system.agentAccounts} isMarked={isMarked} testID={testID} />;
+    case "agents.apps":
+      return (
+        <ItemRows testID={testID} isMarked={isMarked} onToggle={(app, v) => onChange(`agents.app.${app}`, v)} items={strings.agentApps.map(([app, isAllowed], i) => {
+          const isOn = get(`agents.app.${app}`, isAllowed) === true;
+          return { id: app, title: app, tile: { icon: appWindow, hue: APP_HUES[i % APP_HUES.length]! }, detail: isOn ? strings.agentMayUse : strings.agentMayNot, isOn };
+        })} />
+      );
+    case "storage.resetMe":
+    case "storage.erase":
+      return <StartOverRow setting={setting} isMarked={isMarked} testID={testID} />;
     case "battery.status":
       return (
         <StatusPanel icon={powerGlyph} hue="green" headline={batteryLine(battery)} meter={level != null ? level / 100 : undefined} action={undefined} isMarked={isMarked} testID={testID}

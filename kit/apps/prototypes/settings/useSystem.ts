@@ -28,6 +28,26 @@ export interface Account {
   readonly fills: readonly string[];
 }
 
+/** An account that agents work under, by the program it signs in to. What is used of its limit is
+ *  known only where the provider says it (D512, T746): a missing figure is said, never a zero. */
+export interface AgentAccount {
+  readonly id: string;
+  readonly program: string;
+  readonly name: string;
+  readonly address: string;
+  readonly state: "ready" | "signedOut";
+  readonly used?: { readonly percent: number; readonly again: string };
+  /** Paid by use: what this month cost so far. */
+  readonly spent?: string;
+}
+
+/** A language the person types in (D262, D263): a keyboard layout, or a typing method. */
+export interface TypingLanguage {
+  readonly name: string;
+  /** Its keyboard layout, or the method that makes its characters from the keys. */
+  readonly way: string;
+}
+
 export interface InstalledApp {
   readonly id: string;
   readonly name: string;
@@ -50,7 +70,6 @@ export interface BackupState {
   readonly last: string;
   readonly next: string;
   readonly destination: string;
-  readonly oldest: string;
   readonly progress?: number;
   readonly reason?: string;
 }
@@ -115,6 +134,10 @@ export interface SystemController {
   readonly devices: readonly Device[];
   readonly printers: readonly string[];
   readonly accounts: readonly Account[];
+  readonly agentAccounts: readonly AgentAccount[];
+  readonly typing: readonly TypingLanguage[];
+  /** Whether "Check for Sign-In Pages" could be read (T2159). Not readable: never shown as Off. */
+  readonly signInPages: "ready" | "unreadable";
   readonly people: readonly Person[];
   readonly apps: readonly InstalledApp[];
   readonly backup: BackupState;
@@ -128,7 +151,6 @@ export interface SystemController {
   readonly batteryLastSleep: LastSleep | undefined;
   /** None when it cannot be read. `diskSize` is the disk's size alone: the two do not subtract. */
   readonly storage: { readonly diskSize: number; readonly account: AccountSpace } | undefined;
-  readonly displays: readonly { readonly name: string; readonly isMain: boolean }[];
   /** Whether the light in the room can be read (T601): without it nothing adjusts by itself. */
   readonly hasLightSensor: boolean;
 }
@@ -156,6 +178,18 @@ export const COMPUTER: SystemController = {
     { id: "work", provider: "Work Mail", address: "alex@work.example", fills: ["Mail", "Calendar"] },
     { id: "apple", provider: "Apple Account", address: "alex@example.net", fills: ["Calendar", "Contacts", "Photos"] },
   ],
+  agentAccounts: [
+    { id: "claude-personal", program: "Claude Code", name: "Personal", address: "alex@example.com", state: "ready", used: { percent: 62, again: "Monday" } },
+    { id: "claude-work", program: "Claude Code", name: "Work", address: "alex@work.example", state: "ready", spent: "$18.40" },
+    { id: "codex-work", program: "Codex", name: "Work", address: "alex@work.example", state: "ready" },
+    { id: "antigravity", program: "Antigravity", name: "Personal", address: "alex@example.com", state: "signedOut" },
+  ],
+  typing: [
+    { name: "English (US)", way: "Keyboard layout: US" },
+    { name: "French", way: "Keyboard layout: French (AZERTY)" },
+    { name: "Korean", way: "Typing method: Hangul" },
+  ],
+  signInPages: "ready",
   people: [
     { name: "Partner", initials: "P", role: "Administrator" },
     { name: "Child", initials: "C", role: "Standard, with limits" },
@@ -168,7 +202,7 @@ export const COMPUTER: SystemController = {
     { id: "photos", name: "Photo Editor", size: "1.2 GB", batteryShare: 6 },
     { id: "chat", name: "Team Chat", size: "340 MB", opensAtSignIn: true, batteryShare: 12 },
   ],
-  backup: { state: "ok", last: "20 minutes ago", next: "in 40 minutes", destination: "Backup Drive", oldest: "March 3, 2026" },
+  backup: { state: "ok", last: "20 minutes ago", next: "in 40 minutes", destination: "Backup Drive" },
   update: { state: "current", version: "1.4", checked: "today at 9:12 AM", previous: "1.3", previousDate: "December 2" },
   appUpdates: "ready",
   batteryLastFull: "this morning at 8:30 AM",
@@ -219,7 +253,6 @@ export const COMPUTER: SystemController = {
   batteryLastSleep: { percent: 4, when: "8 hours, from 11 PM to 7 AM" },
   storage: { diskSize: 512, account: { capacity: 320, free: 90, growth: 122, files: 188, appData: 42 } },
   hasLightSensor: true,
-  displays: [{ name: "Built-in Display", isMain: true }],
 };
 
 export const useSystem = controller(function useSystem(): SystemController {

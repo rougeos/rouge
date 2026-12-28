@@ -2,6 +2,7 @@
 // with it, and never becomes a zero or an older value; one that cannot be read just now is said
 // once, in the battery's status. Used by the pages and by search, so that a result never leads
 // to a row that is not there.
+import { ACCENTS } from "./accents.ts";
 import { thingOf, type Setting, type Thing } from "./catalog.ts";
 import type { Block } from "./structures.ts";
 import type { BatteryStatusController } from "./useBatteryStatus.ts";
@@ -42,6 +43,15 @@ export const titleOf = (block: Block, battery: BatteryStatusController): string 
   block.title ?? (block.thing === "battery" && battery.status === "noBattery" ? strings.noBattery : thingOf(block.thing).title);
 
 type Values = ReadonlyMap<string, SettingValue>;
+
+/** The accent chosen, for the small pictures of the desktop. */
+export const accentOf = (values: Values): string => ACCENTS[String(values.get("appearance.accent") ?? "Yellow")] ?? ACCENTS.Yellow!;
+
+/** Whether the desktop in a small picture is dark: as chosen, or as the window is now. */
+export const isDarkIn = (values: Values): boolean | undefined => {
+  const mode = values.get("appearance.mode");
+  return mode === "dark" ? true : mode === "light" ? false : undefined;
+};
 
 /** What stands between "Update Apps Automatically" and its saved value now. The prototype's
  *  service answers the first press, so that every state leads out of itself. */

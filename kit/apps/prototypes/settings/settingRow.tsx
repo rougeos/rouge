@@ -4,10 +4,11 @@
 // value that is only shown, or a control of its own (customSetting.tsx).
 import { useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, Dialog, Pressable, Row, SectionRow, SegmentedControl, Select, Slider, Switch } from "@rouge-kit/components";
+import { Button, Dialog, Row, SectionRow, SegmentedControl, Select, Slider, Switch } from "@rouge-kit/components";
 import type { Setting } from "./catalog.ts";
 import type { SettingValue } from "./useSettingValues.ts";
-import { AppUpdatesRow } from "./appUpdatesRow.tsx";
+import { DangerButton } from "./dangerButton.tsx";
+import { SavedSwitchRow } from "./savedSwitchRow.tsx";
 import { CustomSetting } from "./customSetting.tsx";
 import { appUpdatesNow, canChange } from "./shown.ts";
 import { strings } from "./strings.ts";
@@ -45,33 +46,11 @@ const End = tiwi.text`
   shrink-0
 `;
 
-// A destructive action's button (LOCAL, for T279: "the destructive button"): the base button's
-// shape with its words in the danger color.
-const DangerButton = tiwi(Pressable)`
-  flex
-  flex-row
-  min-w-0
-  items-center
-  h-6
-  px-2.5
-  rounded-md
-  corner-continuous
-  bg-fill-2
-  active:bg-fill-3
-`;
-
-const DangerText = tiwi.text`
-  text-xs
-  text-danger
-`;
-
 //
 // Component.
 //
 
 const CONFIRM: Record<string, { readonly title: string; readonly body: string; readonly confirm: string }> = {
-  "storage.erase": { title: strings.eraseTitle, body: strings.eraseBody, confirm: strings.eraseConfirm },
-  "storage.resetMe": { title: strings.resetTitle, body: strings.resetBody, confirm: strings.resetConfirm },
   "app.uninstall": { title: strings.uninstallTitle, body: strings.uninstallBody, confirm: strings.uninstallConfirm },
 };
 
@@ -88,7 +67,12 @@ export const SettingRow: FC<SettingRowProps> = props => {
     return <CustomSetting setting={setting} values={values} isMarked={isMarked} testID={testID} onChange={onChange} onOpenApp={onOpenApp} />;
   }
   if (setting.id === "updates.apps") {
-    return <AppUpdatesRow setting={setting} isOn={value === true} state={appUpdatesNow(values, system)} isMarked={isMarked} testID={testID} onChange={onChange} />;
+    return <SavedSwitchRow setting={setting} isOn={value === true} state={appUpdatesNow(values, system)} unreadable={strings.appUpdatesUnreadable} isMarked={isMarked} testID={testID} onChange={onChange} />;
+  }
+
+  if (setting.id === "net.signInPages") {
+    const state = values.get("net.signInPages.answered") === true ? "ready" : system.signInPages;
+    return <SavedSwitchRow setting={setting} isOn={value === true} state={state} unreadable={strings.signInPagesUnreadable} isMarked={isMarked} testID={testID} onChange={onChange} />;
   }
 
   // A row that goes a step in presses as a whole; its page is not drawn in the prototype.
@@ -121,9 +105,7 @@ export const SettingRow: FC<SettingRowProps> = props => {
         </SliderRow>
       ) : null}
       {control.kind === "button" && control.isDestructive ? (
-        <DangerButton label={control.label} testID={`${testID}-button`} onPress={() => setIsAsking(confirm != null)}>
-          <DangerText>{control.label}</DangerText>
-        </DangerButton>
+        <DangerButton label={control.label} testID={`${testID}-button`} onPress={() => setIsAsking(confirm != null)} />
       ) : null}
       {control.kind === "button" && !control.isDestructive ? <Button testID={`${testID}-button`}>{control.label}</Button> : null}
       {isAsking && confirm != null ? (

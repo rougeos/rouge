@@ -93,7 +93,7 @@ const End = tiwi(Row)`
   shrink-0
   items-center
   gap-2
-  text-tertiary
+  text-secondary
 `;
 
 const Value = tiwi.text`

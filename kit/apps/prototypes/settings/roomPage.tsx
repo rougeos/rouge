@@ -11,6 +11,7 @@ import { useBatteryStatus } from "./useBatteryStatus.ts";
 import { useSystem } from "./useSystem.ts";
 import type { SettingValue } from "./useSettingValues.ts";
 import { ItemRows } from "./itemRows.tsx";
+import { strings } from "./strings.ts";
 import { ThingSection } from "./thingSection.tsx";
 
 //
@@ -21,10 +22,13 @@ interface RoomPageProps {
   readonly area: Area;
   readonly values: ReadonlyMap<string, SettingValue>;
   readonly markedId: string | undefined;
+  /** The area that something looked for here lives in: a marked link to it, under its own name. */
+  readonly elsewhere: { readonly area: Area; readonly what: string } | undefined;
   readonly testID: string;
   readonly onChange: (id: string, value: SettingValue) => void;
   readonly onOpenThing: (id: string) => void;
   readonly onOpenApp: (id: string) => void;
+  readonly onOpenArea: (id: string) => void;
 }
 
 //
@@ -46,7 +50,7 @@ const Layout = tiwi(Column)`
 //
 
 export const RoomPage: FC<RoomPageProps> = props => {
-  const { area, values, markedId, testID, onChange, onOpenThing, onOpenApp } = props;
+  const { area, values, markedId, elsewhere, testID, onChange, onOpenThing, onOpenApp, onOpenArea } = props;
   const battery = useBatteryStatus();
   const system = useSystem();
   const shown = area.blocks.filter((b) => b.show !== "link");
@@ -79,6 +83,12 @@ export const RoomPage: FC<RoomPageProps> = props => {
             const t = thingOf(b.thing);
             return { id: t.id, title: titleOf(b, battery), detail: summaryOf(t, battery, system), tile: { icon: t.icon, hue: t.hue }, goesIn: true };
           })} />
+        </Section>
+      ) : null}
+      {elsewhere != null ? (
+        <Section title={strings.elsewhere} testID={`${testID}-elsewhere`}>
+          <ItemRows testID={`${testID}-elsewhere-list`} onOpen={onOpenArea}
+            items={[{ id: elsewhere.area.id, title: elsewhere.area.title, detail: elsewhere.what, tile: { icon: elsewhere.area.icon, hue: elsewhere.area.hue }, goesIn: true }]} />
         </Section>
       ) : null}
     </Layout>

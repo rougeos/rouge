@@ -1,5 +1,5 @@
-// "Update Apps Automatically" (T852): the one switch here whose value a service keeps, so the
-// one that shows what may stand between a press and the saved value. The line under the title
+// A switch whose value a service keeps ("Update Apps Automatically", T852; "Check for Sign-In Pages",
+// T2159), so one that shows what may stand between a press and the saved value. The line under the title
 // says it, in the description's place, and the row keeps its height. A switch is drawn only when
 // there is a position to show: while a change is saved or checked it stands where it was put and
 // takes no press; when nothing can be read there is none, and the person says On or Off.
@@ -15,10 +15,12 @@ import type { AppUpdatesState } from "./useSystem.ts";
 // Props.
 //
 
-interface AppUpdatesRowProps {
+interface SavedSwitchRowProps {
   readonly setting: Setting;
   readonly isOn: boolean;
   readonly state: AppUpdatesState;
+  /** What it says when the saved value cannot be read. */
+  readonly unreadable: string;
   readonly isMarked: boolean;
   readonly testID: string;
   readonly onChange: (id: string, value: SettingValue) => void;
@@ -42,12 +44,11 @@ const LINES = {
   saving: strings.saving,
   refused: strings.notSaved,
   checking: strings.checkingSaved,
-  unreadable: strings.appUpdatesUnreadable,
   unavailable: strings.appUpdatesUnavailable,
 } as const;
 
-export const AppUpdatesRow: FC<AppUpdatesRowProps> = props => {
-  const { setting, isOn, state, isMarked, testID, onChange } = props;
+export const SavedSwitchRow: FC<SavedSwitchRowProps> = props => {
+  const { setting, isOn, state, unreadable, isMarked, testID, onChange } = props;
   const answer = () => onChange(`${setting.id}.answered`, true);
   const choose = (value: boolean) => {
     onChange(setting.id, value);
@@ -55,7 +56,7 @@ export const AppUpdatesRow: FC<AppUpdatesRowProps> = props => {
   };
 
   return (
-    <SectionRow label={setting.title} detail={LINES[state] ?? setting.description} isWarning={state === "refused" || state === "unreadable"} isLabelOfControl={state !== "unreadable" && state !== "unavailable"} isMarked={isMarked} testID={testID}>
+    <SectionRow label={setting.title} detail={state === "unreadable" ? unreadable : LINES[state] ?? setting.description} isWarning={state === "refused" || state === "unreadable"} isLabelOfControl={state !== "unreadable" && state !== "unavailable"} isMarked={isMarked} testID={testID}>
       {state === "unreadable" ? (
         <Choices role="none">
           <Button testID={`${testID}-off`} onPress={() => choose(false)}>{strings.turnOff}</Button>

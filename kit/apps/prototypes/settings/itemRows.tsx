@@ -20,6 +20,8 @@ export interface Item {
   readonly spoken?: string;
   readonly detail?: string;
   readonly value?: string;
+  /** The value is a number that stands under the other rows' numbers. */
+  readonly isAlignedNumber?: boolean;
   readonly tile?: { readonly icon: IconData; readonly hue: Hue };
   readonly glyph?: IconData;
   readonly initials?: string;
@@ -73,7 +75,7 @@ export const ItemRows: FC<ItemRowsProps> = props => {
   return (
     <SectionRows>
       {items.map((item) => (
-        <SectionRow key={item.id} label={item.title} detail={item.detail} value={item.value} picture={pictureOf(item)} isMarked={isMarked}
+        <SectionRow key={item.id} label={item.title} detail={item.detail} value={item.value} isAlignedNumber={item.isAlignedNumber} picture={pictureOf(item)} isMarked={isMarked}
           isLabelOfControl={item.isOn != null} testID={`${testID}-${item.id}`} onPress={item.goesIn ? () => onOpen?.(item.id) : undefined}>
           {item.isOn != null ? <Switch label={item.title} isChecked={item.isOn} testID={`${testID}-${item.id}-switch`} onChange={(v) => onToggle?.(item.id, v)} /> : null}
         </SectionRow>

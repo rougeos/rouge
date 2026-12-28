@@ -12,24 +12,27 @@
 // What is fake: every value starts from the catalog and lives in memory; the system's state is
 // a made-up laptop (useSystem.ts); rows that go to a page not drawn yet (a network's details,
 // keyboard shortcuts, learned words) do nothing; nothing is applied to the system.
-import { Fragment, useEffect, useMemo, useRef, useState, type FC } from "react";
+import { useEffect, useMemo, useRef, useState, type FC } from "react";
 import { native, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { chevronLeft } from "@rouge-kit/icons";
 import { barMetrics, Row, IconButton, SearchField, SegmentedControl, Toolbar, ToolbarSpace, ToolbarTitle, TOOLBAR_INSET, useMetrics, WindowContent, WindowFrame } from "@rouge-kit/components";
 import { placedOf, thingOf, type ThingId } from "./catalog.ts";
 import { searchSettings, searchThings } from "./search.ts";
-import { areasOf, contentsOf, partsOf, STRUCTURES, type Area, type Block, type PageLayout, type StructureId } from "./structures.ts";
+import { areasOf, contentsOf, partsOf, STRUCTURES, type Area, type Block, type PageLayout, type Structure, type StructureId } from "./structures.ts";
 import { homeOf } from "./test-list.ts";
 import { useSettingValues, type SettingValue } from "./useSettingValues.ts";
 import { hasShown, isShown, summaryOf, titleOf } from "./shown.ts";
 import { useBatteryStatus } from "./useBatteryStatus.ts";
+import { RowWidthContext } from "./useRowWidth.ts";
+import { ScreensContext, useScreens } from "./useScreens.ts";
 import { useSystem } from "./useSystem.ts";
 import { AppPage } from "./appPage.tsx";
 import { AreaRow } from "./areaRow.tsx";
 import { HomePage } from "./homePage.tsx";
 import { PartRow } from "./partRow.tsx";
 import { RoomPage } from "./roomPage.tsx";
+import { ScreenViewContext, type ScreenLook } from "./screen-view.ts";
 import { SearchResults } from "./searchResults.tsx";
 import { strings } from "./strings.ts";
 
@@ -44,6 +47,8 @@ interface Place {
   readonly thing?: ThingId;
   /** An app's page, opened from the list of apps. */
   readonly app?: string;
+  /** The screen whose settings show, where there are several (screen-view.ts). */
+  readonly screen?: string;
 }
 
 //
@@ -51,7 +56,12 @@ interface Place {
 //
 
 export interface SettingsProps {
-  readonly structure: StructureId;
+  /** One of the candidates, or the leading one with a choice made another way (structures.ts). */
+  readonly structure: StructureId | Structure;
+  /** The way the Screen page is laid out. */
+  readonly screenLook?: ScreenLook;
+  /** Pages say where else to look, by the other area's name. */
+  readonly hasElsewhere?: boolean;
   /** How an area of several parts shows them; the structure's own way when left out. */
   readonly layout?: PageLayout;
   readonly initialPlace?: Place;
@@ -109,6 +119,13 @@ const AreaScroll = tiwi.scroll`
   pb-2
 `;
 
+// One area with its tabs, when they are in the sidebar: what is brought into view when it opens.
+const AreaSpot = tiwi.view`
+  flex
+  flex-col
+  gap-px
+`;
+
 const Group = tiwi.view`
   flex
   flex-col
@@ -149,7 +166,7 @@ const HeaderTitle = tiwi.text`
   truncate
   min-w-0
   px-1
-  inactive:text-tertiary
+  inactive:text-secondary
 `;
 
 // The area's parts, one shown at a time: in the middle under the page's name, and still while the
@@ -186,14 +203,15 @@ const HomeSearch = tiwi.view`
 const KEYS = ["*", "Backspace", "Escape", "Enter"];
 
 export const Settings: FC<SettingsProps> = props => {
-  const { structure: structureId, layout: layoutAsked, initialPlace, initialQuery = "", initialMark, initialValues, width = 980, height = 680, isAppWindow, testID = "settings" } = props;
-  const structure = STRUCTURES[structureId];
+  const { structure: asked, screenLook = "page", hasElsewhere, layout: layoutAsked, initialPlace, initialQuery = "", initialMark, initialValues, width = 980, height = 680, isAppWindow, testID = "settings" } = props;
+  const structure = typeof asked === "string" ? STRUCTURES[asked] : asked;
   const layout = layoutAsked ?? structure.layout;
   // Without a battery (a desktop), the battery's room is named for what is left in it: power. Only
   // "no battery" does this: a battery that cannot be read just now keeps its room and its name.
   const system = useSystem();
   const battery = useBatteryStatus();
   const hasBattery = battery.status !== "noBattery";
+  const screens = useScreens();
   const named = (a: Area): Area => ({
     ...a, ...(hasBattery ? undefined : a.withoutBattery), blocks: a.blocks.filter((b) => b.show === "link" || hasShown(thingOf(b.thing), battery, system)),
   });
@@ -205,6 +223,8 @@ export const Settings: FC<SettingsProps> = props => {
   const [query, setQuery] = useState(initialQuery);
   const [mark, setMark] = useState<string | undefined>(initialMark);
   const keysRef = useRef<HostNode>(null);
+  const areasRef = useRef<HostNode>(null);
+  const openAreaRef = useRef<HostNode>(null);
 
   const hits = useMemo(() => searchSettings(query).filter((h) => isShown(h.placed.setting, battery, system)), [query, battery, system]);
   const places = useMemo(() => searchThings(query).map((t) => ({
@@ -215,6 +235,19 @@ export const Settings: FC<SettingsProps> = props => {
   const isSearching = query.trim() !== "";
 
   // The keys go to the window's content from the start, so that typing needs no click first.
+  // An area opened from somewhere else (search, another app, a small window) is brought into view.
+  useEffect(() => {
+    const show = async () => {
+      if (!areasRef.current || !openAreaRef.current) return;
+      const [list, row, at] = await Promise.all([native.rect(areasRef.current), native.rect(openAreaRef.current), native.scroll(areasRef.current)]);
+      if (!list || !row || !at || !areasRef.current) return;
+      const above = list[1] - row[1], below = row[1] + row[3] - (list[1] + list[3]);
+      if (above > 0) native.scrollTo(areasRef.current, 0, Math.max(0, at[1] - above - 8));
+      else if (below > 0) native.scrollTo(areasRef.current, 0, at[1] + below + 8);
+    };
+    void show();
+  }, [place.area]);
+
   useEffect(() => {
     if (keysRef.current) {
       native.focus(keysRef.current);
@@ -227,7 +260,11 @@ export const Settings: FC<SettingsProps> = props => {
   const isSplit = (a: Area) => layout !== "page" && partsOf(a).length > 1;
   const parts = area != null && isSplit(area) ? partsOf(area) : [];
   const part = parts.find((b) => b.thing === place.thing) ?? (place.thing == null && layout !== "rows" ? parts[0] : undefined);
-  const isInside = place.app == null && place.thing != null && (part == null || layout === "rows");
+  // Several screens, each with its own page: under a tab, or gone into from the list of them.
+  const isScreen = area?.id === "screen" && place.app == null && screens.screens.length > 1;
+  const screenTabs = isScreen && screenLook === "tabs";
+  const screenIn = isScreen && screenLook === "list" ? screens.screens.find((s) => s.id === place.screen) : undefined;
+  const isInside = (place.app == null && place.thing != null && (part == null || layout === "rows")) || screenIn != null;
 
   const go = (to: Place) => {
     setHistory((h) => [...h, place]);
@@ -323,13 +360,23 @@ export const Settings: FC<SettingsProps> = props => {
   const page = area != null ? pageOf(area) : undefined;
   const hasBack = place.app != null || isInside || (isHome && place.area != null);
   // Going from one part to another is no step to come back from.
+  const showScreen = (screen: string | undefined) => {
+    setMark(undefined);
+    if (screenLook === "list") {
+      go({ area: place.area, thing: place.thing, screen });
+    } else {
+      setPlace({ ...place, screen });
+    }
+  };
   const showPart = (thing: ThingId) => {
     setMark(undefined);
     setPlace({ area: place.area, thing });
   };
 
   const backButton = hasBack ? <IconButton icon={chevronLeft} label={strings.back} testID={`${testID}-back`} onPress={back} /> : null;
-  const title = isSearching ? strings.search : place.app != null ? (system.apps.find((a) => a.id === place.app)?.name ?? strings.appName) : (page?.title ?? strings.appName);
+  const title = isSearching ? strings.search : place.app != null ? (system.apps.find((a) => a.id === place.app)?.name ?? strings.appName) : (screenIn?.name ?? page?.title ?? strings.appName);
+  const other = hasElsewhere && area?.elsewhere != null && (part == null || part === parts[0]) ? area.elsewhere : undefined;
+  const otherArea = areas.find((a) => a.id === other?.area);
   const bar = barMetrics(useMetrics("large").height);
 
   // With a sidebar, the bar holds the window's lights only (an empty toolbar keeps it a toolbar's
@@ -354,7 +401,8 @@ export const Settings: FC<SettingsProps> = props => {
   ) : place.app != null ? (
     <AppPage appId={place.app} values={values} markedId={mark} testID={`${testID}-app`} onChange={setValue} />
   ) : page != null ? (
-    <RoomPage key={page.id} area={page} values={values} markedId={mark} testID={`${testID}-page`} onChange={setValue}
+    <RoomPage key={screenLook === "page" ? page.id : (place.screen ?? page.id)} area={page} values={values} markedId={mark} testID={`${testID}-page`} onChange={setValue} onOpenArea={openArea}
+      elsewhere={other != null && otherArea != null ? { area: otherArea, what: other.what } : undefined}
       onOpenThing={(id) => { setMark(undefined); go({ area: place.area, thing: id as ThingId }); }} onOpenApp={(id) => { setMark(undefined); go({ ...place, app: id }); }} />
   ) : (
     <HomePage structure={structure} values={values} testID={`${testID}-home`} onChange={setValue} onOpenArea={(id) => go({ area: id })} />
@@ -364,29 +412,41 @@ export const Settings: FC<SettingsProps> = props => {
     <Tabs role="none">
       <SegmentedControl label={strings.parts(area?.title ?? "")} options={parts.map((b) => ({ value: b.thing, label: tabOf(b) }))} value={part.thing} testID={`${testID}-tabs`} onChange={showPart} />
     </Tabs>
+  ) : screenTabs && !isSearching ? (
+    <Tabs role="none">
+      <SegmentedControl label={strings.screens} options={[{ value: "all", label: strings.allScreens }, ...screens.screens.map((s) => ({ value: s.id, label: s.name }))]} value={place.screen ?? "all"} testID={`${testID}-tabs`}
+        onChange={(v) => showScreen(v === "all" ? undefined : v)} />
+    </Tabs>
   ) : null;
 
+  // What a section's row has left for a picture: the window without its sidebar, a page of 620 points at
+  // most, its margins and the row's own.
+  const rowWidth = Math.min(620, width - (isHome ? 16 : 244)) - 72;
+
   return (
+    <ScreensContext.Provider value={screens}>
+    <ScreenViewContext.Provider value={{ look: screenLook, shownId: place.screen, onShow: showScreen }}>
+    <RowWidthContext.Provider value={rowWidth}>
     <WindowFrame title={strings.appName} isAppWindow={isAppWindow} width={width} height={height} toolbar={toolbar} layout="unified" testID={testID}>
       <Body role="none">
         {!isHome ? (
           <SidePane role="none">
             <SearchBox role="none">{search}</SearchBox>
             <Keys ref={keysRef} role="none" focusable keys={KEYS} onKeyDown={onKey}>
-              <AreaScroll role="list" aria-label={strings.areas} testID={`${testID}-areas`}>
+              <AreaScroll ref={areasRef} role="list" aria-label={strings.areas} testID={`${testID}-areas`}>
                 {structure.groups.map((group, gi) => (
                   <Group key={gi} role="none" $spaced={gi > 0}>
                     {group.areas.map((a) => {
                       const isOpen = !isSearching && a.id === place.area;
                       const partRows = isOpen && layout === "sidebar" ? parts : [];
                       return (
-                        <Fragment key={a.id}>
+                        <AreaSpot key={a.id} ref={isOpen ? openAreaRef : undefined} role="none">
                           <AreaRow area={named(a)} contents={structure.showsContents ? contentsOf(named(a)) : undefined} initials={a.isOwnAccount ? system.userInitials : undefined}
                             isSelected={isOpen && partRows.length === 0} testID={`${testID}-area-${a.id}`} onPress={() => openArea(a.id)} />
                           {partRows.map((b) => (
                             <PartRow key={b.thing} title={tabOf(b)} isSelected={b === part} testID={`${testID}-part-${b.thing}`} onPress={() => showPart(b.thing)} />
                           ))}
-                        </Fragment>
+                        </AreaSpot>
                       );
                     })}
                   </Group>
@@ -419,5 +479,8 @@ export const Settings: FC<SettingsProps> = props => {
         )}
       </Body>
     </WindowFrame>
+    </RowWidthContext.Provider>
+    </ScreenViewContext.Provider>
+    </ScreensContext.Provider>
   );
 };

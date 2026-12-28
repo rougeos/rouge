@@ -6,7 +6,7 @@
 // into the rest (`essentials`), or a row into it (`link`).
 import type { Icon } from "@rouge-kit/icons";
 import { bell, globe, layoutGrid, plug, settings, user, volume2, wifi } from "@rouge-kit/icons";
-import { accessibilityGlyph, accountsGlyph, appearanceGlyph, bluetoothGlyph, displayGlyph, driveGlyph, handGlyph, keyboardGlyph, powerGlyph, updateGlyph } from "./glyphs.ts";
+import { accessibilityGlyph, accountsGlyph, appearanceGlyph, bluetoothGlyph, displayGlyph, driveGlyph, handGlyph, keyboardGlyph, laptopGlyph, powerGlyph, updateGlyph } from "./glyphs.ts";
 import { thingOf, type Hue, type ThingId } from "./catalog.ts";
 
 //
@@ -14,6 +14,11 @@ import { thingOf, type Hue, type ThingId } from "./catalog.ts";
 //
 
 export type StructureId = "rooms" | "home" | "intents" | "reference";
+
+/** The names tried for the area that was "System & Updates" (owner, T372: "I don't love that
+ *  something called System and Updates takes you to Updates first."), each with the order of its
+ *  tabs, and one that is two areas. */
+export type SystemName = "two" | "computer" | "maintenance" | "system";
 
 export type Show = "full" | "essentials" | "link";
 
@@ -44,6 +49,9 @@ export interface Area {
   readonly line?: string;
   /** The person's own account: the sidebar draws it as their picture and name (accountRow.tsx). */
   readonly isOwnAccount?: boolean;
+  /** A setting people look for here that lives in another area: a marked link that says that
+   *  area's name, and what of it is meant (owner, T372). Only where a page is asked to show them. */
+  readonly elsewhere?: { readonly area: string; readonly thing: ThingId; readonly what: string };
   /** On a computer with no battery: what is left in the area names it. */
   readonly withoutBattery?: { readonly title: string; readonly line?: string };
 }
@@ -85,7 +93,22 @@ const single = (thing: ThingId, title?: string): Area => {
 // wherever one says it all (owner, T372: "too many items have "X & Y""); which words hold was tried
 // on three reviewers who saw the names alone (AREAS.md, "Shorter names"). An area's parts are in
 // the order they are used, but one that ends in a list without an end is last.
-const ROOMS: readonly AreaGroup[] = [
+const SYSTEM_AREAS: Record<SystemName, readonly Area[]> = {
+  computer: [{ id: "updates", title: "This Computer", icon: laptopGlyph, hue: "cyan", blocks: [full("about", undefined, "About"), full("updates"), full("reset")], line: "Version, Updates, Erase" }],
+  maintenance: [{ id: "updates", title: "Maintenance", icon: updateGlyph, hue: "cyan", blocks: [full("updates"), full("reset"), full("about", undefined, "About")], line: "Updates, Start Over" }],
+  system: [{ id: "updates", title: "System", icon: settings, hue: "cyan", blocks: [full("about", undefined, "About"), full("updates"), full("reset")], line: "Version, Updates, Erase" }],
+  two: [
+    { ...single("updates"), line: "Version, Go Back" },
+    { id: "about", title: "About This Computer", icon: laptopGlyph, hue: "silver", blocks: [full("about", undefined, "About"), full("reset")], line: "Name, Model, Start Over" },
+  ],
+};
+
+/** The area that has the Typing tab: the languages a person types in belong to the keyboard and to the
+ *  language both (owner, T372: "Many systems have that tension."). */
+export type TypingIn = "keyboard" | "language";
+
+/** The areas, under one of the names for the system's own, with Typing in one of its two places. */
+const roomsOf = (name: SystemName, typingIn: TypingIn): readonly AreaGroup[] => [
   { areas: [
     { id: "you", title: "Your Account", icon: user, hue: "silver", blocks: [full("you"), full("accounts")], line: "Password, Internet Accounts", isOwnAccount: true },
     { ...single("people"), line: "Family, Guests" },
@@ -95,27 +118,32 @@ const ROOMS: readonly AreaGroup[] = [
     { id: "devices", title: "Devices", icon: bluetoothGlyph, hue: "blue", blocks: [full("bluetooth"), full("printers")], line: "Bluetooth, Printers" },
   ] },
   { areas: [
-    { id: "screen", title: "Screen", icon: displayGlyph, hue: "blue", blocks: [full("display"), link("sleep", "Turning Off and Sleep")], line: "Size, Brightness" },
-    { id: "look", title: "Appearance", icon: appearanceGlyph, hue: "graphite", blocks: [full("appearance", undefined, "Theme"), full("wallpaper"), full("desktop"), link("display", "Size and Text Size")], line: "Wallpaper, Dock, Windows" },
+    { id: "screen", title: "Screen", icon: displayGlyph, hue: "blue", blocks: [full("display")], line: "Size, Brightness", elsewhere: { area: "battery", thing: "sleep", what: "When the screen turns off" } },
+    { id: "look", title: "Appearance", icon: appearanceGlyph, hue: "graphite", blocks: [full("appearance", undefined, "Theme"), full("wallpaper"), full("desktop")], line: "Wallpaper, Dock, Windows" },
     { ...single("sound"), line: "Volume, Microphone" },
     { ...single("notifications"), line: "Do Not Disturb, Each App" },
-    { id: "input", title: "Keyboard & Mouse", icon: keyboardGlyph, hue: "graphite", blocks: [most("keyboard"), most("trackpad"), full("mouse")], line: "Trackpad, Shortcuts" },
+    { id: "input", title: "Keyboard & Mouse", icon: keyboardGlyph, hue: "graphite", blocks: [full("keyboard"), ...(typingIn === "keyboard" ? [full("typing")] : []), full("trackpad"), full("mouse")], line: "Trackpad, Shortcuts" },
   ] },
   { areas: [
-    { ...single("apps"), line: "Default Apps, Uninstall" },
-    { ...single("agents"), line: "What They Can Reach" },
-    { id: "privacy", title: "Privacy", icon: handGlyph, hue: "blue", blocks: [full("privacy"), link("you", "Password & Screen Lock")], line: "Permissions, Encryption" },
+    { id: "apps", title: "Apps", icon: layoutGrid, hue: "indigo", blocks: [full("apps", undefined, "Installed"), full("appDefaults")], line: "Default Apps, Uninstall" },
+    { id: "agents", title: "Agents", icon: thingOf("agents").icon, hue: "green", blocks: [full("agents", undefined, "Accounts"), full("agentAccess"), full("agentWork")], line: "Accounts, What They Can Reach" },
+    { ...single("privacy"), line: "Permissions, Encryption" },
   ] },
   { areas: [
-    { id: "battery", title: "Battery", icon: powerGlyph, hue: "green", blocks: [full("battery", undefined, "Power"), full("sleep"), full("usage")], line: "Power Mode, Sleep", withoutBattery: { title: "Power", line: "Power Mode, Sleep" } },
+    { id: "battery", title: "Battery", icon: powerGlyph, hue: "green", blocks: [full("battery", undefined, "Usage"), full("batteryHealth"), full("sleep")], line: "Power Mode, Sleep", withoutBattery: { title: "Power", line: "Power Mode, Sleep" } },
     { id: "storage", title: "Storage", icon: driveGlyph, hue: "graphite", blocks: [full("storage", undefined, "Disk"), full("backup")], line: "Disk Space, Backup" },
-    { id: "updates", title: "System & Updates", icon: updateGlyph, hue: "cyan", blocks: [full("updates"), full("about", undefined, "About"), full("reset")], line: "Version, Go Back, Erase" },
+    ...SYSTEM_AREAS[name],
   ] },
   { areas: [
-    { id: "language", title: "Language & Time", icon: globe, hue: "sea", blocks: [full("language")], line: "Region, Formats, Clock" },
-    { id: "accessibility", title: "Accessibility", icon: accessibilityGlyph, hue: "blue", blocks: [full("accessibility"), link("display", "Size and Text Size")], line: "Seeing, Hearing, Moving" },
+    { id: "language", title: "Language & Time", icon: globe, hue: "sea", blocks: [full("language"), ...(typingIn === "language" ? [full("typing")] : []), full("time")], line: "Region, Formats, Clock" },
+    { ...single("accessibility"), line: "Seeing, Hearing, Moving", elsewhere: { area: "screen", thing: "display", what: "The size of text and of everything" } },
   ] },
 ];
+
+const ROOMS = roomsOf("two", "keyboard");
+
+/** The leading organization with one of its two open choices made another way. */
+export const roomsWith = (name: SystemName, typingIn: TypingIn): Structure => ({ ...STRUCTURES.rooms, groups: roomsOf(name, typingIn) });
 
 export const STRUCTURES: Record<StructureId, Structure> = {
   rooms: {
@@ -135,12 +163,12 @@ export const STRUCTURES: Record<StructureId, Structure> = {
     groups: [{ areas: [
       { id: "connect", title: "Connect", icon: plug, hue: "blue", blocks: [most("wifi"), full("bluetooth"), most("network"), most("printers"), link("display")], line: "Wi-Fi, Bluetooth, Printers" },
       { id: "see-hear", title: "See & Hear", icon: appearanceGlyph, hue: "indigo", blocks: [most("display"), most("appearance"), most("sound"), link("wallpaper"), link("desktop")], line: "Display, Sound, Wallpaper" },
-      { id: "type-point", title: "Type & Point", icon: keyboardGlyph, hue: "graphite", blocks: [most("keyboard"), most("trackpad"), most("mouse"), link("language")], line: "Keyboard, Trackpad, Language" },
+      { id: "type-point", title: "Type & Point", icon: keyboardGlyph, hue: "graphite", blocks: [full("typing"), most("keyboard"), most("trackpad"), most("mouse"), link("language"), link("time")], line: "Keyboard, Trackpad, Language" },
       { id: "notifications", title: "Notifications", icon: bell, hue: "red", blocks: [full("notifications")], line: "Do Not Disturb, Each App" },
       { id: "safe", title: "Keep Safe", icon: handGlyph, hue: "green", blocks: [most("backup"), most("updates"), most("privacy"), link("you", "Password & Screen Lock"), link("about"), link("reset")], line: "Backup, Updates, Privacy" },
-      { id: "apps-agents", title: "Apps & Agents", icon: layoutGrid, hue: "indigo", blocks: [most("apps"), most("agents")], line: "Permissions, Each App" },
+      { id: "apps-agents", title: "Apps & Agents", icon: layoutGrid, hue: "indigo", blocks: [full("apps"), most("appDefaults"), most("agents"), most("agentAccess"), full("agentWork")], line: "Permissions, Each App" },
       { id: "people", title: "Accounts & People", icon: user, hue: "silver", blocks: [most("you"), most("accounts"), most("people")], line: "You, Online Accounts" },
-      { id: "power", title: "Battery & Storage", icon: powerGlyph, hue: "green", blocks: [most("battery"), most("usage"), full("sleep"), most("storage")], line: "Power, Sleep, Disk Space", withoutBattery: { title: "Power & Storage" } },
+      { id: "power", title: "Battery & Storage", icon: powerGlyph, hue: "green", blocks: [most("battery"), full("batteryHealth"), full("sleep"), most("storage")], line: "Power, Sleep, Disk Space", withoutBattery: { title: "Power & Storage" } },
       { id: "accessibility", title: "Accessibility", icon: accessibilityGlyph, hue: "blue", blocks: [full("accessibility")], line: "Seeing, Hearing, Moving" },
     ] }],
   },
@@ -150,18 +178,18 @@ export const STRUCTURES: Record<StructureId, Structure> = {
     id: "reference", name: "As macOS does it (reference)", nav: "sidebar", showsContents: false, layout: "page",
     groups: [
       { areas: [{ id: "account", title: "Your Account", icon: user, hue: "silver", blocks: [full("accounts")] }] },
-      { areas: [single("wifi"), single("bluetooth"), single("network", "Network"), { ...single("battery", "Battery"), blocks: [full("battery"), full("usage"), full("sleep")], withoutBattery: { title: "Power" } }] },
+      { areas: [single("wifi"), single("bluetooth"), single("network", "Network"), { ...single("battery", "Battery"), blocks: [full("battery"), full("batteryHealth"), full("sleep")], withoutBattery: { title: "Power" } }] },
       { areas: [
-        { id: "general", title: "General", icon: settings, hue: "silver", blocks: [link("about"), link("updates"), link("storage"), link("apps"), link("language"), link("backup"), link("reset")] },
+        { id: "general", title: "General", icon: settings, hue: "silver", blocks: [link("about"), link("updates"), link("storage"), link("appDefaults"), link("apps"), link("language"), link("time"), link("backup"), link("reset")] },
         single("accessibility"), single("appearance"), single("desktop", "Desktop & Dock"), single("display", "Displays"), single("wallpaper"),
       ] },
       { areas: [single("notifications"), single("sound")] },
       { areas: [
         single("you", "Lock Screen"),
-        { id: "privacy", title: "Privacy & Security", icon: handGlyph, hue: "blue", blocks: [full("privacy"), link("agents")] },
+        { id: "privacy", title: "Privacy & Security", icon: handGlyph, hue: "blue", blocks: [full("privacy"), link("agents"), link("agentAccess"), link("agentWork")] },
         single("people", "Users & Groups"),
       ] },
-      { areas: [single("keyboard"), single("trackpad"), single("mouse"), single("printers", "Printers & Scanners")] },
+      { areas: [{ ...single("keyboard"), blocks: [full("keyboard"), full("typing")] }, single("trackpad"), single("mouse"), single("printers", "Printers & Scanners")] },
     ],
   },
 };

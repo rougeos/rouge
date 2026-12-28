@@ -5,13 +5,16 @@ import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Column, Row, Section } from "@rouge-kit/components";
 import type { Setting, Thing } from "./catalog.ts";
-import { isShown } from "./shown.ts";
+import { accentOf, isDarkIn, isShown } from "./shown.ts";
 import { useBatteryStatus } from "./useBatteryStatus.ts";
 import { useSystem } from "./useSystem.ts";
 import type { SettingValue } from "./useSettingValues.ts";
 import { ItemRows } from "./itemRows.tsx";
+import { ScreenPage } from "./screenPage.tsx";
 import { SettingRow } from "./settingRow.tsx";
 import { strings } from "./strings.ts";
+import { WallpaperCollections } from "./wallpaperCollections.tsx";
+import { FIRST_WALLPAPER } from "./wallpapers.ts";
 
 //
 // Props.
@@ -68,6 +71,8 @@ export const ThingSection: FC<ThingSectionProps> = props => {
   const shows = (s: Setting) => !s.isDeeper && isShown(s, battery, system);
   const groups = (isWhole ? thing.groups : thing.groups.slice(0, thing.essentials)).filter((g) => g.items.some(shows));
   const title = thing.id === "battery" && !hasBattery ? strings.noBattery : thing.title;
+  // The collections set the desktop's picture, or the lock screen's where that one is its own.
+  const pictureKey = values.get("wallpaper.lock") === false && values.get("wallpaper.place") !== "desktop" ? "wallpaper.lockPicker" : "wallpaper.picker";
   const hasMore = !isWhole && thing.groups.length > thing.essentials;
 
   return (
@@ -77,7 +82,11 @@ export const ThingSection: FC<ThingSectionProps> = props => {
           <HeadingText role="heading">{heading}</HeadingText>
         </Heading>
       ) : null}
-      {groups.map((group, g) => (
+      {thing.id === "display" ? (
+        <ScreenPage wallpaper={String(values.get("wallpaper.picker") ?? FIRST_WALLPAPER)} accent={accentOf(values)} isDark={isDarkIn(values)} values={values} markedId={markedId} testID={testID} onChange={onChange} />
+      ) : groups.map((group, g) => group.items[0]!.id === "wallpaper.collections" ? (
+        <WallpaperCollections key={g} chosen={String(values.get(pictureKey) ?? values.get("wallpaper.picker") ?? FIRST_WALLPAPER)} testID={testID} onChoose={(id) => onChange(pictureKey, id)} />
+      ) : (
         <Section key={g} title={group.title} note={group.footnote} testID={`${testID}-g${g}`}>
           {group.items.filter(shows).map((setting) => (
             <SettingRow

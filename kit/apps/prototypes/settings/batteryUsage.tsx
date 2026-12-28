@@ -45,6 +45,7 @@ export const BatteryUsage: FC<BatteryUsageProps> = props => {
         title: s.name,
         detail: s.detail,
         value: `${s.percent}%`,
+        isAlignedNumber: true,
         tile: s.isSystem ? { icon: powerGlyph, hue: "graphite" as Hue } : { icon: appWindow, hue: HUES[i % HUES.length]! },
       }))} />
     </SectionRows>
