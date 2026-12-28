@@ -8,10 +8,12 @@ desktop's one program under our compositor, `rouge-menus` as it ships, a bus of 
   cannot run now is not there.
 - `.runs`: Return runs it once, in the window that has the keyboard again, and the panel is away. `.a-press`: so does the
   pointer.
-- `.apps-first`: an app that the same letters find is before the commands, and Return is for it.
+- `.apps-first`: an app that the same letters find is before the commands, and is the one selected. `.return-opens-the-app`:
+  so Return opens it, and runs no command.
 - `.of-the-window-in-front`: with two windows, the commands are of the one in front and run in it.
 - `.changed-in-front`: the window went while its commands were shown, and another is in front: nothing runs, in neither.
   `.another-app-in-front`: nor where that is another app's, whose items have the same numbers.
+  `.another-comes-forward`: nor in another app's window that comes over it meanwhile.
 - `.as-it-opens`: what the app changed since is there at the next opening. `.held`: and not before.
 - `.the-field`: what is done in the field with the focus is found, and works, while the panel has the keyboard.
 - `.none`: a window with no menus has none, and nothing of the one before.
@@ -75,7 +77,7 @@ class Commands(Desktop):
         self.bus = int(subprocess.run(["dbus-daemon", "--session", "--fork", "--print-pid=1", f"--address={self.address}"],
                                       capture_output=True, text=True, check=True).stdout.split()[0])
         super().__init__(BUNDLE, {"DBUS_SESSION_BUS_ADDRESS": self.address, "KIT_SYSTEM_HELPER": os.path.join(self.stand, "kit-system")},
-                         prepare=lambda d: (d.install(WRITER, "Writer"), d.install(ONCE, "Once")), compositor_env={"XDG_CURRENT_DESKTOP": "Rouge"})
+                         prepare=lambda d: (d.install(WRITER, "Writer"), d.install(ONCE, "Once", d.marks(ONCE)[0])), compositor_env={"XDG_CURRENT_DESKTOP": "Rouge"})
 
     def stop(self, name):
         super().stop(name)
@@ -250,6 +252,16 @@ def from_the_menus(d):
         wait_for(lambda: len(w.ran()) > since, 5, 0.02)
         check("commands.the-field", all(listed) and w.ran()[since:] == ["f says wordword"], {"listed": listed, "names": d.names(), "ran": w.ran()[since:]})
 
+        # (The app says that it was started, and opens no window.)
+        since = len(w.ran())
+        d.opens("on")
+        both = d.lists(ONCE, "One")
+        d.key(ENTER)
+        closed = d.is_closed()
+        started = wait_for(lambda: os.path.exists(d.at(f"{ONCE}.told")), 10, 0.05)
+        time.sleep(QUIET_S)
+        check("commands.return-opens-the-app", both and closed and bool(started) and w.ran()[since:] == [], {"listed": both, "started": bool(started), "ran": w.ran()[since:]})
+
         w.set({"key": "none", "hasMenus": False})
         wait_for(lambda: d.in_front() == "Window none", 5, 0.02) or d.front("Window none")
         settled(d)
@@ -271,6 +283,18 @@ def another_app(d):
         # (It opens behind: nobody asked for it.)
         wait_for(lambda: len(ask(d.ctl, {"cmd": "windows"})["windows"]) == 2, 10, 0.05)
         is_first = d.front("Window a")
+        settled(d)
+        # Another comes forward over it while the panel is there: the item is for the window that was named, or for none.
+        d.opens("bold")
+        d.lists("Bold")
+        z = next(o["id"] for o in ask(d.ctl, {"cmd": "windows"})["windows"] if o["title"] == "Window z")
+        ask(d.ctl, {"cmd": "test_focus", "id": z})
+        time.sleep(QUIET_S)
+        d.key(ENTER)
+        d.is_closed()
+        time.sleep(1.5)
+        check("commands.another-comes-forward", is_first and other.ran() == [] and w.ran() in ([], ["a bold"]), {"ran": [w.ran(), other.ran()], "in front": d.in_front()})
+        d.front("Window a")
         settled(d)
         d.opens("bold")
         first = d.lists("Bold") and d.rows()[0][1]

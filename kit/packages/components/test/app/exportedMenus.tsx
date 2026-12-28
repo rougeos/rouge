@@ -73,7 +73,8 @@ const Field = tiwi.input`
 //
 
 const Handlers: FC<{ readonly said: Said }> = props => {
-  const { key, isBold = false, canErase = true } = props.said;
+  const { said } = props;
+  const { key, isBold = false, canErase = true } = said;
   useCommandHandler(Bold, () => { ran.push(`${key} bold`); }, { isChecked: isBold });
   useCommandHandler(Erase, () => { ran.push(`${key} erase`); }, { isEnabled: canErase });
   useCommandHandler(One, () => { ran.push(`${key} one`); });
