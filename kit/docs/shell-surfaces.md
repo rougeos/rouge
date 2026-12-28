@@ -482,11 +482,12 @@ to the person what an app may do, at the app's first start (T1734): `apps/shell-
   the system's settings and external drives; the dialog does not say so, to keep the row one line.
 - A piece's press that must not be one from before what it shows asks `inputBegan()` of
   `@rouge-kit/react/platform` (not among what an app imports): when the pointer or the key went down,
-  and whether it is a held key that came again. The time is when the program read it, as Linux's
-  window events carry none here. So the system's question asks the compositor before it does anything with
-  a press (`answered`, and `judged` in the feed): it counts only if it began half a second or more after
-  the question's surface was put up or uncovered, by the compositor's own clock. A press it never saw
-  (assistive technology's, which does not go through it) does not count.
+  and whether it is a held key that came again; nothing for a press that no device made. The time is when
+  the program read it, as Linux's window events carry none here. So the system's question asks the
+  compositor before it does anything with a press (`answered`, and `judged` in the feed): it counts only
+  if it began half a second or more after the question's surface was put up or uncovered, by the
+  compositor's own clock. A press it never saw (assistive technology's, which does not go through it) does
+  not count.
 - In an image whose Flatpak ceiling has no `ask` line nothing is connected and there is no surface.
 - The compositor takes no touch input yet. When it does, a touch on the question's surface has to be told
   where a press is (`question_pressed`, desktop/compositor/src/questions.rs), or a yes by touch is refused.
