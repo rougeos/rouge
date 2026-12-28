@@ -22,7 +22,7 @@ const publisher = { name: "primary", title: "Primary", ours: true, state: "on", 
   catalogue: { path: "/generated/catalog", asked: 50, mark: "edition", source_mark: "first" } };
 const other = { ...publisher, name: "other", title: "Other" };
 
-async function open(t, name, read, readIcon) {
+async function open(t, name, read, readIcon, mode = "manage") {
   const db = await LiveDb.open(join(folder, name));
   createStoreIndex(db);
   setDb(db);
@@ -32,7 +32,7 @@ async function open(t, name, read, readIcon) {
     calls.push({ method, args, signal, onProgress, resolve });
     return promise;
   }
-  const services = marketSession(call, call, read, readIcon);
+  const services = marketSession(mode, call, call, read, readIcon);
   let root, view;
   function Screen({ route }) {
     view = useMarket({ section: "search", query: "map", limit: 24, ...route }, services);
@@ -55,11 +55,55 @@ async function open(t, name, read, readIcon) {
   await act(() => watch.onProgress(appsService.watch.read({ jobs: [], updates: "on", sources_mark: "v1" })));
   return {
     watch: jobs => act(() => watch.onProgress(appsService.watch.read({ jobs, updates: "on", sources_mark: "v1" }))),
-    db, all, answer, get view() { return view; },
+    db, calls, all, answer, get view() { return view; },
     list: sources => answer(appsService.list, { apps: [], sources, image_apps: "known", sources_mark: "v1" }),
     render: route => act(() => root.update(createElement(Screen, { route }))),
   };
 }
+
+test("browse mode reads the local catalog and installed apps without permission or management calls", async t => {
+  const s = await open(t, "browse", async (source, arch) => [{
+    bundle: `app/${id}/${arch}/stable`, name: "Maps", summary: source.title + " listing",
+  }], undefined, "browse");
+  const missing = { ...other, catalogue: undefined, catalogue_missing: "never-fetched" };
+  await s.list([publisher, missing]);
+  const selection = s.view.live.selectionFor(s.view.apps[0]);
+  await s.render({ selection });
+  assert.equal(s.view.live.store.canManage, false);
+  assert.equal(s.view.live.selected.name, "Maps");
+  assert.equal(s.view.live.selected.summary, "Primary listing");
+  assert.equal(s.view.live.selected.flatport, undefined);
+  assert.equal(s.view.live.actions.install, undefined);
+  await act(() => {
+    s.view.live.store.refresh(missing.name);
+    s.view.change(id, "start");
+    s.view.live.store.reload();
+  });
+  await s.list([publisher, other]);
+  const choices = s.view.live.store.page.choices;
+  await s.render({ selection: choices.choose(choices.available[1]) });
+  assert.equal(s.view.live.selected.summary, "Other listing");
+  await act(() => s.view.live.store.reload());
+  const copy = { id, name: "Map", source: "primary", branch: "stable", commit: "c1", place: "account",
+    installation: "first", disk: 32, in_image: false, running: false, update: true, others: [] };
+  await s.answer(appsService.list, { apps: [copy], sources: [publisher], image_apps: "known", sources_mark: "v1" });
+  await s.render({ section: "library", selection: { id } });
+  assert.equal(s.view.live.store.page.access, undefined);
+  assert.equal(s.view.live.store.page.offered, undefined);
+  assert.equal(s.view.live.selected.name, "Map");
+  assert.equal(s.view.live.actions.remove, undefined);
+  assert.equal(s.view.live.actions.update, undefined);
+  assert.equal(s.view.live.actions.cancel, undefined);
+  await act(() => { s.view.change(id, "remove"); s.view.change(id, "start"); s.view.change(id, "cancel"); });
+  await s.render({ section: "updates" });
+  assert.equal(s.view.apps[0].id, id);
+  assert.equal(s.view.live.updates.updateAll, undefined);
+  await s.watch([{ job: "group", kind: "update_all", id_missing: "many", by: "itself", step: "waiting" }]);
+  assert.equal(s.view.group.isAutomatic, true);
+  assert.equal(s.view.group.updateNow, undefined);
+  assert.equal(s.view.group.cancel, undefined);
+  assert.ok(s.calls.every(c => [appsService.watch, appsService.list].includes(c.method)));
+});
 
 test("the chosen supplier and Look branch reach one install, even across repeated presses", async t => {
   let reads = 0;
@@ -132,7 +176,7 @@ test("an earlier unavailable catalog requires a choice and a lost choice never s
   assert.ok(s.all(appsService.look).every(c => c.args.source === "other"));
 });
 
-test("a newly installed copy replaces the open offer even when the source differs", async t => {
+test("a newly installed copy replaces the open offer even when its original source disappears", async t => {
   const s = await open(t, "installed-during-review", async (source, arch) => [{
     bundle: `app/${id}/${arch}/stable`, name: "Map", summary: source.title,
   }]);
@@ -144,7 +188,7 @@ test("a newly installed copy replaces the open offer even when the source differ
   await act(() => s.view.live.store.reload());
   const app = { id, name: "Installed Map", source: "other", branch: "stable", commit: "c1", place: "account",
     installation: "first", disk: 32, in_image: false, running: false, update: false, others: [] };
-  await s.answer(appsService.list, { apps: [app], sources: [publisher, other], image_apps: "known", sources_mark: "v1" });
+  await s.answer(appsService.list, { apps: [app], sources: [other], image_apps: "known", sources_mark: "v1" });
   const { selected, store, actions } = s.view.live;
   assert.equal(store.page.choices.status, "installed");
   assert.equal(selected.source, "other");

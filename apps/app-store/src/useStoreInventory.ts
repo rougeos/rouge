@@ -8,6 +8,8 @@ import { catalogMarks, catalogSelection, type Listing } from "./listings.ts";
 import { offeredBranch, sourceOffers, type CatalogView } from "./useStoreIndex.ts";
 import { useAppAccess, type AccessSelection, type AppAccessController } from "./useAppAccess.ts";
 
+export type StoreMode = "browse" | "manage";
+
 type Selection = Pick<AccessSelection, "id" | "offer"> & {
   /** Present for a catalog result. An explicit lookup by ID has no prior catalog. */
   readonly sourceMark?: string;
@@ -22,6 +24,7 @@ interface Refresh {
 }
 
 export interface StoreInventoryController {
+  readonly canManage: boolean;
   /** Order the starts of local reads across windows, independent of reply order. */
   readonly listOrder: number;
   /** A single reader checks its own List. With several windows, pass the
@@ -125,12 +128,14 @@ interface Read {
 }
 
 export const useStoreInventory = controller(function useStoreInventory(
+  mode: StoreMode,
   selection: Selection | undefined,
   call: typeof callService = callService,
   follow: typeof followService = followService,
   shared?: ReturnType<typeof storeRefreshes>,
   view?: CatalogView,
 ): StoreInventoryController {
+  const canManage = mode === "manage";
   const [revision, advance] = useReducer((n: number) => n + 1, 0);
   const [last, setLast] = useState<Read>();
   useEffect(() => {
@@ -210,7 +215,7 @@ export const useStoreInventory = controller(function useStoreInventory(
   };
 
   const refresh = (source: string) => {
-    if (!last || currentVisit.current?.read !== last || watch.current?.source === source ||
+    if (!canManage || !last || currentVisit.current?.read !== last || watch.current?.source === source ||
         !inventory?.sources.some(item => item.name === source && item.isOn)) return;
 
     watch.current?.request.abort();
@@ -256,14 +261,15 @@ export const useStoreInventory = controller(function useStoreInventory(
   const options = useMemo(() => offers && copies && offers.resolve(copies), [offers, copies]);
   const selected = options?.available.find(row => row.origin === listed);
   const source = retired || (view && (installed || !selected || !sourceMark)) ? undefined : listed;
-  // A job or return visit can retire this reading before the page's
-  // Access and Look effects run.
+  // A job or return visit can retire this reading before either effect.
+  // Only Look depends on the selected supplier. Access follows the installed
+  // copy even when that supplier disappeared from the new List.
   const details = useCallback<typeof callService>((method, parameters, options) =>
-    currentVisit.current?.read && !watch.current && currentVisit.current.permitted() ? call(method, parameters, options) :
-      Promise.resolve({ kind: "notSent", reason: "stopped" }), [call]);
-  const { offered: report, installed: access } = useAppAccess(active && {
+    currentVisit.current?.read && !watch.current && (method === appsService.access || currentVisit.current.permitted())
+      ? call(method, parameters, options) : Promise.resolve({ kind: "notSent", reason: "stopped" }), [call]);
+  const { offered: report, installed: access } = useAppAccess(canManage && active ? {
     id: active.id, offer: source?.isOn && !isLocalOnly ? active.offer : undefined, installed,
-  }, details);
+  } : undefined, details);
   // Look may have selected another branch. Require its exact bundle,
   // independently of the preferred branch that matched the search.
   const branchName = report?.kind === "done" ? report.value.branch : undefined;
@@ -319,7 +325,7 @@ export const useStoreInventory = controller(function useStoreInventory(
     installed, isLookDeferred: !!source?.isOn && isLocalOnly, offered, access, isCurrent: pageCurrent,
   } : undefined;
   return {
-    listOrder: order, permitsSource: shared?.permits, inventory, selectedId: id, restartCheckId,
+    canManage, listOrder: order, permitsSource: shared?.permits, inventory, selectedId: id, restartCheckId,
     isLoading, isStale, failure, page, refreshState, isCurrent, refresh, rereadLocal, reload,
   };
 });

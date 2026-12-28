@@ -4,12 +4,12 @@
   "version": "0.0.0",
   "type": "module",
   "license": "MIT",
-  "description": "Find, install and update apps",
+  "description": "Browse apps and see available updates",
   "kit": {
     "id": "com.rougeos.Store",
     "name": "Software",
-    "summary": "Find, install and update apps",
-    "description": "Search the catalog, review app permissions and manage installed apps.",
+    "summary": "Browse apps and see available updates",
+    "description": "Search the catalog and see which apps are installed or have updates available.",
     "icon": "icon.svg",
     "hasWindow": true,
     "size": [

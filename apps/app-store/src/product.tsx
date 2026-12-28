@@ -284,7 +284,10 @@ export const Product: FC<ProductProps> = props => {
         </Topic>
       )}
       {live && app.flatport && <FlatPortDetails validation={app.flatport} />}
-      {live ? (!choices || chosen) && <ProductAccess page={page} /> : <Access>
+      {live && !live.store.canManage && chosen && (
+        <Body role="status"><Tr>This version of Software lets you browse apps but can’t install them.</Tr></Body>
+      )}
+      {live ? live.store.canManage && (!choices || chosen) && <ProductAccess page={page} /> : <Access>
         <Label>
           <Icon icon={shieldCheck} size={19} className="text-primary" />
           <Heading role="heading">{app.isSystem ? t`How This App Runs` : t`Permission Requests`}</Heading>

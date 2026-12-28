@@ -363,7 +363,7 @@ export const useStoreActions = controller(function useStoreActions(
   }
 
   const offer = page?.offered?.kind === "done" ? page.offered.value : undefined;
-  const canStart = !request?.isPending && !isBusy && !stale;
+  const canStart = store.canManage && !request?.isPending && !isBusy && !stale;
   // The image owns this decision. A job refusal may refer to a required
   // runtime or extension, so keep it with the specific build that failed.
   const refused = request?.kind === "install" && !page?.installed && request.build.id === id;
@@ -398,7 +398,7 @@ export const useStoreActions = controller(function useStoreActions(
   const update = canUpdate ? () => start(copy, { kind: "update", installations }) : undefined;
 
   const commit = page?.selection.offer?.commit ?? offer?.commit;
-  const canCancel = request?.kind === "install" && request.isPending &&
+  const canCancel = store.canManage && request?.kind === "install" && request.isPending &&
     (!request.cancelReply || request.cancelReply.kind === "notSent") && job?.kind === "install" && job.by === "person" &&
     job.appId.kind === "value" && job.appId.value === request.build.id &&
     job.source === request.build.source && page?.source?.name === job.source &&

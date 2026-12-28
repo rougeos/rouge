@@ -304,6 +304,7 @@ export const AppStore: FC<AppStoreProps> = props => {
     ? group?.isAutomatic ? t`Updating automatically.`
     : group || isUpdating ? t`Update in progress.`
     : !live.canCheckUpdates ? t`Update information is incomplete.`
+    : available && !live.store.canManage ? t`This version of Software can show available updates but can’t install them.`
     : available ? t`Manage automatic app updates in Settings.`
     : recent.some(update => stateOf(update.app) === "ready")
       ? t`Updates are installed. Some apps need to be reopened.` : t`No updates available.`

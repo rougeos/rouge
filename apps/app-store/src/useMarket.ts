@@ -8,7 +8,7 @@ import { useCatalogImport } from "./useCatalogImport.ts";
 import { useStoreActions, type StoreActionsController } from "./useStoreActions.ts";
 import { useStoreIcons, type ReadIcon } from "./useStoreIcons.ts";
 import { useStoreIndex } from "./useStoreIndex.ts";
-import { useStoreInventory, type StoreInventoryController } from "./useStoreInventory.ts";
+import { useStoreInventory, type StoreInventoryController, type StoreMode } from "./useStoreInventory.ts";
 import { storeJobs, useStoreJobs } from "./useStoreJobs.ts";
 import { storeRefreshes, useStoreRefresh } from "./useStoreRefresh.ts";
 import { useStoreUpdates, type StoreUpdatesController } from "./useStoreUpdates.ts";
@@ -107,18 +107,22 @@ export interface LiveMarket {
 }
 
 // Every view uses the same observation and request owner for this process.
-export function marketSession(call = callService, follow = followService, read = readCatalog, readIcon?: ReadIcon) {
+export function marketSession(
+  mode: StoreMode, call = callService, follow = followService, read = readCatalog, readIcon?: ReadIcon,
+) {
   const source = storeJobs(follow);
-  return { source, shared: storeRefreshes(source, follow), call, follow, read, readIcon };
+  return { mode, source, shared: storeRefreshes(source, follow, mode), call, follow, read, readIcon };
 }
-const session = marketSession();
+// The first package has List, Watch, Text and Art only. Management
+// is exercised with test services until the system supports those requests.
+const session = marketSession("browse");
 
 export const useMarket = controller(function useMarket(route: Route, services = session): MarketController {
-  const { call, follow, source, shared, read, readIcon } = services;
+  const { mode, call, follow, source, shared, read, readIcon } = services;
   const architecture = process.arch === "arm64" ? "aarch64" : "x86_64";
   const locale = languageTag(currentLanguage());
   const local = route.section === "library" || route.section === "updates";
-  const store = useStoreInventory(route.selection, call, follow, shared, local ? undefined : { architecture, locale });
+  const store = useStoreInventory(mode, route.selection, call, follow, shared, local ? undefined : { architecture, locale });
   const actions = useStoreActions(store, source, call);
   const catalog = useStoreRefresh(store, actions.catalogs, shared);
   const updates = useStoreUpdates(store, source, call);
@@ -150,7 +154,7 @@ export const useMarket = controller(function useMarket(route: Route, services = 
   const description = offer ? index.pageCatalog?.offeredFor(catalog)
     : page?.choices?.available.find(row => row.origin === page.source) ??
       index.matches.find(row => row.id === choice?.id && row.origin === page?.source);
-  const isReadOnly = page?.isLookDeferred ||
+  const isReadOnly = !store.canManage || page?.isLookDeferred ||
     (page?.offered?.kind === "failed" && appsServiceError(page.offered.error) === "NotAllowed");
   const icons = useStoreIcons(catalog, !local && !choice ? index.matches : [],
     !local ? index.pageCatalog : undefined, readIcon, !local && isReadOnly ? description : undefined);

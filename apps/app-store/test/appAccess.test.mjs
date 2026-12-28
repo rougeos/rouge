@@ -72,7 +72,7 @@ async function session(t, useController = useAppAccess, readerCount = 0) {
   }
   function Probe({ selection, log = views }) {
     if (isOwner) {
-      const store = useStoreInventory(useController === useStoreUpdates ? undefined : selection, call, call);
+      const store = useStoreInventory("manage", useController === useStoreUpdates ? undefined : selection, call, call);
       const owner = useController(store, jobs, call);
       // An ignored late reply can cause a discarded render. Only committed
       // actions reach a view.
@@ -85,6 +85,8 @@ async function session(t, useController = useAppAccess, readerCount = 0) {
       return selection && readers.map((log, key) => createElement(Reader, {
         key, log, cancel: owner.cancel, updateAll: owner.updateAll, updateNow: owner.updateNow,
       }));
+    } else if (useController === useStoreInventory) {
+      views.push(useStoreInventory("manage", selection, call, call));
     } else views.push(useController(selection, call, call));
     return null;
   }
@@ -2313,7 +2315,7 @@ test("T508 simultaneous inventory readers leave room for Watch, Text and Art and
     return promise;
   }
   function Page({ index }) {
-    const store = useStoreInventory(undefined, call);
+    const store = useStoreInventory("manage", undefined, call);
     useLayoutEffect(() => { views.set(index, store); });
     return null;
   }

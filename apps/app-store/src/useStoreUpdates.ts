@@ -151,10 +151,10 @@ export const useStoreUpdates = controller(function useStoreUpdates(
       }
     });
   }
-  const updateAll = isBusy || request?.isPending ? undefined : () => start();
-  const updateNow = running?.by === "itself" && isInterruptible(running) && !request?.isPending
+  const updateAll = !store.canManage || isBusy || request?.isPending ? undefined : () => start();
+  const updateNow = store.canManage && running?.by === "itself" && isInterruptible(running) && !request?.isPending
     ? () => start(running.job) : undefined;
-  const cancel = job && running === job && request?.isPending && (!request.cancelReply || request.cancelReply.kind === "notSent") &&
+  const cancel = store.canManage && job && running === job && request?.isPending && (!request.cancelReply || request.cancelReply.kind === "notSent") &&
     isInterruptible(job) ? () => {
       const signal = take();
       if (!signal) return;

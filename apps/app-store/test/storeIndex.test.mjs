@@ -73,7 +73,7 @@ async function session(t, name, sources, readIcon = async () => undefined, initi
   }
   function Screen({ selection, ...search }) {
     const view = search.distinctApps ? { architecture: search.cpu ?? "x86_64", locale: search.locale ?? "fr-CA" } : undefined;
-    store = useStoreInventory(selection, call, call, undefined, view);
+    store = useStoreInventory("manage", selection, call, call, undefined, view);
     actions = useStoreActions(store, jobs, call);
     const { catalogs } = actions;
     return [0, 1].map(index => createElement(Reader, { key: index, index, current: store, catalogs, ...search }));
@@ -724,7 +724,7 @@ async function windows(t, name, withChoices = false) {
   }
   const follow = client(-1);
   const jobs = storeJobs(follow);
-  const shared = storeRefreshes(jobs, follow);
+  const shared = storeRefreshes(jobs, follow, "manage");
   const clients = [client(0), client(1)];
   const read = async source => entries(source);
   function Direct({ store, actions }) {
@@ -739,7 +739,7 @@ async function windows(t, name, withChoices = false) {
     return null;
   }
   function Window({ win, selection }) {
-    const inventory = useStoreInventory(selection, clients[win], follow, shared,
+    const inventory = useStoreInventory("manage", selection, clients[win], follow, shared,
       withChoices && win === 1 ? { architecture: "x86_64", locale: "fr-CA" } : undefined);
     const actions = useStoreActions(inventory, jobs, clients[win]);
     const store = useStoreRefresh(inventory, actions.catalogs, shared);
