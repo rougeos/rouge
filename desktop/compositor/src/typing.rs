@@ -173,6 +173,11 @@ impl Typing {
         }
     }
 
+    /// fcitx5 was started and does not type yet.
+    pub fn is_starting(&self) -> bool {
+        matches!(&self.asked_of, Some(AskedOf::Engine(engine)) if !engine.is_ready())
+    }
+
     /// How much waits (for the check).
     pub fn waiting(&self) -> usize {
         self.waiting.len()
@@ -297,6 +302,10 @@ impl Comp {
                 state.typing_word_ends();
                 return TimeoutAction::ToDuration(ENDED_AFTER - ANSWERS_WITHIN);
             }
+            // One that still starts has a time of its own for that (engine.rs), and answers after it.
+            if state.typing.is_starting() {
+                return TimeoutAction::ToDuration(ENDED_AFTER - ANSWERS_WITHIN);
+            }
             // (This source ends with its own answer.)
             state.typing.clock = None;
             state.typing_ended("it did not answer");
@@ -357,7 +366,8 @@ impl Comp {
         } else if is_change {
             self.typing.forgets();
         }
-        let is_done = if is_change { is_put && (is_taken || letter.is_some()) } else { is_taken };
+        let is_there = || self.text_field().is_some_and(|f| f.number == self.typing.field);
+        let is_done = if is_change { is_put && (is_taken || letter.is_some()) } else { is_taken && is_there() };
         // (A menu of the app may have taken the keyboard by itself, and gets the key. Another app does not:
         // the keyboard goes there by `give_keyboard`, which ends the word first.)
         if let Some(key) = key.filter(|_| !is_done) {

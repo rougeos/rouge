@@ -117,17 +117,18 @@ def limits(target):
     check(seen["a socket by a name with no file"] == "ECONNREFUSED", f"nor a socket that has no file: {seen['a socket by a name with no file']}")
     sockets = of("socket ")
     check(sockets.pop("AF_UNIX") == "done" and set(sockets.values()) == {"EAFNOSUPPORT"}, f"it gets no socket to a network: {sockets}")
-    check(len(of("call ")) == 11 and is_all("call ", "ENOSYS"), f"nor the calls that no method needs: {of('call ')}")
+    check(len(of("call ")) == 16 and is_all("call ", "ENOSYS"), f"nor the calls that no method needs: {of('call ')}")
+    check((seen["a process of its own"], seen["a thread"]) == ("EPERM", 1), f"it can start a thread and no process: {seen['a process of its own']}, {seen['a thread']}")
     check(seen["a user namespace"] in ("ENOSPC", "EPERM") and seen["capabilities"] == 0 and seen["new privileges"] == 1,
           f"nor more rights: {seen['a user namespace']}, {seen['capabilities']}, {seen['new privileges']}")
-    check(seen["core"] == 0, "it leaves no core")
+    check(seen["core"] == 1, f"it leaves no core: {seen['core']}")
     ours = {"LANG", "PATH", "HOME", "XDG_RUNTIME_DIR", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_DATA_DIRS", "DBUS_SESSION_BUS_ADDRESS", "MALLOC_ARENA_MAX"}
     check(set(seen["environment"]) - {"PWD"} == ours, f"and its environment is ours, with nothing of the session's: {seen['environment']}")
 
     # The same look with a wall taken out, or it would say the same with none there.
     seen = tried(target, "open", without=["--unshare-all", "--as-pid-1", "--disable-userns"], without_pairs=["--seccomp", "--remount-ro"])
-    now = {what: seen[what] for what in ("another process", "a socket by a name with no file", "a user namespace", "socket AF_INET", "write /words/new", "call keyctl", "call ptrace")}
-    check(now["another process"] == now["a socket by a name with no file"] == now["socket AF_INET"] == now["write /words/new"] == now["a user namespace"] == "done" and "ENOSYS" not in now.values(),
+    now = {what: seen[what] for what in ("another process", "a socket by a name with no file", "a user namespace", "socket AF_INET", "write /words/new", "call keyctl", "call ptrace", "a process of its own")}
+    check(now["another process"] == now["a socket by a name with no file"] == now["socket AF_INET"] == now["write /words/new"] == now["a user namespace"] == now["a process of its own"] == "done" and "ENOSYS" not in now.values(),
           f"with those walls taken out it sees that: {now}")
 
 
@@ -159,8 +160,10 @@ def korean(target):
         told = [what for what in json.loads(a("t heard")) if ":finished:" in what or ":unfinished:" in what]
         check("".join(what.split(":")[2] for what in told if ":finished:" in what) == "\ud55c ", f"Korean is typed with it: {told}, {[l for l in d.text().splitlines() if 'typing method' in l]}")
 
-        # Whatever way we end, it does.
+        # Whatever way we end, it does. (Stopped, it can't end by itself for want of its line.)
         pid = fcitx5s()
+        for one in pid:
+            os.kill(one, signal.SIGSTOP)
         d.comp.kill()
         d.comp.wait()
         gone = hc.wait_for(lambda: fcitx5s() == [], 3, 0.01)
