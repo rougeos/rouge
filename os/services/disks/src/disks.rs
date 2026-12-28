@@ -387,8 +387,11 @@ impl<B: Base> Disks<B> {
             }
             let is_early = inner.is_early(&at);
             if let Some(disk) = inner.disks.iter_mut().find(|d| d.at.seq == at.seq) {
-                // It stays as it was.
-                if !is_early || !disk.open.is_empty() {
+                // What is open leaves the list only with its disk, and can do so a moment
+                // before it. An eject finds out by itself what became of it.
+                let is_going = disk.under.is_none() && disk.open.keys().any(|place| at.volumes.iter().all(|v| v.place != *place));
+                // Else it stays as it was.
+                if !is_going && (!is_early || !disk.open.is_empty()) {
                     disk.at = at;
                 }
                 continue;
@@ -478,10 +481,12 @@ impl<B: Base> Disks<B> {
         let under = disk.under.as_ref();
         let was_open = !disk.open.is_empty() || under.is_some_and(|u| u.had_open);
         let was_writable = disk.was_writable() || under.is_some_and(|u| u.had_writable);
+        // Closed is not written: only an eject that ended `done` says that.
+        let is_written = matches!(inner.records.get(disk.at.seq), None | Some(Errors::NotWritten));
         let was_writing = match under {
-            _ if !was_writable => Writing::No,
-            Some(_) => Writing::Yes,
-            None => Writing::NotKnown,
+            Some(_) if was_writable => Writing::Yes,
+            _ if was_writable || !is_written => Writing::NotKnown,
+            _ => Writing::No,
         };
         let number = inner.next();
         for file in inner.files.values_mut() {
@@ -862,7 +867,9 @@ impl<B: Base> Disks<B> {
             let Some(disk) = disks.iter_mut().find(|d| d.attachment == attachment) else { return not(Ended::Gone) };
             let before = records.get(at.seq);
             disk.is_done = alone.is_ok() && before.is_none_or(|before| before.are_all(errors));
-            if !disk.is_done {
+            if disk.is_done {
+                records.set(at.seq, Some(Errors::NotWritten));
+            } else {
                 log!("rouge-disks: {attachment}: the last of it: {:?}; errors before: {before:?}, now: {errors:?}", alone.as_ref().err());
                 // A good disk can count an error for a sleep too.
                 let after_sleep = alone.is_ok() && before.is_some_and(|before| before.are_fewer(errors)) && woke.is_some_and(|woke| woke > disk.since);

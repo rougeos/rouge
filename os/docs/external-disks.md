@@ -19,7 +19,7 @@ Task T2034. How Files and the desktop see the disks that a person plugs in, open
 | Let go in time | when a volume goes to `closing`, close what is open in it at once; leave a write under way alone |
 | Say that it can be taken out | when `ejected` has `done` for that attachment. For no other reason |
 | Say who still uses a disk | `ejected` has `busy` with the volumes. Who holds them, the person's own programs can find out; this service does not say |
-| Say that a disk was pulled out too early | `vanished`, unless `during_sleep` is true |
+| Say that a disk was pulled out too early | `vanished`, unless `during_sleep` is true. Whether something may be missing on it says `was_writing` |
 
 **Show what the file says, never what a reply said.** The file comes before the reply, so after a lost reply it tells how things are.
 
@@ -66,6 +66,7 @@ One file goes through the document portal, as from anywhere else. An app gets no
 - **A write is never cut off.** An eject during a copy ends `busy`. Volumes that nobody held are closed then. The others stay open, with the same `opening` and folder as before.
 - **`done` with `power: on`** is just as good: the reader or drive stays on, and the card or disk can be taken out.
 - **`failed` stays.** When the disk could not write something, each further eject of it ends `failed` too, until a volume of it is opened again. It ends so too when the service cannot know whether everything was written. The disk stays on. Say that not everything may be on it; the person can still take it out.
+- **A disk that went without a `done`** is in `vanished`. With `was_writing` `yes` or `not_known`, something may be missing on it. With `no`, nothing is. Do not go by `was_open` for that: after an eject that ended `failed`, nothing is open any more, and it still is `not_known`, however much later the disk is taken out.
 - **`failed` with `after_sleep`** is the milder one: the computer slept while the disk was open, and the disk has counted an error since. A good disk can do that for a sleep alone, with nothing lost, but the two cannot be told apart. Say that it is not known whether everything was written, and offer to open the disk and eject it again. If nothing else is wrong, that ends `done`.
 - **A copy is finished** when its data has been written out (`fsync`), not when the last piece was handed over.
 - **A disk belongs to whoever opened one of its volumes first,** with all of them, until they are closed. Others see that it is in use, and by whom.
