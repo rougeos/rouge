@@ -1659,7 +1659,13 @@ except (ValueError, KeyError, TypeError):
         rc, out = rcrun(f"rouge-session start {user}", timeout=150, lines=6)
         _, stage = v.run(f"{lock_stage} /run/user/{uid}", timeout=60)
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lock-group-guest.py"), "/run/g3/lock-group.py")
-        _, o = v.run(f"python3 -I /run/g3/lock-group.py {user}", timeout=120)
+        _, _, places = facts(f"python3 -I /run/g3/lock-group.py {user} | sed 's/^without-nosuid=/open=/; "
+                             "s/^below-var-without=/var_open=/'", timeout=120)
+        o = places.out
+        usual = {"/tmp", "/var/tmp", "/dev/shm", f"/run/user/{uid}"}
+        checks["every mounted place a signed-in person can write to is nosuid"] = (
+            usual <= set(places.get("looked", "").split()) and places.get("open") == "")
+        checks["what lies below /var is mounted nosuid and nodev"] = places.get("var_open") == ""
         ev.append(f"--- the session's group\n{o}")
         rcrun(f"rouge-session stop {user}", timeout=120, lines=3)
         v.run(f"umount {ours}")

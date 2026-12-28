@@ -25,6 +25,7 @@ config:
   - install -Dm644 setup-root-conf.toml "%{install-root}%{indep-libdir}/composefs/setup-root-conf.toml"
   - install -Dm644 00-rouge.toml "%{install-root}%{indep-libdir}/bootc/install/00-rouge.toml"
   - install -Dm644 10-bootc-var.conf "%{install-root}%{indep-libdir}/tmpfiles.d/10-bootc-var.conf"
+  - install -Dm644 50-rouge-var-mount.conf "%{install-root}%{indep-libdir}/systemd/system/var.mount.d/50-rouge.conf"
   - install -Dm644 dracut-rouge.conf "%{install-root}%{indep-libdir}/dracut/dracut.conf.d/10-rouge.conf"
   - install -Dm644 -t "%{install-root}%{kargsdir}" 20-rouge-root.toml 30-rouge-initrd.toml 40-rouge-credentials.toml 50-rouge-volatile.toml 75-rouge-device-memory.toml 80-rouge-preempt.toml
   # The picture of start-up (T217, D424): os/tools/seal-image puts it into the
