@@ -1311,12 +1311,13 @@ fn late_leave(h: &Host, at: Slot, s: &State, notes: Vec<PopupNotification>) -> V
 /// in a popup changes the editor alone: where this differs once the popups were stepped, the view
 /// runs again (T2465). A hash, so that no copy of a password is made.
 fn held_in_fields(h: &Host, s: &State) -> u64 {
+    let tree = h.tree();
     let is_in_popup = |mut id: NodeId| {
         while id != kit_core::ROOT {
             if s.shown.contains_key(&id) {
                 return true;
             }
-            let Some(node) = h.tree().nodes.get(&id) else { break };
+            let Some(node) = tree.nodes.get(&id) else { break };
             id = node.parent;
         }
         false

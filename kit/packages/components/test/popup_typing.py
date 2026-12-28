@@ -85,7 +85,7 @@ def run():
         if not wait_for(lambda: node("popped"), 10):
             raise RuntimeError("the popover did not open")
         click(node("popped"))
-        if not wait_for(lambda: (node("popped") or {}).get("focused"), 5):
+        if not wait_for(lambda: "focused" in ((node("popped") or {}).get("states") or []), 5):
             raise RuntimeError("the popover's field did not take the keyboard")
         empty = seen(lambda now: now[0] == 0)
         check("popup-typing.empty", empty[0] == 0, empty)
