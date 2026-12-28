@@ -5,7 +5,7 @@ status: in-progress
 owner: t2128-shorter-checks
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T23:55Z
+updated: 2026-12-27T23:59Z
 parent: T1394
 ---
 
@@ -91,3 +91,7 @@ At most 60 jobs of the whole project run at once, so more parts are worth it onl
   - Same checks as the forty-fifth's 52170767696: every count equal, but for runner.speed, reported by both halves now; one x86_64 canvas.switch that was UNJUDGED passed.
   - The bound now: the build (270 s arm64, 365 s x86_64) and then a behaviour shard (up to 725 s).
 - 2026-12-27T23:55Z On main with f92f43261: conformance in two jobs, and the full disk's check beside the unit tests. Item 3's times are read from this run, the one before it and main's own.
+- 2026-12-27T23:59Z Whole runs with conformance in two jobs, both processor types and macOS, from the start to the last job's end:
+  - 18.4 minutes (52173577726), 26.3 (52181791295) and 23.4 (52187839185).
+  - The two longer ones had a new pin of the renderer: with an empty cache the build took 7.7 and 9.4 minutes in place of about 5 and 6, and every test waits for it. In the longest one jobs also waited for runners.
+  - So item 3 stays open: it is read from the next three runs whose pin has not moved.

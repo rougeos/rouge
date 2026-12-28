@@ -5,7 +5,7 @@ status: in-progress
 owner: t2165-seen-windows
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T23:24Z
+updated: 2026-12-28T00:53Z
 parent: T486
 ---
 
@@ -20,7 +20,7 @@ The cause is in how they are started. The end of the session first stops what be
 ## Done when
 
 - [ ] At a restart, a shutdown and a sign-out every app is told to end while the compositor still answers: ours, a program of the image, and an app from the store
-- [ ] The compositor's record of windows is written before the first app ends, so that they all come back
+- [x] The compositor's record of windows is written before the first app ends, so that they all come back
 - [ ] A crash of the compositor and its restart do as before; a check seen red without the change
 - [ ] Seen on an image: an app that writes something at its end has written it
 
@@ -42,3 +42,10 @@ The cause is in how they are started. The end of the session first stops what be
   - Hosted run gh-52186575476: the six write cases pass; with the old closing code four are red, and with the count never lowered the failed-write case is red.
   - An app at rest ends in 63 to 64 ms, as before.
   - The whole kit run 52187728258 and the compositor's 52187730945 are under way.
+- 2026-12-28T00:15Z checked: The compositor's record of windows is written before the first app ends, so that they all come back
+- 2026-12-28T00:15Z Handed to the Kit coordinator: kit/t2231-end-with-screen at c2a895299.
+  - Kit run 52187728258 passes on every job after one rerun of behaviour-1 on x86_64 (two edit-menu checks failed once, cause not known); compositor run 52187730945 passes 16 of 16.
+  - Not done here: the other Done when items need an image or are the base's; main's forty-sixth is not merged into the branch yet.
+- 2026-12-28T00:24Z G8's counter-check was red in the joint branch's full run, as it had to be: it took the session's two lines out of Files' unit alone, and the base gives them to every app now. It takes out both. Being run on the same images.
+- 2026-12-28T00:53Z The fifteenth joint branch's first full run (52185682085): G8 was red, and right to be. It takes the two lines away from Files' own unit and expects that Files then no longer follows the desktop. Since the base gives those lines to every app, taking them from one place changes nothing.
+  - The test now takes them away in both places; green on the same images (run 52195306806), and without them Files stays down as it should. X2 waits for the closed socket instead of one try.
