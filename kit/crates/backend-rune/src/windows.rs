@@ -568,6 +568,7 @@ pub(crate) fn after_batch(h: &mut Host, mut batch: Left, moves: Moves) {
     for (slot, mut share) in shares {
         share.is_animated = batch.is_animated;
         share.landing.push(batch.landing.clone());
+        share.lost.push(batch.lost.clone());
         if is_shown_by_one && share.is_changed && open.contains(&slot) {
             share.presenting.extend(batch.presenting.clone());
         }
