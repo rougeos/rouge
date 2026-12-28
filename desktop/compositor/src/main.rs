@@ -10,6 +10,7 @@
 mod accounts_line;
 mod activation;
 mod app_scale;
+mod appmenu;
 mod apps;
 mod awake;
 mod away;

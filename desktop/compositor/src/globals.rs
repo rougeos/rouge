@@ -48,6 +48,8 @@ const TABLE: &[(&str, Rule)] = &[
     ("zxdg_decoration_manager_v1", All),
     ("org_kde_kwin_server_decoration_manager", All),
     ("rouge_window_shape_manager_v1", All),
+    // The trial of T741, not for landing (appmenu.rs).
+    ("org_kde_kwin_appmenu_manager", All),
     // An app names its windows, and finds each where it was (T423; sessions.rs).
     // It learns nothing of another app, and what is kept for it has a bound.
     ("xdg_session_manager_v1", All),
