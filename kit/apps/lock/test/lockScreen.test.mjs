@@ -321,7 +321,9 @@ test("a question for an administrator says who is signed in, whose password it w
   for (const want of ["Restart the Computer?", "Tom, Tom (tom2) and 1 more person are signed in.", "Password for Ada", "2 more administrators can do this from their own account."]) {
     assert.ok(words.includes(want), `${want} in ${words}`);
   }
-  s.now({ what: "forgetNetwork", thing: "Home", people: [] });
+  s.now({ people: [TOM], morePeople: 1 });
+  assert.ok(s.words().includes("Tom and 1 more person are signed in."), s.words());
+  s.now({ what: "forgetNetwork", thing: "Home", people: [], morePeople: 0 });
   assert.ok(s.words().includes("Somebody else saved “Home”. Forgetting it needs an administrator’s password."), s.words());
 });
 
