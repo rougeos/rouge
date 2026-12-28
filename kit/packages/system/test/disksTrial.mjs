@@ -13,12 +13,17 @@
 //     PASS busy
 //     PASS done
 //     PASS: 0 failed
+//
+// `--at FILE SOCKET` runs it where there is no system, against the package's stand-in.
 import assert from "node:assert/strict";
 import { closeSync, openSync, writeFileSync } from "node:fs";
 import { holdEntries } from "@rouge-kit/fs";
 import { current, watch } from "../src/family.ts";
-import { canBeTakenOut, disks } from "../src/disks.ts";
+import { canBeTakenOut, disks as real, disksAt } from "../src/disks.ts";
 
+const [flag, file, socket] = process.argv.slice(2);
+// The stand-in's folders are no mounts.
+const disks = flag === "--at" ? disksAt({ file, socket, isMountRoot: async () => true }) : real;
 let failed = 0;
 
 async function check(name, run) {

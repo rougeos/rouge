@@ -9,7 +9,7 @@
 // The disk service is a stand-in: only the mounts are real.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readdirSync, renameSync, writeFileSync } from "node:fs";
+import { readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { holdEntries } from "@rouge-kit/fs";
 import { disksAt } from "../src/disks.ts";
@@ -70,8 +70,12 @@ if (mode === "--person") {
   await check("inside-a-mount", () => ends(join(media, "vol/inside"), "notOpened"));
   await check("no-mount", () => ends(join(media, "plain"), "notOpened"));
   await check("nothing-there", () => ends(join(media, "gone"), "notOpened"));
-  // A mount of its own, of a folder of the same device: its root, which the device's number would not tell.
-  await check("bind-mount", () => ends(join(media, "bound"), "opened"));
+  // A mount of its own, of a folder of the same device as what holds it: the root of a mount, which the
+  // device's number would not tell.
+  await check("bind-mount", () => {
+    assert.equal(statSync(join(media, "vol/bound")).dev, statSync(join(media, "vol")).dev, "not of one device");
+    return ends(join(media, "vol/bound"), "opened");
+  });
   await check("held-then-let-go", async () => {
     const at = join(media, "held/vol");
     opening++;
@@ -87,6 +91,11 @@ if (mode === "--person") {
     const deadline = performance.now() + 30_000;
     while (!signal.aborted) {
       assert.ok(performance.now() < deadline, "no abort at closing");
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    // The hold was made with the signal, and lets go at its abort, long after it was answered.
+    while ((await entry.item.isAt(opened.folder, "file")).kind !== "released") {
+      assert.ok(performance.now() < deadline, "not let go");
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
     await opened.folder.close();

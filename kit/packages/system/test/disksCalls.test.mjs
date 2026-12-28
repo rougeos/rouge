@@ -1,13 +1,12 @@
 // Opening a volume and ejecting a disk (src/disks.ts), against the package's stand-in and against
 // answers as the base's examples have them. They need the native module (openFolder); that a folder is
-// the root of a mount is tried on real mounts in trial/disksMounts.mjs. Run with Node's type stripping.
+// the root of a mount, and that what is held is let go, are tried on real mounts in disksMounts.mjs. Run with Node's type stripping.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { holdEntries } from "@rouge-kit/fs";
 import { needsNative } from "../../fs/test/native.mjs";
 import { canBeTakenOut, disksAt } from "../src/disks.ts";
 import { startFakeDisks, startFakeService } from "../src/testing.ts";
@@ -249,19 +248,6 @@ test("letting go: the volume gone, the service started again, the file not known
     await until(() => signal.aborted, how);
     assert.equal(opened.untilClosing().aborted, true, how);
   }
-});
-
-test("letting go: what is held with the signal is let go after the open was answered", { skip: skip || process.platform !== "linux" && "Linux only" }, async (t) => {
-  const { fake, disks } = await standIn(t);
-  const attachment = fake.plugIn();
-  const opened = await openOne(t, disks, `${attachment}-p1`);
-  await opened.folder.use((path) => writeFileSync(`${path}/a`, "x"));
-  const hold = await holdEntries(opened.folder, ["a"], { signal: opened.untilClosing() });
-  const [entry] = hold.entries;
-  assert.equal(entry.kind, "held");
-  assert.deepEqual(await entry.item.isAt(opened.folder, "a"), { kind: "same" });
-  await disks.eject(attachment);
-  await until(async () => (await entry.item.isAt(opened.folder, "a")).kind === "released", "let go");
 });
 
 test("eject: done, a card that stays on, and its own end", { skip }, async (t) => {
