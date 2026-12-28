@@ -45,7 +45,8 @@ for loader in /lib64/ld-linux-x86-64.so.2 /lib/ld-linux-aarch64.so.1; do
 done
 # With "wayland" also the sound tools of org.rouge.Test.Sound (G24).
 for bin in /usr/bin/bash /usr/bin/gdbus /usr/bin/busctl /usr/bin/fc-match /usr/bin/genl /usr/bin/od /usr/bin/trust /usr/bin/flatpak-spawn \
-    ${with_wayland:+/usr/bin/pactl /usr/bin/pacat /usr/bin/head /usr/bin/wc}; do
+    ${with_wayland:+/usr/bin/pactl /usr/bin/pacat /usr/bin/head /usr/bin/wc \
+    /usr/bin/dbus-test-tool /usr/bin/sleep}; do
   [ -e "$bin" ] || continue
   cp -L "$bin" "$rt$bin"
   for p in $("$loader" --list "$bin" | grep -o '/[^ ]*') "$loader"; do
@@ -318,6 +319,8 @@ if [ "$with_wayland" = wayland ]; then
     > "$wl/export/share/applications/org.rouge.Test.Wayland.Deaf.desktop"
   flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$wl" stable >/dev/null
   rm -rf "$wl"
+  # An app whose id the menu registrar's name begins with, which asks to own that name (integrity G36).
+  named com.canonical.AppMenu "com.canonical.AppMenu.Registrar=own\n"
   # An app with the sound permission and nothing else (integrity G24).
   snd="$dir/sound"
   mkdir -p "$snd/files" "$snd/export"

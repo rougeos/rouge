@@ -54,8 +54,6 @@ export interface OwnAccount extends Account {
   readonly formats: string | undefined;
   /** What is saved. Undefined: the computer's holds. */
   readonly keyboard: AccountKeyboard | undefined;
-  /** False: nobody has confirmed yet that they have the recovery key. Undefined: not said. */
-  readonly isRecoveryKeySeen: boolean | undefined;
 }
 
 export interface AccountList {
@@ -119,7 +117,6 @@ export function readAccountList(text: string): AccountList {
       moreLanguages: optional(own.o.more_languages, (value) => listOf(value, textOf)) ?? [],
       formats: optional(own.o.formats, textOf),
       keyboard: optional(own.o.keyboard, readKeyboard),
-      isRecoveryKeySeen: optional(own.o.recovery_key_seen, truthOf),
     },
     others: rows.filter((row) => row !== own).map((row) => row.account),
     isComplete: truthOf(o.complete),

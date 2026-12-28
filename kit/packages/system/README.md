@@ -412,7 +412,7 @@ process, and one watch serves every window.
 
 | Field | |
 | --- | --- |
-| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard`, `isRecoveryKeySeen` |
+| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard` |
 | `others` | everybody else, by sign-in name, with the fields through `may` |
 | `isComplete` | false: somebody may be missing, and the screen says so |
 | `canAdd` | whether the reader may add an account |

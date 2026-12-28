@@ -86,6 +86,13 @@ type State (
   # `internet` is unknown until the first answer after it.
   internet_checked: ?int,
 
+  # Only with sign_in, and not always: what the sign-in window opens, such as
+  # `http://203.0.113.7/` or `http://[2001:db8::7]/`. Absent with sign_in: open
+  # `http://192.0.2.1/`. It is always http and an address in numbers, which this
+  # service writes itself; never text that the network sent. What opens there is
+  # the network's choice, at either address.
+  sign_in_open: ?string,
+
   # true: data costs money or is counted, as on a phone's hotspot. Absent: not
   # known.
   metered: ?bool,
@@ -99,11 +106,11 @@ type State (
 #   offline: joined to nothing
 #   unknown: joined, and nobody has checked further, or the check has found
 #     nothing that says more. Not the same as online: do not call it that.
-#   sign_in: the network wants a sign-in page first. Open http://192.0.2.1/ in
-#     the sign-in window, and nowhere else: the network sends it to its page.
-#     That address is nobody's, and the page is a stranger's.
-#   no_internet: joined, and the internet does not answer (later, see below)
-#   online: the internet answers (later, see below)
+#   sign_in: the network wants a sign-in page first. Open what `sign_in_open`
+#     says in the sign-in window, and nowhere else: the network sends it on to
+#     its page, which is a stranger's.
+#   no_internet: joined, and two servers of ours are both silent
+#   online: a server of ours answers
 type Internet (offline, unknown, sign_in, no_internet, online)
 
 #   none: no port. unplugged. joining: plugged in, no address yet. joined.
@@ -263,7 +270,8 @@ method Forget(network: string, revision: int) -> ()
 # ---- The sign-in page ----
 
 # Asks the network now whether it wants a sign-in page, and says so in the file
-# as well. The service never asks by itself. So one place in the desktop calls it
+# as well. The service never asks by itself. So one place in the desktop, and one
+# in the setup of a new computer, calls it
 #   - once after each join and each wake: when the file has no
 #     `internet_checked`. While the screen is locked it waits for the unlock.
 #   - every 5 seconds while the sign-in window is open
@@ -280,17 +288,15 @@ method Forget(network: string, revision: int) -> ()
 # made in between ends early, and the file has no `internet_checked` for the new
 # join: so call once more for that one.
 #
-# The reply is the word that the file has by then. For now that is one of
-#   sign_in, unknown
-#   offline: on no network. Nobody is asked, and the reply comes at once.
-# and never more: `online` and `no_internet` take a server that we know.
+# The reply is the word that the file has by then; `sign_in_open` is in the file
+# alone. On no network it is offline: nobody is asked, and the reply comes at
+# once. `online` and `no_internet` come only where the system names servers of
+# ours to ask. One that names none, or is too old to trust the names, says
+# sign_in or unknown and never more.
 #
 # Unavailable `failed`: no answer that can be used; the network may have been
 # asked. NotKnown means the same here. In both cases the file says what it said
 # before.
-#
-# Who may call: the person at the screen, and root at any time. The setup of a
-# new computer is told not_allowed for now.
 method CheckInternet() -> (internet: Internet)
 
 

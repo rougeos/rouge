@@ -455,6 +455,48 @@ class ZonesAtTop(unittest.TestCase):
                                     ("shell", "Exclusive(28)", "0,28 1280x739")), {"shell": True, "dev-strip": False})
 
 
+class CoverParts(unittest.TestCase):
+    """The sign-in screen's cover (G20) on 1280x800: the middle is at 640, 400."""
+
+    def parts(self, *lit):
+        return {k: n for k, n in integ.cover_parts(lit, 1280, 800).items() if n}
+
+    def test_the_sign_the_name_and_the_field(self):
+        self.assertEqual(self.parts((640, 378), (655, 420)), {"middle": 2})
+        self.assertEqual(self.parts((598, 429), (681, 446), (430, 440)), {"name": 3})
+        self.assertEqual(self.parts((520, 456), (759, 491)), {"field": 2})
+
+    def test_what_is_none_of_the_covers(self):
+        self.assertEqual(self.parts((10, 10), (640, 520), (300, 440), (500, 470)), {"rest": 4})
+
+
+class StripIn(unittest.TestCase):
+    """Where the development strip lies in a picture (G7): 33 rows, its top one a line."""
+
+    STRIP, LINE, WALLPAPER, BLACK = (246, 246, 247), (214, 214, 216), (99, 90, 87), (0, 0, 0)
+
+    def strip(self, first, *below):
+        """The strip's top line at row `first`; `below`: the colours of the last rows, from the bottom up."""
+        def pixel(x, y):
+            if 800 - y <= len(below):
+                return below[799 - y]
+            return self.LINE if y == first else self.STRIP if first < y < first + 33 else self.WALLPAPER
+        return integ.strip_in(pixel, 800)
+
+    def test_along_the_bottom(self):
+        self.assertEqual(self.strip(767), (self.STRIP, 767))
+
+    def test_under_a_round_corner(self):
+        # Black, then the curve's soft edge.
+        self.assertEqual(self.strip(767, *[self.BLACK] * 6, (120, 120, 120), (190, 190, 190)), (self.STRIP, 767))
+
+    def test_above_the_dock(self):
+        self.assertEqual(self.strip(679, *[self.BLACK] * 6), (self.STRIP, 679))
+
+    def test_no_strip(self):
+        self.assertEqual(self.strip(900), (self.WALLPAPER, 800))
+
+
 class NoTpmWaits(unittest.TestCase):
     """D3's limit on the waits (integrity.py, no_tpm_waits_ok)."""
 

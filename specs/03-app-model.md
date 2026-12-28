@@ -177,7 +177,7 @@ A second patch, `os/patches/flatpak/0002-do-not-pass-host-home-paths.patch` (T09
 
 The open upstream pull request flatpak#6230 (a configured default data directory, `<dir>/<id>`) was read for where the code changes; its layout was not taken. The root helper (route B) was not built.
 
-**Built (T756, D513).** With patch 0005 an installed app has seven folders in `~/apps/<id>/`, each a mount of its own:
+**Built (T756, D513).** With patches 0005 and 0016 an installed app has eight folders in `~/apps/<id>/`, each a mount of its own:
 
 | Folder | The app finds it as |
 | --- | --- |
@@ -188,6 +188,7 @@ The open upstream pull request flatpak#6230 (a configured default data directory
 | `cache` | `XDG_CACHE_HOME` |
 | `tmp` | `TMPDIR` and `/var/tmp` |
 | `reserved` | `ROUGE_RESERVED_DIR` |
+| `home` | its Home, in the place of the person's ([D448](../decisions/D448-every-app-has-a-home-of-its-own.md), T2297) |
 
 `cache`, `tmp` and `reserved` are btrfs subvolumes, so history and backups leave them out. `reserved` is also marked no-copy-on-write, to hold room set aside for the small database that remembers windows ([D554](../decisions/D554-window-state-reserve.md)). `tmp` is emptied at sign-in and loses files untouched for 30 days. `/tmp` stays private and in memory.
 
@@ -322,7 +323,7 @@ None of these stops an app with network access from reading documents and sendin
 │   │   ├── app.toml                    our record: app id, remote, branch, installed commit,
 │   │   │                                 user-granted permissions, install date (section 4.2)
 │   │   └── data/                       the app's private folder (today ~/.var/app/<id>; section 4.4)
-│   │       ├── config/  data/  cache/  .local/state/
+│   │       ├── config/  data/  home/  cache/  .local/state/
 │   └── org.kde.kate/ …
 ├── config/
 │   ├── flatpak/                        this user's Flatpak installation: re-downloadable, its own subvolume (section 4.1)

@@ -105,6 +105,11 @@ pub trait Inspector: Send + Sync {
     fn tree(&self, surface: Option<&str>) -> Result<InspectNode, String>;
     /// Performs an action on the node with this id.
     fn act(&self, id: &str, action: Action, surface: Option<&str>) -> Result<(), String>;
+    /// Runs the item of the window's menu bar with this number, as the desktop's bar does: sends the app
+    /// [`crate::protocol::Event::MenuItem`].
+    fn menu_item(&self, _number: u32, _surface: Option<&str>) -> Result<(), String> {
+        Err("this backend cannot run a menu's item".into())
+    }
     /// Writes an image of the window's content to `path` (PNG): the whole window, or only the
     /// area `[x, y, width, height]` in window points.
     fn snapshot(&self, path: &str, area: Option<[f32; 4]>, surface: Option<&str>) -> Result<(), String>;
@@ -249,6 +254,11 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
                 let id = s("id").ok_or("act needs an id")?;
                 let action = s("action").unwrap_or_else(|| "press".into());
                 ins.act(&id, Action::parse(&action).ok_or_else(|| format!("unknown action {action}"))?, surface)?;
+                Ok(json!(true))
+            }
+            "menuitem" => {
+                let number = v.get("number").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).ok_or("menuitem needs a number")?;
+                ins.menu_item(number, surface)?;
                 Ok(json!(true))
             }
             "snapshot" => {

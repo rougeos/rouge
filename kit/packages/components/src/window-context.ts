@@ -3,7 +3,7 @@
 // unified layout's rounded card, whether the window is the app's own, the canvas's previews of the
 // unified layout's tone, and the bar's measures (the toolbar inset, barMetrics).
 import type { HostNode } from "@rouge-kit/react";
-import { createContext, useContext, type RefObject } from "react";
+import { createContext, useContext, type ReactNode, type RefObject } from "react";
 
 /** `divided`: a line under the bar, the content on the window's own background. `unified`: one
  *  background behind the bar and an app's sidebar, no line, the content on a rounded card
@@ -57,6 +57,14 @@ export function barMetrics(controlHeight: number) {
   return { height, lightCentre: height / 2 };
 }
 
+/** What a frame with a header (WindowFrame's `header`) hands it to lay out: the window's controls,
+ *  or their room in an app's own window, and the end of the bar they stand at. */
+export interface WindowControlsSlot {
+  readonly at: "start" | "end";
+  readonly element: ReactNode;
+}
+
+export const WindowControlsContext = createContext<WindowControlsSlot | undefined>(undefined);
 export const WindowChromeContext = createContext<WindowChrome>({});
 export const WindowLayoutContext = createContext<WindowLayout>("divided");
 export const WindowChromePreviewContext = createContext<WindowChromePreview | undefined>(undefined);

@@ -34,6 +34,7 @@ rouge-answers            856     services/answers/answers.bst
 rouge-network            857     services/network/network.bst
 rouge-disks              858     services/disks/disks.bst
 rouge-online             859     services/online/online.bst
+rouge-bluetooth          861     services/bluetooth/bluetooth.bst
 rouge-apps               person   services/apps/apps.bst
 rouge-permissions        person   services/permissions/permissions.bst
 rouge-portal             person   services/portal/portal.bst
@@ -72,6 +73,7 @@ reserved rouge-hostname-load
 reserved rouge-hostname-save
 reserved rouge-idle
 reserved rouge-installer
+reserved rouge-lock
 reserved rouge-machine
 reserved rouge-marker
 reserved rouge-memory

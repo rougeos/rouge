@@ -205,10 +205,13 @@ def arrows(p):
     # From the fifth line down the shorter last line: under its missing places is its last item.
     lines = (38 - 1) // cols
     target = lines * cols  # the last place of the line before the last one, counted from 1
-    while p.selected() and p.selected()[0] < target - cols:
-        p.key(DOWN)
-    while p.selected() and p.selected()[0] < target:
-        p.key(RIGHT)
+    # Bounded: with arrows that do not move, the check below says so and the part goes on.
+    for key, short_of in ((DOWN, target - cols), (RIGHT, target)):
+        for _ in range(40):
+            at = p.selected()
+            if not at or at[0] >= short_of:
+                break
+            p.key(key)
     p.is_selected("arrows.the-line-above-the-last", target)
     p.key(DOWN)
     p.is_selected("arrows.into-a-shorter-last-line", 38)
