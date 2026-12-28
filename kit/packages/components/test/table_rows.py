@@ -9,7 +9,8 @@ keyboard in test/app/tableRows.tsx.
 - a row that closes over the selection takes it, at either level;
 - a range goes over the rows of both levels, and typing finds no hidden row;
 - a row with nothing under it yet has a chevron; a disabled row's chevron does nothing;
-- a row is named by its cells, and says whether it is open;
+- a row is named by its cells, and says whether it is open, and an assistive client on Linux opens
+  and closes it by its chevron, over AT-SPI;
 - where no row can open, the first column starts where it does in a table without `childRows`;
 - inside a menu for its rows, the arrows still open and the menu key asks about the selection.
 
@@ -23,6 +24,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+from assistive import assistive  # noqa: E402
+from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
 from driving import click, key, typed, modclick, wait_for  # noqa: E402
 from kitapp import App, find  # noqa: E402
@@ -144,6 +147,23 @@ def said(a):
     check("table-rows.the-chevron-is-named", [closed[1], opened[1]] == ["Expand Alpha", "Collapse Alpha"], [closed, opened])
 
 
+def client(a):
+    reset(a)
+    c = Client(a.p.pid)
+    time.sleep(1.0)
+
+    def invoke(name):
+        n = next((n for n in c.walk() if n["name"] == name), None)
+        return bool(n) and c.call(n["path"], "org.a11y.atspi.Action.DoAction", "0")
+
+    asked = invoke("Expand Alpha")
+    is_(a, "a-client-opens-a-row", expanded="a", selected="")
+    time.sleep(0.5)
+    asked = [asked, invoke("Collapse Alpha")]
+    is_(a, "a-client-closes-it", expanded="", selected="")
+    check("table-rows.the-client-found-the-chevron", all(asked), asked)
+
+
 def places(a):
     def start(row):
         n = node(a, row)
@@ -192,18 +212,20 @@ def main():
     if not os.path.exists(BUNDLE):
         check("table-rows.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (its part builds it)")
         return len(failures)
+    assistive(True)
     a = App(bundle=BUNDLE, size="460x560", n=0, painter="cpu", cwd=KIT)
     try:
         a.wait_first_frame(30)
         a.wait_sockets()
         a.inspect.idle(5)
-        for part in (pointer, keys, closing, across, empty_and_disabled, said, places, menu):
+        for part in (pointer, keys, closing, across, empty_and_disabled, said, client, places, menu):
             try:
                 part(a)
             except Exception as e:  # noqa: BLE001
                 check(f"table-rows.{part.__name__}", False, {"error": repr(e)[:800]})
     finally:
         a.stop()
+        assistive(False)
     try:
         turned()
     except Exception as e:  # noqa: BLE001
