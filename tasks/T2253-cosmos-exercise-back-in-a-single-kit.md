@@ -1,7 +1,7 @@
 ---
 id: T2253
 title: Cosmos — Exercise Back in a single Kit WebView on Linux
-status: in-progress
+status: done
 owner: apps-cosmos-engine
 area: apps
 created: 2026-12-28
@@ -35,3 +35,8 @@ Use only the public Kit component, generated local pages and the pinned binary d
 - 2026-12-28T00:12Z Hosted arm64 run 52192225822 passed at f3d466dcd0. The shipped painter reached its first frame with the matching native module and pinned separate engine. The two article addresses each appeared once in the server log.
   - The outer islands started with no history. Following the link to A winter crossing enabled Back. Pressing Back restored the first title and address and enabled only Forward. Kit received the result and the twelve cleanup permission warnings after the pass. Preparation took 46 seconds and the command took 317 seconds.
 - 2026-12-28T00:12Z checked: Read the title, reported address and Back availability for both pages and after Back. Confirm the original page and record the exact blocking step if the host cannot run. Tell Kit what the combined path showed.
+- 2026-12-28T00:12Z done
+
+## Result
+
+One Kit WebView ran with the separate browser engine on Linux arm64. It followed an article link and returned to the original title and address with Forward available. The server received two requests for two pages. T2254 checks moving the controls around the live page.
