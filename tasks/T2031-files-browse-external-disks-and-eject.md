@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T04:17Z
+updated: 2026-12-28T04:38Z
+blocked: Waiting for the sidebar review (T2032), mount choice (T2036), access rules and installed disk client trial (T2034). The native chooser is still in review (T659).
 parent: T117
 ---
 
@@ -171,3 +172,20 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-28T04:16Z started: Kit’s disk client landed in 57986813b. Its disk calls, state, names and tests match the reviewed T2035 handoff at 4fbca729f. The lead coordinator confirmed that Apps can proceed on build 49.
 - 2026-12-28T04:16Z unblocked: Start with read-only browsing from an authorized opening and cleanup when it closes. This needs no decision on mounting or access. Keep the sidebar review (T2032), mounting (T2036) and access rules (T2034) open. Desktop 45 has the service only. Verify the handoff on an image with both parts.
 - 2026-12-28T04:17Z The read-only work is on kit/t2031-volume-browsing. Files and the chooser need listings scoped to the open volume. Closing it should retire pending reads and watches without disturbing Home or another window.
+- 2026-12-28T04:18Z Files currently bundles folder listings and watches with Home writes and the transfer queue. I’m separating the shared reader so a Kit volume can provide listings without exposing Home operations.
+- 2026-12-28T04:18Z OS confirmed that G29 exercises the disk service directly. The disk team will run the Kit client on the seventeenth image or earlier with a disposable virtual USB drive and report the results here.
+  - Keep the one-second delay before showing an unreadable device on the fifteenth image. Across five G29 runs on the proposed sixteenth image, none of 55 insertions briefly appeared unreadable. Remove the delay once that version lands.
+- 2026-12-28T04:23Z The first review found two times a drive can leave while a window is still attaching to it. Retire an existing listing immediately and let a late reader see no rows even if it subscribes after close.
+  - Kit run 52222436996 has built both architectures. Thirty jobs were running at the last reading. OS has the bundled client and plans to use the sixteenth image on arm64.
+- 2026-12-28T04:24Z The shared reader now accepts a Kit opening as a read-only source. Its root use spans each child open, listing or metadata batch, and child close. The closing signal withdraws snapshots and releases watches before notifying subscribers.
+- 2026-12-28T04:26Z Files type checking and whitespace checks passed. The local cache, sort, row and picture suites passed 74 tests. All 20 Linux checks were skipped here, including three new Kit disk service tests that require the native module.
+- 2026-12-28T04:27Z Reviewed and pushed the read-only reader at 9bf5225fc on kit/t2031-volume-browsing. A window can subscribe after close without reopening the folder. Switching roots retires stale rows and Home’s favorites hints.
+  - The focused controller case brought local results to 78 passes and 22 Linux-only skips. Waiting for the branch checks on both architectures. No UI, mount policy, disk writes or chooser grants are enabled.
+- 2026-12-28T04:27Z Read-only implementation handed off. Give one successful Kit open result to VolumeFolders and use it as the folder source for that visit. Await close when the last reader leaves. Each independent visit can own a separate Kit result.
+- 2026-12-28T04:28Z Run 52224300504 selected the T2287 short path. Planning took 12 seconds. The four unit and screen jobs started on both architectures using the existing main builds.
+- 2026-12-28T04:37Z All four jobs passed on 9bf5225fc in run 52224300504. Unit tests took 5m48s on x86_64 and 5m41s on arm64. Screen checks took 2m17s and 2m24s respectively.
+  - Read the two unit logs. All five new tests ran on both architectures, including unplug during a read, a late child listing and switching away from Home. The tests use simulated disk events with real folder handles.
+  - The signed merge c71f13aaa landed on main. Its Files tree matches the tested branch.
+- 2026-12-28T04:38Z Full main run 52225469368 is pending behind build 49. Its predecessor 52222436996 failed the arm64 window parent check at line 500 before this Files merge. Told Kit and will compare the full run.
+  - The finished branch is merged and clean. The folders tool keeps its worktree while T2031 is open.
+- 2026-12-28T04:38Z blocked: Waiting for the sidebar review (T2032), mount choice (T2036), access rules and installed disk client trial (T2034). The native chooser is still in review (T659).
