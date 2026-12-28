@@ -26451,7 +26451,8 @@ def lock_line(renderer, target, work):
         while_still(c, 5000, lambda: None)
         was = [c.program()]
         time.sleep(0.2)
-        d.says({"drawn": d.told()["n"] - 1})
+        if was[0]["runs"]:
+            d.says({"drawn": d.told()["n"] - 1})
         time.sleep(0.2)
         was.append(c.program())
         say(all(w["runs"] and w["late"] for w in was) and d.p("pid") == f"pid {d.pid}", f"we stood still for as long as it is given, and it is late, not ended: {was}")
