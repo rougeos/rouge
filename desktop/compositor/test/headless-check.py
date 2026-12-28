@@ -27669,13 +27669,14 @@ def lock_check(renderer, target, work):
             ({"answer": "yes"}, "cannot", False),
             ({"answer": "ready"}, "cannot", False),
             (b"right\n", "cannot", False),
-            (b"r" * 300, "cannot", False),
-            (b'{"answer":"right"' + b" " * 300 + b"}\n", "cannot", False),
+            # (A line has 8 KiB at most, its end included.)
+            (b"r" * 8200, "cannot", False),
+            (b'{"answer":"right"' + b" " * 8200 + b"}\n", "cannot", False),
             (b"", "cannot", False),
         ):
             came = a.came
             ok = tries(says=says if isinstance(says, bytes) else (json.dumps(says) + "\n").encode())
-            say(ok and c.shows((0, sign)) and c.stage() == "locked" and wait_for(lambda: a.came == came + (not is_kept), 3), f"{says}: the sign `{sign}`, and the connection {'stays' if is_kept else 'is another'}: {c.seen()}, {c.stage()}")
+            say(ok and c.shows((0, sign)) and c.stage() == "locked" and wait_for(lambda: a.came == came + (not is_kept), 3), f"{str(says)[:60]}: the sign `{sign}`, and the connection {'stays' if is_kept else 'is another'}: {c.seen()}, {c.stage()}")
             wait_for(lambda: len(a.conns) == 1, 3)
         # The last one closed its connection, and there is another by now.
         is_back = wait_for(c.can_lock, 5)
