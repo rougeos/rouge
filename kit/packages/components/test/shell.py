@@ -75,10 +75,10 @@ def near(c, want, tol=24):
     return all(abs(a - b) <= tol for a, b in zip(c, want))
 
 
-def window(env=None):
+def window(env=None, n=0):
     # Started in its own folder, which declares nothing: from the demo's (kitapp's default), the
     # demo's declared id would replace the KIT_APP_ID given here.
-    a = App(bundle=BUNDLE, size="400x300", painter="cpu", n=0, cwd=os.path.dirname(BUNDLE),
+    a = App(bundle=BUNDLE, size="400x300", painter="cpu", n=n, cwd=os.path.dirname(BUNDLE),
             env={"SHELL_TEST_MODE": "window", "KIT_APP_ID": APP_ID, **(env or {})})
     a.wait_first_frame(60)
     a.wait_sockets()

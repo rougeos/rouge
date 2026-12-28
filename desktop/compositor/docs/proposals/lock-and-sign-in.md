@@ -450,7 +450,7 @@ is built without the wait for the lock program's frame, which comes with step 5.
 
 | | |
 | --- | --- |
-| **Volume, brightness, keyboard light, media keys** | Work. The desktop's program goes on receiving them and acting, as today. The lock program is told of them too and draws the pill, since nothing of the desktop's program is seen. With the lock program dead they work without a pill |
+| **Volume, brightness, keyboard light, media keys** | Work. The desktop's program goes on receiving them and acting, as today. What it made of the level is passed on to the lock program, which draws the pill, since nothing of the desktop's program is seen (T2219, [lock-line.md](lock-line.md)). With the lock program dead they work without a pill |
 | **Music** | Plays on, and the play key works for whoever stands there. No title, no picture, no buttons on the screen |
 | **Battery, network** | Shown. The network menu shows networks and joins known ones, so whoever stands there can too. A new network's password is a second secret in the lock program: not in the first version |
 | **Notifications** | Collected, silent, not shown |

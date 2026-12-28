@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-28T13:44Z
+updated: 2026-12-28T19:14Z
 parent: T898
 ---
 
@@ -32,3 +32,4 @@ It goes with the next change of the kernel, because a change of that element reb
   - Our own network manager needs it for its first stage on aarch64, and the VPN service (T1114) needs the same one.
 - 2026-12-28T12:40Z One more option for the base's next kernel change: IPV6_ROUTER_PREF, off in both of our kernels. Without it a cable that is put back may not become the first way out again for IPv6, on networks whose router does not name its card's address (seen in T2345's trial). Its test has such a router.
 - 2026-12-28T13:44Z The Mac kernel takes the same option for IPv6 routes now, in its next batch. The base follows in one of the next joint branches.
+- 2026-12-28T19:14Z The Mac's kernel has the options for routing (revision 8, on main c679471ad), and leaves out the network over a Thunderbolt cable between two computers. The generic kernel's change is still to come.

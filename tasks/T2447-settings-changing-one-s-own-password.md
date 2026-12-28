@@ -1,0 +1,45 @@
+---
+id: T2447
+title: Settings: changing one's own password, tried on an installed image
+status: in-progress
+owner: t-settings-image
+area: os
+created: 2026-12-28
+updated: 2026-12-28T20:16Z
+parent: T2446
+---
+
+## Goal
+
+Apps builds the page where a person changes their own password (T2446). This is its test on a real image, beside the other rows of Settings in G7.
+
+The steps, as Apps gave them on 28 December:
+
+- open Settings, press `settings-area-password`, wait for `settings-password`
+- fill `settings-password-current`, `settings-password-new` and `settings-password-repeat`, then Return or `settings-password-submit`
+- a wrong repeat or a wrong current password shows at its own field, and nothing changes
+- when it is right, `settings-password-note` says "Your password has been changed." and the fields are empty
+- sign out, and try both passwords
+
+The account is made for the test and goes with the machine. The page comes with the Kit batch after the 65th.
+
+## Done when
+
+- [ ] On the TEST image, a person made for the test changes their password in the installed Settings; after a sign-out the new one opens the account and its folder, and the old one does not.
+- [ ] A wrong current password changes nothing and says so at its field; two new ones that differ send nothing.
+- [ ] The row was seen red with a build that has no password page, and green with the one that has it.
+
+## Log
+
+- 2026-12-28T18:26Z The names are confirmed by Apps in the small and the full window (trial kit/t2446-settings a98120246, on the 64th). What the row reads:
+  - two new passwords that differ: settings-password-repeat has the focus, is invalid and empty
+  - a wrong current password: the same three on settings-password-current
+  - the reason itself is in a bubble for the person; the window's tree leaves a private field's description out, so the row does not look for it
+  - success: settings-password-note, role status, with "Your password has been changed.", and all three fields empty
+  - the service is not there: settings-password-status-label
+  - The row runs on the first image with the desktop's 66th version.
+- 2026-12-28T18:42Z started
+- 2026-12-28T18:46Z The row is written, on the local branch base/t2447 (893b3223b amended, on top of T515's 7bdde4675), not pushed. Parsed and check-sources passed; not run in a machine. It runs after the Settings rows of G7 and needs the page (66th).
+- 2026-12-28T18:46Z The test is written and has not run yet: in the installed Settings, two different new passwords, a wrong current one, then a right change; sign out, the old one is refused and the new one opens the account and its folder.
+  - It waits for the page, which comes with the desktop's sixty-sixth version.
+- 2026-12-28T20:16Z Settings' own password page is finished on the apps' side (T2446, green on arm64 and x86_64) and goes into the desktop's sixty-sixth version. This task's rows are written against that version, for the twenty-third joint branch, and run in a throw-away test machine only.

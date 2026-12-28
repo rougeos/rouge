@@ -1,6 +1,7 @@
 // Visible Store icons and the open app's larger picture (T1036).
 import { useLayoutEffect, useRef, useState } from "react";
-import { readPicture } from "@rouge-kit/pictures";
+import { decodeAppIcon } from "@rouge-kit/components/app-icons";
+import { readPixels } from "@rouge-kit/pictures";
 import { controller, type DecodedImage } from "@rouge-kit/react";
 import { appFolders, catalogueOf, readCatalogueArt, type CatalogueOf } from "@rouge-kit/system";
 import { isCachedIconName, type Listing, type prepareListings } from "./listings.ts";
@@ -17,7 +18,7 @@ export type ReadIcon = (
 const active = new Set<Promise<void>>();
 
 export async function readCatalogIcon(
-  listing: Listing, variant: Listing["artwork"][number], target: 64 | 128, signal: AbortSignal, decode = readPicture,
+  listing: Listing, variant: Listing["artwork"][number], target: 64 | 128, signal: AbortSignal, decode = readPixels,
 ): Promise<DecodedImage | undefined> {
   signal.throwIfAborted();
   const { cache } = appFolders();
@@ -51,9 +52,11 @@ export async function readCatalogIcon(
         file, size: { width: target, height: target }, fit: "contain", formats: ["png"], isBackground: target === 64, signal,
       });
       // The decoder owns the dimensions. The declaration says nothing
-      // about the size or shape of the pixels in this file.
-      if (picture.kind === "picture") {
-        image = picture.image;
+      // about the size or shape of the pixels in this file: they are looked
+      // at as every app's icon is, for the shape AppIcon draws it in.
+      if (picture.kind === "pixels") {
+        const made = decodeAppIcon(picture.pixels);
+        image = made.kind === "decoded" ? made.image : undefined;
       }
     });
     return image;

@@ -61,10 +61,10 @@
           39 name="" states=8,24,25,30 ifaces=Accessible,Collection,Component
             79 name="Notes" states=7,8,11,17,24,25,30,38 ifaces=Accessible,Action,Component,EditableText,Text text="" caret=0
         39 name="" states=8,24,25,30 ifaces=Accessible,Component
-          43 name="Actions" states=8,11,24,25,30 ifaces=Accessible,Action,Component
-          43 name="Size" states=8,11,24,25,30 ifaces=Accessible,Action,Component
+          43 name="Actions" states=8,9,11,24,25,30,42 ifaces=Accessible,Action,Component
+          43 name="Size" states=8,9,11,24,25,30,42 ifaces=Accessible,Action,Component
             29 name="Medium" states=8,24,25,30 ifaces=Accessible,Component
-          43 name="Size, small" states=8,11,24,25,30 ifaces=Accessible,Action,Component
+          43 name="Size, small" states=8,9,11,24,25,30,42 ifaces=Accessible,Action,Component
             29 name="Medium" states=8,24,25,30 ifaces=Accessible,Component
           39 name="" states=8,24,25,30 ifaces=Accessible,Component
             43 name="Hover" states=8,11,24,25,30 ifaces=Accessible,Component
@@ -79,8 +79,8 @@
           39 name="" states=8,24,25,30 ifaces=Accessible,Component
             51 name="Off" states=25,30 ifaces=Accessible,Component,Value value=0.5/0/1
         39 name="" states=8,24,25,30 ifaces=Accessible,Component
-          43 name="Arrange" states=8,11,24,25,30 ifaces=Accessible,Action,Component
-          43 name="Edge" states=8,11,24,25,30 ifaces=Accessible,Action,Component
+          43 name="Arrange" states=8,9,11,24,25,30,42 ifaces=Accessible,Action,Component
+          43 name="Edge" states=8,9,11,24,25,30,42 ifaces=Accessible,Action,Component
         39 name="" states=8,24,25,30 ifaces=Accessible,Component
           54 name="out-presses=0" states=8,24,25,30 ifaces=Accessible,Component
           54 name="out-defaults=0" states=8,24,25,30 ifaces=Accessible,Component

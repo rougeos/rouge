@@ -4,10 +4,9 @@
 //
 // No caret: one that blinks would wake the computer twice a second, all night.
 import type { FC } from "react";
-import { arrowRight } from "@rouge-kit/icons";
-import { IconButton, Preview, TextInput } from "@rouge-kit/components";
+import { Preview, TextInput } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
-import { tiwi } from "@rouge-kit/style";
+import { LockSubmit } from "./lockSubmit.tsx";
 
 //
 // Props.
@@ -28,13 +27,6 @@ interface LockFieldProps {
 }
 
 //
-// Style.
-//
-
-// All of the field that hears the pointer, on a surface that lets it through elsewhere.
-const Submit = tiwi.view``;
-
-//
 // Component.
 //
 
@@ -53,11 +45,7 @@ export const LockField: FC<LockFieldProps> = props => {
         isInvalid={isInvalid}
         isDisabled={isClosed}
         forceState={isClosed ? undefined : ["focus"]}
-        trailing={
-          <Submit takesPointer role="none">
-            <IconButton label={submitLabel} icon={arrowRight} size="small" isRound isDisabled={!canSubmit} testID="lock-submit" onPress={onSubmit} />
-          </Submit>
-        }
+        trailing={<LockSubmit label={submitLabel} size="small" canSubmit={canSubmit} onSubmit={onSubmit} />}
         testID="lock-field"
       />
     </Preview>

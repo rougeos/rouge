@@ -18,7 +18,7 @@ import { useDockWindows } from "./useDockWindows.ts";
 //
 
 export interface DockAppsController {
-  /** In their order. Undefined until the installed apps are known. */
+  /** In their order. Undefined until the installed apps are known, and which of them are kept. */
   readonly apps: readonly DockApp[] | undefined;
   readonly minimized: readonly DockWindow[];
   readonly onLauncher: () => void;
@@ -47,7 +47,7 @@ const PATIENCE_MS = 1000;
 //
 
 export const useDockApps = controller(function useDockApps(): DockAppsController {
-  const { kept, onKeep } = useDockSettings();
+  const { isRead, kept, onKeep } = useDockSettings();
   const installed = useSystemValue(installedApps.names);
   const { states, focused, ask, dismiss, end } = useAppStates();
   const { windows, onBring } = useDockWindows();
@@ -58,7 +58,7 @@ export const useDockApps = controller(function useDockApps(): DockAppsController
     return () => clearTimeout(timer);
   }, []);
 
-  const names = installed.kind === "value" && (installed.value.isWhole || hasWaited) ? installed.value : undefined;
+  const names = isRead && installed.kind === "value" && (installed.value.isWhole || hasWaited) ? installed.value : undefined;
   const apps = useMemo(() => names && dockRow(kept, names, states, focused, windows), [kept, names, states, focused, windows]);
 
   const minimized = useMemo(() => (names ? minimizedWindows(names, windows) : []), [names, windows]);
