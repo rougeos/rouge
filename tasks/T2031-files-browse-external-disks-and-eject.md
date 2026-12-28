@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T07:42Z
+updated: 2026-12-28T07:57Z
 blocked: Waiting for the sidebar review (T2032), disk policy and safety signal (T2034, T2036, T2305), chooser handoff (T2035) and an image with desktop 50 or later.
 parent: T117
 ---
@@ -213,3 +213,9 @@ Start with a focused design round and the interface with the system. Check the i
   - No shipped Apps editor saves an external document by path. Preview reopens between page reads. A running sandboxed app must retain the grant between reads. Test a delayed save and release after exit. No actual drive or installed grant was tested by Apps.
 - 2026-12-28T07:42Z OS confirmed the optional rest field on each volume. An open volume can report soon and a closed one can report closed. Eject still uses closing on the whole drive. Kit will supply a separate release signal.
   - A second mount blocks Safe to unplug after an automatic close or eject. The service keeps the status unknown when it cannot see all users. OS is testing this first.
+- 2026-12-28T07:54Z OS clarified the timing for the T2305 trial. Two rest warnings for the same opening are at least five seconds apart. The service schedules retries.
+  - Check that Files releases idle readers on each warning and never starts a retry timer. Only a confirmed cancellation with the same attachment, volume and opening allows one attempt to reacquire the reader without Open.
+- 2026-12-28T07:56Z OS shared the proposed interface at 443159a09 (T2305). Its six new examples match Kit’s copy. The service accepts the flag but does not close idle volumes yet. Kit’s client and portal are in T2325.
+  - An unknown rest value after soon could be mistaken for a cancelled close if treated as absent. Asked Kit and OS to reconcile their rules and check that this sequence followed by closed never restores a live reader.
+  - A reason for a busy disk can change without a new safety number. Refresh the reason without changing what the sidebar says about safe removal.
+- 2026-12-28T07:57Z OS and Kit agreed to treat unfamiliar rest values as a request to release the idle reader once. Wait for deliberate use to reopen it, even if the next reading has no rest field. Kit will cover both that sequence and a subsequent closed state in T2325.

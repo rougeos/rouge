@@ -61,11 +61,15 @@ Downloads starts as a removable favorite for the account’s standard Downloads 
 
 Clear the label when Files asks to open a volume. Discard stale replies and refresh the state on resuming a session. For an open from another app, measure the delay from the service changing its report to Files redrawing the sidebar. A disk that leaves the list still needs its own matching eject result.
 
-**Idle close trial (T2031, T2035, T2036, T2305).** OS, Kit and Apps agreed to try closing an idle volume after five seconds if every opener opted in. This is a separate question from when to open a newly connected drive or one that lost power during sleep (Q542). The trial has three steps.
+**Idle close trial (T2031, T2035, T2036, T2305, T2325).** OS, Kit and Apps agreed to try closing an idle volume after five seconds if every opener opted in. This is a separate question from when to open a newly connected drive or one that lost power during sleep (Q542). The trial has three steps.
 
 1. When an open volume reports `rest: soon`, release its idle folder handles, watchers and previews. Other volumes stay usable. Active copies, document grants and pending handoffs keep the volume open. An idle close never asks an app to quit.
-2. If `rest` clears and the same opening is still available, Kit can reacquire the root once with `again()`. Check the attachment, volume and opening before and after. Create a fresh reader. Skip the service’s `Open` call.
+2. If the service abandons the close, `rest` clears and the volume stays open with the same opening and folder. Kit can reacquire the root once with `again()`. Check the attachment, volume, opening and folder before and after. Create a fresh reader. Skip the service’s `Open` call.
 3. If the volume closes with `rest: closed`, keep the folder’s relative path and a list for display only, in memory for this account, attachment and volume. Discard the live selection, old grants and pending actions. On deliberate use, open once and check the new listing before acting. A watcher, search or preview cannot reopen it. Clear the list on removal, lost access or uncertain identity.
+
+If `rest` has an unfamiliar value, release the idle reader once and wait for deliberate use. Even if the field disappears next, do not reacquire the reader automatically. The service schedules attempts at least five seconds apart for the same opening. Elapsed time alone cannot confirm the outcome.
+
+Refresh the reason a disk is busy even when `since` stays the same. Recent writes can stop while the disk remains in use.
 
 An open document can need the drive between reads. Preview reopens a PDF for each page. A sandboxed app with a document grant can close its file and save a minute later. Keep the volume in use while a receiving app is running. Check that the portal releases its hold when the last such app exits.
 

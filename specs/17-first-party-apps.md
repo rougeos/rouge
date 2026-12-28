@@ -283,6 +283,8 @@ For each installed app, use [Access](../os/docs/apps-service.md#accessid) to fin
 
 If `first_start` is true and `asks` contains permissions, explain the first launch question in place of switches. Once answered, read the person’s choices from [Answers](../os/services/answers/README.md). A reason supplied by the app describes what it wants to do. Only the person can grant access.
 
+The proposed `Reasons(id)` call (T2299) returns the installed package’s explanations, one line of up to 120 characters per permission in a preferred language or English. Attribute each explanation to the app. The system has not verified it. Match it to a request from `Access`. A missing reason leaves that request visible, and an explanation alone never adds a switch.
+
 Under [D452](../decisions/D452-the-microphone-does-not-give-what-the-computer-plays.md), the microphone switch controls microphone input alone. While the system waits for an answer, the app receives silence (T2299). Recording the computer’s own audio needs a separate permission planned in T2320.
 
 ## Storage in Settings

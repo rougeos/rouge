@@ -2200,6 +2200,7 @@ impl Comp {
                 }
                 // Held keys and grabs end with the pause: their releases
                 // would never come.
+                self.switcher_cancel();
                 let time = smithay::backend::input::InputTime::now();
                 let kb = self.seat.get_keyboard().unwrap();
                 for code in kb.pressed_keys() {
@@ -2585,9 +2586,11 @@ impl Comp {
             }
             InputEvent::DeviceRemoved { device } => {
                 // A key held on it never sends its release: a system key's
-                // repeat ends now (state.rs, `key_repeat_start`).
+                // repeat ends now (state.rs, `key_repeat_start`), and so does
+                // a choice of an app, with nothing switched (switcher.rs).
                 if device.has_capability(smithay::reexports::input::DeviceCapability::Keyboard) {
                     self.key_repeat_stop();
+                    self.switcher_cancel();
                 }
                 if let Backend::Udev(u) = &mut self.backend {
                     u.keyboards.retain(|k| *k != device);
