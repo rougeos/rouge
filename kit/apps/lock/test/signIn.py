@@ -442,18 +442,20 @@ def run(work):
         check("sign-in.the-pointer-is-its-own-only-where-it-can-press", its == {"on each": [True] * 3, "between them": False, "the button, empty": False, "the button": True}, its)
 
         # The list changes between a press and its release: the same picture under the pointer, and then another's.
+        # (The compositor answers for a frame behind the press that it has sent: then the program has the press.)
         at = middle(f"lock-other-{MEI}")
         button("press", *at)
+        inspect.present()
         accounts.people = [*EVERYONE[:2], dict(EVERYONE[2], unsaved=True)]
         changed = says(line="Not everything was saved at the last sign-out.")
         button("release", *at)
         kept = says(chosen=[MEI])
         button("press", *middle(f"lock-other-{ANN}"))
+        inspect.present()
         accounts.people = [EVERYONE[2], EVERYONE[0], EVERYONE[1]]
         moved = says(row=[TOM, "Annwyl Ordinary", "Meifang Ordinary, signed in"])
         button("release", *middle(f"lock-other-{TOM}"))
-        time.sleep(0.5)
-        other = says(chosen=[MEI])
+        other = says(chosen=[ANN])
         accounts.people = EVERYONE
         check("sign-in.a-press-is-for-whom-it-began-on", changed[0] and kept[0] and moved[0] and other[0], {"the same place": kept[1].get("chosen"), "another there": other[1].get("chosen")})
         says(row=row)
