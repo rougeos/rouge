@@ -279,7 +279,7 @@ def holds_after_glide(c, check, not_judged, b, span, calib, strength, hold, want
     check("scroll-bar.holds-after-glide", ok, {**g, "want": want, "tries": len(tries)})
 
 
-def shrinks(c, check, list_id, rows, end, inset, minlen, hold, fade):
+def shrinks(c, check, not_judged, list_id, rows, end, inset, minlen, hold, fade):
     """`scroll-bar.shrinks-past-an-end.<list>.<end>`: two fingers pull the list past `end` and
     rest there 0.6 s, then lift and it springs back; pictures of the strip all along. AppKit's
     rule (kit/docs/scrolling.md): the knob is `floor(track × (viewport − stretch) / content)`
@@ -756,7 +756,7 @@ def run(check, not_judged):
         time.sleep(hold + fade + 0.3)
         for list_id, rows in (("bar-long", 100), ("bar-short", 14)):
             for end in ("top", "bottom"):
-                shrinks(c, check, list_id, rows, end, inset, minlen, hold, fade)
+                shrinks(c, check, not_judged, list_id, rows, end, inset, minlen, hold, fade)
 
         # The list without a bar, and the horizontal strip.
         bn = c.node("bar-none")["bounds"]

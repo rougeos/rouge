@@ -16,6 +16,9 @@ test/app/soundMenu.tsx, over the system helper and its stand-in sound server
 - `sound-menu.tile`: the tile says the output in use; a press mutes, and both say so.
 - `sound-menu.tile-menu`: the tile's chevron opens the same menu.
 - `sound-menu.settings`: with Settings installed the menu ends in its row.
+- `sound-menu.names`: in German, a socket of the computer has the German word for its kind, with its
+  number, and what has a name of its own keeps it, also one named "Speakers" (T2492).
+- `sound-menu.tile-name`: the tile names the output in use the same way.
 - `sound-menu.no-server`: with no sound server there is no item and no tile.
 
 Linux, in the headless session: python3 sound_menu.py. Exit status: the number of failures."""
@@ -38,7 +41,7 @@ ROW = MENU + "-"
 
 
 class Run:
-    def __init__(self, has_settings=False, has_server=True):
+    def __init__(self, has_settings=False, has_server=True, language="en"):
         self.sound = sound_state()
         if not has_server:
             open(os.path.join(self.sound, "no-server"), "w").close()
@@ -47,7 +50,7 @@ class Run:
             entry(self.image, "com.rougeos.Settings", "Settings")
         self.a = App(bundle=BUNDLE, size="800x600", env={
             "KIT_SYSTEM_HELPER": HELPER or HELPERS[-1], "KIT_SYSTEM_TOOLS": STANDIN, "FAKE_SOUND": self.sound,
-            "KIT_SYSTEM_IMAGE": self.image, "FLATPAK_SYSTEM_DIR": os.path.join(self.image, "flatpak")})
+            "KIT_LANG": language, "KIT_SYSTEM_IMAGE": self.image, "FLATPAK_SYSTEM_DIR": os.path.join(self.image, "flatpak")})
         self.a.wait_first_frame()
         self.a.wait_sockets()
         self.a.inspect.idle(5)
@@ -56,7 +59,9 @@ class Run:
         return bool(find(self.a.tree(), id))
 
     def label(self, id):
-        return node(self.a, id).get("label")
+        # A name of a device's own stands in an isolate, which is not drawn.
+        words = node(self.a, id).get("label")
+        return words and words.replace("\u2068", "").replace("\u2069", "")
 
     def states(self, value):
         return node(self.a, ROW + value).get("states") or []
@@ -171,6 +176,32 @@ def settings_checks():
         r.stop()
 
 
+def names_checks():
+    r = Run(language="de")
+    try:
+        wait_for(lambda: r.has(ITEM), 40)
+        sound_control(r.sound, "kinds")
+        r.open()
+        wait_for(lambda: r.has(ROW + "input:85"))
+        want = {
+            "output:70": "Kopfhörer", "output:71": "Line-Ausgang", "output:72": "Lautsprecher", "output:73": "Digitalausgang",
+            "input:74": "Digitaleingang", "input:75": "Mikrofon", "input:76": "Headset-Mikrofon", "input:77": "Line-Eingang",
+            "output:78": "Bildschirm", "output:79": "Internes Audio", "output:80": "Kopfhörer 2", "output:81": "Speakers",
+            "output:82": "DELL U2720Q", "output:83": "DELL U2720Q 2", "output:84": "Rear Panel", "input:85": "Mikrofon 3"}
+        got = {value: r.label(ROW + value) if r.has(ROW + value) else None for value in want}
+        check("sound-menu.names", got == want, {value: words for value, words in got.items() if words != want[value]} or "all as wanted")
+        r.shut()
+
+        sound_control(r.sound, "default 80")
+        said = wait_for(lambda: "Kopfhörer 2" in (r.label("tile") or ""))
+        second = r.label("tile")
+        sound_control(r.sound, "default 81")
+        own = wait_for(lambda: "Speakers" in (r.label("tile") or ""))
+        check("sound-menu.tile-name", bool(said) and bool(own), {"by its kind": second, "of its own": r.label("tile")})
+    finally:
+        r.stop()
+
+
 def no_server_checks():
     r = Run(has_server=False)
     try:
@@ -182,7 +213,7 @@ def no_server_checks():
 
 
 def main():
-    for part in (menu_checks, settings_checks, no_server_checks):
+    for part in (menu_checks, settings_checks, names_checks, no_server_checks):
         try:
             part()
         except Exception as e:  # a check that cannot run is a failure, and the others still run

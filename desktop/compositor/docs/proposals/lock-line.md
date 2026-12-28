@@ -25,13 +25,14 @@ this file goes.
 First `{"lock":1}`, the version. Then the whole state each time it changes, with a number:
 
 ```json
-{"n":7,"stage":"locked","rests":false,"screens":["eDP-1","HDMI-A-1"],"typed":4,"caps":false,"layout":"English (US)","check":"ready","until":null,"keys":0}
+{"n":7,"stage":"locked","rests":false,"moves":true,"screens":["eDP-1","HDMI-A-1"],"typed":4,"caps":false,"layout":"English (US)","check":"ready","until":null,"keys":0}
 ```
 
 | Word | Meaning |
 | --- | --- |
 | `stage` | `open`, `locking`, `locked`, `opening` |
 | `rests` | Draw the finished picture without the time, then nothing |
+| `moves` | The screen comes and goes with a move: what is in the picture grows and blurs as the screen opens, and comes back as it locks (T2220). False with reduced motion and without a graphics card: then it stays in its place. Either way the compositor fades the whole picture over the desktop, so it is always drawn whole |
 | `screens` | The outputs, each to have a surface: first the one that has the time and the person |
 | `typed` | How many characters, 13 at most: as many as the field shows |
 | `caps` | Caps Lock. Both this and the layout stay as they were while the screen opens: the keys are the apps' then |
@@ -114,6 +115,9 @@ of a percent.
 The last three stand until the next key, or for 10 s. `closed` says that apps were asked to close before that. No
 name and no number of anything is told.
 
+`join` is there after a saved network was chosen here: `goes` while the desktop's program joins it, for 100 s at most,
+and `failed` until the next key, or for 10 s. Nothing says which network, and nothing is said of one that was joined.
+
 ## What it says
 
 | Line | Counts |
@@ -121,8 +125,9 @@ name and no number of anything is told.
 | `{"drawn":7}` | Its pictures of state 7 are committed, on every output |
 | `{"submit":"now"}` | Return. After a press on it, once for each press, and not with an empty field, but for somebody who is signed in |
 | `{"choose":"tom"}` | At the sign-in screen: this person is chosen, by the sign-in name. After a press on it, once for each press, and only one of `people`. It empties the field and gives up a sign-in that runs. **On a person's own locked screen**, with `others`: the service is asked to bring that person forward. It empties the field and ends a check. Null is somebody else, who is then picked at the sign-in screen. While `change` is true it counts nowhere |
-| `{"menu":"open"}`, `{"menu":"closed"}` | `open` after a press on it, once for each press; else it is answered with `closed` |
+| `{"menu":"open"}`, `{"menu":"closed"}` | `open` after a press on it, once for each press; else, and while it rests or a password is checked, it is answered with `closed`. After one that comes while it rests it is told a state anew, and is at rest once it has drawn that: the menu may be on the picture before |
 | `{"start":"restart"}` | One of the list above. After a press on it, once for each press, not while a password is checked, and never at the sign-in screen, which has no desktop to do it. Sleep goes on at once, and the others have the question first |
+| `{"join":"7f3a90c2"}` | A saved network, by the network service's id for it: 1 to 64 letters and digits, and anything else ends the program. As `start`, and 5 s after the last one at the earliest. (One with no password is joined only while the computer is on no network: lock-and-sign-in.md, section 8) |
 | `{"answer":"yes"}`, `{"answer":"no"}` | To that question. `yes` after a press on it that began when the question was drawn |
 | `{"bar":"closed"}` | Tab went past the bar's last stop, or `backtab` before its first: the keys are the field's again. It is not answered |
 
@@ -145,6 +150,11 @@ The program draws its locked picture, without the time, while the screen is stil
 So the lock's first frame has the approved picture and the cover does not flash before it. A
 picture drawn before the screen was open last is never shown: until the new one is said to be drawn,
 the cover is.
+
+With `moves`, the picture at rest while the screen is open is the first one of the move that locks it: grown
+and blurred. (Without, it is the locked screen's own.) Where the screen then locks with no move (a sleep, another session in front, dark screens), that one
+is not shown either: the cover is, until the program has said that it has drawn itself in its place. A sleep
+and the dark wait for it as for any picture at rest, 0.3 s at most.
 
 ## A sleep
 

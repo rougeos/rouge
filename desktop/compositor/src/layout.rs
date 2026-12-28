@@ -8,6 +8,10 @@
 //!    it says there is none, it is none here too.
 //! 3. The keymap that the seat was made with (state.rs, `XKB_DEFAULT_*`).
 //!
+//! **One of the person's list** (T2485) holds in place of all three while it is on, and not on a locked screen:
+//! typing.rs says which. The seat's keymap has the layout in force and no other, so a switch is another keymap,
+//! and no app is told which more the person has.
+//!
 //! We type with a source's layout and variant, the first of each where it has
 //! several, and follow a change.
 //!
@@ -55,6 +59,7 @@ use std::{
     },
     path::{Path, PathBuf},
     pin::pin,
+    sync::Arc,
     task::Poll,
     thread,
     time::Duration,
@@ -104,10 +109,20 @@ const PERSON_UNREAD: &str = "the person's keyboard layout cannot be read: the co
 const PERSON_UNUSED: &str = "the person's keyboard layout cannot be used: the computer's holds";
 const NOT_TAKEN: &str = "a keymap is not taken: the keyboard's layout stays";
 
-/// A keymap, the code of its layout ("us"), and the group that is typed with.
+/// A layout by its names: its code ("ch"), and the variant ("fr"), if it is one.
+#[derive(Clone, Debug, Default, PartialEq, serde::Deserialize)]
+pub struct Names {
+    pub layout: String,
+    #[serde(default)]
+    pub variant: String,
+}
+
+/// The keymap of one, what the keyboard's data calls it ("French (Switzerland)"), and the group that is typed
+/// with. The menu bar finds the translation by this name, so it is told as it is here, in English.
 #[derive(Clone, Debug, Default, PartialEq)]
-struct Keymap {
-    code: String,
+pub struct Keymap {
+    pub names: Names,
+    pub name: String,
     text: String,
     group: xkb::LayoutIndex,
 }
@@ -119,11 +134,11 @@ pub struct Layouts {
     computer: Option<Keymap>,
     person: Option<Keymap>,
     /// What was last found in the person's file.
-    found: Option<Result<Chosen, ()>>,
-    /// The seat's now, and what the keyboard's data calls its layout ("English (US)"). The menu bar finds
-    /// the translation by this name, so it is told as it is here, in English.
+    found: Option<Result<Names, ()>>,
+    /// One of the person's list that holds in place of the account's own (typing.rs).
+    listed: Option<Arc<Keymap>>,
+    /// The seat's now.
     has: Keymap,
-    pub name: String,
     said: Vec<&'static str>,
     /// The check's: while this file is there, the seat takes no keymap.
     refuse: Option<PathBuf>,
@@ -137,28 +152,25 @@ impl Layouts {
         }
     }
 
-    /// The code of the seat's now.
-    pub fn code(&self) -> &str {
-        &self.has.code
+    /// What the keyboard's data calls the one that is typed with now.
+    pub fn name(&self) -> &str {
+        &self.has.name
+    }
+
+    /// The account's own, or the computer's where it has none.
+    pub fn own(&self) -> &Keymap {
+        self.person.as_ref().or(self.computer.as_ref()).unwrap_or(&self.seats)
     }
 
     fn holds(&self) -> &Keymap {
-        self.person.as_ref().or(self.computer.as_ref()).unwrap_or(&self.seats)
+        self.listed.as_deref().unwrap_or_else(|| self.own())
     }
 }
 
-/// The person's file.
-#[derive(serde::Deserialize, Clone, PartialEq)]
-struct Chosen {
-    layout: String,
-    #[serde(default)]
-    variant: String,
-}
-
 /// The names in the file. None: there is no file.
-fn chosen(file: &Path) -> Option<Result<Chosen, ()>> {
+fn chosen(file: &Path) -> Option<Result<Names, ()>> {
     let open = File::options().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(file);
-    let read = |file: File| -> Result<Chosen, ()> {
+    let read = |file: File| -> Result<Names, ()> {
         if !file.metadata().map_err(drop)?.is_file() {
             return Err(());
         }
@@ -212,14 +224,19 @@ pub(crate) fn watch(inotify: &OwnedFd, folder: &Path, above: &mut Vec<libc::c_in
 
 /// Notes the keymap that the seat was made with.
 pub fn begins(state: &mut Comp) {
-    let text = state.seat.get_keyboard().unwrap().with_xkb_state(state, |xkb| xkb.xkb().lock().unwrap().keymap_as_string());
+    let (name, text) = state.seat.get_keyboard().unwrap().with_xkb_state(state, |xkb| {
+        let xkb = xkb.xkb().lock().unwrap();
+        (xkb.layout_name(xkb.active_layout()).to_owned(), xkb.keymap_as_string())
+    });
     // (What the library made it of; with none, it is American.)
-    let [layout, variant] = ["XKB_DEFAULT_LAYOUT", "XKB_DEFAULT_VARIANT"].map(|name| std::env::var(name).unwrap_or_default());
-    let code = first_of(&layout).filter(|l| !l.is_empty()).unwrap_or("us").to_owned();
-    state.layouts.has = Keymap { code, text, group: 0 };
-    let after_american = keymap_of(&layout, &variant).ok().filter(|k| k.group != 0);
+    let said = |of: &str| std::env::var(of).ok().and_then(|l| first_of(&l).map(str::to_owned)).filter(|l| !l.is_empty());
+    let names = match said("XKB_DEFAULT_LAYOUT") {
+        Some(layout) => Names { layout, variant: said("XKB_DEFAULT_VARIANT").unwrap_or_default() },
+        None => Names { layout: "us".into(), variant: String::new() },
+    };
+    let after_american = keymap_of(&names.layout, &names.variant).ok().filter(|k| k.group != 0);
+    state.layouts.has = Keymap { names, name, text, group: 0 };
     state.layouts.seats = after_american.unwrap_or_else(|| state.layouts.has.clone());
-    name(state);
     state.keymap_take();
 }
 
@@ -231,14 +248,6 @@ pub fn start(state: &mut Comp, folder: Option<OsString>) -> Result<(), String> {
     }
     let handle = state.handle.clone();
     computer_start(&handle)
-}
-
-/// Notes the name of the layout that is typed with: at the start, and at each other keymap.
-fn name(state: &mut Comp) {
-    state.layouts.name = state.seat.get_keyboard().unwrap().with_xkb_state(state, |xkb| {
-        let xkb = xkb.xkb().lock().unwrap();
-        xkb.layout_name(xkb.active_layout()).to_owned()
-    });
 }
 
 /// The person's file, read now, before any key is taken, and from then on as its
@@ -282,6 +291,7 @@ fn computer_start(handle: &LoopHandle<'static, Comp>) -> Result<(), String> {
             if let Event::Msg(keymap) = event {
                 state.layouts.computer = keymap;
                 state.keymap_take();
+                state.typing_list_settles();
             }
         })
         .map_err(|e| e.to_string())?;
@@ -442,7 +452,7 @@ fn first_of(list: &str) -> Option<&str> {
 }
 
 /// The keymap of those names, or the line that says why there is none.
-fn keymap_of(layouts: &str, variants: &str) -> Result<Keymap, &'static str> {
+pub fn keymap_of(layouts: &str, variants: &str) -> Result<Keymap, &'static str> {
     let (Some(layout), Some(variant)) = (first_of(layouts), first_of(variants)) else { return Err(UNUSABLE) };
     if layout.is_empty() {
         return Err(EMPTY);
@@ -455,7 +465,8 @@ fn keymap_of(layouts: &str, variants: &str) -> Result<Keymap, &'static str> {
     let compile = |layout: &str, variant: &str| xkb::Keymap::new_from_names(&context, "", "", layout, variant, None, xkb::KEYMAP_COMPILE_NO_FLAGS).ok_or(UNKNOWN);
     let alone = compile(layout, variant)?;
     let (keymap, group) = if has_latin_letters(&alone) { (alone, 0) } else { (compile(&format!("us,{layout}"), &format!(",{variant}"))?, 1) };
-    Ok(Keymap { code: layout.into(), text: keymap.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1), group })
+    let names = Names { layout: layout.into(), variant: variant.into() };
+    Ok(Keymap { names, name: keymap.layout_get_name(group).into(), text: keymap.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1), group })
 }
 
 /// Whether the only layout of `keymap` types Latin letters with no modifier. One
@@ -507,7 +518,7 @@ impl Comp {
         self.layouts.found = found.clone();
         let mut said = None;
         self.layouts.person = found.and_then(|read| match read {
-            Ok(Chosen { layout, variant }) => keymap_of(&layout, &variant).map_err(|_| said = Some(PERSON_UNUSED)).ok(),
+            Ok(Names { layout, variant }) => keymap_of(&layout, &variant).map_err(|_| said = Some(PERSON_UNUSED)).ok(),
             Err(()) => {
                 said = Some(PERSON_UNREAD);
                 None
@@ -517,6 +528,15 @@ impl Comp {
             self.layouts.once(line);
         }
         self.keymap_take();
+        self.typing_list_settles();
+    }
+
+    /// That one of the person's list holds from now, or the account's own again.
+    pub fn layout_is(&mut self, listed: Option<Arc<Keymap>>) {
+        if listed != self.layouts.listed {
+            self.layouts.listed = listed;
+            self.keymap_take();
+        }
     }
 
     /// The seat types with what holds now. Every client is sent its keymap, and what
@@ -539,7 +559,6 @@ impl Comp {
         self.layouts.has = keymap;
         let now = keyboard.modifier_state().serialized;
         keyboard.with_xkb_state(self, |mut xkb| xkb.set_modifier_mask(now.depressed, now.latched, locked & REAL, group));
-        name(self);
         tracing::info!("the keyboard's layout has changed");
     }
 }
@@ -602,8 +621,8 @@ mod tests {
         let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
         let mut wrong = Vec::new();
         for (layout, variant) in &names {
-            let Keymap { code, text, group } = keymap_of(layout, variant).unwrap_or_else(|e| panic!("{layout}({variant}): {e}"));
-            assert_eq!(code, *layout);
+            let Keymap { names, name, text, group } = keymap_of(layout, variant).unwrap_or_else(|e| panic!("{layout}({variant}): {e}"));
+            assert_eq!((names.layout, names.variant, name.is_empty()), (layout.clone(), variant.clone(), false));
             let keymap = xkb::Keymap::new_from_string(&context, text, xkb::KEYMAP_FORMAT_TEXT_V1, xkb::KEYMAP_COMPILE_NO_FLAGS).unwrap();
             let codes = keymap.min_keycode().raw()..=keymap.max_keycode().raw();
             let locks: Vec<_> = codes.filter(|&c| crate::lock::is_key(|| latin_letter(&keymap, group, c.into()), &held)).collect();
@@ -623,7 +642,7 @@ mod tests {
     fn a_layout_types_the_same_after_the_american_one() {
         let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
         let alone = |layout: &str, variant: &str| xkb::Keymap::new_from_names(&context, "", "", layout, variant, None, xkb::KEYMAP_COMPILE_NO_FLAGS).unwrap();
-        let (shift, altgr) = (50.into(), 108.into());
+        let (shift, altgr) = (50_u32.into(), 108_u32.into());
         let types = |keymap: &xkb::Keymap, group| {
             let mut all = Vec::new();
             for held in [&[][..], &[shift], &[altgr], &[shift, altgr]] {

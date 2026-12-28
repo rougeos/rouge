@@ -15,7 +15,9 @@ import { NoticeBanners } from "@rouge-kit/shell-notices";
 import { Questions } from "@rouge-kit/shell-questions";
 import { Switcher } from "@rouge-kit/shell-switcher";
 import { Words } from "@rouge-kit/shell-words";
+import { joinAtLock } from "./joinAtLock.ts";
 import { onLauncherWanted } from "./onLauncherWanted.ts";
+import { pauseMusicBehind } from "./pauseMusicBehind.ts";
 import { startAppsAgain } from "./startAppsAgain.ts";
 import { watchLeftApps } from "./watchLeftApps.ts";
 
@@ -33,5 +35,9 @@ render(
 );
 // The apps of the last session, which the compositor says to start (T426). It draws nothing.
 startAppsAgain();
+// What plays, as somebody else's desktop comes to the front (T2489). It draws nothing.
+pauseMusicBehind();
 // Those with neither a window nor an icon (T486). It draws nothing, and for now it only says which.
 watchLeftApps();
+// A network that is chosen at the locked screen is joined from here (T2219).
+joinAtLock();

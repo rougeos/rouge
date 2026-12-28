@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "license": "MIT",
   "description": "System values for a TSX app: typed sources (the battery, the sound output) read with useSystemValue and set with useSystemWrite, fed by the framework's helper process, kit-system (D228)",
   "exports": {

@@ -119,6 +119,9 @@
 //!   without `keys = system` has neither. The names, and that `repeat`
 //!   comes on every key line, are the version's: a reader ignores a line
 //!   with keys it does not know.
+//! - **Another session in front** (T2489): the state line of that piece carries
+//!   `"behind":true` meanwhile, so that it can pause what plays (D265). It is not
+//!   there while the session is in front, locked or not.
 //! - **What a key made of a level** (T2219): while the screen is locked that
 //!   state line carries `"levels":true`, and the piece says, by the rules below,
 //!   what its own pill would show: `{"level":"volume","at":4375,"muted":false}`,
@@ -213,7 +216,11 @@
 //!   that `backs` went up and no line had the edge in before it. While the edge is
 //!   away, `"why"` says why the last one is over: `asked`, `press`, `keyboard`,
 //!   `lock`, `fullScreen`, `surface` or `screen`.
-//!   Its state line also says `"locked"`: whether the screen is locked (T1781); and
+//!   Its state line also says `"locked"`: whether the screen is locked (T1781);
+//!   `"wakes":2` (T1866): how often the computer woke since the compositor started, or a sleep
+//!   was called off, for what shows the time of day: the clock that programs' timers run on
+//!   stands still in a sleep. A count, so that none is lost to a slow reader; the first one a piece
+//!   reads is where it starts from, and no wake; and
 //!   `"desktops":{"all":[1,3],"inSight":3}` (T629, desktops.rs): the main screen's desktops, from left
 //!   to right, each by a number that is never used again, and the one shown. It says
 //!   `{"desktop":3}` to go there, at the person's press on the bar.
@@ -414,6 +421,8 @@ pub struct Feed {
     caps_lock: bool,
     /// The key lines built, for the control socket's `feed`.
     keys: u64,
+    /// How often the computer woke.
+    wakes: u64,
     /// `TAKEN_WITHIN`, or the check's (main.rs).
     pub taken_within: Option<Duration>,
 }
@@ -531,7 +540,7 @@ impl Conn {
                     Said::Restore(_) => self.restores,
                     Said::AppMenu(_) => self.app_menus,
                     Said::Lock(_) => self.may_lock,
-                    Said::End(_) | Said::Leaves(_) => self.ends,
+                    Said::End(_) | Said::Leaves(_) | Said::Joins(_) => self.ends,
                     Said::Area(_) | Said::Motion(_) | Said::Desktop(_) | Said::Method(_) => self.area,
                     Said::Question(_) => self.questions,
                 };
@@ -753,6 +762,7 @@ enum Said {
     End(EndOrder),
     /// Of the same: what became of what was started at the locked screen (leave.rs).
     Leaves(LeavesIs),
+    Joins(JoinsIs),
     /// Of the piece that may move the edge of the desktop's area (edge.rs).
     Area(edge::Say),
     Motion(MotionIs),
@@ -800,6 +810,14 @@ enum End {
 #[serde(deny_unknown_fields)]
 struct LeavesIs {
     leaves: crate::leave::Came,
+    n: u64,
+}
+
+/// `{"joins":"done","n":5}`, `"failed"`.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct JoinsIs {
+    joins: crate::leave::Joined,
     n: u64,
 }
 
@@ -1036,6 +1054,7 @@ impl Comp {
                         Said::Lock(_) => locks = true,
                         Said::End(o) => ends.push(o),
                         Said::Leaves(l) => self.leave_said(crate::leave::Order { piece: i, generation, n: l.n }, l.leaves),
+                        Said::Joins(j) => self.join_said(crate::leave::Order { piece: i, generation, n: j.n }, j.joins),
                         Said::Area(s) => self.edge_said(s),
                         Said::Desktop(s) => self.desktop_said(s),
                         Said::Method(s) => self.typing_said(s),
@@ -1189,7 +1208,7 @@ impl Comp {
                 Said::Restore(s) => restore.push(s),
                 Said::Lock(_) => locks = true,
                 // (Its feed goes: an order of its ends with it, closing.rs.)
-                Said::End(_) | Said::Leaves(_) => {}
+                Said::End(_) | Said::Leaves(_) | Said::Joins(_) => {}
             }
         }
         if c.awake {
@@ -1346,9 +1365,9 @@ impl Comp {
 
     /// A line to the piece that may order an end, on what was started at the locked screen, with the order's
     /// number: the piece, and which feed of its. None: there is none.
-    pub fn feed_leave(&mut self, what: serde_json::Value, n: u64) -> Option<(usize, u64)> {
+    pub fn feed_order(&mut self, line: &serde_json::Value) -> Option<(usize, u64)> {
         let (&i, c) = self.feed.conns.iter_mut().find(|(_, c)| c.ends)?;
-        c.queue.push_event(serde_json::json!({"leave": what, "n": n}).to_string());
+        c.queue.push_event(line.to_string());
         let (generation, is_free) = (c.generation, c.watch.is_none());
         if is_free {
             self.feed_flush(i);
@@ -1409,6 +1428,14 @@ impl Comp {
     pub fn feed_area(&mut self) {
         self.question_look();
         if self.feed.conns.values().any(|c| c.area || c.questions || c.keys) {
+            self.feed_update();
+        }
+    }
+
+    /// The computer woke, or its sleep was called off.
+    pub fn feed_woke(&mut self) {
+        self.feed.wakes += 1;
+        if self.feed.conns.values().any(|c| c.area) {
             self.feed_update();
         }
     }
@@ -1686,6 +1713,9 @@ impl Comp {
         if keys && self.lock.is_shut() {
             v["levels"] = true.into();
         }
+        if keys && self.is_behind() {
+            v["behind"] = true.into();
+        }
         if awake {
             v["awake"] = self.awake.list();
             if let Some(until) = self.awake.until() {
@@ -1723,6 +1753,7 @@ impl Comp {
             v["area"] = self.edge.told();
             // What lies beside the area shows nothing of the person's behind a lock.
             v["locked"] = self.lock.is_shut().into();
+            v["wakes"] = self.feed.wakes.into();
             v["desktops"] = self.desktops_told();
             if let Some(typing) = &self.typing.told {
                 v["typing"] = typing.clone();
