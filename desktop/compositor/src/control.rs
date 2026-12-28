@@ -1322,7 +1322,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.typing.is_added = added.unwrap_or(state.typing.is_added);
             state.typing.saves_within = saves_ms.map(std::time::Duration::from_millis).or(state.typing.saves_within);
             if let Some(list) = list {
-                state.typing_lists(list);
+                state.typing_lists(list.into_iter().map(crate::typing::Way::Typing).collect());
             }
             if without_sequences {
                 state.typing.accents = Default::default();
@@ -1336,7 +1336,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             let t = &state.typing;
             let is_ready = !t.is_starting();
             let words = json!({"rows": t.words().rows, "marked": t.words().marked, "before": t.words().has_before, "after": t.words().has_after});
-            json!({"ok": true, "on": t.is_on(), "method": t.on(), "is_ready": is_ready, "starts": t.starts, "asked": t.asked, "waiting": t.waiting(), "is_busy": t.is_busy(), "is_late": t.is_late(), "is_app_reading": t.is_app_reading(), "runs": t.asked_of.is_some(), "words": words})
+            json!({"ok": true, "added": t.is_added, "on": t.is_on(), "method": t.on(), "is_ready": is_ready, "starts": t.starts, "asked": t.asked, "waiting": t.waiting(), "is_busy": t.is_busy(), "is_late": t.is_late(), "is_app_reading": t.is_app_reading(), "runs": t.asked_of.is_some(), "words": words})
         }
         Request::TestLock { event } => {
             let event = match event.as_str() {

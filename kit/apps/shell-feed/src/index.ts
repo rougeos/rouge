@@ -50,7 +50,8 @@
 //   right, by numbers that are never used again. The program says `{"desktop":3}` to go to one.
 //   For a person who types in several ways (T1922) there is
 //   `"typing":{"methods":[{"layout":"us","name":"English (US)"},{"typing":"korean"}],"on":1,"plain":null}`,
-//   and the program says `{"method":{"typing":"korean"}}` for one of them. `plain` says why the keys type
+//   and the program says `{"method":{"typing":"korean"}}` for one of them. (A layout more, T2485:
+//   `{"layout":"ch","variant":"fr","name":"French (Switzerland)"}`, by the first two.) `plain` says why the keys type
 //   plain letters all the same: `"app"`, the one in front takes no text, or `"field"`, which may want a password.
 // - For the piece that draws the system's questions (`questions`, T1734), the state line also says
 //   `"question":{"mayShow":true,"hidden":0}`: false while no question may be seen (the lock), and
@@ -190,8 +191,9 @@ export interface DesktopRow {
 
 /** One of the ways the person types, as the compositor says it and as it is asked for. */
 export type TypingMethod =
-  /** The account's own layout: its code ("us"), and what the keyboard's data calls it, in English ("English (US)"). */
-  | { readonly layout: string; readonly name: string }
+  /** A layout, the account's own the first: its code ("ch"), its variant ("fr") if it is one, and what the
+   *  keyboard's data calls it, in English ("French (Switzerland)"). */
+  | { readonly layout: string; readonly variant?: string; readonly name: string }
   /** One that makes other letters of the keys: "korean". */
   | { readonly typing: string };
 
@@ -484,8 +486,8 @@ function publishTyping(next: TypingState | undefined): void {
 function typingOf(value: unknown): TypingState | undefined {
   const { methods, on, plain } = (value !== null && typeof value === "object" ? value : {}) as { methods?: unknown; on?: unknown; plain?: unknown };
   const isMethod = (method: unknown): method is TypingMethod => {
-    const { layout, name, typing: its } = (method !== null && typeof method === "object" ? method : {}) as { layout?: unknown; name?: unknown; typing?: unknown };
-    return typeof its === "string" || (typeof layout === "string" && typeof name === "string");
+    const { layout, variant = "", name, typing: its } = (method !== null && typeof method === "object" ? method : {}) as { layout?: unknown; variant?: unknown; name?: unknown; typing?: unknown };
+    return typeof its === "string" || (typeof layout === "string" && typeof variant === "string" && typeof name === "string");
   };
   if (!Array.isArray(methods) || !methods.every(isMethod) || typeof on !== "number" || methods[on] === undefined) {
     return undefined;
@@ -1170,7 +1172,7 @@ export function askForDesktop(desktop: number): void {
 /** Asks for one of the ways of typing that the compositor told. What is on comes to `watchTyping`. */
 export function askForTyping(method: TypingMethod): void {
   if (typing !== undefined) {
-    sayOfArea({ method: "typing" in method ? { typing: method.typing } : { layout: method.layout } });
+    sayOfArea({ method: "typing" in method ? { typing: method.typing } : { layout: method.layout, variant: method.variant } });
   }
 }
 

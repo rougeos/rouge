@@ -919,6 +919,7 @@ impl Comp {
             self.typing_runs();
         }
         if was_shut != self.lock.is_shut() {
+            self.typing_lays();
             self.unused_lock_moved();
         }
         if was != is || self.lock.moves() {

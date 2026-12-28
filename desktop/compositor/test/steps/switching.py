@@ -153,7 +153,7 @@ def step(hc, renderer, target, work):
 
         # Nobody who has no choice.
         as_today = ["+29", "+57", "-57", "-29", "+122", "-122"]
-        for what, said in (("no list", {}), ("an empty one", {"methods": []}), ("a layout alone", {"shortcutKey": "control", "methods": [{"layout": "ru"}]})):
+        for what, said in (("no list", {}), ("an empty one", {"methods": []}), ("what a later version knows", {"shortcutKey": "control", "methods": [{"later": "ru"}]})):
             file_says(**said)
             if "shortcutKey" in said:
                 hc.wait_for(lambda: ask("info")["shortcut_key"] == "control", 5)
@@ -247,6 +247,21 @@ def step(hc, renderer, target, work):
         hc.wait_for(lambda: a("kfocus") == "kfocus main", 5)
         field()
         say(kept and becomes(on=1), f"behind the lock nothing is chosen there: {told()}")
+
+        # A layout beside it (T2485; more of layouts alone in step `layouts`).
+        file_says(shortcutKey="control", methods=[{"layout": "fr"}, *korean])
+        rows = {"methods": [{"layout": "us", "name": "English (US)"}, {"layout": "fr", "name": "French"}, {"typing": "korean"}]}
+        kept = [becomes(on=2, **rows)]
+        starts = method()["starts"]
+        name = lambda: a("typed").split(" ", 7)[7]
+        chooses(layout="fr")
+        kept.append(becomes(on=1, **rows) and hc.wait_for(lambda: name() == "French", 2) and not method()["on"] and method()["runs"])
+        chooses(typing="korean")
+        kept.append(becomes(on=2, **rows) and hc.wait_for(lambda: name() == "English (US)", 2) and method()["on"] and method()["starts"] == starts)
+        file_says(shortcutKey="control", methods=korean)
+        kept.append(becomes(on=1))
+        say(all(kept), f"a layout beside a method: the method is on over the account's own layout, and goes on running under another: {[bool(k) for k in kept]}, {name()}")
+        field()
 
         # The desktop's own surfaces, whose program started before the list was read.
         own, question = in_piece("own"), in_piece("question")

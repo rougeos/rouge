@@ -776,7 +776,7 @@ impl Comp {
         let (stage, main) = (self.lock.stage(), self.lock_program_main());
         let others = self.screens.ids().filter(|s| *s != main);
         let screens = std::iter::once(main).chain(others).map(|s| self.screens[s].output.name()).collect();
-        let layout = self.layouts.name.clone();
+        let layout = self.layouts.name().to_owned();
         let keys = self.lock_program.keys;
         if stage == Stage::Open {
             return Told { stage, rests: true, screens, typed: 0, is_caps: false, layout, check: "ready", until: None, way: None, leave: None, keys, who: None };
