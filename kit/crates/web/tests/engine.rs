@@ -140,6 +140,8 @@ struct Page {
     screen: Arc<Screen>,
     news: Receiver<()>,
     state: PageState,
+    /// How many states it heard.
+    states: u32,
     /// Everything but states, in order.
     heard: Vec<Event>,
 }
@@ -159,21 +161,21 @@ fn open(engine: &Engine, words: &str) -> Page {
     let options = ViewOptions { url: format!("stand-in:{words}"), ..ViewOptions::default() };
     let view = engine.open(screen.clone(), options, wake(&screen));
     let state = view.state().unwrap();
-    Page { view, screen, news, state, heard: vec![] }
+    Page { view, screen, news, state, states: 0, heard: vec![] }
 }
 
 fn take(engine: &Engine, offer: u64) -> Option<Page> {
     let (screen, news) = screen();
     let view = engine.take(offer, screen.clone(), wake(&screen))?;
     let state = view.state().unwrap();
-    Some(Page { view, screen, news, state, heard: vec![] })
+    Some(Page { view, screen, news, state, states: 0, heard: vec![] })
 }
 
 impl Page {
     fn hear(&mut self) {
         for event in self.view.hear() {
             match event {
-                Event::State(state) => self.state = state,
+                Event::State(state) => (self.state, self.states) = (state, self.states + 1),
                 event => self.heard.push(event),
             }
         }
@@ -198,6 +200,14 @@ impl Page {
 
     fn stands(&mut self, standing: Standing, what: &str) {
         self.until(what, |p| p.state.standing == standing);
+    }
+
+    /// One more try of a page that will stop again. That it was live meanwhile may never be heard: of the states
+    /// that wait, only the newest is kept.
+    fn stops_again(&mut self, what: &str) {
+        let before = self.states;
+        self.view.reload();
+        self.until(what, |p| p.states > before && p.state.standing == Standing::Stopped);
     }
 
     /// Loaded and drawn. Gives back the pid of its engine.
@@ -348,12 +358,10 @@ fn an_engine_that_is_gone_stops_its_pages_and_a_reload_brings_them_back() {
     // One that is gone while it loads: each reload is one more try, and no more than one.
     let engine = engine();
     let mut p = open(&engine, "dies");
+    p.stands(Standing::Stopped, "gone while it loads");
     for _ in 0..3 {
-        p.stands(Standing::Stopped, "gone while it loads");
-        p.view.reload();
-        p.stands(Standing::Live, "tries");
+        p.stops_again("gone again");
     }
-    p.stands(Standing::Stopped, "gone again");
     engine.quit();
 }
 
@@ -396,9 +404,7 @@ fn a_program_that_does_not_start_is_a_page_that_stopped() {
     let engine = Engine::new("/nowhere/engine".into(), Box::new(|| None));
     let mut p = open(&engine, "");
     p.stands(Standing::Stopped, "no program");
-    p.view.reload();
-    p.stands(Standing::Live, "tries");
-    p.stands(Standing::Stopped, "and says so again");
+    p.stops_again("and says so again");
 }
 
 #[test]
