@@ -784,11 +784,13 @@ def greeter(hc, renderer, target, rt, say):
         who = signs_in(a, l)
         say(ok and who == tom, f"nor is another chosen in their place, and the next word ends it: then somebody is, as at the start: {l.got}, {who}")
         # One who does not come (T2472).
-        a.people = others
-        ok = l.says([("drawn", 5)], l.word("get_ready", 5, picked=True, user=mei)) and l.shows(None)
+        lists = lambda: l.logged().count("the accounts: ")
+        n, a.people = lists(), others
+        ok = hc.wait_for(lambda: lists() > n, 3, 0.02) and l.says([("drawn", 5)], l.word("get_ready", 5, picked=True, user=mei))
         since = time.monotonic()
+        time.sleep(0.5)
         l.types("ve")
-        ok = l.shows((0, None), wait_s + 2) and ok
+        ok = ok and l.seen() is None and l.shows((0, None), wait_s + 2)
         took = time.monotonic() - since
         who = signs_in(a, l)
         say(ok and wait_s - 1 < took < wait_s + 1 and who == tom, f"who was picked does not come: the wait for them has an end, and somebody is chosen as at the start: {l.got}, {took:.1f} s, {who}")
