@@ -99,7 +99,7 @@ config:
       install -m644 "%{cefdir}/$f" "%{out}/$f"
     done
     cp -R "%{cefdir}/locales" "%{out}/locales"
-    true # PLANTED FAULT (DL8): no .ref
+    install -Dm644 /dev/null "%{out}/%{web-engine-directory}/.ref"
 
   # Every library the engine links is in the stock Platform (os-web/libraries,
   # by name) or here. A new one stops the build: the engine would not start.
