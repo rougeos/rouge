@@ -5,7 +5,7 @@ status: in-progress
 owner: t2413-popup-check
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T17:20Z
+updated: 2026-12-28T17:24Z
 parent: T2208
 ---
 
@@ -30,3 +30,4 @@ The first reading named the launcher and the side column instead. That was wrong
   - Both are taken away from the main screen as it is at that moment, not from the one they were put on (`launcher_shut`, and the column's side in `edge.rs`). Found by reading, while the row of apps was built (T2208), which does it right.
   - It takes two screens and a change of the main one, so it is rare.
 - 2026-12-28T17:20Z gh-52342079046 (pre-merge head 2bbe9ce55): clippy both forms, 561 unit tests, new steps 46/46 and the touched ones 887/887. Each fault put back was seen red, the row as it was on main among them ('the row closes there and leaves nothing'). Merged main at the 64th; gh-52346327003 runs the clean checks on 5c63872e3.
+- 2026-12-28T17:24Z Kit coordinator: read and accepted for the 65th build, with T2402. The row of apps goes with the main screen's surfaces to the next one, as the launcher does.

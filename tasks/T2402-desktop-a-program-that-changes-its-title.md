@@ -5,7 +5,7 @@ status: in-progress
 owner: t2413-popup-check
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T16:57Z
+updated: 2026-12-28T17:24Z
 parent: T2390
 ---
 
@@ -28,3 +28,4 @@ Costs a person some battery with such a program open; nothing is lost and nothin
 - 2026-12-28T16:53Z started
 - 2026-12-28T16:56Z Committed: title changes are told at once and then four a second, the window in front and the others each by their own clock; the feed step's floods now move the keyboard to and fro, since titles alone no longer fill a socket. A new step, title_pace. Not yet built.
 - 2026-12-28T16:57Z Head 2bbe9ce55 (both tasks, from main before the 64th) is building in gh-52342079046: clippy both forms, unit tests, the touched steps, five faults put back.
+- 2026-12-28T17:24Z Kit coordinator: read and accepted for the 65th build. A changed title is told at once, then four times a second at most, the last one always.

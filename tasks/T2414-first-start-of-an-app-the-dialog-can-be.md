@@ -5,7 +5,7 @@ status: in-progress
 owner: t2414-reader-press
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T17:17Z
+updated: 2026-12-28T17:31Z
 parent: T1733
 ---
 
@@ -40,3 +40,6 @@ It holds up an image for people, not tonight's development image.
   - A screen reader is told whose question it is, what there is to warn of first, and each control as it gets the keyboard. A press of the reader's own answers nothing and says: Go to it with Tab, then press Space.
   - Heard with Orca 50.3 in a trial on the private machine; what it left out then (the warnings) is in the description now.
 - 2026-12-28T17:17Z On main with the 64th build (642944739). A repair of the presses' time. Left: hearing and reaching the dialog with a screen reader.
+- 2026-12-28T17:31Z Main (the 64th) is merged, and the coordinator's first reading is answered on kit/t2414-heard (3d49ceea1).
+  - What is heard now, a sentence each: what there is to warn of, what is known of the app, then "The app calls itself NAME.", and the note about files.
+  - Heard with Orca 50.3 (gh-52345590126, on the head before this order): whose question it is, the warnings, each control at Tab, and which key to press. Running on the new head: the check on both architectures, its faults, and Orca again.

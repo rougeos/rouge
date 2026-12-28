@@ -5,7 +5,7 @@ status: in-progress
 owner: t822-split-view
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T17:22Z
+updated: 2026-12-28T17:26Z
 parent: T780
 ---
 
@@ -55,3 +55,4 @@ Until this is done, G3 writes a late dock down instead of failing for it. A late
   - On the screen, 8 starts each: the dock is whole in the first picture it is in, before and after the change, and it does not change after. It is there about 0.1 s earlier (median 2484 ms, was 2605).
   - The 64th is on main, so the same commit is now on kit/t2434-65, cut from main (e3c4219ca). It applied without a conflict; types and plain tests pass.
   - Last job on that head: twelve parts that run the desktop's program, the tests of the database, the live queries and the framework, and the nine faults again.
+- 2026-12-28T17:26Z Kit coordinator: read and accepted for the 65th build at e3c4219ca, once its last job is green.

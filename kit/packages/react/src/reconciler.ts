@@ -932,6 +932,8 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.template) w.template = p.template;
     if (p.keyField) w.key = String(p.keyField);
     if (p.countedField) w.counted = String(p.countedField);
+    if (p.itemWidth) w.item_width = p.itemWidth;
+    if (p.keptKey != null) w.kept_key = p.keptKey;
     if (p.reorder) w.reorder = p.reorder;
   }
   if (p.layout) w.layout = true;
@@ -1478,7 +1480,7 @@ function handle(m: any, traced = false) {
       case "row": p.onRowAction?.(m.key, m.action, { shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1, isActivating: !!m.activating }, m.at && { x: m.at[0], y: m.at[1] }); break;
       case "range":
         if (tracing) tracer().ranges.push([m.first, m.last, wall()]);
-        instantly(() => p.onRange?.(m.first, m.last));
+        instantly(() => p.onRange?.(m.first, m.last, m.columns ?? 1));
         break;
       case "rows": {
         // A frame is waiting for these rows: render them now, synchronously and without

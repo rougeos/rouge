@@ -31,8 +31,7 @@ export function useEditedRow(listRef: RefObject<HostNode | null>, row: string | 
       native.show(listRef.current, { visible: latest.current });
     }
   }, []);
-  // The row being edited is in view as its field opens. Not on a change of `row` alone: the grid's
-  // row is another when its width changes, which moves the list by its own rule.
+  // The row being edited is in view as its field opens.
   useLayoutEffect(show, [field]);
   // A press on another item or on the empty ground gives the control the focus. A field that is
   // drawn has heard by then that it lost it; one that is not (its row far out of view) hears
