@@ -53,23 +53,37 @@ class Lines:
 
 
 state = tempfile.mkdtemp(prefix="t741-menus-")
-address = f"unix:path={state}/bus"
-daemon = subprocess.run(["dbus-daemon", "--session", "--fork", "--print-address=1", "--print-pid=1",
-                         f"--address={address}"], capture_output=True, text=True, check=True)
-bus_pid = int(daemon.stdout.split()[1])
 groups = os.path.join(state, "groups")
 open(groups, "w").close()
-env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=address, XDG_RUNTIME_DIR=state, KIT_FAKE_GROUPS=groups, MALLOC_ARENA_MAX="2")
 SLICE = f"/user.slice/user-{os.getuid()}.slice/user@{os.getuid()}.service/app.slice"
 log = os.path.join(state, "log")
 apps = []
 
 
+class Bus:
+    """A private bus. `limits`: of its configuration."""
+
+    def __init__(self, name, limits=None):
+        self.address = f"unix:path={state}/{name}"
+        self.config = os.path.join(state, name + ".conf")
+        self.limit(limits or {})
+        daemon = subprocess.run(["dbus-daemon", f"--config-file={self.config}", "--fork", "--print-address=1", "--print-pid=1"],
+                                capture_output=True, text=True, check=True)
+        self.pid = int(daemon.stdout.split()[1])
+        self.env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=self.address, XDG_RUNTIME_DIR=state, KIT_FAKE_GROUPS=groups, MALLOC_ARENA_MAX="2")
+
+    def limit(self, limits):
+        with open(self.config, "w") as f:
+            f.write(f"<busconfig><type>session</type><listen>{self.address}</listen><policy context='default'>"
+                    "<allow send_destination='*' eavesdrop='true'/><allow eavesdrop='true'/><allow own='*'/></policy>"
+                    + "".join(f"<limit name='{name}'>{n}</limit>" for name, n in limits.items()) + "</busconfig>")
+
+
 class App(Lines):
     """A stand-in app. `calls` is what it was asked since the last look."""
 
-    def __init__(self, menu):
-        super().__init__([os.path.join(target, "kit-system-fake-menu-app")], env)
+    def __init__(self, menu, on=None):
+        super().__init__([os.path.join(target, "kit-system-fake-menu-app")], (on or bus).env)
         _, self.name, pid = self.next().split()
         self.pid, self.heard = int(pid), []
         apps.append(self)
@@ -78,6 +92,9 @@ class App(Lines):
     def tell(self, message):
         """What it says of it, but for the calls it got meanwhile."""
         self.say(message)
+        return self.told()
+
+    def told(self):
         said = []
         while (line := self.next()) != "set":
             assert line is not None, "a stand-in does not answer"
@@ -100,31 +117,60 @@ def item(id, label, children=None, **more):
 
 
 class Program(Lines):
-    def __init__(self):
+    """rouge-menus. `binding` is the last one of each window, and `table` what the shell would keep."""
+
+    def __init__(self, on=None):
         with open(log, "a") as err:
-            super().__init__([os.path.join(target, "kit-system-fake-menus")], env, err)
-        self.first = self.next()
+            super().__init__([os.path.join(target, "kit-system-fake-menus")], (on or bus).env, err)
+        self.first, self.binding, self.table = self.next(), {}, {}
+
+    def line(self, timeout):
+        line = self.next(timeout)
+        if line is None:
+            return None
+        line = json.loads(line)
+        if "press" not in line and "binding" in line:
+            self.binding[line["window"]] = line["binding"]
+        if of := line.get("registered"):
+            self.table.pop(of["name"], None)
+            if of["menus"]:
+                self.table[of["name"]] = {m["window"]: m["path"] for m in of["menus"]}
+        return line
 
     def until(self, wanted, timeout=5.0):
         """The first line that `wanted` takes, or None."""
         end = time.monotonic() + timeout
-        while (left := end - time.monotonic()) > 0 and (line := self.next(left)) is not None:
-            line = json.loads(line)
+        while (left := end - time.monotonic()) > 0 and (line := self.line(left)) is not None:
             if wanted(line):
                 return line
         return None
 
     def rest(self, quiet=0.4):
         lines = []
-        while (line := self.next(quiet)) is not None:
-            lines.append(json.loads(line))
+        while (line := self.line(quiet)) is not None:
+            lines.append(line)
         return lines
 
-    def front(self, window, client, service=None, path="/menu/1"):
+    def keeps(self, wanted, timeout=5.0):
+        """Whether what is registered comes to be this."""
+        self.table == wanted or self.until(lambda l: self.table == wanted, timeout)
+        return self.table == wanted
+
+    def front(self, window, client, service=None, path="/menu/1", is_only=True):
         """A window comes to the front: what is said of its top menus."""
         menus = {} if service is None else {"menus": {"service": service, "path": path}}
-        self.say({"front": {"window": window, "client": client, "title": "t", **menus}})
-        return self.until(lambda l: l.get("window") == window and "menu" not in l and "all" not in l)
+        self.say({"front": {"window": window, "client": client, "title": "t", "isOnly": is_only, **menus}})
+        return self.top(window)
+
+    def top(self, window, timeout=5.0):
+        return self.until(lambda l: is_top(l, window), timeout)
+
+    def ask(self, window, binding=None, **ask):
+        self.say({"window": window, "binding": self.binding.get(window, 0) if binding is None else binding, **ask})
+
+
+def is_top(line, window):
+    return line.get("window") == window and not {"menu", "all", "press"} & line.keys()
 
 
 def titles(line):
@@ -158,44 +204,51 @@ def put_in(instance, app, app_id="org.example.Boxed", facts=True):
 
 MENU = [item(1, "_File", [item(5, "SecretOpen"), item(6, "Save", shortcut=[["Control", "S"]])]),
         item(2, "Recent", [item(7, "SecretOne"), item(8, "More", [item(9, "Deep")], isLazy=True)], isLazy=True)]
+TOP = ["File", "Recent"]
 
-try:
-    desk = Program()
-    report(desk.first == '{"protocol":1}', "the-protocol-first", desk.first)
-    a, b = App(MENU), App([item(1, "Other", [item(5, "Delete everything")])])
 
-    # Whose menu it is. Nothing of another program's is ever read or called.
+def whose_menu(desk, a, b, boxed, twin, bare):
+    """Nothing of another program's is ever read or called."""
     got = desk.front(12, is_process(a), a.name)
     calls = a.calls()
-    report(titles(got) == ["File", "Recent"] and "items" not in got["items"][0] and calls == ["GetLayout 0 1"], "a-windows-own", f"{got}, {calls}")
+    report(titles(got) == TOP and "items" not in got["items"][0] and calls == ["GetLayout 0 1"], "a-windows-own", f"{got}, {calls}")
     b.calls()
     got = desk.front(13, is_process(a), b.name)
     for ask in ({"open": 1}, {"all": True}, {"press": 5}):
-        desk.say({"window": 13, **ask})
+        desk.ask(13, **ask)
     calls = b.calls()
     report(state_of(got) == "none" and calls == [], "another-programs", f"{got}, it was called {calls}")
     took = b.tell({"take": "org.example.Other"}), a.tell({"take": "org.example.Mine"})
     got = desk.front(14, is_process(a), "org.example.Other")
-    desk.say({"window": 14, "press": 5})
+    desk.ask(14, press=5)
     calls = b.calls()
     report(took == (["took"], ["took"]) and state_of(got) == "none" and calls == [], "another-programs-by-its-name", f"{got}, it was called {calls}")
     got = desk.front(15, is_process(a), "org.example.Mine")
-    report(titles(got) == ["File", "Recent"], "its-own-by-its-name", got)
-    # The name goes to another program while the window is in front: the menu stays the app's own.
+    report(titles(got) == TOP, "its-own-by-its-name", got)
+    # The name goes to another program while the window is in front, and comes back.
     a.calls(), b.calls()
-    took = b.tell({"take": "org.example.Mine"})
-    desk.say({"window": 15, "press": 5})
+    before = desk.binding[15]
+    b.tell({"take": "org.example.Mine"})
+    got = desk.top(15)
+    desk.ask(15, before, press=5), desk.ask(15, press=5)
     calls = a.calls(), b.calls()
-    report(took == ["took"] and calls == (["Event 5 clicked"], []), "a-name-is-looked-up-once", calls)
-    got = [state_of(desk.front(16 + i, client, name)) for i, (client, name) in enumerate((
+    a.tell({"take": "org.example.Mine"})
+    back = desk.top(15)
+    report(state_of(got) == "none" and calls == ([], []) and titles(back) == TOP, "a-name-that-goes-to-another", f"{got}, {calls}, {back}")
+    # A name that nobody has yet, and that is given back.
+    got = desk.front(16, is_process(a), "org.example.Later")
+    a.tell({"take": "org.example.Later"})
+    then = desk.top(16)
+    a.tell({"release": "org.example.Later"})
+    after = desk.top(16)
+    report((state_of(got), titles(then), state_of(after)) == ("none", TOP, "none"), "a-name-that-comes-and-goes", f"{got}, {then}, {after}")
+    got = [state_of(desk.front(17 + i, client, name)) for i, (client, name) in enumerate((
         (is_process(a), "org.example.Nobody"), (is_process(a), ":1.9999"), (is_process(a), "org.freedesktop.DBus"), (None, a.name), ({}, a.name)))]
     report(got == ["none"] * 5, "nobodys", got)
 
     # In a sandbox the connection is the proxy's, in the instance's own control group.
-    boxed, twin, bare = App(MENU), App([item(1, "Twin")]), App([item(1, "Bare")])
-    put_in(77, boxed), put_in(78, twin), put_in(79, bare, facts=False)
     got = desk.front(30, sandbox(77), boxed.name)
-    report(titles(got) == ["File", "Recent"], "a-sandboxed-apps-own", got)
+    report(titles(got) == TOP, "a-sandboxed-apps-own", got)
     for app in (a, boxed, twin, bare):
         app.calls(0.1)
     cases = {
@@ -208,25 +261,35 @@ try:
     }
     for i, (case, (client, app)) in enumerate(cases.items()):
         got = desk.front(31 + i, client, app.name)
-        desk.say({"window": 31 + i, "press": 1})
+        desk.ask(31 + i, press=1)
         calls = app.calls()
         report(state_of(got) == "none" and calls == [], case, f"{got}, it was called {calls}")
 
-    # A press: once, and of the window in front only.
-    desk.front(50, is_process(a), a.name)
-    a.calls()
-    desk.say({"window": 12, "press": 5})
-    desk.say({"window": 50, "press": 6})
-    calls = a.calls()
-    report(calls == ["Event 6 clicked"], "a-press", calls)
 
-    # A menu opens, changes while it is open, and closes.
+def a_press(desk, a):
+    """Once, and of the window in front with the menu it has now."""
+    desk.front(50, is_process(a), a.name)
+    first = desk.binding[50]
+    desk.front(51, is_process(a), a.name)
+    desk.front(50, is_process(a), a.name)
+    now = desk.binding[50]
+    desk.rest(0.1), a.calls()
+    for window, binding, press in ((51, desk.binding[51], 5), (50, first, 5), (50, None, 5), (50, now, 6)):
+        desk.say({"window": window, "binding": binding, "press": press})
+    for ask in ({"open": 1}, {"all": True}):
+        desk.say({"window": 50, "binding": first, **ask})
+    got, calls = desk.rest(), a.calls()
+    refused = [{"window": w, "binding": b, "press": 5, "state": "refused"} for w, b in ((51, desk.binding[51]), (50, first), (50, None))]
+    report(calls == ["Event 6 clicked"] and got == refused and first != now, "a-press", f"{calls}, {got}")
+
+
+def an_open_menu(desk, a, b, twin):
     desk.rest(0.1)
-    desk.say({"window": 50, "open": 2})
+    desk.ask(50, open=2)
     got = desk.until(lambda l: l.get("menu") == 2)
     calls = a.calls()
-    report(titles(got) == ["SecretOne", "More"] and calls == ["AboutToShow 2", "GetLayout 2 1", "Event 2 opened"], "a-menu-opens", f"{got}, {calls}")
-    desk.say({"window": 50, "open": 1})
+    report(titles(got) == ["SecretOne", "More"] and calls == ["AboutToShow 2", "Event 2 opened", "GetLayout 2 1"], "a-menu-opens", f"{got}, {calls}")
+    desk.ask(50, open=1)
     got = desk.until(lambda l: l.get("menu") == 1)
     report(titles(got) == ["SecretOpen", "Save"] and got["items"][1].get("shortcut") == ["Control", "S"], "a-shortcut", got)
     a.tell({"signals": 1})
@@ -240,8 +303,8 @@ try:
     of = {l["menu"]: l for l in got if "menu" in l}
     report([titles(l) for l in top] == [["File", "New"]] and of[1]["items"] == [{"id": 5, "title": "SecretOpen", "isDisabled": True}]
            and state_of(of.get(2)) == "none" and not any(c.startswith("AboutToShow") for c in calls), "a-change-while-open", f"{got}, {calls}")
-    desk.say({"window": 50, "close": 1})
-    desk.say({"window": 50, "close": 2})
+    desk.ask(50, close=1)
+    desk.ask(50, close=2)
     calls = a.calls()
     report(calls == ["Event 1 closed", "Event 2 closed"], "a-menu-closes", calls)
     # Only the app's own signals count.
@@ -250,18 +313,94 @@ try:
     calls = a.calls()
     report(calls == [], "anothers-signals", calls)
 
-    # The whole menu, for the launcher: a menu that is filled as it opens is there too.
+    # What an app puts in a menu as it is told that it opened, without a word of it.
     a.tell({"menu": MENU, "isSaid": True})
     desk.rest(), a.calls()
-    desk.say({"window": 50, "all": True})
-    got = desk.until(lambda l: "all" in l)
-    calls = a.calls()
-    more = next((i for i in got["items"][1].get("items", []) if i["title"] == "More"), {})
-    report(titles(got) == ["File", "Recent"] and [i["title"] for i in more.get("items", [])] == ["Deep"]
-           and sorted(c for c in calls if c.startswith("About")) == ["AboutToShow 1", "AboutToShow 2", "AboutToShow 8"]
-           and not any(c.startswith("Event") for c in calls), "the-whole-menu", f"{got}, {calls}")
+    a.tell({"atOpened": [item(1, "File", [item(5, "Fresh")]), MENU[1]]})
+    desk.ask(50, open=1)
+    got = desk.until(lambda l: l.get("menu") == 1)
+    report(titles(got) == ["Fresh"], "a-menu-filled-as-it-opened", got)
+    # Closed and opened again in one breath: it is another opening.
+    a.calls()
+    desk.ask(50, close=1), desk.ask(50, open=1)
+    got, calls = desk.until(lambda l: l.get("menu") == 1), a.calls()
+    report(titles(got) == ["Fresh"] and calls == ["Event 1 closed", "AboutToShow 1", "Event 1 opened", "GetLayout 1 1"], "opened-again", f"{got}, {calls}")
+    # One that there is not is not open: it is closed in the app, and not asked for again.
+    desk.ask(50, open=999)
+    got, calls = desk.until(lambda l: l.get("menu") == 999), a.calls()
+    a.tell({"signals": 1})
+    after = a.calls()
+    report(state_of(got) == "none" and calls[-1:] == ["Event 999 closed"] and after == ["GetLayout 0 1", "GetLayout 1 1"], "a-menu-that-is-not-there", f"{got}, {calls}, {after}")
+    # The app answers with the items of another menu.
+    a.tell({"root": 5})
+    desk.ask(50, open=2)
+    got = desk.until(lambda l: l.get("menu") == 2)
+    a.tell({"root": None, "menu": MENU, "isSaid": True})
+    report(state_of(got) == "none", "another-menus-items", got)
+    desk.ask(50, close=2), desk.ask(50, close=999)
+    # Another window comes to the front: what is open is closed in the app, and nothing more is said of it.
+    desk.rest(), a.calls()
+    desk.front(52, is_process(twin), None)
+    a.tell({"menu": [item(1, "Unseen")], "isSaid": True})
+    got, calls = desk.rest(), a.calls()
+    report(calls == ["Event 1 closed"] and got == [], "open-as-its-window-leaves", f"{calls}, {got}")
+    a.tell({"menu": MENU})
+    desk.front(50, is_process(a), a.name)
 
-    # An app that says a lot, all the time, and too much.
+
+def an_app_that_is_slow(desk, a):
+    desk.rest(), a.calls()
+    a.tell({"slow": 300})
+    desk.ask(50, open=1)
+    time.sleep(0.45)
+    desk.ask(50, close=1), desk.ask(50, open=2)
+    at = time.monotonic()
+    got = desk.until(lambda l: "menu" in l)
+    took, calls = time.monotonic() - at, a.calls()
+    report(got["menu"] == 2 and state_of(got) == "ready" and took < 0.85
+           and calls == ["AboutToShow 1", "Event 1 opened", "GetLayout 1 1", "Event 1 closed", "AboutToShow 2", "Event 2 opened", "GetLayout 2 1"],
+           "closed-before-it-is-read", f"{got} after {took:.2f} s, {calls}")
+    for _ in range(50):
+        for id in (1, 2):
+            desk.ask(50, open=id), desk.ask(50, close=id)
+    desk.ask(50, open=1)
+    got = desk.until(lambda l: l.get("menu") == 1)
+    desk.rest()
+    calls = a.calls()
+    events = [c.split()[1:] for c in calls if c.startswith("Event")]
+    is_open = {id: sum(1 if what == "opened" else -1 for i, what in events if i == id) for id in ("1", "2")}
+    report(titles(got) == ["SecretOpen", "Save"] and is_open == {"1": 1, "2": -1} and len(calls) < 30, "many-opens-and-closes", f"{is_open} of {len(calls)} calls")
+    desk.ask(50, close=1)
+    # Too slow to be read whole: what there is by then, and what the person opens does not wait for it.
+    a.tell({"slow": 900})
+    desk.rest(0.1)
+    at = time.monotonic()
+    desk.ask(50, all=True)
+    time.sleep(0.1)
+    desk.ask(50, open=1)
+    one = desk.until(lambda l: l.get("menu") == 1)
+    first = time.monotonic() - at
+    got = desk.until(lambda l: "all" in l)
+    took = time.monotonic() - at
+    report(state_of(one) == "silent" and first < 1.4 and titles(got) == TOP and titles(got["items"][0]) == ["SecretOpen", "Save"] and took < 3.4,
+           "a-slow-whole-menu", f"{one} after {first:.2f} s, {got} after {took:.2f} s")
+    desk.ask(50, close=1)
+    a.tell({"slow": 0})
+    desk.rest(1), a.calls()
+
+
+def the_whole_menu(desk, a):
+    """For the launcher: a menu that is filled as it opens is there too."""
+    desk.ask(50, all=True), desk.ask(50, all=True)
+    got = desk.until(lambda l: "all" in l)
+    calls, more = a.calls(), desk.rest()
+    inner = next((i for i in got["items"][1].get("items", []) if i["title"] == "More"), {})
+    report(titles(got) == TOP and titles(inner) == ["Deep"] and more == []
+           and sorted(c for c in calls if c.startswith("About")) == ["AboutToShow 1", "AboutToShow 2", "AboutToShow 8"]
+           and not any(c.startswith("Event") for c in calls), "the-whole-menu", f"{got}, {calls}, {more}")
+
+
+def too_much(desk, a, twin):
     desk.rest(), a.calls()
     start = time.monotonic()
     a.tell({"signals": 1000, "isPaced": True})
@@ -283,12 +422,21 @@ try:
     more = peak() - before
     report(got is not None and more < 6 * 1024, "a-picture-is-passed-over", f"{more} kB more at the peak, over {before}")
     a.tell({"menu": [item(1, "x" * 2_000_000)], "isSaid": True})
-    got = desk.until(lambda l: l.get("window") == 50, 4)
+    got = desk.top(50, 4)
     report(state_of(got) == "none", "too-long-an-answer", str(got)[:200])
     a.tell({"menu": [item(i, "x") for i in range(2500)], "isSaid": True})
-    got = desk.until(lambda l: l.get("window") == 50, 4)
+    got = desk.top(50, 4)
     report(len(titles(got)) == 2000, "too-many-items", len(titles(got)))
     a.tell({"menu": MENU})
+
+    # An app whose menu comes after its window, and says nothing of it.
+    a.calls()
+    a.tell({"fails": 2})
+    at = time.monotonic()
+    got = desk.front(53, is_process(a), a.name)
+    then = desk.top(53, 6)
+    took, calls = time.monotonic() - at, a.calls()
+    report(state_of(got) == "none" and titles(then) == TOP and 2 < took < 5 and calls == ["GetLayout 0 1"] * 3, "a-menu-that-is-late", f"{got}, {then} after {took:.1f} s, {calls}")
 
     # An app that does not answer, and another beside it.
     os.kill(twin.pid, signal.SIGSTOP)
@@ -297,86 +445,155 @@ try:
     got = desk.front(60, sandbox(78), twin.name)
     took = time.monotonic() - at
     report(state_of(got) == "silent" and 0.8 < took < 2.5, "a-silent-app", f"{got}, {took:.2f} s")
-    desk.say({"window": 60, "all": True})
+    desk.ask(60, all=True)
     at = time.monotonic()
     got = desk.front(61, is_process(a), a.name)
     took = time.monotonic() - at
-    report(titles(got) == ["File", "Recent"] and took < 0.5, "holds-up-nobody", f"{got}, {took:.2f} s")
+    report(titles(got) == TOP and took < 0.5, "holds-up-nobody", f"{got}, {took:.2f} s")
     os.kill(twin.pid, signal.SIGCONT)
 
-    # The registrar.
+    # The bus itself does not answer for a while: whose menu it is is asked again.
+    os.kill(bus.pid, signal.SIGSTOP)
+    desk.say({"front": {"window": 62, "client": is_process(a), "menus": {"service": a.name, "path": "/menu/1"}, "isOnly": True}})
+    time.sleep(1.4)
+    os.kill(bus.pid, signal.SIGCONT)
+    got = desk.top(62)
+    report(titles(got) == TOP, "a-bus-that-is-late", got)
+
+
+def the_registrar(desk, a, b, boxed):
     got = a.tell({"register": [1, "/menu/1"]})
     report(got == ["refused"], "no-registrar-before-it-is-wanted", got)
-    desk.say({"own": True, "registered": []})
+    desk.say({"own": True})
     got = desk.until(lambda l: "registrar" in l), b.tell({"take": REGISTRAR})
     report(got == ({"registrar": "owned"}, ["refused"]), "the-name-is-kept", got)
     got = desk.front(70, is_process(a))
     report(state_of(got) == "none", "a-window-that-names-no-menu", got)
-    a.tell({"register": [1, "/menu/1"]})
-    got = desk.until(lambda l: l.get("window") == 70)
-    report(titles(got) == ["File", "Recent"], "a-registered-menu", got)
+    said = a.tell({"register": [1, "/menu/1"]})
+    got = desk.top(70)
+    report(said == ["done"] and titles(got) == TOP, "a-registered-menu", got)
     got = [b.tell({"unregister": 1}), b.tell({"ask": "GetMenus"}), b.tell({"ask": "GetMenuForWindow"}), a.tell({"ask": "GetMenus"})]
-    after = desk.rest()
+    after = [l for l in desk.rest() if "registered" not in l]
     report(got == [["done"], ["refused"], ["refused"], ["refused"]] and after == [], "nobody-reads-or-touches-anothers", f"{got}, {after}")
+    # The number that came with it says nothing of the window: one of several is not known.
+    got = desk.front(75, is_process(a), is_only=False)
+    then = desk.front(75, is_process(a))
+    report(state_of(got) == "none" and titles(then) == TOP, "of-a-program-with-several-windows", f"{got}, {then}")
+    # Taken back, and pressed at that moment.
+    desk.rest(0.1), a.calls()
+    before = desk.binding[75]
+    a.tell({"unregister": 1})
+    desk.ask(75, before, press=5)
+    got, calls = desk.rest(), a.calls()
+    report([l["state"] for l in got if "state" in l] == ["none", "refused"] and calls == [], "taken-back", f"{got}, {calls}")
+    a.tell({"register": [1, "/menu/1"]})
     got = desk.front(71, is_process(b))
     report(state_of(got) == "none", "another-programs-registered-menu", got)
     boxed.tell({"register": [1, "/menu/1"]})
     got = desk.front(72, sandbox(77)), desk.front(73, sandbox(78))
-    report(titles(got[0]) == ["File", "Recent"] and state_of(got[1]) == "none", "a-sandboxed-apps-registered-menu", got)
+    report(titles(got[0]) == TOP and state_of(got[1]) == "none", "a-sandboxed-apps-registered-menu", got)
     desk.front(74, is_process(a))
     a.tell({"register": [2, "/menu/2"]})
-    got = desk.until(lambda l: l.get("window") == 74)
+    got = desk.top(74)
     a.tell({"unregister": 2})
-    back = desk.until(lambda l: l.get("window") == 74)
-    report(state_of(got) == "none" and titles(back) == ["File", "Recent"], "several-of-one-program", f"{got}, {back}")
+    back = desk.top(74)
+    report(state_of(got) == "none" and titles(back) == TOP, "several-of-one-program", f"{got}, {back}")
+    # What a program sends in one go counts in its order.
+    said = b.tell({"burst": [[1, "/menu/1"], [1], [1, "/menu/2"], [2, "/menu/1"], [2], [3], [3, "/menu/1"], [1, "/menu/1"], [1, "/menu/2"], [3]] * 3})
+    is_so = desk.keeps({a.name: {1: "/menu/1"}, b.name: {1: "/menu/2"}, boxed.name: {1: "/menu/1"}})
+    b.tell({"unregister": 1})
+    report(said == ["done"] * 30 and is_so, "in-their-order", f"{said.count('done')} done, {desk.table}")
 
-    # A program after this one is given what this one kept, and nothing it says is believed unseen.
-    boxed.tell({"register": [4, "/menu/2"]})
-    kept = desk.until(lambda l: "registered" in l)["registered"]
-    code = desk.end()
+
+def what_one_app_may_take(desk, a, b, boxed):
+    said = [b.tell({"register": [window, "/menu/1"]})[0] for window in range(100, 140)]
+    said += b.tell({"register": [100, "/menu/2"]}) + b.tell({"register": [100, "/" + "x" * 300]})
+    report(said == ["done"] * 32 + ["refused"] * 8 + ["done", "refused"], "the-menus-of-a-connection", said)
+    # From many connections, while another registers.
+    late = App([item(1, "Late")])
+    b.say({"register": [1, "/menu/1"], "connections": 300})
+    at = time.monotonic()
+    good = late.tell({"register": [1, "/menu/1"]})
+    took = time.monotonic() - at
+    said = b.told()
+    is_so = desk.until(lambda l: desk.table.get(late.name) == {1: "/menu/1"}) is not None
+    after = App([item(1, "After")])
+    last = after.tell({"register": [1, "/menu/1"]})
+    report(said == ["done"] * 7 + ["refused"] * 293 and good == last == ["done"] and took < 2 and is_so, "the-menus-of-a-program",
+           f"{said.count('done')} of {len(said)}, the others {good} after {took:.2f} s and {last}")
+    # One that found no room has it as soon as there is some.
+    said = b.tell({"register": [1, "/menu/1"], "on": 20})
+    b.tell({"drop": 0})
+    time.sleep(0.2)
+    said += b.tell({"register": [1, "/menu/1"], "on": 20}) + b.tell({"register": [1, "/menu/1"], "on": 21})
+    b.tell({"unregister": 1, "on": 20})
+    said += b.tell({"register": [1, "/menu/1"], "on": 21})
+    report(said == ["refused", "done", "refused", "done"], "a-place-that-comes-free", said)
+    late.end(), after.end()
+
+
+try:
+    bus = Bus("bus")
     desk = Program()
-    desk.say({"own": True, "registered": kept + [{"name": ":1.9999", "window": 1, "path": "/menu/1"}, {"name": 5}, None]})
-    told = desk.until(lambda l: "registered" in l)
-    got = desk.front(80, is_process(a))
-    key = lambda e: (e["name"], e["window"])
-    report(code == 0 and len(kept) == 3 and sorted(told["registered"], key=key) == sorted(kept, key=key) and titles(got) == ["File", "Recent"],
-           "kept-over-a-restart", f"exit {code}, {kept}, {told}, {got}")
+    report(desk.first == '{"protocol":1}', "the-protocol-first", desk.first)
+    a, b = App(MENU), App([item(1, "Other", [item(5, "Delete everything")])])
+    boxed, twin, bare = App(MENU), App([item(1, "Twin")]), App([item(1, "Bare")])
+    put_in(77, boxed), put_in(78, twin), put_in(79, bare, facts=False)
+    whose_menu(desk, a, b, boxed, twin, bare)
+    a_press(desk, a)
+    an_open_menu(desk, a, b, twin)
+    the_whole_menu(desk, a)
+    an_app_that_is_slow(desk, a)
+    too_much(desk, a, twin)
+    the_registrar(desk, a, b, boxed)
 
     # A program that registers without end keeps nobody out, and the shell hears of it now and then.
-    desk.rest()
+    desk.rest(1.3)
     start = time.monotonic()
     b.tell({"registers": 1000, "isPaced": True})
     b.tell({"registers": 3000})
-    boxed.tell({"unregister": 4})
-    told = desk.rest()
-    took = time.monotonic() - start
-    names = {(e["name"], e["window"]) for e in told[-1]["registered"]} if told else set()
-    report(names == {(a.name, 1), (b.name, 1), (boxed.name, 1)} and len(told) <= 20 * took + 2 and took < 5, "a-flood-of-registrations", f"{len(told)} lines in {took:.2f} s, at the end {names}")
     boxed.tell({"register": [4, "/menu/2"]})
+    told = desk.rest(1.3)
+    took = time.monotonic() - start
+    report(desk.table == {a.name: {1: "/menu/1"}, b.name: {1: "/menu/2"}, boxed.name: {1: "/menu/1", 4: "/menu/2"}} and len(told) <= 2 * took and took < 8,
+           "a-flood-of-registrations", f"{len(told)} lines in {took:.2f} s, at the end {desk.table}")
     b.tell({"unregister": 1})
+    what_one_app_may_take(desk, a, b, boxed)
+    b.end()
+    is_so = desk.keeps({a.name: {1: "/menu/1"}, boxed.name: {1: "/menu/1", 4: "/menu/2"}})
+    report(is_so, "gone-with-its-app", desk.table)
     # An app's connection goes, and its window is still there.
     c = App([item(1, "Gone soon")])
     got = desk.front(90, is_process(c), c.name)
     c.end()
-    after = desk.until(lambda l: l.get("window") == 90)
+    after = desk.top(90)
     report(titles(got) == ["Gone soon"] and state_of(after) == "none", "a-menu-that-goes", f"{got}, {after}")
-    desk.front(80, is_process(a))
 
-    # What one app may register.
-    for window in range(100, 140):
-        b.tell({"register": [window, "/menu/1"]})
-    b.tell({"register": [1, "/menu/1"], "connections": 6})
-    b.tell({"register": [200, "/" + "x" * 300]})
-    told = desk.rest()[-1]["registered"]
-    by = {}
-    for entry in told:
-        by.setdefault(entry["name"], []).append(entry["window"])
-    mine = by.pop(b.name)
-    others = [n for n in by if n not in (a.name, boxed.name)]
-    report(len(mine) == 32 and 200 not in mine and len(others) == 3, "what-one-app-may-register", f"{len(mine)} of 41, {len(others)} connections more of 6")
+    # A program after this one is given what this one said, and nothing in it is believed unseen: also of
+    # an app that registered all it may, with the longest paths.
+    b = App([])
+    long = "/" + "x" * 254
+    for on in range(8):
+        b.tell({"register": [0, long], "connections": 1})
+        for window in range(1, 32):
+            b.tell({"register": [window, long], "on": on})
+    desk.rest(1.3)
+    kept, size = desk.table, len(json.dumps(desk.table))
+    code = desk.end()
+    desk = Program()
+    for name, menus in kept.items():
+        desk.say({"registered": {"name": name, "menus": [{"window": w, "path": p} for w, p in menus.items()]}})
+    for odd in ({"name": ":1.9999", "menus": [{"window": 1, "path": "/menu/1"}]}, {"name": 5}, {"name": a.name, "menus": [None, {"window": -1}]}, None):
+        desk.say({"registered": odd})
+    desk.say({"own": True})
+    owned = desk.until(lambda l: "registrar" in l)
+    lines = desk.rest(1.3)
+    got = desk.front(80, is_process(a))
+    more = b.tell({"register": [40, "/menu/1"], "on": 0}) + b.tell({"register": [1, "/menu/1"], "connections": 1})
+    report(code == 0 and len(kept) == 10 and size > 64 * 1024 and owned == {"registrar": "owned"} and desk.table == kept and titles(got) == TOP
+           and {"registered": {"name": ":1.9999", "menus": []}} in lines and more == ["refused"] * 2,
+           "kept-over-a-restart", f"exit {code}, {size} bytes of {len(kept)}, the same {desk.table == kept}, {owned}, {got}, {more}")
     b.end()
-    told = desk.until(lambda l: "registered" in l and {e["name"] for e in l["registered"]} == {a.name, boxed.name})
-    report(told is not None, "gone-with-its-app", told)
 
     # At rest, with a window in front whose menu is known: no line, and no wakeup of any thread.
     desk.rest(1.5)
@@ -397,26 +614,45 @@ try:
     with open(log) as f:
         before = len(f.read().splitlines())
     for i in range(200):
-        desk.say({"front": {"window": 81, "client": is_process(a), "menus": {"service": [boxed.name, ":1.9999"][i % 2], "path": "/menu/1"}}})
-    desk.rest()
+        desk.front(81, is_process(a), [boxed.name, ":1.9999"][i % 2])
     with open(log) as f:
         more = len(f.read().splitlines()) - before
-    report(more <= 2, "a-line-for-each-reason", f"{more} lines for 200 changes")
+    report(more == 2, "a-line-for-each-reason", f"{more} lines for 200 changes")
 
     # The window goes, and the program with its input.
+    desk.front(80, is_process(a), a.name)
     desk.say({"front": None})
     a.calls()
-    desk.say({"window": 80, "press": 5})
+    desk.ask(80, press=5)
     calls = a.calls()
     report(calls == [], "nothing-in-front", calls)
     with open(log) as f:
         said = f.read()
     secret = [w for w in ("Secret", "File", "Recent", "Twin", "Other", "Delete", "/menu") if w in said]
     report("another program's" in said and "org.example.Boxed" in said and not secret, "the-log-says-why-and-no-title", f"{len(said)} bytes, of the apps' own: {secret}")
+
+    # On another bus: a subscription that it refuses is made later, and the registrar is another program.
+    narrow = Bus("narrow", {"max_match_rules_per_connection": 1})
+    other, c = Program(narrow), App(MENU, narrow)
+    got = other.front(1, is_process(c), c.name)
+    c.tell({"menu": [item(1, "Unheard")], "isSaid": True})
+    unheard = other.rest()
+    narrow.limit({})
+    os.kill(narrow.pid, signal.SIGHUP)
+    then = other.top(1, 9)
+    c.tell({"menu": [item(1, "Heard")], "isSaid": True})
+    heard = other.top(1)
+    report((titles(got), unheard, titles(then), titles(heard)) == (TOP, [], ["Unheard"], ["Heard"]), "a-subscription-that-is-late", f"{got}, {unheard}, {then}, {heard}")
+    c.tell({"take": REGISTRAR})
+    other.say({"own": True})
+    got = other.until(lambda l: "registrar" in l)
+    report(got == {"registrar": "taken"}, "anothers-registrar", got)
     # The bus ends, and so does the program: whoever started it starts it again.
-    os.kill(bus_pid, signal.SIGTERM)
-    code = desk.proc.wait(5)
+    os.kill(narrow.pid, signal.SIGTERM)
+    code = other.proc.wait(5)
     report(code == 1, "ends-with-the-bus", f"exit {code}")
+    report(desk.end() == 0, "ends-with-its-input")
+    os.kill(bus.pid, signal.SIGTERM)
 finally:
     for app in list(apps):
         app.proc.kill()

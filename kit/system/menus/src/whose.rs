@@ -3,6 +3,36 @@
 //! is, so no app can have the desktop read or press something in another program.
 use kit_artwork::process::Process;
 use serde_json::Value as Json;
+use zbus::Connection;
+
+/// A process's control group, by its number.
+pub type GroupOf = fn(i32) -> Option<String>;
+
+/// Who holds a connection of the bus, as it was when the bus was asked.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Who {
+    /// The process; none if it is not the person's, or has gone.
+    pub number: Option<i32>,
+    /// The sandboxed app that it speaks for, and which of its running instances.
+    pub sandbox: Option<(String, String)>,
+}
+
+impl Who {
+    pub async fn behind(conn: &Connection, name: &str, group_of: GroupOf) -> zbus::Result<Who> {
+        let process = Process::behind(conn, name).await?;
+        Ok(Who { number: process.number(), sandbox: process.sandbox(group_of) })
+    }
+
+    /// Whether both are of one program, by which limits are counted: the same app, in whichever
+    /// instances, or the same process. Of one that nothing is known of: no.
+    pub fn is_same_program(&self, other: &Who) -> bool {
+        match (&self.sandbox, &other.sandbox) {
+            (Some((app, _)), Some((other, _))) => app == other,
+            (None, None) => self.number.is_some() && self.number == other.number,
+            _ => false,
+        }
+    }
+}
 
 /// Who has a window, as the compositor knows it from the connection it draws on.
 #[derive(Clone, Debug, PartialEq)]
@@ -25,12 +55,12 @@ impl Client {
         told["process"].as_i64().and_then(|n| i32::try_from(n).ok()).filter(|n| *n > 0).map(Client::Process)
     }
 
-    /// Whether this process is that client's. In a sandbox it is the bus's proxy for that one
-    /// running instance, which is in the instance's own control group, as the app is.
-    pub fn is(&self, process: &Process, group_of: fn(i32) -> Option<String>) -> bool {
+    /// Whether a connection is that client's. In a sandbox it is the bus's proxy for that one
+    /// running instance that holds it, which is in the instance's own control group, as the app is.
+    pub fn is(&self, who: &Who) -> bool {
         match self {
-            Client::Process(number) => process.number() == Some(*number),
-            Client::Sandbox { app, instance } => process.sandbox(group_of).is_some_and(|(a, i)| a == *app && i == *instance),
+            Client::Process(number) => who.number == Some(*number),
+            Client::Sandbox { app, instance } => who.sandbox.as_ref().is_some_and(|(a, i)| a == app && i == instance),
         }
     }
 }

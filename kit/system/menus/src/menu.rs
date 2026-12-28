@@ -28,28 +28,53 @@ const KEY: usize = 32;
 /// What is asked of each item: no pictures.
 pub const PROPERTIES: [&str; 8] = ["type", "label", "enabled", "visible", "shortcut", "toggle-type", "toggle-state", "children-display"];
 
-/// The items of the menu that the reply is of, or `None` if it is no such reply, or too long.
-pub fn items(reply: &Body) -> Option<Vec<Json>> {
+/// The items of the menu `id`, which is itself `depth` menus deep (0 for the bar), or `None` if the
+/// reply is no such one, of another menu, or too long.
+pub fn items(reply: &Body, id: i32, depth: usize) -> Option<Vec<Json>> {
     if reply.len() > REPLY {
         return None;
     }
     let (_revision, menu): (u32, Menu) = reply.deserialize().ok()?;
-    Some(menu.0)
+    let mut items = (menu.id == id).then_some(menu.items)?;
+    // (They were read as if they were in the bar.)
+    items.iter_mut().for_each(|item| end_at(item, DEPTH.saturating_sub(depth + 1)));
+    Some(items)
 }
 
-/// The menus among these that have no items yet: some apps fill one only as it opens.
-pub fn unfilled(items: &[Json], ids: &mut Vec<i32>) {
-    for item in items {
-        match item["items"].as_array() {
-            Some(items) => unfilled(items, ids),
-            None if item["isMenu"] == true => ids.extend(item["id"].as_i64().and_then(|id| i32::try_from(id).ok())),
-            None => {}
-        }
+/// Menus go so many levels down from this item. One that would go on is shown, and cannot be chosen.
+fn end_at(item: &mut Json, levels: usize) {
+    let Some(item) = item.as_object_mut() else { return };
+    if levels == 0 && item.remove("isMenu").is_some() {
+        item.remove("items");
+        item.insert("isDisabled".into(), true.into());
+    }
+    if let Some(Json::Array(items)) = item.get_mut("items") {
+        items.iter_mut().for_each(|item| end_at(item, levels - 1));
     }
 }
 
-/// The whole answer: an item, whose own number is the one that was asked for.
-struct Menu(Vec<Json>);
+/// The menus among these items.
+pub fn menus(items: &[Json]) -> Vec<i32> {
+    items.iter().filter(|item| item["isMenu"] == true).filter_map(|item| i32::try_from(item["id"].as_i64()?).ok()).collect()
+}
+
+/// The menus in these that have no items yet, however deep: some apps fill one only as it opens.
+pub fn unfilled(items: &[Json]) -> Vec<i32> {
+    let mut ids = Vec::new();
+    for item in items {
+        match item["items"].as_array() {
+            Some(items) => ids.extend(unfilled(items)),
+            None => ids.extend(menus(std::slice::from_ref(item))),
+        }
+    }
+    ids
+}
+
+/// The whole answer: an item, whose own number is the one that was asked for, and what is in it.
+struct Menu {
+    id: i32,
+    items: Vec<Json>,
+}
 
 impl Type for Menu {
     const SIGNATURE: &'static Signature = <(i32, HashMap<&str, Value<'_>>, Vec<Value<'_>>)>::SIGNATURE;
@@ -61,10 +86,13 @@ const ITEM: &str = "(ia{sv}av)";
 impl<'de> Deserialize<'de> for Menu {
     fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Menu, D::Error> {
         let root = Item { left: &mut { ITEMS }, depth: 0 }.deserialize(from)?;
-        Ok(Menu(match root.map(|mut root| root["items"].take()) {
-            Some(Json::Array(items)) => items,
+        let mut root = root.ok_or_else(|| D::Error::custom("a menu that is not shown"))?;
+        let id = root["id"].as_i64().and_then(|id| i32::try_from(id).ok()).unwrap_or(-1);
+        let items = match root["items"].take() {
+            Json::Array(items) => items,
             _ => Vec::new(),
-        }))
+        };
+        Ok(Menu { id, items })
     }
 }
 
@@ -113,14 +141,17 @@ impl<'de> Visitor<'de> for Item<'_> {
         }
         if let Some(kind @ ("checkmark" | "radio")) = says.toggle_type {
             told["mark"] = kind.into();
-            told["isMarked"] = (says.toggle_state == Some(1)).into();
+            // (Any other number, or none: the app does not say which.)
+            if let Some(state @ (0 | 1)) = says.toggle_state {
+                told["isMarked"] = (state == 1).into();
+            }
         }
         if let Some(keys) = says.shortcut.and_then(shortcut) {
             told["shortcut"] = keys.into();
         }
         if says.children_display == Some("submenu") || inside.has_any {
             told["isMenu"] = true.into();
-            if depth <= DEPTH && inside.has_any {
+            if !inside.items.is_empty() {
                 told["items"] = inside.items.into();
             }
         }
@@ -136,7 +167,7 @@ struct Items<'r> {
 
 struct Inside {
     items: Vec<Json>,
-    /// There is something in it, read or not.
+    /// There is something in it that is shown, or that was not read.
     has_any: bool,
 }
 
@@ -160,8 +191,8 @@ impl<'de> Visitor<'de> for Items<'_> {
         while self.depth <= DEPTH && *self.left > 0 {
             let item = Of(ITEM, Item { left: &mut *self.left, depth: self.depth });
             let Some(item) = of.next_element_seed(item)? else { return Ok(inside) };
-            inside.has_any = true;
             inside.items.extend(item.flatten());
+            inside.has_any = !inside.items.is_empty();
         }
         while of.next_element::<IgnoredAny>()?.is_some() {
             inside.has_any = true;
@@ -314,7 +345,19 @@ mod tests {
 
     fn read(children: Vec<Value<'static>>) -> Option<Vec<Json>> {
         let body = (1u32, (0i32, Says::new(), children));
-        items(&Message::method_call("/a", "B").unwrap().build(&body).unwrap().body())
+        items(&Message::method_call("/a", "B").unwrap().build(&body).unwrap().body(), 0, 0)
+    }
+
+    /// The numbers down the first of each menu, and the last of them.
+    fn down(items: &[Json]) -> (Vec<i64>, Json) {
+        let (mut ids, mut item) = (Vec::new(), &items[0]);
+        loop {
+            ids.push(item["id"].as_i64().unwrap());
+            match item["items"].get(0) {
+                Some(inner) => item = inner,
+                None => return (ids, item.clone()),
+            }
+        }
     }
 
     #[test]
@@ -339,9 +382,7 @@ mod tests {
                 { "id": 9, "title": "Recent", "isMenu": true },
             ] })]
         );
-        let mut ids = Vec::new();
-        unfilled(&got, &mut ids);
-        assert_eq!(ids, [9]);
+        assert_eq!((menus(&got), unfilled(&got)), (vec![1], vec![9]));
     }
 
     #[test]
@@ -352,13 +393,18 @@ mod tests {
         let menus = (0..3).map(|m| item(m, &[label("m")], (0..900).map(|id| item(id, &[label("x")], vec![])).collect())).collect();
         let count = |menus: &[Json]| menus.iter().map(|m| 1 + m["items"].as_array().map_or(0, Vec::len)).sum::<usize>();
         assert_eq!(count(&read(menus).unwrap()), ITEMS);
-        let deep = (0..12).fold(vec![], |inner, id| vec![item(id, &[label("d")], inner)]);
-        let (mut menus, mut depth) = (read(deep).unwrap(), 0);
-        while let Some(first) = menus.first().cloned() {
-            depth += 1;
-            menus = first["items"].as_array().cloned().unwrap_or_default();
-        }
-        assert_eq!(depth, DEPTH);
+        // Below the last level nothing says that it is a menu, and it cannot be chosen.
+        let deep = |levels: i32| (0..levels).fold(vec![], |inner, id| vec![item(id, &[label("d")], inner)]);
+        let end = json!({ "id": 7, "title": "d", "isDisabled": true });
+        assert_eq!(down(&read(deep(12)).unwrap()), (vec![11, 10, 9, 8, 7], end));
+        assert_eq!(down(&read(deep(DEPTH as i32)).unwrap()).1, json!({ "id": 0, "title": "d" }));
+        // The same from a menu that is open, by how deep that one is.
+        let of = |depth| {
+            let reply = Message::method_call("/a", "B").unwrap().build(&(1u32, (9i32, Says::new(), deep(9)))).unwrap();
+            down(&items(&reply.body(), 9, depth).unwrap())
+        };
+        assert_eq!(of(3), (vec![8, 7], json!({ "id": 7, "title": "d", "isDisabled": true })));
+        assert_eq!(of(4), (vec![8], json!({ "id": 8, "title": "d", "isDisabled": true })));
         assert!(read(vec![item(1, &[label(&"x".repeat(REPLY))], vec![])]).is_none(), "a reply too long");
         let long = read(vec![item(1, &[label(&"é".repeat(400))], vec![])]).unwrap();
         assert_eq!(long[0]["title"].as_str().unwrap().chars().count(), TITLE);
@@ -402,7 +448,35 @@ mod tests {
         // What was not asked for is passed over, whatever it is, and what comes after it is read.
         let picture = item(7, &[("icon-data", Value::from(vec![7u8; 5000])), label("After"), ("x", Value::from(vec![vec![(1u8, "a", 2u64)]]))], vec![]);
         assert_eq!(read(vec![picture, good()]).unwrap(), [json!({ "id": 7, "title": "After" }), json!({ "id": 3, "title": "Good" })]);
-        let reply = |body: &str| items(&Message::method_call("/a", "B").unwrap().build(&body).unwrap().body());
+        let reply = |body: &str| items(&Message::method_call("/a", "B").unwrap().build(&body).unwrap().body(), 0, 0);
         assert_eq!(reply("words"), None);
+    }
+
+    #[test]
+    fn an_answer_of_another_menu_is_none() {
+        let body = (1u32, (5i32, Says::new(), vec![item(6, &[label("Six")], vec![])]));
+        let reply = Message::method_call("/a", "B").unwrap().build(&body).unwrap();
+        assert_eq!(items(&reply.body(), 5, 1), Some(vec![json!({ "id": 6, "title": "Six" })]));
+        assert_eq!(items(&reply.body(), 0, 0), None);
+    }
+
+    #[test]
+    fn a_menu_of_nothing_that_is_shown_is_none() {
+        let hidden = || vec![item(2, &[label("Hidden"), ("visible", false.into())], vec![])];
+        let submenu = || ("children-display", Value::from("submenu"));
+        assert_eq!(read(vec![item(1, &[label("Plain")], hidden())]).unwrap(), [json!({ "id": 1, "title": "Plain" })]);
+        assert_eq!(read(vec![item(1, &[label("Menu"), submenu()], hidden())]).unwrap(), [json!({ "id": 1, "title": "Menu", "isMenu": true })]);
+    }
+
+    #[test]
+    fn a_mark_is_on_or_off_only_if_the_app_says_so() {
+        let marked = |state: &[(&str, Value<'static>)]| {
+            let says: Vec<_> = [label("Bold"), ("toggle-type", "checkmark".into())].into_iter().chain(state.iter().map(|(n, v)| (*n, v.try_clone().unwrap()))).collect();
+            read(vec![item(1, &says, vec![])]).unwrap()[0]["isMarked"].clone()
+        };
+        for (state, is) in [(1, json!(true)), (0, json!(false)), (-1, Json::Null), (2, Json::Null)] {
+            assert_eq!(marked(&[("toggle-state", Value::from(state))]), is, "{state}");
+        }
+        assert_eq!(marked(&[]), Json::Null);
     }
 }
