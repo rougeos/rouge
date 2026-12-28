@@ -133,6 +133,8 @@ function systemEntries(entries: MenuEntry[], isOn: (e: MenuItem) => boolean): Sy
 export interface MenuListProps {
   /** The popup's accessible name. */
   readonly label: Text;
+  /** Said after its name: its place in a row of menus. */
+  readonly description?: Text;
   readonly entries: MenuEntry[];
   readonly role: "menu" | "listbox";
   readonly overlay: OverlaySpec;
@@ -170,8 +172,9 @@ export interface MenuListProps {
   readonly onLeaving?: (value: string) => void;
   /** A submenu: the pointer came into it. */
   readonly onPointerInside?: () => void;
-  /** In a menu bar: Left or Right that the menu does not use moves to the menu before or after. */
-  readonly onSide?: (dir: 1 | -1) => void;
+  /** In a menu bar or a row of menus: Left or Right that the menu does not use moves to the menu before or
+   *  after. `isHeld`: the key was held down and came again by itself. */
+  readonly onSide?: (dir: 1 | -1, isHeld: boolean) => void;
 }
 
 //
@@ -329,7 +332,7 @@ const SubAnchor = tiwi.view`
 /** The popup: a modal overlay with the rows, the highlight, the keys and any submenu. */
 export const MenuList: FC<MenuListProps> = props => {
   const {
-    label, entries, role, overlay, control, initial, selected, minWidth, size, openSubmenu, extra, surfaceRef, keysTo, hasKeys = false, drive, testID,
+    label, description, entries, role, overlay, control, initial, selected, minWidth, size, openSubmenu, extra, surfaceRef, keysTo, hasKeys = false, drive, testID,
     onPick, onSwitch, onClose, onBack, onLeaving, onPointerInside, onSide,
   } = props;
   // The rows' shortcuts are written in the person's key.
@@ -549,11 +552,11 @@ export const MenuList: FC<MenuListProps> = props => {
       case "ArrowRight":
         if (it && isSlider(it)) return setLevel(it, it.level! + LEVEL_STEP);
         if (hi && it?.submenu && !it.isDisabled) openSub(hi, true);
-        else onSide?.(1);
+        else onSide?.(1, e.repeat);
         return;
       case "ArrowLeft":
         if (it && isSlider(it)) return setLevel(it, it.level! - LEVEL_STEP);
-        return onBack ? onBack() : onSide?.(-1);
+        return onBack ? onBack() : onSide?.(-1, e.repeat);
       case "Enter":
       case " ":
         if (hi && it?.submenu && !it.isDisabled) return openSub(hi, true);
@@ -629,6 +632,7 @@ export const MenuList: FC<MenuListProps> = props => {
       onPointerMove={onMove}
       role={role}
       aria-label={label}
+      aria-description={description}
       testID={testID}
       focusable={!keysTo}
       aria-activedescendant={hi !== null && !itemOf(hi)?.isDisabled ? `${lk}-${hi}` : undefined}
@@ -715,7 +719,7 @@ export const MenuList: FC<MenuListProps> = props => {
           drive={childDrive}
           size={size}
           // Right on an item with no submenu goes on to the next menu of a menu bar.
-          onSide={onSide ? (d) => { if (d > 0) onSide(d); } : undefined}
+          onSide={onSide ? (d, isHeld) => { if (d > 0) onSide(d, isHeld); } : undefined}
           testID={`${lk}-${sub.value}-menu`}
         />
       ) : undefined}

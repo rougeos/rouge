@@ -183,6 +183,14 @@ A `Menu`, a `MenuBar` or a `ContextMenu` in a `<ShellSurface>` is written as in 
   by Left and Right, as in a window. After Left or Right with the pointer off the bar, the pointer opens
   another title's menu only once something was pressed again: the compositor takes such a menu for what
   was chosen (T2389).
+- **Menus side by side are one row** inside a `MenuRow`, as the desktop's menu bar is (T1790). While one is
+  open, Left and Right close it and open the next as it is seen, round at the ends; an arrow held down
+  goes one step. Each `Menu` and `MenuBar` inside takes its place by itself. What opens something else
+  takes one with `useMenuRowStop`, as the clock does for the Control Center.
+  - A menu whose first row is a slider opens with no row chosen, and the arrows go on along the row. Down
+    chooses the slider, and then they move it.
+  - The Control Center has the focus on itself, and the arrows go on, until Down or Tab goes in to its
+    first tile. From then on they are its own. Escape closes it from anywhere in it.
 - **It goes with its surface**: when the surface is removed, made again or closed by the display
   server with a menu open, the menu closes first and the keyboard goes back to the window.
 - **A screen reader reads it** (T535): its items, the row the arrows are on, and it can press one. In the
