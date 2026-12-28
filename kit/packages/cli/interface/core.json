@@ -9,7 +9,7 @@
   "counts": {
     "events": 51,
     "examples": 111,
-    "fields": 305,
+    "fields": 306,
     "kinds": 13,
     "listen": 20,
     "operations": 23,
@@ -443,6 +443,7 @@
       "abs": "as style::values::Insets or null",
       "adjacent_press": "style::Style or null",
       "align": "style::values::TextAlign or null",
+      "arc": "number or null",
       "aspect": "number or null",
       "bar_bottom": "number or null",
       "bar_corners": "bool or null",

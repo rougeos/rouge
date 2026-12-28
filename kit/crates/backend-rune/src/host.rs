@@ -555,6 +555,7 @@ impl Host {
     /// nodes', not the tables' size.
     fn forget_deleted(&self, gone: &[NodeId]) {
         let t0 = Instant::now();
+        crate::arc::forget_deleted(gone);
         crate::template::forget_deleted(gone);
         crate::rows::forget_deleted(gone);
         crate::draggable::forget_deleted(gone);
