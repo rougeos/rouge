@@ -23,7 +23,9 @@ What plays is in the middle too (step 3): the player the system shows (`player.c
 player, no chooser), as an item in the bar that grows into its panel under the pointer, with
 previous, play or pause and next; the media keys press the same player. A press or a drag on the
 panel's line goes to that place in the track, where the player can. The
-line is then a slider for assistive technology and the keyboard, by its name. The item stays while the
+line is then a slider for assistive technology, by its name. The keyboard does not get to it: the
+bar never takes the keyboard (Control-Escape lends it only to open the system menu), and the panel
+stands under the pointer and is no menu. The item stays while the
 pill shows; the panel and the pill are never out together: a change while the panel is out takes
 its place, in the same shape, and the panel comes back after it if the pointer has stayed
 (`src/useCenterRules.ts`). Beside the title, four small bars move with what the computer plays, low frequencies to high
