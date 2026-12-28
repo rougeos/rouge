@@ -11,6 +11,8 @@
 use kit_core::surface::{Layer, SurfaceSize};
 use serde::{Deserialize, Serialize};
 
+#[cfg(target_os = "macos")]
+use super::Surface;
 use super::{End, HANDLES};
 
 /// How many pictures in a row need far less room before the rest of it is given back: a second of them, or
@@ -23,7 +25,7 @@ const PIXELS: u32 = 48 * 1024 * 1024;
 /// A view that was never laid out: a page in the background loads all the same.
 pub const UNSEEN: SurfaceSize = SurfaceSize { width: 800.0, height: 600.0, scale: 1.0 };
 /// The longest row of a graphics card's in bytes: a picture's own, and room for how it lines rows up.
-const STRIDE: u32 = SIDE * 4 * 2;
+pub(super) const STRIDE: u32 = SIDE * 4 * 2;
 /// `AR24` and `AB24`: four bytes a pixel, BGRA and RGBA in memory (DRM_FORMAT_ARGB8888, ABGR8888).
 const FORMATS: [u32; 2] = [0x3432_5241, 0x3432_4241];
 /// DRM_FORMAT_MOD_LINEAR: plain rows.
@@ -52,6 +54,8 @@ pub enum Pixels {
     Memory { stride: u32 },
     /// The graphics card's own, a file for each plane (a dmabuf).
     Card { fourcc: u32, modifier: u64, planes: Vec<Plane> },
+    /// A surface of the system's (macOS), BGRA. It knows its own rows.
+    Surface,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
@@ -80,7 +84,7 @@ impl Picture {
     /// How many files come with it.
     pub(super) fn handles(&self) -> usize {
         match &self.pixels {
-            Pixels::Memory { .. } => 1,
+            Pixels::Memory { .. } | Pixels::Surface => 1,
             Pixels::Card { planes, .. } => planes.len(),
         }
     }
@@ -104,6 +108,7 @@ impl Picture {
                 };
                 shape && FORMATS.contains(fourcc)
             }
+            Pixels::Surface => true,
         };
         if good { Ok(()) } else { Err(End::Broken("a picture whose rows do not fit it")) }
     }
@@ -112,6 +117,26 @@ impl Picture {
     #[cfg(target_os = "linux")]
     fn bytes(&self, offset: u32, stride: u32) -> u64 {
         u64::from(offset) + u64::from(stride) * u64::from(self.height)
+    }
+}
+
+const OTHER_SYSTEM: End = End::Broken("a picture of another system");
+
+/// Nothing is read here: a surface goes on as it is.
+#[cfg(target_os = "macos")]
+#[derive(Default)]
+pub struct Room;
+
+#[cfg(target_os = "macos")]
+impl Picture {
+    /// The surface that came, when it is what the picture says. `check` has passed, as for every message
+    /// that was read.
+    pub fn open(&self, files: Vec<Surface>, _: &mut Room) -> Result<Surface, End> {
+        match (&self.pixels, <[Surface; 1]>::try_from(files)) {
+            (Pixels::Surface, Ok([surface])) if surface.is(self.width, self.height) => Ok(surface),
+            (Pixels::Surface, _) => Err(End::Broken("a picture that is not as it says")),
+            _ => Err(OTHER_SYSTEM),
+        }
     }
 }
 
@@ -197,6 +222,7 @@ mod open {
                     }
                     Ok(Opened::Card(files))
                 }
+                Pixels::Surface => Err(OTHER_SYSTEM),
             }
         }
     }
