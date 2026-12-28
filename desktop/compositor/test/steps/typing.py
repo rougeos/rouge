@@ -588,7 +588,21 @@ def step(hc, renderer, target, work):
         none = method()
         r += settled(g)
         method(added=True)
+        reads_after(700, g)
+        heard()
+        key(RETURN)
+        is_waiting, t = method()["is_app_reading"], time.monotonic()
+        ask("test_focus", id=win["id"])
+        key(D)
+        other = []
+        hc.wait_for(lambda: other.extend(heard()) or "-32" in other, 3, 0.005)
+        took = time.monotonic() - t
+        say(is_waiting and took < 0.4 and other[-2:] == ["+32", "-32"], f"another window that has the keyboard by then does not wait for it, {took * 1000:.0f} ms: {other}")
+        [back] = [w["id"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["id"] != win["id"]]
+        ask("test_focus", id=back)
         reads_after(0, g)
+        g("t 0 enable commit")
+        heard(g)
         say(now["is_app_reading"] and not none["is_app_reading"] and r == ["+28", "-28", "e"] * 2, f"there a letter after a Return waits with no method on too, but not once the person has none: {r}")
         key(ACUTE)
         method(on=True)
