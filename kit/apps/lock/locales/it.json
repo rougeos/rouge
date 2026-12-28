@@ -5,10 +5,19 @@
       "source": "{$name} ({$user})",
       "note": "Two people have the same name: their sign-in name follows it",
       "where": [
-        "src/calledName.ts:6"
+        "src/calledName.ts:7"
       ],
       "state": "draft",
       "translation": "{$name} ({$user})"
+    },
+    "Fvgo3ZZS": {
+      "source": "({$user})",
+      "note": "Two people have the same name: their sign-in name stands after it",
+      "where": [
+        "src/calledName.ts:11"
+      ],
+      "state": "draft",
+      "translation": "({$user})"
     },
     "-6Au6Kbx": {
       "source": {

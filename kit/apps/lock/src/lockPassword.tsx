@@ -5,7 +5,7 @@ import { plural, t, type Text } from "@rouge-kit/intl";
 import { LockField, LockPerson, LockPrompt, LockSubmit, PROMPT } from "@rouge-kit/lock-look";
 import { Column, CrossFade, Row } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
-import { calledName } from "./calledName.ts";
+import { besideName, calledName } from "./calledName.ts";
 import type { LockState } from "./lockLine.ts";
 import type { LockedPerson } from "./usePerson.ts";
 import { PERSON_FADE_MS, usePersonFade } from "./usePersonFade.ts";
@@ -92,7 +92,7 @@ const FieldPlace = tiwi(Row)`
 
 export const LockPassword: FC<LockPasswordProps> = props => {
   const { person, top, state, onSubmit } = props;
-  const { user, name: full, color } = person;
+  const { user, color } = person;
   const { check, isCapsLockOn, isResting, signIn, typed, typings, until } = state;
   const name = calledName(person);
   const isChecking = check === "checking";
@@ -119,7 +119,7 @@ export const LockPassword: FC<LockPasswordProps> = props => {
     <>
       <Across key={restKey} role="none" style={{ abs: [0, top, 0, null] }}>
         <CrossFade contentKey={fadeKey} duration={PERSON_FADE_MS} testID="lock-person">
-          <LockPerson name={full} called={name} color={color} size={AVATAR} isNameSaid={!hasField} />
+          <LockPerson name={person.name} beside={besideName(person)} color={color} size={AVATAR} label={hasField ? undefined : name} />
         </CrossFade>
       </Across>
       <Across role="none" style={{ abs: [0, top + PROMPT.person + PROMPT.gap, 0, null] }}>

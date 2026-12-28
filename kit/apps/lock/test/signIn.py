@@ -352,9 +352,16 @@ def run(work):
 
         # Two who read the same.
         accounts.people = [dict(someone(ANN), name="Alex Smith"), dict(someone(MEI, "active"), name="ALEX\u200b\nSmith"), EVERYONE[2]]
-        both = says(row=["Alex Smith (annwyl)", "ALEX\u200b Smith (meifang), signed in", TOM], person=["AS", "Alex Smith (annwyl)"], field="Password for Alex Smith (annwyl)")
+        both = says(row=["Alex Smith (annwyl)", "ALEX\u200b Smith (meifang), signed in", TOM], person=["AS", "Alex Smith", "(annwyl)"], field="Password for Alex Smith (annwyl)")
         picture("two-of-one-name")
+        short = both[0] and inspect.drawn("lock-chosen-beside")["bounds"]
         check("sign-in.two-of-one-name-are-told-apart", *both)
+        # The name is cut where it is long, and never what tells the two apart.
+        accounts.people = [dict(p, name="Alexandria " * 12 + "Smith") for p in accounts.people]
+        long = says(person=["AA", "Alexandria " * 12 + "Smith", "(annwyl)"])
+        picture("two-of-one-long-name")
+        cut = long[0] and inspect.drawn("lock-chosen-beside")["bounds"]
+        check("sign-in.what-tells-them-apart-is-not-cut", bool(short and cut) and short[2] > 40 and abs(cut[2] - short[2]) < 1 and cut[0] + cut[2] <= W / 2 + 241, {"beside a short name": short, "a long one": cut, "says": long[1].get("person")})
 
         # Several, in light and in dark.
         accounts.people = EVERYONE
