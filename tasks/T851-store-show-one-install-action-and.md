@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T06:25Z
+updated: 2026-12-28T06:44Z
 blocked: T508 design review and checking the installed window from main remain. T1349 verified the controller on both architectures.
 parent: T508
 ---
@@ -98,3 +98,7 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-28T06:20Z The owner approved the Updates flow in T508 at 06:14 UTC on 28 December. During implementation, animate items moving between lists and show icons from the local cache synchronously across page changes.
   - Check that completion moves the item once into Recently Updated, that returning to the list shows no icon flash, and that reduced motion keeps the final order.
 - 2026-12-28T06:25Z Kit confirmed that T1925 is targeted for desktop 52. Review a short download on the new native version when available. Iteration 7 still uses the earlier native version from T508.
+- 2026-12-28T06:44Z Reviewed the T516 read-only proposal with OS and Kit. Confirmed com.rougeos.Store for Software, matching the existing icon and T1903. Keep the test reader on its own ID.
+  - The current controller prefers 64 px in lists and 128 px on a page. Try batches of up to 24 catalog or 16 installed images within the call limit. Give the open page priority. Decode installed SVG and PNG through Kit in the app.
+  - Asked OS to check missing art without repeated inventory reads, a catalog swap mid-reply and an installed app with an SVG alone. No permission to install or update has been enabled. T527 and the T516 read-only service still need to land before the installed trial.
+- 2026-12-28T06:44Z OS accepted all three cases. The service will report a catalog change once at the end of the batch. A missing icon alone never triggers another List. The separate request for the open page will not queue behind a list batch. OS will share the exact calls before landing them.
