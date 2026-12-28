@@ -237,6 +237,8 @@ T726 and T727 cover a move on one volume without replacing an existing file. T84
 
 After an interruption, show each affected transfer with its source and destination. Keep these details until the outcome is confirmed or the person dismisses the notice. A destination can exist before the engine records completion. Automatic resumption remains open. Do not silently replay an operation.
 
+**A lock before a copy starts (T2250, T2259).** In the trial, if a writer prevented the claim update from even starting, Files kept the copy at the front for 100 ms. It asked the host again and checked the same live request with no saved result or progress. A second refusal left the request unstarted. Moves and uncertain claims cannot trigger this wait. Reopening Files started nothing.
+
 **Decided in [D548](../decisions/D548-files-verified-move.md) (T1297).** An explicit Move of a regular file from Home to another disk removes the original to release its space. Before removal, verify that the complete copy is at the requested destination under the requested name, that it preserves the required contents and metadata, and that the source is still the same unchanged file. Removal must target only that verified original.
 
 If the transfer is interrupted before removal, a check fails or the source changes, keep the original. Explain what arrived and what still needs attention. After an interruption, never infer permission to remove a source from the byte count or a saved transfer record.
