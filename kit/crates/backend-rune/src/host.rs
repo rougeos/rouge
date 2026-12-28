@@ -734,6 +734,7 @@ impl Host {
             let mut edit = TextEdit::new(&i.value);
             edit.set_single_line(!i.multiline);
             edit.set_secure(i.secure);
+            edit.set_revealed(i.revealed);
             self.editors.insert(id, edit);
         }
         if self.editors.contains_key(&id) {
@@ -856,6 +857,7 @@ impl Host {
             Effect::InputConfigured(id) => {
                 if let (Some(i), Some(e)) = (self.program.tree().inputs.get(&id), self.editors.get_mut(&id)) {
                     e.set_secure(i.secure);
+                    e.set_revealed(i.revealed);
                     e.set_single_line(!i.multiline);
                 }
             }

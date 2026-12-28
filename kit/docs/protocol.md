@@ -278,6 +278,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `text` | A `text` node's own text (instead of `raw` children). A `text` with children is a paragraph: its content is its children in order (`raw` text, `text` runs, `icon`s), and it carries no `text` of its own. A run takes only text styles (size, weight, colour, italic, monospace, letter spacing, ligatures, tabular digits, underline), a pressed colour and a keyboard focus ring; the core ignores the rest, with a warning on standard error naming the property and the element. A run with the press bit in `ev` is a link: a Tab stop, pressed by the pointer, Return or Space (`press` with the run's id). An icon in a paragraph is one em of its run, centred on its capitals, in its run's colour. |
 | `slot` | A run's name for its place in a message: an arrangement the core gives the paragraph (localization) fills this run with its words by this name (`kit_core::paragraph`). |
 | `value`, `placeholder`, `secure`, `multiline` | An input's initial text and configuration. |
+| `revealed` | An input with a `password` draws its letters in the place of dots; all else of a `secure` input holds. On any other it is refused with a warning. |
 | `password` | `{"key": number, "repeats": key}`: the input asks for a password, whose text the client is never told (see "Passwords"). `key` is the client's number for it; `repeats`, optional, the one it has to be the same as. The input is `secure` and of one line, and takes no `v`. |
 | `autofocus` | An element that takes the keyboard focus as it appears: an input, or a focusable element such as a list (T094). It is the first such element that a batch creates, and only when nothing in the window has the focus and the batch moves none. It never takes it this way inside an `ignores_autofocus` node. On an input in a modal, it is the control the modal focuses as it opens. |
 | `ignores_autofocus` | An element inside this node, at any depth, that has `autofocus` does not take the focus as it appears; this is for a preview, such as the canvas's stage. Nothing else changes: a press, Tab, a focus the app asks for, and a modal's own focus as it opens work as everywhere. |
@@ -346,7 +347,7 @@ Of the two first sizes, what counts is what the node says when its window is sho
   The first node takes it. An app with no node for a window has that one, which draws all that is at the
   top; `{"op":"window"}` opens and closes it in an app that runs without a window.
 - **What is at the top in no window** is drawn with the first one's node.
-- **What an event is about.** Events that no node is named by (`key`, `navigate`, `displayscale`,
+- **What an event is about.** Events that no node is named by (`key`, `navigate`, `menuitem`, `displayscale`,
   `windowresized`, `windowclosed`) carry `root`, the number of the window's node, once it has one.
   `windowshown` and `windowfocus` are said of a node alone: one that takes over an open window hears both
   for itself.
@@ -606,6 +607,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `row` | `id`, `key`, `action`, and `shift`, `cmd`, `alt`, `count`, `early` as for `press`: the handler numbered `action` in a `tlist`'s template (of a press, a held press or a named action) fired for the record `key` |
 | `key` | `key`, `shift`, `cmd`, `alt`, `ctrl`, `repeat`, `early`: a key no focused element used (a window-level shortcut); `key` is the character typed (lower case with a command modifier held) or a named key, as for `keydown`. `root`: the node of the shell surface, or of the window, that has the keyboard; absent when the window has none |
 | `navigate` | `to` (`back` or `forward`): the mouse's back or forward button went down in the window (its release sends nothing). `root`: that window's node, absent when it has none. Not sent while another button's press is held, nor with a menu or a popover open; from a dialog it is. On macOS the system's own swipe between pages, where the person has turned it on for three fingers, comes as the button and so sends it too. The React client's `addNavigateListener`, which `CommandWindow` gives to the Back and Forward commands ([commands.md](commands.md)) |
+| `menuitem` | `number`: an item of the window's menu bar is run from outside the app, the one that the window's last `cm` gave this number. `root`: that window's node, absent when it has none. The app runs it as its key would, or nothing where it is gone or cannot run now. The React client's `addMenuItemListener`, which `CommandWindow` hears ([commands.md](commands.md)) |
 | `zoom` | `id`, `scale` (multiplies the zoom; above 1 zooms in), `x`, `y` (in the node's points), `phase` (`begin`, `change`, `end`; a wheel step is a lone `change`), `wheel` (from Control with the wheel, not a pinch); with the zoom bit only |
 | `dismiss` | `id`: an overlay should close (Escape, or for a modal one with `outside` a press outside it); with the dismiss bit only |
 | `load` | `id`, `width`, `height`: an `image` element's picture is on screen, its own size in pixels; with the load bit only |
@@ -671,7 +673,7 @@ delivered in the same turn), so a press, a release and a cancel (`track` `down` 
 never merged or reordered, and the last move before a release is delivered before it. An app
 that keeps up sees every event, one turn later. Not merged:
 
-- `key`, `keydown`, `navigate`, `input`, `password`, `submit`, `press`, `dpress`, `longpress`, `action`, `row`, `context`, `dismiss`, `focus`:
+- `key`, `keydown`, `navigate`, `menuitem`, `input`, `password`, `submit`, `press`, `dpress`, `longpress`, `action`, `row`, `context`, `dismiss`, `focus`:
   each one matters.
 - `adjust`: steps, which would have to be added up, mixed with limits and set values.
 - `zoom`: each `change` multiplies the zoom about its own point; merging two would have to

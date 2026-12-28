@@ -144,3 +144,15 @@ test("a network that needs no password is joined at once, and the question goes"
   assert.equal(it.now().question, undefined);
   assert.deepEqual(it.wifi.asked, ["join Cafe"]);
 });
+
+test("each press that asks is an opening of its own, also for the same network", async () => {
+  const it = await start();
+  await it.does(() => it.now().join(row("Studio")));
+  const first = it.now().question.opening;
+  await it.does(() => it.now().question.join());
+  assert.equal(it.now().question.opening, first, "a try that was refused is the same opening");
+  await it.does(() => it.now().join(row("Studio")));
+  const again = it.now().question.opening;
+  await it.does(() => it.now().join(row("Office")));
+  assert.equal(new Set([first, again, it.now().question.opening]).size, 3);
+});

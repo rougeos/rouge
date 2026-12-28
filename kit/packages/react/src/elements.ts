@@ -407,6 +407,9 @@ export interface InputProps extends BaseProps {
   defaultValue?: string;
   placeholder?: HostText;
   secure?: boolean;
+  /** A field with a `password` draws its letters in the place of dots, and keeps all else that keeps
+   *  them to itself: nothing is copied, told or spelled. On any other field it is refused. */
+  revealed?: boolean;
   /** The field asks for this password (`usePassword`), which the app never has: no `onChangeText`,
    *  and an `onSubmit` with an empty text. It is secure and of one line, whatever else it is given,
    *  and takes no `value`. One field for one password, and for good: it keeps the first one it is given, so

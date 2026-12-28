@@ -11,6 +11,7 @@ kit/packages/components/test/component-structure.mjs unit
 kit/packages/components/test/component-structure.test.mjs unit
 kit/packages/components/test/motion-one-offs.test.mjs unit
 kit/packages/components/test/parts/460-files-home.sh apps-screens
+kit/packages/components/test/parts/461-settings.sh apps-screens
 kit/tests/conformance/canvas_checks.py apps-screens
 kit/packages/canvas/node/cli.mjs apps-screens
 kit/packages/cli/node/create.mjs apps-screens

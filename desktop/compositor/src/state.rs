@@ -468,6 +468,8 @@ pub struct Comp {
     /// xdg-dialog's global, and the windows' handles (dialogs.rs, foreign.rs).
     pub dialog_state: smithay::wayland::shell::xdg::dialog::XdgDialogState,
     pub foreign: crate::foreign::Foreign,
+    /// An item of an app's menus that the person chose in the shell (app_menus.rs).
+    pub app_menu: Option<crate::app_menus::Chosen>,
     /// The windows' names, and where each was (sessions.rs).
     pub sessions: crate::sessions::Sessions,
     /// The last session's windows, as they come back (T426).
@@ -496,6 +498,7 @@ pub struct Comp {
     /// What is typed at it, and the service that checks that (T1516).
     pub password: crate::password::Password,
     pub check: crate::check::Checks,
+    pub between: crate::between::Between,
     /// Each framed window's shadow and corners for the next frame (frames.rs).
     pub frame_draws: crate::frames::Draws,
     pub sliced: crate::frames::SlicedPictures,
@@ -561,6 +564,7 @@ impl Comp {
         let shape_global = crate::shape::ShapeGlobal::new(&dh);
         let dialog_state = smithay::wayland::shell::xdg::dialog::XdgDialogState::new::<Self>(&dh);
         let foreign = crate::foreign::Foreign::new(&dh);
+        crate::app_menus::offer(&dh);
         let sessions = crate::sessions::Sessions::new(&dh);
         let waiting = crate::waiting::global(&dh);
         let material_global = crate::material::MaterialGlobal::new(&dh, true);
@@ -715,6 +719,7 @@ impl Comp {
             shape_global,
             dialog_state,
             foreign,
+            app_menu: None,
             sessions,
             restore: Default::default(),
             callers: Default::default(),
@@ -729,6 +734,7 @@ impl Comp {
             lock: crate::lock::Lock::new(crate::lock::Start::Open, None),
             password: Default::default(),
             check: Default::default(),
+            between: Default::default(),
             frame_draws: Default::default(),
             sliced: Default::default(),
             due_queued: false,
@@ -1661,13 +1667,22 @@ impl Comp {
 
     /// Ping a client through `shell`, a bind of its.
     pub fn ping(&mut self, id: ClientId, shell: Rc<ShellClient>) {
+        let is_soon = |p: &Ping| p.last.is_some_and(|t| t.elapsed() < PING_EVERY);
+        if !self.pings.get(&id).is_some_and(is_soon) {
+            self.ping_now(id, shell);
+        }
+    }
+
+    /// The same, however short a time after the last one: whether it was sent. None is while
+    /// another is waited for.
+    pub fn ping_now(&mut self, id: ClientId, shell: Rc<ShellClient>) -> bool {
         if !shell.alive() {
-            return;
+            return false;
         }
         let p = self.pings.entry(id.clone()).or_insert_with(|| Ping { shell: shell.clone(), pending: None, last: None, answering: true });
         let now = std::time::Instant::now();
-        if p.pending.is_some() || p.last.is_some_and(|t| now.duration_since(t) < PING_EVERY) {
-            return;
+        if p.pending.is_some() {
+            return false;
         }
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         // Its timer first: a ping with no end would be waited for always, and
@@ -1706,12 +1721,12 @@ impl Comp {
             Ok(t) => t,
             Err(e) => {
                 tracing::warn!("the ping's timer could not be registered: {e}: not asked");
-                return;
+                return false;
             }
         };
         if shell.send_ping(serial).is_err() {
             self.handle.remove(timer);
-            return;
+            return false;
         }
         // Sent now, not at the end of this turn of the loop: the frame drawn
         // after the press that caused it (an idle callback, before the
@@ -1723,6 +1738,7 @@ impl Comp {
         p.shell = shell;
         p.pending = Some(serial);
         p.last = Some(now);
+        true
     }
 
     /// The client answered through this bind of its, if it was asked there last.
@@ -1752,6 +1768,7 @@ impl Comp {
                 self.holds_now(&w);
             }
         }
+        self.app_menu_answered(&id);
     }
 
     /// A client has just been marked not answering (D202, S1): what it
@@ -2270,8 +2287,14 @@ impl Comp {
             self.kept_presses.retain(|b| *b != button);
             if is_down {
                 self.button_is_down(button);
+                if !only_lights {
+                    self.between_wakes();
+                }
                 if only_lights || !self.lock_program_press(button, time) {
                     self.press_kept(button);
+                    if !only_lights {
+                        self.between_press();
+                    }
                 }
             } else if is_its {
                 self.lock_program_release(button, time);
@@ -2779,8 +2802,9 @@ impl Comp {
         let was = self.screen_at(pointer.current_location());
         self.pointer_motion(&pointer, pos, under, time);
         // The pointer is drawn by us: it moved, so the screen it left and the one it is on
-        // changed. It is not drawn over the cover (render.rs), but over what a program draws there.
-        if !self.lock.is_shut() || self.lock_program.is_seen() {
+        // changed. It is not drawn over the cover (render.rs), but over what a program draws there, or
+        // where the cover has a sign to press.
+        if !self.lock.is_shut() || self.lock_program.is_seen() || self.between_has_pointer() {
             self.schedule_redraw_on(was.bit() | self.screen_at(pos).bit());
         }
     }
@@ -3844,7 +3868,7 @@ pub fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface, hides: bo
         drop(map);
         state.layers_changed();
         if let Some(i) = surface.client().and_then(|c| crate::shell::running(state, &c)) {
-            crate::shell::layer_committed(state, i, !sent && !hides, has_buffer(surface), zone);
+            crate::shell::layer_committed(state, i, l.namespace(), !sent && !hides, has_buffer(surface), zone);
         }
     }
 }

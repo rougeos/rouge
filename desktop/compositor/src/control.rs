@@ -1057,7 +1057,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true, "lock": state.lock.report()})
         }
         Request::Unlock => json!({"ok": false, "error": "not here: only a password opens it"}),
-        Request::LockState => json!({"ok": true, "lock": state.lock.report(), "program": state.lock_program.report()}),
+        Request::LockState => json!({"ok": true, "lock": state.lock.report(), "program": state.lock_program.report(), "between": state.between.report()}),
         Request::Material => json!({
             "ok": true, "drawn": state.material_global.drawn, "stats": state.backend.material_stats(),
             "fill": state.backend.material_fills(), "tint": state.tint.by.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")),
@@ -1323,6 +1323,11 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 _ => return (json!({"ok": false, "error": "event is sleep, away or front"}), None),
             };
             state.lock_on(event, "the check");
+            // As where a screen is taken back: its next frame is a whole one.
+            if event == crate::lock::Event::Front {
+                state.backend.redraw_all();
+                state.schedule_redraw();
+            }
             json!({"ok": true, "lock": state.lock.report()})
         }
         Request::TestQuietOver => {
@@ -1810,7 +1815,7 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "app_id": app_id,
                 // Who its sandbox says it is (sandbox.rs); null: not in one.
                 "sandbox": smithay::reexports::wayland_server::Resource::client(tl.wl_surface()).as_ref().and_then(crate::clients::app_of)
-                    .map(|a| json!({"engine": a.engine, "app": a.id, "instance": a.instance})),
+                    .map(crate::sandbox::App::told),
                 "toolkit": crate::toolkit::of(tl.wl_surface()).name(),
                 "title": title,
                 "mapped": mapped,

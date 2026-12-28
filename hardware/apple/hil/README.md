@@ -152,21 +152,63 @@ with zero files installed on the target).
 Store measurement JSON and JSONL history artifacts outside tracked paths (for
 example under untracked `build/`).
 
-### Standardized Workloads & Measurement
+### Standardized Workloads, Duration Profiles & Built-In Drivers
 
 Supported workloads: `dpms-off`, `static-idle`, `idle-audit`, `light-desktop`,
 `windowed-video`, `browser-video`, `scroll`, and `wkdm-zram`. Any temporary
 DPMS blank (`fb0/blank=4`), panel/keyboard backlight override, external `--cmd`,
-or temporary `/dev/zram*` device is always restored/released in `finally`.
+virtual `/dev/uinput` device, temporary synthetic video, temporary browser
+profile, or temporary `/dev/zram*` device is always restored/released in
+`finally`.
+
+Measurement duration presets (`--profile`) standardize sampling windows across
+quick checks and steady-state runs (explicit `--duration` or `--settle` always
+overrides the profile default):
+
+- `quick`: 15 s duration, 3 s settle
+- `standard`: 60 s duration, 5 s settle
+- `steady`: 300 s duration, 10 s settle
+
+Every workload result records `"profile"` and `"backlight_pct"` (derived from
+`/sys/class/backlight/*/brightness` / `max_brightness` when present).
+
+For the four active daily workloads (`light-desktop`, `scroll`,
+`windowed-video`, `browser-video`), passing `--cmd` runs your explicit shell
+command identically as before. When `--cmd` is omitted, `power-bench.py` invokes
+deterministic built-in drivers and cleanly reports `status="unsupported"` with
+an actionable reason if required kernel devices or binaries are unavailable:
+
+- `light-desktop`: Linux `/dev/uinput` synthetic light-activity driver injecting
+  gentle periodic `+1/-1 px` pointer micro-nudges while keeping the display
+  active.
+- `scroll`: Linux `/dev/uinput` smooth-scroll driver emitting `REL_WHEEL_HI_RES`
+  and `REL_WHEEL` at `--scroll-hz` (default `60`, supports `120`), alternating
+  down/up every 2 s so pages never hit a dead end and recording configured
+  `scroll_hz` plus `actual_events_per_sec`.
+- `windowed-video`: plays `--video-file PATH` (or generates a temporary
+  deterministic 1080p60 synthetic H.264/HEVC MP4 via `ffmpeg` and cleans it up
+  in `finally`) windowed in `mpv` (preferring `--hwdec=vaapi --vo=gpu-next`,
+  falling back to `--hwdec=auto-safe`) or `gst-launch-1.0`, recording player,
+  hwdec mode, `avd_irq_per_sec`, and `gpu_irq_per_sec`.
+- `browser-video`: serves a deterministic loopback-only (`127.0.0.1`, ephemeral
+  port, zero external network) HTML5 `<video loop muted autoplay>` page backed
+  by `--video-file` (or synthetic `ffmpeg` clip) and launches the first
+  available installed browser (`chromium`, `google-chrome`, `firefox`, or
+  `--browser-bin`) in an isolated temporary profile directory cleaned up in
+  `finally`.
 
 ```sh
-# Measure remotely over SSH, write JSON report, and append to longitudinal history:
+# Measure remotely over SSH with a duration profile and built-in drivers:
 python3 -IB hardware/apple/hil/power-bench.py measure \
   --ssh root@<target-host> \
-  --workload dpms-off,static-idle,idle-audit,wkdm-zram \
+  --profile standard \
+  --workload dpms-off,static-idle,light-desktop,windowed-video,browser-video,scroll \
+  --scroll-hz 120 \
+  --video-file /path/to/sample-1080p60.mp4 \
+  --browser-bin chromium \
   --backlight 200 \
   --kbd-backlight 0 \
-  --label rev7-check \
+  --label rev8-check \
   --commit "$(git rev-parse --short HEAD)" \
   --out build/power-after.json \
   --append-history build/power-history.jsonl
@@ -177,13 +219,21 @@ python3 -IB hardware/apple/hil/power-bench.py idle-audit \
   --max-idle-wakes-per-min 5.0
 ```
 
-### Comparing Runs & Catching Regressions / Load Creep
+### Comparing Runs & Catching Regressions / Brightness Mismatch / Load Creep
+
+When comparing any screen-on workload (`static-idle`, `idle-audit`,
+`light-desktop`, `windowed-video`, `browser-video`, `scroll`), `compare` checks
+`before` vs `after` `backlight_pct`. If both reports record `backlight_pct` and
+`abs(after - before) > 2.0`, `compare` always emits a prominent Markdown warning
+and sets `"brightness_mismatch": true` in JSON with the exact `% -> %` delta;
+pass `--fail-on-brightness-mismatch` to enforce it as a hard non-zero exit gate.
 
 ```sh
-# Compare two runs with power, idle-daemon wakeup, and idle GPU IRQ gates:
+# Compare two runs with power, brightness-calibration, idle-wakeup, and GPU IRQ gates:
 python3 -IB hardware/apple/hil/power-bench.py compare \
   build/power-before.json build/power-after.json \
   --fail-on-regression-pct 5.0 \
+  --fail-on-brightness-mismatch \
   --max-idle-wakes-per-min 5.0 \
   --max-gpu-irq-per-sec 1.0 \
   --allow-daemon rouge-updater.service

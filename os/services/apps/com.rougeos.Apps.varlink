@@ -67,8 +67,9 @@ type App (
   # With List's open_mark_missing, false means only that none was seen.
   running: bool,
   # The source has something to fetch for the app, as of the last time it was
-  # asked: another build (for an app with in_image, a newer one), or a language
-  # of the person's that is not here yet.
+  # asked: another build (for an app with in_image, a newer one), a newer build
+  # of an extension that the app declares, or a language of the person's that
+  # is not here yet.
   update: ?bool,
   # never-asked, not-offered, unknown-source, source-off, not-known
   update_missing: ?string,
@@ -90,7 +91,9 @@ type App (
   others: []Other,
   # The builds that are open, the newest first. Empty when `running` is false.
   open: []Open,
-  # One of them is not the installed build: the next start uses the new one.
+  # An open one does not run what a next start would: its build is not the
+  # installed one, or it started with another build of an extension that the
+  # app declares (the web engine, say) than the one installed.
   restart: ?bool,
   # not-known
   restart_missing: ?string

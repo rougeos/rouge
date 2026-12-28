@@ -222,7 +222,7 @@ class AppsReaders(unittest.TestCase):
         for row in suites:
             self.assertEqual(set(row.split(", ")), named)
         screens = re.search(r"^apps-screens\)\n.*?;;", text_of("suite.sh"), re.M | re.S).group(0)
-        self.assertIn("--only files-home", screens)
+        self.assertIn("--only files-home,settings", screens)
         self.assertIn("--only clean-install", screens)
 
 

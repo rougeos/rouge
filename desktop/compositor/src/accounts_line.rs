@@ -17,7 +17,7 @@ use std::{
     fmt::Display,
     io::{self, Read, Write},
     net::Shutdown,
-    os::unix::net::UnixStream,
+    os::{fd::AsRawFd, unix::net::UnixStream},
     path::PathBuf,
     time::Duration,
 };
@@ -32,9 +32,10 @@ use smithay::reexports::calloop::{
 use crate::{lock::since_boot, password::Password, state::Comp};
 
 /// The pause before a lost connection is opened again: the first, twice as long
-/// each time, and the longest.
+/// each time, and the longest. (A service that starts anew asks each compositor
+/// about the screen, and waits for it: docs/proposals/between-people-line.md.)
 const PAUSE: Duration = Duration::from_secs(1);
-const PAUSE_MAX: Duration = Duration::from_secs(60);
+const PAUSE_MAX: Duration = Duration::from_secs(5);
 /// How much is read at once.
 const CHUNK: usize = 4096;
 /// Why a connection ends on which the service says what nobody asked for.
@@ -160,10 +161,10 @@ impl AccountsLine {
     /// Sends the request that waits, with what was typed. Err: as `say`.
     fn send(&mut self, password: &mut Password) -> Result<(), &'static str> {
         let At::Open(open) = &self.at else { return Err(NONE) };
-        // What the service has said by now is no answer to this.
-        let is_silent = open.heard.is_empty() && (&open.stream).read(&mut [0]).is_err_and(|e| e.kind() == io::ErrorKind::WouldBlock);
-        if !is_silent {
-            return Err(TURN);
+        // What the service has said by now is no answer to this, and is read first: the
+        // request still waits then, and goes out after it (`accounts_hear`).
+        if !open.heard.is_empty() || open.has_more() {
+            return Ok(());
         }
         let Some(asks) = self.asked.as_mut().and_then(|a| a.asks.take()) else { return Ok(()) };
         if password.send(&open.stream, &asks) { Ok(()) } else { Err(PART) }
@@ -202,6 +203,14 @@ impl AccountsLine {
 }
 
 impl Open {
+    /// Whether there is something of the service's to read, or its end.
+    fn has_more(&self) -> bool {
+        let mut byte = 0u8;
+        // SAFETY: a valid descriptor, and room for the one byte. It stays there to be read.
+        let n = unsafe { libc::recv(self.stream.as_raw_fd(), (&raw mut byte).cast(), 1, libc::MSG_PEEK | libc::MSG_DONTWAIT) };
+        n >= 0 || io::Error::last_os_error().kind() != io::ErrorKind::WouldBlock
+    }
+
     /// Takes what the service has said by now. Err: that was the connection's end.
     fn hear(&mut self) -> io::Result<()> {
         let mut chunk = [0; CHUNK];
@@ -299,7 +308,10 @@ impl Comp {
         // that.
         while let Some(open) = (holder.line)(self).open(number) {
             let said = match open.line(holder.longest) {
-                Ok(None) => return true,
+                Ok(None) => {
+                    self.accounts_send(holder);
+                    return (holder.line)(self).open(number).is_some();
+                }
                 Ok(Some(line)) => (holder.said)(self, &line),
                 Err(why) => Err(why),
             };
@@ -460,6 +472,19 @@ mod tests {
         assert!(!line.awaits(3));
         line.leave();
         assert!(line.open(2).is_none());
+    }
+
+    #[test]
+    fn what_there_is_to_read_is_seen_and_stays() {
+        let (mut open, mut theirs) = open();
+        assert!(!open.has_more());
+        theirs.write_all(b"one\n").unwrap();
+        assert!(open.has_more() && open.has_more());
+        open.hear().unwrap();
+        assert_eq!(open.line(256), Ok(Some(b"one\n".to_vec())));
+        assert!(!open.has_more());
+        drop(theirs);
+        assert!(open.has_more(), "its end is something too");
     }
 
     #[test]

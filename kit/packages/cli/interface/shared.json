@@ -25,7 +25,9 @@
     "ordersSessionEnd",
     "permissions",
     "questionSurface",
+    "readsAppStates",
     "readsShellFeed",
+    "reservingSurfaces",
     "restoresApps",
     "runsWithoutWindow",
     "showsAwakeApps",
@@ -33,7 +35,8 @@
     "summary",
     "switcherSurface",
     "takesSystemKeys",
-    "titleBar"
+    "titleBar",
+    "usesAppsService"
   ],
   "environment": [
     "KIT_ADDON",

@@ -209,6 +209,10 @@ pub struct ShellProc {
     /// which needs `feed = yes`; a `--shell` command never is): apps.rs, T662.
     pub apps: bool,
     pub restores: bool,
+    /// It is told on its feed where the front window's menus are (`app_menus = yes` in
+    /// its piece file, which needs `feed = yes`; a `--shell` command never is):
+    /// app_menus.rs, T741.
+    pub app_menus: bool,
     /// It may ask on its feed for the screen to be locked (`may_lock = yes` in
     /// its piece file, which needs `feed = yes`; a `--shell` command never may):
     /// feed.rs, T1516.
@@ -218,6 +222,9 @@ pub struct ShellProc {
     /// holds a non-zero exclusive zone in the layout, not for its first
     /// commit, which carries no zone yet (T351).
     pub reserves: bool,
+    /// The namespaces of those that do, where its piece file names them
+    /// (`zones`): READY=1 waits for the zone of each (T780).
+    pub zones: Vec<String>,
     /// It makes a surface, so READY=1 waits for it (all but a piece whose
     /// file says `shows = no`, T1505, or the locked screen's, which the cover
     /// stands in for).
@@ -255,7 +262,7 @@ impl ShellProc {
 
     /// A piece from a folder: a program and its arguments, run with no shell.
     pub fn piece(name: String, d: crate::pieces::Decl) -> Self {
-        Self { launcher: d.launcher, switcher: d.switcher, area: d.area, questions: d.questions, menu: d.menu, may_end: d.ends, apps: d.apps, restores: d.restores, may_lock: d.may_lock, lock: d.lock, shows: d.shows && !d.lock, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
+        Self { zones: d.zones, launcher: d.launcher, switcher: d.switcher, area: d.area, questions: d.questions, menu: d.menu, may_end: d.ends, apps: d.apps, restores: d.restores, app_menus: d.app_menus, may_lock: d.may_lock, lock: d.lock, shows: d.shows && !d.lock, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
     }
 
     /// Its process runs now (not between two starts, not stopped).
@@ -273,12 +280,14 @@ impl ShellProc {
             name,
             launch,
             reserves,
+            zones: Vec::new(),
             shows: true,
             feed,
             keys,
             awake,
             apps: false,
             restores: false,
+            app_menus: false,
             may_lock: false,
             child: None,
             client: None,
@@ -331,7 +340,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     let feed = match state.shell[i].feed {
         true => {
             let p = &state.shell[i];
-            let (ours, theirs) = crate::feed::pair(p.awake || p.apps || p.restores || p.may_lock || p.may_end || p.launcher.is_some() || p.switcher.is_some() || p.area.is_some() || p.questions.is_some())?;
+            let (ours, theirs) = crate::feed::pair(p.awake || p.apps || p.restores || p.app_menus || p.may_lock || p.may_end || p.launcher.is_some() || p.switcher.is_some() || p.area.is_some() || p.questions.is_some())?;
             Some((ours, above_stdio(theirs)?))
         }
         false => None,
@@ -735,6 +744,9 @@ pub struct ReadyWait {
     status: String,
     /// By shell process: still waited for.
     waiting: Vec<bool>,
+    /// By shell process: the surfaces its file names (`ShellProc::zones`)
+    /// whose zone is not in yet.
+    zones: Vec<Vec<String>>,
     timer: Option<RegistrationToken>,
 }
 
@@ -745,7 +757,8 @@ pub struct ReadyWait {
 pub fn wait_ready(state: &mut Comp, status: String, start: Instant) {
     let waiting: Vec<bool> = state.shell.iter().map(|p| p.shows).collect();
     let none = !waiting.contains(&true);
-    state.ready_wait = Some(ReadyWait { status, waiting, timer: None });
+    let zones = state.shell.iter().map(|p| p.zones.clone()).collect();
+    state.ready_wait = Some(ReadyWait { status, waiting, zones, timer: None });
     if none {
         return send_ready(state, "no shell process to wait for");
     }
@@ -779,13 +792,13 @@ pub fn ready_in(state: &mut Comp, i: usize, how: &str) {
     }
 }
 
-/// A layer surface of shell process `i` committed (and the layer map was
-/// arranged): its first picture is noted (launcher.rs). While READY=1 waits, it
-/// is written to the log with the usable area
+/// A layer surface of shell process `i`, `namespace`, committed (and the layer
+/// map was arranged): its first picture is noted (launcher.rs). While READY=1
+/// waits, it is written to the log with the usable area
 /// after it (T351). Its process is let go at its first commit, or, one
-/// that reserves space, once a surface of it holds a non-zero exclusive
-/// zone (the usable area has then changed for it).
-pub fn layer_committed(state: &mut Comp, i: usize, first: bool, buffer: bool, zone: Option<ExclusiveZone>) {
+/// that reserves space, once a surface of it, or each one that its file names,
+/// holds a non-zero exclusive zone (the usable area has then changed for it).
+pub fn layer_committed(state: &mut Comp, i: usize, namespace: &str, first: bool, buffer: bool, zone: Option<ExclusiveZone>) {
     if buffer && state.shell[i].drew.is_none() {
         state.shell[i].drew = Some(Instant::now());
         state.launcher_drew(i);
@@ -795,7 +808,7 @@ pub fn layer_committed(state: &mut Comp, i: usize, first: bool, buffer: bool, zo
     }
     let u = state.usable_rect(state.main_screen());
     tracing::info!(
-        "session: shell process `{}`: a layer surface committed (first {first}, buffer {buffer}, exclusive zone {zone:?}); usable area {},{} {}x{}",
+        "session: shell process `{}`: a layer surface committed (first {first}, buffer {buffer}, exclusive zone {zone:?}); usable area {},{} {}x{}; `{namespace}`",
         state.shell[i].name,
         u.loc.x,
         u.loc.y,
@@ -805,8 +818,12 @@ pub fn layer_committed(state: &mut Comp, i: usize, first: bool, buffer: bool, zo
     if state.shell[i].reserves {
         if let Some(ExclusiveZone::Exclusive(n)) = zone
             && n > 0
+            && let Some(left) = state.ready_wait.as_mut().and_then(|w| w.zones.get_mut(i))
         {
-            ready_in(state, i, &format!("a layer surface of it holds its exclusive zone ({n})"));
+            left.retain(|name| name != namespace);
+            if left.is_empty() {
+                ready_in(state, i, &format!("a layer surface of it holds its exclusive zone ({n}, `{namespace}`), and none is missing"));
+            }
         }
     } else if first {
         ready_in(state, i, "its first layer surface is in");
@@ -825,7 +842,11 @@ fn ready_bound(state: &mut Comp) {
         .filter(|(_, x)| **x)
         .map(|(i, _)| {
             let p = &state.shell[i];
-            let why = if p.reserves { "it reserves space, and no exclusive zone yet" } else { "no layer surface and no painter's global yet" };
+            let why = match (p.reserves, w.zones[i].as_slice()) {
+                (false, _) => "no layer surface and no painter's global yet".to_string(),
+                (true, []) => "it reserves space, and no exclusive zone yet".to_string(),
+                (true, left) => format!("it reserves space, and no exclusive zone yet of `{}`", left.join("`, `")),
+            };
             format!("`{}` ({why})", p.name)
         })
         .collect();

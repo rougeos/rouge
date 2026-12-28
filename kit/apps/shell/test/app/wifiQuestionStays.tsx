@@ -22,6 +22,7 @@ const NETWORK = {
 
 function useAsking(): WifiController {
   const password = usePassword();
+  const [opening, setOpening] = useState(0);
   const [isAsked, setIsAsked] = useState(false);
   const [isJoined, setIsJoined] = useState(false);
   const [refusal, setRefusal] = useState<WifiRefusal | undefined>(undefined);
@@ -29,6 +30,7 @@ function useAsking(): WifiController {
     password.clear();
     setIsJoined(false);
     setRefusal(undefined);
+    setOpening((before) => before + 1);
     setIsAsked(true);
   };
   const answer = () => {
@@ -41,7 +43,7 @@ function useAsking(): WifiController {
     shown: isJoined ? { kind: "joined", name: NETWORK.name.text, bars: NETWORK.bars, internet: "usual" } : { kind: "notJoined" },
     isOn: true, rows: [NETWORK], isBusy: false, failure: undefined, setOn: () => undefined, join: ask,
     question: isAsked
-      ? { name: NETWORK.name.text, password, isJoining: false, refusal, join: answer, cancel: () => setIsAsked(false) }
+      ? { opening, name: NETWORK.name.text, password, isJoining: false, refusal, join: answer, cancel: () => setIsAsked(false) }
       : undefined,
   };
 }

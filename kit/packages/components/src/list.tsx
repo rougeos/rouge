@@ -10,6 +10,13 @@
 // line; with `accessoryPlacement="title"` the accessory (a time) sits at the end of the title's
 // line, as in Mail and Messages. All ours.
 //
+// In a sidebar (`isInSidebar`), a list in which any item has a line under its title has one row of
+// its own, the same in every app (T1593): 52 pt, the title in medium with the accessory at the end of
+// its line, the subtitle with the count under it; 67 pt for every row when any item has a `detail`,
+// a second such line. It takes no size: `size`, `rowHeight` and `accessoryPlacement` say nothing
+// there. With no picture or icon in the whole list, the texts stand 12 pt inside the highlight on
+// both sides; else 6. An item without a subtitle keeps its line, so that rows do not differ.
+//
 // A row's icon may be its filled twin (`isIconFilled`) and have a tone of its own (`iconTone`), by the
 // rule of a table's icons (table.tsx), but that a row that asks for neither keeps the outline in its
 // text's ink. Selected: on the accent (with the focus) and on the tint the icon takes the row's ink,
@@ -19,7 +26,7 @@
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { native, TemplateList, when } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useLayoutEffect, useMemo, useRef, type FC } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef, type FC } from "react";
 import { CutTextTooltip } from "./cutTextTooltip.tsx";
 import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
@@ -29,6 +36,7 @@ import { useOnMaterial } from "./material-context.ts";
 import { ROW_INKS, rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
 import { useSidebarEnds } from "./sidebar-ends.ts";
+import { PaneMarginContext } from "./window-context.ts";
 import { t, type Text } from "@rouge-kit/intl";
 
 //
@@ -39,6 +47,9 @@ export interface ListItem {
   readonly id: string;
   readonly title: Text;
   readonly subtitle?: Text;
+  /** A line of its own under the subtitle, in a sidebar (a mail's first words under its subject).
+   *  The subtitle is then in the title's ink, and every row of the list is the taller one. */
+  readonly detail?: Text;
   readonly icon?: IconData;
   /** The icon is drawn as its filled twin, in the same place, size and ink as the outline; a glyph
    *  that has no filled twin keeps its outline. Default: the outline. */
@@ -75,6 +86,7 @@ interface Rec {
   name: string;
   subtitle: string;
   hasSubtitle: boolean;
+  detail: string;
   glyph: IconData | null;
   hasIcon: boolean;
   isIconFilled: boolean;
@@ -101,6 +113,10 @@ interface Rec {
 const ROW_HEIGHTS: Record<ControlSize, number> = { small: 20, regular: 24, large: 28 };
 const TWO_LINE_HEIGHT = 40;
 const AVATAR_ROW_HEIGHT = 52;
+// A sidebar's row (T1593): 10.5 pt above the title and under the last line, with one line under the
+// title or with two.
+const SIDEBAR_ROW_HEIGHT = 52;
+const SIDEBAR_DETAIL_ROW_HEIGHT = 67;
 
 function iconInk({ iconTone = "primary", isDisabled }: ListItem, ink: RowInk): IconInk {
   if (isDisabled || iconTone === "primary") {
@@ -123,7 +139,7 @@ export interface ListProps {
   readonly selected?: readonly string[];
   readonly defaultSelected?: readonly string[];
   readonly size?: ControlSize;
-  /** Overrides the row height (the canvas's comparison). */
+  /** Overrides the row height (the canvas's comparison). Not a sidebar's row with a subtitle. */
   readonly rowHeight?: number;
   readonly isAlternating?: boolean;
   /** Where a two-line row's accessory sits: centred at the row's end (default), or at the end of
@@ -147,7 +163,7 @@ export interface ListProps {
   readonly shouldBounce?: boolean;
   /** The list is a window's sidebar (conversations, mailboxes), beside the content: its rows fade
    *  out at its ends, and the room under the last row and the scroll bar's ends are the Sidebar's
-   *  (sidebar-ends.ts). */
+   *  (sidebar-ends.ts). With a subtitle on any item, its rows are the sidebar's standard row. */
   readonly isInSidebar?: boolean;
   /** The list takes the keyboard focus as it appears, as a field's `shouldAutoFocus` does: in
    *  the window's first frame or mounted later, the first element that asks, only when nothing in
@@ -198,7 +214,18 @@ const Body = tiwi.view`
   flex-col
   grow
   min-h-0
-  w-full
+
+  ${{
+    // In a split view the rows end where the pane's divider begins; the list goes on over it to the
+    // pane's end, where its scroll bar is (as in sidebar.tsx).
+    width: {
+      box: "w-full",
+      pane: `
+        -me-2.5
+        w-auto
+      `,
+    },
+  }}
 `;
 
 const EmptyLayout = tiwi.view`
@@ -233,6 +260,7 @@ const Scroller = tiwi(TemplateList<Rec>)`
   ${{
     bounce: "bounce-always-y",
     fade: "scroll-fade",
+    reaching: "pe-2.5",
   }}
 `;
 
@@ -243,9 +271,16 @@ const RowFrame = tiwi.view`
 const Outer = tiwi.view`
   flex
   flex-row
-  px-2.5
+  ps-2.5
   w-full
   h-full
+
+  ${{
+    end: {
+      own: "pe-2.5",
+      pane: "pe-0",
+    },
+  }}
 `;
 
 const Band = tiwi.view`
@@ -276,6 +311,9 @@ const Line = tiwi.view`
   text-primary
 
   ${{
+    // A sidebar's row with no picture: its texts stand further in from the highlight, as far on
+    // both sides.
+    plain: "px-3",
     sel: {
       rest: "",
       off: "opacity-disabled",
@@ -510,6 +548,11 @@ const TextLine = tiwi.view`
   items-center
   w-full
   min-w-0
+
+  ${{
+    // A sidebar's line under a title keeps its height under a count, which is a point taller.
+    fixed: "h-[15px]",
+  }}
 `;
 
 const LineTitle = tiwi.text`
@@ -517,6 +560,10 @@ const LineTitle = tiwi.text`
   w-0
   min-w-0
   truncate-fade
+
+  ${{
+    strong: "font-medium",
+  }}
 `;
 
 const LineTitleWithEnds = tiwi(LineTitle)`
@@ -542,6 +589,27 @@ const LineSubtitle = tiwi.text`
       none: "",
       contrast: "text-accent-ink",
       primary: "text-primary",
+    },
+  }}
+`;
+
+// A mail's subject, over the first words of its body: in the title's ink.
+const Subject = tiwi.text`
+  grow
+  w-0
+  min-w-0
+  truncate-fade
+  text-primary
+  inactive:text-primary
+  text-[12px]
+  leading-[15px]
+
+  ${{
+    material: "",
+    ink: {
+      none: "",
+      contrast: "text-accent-ink",
+      primary: "",
     },
   }}
 `;
@@ -603,11 +671,17 @@ export const List: FC<ListProps> = props => {
     testID = "list", onSelectionChange,
   } = props;
   const forced = useForced(forceState);
-  const m = useMetrics(size);
   const isTwoLine = useMemo(() => items.some((i) => i.subtitle), [items]);
+  // In a sidebar, a line under any title gives every row the one form, whatever the list is given.
+  const isSidebarRow = isInSidebar && isTwoLine;
+  const hasDetails = useMemo(() => isSidebarRow && items.some((i) => i.detail), [isSidebarRow, items]);
+  const m = useMetrics(isSidebarRow ? DEFAULT_SIZE : size);
   const hasPeople = useMemo(() => items.some((i) => i.avatar), [items]);
-  const rowHeight = rowHeightGiven ?? (hasPeople ? AVATAR_ROW_HEIGHT : isTwoLine ? TWO_LINE_HEIGHT : ROW_HEIGHTS[size]);
-  const isOnTitle = accessoryPlacement === "title" && isTwoLine;
+  const isPlain = useMemo(() => isSidebarRow && !items.some((i) => i.avatar || i.icon), [isSidebarRow, items]);
+  const rowHeight = hasDetails ? SIDEBAR_DETAIL_ROW_HEIGHT : isSidebarRow ? SIDEBAR_ROW_HEIGHT
+    : rowHeightGiven ?? (hasPeople ? AVATAR_ROW_HEIGHT : isTwoLine ? TWO_LINE_HEIGHT : ROW_HEIGHTS[size]);
+  const isOnTitle = isSidebarRow || (accessoryPlacement === "title" && isTwoLine);
+  const SubtitleText = hasDetails ? Subject : LineSubtitle;
   const TitleText = titleCut === "middle" ? TitleWithEnds : Title;
   const LineTitleText = titleCut === "middle" ? LineTitleWithEnds : LineTitle;
   const order = useMemo(() => items.map((i) => i.id), [items]);
@@ -641,7 +715,7 @@ export const List: FC<ListProps> = props => {
       const ink = isOn ? rowInk(family) : "none";
       // Rows are data the core draws: their text is made now (formatting in the core is a later stage).
       const made: Rec = {
-        key: it.id, title: String(it.title), name: it.badge && it.badgeLabel ? `${it.title}, ${it.badgeLabel}` : String(it.title), subtitle: String(it.subtitle ?? ""), hasSubtitle: !!it.subtitle, glyph: it.icon ?? null, hasIcon: !!it.icon,
+        key: it.id, title: String(it.title), name: it.badge && it.badgeLabel ? `${it.title}, ${it.badgeLabel}` : String(it.title), subtitle: String(it.subtitle ?? ""), hasSubtitle: !!it.subtitle, detail: String(it.detail ?? ""), glyph: it.icon ?? null, hasIcon: !!it.icon,
         isIconFilled: !!it.isIconFilled, iconInk: iconInk(it, ink),
         accessory: it.accessory != null ? String(it.accessory) : "", hasAccessory: it.accessory != null && it.accessory !== "",
         avatar: it.avatar ?? "", hasAvatar: !!it.avatar, badge: it.badge ? String(it.badge) : "", hasBadge: !!it.badge,
@@ -658,6 +732,7 @@ export const List: FC<ListProps> = props => {
   }, [items, order, s.state.selected, s.state.cursor, family, look, isAlternating]);
 
   const ends = useSidebarEnds();
+  const hasPaneMargin = useContext(PaneMarginContext) && isInSidebar;
   const titleText = { size: m.text, lh: m.line };
   // 12 pt text sits high in its line: lowered as the small controls' labels are (scale.ts `lower`).
   const lower = isTwoLine ? undefined : labelStyle(m);
@@ -697,12 +772,14 @@ export const List: FC<ListProps> = props => {
       onFocus={() => s.setFocused(true)}
       onBlur={() => s.setFocused(false)}
     >
-      <Body ref={s.bodyRef} measure role="none">
+      <Body ref={s.bodyRef} $width={hasPaneMargin ? "pane" : "box"} measure role="none">
         {items.length === 0 ? (
           <EmptyLayout role="none"><Empty $material={isOnMaterial} testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
         ) : (
           <CutNames isEnabled={titleCut === "middle"} testID={testID}>
             <Scroller
+              // A template writes its row once: another form of a sidebar's row is another list.
+              key={isSidebarRow ? `${rowHeight}-${isPlain}` : "rows"}
               items={records}
               keyField="key"
               rowHeight={rowHeight}
@@ -710,13 +787,15 @@ export const List: FC<ListProps> = props => {
               initialScroll={shown !== undefined ? { row: shown } : undefined}
               $bounce={shouldBounce}
               $fade={isInSidebar}
+              $reaching={hasPaneMargin}
               style={isInSidebar ? ends : undefined}
               testID={`${testID}-list`}
               row={(r) => (
                 <RowFrame role="none" style={{ h: rowHeight }}>
-                  <Outer role="none">
+                  <Outer role="none" $end={hasPaneMargin ? "pane" : "own"}>
                     <Band role="none" $band={r.band.is("even", "odd")}>
                       <Line
+                        $plain={isPlain}
                         $sel={r.sel.is(...SELS)}
                         role="option"
                         testID={`${testID}-${r.key}`}
@@ -738,13 +817,18 @@ export const List: FC<ListProps> = props => {
                         {isOnTitle ? (
                           <Texts role="none">
                             <TextLine role="none">
-                              <LineTitleText style={titleText}>{r.title}</LineTitleText>
+                              <LineTitleText $strong={isSidebarRow} style={titleText}>{r.title}</LineTitleText>
                               {when(r.hasAccessory, <Accessory $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)} $onTitle>{r.accessory}</Accessory>)}
                             </TextLine>
-                            <TextLine role="none">
-                              <LineSubtitle $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</LineSubtitle>
+                            <TextLine role="none" $fixed={isSidebarRow}>
+                              <SubtitleText $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</SubtitleText>
                               {when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText $ink={r.ink.is(...ROW_INKS)}>{r.badge}</BadgeText></Badge>)}
                             </TextLine>
+                            {hasDetails ? (
+                              <TextLine role="none" $fixed>
+                                <LineSubtitle $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.detail}</LineSubtitle>
+                              </TextLine>
+                            ) : undefined}
                           </Texts>
                         ) : (
                           <Texts role="none">
