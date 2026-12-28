@@ -90,6 +90,7 @@ A volume can be closed when nobody uses it, so that its disk is `safe` without a
 - **A disk that went without a `done`** is in `vanished`. With `was_writing` `yes` or `not_known`, something may be missing on it. With `no`, nothing is. Do not go by `was_open` for that: after an eject that ended `failed`, nothing is open any more, and it still is `not_known`, however much later the disk is taken out.
 - **`failed` with `after_sleep`** is the milder one: the computer slept while the disk was open, and the disk has counted an error since. A good disk can do that for a sleep alone, with nothing lost, but the two cannot be told apart. Say that it is not known whether everything was written, and offer to open the disk and eject it again. If nothing else is wrong, that ends `done`.
 - **A copy is finished** when its data has been written out (`fsync`), not when the last piece was handed over.
+- **A copy to a slow stick goes as fast as the stick.** No more than 16 MiB wait in memory for one disk, so the progress of a copy is true but for those, and the `fsync` and the eject after it are short. Two are left out: a disk with 10 Gb/s and more, which is fast enough without, and Btrfs, for which the kernel counts apart. There a copy can still seem to end early, so do not leave out the `fsync`.
 - **A disk belongs to whoever opened one of its volumes first,** with all of them, until they are closed. Others see that it is in use, and by whom.
 - **After a sign-out** the volumes are closed by the service. The sign-out does not wait for that, so the next person may find the disk `closing`.
 - **After a sleep** it depends on the port. Where it kept its power, the disk is the same one and stays open. Where it lost it, an open disk is gone and comes back as a new attachment, and `vanished` says `during_sleep`. Seen so far: the first on one real computer, with a virtual USB drive (`s2idle`); the second in a virtual machine. Not tried: a laptop, or a real stick on a port that loses its power.
@@ -113,7 +114,7 @@ Only root and `rouge-disks` may speak to udisks, the disk service under ours. Ea
 | `rouge-disks.conf` (bus) | every program reads the labels and folders of everybody's disks |
 | `60-rouge-disks.rules` (polkit) | the service may open nothing |
 | `mount_options.conf` | a request may ask for a volume from which programs run |
-| `75-rouge-disks.rules` (udev) | the service cannot read a disk, a folder's name comes back, and after a sleep the kernel can take another disk for the same one |
+| `75-rouge-disks.rules` (udev) | the service cannot read a disk, a folder's name comes back, after a sleep the kernel can take another disk for the same one, and a copy to a slow stick seems to have ended long before it is there |
 
 The service checks who calls: a person's own program outside a sandbox, and for most calls the person at the screen. It asks udisks for nothing but opening, closing and switching off, and does not take its word for the last two: before `done`, it opens the disk for itself alone, has it written out, and compares the disk's own count of errors.
 

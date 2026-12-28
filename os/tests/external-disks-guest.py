@@ -1136,10 +1136,35 @@ def bad():
     say("bad-disk", "the disk", "still on" if os.path.exists(f"/sys/block/{d}") else "gone")
 
 
+def limit():
+    """60 MB copied to a disk that takes 10 MB a second: how much may wait in memory
+    for one disk (the image's rule for external disks)."""
+    d, a = plugged("TWO01", 2)
+    of_disk = lambda n: f"{read(f'/sys/block/{n}/bdi/strict_limit').strip()} {round(int(read(f'/sys/block/{n}/bdi/max_bytes')) / (1 << 20))} MiB"
+    say("limit-set", "whether there is a limit, and which: this disk; the computer's own",
+        f"{of_disk(d)}; {of_disk(os.path.basename(os.path.realpath('/dev/disk/by-id/virtio-IN01'))).split()[0]}")
+    p = open_it("limit-open", ANN, a, 2)
+    took = person(ANN, "big", f"{p}/limit.bin", 60)[1]
+    seconds = float(re.search(r"([\d.]+) s", took)[1])
+    say("limit-copy", "ann: 60 MB", f"{'as long as the disk needs' if seconds > 3 else 'at once'} ({took})")
+    t = time.monotonic()
+    call("limit-eject", ANN, "Eject", attachment=a)
+    seconds = time.monotonic() - t
+    say("limit-wait", "the eject right after it", f"{'short' if seconds < 4 else 'long'} ({seconds:.1f} s)")
+
+
+def unlimited(d):
+    """As much as the memory holds may wait for this disk, so that an eject lasts."""
+    for name, value in (("strict_limit", "0"), ("max_ratio", "100")):
+        with open(f"/sys/block/{d}/bdi/{name}", "w") as f:
+            f.write(value)
+
+
 def slow():
     """60 MB not written out yet, on a disk that takes 10 MB a second."""
     d, a = plugged("TWO01", 2)
     p = open_it("slow-open", ANN, a, 2)
+    unlimited(d)
     say("slow-write", "ann: 60 MB", person(ANN, "big", f"{p}/slow.bin", 60)[1])
     for n in ("one", "two"):
         person(ANN, "service", "Eject", json.dumps({"attachment": a}), unit=n)
@@ -1213,6 +1238,7 @@ def cut():
     """The disk is pulled out while it is being ejected."""
     d, a = plugged("TWO01", 2)
     p = open_it("cut-open", ANN, a, 2)
+    unlimited(d)
     say("cut-write", "ann: 60 MB", person(ANN, "big", f"{p}/cut.bin", 60)[1])
     person(ANN, "service", "Eject", json.dumps({"attachment": a}), unit="cut")
     time.sleep(1.5)
@@ -1232,6 +1258,7 @@ def killed():
     """The service is ended in the middle of an eject."""
     d, a = plugged("TWO01", 2)
     p = open_it("killed-open", ANN, a, 2)
+    unlimited(d)
     say("killed-write", "ann: 60 MB", person(ANN, "big", f"{p}/killed.bin", 60)[1])
     person(ANN, "service", "Eject", json.dumps({"attachment": a}), unit="killed")
     wait(lambda: "closing" in (of(ANN, "disks", a) or {}), 10)
@@ -1249,6 +1276,7 @@ def signout():
     """Ann signs out while 60 MB wait for a slow disk. Bob finds it."""
     d, a = plugged("TWO01", 2)
     p = open_it("signout-open", ANN, a, 2)
+    unlimited(d)
     say("signout-write", "ann: 60 MB", person(ANN, "big", f"{p}/out.bin", 60)[1])
     rc, o = sh(f"rouge-accounts signout {ANN}", timeout=200)
     say("signout", "ann signs out", rc)

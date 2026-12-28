@@ -19,6 +19,20 @@ ENV{ROUGE_EXTERNAL}!="1", GOTO="rouge_disks_end"
 # that it can be taken out.
 GROUP="rouge-disks", MODE="0640"
 
+# What is written to a disk waits in the computer's memory first, and the copy says
+# that it has finished meanwhile. For a slow stick that can be minutes of writing. So
+# no more than 16 MiB may wait for one disk: a copy ends when it is on the disk, but for
+# a moment, and so does an eject. (The kernel keeps it as a share of the memory that is
+# free now, so it is less when that gets scarce. 4 MiB still cost a disk of 300 MB a
+# second nothing, and 2 MiB did.) Not for a disk with 10 Gb/s and more: it is fast enough without,
+# and a large file took nearly twice as long with it (T2323). The disk is asked for its
+# speed, not a hub that it is plugged into (class 09). Btrfs counts for itself, so a
+# volume of that kind has no such limit.
+ENV{DEVTYPE}!="disk", GOTO="rouge_disks_limited"
+SUBSYSTEMS=="usb", ATTRS{bDeviceClass}!="09", ATTRS{speed}=="10000|20000|40000|80000", GOTO="rouge_disks_limited"
+ATTR{bdi/strict_limit}="1", ATTR{bdi/max_bytes}="16777216"
+LABEL="rouge_disks_limited"
+
 # After a sleep in which the port had no power, the kernel would take a disk
 # with the same maker, model and serial number for the one that was there. Off:
 # it is a new disk then. The switch is at the USB device, which is not always

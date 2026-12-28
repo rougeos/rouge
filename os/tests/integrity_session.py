@@ -1936,7 +1936,7 @@ def t_external_disks():
     crit = ("rouge-disks runs as its own user without a capability. The person at the screen finds each external disk in a file of "
             "their own, and none inside the computer; somebody behind finds and opens nothing, and learns nothing. With one volume of "
             "two held, an eject is `busy` and that volume stays as it was. Who lets go at `closing` is waited for; a slow disk is "
-            "written out whole before `done`, and is whole with the disk pulled out at once; whether the whole disk can be taken out is said "
+            "written out whole before `done`, and is whole with the disk pulled out at once; a copy to it lasts until it is there, but for 16 MiB; whether the whole disk can be taken out is said "
             "for it in a word, which is taken back before anything on it is opened, and is not `safe` after an eject or an opening that failed, nor while an environment has a mount of its own; a volume that nobody uses is closed when the desktop agrees, "
             "never while something holds it, and the disk is whole when it is pulled out then; a disk that fails to write is never `done`, nor is one "
             "that counts an error for another reason, and after a sleep the file says that this may be why; "
@@ -2066,7 +2066,15 @@ def t_external_disks():
             plug(name, **kw)
             g(case)
             v.unplug(name)
-        # A slow disk: written out whole, and pulled out right after `done`.
+        # A slow disk: a copy lasts as long as the disk needs, and the eject is short.
+        plug("two", write_rate=slow)
+        g("limit")
+        v.unplug("two", write_rate=slow)
+        plug("two")
+        g("whole limit")
+        v.unplug("two")
+        # The same with as much waiting in memory as fits: written out whole, and pulled
+        # out right after `done`.
         plug("two", write_rate=slow)
         g("slow")
         v.unplug("two", write_rate=slow)
@@ -2180,6 +2188,8 @@ def t_external_disks():
         "bad-eject": r"NotEjected failed .*", "bad-eject-file": r"failed, asked by person, power -; " + unsure + r"p1 BAD \d+ exfat closed",
         "bad-later": "no entry; " + unsure + r"p1 BAD \d+ exfat closed", "bad-killed-before": "no entry; " + unsure + r"p1 BAD \d+ exfat closed",
         "bad-again": r"NotEjected failed .*", "bad-killed": r"NotEjected failed .*", "bad-disk": "still on",
+        "limit-set": r"1 \d\d? MiB; 0", "limit-copy": "as long as the disk needs .*", "limit-eject": "ok off.*", "limit-wait": "short .*",
+        "limit-whole": r"60 of 60 MB whole.*",
         "slow-moves": r"[3-9]|\d\d", "slow-eject": "ok off; ok off; one eject", "slow-whole": r"60 of 60 MB whole.*",
         # Pulled out in the middle of an eject, there are two orders. The disk is seen
         # to be gone first; or the last of it cannot be written first, and it leaves the
