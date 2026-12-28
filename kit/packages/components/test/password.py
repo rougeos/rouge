@@ -400,15 +400,25 @@ def held(n):
     def has(window, id):
         return find(a.inspect.call("tree", surface=window), id) or {}
 
+    def windows():
+        out, stack = {}, [json.loads(subprocess.run(["swaymsg", "-t", "get_tree", "-r"], check=True, capture_output=True, timeout=5).stdout)]
+        while stack:
+            n = stack.pop()
+            if n.get("pid") == a.p.pid:
+                out[n["name"]] = n["rect"]
+            stack += n.get("nodes", []) + n.get("floating_nodes", [])
+        return out
+
     def focus(title):
         subprocess.run(["swaymsg", f'[title="^{title}$"] focus'], check=True, capture_output=True, timeout=5)
         time.sleep(0.5)
 
     def look():
-        """The field's window as it is drawn, the keyboard on the other: no caret."""
+        """The field's window as the display shows it, the keyboard on the other: no caret. Not the app's own
+        picture of it, which a window with a batch still to take may not give."""
         focus("Main")
-        a.inspect.idle(5, surface="other")
-        a.inspect.snapshot(path, surface="other")
+        r = windows()["Other"]
+        subprocess.run(["grim", "-g", f"{r['x']},{r['y']} {r['width']}x{r['height']}", path], check=True, timeout=10)
         with open(path, "rb") as f:
             return f.read()
 
@@ -419,7 +429,7 @@ def held(n):
     try:
         a.wait_first_frame(30)
         a.wait_sockets()
-        wait_for(lambda: has("other", "field"))
+        wait_for(lambda: has("other", "field") and {"Main", "Other"} <= set(windows()))
         focus("Other")
         typed(SECRET)
         ok = wait_for(lambda: "filled" in (has("other", "field").get("states") or []))
