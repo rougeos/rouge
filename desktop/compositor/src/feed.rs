@@ -30,6 +30,8 @@
 //!   shown (activation.rs).
 //!   While an app is chosen with Command-Tab, the piece that draws the row of them is told
 //!   `"switcher"`, and says what it drew and what was pressed on (switcher_row.rs).
+//!   The piece that shows the dock alone is told of the person's windows, `"windows"`, and brings one
+//!   forward at their press (dock.rs).
 //! - **Whose window it is** (T2065): of an app in a sandbox, `app_id` is the id
 //!   that its sandbox gave (sandbox.rs), in `focus` and in `attention`, whatever
 //!   the window says; empty if it gave none, or none that is one. So such an app
@@ -53,7 +55,8 @@
 //!   line went in the last `SPACING` (16 ms), else once at the end of it (a
 //!   timer): a bar is told a single change with no delay, and never more
 //!   than about 60 lines a second, however many changes a client makes or
-//!   however it waits between them; a window without the focus costs none. `built` (the
+//!   however it waits between them; a window without the focus costs none, but for the dock's piece a few a
+//!   second (dock.rs). `built` (the
 //!   control socket's `feed`) counts those sends prepared from the idle,
 //!   not the line of an attach.
 //! - **A reader that does not keep up** holds nothing back: nothing is
@@ -370,6 +373,8 @@ struct Conn {
     launcher: bool,
     /// Its file gives a `switcher`.
     switcher: bool,
+    /// Its file gives a `dock`.
+    dock: bool,
     /// Its file gives an `area`.
     area: bool,
     /// Its file gives `questions`.
@@ -387,8 +392,8 @@ struct Conn {
 /// What a piece's state line holds beside the focus: Caps Lock (it has the
 /// keys), what keeps the screen on, how the launcher's panel stands, which apps
 /// come back, whether the screen can be locked, where the desktop's area ends,
-/// how each app is, what an end waits for, the row of the open apps, and the system's
-/// question. Read by name: a field added does not move another's.
+/// how each app is, what an end waits for, the row of the open apps, the person's windows, and the
+/// system's question. Read by name: a field added does not move another's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct Kind {
     keys: bool,
@@ -400,6 +405,7 @@ struct Kind {
     apps: bool,
     ends: bool,
     switcher: bool,
+    dock: bool,
     questions: bool,
 }
 
@@ -415,6 +421,7 @@ impl Conn {
             apps: self.apps,
             ends: self.ends,
             switcher: self.switcher,
+            dock: self.dock,
             questions: self.questions,
         }
     }
@@ -431,6 +438,7 @@ impl Conn {
                     Said::Awake(_) => self.awake,
                     Said::Launcher(_) => self.launcher,
                     Said::Switcher(_) => self.switcher,
+                    Said::Dock(_) => self.dock,
                     Said::Apps(_) => self.apps,
                     Said::Restore(_) => self.restores,
                     Said::Lock(_) => self.may_lock,
@@ -631,6 +639,8 @@ enum Said {
     Launcher(Ask),
     /// Of the piece that shows the apps while one is chosen (switcher_row.rs).
     Switcher(RowSaid),
+    /// Of the piece that shows the person's windows (dock.rs).
+    Dock(crate::dock::Say),
     /// Of a piece with `apps = yes` (apps.rs).
     Apps(apps::Say),
     /// Of a piece with `restores = yes` (restore.rs).
@@ -786,7 +796,12 @@ pub fn claims(s: &WlSurface) -> (String, String) {
     said(s, |app_id, title| (clean(app_id, APP_ID_MAX), clean(title, TITLE_MAX)))
 }
 
-/// The first of them alone.
+/// The title alone, cut at `max` characters.
+pub fn title_of(s: &WlSurface, max: usize) -> String {
+    said(s, |_, title| clean(title, max))
+}
+
+/// The app id alone.
 pub fn app_id_of(s: &WlSurface) -> String {
     said(s, |app_id, _| clean(app_id, APP_ID_MAX))
 }
@@ -827,16 +842,20 @@ impl Comp {
             apps: p.apps,
             ends: p.may_end,
             switcher: p.switcher.is_some(),
+            dock: p.dock.is_some(),
             questions: p.questions.is_some(),
         };
-        let Kind { keys, awake, launcher, restores, may_lock, area, apps, ends, switcher, questions } = kind;
+        let Kind { keys, awake, launcher, restores, may_lock, area, apps, ends, switcher, dock, questions } = kind;
         if apps {
             self.launches_look();
         }
+        if dock {
+            self.dock_look();
+        }
         let queue = Queue::new(self.feed_line(kind));
-        let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, restores, may_lock, area, apps, ends, switcher, questions, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None };
+        let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, restores, may_lock, area, apps, ends, switcher, dock, questions, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None };
         self.feed.conns.insert(i, conn);
-        if awake || launcher || restores || may_lock || area || apps || ends || switcher || questions {
+        if awake || launcher || restores || may_lock || area || apps || ends || switcher || dock || questions {
             self.feed_listen(i);
         }
         self.feed_flush(i);
@@ -880,6 +899,7 @@ impl Comp {
                         Said::Switcher(RowSaid { switcher: RowWord::Choose, n, at: Some(at) }) => self.switcher_row_chosen(n, at),
                         // (A word with what it does not take says nothing.)
                         Said::Switcher(_) => {}
+                        Said::Dock(s) => self.dock_said(i, s),
                         Said::Apps(s) => _ = apps.insert(s),
                         Said::Restore(s) => restore.push(s),
                         Said::Lock(_) => locks = true,
@@ -1021,13 +1041,16 @@ impl Comp {
             self.key_repeat_stop();
         }
         self.feed_unheard(i);
-        // (The panel went with it, and what lies beside the desktop's area: a word on
+        if c.dock {
+            self.dock.forget();
+        }
+        // (The panel went with it, the dock, and what lies beside the desktop's area: a word on
         // those is of no use now.)
         let (mut awake, mut apps, mut restore, mut locks) = (Vec::new(), BTreeSet::new(), Vec::new(), false);
         for s in said {
             match s {
                 Said::Awake(s) => awake.push(s),
-                Said::Launcher(_) | Said::Switcher(_) | Said::Area(_) | Said::Desktop(_) | Said::Question(_) => {}
+                Said::Launcher(_) | Said::Switcher(_) | Said::Dock(_) | Said::Area(_) | Said::Desktop(_) | Said::Question(_) => {}
                 Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
                 Said::Apps(s) => _ = apps.insert(s),
                 Said::Restore(s) => restore.push(s),
@@ -1051,7 +1074,7 @@ impl Comp {
     /// it again and again would lock the screen each time it has opened. (No press
     /// goes to the piece for a screen reader's action, which no device made: it does
     /// not count yet.)
-    fn feed_is_pressed(&mut self, i: usize, what: &str) -> bool {
+    pub fn feed_is_pressed(&mut self, i: usize, what: &str) -> bool {
         let is_pressed = self.shell[i].client.as_ref().is_some_and(|c| self.activation.presses.take(c));
         if !is_pressed {
             // (No louder, as a piece can say it as often as it likes.)
@@ -1139,9 +1162,9 @@ impl Comp {
         queued
     }
 
-    /// How an app is may have changed (apps.rs).
+    /// How an app is may have changed (apps.rs), or which windows there are (dock.rs).
     pub fn feed_apps(&mut self) {
-        if self.feed.conns.values().any(|c| c.apps) {
+        if self.feed.conns.values().any(|c| c.apps || c.dock) {
             self.feed_update();
         }
     }
@@ -1196,6 +1219,13 @@ impl Comp {
     /// The choice of an app began, changed or ended (switcher_row.rs).
     pub fn feed_switcher(&mut self) {
         if self.feed.conns.values().any(|c| c.switcher) {
+            self.feed_update();
+        }
+    }
+
+    /// What is said of the person's windows may be another (dock.rs).
+    pub fn feed_dock(&mut self) {
+        if self.feed.conns.values().any(|c| c.dock) {
             self.feed_update();
         }
     }
@@ -1306,7 +1336,7 @@ impl Comp {
     /// asks for attention under another app id, or says something else of the
     /// apps (apps.rs), which one in a sandbox never does. Whether it does is seen
     /// as the line is worked out, once however many changes come, and not for
-    /// each.
+    /// each. A dock is told the title of one behind too, less often (dock.rs).
     pub fn feed_changed(&mut self, surface: &WlSurface) {
         let asks = |w: Window| w.user_data().get::<RefCell<WinData>>().is_some_and(|d| d.borrow().attention);
         let is_shown_so = self.feed.focus.as_ref() == Some(surface) || !self.feed.attention.is_empty() && self.window_for_surface(surface).is_some_and(asks);
@@ -1314,6 +1344,8 @@ impl Comp {
             self.feed_update();
         } else if surface.client().is_some_and(|c| crate::clients::app_of(&c).is_none()) {
             self.feed_apps();
+        } else {
+            self.dock_title();
         }
     }
 
@@ -1388,6 +1420,9 @@ impl Comp {
         if kinds.iter().any(|k| k.apps) {
             self.launches_look();
         }
+        if kinds.iter().any(|k| k.dock) {
+            self.dock_look();
+        }
         let lines: HashMap<Kind, String> = kinds.into_iter().map(|k| (k, self.feed_line(k))).collect();
         self.feed.built += 1;
         self.feed.last_sent = Some(Instant::now());
@@ -1404,7 +1439,7 @@ impl Comp {
 
     /// The state line of a piece of that kind.
     fn feed_line(&self, kind: Kind) -> String {
-        let Kind { keys, awake, launcher, restores, may_lock, area, apps, ends, switcher, questions } = kind;
+        let Kind { keys, awake, launcher, restores, may_lock, area, apps, ends, switcher, dock, questions } = kind;
         let mut v = match self.feed_focused() {
             Some(s) => serde_json::json!({"focus": {"app_id": app_told(s).unwrap_or_default(), "title": claims(s).1}}),
             None => serde_json::json!({"focus": null}),
@@ -1436,6 +1471,9 @@ impl Comp {
         }
         if switcher {
             v["switcher"] = self.switcher_row.told();
+        }
+        if dock {
+            v["windows"] = self.dock.told();
         }
         if restores {
             v["restore"] = self.restore_told();

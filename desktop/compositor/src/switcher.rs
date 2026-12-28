@@ -208,7 +208,7 @@ impl Comp {
 
     /// The windows there are, on every desktop, with who each one's app is: the ones used last first,
     /// then those never used, the top one first. Dialogs are their window's.
-    fn switch_windows(&self) -> Vec<(Which, Window)> {
+    pub fn switch_windows(&self) -> Vec<(Which, Window)> {
         let who = self.apps_who();
         let mut windows: Vec<(Which, Window)> = self
             .windows()
@@ -376,7 +376,7 @@ impl Comp {
     }
 
     /// The desktop of `w` comes, if it is out of sight. False: it cannot.
-    fn switcher_bring(&mut self, w: &Window) -> bool {
+    pub fn switcher_bring(&mut self, w: &Window) -> bool {
         let Some(desktop) = self.space.away(w) else { return true };
         self.show_desktop(desktop, Some(w), Going::Seen).is_ok()
     }
