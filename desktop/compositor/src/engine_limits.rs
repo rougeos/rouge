@@ -84,8 +84,8 @@ pub fn arguments(line: &Path, words: &Path, settings: [RawFd; SETTINGS.len()], f
     all
 }
 
-/// Address space.
-const MEMORY: u64 = 512 << 20;
+/// Address space: more than twice what pinyin has at the most, 110 MiB. Korean has 17.
+const MEMORY: u64 = 256 << 20;
 /// The longest file that it writes.
 const FILE: u64 = 64 << 20;
 

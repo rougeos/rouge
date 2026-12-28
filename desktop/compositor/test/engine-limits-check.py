@@ -10,7 +10,7 @@ virtual card, where one setting is made for it (Ubuntu keeps such namespaces fro
                                                     is started without them
 
 Ends 0 with PASS lines and 1 with a FAIL line. Where the limits can't be made it says NOT RUN and ends 3: that
-is no pass. It takes about SECONDS."""
+is no pass. It takes SECONDS, and its packages ten more."""
 import argparse
 import importlib.util
 import json
@@ -22,7 +22,7 @@ import subprocess
 import sys
 import tempfile
 
-SECONDS = 15
+SECONDS = 2
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("hc", os.path.join(HERE, "headless-check.py"))

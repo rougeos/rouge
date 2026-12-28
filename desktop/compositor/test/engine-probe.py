@@ -81,7 +81,7 @@ def inside(outer, secret):
         tries("write " + path, writes(path))
     tries("fill /room", fills)
     tries("a long file", lengthens)
-    tries("much memory", lambda: mmap.mmap(-1, 520 << 20).close())
+    tries("much memory", lambda: mmap.mmap(-1, 260 << 20).close())
     tries("the person's file", lambda: open(secret).close())
     tries("another process", lambda: os.kill(outer, 0))
     tries("a socket by a name with no file", to_socket("\0rouge-engine-limits"))
