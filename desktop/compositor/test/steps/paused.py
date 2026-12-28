@@ -171,9 +171,9 @@ def step(hc, renderer, target, work):
         button("release", x, y)
 
     def pixel(x, y):
-        """Once nothing moves on the screen any more."""
+        """Once nothing moves on the screen any more; above and left of the point, as the pointer may be on it."""
         hc.caught_up(ctl)
-        return hc.pixel(hc.png_rgba(ask(cmd="picture")["png"])[2], x, y)
+        return hc.pixel(hc.png_rgba(ask(cmd="picture")["png"])[2], x - 10, y - 10)
 
     def middle(name):
         w = window(name)
@@ -197,6 +197,7 @@ def step(hc, renderer, target, work):
     try:
         desk, bar = hc.ShellProbe(listeners["desk"]), hc.ShellProbe(listeners["bar"])
         bar("layer bar top 800 28 336699 anchor=tlr exclusive=28 keyboard=none")
+        bar("feed")
         a, b = App("org.example.A"), App("org.example.B")
         for p, color, size in ((a, "cc2222", "300 200"), (b, "22aa44", "200 150")):
             p("clipboard")
@@ -277,9 +278,7 @@ def step(hc, renderer, target, work):
                 "wl_keyboard.key": 0, "xdg_toplevel.configure": 2, "xdg_toplevel.close": 1, "xdg_wm_base.ping": 1, "wl_surface.preferred_buffer_scale": 1}
         say(back == [a.name] and all(heard[k] <= n for k, n in most.items()) and heard["wl_keyboard.enter"] == heard["xdg_toplevel.close"] == 1 and heard["xdg_toplevel.configure"] >= 1,
             f"as it goes on it has the keyboard, and is told how all is, once: {back}, {dict(heard)}, {modes}")
-        # (The library tells every client of each change of a screen by itself: README, "Paused apps".)
-        screens = sum(n for k, n in heard.items() if k.startswith(("wl_output.", "zxdg_output")))
-        say(sum(heard.values()) - screens <= 40, f"and no more than that: {sum(heard.values()) - screens} events, and {screens} of the screens' 16 changes")
+        say(sum(heard.values()) <= 20, f"and no more than that: {sum(heard.values())} events for some 600 acts of the person's")
         ask(cmd="test_key", code=KEY_A)
         b_gets = (ask(cmd="test_focus", id=window(b.name)["id"]), ask(cmd="test_key", code=KEY_A), b("paste"), a("told-types"), b("pasted"))
         say(b_gets[-1] == "text what is copied", f"what it copied is there again: {b_gets[-1]!r}")
@@ -313,8 +312,8 @@ def step(hc, renderer, target, work):
 
         # One that was called hung before it was paused is not while it is, and is again if it still says nothing.
         a("nopong on")
-        click(*middle(a.name))
-        hung = becomes(False, lambda: window(a.name)["answering"])
+        # (It is asked once a second at most.)
+        hung = bool(hc.wait_for(lambda: ask(cmd="test_ping", id=window(a.name)["id"]) and not window(a.name)["answering"], 5))
         pause(a.name)
         meanwhile = window(a.name)["answering"]
         time.sleep(0.6)
@@ -323,7 +322,7 @@ def step(hc, renderer, target, work):
         at = time.monotonic()
         after = becomes(False, lambda: window(a.name)["answering"])
         a("nopong off")
-        say((hung, meanwhile, still, after) == (False, True, True, False), f"called hung, not while it is paused, and again after its time as it goes on: {hung}, {meanwhile}, {still}, {after}")
+        say((hung, meanwhile, still, after) == (True, True, True, False), f"called hung, not while it is paused, and again after its time as it goes on: {hung}, {meanwhile}, {still}, {after}")
         a.close()
         hc.wait_for(lambda: not window(a.name), 5)
 
@@ -392,7 +391,7 @@ def step(hc, renderer, target, work):
         hidden = becomes({"locked": True}, told)
         ask(cmd="unlock")
         say(hidden == {"locked": True} and becomes(3, lambda: len((told() or {}).get("units", []))) == 3, f"and behind the lock nothing of it: {hidden}")
-        corner = (W - 5, 5)  # (On the bar.)
+        corner = (W - 5, 25)  # (On the bar.)
         plain = pixel(*corner)
         order(memory="goOn")
         say(becomes(1, refusals) == 1, f"an order with no question to press is refused: {refusals()}")

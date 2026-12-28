@@ -2678,7 +2678,7 @@ What a client can and cannot do today:
   - While its unit is on that list an app is sent nothing that it did not ask for, so it is not
     disconnected however long it stands. It has neither the pointer nor the keyboard; a window's
     size, a word to close and its scale wait, and each goes once, as it is by then, as the app goes
-    on. In the check, after 500 acts of the person's, that is some 30 events. It is not called hung.
+    on. In the check, after some 600 acts of the person's, that is 11 events. It is not called hung.
   - Its last picture stays, and its windows are moved, put away and laid out as any.
   - It is told of a release where a button was down, and of what the library sends every client
     by itself: that a screen changed, came or went, or that a window is on another screen. Some
