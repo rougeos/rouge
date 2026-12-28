@@ -110,7 +110,6 @@ const PaneTitle = tiwi.text`
 const PaneFrame = tiwi.view`
   flex
   flex-col
-  rounded-lg
   border
   border-line-0
   bg-surface-1
@@ -155,7 +154,6 @@ const WideFrame = tiwi.view`
   flex
   flex-col
   h-16
-  rounded-lg
   border
   border-line-0
   bg-surface-1
@@ -192,6 +190,61 @@ const InsetTitle = tiwi.text`
   text-secondary
   px-1
   truncate
+`;
+
+const Card = tiwi.view`
+  flex
+  flex-col
+  h-[364px]
+  rounded-3xl
+  overflow-hidden
+  bg-surface-1
+`;
+
+const InnerCard = tiwi.view`
+  flex
+  flex-col
+  grow
+  min-h-0
+  rounded-lg
+  overflow-hidden
+  bg-surface-1
+`;
+
+const BareBox = tiwi.view`
+  flex
+  flex-col
+  h-[364px]
+  rounded-3xl
+`;
+
+const SquareBox = tiwi.view`
+  relative
+  flex
+  flex-col
+  h-[364px]
+  bg-surface-1
+`;
+
+const CardHead = tiwi.view`
+  h-11
+  shrink-0
+`;
+
+const CardFoot = tiwi.view`
+  h-1
+  shrink-0
+`;
+
+const Grown = tiwi.scroll`
+  grow
+  min-h-0
+`;
+
+const Roomy = tiwi.scroll`
+  grow
+  min-h-0
+  pt-11
 `;
 
 const RoundScroll = tiwi(Tall)`
@@ -482,9 +535,8 @@ export const Bar = entry("Scroll bar", () => (
 ), { group: "Lab/Scrolling" });
 
 // The bar's insets (kit/docs/scrolling.md, "Insets"): a list with rounded corners of its own
-// keeps its bar clear of them; one rounded by a frame around it has corners that are not its own,
-// so its bar runs into them unless it is told (scroll-bar-inset-y-*); a list under a bar laid
-// over it starts its bar on the bar's edge (scroll-bar-inset-t-11, 44 points) and, with no
+// keeps its bar clear of them, and so does one rounded by a frame around it, with nothing written
+// (T2336); a list under a bar laid over it starts its bar on the bar's edge (scroll-bar-inset-t-11, 44 points) and, with no
 // rounded corner of its own, ends it on its bottom edge (T176). The lists are a
 // fixed 364 points tall.
 export const BarInsets = entry("Scroll bar: insets", () => (
@@ -512,6 +564,63 @@ export const BarInsets = entry("Scroll bar: insets", () => (
           <OverBarTitle>A bar over the list</OverBarTitle>
         </OverBar>
       </UnderFrame>
+    </PaneBox>
+  </Strip>
+), { group: "Lab/Scrolling" });
+
+// What stands around a list, and what its bar makes of it with nothing written (T2336): a frame's
+// corners where the bar meets them, and a content inset only where something lies over it. Every
+// pane is 364 points tall; the check `scroll-bar.corner.frame-*` reads each bar's ends.
+export const BarFrames = entry("Scroll bar: frames", () => (
+  <Strip>
+    <PaneBox>
+      <InsetTitle>Flush (16 pt)</InsetTitle>
+      <Card>
+        <Grown testID="frame-flush">{LONG.map((i) => <Row key={i} i={i} />)}</Grown>
+      </Card>
+    </PaneBox>
+    <PaneBox>
+      <InsetTitle>Under a header</InsetTitle>
+      <Card>
+        <CardHead />
+        <Grown testID="frame-header">{LONG.map((i) => <Row key={i} i={i} />)}</Grown>
+      </Card>
+    </PaneBox>
+    <PaneBox>
+      <InsetTitle>4 pt short of the end</InsetTitle>
+      <Card>
+        <Grown testID="frame-short">{LONG.map((i) => <Row key={i} i={i} />)}</Grown>
+        <CardFoot />
+      </Card>
+    </PaneBox>
+    <PaneBox>
+      <InsetTitle>Two frames (16, 8)</InsetTitle>
+      <Card>
+        <InnerCard>
+          <Grown testID="frame-nested">{LONG.map((i) => <Row key={i} i={i} />)}</Grown>
+        </InnerCard>
+      </Card>
+    </PaneBox>
+    <PaneBox>
+      <InsetTitle>Nothing painted</InsetTitle>
+      <BareBox>
+        <Grown testID="frame-bare">{LONG.map((i) => <Row key={i} i={i} />)}</Grown>
+      </BareBox>
+    </PaneBox>
+    <PaneBox>
+      <InsetTitle>Room of its own</InsetTitle>
+      <SquareBox>
+        <Roomy testID="frame-room">{LONG.map((i) => <Row key={i} i={i} />)}</Roomy>
+      </SquareBox>
+    </PaneBox>
+    <PaneBox>
+      <InsetTitle>Room, a bar over it</InsetTitle>
+      <SquareBox>
+        <Roomy testID="frame-over">{LONG.map((i) => <Row key={i} i={i} />)}</Roomy>
+        <OverBar>
+          <OverBarTitle>A bar</OverBarTitle>
+        </OverBar>
+      </SquareBox>
     </PaneBox>
   </Strip>
 ), { group: "Lab/Scrolling" });

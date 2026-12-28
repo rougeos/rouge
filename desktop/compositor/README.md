@@ -301,7 +301,7 @@ shares no build with the renderer.
       one for one; one that knows only whole scales is told the next whole number and shrunk. Our
       frame's pieces are asked at the exact scale. A window's content is placed at its surface
       origin rounded to a pixel, and is as many pixels as its buffer (Smithay's rule). Every part of
-      the window's frame (its bar's pieces, the line, its shadow, its corners, the cuts of its
+      the window's frame (its bar and what is on it, the line, its shadow, its corners, the cuts of its
       surfaces, its dark layer) and its popups are placed by one rule from that same pixel, each
       edge from its distance in points to the origin rounded half up (`frames::snap`), so the bar
       meets the content and its pieces meet each other, a popup meets the window where it does in
@@ -776,6 +776,14 @@ shares no build with the renderer.
     - `questions` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's that
       shows the system's questions, on its feed (`src/questions.rs`, T1734); written as `launcher`, and a
       name of its own. One piece has it, as with the launcher.
+    - `ends` (optional, `yes` or `no`, default `no`; needs `feed = yes`): the piece may order on its
+      feed, with a press on it, that the other windows be asked to close before a session ends
+      (`{"end":"begins"}`, `{"end":"back"}`; `src/closing.rs`). `{"end":"later"}` takes the press
+      for a `begins` that comes once work has finished. A refused order is answered
+      `{"end":"refused"}`, and the state line says `"canEnd":true`. While the order stands the record of
+      what is open does not change or expire, apps that have named no window are sent close (not a
+      dialog, nor the window it holds), and the feed says what is left. The lock, or the piece's
+      feed going, takes the order back. One piece has it, the first that asks.
     - `menu` (optional): the namespace of the layer surface of the piece's that is the menu bar,
       written as `launcher` and not the same name. Control-Escape gives that surface the keyboard,
       then the key, so that the bar opens its menu with a popup of its own (`src/menu_key.rs`). If no
@@ -921,9 +929,9 @@ shares no build with the renderer.
   corners and cursors are made from, and hands them over as shared-memory buffers; the compositor
   copies each at once into a store keyed by the painter's *set* (its name for its look), and
   switches to a new set all at once, when every piece in use has come. Until a piece comes, and
-  whenever a painter fails or goes, the compositor draws its own fallback, made in code (a plain
-  light bar with square top corners, a gray disc for a button, no title, a plain shadow), and a
-  painter that goes leaves its set on screen.
+  whenever a painter fails or goes, the compositor draws its own fallback, made in code (a gray
+  disc for a button, no title, a plain shadow, the light line on a window's edge), and a painter
+  that goes leaves its set on screen.
 - **Shadows and rounded corners** (task T120, stage 2 (ii); `src/frames.rs`), from the painter's
   pieces, for a window that has declared a corner radius (for now only through the check's
   `test_radius`: the shape protocol is stage 4) and is not maximized or fullscreen. The shadow is
@@ -980,16 +988,20 @@ shares no build with the renderer.
   Subsurfaces outside the window's geometry are cut away on a framed window; its popups are not
   cut.
 - **Server frames** (task T120, stage 3; `src/decorations.rs`), for a window that asks for them
-  through xdg-decoration. A title bar 28 points high (`BAR`) is drawn above the client's surface,
-  from the painter's pieces: the bar's start, its middle (stretched) and its end, three buttons on
-  the left in the classic order (close, minimize, zoom), and the title, each for the active or
-  inactive state; a held button shows its pressed piece. Until a piece comes the fallback made in
-  code is drawn (a plain light bar and gray discs, paler on an inactive window so that the window
-  with the keyboard shows even with no painter), so a frame is never missing; a title has no
-  fallback, so with no painter there is no title text (the compositor draws no text).
+  through xdg-decoration. A title bar 32 points high (`BAR`, the short title bar of our own window frame) is drawn above the client's surface.
+  What it is behind its buttons is our own windows' material (T828): the same color, the same
+  tint of the wallpaper and the same blur, drawn by the code that draws a material of theirs
+  (`src/fill.rs`, `src/blur.rs`), dark on a window that says it is dark, with the painter or without
+  it. It is the opaque color in any frame with no blur there, and its blur is given out after every
+  app's own. In front of it are the painter's pieces: three buttons on the left in the classic order
+  (close, minimize, zoom), and the title, each for the active or inactive state; a held button
+  shows its pressed piece. Until a button comes a gray disc made in code is drawn (paler on an
+  inactive window, so that the window with the keyboard shows even with no painter), so a frame is
+  never missing; a title has no fallback, so with no painter there is no title text (the compositor
+  draws no text).
   - *Geometry.* The client's surface is the window's content, and everything the protocol speaks
     of is the content: `x`, `y`, `width`, `height` in `windows` are the content's, and `frame` is
-    the whole frame, the bar included (its `y` is 28 points higher, its height 28 more). A new
+    the whole frame, the bar included (its `y` is 32 points higher, its height 32 more). A new
     window is placed with its whole frame centered, so the bar is on the output. A maximized
     window's content fills the usable area less the bar, and the bar sits at the area's top. The
     place and size saved when a window is maximized are its content's, and are given back when it
@@ -1010,12 +1022,13 @@ shares no build with the renderer.
     window marked not answering is only logged; Force Quit is stage 5.
   - *Shadow and corners.* The frame's radius is ours, not the app's: `FRAME_RADIUS` (18 points,
     the design's window radius, as a shaped kit window's) in `src/decorations.rs`, the one place
-    to change it (a painter's set may carry it later; the bar's start and end pieces are as wide).
+    to change it (a painter's set may carry it later).
     The painter's shadow goes around the whole frame, bar and content, for the
-    active or inactive state; the bar's top corners are cut through the painter's corner mask, and
-    the content's bottom corners as for a rounded window (`src/frames.rs`). A maximized window's
-    frame is square and has no shadow. Until the mask and the shadow come, square, with the shadow
-    made in code.
+    active or inactive state, and its light line is one ring just inside the whole frame's edge, in
+    front of the content too. The bar's top corners are cut as a material's are, by the frame's
+    outline, and the content's bottom corners as for a rounded window (`src/frames.rs`). A maximized
+    window's frame is square and has neither shadow nor line. Until those two come they are made in
+    code.
 - **A window's shape** (task T120, stage 4, the compositor's half; `rouge_window_shape_v1` in
   [protocols/rouge-window-shape-v1.xml](protocols/rouge-window-shape-v1.xml), all of its handling
   in `src/shape.rs`). Offered to every client, it describes only the client's own window: its
@@ -1028,7 +1041,7 @@ shares no build with the renderer.
   (version 3, T858), and that the window shows by itself that its app does not answer (version 4,
   T662): both in [docs/window-frames.md](docs/window-frames.md). All apply at the toplevel's commit, relative to
   the window geometry's origin, and are taken against the geometry as it is when used (the drag
-  region intersected with it, the controls' block, 54 by 14 points, clamped inside it, and none
+  region intersected with it, the controls' block, 52 by 12 points, clamped inside it, and none
   for a window smaller than the block). Coordinates beyond ±65536 are brought into that range where
   they enter, and sums with them are done in 64 bits. The drag region takes the primary button
   alone, with no other held and no grab in progress, and a popup above it wins. The radius drawn
@@ -2307,7 +2320,7 @@ What a client can and cannot do today:
   sends that it was not asked, or not as asked, is a protocol error (codes in the XML), one log
   line, and the client is gone; the shell's restart rule (a longer wait each time) bounds
   a painter that keeps doing it. That covers a serial never asked, a piece of the wrong size, over
-  its kind's bound (a shadow 512x512 pixels, a title 2048x128, a bar's middle 1024x128, others
+  its kind's bound (a shadow 512x512 pixels, a title 2048x128, others
   smaller), in another format, not shared memory, with numbers out of range for its kind, or whose
   pool was made smaller; a bad set name (1 to 64 letters, digits, `.`, `_`, `-`); more than 4
   hellos in 10 s; a second bind. Sizes are checked before a byte is read; the copy goes into
@@ -2363,7 +2376,8 @@ What a client can and cannot do today:
     and how much of it is covered by windows in front. It is larger on the cpu painter, where a
     blur takes milliseconds.
   - Admission, each frame anew (schedule.rs, `admit`): materials in order, the shell's first,
-    then the focused window's and its popups', then the others front to back. Admitted while
+    then the focused window's and its popups', then the others front to back, and the title bars
+    the compositor draws last of all (T828). Admitted while
     there are at most 32 (`ADMIT_MAX`) and their pictures together hold at most two outputs'
     worth of pixels (`PICTURES_OUTPUTS`, each charged at least 16 KiB). From the first that does
     not fit on, every one is drawn without: no picture, no frame asked. A material not on the

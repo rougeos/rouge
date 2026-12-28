@@ -1,14 +1,14 @@
 import type { FC } from 'react'
 import tiwi from 'tiwi'
-import { useTranslations } from '../i18n'
-import type { MessageKey } from '../i18n'
+import { useRfdsTranslations } from '../i18n/messages/rfds'
+import type { RfdsKey } from '../i18n/messages/rfds'
 import type { RfdStatus } from '../lib/rfds'
 
 //
 // Constants.
 //
 
-const STATUS_LABEL_KEYS: Record<RfdStatus, MessageKey> = {
+const STATUS_LABEL_KEYS: Record<RfdStatus, RfdsKey> = {
   decided: 'rfds.status.decided',
   refined: 'rfds.status.refined',
   superseded: 'rfds.status.superseded',
@@ -89,7 +89,7 @@ const Dot = tiwi.span`
 
 export const RfdStatusBadge: FC<RfdStatusBadgeProps> = props => {
   const { status } = props
-  const t = useTranslations()
+  const t = useRfdsTranslations()
 
   return (
     <Badge $status={status}>

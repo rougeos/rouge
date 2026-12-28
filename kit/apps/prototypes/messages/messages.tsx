@@ -85,6 +85,10 @@ export interface MessagesProps {
    *  bar); made here otherwise (commands.ts). */
   readonly registry?: CommandRegistry;
   readonly testID?: string;
+  /** The drawn controls' presses (WindowFrame), for a desktop that holds the window. */
+  readonly onClose?: () => void;
+  readonly onMinimize?: () => void;
+  readonly onZoom?: () => void;
 }
 
 //
@@ -314,7 +318,7 @@ const HeaderTitle = tiwi.text`
 export const Messages: FC<MessagesProps> = props => {
   const {
     start = LONG, width = 980, height = 640, isActive = true, isAppWindow, initialSearch = "", initialDraft = "", replyAfterMs = 1500, layout = "unified",
-    controls, menuBar, registry, testID = "messages",
+    controls, menuBar, registry, testID = "messages", onClose, onMinimize, onZoom,
   } = props;
   const isFrosted = useContext(Frost);
   const db = useFakeDb();
@@ -420,7 +424,7 @@ export const Messages: FC<MessagesProps> = props => {
 
   return (
     <CommandWindow registry={registry ?? ownRegistry} isActive={isActive}>
-      <WindowFrame title={person || strings.appName} isActive={isActive} isAppWindow={isAppWindow} width={width} height={height} toolbar={toolbar} layout={layout} controls={controls} menuBar={menuBar} testID={testID}>
+      <WindowFrame title={person || strings.appName} isActive={isActive} isAppWindow={isAppWindow} width={width} height={height} toolbar={toolbar} layout={layout} controls={controls} menuBar={menuBar} testID={testID} onClose={onClose} onMinimize={onMinimize} onZoom={onZoom}>
         <Body role="none">
           <SidePane role="none" $layout={layout}>
             {hasCompose ? (

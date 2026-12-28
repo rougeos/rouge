@@ -381,6 +381,10 @@ pub struct Comp {
     pub launcher: crate::launcher::Launcher,
     /// The system menu's key (menu_key.rs).
     pub menu_key: crate::menu_key::MenuKey,
+    /// The order to close before an end (closing.rs).
+    pub closing: Option<crate::closing::Closing>,
+    /// A press taken for an end that is ordered later: whose, and on which feed.
+    pub end_permit: Option<(usize, u64)>,
     /// The program that draws the locked screen, over the cover (lock_program.rs).
     pub lock_program: crate::lock_program::LockProgram,
     /// The end edge of the desktop's area, and what lies beside it (edge.rs).
@@ -488,7 +492,7 @@ pub struct Comp {
     pub check: crate::check::Checks,
     /// Each framed window's shadow and corners for the next frame (frames.rs).
     pub frame_draws: crate::frames::Draws,
-    pub shadows: crate::frames::Shadows,
+    pub sliced: crate::frames::SlicedPictures,
     /// The passes that are due are to be drawn (render.rs, `draw_due`).
     pub due_queued: bool,
     /// The wallpaper (wallpaper.rs): none until main.rs sets the one asked.
@@ -666,6 +670,8 @@ impl Comp {
             activation,
             key_fates: Default::default(),
             launcher: Default::default(),
+            closing: None,
+            end_permit: None,
             menu_key: Default::default(),
             lock_program: Default::default(),
             edge: Default::default(),
@@ -714,7 +720,7 @@ impl Comp {
             password: Default::default(),
             check: Default::default(),
             frame_draws: Default::default(),
-            shadows: Default::default(),
+            sliced: Default::default(),
             due_queued: false,
             wallpaper: crate::wallpaper::Wallpaper::new(crate::wallpaper::Source::None),
             feed: Default::default(),

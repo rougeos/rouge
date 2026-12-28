@@ -11,6 +11,10 @@
 //   What was told is kept, so that a start of the program tells nothing twice. A source that
 //   cannot say changes nothing.
 //
+// The offer of the apps the person had open (T1806, D242) lasts until it is answered or the
+// compositor offers it no longer. It says how many there are and never which, and is in memory alone:
+// the compositor keeps the offer. A person who clears it has said no to it.
+//
 // An app's (T1832) come from the portal's receiver (appNotices.ts), which has counted them, cut their
 // texts and asked whether the app may send any. One of an app that is not installed is not shown. One is
 // told from another by the app and the app's id for it: a second one of both takes the first one's place.
@@ -21,7 +25,7 @@ import type { Row, Store, Table } from "@rouge-kit/shell-db";
 // Types.
 //
 
-export type NoticeKind = "appQuit" | "changesLost" | "spaceLow" | "spaceOut" | "battery" | "joinFailed";
+export type NoticeKind = "appQuit" | "changesLost" | "spaceLow" | "spaceOut" | "battery" | "joinFailed" | "appsLeft";
 
 /** What the notices keep, in a file that no backup has (the desktop's database, @rouge-kit/shell-db).
  *  A row of an app's notice has the app, the app's id for it, its title and its body; buttons and a
@@ -64,6 +68,9 @@ export interface NoticeData {
   readonly percent?: number;
   /** Of a join that failed: the network's name, as it is shown. A notice with one is never written to the file. */
   readonly network?: string;
+  /** Of the offer: how many apps it opens, and how many of those that were open have been removed. */
+  readonly apps?: number;
+  readonly gone?: number;
   /** Of an app's notice that is to be kept nowhere: it is a banner, gone with it, and in memory alone. */
   readonly isPassing?: boolean;
 }
@@ -78,6 +85,10 @@ export interface Notices {
   /** A join that was asked for failed. A banner alone, kept nowhere, since a network's name says where the
    *  computer is. While the column is open it waits until the column closes. */
   readonly joinFailed: (network: string) => void;
+  /** The apps of the last session that the compositor offers; none: there is no offer any more. */
+  readonly offer: (apps: readonly string[], isInstalled: (id: string) => boolean) => void;
+  /** The person takes the offer whose notice this is. */
+  readonly openOffer: (id: number) => void;
   /** What the apps sent, the oldest first, or took back. `last`, where there is one, is kept in the same write. */
   readonly fromApps: (entries: readonly AppNoticeEntry[], last: StoredNotices | undefined, isInstalled: (id: string) => boolean) => void;
   /** The `last` that was kept, also by a run of the program before this one. */
@@ -104,6 +115,10 @@ export interface Notices {
 /** These stay until answered and show through Do Not Disturb. By the kind alone: no row, message
  *  or app can make a notice one of them. */
 export const CRITICAL: ReadonlySet<NoticeKind | null> = new Set<NoticeKind>(["changesLost", "spaceOut", "battery"]);
+
+/** The offer is no critical notice, and yet the lock must not take its one banner: it asks a
+ *  question, at the sign-in. Do Not Disturb holds it back as any other. */
+const isHeldForUnlock = (kind: NoticeKind | null | undefined, isQuiet: boolean) => CRITICAL.has(kind ?? null) || (kind === "appsLeft" && !isQuiet);
 
 /** How long a notice is kept (the owner's question on T1599 is open: written here alone). */
 export const KEPT_MS = 7 * 24 * 60 * 60_000;
@@ -152,7 +167,7 @@ export function dataOf(row: NoticeRow): NoticeData {
 // The rules.
 //
 
-export function createNotices(store: Store, now: () => number): Notices {
+export function createNotices(store: Store, now: () => number, answerOffer: (word: "open" | "dismiss") => void = () => {}): Notices {
   const listeners = new Set<() => void>();
   let banners: readonly number[] = [];
   // The critical notices whose banner the lock took or held back: it comes once the screen is open.
@@ -161,6 +176,8 @@ export function createNotices(store: Store, now: () => number): Notices {
   let missed: string | undefined;
   let isLocked = false;
   let isColumnOpen = false;
+  // The person has answered the offer: a line of the feed that was on its way may still name it.
+  let isOfferAnswered = false;
 
   const rows = () => store.all<NoticeRow>("notices");
   const isPassing = (row: NoticeRow | undefined) => row !== undefined && dataOf(row).isPassing === true;
@@ -224,7 +241,7 @@ export function createNotices(store: Store, now: () => number): Notices {
   const banner = (row: NoticeRow) => {
     // The lock first: behind it an open column shows nobody anything.
     if (isLocked) {
-      if (CRITICAL.has(row.kind)) {
+      if (isHeldForUnlock(row.kind, doNotDisturb())) {
         waiting = [row.id, ...waiting.filter(id => id !== row.id)];
       }
       return;
@@ -305,6 +322,36 @@ export function createNotices(store: Store, now: () => number): Notices {
     if (!banners.includes(row.id)) {
       clear([row.id]);
     }
+  };
+
+  /** A changed row, written back where it is: the offer's is in memory alone. */
+  const keep = (row: NoticeRow) => (row.kind === "appsLeft" ? store.putInMemory("notices", row) : store.put("notices", row));
+
+  const offer = (apps: readonly string[], isInstalled: (id: string) => boolean) => {
+    if (apps.length === 0) {
+      isOfferAnswered = false;
+      remove("appsLeft");
+      return;
+    }
+    if (isOfferAnswered) {
+      return;
+    }
+    const count = apps.filter(isInstalled).length;
+    if (count === 0) {
+      remove("appsLeft");
+      return;
+    }
+    const data = JSON.stringify({ apps: count, gone: apps.length - count });
+    const old = find("appsLeft", "");
+    if (old) {
+      if (old.data !== data) {
+        keep({ ...old, data });
+      }
+      return;
+    }
+    const row: NoticeRow = { id: newId(), kind: "appsLeft", app: "", appKey: "", title: null, body: null, data, posted: now(), isSeen: 0 };
+    keep(row);
+    banner(row);
   };
 
   const remove = (kind: NoticeKind) => clear(rows().filter(row => row.kind === kind).map(row => row.id));
@@ -393,6 +440,16 @@ export function createNotices(store: Store, now: () => number): Notices {
         tellJoinFailed(network);
       }
     }),
+    offer: whole(offer),
+    openOffer: id => {
+      // Pressed twice: the second finds no notice.
+      if (find("appsLeft", "")?.id !== id) {
+        return;
+      }
+      whole(clear)([id]);
+      isOfferAnswered = true;
+      answerOffer("open");
+    },
     fromApps: whole((entries, last, isInstalled) => {
       entries.filter(entry => isInstalled(entry.app)).forEach(fromApp);
       prune();
@@ -412,7 +469,7 @@ export function createNotices(store: Store, now: () => number): Notices {
       isLocked = locked;
       if (locked) {
         missed = undefined;
-        waiting = banners.filter(id => CRITICAL.has(rows().find(row => row.id === id)?.kind ?? null));
+        waiting = banners.filter(id => isHeldForUnlock(rows().find(row => row.id === id)?.kind, false));
         show([]);
       } else {
         show(isColumnOpen ? [] : waiting.slice(0, BANNERS_AT_ONCE));
@@ -431,7 +488,7 @@ export function createNotices(store: Store, now: () => number): Notices {
         prune();
       } else {
         // What the column showed has been seen. Nothing is shown, or seen, behind a lock.
-        rows().filter(row => row.isSeen === 0 && !isLocked).forEach(row => store.put("notices", { ...row, isSeen: 1 }));
+        rows().filter(row => row.isSeen === 0 && !isLocked).forEach(row => keep({ ...row, isSeen: 1 }));
         if (missed !== undefined) {
           tellJoinFailed(missed);
           missed = undefined;
@@ -448,7 +505,14 @@ export function createNotices(store: Store, now: () => number): Notices {
       }
     }),
     isDoNotDisturb: doNotDisturb,
-    clear: whole(clear),
+    clear: ids => {
+      const offered = find("appsLeft", "");
+      whole(clear)(ids);
+      if (offered && ids.includes(offered.id)) {
+        isOfferAnswered = true;
+        answerOffer("dismiss");
+      }
+    },
     expire: whole(id => show(banners.filter(other => other !== id))),
     banners: () => banners,
     subscribe: listener => {
