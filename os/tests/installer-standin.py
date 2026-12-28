@@ -138,7 +138,8 @@ def pretend(ending, seconds):
         if FAILS_IN.get(ending) == step:
             break
     events.send(result={"failed": ending != "installed", "nothing_written": early,
-                        "stopped": ending == "stopped", "code": CODES.get(ending)})
+                        "stopped": ending == "stopped", "code": CODES.get(ending),
+                        "protection": ri.protection("ours_off", wrote=["db", "KEK", "PK"])})
 
 
 def serve(path, ending, seconds, slow):
@@ -149,7 +150,7 @@ def serve(path, ending, seconds, slow):
     s.system_for_here = lambda: (None, "ghcr.io/example/stand-in:test")
     ri.windows_on = lambda name: DISKS[name].get("windows", [])
     s.computer = lambda windows: {"uefi": True, "memory_bytes": 16 << 30, "secure_boot": "off", "chip": "works",
-                                  "refusal": None, "start_windows": "paused" in windows}
+                                  "refusal": None, "protection": "can", "start_windows": "paused" in windows}
     for old in (path, path + ".state", started(path)):
         if os.path.exists(old):
             os.unlink(old)

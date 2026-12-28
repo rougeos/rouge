@@ -171,6 +171,34 @@ def secure_boot():
 
 # -- what the computer and its disks are --------------------------------------
 
+# What rouge-enroll found, as the screens are told it. older_off gets no words:
+# turning Secure Boot on there could stop the computer.
+LOOKED = {"setup": "can", "foreign_on": "needs_cleared_keys", "foreign_off": "needs_cleared_keys",
+          "protected": "already", "older_on": "already", "after_restart": "already", "ours_off": "turned_off",
+          "older_off": "not_offered"}
+
+
+def protection():
+    """What protecting this computer's start would take (task T2361)."""
+    if not ri.protection_offered(False):
+        return "not_offered"
+    try:
+        said = ri.enroll("look")[1]
+        return LOOKED[said["state"]]
+    except Exception as e:  # noqa: BLE001 (nothing is offered, and nothing fails)
+        ri.journal(f"the computer's start-up keys cannot be read: {e}: {getattr(e, 'detail', '')}")
+        return "unknown"
+
+
+def ending(asked, found):
+    """What the screens say of the keys at the end of an installation that was
+    to write them (asked), from what the engine found. None: nothing."""
+    if not asked:
+        return None
+    done = found and not found["why"] and ("PK" in found["wrote"]
+                                           or found["state"] in ("protected", "older_on", "after_restart"))
+    return "protected" if done else "failed"
+
 def computer(windows=()):
     """windows: the states of the drives here that Windows encrypted."""
     uefi = os.path.isdir(EFI_DIR)
@@ -190,7 +218,7 @@ def computer(windows=()):
     if memory < ri.MIN_MEMORY:
         refusal = note("low_memory", ri.LOW_MEMORY, needed_bytes=str(ri.MIN_MEMORY), memory_bytes=str(memory))
     return {"uefi": uefi, "memory_bytes": memory, "secure_boot": secure_boot(), "chip": chip, "refusal": refusal,
-            "start_windows": "paused" in windows}
+            "protection": protection(), "start_windows": "paused" in windows}
 
 
 def disk_names():
@@ -342,7 +370,7 @@ def whole(diskseq):
 # -- the service's state ------------------------------------------------------
 
 IDLE = {"state": "idle", "plan": None, "step": None, "percent": None, "note": None, "disk_untouched": True,
-        "start_windows": False}
+        "start_windows": False, "protection": None}
 
 
 class Service:
@@ -493,6 +521,8 @@ class Service:
             sent = {"plan": secrets.token_hex(16), "disk": d, "swap_bytes": ri.swap_for(machine["memory_bytes"], t["size"]),
                     "system_version": system_version(),
                     "follows": follows, "note": d["note"], "windows": windows_locks(everything, windows, disk),
+                    # The keys are written with this stick's own image only.
+                    "protect": machine["protection"] == "can" and stored is None,
                     "start_windows": paused(windows, disk)}
             self.plan = (sent, t, image, machine["start_windows"], ri.windows_asked(windows, disk))
             return {"plan": sent}
@@ -519,7 +549,7 @@ class Service:
             start_windows = start_windows or paused(windows)
             sent["start_windows"] = sent["start_windows"] or paused(windows, disk)
             job = {"facts": facts(t), "diskseq": disk, "image": image, "follows": sent["follows"],
-                   "swap": sent["swap_bytes"], "windows": asked}
+                   "swap": sent["swap_bytes"], "windows": asked, "protect": sent["protect"]}
             if answers:
                 job["answers"] = answers
             # Kept before the run starts: there is no moment at which a run
@@ -531,7 +561,8 @@ class Service:
                 following.start()
                 self.following, self.began, self.start_windows = following, False, start_windows
                 self.runs += 1
-                self.set(state="running", plan=sent, step="checking", percent=self.percent, note=None, disk_untouched=True)
+                self.set(state="running", plan=sent, step="checking", percent=self.percent, note=None, disk_untouched=True,
+                         protection=None)
         return {}
 
     def stop(self):
@@ -610,7 +641,8 @@ class Service:
             self.set(state="failed", step=None, note=note("stopped", STOPPED),
                      disk_untouched=result["nothing_written"])
         elif not result["failed"]:
-            self.set(state="installed", step=None, note=None, disk_untouched=False)
+            self.set(state="installed", step=None, note=None, disk_untouched=False,
+                     protection=ending(job["protect"], result.get("protection")))
         elif result.get("code") in ri.TOLD:
             if result["code"] == "source":
                 # No other disk is erased for it.
@@ -894,7 +926,7 @@ def run(job):
         signal.signal(s, stop_run)
     try:
         o = options(job["diskseq"], job["follows"], job["swap"])
-        o["answers"], o["windows"] = job.get("answers"), job["windows"]
+        o["answers"], o["windows"], o["protect"] = job.get("answers"), job["windows"], job["protect"]
         arch = os.uname().machine
         ri.TOOL.update(ri.resolve_tools(ri.TOOLS))
         ri.TOOL["keeper"] = ri.KEEPER
@@ -907,7 +939,8 @@ def run(job):
     except Exception as e:  # noqa: BLE001
         ri.journal(getattr(e, "detail", None) or f"{e!r}")
         result = {"failed": True, "nothing_written": not ri.SIGNALS["writing"]}
-    events.send(result={k: result.get(k, False) for k in ("failed", "nothing_written", "stopped", "code")})
+    events.send(result={**{k: result.get(k, False) for k in ("failed", "nothing_written", "stopped", "code")},
+                        "protection": result.get("protection")})
     return 1 if result["failed"] else 0
 
 
