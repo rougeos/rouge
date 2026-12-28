@@ -3,6 +3,8 @@
 every drawn frame (the backend's frame recorder, KIT_WATCH_DRAWN). Run in the session of
 packages/components/test/behaviour.sh, part `segmented`.
 
+- `segmented.told-once`: assistive technology is told the segments and nothing else of the control
+  (the unseen row under them is hidden from it).
 - `segmented.rest`: at rest every control's pill lies exactly over its chosen segment (equal and
   unequal widths, icons only, one beside a disabled segment).
 - `segmented.first-draw`: a control mounted after the app's first frame, in an animated batch, has
@@ -153,6 +155,8 @@ def main():
         a.wait_sockets()
         a.inspect.idle(5)
         time.sleep(0.4)
+        told = [(c.get("role"), c.get("label")) for c in find(a.tree(), "eq").get("children", [])]
+        check("segmented.told-once", told == [("radio", v) for v in ("day", "week", "month", "quarter", "year")], told)
         wrong = resting(a, CHOSEN)
         check("segmented.rest", not wrong, wrong)
         a.inspect.call("snapshot", path=os.path.join(OUT, "rest.png"))

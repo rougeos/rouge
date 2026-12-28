@@ -472,6 +472,10 @@ pub struct Props {
     pub sort: Option<SortDirection>,
     /// Several of the options or rows inside may be selected at once (a list or a table).
     pub multiselectable: bool,
+    /// The element and everything inside it is left out of what assistive technology and agents
+    /// are told (ARIA's `hidden`): decoration, or a second copy of what another element says. It
+    /// still draws and takes input.
+    pub assistive_hidden: bool,
     /// A press selects the node and does nothing else (a list's row). It is then reported as
     /// selected or not selected, and assistive technology is offered the press only while it is not:
     /// the platforms ask to take a node out of the selection by pressing it.

@@ -557,7 +557,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(r) = told {
         e = e.role(role(r))
     }
-    if cfg!(target_os = "macos") && tree.is_in_mac_row(id) {
+    if p.assistive_hidden || (cfg!(target_os = "macos") && tree.is_in_mac_row(id)) {
         e = e.a11y_hidden()
     }
     if let Some(l) = &p.label {
