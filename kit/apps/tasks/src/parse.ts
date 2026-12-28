@@ -26,6 +26,9 @@ export interface Task {
   /** `the owner` while the task waits for the owner's answer (D78); null otherwise. */
   waiting: string | null;
   parent: string | null;
+  /** On the critical path (`priority: high`, set by the lead coordinator): listed first. Never
+   *  once done, which keeps the field as history only. */
+  isPriority: boolean;
   /** What the details' button opens for a design round (`canvas <branch>: <titles>` or `page <name>`;
    *  preview.ts reads it), or null. */
   preview: string | null;
@@ -122,6 +125,7 @@ export function parseTask(name: string, text: string): Parsed {
     task: {
       id, num: Number(id.slice(1)), title: fields.get("title")!, status: s, owner: fields.get("owner")!,
       area: fields.get("area")!, created, updated, updatedAt, blocked: fields.get("blocked") || null, waiting: fields.get("waiting") || null, parent,
+      isPriority: fields.get("priority") === "high" && s !== "done",
       preview: fields.get("preview") || null, look: lookAt(threadOf(body)),
       doneAt: s === "done" ? (lastDoneLine(body) ?? updatedAt) : null,
       askedAt: latest(lastLine(body, /^- (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z) (?:asked|blocked):/gm),
