@@ -553,10 +553,18 @@ def reader(p):
     # AT-SPI's numbers for a table and a table's cell.
     check("icon-grid.reader.a-grid-of-named-cells", bool(grid and one and two) and [grid["role"], one["role"]] == ["55", "56"], said)
     # The line and the place in it, from nothing: the thirteenth of lines of five is the third of the third.
-    n, cols = 13, p.columns()
-    thirteenth = cell(p.app_name(n))
-    place = thirteenth and [int(v) for v in re.findall(r"-?\d+", c.prop(thirteenth["path"], "TableCell", "Position"))]
-    check("icon-grid.reader.a-cell-says-its-line-and-its-place", place == [(n - 1) // cols, (n - 1) % cols], {"said": place, "columns": cols})
+    def places():
+        n, cols = 13, p.columns()
+        thirteenth = cell(p.app_name(n))
+        said = thirteenth and [int(v) for v in re.findall(r"-?\d+", c.prop(thirteenth["path"], "TableCell", "Position"))]
+        return said == [(n - 1) // cols, (n - 1) % cols], {"said": said, "columns": cols}
+
+    check("icon-grid.reader.a-cell-says-its-line-and-its-place", *places())
+    p.resize(-260)
+    p.settle()
+    check("icon-grid.reader.and-another-after-a-resize", *places())
+    p.resize(260)
+    p.settle()
     check("icon-grid.reader.selected-is-said", bool(one and two) and SELECTED in two["states"] and SELECTED not in one["states"], said)
     check("icon-grid.reader.a-disabled-one-is-said", bool(locked and one) and ENABLED not in locked["states"] and ENABLED in one["states"], said)
     plain = cell("Read me.txt")
@@ -592,6 +600,11 @@ def main():
     try:
         control = os.path.join(place, "icon-grid.control")
         wait_for(lambda: os.path.exists(control))
+        # A language is taken only with a catalog beside the bundle; an empty one keeps the English words.
+        locales = os.path.splitext(BUNDLE)[0] + ".locales"
+        os.makedirs(locales, exist_ok=True)
+        with open(os.path.join(locales, "ar.json"), "w") as f:
+            f.write('{"messages":{}}')
         for language, parts in (("en", (arrows, modifiers, typing, scrolling, presses, first_frame, narrow, width, names_and_pictures, large, reader)), ("ar", (right_to_left,))):
             app = App(bundle=BUNDLE, size="700x560", n=0, painter="cpu", cwd=KIT,
                       env={"XDG_RUNTIME_DIR": place, "WAYLAND_DISPLAY": "icon-grid", "XDG_CURRENT_DESKTOP": "Rouge", "KIT_LANG": language,

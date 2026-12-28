@@ -3468,9 +3468,9 @@ size.
 
 ### A cell of a virtual grid has a row and a column for a reader (T2395)
 
-- **What**: `proposed/virtual-grid-cell-places.patch`. A `gridcell` that is an item of a virtual grid, in a
-  `grid` or a `table`, states its row and its column, as the grid laid it out. Boxes of the app's own between
-  the two are looked through, as for a row (`virtual-row-places-in-slots.patch`).
+- **What**: `proposed/virtual-grid-cell-places.patch`. A `gridcell` that is an item of a virtual grid
+  states its row and its column, as the grid laid it out. Boxes of the app's own between the two are looked
+  through, as for a row (`virtual-row-places-in-slots.patch`).
 - **Why**: no element stands for a row there, so nothing said where a cell is.
 - **Unchanged**: a cell whose app says its place; a cell in a row; macOS, whose tables are read by their rows.
 - **Tests**: none in the renderer. In the framework: behaviour `icon-grid` (`icon-grid.reader`).
