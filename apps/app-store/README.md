@@ -41,10 +41,10 @@ personal folders. The catalog index lives in the app's own cache.
 
 ## Check the installed app
 
-The package must request the apps service's read-only socket through Kit
-(T2400) and the image must grant it to Software (T516). Both are needed
-before the signed package can read a catalog. Check the request in the
-generated metadata before signing. The launcher supplies the
+The `kit.usesAppsService` declaration requests the apps service's read-only
+socket. Use the declared app ID. A trial ID drops the request. Check the
+generated metadata before signing. The image must also grant access to
+Software (T516) before it can read a catalog. The launcher supplies the
 [reader](../../kit/docs/app-helper.md) through `appHelper()`.
 
 On each architecture, start from the launcher, search for a known app,
