@@ -180,6 +180,15 @@ class Side:
         return found() or {}
 
 
+class Stopped(Exception):
+    """What the rest of this part stands on is not there."""
+
+
+def seconds(t, line):
+    """From T to when LINE was heard; None where it never was."""
+    return round(line["t"] - t, 2) if line else None
+
+
 def words(entries):
     """What was heard and said, short enough for a check's line."""
     out = []
@@ -195,9 +204,32 @@ def change():
     g, sh, out, check, wait, front, fact, where = p.g, p.sh, p.out, p.check, p.wait, p.front, p.fact, p.where
     fact("what this part does not show", NOT_SHOWN)
     a, b = Side(p, p.A), Side(p, p.B)
+
+    def need(name, ok, detail):
+        """A check that the rest stands on: without it nothing more is tried."""
+        check(name, ok, detail)
+        if not ok:
+            fact("change: stopped at this, nothing after it was tried", name)
+            fact("change: the sign-in screen, the rules and the sessions said", out(
+                "journalctl -b -o short-monotonic --no-pager -u rouge-accounts -u rouge-greeter -u 'rouge-screen*' "
+                "-u 'rouge-session@*' | cut -c1-220 | tail -40"))
+            raise Stopped
+
+    def closed(user):
+        """After USER's sign-in the service closes the sign-in screen and asks
+        the rules once more. A sign-in screen brought before that is over is
+        closed with it."""
+        wait(lambda: not g.active("rouge-greeter.service"), 20)
+        time.sleep(0.5)
+        wait(lambda: out(f"systemctl is-active rouge-screen@{user}") in ("inactive", "failed"), 20)
+
+    def connected(x):
+        """Whether X's session has said on the connection it has now that it knows the words."""
+        return x.log()[-1:] and x.log()[-1].get("said", {}).get("op") == "people"
+
     for x in (a, b):
         sh(f"rouge-accounts signout {x.name}")
-    check("change: both have signed out, and the sign-in screen is in front", wait(g.greeter_front, 30), where())
+    need("change: both have signed out, and the sign-in screen is in front", wait(g.greeter_front, 30), where())
     g.drop_in("rouge-session@.service", "g27-change",
               f"[Service]\nExecStart=\nExecStart=/usr/bin/python3 {RUN}/change-guest.py stand %i\n")
     g.drop_in("rouge-accounts.service", "g27-change", "[Service]\nEnvironment=ROUGE_BETWEEN_PEOPLE=on\n")
@@ -205,17 +237,18 @@ def change():
     sh("systemctl restart rouge-accounts")
     wait(lambda: sh("rouge-accounts list")[0] == 0, 30)
     sh("systemctl restart rouge-greeter")
-    signed = p.sign_in(p.A)
+    need("change: the first is signed in, with a stand-in for the desktop",
+         p.sign_in(p.A) and wait(lambda: front() == a.tty(), 10) and p.running(p.A), where())
+    closed(p.A)
     p.sign_in_screen()
-    signed = p.sign_in(p.B) and signed
-    check("change: both are signed in, with a stand-in for each desktop",
-          signed and wait(lambda: front() == b.tty(), 10) and p.running(p.A) and p.running(p.B), where())
+    need("change: the sign-in screen is in front again, with the first behind it", g.greeter_front(), where())
+    need("change: both are signed in, with a stand-in for each desktop",
+         p.sign_in(p.B) and wait(lambda: front() == b.tty(), 10) and p.running(p.A) and p.running(p.B), where())
+    closed(p.B)
     for x in (a, b):
         ready = x.hears(0, answer="ready")
-        check(f"change: {x.name}'s session is told that another person can be brought forward",
-              ready.get("heard") == {"answer": "ready", "people": 1, "others": True}, words(x.log()))
-    # The sign-in screen that was in front is stopped after the sign-in's answer.
-    wait(lambda: not g.active("rouge-greeter.service"), 20)
+        need(f"change: {x.name}'s session is told that another person can be brought forward",
+             ready.get("heard") == {"answer": "ready", "people": 1, "others": True} and wait(lambda: connected(x), 5), words(x.log()))
 
     def asks(who, other, times=1):
         """WHO asks for OTHER: where both logs stood, the time, and the number."""
@@ -232,12 +265,13 @@ def change():
     for who, other in ((b, a), (a, b)):
         n, m, t, number = asks(who, other)
         done = who.hears(n, answer="done", change=number)
-        took = round(done.get("t", 0) - t, 2)
-        check(f"change: {who.name} asks for {other.name}, who comes forward, and hears that it is done, within 4 s",
-              done and number > last and 0 < took < 4 and front() == other.tty()
-              and other.hears(m, say="get_ready", change=number, picked=True), f"{took} s, {said(who, n, other, m)}")
+        took = seconds(t, done)
+        need(f"change: {who.name} asks for {other.name}, who comes forward, and hears that it is done, within 4 s",
+             done and number > last and took < 4 and front() == other.tty()
+             and other.hears(m, say="get_ready", change=number, picked=True),
+             f"{'not heard' if took is None else f'{took} s'}, {said(who, n, other, m)}")
         fact(f"change: from {who.name}'s asking to the stand-in's `shown` heard", f"{took} s")
-        last = number or last
+        last = number
 
     # From behind: refused, and not at once.
     n, m = len(a.log()), len(b.log())
@@ -265,7 +299,7 @@ def change():
           and not any(x["front"] for x in a.log()[m:]), said(b, n, a, m))
 
     # The other comes forward and shows nothing.
-    wait(lambda: b.log()[-1].get("said", {}).get("op") == "people", 10)
+    wait(lambda: connected(b), 10)
     a.mode("shows nothing")
     n, m, t, number = asks(b, a)
     back = b.hears(n, answer="back", change=number, reason="silent")
@@ -284,16 +318,16 @@ def change():
         time.sleep(3)
         check(f"change: the other's session {how} once in front: the one who asked is in front again, and no sign-in screen came",
               came and back and front() == b.tty() and p.greeter_starts() == before,
-              f"{round(back.get('t', 0) - t, 2)} s, {said(b, n, a, m)}")
+              f"back after {seconds(t, back)} s, {said(b, n, a, m)}")
         if how == "is killed":
-            again = wait(lambda: p.running(p.A) and a.log()[-1].get("said", {}).get("op") == "people", 30)
+            again = wait(lambda: p.running(p.A) and connected(a), 30)
             check("change: that session starts again behind", again and front() == b.tty(), where())
 
     # The known limit (spec 26 section 18.4): recorded, not judged.
     p.sign_in_screen()
     if p.sign_in(p.A) and wait(lambda: front() == a.tty(), 10):
         a.mode()
-        wait(lambda: not g.active("rouge-greeter.service"), 20)
+        closed(p.A)
         n, m, _, number = asks(a, b)
         a.hears(n, answer="done", change=number)
         a.mode("shows nothing")
@@ -308,5 +342,8 @@ def change():
 
 
 if __name__ == "__main__":
-    {"stand": stand, "change": change}[sys.argv[1]](*sys.argv[2:])
+    try:
+        {"stand": stand, "change": change}[sys.argv[1]](*sys.argv[2:])
+    except Stopped:
+        pass
     print(f"end {sys.argv[1]}", flush=True)
